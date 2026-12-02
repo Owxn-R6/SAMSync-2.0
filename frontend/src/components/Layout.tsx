@@ -12,6 +12,7 @@ import {
   FileText,
   Home,
   Link2,
+  type LucideIcon,
   Menu,
   Moon,
   Pencil,
@@ -26,19 +27,41 @@ import { useTheme } from '../context/ThemeContext';
 import { RoleName } from '../types';
 import { PageEditorDrawer, PageOverrideBanner } from './PageHeaderBanner';
 
-const NAV_ITEMS = [
-  { to: '/', label: 'HomePage', icon: Home, end: true },
-  { to: '/accounts', label: 'Accounts', icon: Building2 },
-  { to: '/consultancy', label: 'Consultancy', icon: Briefcase },
-  { to: '/tasks', label: 'Consultancy Tasks', icon: CheckSquare },
-  { to: '/documents', label: 'Documents', icon: FileText },
-  { to: '/servers', label: 'Server Overview', icon: Activity },
-  { to: '/reporting', label: 'Reporting', icon: BarChart3 },
-  { to: '/bugs-features', label: 'Bugs & Features', icon: Bug },
-  { to: '/cases', label: 'Cases', icon: Ticket },
-  { to: '/mappings', label: 'SN Account Mappings', icon: Link2 },
-  { to: '/users', label: 'Users & RBAC', icon: Users },
+interface NavGroup {
+  label: string;
+  items: { to: string; label: string; icon: LucideIcon; end?: boolean }[];
+}
+
+const NAV_GROUPS: NavGroup[] = [
+  {
+    label: 'Workspace',
+    items: [
+      { to: '/', label: 'Home', icon: Home, end: true },
+      { to: '/accounts', label: 'Accounts', icon: Building2 },
+      { to: '/consultancy', label: 'Consultancy', icon: Briefcase },
+      { to: '/tasks', label: 'Consultancy Tasks', icon: CheckSquare },
+    ],
+  },
+  {
+    label: 'Operations & Health',
+    items: [
+      { to: '/documents', label: 'Documents', icon: FileText },
+      { to: '/servers', label: 'Server Overview', icon: Activity },
+      { to: '/reporting', label: 'Reporting', icon: BarChart3 },
+      { to: '/cases', label: 'Cases', icon: Ticket },
+    ],
+  },
+  {
+    label: 'Governance',
+    items: [
+      { to: '/mappings', label: 'ServiceNow Mappings', icon: Link2 },
+      { to: '/bugs-features', label: 'Bugs & Features', icon: Bug },
+      { to: '/users', label: 'Users & RBAC', icon: Users },
+    ],
+  },
 ];
+
+const ALL_NAV_ITEMS = NAV_GROUPS.flatMap((g) => g.items);
 
 export const Layout: React.FC = () => {
   const [collapsed, setCollapsed] = useState(false);
@@ -55,7 +78,7 @@ export const Layout: React.FC = () => {
       .catch(() => setApiConnected(false));
   }, [location.pathname]);
 
-  const currentNav = NAV_ITEMS.find((n) =>
+  const currentNav = ALL_NAV_ITEMS.find((n) =>
     n.end ? location.pathname === n.to : location.pathname.startsWith(n.to)
   );
   const currentCustom = customPages.find((p) => `/custom/${p.slug}` === location.pathname);
@@ -64,53 +87,58 @@ export const Layout: React.FC = () => {
   const pageTitle =
     override?.title ||
     currentCustom?.title ||
-    (location.pathname === '/studio' ? 'Page Studio' : currentNav?.label ?? 'SAMSync 2.0');
+    (location.pathname === '/studio' ? 'Page Studio' : currentNav?.label ?? 'SAMSync');
 
   const canEditCurrentPage = can('pages:edit') && location.pathname !== '/studio';
 
   return (
     <div className="app-shell">
-      <aside className={`sidebar ${collapsed ? 'collapsed' : ''}`}>
+      <aside className={`sidebar ${collapsed ? 'collapsed' : ''}`} aria-label="Main navigation">
         <div className="sidebar-brand">
           <div className="brand-mark">
-            <div className="brand-icon">S</div>
+            <div className="brand-icon" aria-hidden="true">S</div>
             <div className="brand-text">
-              <div className="brand-title">SAMSync 2.0</div>
+              <div className="brand-title">SAMSync</div>
               <div className="brand-sub">Softcat SAM Workspace</div>
             </div>
           </div>
           <button
+            type="button"
             className="btn-icon"
             onClick={() => setCollapsed((c) => !c)}
-            title="Toggle navigation"
+            aria-label={collapsed ? 'Expand sidebar navigation' : 'Collapse sidebar navigation'}
+            aria-expanded={!collapsed}
+            title={collapsed ? 'Expand navigation' : 'Collapse navigation'}
           >
-            <Menu size={18} />
+            <Menu size={18} aria-hidden="true" />
           </button>
         </div>
 
-        <div className="sidebar-group-label">Core (new_SAMSync)</div>
         <nav className="nav-list">
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            return (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                end={item.end}
-                className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
-                title={item.label}
-              >
-                <Icon size={17} />
-                <span className="nav-label">{item.label}</span>
-              </NavLink>
-            );
-          })}
+          {NAV_GROUPS.map((group) => (
+            <React.Fragment key={group.label}>
+              <div className="sidebar-group-label">{group.label}</div>
+              {group.items.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <NavLink
+                    key={item.to}
+                    to={item.to}
+                    end={item.end}
+                    className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
+                    title={item.label}
+                  >
+                    <Icon size={17} aria-hidden="true" />
+                    <span className="nav-label">{item.label}</span>
+                  </NavLink>
+                );
+              })}
+            </React.Fragment>
+          ))}
 
           {customPages.length > 0 && (
             <>
-              <div className="sidebar-group-label" style={{ paddingLeft: 8 }}>
-                Custom Pages
-              </div>
+              <div className="sidebar-group-label">Custom Pages</div>
               {customPages.map((cp) => (
                 <NavLink
                   key={cp.slug}
@@ -118,7 +146,7 @@ export const Layout: React.FC = () => {
                   className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
                   title={cp.title}
                 >
-                  <FileCode2 size={17} />
+                  <FileCode2 size={17} aria-hidden="true" />
                   <span className="nav-label">{cp.title}</span>
                 </NavLink>
               ))}
@@ -127,15 +155,13 @@ export const Layout: React.FC = () => {
 
           {can('pages:edit') && (
             <>
-              <div className="sidebar-group-label" style={{ paddingLeft: 8 }}>
-                Administration
-              </div>
+              <div className="sidebar-group-label">Administration</div>
               <NavLink
                 to="/studio"
                 className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
                 title="Page Studio"
               >
-                <Code2 size={17} />
+                <Code2 size={17} aria-hidden="true" />
                 <span className="nav-label">Page Studio</span>
               </NavLink>
             </>
@@ -146,10 +172,10 @@ export const Layout: React.FC = () => {
           {!collapsed && (
             <>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
-                <ShieldCheck size={14} color="#34d399" />
+                <ShieldCheck size={14} color="#34d399" aria-hidden="true" />
                 <span>20&ndash;40 Internal Users</span>
               </div>
-              <div>Softcat Purple &bull; Local v2.0</div>
+              <div>Softcat Internal Workspace</div>
             </>
           )}
         </div>
@@ -158,31 +184,34 @@ export const Layout: React.FC = () => {
       <div className="main-area">
         <header className="topbar">
           <div className="topbar-left">
-            <h1 className="topbar-title">{pageTitle}</h1>
+            <span className="topbar-title">{pageTitle}</span>
           </div>
 
           <div className="topbar-right">
             <button
+              type="button"
               className="btn"
               onClick={toggleTheme}
+              aria-label={`Switch to ${theme === 'light' ? 'Dark' : 'Light'} Mode`}
               title={`Switch to ${theme === 'light' ? 'Dark' : 'Light'} Mode`}
             >
-              {theme === 'light' ? <Moon size={14} /> : <Sun size={14} />}
+              {theme === 'light' ? <Moon size={14} aria-hidden="true" /> : <Sun size={14} aria-hidden="true" />}
               {theme === 'light' ? 'Dark Mode' : 'Light Mode'}
             </button>
 
             {canEditCurrentPage && (
               <button
+                type="button"
                 className="btn"
                 onClick={() => setEditorOpen(true)}
                 title="Edit this page HTML/CSS in the browser"
               >
-                <Pencil size={14} /> Edit This Page
+                <Pencil size={14} aria-hidden="true" /> Edit This Page
               </button>
             )}
 
             <span className={`mode-pill ${apiConnected ? 'live' : ''}`}>
-              {apiConnected ? 'API Connected (.NET 8)' : 'Local Demo Mode'}
+              {apiConnected ? 'API Connected' : 'Local Demo Mode'}
             </span>
 
             <div className="role-switcher" title="Preview RBAC permissions across roles">

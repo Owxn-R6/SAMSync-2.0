@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Code2, Download, Plus, RotateCcw, Save, Trash2, Upload } from 'lucide-react';
 import { useRole } from '../auth/RoleContext';
 import { BUILT_IN_PAGES, usePageContent } from '../context/PageContentContext';
+import { useToast } from '../context/ToastContext';
 import { sanitizeHtml } from '../utils/sanitizeHtml';
 
 export const PageStudioPage: React.FC = () => {
@@ -17,6 +18,7 @@ export const PageStudioPage: React.FC = () => {
     exportLayoutJson,
     importLayoutJson,
   } = usePageContent();
+  const { showToast } = useToast();
   const navigate = useNavigate();
 
   const [selectedRoute, setSelectedRoute] = useState<string>('/');
@@ -25,7 +27,7 @@ export const PageStudioPage: React.FC = () => {
   const [customDesc, setCustomDesc] = useState('');
   const [editorHtml, setEditorHtml] = useState(
     overrides['/']?.customHtml ??
-      `<div style="background:#eff6ff;border:1px solid #bfdbfe;border-left:4px solid #2563eb;padding:12px 14px;border-radius:6px;">\n  <strong>Workspace Notice:</strong> Edited directly in Page Studio.\n</div>`
+      `<div style="background:var(--info-bg);border:1px solid var(--info-border);padding:12px 14px;border-radius:6px;color:var(--info-fg);">\n  <strong>Workspace Notice:</strong> Edited directly in Page Studio.\n</div>`
   );
   const [editorTitle, setEditorTitle] = useState(
     overrides['/']?.title ?? BUILT_IN_PAGES[0].defaultTitle
@@ -33,7 +35,7 @@ export const PageStudioPage: React.FC = () => {
   const [editorDesc, setEditorDesc] = useState(
     overrides['/']?.description ?? BUILT_IN_PAGES[0].defaultDescription
   );
-  const [statusMsg, setStatusMsg] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
 
   if (!can('pages:edit')) {
     return (
@@ -51,9 +53,9 @@ export const PageStudioPage: React.FC = () => {
     setEditorDesc(ov?.description ?? meta?.defaultDescription ?? '');
     setEditorHtml(
       ov?.customHtml ??
-        `<div style="background:#eff6ff;border:1px solid #bfdbfe;border-left:4px solid #2563eb;padding:12px 14px;border-radius:6px;">\n  <strong>${meta?.defaultTitle ?? 'Section'}:</strong> Custom banner added from Page Studio.\n</div>`
+        `<div style="background:var(--info-bg);border:1px solid var(--info-border);padding:12px 14px;border-radius:6px;color:var(--info-fg);">\n  <strong>${meta?.defaultTitle ?? 'Section'}:</strong> Custom banner added from Page Studio.\n</div>`
     );
-    setStatusMsg('');
+    setErrorMsg('');
   };
 
   const handleSaveBuiltIn = () => {
@@ -65,7 +67,17 @@ export const PageStudioPage: React.FC = () => {
       updatedBy: currentUserName,
       updatedAt: new Date().toISOString().slice(0, 10),
     });
-    setStatusMsg(`Saved in-browser customization for ${selectedRoute}`);
+    setErrorMsg('');
+    showToast(`Saved customization for ${selectedRoute}`);
+  };
+
+  const handleResetBuiltIn = () => {
+    if (!window.confirm(`Reset "${selectedRoute}" to its default title and layout?`)) return;
+    resetOverride(selectedRoute);
+    const meta = BUILT_IN_PAGES.find((p) => p.routePath === selectedRoute);
+    setEditorTitle(meta?.defaultTitle ?? '');
+    setEditorDesc(meta?.defaultDescription ?? '');
+    showToast(`Reset ${selectedRoute} to default`, 'info');
   };
 
   const handleCreateCustom = (e: React.FormEvent) => {
@@ -81,14 +93,21 @@ export const PageStudioPage: React.FC = () => {
       slug: cleanSlug,
       title: customTitle.trim(),
       description: customDesc.trim() || 'Custom internal page',
-      htmlContent: `<div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:8px;padding:18px;">\n  <h3 style="margin-top:0;color:#0f2744;">${customTitle.trim()}</h3>\n  <p style="color:#475569;">Edit this page anytime using the "Edit This Page" button in the top bar.</p>\n</div>`,
+      htmlContent: `<div style="background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:18px;">\n  <h3 style="margin-top:0;color:var(--text);">${customTitle.trim()}</h3>\n  <p style="color:var(--muted);">Edit this page anytime using the "Edit This Page" button in the top bar.</p>\n</div>`,
       updatedBy: currentUserName,
       updatedAt: new Date().toISOString().slice(0, 10),
     });
     setCustomSlug('');
     setCustomTitle('');
     setCustomDesc('');
+    showToast(`Created custom page "/custom/${cleanSlug}"`);
     navigate(`/custom/${cleanSlug}`);
+  };
+
+  const handleDeleteCustom = (slug: string, title: string) => {
+    if (!window.confirm(`Delete custom page "${title}"? This cannot be undone.`)) return;
+    deleteCustomPage(slug);
+    showToast(`Deleted custom page "${title}"`, 'info');
   };
 
   const handleExport = () => {
@@ -99,17 +118,20 @@ export const PageStudioPage: React.FC = () => {
     a.download = 'samsync-page-customizations.json';
     a.click();
     URL.revokeObjectURL(url);
+    showToast('Exported page customizations JSON');
   };
 
   const handleImport = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
     file.text().then((txt) => {
       try {
         importLayoutJson(txt);
-        setStatusMsg('Imported page customizations JSON successfully.');
+        setErrorMsg('');
+        showToast('Imported page customizations JSON');
       } catch {
-        setStatusMsg('Invalid JSON layout file.');
+        setErrorMsg('Invalid JSON layout file. Please select a valid Page Studio export.');
       }
     });
   };
@@ -118,13 +140,13 @@ export const PageStudioPage: React.FC = () => {
     <div>
       <div className="page-header">
         <div>
-          <h2>In-Browser Page Studio</h2>
+          <h1>In-Browser Page Studio</h1>
           <p className="page-desc">
-            Customize built-in page banners/titles or create new internal pages using sanitized HTML &amp; CSS without touching source code.
+            Customize built-in page banners and titles or create new internal pages using sanitized HTML &amp; CSS without touching source code.
           </p>
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
-          <button className="btn" onClick={handleExport}>
+          <button type="button" className="btn" onClick={handleExport}>
             <Download size={14} /> Export JSON
           </button>
           <label className="btn" style={{ cursor: 'pointer' }}>
@@ -134,20 +156,25 @@ export const PageStudioPage: React.FC = () => {
         </div>
       </div>
 
-      {statusMsg && <div className="alert-info">{statusMsg}</div>}
+      {errorMsg && (
+        <div className="alert-error" role="alert">
+          {errorMsg}
+        </div>
+      )}
 
       <div className="card">
         <div className="card-header">
           <h3>
-            <Code2 size={15} style={{ verticalAlign: 'middle', marginRight: 6 }} />
+            <Code2 size={15} style={{ verticalAlign: 'middle', marginRight: 6 }} aria-hidden="true" />
             Customize Built-In Pages
           </h3>
         </div>
         <div className="card-body">
           <div className="form-grid" style={{ marginBottom: 12 }}>
             <div className="form-group">
-              <label>Target Route</label>
+              <label htmlFor="studio-route">Target Route</label>
               <select
+                id="studio-route"
                 className="select"
                 value={selectedRoute}
                 onChange={(e) => handleSelectBuiltIn(e.target.value)}
@@ -160,16 +187,18 @@ export const PageStudioPage: React.FC = () => {
               </select>
             </div>
             <div className="form-group">
-              <label>Display Title Override</label>
+              <label htmlFor="studio-title">Display Title Override</label>
               <input
+                id="studio-title"
                 className="input"
                 value={editorTitle}
                 onChange={(e) => setEditorTitle(e.target.value)}
               />
             </div>
             <div className="form-group full">
-              <label>Subtitle Override</label>
+              <label htmlFor="studio-desc">Subtitle Override</label>
               <input
+                id="studio-desc"
                 className="input"
                 value={editorDesc}
                 onChange={(e) => setEditorDesc(e.target.value)}
@@ -179,10 +208,14 @@ export const PageStudioPage: React.FC = () => {
 
           <div className="studio-split">
             <div>
-              <div style={{ fontWeight: 700, fontSize: 12, color: 'var(--navy)', marginBottom: 6 }}>
+              <label
+                htmlFor="studio-html"
+                style={{ display: 'block', fontWeight: 700, fontSize: 12, color: 'var(--text)', marginBottom: 6 }}
+              >
                 Custom Banner HTML / Inline CSS
-              </div>
+              </label>
               <textarea
+                id="studio-html"
                 className="code-editor"
                 value={editorHtml}
                 onChange={(e) => setEditorHtml(e.target.value)}
@@ -190,7 +223,7 @@ export const PageStudioPage: React.FC = () => {
               />
             </div>
             <div>
-              <div style={{ fontWeight: 700, fontSize: 12, color: 'var(--navy)', marginBottom: 6 }}>
+              <div style={{ fontWeight: 700, fontSize: 12, color: 'var(--text)', marginBottom: 6 }}>
                 Live Sanitized Preview
               </div>
               <div
@@ -200,15 +233,15 @@ export const PageStudioPage: React.FC = () => {
             </div>
           </div>
 
-          <div style={{ display: 'flex', gap: 10, marginTop: 14 }}>
-            <button className="btn btn-primary" onClick={handleSaveBuiltIn}>
+          <div style={{ display: 'flex', gap: 10, marginTop: 14, flexWrap: 'wrap' }}>
+            <button type="button" className="btn btn-primary" onClick={handleSaveBuiltIn}>
               <Save size={14} /> Save Customization
             </button>
-            <button className="btn" onClick={() => navigate(selectedRoute)}>
+            <button type="button" className="btn" onClick={() => navigate(selectedRoute)}>
               Open Page
             </button>
             {overrides[selectedRoute] && (
-              <button className="btn" onClick={() => resetOverride(selectedRoute)}>
+              <button type="button" className="btn btn-danger" onClick={handleResetBuiltIn}>
                 <RotateCcw size={14} /> Reset Default
               </button>
             )}
@@ -224,8 +257,9 @@ export const PageStudioPage: React.FC = () => {
           <form onSubmit={handleCreateCustom} style={{ marginBottom: 16 }}>
             <div className="form-grid">
               <div className="form-group">
-                <label>Page Title *</label>
+                <label htmlFor="custom-page-title">Page Title *</label>
                 <input
+                  id="custom-page-title"
                   className="input"
                   required
                   placeholder="e.g. Onboarding Checklist"
@@ -234,8 +268,9 @@ export const PageStudioPage: React.FC = () => {
                 />
               </div>
               <div className="form-group">
-                <label>URL Slug *</label>
+                <label htmlFor="custom-page-slug">URL Slug *</label>
                 <input
+                  id="custom-page-slug"
                   className="input"
                   required
                   placeholder="e.g. onboarding-checklist"
@@ -244,8 +279,9 @@ export const PageStudioPage: React.FC = () => {
                 />
               </div>
               <div className="form-group full">
-                <label>Description</label>
+                <label htmlFor="custom-page-desc">Description</label>
                 <input
+                  id="custom-page-desc"
                   className="input"
                   placeholder="Short summary shown at top of page"
                   value={customDesc}
@@ -278,11 +314,16 @@ export const PageStudioPage: React.FC = () => {
                     {p.updatedAt} ({p.updatedBy})
                   </td>
                   <td style={{ display: 'flex', gap: 8 }}>
-                    <button className="btn" onClick={() => navigate(`/custom/${p.slug}`)}>
+                    <button type="button" className="btn" onClick={() => navigate(`/custom/${p.slug}`)}>
                       Open &amp; Edit
                     </button>
-                    <button className="btn" onClick={() => deleteCustomPage(p.slug)}>
-                      <Trash2 size={14} />
+                    <button
+                      type="button"
+                      className="btn btn-danger"
+                      aria-label={`Delete custom page ${p.title}`}
+                      onClick={() => handleDeleteCustom(p.slug, p.title)}
+                    >
+                      <Trash2 size={14} /> Delete
                     </button>
                   </td>
                 </tr>

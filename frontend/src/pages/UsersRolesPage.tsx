@@ -32,16 +32,16 @@ export const UsersRolesPage: React.FC = () => {
     <div>
       <div className="page-header">
         <div>
-          <h2>System Users &amp; RBAC Matrix</h2>
+          <h1>System Users &amp; Access Matrix</h1>
           <p className="page-desc">
-            Replaces misconfigured Dataverse roles (eliminating <code>prvPublishCustomization</code> on standard users) with clean server-enforced roles.
+            Least-privilege role assignments and capability matrix for Softcat SAM internal users (20&ndash;40 user scope).
           </p>
         </div>
       </div>
 
       <div className="card">
         <div className="card-header">
-          <h3>Internal Users (20&ndash;40 Max Capacity)</h3>
+          <h3>Internal Users ({users.length})</h3>
         </div>
         <div className="card-body">
           <div className="table-wrap">
@@ -88,7 +88,7 @@ export const UsersRolesPage: React.FC = () => {
                 <tr>
                   <th>Capability</th>
                   {ALL_ROLES.map((r) => (
-                    <th key={r} style={r === role ? { color: 'var(--blue)' } : undefined}>
+                    <th key={r} className={r === role ? 'col-active' : undefined}>
                       {r}
                     </th>
                   ))}
@@ -101,12 +101,13 @@ export const UsersRolesPage: React.FC = () => {
                     {ALL_ROLES.map((r) => {
                       const allowed = roleMatrix[r].includes(p.action);
                       return (
-                        <td key={r}>
+                        <td key={r} className={r === role ? 'col-active' : undefined}>
                           {allowed ? (
-                            <Check size={16} color="#16a34a" />
+                            <Check size={16} color="var(--green-fg)" aria-hidden="true" />
                           ) : (
-                            <Minus size={16} color="#cbd5e1" />
+                            <Minus size={16} color="var(--muted)" aria-hidden="true" />
                           )}
+                          <span className="sr-only">{allowed ? 'Allowed' : 'Not allowed'}</span>
                         </td>
                       );
                     })}

@@ -10,16 +10,16 @@ export interface BuiltInPageMeta {
 }
 
 export const BUILT_IN_PAGES: BuiltInPageMeta[] = [
-  { routePath: '/', defaultTitle: 'HomePage', defaultDescription: 'SAMSync 2.0 workspace overview and onboarding guide.' },
+  { routePath: '/', defaultTitle: 'Home', defaultDescription: 'SAM workspace overview and onboarding guide.' },
   { routePath: '/accounts', defaultTitle: 'Accounts', defaultDescription: 'Customer CRM records, managed service tiers, and HOT customer flags.' },
   { routePath: '/consultancy', defaultTitle: 'Consultancy', defaultDescription: 'Consultancy projects, order references, and delivery status.' },
   { routePath: '/tasks', defaultTitle: 'Consultancy Tasks', defaultDescription: 'Task-level tracking for active consultancy projects.' },
   { routePath: '/documents', defaultTitle: 'Documents', defaultDescription: 'Healthcheck and Buildsheet section configuration.' },
-  { routePath: '/servers', defaultTitle: 'Server Overview', defaultDescription: 'Hosted server health, storage, services, and automation RAG status.' },
+  { routePath: '/servers', defaultTitle: 'Server Overview', defaultDescription: 'Hosted server health, storage, services, and automation status.' },
   { routePath: '/reporting', defaultTitle: 'Reporting', defaultDescription: 'Joined Account, Product, and Renewal reporting view.' },
   { routePath: '/bugs-features', defaultTitle: 'Bugs & Features', defaultDescription: 'Internal issue and enhancement tracker.' },
   { routePath: '/cases', defaultTitle: 'Cases', defaultDescription: 'Support cases and priority tracking.' },
-  { routePath: '/mappings', defaultTitle: 'SN Account Mappings', defaultDescription: 'ServiceNow account reconciliation queue.' },
+  { routePath: '/mappings', defaultTitle: 'ServiceNow Mappings', defaultDescription: 'ServiceNow account reconciliation queue.' },
   { routePath: '/users', defaultTitle: 'Users & RBAC', defaultDescription: 'Internal user roster and 5-role permission matrix.' },
 ];
 
@@ -31,20 +31,20 @@ interface StoredStudioState {
 const DEFAULT_CUSTOM_PAGES: CustomPage[] = [
   {
     slug: 'team-announcements',
-    title: 'Team Announcements (Editable)',
-    description: 'Example custom page created and editable directly inside the browser.',
-    htmlContent: `<div style="background:#eff6ff;border:1px solid #bfdbfe;border-left:4px solid #2563eb;padding:14px 16px;border-radius:6px;margin-bottom:14px;">
-  <h3 style="margin:0 0 6px 0;color:#0f2744;">Welcome to SAMSync In-Browser Page Studio</h3>
-  <p style="margin:0;color:#1e3a8a;">Admins can edit this page's HTML &amp; inline styles right inside the browser—no source code deployment needed. Executable &lt;script&gt; tags are automatically stripped for security audit compliance.</p>
+    title: 'Team Announcements',
+    description: 'Editable team announcements and operational reminders.',
+    htmlContent: `<div style="background:var(--info-bg);border:1px solid var(--info-border);padding:14px 16px;border-radius:6px;margin-bottom:14px;">
+  <h3 style="margin:0 0 6px 0;color:var(--text);">Welcome to SAMSync Page Studio</h3>
+  <p style="margin:0;color:var(--info-fg);">Admins can edit this page's HTML &amp; inline styles right inside the browser—no source code deployment needed. Executable &lt;script&gt; tags are automatically stripped for security audit compliance.</p>
 </div>
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;">
-  <div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:8px;padding:14px;">
-    <strong style="color:#0f2744;">Q4 Healthcheck Freeze</strong>
-    <p style="margin:6px 0 0;color:#64748b;font-size:13px;">Submit final buildsheet updates before Friday 16:00 GMT.</p>
+  <div style="background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:14px;">
+    <strong style="color:var(--text);">Q4 Healthcheck Freeze</strong>
+    <p style="margin:6px 0 0;color:var(--muted);font-size:13px;">Submit final buildsheet updates before Friday 16:00 GMT.</p>
   </div>
-  <div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:8px;padding:14px;">
-    <strong style="color:#0f2744;">ServiceNow Pilot</strong>
-    <p style="margin:6px 0 0;color:#64748b;font-size:13px;">Account mapping review happens every Tuesday at 10:00.</p>
+  <div style="background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:14px;">
+    <strong style="color:var(--text);">ServiceNow Mapping Review</strong>
+    <p style="margin:6px 0 0;color:var(--muted);font-size:13px;">Account mapping review happens every Tuesday at 10:00.</p>
   </div>
 </div>`,
     updatedBy: 'Owen Harrison (Admin)',

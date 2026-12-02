@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Download, MessageSquare, Paperclip, Send, Trash2, X } from 'lucide-react';
 import { useRole } from '../auth/RoleContext';
+import { useToast } from '../context/ToastContext';
 import { NoteAttachment, TimelineNote } from '../types';
 
 interface CommentThreadProps {
@@ -38,6 +39,7 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
   canWrite,
 }) => {
   const { role, currentUserName } = useRole();
+  const { showToast } = useToast();
   const [body, setBody] = useState('');
   const [pendingAttachments, setPendingAttachments] = useState<NoteAttachment[]>([]);
   const [uploadError, setUploadError] = useState('');
@@ -67,8 +69,7 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
     e.target.value = '';
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const postComment = () => {
     if (!body.trim() && pendingAttachments.length === 0) return;
 
     const now = new Date();
@@ -88,6 +89,25 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
     setBody('');
     setPendingAttachments([]);
     setUploadError('');
+    showToast('Comment posted');
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    postComment();
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+      e.preventDefault();
+      postComment();
+    }
+  };
+
+  const handleDelete = (noteId: string) => {
+    if (!window.confirm('Delete this comment and its attachments?')) return;
+    onDeleteNote(noteId);
+    showToast('Comment deleted', 'info');
   };
 
   return (
@@ -96,18 +116,24 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
         <form onSubmit={handleSubmit} className="card" style={{ marginBottom: 16 }}>
           <div className="card-body">
             <div className="form-group" style={{ marginBottom: 10 }}>
-              <label>Add Comment or Timeline Note</label>
+              <label htmlFor={`comment-input-${entityId}`}>
+                Add Comment or Timeline Note <span style={{ fontWeight: 400 }}>(Ctrl+Enter to post)</span>
+              </label>
               <textarea
+                id={`comment-input-${entityId}`}
                 className="textarea"
                 rows={3}
                 value={body}
                 onChange={(e) => setBody(e.target.value)}
+                onKeyDown={handleKeyDown}
                 placeholder={`Write an update for this ${entityType.toLowerCase()}...`}
               />
             </div>
 
             {uploadError && (
-              <div style={{ color: '#991b1b', fontSize: 12, marginBottom: 8 }}>{uploadError}</div>
+              <div className="alert-error" role="alert" style={{ marginBottom: 10, padding: '8px 10px' }}>
+                {uploadError}
+              </div>
             )}
 
             {pendingAttachments.length > 0 && (
@@ -118,7 +144,7 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
                     className="badge badge-blue"
                     style={{ padding: '4px 9px', gap: 6 }}
                   >
-                    <Paperclip size={12} />
+                    <Paperclip size={12} aria-hidden="true" />
                     {att.fileName} ({formatBytes(att.fileSizeBytes)})
                     <button
                       type="button"
@@ -133,6 +159,7 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
                         color: 'inherit',
                         display: 'inline-flex',
                       }}
+                      aria-label={`Remove attachment ${att.fileName}`}
                       title="Remove attachment"
                     >
                       <X size={12} />
@@ -165,9 +192,9 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
       )}
 
       {notes.length === 0 ? (
-        <div style={{ textAlign: 'center', padding: '24px 12px', color: 'var(--muted)' }}>
-          <MessageSquare size={24} style={{ opacity: 0.4, marginBottom: 6 }} />
-          <div>No comments or attachments yet.</div>
+        <div className="empty-state">
+          <MessageSquare size={24} style={{ opacity: 0.45 }} aria-hidden="true" />
+          <p>No comments or attachments yet.</p>
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -177,7 +204,7 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
               <div
                 key={note.id}
                 style={{
-                  background: '#f8fafc',
+                  background: 'var(--surface-alt)',
                   border: '1px solid var(--border)',
                   borderRadius: 8,
                   padding: '12px 14px',
@@ -193,7 +220,7 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
                   }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                    <strong style={{ color: 'var(--navy)' }}>{note.authorName}</strong>
+                    <strong style={{ color: 'var(--text)' }}>{note.authorName}</strong>
                     <span className="badge badge-gray">{note.authorRole}</span>
                     <span style={{ fontSize: 12, color: 'var(--muted)' }}>{note.createdAt}</span>
                   </div>
@@ -202,7 +229,8 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
                       type="button"
                       className="btn-icon"
                       style={{ color: 'var(--muted)' }}
-                      onClick={() => onDeleteNote(note.id)}
+                      onClick={() => handleDelete(note.id)}
+                      aria-label={`Delete comment by ${note.authorName}`}
                       title="Delete comment"
                     >
                       <Trash2 size={14} />
@@ -222,7 +250,7 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
                         className="badge badge-blue"
                         style={{ textDecoration: 'none', padding: '4px 9px' }}
                       >
-                        <Download size={12} />
+                        <Download size={12} aria-hidden="true" />
                         {att.fileName} ({formatBytes(att.fileSizeBytes)})
                       </a>
                     ))}

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Code2, RotateCcw, Save, X } from 'lucide-react';
 import { useRole } from '../auth/RoleContext';
 import { BUILT_IN_PAGES, usePageContent } from '../context/PageContentContext';
+import { useToast } from '../context/ToastContext';
 import { sanitizeHtml } from '../utils/sanitizeHtml';
 
 interface PageEditorDrawerProps {
@@ -14,6 +15,7 @@ export const PageEditorDrawer: React.FC<PageEditorDrawerProps> = ({ routePath, o
   const { currentUserName, can } = useRole();
   const { getOverride, saveOverride, resetOverride, customPages, saveCustomPage } =
     usePageContent();
+  const { showToast } = useToast();
 
   const isCustomRoute = routePath.startsWith('/custom/');
   const customSlug = isCustomRoute ? routePath.replace('/custom/', '') : '';
@@ -36,10 +38,19 @@ export const PageEditorDrawer: React.FC<PageEditorDrawerProps> = ({ routePath, o
       setDescription(existingOverride?.description ?? builtInMeta?.defaultDescription ?? '');
       setHtmlCode(
         existingOverride?.customHtml ??
-          `<div style="background:#eff6ff;border:1px solid #bfdbfe;border-left:4px solid #2563eb;padding:10px 14px;border-radius:6px;margin-bottom:14px;">\n  <strong>Notice:</strong> Custom HTML block edited in-browser.\n</div>`
+          `<div style="background:var(--info-bg);border:1px solid var(--info-border);padding:10px 14px;border-radius:6px;margin-bottom:14px;color:var(--info-fg);">\n  <strong>Notice:</strong> Custom HTML block edited in-browser.\n</div>`
       );
     }
   }, [open, routePath, customPage, existingOverride, builtInMeta]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
 
   if (!open || !can('pages:edit')) return null;
 
@@ -66,35 +77,56 @@ export const PageEditorDrawer: React.FC<PageEditorDrawerProps> = ({ routePath, o
         updatedAt: today,
       });
     }
+    showToast(`Saved page customization for ${routePath}`);
+    onClose();
+  };
+
+  const handleReset = () => {
+    if (!window.confirm(`Reset "${routePath}" back to its default layout and title?`)) return;
+    resetOverride(routePath);
+    showToast(`Reset ${routePath} to default`, 'info');
     onClose();
   };
 
   return (
     <div className="overlay" onClick={onClose}>
-      <div className="drawer" style={{ width: 'min(920px, 96vw)' }} onClick={(e) => e.stopPropagation()}>
+      <div
+        className="drawer"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="page-editor-title"
+        style={{ width: 'min(920px, 96vw)' }}
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="drawer-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <Code2 size={18} />
-            <h3>In-Browser Page Editor &mdash; {routePath}</h3>
+            <Code2 size={18} aria-hidden="true" />
+            <h3 id="page-editor-title">In-Browser Page Editor &mdash; {routePath}</h3>
           </div>
-          <button className="btn-icon" onClick={onClose}>
+          <button type="button" className="btn-icon" aria-label="Close page editor" onClick={onClose}>
             <X size={18} />
           </button>
         </div>
 
         <div className="drawer-body">
           <div className="alert-info">
-            Edit the page title, subtitle, or add custom HTML/CSS directly inside the browser. For security audit compliance, executable scripts and event handlers are automatically stripped.
+            Edit the page title, subtitle, or add custom HTML/CSS directly inside the browser. Executable scripts and event handlers are automatically stripped.
           </div>
 
           <div className="form-grid" style={{ marginBottom: 14 }}>
             <div className="form-group">
-              <label>Page Title</label>
-              <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} />
+              <label htmlFor="drawer-page-title">Page Title</label>
+              <input
+                id="drawer-page-title"
+                className="input"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+              />
             </div>
             <div className="form-group">
-              <label>Page Subtitle / Banner Note</label>
+              <label htmlFor="drawer-page-subtitle">Page Subtitle / Banner Note</label>
               <input
+                id="drawer-page-subtitle"
                 className="input"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
@@ -104,10 +136,14 @@ export const PageEditorDrawer: React.FC<PageEditorDrawerProps> = ({ routePath, o
 
           <div className="studio-split">
             <div>
-              <div style={{ fontWeight: 700, fontSize: 12, color: 'var(--navy)', marginBottom: 6 }}>
+              <label
+                htmlFor="drawer-page-html"
+                style={{ display: 'block', fontWeight: 700, fontSize: 12, color: 'var(--text)', marginBottom: 6 }}
+              >
                 HTML / Inline CSS Source
-              </div>
+              </label>
               <textarea
+                id="drawer-page-html"
                 className="code-editor"
                 value={htmlCode}
                 onChange={(e) => setHtmlCode(e.target.value)}
@@ -115,12 +151,14 @@ export const PageEditorDrawer: React.FC<PageEditorDrawerProps> = ({ routePath, o
               />
             </div>
             <div>
-              <div style={{ fontWeight: 700, fontSize: 12, color: 'var(--navy)', marginBottom: 6 }}>
+              <div style={{ fontWeight: 700, fontSize: 12, color: 'var(--text)', marginBottom: 6 }}>
                 Live Sanitized Preview
               </div>
               <div
                 className="studio-preview"
-                dangerouslySetInnerHTML={{ __html: safePreview || '<span style="color:#94a3b8;">(Empty block)</span>' }}
+                dangerouslySetInnerHTML={{
+                  __html: safePreview || '<span style="color:var(--muted);">(Empty block)</span>',
+                }}
               />
             </div>
           </div>
@@ -128,14 +166,7 @@ export const PageEditorDrawer: React.FC<PageEditorDrawerProps> = ({ routePath, o
 
         <div className="modal-footer">
           {!isCustomRoute && existingOverride && (
-            <button
-              type="button"
-              className="btn"
-              onClick={() => {
-                resetOverride(routePath);
-                onClose();
-              }}
-            >
+            <button type="button" className="btn btn-danger" onClick={handleReset}>
               <RotateCcw size={14} /> Reset Page to Default
             </button>
           )}

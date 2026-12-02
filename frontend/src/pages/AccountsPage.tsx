@@ -1,18 +1,27 @@
-import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Flame, Plus, Search, X } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { ArrowUpDown, Building2, Flame, Plus, Search, X } from 'lucide-react';
 import { useRole } from '../auth/RoleContext';
 import { useSamSyncData } from '../context/SamSyncDataContext';
+import { useToast } from '../context/ToastContext';
 import { Account } from '../types';
 
+type SortKey = 'name' | 'platform' | 'renewalDate';
+
 export const AccountsPage: React.FC = () => {
-  const { can } = useRole();
+  const { can, currentUserName } = useRole();
   const { accounts, renewals, addAccount } = useSamSyncData();
+  const { showToast } = useToast();
   const navigate = useNavigate();
 
   const [search, setSearch] = useState('');
   const [platformFilter, setPlatformFilter] = useState('All');
+  const [sortKey, setSortKey] = useState<SortKey>('name');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
+
   const [showCreate, setShowCreate] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState('');
 
   const [newName, setNewName] = useState('');
   const [newType, setNewType] = useState<Account['customerType']>('Platform');
@@ -21,67 +30,107 @@ export const AccountsPage: React.FC = () => {
   const [newDevices, setNewDevices] = useState(1000);
   const [newHot, setNewHot] = useState(false);
 
+  useEffect(() => {
+    if (!showCreate) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowCreate(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showCreate]);
+
   const platforms = ['All', ...Array.from(new Set(accounts.map((a) => a.platform)))];
 
-  const filtered = accounts.filter((a) => {
-    const matchesSearch =
-      a.name.toLowerCase().includes(search.toLowerCase()) ||
-      (a.serviceNowId ?? '').toLowerCase().includes(search.toLowerCase());
-    const matchesPlatform = platformFilter === 'All' || a.platform === platformFilter;
-    return matchesSearch && matchesPlatform;
-  });
+  const hasFilters = search.trim() !== '' || platformFilter !== 'All';
+
+  const filtered = accounts
+    .filter((a) => {
+      const matchesSearch =
+        a.name.toLowerCase().includes(search.toLowerCase()) ||
+        (a.serviceNowId ?? '').toLowerCase().includes(search.toLowerCase());
+      const matchesPlatform = platformFilter === 'All' || a.platform === platformFilter;
+      return matchesSearch && matchesPlatform;
+    })
+    .sort((a, b) => {
+      const valA = (a[sortKey] ?? '').toLowerCase();
+      const valB = (b[sortKey] ?? '').toLowerCase();
+      return sortDir === 'asc' ? valA.localeCompare(valB) : valB.localeCompare(valA);
+    });
+
+  const toggleSort = (key: SortKey) => {
+    if (sortKey === key) {
+      setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortKey(key);
+      setSortDir('asc');
+    }
+  };
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newName.trim()) return;
+    if (!newName.trim() || submitting) return;
 
-    const id = `acc-${Date.now()}`;
-    const payload: Account = {
-      id,
-      name: newName.trim(),
-      customerType: newType,
-      platform: newPlatform,
-      platformLocation: newLocation,
-      isManagedService: newType !== 'Consultancy only',
-      managedServiceType: newType === 'Consultancy only' ? undefined : 'SAM Tier 1',
-      deviceCount: Number(newDevices) || 0,
-      isHotCustomer: newHot,
-      hotEscalationLevel: newHot ? 'Priority Escalation' : undefined,
-      samSupportOwner: 'Samira Patel',
-      intelligenceAnalyst: 'Hannah Wright',
-      l3Escalation: 'Owen Harrison',
-      itxmSpecialist: 'Daniel Cho',
-      accountManager: 'Claire Bennett',
-      billingSchedule: 'Annual',
-      vendors: 'Microsoft',
-      includeAmsInReports: false,
-      enableTier2Uploads: false,
-      archiveMachines: false,
-      saasReporting: false,
-    };
+    setSubmitting(true);
+    setSubmitError('');
+    try {
+      const id = `acc-${Date.now()}`;
+      const payload: Account = {
+        id,
+        name: newName.trim(),
+        customerType: newType,
+        platform: newPlatform.trim() || 'Snow License Manager',
+        platformLocation: newLocation.trim() || 'Softcat Hosted (UK South)',
+        isManagedService: newType !== 'Consultancy only',
+        managedServiceType: newType === 'Consultancy only' ? undefined : 'SAM Tier 1',
+        deviceCount: Math.max(0, Number(newDevices) || 0),
+        isHotCustomer: newHot,
+        hotEscalationLevel: newHot ? 'Priority Escalation' : undefined,
+        samSupportOwner: currentUserName.replace(/\s*\([^)]*\)$/, ''),
+        intelligenceAnalyst: 'Unassigned',
+        l3Escalation: 'Unassigned',
+        itxmSpecialist: 'Unassigned',
+        accountManager: 'Unassigned',
+        billingSchedule: 'Annual',
+        vendors: '',
+        includeAmsInReports: false,
+        enableTier2Uploads: false,
+        archiveMachines: false,
+        saasReporting: false,
+      };
 
-    await addAccount(payload);
-    setNewName('');
-    setNewHot(false);
-    setShowCreate(false);
-    navigate(`/accounts/${id}`);
+      await addAccount(payload);
+      setNewName('');
+      setNewHot(false);
+      setShowCreate(false);
+      showToast(`Created account "${payload.name}"`);
+      navigate(`/accounts/${id}`);
+    } catch (err) {
+      setSubmitError(err instanceof Error ? err.message : 'Unable to create account.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
     <div>
       <div className="page-header">
         <div>
-          <h2>My Active Accounts</h2>
+          <h1>My Active Accounts</h1>
           <p className="page-desc">
-            Click any customer row to open the full-page Account workspace (Summary, Timeline, Renewals, Products, Intelligence, Documents).
+            Select a customer account to open its workspace (Summary, Timeline, Renewals, Products, Intelligence, Documents).
           </p>
         </div>
         <button
+          type="button"
           className="btn btn-primary"
           disabled={!can('accounts:write')}
-          onClick={() => setShowCreate(true)}
+          title={can('accounts:write') ? 'Create a new customer account' : 'Read-only for current role'}
+          onClick={() => {
+            setSubmitError('');
+            setShowCreate(true);
+          }}
         >
-          <Plus size={15} /> New Account
+          <Plus size={15} aria-hidden="true" /> New Account
         </button>
       </div>
 
@@ -109,9 +158,10 @@ export const AccountsPage: React.FC = () => {
           <div className="toolbar">
             <div className="toolbar-left">
               <div className="search-box">
-                <Search size={15} />
+                <Search size={15} aria-hidden="true" />
                 <input
                   className="input"
+                  aria-label="Search accounts by name or ServiceNow ID"
                   placeholder="Search account or ServiceNow ID..."
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
@@ -119,6 +169,7 @@ export const AccountsPage: React.FC = () => {
               </div>
               <select
                 className="select"
+                aria-label="Filter accounts by platform"
                 value={platformFilter}
                 onChange={(e) => setPlatformFilter(e.target.value)}
               >
@@ -128,81 +179,143 @@ export const AccountsPage: React.FC = () => {
                   </option>
                 ))}
               </select>
+              {hasFilters && (
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => {
+                    setSearch('');
+                    setPlatformFilter('All');
+                  }}
+                >
+                  Clear filters
+                </button>
+              )}
             </div>
             <span style={{ fontSize: 12.5, color: 'var(--muted)' }}>
               Showing {filtered.length} of {accounts.length} accounts
             </span>
           </div>
 
-          <div className="table-wrap">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Account Name</th>
-                  <th>Platform</th>
-                  <th>Platform Location</th>
-                  <th>Renewal Date</th>
-                  <th>ITXM Specialist</th>
-                  <th>Is Managed Service</th>
-                  <th>Analyst Aligned</th>
-                  <th>HOT</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.map((acc) => (
-                  <tr
-                    key={acc.id}
-                    className="clickable"
-                    onClick={() => navigate(`/accounts/${acc.id}`)}
-                  >
-                    <td>
-                      <div style={{ fontWeight: 600, color: 'var(--accent)' }}>{acc.name}</div>
-                      <div style={{ fontSize: 11.5, color: 'var(--muted)' }}>
-                        {acc.serviceNowId ?? 'Unmapped SN ID'}
-                      </div>
-                    </td>
-                    <td>{acc.platform}</td>
-                    <td>{acc.platformLocation}</td>
-                    <td>{acc.renewalDate ?? '—'}</td>
-                    <td>{acc.itxmSpecialist}</td>
-                    <td>
-                      <span className={`badge ${acc.isManagedService ? 'badge-green' : 'badge-gray'}`}>
-                        {acc.isManagedService ? 'Yes' : 'No'}
-                      </span>
-                    </td>
-                    <td>{acc.intelligenceAnalyst}</td>
-                    <td>
-                      {acc.isHotCustomer ? (
-                        <span className="badge badge-red">
-                          <Flame size={12} /> Yes
-                        </span>
-                      ) : (
-                        <span className="badge badge-gray">No</span>
-                      )}
-                    </td>
+          {filtered.length === 0 ? (
+            <div className="empty-state">
+              <Building2 size={28} style={{ opacity: 0.45 }} aria-hidden="true" />
+              <p>No customer accounts match your current search or platform filter.</p>
+              {hasFilters && (
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => {
+                    setSearch('');
+                    setPlatformFilter('All');
+                  }}
+                >
+                  Clear filters
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th aria-sort={sortKey === 'name' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}>
+                      <button type="button" className="sort-btn" onClick={() => toggleSort('name')}>
+                        Account Name <ArrowUpDown size={12} aria-hidden="true" />
+                      </button>
+                    </th>
+                    <th aria-sort={sortKey === 'platform' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}>
+                      <button type="button" className="sort-btn" onClick={() => toggleSort('platform')}>
+                        Platform <ArrowUpDown size={12} aria-hidden="true" />
+                      </button>
+                    </th>
+                    <th>Platform Location</th>
+                    <th aria-sort={sortKey === 'renewalDate' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}>
+                      <button type="button" className="sort-btn" onClick={() => toggleSort('renewalDate')}>
+                        Renewal Date <ArrowUpDown size={12} aria-hidden="true" />
+                      </button>
+                    </th>
+                    <th>
+                      <abbr title="IT Experience Management Specialist">ITXM Specialist</abbr>
+                    </th>
+                    <th>Managed Service</th>
+                    <th>Analyst Aligned</th>
+                    <th>
+                      <abbr title="High-Priority Operational Escalation">HOT</abbr>
+                    </th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {filtered.map((acc) => (
+                    <tr key={acc.id}>
+                      <td>
+                        <Link to={`/accounts/${acc.id}`} className="table-link">
+                          {acc.name}
+                        </Link>
+                        <div style={{ fontSize: 11.5, color: 'var(--muted)' }}>
+                          {acc.serviceNowId ?? 'Unmapped ServiceNow ID'}
+                        </div>
+                      </td>
+                      <td>{acc.platform}</td>
+                      <td>{acc.platformLocation}</td>
+                      <td>{acc.renewalDate ?? '—'}</td>
+                      <td>{acc.itxmSpecialist}</td>
+                      <td>
+                        <span className={`badge ${acc.isManagedService ? 'badge-green' : 'badge-gray'}`}>
+                          {acc.isManagedService ? 'Yes' : 'No'}
+                        </span>
+                      </td>
+                      <td>{acc.intelligenceAnalyst}</td>
+                      <td>
+                        {acc.isHotCustomer ? (
+                          <span className="badge badge-red">
+                            <Flame size={12} aria-hidden="true" /> Yes
+                          </span>
+                        ) : (
+                          <span className="badge badge-gray">No</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       </div>
 
       {showCreate && (
         <div className="overlay-center" onClick={() => setShowCreate(false)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
+          <div
+            className="modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="create-account-title"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="modal-header">
-              <h3>New Customer Account</h3>
-              <button className="btn-icon" onClick={() => setShowCreate(false)}>
+              <h3 id="create-account-title">New Customer Account</h3>
+              <button
+                type="button"
+                className="btn-icon"
+                aria-label="Close modal"
+                onClick={() => setShowCreate(false)}
+              >
                 <X size={18} />
               </button>
             </div>
             <form onSubmit={handleCreate}>
               <div className="modal-body">
+                {submitError && (
+                  <div className="alert-error" role="alert">
+                    {submitError}
+                  </div>
+                )}
                 <div className="form-grid">
                   <div className="form-group full">
-                    <label>Account Name *</label>
+                    <label htmlFor="new-acc-name">Account Name *</label>
                     <input
+                      id="new-acc-name"
                       className="input"
                       required
                       value={newName}
@@ -211,8 +324,9 @@ export const AccountsPage: React.FC = () => {
                     />
                   </div>
                   <div className="form-group">
-                    <label>Customer Type</label>
+                    <label htmlFor="new-acc-type">Customer Type</label>
                     <select
+                      id="new-acc-type"
                       className="select"
                       value={newType}
                       onChange={(e) => setNewType(e.target.value as Account['customerType'])}
@@ -223,33 +337,38 @@ export const AccountsPage: React.FC = () => {
                     </select>
                   </div>
                   <div className="form-group">
-                    <label>Platform</label>
+                    <label htmlFor="new-acc-platform">Platform</label>
                     <input
+                      id="new-acc-platform"
                       className="input"
                       value={newPlatform}
                       onChange={(e) => setNewPlatform(e.target.value)}
                     />
                   </div>
                   <div className="form-group">
-                    <label>Platform Location</label>
+                    <label htmlFor="new-acc-location">Platform Location</label>
                     <input
+                      id="new-acc-location"
                       className="input"
                       value={newLocation}
                       onChange={(e) => setNewLocation(e.target.value)}
                     />
                   </div>
                   <div className="form-group">
-                    <label>Device Count</label>
+                    <label htmlFor="new-acc-devices">Device Count</label>
                     <input
+                      id="new-acc-devices"
                       className="input"
                       type="number"
+                      min={0}
                       value={newDevices}
-                      onChange={(e) => setNewDevices(Number(e.target.value))}
+                      onChange={(e) => setNewDevices(Math.max(0, Number(e.target.value)))}
                     />
                   </div>
                   <div className="form-group full">
-                    <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <label htmlFor="new-acc-hot" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                       <input
+                        id="new-acc-hot"
                         type="checkbox"
                         checked={newHot}
                         onChange={(e) => setNewHot(e.target.checked)}
@@ -263,8 +382,8 @@ export const AccountsPage: React.FC = () => {
                 <button type="button" className="btn" onClick={() => setShowCreate(false)}>
                   Cancel
                 </button>
-                <button type="submit" className="btn btn-primary">
-                  Create &amp; Open
+                <button type="submit" className="btn btn-primary" disabled={submitting}>
+                  {submitting ? 'Creating...' : 'Create & Open'}
                 </button>
               </div>
             </form>

@@ -1,70 +1,135 @@
-import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Plus, X } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { ArrowUpDown, Briefcase, Plus, Search, X } from 'lucide-react';
 import { useRole } from '../auth/RoleContext';
 import { useSamSyncData } from '../context/SamSyncDataContext';
+import { useToast } from '../context/ToastContext';
 import { ConsultancyProject } from '../types';
 
+type SortKey = 'projectName' | 'accountName' | 'status' | 'bookedDate';
+
 export const ConsultancyPage: React.FC = () => {
-  const { can } = useRole();
+  const { can, currentUserName } = useRole();
   const { projects, accounts, addProject } = useSamSyncData();
+  const { showToast } = useToast();
   const navigate = useNavigate();
 
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('All');
+  const [sortKey, setSortKey] = useState<SortKey>('bookedDate');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
+
   const [showCreate, setShowCreate] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState('');
+
   const [name, setName] = useState('');
   const [accountId, setAccountId] = useState(accounts[0]?.id ?? 'acc-001');
   const [workType, setWorkType] = useState<ConsultancyProject['workType']>('Healthcheck');
   const [hours, setHours] = useState(16);
   const [chargeable, setChargeable] = useState(true);
+  const [orderReference, setOrderReference] = useState('');
+
+  useEffect(() => {
+    if (!showCreate) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowCreate(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showCreate]);
 
   const showFinance = can('consultancy:finance');
+  const hasFilters = search.trim() !== '' || statusFilter !== 'All';
+
+  const filtered = projects
+    .filter((p) => {
+      const matchesText =
+        p.projectName.toLowerCase().includes(search.toLowerCase()) ||
+        p.accountName.toLowerCase().includes(search.toLowerCase()) ||
+        p.consultant.toLowerCase().includes(search.toLowerCase()) ||
+        p.orderReference.toLowerCase().includes(search.toLowerCase());
+      const matchesStatus = statusFilter === 'All' || p.status === statusFilter;
+      return matchesText && matchesStatus;
+    })
+    .sort((a, b) => {
+      const valA = (a[sortKey] ?? '').toLowerCase();
+      const valB = (b[sortKey] ?? '').toLowerCase();
+      return sortDir === 'asc' ? valA.localeCompare(valB) : valB.localeCompare(valA);
+    });
+
+  const toggleSort = (key: SortKey) => {
+    if (sortKey === key) {
+      setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortKey(key);
+      setSortDir('asc');
+    }
+  };
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) return;
-    const acc = accounts.find((a) => a.id === accountId) ?? accounts[0];
-    const id = `prj-${Date.now()}`;
-    const payload: ConsultancyProject = {
-      id,
-      projectName: name.trim(),
-      accountId: acc.id,
-      accountName: acc.name,
-      consultant: 'Alex Mercer',
-      ownerName: 'Owen Harrison',
-      status: 'New',
-      workType,
-      estimatedHours: Number(hours) || 8,
-      chargeable,
-      invoiced: false,
-      revenue: chargeable ? Number(hours) * 200 : 0,
-      grossProfit: chargeable ? Number(hours) * 130 : 0,
-      orderReference: chargeable ? 'ORD-NEW-01' : '',
-      purchaseOrderReference: '',
-      statementOfWorkName: '',
-      bookedDate: new Date().toISOString().slice(0, 10),
-      description: 'Created in SAMSync 2.0.',
-    };
-    await addProject(payload);
-    setName('');
-    setShowCreate(false);
-    navigate(`/consultancy/${id}`);
+    if (!name.trim() || submitting) return;
+
+    setSubmitting(true);
+    setSubmitError('');
+    try {
+      const acc = accounts.find((a) => a.id === accountId) ?? accounts[0];
+      const id = `prj-${Date.now()}`;
+      const cleanName = currentUserName.replace(/\s*\([^)]*\)$/, '');
+      const payload: ConsultancyProject = {
+        id,
+        projectName: name.trim(),
+        accountId: acc.id,
+        accountName: acc.name,
+        consultant: cleanName,
+        ownerName: cleanName,
+        status: 'New',
+        workType,
+        estimatedHours: Math.max(0, Number(hours) || 0),
+        chargeable,
+        invoiced: false,
+        revenue: 0,
+        grossProfit: 0,
+        orderReference: chargeable ? orderReference.trim() : '',
+        purchaseOrderReference: '',
+        statementOfWorkName: '',
+        bookedDate: new Date().toISOString().slice(0, 10),
+        description: '',
+      };
+      await addProject(payload);
+      setName('');
+      setOrderReference('');
+      setShowCreate(false);
+      showToast(`Created project "${payload.projectName}"`);
+      navigate(`/consultancy/${id}`);
+    } catch (err) {
+      setSubmitError(err instanceof Error ? err.message : 'Unable to create project.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
     <div>
       <div className="page-header">
         <div>
-          <h2>Active Consultancy Projects</h2>
+          <h1>Active Consultancy Projects</h1>
           <p className="page-desc">
-            Click any project to open its full-page workspace (General, Timeline/Attachments, Consultant &amp; Order Details, Tasks, Documents).
+            Select a project to manage General details, Timeline &amp; Attachments, Consultant &amp; Order Details, Tasks, and Documents.
           </p>
         </div>
         <button
+          type="button"
           className="btn btn-primary"
           disabled={!can('consultancy:write')}
-          onClick={() => setShowCreate(true)}
+          title={can('consultancy:write') ? 'Create a new consultancy project' : 'Read-only for current role'}
+          onClick={() => {
+            setSubmitError('');
+            setShowCreate(true);
+          }}
         >
-          <Plus size={15} /> New Consultancy Project
+          <Plus size={15} aria-hidden="true" /> New Consultancy Project
         </button>
       </div>
 
@@ -95,70 +160,166 @@ export const ConsultancyPage: React.FC = () => {
 
       <div className="card">
         <div className="card-body">
-          <div className="table-wrap">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Customer</th>
-                  <th>Project Name</th>
-                  <th>Owner</th>
-                  <th>Consultant</th>
-                  <th>Consultancy Type</th>
-                  <th>Status</th>
-                  <th>Project Booked</th>
-                  <th>Chargeable</th>
-                  <th>Invoiced</th>
-                  <th>OREF</th>
-                  {showFinance && <th>Revenue</th>}
-                </tr>
-              </thead>
-              <tbody>
-                {projects.map((p) => (
-                  <tr
-                    key={p.id}
-                    className="clickable"
-                    onClick={() => navigate(`/consultancy/${p.id}`)}
-                  >
-                    <td>{p.accountName}</td>
-                    <td style={{ fontWeight: 600, color: 'var(--accent)' }}>{p.projectName}</td>
-                    <td>{p.ownerName}</td>
-                    <td>{p.consultant}</td>
-                    <td>{p.workType}</td>
-                    <td>
-                      <span className="badge badge-blue">{p.status}</span>
-                    </td>
-                    <td>{p.bookedDate}</td>
-                    <td>{p.chargeable ? 'Yes' : 'No'}</td>
-                    <td>
-                      <span className={`badge ${p.invoiced ? 'badge-green' : 'badge-amber'}`}>
-                        {p.invoiced ? 'Yes' : 'No'}
-                      </span>
-                    </td>
-                    <td>{p.orderReference || '—'}</td>
-                    {showFinance && <td>£{p.revenue.toLocaleString()}</td>}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className="toolbar">
+            <div className="toolbar-left">
+              <div className="search-box">
+                <Search size={15} aria-hidden="true" />
+                <input
+                  className="input"
+                  aria-label="Search consultancy projects"
+                  placeholder="Search project, customer, consultant, or OREF..."
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
+              </div>
+              <select
+                className="select"
+                aria-label="Filter projects by status"
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+              >
+                <option value="All">Status: All</option>
+                <option value="New">New</option>
+                <option value="In Progress">In Progress</option>
+                <option value="Awaiting Sign-Off">Awaiting Sign-Off</option>
+                <option value="Completed">Completed</option>
+              </select>
+              {hasFilters && (
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => {
+                    setSearch('');
+                    setStatusFilter('All');
+                  }}
+                >
+                  Clear filters
+                </button>
+              )}
+            </div>
+            <span style={{ fontSize: 12.5, color: 'var(--muted)' }}>
+              Showing {filtered.length} of {projects.length} projects
+            </span>
           </div>
+
+          {filtered.length === 0 ? (
+            <div className="empty-state">
+              <Briefcase size={28} style={{ opacity: 0.45 }} aria-hidden="true" />
+              <p>No consultancy projects match your current filter.</p>
+              {hasFilters && (
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => {
+                    setSearch('');
+                    setStatusFilter('All');
+                  }}
+                >
+                  Clear filters
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th aria-sort={sortKey === 'projectName' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}>
+                      <button type="button" className="sort-btn" onClick={() => toggleSort('projectName')}>
+                        Project Name <ArrowUpDown size={12} aria-hidden="true" />
+                      </button>
+                    </th>
+                    <th aria-sort={sortKey === 'accountName' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}>
+                      <button type="button" className="sort-btn" onClick={() => toggleSort('accountName')}>
+                        Customer <ArrowUpDown size={12} aria-hidden="true" />
+                      </button>
+                    </th>
+                    <th>Consultant</th>
+                    <th>Type</th>
+                    <th aria-sort={sortKey === 'status' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}>
+                      <button type="button" className="sort-btn" onClick={() => toggleSort('status')}>
+                        Status <ArrowUpDown size={12} aria-hidden="true" />
+                      </button>
+                    </th>
+                    <th aria-sort={sortKey === 'bookedDate' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}>
+                      <button type="button" className="sort-btn" onClick={() => toggleSort('bookedDate')}>
+                        Booked <ArrowUpDown size={12} aria-hidden="true" />
+                      </button>
+                    </th>
+                    <th>Invoiced</th>
+                    <th>
+                      <abbr title="Softcat Order Reference">Order Ref (OREF)</abbr>
+                    </th>
+                    {showFinance && <th>Revenue</th>}
+                  </tr>
+                </thead>
+                <tbody>
+                  {filtered.map((p) => (
+                    <tr key={p.id}>
+                      <td>
+                        <Link to={`/consultancy/${p.id}`} className="table-link">
+                          {p.projectName}
+                        </Link>
+                      </td>
+                      <td>{p.accountName}</td>
+                      <td>{p.consultant}</td>
+                      <td>{p.workType}</td>
+                      <td>
+                        <span className="badge badge-blue">{p.status}</span>
+                      </td>
+                      <td>{p.bookedDate}</td>
+                      <td>
+                        {p.chargeable ? (
+                          <span className={`badge ${p.invoiced ? 'badge-green' : 'badge-amber'}`}>
+                            {p.invoiced ? 'Invoiced' : 'Pending'}
+                          </span>
+                        ) : (
+                          <span className="badge badge-gray">Non-Chargeable</span>
+                        )}
+                      </td>
+                      <td>{p.orderReference || '—'}</td>
+                      {showFinance && <td>£{p.revenue.toLocaleString()}</td>}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       </div>
 
       {showCreate && (
         <div className="overlay-center" onClick={() => setShowCreate(false)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
+          <div
+            className="modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="create-project-title"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="modal-header">
-              <h3>New Consultancy Project</h3>
-              <button className="btn-icon" onClick={() => setShowCreate(false)}>
+              <h3 id="create-project-title">New Consultancy Project</h3>
+              <button
+                type="button"
+                className="btn-icon"
+                aria-label="Close modal"
+                onClick={() => setShowCreate(false)}
+              >
                 <X size={18} />
               </button>
             </div>
             <form onSubmit={handleCreate}>
               <div className="modal-body">
+                {submitError && (
+                  <div className="alert-error" role="alert">
+                    {submitError}
+                  </div>
+                )}
                 <div className="form-grid">
                   <div className="form-group full">
-                    <label>Project Name *</label>
+                    <label htmlFor="new-prj-name">Project Name *</label>
                     <input
+                      id="new-prj-name"
                       className="input"
                       required
                       value={name}
@@ -167,8 +328,9 @@ export const ConsultancyPage: React.FC = () => {
                     />
                   </div>
                   <div className="form-group">
-                    <label>Customer</label>
+                    <label htmlFor="new-prj-customer">Customer</label>
                     <select
+                      id="new-prj-customer"
                       className="select"
                       value={accountId}
                       onChange={(e) => setAccountId(e.target.value)}
@@ -181,8 +343,9 @@ export const ConsultancyPage: React.FC = () => {
                     </select>
                   </div>
                   <div className="form-group">
-                    <label>Work Type</label>
+                    <label htmlFor="new-prj-type">Work Type</label>
                     <select
+                      id="new-prj-type"
                       className="select"
                       value={workType}
                       onChange={(e) =>
@@ -197,17 +360,20 @@ export const ConsultancyPage: React.FC = () => {
                     </select>
                   </div>
                   <div className="form-group">
-                    <label>Estimated Hours</label>
+                    <label htmlFor="new-prj-hours">Estimated Hours</label>
                     <input
+                      id="new-prj-hours"
                       className="input"
                       type="number"
+                      min={0}
                       value={hours}
-                      onChange={(e) => setHours(Number(e.target.value))}
+                      onChange={(e) => setHours(Math.max(0, Number(e.target.value)))}
                     />
                   </div>
                   <div className="form-group" style={{ justifyContent: 'flex-end' }}>
-                    <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <label htmlFor="new-prj-chargeable" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                       <input
+                        id="new-prj-chargeable"
                         type="checkbox"
                         checked={chargeable}
                         onChange={(e) => setChargeable(e.target.checked)}
@@ -215,14 +381,26 @@ export const ConsultancyPage: React.FC = () => {
                       Chargeable Project
                     </label>
                   </div>
+                  {chargeable && (
+                    <div className="form-group full">
+                      <label htmlFor="new-prj-oref">Order Reference (optional)</label>
+                      <input
+                        id="new-prj-oref"
+                        className="input"
+                        value={orderReference}
+                        onChange={(e) => setOrderReference(e.target.value)}
+                        placeholder="e.g. ORD-91204"
+                      />
+                    </div>
+                  )}
                 </div>
               </div>
               <div className="modal-footer">
                 <button type="button" className="btn" onClick={() => setShowCreate(false)}>
                   Cancel
                 </button>
-                <button type="submit" className="btn btn-primary">
-                  Create &amp; Open
+                <button type="submit" className="btn btn-primary" disabled={submitting}>
+                  {submitting ? 'Creating...' : 'Create & Open'}
                 </button>
               </div>
             </form>
