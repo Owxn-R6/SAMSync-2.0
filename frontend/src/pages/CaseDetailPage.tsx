@@ -1,0 +1,236 @@
+import React, { useEffect, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { ArrowLeft, RotateCcw, Save } from 'lucide-react';
+import { useRole } from '../auth/RoleContext';
+import { useSamSyncData } from '../context/SamSyncDataContext';
+import { SupportCase } from '../types';
+
+export const CaseDetailPage: React.FC = () => {
+  const { id } = useParams<{ id: string }>();
+  const { can } = useRole();
+  const { cases, accounts, updateCase } = useSamSyncData();
+
+  const source = cases.find((c) => c.id === id);
+  const [draft, setDraft] = useState<SupportCase | undefined>(source);
+  const [dirty, setDirty] = useState(false);
+  const [savedNotice, setSavedNotice] = useState(false);
+
+  useEffect(() => {
+    if (source) {
+      setDraft({ ...source });
+      setDirty(false);
+    }
+  }, [source]);
+
+  if (!source || !draft) {
+    return (
+      <div className="card">
+        <div className="card-body">
+          <h3>Case not found</h3>
+          <Link className="btn" to="/cases">
+            <ArrowLeft size={14} /> Back to Cases
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  const canWrite = can('cases:write');
+
+  const patch = (fields: Partial<SupportCase>) => {
+    setDraft((prev) => (prev ? { ...prev, ...fields } : prev));
+    setDirty(true);
+    setSavedNotice(false);
+  };
+
+  const handleSave = () => {
+    if (!canWrite) return;
+    const acc = accounts.find((a) => a.id === draft.accountId);
+    updateCase({ ...draft, accountName: acc?.name ?? draft.accountName });
+    setDirty(false);
+    setSavedNotice(true);
+  };
+
+  const handleDiscard = () => {
+    setDraft({ ...source });
+    setDirty(false);
+    setSavedNotice(false);
+  };
+
+  return (
+    <div>
+      <div className="record-command-bar">
+        <div className="breadcrumb-row">
+          <Link className="breadcrumb-link" to="/cases">
+            <ArrowLeft size={15} /> Cases
+          </Link>
+          <span style={{ color: 'var(--muted)' }}>/</span>
+          <strong style={{ fontSize: 15 }}>{draft.caseNumber}</strong>
+          <span className={`badge ${draft.isActive ? 'badge-green' : 'badge-gray'}`}>
+            {draft.isActive ? 'Active' : 'Closed'}
+          </span>
+          {dirty && <span className="badge badge-amber">Unsaved Changes</span>}
+          {savedNotice && !dirty && <span className="badge badge-green">Saved</span>}
+        </div>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button className="btn" disabled={!dirty} onClick={handleDiscard}>
+            <RotateCcw size={14} /> Discard
+          </button>
+          <button className="btn btn-primary" disabled={!canWrite || !dirty} onClick={handleSave}>
+            <Save size={14} /> Save
+          </button>
+        </div>
+      </div>
+
+      <div className="card">
+        <div className="card-header">
+          <h3>Case Details (Mirrors oh_case with Fixed Boolean IsActive)</h3>
+        </div>
+        <div className="card-body">
+          <div className="form-grid">
+            <div className="form-group">
+              <label>Case Number</label>
+              <input className="input" disabled value={draft.caseNumber} />
+            </div>
+            <div className="form-group">
+              <label>ServiceNow ID</label>
+              <input
+                className="input"
+                disabled={!canWrite}
+                value={draft.serviceNowId}
+                onChange={(e) => patch({ serviceNowId: e.target.value })}
+              />
+            </div>
+            <div className="form-group">
+              <label>Customer</label>
+              <select
+                className="select"
+                disabled={!canWrite}
+                value={draft.accountId}
+                onChange={(e) => patch({ accountId: e.target.value })}
+              >
+                {accounts.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="form-group">
+              <label>Contact</label>
+              <input
+                className="input"
+                disabled={!canWrite}
+                value={draft.contactName}
+                onChange={(e) => patch({ contactName: e.target.value })}
+              />
+            </div>
+            <div className="form-group">
+              <label>Assigned User</label>
+              <input
+                className="input"
+                disabled={!canWrite}
+                value={draft.assignedUser}
+                onChange={(e) => patch({ assignedUser: e.target.value })}
+              />
+            </div>
+            <div className="form-group">
+              <label>Priority</label>
+              <select
+                className="select"
+                disabled={!canWrite}
+                value={draft.priority}
+                onChange={(e) => patch({ priority: e.target.value as SupportCase['priority'] })}
+              >
+                <option value="P1">P1</option>
+                <option value="P2">P2</option>
+                <option value="P3">P3</option>
+                <option value="P4">P4</option>
+              </select>
+            </div>
+            <div className="form-group">
+              <label>State</label>
+              <select
+                className="select"
+                disabled={!canWrite}
+                value={draft.state}
+                onChange={(e) => patch({ state: e.target.value as SupportCase['state'] })}
+              >
+                <option value="Open">Open</option>
+                <option value="Awaiting Customer">Awaiting Customer</option>
+                <option value="Resolved">Resolved</option>
+                <option value="Closed">Closed</option>
+              </select>
+            </div>
+            <div className="form-group" style={{ justifyContent: 'flex-end' }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <input
+                  type="checkbox"
+                  disabled={!canWrite}
+                  checked={draft.isActive}
+                  onChange={(e) => patch({ isActive: e.target.checked })}
+                />
+                Active Case
+              </label>
+            </div>
+            <div className="form-group">
+              <label>Category</label>
+              <input
+                className="input"
+                disabled={!canWrite}
+                value={draft.category}
+                onChange={(e) => patch({ category: e.target.value })}
+              />
+            </div>
+            <div className="form-group">
+              <label>Subcategory</label>
+              <input
+                className="input"
+                disabled={!canWrite}
+                value={draft.subcategory}
+                onChange={(e) => patch({ subcategory: e.target.value })}
+              />
+            </div>
+            <div className="form-group full">
+              <label>Short Description</label>
+              <input
+                className="input"
+                disabled={!canWrite}
+                value={draft.shortDescription}
+                onChange={(e) => patch({ shortDescription: e.target.value })}
+              />
+            </div>
+            <div className="form-group full">
+              <label>Description</label>
+              <textarea
+                className="textarea"
+                rows={3}
+                disabled={!canWrite}
+                value={draft.description}
+                onChange={(e) => patch({ description: e.target.value })}
+              />
+            </div>
+            <div className="form-group full">
+              <label>Close Notes</label>
+              <textarea
+                className="textarea"
+                rows={3}
+                disabled={!canWrite}
+                value={draft.closeNotes}
+                onChange={(e) => patch({ closeNotes: e.target.value })}
+              />
+            </div>
+            <div className="form-group">
+              <label>Opened At</label>
+              <input className="input" disabled value={draft.openedAt} />
+            </div>
+            <div className="form-group">
+              <label>Updated On SN</label>
+              <input className="input" disabled value={draft.updatedOnSn} />
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

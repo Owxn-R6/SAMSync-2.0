@@ -1,0 +1,478 @@
+import React, { useEffect, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { ArrowLeft, Plus, RotateCcw, Save } from 'lucide-react';
+import { useRole } from '../auth/RoleContext';
+import { CommentThread } from '../components/CommentThread';
+import { useSamSyncData } from '../context/SamSyncDataContext';
+import { ConsultancyProject, ConsultancyTask } from '../types';
+
+export const ConsultancyDetailPage: React.FC = () => {
+  const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
+  const { can } = useRole();
+  const {
+    accounts,
+    projects,
+    tasks,
+    documents,
+    notes,
+    updateProject,
+    upsertTask,
+    addNote,
+    deleteNote,
+  } = useSamSyncData();
+
+  const source = projects.find((p) => p.id === id);
+  const [draft, setDraft] = useState<ConsultancyProject | undefined>(source);
+  const [dirty, setDirty] = useState(false);
+  const [savedNotice, setSavedNotice] = useState(false);
+  const [tab, setTab] = useState<'general' | 'tasks' | 'documents'>('general');
+  const [newTaskName, setNewTaskName] = useState('');
+
+  useEffect(() => {
+    if (source) {
+      setDraft({ ...source });
+      setDirty(false);
+    }
+  }, [source]);
+
+  if (!source || !draft) {
+    return (
+      <div className="card">
+        <div className="card-body">
+          <h3>Consultancy Project not found</h3>
+          <Link className="btn" to="/consultancy">
+            <ArrowLeft size={14} /> Back to Consultancy
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  const canWrite = can('consultancy:write');
+  const showFinance = can('consultancy:finance');
+  const myTasks = tasks.filter((t) => t.projectId === source.id);
+  const myDocs = documents.filter((d) => d.projectId === source.id);
+  const myNotes = notes.filter((n) => n.entityType === 'Project' && n.entityId === source.id);
+
+  const patch = (fields: Partial<ConsultancyProject>) => {
+    setDraft((prev) => (prev ? { ...prev, ...fields } : prev));
+    setDirty(true);
+    setSavedNotice(false);
+  };
+
+  const handleSave = async () => {
+    if (!canWrite) return;
+    const acc = accounts.find((a) => a.id === draft.accountId);
+    await updateProject({ ...draft, accountName: acc?.name ?? draft.accountName });
+    setDirty(false);
+    setSavedNotice(true);
+  };
+
+  const handleDiscard = () => {
+    setDraft({ ...source });
+    setDirty(false);
+    setSavedNotice(false);
+  };
+
+  const handleAddTask = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newTaskName.trim() || !canWrite) return;
+    const task: ConsultancyTask = {
+      id: `tsk-${Date.now()}`,
+      projectId: source.id,
+      projectName: draft.projectName,
+      taskName: newTaskName.trim(),
+      status: 'New',
+      estimatedHours: 4,
+      bookedDate: new Date().toISOString().slice(0, 10),
+      assignedTo: draft.consultant,
+    };
+    upsertTask(task);
+    setNewTaskName('');
+  };
+
+  return (
+    <div>
+      <div className="record-command-bar">
+        <div className="breadcrumb-row">
+          <Link className="breadcrumb-link" to="/consultancy">
+            <ArrowLeft size={15} /> Consultancy
+          </Link>
+          <span style={{ color: 'var(--muted)' }}>/</span>
+          <strong style={{ fontSize: 15 }}>{draft.projectName}</strong>
+          <span className="badge badge-blue">{draft.status}</span>
+          {dirty && <span className="badge badge-amber">Unsaved Changes</span>}
+          {savedNotice && !dirty && <span className="badge badge-green">Saved</span>}
+        </div>
+
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button className="btn" disabled={!dirty} onClick={handleDiscard}>
+            <RotateCcw size={14} /> Discard
+          </button>
+          <button className="btn btn-primary" disabled={!canWrite || !dirty} onClick={handleSave}>
+            <Save size={14} /> Save
+          </button>
+        </div>
+      </div>
+
+      <div className="tabs">
+        <button
+          className={`tab-btn ${tab === 'general' ? 'active' : ''}`}
+          onClick={() => setTab('general')}
+        >
+          General
+        </button>
+        <button
+          className={`tab-btn ${tab === 'tasks' ? 'active' : ''}`}
+          onClick={() => setTab('tasks')}
+        >
+          Tasks ({myTasks.length})
+        </button>
+        <button
+          className={`tab-btn ${tab === 'documents' ? 'active' : ''}`}
+          onClick={() => setTab('documents')}
+        >
+          Documents ({myDocs.length})
+        </button>
+      </div>
+
+      {tab === 'general' && (
+        <div className="split-2col">
+          {/* Left Column: Project Details + Timeline */}
+          <div>
+            <div className="card">
+              <div className="card-header">
+                <h3>Project Details</h3>
+              </div>
+              <div className="card-body">
+                <div className="form-grid">
+                  <div className="form-group">
+                    <label>Customer</label>
+                    <select
+                      className="select"
+                      disabled={!canWrite}
+                      value={draft.accountId}
+                      onChange={(e) => patch({ accountId: e.target.value })}
+                    >
+                      {accounts.map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="form-group">
+                    <label>Project Name *</label>
+                    <input
+                      className="input"
+                      disabled={!canWrite}
+                      value={draft.projectName}
+                      onChange={(e) => patch({ projectName: e.target.value })}
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label>Consultancy Type</label>
+                    <select
+                      className="select"
+                      disabled={!canWrite}
+                      value={draft.workType}
+                      onChange={(e) =>
+                        patch({ workType: e.target.value as ConsultancyProject['workType'] })
+                      }
+                    >
+                      <option value="Healthcheck">Healthcheck</option>
+                      <option value="Implementation">Implementation</option>
+                      <option value="Migration">Migration</option>
+                      <option value="Scoping">Scoping</option>
+                      <option value="Upgrade">Upgrade</option>
+                    </select>
+                  </div>
+                  <div className="form-group">
+                    <label>Consultancy Status</label>
+                    <select
+                      className="select"
+                      disabled={!canWrite}
+                      value={draft.status}
+                      onChange={(e) =>
+                        patch({ status: e.target.value as ConsultancyProject['status'] })
+                      }
+                    >
+                      <option value="New">New</option>
+                      <option value="In Progress">In Progress</option>
+                      <option value="Awaiting Sign-Off">Awaiting Sign-Off</option>
+                      <option value="Completed">Completed</option>
+                    </select>
+                  </div>
+                  <div className="form-group full">
+                    <label>Project Description</label>
+                    <textarea
+                      className="textarea"
+                      rows={3}
+                      disabled={!canWrite}
+                      value={draft.description}
+                      onChange={(e) => patch({ description: e.target.value })}
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <input
+                        type="checkbox"
+                        disabled={!canWrite}
+                        checked={draft.chargeable}
+                        onChange={(e) => patch({ chargeable: e.target.checked })}
+                      />
+                      Chargeable
+                    </label>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="card">
+              <div className="card-header">
+                <h3>Timeline ({myNotes.length})</h3>
+              </div>
+              <div className="card-body">
+                <CommentThread
+                  entityType="Project"
+                  entityId={source.id}
+                  notes={myNotes}
+                  onAddNote={addNote}
+                  onDeleteNote={deleteNote}
+                  canWrite={canWrite}
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Right Column: Consultant Details + Conditional Order Details */}
+          <div>
+            <div className="card">
+              <div className="card-header">
+                <h3>Consultant Details</h3>
+              </div>
+              <div className="card-body">
+                <div className="form-grid">
+                  <div className="form-group">
+                    <label>Owner</label>
+                    <input
+                      className="input"
+                      disabled={!canWrite}
+                      value={draft.ownerName}
+                      onChange={(e) => patch({ ownerName: e.target.value })}
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label>Consultant</label>
+                    <input
+                      className="input"
+                      disabled={!canWrite}
+                      value={draft.consultant}
+                      onChange={(e) => patch({ consultant: e.target.value })}
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label>Total Time Required (Hours)</label>
+                    <input
+                      className="input"
+                      type="number"
+                      disabled={!canWrite}
+                      value={draft.estimatedHours}
+                      onChange={(e) => patch({ estimatedHours: Number(e.target.value) })}
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label>Project Booked Date</label>
+                    <input
+                      className="input"
+                      type="date"
+                      disabled={!canWrite}
+                      value={draft.bookedDate}
+                      onChange={(e) => patch({ bookedDate: e.target.value })}
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {draft.chargeable ? (
+              <div className="card">
+                <div className="card-header">
+                  <h3>Order Details</h3>
+                </div>
+                <div className="card-body">
+                  <div className="form-grid">
+                    <div className="form-group">
+                      <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <input
+                          type="checkbox"
+                          disabled={!canWrite}
+                          checked={draft.invoiced}
+                          onChange={(e) => patch({ invoiced: e.target.checked })}
+                        />
+                        Invoiced
+                      </label>
+                    </div>
+                    <div className="form-group">
+                      <label>Order Reference (OREF)</label>
+                      <input
+                        className="input"
+                        disabled={!canWrite}
+                        value={draft.orderReference}
+                        onChange={(e) => patch({ orderReference: e.target.value })}
+                      />
+                    </div>
+                    <div className="form-group">
+                      <label>PO Ref</label>
+                      <input
+                        className="input"
+                        disabled={!canWrite}
+                        value={draft.purchaseOrderReference}
+                        onChange={(e) => patch({ purchaseOrderReference: e.target.value })}
+                      />
+                    </div>
+                    <div className="form-group">
+                      <label>SOW Name</label>
+                      <input
+                        className="input"
+                        disabled={!canWrite}
+                        value={draft.statementOfWorkName}
+                        onChange={(e) => patch({ statementOfWorkName: e.target.value })}
+                      />
+                    </div>
+                    {showFinance && (
+                      <>
+                        <div className="form-group">
+                          <label>Revenue (£)</label>
+                          <input
+                            className="input"
+                            type="number"
+                            disabled={!canWrite}
+                            value={draft.revenue}
+                            onChange={(e) => patch({ revenue: Number(e.target.value) })}
+                          />
+                        </div>
+                        <div className="form-group">
+                          <label>Gross Profit (£)</label>
+                          <input
+                            className="input"
+                            type="number"
+                            disabled={!canWrite}
+                            value={draft.grossProfit}
+                            onChange={(e) => patch({ grossProfit: Number(e.target.value) })}
+                          />
+                        </div>
+                      </>
+                    )}
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="alert-info">
+                Order Details hidden because <code>chargeable === false</code>.
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {tab === 'tasks' && (
+        <div className="card">
+          <div className="card-header">
+            <h3>Consultancy Tasks</h3>
+          </div>
+          <div className="card-body">
+            {canWrite && (
+              <form onSubmit={handleAddTask} style={{ display: 'flex', gap: 10, marginBottom: 14 }}>
+                <input
+                  className="input"
+                  style={{ maxWidth: 360 }}
+                  placeholder="Add new consultancy task..."
+                  value={newTaskName}
+                  onChange={(e) => setNewTaskName(e.target.value)}
+                />
+                <button type="submit" className="btn btn-primary">
+                  <Plus size={14} /> Add Task
+                </button>
+              </form>
+            )}
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Task Name</th>
+                  <th>Status</th>
+                  <th>Booked Date</th>
+                  <th>Est. Hours</th>
+                  <th>Assigned To</th>
+                </tr>
+              </thead>
+              <tbody>
+                {myTasks.map((t) => (
+                  <tr key={t.id}>
+                    <td style={{ fontWeight: 600 }}>{t.taskName}</td>
+                    <td>
+                      <select
+                        className="select"
+                        disabled={!canWrite}
+                        value={t.status}
+                        onChange={(e) =>
+                          upsertTask({ ...t, status: e.target.value as ConsultancyTask['status'] })
+                        }
+                      >
+                        <option value="New">New</option>
+                        <option value="In Progress">In Progress</option>
+                        <option value="Completed">Completed</option>
+                      </select>
+                    </td>
+                    <td>{t.bookedDate}</td>
+                    <td>{t.estimatedHours}h</td>
+                    <td>{t.assignedTo}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {tab === 'documents' && (
+        <div className="card">
+          <div className="card-header">
+            <h3>Linked Documents</h3>
+          </div>
+          <div className="card-body">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Document Name</th>
+                  <th>Format</th>
+                  <th>Status</th>
+                  <th>Date</th>
+                </tr>
+              </thead>
+              <tbody>
+                {myDocs.map((d) => (
+                  <tr
+                    key={d.id}
+                    className="clickable"
+                    onClick={() => navigate(`/documents/${d.id}`)}
+                  >
+                    <td style={{ fontWeight: 600, color: 'var(--accent)' }}>{d.documentName}</td>
+                    <td>{d.format}</td>
+                    <td>
+                      <span className={`badge ${d.status === 'Final' ? 'badge-green' : 'badge-amber'}`}>
+                        {d.status}
+                      </span>
+                    </td>
+                    <td>{d.documentDate}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

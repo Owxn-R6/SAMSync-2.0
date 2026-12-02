@@ -17,10 +17,37 @@ export interface Account {
   hotEscalationLevel?: string;
   samSupportOwner: string;
   intelligenceAnalyst: string;
+  l3Escalation: string;
   itxmSpecialist: string;
   accountManager: string;
+  primaryContactId?: string;
   billingSchedule: string;
   vendors: string;
+  includeAmsInReports: boolean;
+  enableTier2Uploads: boolean;
+  archiveMachines: boolean;
+  saasReporting: boolean;
+}
+
+export interface AccountContact {
+  id: string;
+  accountId: string;
+  fullName: string;
+  email: string;
+  applicationUsername: string;
+  applicationRole: string;
+  accountPermission:
+    | 'Viewer'
+    | 'Viewer with reports'
+    | 'User'
+    | 'Administrator'
+    | 'System Administrator'
+    | 'Licensing Administrator';
+  inviteDate: string;
+  lastActivityDate: string;
+  flagOnHealthcheck: boolean;
+  isLeadContact: boolean;
+  serviceNowId?: string;
 }
 
 export interface AccountProduct {
@@ -35,6 +62,12 @@ export interface AccountProduct {
   renewalId?: string;
   passedAggregationTest: boolean;
   passedPortalTest: boolean;
+  testingNote: string;
+}
+
+export interface RenewalProductAllocation {
+  productId: string;
+  licenseCount: number;
 }
 
 export interface AccountRenewal {
@@ -50,6 +83,7 @@ export interface AccountRenewal {
   noticeServed: boolean;
   note: string;
   applicableProductIds: string[];
+  productAllocations: RenewalProductAllocation[];
 }
 
 export interface ConsultancyProject {
@@ -58,6 +92,7 @@ export interface ConsultancyProject {
   accountId: string;
   accountName: string;
   consultant: string;
+  ownerName: string;
   status: 'New' | 'In Progress' | 'Awaiting Sign-Off' | 'Completed';
   workType: 'Healthcheck' | 'Implementation' | 'Migration' | 'Scoping' | 'Upgrade';
   estimatedHours: number;
@@ -85,17 +120,101 @@ export interface ConsultancyTask {
 
 export interface DocumentSections {
   includeSignOff: boolean;
-  includePlatformOverview: boolean;
-  includeServerSpecs: boolean;
-  includeAgents: boolean;
-  includeConnectors: boolean;
-  includeAdDiscovery: boolean;
-  includeQuarantine: boolean;
-  includeCompliance: boolean;
-  includeCustomFields: boolean;
-  includeCloudMetering: boolean;
-  includeRecommendations: boolean;
-  includeOracleSettings: boolean;
+  includeCustomerOverview: boolean;
+  includeSnowServers: boolean;
+  includeSmaccSettings: boolean;
+  includeAtlasPlatformSettings: boolean;
+  includeCurrencyManagement: boolean;
+  includeSimConnectors: boolean;
+  includeUsers: boolean;
+  includeSnowAgents: boolean;
+  includeAdditionalModules: boolean;
+  includeHealthcheckAdvice: boolean;
+  includePlatformUtilisation: boolean;
+}
+
+export interface DocumentProjectTask {
+  id: string;
+  taskName: string;
+  version: string;
+  taskStatus: 'New' | 'Ongoing' | 'Completed' | 'Cancelled';
+}
+
+export interface DocumentRecommendation {
+  id: string;
+  severity:
+    | 'PRIORITY IMPROVEMENTS REQUIRED'
+    | 'ENHANCED UTILISATION OPPORTUNITIES'
+    | 'BEST PRACTICE ADJUSTMENTS';
+  comment: string;
+}
+
+export interface DocumentCurrency {
+  id: string;
+  currencyName: string;
+  description: string;
+  currencyRate: number;
+  isBaseCurrency: boolean;
+  healthcheckState: HealthStatus;
+  comment: string;
+}
+
+export interface DocumentContactImport {
+  id: string;
+  importName: string;
+  importFile: string;
+  status: 'Pending' | 'Processing' | 'Complete' | 'Failed';
+  importedRecords: number;
+  failedRecords: number;
+}
+
+export interface DocumentAgent {
+  id: string;
+  agentName: string;
+  operatingSystem: 'Windows' | 'Mac' | 'Linux' | 'Unix' | 'Other';
+  endpointAddress: string;
+  agentVersion: string;
+  loggingLevel: string;
+  cloudAppMetering: boolean;
+}
+
+export interface SmaccSettings {
+  portalUrl: string;
+  portalAuthMethod: 'SSO' | 'User Accounts';
+  adDeviceDiscovery: boolean;
+  adUserDiscovery: boolean;
+  adDiscoveryPeriodDays: number;
+  cloudAppMetering: boolean;
+  complianceCleanupActive: boolean;
+  complianceCleanupMonths: number;
+  deviceQuarantineActive: boolean;
+  deviceQuarantineDays: number;
+  deviceQuarantineDeleteActive: boolean;
+  deviceQuarantineDeleteDays: number;
+  userQuarantineActive: boolean;
+  userQuarantineDays: number;
+  userQuarantineDeleteActive: boolean;
+  userQuarantineDeleteDays: number;
+  quarantineAction: 'Delete' | 'Inactive' | 'Archive';
+}
+
+export interface AtlasSettings {
+  portalAuthMethod: 'SSO' | 'User Accounts';
+  externalAccess: string;
+  saveIncompleteLicenses: boolean;
+  licenseExternalIdUsed: boolean;
+  allowlistFileExtensions: string;
+  denylistFileExtensions: string;
+  enableAtlassianIntegration: boolean;
+  adDiscoveryPeriodDays: number;
+  deviceQuarantineDays: number;
+  deviceQuarantineDeleteAction: 'Delete' | 'Inactive' | 'Archive';
+  deviceQuarantineDeleteActive: boolean;
+  daysBeforeRemovingInactiveDatacentres: number;
+  userQuarantineDays: number;
+  userQuarantineDeleteDays: number;
+  userQuarantineDeleteActive: boolean;
+  historicSoftwareUsageMeteringMonths: number;
 }
 
 export interface SamDocument {
@@ -103,6 +222,7 @@ export interface SamDocument {
   documentName: string;
   accountId: string;
   accountName: string;
+  projectId: string;
   projectName: string;
   consultant: string;
   documentDate: string;
@@ -113,29 +233,47 @@ export interface SamDocument {
     | 'Atlas Buildsheet'
     | 'Atlas Healthcheck'
     | 'Standard Consultancy';
+  generatedFileName: string;
+  orderReference: string;
+  purchaseOrderNumber: string;
+  scopeOfWorkName: string;
+  detailsOfWork: string;
   daysInBusinessHours: number;
   daysOutOfHours: number;
   totalConsultancyDays: number;
-  portalUrl: string;
-  portalAuthMethod: 'SSO' | 'User Accounts';
-  inventoriedDevices: number;
-  compliantApplications: number;
+  overviewInventoriedDevices: number;
+  overviewLicensedDevices: number;
+  overviewRenewalDate: string;
+  overviewSupportCases12M: number;
   sections: DocumentSections;
+  projectTasks: DocumentProjectTask[];
+  recommendations: DocumentRecommendation[];
+  currencies: DocumentCurrency[];
+  contactImports: DocumentContactImport[];
+  agents: DocumentAgent[];
+  smaccSettings: SmaccSettings;
+  atlasSettings: AtlasSettings;
 }
 
 export interface MasterServer {
   id: string;
   serverName: string;
+  accountId: string;
   accountName: string;
   owner: 'Softcat Owned' | 'Customer Owned';
-  purpose: 'SLM' | 'Snow Inventory Server' | 'Snow DB' | 'Snow Gateway' | 'SIM';
+  purpose: 'SLM' | 'Snow Inventory Server' | 'Snow DB' | 'Snow Gateway' | 'SIM' | 'Snow Extender';
   applicationVersion: string;
   operatingSystem: string;
   cpuSpec: string;
   ramGb: number;
+  diskStorageSummary: string;
   backupMethod: 'Druva' | 'Local' | 'No Backups';
+  backupFrequency: string;
+  backupRetentionPeriod: string;
   hardwareSpecStatus: HealthStatus;
+  hardwareSpecComment: string;
   applicationVersionStatus: HealthStatus;
+  applicationVersionComment: string;
   cpuUsagePercent: number;
   ramUsageGb: number;
   drives: { driveName: string; totalGb: number; freeGb: number }[];
@@ -170,14 +308,24 @@ export interface SupportCase {
   id: string;
   caseNumber: string;
   serviceNowId: string;
+  accountId: string;
   accountName: string;
   contactName: string;
   assignedUser: string;
   isActive: boolean;
   priority: 'P1' | 'P2' | 'P3' | 'P4';
   state: 'Open' | 'Awaiting Customer' | 'Resolved' | 'Closed';
+  category: string;
+  subcategory: string;
   shortDescription: string;
+  description: string;
+  closeNotes: string;
+  openedBySnId: string;
   openedAt: string;
+  createdOnSn: string;
+  updatedOnSn: string;
+  resolvedAt?: string;
+  closedAt?: string;
 }
 
 export interface ServiceNowAccountMapping {
@@ -200,24 +348,6 @@ export interface AppUser {
   isActive: boolean;
 }
 
-export interface PageOverride {
-  routePath: string;
-  title: string;
-  description: string;
-  customHtml: string;
-  updatedBy: string;
-  updatedAt: string;
-}
-
-export interface CustomPage {
-  slug: string;
-  title: string;
-  description: string;
-  htmlContent: string;
-  updatedBy: string;
-  updatedAt: string;
-}
-
 export interface NoteAttachment {
   id: string;
   fileName: string;
@@ -235,4 +365,22 @@ export interface TimelineNote {
   body: string;
   createdAt: string;
   attachments: NoteAttachment[];
+}
+
+export interface PageOverride {
+  routePath: string;
+  title: string;
+  description: string;
+  customHtml: string;
+  updatedBy: string;
+  updatedAt: string;
+}
+
+export interface CustomPage {
+  slug: string;
+  title: string;
+  description: string;
+  htmlContent: string;
+  updatedBy: string;
+  updatedAt: string;
 }

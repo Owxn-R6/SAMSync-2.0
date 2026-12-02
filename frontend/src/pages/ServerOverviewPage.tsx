@@ -1,20 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { ChevronDown, ChevronRight, Server } from 'lucide-react';
-import { fetchWithFallback } from '../api/client';
-import { useRole } from '../auth/RoleContext';
-import { mockServers } from '../data/mockData';
-import { HealthStatus, MasterServer } from '../types';
+import { useSamSyncData } from '../context/SamSyncDataContext';
+import { HealthStatus } from '../types';
 
 export const ServerOverviewPage: React.FC = () => {
-  const { role } = useRole();
-  const [servers, setServers] = useState<MasterServer[]>(mockServers);
-  const [expandedId, setExpandedId] = useState<string | null>(mockServers[0]?.id ?? null);
-
-  useEffect(() => {
-    fetchWithFallback<MasterServer[]>('/servers', role, mockServers).then((r) =>
-      setServers(r.data)
-    );
-  }, [role]);
+  const { servers } = useSamSyncData();
+  const [expandedId, setExpandedId] = useState<string | null>(servers[0]?.id ?? null);
 
   const statusBadgeClass = (status: HealthStatus) =>
     status === 'Green' ? 'badge-green' : status === 'Amber' ? 'badge-amber' : 'badge-red';
@@ -28,7 +19,7 @@ export const ServerOverviewPage: React.FC = () => {
         <div>
           <h2>Server Overview</h2>
           <p className="page-desc">
-            Mirrors Canvas App <code>oh_serveroverview_b2bbe</code> with corrected RAG evaluation (<code>&quot;Success&quot;</code> now renders Green instead of Critical Red).
+            Mirrors Canvas App <code>oh_serveroverview_b2bbe</code> with corrected RAG evaluation (<code>&quot;Success&quot;</code> renders Green).
           </p>
         </div>
       </div>
@@ -43,15 +34,12 @@ export const ServerOverviewPage: React.FC = () => {
 
         return (
           <div key={srv.id} className="accordion-card">
-            <div
-              className="accordion-header"
-              onClick={() => setExpandedId(isOpen ? null : srv.id)}
-            >
+            <div className="accordion-header" onClick={() => setExpandedId(isOpen ? null : srv.id)}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                 {isOpen ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
-                <Server size={18} color="#1a3a63" />
+                <Server size={18} color="var(--accent)" />
                 <div>
-                  <div style={{ fontWeight: 700, color: 'var(--navy)' }}>{srv.serverName}</div>
+                  <div style={{ fontWeight: 700 }}>{srv.serverName}</div>
                   <div style={{ fontSize: 12, color: 'var(--muted)' }}>
                     {srv.accountName} &bull; {srv.purpose} &bull; v{srv.applicationVersion}
                   </div>
@@ -63,10 +51,10 @@ export const ServerOverviewPage: React.FC = () => {
                   CPU: {srv.cpuUsagePercent}%
                 </span>
                 <span className={`badge ${statusBadgeClass(srv.hardwareSpecStatus)}`}>
-                  Hardware Spec: {srv.hardwareSpecStatus}
+                  Spec: {srv.hardwareSpecStatus}
                 </span>
                 <span className={`badge ${statusBadgeClass(srv.applicationVersionStatus)}`}>
-                  App Version: {srv.applicationVersionStatus}
+                  Version: {srv.applicationVersionStatus}
                 </span>
                 <span className={`badge ${hasAlert ? 'badge-red' : 'badge-green'}`}>
                   {hasAlert ? 'Attention Required' : 'Healthy'}
@@ -125,11 +113,7 @@ export const ServerOverviewPage: React.FC = () => {
                           style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}
                         >
                           <span>{s.serviceName}</span>
-                          <span
-                            className={`badge ${
-                              s.status === 'Running' ? 'badge-green' : 'badge-red'
-                            }`}
-                          >
+                          <span className={`badge ${s.status === 'Running' ? 'badge-green' : 'badge-red'}`}>
                             {s.status}
                           </span>
                         </div>

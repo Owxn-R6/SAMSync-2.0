@@ -13,15 +13,18 @@ import {
   Home,
   Link2,
   Menu,
+  Moon,
   Pencil,
   ShieldCheck,
+  Sun,
   Ticket,
   Users,
 } from 'lucide-react';
 import { useRole } from '../auth/RoleContext';
-import { PageEditorDrawer, PageOverrideBanner } from './PageHeaderBanner';
 import { usePageContent } from '../context/PageContentContext';
+import { useTheme } from '../context/ThemeContext';
 import { RoleName } from '../types';
+import { PageEditorDrawer, PageOverrideBanner } from './PageHeaderBanner';
 
 const NAV_ITEMS = [
   { to: '/', label: 'HomePage', icon: Home, end: true },
@@ -43,6 +46,7 @@ export const Layout: React.FC = () => {
   const [editorOpen, setEditorOpen] = useState(false);
   const { role, setRole, currentUserName, can } = useRole();
   const { customPages, getOverride } = usePageContent();
+  const { theme, toggleTheme } = useTheme();
   const location = useLocation();
 
   useEffect(() => {
@@ -72,7 +76,7 @@ export const Layout: React.FC = () => {
             <div className="brand-icon">S</div>
             <div className="brand-text">
               <div className="brand-title">SAMSync 2.0</div>
-              <div className="brand-sub">Internal SAM Workspace</div>
+              <div className="brand-sub">Softcat SAM Workspace</div>
             </div>
           </div>
           <button
@@ -145,7 +149,7 @@ export const Layout: React.FC = () => {
                 <ShieldCheck size={14} color="#34d399" />
                 <span>20&ndash;40 Internal Users</span>
               </div>
-              <div>Baseline UI v2.0 (No External APIs)</div>
+              <div>Softcat Purple &bull; Local v2.0</div>
             </>
           )}
         </div>
@@ -158,6 +162,15 @@ export const Layout: React.FC = () => {
           </div>
 
           <div className="topbar-right">
+            <button
+              className="btn"
+              onClick={toggleTheme}
+              title={`Switch to ${theme === 'light' ? 'Dark' : 'Light'} Mode`}
+            >
+              {theme === 'light' ? <Moon size={14} /> : <Sun size={14} />}
+              {theme === 'light' ? 'Dark Mode' : 'Light Mode'}
+            </button>
+
             {canEditCurrentPage && (
               <button
                 className="btn"
@@ -169,11 +182,11 @@ export const Layout: React.FC = () => {
             )}
 
             <span className={`mode-pill ${apiConnected ? 'live' : ''}`}>
-              {apiConnected ? 'API Connected (.NET 8)' : 'Local Demo Mode (Mock Data)'}
+              {apiConnected ? 'API Connected (.NET 8)' : 'Local Demo Mode'}
             </span>
 
             <div className="role-switcher" title="Preview RBAC permissions across roles">
-              <label htmlFor="role-select">Dev Role:</label>
+              <label htmlFor="role-select">Role:</label>
               <select
                 id="role-select"
                 value={role}

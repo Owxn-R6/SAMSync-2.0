@@ -1,0 +1,1234 @@
+import React, { useEffect, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import {
+  ArrowLeft,
+  CalendarClock,
+  Flame,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Save,
+  UserPlus,
+  X,
+} from 'lucide-react';
+import { useRole } from '../auth/RoleContext';
+import { CommentThread } from '../components/CommentThread';
+import { useSamSyncData } from '../context/SamSyncDataContext';
+import { Account, AccountContact, AccountProduct, AccountRenewal } from '../types';
+
+type AccountTab =
+  | 'summary'
+  | 'renewals'
+  | 'products'
+  | 'consultancy'
+  | 'intelligence'
+  | 'documents'
+  | 'hot';
+
+export const AccountDetailPage: React.FC = () => {
+  const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
+  const { can } = useRole();
+  const {
+    accounts,
+    contacts,
+    accountProducts,
+    renewals,
+    projects,
+    documents,
+    notes,
+    updateAccount,
+    upsertContact,
+    addAccountProduct,
+    upsertRenewal,
+    addNote,
+    deleteNote,
+  } = useSamSyncData();
+
+  const sourceAccount = accounts.find((a) => a.id === id);
+  const [draft, setDraft] = useState<Account | undefined>(sourceAccount);
+  const [dirty, setDirty] = useState(false);
+  const [savedNotice, setSavedNotice] = useState(false);
+  const [tab, setTab] = useState<AccountTab>('summary');
+
+  const [editingRenewal, setEditingRenewal] = useState<AccountRenewal | null>(null);
+  const [editingContact, setEditingContact] = useState<AccountContact | null>(null);
+  const [addingProduct, setAddingProduct] = useState<AccountProduct | null>(null);
+
+  useEffect(() => {
+    if (sourceAccount) {
+      setDraft({ ...sourceAccount });
+      setDirty(false);
+    }
+  }, [sourceAccount]);
+
+  if (!sourceAccount || !draft) {
+    return (
+      <div className="card">
+        <div className="card-body">
+          <h3>Account not found</h3>
+          <Link className="btn" to="/accounts">
+            <ArrowLeft size={14} /> Back to Accounts
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  const canWrite = can('accounts:write');
+  const accountContacts = contacts.filter((c) => c.accountId === sourceAccount.id);
+  const primaryContact =
+    accountContacts.find((c) => c.id === draft.primaryContactId) ??
+    accountContacts.find((c) => c.isLeadContact) ??
+    accountContacts[0];
+  const myProducts = accountProducts.filter((p) => p.accountId === sourceAccount.id);
+  const myRenewals = renewals.filter((r) => r.accountId === sourceAccount.id);
+  const myProjects = projects.filter((p) => p.accountId === sourceAccount.id);
+  const myDocs = documents.filter((d) => d.accountId === sourceAccount.id);
+  const myNotes = notes.filter((n) => n.entityType === 'Account' && n.entityId === sourceAccount.id);
+
+  const patch = (fields: Partial<Account>) => {
+    setDraft((prev) => (prev ? { ...prev, ...fields } : prev));
+    setDirty(true);
+    setSavedNotice(false);
+  };
+
+  const handleSave = async () => {
+    if (!canWrite) return;
+    await updateAccount(draft);
+    setDirty(false);
+    setSavedNotice(true);
+    if (!draft.isHotCustomer && tab === 'hot') {
+      setTab('summary');
+    }
+  };
+
+  const handleDiscard = () => {
+    setDraft({ ...sourceAccount });
+    setDirty(false);
+    setSavedNotice(false);
+  };
+
+  const startNewRenewal = () => {
+    const today = new Date().toISOString().slice(0, 10);
+    setEditingRenewal({
+      id: `ren-${Date.now()}`,
+      accountId: sourceAccount.id,
+      accountName: sourceAccount.name,
+      billingSchedule: draft.billingSchedule || 'Annual',
+      dealLength: '1 Year',
+      startDate: today,
+      endDate: today,
+      licenseCount: draft.deviceCount,
+      expired: false,
+      noticeServed: false,
+      note: '',
+      applicableProductIds: [],
+      productAllocations: [],
+    });
+  };
+
+  const toggleProductAllocation = (productId: string) => {
+    if (!editingRenewal) return;
+    const isIncluded = editingRenewal.applicableProductIds.includes(productId);
+    const nextIds = isIncluded
+      ? editingRenewal.applicableProductIds.filter((pid) => pid !== productId)
+      : [...editingRenewal.applicableProductIds, productId];
+    const nextAllocations = isIncluded
+      ? editingRenewal.productAllocations.filter((a) => a.productId !== productId)
+      : [
+          ...editingRenewal.productAllocations,
+          { productId, licenseCount: editingRenewal.licenseCount || 0 },
+        ];
+    setEditingRenewal({
+      ...editingRenewal,
+      applicableProductIds: nextIds,
+      productAllocations: nextAllocations,
+    });
+  };
+
+  const updateProductAllocationCount = (productId: string, count: number) => {
+    if (!editingRenewal) return;
+    setEditingRenewal({
+      ...editingRenewal,
+      productAllocations: editingRenewal.productAllocations.map((a) =>
+        a.productId === productId ? { ...a, licenseCount: count } : a
+      ),
+    });
+  };
+
+  const handleSaveRenewal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingRenewal) return;
+    await upsertRenewal(editingRenewal);
+    setEditingRenewal(null);
+  };
+
+  const startNewContact = () => {
+    const today = new Date().toISOString().slice(0, 10);
+    setEditingContact({
+      id: `cnt-${Date.now()}`,
+      accountId: sourceAccount.id,
+      fullName: '',
+      email: '',
+      applicationUsername: '',
+      applicationRole: 'User',
+      accountPermission: 'User',
+      inviteDate: today,
+      lastActivityDate: today,
+      flagOnHealthcheck: false,
+      isLeadContact: false,
+    });
+  };
+
+  const handleSaveContact = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingContact || !editingContact.fullName.trim()) return;
+    upsertContact(editingContact);
+    if (editingContact.isLeadContact) {
+      patch({ primaryContactId: editingContact.id });
+    }
+    setEditingContact(null);
+  };
+
+  const startNewProduct = () => {
+    setAddingProduct({
+      id: `ap-${Date.now()}`,
+      accountId: sourceAccount.id,
+      accountName: sourceAccount.name,
+      productName: '',
+      productSet: 'Snow Core',
+      productVendor: 'Flexera / Snow',
+      orderReference: '',
+      schedule: draft.billingSchedule || 'Annual',
+      passedAggregationTest: true,
+      passedPortalTest: true,
+      testingNote: '',
+    });
+  };
+
+  const handleSaveProduct = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!addingProduct || !addingProduct.productName.trim()) return;
+    addAccountProduct(addingProduct);
+    setAddingProduct(null);
+  };
+
+  return (
+    <div>
+      {/* Sticky Power-Apps-Style Command Bar */}
+      <div className="record-command-bar">
+        <div className="breadcrumb-row">
+          <Link className="breadcrumb-link" to="/accounts">
+            <ArrowLeft size={15} /> Accounts
+          </Link>
+          <span style={{ color: 'var(--muted)' }}>/</span>
+          <strong style={{ fontSize: 15 }}>{draft.name}</strong>
+          <span className="badge badge-blue">{draft.customerType}</span>
+          {draft.isHotCustomer && (
+            <span className="badge badge-red">
+              <Flame size={12} /> HOT
+            </span>
+          )}
+          {dirty && <span className="badge badge-amber">Unsaved Changes</span>}
+          {savedNotice && !dirty && <span className="badge badge-green">Saved</span>}
+        </div>
+
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button className="btn" disabled={!dirty} onClick={handleDiscard}>
+            <RotateCcw size={14} /> Discard
+          </button>
+          <button
+            className="btn btn-primary"
+            disabled={!canWrite || !dirty}
+            onClick={handleSave}
+          >
+            <Save size={14} /> Save
+          </button>
+        </div>
+      </div>
+
+      {/* Record Tabs */}
+      <div className="tabs">
+        <button
+          className={`tab-btn ${tab === 'summary' ? 'active' : ''}`}
+          onClick={() => setTab('summary')}
+        >
+          Summary
+        </button>
+        <button
+          className={`tab-btn ${tab === 'renewals' ? 'active' : ''}`}
+          onClick={() => setTab('renewals')}
+        >
+          Renewals ({myRenewals.length})
+        </button>
+        <button
+          className={`tab-btn ${tab === 'products' ? 'active' : ''}`}
+          onClick={() => setTab('products')}
+        >
+          Products ({myProducts.length})
+        </button>
+        <button
+          className={`tab-btn ${tab === 'consultancy' ? 'active' : ''}`}
+          onClick={() => setTab('consultancy')}
+        >
+          Consultancy ({myProjects.length})
+        </button>
+        <button
+          className={`tab-btn ${tab === 'intelligence' ? 'active' : ''}`}
+          onClick={() => setTab('intelligence')}
+        >
+          Intelligence
+        </button>
+        <button
+          className={`tab-btn ${tab === 'documents' ? 'active' : ''}`}
+          onClick={() => setTab('documents')}
+        >
+          Documents ({myDocs.length})
+        </button>
+        {draft.isHotCustomer && (
+          <button
+            className={`tab-btn ${tab === 'hot' ? 'active' : ''}`}
+            onClick={() => setTab('hot')}
+          >
+            HOT Customer
+          </button>
+        )}
+      </div>
+
+      {/* TAB 1: 3-Column Account Summary matching SAMSync_1.0.mp4 */}
+      {tab === 'summary' && (
+        <div className="summary-3col">
+          {/* Column 1: Account Information */}
+          <div className="card">
+            <div className="card-header">
+              <h3>Account Information</h3>
+            </div>
+            <div className="card-body">
+              <div className="form-grid">
+                <div className="form-group full">
+                  <label>Account Name *</label>
+                  <input
+                    className="input"
+                    disabled={!canWrite}
+                    value={draft.name}
+                    onChange={(e) => patch({ name: e.target.value })}
+                  />
+                </div>
+                <div className="form-group">
+                  <label>Customer Type</label>
+                  <select
+                    className="select"
+                    disabled={!canWrite}
+                    value={draft.customerType}
+                    onChange={(e) =>
+                      patch({ customerType: e.target.value as Account['customerType'] })
+                    }
+                  >
+                    <option value="Platform">Platform</option>
+                    <option value="Intelligence">Intelligence</option>
+                    <option value="Consultancy only">Consultancy only</option>
+                  </select>
+                </div>
+                <div className="form-group">
+                  <label>Platform</label>
+                  <input
+                    className="input"
+                    disabled={!canWrite}
+                    value={draft.platform}
+                    onChange={(e) => patch({ platform: e.target.value })}
+                  />
+                </div>
+                <div className="form-group">
+                  <label>Platform Location</label>
+                  <input
+                    className="input"
+                    disabled={!canWrite}
+                    value={draft.platformLocation}
+                    onChange={(e) => patch({ platformLocation: e.target.value })}
+                  />
+                </div>
+                <div className="form-group">
+                  <label>Account Manager</label>
+                  <input
+                    className="input"
+                    disabled={!canWrite}
+                    value={draft.accountManager}
+                    onChange={(e) => patch({ accountManager: e.target.value })}
+                  />
+                </div>
+                <div className="form-group">
+                  <label>ITXM Specialist</label>
+                  <input
+                    className="input"
+                    disabled={!canWrite}
+                    value={draft.itxmSpecialist}
+                    onChange={(e) => patch({ itxmSpecialist: e.target.value })}
+                  />
+                </div>
+                <div className="form-group">
+                  <label>Renewal Date</label>
+                  <input
+                    className="input"
+                    type="date"
+                    disabled={!canWrite}
+                    value={draft.renewalDate ?? ''}
+                    onChange={(e) => patch({ renewalDate: e.target.value })}
+                  />
+                </div>
+                <div className="form-group">
+                  <label>Device Count</label>
+                  <input
+                    className="input"
+                    type="number"
+                    disabled={!canWrite}
+                    value={draft.deviceCount}
+                    onChange={(e) => patch({ deviceCount: Number(e.target.value) })}
+                  />
+                </div>
+                <div className="form-group">
+                  <label>ServiceNow ID</label>
+                  <input
+                    className="input"
+                    disabled={!canWrite}
+                    value={draft.serviceNowId ?? ''}
+                    onChange={(e) => patch({ serviceNowId: e.target.value })}
+                  />
+                </div>
+                <div className="form-group">
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <input
+                      type="checkbox"
+                      disabled={!canWrite}
+                      checked={draft.isManagedService}
+                      onChange={(e) => patch({ isManagedService: e.target.checked })}
+                    />
+                    Is Managed Service
+                  </label>
+                </div>
+                <div className="form-group">
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <input
+                      type="checkbox"
+                      disabled={!canWrite}
+                      checked={draft.isHotCustomer}
+                      onChange={(e) => patch({ isHotCustomer: e.target.checked })}
+                    />
+                    Is HOT Customer
+                  </label>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Column 2: Timeline & Attachments */}
+          <div className="card">
+            <div className="card-header">
+              <h3>Timeline ({myNotes.length})</h3>
+            </div>
+            <div className="card-body">
+              <CommentThread
+                entityType="Account"
+                entityId={sourceAccount.id}
+                notes={myNotes}
+                onAddNote={addNote}
+                onDeleteNote={deleteNote}
+                canWrite={canWrite}
+              />
+            </div>
+          </div>
+
+          {/* Column 3: Primary Contact + Contacts Subgrid */}
+          <div>
+            <div className="card">
+              <div className="card-header">
+                <h3>Primary Contact</h3>
+              </div>
+              <div className="card-body">
+                {primaryContact ? (
+                  <div>
+                    <div style={{ fontWeight: 700, fontSize: 15 }}>{primaryContact.fullName}</div>
+                    <div style={{ fontSize: 12.5, color: 'var(--muted)', marginBottom: 6 }}>
+                      {primaryContact.email}
+                    </div>
+                    <span className="badge badge-blue">{primaryContact.accountPermission}</span>
+                  </div>
+                ) : (
+                  <span style={{ color: 'var(--muted)' }}>No primary contact assigned.</span>
+                )}
+              </div>
+            </div>
+
+            <div className="card">
+              <div className="card-header">
+                <h3>Contacts ({accountContacts.length})</h3>
+                {canWrite && (
+                  <button
+                    className="btn"
+                    style={{ padding: '4px 9px', fontSize: 12 }}
+                    onClick={startNewContact}
+                  >
+                    <UserPlus size={13} /> Add
+                  </button>
+                )}
+              </div>
+              <div className="card-body" style={{ padding: 0 }}>
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Name</th>
+                      <th>Role</th>
+                      <th>Flag</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {accountContacts.map((c) => (
+                      <tr
+                        key={c.id}
+                        className="clickable"
+                        onClick={() => setEditingContact({ ...c })}
+                      >
+                        <td>
+                          <div style={{ fontWeight: 600 }}>{c.fullName}</div>
+                          <div style={{ fontSize: 11.5, color: 'var(--muted)' }}>{c.email}</div>
+                        </td>
+                        <td>{c.accountPermission}</td>
+                        <td>
+                          {c.flagOnHealthcheck ? (
+                            <span className="badge badge-amber">90d+</span>
+                          ) : (
+                            <span className="badge badge-green">Active</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 2: Renewals (Many-to-Many with Products & per-product licenses) */}
+      {tab === 'renewals' && (
+        <div className="card">
+          <div className="card-header">
+            <h3>Account Renewals &amp; Per-Product License Allocations</h3>
+            {canWrite && (
+              <button className="btn btn-primary" onClick={startNewRenewal}>
+                <Plus size={14} /> New Account Renewal
+              </button>
+            )}
+          </div>
+          <div className="card-body">
+            {myRenewals.length === 0 ? (
+              <div className="alert-info">
+                <CalendarClock size={14} style={{ verticalAlign: 'middle', marginRight: 6 }} />
+                No renewals recorded for this account yet.
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                {myRenewals.map((ren) => (
+                  <div
+                    key={ren.id}
+                    className="card"
+                    style={{
+                      marginBottom: 0,
+                      borderLeft: `4px solid ${ren.expired ? '#dc2626' : '#0d9488'}`,
+                    }}
+                  >
+                    <div className="card-body">
+                      <div
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          flexWrap: 'wrap',
+                          gap: 8,
+                          marginBottom: 8,
+                        }}
+                      >
+                        <div>
+                          <strong style={{ fontSize: 15 }}>
+                            {ren.dealLength} ({ren.billingSchedule})
+                          </strong>{' '}
+                          &bull; {ren.startDate} &rarr; {ren.endDate}
+                        </div>
+                        <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                          <span className="badge badge-blue">
+                            {ren.licenseCount.toLocaleString()} Total Licenses
+                          </span>
+                          <span className={`badge ${ren.expired ? 'badge-red' : 'badge-green'}`}>
+                            {ren.expired ? 'Expired' : 'Active'}
+                          </span>
+                          {ren.noticeServed && <span className="badge badge-amber">Notice Served</span>}
+                          {canWrite && (
+                            <button
+                              className="btn"
+                              style={{ padding: '4px 9px', fontSize: 12 }}
+                              onClick={() => setEditingRenewal({ ...ren })}
+                            >
+                              <Pencil size={12} /> Edit
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                      {ren.note && (
+                        <div style={{ fontSize: 12.5, color: 'var(--muted)', marginBottom: 8 }}>
+                          {ren.note}
+                        </div>
+                      )}
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                        {ren.applicableProductIds.length === 0 ? (
+                          <span style={{ fontSize: 12, color: 'var(--muted)' }}>
+                            No specific products linked to this renewal.
+                          </span>
+                        ) : (
+                          ren.applicableProductIds.map((pid) => {
+                            const prod = myProducts.find((p) => p.id === pid);
+                            const alloc = ren.productAllocations.find((a) => a.productId === pid);
+                            if (!prod) return null;
+                            return (
+                              <span key={pid} className="badge badge-blue">
+                                {prod.productName} &bull;{' '}
+                                {(alloc?.licenseCount ?? ren.licenseCount).toLocaleString()} lic
+                              </span>
+                            );
+                          })
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: Products (Linked to Renewals) */}
+      {tab === 'products' && (
+        <div className="card">
+          <div className="card-header">
+            <h3>Account Products &amp; Renewal Coverage</h3>
+            {canWrite && (
+              <button className="btn btn-primary" onClick={startNewProduct}>
+                <Plus size={14} /> New Account Product
+              </button>
+            )}
+          </div>
+          <div className="card-body">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Product</th>
+                  <th>Product Set</th>
+                  <th>Order Reference</th>
+                  <th>Covered By Renewal</th>
+                  <th>Allocated Licenses</th>
+                  <th>Portal / Agg Test</th>
+                </tr>
+              </thead>
+              <tbody>
+                {myProducts.map((p) => {
+                  const linked = myRenewals.find(
+                    (r) => r.id === p.renewalId || r.applicableProductIds.includes(p.id)
+                  );
+                  const alloc = linked?.productAllocations.find((a) => a.productId === p.id);
+                  return (
+                    <tr key={p.id}>
+                      <td style={{ fontWeight: 600 }}>{p.productName}</td>
+                      <td>{p.productSet}</td>
+                      <td>{p.orderReference}</td>
+                      <td>
+                        {linked ? (
+                          <span className={`badge ${linked.expired ? 'badge-red' : 'badge-green'}`}>
+                            {linked.startDate} &rarr; {linked.endDate} ({linked.expired ? 'Expired' : 'Active'})
+                          </span>
+                        ) : (
+                          <span className="badge badge-gray">Unlinked</span>
+                        )}
+                      </td>
+                      <td>
+                        {linked
+                          ? (alloc?.licenseCount ?? linked.licenseCount).toLocaleString()
+                          : '—'}
+                      </td>
+                      <td>
+                        <span className={`badge ${p.passedPortalTest ? 'badge-green' : 'badge-amber'}`}>
+                          Portal: {p.passedPortalTest ? 'Yes' : 'No'}
+                        </span>{' '}
+                        <span className={`badge ${p.passedAggregationTest ? 'badge-green' : 'badge-red'}`}>
+                          Agg: {p.passedAggregationTest ? 'Yes' : 'No'}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 4: Consultancy Projects */}
+      {tab === 'consultancy' && (
+        <div className="card">
+          <div className="card-header">
+            <h3>Consultancy Projects</h3>
+          </div>
+          <div className="card-body">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Project Name</th>
+                  <th>Type</th>
+                  <th>Consultant</th>
+                  <th>Status</th>
+                  <th>Booked</th>
+                  <th>Chargeable</th>
+                </tr>
+              </thead>
+              <tbody>
+                {myProjects.map((p) => (
+                  <tr
+                    key={p.id}
+                    className="clickable"
+                    onClick={() => navigate(`/consultancy/${p.id}`)}
+                  >
+                    <td style={{ fontWeight: 600, color: 'var(--accent)' }}>{p.projectName}</td>
+                    <td>{p.workType}</td>
+                    <td>{p.consultant}</td>
+                    <td>
+                      <span className="badge badge-blue">{p.status}</span>
+                    </td>
+                    <td>{p.bookedDate}</td>
+                    <td>{p.chargeable ? 'Yes' : 'No'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 5: Intelligence Tab matching SAMSync_1.0.mp4 */}
+      {tab === 'intelligence' && (
+        <div className="split-2col">
+          <div className="card">
+            <div className="card-header">
+              <h3>Intelligence &amp; Managed Service Alignment</h3>
+            </div>
+            <div className="card-body">
+              <div className="form-grid">
+                <div className="form-group">
+                  <label>Analyst Aligned</label>
+                  <input
+                    className="input"
+                    disabled={!canWrite}
+                    value={draft.intelligenceAnalyst}
+                    onChange={(e) => patch({ intelligenceAnalyst: e.target.value })}
+                  />
+                </div>
+                <div className="form-group">
+                  <label>SAM Support</label>
+                  <input
+                    className="input"
+                    disabled={!canWrite}
+                    value={draft.samSupportOwner}
+                    onChange={(e) => patch({ samSupportOwner: e.target.value })}
+                  />
+                </div>
+                <div className="form-group">
+                  <label>L3 Escalation</label>
+                  <input
+                    className="input"
+                    disabled={!canWrite}
+                    value={draft.l3Escalation}
+                    onChange={(e) => patch({ l3Escalation: e.target.value })}
+                  />
+                </div>
+                <div className="form-group">
+                  <label>Managed Service Type</label>
+                  <input
+                    className="input"
+                    disabled={!canWrite}
+                    value={draft.managedServiceType ?? ''}
+                    onChange={(e) => patch({ managedServiceType: e.target.value })}
+                  />
+                </div>
+                <div className="form-group full">
+                  <label>Vendors</label>
+                  <textarea
+                    className="textarea"
+                    rows={3}
+                    disabled={!canWrite}
+                    value={draft.vendors}
+                    onChange={(e) => patch({ vendors: e.target.value })}
+                  />
+                </div>
+                <div className="form-group">
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <input
+                      type="checkbox"
+                      disabled={!canWrite}
+                      checked={draft.includeAmsInReports}
+                      onChange={(e) => patch({ includeAmsInReports: e.target.checked })}
+                    />
+                    AMs in Reports
+                  </label>
+                </div>
+                <div className="form-group">
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <input
+                      type="checkbox"
+                      disabled={!canWrite}
+                      checked={draft.enableTier2Uploads}
+                      onChange={(e) => patch({ enableTier2Uploads: e.target.checked })}
+                    />
+                    Tier 2 Uploads
+                  </label>
+                </div>
+                <div className="form-group">
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <input
+                      type="checkbox"
+                      disabled={!canWrite}
+                      checked={draft.archiveMachines}
+                      onChange={(e) => patch({ archiveMachines: e.target.checked })}
+                    />
+                    Archive Machines
+                  </label>
+                </div>
+                <div className="form-group">
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <input
+                      type="checkbox"
+                      disabled={!canWrite}
+                      checked={draft.saasReporting}
+                      onChange={(e) => patch({ saasReporting: e.target.checked })}
+                    />
+                    SaaS Reporting
+                  </label>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="card">
+            <div className="card-header">
+              <h3>Intelligence Timeline Notes</h3>
+            </div>
+            <div className="card-body">
+              <CommentThread
+                entityType="Account"
+                entityId={sourceAccount.id}
+                notes={myNotes}
+                onAddNote={addNote}
+                onDeleteNote={deleteNote}
+                canWrite={canWrite}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 6: Documents */}
+      {tab === 'documents' && (
+        <div className="card">
+          <div className="card-header">
+            <h3>Healthchecks &amp; Buildsheets</h3>
+          </div>
+          <div className="card-body">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Document Name</th>
+                  <th>Format</th>
+                  <th>Project</th>
+                  <th>Consultant</th>
+                  <th>Status</th>
+                  <th>Date</th>
+                </tr>
+              </thead>
+              <tbody>
+                {myDocs.map((d) => (
+                  <tr
+                    key={d.id}
+                    className="clickable"
+                    onClick={() => navigate(`/documents/${d.id}`)}
+                  >
+                    <td style={{ fontWeight: 600, color: 'var(--accent)' }}>{d.documentName}</td>
+                    <td>{d.format}</td>
+                    <td>{d.projectName}</td>
+                    <td>{d.consultant}</td>
+                    <td>
+                      <span className={`badge ${d.status === 'Final' ? 'badge-green' : 'badge-amber'}`}>
+                        {d.status}
+                      </span>
+                    </td>
+                    <td>{d.documentDate}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 7: Conditional HOT Customer */}
+      {tab === 'hot' && draft.isHotCustomer && (
+        <div className="card">
+          <div className="card-header">
+            <h3>HOT Customer Escalation Details</h3>
+          </div>
+          <div className="card-body">
+            <div className="form-group" style={{ maxWidth: 420 }}>
+              <label>HOT Escalation Level</label>
+              <input
+                className="input"
+                disabled={!canWrite}
+                value={draft.hotEscalationLevel ?? ''}
+                onChange={(e) => patch({ hotEscalationLevel: e.target.value })}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Slide-over Drawer: Add / Edit Renewal */}
+      {editingRenewal && (
+        <div className="overlay" onClick={() => setEditingRenewal(null)}>
+          <div className="drawer" onClick={(e) => e.stopPropagation()}>
+            <div className="drawer-header">
+              <h3>
+                {renewals.some((r) => r.id === editingRenewal.id)
+                  ? 'Edit Account Renewal'
+                  : 'New Account Renewal'}
+              </h3>
+              <button className="btn-icon" onClick={() => setEditingRenewal(null)}>
+                <X size={18} />
+              </button>
+            </div>
+            <form onSubmit={handleSaveRenewal} style={{ display: 'flex', flexDirection: 'column', flex: 1 }}>
+              <div className="drawer-body">
+                <div className="form-grid" style={{ marginBottom: 14 }}>
+                  <div className="form-group">
+                    <label>Deal Length</label>
+                    <select
+                      className="select"
+                      value={editingRenewal.dealLength}
+                      onChange={(e) =>
+                        setEditingRenewal({ ...editingRenewal, dealLength: e.target.value })
+                      }
+                    >
+                      <option value="1 Year">1 Year</option>
+                      <option value="2 Year">2 Year</option>
+                      <option value="3 Year">3 Year</option>
+                      <option value="4 Year">4 Year</option>
+                      <option value="5 Year">5 Year</option>
+                    </select>
+                  </div>
+                  <div className="form-group">
+                    <label>Billing Schedule</label>
+                    <input
+                      className="input"
+                      value={editingRenewal.billingSchedule}
+                      onChange={(e) =>
+                        setEditingRenewal({ ...editingRenewal, billingSchedule: e.target.value })
+                      }
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label>Start Date</label>
+                    <input
+                      className="input"
+                      type="date"
+                      required
+                      value={editingRenewal.startDate}
+                      onChange={(e) =>
+                        setEditingRenewal({ ...editingRenewal, startDate: e.target.value })
+                      }
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label>End Date</label>
+                    <input
+                      className="input"
+                      type="date"
+                      required
+                      value={editingRenewal.endDate}
+                      onChange={(e) =>
+                        setEditingRenewal({ ...editingRenewal, endDate: e.target.value })
+                      }
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label>Total License Count</label>
+                    <input
+                      className="input"
+                      type="number"
+                      required
+                      value={editingRenewal.licenseCount}
+                      onChange={(e) =>
+                        setEditingRenewal({
+                          ...editingRenewal,
+                          licenseCount: Number(e.target.value),
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="form-group" style={{ justifyContent: 'flex-end' }}>
+                    <div style={{ display: 'flex', gap: 14 }}>
+                      <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <input
+                          type="checkbox"
+                          checked={editingRenewal.noticeServed}
+                          onChange={(e) =>
+                            setEditingRenewal({
+                              ...editingRenewal,
+                              noticeServed: e.target.checked,
+                            })
+                          }
+                        />
+                        Notice Served
+                      </label>
+                      <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <input
+                          type="checkbox"
+                          checked={editingRenewal.expired}
+                          onChange={(e) =>
+                            setEditingRenewal({ ...editingRenewal, expired: e.target.checked })
+                          }
+                        />
+                        Expired
+                      </label>
+                    </div>
+                  </div>
+                  <div className="form-group full">
+                    <label>Notes</label>
+                    <input
+                      className="input"
+                      value={editingRenewal.note}
+                      onChange={(e) =>
+                        setEditingRenewal({ ...editingRenewal, note: e.target.value })
+                      }
+                    />
+                  </div>
+                </div>
+
+                <h4 style={{ margin: '12px 0 8px' }}>Applicable Products &amp; License Allocation</h4>
+                {myProducts.length === 0 ? (
+                  <p className="page-desc">Add products on the Products tab first to link them.</p>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    {myProducts.map((prod) => {
+                      const checked = editingRenewal.applicableProductIds.includes(prod.id);
+                      const alloc = editingRenewal.productAllocations.find(
+                        (a) => a.productId === prod.id
+                      );
+                      return (
+                        <div key={prod.id} className="toggle-item">
+                          <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => toggleProductAllocation(prod.id)}
+                            />
+                            <span style={{ fontWeight: 600 }}>{prod.productName}</span>
+                          </label>
+                          {checked && (
+                            <input
+                              className="input"
+                              style={{ width: 120 }}
+                              type="number"
+                              value={alloc?.licenseCount ?? editingRenewal.licenseCount}
+                              onChange={(e) =>
+                                updateProductAllocationCount(prod.id, Number(e.target.value))
+                              }
+                              title="Licenses covered for this product"
+                            />
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              <div className="modal-footer">
+                <button type="button" className="btn" onClick={() => setEditingRenewal(null)}>
+                  Cancel
+                </button>
+                <button type="submit" className="btn btn-primary">
+                  <Save size={14} /> Save Renewal
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Slide-over Drawer: Add / Edit Contact */}
+      {editingContact && (
+        <div className="overlay" onClick={() => setEditingContact(null)}>
+          <div className="drawer" onClick={(e) => e.stopPropagation()}>
+            <div className="drawer-header">
+              <h3>{contacts.some((c) => c.id === editingContact.id) ? 'Edit Contact' : 'New Contact'}</h3>
+              <button className="btn-icon" onClick={() => setEditingContact(null)}>
+                <X size={18} />
+              </button>
+            </div>
+            <form onSubmit={handleSaveContact} style={{ display: 'flex', flexDirection: 'column', flex: 1 }}>
+              <div className="drawer-body">
+                <div className="form-grid">
+                  <div className="form-group">
+                    <label>Full Name *</label>
+                    <input
+                      className="input"
+                      required
+                      disabled={!canWrite}
+                      value={editingContact.fullName}
+                      onChange={(e) =>
+                        setEditingContact({ ...editingContact, fullName: e.target.value })
+                      }
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label>Email</label>
+                    <input
+                      className="input"
+                      disabled={!canWrite}
+                      value={editingContact.email}
+                      onChange={(e) =>
+                        setEditingContact({ ...editingContact, email: e.target.value })
+                      }
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label>Application Username</label>
+                    <input
+                      className="input"
+                      disabled={!canWrite}
+                      value={editingContact.applicationUsername}
+                      onChange={(e) =>
+                        setEditingContact({
+                          ...editingContact,
+                          applicationUsername: e.target.value,
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label>Account Permission</label>
+                    <select
+                      className="select"
+                      disabled={!canWrite}
+                      value={editingContact.accountPermission}
+                      onChange={(e) =>
+                        setEditingContact({
+                          ...editingContact,
+                          accountPermission: e.target.value as AccountContact['accountPermission'],
+                        })
+                      }
+                    >
+                      <option value="Viewer">Viewer</option>
+                      <option value="Viewer with reports">Viewer with reports</option>
+                      <option value="User">User</option>
+                      <option value="Administrator">Administrator</option>
+                      <option value="System Administrator">System Administrator</option>
+                      <option value="Licensing Administrator">Licensing Administrator</option>
+                    </select>
+                  </div>
+                  <div className="form-group">
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <input
+                        type="checkbox"
+                        disabled={!canWrite}
+                        checked={editingContact.isLeadContact}
+                        onChange={(e) =>
+                          setEditingContact({ ...editingContact, isLeadContact: e.target.checked })
+                        }
+                      />
+                      Primary / Lead Contact
+                    </label>
+                  </div>
+                </div>
+              </div>
+              <div className="modal-footer">
+                <button type="button" className="btn" onClick={() => setEditingContact(null)}>
+                  Cancel
+                </button>
+                {canWrite && (
+                  <button type="submit" className="btn btn-primary">
+                    <Save size={14} /> Save Contact
+                  </button>
+                )}
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Slide-over Drawer: Add Product */}
+      {addingProduct && (
+        <div className="overlay" onClick={() => setAddingProduct(null)}>
+          <div className="drawer" onClick={(e) => e.stopPropagation()}>
+            <div className="drawer-header">
+              <h3>Add Account Product</h3>
+              <button className="btn-icon" onClick={() => setAddingProduct(null)}>
+                <X size={18} />
+              </button>
+            </div>
+            <form onSubmit={handleSaveProduct} style={{ display: 'flex', flexDirection: 'column', flex: 1 }}>
+              <div className="drawer-body">
+                <div className="form-grid">
+                  <div className="form-group full">
+                    <label>Product Name *</label>
+                    <input
+                      className="input"
+                      required
+                      value={addingProduct.productName}
+                      onChange={(e) =>
+                        setAddingProduct({ ...addingProduct, productName: e.target.value })
+                      }
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label>Product Set</label>
+                    <input
+                      className="input"
+                      value={addingProduct.productSet}
+                      onChange={(e) =>
+                        setAddingProduct({ ...addingProduct, productSet: e.target.value })
+                      }
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label>Order Reference</label>
+                    <input
+                      className="input"
+                      value={addingProduct.orderReference}
+                      onChange={(e) =>
+                        setAddingProduct({ ...addingProduct, orderReference: e.target.value })
+                      }
+                    />
+                  </div>
+                </div>
+              </div>
+              <div className="modal-footer">
+                <button type="button" className="btn" onClick={() => setAddingProduct(null)}>
+                  Cancel
+                </button>
+                <button type="submit" className="btn btn-primary">
+                  <Save size={14} /> Add Product
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

@@ -1,28 +1,19 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Plus, X } from 'lucide-react';
-import { fetchWithFallback, postWithFallback } from '../api/client';
 import { useRole } from '../auth/RoleContext';
-import { mockBugs, mockFeatures } from '../data/mockData';
+import { useSamSyncData } from '../context/SamSyncDataContext';
 import { BugReport, FeatureRequest } from '../types';
 
 export const BugsFeaturesPage: React.FC = () => {
-  const { role, can, currentUserName } = useRole();
+  const { can, currentUserName } = useRole();
+  const { bugs, features, addBug, addFeature } = useSamSyncData();
   const [tab, setTab] = useState<'bugs' | 'features'>('bugs');
-  const [bugs, setBugs] = useState<BugReport[]>(mockBugs);
-  const [features, setFeatures] = useState<FeatureRequest[]>(mockFeatures);
   const [showCreate, setShowCreate] = useState(false);
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [severity, setSeverity] = useState<'Low' | 'Medium' | 'High'>('Medium');
   const [repeatable, setRepeatable] = useState(true);
-
-  useEffect(() => {
-    fetchWithFallback<BugReport[]>('/bugs', role, mockBugs).then((r) => setBugs(r.data));
-    fetchWithFallback<FeatureRequest[]>('/features', role, mockFeatures).then((r) =>
-      setFeatures(r.data)
-    );
-  }, [role]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -39,8 +30,7 @@ export const BugsFeaturesPage: React.FC = () => {
         createdBy: currentUserName,
         createdOn: today,
       };
-      const res = await postWithFallback<BugReport, BugReport>('/bugs', role, payload, () => payload);
-      setBugs((prev) => [res.data, ...prev]);
+      await addBug(payload);
     } else {
       const payload: FeatureRequest = {
         id: `ftr-${Date.now()}`,
@@ -50,13 +40,7 @@ export const BugsFeaturesPage: React.FC = () => {
         requestedBy: currentUserName,
         createdOn: today,
       };
-      const res = await postWithFallback<FeatureRequest, FeatureRequest>(
-        '/features',
-        role,
-        payload,
-        () => payload
-      );
-      setFeatures((prev) => [res.data, ...prev]);
+      await addFeature(payload);
     }
     setTitle('');
     setDescription('');
@@ -66,13 +50,41 @@ export const BugsFeaturesPage: React.FC = () => {
   const sevBadge = (s: 'Low' | 'Medium' | 'High') =>
     s === 'High' ? 'badge-red' : s === 'Medium' ? 'badge-amber' : 'badge-gray';
 
+  // Pie Chart Math
+  const totalItems = Math.max(1, bugs.length + features.length);
+  const bugRatio = bugs.length / totalItems;
+  const radius = 52;
+  const circumference = 2 * Math.PI * radius;
+  const bugArc = bugRatio * circumference;
+
+  const bugPriorityCounts = {
+    High: bugs.filter((b) => b.severity === 'High').length,
+    Medium: bugs.filter((b) => b.severity === 'Medium').length,
+    Low: bugs.filter((b) => b.severity === 'Low').length,
+  };
+  const featurePriorityCounts = {
+    High: features.filter((f) => f.priority === 'High').length,
+    Medium: features.filter((f) => f.priority === 'Medium').length,
+    Low: features.filter((f) => f.priority === 'Low').length,
+  };
+
+  const maxBar = Math.max(
+    1,
+    bugPriorityCounts.High,
+    bugPriorityCounts.Medium,
+    bugPriorityCounts.Low,
+    featurePriorityCounts.High,
+    featurePriorityCounts.Medium,
+    featurePriorityCounts.Low
+  );
+
   return (
     <div>
       <div className="page-header">
         <div>
-          <h2>Bugs &amp; Features</h2>
+          <h2>Bugs and Feature Requests</h2>
           <p className="page-desc">
-            Consolidates <code>oh_bugsandfeatures_1f05d</code> (eliminating duplicate legacy page <code>oh_bugsfeatures_99526</code>).
+            Mirrors Canvas App <code>oh_bugsandfeatures_1f05d</code> with live Pie &amp; Priority Bar breakdowns.
           </p>
         </div>
         <button
@@ -84,18 +96,110 @@ export const BugsFeaturesPage: React.FC = () => {
         </button>
       </div>
 
-      <div className="kpi-grid">
-        <div className="kpi-card">
-          <div className="kpi-label">Logged Bugs</div>
-          <div className="kpi-value">{bugs.length}</div>
+      {/* 3 Visual Charts matching SAMSync_1.0.mp4 */}
+      <div className="charts-3col">
+        <div className="card" style={{ marginBottom: 0 }}>
+          <div className="card-header">
+            <h3>Bugs and Features Breakdown</h3>
+          </div>
+          <div className="card-body" style={{ display: 'flex', alignItems: 'center', gap: 18 }}>
+            <svg width="130" height="130" viewBox="0 0 130 130">
+              <circle
+                cx="65"
+                cy="65"
+                r={radius}
+                fill="none"
+                stroke="#0d9488"
+                strokeWidth="22"
+              />
+              <circle
+                cx="65"
+                cy="65"
+                r={radius}
+                fill="none"
+                stroke="#7c3aed"
+                strokeWidth="22"
+                strokeDasharray={`${bugArc} ${circumference}`}
+                transform="rotate(-90 65 65)"
+              />
+              <text
+                x="65"
+                y="69"
+                textAnchor="middle"
+                fontSize="14"
+                fontWeight="700"
+                fill="var(--text)"
+              >
+                {bugs.length + features.length}
+              </text>
+            </svg>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span style={{ width: 12, height: 12, borderRadius: 3, background: '#7c3aed' }} />
+                <strong>Bugs:</strong> {bugs.length}
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span style={{ width: 12, height: 12, borderRadius: 3, background: '#0d9488' }} />
+                <strong>Features:</strong> {features.length}
+              </div>
+            </div>
+          </div>
         </div>
-        <div className="kpi-card">
-          <div className="kpi-label">High Severity Bugs</div>
-          <div className="kpi-value">{bugs.filter((b) => b.severity === 'High').length}</div>
+
+        <div className="card" style={{ marginBottom: 0 }}>
+          <div className="card-header">
+            <h3>Feature Breakdown on Priority</h3>
+          </div>
+          <div className="card-body">
+            <svg width="100%" height="130" viewBox="0 0 240 130">
+              {(['High', 'Medium', 'Low'] as const).map((level, idx) => {
+                const count = featurePriorityCounts[level];
+                const barH = Math.round((count / maxBar) * 82);
+                const x = 35 + idx * 70;
+                const y = 100 - barH;
+                const color = level === 'High' ? '#dc2626' : level === 'Medium' ? '#d97706' : '#0d9488';
+                return (
+                  <g key={level}>
+                    <rect x={x} y={y} width="34" height={Math.max(4, barH)} rx="4" fill={color} />
+                    <text x={x + 17} y={y - 5} textAnchor="middle" fontSize="11" fontWeight="700" fill="var(--text)">
+                      {count}
+                    </text>
+                    <text x={x + 17} y="118" textAnchor="middle" fontSize="11" fill="var(--muted)">
+                      {level}
+                    </text>
+                  </g>
+                );
+              })}
+            </svg>
+          </div>
         </div>
-        <div className="kpi-card">
-          <div className="kpi-label">Feature Requests</div>
-          <div className="kpi-value">{features.length}</div>
+
+        <div className="card" style={{ marginBottom: 0 }}>
+          <div className="card-header">
+            <h3>Bug Breakdown on Priority</h3>
+          </div>
+          <div className="card-body">
+            <svg width="100%" height="130" viewBox="0 0 240 130">
+              {(['High', 'Medium', 'Low'] as const).map((level, idx) => {
+                const count = bugPriorityCounts[level];
+                const barH = Math.round((count / maxBar) * 82);
+                const x = 35 + idx * 70;
+                const y = 100 - barH;
+                const color = level === 'High' ? '#dc2626' : level === 'Medium' ? '#7c3aed' : '#0d9488';
+                return (
+                  <g key={level}>
+                    <rect x={x} y={y} width="34" height={Math.max(4, barH)} rx="4" fill={color} />
+                    <text x={x + 17} y={y - 5} textAnchor="middle" fontSize="11" fontWeight="700" fill="var(--text)">
+                      {count}
+                    </text>
+                    <text x={x + 17} y="118" textAnchor="middle" fontSize="11" fill="var(--muted)">
+                      {level}
+                    </text>
+                  </g>
+                );
+              })}
+            </svg>
+          </div>
         </div>
       </div>
 

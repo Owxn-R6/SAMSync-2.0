@@ -1,17 +1,11 @@
-import React, { useEffect, useState } from 'react';
-import { fetchWithFallback } from '../api/client';
-import { useRole } from '../auth/RoleContext';
-import { mockCases } from '../data/mockData';
-import { SupportCase } from '../types';
+import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useSamSyncData } from '../context/SamSyncDataContext';
 
 export const CasesPage: React.FC = () => {
-  const { role } = useRole();
-  const [cases, setCases] = useState<SupportCase[]>(mockCases);
+  const { cases } = useSamSyncData();
+  const navigate = useNavigate();
   const [activeOnly, setActiveOnly] = useState(false);
-
-  useEffect(() => {
-    fetchWithFallback<SupportCase[]>('/cases', role, mockCases).then((r) => setCases(r.data));
-  }, [role]);
 
   const filtered = cases.filter((c) => !activeOnly || c.isActive);
 
@@ -19,9 +13,9 @@ export const CasesPage: React.FC = () => {
     <div>
       <div className="page-header">
         <div>
-          <h2>Support Cases</h2>
+          <h2>Case View</h2>
           <p className="page-desc">
-            Mirrors <code>oh_case</code> with corrected <code>isActive</code> boolean (fixing legacy Dataverse inverted <code>1=False, 0=True</code> labels). External ServiceNow sync is deferred.
+            Click any case to open its full-page detail form (fixes Dataverse inverted <code>oh_Active</code> labels).
           </p>
         </div>
       </div>
@@ -37,40 +31,44 @@ export const CasesPage: React.FC = () => {
               />
               Show Active Cases Only
             </label>
-            <span style={{ fontSize: 12.5, color: 'var(--muted)' }}>
-              {filtered.length} case(s)
-            </span>
+            <span style={{ fontSize: 12.5, color: 'var(--muted)' }}>{filtered.length} case(s)</span>
           </div>
 
           <div className="table-wrap">
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>Case #</th>
-                  <th>Account</th>
+                  <th>Case Number</th>
+                  <th>Customer</th>
+                  <th>Contact</th>
                   <th>Short Description</th>
-                  <th>Priority</th>
-                  <th>Assigned To</th>
+                  <th>Assigned User</th>
                   <th>State</th>
+                  <th>Priority</th>
                   <th>Active</th>
                 </tr>
               </thead>
               <tbody>
                 {filtered.map((c) => (
-                  <tr key={c.id}>
-                    <td style={{ fontWeight: 600, color: 'var(--navy)' }}>{c.caseNumber}</td>
+                  <tr
+                    key={c.id}
+                    className="clickable"
+                    onClick={() => navigate(`/cases/${c.id}`)}
+                  >
+                    <td style={{ fontWeight: 600, color: 'var(--accent)' }}>{c.caseNumber}</td>
                     <td>{c.accountName}</td>
+                    <td>{c.contactName}</td>
                     <td>{c.shortDescription}</td>
+                    <td>{c.assignedUser}</td>
+                    <td>{c.state}</td>
                     <td>
                       <span className={`badge ${c.priority === 'P1' ? 'badge-red' : 'badge-amber'}`}>
                         {c.priority}
                       </span>
                     </td>
-                    <td>{c.assignedUser}</td>
-                    <td>{c.state}</td>
                     <td>
                       <span className={`badge ${c.isActive ? 'badge-green' : 'badge-gray'}`}>
-                        {c.isActive ? 'Active' : 'Closed'}
+                        {c.isActive ? 'True' : 'False'}
                       </span>
                     </td>
                   </tr>
