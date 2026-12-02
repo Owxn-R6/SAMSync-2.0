@@ -31,6 +31,49 @@ public sealed class AccountsController(InMemoryStore store) : ControllerBase
         store.Accounts.Insert(0, account);
         return CreatedAtAction(nameof(GetAll), new { id = account.Id }, account);
     }
+
+    [HttpPut("{id}")]
+    [Authorize(Policy = AuthorizationPolicies.AccountsWrite)]
+    public ActionResult<Account> Update(string id, [FromBody] Account updated)
+    {
+        var idx = store.Accounts.FindIndex(a => a.Id == id);
+        if (idx < 0) return NotFound();
+        updated.Id = id;
+        store.Accounts[idx] = updated;
+        return Ok(updated);
+    }
+}
+
+[ApiController]
+[Route("api/renewals")]
+[Authorize(Policy = AuthorizationPolicies.AnyAuthenticated)]
+public sealed class RenewalsController(InMemoryStore store) : ControllerBase
+{
+    [HttpGet]
+    public ActionResult<IEnumerable<AccountRenewal>> GetAll([FromQuery] string? accountId)
+        => Ok(string.IsNullOrWhiteSpace(accountId)
+            ? store.Renewals
+            : store.Renewals.Where(r => r.AccountId == accountId));
+
+    [HttpPost]
+    [Authorize(Policy = AuthorizationPolicies.AccountsWrite)]
+    public ActionResult<AccountRenewal> Create([FromBody] AccountRenewal renewal)
+    {
+        renewal.Id = string.IsNullOrWhiteSpace(renewal.Id) ? $"ren-{Guid.NewGuid():N}"[..12] : renewal.Id;
+        store.Renewals.Insert(0, renewal);
+        return Ok(renewal);
+    }
+
+    [HttpPut("{id}")]
+    [Authorize(Policy = AuthorizationPolicies.AccountsWrite)]
+    public ActionResult<AccountRenewal> Update(string id, [FromBody] AccountRenewal updated)
+    {
+        var idx = store.Renewals.FindIndex(r => r.Id == id);
+        if (idx < 0) return NotFound();
+        updated.Id = id;
+        store.Renewals[idx] = updated;
+        return Ok(updated);
+    }
 }
 
 [ApiController]
@@ -48,6 +91,17 @@ public sealed class ConsultancyController(InMemoryStore store) : ControllerBase
         project.Id = string.IsNullOrWhiteSpace(project.Id) ? $"prj-{Guid.NewGuid():N}"[..12] : project.Id;
         store.Projects.Insert(0, project);
         return CreatedAtAction(nameof(GetAll), new { id = project.Id }, project);
+    }
+
+    [HttpPut("{id}")]
+    [Authorize(Policy = AuthorizationPolicies.ConsultancyWrite)]
+    public ActionResult<ConsultancyProject> Update(string id, [FromBody] ConsultancyProject updated)
+    {
+        var idx = store.Projects.FindIndex(p => p.Id == id);
+        if (idx < 0) return NotFound();
+        updated.Id = id;
+        store.Projects[idx] = updated;
+        return Ok(updated);
     }
 }
 
@@ -164,5 +218,37 @@ public sealed class PagesController(InMemoryStore store) : ControllerBase
         store.CustomPages.RemoveAll(p => p.Slug == customPage.Slug);
         store.CustomPages.Add(customPage);
         return Ok(customPage);
+    }
+}
+
+[ApiController]
+[Route("api/notes")]
+[Authorize(Policy = AuthorizationPolicies.AnyAuthenticated)]
+public sealed class NotesController(InMemoryStore store) : ControllerBase
+{
+    [HttpGet]
+    public ActionResult<IEnumerable<TimelineNote>> GetAll([FromQuery] string? entityType, [FromQuery] string? entityId)
+    {
+        IEnumerable<TimelineNote> query = store.Notes;
+        if (!string.IsNullOrWhiteSpace(entityType)) query = query.Where(n => n.EntityType == entityType);
+        if (!string.IsNullOrWhiteSpace(entityId)) query = query.Where(n => n.EntityId == entityId);
+        return Ok(query);
+    }
+
+    [HttpPost]
+    [Authorize(Policy = AuthorizationPolicies.AnyAuthenticated)]
+    public ActionResult<TimelineNote> Create([FromBody] TimelineNote note)
+    {
+        note.Id = string.IsNullOrWhiteSpace(note.Id) ? $"note-{Guid.NewGuid():N}"[..12] : note.Id;
+        store.Notes.Insert(0, note);
+        return Ok(note);
+    }
+
+    [HttpDelete("{id}")]
+    [Authorize(Policy = AuthorizationPolicies.AnyAuthenticated)]
+    public IActionResult Delete(string id)
+    {
+        var removed = store.Notes.RemoveAll(n => n.Id == id);
+        return removed > 0 ? NoContent() : NotFound();
     }
 }

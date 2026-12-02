@@ -32,6 +32,7 @@ public sealed class AccountProduct
     public string ProductVendor { get; set; } = string.Empty;
     public string OrderReference { get; set; } = string.Empty;
     public string Schedule { get; set; } = string.Empty;
+    public string? RenewalId { get; set; }
     public bool PassedAggregationTest { get; set; }
     public bool PassedPortalTest { get; set; }
 }
@@ -49,6 +50,7 @@ public sealed class AccountRenewal
     public bool Expired { get; set; }
     public bool NoticeServed { get; set; }
     public string Note { get; set; } = string.Empty;
+    public List<string> ApplicableProductIds { get; set; } = [];
 }
 
 public sealed class ConsultancyProject
@@ -238,4 +240,25 @@ public sealed class CustomPage
     public string HtmlContent { get; set; } = string.Empty;
     public string UpdatedBy { get; set; } = string.Empty;
     public string UpdatedAt { get; set; } = string.Empty;
+}
+
+public sealed class NoteAttachment
+{
+    public string Id { get; set; } = string.Empty;
+    public string FileName { get; set; } = string.Empty;
+    public long FileSizeBytes { get; set; }
+    public string ContentType { get; set; } = "application/octet-stream";
+    public string DataUrl { get; set; } = string.Empty;
+}
+
+public sealed class TimelineNote
+{
+    public string Id { get; set; } = string.Empty;
+    public string EntityType { get; set; } = "Account";
+    public string EntityId { get; set; } = string.Empty;
+    public string AuthorName { get; set; } = string.Empty;
+    public string AuthorRole { get; set; } = "ReadOnly";
+    public string Body { get; set; } = string.Empty;
+    public string CreatedAt { get; set; } = string.Empty;
+    public List<NoteAttachment> Attachments { get; set; } = [];
 }

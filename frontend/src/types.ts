@@ -32,6 +32,7 @@ export interface AccountProduct {
   productVendor: string;
   orderReference: string;
   schedule: string;
+  renewalId?: string;
   passedAggregationTest: boolean;
   passedPortalTest: boolean;
 }
@@ -48,6 +49,7 @@ export interface AccountRenewal {
   expired: boolean;
   noticeServed: boolean;
   note: string;
+  applicableProductIds: string[];
 }
 
 export interface ConsultancyProject {
@@ -214,4 +216,23 @@ export interface CustomPage {
   htmlContent: string;
   updatedBy: string;
   updatedAt: string;
+}
+
+export interface NoteAttachment {
+  id: string;
+  fileName: string;
+  fileSizeBytes: number;
+  contentType: string;
+  dataUrl: string;
+}
+
+export interface TimelineNote {
+  id: string;
+  entityType: 'Account' | 'Project';
+  entityId: string;
+  authorName: string;
+  authorRole: RoleName;
+  body: string;
+  createdAt: string;
+  attachments: NoteAttachment[];
 }

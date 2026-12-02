@@ -147,4 +147,44 @@ public sealed class InMemoryStore
 
     public Dictionary<string, PageOverride> PageOverrides { get; } = new();
     public List<CustomPage> CustomPages { get; } = [];
+
+    public List<AccountProduct> AccountProducts { get; } =
+    [
+        new()
+        {
+            Id = "ap-001", AccountId = "acc-001", AccountName = "Northbridge Financial Group",
+            ProductName = "Snow License Manager Enterprise", ProductSet = "Snow Core",
+            ProductVendor = "Flexera / Snow", OrderReference = "ORD-88241", Schedule = "Annual",
+            RenewalId = "ren-001", PassedAggregationTest = true, PassedPortalTest = true
+        },
+        new()
+        {
+            Id = "ap-002", AccountId = "acc-001", AccountName = "Northbridge Financial Group",
+            ProductName = "SIM Connector — Microsoft 365", ProductSet = "SIM Connectors",
+            ProductVendor = "Flexera / Snow", OrderReference = "ORD-88242", Schedule = "Annual",
+            RenewalId = "ren-001", PassedAggregationTest = true, PassedPortalTest = true
+        }
+    ];
+
+    public List<AccountRenewal> Renewals { get; } =
+    [
+        new()
+        {
+            Id = "ren-001", AccountId = "acc-001", AccountName = "Northbridge Financial Group",
+            BillingSchedule = "Annual", DealLength = "3 Year", StartDate = "2023-07-01",
+            EndDate = "2026-06-30", LicenseCount = 8500, Expired = false, NoticeServed = false,
+            Note = "Includes Managed Service Tier 1 uplift", ApplicableProductIds = ["ap-001", "ap-002"]
+        }
+    ];
+
+    public List<TimelineNote> Notes { get; } =
+    [
+        new()
+        {
+            Id = "note-001", EntityType = "Account", EntityId = "acc-001",
+            AuthorName = "Samira Patel", AuthorRole = Roles.Support,
+            Body = "Confirmed 8,500 Snow License Manager + M365 SIM Connector entitlement matches renewal ORD-88241.",
+            CreatedAt = "2026-11-28 14:22"
+        }
+    ];
 }

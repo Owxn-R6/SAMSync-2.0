@@ -11,6 +11,7 @@ import {
   SamDocument,
   ServiceNowAccountMapping,
   SupportCase,
+  TimelineNote,
 } from '../types';
 
 export const mockAccounts: Account[] = [
@@ -103,6 +104,7 @@ export const mockAccountProducts: AccountProduct[] = [
     productVendor: 'Flexera / Snow',
     orderReference: 'ORD-88241',
     schedule: 'Annual',
+    renewalId: 'ren-001',
     passedAggregationTest: true,
     passedPortalTest: true,
   },
@@ -115,6 +117,7 @@ export const mockAccountProducts: AccountProduct[] = [
     productVendor: 'Flexera / Snow',
     orderReference: 'ORD-88242',
     schedule: 'Annual',
+    renewalId: 'ren-001',
     passedAggregationTest: true,
     passedPortalTest: true,
   },
@@ -127,6 +130,7 @@ export const mockAccountProducts: AccountProduct[] = [
     productVendor: 'Flexera',
     orderReference: 'ORD-79110',
     schedule: 'Quarterly',
+    renewalId: 'ren-002',
     passedAggregationTest: true,
     passedPortalTest: false,
   },
@@ -139,6 +143,7 @@ export const mockAccountProducts: AccountProduct[] = [
     productVendor: 'Flexera / Snow',
     orderReference: 'ORD-90124',
     schedule: 'Annual',
+    renewalId: 'ren-003',
     passedAggregationTest: true,
     passedPortalTest: true,
   },
@@ -157,6 +162,7 @@ export const mockRenewals: AccountRenewal[] = [
     expired: false,
     noticeServed: false,
     note: 'Includes Managed Service Tier 1 uplift',
+    applicableProductIds: ['ap-001', 'ap-002'],
   },
   {
     id: 'ren-002',
@@ -170,6 +176,7 @@ export const mockRenewals: AccountRenewal[] = [
     expired: false,
     noticeServed: true,
     note: 'Renewal quote requested by AM',
+    applicableProductIds: ['ap-003'],
   },
   {
     id: 'ren-003',
@@ -183,6 +190,7 @@ export const mockRenewals: AccountRenewal[] = [
     expired: true,
     noticeServed: true,
     note: 'PO awaiting Trust finance sign-off',
+    applicableProductIds: ['ap-004'],
   },
 ];
 
@@ -501,4 +509,43 @@ export const mockUsers: AppUser[] = [
   { id: 'usr-003', fullName: 'Samira Patel', email: 'samirapa@softcat.com', role: 'Support', serviceNowId: 'sn-usr-103', isActive: true },
   { id: 'usr-004', fullName: 'Jordan Blake', email: 'jordanbl@softcat.com', role: 'CJT', isActive: true },
   { id: 'usr-005', fullName: 'Morgan Reid', email: 'morganre@softcat.com', role: 'ReadOnly', isActive: true },
+];
+
+export const mockNotes: TimelineNote[] = [
+  {
+    id: 'note-001',
+    entityType: 'Account',
+    entityId: 'acc-001',
+    authorName: 'Samira Patel',
+    authorRole: 'Support',
+    body: 'Confirmed 8,500 Snow License Manager + M365 SIM Connector entitlement matches renewal ORD-88241.',
+    createdAt: '2026-11-28 14:22',
+    attachments: [
+      {
+        id: 'att-001',
+        fileName: 'Northbridge-Renewal-Summary.txt',
+        fileSizeBytes: 1842,
+        contentType: 'text/plain',
+        dataUrl: 'data:text/plain;charset=utf-8,Northbridge%20Financial%20Group%20-%203%20Year%20Renewal%20(8500%20licenses)',
+      },
+    ],
+  },
+  {
+    id: 'note-002',
+    entityType: 'Project',
+    entityId: 'prj-001',
+    authorName: 'Alex Mercer',
+    authorRole: 'Consultant',
+    body: 'Completed AD discovery review. Uploading initial healthcheck findings for peer check before client call.',
+    createdAt: '2026-11-30 10:05',
+    attachments: [
+      {
+        id: 'att-002',
+        fileName: 'AD-Discovery-Checklist.txt',
+        fileSizeBytes: 940,
+        contentType: 'text/plain',
+        dataUrl: 'data:text/plain;charset=utf-8,AD%20Discovery%20Check%20-%20Passed%20with%20minor%20quarantine%20recommendations.',
+      },
+    ],
+  },
 ];
