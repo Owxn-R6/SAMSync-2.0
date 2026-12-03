@@ -24,8 +24,8 @@ public sealed class AuthController(
     public sealed record AdminSetPasswordRequest(string Email, string TemporaryPassword, bool MustChangePassword = true);
     public sealed record ForgotPasswordRequest(string Email);
     public sealed record SubmitAccessRequest(string FullName, string Email, string? TeamName, string RequestedRole, string? Justification);
-    public sealed record ApproveAccessRequest(string? AssignedRole, string? ReviewNote);
-    public sealed record DeclineAccessRequest(string? ReviewNote);
+    public sealed record ApproveAccessPayload(string? AssignedRole, string? ReviewNote);
+    public sealed record DeclineAccessPayload(string? ReviewNote);
 
     private static readonly string[] RequestableRoles =
     [
@@ -603,7 +603,7 @@ public sealed class AuthController(
     [Authorize(Policy = AuthorizationPolicies.UsersManage)]
     public async Task<IActionResult> ApproveAccessRequest(
         Guid id,
-        [FromBody] ApproveAccessRequest? request,
+        [FromBody] ApproveAccessPayload? request,
         CancellationToken ct)
     {
         var db = services.GetService<PlatformDbContext>();
@@ -737,7 +737,7 @@ public sealed class AuthController(
     [Authorize(Policy = AuthorizationPolicies.UsersManage)]
     public async Task<IActionResult> DeclineAccessRequest(
         Guid id,
-        [FromBody] DeclineAccessRequest? request,
+        [FromBody] DeclineAccessPayload? request,
         CancellationToken ct)
     {
         var db = services.GetService<PlatformDbContext>();
