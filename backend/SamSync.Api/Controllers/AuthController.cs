@@ -102,7 +102,7 @@ public sealed class AuthController(
         var now = DateTimeOffset.UtcNow;
         if (cred.LockedUntil.HasValue && cred.LockedUntil.Value > now)
         {
-            db.AuditLog.Add(new SharedAuditLog
+            db.AuditLogs.Add(new SharedAuditLog
             {
                 Id = Guid.NewGuid(),
                 ActorUserId = user.Id,
@@ -129,7 +129,7 @@ public sealed class AuthController(
                 cred.LockedUntil = now.Add(LockoutDuration);
             }
 
-            db.AuditLog.Add(new SharedAuditLog
+            db.AuditLogs.Add(new SharedAuditLog
             {
                 Id = Guid.NewGuid(),
                 ActorUserId = user.Id,
@@ -155,7 +155,7 @@ public sealed class AuthController(
         cred.LastLoginAt = now;
         cred.UpdatedAt = now;
 
-        db.AuditLog.Add(new SharedAuditLog
+        db.AuditLogs.Add(new SharedAuditLog
         {
             Id = Guid.NewGuid(),
             ActorUserId = user.Id,
@@ -233,7 +233,7 @@ public sealed class AuthController(
         cred.PasswordUpdatedAt = now;
         cred.UpdatedAt = now;
 
-        db.AuditLog.Add(new SharedAuditLog
+        db.AuditLogs.Add(new SharedAuditLog
         {
             Id = Guid.NewGuid(),
             ActorUserId = user.Id,
@@ -309,7 +309,7 @@ public sealed class AuthController(
             ? parsedActor
             : null;
 
-        db.AuditLog.Add(new SharedAuditLog
+        db.AuditLogs.Add(new SharedAuditLog
         {
             Id = Guid.NewGuid(),
             ActorUserId = actorId,

@@ -26,11 +26,11 @@ public sealed class SignedCookieAuthHandler(
 
     public static void IssueSessionCookie(
         HttpContext httpContext,
-        IConfiguration configuration,
+        IConfiguration config,
         Guid userId,
         string email)
     {
-        var keyBytes = GetSigningKeyBytes(configuration);
+        var keyBytes = GetSigningKeyBytes(config);
         var expiresAt = DateTimeOffset.UtcNow.Add(SessionLifetime);
         var payload = new SessionTokenPayload(userId, email, expiresAt.ToUnixTimeSeconds());
         var payloadBytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(payload));
@@ -150,7 +150,7 @@ public sealed class SignedCookieAuthHandler(
     {
         var isHttps = httpContext.Request.IsHttps ||
                       string.Equals(
-                          httpContext.Request.Headers["X-Forwarded-Proto"],
+                          httpContext.Request.Headers["X-Forwarded-Proto"].ToString(),
                           "https",
                           StringComparison.OrdinalIgnoreCase);
 
@@ -165,9 +165,9 @@ public sealed class SignedCookieAuthHandler(
         };
     }
 
-    private static byte[] GetSigningKeyBytes(IConfiguration configuration)
+    private static byte[] GetSigningKeyBytes(IConfiguration config)
     {
-        var signingKey = configuration["AUTH_SIGNING_KEY"];
+        var signingKey = config["AUTH_SIGNING_KEY"];
         if (string.IsNullOrWhiteSpace(signingKey) || signingKey.Length < 32)
         {
             throw new InvalidOperationException("AUTH_SIGNING_KEY must be set and at least 32 characters.");
