@@ -14,6 +14,7 @@ import {
 import { useRole } from '../auth/RoleContext';
 import { CommentThread } from '../components/CommentThread';
 import { useSamSyncData } from '../context/SamSyncDataContext';
+import { useToast } from '../context/ToastContext';
 import { Account, AccountContact, AccountProduct, AccountRenewal } from '../types';
 
 type AccountTab =
@@ -29,6 +30,7 @@ export const AccountDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { can } = useRole();
+  const { showToast } = useToast();
   const {
     accounts,
     contacts,
@@ -98,6 +100,7 @@ export const AccountDetailPage: React.FC = () => {
     await updateAccount(draft);
     setDirty(false);
     setSavedNotice(true);
+    showToast(`Saved account "${draft.name}"`);
     if (!draft.isHotCustomer && tab === 'hot') {
       setTab('summary');
     }
@@ -107,7 +110,19 @@ export const AccountDetailPage: React.FC = () => {
     setDraft({ ...sourceAccount });
     setDirty(false);
     setSavedNotice(false);
+    showToast('Discarded unsaved account changes', 'info');
   };
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && dirty && canWrite) {
+        e.preventDefault();
+        void handleSave();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
 
   const startNewRenewal = () => {
     const today = new Date().toISOString().slice(0, 10);
@@ -535,7 +550,7 @@ export const AccountDetailPage: React.FC = () => {
                     className="card"
                     style={{
                       marginBottom: 0,
-                      borderLeft: `4px solid ${ren.expired ? '#dc2626' : '#0d9488'}`,
+                      borderColor: ren.expired ? 'rgba(220, 38, 38, 0.45)' : 'var(--border)',
                     }}
                   >
                     <div className="card-body">

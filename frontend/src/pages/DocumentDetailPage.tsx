@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, Pencil, Plus, RotateCcw, Save, X } from 'lucide-react';
 import { useRole } from '../auth/RoleContext';
 import { useSamSyncData } from '../context/SamSyncDataContext';
+import { useToast } from '../context/ToastContext';
 import {
   DocumentAgent,
   DocumentCurrency,
@@ -45,6 +46,7 @@ const MODULE_TOGGLES: { key: keyof DocumentSections; label: string; tabId?: DocT
 export const DocumentDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const { can } = useRole();
+  const { showToast } = useToast();
   const {
     documents,
     servers,
@@ -118,6 +120,7 @@ export const DocumentDetailPage: React.FC = () => {
     updateDocument(draft);
     setDirty(false);
     setSavedNotice(true);
+    showToast(`Saved document "${draft.documentName}"`);
   };
 
   const handleDiscard = () => {
@@ -125,7 +128,19 @@ export const DocumentDetailPage: React.FC = () => {
     setDirty(false);
     setSavedNotice(false);
     setTab('details');
+    showToast('Discarded unsaved document changes', 'info');
   };
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && dirty && canWrite) {
+        e.preventDefault();
+        handleSave();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
 
   const ragBadge = (s: HealthStatus) =>
     s === 'Green' ? 'badge-green' : s === 'Amber' ? 'badge-amber' : 'badge-red';

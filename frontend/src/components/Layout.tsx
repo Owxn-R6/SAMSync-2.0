@@ -10,12 +10,14 @@ import {
   Code2,
   FileCode2,
   FileText,
+  HelpCircle,
   Home,
   Link2,
   type LucideIcon,
   Menu,
   Moon,
   Pencil,
+  Search,
   ShieldCheck,
   Sun,
   Ticket,
@@ -25,6 +27,8 @@ import { useRole } from '../auth/RoleContext';
 import { usePageContent } from '../context/PageContentContext';
 import { useTheme } from '../context/ThemeContext';
 import { RoleName } from '../types';
+import { CommandPalette } from './CommandPalette';
+import { HelpDrawer } from './HelpDrawer';
 import { PageEditorDrawer, PageOverrideBanner } from './PageHeaderBanner';
 
 interface NavGroup {
@@ -67,6 +71,8 @@ export const Layout: React.FC = () => {
   const [collapsed, setCollapsed] = useState(false);
   const [apiConnected, setApiConnected] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
   const { role, setRole, currentUserName, can } = useRole();
   const { customPages, getOverride } = usePageContent();
   const { theme, toggleTheme } = useTheme();
@@ -77,6 +83,17 @@ export const Layout: React.FC = () => {
       .then((r) => setApiConnected(r.ok))
       .catch(() => setApiConnected(false));
   }, [location.pathname]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPaletteOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   const currentNav = ALL_NAV_ITEMS.find((n) =>
     n.end ? location.pathname === n.to : location.pathname.startsWith(n.to)
@@ -99,7 +116,7 @@ export const Layout: React.FC = () => {
             <div className="brand-icon" aria-hidden="true">S</div>
             <div className="brand-text">
               <div className="brand-title">SAMSync</div>
-              <div className="brand-sub">Softcat SAM Workspace</div>
+              <div className="brand-sub">Softcat SAM Cockpit</div>
             </div>
           </div>
           <button
@@ -175,7 +192,7 @@ export const Layout: React.FC = () => {
                 <ShieldCheck size={14} color="#34d399" aria-hidden="true" />
                 <span>20&ndash;40 Internal Users</span>
               </div>
-              <div>Softcat Internal Workspace</div>
+              <div>Softcat Internal Infrastructure</div>
             </>
           )}
         </div>
@@ -185,9 +202,30 @@ export const Layout: React.FC = () => {
         <header className="topbar">
           <div className="topbar-left">
             <span className="topbar-title">{pageTitle}</span>
+            <button
+              type="button"
+              className="btn"
+              style={{ padding: '5px 10px', fontSize: 12.5 }}
+              onClick={() => setPaletteOpen(true)}
+              aria-label="Open quick jump search (Ctrl+K)"
+            >
+              <Search size={13} aria-hidden="true" />
+              <span>Quick Jump</span>
+              <span className="kbd">Ctrl+K</span>
+            </button>
           </div>
 
           <div className="topbar-right">
+            <button
+              type="button"
+              className="btn"
+              onClick={() => setHelpOpen(true)}
+              aria-label="Open keyboard shortcuts and SAM glossary"
+              title="Shortcuts & Glossary"
+            >
+              <HelpCircle size={14} aria-hidden="true" /> Help
+            </button>
+
             <button
               type="button"
               className="btn"
@@ -196,7 +234,7 @@ export const Layout: React.FC = () => {
               title={`Switch to ${theme === 'light' ? 'Dark' : 'Light'} Mode`}
             >
               {theme === 'light' ? <Moon size={14} aria-hidden="true" /> : <Sun size={14} aria-hidden="true" />}
-              {theme === 'light' ? 'Dark Mode' : 'Light Mode'}
+              {theme === 'light' ? 'Dark' : 'Light'}
             </button>
 
             {canEditCurrentPage && (
@@ -206,12 +244,12 @@ export const Layout: React.FC = () => {
                 onClick={() => setEditorOpen(true)}
                 title="Edit this page HTML/CSS in the browser"
               >
-                <Pencil size={14} aria-hidden="true" /> Edit This Page
+                <Pencil size={14} aria-hidden="true" /> Edit Page
               </button>
             )}
 
             <span className={`mode-pill ${apiConnected ? 'live' : ''}`}>
-              {apiConnected ? 'API Connected' : 'Local Demo Mode'}
+              {apiConnected ? 'API Live' : 'Demo Mode'}
             </span>
 
             <div className="role-switcher" title="Preview RBAC permissions across roles">
@@ -248,6 +286,8 @@ export const Layout: React.FC = () => {
         open={editorOpen}
         onClose={() => setEditorOpen(false)}
       />
+      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
+      <HelpDrawer open={helpOpen} onClose={() => setHelpOpen(false)} />
     </div>
   );
 };

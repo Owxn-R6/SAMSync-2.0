@@ -3,11 +3,13 @@ import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, RotateCcw, Save } from 'lucide-react';
 import { useRole } from '../auth/RoleContext';
 import { useSamSyncData } from '../context/SamSyncDataContext';
+import { useToast } from '../context/ToastContext';
 import { SupportCase } from '../types';
 
 export const CaseDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const { can } = useRole();
+  const { showToast } = useToast();
   const { cases, accounts, updateCase } = useSamSyncData();
 
   const source = cases.find((c) => c.id === id);
@@ -49,13 +51,26 @@ export const CaseDetailPage: React.FC = () => {
     updateCase({ ...draft, accountName: acc?.name ?? draft.accountName });
     setDirty(false);
     setSavedNotice(true);
+    showToast(`Saved case ${draft.caseNumber}`);
   };
 
   const handleDiscard = () => {
     setDraft({ ...source });
     setDirty(false);
     setSavedNotice(false);
+    showToast('Discarded unsaved case changes', 'info');
   };
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && dirty && canWrite) {
+        e.preventDefault();
+        handleSave();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
 
   return (
     <div>
@@ -84,7 +99,7 @@ export const CaseDetailPage: React.FC = () => {
 
       <div className="card">
         <div className="card-header">
-          <h3>Case Details (Mirrors oh_case with Fixed Boolean IsActive)</h3>
+          <h3>Case Details</h3>
         </div>
         <div className="card-body">
           <div className="form-grid">

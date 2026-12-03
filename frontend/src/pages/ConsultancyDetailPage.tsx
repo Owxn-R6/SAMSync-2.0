@@ -4,12 +4,14 @@ import { ArrowLeft, Plus, RotateCcw, Save } from 'lucide-react';
 import { useRole } from '../auth/RoleContext';
 import { CommentThread } from '../components/CommentThread';
 import { useSamSyncData } from '../context/SamSyncDataContext';
+import { useToast } from '../context/ToastContext';
 import { ConsultancyProject, ConsultancyTask } from '../types';
 
 export const ConsultancyDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { can } = useRole();
+  const { showToast } = useToast();
   const {
     accounts,
     projects,
@@ -67,13 +69,26 @@ export const ConsultancyDetailPage: React.FC = () => {
     await updateProject({ ...draft, accountName: acc?.name ?? draft.accountName });
     setDirty(false);
     setSavedNotice(true);
+    showToast(`Saved project "${draft.projectName}"`);
   };
 
   const handleDiscard = () => {
     setDraft({ ...source });
     setDirty(false);
     setSavedNotice(false);
+    showToast('Discarded unsaved project changes', 'info');
   };
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && dirty && canWrite) {
+        e.preventDefault();
+        void handleSave();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
 
   const handleAddTask = (e: React.FormEvent) => {
     e.preventDefault();
