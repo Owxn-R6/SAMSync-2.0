@@ -173,6 +173,72 @@ public sealed class UsersController(ISamSyncRepository repo) : ControllerBase
 {
     [HttpGet]
     public async Task<ActionResult<IEnumerable<AppUser>>> GetAll(CancellationToken ct) => Ok(await repo.GetUsersAsync(ct));
+
+    [HttpPost]
+    [Authorize(Policy = AuthorizationPolicies.UsersManage)]
+    public async Task<IActionResult> Create([FromBody] CreateUserPayload payload, CancellationToken ct)
+    {
+        Guid? actorId = Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var parsed)
+            ? parsed
+            : null;
+        try
+        {
+            var result = await repo.CreateUserAsync(payload, actorId, ct);
+            return Created($"/api/users/{result.User.Id}", new
+            {
+                user = result.User,
+                temporaryPassword = result.TemporaryPassword,
+            });
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { error = ex.Message });
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Conflict(new { error = ex.Message });
+        }
+    }
+
+    [HttpPut("{id}")]
+    [Authorize(Policy = AuthorizationPolicies.UsersManage)]
+    public async Task<IActionResult> Update(string id, [FromBody] UpdateUserPayload payload, CancellationToken ct)
+    {
+        Guid? actorId = Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var parsed)
+            ? parsed
+            : null;
+        try
+        {
+            var updated = await repo.UpdateUserAsync(id, payload, actorId, ct);
+            return updated is null ? NotFound(new { error = "User not found." }) : Ok(updated);
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { error = ex.Message });
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Conflict(new { error = ex.Message });
+        }
+    }
+
+    [HttpDelete("{id}")]
+    [Authorize(Policy = AuthorizationPolicies.UsersManage)]
+    public async Task<IActionResult> Delete(string id, CancellationToken ct)
+    {
+        Guid? actorId = Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var parsed)
+            ? parsed
+            : null;
+        try
+        {
+            var removed = await repo.DeleteUserAsync(id, actorId, ct);
+            return removed ? Ok(new { removed = true, id }) : NotFound(new { error = "User not found." });
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { error = ex.Message });
+        }
+    }
 }
 
 [ApiController]

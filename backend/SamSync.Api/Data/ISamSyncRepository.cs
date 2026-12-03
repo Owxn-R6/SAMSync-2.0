@@ -43,6 +43,9 @@ public interface ISamSyncRepository
     Task<FeatureRequest> CreateFeatureAsync(FeatureRequest feature, string actorEmail, CancellationToken ct = default);
 
     Task<IReadOnlyList<AppUser>> GetUsersAsync(CancellationToken ct = default);
+    Task<CreateUserResult> CreateUserAsync(CreateUserPayload payload, Guid? actorUserId, CancellationToken ct = default);
+    Task<AppUser?> UpdateUserAsync(string id, UpdateUserPayload payload, Guid? actorUserId, CancellationToken ct = default);
+    Task<bool> DeleteUserAsync(string id, Guid? actorUserId, CancellationToken ct = default);
 
     Task<IReadOnlyList<TimelineNote>> GetNotesAsync(string? entityType, string? entityId, CancellationToken ct = default);
     Task<TimelineNote> CreateNoteAsync(TimelineNote note, string actorEmail, CancellationToken ct = default);

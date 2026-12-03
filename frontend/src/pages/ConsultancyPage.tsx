@@ -97,12 +97,12 @@ export const ConsultancyPage: React.FC = () => {
         bookedDate: new Date().toISOString().slice(0, 10),
         description: '',
       };
-      await addProject(payload);
+      const created = await addProject(payload);
       setName('');
       setOrderReference('');
       setShowCreate(false);
-      showToast(`Created project "${payload.projectName}"`);
-      navigate(`/consultancy/${id}`);
+      showToast(`Created project "${created.projectName}"`);
+      navigate(`/consultancy/${created.id}`);
     } catch (err) {
       setSubmitError(err instanceof Error ? err.message : 'Unable to create project.');
     } finally {

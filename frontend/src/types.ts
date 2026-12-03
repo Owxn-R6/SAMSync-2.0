@@ -1,5 +1,13 @@
 export type RoleName = 'Admin' | 'Lead' | 'Consultant' | 'Support' | 'CJT' | 'ReadOnly';
 
+export interface ImpersonationInfo {
+  impersonatedByUserId: string;
+  impersonatedByEmail: string;
+  impersonatedByFullName: string;
+  impersonatedByRole: RoleName;
+  impersonationSessionId: string;
+}
+
 export interface AuthUser {
   id: string;
   email: string;
@@ -8,6 +16,23 @@ export interface AuthUser {
   teamName?: string | null;
   mustChangePassword: boolean;
   mode: 'authenticated' | 'local_demo';
+  impersonation?: ImpersonationInfo | null;
+}
+
+export interface ImpersonationLogEntry {
+  id: string;
+  action: 'ImpersonationStarted' | 'ImpersonationStopped';
+  impersonationSessionId: string;
+  adminUserId: string;
+  adminFullName: string;
+  adminEmail: string;
+  targetUserId: string;
+  targetFullName: string;
+  targetEmail: string;
+  targetRole: RoleName;
+  reason?: string | null;
+  stopReason?: string | null;
+  occurredAt: string;
 }
 
 export interface AccessRequestRecord {
@@ -389,8 +414,37 @@ export interface AppUser {
   fullName: string;
   email: string;
   role: RoleName;
+  teamName?: string | null;
+  specialties?: string | null;
   serviceNowId?: string;
   isActive: boolean;
+}
+
+export interface CreateUserPayload {
+  fullName: string;
+  email: string;
+  role: RoleName;
+  teamName?: string | null;
+  specialties?: string | null;
+  serviceNowId?: string | null;
+  isActive: boolean;
+  temporaryPassword?: string | null;
+  mustChangePassword?: boolean;
+}
+
+export interface UpdateUserPayload {
+  fullName: string;
+  email: string;
+  role: RoleName;
+  teamName?: string | null;
+  specialties?: string | null;
+  serviceNowId?: string | null;
+  isActive: boolean;
+}
+
+export interface CreateUserResponse {
+  user: AppUser;
+  temporaryPassword: string;
 }
 
 export interface NoteAttachment {

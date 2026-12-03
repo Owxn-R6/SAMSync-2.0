@@ -1,16 +1,30 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import {
+  ArrowLeft,
   Bell,
   Check,
   Copy,
+  History,
   KeyRound,
   Minus,
+  Pencil,
+  RefreshCw,
+  Search,
   ShieldAlert,
+  Trash2,
   UserCheck,
+  UserCog,
+  UserPlus,
   UserX,
   X,
 } from 'lucide-react';
-import { fetchWithFallback } from '../api/client';
+import {
+  deleteWithFallback,
+  fetchWithFallback,
+  postWithFallback,
+  putWithFallback,
+} from '../api/client';
 import { PermissionAction, useRole } from '../auth/RoleContext';
 import { useToast } from '../context/ToastContext';
 import { mockUsers } from '../data/mockData';
@@ -20,7 +34,11 @@ import {
   AdminAlertNotification,
   AppUser,
   ApproveAccessResponse,
+  CreateUserPayload,
+  CreateUserResponse,
+  ImpersonationLogEntry,
   RoleName,
+  UpdateUserPayload,
 } from '../types';
 
 const ALL_ROLES: RoleName[] = ['Admin', 'Lead', 'Consultant', 'Support', 'CJT', 'ReadOnly'];
@@ -45,6 +63,30 @@ interface IssuedCredentialNotice {
   temporaryPassword: string;
 }
 
+interface UserFormState {
+  fullName: string;
+  email: string;
+  role: RoleName;
+  teamName: string;
+  specialties: string;
+  serviceNowId: string;
+  isActive: boolean;
+  temporaryPassword: string;
+  mustChangePassword: boolean;
+}
+
+const EMPTY_USER_FORM: UserFormState = {
+  fullName: '',
+  email: '',
+  role: 'Consultant',
+  teamName: '',
+  specialties: '',
+  serviceNowId: '',
+  isActive: true,
+  temporaryPassword: '',
+  mustChangePassword: true,
+};
+
 function generateTempPassword(): string {
   const bytes = new Uint8Array(9);
   window.crypto.getRandomValues(bytes);
@@ -57,19 +99,61 @@ function extractEmail(text: string): string | null {
   return match ? match[0] : null;
 }
 
+function formatLogTimestamp(iso: string): string {
+  const parsed = Date.parse(iso);
+  if (Number.isNaN(parsed)) return iso;
+  return new Date(parsed).toLocaleString();
+}
+
 export const UsersRolesPage: React.FC = () => {
-  const { role, roleMatrix, can, isAuthenticatedMode } = useRole();
+  const {
+    role,
+    roleMatrix,
+    can,
+    user,
+    isAuthenticatedMode,
+    isImpersonating,
+    startImpersonation,
+    localImpersonationLogs,
+  } = useRole();
   const { showToast } = useToast();
+  const navigate = useNavigate();
   const canManageUsers = can('users:manage');
 
   const [users, setUsers] = useState<AppUser[]>(mockUsers);
   const [requests, setRequests] = useState<AccessRequestRecord[]>([]);
   const [resetAlerts, setResetAlerts] = useState<AdminAlertNotification[]>([]);
+  const [impersonationLogs, setImpersonationLogs] = useState<ImpersonationLogEntry[]>([]);
+  const [logsLoading, setLogsLoading] = useState(false);
+
   const [roleOverrides, setRoleOverrides] = useState<Record<string, RoleName>>({});
   const [reviewNotes, setReviewNotes] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
   const [issuedCred, setIssuedCred] = useState<IssuedCredentialNotice | null>(null);
   const [adminError, setAdminError] = useState<string | null>(null);
+
+  const [userSearch, setUserSearch] = useState('');
+  const [roleFilter, setRoleFilter] = useState<'All' | RoleName>('All');
+  const [statusFilter, setStatusFilter] = useState<'All' | 'Active' | 'Inactive'>('All');
+
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [addForm, setAddForm] = useState<UserFormState>(EMPTY_USER_FORM);
+  const [addSubmitting, setAddSubmitting] = useState(false);
+  const [addError, setAddError] = useState('');
+
+  const [editingUser, setEditingUser] = useState<AppUser | null>(null);
+  const [editForm, setEditForm] = useState<UserFormState>(EMPTY_USER_FORM);
+  const [editSubmitting, setEditSubmitting] = useState(false);
+  const [editError, setEditError] = useState('');
+
+  const [removingUser, setRemovingUser] = useState<AppUser | null>(null);
+  const [removeSubmitting, setRemoveSubmitting] = useState(false);
+  const [removeError, setRemoveError] = useState('');
+
+  const [impersonateTarget, setImpersonateTarget] = useState<AppUser | null>(null);
+  const [impersonateReason, setImpersonateReason] = useState('');
+  const [impersonateSubmitting, setImpersonateSubmitting] = useState(false);
+  const [impersonateError, setImpersonateError] = useState('');
 
   const loadUsers = useCallback(() => {
     void fetchWithFallback<AppUser[]>('/users', role, mockUsers)
@@ -97,10 +181,62 @@ export const UsersRolesPage: React.FC = () => {
     }
   }, [canManageUsers, isAuthenticatedMode]);
 
+  const loadImpersonationLogs = useCallback(async () => {
+    if (!canManageUsers) {
+      setImpersonationLogs([]);
+      return;
+    }
+
+    setLogsLoading(true);
+    try {
+      const res = await fetch('/api/auth/impersonation-logs', {
+        credentials: 'include',
+        headers: isAuthenticatedMode ? undefined : { 'X-Dev-Role': role },
+      });
+      if (res.ok) {
+        const data = (await res.json()) as ImpersonationLogEntry[];
+        if (!isAuthenticatedMode && data.length === 0 && localImpersonationLogs.length > 0) {
+          setImpersonationLogs(localImpersonationLogs);
+        } else {
+          setImpersonationLogs(data);
+        }
+        return;
+      }
+      if (!isAuthenticatedMode) {
+        setImpersonationLogs(localImpersonationLogs);
+      }
+    } catch {
+      if (!isAuthenticatedMode) {
+        setImpersonationLogs(localImpersonationLogs);
+      }
+    } finally {
+      setLogsLoading(false);
+    }
+  }, [canManageUsers, isAuthenticatedMode, localImpersonationLogs, role]);
+
   useEffect(() => {
+    if (!canManageUsers) return;
     loadUsers();
     void loadAdminInbox();
-  }, [loadUsers, loadAdminInbox]);
+    void loadImpersonationLogs();
+  }, [canManageUsers, loadUsers, loadAdminInbox, loadImpersonationLogs]);
+
+  useEffect(() => {
+    const anyModalOpen =
+      showAddModal || Boolean(editingUser) || Boolean(removingUser) || Boolean(impersonateTarget);
+    if (!anyModalOpen) return;
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShowAddModal(false);
+        setEditingUser(null);
+        setRemovingUser(null);
+        setImpersonateTarget(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showAddModal, editingUser, removingUser, impersonateTarget]);
 
   const notifyBadgeRefresh = () => {
     window.dispatchEvent(new CustomEvent('samsync:access-requests-updated'));
@@ -112,6 +248,283 @@ export const UsersRolesPage: React.FC = () => {
       showToast('Temporary password copied to clipboard.');
     } catch {
       showToast('Copy failed — please highlight and copy the password manually.', 'info');
+    }
+  };
+
+  const isCurrentUserRow = (u: AppUser): boolean => {
+    if (!user) return false;
+    return (
+      u.id === user.id ||
+      u.email.trim().toLowerCase() === user.email.trim().toLowerCase()
+    );
+  };
+
+  const filteredUsers = useMemo(() => {
+    const q = userSearch.trim().toLowerCase();
+    return users.filter((u) => {
+      const matchesQuery =
+        !q ||
+        u.fullName.toLowerCase().includes(q) ||
+        u.email.toLowerCase().includes(q) ||
+        (u.teamName ?? '').toLowerCase().includes(q) ||
+        (u.specialties ?? '').toLowerCase().includes(q) ||
+        (u.serviceNowId ?? '').toLowerCase().includes(q);
+      const matchesRole = roleFilter === 'All' || u.role === roleFilter;
+      const matchesStatus =
+        statusFilter === 'All' ||
+        (statusFilter === 'Active' ? u.isActive : !u.isActive);
+      return matchesQuery && matchesRole && matchesStatus;
+    });
+  }, [users, userSearch, roleFilter, statusFilter]);
+
+  const handleCreateUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (addSubmitting) return;
+
+    setAddError('');
+    setAddSubmitting(true);
+    const payload: CreateUserPayload = {
+      fullName: addForm.fullName.trim(),
+      email: addForm.email.trim(),
+      role: addForm.role,
+      teamName: addForm.teamName.trim() || null,
+      specialties: addForm.specialties.trim() || null,
+      serviceNowId: addForm.serviceNowId.trim() || null,
+      isActive: addForm.isActive,
+      temporaryPassword: addForm.temporaryPassword.trim() || null,
+      mustChangePassword: addForm.mustChangePassword,
+    };
+
+    try {
+      let result: CreateUserResponse;
+      if (isAuthenticatedMode) {
+        const res = await fetch('/api/users', {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const body = (await res.json().catch(() => ({}))) as Partial<CreateUserResponse> & {
+          error?: string;
+        };
+        if (!res.ok || !body.user) {
+          throw new Error(body.error || 'Failed to create user.');
+        }
+        result = body as CreateUserResponse;
+      } else {
+        const tempPassword = payload.temporaryPassword || generateTempPassword();
+        const fallbackUser: AppUser = {
+          id: `usr-${Date.now()}`,
+          fullName: payload.fullName,
+          email: payload.email,
+          role: payload.role,
+          teamName: payload.teamName,
+          specialties: payload.specialties,
+          serviceNowId: payload.serviceNowId ?? undefined,
+          isActive: payload.isActive,
+        };
+        const res = await postWithFallback<CreateUserPayload, CreateUserResponse>(
+          '/users',
+          role,
+          payload,
+          () => ({ user: fallbackUser, temporaryPassword: tempPassword })
+        );
+        result = res.data;
+      }
+
+      setUsers((prev) =>
+        [...prev.filter((u) => u.id !== result.user.id), result.user].sort((a, b) =>
+          a.fullName.localeCompare(b.fullName)
+        )
+      );
+      setIssuedCred({
+        title: `User account created for ${result.user.fullName}`,
+        email: result.user.email,
+        assignedRole: result.user.role,
+        temporaryPassword: result.temporaryPassword,
+      });
+      setAddForm(EMPTY_USER_FORM);
+      setShowAddModal(false);
+      showToast(`Added user "${result.user.fullName}" (${result.user.role}).`);
+    } catch (err) {
+      setAddError(err instanceof Error ? err.message : 'Unable to create user.');
+    } finally {
+      setAddSubmitting(false);
+    }
+  };
+
+  const openEditModal = (target: AppUser) => {
+    setEditError('');
+    setEditingUser(target);
+    setEditForm({
+      fullName: target.fullName,
+      email: target.email,
+      role: target.role,
+      teamName: target.teamName ?? '',
+      specialties: target.specialties ?? '',
+      serviceNowId: target.serviceNowId ?? '',
+      isActive: target.isActive,
+      temporaryPassword: '',
+      mustChangePassword: true,
+    });
+  };
+
+  const handleUpdateUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingUser || editSubmitting) return;
+
+    setEditError('');
+    setEditSubmitting(true);
+    const payload: UpdateUserPayload = {
+      fullName: editForm.fullName.trim(),
+      email: editForm.email.trim(),
+      role: editForm.role,
+      teamName: editForm.teamName.trim() || null,
+      specialties: editForm.specialties.trim() || null,
+      serviceNowId: editForm.serviceNowId.trim() || null,
+      isActive: editForm.isActive,
+    };
+
+    try {
+      let updated: AppUser;
+      if (isAuthenticatedMode) {
+        const res = await fetch(`/api/users/${editingUser.id}`, {
+          method: 'PUT',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const body = (await res.json().catch(() => ({}))) as Partial<AppUser> & { error?: string };
+        if (!res.ok || !body.id) {
+          throw new Error(body.error || 'Failed to update user.');
+        }
+        updated = body as AppUser;
+      } else {
+        const fallbackUpdated: AppUser = {
+          ...editingUser,
+          fullName: payload.fullName,
+          email: payload.email,
+          role: payload.role,
+          teamName: payload.teamName,
+          specialties: payload.specialties,
+          serviceNowId: payload.serviceNowId ?? undefined,
+          isActive: payload.isActive,
+        };
+        const res = await putWithFallback<UpdateUserPayload, AppUser>(
+          `/users/${editingUser.id}`,
+          role,
+          payload,
+          () => fallbackUpdated
+        );
+        updated = res.data;
+      }
+
+      setUsers((prev) =>
+        prev
+          .map((u) => (u.id === updated.id ? updated : u))
+          .sort((a, b) => a.fullName.localeCompare(b.fullName))
+      );
+      setEditingUser(null);
+      showToast(`Updated user "${updated.fullName}".`);
+    } catch (err) {
+      setEditError(err instanceof Error ? err.message : 'Unable to update user.');
+    } finally {
+      setEditSubmitting(false);
+    }
+  };
+
+  const handleResetUserPassword = async () => {
+    if (!editingUser || !isAuthenticatedMode || editSubmitting) return;
+
+    setEditError('');
+    setEditSubmitting(true);
+    const temporaryPassword = generateTempPassword();
+    try {
+      const res = await fetch('/api/auth/admin/set-password', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: editingUser.email,
+          temporaryPassword,
+          mustChangePassword: true,
+        }),
+      });
+      const body = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) {
+        throw new Error(body.error || 'Failed to reset user password.');
+      }
+
+      setIssuedCred({
+        title: `Temporary password issued for ${editingUser.fullName}`,
+        email: editingUser.email,
+        assignedRole: editingUser.role,
+        temporaryPassword,
+      });
+      setEditingUser(null);
+      showToast(`Issued temporary password for ${editingUser.email}.`);
+    } catch (err) {
+      setEditError(err instanceof Error ? err.message : 'Unable to reset user password.');
+    } finally {
+      setEditSubmitting(false);
+    }
+  };
+
+  const handleRemoveUser = async () => {
+    if (!removingUser || removeSubmitting) return;
+
+    setRemoveError('');
+    setRemoveSubmitting(true);
+    const target = removingUser;
+
+    try {
+      if (isAuthenticatedMode) {
+        const res = await fetch(`/api/users/${target.id}`, {
+          method: 'DELETE',
+          credentials: 'include',
+        });
+        const body = (await res.json().catch(() => ({}))) as { error?: string };
+        if (!res.ok) {
+          throw new Error(body.error || 'Failed to remove user.');
+        }
+      } else {
+        await deleteWithFallback<{ removed: boolean; id: string }>(
+          `/users/${target.id}`,
+          role,
+          () => ({ removed: true, id: target.id })
+        );
+      }
+
+      setUsers((prev) => prev.filter((u) => u.id !== target.id));
+      setRemovingUser(null);
+      showToast(`Removed user "${target.fullName}".`, 'info');
+    } catch (err) {
+      setRemoveError(err instanceof Error ? err.message : 'Unable to remove user.');
+    } finally {
+      setRemoveSubmitting(false);
+    }
+  };
+
+  const handleStartImpersonation = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!impersonateTarget || impersonateSubmitting) return;
+
+    setImpersonateError('');
+    setImpersonateSubmitting(true);
+    try {
+      await startImpersonation(impersonateTarget, impersonateReason);
+      const targetName = impersonateTarget.fullName;
+      const targetRole = impersonateTarget.role;
+      setImpersonateTarget(null);
+      setImpersonateReason('');
+      showToast(`Now impersonating ${targetName} (${targetRole}).`, 'info');
+      navigate('/');
+    } catch (err) {
+      setImpersonateError(
+        err instanceof Error ? err.message : 'Unable to start impersonation.'
+      );
+    } finally {
+      setImpersonateSubmitting(false);
     }
   };
 
@@ -240,6 +653,23 @@ export const UsersRolesPage: React.FC = () => {
     }
   };
 
+  if (!canManageUsers) {
+    return (
+      <div className="card">
+        <div className="card-body">
+          <h3 style={{ marginTop: 0 }}>Administration Access Required</h3>
+          <p style={{ color: 'var(--muted)' }}>
+            User Management and impersonation are restricted to the <strong>Admin</strong> role.
+            Your current active role is <strong>{role}</strong>.
+          </p>
+          <Link className="btn" to="/">
+            <ArrowLeft size={14} aria-hidden="true" /> Back to Home
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
   const pendingRequests = requests.filter((r) => r.status === 'Pending');
   const reviewedRequests = requests.filter((r) => r.status !== 'Pending').slice(0, 10);
 
@@ -247,11 +677,22 @@ export const UsersRolesPage: React.FC = () => {
     <div>
       <div className="page-header">
         <div>
-          <h1>System Users &amp; Access Matrix</h1>
+          <h1>User Management</h1>
           <p className="page-desc">
-            Least-privilege role assignments, user access approvals, and capability matrix for Softcat SAM internal users (20&ndash;40 user scope).
+            Administration console to add, update, and remove SAMSync user accounts, adjust RBAC roles, review access requests, and impersonate users for access troubleshooting.
           </p>
         </div>
+        <button
+          type="button"
+          className="btn btn-primary"
+          onClick={() => {
+            setAddError('');
+            setAddForm(EMPTY_USER_FORM);
+            setShowAddModal(true);
+          }}
+        >
+          <UserPlus size={15} aria-hidden="true" /> Add User
+        </button>
       </div>
 
       {adminError && (
@@ -299,7 +740,7 @@ export const UsersRolesPage: React.FC = () => {
         </div>
       )}
 
-      {canManageUsers && isAuthenticatedMode && (
+      {isAuthenticatedMode && (
         <>
           {resetAlerts.length > 0 && (
             <div className="card">
@@ -497,36 +938,226 @@ export const UsersRolesPage: React.FC = () => {
           <h3>Internal Users ({users.length})</h3>
         </div>
         <div className="card-body">
+          <div className="toolbar">
+            <div className="toolbar-left">
+              <div className="search-box">
+                <Search size={15} aria-hidden="true" />
+                <input
+                  className="input"
+                  aria-label="Search users"
+                  placeholder="Search name, email, team, or ServiceNow ID..."
+                  value={userSearch}
+                  onChange={(e) => setUserSearch(e.target.value)}
+                />
+              </div>
+              <select
+                className="select"
+                aria-label="Filter users by role"
+                value={roleFilter}
+                onChange={(e) => setRoleFilter(e.target.value as 'All' | RoleName)}
+              >
+                <option value="All">Role: All</option>
+                {ALL_ROLES.map((r) => (
+                  <option key={r} value={r}>
+                    {r}
+                  </option>
+                ))}
+              </select>
+              <select
+                className="select"
+                aria-label="Filter users by status"
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value as 'All' | 'Active' | 'Inactive')}
+              >
+                <option value="All">Status: All</option>
+                <option value="Active">Active</option>
+                <option value="Inactive">Inactive</option>
+              </select>
+            </div>
+            <span style={{ fontSize: 12.5, color: 'var(--muted)' }}>
+              Showing {filteredUsers.length} of {users.length} users
+            </span>
+          </div>
+
           <div className="table-wrap">
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>Full Name</th>
-                  <th>Email</th>
+                  <th>User</th>
                   <th>Assigned Role</th>
+                  <th>Team &amp; Specialties</th>
                   <th>ServiceNow ID</th>
                   <th>Status</th>
+                  <th>Actions</th>
                 </tr>
               </thead>
               <tbody>
-                {users.map((u) => (
-                  <tr key={u.id}>
-                    <td style={{ fontWeight: 600 }}>{u.fullName}</td>
-                    <td>{u.email}</td>
-                    <td>
-                      <span className="badge badge-blue">{u.role}</span>
-                    </td>
-                    <td>{u.serviceNowId ?? '—'}</td>
-                    <td>
-                      <span className={`badge ${u.isActive ? 'badge-green' : 'badge-gray'}`}>
-                        {u.isActive ? 'Active' : 'Inactive'}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
+                {filteredUsers.map((u) => {
+                  const isSelf = isCurrentUserRow(u);
+                  return (
+                    <tr key={u.id}>
+                      <td>
+                        <div style={{ fontWeight: 600 }}>
+                          {u.fullName}
+                          {isSelf && (
+                            <span className="badge badge-gray" style={{ marginLeft: 8 }}>
+                              You
+                            </span>
+                          )}
+                        </div>
+                        <div style={{ fontSize: 12.5, color: 'var(--muted)' }}>{u.email}</div>
+                      </td>
+                      <td>
+                        <span className="badge badge-blue">{u.role}</span>
+                      </td>
+                      <td>
+                        <div>{u.teamName || '—'}</div>
+                        {u.specialties && (
+                          <div style={{ fontSize: 12, color: 'var(--muted)' }}>{u.specialties}</div>
+                        )}
+                      </td>
+                      <td>{u.serviceNowId ?? '—'}</td>
+                      <td>
+                        <span className={`badge ${u.isActive ? 'badge-green' : 'badge-gray'}`}>
+                          {u.isActive ? 'Active' : 'Inactive'}
+                        </span>
+                      </td>
+                      <td>
+                        <div className="action-row">
+                          <button
+                            type="button"
+                            className="btn btn-sm"
+                            onClick={() => openEditModal(u)}
+                            title={`Edit ${u.fullName}`}
+                          >
+                            <Pencil size={13} aria-hidden="true" />
+                            <span>Edit</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-sm"
+                            disabled={isSelf || !u.isActive || isImpersonating}
+                            title={
+                              isSelf
+                                ? 'Cannot impersonate your own active account'
+                                : !u.isActive
+                                  ? 'Cannot impersonate an inactive user'
+                                  : isImpersonating
+                                    ? 'Stop current impersonation first'
+                                    : `Impersonate ${u.fullName} to test access`
+                            }
+                            onClick={() => {
+                              setImpersonateError('');
+                              setImpersonateReason('');
+                              setImpersonateTarget(u);
+                            }}
+                          >
+                            <UserCog size={13} aria-hidden="true" />
+                            <span>Impersonate</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-danger"
+                            disabled={isSelf}
+                            title={
+                              isSelf
+                                ? 'You cannot remove your own account'
+                                : `Remove ${u.fullName}`
+                            }
+                            onClick={() => {
+                              setRemoveError('');
+                              setRemovingUser(u);
+                            }}
+                          >
+                            <Trash2 size={13} aria-hidden="true" />
+                            <span>Remove</span>
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
+        </div>
+      </div>
+
+      <div className="card">
+        <div className="card-header">
+          <h3 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <History size={16} aria-hidden="true" />
+            <span>Impersonation Audit Log ({impersonationLogs.length})</span>
+          </h3>
+          <button
+            type="button"
+            className="btn btn-sm"
+            disabled={logsLoading}
+            onClick={() => void loadImpersonationLogs()}
+          >
+            <RefreshCw size={13} aria-hidden="true" />
+            <span>{logsLoading ? 'Refreshing...' : 'Refresh'}</span>
+          </button>
+        </div>
+        <div className="card-body">
+          {impersonationLogs.length === 0 ? (
+            <p style={{ margin: 0, color: 'var(--muted)', fontSize: 13.5 }}>
+              No impersonation sessions have been recorded yet. Start and stop events are logged automatically whenever an Admin impersonates a user.
+            </p>
+          ) : (
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Time</th>
+                    <th>Event</th>
+                    <th>Admin Account</th>
+                    <th>Impersonated User</th>
+                    <th>Role</th>
+                    <th>Reason / Close Details</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {impersonationLogs.map((log) => {
+                    const isStart = log.action === 'ImpersonationStarted';
+                    return (
+                      <tr key={log.id}>
+                        <td>{formatLogTimestamp(log.occurredAt)}</td>
+                        <td>
+                          <span className={`badge ${isStart ? 'badge-amber' : 'badge-green'}`}>
+                            {isStart ? 'Started' : 'Closed'}
+                          </span>
+                        </td>
+                        <td>
+                          <div style={{ fontWeight: 600 }}>{log.adminFullName || 'Admin'}</div>
+                          <div style={{ fontSize: 12, color: 'var(--muted)' }}>{log.adminEmail}</div>
+                        </td>
+                        <td>
+                          <div style={{ fontWeight: 600 }}>{log.targetFullName || 'User'}</div>
+                          <div style={{ fontSize: 12, color: 'var(--muted)' }}>{log.targetEmail}</div>
+                        </td>
+                        <td>
+                          <span className="badge badge-blue">{log.targetRole}</span>
+                        </td>
+                        <td>
+                          <div>
+                            {isStart
+                              ? log.reason || 'Access troubleshooting'
+                              : `Closed (${log.stopReason || 'ManualStop'})`}
+                          </div>
+                          {log.impersonationSessionId && (
+                            <div style={{ fontSize: 11.5, color: 'var(--muted)' }}>
+                              Session: <code>{log.impersonationSessionId.slice(0, 8)}</code>
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       </div>
 
@@ -571,6 +1202,403 @@ export const UsersRolesPage: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {showAddModal && (
+        <div className="overlay-center" onClick={() => setShowAddModal(false)}>
+          <div
+            className="modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="add-user-title"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="modal-header">
+              <h3 id="add-user-title">Add User Account</h3>
+              <button
+                type="button"
+                className="btn-icon"
+                aria-label="Close modal"
+                onClick={() => setShowAddModal(false)}
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <form onSubmit={(e) => void handleCreateUser(e)}>
+              <div className="modal-body">
+                {addError && (
+                  <div className="alert-error" role="alert">
+                    {addError}
+                  </div>
+                )}
+                <div className="form-grid">
+                  <div className="form-group">
+                    <label htmlFor="add-user-name">Full Name *</label>
+                    <input
+                      id="add-user-name"
+                      className="input"
+                      required
+                      value={addForm.fullName}
+                      onChange={(e) => setAddForm((f) => ({ ...f, fullName: e.target.value }))}
+                      placeholder="e.g. Jamie Taylor"
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label htmlFor="add-user-email">Work Email *</label>
+                    <input
+                      id="add-user-email"
+                      className="input"
+                      type="email"
+                      required
+                      value={addForm.email}
+                      onChange={(e) => setAddForm((f) => ({ ...f, email: e.target.value }))}
+                      placeholder="name@softcat.com"
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label htmlFor="add-user-role">Assigned Role *</label>
+                    <select
+                      id="add-user-role"
+                      className="select"
+                      value={addForm.role}
+                      onChange={(e) => setAddForm((f) => ({ ...f, role: e.target.value as RoleName }))}
+                    >
+                      {ALL_ROLES.map((r) => (
+                        <option key={r} value={r}>
+                          {r}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="form-group">
+                    <label htmlFor="add-user-team">Team Name</label>
+                    <input
+                      id="add-user-team"
+                      className="input"
+                      value={addForm.teamName}
+                      onChange={(e) => setAddForm((f) => ({ ...f, teamName: e.target.value }))}
+                      placeholder="e.g. SAM Consultancy"
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label htmlFor="add-user-specialties">Specialties</label>
+                    <input
+                      id="add-user-specialties"
+                      className="input"
+                      value={addForm.specialties}
+                      onChange={(e) => setAddForm((f) => ({ ...f, specialties: e.target.value }))}
+                      placeholder="e.g. Snow SLM, Flexera"
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label htmlFor="add-user-sn">ServiceNow ID</label>
+                    <input
+                      id="add-user-sn"
+                      className="input"
+                      value={addForm.serviceNowId}
+                      onChange={(e) => setAddForm((f) => ({ ...f, serviceNowId: e.target.value }))}
+                      placeholder="e.g. sn-usr-204"
+                    />
+                  </div>
+                  <div className="form-group full">
+                    <label htmlFor="add-user-pw">Temporary Password (optional, min 12 chars)</label>
+                    <input
+                      id="add-user-pw"
+                      className="input"
+                      type="text"
+                      value={addForm.temporaryPassword}
+                      onChange={(e) =>
+                        setAddForm((f) => ({ ...f, temporaryPassword: e.target.value }))
+                      }
+                      placeholder="Leave blank to auto-generate a secure one-time password"
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <input
+                        type="checkbox"
+                        checked={addForm.isActive}
+                        onChange={(e) => setAddForm((f) => ({ ...f, isActive: e.target.checked }))}
+                      />
+                      Active Account
+                    </label>
+                  </div>
+                  <div className="form-group">
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <input
+                        type="checkbox"
+                        checked={addForm.mustChangePassword}
+                        onChange={(e) =>
+                          setAddForm((f) => ({ ...f, mustChangePassword: e.target.checked }))
+                        }
+                      />
+                      Require Password Change on First Login
+                    </label>
+                  </div>
+                </div>
+              </div>
+              <div className="modal-footer">
+                <button type="button" className="btn" onClick={() => setShowAddModal(false)}>
+                  Cancel
+                </button>
+                <button type="submit" className="btn btn-primary" disabled={addSubmitting}>
+                  {addSubmitting ? 'Creating...' : 'Create User'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {editingUser && (
+        <div className="overlay-center" onClick={() => setEditingUser(null)}>
+          <div
+            className="modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="edit-user-title"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="modal-header">
+              <h3 id="edit-user-title">Edit User Account</h3>
+              <button
+                type="button"
+                className="btn-icon"
+                aria-label="Close modal"
+                onClick={() => setEditingUser(null)}
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <form onSubmit={(e) => void handleUpdateUser(e)}>
+              <div className="modal-body">
+                {editError && (
+                  <div className="alert-error" role="alert">
+                    {editError}
+                  </div>
+                )}
+                <div className="form-grid">
+                  <div className="form-group">
+                    <label htmlFor="edit-user-name">Full Name *</label>
+                    <input
+                      id="edit-user-name"
+                      className="input"
+                      required
+                      value={editForm.fullName}
+                      onChange={(e) => setEditForm((f) => ({ ...f, fullName: e.target.value }))}
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label htmlFor="edit-user-email">Work Email *</label>
+                    <input
+                      id="edit-user-email"
+                      className="input"
+                      type="email"
+                      required
+                      value={editForm.email}
+                      onChange={(e) => setEditForm((f) => ({ ...f, email: e.target.value }))}
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label htmlFor="edit-user-role">Assigned Role *</label>
+                    <select
+                      id="edit-user-role"
+                      className="select"
+                      value={editForm.role}
+                      onChange={(e) => setEditForm((f) => ({ ...f, role: e.target.value as RoleName }))}
+                    >
+                      {ALL_ROLES.map((r) => (
+                        <option key={r} value={r}>
+                          {r}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="form-group">
+                    <label htmlFor="edit-user-team">Team Name</label>
+                    <input
+                      id="edit-user-team"
+                      className="input"
+                      value={editForm.teamName}
+                      onChange={(e) => setEditForm((f) => ({ ...f, teamName: e.target.value }))}
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label htmlFor="edit-user-specialties">Specialties</label>
+                    <input
+                      id="edit-user-specialties"
+                      className="input"
+                      value={editForm.specialties}
+                      onChange={(e) => setEditForm((f) => ({ ...f, specialties: e.target.value }))}
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label htmlFor="edit-user-sn">ServiceNow ID</label>
+                    <input
+                      id="edit-user-sn"
+                      className="input"
+                      value={editForm.serviceNowId}
+                      onChange={(e) => setEditForm((f) => ({ ...f, serviceNowId: e.target.value }))}
+                    />
+                  </div>
+                  <div className="form-group full">
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <input
+                        type="checkbox"
+                        checked={editForm.isActive}
+                        disabled={isCurrentUserRow(editingUser)}
+                        onChange={(e) => setEditForm((f) => ({ ...f, isActive: e.target.checked }))}
+                      />
+                      Active Account
+                      {isCurrentUserRow(editingUser) && (
+                        <span style={{ color: 'var(--muted)', fontSize: 12 }}>
+                          (You cannot deactivate your own account)
+                        </span>
+                      )}
+                    </label>
+                  </div>
+                </div>
+              </div>
+              <div className="modal-footer" style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
+                <div>
+                  {isAuthenticatedMode && editingUser.isActive && (
+                    <button
+                      type="button"
+                      className="btn"
+                      disabled={editSubmitting}
+                      onClick={() => void handleResetUserPassword()}
+                    >
+                      <KeyRound size={14} aria-hidden="true" />
+                      <span>Issue Temp Password</span>
+                    </button>
+                  )}
+                </div>
+                <div style={{ display: 'flex', gap: 10 }}>
+                  <button type="button" className="btn" onClick={() => setEditingUser(null)}>
+                    Cancel
+                  </button>
+                  <button type="submit" className="btn btn-primary" disabled={editSubmitting}>
+                    {editSubmitting ? 'Saving...' : 'Save Changes'}
+                  </button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {removingUser && (
+        <div className="overlay-center" onClick={() => setRemovingUser(null)}>
+          <div
+            className="modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="remove-user-title"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="modal-header">
+              <h3 id="remove-user-title">Remove User Account</h3>
+              <button
+                type="button"
+                className="btn-icon"
+                aria-label="Close modal"
+                onClick={() => setRemovingUser(null)}
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <div className="modal-body">
+              {removeError && (
+                <div className="alert-error" role="alert">
+                  {removeError}
+                </div>
+              )}
+              <p style={{ marginTop: 0 }}>
+                Are you sure you want to remove <strong>{removingUser.fullName}</strong> (
+                <code>{removingUser.email}</code>)?
+              </p>
+              <p style={{ marginBottom: 0, color: 'var(--muted)', fontSize: 13 }}>
+                Their account will be deactivated and archived immediately so they can no longer sign in, while preserving historical audit logs and project assignments.
+              </p>
+            </div>
+            <div className="modal-footer">
+              <button type="button" className="btn" onClick={() => setRemovingUser(null)}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-danger"
+                disabled={removeSubmitting}
+                onClick={() => void handleRemoveUser()}
+              >
+                {removeSubmitting ? 'Removing...' : 'Remove User'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {impersonateTarget && (
+        <div className="overlay-center" onClick={() => setImpersonateTarget(null)}>
+          <div
+            className="modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="impersonate-user-title"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="modal-header">
+              <h3 id="impersonate-user-title">Impersonate User Account</h3>
+              <button
+                type="button"
+                className="btn-icon"
+                aria-label="Close modal"
+                onClick={() => setImpersonateTarget(null)}
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <form onSubmit={(e) => void handleStartImpersonation(e)}>
+              <div className="modal-body">
+                {impersonateError && (
+                  <div className="alert-error" role="alert">
+                    {impersonateError}
+                  </div>
+                )}
+                <div className="alert-info">
+                  You are about to view and operate SAMSync as{' '}
+                  <strong>{impersonateTarget.fullName}</strong> (
+                  <span className="badge badge-blue">{impersonateTarget.role}</span>). A start
+                  audit log will be recorded immediately, and a close audit log will be recorded when
+                  you stop impersonating.
+                </div>
+                <div className="form-group">
+                  <label htmlFor="impersonate-reason">Reason for Impersonation (optional)</label>
+                  <input
+                    id="impersonate-reason"
+                    className="input"
+                    value={impersonateReason}
+                    onChange={(e) => setImpersonateReason(e.target.value)}
+                    placeholder="e.g. Testing user access issue"
+                  />
+                </div>
+              </div>
+              <div className="modal-footer">
+                <button type="button" className="btn" onClick={() => setImpersonateTarget(null)}>
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="btn btn-primary"
+                  disabled={impersonateSubmitting}
+                >
+                  <UserCog size={14} aria-hidden="true" />
+                  <span>{impersonateSubmitting ? 'Starting...' : 'Start Impersonation'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

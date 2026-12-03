@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { isLocalDevHost } from '../api/client';
-import { AuthUser, RoleName } from '../types';
+import { AppUser, AuthUser, ImpersonationInfo, ImpersonationLogEntry, RoleName } from '../types';
 
 export type PermissionAction =
   | 'accounts:write'
@@ -90,6 +90,11 @@ interface RoleContextValue {
   authStatus: AuthStatus;
   user: AuthUser | null;
   isAuthenticatedMode: boolean;
+  impersonation: ImpersonationInfo | null;
+  isImpersonating: boolean;
+  localImpersonationLogs: ImpersonationLogEntry[];
+  startImpersonation: (targetUser: AppUser, reason?: string) => Promise<void>;
+  stopImpersonation: () => Promise<void>;
   login: (email: string, password: string, rememberMe?: boolean) => Promise<AuthUser>;
   logout: () => Promise<void>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
@@ -97,10 +102,21 @@ interface RoleContextValue {
 
 const RoleContext = createContext<RoleContextValue | undefined>(undefined);
 
+function normalizeImpersonation(raw: AuthUser['impersonation']): ImpersonationInfo | null {
+  if (!raw || !raw.impersonatedByUserId) return null;
+  return {
+    ...raw,
+    impersonatedByRole: normalizeRole(raw.impersonatedByRole),
+  };
+}
+
 export const RoleProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [authStatus, setAuthStatus] = useState<AuthStatus>('loading');
   const [user, setUser] = useState<AuthUser | null>(null);
   const [demoRole, setDemoRole] = useState<RoleName>('Admin');
+  const [demoImpersonation, setDemoImpersonation] = useState<ImpersonationInfo | null>(null);
+  const [demoImpersonatedUser, setDemoImpersonatedUser] = useState<AppUser | null>(null);
+  const [localImpersonationLogs, setLocalImpersonationLogs] = useState<ImpersonationLogEntry[]>([]);
 
   useEffect(() => {
     let active = true;
@@ -115,6 +131,7 @@ export const RoleProvider: React.FC<{ children: React.ReactNode }> = ({ children
           const normalizedUser: AuthUser = {
             ...payload,
             role: normalizeRole(payload.role),
+            impersonation: normalizeImpersonation(payload.impersonation),
           };
           setUser(normalizedUser);
           setAuthStatus(normalizedUser.mode === 'local_demo' ? 'local_demo' : 'authenticated');
@@ -150,6 +167,8 @@ export const RoleProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     const onUnauthorized = () => {
       setUser(null);
+      setDemoImpersonation(null);
+      setDemoImpersonatedUser(null);
       setAuthStatus((prev) => (prev === 'local_demo' ? 'local_demo' : 'unauthenticated'));
     };
 
@@ -177,6 +196,7 @@ export const RoleProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const normalizedUser: AuthUser = {
       ...payload,
       role: normalizeRole(payload.role),
+      impersonation: normalizeImpersonation(payload.impersonation),
     };
     setUser(normalizedUser);
     setAuthStatus('authenticated');
@@ -191,6 +211,8 @@ export const RoleProvider: React.FC<{ children: React.ReactNode }> = ({ children
       });
     } finally {
       setUser(null);
+      setDemoImpersonation(null);
+      setDemoImpersonatedUser(null);
       setAuthStatus('unauthenticated');
     }
   }, []);
@@ -217,19 +239,195 @@ export const RoleProvider: React.FC<{ children: React.ReactNode }> = ({ children
   );
 
   const isAuthenticatedMode = authStatus === 'authenticated';
-  const role: RoleName = isAuthenticatedMode && user ? user.role : demoRole;
+  const effectiveUserRole = isAuthenticatedMode && user ? user.role : demoRole;
+  const role: RoleName =
+    !isAuthenticatedMode && demoImpersonatedUser
+      ? demoImpersonatedUser.role
+      : effectiveUserRole;
+  const impersonation: ImpersonationInfo | null = isAuthenticatedMode
+    ? user?.impersonation ?? null
+    : demoImpersonation;
+  const isImpersonating = Boolean(impersonation);
+
+  const startImpersonation = useCallback(
+    async (targetUser: AppUser, reason?: string): Promise<void> => {
+      const trimmedReason = reason?.trim() || null;
+
+      if (isAuthenticatedMode) {
+        const res = await fetch('/api/auth/impersonate/start', {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            targetUserId: targetUser.id,
+            reason: trimmedReason,
+          }),
+        });
+
+        if (!res.ok) {
+          const errBody = await res.json().catch(() => ({ error: 'Unable to start impersonation.' }));
+          throw new Error(errBody.error || 'Unable to start impersonation.');
+        }
+
+        const payload = (await res.json()) as AuthUser;
+        setUser({
+          ...payload,
+          role: normalizeRole(payload.role),
+          impersonation: normalizeImpersonation(payload.impersonation),
+        });
+        window.dispatchEvent(new CustomEvent('samsync:access-requests-updated'));
+        return;
+      }
+
+      if (role !== 'Admin' || demoImpersonation) {
+        throw new Error('Only an active Admin session can start user impersonation.');
+      }
+
+      const sessionId =
+        typeof window.crypto?.randomUUID === 'function'
+          ? window.crypto.randomUUID()
+          : `imp-${Date.now()}`;
+      const adminName = user?.fullName ?? ROLE_USER_NAMES.Admin;
+      const adminEmail = user?.email ?? 'admin@softcat.com';
+      const adminId = user?.id ?? 'usr-001';
+
+      if (isLocalDevHost()) {
+        try {
+          await fetch('/api/auth/impersonate/start', {
+            method: 'POST',
+            credentials: 'include',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Dev-Role': 'Admin',
+              'X-Dev-User': adminEmail,
+            },
+            body: JSON.stringify({
+              targetUserId: targetUser.id,
+              reason: trimmedReason,
+            }),
+          });
+        } catch {
+          // Offline local_demo mode falls back to localImpersonationLogs
+        }
+      }
+
+      const info: ImpersonationInfo = {
+        impersonatedByUserId: adminId,
+        impersonatedByEmail: adminEmail,
+        impersonatedByFullName: adminName,
+        impersonatedByRole: 'Admin',
+        impersonationSessionId: sessionId,
+      };
+      setDemoImpersonation(info);
+      setDemoImpersonatedUser(targetUser);
+      setLocalImpersonationLogs((prev) => [
+        {
+          id: `imp-log-${Date.now()}-start`,
+          action: 'ImpersonationStarted',
+          impersonationSessionId: sessionId,
+          adminUserId: adminId,
+          adminFullName: adminName,
+          adminEmail,
+          targetUserId: targetUser.id,
+          targetFullName: targetUser.fullName,
+          targetEmail: targetUser.email,
+          targetRole: targetUser.role,
+          reason: trimmedReason,
+          stopReason: null,
+          occurredAt: new Date().toISOString(),
+        },
+        ...prev,
+      ]);
+    },
+    [demoImpersonation, isAuthenticatedMode, role, user]
+  );
+
+  const stopImpersonation = useCallback(async (): Promise<void> => {
+    if (isAuthenticatedMode) {
+      const res = await fetch('/api/auth/impersonate/stop', {
+        method: 'POST',
+        credentials: 'include',
+      });
+
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => ({ error: 'Unable to stop impersonation.' }));
+        throw new Error(errBody.error || 'Unable to stop impersonation.');
+      }
+
+      const payload = (await res.json()) as AuthUser;
+      setUser({
+        ...payload,
+        role: normalizeRole(payload.role),
+        impersonation: normalizeImpersonation(payload.impersonation),
+      });
+      window.dispatchEvent(new CustomEvent('samsync:access-requests-updated'));
+      return;
+    }
+
+    if (!demoImpersonation || !demoImpersonatedUser) return;
+
+    if (isLocalDevHost()) {
+      try {
+        await fetch('/api/auth/impersonate/stop', {
+          method: 'POST',
+          credentials: 'include',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Dev-Role': demoImpersonatedUser.role,
+            'X-Dev-User': demoImpersonatedUser.email,
+          },
+          body: JSON.stringify({
+            impersonationSessionId: demoImpersonation.impersonationSessionId,
+            adminFullName: demoImpersonation.impersonatedByFullName,
+            adminEmail: demoImpersonation.impersonatedByEmail,
+            targetUserId: demoImpersonatedUser.id,
+            targetFullName: demoImpersonatedUser.fullName,
+            targetEmail: demoImpersonatedUser.email,
+            targetRole: demoImpersonatedUser.role,
+          }),
+        });
+      } catch {
+        // Offline local_demo mode falls back to localImpersonationLogs
+      }
+    }
+
+    setLocalImpersonationLogs((prev) => [
+      {
+        id: `imp-log-${Date.now()}-stop`,
+        action: 'ImpersonationStopped',
+        impersonationSessionId: demoImpersonation.impersonationSessionId,
+        adminUserId: demoImpersonation.impersonatedByUserId,
+        adminFullName: demoImpersonation.impersonatedByFullName,
+        adminEmail: demoImpersonation.impersonatedByEmail,
+        targetUserId: demoImpersonatedUser.id,
+        targetFullName: demoImpersonatedUser.fullName,
+        targetEmail: demoImpersonatedUser.email,
+        targetRole: demoImpersonatedUser.role,
+        reason: null,
+        stopReason: 'ManualStop',
+        occurredAt: new Date().toISOString(),
+      },
+      ...prev,
+    ]);
+    setDemoImpersonation(null);
+    setDemoImpersonatedUser(null);
+    setDemoRole('Admin');
+  }, [demoImpersonatedUser, demoImpersonation, isAuthenticatedMode]);
 
   const setRole = useCallback(
     (nextRole: RoleName) => {
-      if (authStatus === 'local_demo') {
+      if (authStatus === 'local_demo' && !demoImpersonation) {
         setDemoRole(nextRole);
       }
     },
-    [authStatus]
+    [authStatus, demoImpersonation]
   );
 
   const can = (action: PermissionAction) => ROLE_PERMISSIONS[role].includes(action);
-  const currentUserName = user?.fullName ?? ROLE_USER_NAMES[role];
+  const currentUserName =
+    !isAuthenticatedMode && demoImpersonatedUser
+      ? demoImpersonatedUser.fullName
+      : user?.fullName ?? ROLE_USER_NAMES[role];
 
   return (
     <RoleContext.Provider
@@ -242,6 +440,11 @@ export const RoleProvider: React.FC<{ children: React.ReactNode }> = ({ children
         authStatus,
         user,
         isAuthenticatedMode,
+        impersonation,
+        isImpersonating,
+        localImpersonationLogs,
+        startImpersonation,
+        stopImpersonation,
         login,
         logout,
         changePassword,

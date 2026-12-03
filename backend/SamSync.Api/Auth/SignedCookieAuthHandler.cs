@@ -20,22 +20,41 @@ public sealed class SignedCookieAuthHandler(
 {
     public const string SchemeName = "SignedCookieAuth";
     public const string CookieName = "samsync_session";
+    public const string ImpersonatedByUserIdClaim = "impersonated_by_user_id";
+    public const string ImpersonatedByEmailClaim = "impersonated_by_email";
+    public const string ImpersonatedByNameClaim = "impersonated_by_name";
+    public const string ImpersonatedByRoleClaim = "impersonated_by_role";
+    public const string ImpersonationSessionIdClaim = "impersonation_session_id";
     private static readonly TimeSpan DefaultSessionLifetime = TimeSpan.FromHours(8);
     private static readonly TimeSpan RememberMeLifetime = TimeSpan.FromDays(30);
 
-    private sealed record SessionTokenPayload(Guid UserId, string Email, long ExpiresAtUnix, bool RememberMe = false);
+    private sealed record SessionTokenPayload(
+        Guid UserId,
+        string Email,
+        long ExpiresAtUnix,
+        bool RememberMe = false,
+        Guid? ImpersonatingUserId = null,
+        Guid? ImpersonationSessionId = null);
 
     public static void IssueSessionCookie(
         HttpContext httpContext,
         IConfiguration config,
         Guid userId,
         string email,
-        bool rememberMe = false)
+        bool rememberMe = false,
+        Guid? impersonatingUserId = null,
+        Guid? impersonationSessionId = null)
     {
         var keyBytes = GetSigningKeyBytes(config);
         var lifetime = rememberMe ? RememberMeLifetime : DefaultSessionLifetime;
         var expiresAt = DateTimeOffset.UtcNow.Add(lifetime);
-        var payload = new SessionTokenPayload(userId, email, expiresAt.ToUnixTimeSeconds(), rememberMe);
+        var payload = new SessionTokenPayload(
+            userId,
+            email,
+            expiresAt.ToUnixTimeSeconds(),
+            rememberMe,
+            impersonatingUserId,
+            impersonationSessionId);
         var payloadBytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(payload));
         var payloadB64 = Base64UrlEncode(payloadBytes);
 
@@ -121,29 +140,60 @@ public sealed class SignedCookieAuthHandler(
             return AuthenticateResult.NoResult();
         }
 
-        var user = await db.Users.AsNoTracking()
+        var actorUser = await db.Users.AsNoTracking()
             .FirstOrDefaultAsync(
                 u => u.Id == payload.UserId && u.IsActive && u.ArchivedAt == null,
                 Context.RequestAborted);
 
-        if (user is null)
+        if (actorUser is null)
         {
             return AuthenticateResult.NoResult();
         }
 
-        var role = Roles.All.FirstOrDefault(
-                       r => string.Equals(r, user.AppRole, StringComparison.OrdinalIgnoreCase))
-                   ?? Roles.ReadOnly;
+        var actorRole = Roles.All.FirstOrDefault(
+                            r => string.Equals(r, actorUser.AppRole, StringComparison.OrdinalIgnoreCase))
+                        ?? Roles.ReadOnly;
 
-        var claims = new[]
+        var claims = new List<Claim>();
+        if (payload.ImpersonatingUserId.HasValue && actorRole == Roles.Admin)
         {
-            new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
-            new Claim(ClaimTypes.Name, user.FullName),
-            new Claim(ClaimTypes.Email, user.Email),
-            new Claim(ClaimTypes.Role, role),
-            new Claim("app_role", role),
-            new Claim("remember_me", payload.RememberMe ? "true" : "false"),
-        };
+            var targetUser = await db.Users.AsNoTracking()
+                .FirstOrDefaultAsync(
+                    u => u.Id == payload.ImpersonatingUserId.Value && u.IsActive && u.ArchivedAt == null,
+                    Context.RequestAborted);
+
+            if (targetUser is not null && targetUser.Id != actorUser.Id)
+            {
+                var targetRole = Roles.All.FirstOrDefault(
+                                     r => string.Equals(r, targetUser.AppRole, StringComparison.OrdinalIgnoreCase))
+                                 ?? Roles.ReadOnly;
+
+                claims.Add(new Claim(ClaimTypes.NameIdentifier, targetUser.Id.ToString()));
+                claims.Add(new Claim(ClaimTypes.Name, targetUser.FullName));
+                claims.Add(new Claim(ClaimTypes.Email, targetUser.Email));
+                claims.Add(new Claim(ClaimTypes.Role, targetRole));
+                claims.Add(new Claim("app_role", targetRole));
+                claims.Add(new Claim("remember_me", payload.RememberMe ? "true" : "false"));
+                claims.Add(new Claim(ImpersonatedByUserIdClaim, actorUser.Id.ToString()));
+                claims.Add(new Claim(ImpersonatedByEmailClaim, actorUser.Email));
+                claims.Add(new Claim(ImpersonatedByNameClaim, actorUser.FullName));
+                claims.Add(new Claim(ImpersonatedByRoleClaim, actorRole));
+                if (payload.ImpersonationSessionId.HasValue)
+                {
+                    claims.Add(new Claim(ImpersonationSessionIdClaim, payload.ImpersonationSessionId.Value.ToString()));
+                }
+            }
+        }
+
+        if (claims.Count == 0)
+        {
+            claims.Add(new Claim(ClaimTypes.NameIdentifier, actorUser.Id.ToString()));
+            claims.Add(new Claim(ClaimTypes.Name, actorUser.FullName));
+            claims.Add(new Claim(ClaimTypes.Email, actorUser.Email));
+            claims.Add(new Claim(ClaimTypes.Role, actorRole));
+            claims.Add(new Claim("app_role", actorRole));
+            claims.Add(new Claim("remember_me", payload.RememberMe ? "true" : "false"));
+        }
 
         var identity = new ClaimsIdentity(claims, SchemeName);
         var principal = new ClaimsPrincipal(identity);

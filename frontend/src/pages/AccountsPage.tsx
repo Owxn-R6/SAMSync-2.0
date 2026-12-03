@@ -98,12 +98,12 @@ export const AccountsPage: React.FC = () => {
         saasReporting: false,
       };
 
-      await addAccount(payload);
+      const created = await addAccount(payload);
       setNewName('');
       setNewHot(false);
       setShowCreate(false);
-      showToast(`Created account "${payload.name}"`);
-      navigate(`/accounts/${id}`);
+      showToast(`Created account "${created.name}"`);
+      navigate(`/accounts/${created.id}`);
     } catch (err) {
       setSubmitError(err instanceof Error ? err.message : 'Unable to create account.');
     } finally {

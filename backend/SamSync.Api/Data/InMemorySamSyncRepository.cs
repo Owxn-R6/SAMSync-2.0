@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using SamSync.Api.Auth;
 using SamSync.Api.Models;
 
 namespace SamSync.Api.Data;
@@ -119,6 +121,113 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
 
     public Task<IReadOnlyList<AppUser>> GetUsersAsync(CancellationToken ct = default)
         => Task.FromResult<IReadOnlyList<AppUser>>(store.Users);
+
+    public Task<CreateUserResult> CreateUserAsync(
+        CreateUserPayload payload,
+        Guid? actorUserId,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(payload.FullName))
+            throw new ArgumentException("Full name is required.");
+
+        if (string.IsNullOrWhiteSpace(payload.Email) || !payload.Email.Contains('@'))
+            throw new ArgumentException("A valid email address is required.");
+
+        var normalizedRole = Roles.All.FirstOrDefault(
+            r => string.Equals(r, payload.Role?.Trim(), StringComparison.OrdinalIgnoreCase));
+        if (normalizedRole is null)
+            throw new ArgumentException($"Invalid role '{payload.Role}'.");
+
+        var email = payload.Email.Trim();
+        if (store.Users.Any(u => string.Equals(u.Email, email, StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidOperationException("A user with this email already exists.");
+
+        string temporaryPassword;
+        if (string.IsNullOrWhiteSpace(payload.TemporaryPassword))
+        {
+            var bytes = RandomNumberGenerator.GetBytes(9);
+            temporaryPassword = $"S@mSync-{Convert.ToHexString(bytes)[..12]}";
+        }
+        else
+        {
+            temporaryPassword = payload.TemporaryPassword.Trim();
+            if (temporaryPassword.Length < 12)
+                throw new ArgumentException("Temporary password must be at least 12 characters.");
+        }
+
+        var user = new AppUser
+        {
+            Id = $"usr-{Guid.NewGuid():N}"[..12],
+            FullName = payload.FullName.Trim(),
+            Email = email,
+            Role = normalizedRole,
+            TeamName = string.IsNullOrWhiteSpace(payload.TeamName) ? null : payload.TeamName.Trim(),
+            Specialties = string.IsNullOrWhiteSpace(payload.Specialties) ? null : payload.Specialties.Trim(),
+            ServiceNowId = string.IsNullOrWhiteSpace(payload.ServiceNowId) ? null : payload.ServiceNowId.Trim(),
+            IsActive = payload.IsActive,
+        };
+        store.Users.Add(user);
+        return Task.FromResult(new CreateUserResult(user, temporaryPassword));
+    }
+
+    public Task<AppUser?> UpdateUserAsync(
+        string id,
+        UpdateUserPayload payload,
+        Guid? actorUserId,
+        CancellationToken ct = default)
+    {
+        var user = store.Users.FirstOrDefault(u => u.Id == id);
+        if (user is null) return Task.FromResult<AppUser?>(null);
+
+        if (string.IsNullOrWhiteSpace(payload.FullName))
+            throw new ArgumentException("Full name is required.");
+
+        if (string.IsNullOrWhiteSpace(payload.Email) || !payload.Email.Contains('@'))
+            throw new ArgumentException("A valid email address is required.");
+
+        var normalizedRole = Roles.All.FirstOrDefault(
+            r => string.Equals(r, payload.Role?.Trim(), StringComparison.OrdinalIgnoreCase));
+        if (normalizedRole is null)
+            throw new ArgumentException($"Invalid role '{payload.Role}'.");
+
+        var email = payload.Email.Trim();
+        if (store.Users.Any(u => u.Id != user.Id && string.Equals(u.Email, email, StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidOperationException("Another user already uses this email address.");
+
+        if (user.Role == Roles.Admin && user.IsActive &&
+            (normalizedRole != Roles.Admin || !payload.IsActive))
+        {
+            var otherActiveAdmins = store.Users.Any(u => u.Id != user.Id && u.Role == Roles.Admin && u.IsActive);
+            if (!otherActiveAdmins)
+                throw new ArgumentException("Cannot remove or deactivate the last active administrator.");
+        }
+
+        user.FullName = payload.FullName.Trim();
+        user.Email = email;
+        user.Role = normalizedRole;
+        user.TeamName = string.IsNullOrWhiteSpace(payload.TeamName) ? null : payload.TeamName.Trim();
+        user.Specialties = string.IsNullOrWhiteSpace(payload.Specialties) ? null : payload.Specialties.Trim();
+        user.ServiceNowId = string.IsNullOrWhiteSpace(payload.ServiceNowId) ? null : payload.ServiceNowId.Trim();
+        user.IsActive = payload.IsActive;
+
+        return Task.FromResult<AppUser?>(user);
+    }
+
+    public Task<bool> DeleteUserAsync(string id, Guid? actorUserId, CancellationToken ct = default)
+    {
+        var user = store.Users.FirstOrDefault(u => u.Id == id);
+        if (user is null) return Task.FromResult(false);
+
+        if (user.Role == Roles.Admin && user.IsActive)
+        {
+            var otherActiveAdmins = store.Users.Any(u => u.Id != user.Id && u.Role == Roles.Admin && u.IsActive);
+            if (!otherActiveAdmins)
+                throw new ArgumentException("Cannot remove the last active administrator.");
+        }
+
+        store.Users.Remove(user);
+        return Task.FromResult(true);
+    }
 
     public Task<IReadOnlyList<TimelineNote>> GetNotesAsync(string? entityType, string? entityId, CancellationToken ct = default)
     {

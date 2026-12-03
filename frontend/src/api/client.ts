@@ -179,3 +179,46 @@ export async function putWithFallback<TReq, TRes>(
     return { data: localFallback(), fromApi: false };
   }
 }
+
+export async function deleteWithFallback<TRes>(
+  endpoint: string,
+  role: RoleName,
+  localFallback: () => TRes
+): Promise<ApiResult<TRes>> {
+  try {
+    const res = await fetchWithTimeout(`/api${endpoint}`, {
+      method: 'DELETE',
+      headers: buildHeaders(role),
+    });
+
+    if (res.status === 401) {
+      handleUnauthorized();
+    }
+
+    if (res.status === 403) {
+      const msg = await res.json().catch(() => ({ error: 'Forbidden for current role' }));
+      throw new Error(msg.error || 'Forbidden for current role');
+    }
+
+    if (!res.ok) {
+      if (!isLocalDevHost()) {
+        const msg = await res.json().catch(() => ({ error: `API error ${res.status}` }));
+        throw new Error(msg.error || `API error ${res.status}`);
+      }
+      return { data: localFallback(), fromApi: false };
+    }
+
+    const data = (await res.json()) as TRes;
+    return { data, fromApi: true };
+  } catch (err) {
+    if (
+      err instanceof Error &&
+      (err.message.includes('Forbidden') ||
+        err.message.includes('Authentication required') ||
+        !isLocalDevHost())
+    ) {
+      throw err;
+    }
+    return { data: localFallback(), fromApi: false };
+  }
+}

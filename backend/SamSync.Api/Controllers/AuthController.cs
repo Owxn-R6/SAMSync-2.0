@@ -5,6 +5,8 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SamSync.Api.Auth;
+using SamSync.Api.Data;
+using SamSync.Api.Models;
 using SamSyncOrbit.SharedData;
 using SamSyncOrbit.SharedData.Entities;
 
@@ -26,6 +28,33 @@ public sealed class AuthController(
     public sealed record SubmitAccessRequest(string FullName, string Email, string? TeamName, string RequestedRole, string? Justification);
     public sealed record ApproveAccessPayload(string? AssignedRole, string? ReviewNote);
     public sealed record DeclineAccessPayload(string? ReviewNote);
+    public sealed record StartImpersonationPayload(string TargetUserId, string? Reason);
+    public sealed record StopImpersonationPayload(
+        string? ImpersonationSessionId = null,
+        string? AdminFullName = null,
+        string? AdminEmail = null,
+        string? TargetUserId = null,
+        string? TargetFullName = null,
+        string? TargetEmail = null,
+        string? TargetRole = null);
+
+    private static object? BuildImpersonationInfo(ClaimsPrincipal principal)
+    {
+        var adminUserId = principal.FindFirstValue(SignedCookieAuthHandler.ImpersonatedByUserIdClaim);
+        if (string.IsNullOrWhiteSpace(adminUserId))
+        {
+            return null;
+        }
+
+        return new
+        {
+            impersonatedByUserId = adminUserId,
+            impersonatedByEmail = principal.FindFirstValue(SignedCookieAuthHandler.ImpersonatedByEmailClaim) ?? string.Empty,
+            impersonatedByFullName = principal.FindFirstValue(SignedCookieAuthHandler.ImpersonatedByNameClaim) ?? string.Empty,
+            impersonatedByRole = principal.FindFirstValue(SignedCookieAuthHandler.ImpersonatedByRoleClaim) ?? Roles.Admin,
+            impersonationSessionId = principal.FindFirstValue(SignedCookieAuthHandler.ImpersonationSessionIdClaim) ?? string.Empty,
+        };
+    }
 
     private static readonly string[] RequestableRoles =
     [
@@ -58,6 +87,7 @@ public sealed class AuthController(
                 teamName = "Local Dev",
                 mustChangePassword = false,
                 mode = "local_demo",
+                impersonation = (object?)null,
             });
         }
 
@@ -73,6 +103,7 @@ public sealed class AuthController(
             return Unauthorized();
         }
 
+        var impersonation = BuildImpersonationInfo(User);
         var cred = await db.LocalCredentials.AsNoTracking()
             .FirstOrDefaultAsync(c => c.UserId == user.Id, ct);
 
@@ -83,8 +114,9 @@ public sealed class AuthController(
             fullName = user.FullName,
             role = user.AppRole,
             teamName = user.TeamName,
-            mustChangePassword = cred?.MustChangePassword ?? false,
+            mustChangePassword = impersonation is null && (cred?.MustChangePassword ?? false),
             mode = "authenticated",
+            impersonation,
         });
     }
 
@@ -205,13 +237,52 @@ public sealed class AuthController(
             teamName = user.TeamName,
             mustChangePassword = cred.MustChangePassword,
             mode = "authenticated",
+            impersonation = (object?)null,
         });
     }
 
     [HttpPost("logout")]
     [AllowAnonymous]
-    public IActionResult Logout()
+    public async Task<IActionResult> Logout(CancellationToken ct)
     {
+        var adminUserIdRaw = User.FindFirstValue(SignedCookieAuthHandler.ImpersonatedByUserIdClaim);
+        if (!string.IsNullOrWhiteSpace(adminUserIdRaw))
+        {
+            var db = services.GetService<PlatformDbContext>();
+            if (db is not null && Guid.TryParse(adminUserIdRaw, out var adminUserId))
+            {
+                Guid? targetUserId = Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var parsedTarget)
+                    ? parsedTarget
+                    : null;
+                var now = DateTimeOffset.UtcNow;
+                db.AuditLogs.Add(new SharedAuditLog
+                {
+                    Id = Guid.NewGuid(),
+                    ActorUserId = adminUserId,
+                    SourceApp = "samsync",
+                    Action = "ImpersonationStopped",
+                    EntitySchema = "shared",
+                    EntityTable = "users",
+                    EntityId = targetUserId,
+                    DiffJson = JsonSerializer.Serialize(new
+                    {
+                        impersonationSessionId = User.FindFirstValue(SignedCookieAuthHandler.ImpersonationSessionIdClaim) ?? string.Empty,
+                        adminUserId,
+                        adminEmail = User.FindFirstValue(SignedCookieAuthHandler.ImpersonatedByEmailClaim) ?? string.Empty,
+                        adminFullName = User.FindFirstValue(SignedCookieAuthHandler.ImpersonatedByNameClaim) ?? string.Empty,
+                        targetUserId = targetUserId?.ToString() ?? string.Empty,
+                        targetEmail = User.FindFirstValue(ClaimTypes.Email) ?? string.Empty,
+                        targetFullName = User.Identity?.Name ?? string.Empty,
+                        targetRole = User.FindFirstValue(ClaimTypes.Role) ?? Roles.ReadOnly,
+                        stoppedAt = now,
+                        stopReason = "Logout",
+                    }),
+                    OccurredAt = now,
+                });
+                await db.SaveChangesAsync(ct);
+            }
+        }
+
         SignedCookieAuthHandler.ClearSessionCookie(HttpContext);
         return Ok(new { loggedOut = true });
     }
@@ -220,6 +291,12 @@ public sealed class AuthController(
     [Authorize]
     public async Task<IActionResult> ChangePassword([FromBody] ChangePasswordRequest request, CancellationToken ct)
     {
+        if (!string.IsNullOrWhiteSpace(User.FindFirstValue(SignedCookieAuthHandler.ImpersonatedByUserIdClaim)))
+        {
+            return StatusCode(StatusCodes.Status403Forbidden,
+                new { error = "Password cannot be changed while impersonating another user." });
+        }
+
         var db = services.GetService<PlatformDbContext>();
         if (db is null)
         {
@@ -839,5 +916,332 @@ public sealed class AuthController(
 
         await db.SaveChangesAsync(ct);
         return Ok(new { dismissed = true });
+    }
+
+    [HttpPost("impersonate/start")]
+    [Authorize(Policy = AuthorizationPolicies.UsersManage)]
+    public async Task<IActionResult> StartImpersonation(
+        [FromBody] StartImpersonationPayload request,
+        CancellationToken ct)
+    {
+        if (!string.IsNullOrWhiteSpace(User.FindFirstValue(SignedCookieAuthHandler.ImpersonatedByUserIdClaim)))
+        {
+            return BadRequest(new { error = "Already impersonating a user. Stop the current impersonation session first." });
+        }
+
+        if (string.IsNullOrWhiteSpace(request.TargetUserId))
+        {
+            return BadRequest(new { error = "Target user ID is required." });
+        }
+
+        var reason = string.IsNullOrWhiteSpace(request.Reason) ? null : request.Reason.Trim();
+        var now = DateTimeOffset.UtcNow;
+        var impersonationSessionId = Guid.NewGuid();
+        var db = services.GetService<PlatformDbContext>();
+
+        if (db is null)
+        {
+            var store = services.GetService<InMemoryStore>();
+            var target = store?.Users.FirstOrDefault(u => u.Id == request.TargetUserId.Trim());
+            if (target is null || !target.IsActive)
+            {
+                return NotFound(new { error = "Active target user not found." });
+            }
+
+            var adminEmail = User.FindFirstValue(ClaimTypes.Email) ?? "dev@localhost";
+            var adminName = User.Identity?.Name ?? "Local Developer";
+            var adminId = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "usr-001";
+
+            if (string.Equals(target.Email, adminEmail, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(target.Id, adminId, StringComparison.OrdinalIgnoreCase))
+            {
+                return BadRequest(new { error = "Cannot impersonate your own account." });
+            }
+
+            store!.ImpersonationLogs.Insert(0, new ImpersonationLogEntry(
+                Id: Guid.NewGuid().ToString(),
+                Action: "ImpersonationStarted",
+                ImpersonationSessionId: impersonationSessionId.ToString(),
+                AdminUserId: adminId,
+                AdminFullName: adminName,
+                AdminEmail: adminEmail,
+                TargetUserId: target.Id,
+                TargetFullName: target.FullName,
+                TargetEmail: target.Email,
+                TargetRole: target.Role,
+                Reason: reason,
+                StopReason: null,
+                OccurredAt: now.ToString("O")));
+
+            return Ok(new
+            {
+                id = target.Id,
+                email = target.Email,
+                fullName = target.FullName,
+                role = target.Role,
+                teamName = target.TeamName,
+                mustChangePassword = false,
+                mode = "local_demo",
+                impersonation = new
+                {
+                    impersonatedByUserId = adminId,
+                    impersonatedByEmail = adminEmail,
+                    impersonatedByFullName = adminName,
+                    impersonatedByRole = Roles.Admin,
+                    impersonationSessionId = impersonationSessionId.ToString(),
+                },
+            });
+        }
+
+        if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var adminGuid))
+        {
+            return Unauthorized();
+        }
+
+        if (!Guid.TryParse(request.TargetUserId.Trim(), out var targetGuid))
+        {
+            return BadRequest(new { error = "Invalid target user ID." });
+        }
+
+        if (targetGuid == adminGuid)
+        {
+            return BadRequest(new { error = "Cannot impersonate your own account." });
+        }
+
+        var adminUser = await db.Users.AsNoTracking()
+            .FirstOrDefaultAsync(u => u.Id == adminGuid && u.IsActive && u.ArchivedAt == null, ct);
+        if (adminUser is null || !string.Equals(adminUser.AppRole, Roles.Admin, StringComparison.OrdinalIgnoreCase))
+        {
+            return Forbid();
+        }
+
+        var targetUser = await db.Users.AsNoTracking()
+            .FirstOrDefaultAsync(u => u.Id == targetGuid && u.IsActive && u.ArchivedAt == null, ct);
+        if (targetUser is null)
+        {
+            return NotFound(new { error = "Active target user not found." });
+        }
+
+        db.AuditLogs.Add(new SharedAuditLog
+        {
+            Id = Guid.NewGuid(),
+            ActorUserId = adminUser.Id,
+            SourceApp = "samsync",
+            Action = "ImpersonationStarted",
+            EntitySchema = "shared",
+            EntityTable = "users",
+            EntityId = targetUser.Id,
+            DiffJson = JsonSerializer.Serialize(new
+            {
+                impersonationSessionId = impersonationSessionId.ToString(),
+                adminUserId = adminUser.Id.ToString(),
+                adminEmail = adminUser.Email,
+                adminFullName = adminUser.FullName,
+                targetUserId = targetUser.Id.ToString(),
+                targetEmail = targetUser.Email,
+                targetFullName = targetUser.FullName,
+                targetRole = targetUser.AppRole,
+                reason,
+                startedAt = now,
+            }),
+            OccurredAt = now,
+        });
+        await db.SaveChangesAsync(ct);
+
+        var rememberMe = string.Equals(User.FindFirstValue("remember_me"), "true", StringComparison.OrdinalIgnoreCase);
+        SignedCookieAuthHandler.IssueSessionCookie(
+            HttpContext,
+            configuration,
+            adminUser.Id,
+            adminUser.Email,
+            rememberMe,
+            targetUser.Id,
+            impersonationSessionId);
+
+        return Ok(new
+        {
+            id = targetUser.Id,
+            email = targetUser.Email,
+            fullName = targetUser.FullName,
+            role = targetUser.AppRole,
+            teamName = targetUser.TeamName,
+            mustChangePassword = false,
+            mode = "authenticated",
+            impersonation = new
+            {
+                impersonatedByUserId = adminUser.Id.ToString(),
+                impersonatedByEmail = adminUser.Email,
+                impersonatedByFullName = adminUser.FullName,
+                impersonatedByRole = adminUser.AppRole,
+                impersonationSessionId = impersonationSessionId.ToString(),
+            },
+        });
+    }
+
+    [HttpPost("impersonate/stop")]
+    [Authorize]
+    public async Task<IActionResult> StopImpersonation(
+        [FromBody] StopImpersonationPayload? request,
+        CancellationToken ct)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var db = services.GetService<PlatformDbContext>();
+
+        if (db is null)
+        {
+            var store = services.GetService<InMemoryStore>();
+            if (store is not null)
+            {
+                store.ImpersonationLogs.Insert(0, new ImpersonationLogEntry(
+                    Id: Guid.NewGuid().ToString(),
+                    Action: "ImpersonationStopped",
+                    ImpersonationSessionId: request?.ImpersonationSessionId ?? string.Empty,
+                    AdminUserId: "usr-001",
+                    AdminFullName: request?.AdminFullName ?? User.Identity?.Name ?? "Local Admin",
+                    AdminEmail: request?.AdminEmail ?? User.FindFirstValue(ClaimTypes.Email) ?? "dev@localhost",
+                    TargetUserId: request?.TargetUserId ?? string.Empty,
+                    TargetFullName: request?.TargetFullName ?? string.Empty,
+                    TargetEmail: request?.TargetEmail ?? string.Empty,
+                    TargetRole: request?.TargetRole ?? Roles.ReadOnly,
+                    Reason: null,
+                    StopReason: "ManualStop",
+                    OccurredAt: now.ToString("O")));
+            }
+
+            return Ok(new { stopped = true, mode = "local_demo" });
+        }
+
+        var adminIdRaw = User.FindFirstValue(SignedCookieAuthHandler.ImpersonatedByUserIdClaim);
+        if (!Guid.TryParse(adminIdRaw, out var adminGuid))
+        {
+            return BadRequest(new { error = "Not currently impersonating a user." });
+        }
+
+        var adminUser = await db.Users.AsNoTracking()
+            .FirstOrDefaultAsync(u => u.Id == adminGuid && u.IsActive && u.ArchivedAt == null, ct);
+        if (adminUser is null)
+        {
+            SignedCookieAuthHandler.ClearSessionCookie(HttpContext);
+            return Unauthorized();
+        }
+
+        Guid? targetGuid = Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var parsedTarget)
+            ? parsedTarget
+            : null;
+        var sessionId = User.FindFirstValue(SignedCookieAuthHandler.ImpersonationSessionIdClaim) ?? string.Empty;
+
+        db.AuditLogs.Add(new SharedAuditLog
+        {
+            Id = Guid.NewGuid(),
+            ActorUserId = adminUser.Id,
+            SourceApp = "samsync",
+            Action = "ImpersonationStopped",
+            EntitySchema = "shared",
+            EntityTable = "users",
+            EntityId = targetGuid,
+            DiffJson = JsonSerializer.Serialize(new
+            {
+                impersonationSessionId = sessionId,
+                adminUserId = adminUser.Id.ToString(),
+                adminEmail = adminUser.Email,
+                adminFullName = adminUser.FullName,
+                targetUserId = targetGuid?.ToString() ?? string.Empty,
+                targetEmail = User.FindFirstValue(ClaimTypes.Email) ?? string.Empty,
+                targetFullName = User.Identity?.Name ?? string.Empty,
+                targetRole = User.FindFirstValue(ClaimTypes.Role) ?? Roles.ReadOnly,
+                stoppedAt = now,
+                stopReason = "ManualStop",
+            }),
+            OccurredAt = now,
+        });
+        await db.SaveChangesAsync(ct);
+
+        var rememberMe = string.Equals(User.FindFirstValue("remember_me"), "true", StringComparison.OrdinalIgnoreCase);
+        SignedCookieAuthHandler.IssueSessionCookie(
+            HttpContext,
+            configuration,
+            adminUser.Id,
+            adminUser.Email,
+            rememberMe);
+
+        var cred = await db.LocalCredentials.AsNoTracking()
+            .FirstOrDefaultAsync(c => c.UserId == adminUser.Id, ct);
+
+        return Ok(new
+        {
+            id = adminUser.Id,
+            email = adminUser.Email,
+            fullName = adminUser.FullName,
+            role = adminUser.AppRole,
+            teamName = adminUser.TeamName,
+            mustChangePassword = cred?.MustChangePassword ?? false,
+            mode = "authenticated",
+            impersonation = (object?)null,
+        });
+    }
+
+    [HttpGet("impersonation-logs")]
+    [Authorize(Policy = AuthorizationPolicies.UsersManage)]
+    public async Task<IActionResult> ListImpersonationLogs(CancellationToken ct)
+    {
+        var db = services.GetService<PlatformDbContext>();
+        if (db is null)
+        {
+            var store = services.GetService<InMemoryStore>();
+            var entries = (store?.ImpersonationLogs ?? [])
+                .OrderByDescending(l => l.OccurredAt)
+                .Take(100)
+                .ToList();
+            return Ok(entries);
+        }
+
+        var logs = await db.AuditLogs.AsNoTracking()
+            .Where(a => a.Action == "ImpersonationStarted" || a.Action == "ImpersonationStopped")
+            .OrderByDescending(a => a.OccurredAt)
+            .Take(100)
+            .ToListAsync(ct);
+
+        var result = logs.Select(l =>
+        {
+            using var doc = ParseJsonSafe(l.DiffJson);
+            var root = doc?.RootElement;
+            return new ImpersonationLogEntry(
+                Id: l.Id.ToString(),
+                Action: l.Action,
+                ImpersonationSessionId: ReadJsonString(root, "impersonationSessionId"),
+                AdminUserId: ReadJsonString(root, "adminUserId", l.ActorUserId?.ToString() ?? string.Empty),
+                AdminFullName: ReadJsonString(root, "adminFullName"),
+                AdminEmail: ReadJsonString(root, "adminEmail"),
+                TargetUserId: ReadJsonString(root, "targetUserId", l.EntityId?.ToString() ?? string.Empty),
+                TargetFullName: ReadJsonString(root, "targetFullName"),
+                TargetEmail: ReadJsonString(root, "targetEmail"),
+                TargetRole: ReadJsonString(root, "targetRole", Roles.ReadOnly),
+                Reason: ReadNullableJsonString(root, "reason"),
+                StopReason: ReadNullableJsonString(root, "stopReason"),
+                OccurredAt: l.OccurredAt.ToString("O"));
+        }).ToList();
+
+        return Ok(result);
+    }
+
+    private static JsonDocument? ParseJsonSafe(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return null;
+        try { return JsonDocument.Parse(json); }
+        catch { return null; }
+    }
+
+    private static string ReadJsonString(JsonElement? root, string propertyName, string fallback = "")
+    {
+        if (root is not JsonElement el || !el.TryGetProperty(propertyName, out var prop))
+            return fallback;
+        return prop.ValueKind == JsonValueKind.String ? (prop.GetString() ?? fallback) : fallback;
+    }
+
+    private static string? ReadNullableJsonString(JsonElement? root, string propertyName)
+    {
+        if (root is not JsonElement el || !el.TryGetProperty(propertyName, out var prop))
+            return null;
+        return prop.ValueKind == JsonValueKind.String ? prop.GetString() : null;
     }
 }

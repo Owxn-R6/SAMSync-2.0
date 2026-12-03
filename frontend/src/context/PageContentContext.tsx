@@ -20,7 +20,7 @@ export const BUILT_IN_PAGES: BuiltInPageMeta[] = [
   { routePath: '/bugs-features', defaultTitle: 'Bugs & Features', defaultDescription: 'Internal issue and enhancement tracker.' },
   { routePath: '/cases', defaultTitle: 'Cases', defaultDescription: 'Support cases and priority tracking.' },
   { routePath: '/mappings', defaultTitle: 'ServiceNow Mappings', defaultDescription: 'ServiceNow account reconciliation queue.' },
-  { routePath: '/users', defaultTitle: 'Users & RBAC', defaultDescription: 'Internal user roster and 5-role permission matrix.' },
+  { routePath: '/users', defaultTitle: 'User Management', defaultDescription: 'Administration of user accounts, RBAC roles, access requests, and impersonation auditing.' },
 ];
 
 interface StoredStudioState {

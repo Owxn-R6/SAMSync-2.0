@@ -8,8 +8,10 @@ import {
   FileText,
   Search,
   Ticket,
+  Users,
   X,
 } from 'lucide-react';
+import { useRole } from '../auth/RoleContext';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 
 interface CommandPaletteProps {
@@ -36,16 +38,29 @@ const ROUTE_ENTRIES: PaletteEntry[] = [
   { id: 'nav-reporting', label: 'Reporting', subtitle: 'Joined renewal exposure report', category: 'Navigate', to: '/reporting', icon: <Compass size={15} /> },
   { id: 'nav-cases', label: 'Support Cases', subtitle: 'Active and closed tickets', category: 'Navigate', to: '/cases', icon: <Ticket size={15} /> },
   { id: 'nav-mappings', label: 'ServiceNow Mappings', subtitle: 'Account ID reconciliation', category: 'Navigate', to: '/mappings', icon: <Compass size={15} /> },
-  { id: 'nav-users', label: 'Users & Access Matrix', subtitle: 'RBAC role capabilities', category: 'Navigate', to: '/users', icon: <Compass size={15} /> },
 ];
 
 export const CommandPalette: React.FC<CommandPaletteProps> = ({ open, onClose }) => {
   const { accounts, projects, documents, cases, servers } = useSamSyncData();
+  const { can } = useRole();
+  const canManageUsers = can('users:manage');
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
 
   const allEntries = useMemo<PaletteEntry[]>(() => {
+    const adminItems: PaletteEntry[] = canManageUsers
+      ? [
+          {
+            id: 'nav-users',
+            label: 'User Management',
+            subtitle: 'Add/edit users, RBAC matrix, and impersonation',
+            category: 'Administration',
+            to: '/users',
+            icon: <Users size={15} />,
+          },
+        ]
+      : [];
     const accItems: PaletteEntry[] = accounts.map((a) => ({
       id: `acc-${a.id}`,
       label: a.name,
@@ -87,8 +102,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ open, onClose })
       icon: <Activity size={15} />,
     }));
 
-    return [...accItems, ...prjItems, ...docItems, ...caseItems, ...srvItems, ...ROUTE_ENTRIES];
-  }, [accounts, projects, documents, cases, servers]);
+    return [...accItems, ...prjItems, ...docItems, ...caseItems, ...srvItems, ...ROUTE_ENTRIES, ...adminItems];
+  }, [accounts, projects, documents, cases, servers, canManageUsers]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();

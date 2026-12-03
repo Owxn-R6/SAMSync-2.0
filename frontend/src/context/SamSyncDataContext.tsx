@@ -99,12 +99,12 @@ function loadInitialData(): DataState {
 }
 
 interface SamSyncDataContextValue extends DataState {
-  addAccount: (account: Account) => Promise<void>;
+  addAccount: (account: Account) => Promise<Account>;
   updateAccount: (account: Account) => Promise<void>;
   upsertContact: (contact: AccountContact) => void;
   addAccountProduct: (product: AccountProduct) => void;
   upsertRenewal: (renewal: AccountRenewal) => Promise<void>;
-  addProject: (project: ConsultancyProject) => Promise<void>;
+  addProject: (project: ConsultancyProject) => Promise<ConsultancyProject>;
   updateProject: (project: ConsultancyProject) => Promise<void>;
   upsertTask: (task: ConsultancyTask) => void;
   updateDocument: (doc: SamDocument) => void;
@@ -132,9 +132,11 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
     }
   }, [data]);
 
-  const addAccount = async (account: Account) => {
+  const addAccount = async (account: Account): Promise<Account> => {
     const res = await postWithFallback<Account, Account>('/accounts', role, account, () => account);
-    setData((prev) => ({ ...prev, accounts: [res.data, ...prev.accounts] }));
+    const saved: Account = { ...account, ...res.data };
+    setData((prev) => ({ ...prev, accounts: [saved, ...prev.accounts] }));
+    return saved;
   };
 
   const updateAccount = async (account: Account) => {
@@ -204,14 +206,20 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
     }));
   };
 
-  const addProject = async (project: ConsultancyProject) => {
+  const addProject = async (project: ConsultancyProject): Promise<ConsultancyProject> => {
     const res = await postWithFallback<ConsultancyProject, ConsultancyProject>(
       '/consultancy',
       role,
       project,
       () => project
     );
-    setData((prev) => ({ ...prev, projects: [res.data, ...prev.projects] }));
+    const saved: ConsultancyProject = {
+      ...project,
+      ...res.data,
+      ownerName: res.data.ownerName || project.ownerName,
+    };
+    setData((prev) => ({ ...prev, projects: [saved, ...prev.projects] }));
+    return saved;
   };
 
   const updateProject = async (project: ConsultancyProject) => {

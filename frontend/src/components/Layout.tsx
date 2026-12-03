@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   Activity,
   BarChart3,
@@ -19,6 +19,7 @@ import {
   Moon,
   Pencil,
   Search,
+  ShieldAlert,
   ShieldCheck,
   Sun,
   Ticket,
@@ -28,6 +29,7 @@ import samSyncLogo from '../assets/samsync-logo.png';
 import { useRole } from '../auth/RoleContext';
 import { usePageContent } from '../context/PageContentContext';
 import { useTheme } from '../context/ThemeContext';
+import { useToast } from '../context/ToastContext';
 import { AccessRequestsResponse, RoleName } from '../types';
 import { CommandPalette } from './CommandPalette';
 import { HelpDrawer } from './HelpDrawer';
@@ -62,7 +64,6 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { to: '/mappings', label: 'ServiceNow Mappings', icon: Link2 },
       { to: '/bugs-features', label: 'Bugs & Features', icon: Bug },
-      { to: '/users', label: 'Users & RBAC', icon: Users },
     ],
   },
 ];
@@ -76,11 +77,26 @@ export const Layout: React.FC = () => {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [adminAlertCount, setAdminAlertCount] = useState(0);
-  const { role, setRole, currentUserName, can, authStatus, isAuthenticatedMode, logout } = useRole();
+  const [stoppingImpersonation, setStoppingImpersonation] = useState(false);
+  const {
+    role,
+    setRole,
+    currentUserName,
+    can,
+    authStatus,
+    isAuthenticatedMode,
+    impersonation,
+    isImpersonating,
+    stopImpersonation,
+    logout,
+  } = useRole();
   const { customPages, getOverride } = usePageContent();
   const { theme, toggleTheme } = useTheme();
+  const { showToast } = useToast();
   const location = useLocation();
+  const navigate = useNavigate();
   const canManageUsers = can('users:manage');
+  const canEditPages = can('pages:edit');
 
   useEffect(() => {
     fetch('/api/health')
@@ -137,9 +153,27 @@ export const Layout: React.FC = () => {
   const pageTitle =
     override?.title ||
     currentCustom?.title ||
-    (location.pathname === '/studio' ? 'Page Studio' : currentNav?.label ?? 'SAMSync');
+    (location.pathname === '/studio'
+      ? 'Page Studio'
+      : location.pathname === '/users'
+        ? 'User Management'
+        : currentNav?.label ?? 'SAMSync');
 
   const canEditCurrentPage = can('pages:edit') && location.pathname !== '/studio';
+
+  const handleStopImpersonation = async () => {
+    if (stoppingImpersonation) return;
+    setStoppingImpersonation(true);
+    try {
+      await stopImpersonation();
+      showToast('Impersonation session ended. Returned to Admin account.');
+      navigate('/users');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Unable to stop impersonation.', 'error');
+    } finally {
+      setStoppingImpersonation(false);
+    }
+  };
 
   return (
     <div className="app-shell">
@@ -176,11 +210,6 @@ export const Layout: React.FC = () => {
                   >
                     <Icon size={17} aria-hidden="true" />
                     <span className="nav-label">{item.label}</span>
-                    {item.to === '/users' && adminAlertCount > 0 && (
-                      <span className="nav-badge" aria-label={`${adminAlertCount} pending admin alerts`}>
-                        {adminAlertCount}
-                      </span>
-                    )}
                   </NavLink>
                 );
               })}
@@ -204,17 +233,34 @@ export const Layout: React.FC = () => {
             </>
           )}
 
-          {can('pages:edit') && (
+          {(canManageUsers || canEditPages) && (
             <>
               <div className="sidebar-group-label">Administration</div>
-              <NavLink
-                to="/studio"
-                className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
-                title="Page Studio"
-              >
-                <Code2 size={17} aria-hidden="true" />
-                <span className="nav-label">Page Studio</span>
-              </NavLink>
+              {canManageUsers && (
+                <NavLink
+                  to="/users"
+                  className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
+                  title="User Management"
+                >
+                  <Users size={17} aria-hidden="true" />
+                  <span className="nav-label">User Management</span>
+                  {adminAlertCount > 0 && (
+                    <span className="nav-badge" aria-label={`${adminAlertCount} pending admin alerts`}>
+                      {adminAlertCount}
+                    </span>
+                  )}
+                </NavLink>
+              )}
+              {canEditPages && (
+                <NavLink
+                  to="/studio"
+                  className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
+                  title="Page Studio"
+                >
+                  <Code2 size={17} aria-hidden="true" />
+                  <span className="nav-label">Page Studio</span>
+                </NavLink>
+              )}
             </>
           )}
         </nav>
@@ -233,7 +279,27 @@ export const Layout: React.FC = () => {
       </aside>
 
       <div className="main-area">
-        <header className="topbar">
+        <div className="topbar-sticky-wrap">
+          {isImpersonating && impersonation && (
+            <div className="impersonation-banner" role="status" aria-live="polite">
+              <div className="impersonation-banner-text">
+                <ShieldAlert size={16} aria-hidden="true" />
+                <span>
+                  Impersonating <strong>{currentUserName}</strong> ({role}) &bull; Admin session:{' '}
+                  <strong>{impersonation.impersonatedByFullName}</strong> ({impersonation.impersonatedByEmail})
+                </span>
+              </div>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={stoppingImpersonation}
+                onClick={() => void handleStopImpersonation()}
+              >
+                {stoppingImpersonation ? 'Stopping...' : 'Stop Impersonation'}
+              </button>
+            </div>
+          )}
+          <header className="topbar">
           <div className="topbar-left">
             <span className="topbar-title">{pageTitle}</span>
             <button
@@ -309,7 +375,7 @@ export const Layout: React.FC = () => {
                   : 'Demo Mode'}
             </span>
 
-            {authStatus === 'local_demo' && (
+            {authStatus === 'local_demo' && !isImpersonating && (
               <div className="role-switcher" title="Preview RBAC permissions across roles">
                 <label htmlFor="role-select">Role:</label>
                 <select
@@ -343,6 +409,7 @@ export const Layout: React.FC = () => {
             )}
           </div>
         </header>
+        </div>
 
         <main className="page-content">
           {location.pathname !== '/studio' && !location.pathname.startsWith('/custom/') && (

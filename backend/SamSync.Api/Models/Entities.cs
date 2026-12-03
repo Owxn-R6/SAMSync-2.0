@@ -218,9 +218,48 @@ public sealed class AppUser
     public string FullName { get; set; } = string.Empty;
     public string Email { get; set; } = string.Empty;
     public string Role { get; set; } = "ReadOnly";
+    public string? TeamName { get; set; }
+    public string? Specialties { get; set; }
     public string? ServiceNowId { get; set; }
     public bool IsActive { get; set; } = true;
 }
+
+public sealed record CreateUserPayload(
+    string FullName,
+    string Email,
+    string Role,
+    string? TeamName,
+    string? Specialties,
+    string? ServiceNowId,
+    bool IsActive = true,
+    string? TemporaryPassword = null,
+    bool MustChangePassword = true);
+
+public sealed record UpdateUserPayload(
+    string FullName,
+    string Email,
+    string Role,
+    string? TeamName,
+    string? Specialties,
+    string? ServiceNowId,
+    bool IsActive);
+
+public sealed record CreateUserResult(AppUser User, string TemporaryPassword);
+
+public sealed record ImpersonationLogEntry(
+    string Id,
+    string Action,
+    string ImpersonationSessionId,
+    string AdminUserId,
+    string AdminFullName,
+    string AdminEmail,
+    string TargetUserId,
+    string TargetFullName,
+    string TargetEmail,
+    string TargetRole,
+    string? Reason,
+    string? StopReason,
+    string OccurredAt);
 
 public sealed class PageOverride
 {

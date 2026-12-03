@@ -38,7 +38,30 @@ export const ConsultancyDetailPage: React.FC = () => {
     }
   }, [source]);
 
-  if (!source || !draft) {
+  const activeDraft = draft && source && draft.id === source.id ? draft : source;
+  const canWrite = can('consultancy:write');
+
+  const handleSave = async () => {
+    if (!canWrite || !activeDraft) return;
+    const acc = accounts.find((a) => a.id === activeDraft.accountId);
+    await updateProject({ ...activeDraft, accountName: acc?.name ?? activeDraft.accountName });
+    setDirty(false);
+    setSavedNotice(true);
+    showToast(`Saved project "${activeDraft.projectName}"`);
+  };
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && dirty && canWrite && source && activeDraft) {
+        e.preventDefault();
+        void handleSave();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
+
+  if (!source || !activeDraft) {
     return (
       <div className="card">
         <div className="card-body">
@@ -51,25 +74,18 @@ export const ConsultancyDetailPage: React.FC = () => {
     );
   }
 
-  const canWrite = can('consultancy:write');
   const showFinance = can('consultancy:finance');
   const myTasks = tasks.filter((t) => t.projectId === source.id);
   const myDocs = documents.filter((d) => d.projectId === source.id);
   const myNotes = notes.filter((n) => n.entityType === 'Project' && n.entityId === source.id);
 
   const patch = (fields: Partial<ConsultancyProject>) => {
-    setDraft((prev) => (prev ? { ...prev, ...fields } : prev));
+    setDraft((prev) => {
+      const base = prev && prev.id === source.id ? prev : source;
+      return { ...base, ...fields };
+    });
     setDirty(true);
     setSavedNotice(false);
-  };
-
-  const handleSave = async () => {
-    if (!canWrite) return;
-    const acc = accounts.find((a) => a.id === draft.accountId);
-    await updateProject({ ...draft, accountName: acc?.name ?? draft.accountName });
-    setDirty(false);
-    setSavedNotice(true);
-    showToast(`Saved project "${draft.projectName}"`);
   };
 
   const handleDiscard = () => {
@@ -79,29 +95,18 @@ export const ConsultancyDetailPage: React.FC = () => {
     showToast('Discarded unsaved project changes', 'info');
   };
 
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && dirty && canWrite) {
-        e.preventDefault();
-        void handleSave();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  });
-
   const handleAddTask = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTaskName.trim() || !canWrite) return;
     const task: ConsultancyTask = {
       id: `tsk-${Date.now()}`,
       projectId: source.id,
-      projectName: draft.projectName,
+      projectName: activeDraft.projectName,
       taskName: newTaskName.trim(),
       status: 'New',
       estimatedHours: 4,
       bookedDate: new Date().toISOString().slice(0, 10),
-      assignedTo: draft.consultant,
+      assignedTo: activeDraft.consultant,
     };
     upsertTask(task);
     setNewTaskName('');
@@ -115,8 +120,8 @@ export const ConsultancyDetailPage: React.FC = () => {
             <ArrowLeft size={15} /> Consultancy
           </Link>
           <span style={{ color: 'var(--muted)' }}>/</span>
-          <strong style={{ fontSize: 15 }}>{draft.projectName}</strong>
-          <span className="badge badge-blue">{draft.status}</span>
+          <strong style={{ fontSize: 15 }}>{activeDraft.projectName}</strong>
+          <span className="badge badge-blue">{activeDraft.status}</span>
           {dirty && <span className="badge badge-amber">Unsaved Changes</span>}
           {savedNotice && !dirty && <span className="badge badge-green">Saved</span>}
         </div>
@@ -167,7 +172,7 @@ export const ConsultancyDetailPage: React.FC = () => {
                     <select
                       className="select"
                       disabled={!canWrite}
-                      value={draft.accountId}
+                      value={activeDraft.accountId}
                       onChange={(e) => patch({ accountId: e.target.value })}
                     >
                       {accounts.map((a) => (
@@ -182,7 +187,7 @@ export const ConsultancyDetailPage: React.FC = () => {
                     <input
                       className="input"
                       disabled={!canWrite}
-                      value={draft.projectName}
+                      value={activeDraft.projectName}
                       onChange={(e) => patch({ projectName: e.target.value })}
                     />
                   </div>
@@ -191,7 +196,7 @@ export const ConsultancyDetailPage: React.FC = () => {
                     <select
                       className="select"
                       disabled={!canWrite}
-                      value={draft.workType}
+                      value={activeDraft.workType}
                       onChange={(e) =>
                         patch({ workType: e.target.value as ConsultancyProject['workType'] })
                       }
@@ -208,7 +213,7 @@ export const ConsultancyDetailPage: React.FC = () => {
                     <select
                       className="select"
                       disabled={!canWrite}
-                      value={draft.status}
+                      value={activeDraft.status}
                       onChange={(e) =>
                         patch({ status: e.target.value as ConsultancyProject['status'] })
                       }
@@ -225,7 +230,7 @@ export const ConsultancyDetailPage: React.FC = () => {
                       className="textarea"
                       rows={3}
                       disabled={!canWrite}
-                      value={draft.description}
+                      value={activeDraft.description}
                       onChange={(e) => patch({ description: e.target.value })}
                     />
                   </div>
@@ -234,7 +239,7 @@ export const ConsultancyDetailPage: React.FC = () => {
                       <input
                         type="checkbox"
                         disabled={!canWrite}
-                        checked={draft.chargeable}
+                        checked={activeDraft.chargeable}
                         onChange={(e) => patch({ chargeable: e.target.checked })}
                       />
                       Chargeable
@@ -274,7 +279,7 @@ export const ConsultancyDetailPage: React.FC = () => {
                     <input
                       className="input"
                       disabled={!canWrite}
-                      value={draft.ownerName}
+                      value={activeDraft.ownerName ?? ''}
                       onChange={(e) => patch({ ownerName: e.target.value })}
                     />
                   </div>
@@ -283,7 +288,7 @@ export const ConsultancyDetailPage: React.FC = () => {
                     <input
                       className="input"
                       disabled={!canWrite}
-                      value={draft.consultant}
+                      value={activeDraft.consultant}
                       onChange={(e) => patch({ consultant: e.target.value })}
                     />
                   </div>
@@ -293,7 +298,7 @@ export const ConsultancyDetailPage: React.FC = () => {
                       className="input"
                       type="number"
                       disabled={!canWrite}
-                      value={draft.estimatedHours}
+                      value={activeDraft.estimatedHours}
                       onChange={(e) => patch({ estimatedHours: Number(e.target.value) })}
                     />
                   </div>
@@ -303,7 +308,7 @@ export const ConsultancyDetailPage: React.FC = () => {
                       className="input"
                       type="date"
                       disabled={!canWrite}
-                      value={draft.bookedDate}
+                      value={activeDraft.bookedDate}
                       onChange={(e) => patch({ bookedDate: e.target.value })}
                     />
                   </div>
@@ -311,7 +316,7 @@ export const ConsultancyDetailPage: React.FC = () => {
               </div>
             </div>
 
-            {draft.chargeable ? (
+            {activeDraft.chargeable ? (
               <div className="card">
                 <div className="card-header">
                   <h3>Order Details</h3>
@@ -323,7 +328,7 @@ export const ConsultancyDetailPage: React.FC = () => {
                         <input
                           type="checkbox"
                           disabled={!canWrite}
-                          checked={draft.invoiced}
+                          checked={activeDraft.invoiced}
                           onChange={(e) => patch({ invoiced: e.target.checked })}
                         />
                         Invoiced
@@ -334,7 +339,7 @@ export const ConsultancyDetailPage: React.FC = () => {
                       <input
                         className="input"
                         disabled={!canWrite}
-                        value={draft.orderReference}
+                        value={activeDraft.orderReference}
                         onChange={(e) => patch({ orderReference: e.target.value })}
                       />
                     </div>
@@ -343,7 +348,7 @@ export const ConsultancyDetailPage: React.FC = () => {
                       <input
                         className="input"
                         disabled={!canWrite}
-                        value={draft.purchaseOrderReference}
+                        value={activeDraft.purchaseOrderReference}
                         onChange={(e) => patch({ purchaseOrderReference: e.target.value })}
                       />
                     </div>
@@ -352,7 +357,7 @@ export const ConsultancyDetailPage: React.FC = () => {
                       <input
                         className="input"
                         disabled={!canWrite}
-                        value={draft.statementOfWorkName}
+                        value={activeDraft.statementOfWorkName}
                         onChange={(e) => patch({ statementOfWorkName: e.target.value })}
                       />
                     </div>
@@ -364,7 +369,7 @@ export const ConsultancyDetailPage: React.FC = () => {
                             className="input"
                             type="number"
                             disabled={!canWrite}
-                            value={draft.revenue}
+                            value={activeDraft.revenue}
                             onChange={(e) => patch({ revenue: Number(e.target.value) })}
                           />
                         </div>
@@ -374,7 +379,7 @@ export const ConsultancyDetailPage: React.FC = () => {
                             className="input"
                             type="number"
                             disabled={!canWrite}
-                            value={draft.grossProfit}
+                            value={activeDraft.grossProfit}
                             onChange={(e) => patch({ grossProfit: Number(e.target.value) })}
                           />
                         </div>
