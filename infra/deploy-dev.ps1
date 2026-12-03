@@ -1,0 +1,88 @@
+[CmdletBinding()]
+param(
+    [string]$ResourceGroupName = 'rg-samsync-orbit-dev',
+    [string]$Location = 'uksouth',
+    [switch]$WhatIfOnly
+)
+
+$ErrorActionPreference = 'Stop'
+$scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+$bicepParamFile = Join-Path $scriptDir 'dev-free.bicepparam'
+
+if (-not (Get-Command az -ErrorAction SilentlyContinue)) {
+    throw 'Azure CLI (az) is not installed. Run: winget install Microsoft.AzureCLI'
+}
+
+Write-Host 'Checking active Azure login...' -ForegroundColor Cyan
+$account = az account show --query '{name:name, id:id}' -o json | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0 -or -not $account) {
+    throw 'Not signed in to Azure. Run: az login'
+}
+Write-Host "Using subscription: $($account.name) ($($account.id))" -ForegroundColor Green
+
+# Detect caller public IP for temporary Dev PostgreSQL firewall access
+$clientIp = ''
+try {
+    $clientIp = (Invoke-RestMethod -Uri 'https://api.ipify.org' -TimeoutSec 5).Trim()
+    Write-Host "Detected public IP for Dev PostgreSQL firewall: $clientIp" -ForegroundColor Cyan
+} catch {
+    Write-Warning 'Could not auto-detect public IP. PostgreSQL AllowAzureServices will still be enabled.'
+}
+
+$securePwd = Read-Host -AsSecureString 'Enter a strong PostgreSQL admin password (never stored in repo)'
+$bstr = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($securePwd)
+try {
+    $plainPwd = [System.Runtime.InteropServices.Marshal]::PtrToStringAuto($bstr)
+} finally {
+    [System.Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
+}
+
+if ([string]::IsNullOrWhiteSpace($plainPwd) -or $plainPwd.Length -lt 12) {
+    throw 'Password must be at least 12 characters long.'
+}
+
+$env:POSTGRES_ADMIN_PASSWORD = $plainPwd
+$env:DEV_CLIENT_IP = $clientIp
+
+try {
+    Write-Host "Ensuring resource group '$ResourceGroupName' exists in '$Location'..." -ForegroundColor Cyan
+    az group create --name $ResourceGroupName --location $Location --output none
+    if ($LASTEXITCODE -ne 0) { throw 'Failed to create or access resource group.' }
+
+    Write-Host 'Running Bicep what-if preview...' -ForegroundColor Cyan
+    az deployment group what-if `
+        --resource-group $ResourceGroupName `
+        --parameters $bicepParamFile
+    if ($LASTEXITCODE -ne 0) { throw 'Bicep what-if failed.' }
+
+    if ($WhatIfOnly) {
+        Write-Host 'WhatIfOnly specified; stopping before deployment.' -ForegroundColor Yellow
+        exit 0
+    }
+
+    $confirm = Read-Host 'Proceed with deployment? (y/N)'
+    if ($confirm -notin @('y', 'Y', 'yes', 'YES')) {
+        Write-Host 'Deployment cancelled.' -ForegroundColor Yellow
+        exit 0
+    }
+
+    Write-Host 'Deploying $0 Dev infrastructure to Azure...' -ForegroundColor Cyan
+    $result = az deployment group create `
+        --resource-group $ResourceGroupName `
+        --name "samsync-orbit-dev-$(Get-Date -Format 'yyyyMMddHHmmss')" `
+        --parameters $bicepParamFile `
+        --query 'properties.outputs' -o json | ConvertFrom-Json
+    if ($LASTEXITCODE -ne 0 -or -not $result) { throw 'Azure deployment failed.' }
+
+    Write-Host ''
+    Write-Host 'Deployment Complete!' -ForegroundColor Green
+    Write-Host "  Site URL        : $($result.samsyncSiteUrl.value)"
+    Write-Host "  API Internal    : $($result.samsyncApiInternalFqdn.value)"
+    Write-Host "  Postgres Host   : $($result.postgresHost.value)"
+    Write-Host "  Postgres DB     : $($result.postgresDatabase.value)"
+    Write-Host "  Storage Account : $($result.storageAccountName.value)"
+    Write-Host "  ACA Environment : $($result.acaEnvironmentName.value)"
+} finally {
+    Remove-Item Env:POSTGRES_ADMIN_PASSWORD -ErrorAction SilentlyContinue
+    Remove-Item Env:DEV_CLIENT_IP -ErrorAction SilentlyContinue
+}

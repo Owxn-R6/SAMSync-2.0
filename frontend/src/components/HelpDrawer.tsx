@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { HelpCircle, Keyboard, BookOpen, Shield, X } from 'lucide-react';
+import samSyncLogo from '../assets/samsync-logo.png';
 
 interface HelpDrawerProps {
   open: boolean;
@@ -39,6 +40,13 @@ export const HelpDrawer: React.FC<HelpDrawerProps> = ({ open, onClose }) => {
         </div>
 
         <div className="drawer-body">
+          <div className="brand-band" style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+            <img src={samSyncLogo} alt="SAMSync" style={{ height: 30, width: 'auto', flexShrink: 0 }} />
+            <p style={{ margin: 0, fontSize: 12.5, lineHeight: 1.45, color: '#ebdfff' }}>
+              Softcat SAM Operations Cockpit &mdash; unified CRM, renewals, consultancy, healthchecks, and hosted server telemetry.
+            </p>
+          </div>
+
           <div className="card">
             <div className="card-header">
               <h3>

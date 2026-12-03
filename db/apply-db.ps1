@@ -1,0 +1,73 @@
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory = $true)]
+    [string]$PostgresServerName,
+    [string]$ResourceGroupName = 'rg-samsync-orbit-dev',
+    [string]$DatabaseName = 'samsync_orbit_dev',
+    [string]$AdminUser = 'pgadmin'
+)
+
+$ErrorActionPreference = 'Stop'
+$scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+$sqlFiles = @(
+    (Join-Path $scriptDir '001_schemas_and_roles.sql'),
+    (Join-Path $scriptDir '002_init_40_tables.sql'),
+    (Join-Path $scriptDir '003_seed_dev_data.sql')
+)
+
+$securePwd = Read-Host -AsSecureString "Enter PostgreSQL password for '$AdminUser'"
+$bstr = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($securePwd)
+try {
+    $plainPwd = [System.Runtime.InteropServices.Marshal]::PtrToStringAuto($bstr)
+} finally {
+    [System.Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
+}
+
+$usePsql = $null -ne (Get-Command psql -ErrorAction SilentlyContinue)
+$hasAz = $null -ne (Get-Command az -ErrorAction SilentlyContinue)
+if (-not $usePsql -and -not $hasAz) {
+    throw 'Neither psql nor Azure CLI (az) is installed.'
+}
+
+$shortServer = $PostgresServerName -replace '\.postgres\.database\.azure\.com$', ''
+
+if ($hasAz) {
+    Write-Host "Allowlisting 'citext' and 'pgcrypto' extensions on '$shortServer'..." -ForegroundColor Cyan
+    az postgres flexible-server parameter set `
+        --resource-group $ResourceGroupName `
+        --server-name $shortServer `
+        --name azure.extensions `
+        --value 'citext,pgcrypto' `
+        --output none
+    if ($LASTEXITCODE -ne 0) { throw 'Failed to allowlist azure.extensions parameter.' }
+}
+
+if (-not $usePsql) {
+    Write-Host 'Ensuring Azure CLI rdbms-connect extension is available...' -ForegroundColor Cyan
+    az extension add --name rdbms-connect --upgrade --only-show-errors | Out-Null
+}
+
+foreach ($file in $sqlFiles) {
+    $fileName = Split-Path -Leaf $file
+    Write-Host "Applying $fileName..." -ForegroundColor Cyan
+    if ($usePsql) {
+        $pgHost = if ($PostgresServerName -like '*.postgres.database.azure.com') { $PostgresServerName } else { "$PostgresServerName.postgres.database.azure.com" }
+        $env:PGPASSWORD = $plainPwd
+        try {
+            psql "host=$pgHost port=5432 dbname=$DatabaseName user=$AdminUser sslmode=require" -v ON_ERROR_STOP=1 -f $file
+            if ($LASTEXITCODE -ne 0) { throw "psql failed on $fileName" }
+        } finally {
+            Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue
+        }
+    } else {
+        az postgres flexible-server execute `
+            --name $shortServer `
+            --admin-user $AdminUser `
+            --admin-password $plainPwd `
+            --database-name $DatabaseName `
+            --file-path $file
+        if ($LASTEXITCODE -ne 0) { throw "az postgres flexible-server execute failed on $fileName" }
+    }
+}
+
+Write-Host 'All SQL bootstrap and seed scripts applied cleanly!' -ForegroundColor Green

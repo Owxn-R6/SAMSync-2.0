@@ -1,0 +1,23 @@
+using './main.bicep'
+
+// Strict $0.00 Azure Dev Essentials Profile
+param environmentName = 'dev'
+param location = 'uksouth'
+param namePrefix = 'samsyncorbit'
+param postgresAdminLogin = 'pgadmin'
+param postgresAdminPassword = readEnvironmentVariable('POSTGRES_ADMIN_PASSWORD')
+param devClientIp = readEnvironmentVariable('DEV_CLIENT_IP', '')
+param postgresSkuName = 'Standard_B1ms'
+param postgresStorageSizeGb = 32
+param minReplicas = 0
+param logDailyCapGb = '0.15'
+
+// Enterprise features disabled in $0 Dev
+param enableAcr = false
+param enableServiceBus = false
+param enableKeyVault = false
+param enablePrivateEndpoints = false
+
+// GHCR container images built by .github/workflows/build-containers.yml
+param samsyncApiImage = 'ghcr.io/owxn-r6/samsync-api:latest'
+param samsyncSiteImage = 'ghcr.io/owxn-r6/samsync-site:latest'

@@ -1,0 +1,425 @@
+targetScope = 'resourceGroup'
+
+@description('Deployment environment name (dev, stg, prod)')
+@allowed([
+  'dev'
+  'stg'
+  'prod'
+])
+param environmentName string = 'dev'
+
+@description('Azure region for all resources')
+param location string = resourceGroup().location
+
+@description('Short alphanumeric prefix for globally unique resource names')
+@minLength(3)
+@maxLength(16)
+param namePrefix string = 'samsyncorbit'
+
+@description('PostgreSQL administrator login')
+param postgresAdminLogin string = 'pgadmin'
+
+@description('PostgreSQL administrator password (passed securely at deploy time)')
+@secure()
+param postgresAdminPassword string
+
+@description('PostgreSQL Flexible Server SKU (Standard_B1ms is 12-mo free tier eligible)')
+param postgresSkuName string = 'Standard_B1ms'
+
+@description('PostgreSQL storage size in GB (32 GB is 12-mo free tier eligible)')
+param postgresStorageSizeGb int = 32
+
+@description('Optional developer client IPv4 address for initial Dev PostgreSQL access')
+param devClientIp string = ''
+
+@description('Minimum container replicas (0 = scale to zero for $0 Dev)')
+param minReplicas int = 0
+
+@description('Log Analytics daily ingestion cap in GB (0.15 keeps under 5 GB/mo free grant)')
+param logDailyCapGb string = '0.15'
+
+@description('Container image for SAMSync 2.0 API')
+param samsyncApiImage string = 'mcr.microsoft.com/azuredocs/containerapps-helloworld:latest'
+
+@description('Container image for SAMSync 2.0 Site')
+param samsyncSiteImage string = 'mcr.microsoft.com/azuredocs/containerapps-helloworld:latest'
+
+@description('Enterprise feature flag: provision Azure Container Registry')
+param enableAcr bool = false
+
+@description('Enterprise feature flag: provision Azure Service Bus')
+param enableServiceBus bool = false
+
+@description('Enterprise feature flag: provision Azure Key Vault')
+param enableKeyVault bool = false
+
+@description('Enterprise feature flag: disable public access and prepare for Private Endpoints')
+param enablePrivateEndpoints bool = false
+
+var uniqueSuffix = take(uniqueString(resourceGroup().id, environmentName), 6)
+var cleanPrefix = toLower(replace(namePrefix, '-', ''))
+var storageAccountName = take('${cleanPrefix}${environmentName}${uniqueSuffix}', 24)
+var acrName = take('${cleanPrefix}acr${environmentName}${uniqueSuffix}', 50)
+var pgServerName = '${namePrefix}-pg-${environmentName}-${uniqueSuffix}'
+var pgDbName = 'samsync_orbit_${environmentName}'
+var acaEnvName = 'cae-${namePrefix}-${environmentName}'
+var logAnalyticsName = 'log-${namePrefix}-${environmentName}'
+var serviceBusName = 'sb-${namePrefix}-${environmentName}-${uniqueSuffix}'
+var keyVaultName = take('kv-${namePrefix}-${environmentName}-${uniqueSuffix}', 24)
+var storageBlobDataContributorRoleId = 'ba92f5b4-2d11-453d-a403-e96b0029c9fe'
+
+// -----------------------------------------------------------------------------
+// 1. Observability (Log Analytics capped for $0 Dev free grant)
+// -----------------------------------------------------------------------------
+resource logAnalytics 'Microsoft.OperationalInsights/workspaces@2022-10-01' = {
+  name: logAnalyticsName
+  location: location
+  properties: {
+    sku: {
+      name: 'PerGB2018'
+    }
+    retentionInDays: 30
+    workspaceCapping: {
+      dailyQuotaGb: json(logDailyCapGb)
+    }
+  }
+}
+
+// -----------------------------------------------------------------------------
+// 2. User-Assigned Managed Identities ($0 in Azure)
+// -----------------------------------------------------------------------------
+resource miSamsyncApi 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = {
+  name: 'mi-samsync-api-${environmentName}'
+  location: location
+}
+
+resource miOrbitApi 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = {
+  name: 'mi-orbit-api-${environmentName}'
+  location: location
+}
+
+resource miNotifyEngine 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = {
+  name: 'mi-notify-engine-${environmentName}'
+  location: location
+}
+
+resource miAutoEngine 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = {
+  name: 'mi-auto-engine-${environmentName}'
+  location: location
+}
+
+// -----------------------------------------------------------------------------
+// 3. Shared Azure Blob Storage (12-mo free tier up to 5 GB LRS in Dev)
+// -----------------------------------------------------------------------------
+resource storageAccount 'Microsoft.Storage/storageAccounts@2023-05-01' = {
+  name: storageAccountName
+  location: location
+  sku: {
+    name: 'Standard_LRS'
+  }
+  kind: 'StorageV2'
+  properties: {
+    accessTier: 'Hot'
+    allowBlobPublicAccess: false
+    allowSharedKeyAccess: true
+    minimumTlsVersion: 'TLS1_2'
+    supportsHttpsTrafficOnly: true
+    publicNetworkAccess: enablePrivateEndpoints ? 'Disabled' : 'Enabled'
+  }
+}
+
+resource blobService 'Microsoft.Storage/storageAccounts/blobServices@2023-05-01' = {
+  parent: storageAccount
+  name: 'default'
+}
+
+var blobContainers = [
+  'samsync-docs'
+  'samsync-imports'
+  'orbit-attachments'
+  'generated-files'
+]
+
+resource containers 'Microsoft.Storage/storageAccounts/blobServices/containers@2023-05-01' = [for c in blobContainers: {
+  parent: blobService
+  name: c
+  properties: {
+    publicAccess: 'None'
+  }
+}]
+
+resource samsyncBlobRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(storageAccount.id, miSamsyncApi.id, storageBlobDataContributorRoleId)
+  scope: storageAccount
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', storageBlobDataContributorRoleId)
+    principalId: miSamsyncApi.properties.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
+resource orbitBlobRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(storageAccount.id, miOrbitApi.id, storageBlobDataContributorRoleId)
+  scope: storageAccount
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', storageBlobDataContributorRoleId)
+    principalId: miOrbitApi.properties.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
+// -----------------------------------------------------------------------------
+// 4. Shared Azure Database for PostgreSQL Flexible Server (16)
+// -----------------------------------------------------------------------------
+resource postgresServer 'Microsoft.DBforPostgreSQL/flexibleServers@2023-06-01-preview' = {
+  name: pgServerName
+  location: location
+  sku: {
+    name: postgresSkuName
+    tier: startsWith(postgresSkuName, 'Standard_B') ? 'Burstable' : 'GeneralPurpose'
+  }
+  properties: {
+    version: '16'
+    administratorLogin: postgresAdminLogin
+    administratorLoginPassword: postgresAdminPassword
+    storage: {
+      storageSizeGB: postgresStorageSizeGb
+    }
+    backup: {
+      backupRetentionDays: 7
+      geoRedundantBackup: 'Disabled'
+    }
+    highAvailability: {
+      mode: 'Disabled'
+    }
+    network: {
+      publicNetworkAccess: enablePrivateEndpoints ? 'Disabled' : 'Enabled'
+    }
+    authConfig: {
+      activeDirectoryAuth: 'Enabled'
+      passwordAuth: 'Enabled'
+    }
+  }
+}
+
+resource postgresDb 'Microsoft.DBforPostgreSQL/flexibleServers/databases@2023-06-01-preview' = {
+  parent: postgresServer
+  name: pgDbName
+  properties: {
+    charset: 'UTF8'
+    collation: 'en_US.utf8'
+  }
+}
+
+resource pgExtensions 'Microsoft.DBforPostgreSQL/flexibleServers/configurations@2023-06-01-preview' = {
+  parent: postgresServer
+  name: 'azure.extensions'
+  properties: {
+    value: 'citext,pgcrypto'
+    source: 'user-override'
+  }
+}
+
+resource pgFirewallAzure 'Microsoft.DBforPostgreSQL/flexibleServers/firewallRules@2023-06-01-preview' = if (!enablePrivateEndpoints) {
+  parent: postgresServer
+  name: 'AllowAzureServices'
+  properties: {
+    startIpAddress: '0.0.0.0'
+    endIpAddress: '0.0.0.0'
+  }
+}
+
+resource pgFirewallDevIp 'Microsoft.DBforPostgreSQL/flexibleServers/firewallRules@2023-06-01-preview' = if (!enablePrivateEndpoints && !empty(devClientIp)) {
+  parent: postgresServer
+  name: 'AllowDevClientIp'
+  properties: {
+    startIpAddress: devClientIp
+    endIpAddress: devClientIp
+  }
+}
+
+// -----------------------------------------------------------------------------
+// 5. Conditional Enterprise Services (Disabled in $0 Dev)
+// -----------------------------------------------------------------------------
+resource acr 'Microsoft.ContainerRegistry/registries@2023-07-01' = if (enableAcr) {
+  name: acrName
+  location: location
+  sku: {
+    name: 'Basic'
+  }
+  properties: {
+    adminUserEnabled: false
+  }
+}
+
+resource serviceBus 'Microsoft.ServiceBus/namespaces@2022-10-01-preview' = if (enableServiceBus) {
+  name: serviceBusName
+  location: location
+  sku: {
+    name: 'Standard'
+    tier: 'Standard'
+  }
+  properties: {
+    publicNetworkAccess: enablePrivateEndpoints ? 'Disabled' : 'Enabled'
+  }
+}
+
+resource sbNotifyQueue 'Microsoft.ServiceBus/namespaces/queues@2022-10-01-preview' = if (enableServiceBus) {
+  parent: serviceBus
+  name: 'notifications-dispatch'
+}
+
+resource sbAutoQueue 'Microsoft.ServiceBus/namespaces/queues@2022-10-01-preview' = if (enableServiceBus) {
+  parent: serviceBus
+  name: 'automations-trigger'
+}
+
+resource keyVault 'Microsoft.KeyVault/vaults@2023-07-01' = if (enableKeyVault) {
+  name: keyVaultName
+  location: location
+  properties: {
+    tenantId: subscription().tenantId
+    sku: {
+      family: 'A'
+      name: 'standard'
+    }
+    enableRbacAuthorization: true
+    publicNetworkAccess: enablePrivateEndpoints ? 'Disabled' : 'Enabled'
+  }
+}
+
+// -----------------------------------------------------------------------------
+// 6. Azure Container Apps Environment & SAMSync 2.0 Dev Apps
+// -----------------------------------------------------------------------------
+resource acaEnv 'Microsoft.App/managedEnvironments@2024-03-01' = {
+  name: acaEnvName
+  location: location
+  properties: {
+    appLogsConfiguration: {
+      destination: 'log-analytics'
+      logAnalyticsConfiguration: {
+        customerId: logAnalytics.properties.customerId
+        sharedKey: logAnalytics.listKeys().primarySharedKey
+      }
+    }
+    workloadProfiles: [
+      {
+        name: 'Consumption'
+        workloadProfileType: 'Consumption'
+      }
+    ]
+  }
+}
+
+resource samsyncApiApp 'Microsoft.App/containerApps@2024-03-01' = {
+  name: 'ca-samsync-api-${environmentName}'
+  location: location
+  identity: {
+    type: 'UserAssigned'
+    userAssignedIdentities: {
+      '${miSamsyncApi.id}': {}
+    }
+  }
+  properties: {
+    managedEnvironmentId: acaEnv.id
+    workloadProfileName: 'Consumption'
+    configuration: {
+      activeRevisionsMode: 'Single'
+      ingress: {
+        external: false
+        targetPort: 8080
+        transport: 'auto'
+      }
+      secrets: [
+        {
+          name: 'pg-conn'
+          value: 'Host=${postgresServer.properties.fullyQualifiedDomainName};Database=${pgDbName};Username=${postgresAdminLogin};Password=${postgresAdminPassword};Ssl Mode=Require;'
+        }
+      ]
+    }
+    template: {
+      containers: [
+        {
+          name: 'samsync-api'
+          image: samsyncApiImage
+          resources: {
+            cpu: json('0.25')
+            memory: '0.5Gi'
+          }
+          env: [
+            {
+              name: 'ASPNETCORE_URLS'
+              value: 'http://+:8080'
+            }
+            {
+              name: 'ASPNETCORE_ENVIRONMENT'
+              value: environmentName == 'prod' ? 'Production' : 'Development'
+            }
+            {
+              name: 'STORAGE_ACCOUNT_URL'
+              value: storageAccount.properties.primaryEndpoints.blob
+            }
+            {
+              name: 'ConnectionStrings__Default'
+              secretRef: 'pg-conn'
+            }
+          ]
+        }
+      ]
+      scale: {
+        minReplicas: minReplicas
+        maxReplicas: environmentName == 'dev' ? 1 : 3
+      }
+    }
+  }
+}
+
+resource samsyncSiteApp 'Microsoft.App/containerApps@2024-03-01' = {
+  name: 'ca-samsync-site-${environmentName}'
+  location: location
+  properties: {
+    managedEnvironmentId: acaEnv.id
+    workloadProfileName: 'Consumption'
+    configuration: {
+      activeRevisionsMode: 'Single'
+      ingress: {
+        external: true
+        targetPort: 80
+        transport: 'auto'
+      }
+    }
+    template: {
+      containers: [
+        {
+          name: 'samsync-site'
+          image: samsyncSiteImage
+          resources: {
+            cpu: json('0.25')
+            memory: '0.5Gi'
+          }
+          env: [
+            {
+              name: 'API_UPSTREAM_URL'
+              value: 'https://${samsyncApiApp.properties.configuration.ingress.fqdn}'
+            }
+          ]
+        }
+      ]
+      scale: {
+        minReplicas: minReplicas
+        maxReplicas: environmentName == 'dev' ? 1 : 3
+      }
+    }
+  }
+}
+
+output samsyncSiteUrl string = 'https://${samsyncSiteApp.properties.configuration.ingress.fqdn}'
+output samsyncApiInternalFqdn string = samsyncApiApp.properties.configuration.ingress.fqdn
+output postgresHost string = postgresServer.properties.fullyQualifiedDomainName
+output postgresDatabase string = pgDbName
+output storageAccountName string = storageAccount.name
+output acaEnvironmentName string = acaEnv.name
+output miSamsyncApiId string = miSamsyncApi.id
+output miOrbitApiId string = miOrbitApi.id
+output miNotifyEngineId string = miNotifyEngine.id
+output miAutoEngineId string = miAutoEngine.id

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
   Activity,
   BarChart3,
@@ -23,6 +23,7 @@ import {
   Ticket,
   Users,
 } from 'lucide-react';
+import samSyncLogo from '../assets/samsync-logo.png';
 import { useRole } from '../auth/RoleContext';
 import { usePageContent } from '../context/PageContentContext';
 import { useTheme } from '../context/ThemeContext';
@@ -112,13 +113,9 @@ export const Layout: React.FC = () => {
     <div className="app-shell">
       <aside className={`sidebar ${collapsed ? 'collapsed' : ''}`} aria-label="Main navigation">
         <div className="sidebar-brand">
-          <div className="brand-mark">
-            <div className="brand-icon" aria-hidden="true">S</div>
-            <div className="brand-text">
-              <div className="brand-title">SAMSync</div>
-              <div className="brand-sub">Softcat SAM Cockpit</div>
-            </div>
-          </div>
+          <Link to="/" className="brand-mark" aria-label="SAMSync Home">
+            <img src={samSyncLogo} alt="SAMSync" className="brand-logo" />
+          </Link>
           <button
             type="button"
             className="btn-icon"
@@ -233,6 +230,10 @@ export const Layout: React.FC = () => {
               aria-label={`Switch to ${theme === 'light' ? 'Dark' : 'Light'} Mode`}
               title={`Switch to ${theme === 'light' ? 'Dark' : 'Light'} Mode`}
             >
+              <span
+                className={`theme-swatch ${theme === 'light' ? 'dark-plum' : 'light-mode'}`}
+                aria-hidden="true"
+              />
               {theme === 'light' ? <Moon size={14} aria-hidden="true" /> : <Sun size={14} aria-hidden="true" />}
               {theme === 'light' ? 'Dark' : 'Light'}
             </button>
@@ -278,6 +279,10 @@ export const Layout: React.FC = () => {
             <PageOverrideBanner routePath={location.pathname} />
           )}
           <Outlet />
+          <footer className="print-footer-band" aria-hidden="true">
+            <img src={samSyncLogo} alt="SAMSync" style={{ height: 24, width: 'auto' }} />
+            <span>Softcat SAM Operations &bull; Internal Confidential</span>
+          </footer>
         </main>
       </div>
 

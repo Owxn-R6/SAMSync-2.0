@@ -1,0 +1,61 @@
+# SAMSync 2.0 + ORBIT — $0.00 Azure Dev Environment Runbook
+
+This guide provisions the **$0.00 Azure Dev Essentials** foundation in `uksouth` using **Azure Container Apps (Consumption, scale-to-zero)**, **Azure Database for PostgreSQL Flexible Server (`Standard_B1ms`)**, **Azure Blob Storage (`Standard_LRS`)**, and **GitHub Container Registry (`ghcr.io`)**.
+
+> **Important:** Stick to synthetic/demo data in your Dev Essentials subscription until migrating to your corporate Enterprise subscription (`enterprise.bicepparam`).
+
+---
+
+## Step 1: Install Azure CLI & Sign In
+
+```powershell
+winget install Microsoft.AzureCLI
+```
+
+Close and reopen PowerShell, then sign in and confirm your Dev Essentials subscription is active:
+
+```powershell
+az login
+az account show
+```
+
+*(Tip: Set a £15 / \$20 Cost Management budget alert in the Azure Portal on day 1.)*
+
+---
+
+## Step 2: Deploy the $0 Azure Foundation (`infra/deploy-dev.ps1`)
+
+From `SAMSync 2.0\`:
+
+```powershell
+.\infra\deploy-dev.ps1
+```
+
+What this does:
+1. Detects your current public IP for a temporary Dev PostgreSQL firewall rule.
+2. Prompts securely for a PostgreSQL admin password.
+3. Runs `az deployment group what-if` so you can preview every resource before creation.
+4. Deploys `main.bicep` with `dev-free.bicepparam` (`enableAcr = false`, `enableServiceBus = false`, `enableKeyVault = false`, `enablePrivateEndpoints = false`, `minReplicas = 0`).
+
+---
+
+## Step 3: Bootstrap the 40-Table Shared PostgreSQL Database (`db/apply-db.ps1`)
+
+Using the `Postgres Host` printed at the end of Step 2:
+
+```powershell
+.\db\apply-db.ps1 -PostgresServerName "<your-postgres-server-name>"
+```
+
+This applies:
+- `001_schemas_and_roles.sql` — creates `shared`, `samsync`, `orbit`, `platform` + 6 roles
+- `002_init_40_tables.sql` — creates all **40 tables + 1 view** (`shared.v_contacts_with_hc_flag`)
+- `003_seed_dev_data.sql` — loads synthetic dev accounts, users, connections, cases, servers, and ORBIT metrics
+
+---
+
+## Step 4: Build Images in GitHub Actions (`ghcr.io`) & Update ACA
+
+1. Push the `SAMSync 2.0\` folder to a GitHub repository and wait for `.github/workflows/build-containers.yml` to publish `samsync-api:latest` and `samsync-site:latest` to `ghcr.io/<your-github-username>/`.
+   *(Ensure package visibility allows ACA pull, or configure a GHCR PAT secret on the ACA apps if the repo/packages are private.)*
+2. Update `infra/dev-free.bicepparam` (`samsyncApiImage` & `samsyncSiteImage`) to point to your `ghcr.io` images and re-run `.\infra\deploy-dev.ps1`.

@@ -109,7 +109,7 @@ export const BugsFeaturesPage: React.FC = () => {
                 cy="65"
                 r={radius}
                 fill="none"
-                stroke="#0d9488"
+                stroke="#7A3FF1"
                 strokeWidth="22"
               />
               <circle
@@ -117,7 +117,7 @@ export const BugsFeaturesPage: React.FC = () => {
                 cy="65"
                 r={radius}
                 fill="none"
-                stroke="#7c3aed"
+                stroke="#F06BC8"
                 strokeWidth="22"
                 strokeDasharray={`${bugArc} ${circumference}`}
                 transform="rotate(-90 65 65)"
@@ -135,11 +135,11 @@ export const BugsFeaturesPage: React.FC = () => {
             </svg>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <span style={{ width: 12, height: 12, borderRadius: 3, background: '#7c3aed' }} />
+                <span style={{ width: 12, height: 12, borderRadius: 3, background: '#F06BC8' }} />
                 <strong>Bugs:</strong> {bugs.length}
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <span style={{ width: 12, height: 12, borderRadius: 3, background: '#0d9488' }} />
+                <span style={{ width: 12, height: 12, borderRadius: 3, background: '#7A3FF1' }} />
                 <strong>Features:</strong> {features.length}
               </div>
             </div>
@@ -157,7 +157,7 @@ export const BugsFeaturesPage: React.FC = () => {
                 const barH = Math.round((count / maxBar) * 82);
                 const x = 35 + idx * 70;
                 const y = 100 - barH;
-                const color = level === 'High' ? '#dc2626' : level === 'Medium' ? '#d97706' : '#0d9488';
+                const color = level === 'High' ? '#ef4444' : level === 'Medium' ? '#f59e0b' : '#A06BFF';
                 return (
                   <g key={level}>
                     <rect x={x} y={y} width="34" height={Math.max(4, barH)} rx="4" fill={color} />
@@ -185,7 +185,7 @@ export const BugsFeaturesPage: React.FC = () => {
                 const barH = Math.round((count / maxBar) * 82);
                 const x = 35 + idx * 70;
                 const y = 100 - barH;
-                const color = level === 'High' ? '#dc2626' : level === 'Medium' ? '#7c3aed' : '#0d9488';
+                const color = level === 'High' ? '#ef4444' : level === 'Medium' ? '#F06BC8' : '#A06BFF';
                 return (
                   <g key={level}>
                     <rect x={x} y={y} width="34" height={Math.max(4, barH)} rx="4" fill={color} />

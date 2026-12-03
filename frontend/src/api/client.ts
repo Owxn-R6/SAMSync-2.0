@@ -12,7 +12,7 @@ export async function fetchWithFallback<T>(
 ): Promise<ApiResult<T>> {
   try {
     const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 1400);
+    const timer = window.setTimeout(() => controller.abort(), 10000);
 
     const res = await fetch(`/api${endpoint}`, {
       headers: {
@@ -41,7 +41,7 @@ export async function postWithFallback<TReq, TRes>(
 ): Promise<ApiResult<TRes>> {
   try {
     const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 1400);
+    const timer = window.setTimeout(() => controller.abort(), 10000);
 
     const res = await fetch(`/api${endpoint}`, {
       method: 'POST',
@@ -79,7 +79,7 @@ export async function putWithFallback<TReq, TRes>(
 ): Promise<ApiResult<TRes>> {
   try {
     const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 1400);
+    const timer = window.setTimeout(() => controller.abort(), 10000);
 
     const res = await fetch(`/api${endpoint}`, {
       method: 'PUT',
