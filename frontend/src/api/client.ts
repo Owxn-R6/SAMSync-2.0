@@ -5,30 +5,87 @@ export interface ApiResult<T> {
   fromApi: boolean;
 }
 
+const ROLE_USER_MAP: Record<RoleName, string> = {
+  Admin: 'Alex Morgan (Dev Admin)',
+  Lead: 'Samira Patel (Dev Lead)',
+  Consultant: 'Jordan Reed (Dev Consultant)',
+  Support: 'Casey Brooks (Dev Support)',
+  CJT: 'Taylor Green (Dev CJT)',
+  ReadOnly: 'Riley Quinn (Read-Only)',
+};
+
+export function isLocalDevHost(): boolean {
+  if (typeof window === 'undefined') return false;
+  return window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+}
+
+function buildHeaders(role: RoleName, contentType?: string): Record<string, string> {
+  const headers: Record<string, string> = {};
+  if (contentType) {
+    headers['Content-Type'] = contentType;
+  }
+  if (isLocalDevHost()) {
+    headers['X-Dev-Role'] = role;
+    headers['X-Dev-User'] = ROLE_USER_MAP[role];
+  }
+  return headers;
+}
+
+function handleUnauthorized(): never {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('samsync:unauthorized'));
+  }
+  throw new Error('Authentication required. Please sign in again.');
+}
+
+async function fetchWithTimeout(
+  input: string,
+  init: RequestInit,
+  timeoutMs = 10000
+): Promise<Response> {
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(input, {
+      ...init,
+      credentials: 'include',
+      signal: controller.signal,
+    });
+  } finally {
+    window.clearTimeout(timeout);
+  }
+}
+
 export async function fetchWithFallback<T>(
   endpoint: string,
   role: RoleName,
   fallback: T
 ): Promise<ApiResult<T>> {
   try {
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 10000);
-
-    const res = await fetch(`/api${endpoint}`, {
-      headers: {
-        'X-Dev-Role': role,
-        'X-Dev-User': `${role.toLowerCase()}@softcat.com`,
-      },
-      signal: controller.signal,
+    const res = await fetchWithTimeout(`/api${endpoint}`, {
+      headers: buildHeaders(role),
     });
-    window.clearTimeout(timer);
+
+    if (res.status === 401) {
+      handleUnauthorized();
+    }
 
     if (!res.ok) {
-      throw new Error(`HTTP ${res.status}`);
+      if (!isLocalDevHost()) {
+        throw new Error(`API error ${res.status}`);
+      }
+      return { data: fallback, fromApi: false };
     }
-    const json = (await res.json()) as T;
-    return { data: json, fromApi: true };
-  } catch {
+
+    const data = (await res.json()) as T;
+    return { data, fromApi: true };
+  } catch (err) {
+    if (err instanceof Error && err.message.startsWith('Authentication required')) {
+      throw err;
+    }
+    if (!isLocalDevHost()) {
+      throw err instanceof Error ? err : new Error('Failed to load data from API');
+    }
     return { data: fallback, fromApi: false };
   }
 }
@@ -40,31 +97,38 @@ export async function postWithFallback<TReq, TRes>(
   localFallback: () => TRes
 ): Promise<ApiResult<TRes>> {
   try {
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 10000);
-
-    const res = await fetch(`/api${endpoint}`, {
+    const res = await fetchWithTimeout(`/api${endpoint}`, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Dev-Role': role,
-        'X-Dev-User': `${role.toLowerCase()}@softcat.com`,
-      },
+      headers: buildHeaders(role, 'application/json'),
       body: JSON.stringify(body),
-      signal: controller.signal,
     });
-    window.clearTimeout(timer);
+
+    if (res.status === 401) {
+      handleUnauthorized();
+    }
 
     if (res.status === 403) {
-      throw new Error('Forbidden by server RBAC policy (403)');
+      const msg = await res.json().catch(() => ({ error: 'Forbidden for current role' }));
+      throw new Error(msg.error || 'Forbidden for current role');
     }
+
     if (!res.ok) {
-      throw new Error(`HTTP ${res.status}`);
+      if (!isLocalDevHost()) {
+        const msg = await res.json().catch(() => ({ error: `API error ${res.status}` }));
+        throw new Error(msg.error || `API error ${res.status}`);
+      }
+      return { data: localFallback(), fromApi: false };
     }
-    const json = (await res.json()) as TRes;
-    return { data: json, fromApi: true };
+
+    const data = (await res.json()) as TRes;
+    return { data, fromApi: true };
   } catch (err) {
-    if (err instanceof Error && err.message.includes('403')) {
+    if (
+      err instanceof Error &&
+      (err.message.includes('Forbidden') ||
+        err.message.includes('Authentication required') ||
+        !isLocalDevHost())
+    ) {
       throw err;
     }
     return { data: localFallback(), fromApi: false };
@@ -78,31 +142,38 @@ export async function putWithFallback<TReq, TRes>(
   localFallback: () => TRes
 ): Promise<ApiResult<TRes>> {
   try {
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 10000);
-
-    const res = await fetch(`/api${endpoint}`, {
+    const res = await fetchWithTimeout(`/api${endpoint}`, {
       method: 'PUT',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Dev-Role': role,
-        'X-Dev-User': `${role.toLowerCase()}@softcat.com`,
-      },
+      headers: buildHeaders(role, 'application/json'),
       body: JSON.stringify(body),
-      signal: controller.signal,
     });
-    window.clearTimeout(timer);
+
+    if (res.status === 401) {
+      handleUnauthorized();
+    }
 
     if (res.status === 403) {
-      throw new Error('Forbidden by server RBAC policy (403)');
+      const msg = await res.json().catch(() => ({ error: 'Forbidden for current role' }));
+      throw new Error(msg.error || 'Forbidden for current role');
     }
+
     if (!res.ok) {
-      throw new Error(`HTTP ${res.status}`);
+      if (!isLocalDevHost()) {
+        const msg = await res.json().catch(() => ({ error: `API error ${res.status}` }));
+        throw new Error(msg.error || `API error ${res.status}`);
+      }
+      return { data: localFallback(), fromApi: false };
     }
-    const json = (await res.json()) as TRes;
-    return { data: json, fromApi: true };
+
+    const data = (await res.json()) as TRes;
+    return { data, fromApi: true };
   } catch (err) {
-    if (err instanceof Error && err.message.includes('403')) {
+    if (
+      err instanceof Error &&
+      (err.message.includes('Forbidden') ||
+        err.message.includes('Authentication required') ||
+        !isLocalDevHost())
+    ) {
       throw err;
     }
     return { data: localFallback(), fromApi: false };

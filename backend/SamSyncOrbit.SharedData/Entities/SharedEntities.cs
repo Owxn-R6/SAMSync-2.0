@@ -21,6 +21,18 @@ public sealed class SharedUser
     public DateTimeOffset? ArchivedAt { get; set; }
 }
 
+public sealed class SharedLocalCredential
+{
+    public Guid UserId { get; set; }
+    public string PasswordHash { get; set; } = string.Empty;
+    public bool MustChangePassword { get; set; } = true;
+    public int FailedAttempts { get; set; }
+    public DateTimeOffset? LockedUntil { get; set; }
+    public DateTimeOffset? LastLoginAt { get; set; }
+    public DateTimeOffset PasswordUpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
 public sealed class SharedUserPreference
 {
     public Guid UserId { get; set; }

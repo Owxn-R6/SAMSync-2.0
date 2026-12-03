@@ -1,0 +1,193 @@
+using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using SamSyncOrbit.SharedData;
+
+namespace SamSync.Api.Auth;
+
+public sealed class SignedCookieAuthHandler(
+    IOptionsMonitor<AuthenticationSchemeOptions> options,
+    ILoggerFactory logger,
+    UrlEncoder encoder,
+    IServiceScopeFactory scopeFactory,
+    IConfiguration configuration)
+    : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
+{
+    public const string SchemeName = "SignedCookieAuth";
+    public const string CookieName = "samsync_session";
+    private static readonly TimeSpan SessionLifetime = TimeSpan.FromHours(8);
+
+    private sealed record SessionTokenPayload(Guid UserId, string Email, long ExpiresAtUnix);
+
+    public static void IssueSessionCookie(
+        HttpContext httpContext,
+        IConfiguration configuration,
+        Guid userId,
+        string email)
+    {
+        var keyBytes = GetSigningKeyBytes(configuration);
+        var expiresAt = DateTimeOffset.UtcNow.Add(SessionLifetime);
+        var payload = new SessionTokenPayload(userId, email, expiresAt.ToUnixTimeSeconds());
+        var payloadBytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(payload));
+        var payloadB64 = Base64UrlEncode(payloadBytes);
+
+        using var hmac = new HMACSHA256(keyBytes);
+        var sigBytes = hmac.ComputeHash(Encoding.UTF8.GetBytes(payloadB64));
+        var token = $"{payloadB64}.{Base64UrlEncode(sigBytes)}";
+
+        httpContext.Response.Cookies.Append(
+            CookieName,
+            token,
+            BuildCookieOptions(httpContext, expiresAt));
+    }
+
+    public static void ClearSessionCookie(HttpContext httpContext)
+    {
+        httpContext.Response.Cookies.Delete(
+            CookieName,
+            BuildCookieOptions(httpContext, expiresAt: null));
+    }
+
+    protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
+    {
+        if (!Request.Cookies.TryGetValue(CookieName, out var token) || string.IsNullOrWhiteSpace(token))
+        {
+            return AuthenticateResult.NoResult();
+        }
+
+        byte[] keyBytes;
+        try
+        {
+            keyBytes = GetSigningKeyBytes(configuration);
+        }
+        catch (InvalidOperationException ex)
+        {
+            Logger.LogWarning(ex, "Session validation skipped because AUTH_SIGNING_KEY is not properly configured.");
+            return AuthenticateResult.NoResult();
+        }
+
+        var parts = token.Split('.');
+        if (parts.Length != 2)
+        {
+            return AuthenticateResult.NoResult();
+        }
+
+        byte[] providedSig;
+        byte[] payloadBytes;
+        try
+        {
+            payloadBytes = Base64UrlDecode(parts[0]);
+            providedSig = Base64UrlDecode(parts[1]);
+        }
+        catch (FormatException)
+        {
+            return AuthenticateResult.NoResult();
+        }
+
+        using var hmac = new HMACSHA256(keyBytes);
+        var expectedSig = hmac.ComputeHash(Encoding.UTF8.GetBytes(parts[0]));
+        if (!CryptographicOperations.FixedTimeEquals(providedSig, expectedSig))
+        {
+            return AuthenticateResult.NoResult();
+        }
+
+        SessionTokenPayload? payload;
+        try
+        {
+            payload = JsonSerializer.Deserialize<SessionTokenPayload>(payloadBytes);
+        }
+        catch (JsonException)
+        {
+            return AuthenticateResult.NoResult();
+        }
+
+        if (payload is null || payload.ExpiresAtUnix <= DateTimeOffset.UtcNow.ToUnixTimeSeconds())
+        {
+            return AuthenticateResult.NoResult();
+        }
+
+        using var scope = scopeFactory.CreateScope();
+        var db = scope.ServiceProvider.GetService<PlatformDbContext>();
+        if (db is null)
+        {
+            return AuthenticateResult.NoResult();
+        }
+
+        var user = await db.Users.AsNoTracking()
+            .FirstOrDefaultAsync(
+                u => u.Id == payload.UserId && u.IsActive && u.ArchivedAt == null,
+                Context.RequestAborted);
+
+        if (user is null)
+        {
+            return AuthenticateResult.NoResult();
+        }
+
+        var role = Roles.All.FirstOrDefault(
+                       r => string.Equals(r, user.AppRole, StringComparison.OrdinalIgnoreCase))
+                   ?? Roles.ReadOnly;
+
+        var claims = new[]
+        {
+            new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
+            new Claim(ClaimTypes.Name, user.FullName),
+            new Claim(ClaimTypes.Email, user.Email),
+            new Claim(ClaimTypes.Role, role),
+            new Claim("app_role", role),
+        };
+
+        var identity = new ClaimsIdentity(claims, SchemeName);
+        var principal = new ClaimsPrincipal(identity);
+        return AuthenticateResult.Success(new AuthenticationTicket(principal, SchemeName));
+    }
+
+    private static CookieOptions BuildCookieOptions(HttpContext httpContext, DateTimeOffset? expiresAt)
+    {
+        var isHttps = httpContext.Request.IsHttps ||
+                      string.Equals(
+                          httpContext.Request.Headers["X-Forwarded-Proto"],
+                          "https",
+                          StringComparison.OrdinalIgnoreCase);
+
+        return new CookieOptions
+        {
+            HttpOnly = true,
+            Secure = isHttps,
+            SameSite = SameSiteMode.Strict,
+            Path = "/",
+            IsEssential = true,
+            Expires = expiresAt,
+        };
+    }
+
+    private static byte[] GetSigningKeyBytes(IConfiguration configuration)
+    {
+        var signingKey = configuration["AUTH_SIGNING_KEY"];
+        if (string.IsNullOrWhiteSpace(signingKey) || signingKey.Length < 32)
+        {
+            throw new InvalidOperationException("AUTH_SIGNING_KEY must be set and at least 32 characters.");
+        }
+
+        return Encoding.UTF8.GetBytes(signingKey);
+    }
+
+    private static string Base64UrlEncode(byte[] bytes) =>
+        Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+
+    private static byte[] Base64UrlDecode(string input)
+    {
+        var s = input.Replace('-', '+').Replace('_', '/');
+        switch (s.Length % 4)
+        {
+            case 2: s += "=="; break;
+            case 3: s += "="; break;
+        }
+
+        return Convert.FromBase64String(s);
+    }
+}

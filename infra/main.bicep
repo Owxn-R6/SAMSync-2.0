@@ -69,6 +69,13 @@ param enableKeyVault bool = false
 @description('Enterprise feature flag: disable public access and prepare for Private Endpoints')
 param enablePrivateEndpoints bool = false
 
+@description('Optional CIDR IP allowed to access ca-samsync-site ingress (e.g. Softcat VPN egress IP)')
+param allowedClientIp string = ''
+
+@description('HMAC-SHA256 signing key (>= 32 chars) for signed session cookies')
+@secure()
+param authSigningKey string = ''
+
 var uniqueSuffix = take(uniqueString(resourceGroup().id, environmentName), 6)
 var cleanPrefix = toLower(replace(namePrefix, '-', ''))
 var storageAccountName = take('${cleanPrefix}${environmentName}${uniqueSuffix}', 24)
@@ -343,12 +350,17 @@ resource samsyncApiApp 'Microsoft.App/containerApps@2024-03-01' = {
         targetPort: 8080
         transport: 'auto'
       }
-      secrets: [
+      secrets: concat([
         {
           name: 'pg-conn'
           value: 'Host=${postgresServer.properties.fullyQualifiedDomainName};Database=${pgDbName};Username=${postgresAdminLogin};Password=${postgresAdminPassword};Ssl Mode=Require;'
         }
-      ]
+      ], empty(authSigningKey) ? [] : [
+        {
+          name: 'auth-signing-key'
+          value: authSigningKey
+        }
+      ])
     }
     template: {
       containers: [
@@ -359,7 +371,7 @@ resource samsyncApiApp 'Microsoft.App/containerApps@2024-03-01' = {
             cpu: json('0.25')
             memory: '0.5Gi'
           }
-          env: [
+          env: concat([
             {
               name: 'ASPNETCORE_URLS'
               value: 'http://+:8080'
@@ -376,7 +388,12 @@ resource samsyncApiApp 'Microsoft.App/containerApps@2024-03-01' = {
               name: 'ConnectionStrings__Default'
               secretRef: 'pg-conn'
             }
-          ]
+          ], empty(authSigningKey) ? [] : [
+            {
+              name: 'AUTH_SIGNING_KEY'
+              secretRef: 'auth-signing-key'
+            }
+          ])
         }
       ]
       scale: {
@@ -399,6 +416,14 @@ resource samsyncSiteApp 'Microsoft.App/containerApps@2024-03-01' = {
         external: true
         targetPort: 80
         transport: 'auto'
+        ipSecurityRestrictions: empty(allowedClientIp) ? [] : [
+          {
+            name: 'AllowSoftcatVpn'
+            description: 'Softcat VPN egress IP'
+            ipAddressRange: allowedClientIp
+            action: 'Allow'
+          }
+        ]
       }
     }
     template: {

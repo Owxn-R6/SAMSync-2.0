@@ -1,6 +1,7 @@
 import React from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
-import { RoleProvider } from './auth/RoleContext';
+import { RoleProvider, useRole } from './auth/RoleContext';
+import { LoginPage } from './pages/LoginPage';
 import { Layout } from './components/Layout';
 import { PageContentProvider } from './context/PageContentContext';
 import { SamSyncDataProvider } from './context/SamSyncDataContext';
@@ -24,14 +25,43 @@ import { ServiceNowMappingPage } from './pages/ServiceNowMappingPage';
 import { TasksPage } from './pages/TasksPage';
 import { UsersRolesPage } from './pages/UsersRolesPage';
 
+const AuthGate: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { authStatus, user } = useRole();
+
+  if (authStatus === 'loading') {
+    return (
+      <div
+        style={{
+          minHeight: '100vh',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          background: 'var(--bg)',
+          color: 'var(--muted)',
+          fontWeight: 600,
+        }}
+      >
+        Verifying session...
+      </div>
+    );
+  }
+
+  if (authStatus === 'unauthenticated' || user?.mustChangePassword) {
+    return <LoginPage />;
+  }
+
+  return <>{children}</>;
+};
+
 export const App: React.FC = () => {
   return (
     <ThemeProvider>
       <ToastProvider>
         <RoleProvider>
-          <SamSyncDataProvider>
-            <PageContentProvider>
-              <BrowserRouter>
+          <AuthGate>
+            <SamSyncDataProvider>
+              <PageContentProvider>
+                <BrowserRouter>
                 <Routes>
                   <Route element={<Layout />}>
                     <Route path="/" element={<HomePage />} />
@@ -54,9 +84,10 @@ export const App: React.FC = () => {
                     <Route path="*" element={<Navigate to="/" replace />} />
                   </Route>
                 </Routes>
-              </BrowserRouter>
-            </PageContentProvider>
-          </SamSyncDataProvider>
+                </BrowserRouter>
+              </PageContentProvider>
+            </SamSyncDataProvider>
+          </AuthGate>
         </RoleProvider>
       </ToastProvider>
     </ThemeProvider>

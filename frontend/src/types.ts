@@ -1,4 +1,14 @@
-export type RoleName = 'Admin' | 'Consultant' | 'Support' | 'CJT' | 'ReadOnly';
+export type RoleName = 'Admin' | 'Lead' | 'Consultant' | 'Support' | 'CJT' | 'ReadOnly';
+
+export interface AuthUser {
+  id: string;
+  email: string;
+  fullName: string;
+  role: RoleName;
+  teamName?: string | null;
+  mustChangePassword: boolean;
+  mode: 'authenticated' | 'local_demo';
+}
 
 export type HealthStatus = 'Green' | 'Amber' | 'Red';
 

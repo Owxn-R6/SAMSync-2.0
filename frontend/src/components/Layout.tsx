@@ -74,7 +74,7 @@ export const Layout: React.FC = () => {
   const [editorOpen, setEditorOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
-  const { role, setRole, currentUserName, can } = useRole();
+  const { role, setRole, currentUserName, can, authStatus, isAuthenticatedMode, logout } = useRole();
   const { customPages, getOverride } = usePageContent();
   const { theme, toggleTheme } = useTheme();
   const location = useLocation();
@@ -250,27 +250,47 @@ export const Layout: React.FC = () => {
             )}
 
             <span className={`mode-pill ${apiConnected ? 'live' : ''}`}>
-              {apiConnected ? 'API Live' : 'Demo Mode'}
+              {isAuthenticatedMode
+                ? apiConnected
+                  ? 'Signed In'
+                  : 'API Reconnecting'
+                : apiConnected
+                  ? 'API Live'
+                  : 'Demo Mode'}
             </span>
 
-            <div className="role-switcher" title="Preview RBAC permissions across roles">
-              <label htmlFor="role-select">Role:</label>
-              <select
-                id="role-select"
-                value={role}
-                onChange={(e) => setRole(e.target.value as RoleName)}
-              >
-                <option value="Admin">Admin</option>
-                <option value="Consultant">Consultant</option>
-                <option value="Support">Support</option>
-                <option value="CJT">CJT</option>
-                <option value="ReadOnly">ReadOnly</option>
-              </select>
-            </div>
+            {authStatus === 'local_demo' && (
+              <div className="role-switcher" title="Preview RBAC permissions across roles">
+                <label htmlFor="role-select">Role:</label>
+                <select
+                  id="role-select"
+                  value={role}
+                  onChange={(e) => setRole(e.target.value as RoleName)}
+                >
+                  <option value="Admin">Admin</option>
+                  <option value="Lead">Lead</option>
+                  <option value="Consultant">Consultant</option>
+                  <option value="Support">Support</option>
+                  <option value="CJT">CJT</option>
+                  <option value="ReadOnly">ReadOnly</option>
+                </select>
+              </div>
+            )}
 
             <span style={{ fontSize: 12.5, color: 'var(--muted)', fontWeight: 600 }}>
-              {currentUserName}
+              {currentUserName} ({role})
             </span>
+
+            {isAuthenticatedMode && (
+              <button
+                type="button"
+                className="btn"
+                onClick={() => void logout()}
+                title="Sign out of SAMSync"
+              >
+                Sign Out
+              </button>
+            )}
           </div>
         </header>
 
