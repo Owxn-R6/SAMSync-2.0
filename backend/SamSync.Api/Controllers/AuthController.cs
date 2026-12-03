@@ -18,7 +18,7 @@ public sealed class AuthController(
     private const int MaxFailedAttempts = 5;
     private static readonly TimeSpan LockoutDuration = TimeSpan.FromMinutes(15);
 
-    public sealed record LoginRequest(string Email, string Password);
+    public sealed record LoginRequest(string Email, string Password, bool RememberMe = false);
     public sealed record ChangePasswordRequest(string CurrentPassword, string NewPassword);
     public sealed record AdminSetPasswordRequest(string Email, string TemporaryPassword, bool MustChangePassword = true);
 
@@ -164,12 +164,17 @@ public sealed class AuthController(
             EntitySchema = "shared",
             EntityTable = "local_credentials",
             EntityId = user.Id,
-            DiffJson = "{}",
+            DiffJson = JsonSerializer.Serialize(new { rememberMe = request.RememberMe }),
             OccurredAt = now,
         });
         await db.SaveChangesAsync(ct);
 
-        SignedCookieAuthHandler.IssueSessionCookie(HttpContext, configuration, user.Id, user.Email);
+        SignedCookieAuthHandler.IssueSessionCookie(
+            HttpContext,
+            configuration,
+            user.Id,
+            user.Email,
+            request.RememberMe);
 
         return Ok(new
         {
@@ -247,7 +252,8 @@ public sealed class AuthController(
         });
         await db.SaveChangesAsync(ct);
 
-        SignedCookieAuthHandler.IssueSessionCookie(HttpContext, configuration, user.Id, user.Email);
+        var rememberMe = string.Equals(User.FindFirstValue("remember_me"), "true", StringComparison.OrdinalIgnoreCase);
+        SignedCookieAuthHandler.IssueSessionCookie(HttpContext, configuration, user.Id, user.Email, rememberMe);
         return Ok(new { mustChangePassword = false });
     }
 

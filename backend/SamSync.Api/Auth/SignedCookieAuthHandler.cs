@@ -20,19 +20,22 @@ public sealed class SignedCookieAuthHandler(
 {
     public const string SchemeName = "SignedCookieAuth";
     public const string CookieName = "samsync_session";
-    private static readonly TimeSpan SessionLifetime = TimeSpan.FromHours(8);
+    private static readonly TimeSpan DefaultSessionLifetime = TimeSpan.FromHours(8);
+    private static readonly TimeSpan RememberMeLifetime = TimeSpan.FromDays(30);
 
-    private sealed record SessionTokenPayload(Guid UserId, string Email, long ExpiresAtUnix);
+    private sealed record SessionTokenPayload(Guid UserId, string Email, long ExpiresAtUnix, bool RememberMe = false);
 
     public static void IssueSessionCookie(
         HttpContext httpContext,
         IConfiguration config,
         Guid userId,
-        string email)
+        string email,
+        bool rememberMe = false)
     {
         var keyBytes = GetSigningKeyBytes(config);
-        var expiresAt = DateTimeOffset.UtcNow.Add(SessionLifetime);
-        var payload = new SessionTokenPayload(userId, email, expiresAt.ToUnixTimeSeconds());
+        var lifetime = rememberMe ? RememberMeLifetime : DefaultSessionLifetime;
+        var expiresAt = DateTimeOffset.UtcNow.Add(lifetime);
+        var payload = new SessionTokenPayload(userId, email, expiresAt.ToUnixTimeSeconds(), rememberMe);
         var payloadBytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(payload));
         var payloadB64 = Base64UrlEncode(payloadBytes);
 
@@ -43,7 +46,7 @@ public sealed class SignedCookieAuthHandler(
         httpContext.Response.Cookies.Append(
             CookieName,
             token,
-            BuildCookieOptions(httpContext, expiresAt));
+            BuildCookieOptions(httpContext, rememberMe ? expiresAt : null));
     }
 
     public static void ClearSessionCookie(HttpContext httpContext)
@@ -139,6 +142,7 @@ public sealed class SignedCookieAuthHandler(
             new Claim(ClaimTypes.Email, user.Email),
             new Claim(ClaimTypes.Role, role),
             new Claim("app_role", role),
+            new Claim("remember_me", payload.RememberMe ? "true" : "false"),
         };
 
         var identity = new ClaimsIdentity(claims, SchemeName);

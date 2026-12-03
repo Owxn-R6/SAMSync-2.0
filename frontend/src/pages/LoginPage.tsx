@@ -9,6 +9,7 @@ export const LoginPage: React.FC = () => {
 
   const [email, setEmail] = useState(user?.email ?? '');
   const [password, setPassword] = useState('');
+  const [rememberMe, setRememberMe] = useState(false);
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -20,7 +21,7 @@ export const LoginPage: React.FC = () => {
     setError(null);
     setSubmitting(true);
     try {
-      const signedIn = await login(email.trim(), password);
+      const signedIn = await login(email.trim(), password, rememberMe);
       if (signedIn.mustChangePassword) {
         setCurrentPassword(password);
         setPassword('');
@@ -153,6 +154,29 @@ export const LoginPage: React.FC = () => {
                 disabled={submitting}
               />
             </div>
+
+            <label
+              htmlFor="login-remember-me"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                fontSize: 13.5,
+                color: 'var(--text)',
+                cursor: 'pointer',
+                userSelect: 'none',
+              }}
+            >
+              <input
+                id="login-remember-me"
+                type="checkbox"
+                checked={rememberMe}
+                onChange={(e) => setRememberMe(e.target.checked)}
+                disabled={submitting}
+                style={{ width: 15, height: 15, accentColor: 'var(--accent)', cursor: 'pointer' }}
+              />
+              <span>Remember me on this device (30 days)</span>
+            </label>
 
             <button
               type="submit"
