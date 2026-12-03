@@ -20,3 +20,5 @@ param enablePrivateEndpoints = true
 // Replace with Enterprise ACR image paths at promotion time
 param samsyncApiImage = 'mcr.microsoft.com/azuredocs/containerapps-helloworld:latest'
 param samsyncSiteImage = 'mcr.microsoft.com/azuredocs/containerapps-helloworld:latest'
+param notifyEngineImage = 'mcr.microsoft.com/azuredocs/containerapps-helloworld:latest'
+param autoEngineImage = 'mcr.microsoft.com/azuredocs/containerapps-helloworld:latest'

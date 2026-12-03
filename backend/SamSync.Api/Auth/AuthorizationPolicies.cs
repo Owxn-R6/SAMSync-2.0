@@ -16,12 +16,12 @@ public static class AuthorizationPolicies
     public static void Configure(AuthorizationOptions options)
     {
         options.AddPolicy(AnyAuthenticated, p => p.RequireRole(Roles.All));
-        options.AddPolicy(AccountsWrite, p => p.RequireRole(Roles.Admin, Roles.Consultant, Roles.Support));
-        options.AddPolicy(ConsultancyWrite, p => p.RequireRole(Roles.Admin, Roles.Consultant, Roles.Cjt));
-        options.AddPolicy(DocumentsWrite, p => p.RequireRole(Roles.Admin, Roles.Consultant));
-        options.AddPolicy(CasesWrite, p => p.RequireRole(Roles.Admin, Roles.Support));
-        options.AddPolicy(MappingsWrite, p => p.RequireRole(Roles.Admin, Roles.Support));
-        options.AddPolicy(BugsWrite, p => p.RequireRole(Roles.Admin, Roles.Consultant, Roles.Support));
+        options.AddPolicy(AccountsWrite, p => p.RequireRole(Roles.Admin, Roles.Lead, Roles.Consultant, Roles.Support));
+        options.AddPolicy(ConsultancyWrite, p => p.RequireRole(Roles.Admin, Roles.Lead, Roles.Consultant, Roles.Cjt));
+        options.AddPolicy(DocumentsWrite, p => p.RequireRole(Roles.Admin, Roles.Lead, Roles.Consultant));
+        options.AddPolicy(CasesWrite, p => p.RequireRole(Roles.Admin, Roles.Lead, Roles.Support));
+        options.AddPolicy(MappingsWrite, p => p.RequireRole(Roles.Admin, Roles.Lead, Roles.Support));
+        options.AddPolicy(BugsWrite, p => p.RequireRole(Roles.Admin, Roles.Lead, Roles.Consultant, Roles.Support));
         options.AddPolicy(UsersManage, p => p.RequireRole(Roles.Admin));
     }
 }

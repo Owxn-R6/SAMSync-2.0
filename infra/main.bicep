@@ -44,6 +44,19 @@ param samsyncApiImage string = 'mcr.microsoft.com/azuredocs/containerapps-hellow
 @description('Container image for SAMSync 2.0 Site')
 param samsyncSiteImage string = 'mcr.microsoft.com/azuredocs/containerapps-helloworld:latest'
 
+@description('Container image for Shared Notification Engine')
+param notifyEngineImage string = 'mcr.microsoft.com/azuredocs/containerapps-helloworld:latest'
+
+@description('Container image for Shared Automation Engine')
+param autoEngineImage string = 'mcr.microsoft.com/azuredocs/containerapps-helloworld:latest'
+
+@description('Optional GHCR username when pulling private container images')
+param ghcrUsername string = ''
+
+@description('Optional GHCR read:packages PAT when pulling private container images')
+@secure()
+param ghcrPassword string = ''
+
 @description('Enterprise feature flag: provision Azure Container Registry')
 param enableAcr bool = false
 
@@ -413,8 +426,162 @@ resource samsyncSiteApp 'Microsoft.App/containerApps@2024-03-01' = {
   }
 }
 
+resource notifyEngineApp 'Microsoft.App/containerApps@2024-03-01' = {
+  name: 'ca-notify-engine-${environmentName}'
+  location: location
+  identity: {
+    type: 'UserAssigned'
+    userAssignedIdentities: {
+      '${miNotifyEngine.id}': {}
+    }
+  }
+  properties: {
+    managedEnvironmentId: acaEnv.id
+    workloadProfileName: 'Consumption'
+    configuration: {
+      activeRevisionsMode: 'Single'
+      ingress: {
+        external: false
+        targetPort: 8080
+        transport: 'auto'
+      }
+      registries: !empty(ghcrUsername) && !empty(ghcrPassword) ? [
+        {
+          server: 'ghcr.io'
+          username: ghcrUsername
+          passwordSecretRef: 'ghcr-pat'
+        }
+      ] : []
+      secrets: concat(
+        [
+          {
+            name: 'pg-conn'
+            value: 'Host=${postgresServer.properties.fullyQualifiedDomainName};Database=${pgDbName};Username=${postgresAdminLogin};Password=${postgresAdminPassword};Ssl Mode=Require;'
+          }
+        ],
+        !empty(ghcrPassword) ? [
+          {
+            name: 'ghcr-pat'
+            value: ghcrPassword
+          }
+        ] : []
+      )
+    }
+    template: {
+      containers: [
+        {
+          name: 'notify-engine'
+          image: notifyEngineImage
+          resources: {
+            cpu: json('0.25')
+            memory: '0.5Gi'
+          }
+          env: [
+            {
+              name: 'ASPNETCORE_URLS'
+              value: 'http://+:8080'
+            }
+            {
+              name: 'ASPNETCORE_ENVIRONMENT'
+              value: environmentName == 'prod' ? 'Production' : 'Development'
+            }
+            {
+              name: 'ConnectionStrings__Default'
+              secretRef: 'pg-conn'
+            }
+          ]
+        }
+      ]
+      scale: {
+        minReplicas: minReplicas
+        maxReplicas: 1
+      }
+    }
+  }
+}
+
+resource autoEngineApp 'Microsoft.App/containerApps@2024-03-01' = {
+  name: 'ca-auto-engine-${environmentName}'
+  location: location
+  identity: {
+    type: 'UserAssigned'
+    userAssignedIdentities: {
+      '${miAutoEngine.id}': {}
+    }
+  }
+  properties: {
+    managedEnvironmentId: acaEnv.id
+    workloadProfileName: 'Consumption'
+    configuration: {
+      activeRevisionsMode: 'Single'
+      ingress: {
+        external: false
+        targetPort: 8080
+        transport: 'auto'
+      }
+      registries: !empty(ghcrUsername) && !empty(ghcrPassword) ? [
+        {
+          server: 'ghcr.io'
+          username: ghcrUsername
+          passwordSecretRef: 'ghcr-pat'
+        }
+      ] : []
+      secrets: concat(
+        [
+          {
+            name: 'pg-conn'
+            value: 'Host=${postgresServer.properties.fullyQualifiedDomainName};Database=${pgDbName};Username=${postgresAdminLogin};Password=${postgresAdminPassword};Ssl Mode=Require;'
+          }
+        ],
+        !empty(ghcrPassword) ? [
+          {
+            name: 'ghcr-pat'
+            value: ghcrPassword
+          }
+        ] : []
+      )
+    }
+    template: {
+      containers: [
+        {
+          name: 'auto-engine'
+          image: autoEngineImage
+          resources: {
+            cpu: json('0.25')
+            memory: '0.5Gi'
+          }
+          env: [
+            {
+              name: 'ASPNETCORE_URLS'
+              value: 'http://+:8080'
+            }
+            {
+              name: 'ASPNETCORE_ENVIRONMENT'
+              value: environmentName == 'prod' ? 'Production' : 'Development'
+            }
+            {
+              name: 'SAMSYNC_API_URL'
+              value: 'https://${samsyncApiApp.properties.configuration.ingress.fqdn}'
+            }
+            {
+              name: 'ConnectionStrings__Default'
+              secretRef: 'pg-conn'
+            }
+          ]
+        }
+      ]
+      scale: {
+        minReplicas: minReplicas
+        maxReplicas: 1
+      }
+    }
+  }
+}
+
 output samsyncSiteUrl string = 'https://${samsyncSiteApp.properties.configuration.ingress.fqdn}'
 output samsyncApiInternalFqdn string = samsyncApiApp.properties.configuration.ingress.fqdn
+output notifyEngineInternalFqdn string = notifyEngineApp.properties.configuration.ingress.fqdn
+output autoEngineInternalFqdn string = autoEngineApp.properties.configuration.ingress.fqdn
 output postgresHost string = postgresServer.properties.fullyQualifiedDomainName
 output postgresDatabase string = pgDbName
 output storageAccountName string = storageAccount.name

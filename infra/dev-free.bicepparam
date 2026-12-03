@@ -21,3 +21,5 @@ param enablePrivateEndpoints = false
 // GHCR container images built by .github/workflows/build-containers.yml
 param samsyncApiImage = 'ghcr.io/owxn-r6/samsync-api:latest'
 param samsyncSiteImage = 'ghcr.io/owxn-r6/samsync-site:latest'
+param notifyEngineImage = 'ghcr.io/owxn-r6/samsync-notifications:latest'
+param autoEngineImage = 'ghcr.io/owxn-r6/samsync-automation:latest'

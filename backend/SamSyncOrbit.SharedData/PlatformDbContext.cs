@@ -1,0 +1,274 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using SamSyncOrbit.SharedData.Entities;
+
+namespace SamSyncOrbit.SharedData;
+
+public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> options) : DbContext(options)
+{
+    // shared.*
+    public DbSet<SharedUser> Users => Set<SharedUser>();
+    public DbSet<SharedUserPreference> UserPreferences => Set<SharedUserPreference>();
+    public DbSet<SharedAccount> Accounts => Set<SharedAccount>();
+    public DbSet<SharedAccountIdentifier> AccountIdentifiers => Set<SharedAccountIdentifier>();
+    public DbSet<SharedContact> Contacts => Set<SharedContact>();
+    public DbSet<SharedPlatformConnection> PlatformConnections => Set<SharedPlatformConnection>();
+    public DbSet<SharedProduct> Products => Set<SharedProduct>();
+    public DbSet<SharedAccountProduct> AccountProducts => Set<SharedAccountProduct>();
+    public DbSet<SharedAccountRenewal> AccountRenewals => Set<SharedAccountRenewal>();
+    public DbSet<SharedRenewalProduct> RenewalProducts => Set<SharedRenewalProduct>();
+    public DbSet<SharedCase> Cases => Set<SharedCase>();
+    public DbSet<SharedTimelineNote> TimelineNotes => Set<SharedTimelineNote>();
+    public DbSet<SharedAuditLog> AuditLogs => Set<SharedAuditLog>();
+
+    // samsync.*
+    public DbSet<SamLookupItem> LookupCatalog => Set<SamLookupItem>();
+    public DbSet<SamAccountProfile> AccountProfiles => Set<SamAccountProfile>();
+    public DbSet<SamConsultancyProject> ConsultancyProjects => Set<SamConsultancyProject>();
+    public DbSet<SamConsultancyTask> ConsultancyTasks => Set<SamConsultancyTask>();
+    public DbSet<SamDocumentEntity> Documents => Set<SamDocumentEntity>();
+    public DbSet<SamMasterServer> MasterServers => Set<SamMasterServer>();
+    public DbSet<SamServerPerformanceLog> ServerPerformanceLogs => Set<SamServerPerformanceLog>();
+    public DbSet<SamFeedbackItem> FeedbackItems => Set<SamFeedbackItem>();
+
+    // orbit.*
+    public DbSet<OrbitAccountSetting> OrbitAccountSettings => Set<OrbitAccountSetting>();
+    public DbSet<OrbitPlatformCheck> OrbitPlatformChecks => Set<OrbitPlatformCheck>();
+    public DbSet<OrbitSignal> OrbitSignals => Set<OrbitSignal>();
+    public DbSet<OrbitAccountMetricDaily> OrbitAccountMetricsDaily => Set<OrbitAccountMetricDaily>();
+
+    // platform.*
+    public DbSet<PlatformOutboxEvent> OutboxEvents => Set<PlatformOutboxEvent>();
+    public DbSet<PlatformNotification> Notifications => Set<PlatformNotification>();
+    public DbSet<PlatformGeneratedFile> GeneratedFiles => Set<PlatformGeneratedFile>();
+    public DbSet<PlatformAutomationJobRun> AutomationJobRuns => Set<PlatformAutomationJobRun>();
+    public DbSet<PlatformSyncWatermark> SyncWatermarks => Set<PlatformSyncWatermark>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        // shared.*
+        modelBuilder.Entity<SharedUser>(e =>
+        {
+            e.ToTable("users", "shared");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Email).HasColumnType("citext");
+        });
+
+        modelBuilder.Entity<SharedUserPreference>(e =>
+        {
+            e.ToTable("user_preferences", "shared");
+            e.HasKey(x => x.UserId);
+            e.Property(x => x.ChannelsJson).HasColumnType("jsonb");
+            e.Property(x => x.DashboardPrefsJson).HasColumnType("jsonb");
+        });
+
+        modelBuilder.Entity<SharedAccount>(e =>
+        {
+            e.ToTable("accounts", "shared");
+            e.HasKey(x => x.Id);
+        });
+
+        modelBuilder.Entity<SharedAccountIdentifier>(e =>
+        {
+            e.ToTable("account_identifiers", "shared");
+            e.HasKey(x => x.Id);
+        });
+
+        modelBuilder.Entity<SharedContact>(e =>
+        {
+            e.ToTable("contacts", "shared");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Email).HasColumnType("citext");
+        });
+
+        modelBuilder.Entity<SharedPlatformConnection>(e =>
+        {
+            e.ToTable("platform_connections", "shared");
+            e.HasKey(x => x.Id);
+        });
+
+        modelBuilder.Entity<SharedProduct>(e =>
+        {
+            e.ToTable("products", "shared");
+            e.HasKey(x => x.Id);
+        });
+
+        modelBuilder.Entity<SharedAccountProduct>(e =>
+        {
+            e.ToTable("account_products", "shared");
+            e.HasKey(x => x.Id);
+        });
+
+        modelBuilder.Entity<SharedAccountRenewal>(e =>
+        {
+            e.ToTable("account_renewals", "shared");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.RenewalKeysJson).HasColumnType("jsonb");
+        });
+
+        modelBuilder.Entity<SharedRenewalProduct>(e =>
+        {
+            e.ToTable("renewal_products", "shared");
+            e.HasKey(x => new { x.RenewalId, x.AccountProductId });
+        });
+
+        modelBuilder.Entity<SharedCase>(e =>
+        {
+            e.ToTable("cases", "shared");
+            e.HasKey(x => x.Id);
+        });
+
+        modelBuilder.Entity<SharedTimelineNote>(e =>
+        {
+            e.ToTable("timeline_notes", "shared");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.AttachmentsJson).HasColumnType("jsonb");
+        });
+
+        modelBuilder.Entity<SharedAuditLog>(e =>
+        {
+            e.ToTable("audit_log", "shared");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.DiffJson).HasColumnType("jsonb");
+        });
+
+        // samsync.*
+        modelBuilder.Entity<SamLookupItem>(e =>
+        {
+            e.ToTable("lookup_catalog", "samsync");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.MetadataJson).HasColumnType("jsonb");
+        });
+
+        modelBuilder.Entity<SamAccountProfile>(e =>
+        {
+            e.ToTable("account_profiles", "samsync");
+            e.HasKey(x => x.AccountId);
+            e.Property(x => x.IntelFlagsJson).HasColumnType("jsonb");
+            e.Property(x => x.IntelVendorsJson).HasColumnType("jsonb");
+        });
+
+        modelBuilder.Entity<SamConsultancyProject>(e =>
+        {
+            e.ToTable("consultancy_projects", "samsync");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.CurrencyCode).HasColumnType("char(3)");
+        });
+
+        modelBuilder.Entity<SamConsultancyTask>(e =>
+        {
+            e.ToTable("consultancy_tasks", "samsync");
+            e.HasKey(x => x.Id);
+        });
+
+        modelBuilder.Entity<SamDocumentEntity>(e =>
+        {
+            e.ToTable("documents", "samsync");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.TotalConsultancyDays).HasComputedColumnSql("in_hours_days + out_of_hours_days", stored: true);
+            e.Property(x => x.IncludedProductIdsJson).HasColumnType("jsonb");
+            e.Property(x => x.SectionFlagsJson).HasColumnType("jsonb");
+            e.Property(x => x.SignoffJson).HasColumnType("jsonb");
+            e.Property(x => x.AssessmentMetricsJson).HasColumnType("jsonb");
+            e.Property(x => x.CurrenciesJson).HasColumnType("jsonb");
+            e.Property(x => x.AgentsJson).HasColumnType("jsonb");
+        });
+
+        modelBuilder.Entity<SamMasterServer>(e =>
+        {
+            e.ToTable("master_servers", "samsync");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.DrivesJson).HasColumnType("jsonb");
+            e.Property(x => x.ServicesJson).HasColumnType("jsonb");
+            e.Property(x => x.AutomationsJson).HasColumnType("jsonb");
+        });
+
+        modelBuilder.Entity<SamServerPerformanceLog>(e =>
+        {
+            e.ToTable("server_performance_logs", "samsync");
+            e.HasKey(x => x.Id);
+        });
+
+        modelBuilder.Entity<SamFeedbackItem>(e =>
+        {
+            e.ToTable("feedback_items", "samsync");
+            e.HasKey(x => x.Id);
+        });
+
+        // orbit.*
+        modelBuilder.Entity<OrbitAccountSetting>(e =>
+        {
+            e.ToTable("account_settings", "orbit");
+            e.HasKey(x => x.AccountId);
+        });
+
+        modelBuilder.Entity<OrbitPlatformCheck>(e =>
+        {
+            e.ToTable("platform_checks", "orbit");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.SummaryJson).HasColumnType("jsonb");
+            e.Property(x => x.ExtenderAgentsJson).HasColumnType("jsonb");
+            e.Property(x => x.DetailJson).HasColumnType("jsonb");
+        });
+
+        modelBuilder.Entity<OrbitSignal>(e =>
+        {
+            e.ToTable("signals", "orbit");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.PayloadJson).HasColumnType("jsonb");
+        });
+
+        modelBuilder.Entity<OrbitAccountMetricDaily>(e =>
+        {
+            e.ToTable("account_metrics_daily", "orbit");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.BreakdownJson).HasColumnType("jsonb");
+        });
+
+        // platform.*
+        modelBuilder.Entity<PlatformOutboxEvent>(e =>
+        {
+            e.ToTable("outbox_events", "platform");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.PayloadJson).HasColumnType("jsonb");
+        });
+
+        modelBuilder.Entity<PlatformNotification>(e =>
+        {
+            e.ToTable("notifications", "platform");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.DeliveryLogsJson).HasColumnType("jsonb");
+        });
+
+        modelBuilder.Entity<PlatformGeneratedFile>(e =>
+        {
+            e.ToTable("generated_files", "platform");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.MetadataJson).HasColumnType("jsonb");
+        });
+
+        modelBuilder.Entity<PlatformAutomationJobRun>(e =>
+        {
+            e.ToTable("automation_job_runs", "platform");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.SummaryJson).HasColumnType("jsonb");
+        });
+
+        modelBuilder.Entity<PlatformSyncWatermark>(e =>
+        {
+            e.ToTable("sync_watermarks", "platform");
+            e.HasKey(x => x.Id);
+        });
+    }
+}
+
+public static class SharedDataServiceCollectionExtensions
+{
+    public static IServiceCollection AddSharedPostgres(this IServiceCollection services, string connectionString)
+    {
+        services.AddDbContext<PlatformDbContext>(options =>
+            options.UseNpgsql(connectionString)
+                   .UseSnakeCaseNamingConvention());
+        return services;
+    }
+}

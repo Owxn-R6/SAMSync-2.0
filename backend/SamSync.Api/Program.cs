@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.Authentication;
 using SamSync.Api.Auth;
 using SamSync.Api.Data;
+using SamSyncOrbit.SharedData;
+using SamSyncOrbit.SharedData.Messaging;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -8,6 +10,18 @@ builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 builder.Services.AddSingleton<InMemoryStore>();
+
+var pgConnection = builder.Configuration.GetConnectionString("Default");
+if (!string.IsNullOrWhiteSpace(pgConnection))
+{
+    builder.Services.AddSharedPostgres(pgConnection);
+    builder.Services.AddScoped<IMessageBus, PostgresOutboxMessageBus>();
+    builder.Services.AddScoped<ISamSyncRepository, PostgresSamSyncRepository>();
+}
+else
+{
+    builder.Services.AddScoped<ISamSyncRepository, InMemorySamSyncRepository>();
+}
 
 var corsOrigins = (builder.Configuration["CORS_ORIGINS"] ?? "http://localhost:5173")
     .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);

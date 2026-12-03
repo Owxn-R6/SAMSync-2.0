@@ -5,6 +5,12 @@ VisualStudioVersion = 17.0.31903.59
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SamSync.Api", "backend\SamSync.Api\SamSync.Api.csproj", "{B7E8E6C4-8D51-4B2A-9F7F-9A4C6E3B2101}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SamSyncOrbit.SharedData", "backend\SamSyncOrbit.SharedData\SamSyncOrbit.SharedData.csproj", "{C8F1A2D3-4E56-4789-90AB-1234567890A1}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SamSync.Notifications", "backend\SamSync.Notifications\SamSync.Notifications.csproj", "{D9E2B3C4-5F67-4890-A1BC-2345678901B2}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SamSync.Automation", "backend\SamSync.Automation\SamSync.Automation.csproj", "{E0F3C4D5-6A78-4901-B2CD-3456789012C3}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -15,6 +21,18 @@ Global
 		{B7E8E6C4-8D51-4B2A-9F7F-9A4C6E3B2101}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{B7E8E6C4-8D51-4B2A-9F7F-9A4C6E3B2101}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{B7E8E6C4-8D51-4B2A-9F7F-9A4C6E3B2101}.Release|Any CPU.Build.0 = Release|Any CPU
+		{C8F1A2D3-4E56-4789-90AB-1234567890A1}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C8F1A2D3-4E56-4789-90AB-1234567890A1}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C8F1A2D3-4E56-4789-90AB-1234567890A1}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C8F1A2D3-4E56-4789-90AB-1234567890A1}.Release|Any CPU.Build.0 = Release|Any CPU
+		{D9E2B3C4-5F67-4890-A1BC-2345678901B2}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{D9E2B3C4-5F67-4890-A1BC-2345678901B2}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{D9E2B3C4-5F67-4890-A1BC-2345678901B2}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{D9E2B3C4-5F67-4890-A1BC-2345678901B2}.Release|Any CPU.Build.0 = Release|Any CPU
+		{E0F3C4D5-6A78-4901-B2CD-3456789012C3}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{E0F3C4D5-6A78-4901-B2CD-3456789012C3}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{E0F3C4D5-6A78-4901-B2CD-3456789012C3}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{E0F3C4D5-6A78-4901-B2CD-3456789012C3}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

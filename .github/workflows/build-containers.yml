@@ -17,8 +17,14 @@ jobs:
       matrix:
         include:
           - name: samsync-api
-            context: backend/SamSync.Api
+            context: backend
             dockerfile: backend/SamSync.Api/Dockerfile
+          - name: samsync-notifications
+            context: backend
+            dockerfile: backend/SamSync.Notifications/Dockerfile
+          - name: samsync-automation
+            context: backend
+            dockerfile: backend/SamSync.Automation/Dockerfile
           - name: samsync-site
             context: frontend
             dockerfile: frontend/Dockerfile

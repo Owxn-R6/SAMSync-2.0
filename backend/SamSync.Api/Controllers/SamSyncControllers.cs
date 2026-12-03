@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SamSync.Api.Auth;
@@ -9,190 +10,169 @@ namespace SamSync.Api.Controllers;
 [ApiController]
 [Route("api/health")]
 [AllowAnonymous]
-public sealed class HealthController : ControllerBase
+public sealed class HealthController(ISamSyncRepository repo) : ControllerBase
 {
     [HttpGet]
-    public IActionResult Get() => Ok(new { status = "healthy", service = "SamSync.Api", version = "2.0.0" });
+    public async Task<IActionResult> Get(CancellationToken ct)
+    {
+        var (mode, dbOk) = await repo.GetHealthAsync(ct);
+        return Ok(new { status = "healthy", service = "SamSync.Api", version = "2.0.0", dataMode = mode, dbConnected = dbOk });
+    }
 }
 
 [ApiController]
 [Route("api/accounts")]
 [Authorize(Policy = AuthorizationPolicies.AnyAuthenticated)]
-public sealed class AccountsController(InMemoryStore store) : ControllerBase
+public sealed class AccountsController(ISamSyncRepository repo) : ControllerBase
 {
     [HttpGet]
-    public ActionResult<IEnumerable<Account>> GetAll() => Ok(store.Accounts);
+    public async Task<ActionResult<IEnumerable<Account>>> GetAll(CancellationToken ct) => Ok(await repo.GetAccountsAsync(ct));
 
     [HttpPost]
     [Authorize(Policy = AuthorizationPolicies.AccountsWrite)]
-    public ActionResult<Account> Create([FromBody] Account account)
+    public async Task<ActionResult<Account>> Create([FromBody] Account account, CancellationToken ct)
     {
-        account.Id = string.IsNullOrWhiteSpace(account.Id) ? $"acc-{Guid.NewGuid():N}"[..12] : account.Id;
-        store.Accounts.Insert(0, account);
-        return CreatedAtAction(nameof(GetAll), new { id = account.Id }, account);
+        var created = await repo.CreateAccountAsync(account, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
+        return CreatedAtAction(nameof(GetAll), new { id = created.Id }, created);
     }
 
     [HttpPut("{id}")]
     [Authorize(Policy = AuthorizationPolicies.AccountsWrite)]
-    public ActionResult<Account> Update(string id, [FromBody] Account updated)
+    public async Task<ActionResult<Account>> Update(string id, [FromBody] Account updated, CancellationToken ct)
     {
-        var idx = store.Accounts.FindIndex(a => a.Id == id);
-        if (idx < 0) return NotFound();
-        updated.Id = id;
-        store.Accounts[idx] = updated;
-        return Ok(updated);
+        var res = await repo.UpdateAccountAsync(id, updated, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
+        return res is null ? NotFound() : Ok(res);
     }
 }
 
 [ApiController]
 [Route("api/renewals")]
 [Authorize(Policy = AuthorizationPolicies.AnyAuthenticated)]
-public sealed class RenewalsController(InMemoryStore store) : ControllerBase
+public sealed class RenewalsController(ISamSyncRepository repo) : ControllerBase
 {
     [HttpGet]
-    public ActionResult<IEnumerable<AccountRenewal>> GetAll([FromQuery] string? accountId)
-        => Ok(string.IsNullOrWhiteSpace(accountId)
-            ? store.Renewals
-            : store.Renewals.Where(r => r.AccountId == accountId));
+    public async Task<ActionResult<IEnumerable<AccountRenewal>>> GetAll([FromQuery] string? accountId, CancellationToken ct)
+        => Ok(await repo.GetRenewalsAsync(accountId, ct));
 
     [HttpPost]
     [Authorize(Policy = AuthorizationPolicies.AccountsWrite)]
-    public ActionResult<AccountRenewal> Create([FromBody] AccountRenewal renewal)
-    {
-        renewal.Id = string.IsNullOrWhiteSpace(renewal.Id) ? $"ren-{Guid.NewGuid():N}"[..12] : renewal.Id;
-        store.Renewals.Insert(0, renewal);
-        return Ok(renewal);
-    }
+    public async Task<ActionResult<AccountRenewal>> Create([FromBody] AccountRenewal renewal, CancellationToken ct)
+        => Ok(await repo.CreateRenewalAsync(renewal, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct));
 
     [HttpPut("{id}")]
     [Authorize(Policy = AuthorizationPolicies.AccountsWrite)]
-    public ActionResult<AccountRenewal> Update(string id, [FromBody] AccountRenewal updated)
+    public async Task<ActionResult<AccountRenewal>> Update(string id, [FromBody] AccountRenewal updated, CancellationToken ct)
     {
-        var idx = store.Renewals.FindIndex(r => r.Id == id);
-        if (idx < 0) return NotFound();
-        updated.Id = id;
-        store.Renewals[idx] = updated;
-        return Ok(updated);
+        var res = await repo.UpdateRenewalAsync(id, updated, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
+        return res is null ? NotFound() : Ok(res);
     }
 }
 
 [ApiController]
 [Route("api/consultancy")]
 [Authorize(Policy = AuthorizationPolicies.AnyAuthenticated)]
-public sealed class ConsultancyController(InMemoryStore store) : ControllerBase
+public sealed class ConsultancyController(ISamSyncRepository repo) : ControllerBase
 {
     [HttpGet]
-    public ActionResult<IEnumerable<ConsultancyProject>> GetAll() => Ok(store.Projects);
+    public async Task<ActionResult<IEnumerable<ConsultancyProject>>> GetAll(CancellationToken ct) => Ok(await repo.GetProjectsAsync(ct));
 
     [HttpPost]
     [Authorize(Policy = AuthorizationPolicies.ConsultancyWrite)]
-    public ActionResult<ConsultancyProject> Create([FromBody] ConsultancyProject project)
+    public async Task<ActionResult<ConsultancyProject>> Create([FromBody] ConsultancyProject project, CancellationToken ct)
     {
-        project.Id = string.IsNullOrWhiteSpace(project.Id) ? $"prj-{Guid.NewGuid():N}"[..12] : project.Id;
-        store.Projects.Insert(0, project);
-        return CreatedAtAction(nameof(GetAll), new { id = project.Id }, project);
+        var created = await repo.CreateProjectAsync(project, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
+        return CreatedAtAction(nameof(GetAll), new { id = created.Id }, created);
     }
 
     [HttpPut("{id}")]
     [Authorize(Policy = AuthorizationPolicies.ConsultancyWrite)]
-    public ActionResult<ConsultancyProject> Update(string id, [FromBody] ConsultancyProject updated)
+    public async Task<ActionResult<ConsultancyProject>> Update(string id, [FromBody] ConsultancyProject updated, CancellationToken ct)
     {
-        var idx = store.Projects.FindIndex(p => p.Id == id);
-        if (idx < 0) return NotFound();
-        updated.Id = id;
-        store.Projects[idx] = updated;
-        return Ok(updated);
+        var res = await repo.UpdateProjectAsync(id, updated, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
+        return res is null ? NotFound() : Ok(res);
     }
 }
 
 [ApiController]
 [Route("api/tasks")]
 [Authorize(Policy = AuthorizationPolicies.AnyAuthenticated)]
-public sealed class TasksController(InMemoryStore store) : ControllerBase
+public sealed class TasksController(ISamSyncRepository repo) : ControllerBase
 {
     [HttpGet]
-    public ActionResult<IEnumerable<ConsultancyTask>> GetAll() => Ok(store.Tasks);
+    public async Task<ActionResult<IEnumerable<ConsultancyTask>>> GetAll(CancellationToken ct) => Ok(await repo.GetTasksAsync(ct));
 }
 
 [ApiController]
 [Route("api/documents")]
 [Authorize(Policy = AuthorizationPolicies.AnyAuthenticated)]
-public sealed class DocumentsController(InMemoryStore store) : ControllerBase
+public sealed class DocumentsController(ISamSyncRepository repo) : ControllerBase
 {
     [HttpGet]
-    public ActionResult<IEnumerable<SamDocument>> GetAll() => Ok(store.Documents);
+    public async Task<ActionResult<IEnumerable<SamDocument>>> GetAll(CancellationToken ct) => Ok(await repo.GetDocumentsAsync(ct));
 }
 
 [ApiController]
 [Route("api/servers")]
 [Authorize(Policy = AuthorizationPolicies.AnyAuthenticated)]
-public sealed class ServersController(InMemoryStore store) : ControllerBase
+public sealed class ServersController(ISamSyncRepository repo) : ControllerBase
 {
     [HttpGet]
-    public ActionResult<IEnumerable<MasterServer>> GetAll() => Ok(store.Servers);
+    public async Task<ActionResult<IEnumerable<MasterServer>>> GetAll(CancellationToken ct) => Ok(await repo.GetServersAsync(ct));
 }
 
 [ApiController]
 [Route("api/cases")]
 [Authorize(Policy = AuthorizationPolicies.AnyAuthenticated)]
-public sealed class CasesController(InMemoryStore store) : ControllerBase
+public sealed class CasesController(ISamSyncRepository repo) : ControllerBase
 {
     [HttpGet]
-    public ActionResult<IEnumerable<SupportCase>> GetAll() => Ok(store.Cases);
+    public async Task<ActionResult<IEnumerable<SupportCase>>> GetAll(CancellationToken ct) => Ok(await repo.GetCasesAsync(ct));
 }
 
 [ApiController]
 [Route("api/mappings")]
 [Authorize(Policy = AuthorizationPolicies.AnyAuthenticated)]
-public sealed class MappingsController(InMemoryStore store) : ControllerBase
+public sealed class MappingsController(ISamSyncRepository repo) : ControllerBase
 {
     [HttpGet]
-    public ActionResult<IEnumerable<ServiceNowAccountMapping>> GetAll() => Ok(store.Mappings);
+    public async Task<ActionResult<IEnumerable<ServiceNowAccountMapping>>> GetAll(CancellationToken ct) => Ok(await repo.GetMappingsAsync(ct));
 }
 
 [ApiController]
 [Route("api/bugs")]
 [Authorize(Policy = AuthorizationPolicies.AnyAuthenticated)]
-public sealed class BugsController(InMemoryStore store) : ControllerBase
+public sealed class BugsController(ISamSyncRepository repo) : ControllerBase
 {
     [HttpGet]
-    public ActionResult<IEnumerable<BugReport>> GetAll() => Ok(store.Bugs);
+    public async Task<ActionResult<IEnumerable<BugReport>>> GetAll(CancellationToken ct) => Ok(await repo.GetBugsAsync(ct));
 
     [HttpPost]
     [Authorize(Policy = AuthorizationPolicies.BugsWrite)]
-    public ActionResult<BugReport> Create([FromBody] BugReport bug)
-    {
-        bug.Id = string.IsNullOrWhiteSpace(bug.Id) ? $"bug-{Guid.NewGuid():N}"[..12] : bug.Id;
-        store.Bugs.Insert(0, bug);
-        return Ok(bug);
-    }
+    public async Task<ActionResult<BugReport>> Create([FromBody] BugReport bug, CancellationToken ct)
+        => Ok(await repo.CreateBugAsync(bug, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct));
 }
 
 [ApiController]
 [Route("api/features")]
 [Authorize(Policy = AuthorizationPolicies.AnyAuthenticated)]
-public sealed class FeaturesController(InMemoryStore store) : ControllerBase
+public sealed class FeaturesController(ISamSyncRepository repo) : ControllerBase
 {
     [HttpGet]
-    public ActionResult<IEnumerable<FeatureRequest>> GetAll() => Ok(store.Features);
+    public async Task<ActionResult<IEnumerable<FeatureRequest>>> GetAll(CancellationToken ct) => Ok(await repo.GetFeaturesAsync(ct));
 
     [HttpPost]
     [Authorize(Policy = AuthorizationPolicies.BugsWrite)]
-    public ActionResult<FeatureRequest> Create([FromBody] FeatureRequest feature)
-    {
-        feature.Id = string.IsNullOrWhiteSpace(feature.Id) ? $"ftr-{Guid.NewGuid():N}"[..12] : feature.Id;
-        store.Features.Insert(0, feature);
-        return Ok(feature);
-    }
+    public async Task<ActionResult<FeatureRequest>> Create([FromBody] FeatureRequest feature, CancellationToken ct)
+        => Ok(await repo.CreateFeatureAsync(feature, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct));
 }
 
 [ApiController]
 [Route("api/users")]
 [Authorize(Policy = AuthorizationPolicies.AnyAuthenticated)]
-public sealed class UsersController(InMemoryStore store) : ControllerBase
+public sealed class UsersController(ISamSyncRepository repo) : ControllerBase
 {
     [HttpGet]
-    public ActionResult<IEnumerable<AppUser>> GetAll() => Ok(store.Users);
+    public async Task<ActionResult<IEnumerable<AppUser>>> GetAll(CancellationToken ct) => Ok(await repo.GetUsersAsync(ct));
 }
 
 [ApiController]
@@ -224,31 +204,33 @@ public sealed class PagesController(InMemoryStore store) : ControllerBase
 [ApiController]
 [Route("api/notes")]
 [Authorize(Policy = AuthorizationPolicies.AnyAuthenticated)]
-public sealed class NotesController(InMemoryStore store) : ControllerBase
+public sealed class NotesController(ISamSyncRepository repo) : ControllerBase
 {
     [HttpGet]
-    public ActionResult<IEnumerable<TimelineNote>> GetAll([FromQuery] string? entityType, [FromQuery] string? entityId)
-    {
-        IEnumerable<TimelineNote> query = store.Notes;
-        if (!string.IsNullOrWhiteSpace(entityType)) query = query.Where(n => n.EntityType == entityType);
-        if (!string.IsNullOrWhiteSpace(entityId)) query = query.Where(n => n.EntityId == entityId);
-        return Ok(query);
-    }
+    public async Task<ActionResult<IEnumerable<TimelineNote>>> GetAll([FromQuery] string? entityType, [FromQuery] string? entityId, CancellationToken ct)
+        => Ok(await repo.GetNotesAsync(entityType, entityId, ct));
 
     [HttpPost]
     [Authorize(Policy = AuthorizationPolicies.AnyAuthenticated)]
-    public ActionResult<TimelineNote> Create([FromBody] TimelineNote note)
-    {
-        note.Id = string.IsNullOrWhiteSpace(note.Id) ? $"note-{Guid.NewGuid():N}"[..12] : note.Id;
-        store.Notes.Insert(0, note);
-        return Ok(note);
-    }
+    public async Task<ActionResult<TimelineNote>> Create([FromBody] TimelineNote note, CancellationToken ct)
+        => Ok(await repo.CreateNoteAsync(note, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct));
 
     [HttpDelete("{id}")]
     [Authorize(Policy = AuthorizationPolicies.AnyAuthenticated)]
-    public IActionResult Delete(string id)
-    {
-        var removed = store.Notes.RemoveAll(n => n.Id == id);
-        return removed > 0 ? NoContent() : NotFound();
-    }
+    public async Task<IActionResult> Delete(string id, CancellationToken ct)
+        => await repo.DeleteNoteAsync(id, ct) ? NoContent() : NotFound();
+}
+
+[ApiController]
+[Route("api/notifications")]
+[Authorize(Policy = AuthorizationPolicies.AnyAuthenticated)]
+public sealed class NotificationsController(ISamSyncRepository repo) : ControllerBase
+{
+    [HttpGet]
+    public async Task<ActionResult<IEnumerable<NotificationDto>>> GetAll(CancellationToken ct)
+        => Ok(await repo.GetNotificationsAsync(ct));
+
+    [HttpPost("{id}/read")]
+    public async Task<IActionResult> MarkRead(string id, CancellationToken ct)
+        => await repo.MarkNotificationReadAsync(id, ct) ? NoContent() : NotFound();
 }
