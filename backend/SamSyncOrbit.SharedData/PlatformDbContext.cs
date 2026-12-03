@@ -144,6 +144,7 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
         {
             e.ToTable("account_profiles", "samsync");
             e.HasKey(x => x.AccountId);
+            e.Property(x => x.L3EscalationUserId).HasColumnName("l3_escalation_user_id");
             e.Property(x => x.IntelFlagsJson).HasColumnType("jsonb");
             e.Property(x => x.IntelVendorsJson).HasColumnType("jsonb");
         });
@@ -166,6 +167,7 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
             e.ToTable("documents", "samsync");
             e.HasKey(x => x.Id);
             e.Property(x => x.TotalConsultancyDays).HasComputedColumnSql("in_hours_days + out_of_hours_days", stored: true);
+            e.Property(x => x.SupportCases12m).HasColumnName("support_cases_12m");
             e.Property(x => x.IncludedProductIdsJson).HasColumnType("jsonb");
             e.Property(x => x.SectionFlagsJson).HasColumnType("jsonb");
             e.Property(x => x.SignoffJson).HasColumnType("jsonb");
