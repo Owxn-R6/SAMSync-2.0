@@ -33,6 +33,22 @@ public sealed class SharedLocalCredential
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
 }
 
+public sealed class SharedAccessRequest
+{
+    public Guid Id { get; set; }
+    public string FullName { get; set; } = string.Empty;
+    public string Email { get; set; } = string.Empty;
+    public string? TeamName { get; set; }
+    public string RequestedRole { get; set; } = "ReadOnly";
+    public string? Justification { get; set; }
+    public string Status { get; set; } = "Pending";
+    public Guid? ReviewedByUserId { get; set; }
+    public DateTimeOffset? ReviewedAt { get; set; }
+    public string? ReviewNote { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
 public sealed class SharedUserPreference
 {
     public Guid UserId { get; set; }

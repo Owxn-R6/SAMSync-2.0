@@ -10,6 +10,41 @@ export interface AuthUser {
   mode: 'authenticated' | 'local_demo';
 }
 
+export interface AccessRequestRecord {
+  id: string;
+  fullName: string;
+  email: string;
+  teamName?: string | null;
+  requestedRole: RoleName;
+  justification?: string | null;
+  status: 'Pending' | 'Approved' | 'Declined';
+  reviewedAt?: string | null;
+  reviewNote?: string | null;
+  createdAt: string;
+}
+
+export interface AdminAlertNotification {
+  id: string;
+  title: string;
+  message: string;
+  createdAt: string;
+}
+
+export interface AccessRequestsResponse {
+  pendingCount: number;
+  requests: AccessRequestRecord[];
+  passwordResetAlerts: AdminAlertNotification[];
+}
+
+export interface ApproveAccessResponse {
+  requestId: string;
+  userId: string;
+  email: string;
+  fullName: string;
+  assignedRole: RoleName;
+  temporaryPassword: string;
+}
+
 export type HealthStatus = 'Green' | 'Amber' | 'Red';
 
 export interface Account {

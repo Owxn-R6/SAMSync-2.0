@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
   Activity,
   BarChart3,
+  Bell,
   Briefcase,
   Bug,
   Building2,
@@ -27,7 +28,7 @@ import samSyncLogo from '../assets/samsync-logo.png';
 import { useRole } from '../auth/RoleContext';
 import { usePageContent } from '../context/PageContentContext';
 import { useTheme } from '../context/ThemeContext';
-import { RoleName } from '../types';
+import { AccessRequestsResponse, RoleName } from '../types';
 import { CommandPalette } from './CommandPalette';
 import { HelpDrawer } from './HelpDrawer';
 import { PageEditorDrawer, PageOverrideBanner } from './PageHeaderBanner';
@@ -74,16 +75,47 @@ export const Layout: React.FC = () => {
   const [editorOpen, setEditorOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [adminAlertCount, setAdminAlertCount] = useState(0);
   const { role, setRole, currentUserName, can, authStatus, isAuthenticatedMode, logout } = useRole();
   const { customPages, getOverride } = usePageContent();
   const { theme, toggleTheme } = useTheme();
   const location = useLocation();
+  const canManageUsers = can('users:manage');
 
   useEffect(() => {
     fetch('/api/health')
       .then((r) => setApiConnected(r.ok))
       .catch(() => setApiConnected(false));
   }, [location.pathname]);
+
+  useEffect(() => {
+    if (!canManageUsers || !isAuthenticatedMode) {
+      setAdminAlertCount(0);
+      return;
+    }
+
+    let cancelled = false;
+    const refreshAlerts = async () => {
+      try {
+        const res = await fetch('/api/auth/access-requests', { credentials: 'include' });
+        if (!res.ok || cancelled) return;
+        const data = (await res.json()) as AccessRequestsResponse;
+        if (!cancelled) {
+          setAdminAlertCount((data.pendingCount ?? 0) + (data.passwordResetAlerts?.length ?? 0));
+        }
+      } catch {
+        // Ignore transient network errors for background alert poll
+      }
+    };
+
+    void refreshAlerts();
+    const onUpdated = () => void refreshAlerts();
+    window.addEventListener('samsync:access-requests-updated', onUpdated);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('samsync:access-requests-updated', onUpdated);
+    };
+  }, [canManageUsers, isAuthenticatedMode, location.pathname]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -144,6 +176,11 @@ export const Layout: React.FC = () => {
                   >
                     <Icon size={17} aria-hidden="true" />
                     <span className="nav-label">{item.label}</span>
+                    {item.to === '/users' && adminAlertCount > 0 && (
+                      <span className="nav-badge" aria-label={`${adminAlertCount} pending admin alerts`}>
+                        {adminAlertCount}
+                      </span>
+                    )}
                   </NavLink>
                 );
               })}
@@ -213,6 +250,19 @@ export const Layout: React.FC = () => {
           </div>
 
           <div className="topbar-right">
+            {canManageUsers && isAuthenticatedMode && adminAlertCount > 0 && (
+              <Link
+                to="/users"
+                className="topbar-alert-pill"
+                title="Review pending access requests and password reset alerts"
+              >
+                <Bell size={13} aria-hidden="true" />
+                <span>
+                  {adminAlertCount} Access {adminAlertCount === 1 ? 'Alert' : 'Alerts'}
+                </span>
+              </Link>
+            )}
+
             <button
               type="button"
               className="btn"

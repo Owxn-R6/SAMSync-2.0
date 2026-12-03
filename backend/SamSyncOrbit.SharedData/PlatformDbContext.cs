@@ -9,6 +9,7 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
     // shared.*
     public DbSet<SharedUser> Users => Set<SharedUser>();
     public DbSet<SharedLocalCredential> LocalCredentials => Set<SharedLocalCredential>();
+    public DbSet<SharedAccessRequest> AccessRequests => Set<SharedAccessRequest>();
     public DbSet<SharedUserPreference> UserPreferences => Set<SharedUserPreference>();
     public DbSet<SharedAccount> Accounts => Set<SharedAccount>();
     public DbSet<SharedAccountIdentifier> AccountIdentifiers => Set<SharedAccountIdentifier>();
@@ -59,6 +60,13 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
         {
             e.ToTable("local_credentials", "shared");
             e.HasKey(x => x.UserId);
+        });
+
+        modelBuilder.Entity<SharedAccessRequest>(e =>
+        {
+            e.ToTable("access_requests", "shared");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Email).HasColumnType("citext");
         });
 
         modelBuilder.Entity<SharedUserPreference>(e =>

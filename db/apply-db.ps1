@@ -13,7 +13,8 @@ $sqlFiles = @(
     (Join-Path $scriptDir '001_schemas_and_roles.sql'),
     (Join-Path $scriptDir '002_init_40_tables.sql'),
     (Join-Path $scriptDir '003_seed_dev_data.sql'),
-    (Join-Path $scriptDir '004_auth_credentials.sql')
+    (Join-Path $scriptDir '004_auth_credentials.sql'),
+    (Join-Path $scriptDir '005_access_requests.sql')
 )
 
 $securePwd = Read-Host -AsSecureString "Enter PostgreSQL password for '$AdminUser'"
