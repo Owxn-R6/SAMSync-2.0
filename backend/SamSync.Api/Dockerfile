@@ -1,13 +1,16 @@
 FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
+ARG TARGETARCH=amd64
 WORKDIR /src
 
 COPY SamSyncOrbit.SharedData/SamSyncOrbit.SharedData.csproj SamSyncOrbit.SharedData/
 COPY SamSync.Api/SamSync.Api.csproj SamSync.Api/
-RUN dotnet restore SamSync.Api/SamSync.Api.csproj
+RUN RID=$([ "$TARGETARCH" = "arm64" ] && echo "linux-arm64" || echo "linux-x64") && \
+    dotnet restore SamSync.Api/SamSync.Api.csproj -r "$RID"
 
 COPY SamSyncOrbit.SharedData/ SamSyncOrbit.SharedData/
 COPY SamSync.Api/ SamSync.Api/
-RUN dotnet publish SamSync.Api/SamSync.Api.csproj -c Release -o /app/publish /p:UseAppHost=false
+RUN RID=$([ "$TARGETARCH" = "arm64" ] && echo "linux-arm64" || echo "linux-x64") && \
+    dotnet publish SamSync.Api/SamSync.Api.csproj -c Release -r "$RID" --no-self-contained -o /app/publish /p:UseAppHost=false /p:PublishReadyToRun=true
 
 FROM mcr.microsoft.com/dotnet/aspnet:8.0 AS runtime
 WORKDIR /app

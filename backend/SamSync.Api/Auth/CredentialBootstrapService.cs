@@ -7,7 +7,7 @@ namespace SamSync.Api.Auth;
 public sealed class CredentialBootstrapService(
     IServiceScopeFactory scopeFactory,
     IConfiguration configuration,
-    ILogger<CredentialBootstrapService> logger) : IHostedService
+    ILogger<CredentialBootstrapService> logger) : BackgroundService
 {
     private static readonly string[] BootstrapEmails =
     [
@@ -15,8 +15,10 @@ public sealed class CredentialBootstrapService(
         "RobinHi@softcat.com",
     ];
 
-    public async Task StartAsync(CancellationToken cancellationToken)
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        await Task.Yield();
+
         var bootstrapPassword = configuration["AUTH_BOOTSTRAP_PASSWORD"];
         if (string.IsNullOrWhiteSpace(bootstrapPassword))
         {
@@ -41,7 +43,7 @@ public sealed class CredentialBootstrapService(
                 var user = await db.Users.AsNoTracking()
                     .FirstOrDefaultAsync(
                         u => u.Email == email && u.IsActive && u.ArchivedAt == null,
-                        cancellationToken);
+                        stoppingToken);
 
                 if (user is null)
                 {
@@ -50,7 +52,7 @@ public sealed class CredentialBootstrapService(
                 }
 
                 var exists = await db.LocalCredentials.AsNoTracking()
-                    .AnyAsync(c => c.UserId == user.Id, cancellationToken);
+                    .AnyAsync(c => c.UserId == user.Id, stoppingToken);
 
                 if (exists)
                 {
@@ -71,7 +73,7 @@ public sealed class CredentialBootstrapService(
 
             if (createdCount > 0)
             {
-                await db.SaveChangesAsync(cancellationToken);
+                await db.SaveChangesAsync(stoppingToken);
                 logger.LogInformation("Bootstrapped initial local credentials for {Count} user(s).", createdCount);
             }
         }
@@ -80,6 +82,4 @@ public sealed class CredentialBootstrapService(
             logger.LogError(ex, "CredentialBootstrapService failed during startup.");
         }
     }
-
-    public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 }

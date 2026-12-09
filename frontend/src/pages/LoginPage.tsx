@@ -15,6 +15,7 @@ import {
 import { SamSyncLogo } from '../components/SamSyncLogo';
 import { useRole } from '../auth/RoleContext';
 import { useTheme } from '../context/ThemeContext';
+import { prefetchAuthenticatedWorkspace } from '../routePrefetch';
 import { RoleName } from '../types';
 
 type AuthView = 'signin' | 'forgot' | 'request';
@@ -79,6 +80,7 @@ export const LoginPage: React.FC = () => {
     e.preventDefault();
     setError(null);
     setSubmitting(true);
+    prefetchAuthenticatedWorkspace();
     try {
       const signedIn = await login(email.trim(), password, rememberMe);
       if (signedIn.mustChangePassword) {
@@ -323,6 +325,7 @@ export const LoginPage: React.FC = () => {
                       required
                       placeholder="name@softcat.com"
                       value={email}
+                      onFocus={prefetchAuthenticatedWorkspace}
                       onChange={(e) => setEmail(e.target.value)}
                       disabled={submitting}
                     />
@@ -339,6 +342,7 @@ export const LoginPage: React.FC = () => {
                         required
                         placeholder="Enter your password"
                         value={password}
+                        onFocus={prefetchAuthenticatedWorkspace}
                         onChange={(e) => setPassword(e.target.value)}
                         disabled={submitting}
                       />

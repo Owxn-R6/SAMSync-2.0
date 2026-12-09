@@ -283,7 +283,7 @@ public static class SharedDataServiceCollectionExtensions
 {
     public static IServiceCollection AddSharedPostgres(this IServiceCollection services, string connectionString)
     {
-        services.AddDbContext<PlatformDbContext>(options =>
+        services.AddDbContextPool<PlatformDbContext>(options =>
             options.UseNpgsql(connectionString)
                    .UseSnakeCaseNamingConvention());
         return services;

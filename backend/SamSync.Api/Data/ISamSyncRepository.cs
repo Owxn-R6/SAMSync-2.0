@@ -11,8 +11,28 @@ public sealed class NotificationDto
     public string Message { get; set; } = string.Empty;
     public string? DeepLinkUrl { get; set; }
     public bool IsRead { get; set; }
+    public string? ReadAt { get; set; }
     public string CreatedAt { get; set; } = string.Empty;
 }
+
+public sealed record NotificationPreferencesDto(
+    bool InApp = true,
+    bool Email = false,
+    bool Teams = false,
+    bool MorningSummaryEnabled = true);
+
+public sealed record NotificationSummaryDto(
+    int UnreadCount,
+    int TotalCount);
+
+public sealed record AdminNotificationDispatch(
+    string Audience,
+    IReadOnlyList<Guid>? RecipientUserIds,
+    IReadOnlyList<string>? RecipientRoles,
+    string Title,
+    string Message,
+    string? DeepLinkUrl,
+    string? SentByEmail);
 
 public interface ISamSyncRepository
 {
@@ -51,6 +71,11 @@ public interface ISamSyncRepository
     Task<TimelineNote> CreateNoteAsync(TimelineNote note, string actorEmail, CancellationToken ct = default);
     Task<bool> DeleteNoteAsync(string id, CancellationToken ct = default);
 
-    Task<IReadOnlyList<NotificationDto>> GetNotificationsAsync(CancellationToken ct = default);
-    Task<bool> MarkNotificationReadAsync(string id, CancellationToken ct = default);
+    Task<IReadOnlyList<NotificationDto>> GetNotificationsAsync(Guid? recipientUserId, bool unreadOnly = false, CancellationToken ct = default);
+    Task<NotificationSummaryDto> GetNotificationSummaryAsync(Guid? recipientUserId, CancellationToken ct = default);
+    Task<bool> MarkNotificationReadAsync(string id, Guid? recipientUserId, CancellationToken ct = default);
+    Task<int> MarkAllNotificationsReadAsync(Guid? recipientUserId, CancellationToken ct = default);
+    Task<NotificationPreferencesDto> GetNotificationPreferencesAsync(Guid? userId, CancellationToken ct = default);
+    Task<NotificationPreferencesDto> UpdateNotificationPreferencesAsync(Guid? userId, NotificationPreferencesDto preferences, CancellationToken ct = default);
+    Task<int> DispatchDirectNotificationsAsync(AdminNotificationDispatch dispatch, CancellationToken ct = default);
 }

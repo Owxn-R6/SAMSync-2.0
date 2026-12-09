@@ -76,6 +76,14 @@ param allowedClientIp string = ''
 @secure()
 param authSigningKey string = ''
 
+@description('Optional shared secret for internal service-to-service calls (X-Internal-Key)')
+@secure()
+param internalServiceKey string = ''
+
+@description('Optional incoming webhook URL (Teams/Slack/dev webhook) for Notification Engine alerts')
+@secure()
+param notificationWebhookUrl string = ''
+
 var uniqueSuffix = take(uniqueString(resourceGroup().id, environmentName), 6)
 var cleanPrefix = toLower(replace(namePrefix, '-', ''))
 var storageAccountName = take('${cleanPrefix}${environmentName}${uniqueSuffix}', 24)
@@ -350,17 +358,26 @@ resource samsyncApiApp 'Microsoft.App/containerApps@2024-03-01' = {
         targetPort: 8080
         transport: 'auto'
       }
-      secrets: concat([
-        {
-          name: 'pg-conn'
-          value: 'Host=${postgresServer.properties.fullyQualifiedDomainName};Database=${pgDbName};Username=${postgresAdminLogin};Password=${postgresAdminPassword};Ssl Mode=Require;'
-        }
-      ], empty(authSigningKey) ? [] : [
-        {
-          name: 'auth-signing-key'
-          value: authSigningKey
-        }
-      ])
+      secrets: concat(
+        [
+          {
+            name: 'pg-conn'
+            value: 'Host=${postgresServer.properties.fullyQualifiedDomainName};Database=${pgDbName};Username=${postgresAdminLogin};Password=${postgresAdminPassword};Ssl Mode=Require;'
+          }
+        ],
+        empty(authSigningKey) ? [] : [
+          {
+            name: 'auth-signing-key'
+            value: authSigningKey
+          }
+        ],
+        empty(internalServiceKey) ? [] : [
+          {
+            name: 'internal-service-key'
+            value: internalServiceKey
+          }
+        ]
+      )
     }
     template: {
       containers: [
@@ -371,29 +388,42 @@ resource samsyncApiApp 'Microsoft.App/containerApps@2024-03-01' = {
             cpu: json('0.25')
             memory: '0.5Gi'
           }
-          env: concat([
-            {
-              name: 'ASPNETCORE_URLS'
-              value: 'http://+:8080'
-            }
-            {
-              name: 'ASPNETCORE_ENVIRONMENT'
-              value: environmentName == 'prod' ? 'Production' : 'Development'
-            }
-            {
-              name: 'STORAGE_ACCOUNT_URL'
-              value: storageAccount.properties.primaryEndpoints.blob
-            }
-            {
-              name: 'ConnectionStrings__Default'
-              secretRef: 'pg-conn'
-            }
-          ], empty(authSigningKey) ? [] : [
-            {
-              name: 'AUTH_SIGNING_KEY'
-              secretRef: 'auth-signing-key'
-            }
-          ])
+          env: concat(
+            [
+              {
+                name: 'ASPNETCORE_URLS'
+                value: 'http://+:8080'
+              }
+              {
+                name: 'ASPNETCORE_ENVIRONMENT'
+                value: environmentName == 'prod' ? 'Production' : 'Development'
+              }
+              {
+                name: 'STORAGE_ACCOUNT_URL'
+                value: storageAccount.properties.primaryEndpoints.blob
+              }
+              {
+                name: 'NOTIFY_ENGINE_URL'
+                value: 'https://${notifyEngineApp.properties.configuration.ingress.fqdn}'
+              }
+              {
+                name: 'ConnectionStrings__Default'
+                secretRef: 'pg-conn'
+              }
+            ],
+            empty(authSigningKey) ? [] : [
+              {
+                name: 'AUTH_SIGNING_KEY'
+                secretRef: 'auth-signing-key'
+              }
+            ],
+            empty(internalServiceKey) ? [] : [
+              {
+                name: 'INTERNAL_SERVICE_KEY'
+                secretRef: 'internal-service-key'
+              }
+            ]
+          )
         }
       ]
       scale: {
@@ -489,7 +519,19 @@ resource notifyEngineApp 'Microsoft.App/containerApps@2024-03-01' = {
             name: 'ghcr-pat'
             value: ghcrPassword
           }
-        ] : []
+        ] : [],
+        empty(internalServiceKey) ? [] : [
+          {
+            name: 'internal-service-key'
+            value: internalServiceKey
+          }
+        ],
+        empty(notificationWebhookUrl) ? [] : [
+          {
+            name: 'notification-webhook-url'
+            value: notificationWebhookUrl
+          }
+        ]
       )
     }
     template: {
@@ -501,20 +543,34 @@ resource notifyEngineApp 'Microsoft.App/containerApps@2024-03-01' = {
             cpu: json('0.25')
             memory: '0.5Gi'
           }
-          env: [
-            {
-              name: 'ASPNETCORE_URLS'
-              value: 'http://+:8080'
-            }
-            {
-              name: 'ASPNETCORE_ENVIRONMENT'
-              value: environmentName == 'prod' ? 'Production' : 'Development'
-            }
-            {
-              name: 'ConnectionStrings__Default'
-              secretRef: 'pg-conn'
-            }
-          ]
+          env: concat(
+            [
+              {
+                name: 'ASPNETCORE_URLS'
+                value: 'http://+:8080'
+              }
+              {
+                name: 'ASPNETCORE_ENVIRONMENT'
+                value: environmentName == 'prod' ? 'Production' : 'Development'
+              }
+              {
+                name: 'ConnectionStrings__Default'
+                secretRef: 'pg-conn'
+              }
+            ],
+            empty(internalServiceKey) ? [] : [
+              {
+                name: 'INTERNAL_SERVICE_KEY'
+                secretRef: 'internal-service-key'
+              }
+            ],
+            empty(notificationWebhookUrl) ? [] : [
+              {
+                name: 'NOTIFICATION_WEBHOOK_URL'
+                secretRef: 'notification-webhook-url'
+              }
+            ]
+          )
         }
       ]
       scale: {

@@ -1,56 +1,79 @@
-import React from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import React, { Suspense, lazy } from 'react';
 import { RoleProvider, useRole } from './auth/RoleContext';
-import { LoginPage } from './pages/LoginPage';
-import { Layout } from './components/Layout';
-import { PageContentProvider } from './context/PageContentContext';
-import { SamSyncDataProvider } from './context/SamSyncDataContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { ToastProvider } from './context/ToastContext';
-import { AccountDetailPage } from './pages/AccountDetailPage';
-import { AccountsPage } from './pages/AccountsPage';
-import { BugsFeaturesPage } from './pages/BugsFeaturesPage';
-import { CaseDetailPage } from './pages/CaseDetailPage';
-import { CasesPage } from './pages/CasesPage';
-import { ConsultancyDetailPage } from './pages/ConsultancyDetailPage';
-import { ConsultancyPage } from './pages/ConsultancyPage';
-import { CustomPageView } from './pages/CustomPageView';
-import { DocumentDetailPage } from './pages/DocumentDetailPage';
-import { DocumentsPage } from './pages/DocumentsPage';
-import { HomePage } from './pages/HomePage';
-import { PageStudioPage } from './pages/PageStudioPage';
-import { ReportingPage } from './pages/ReportingPage';
-import { ServerOverviewPage } from './pages/ServerOverviewPage';
-import { ServiceNowMappingPage } from './pages/ServiceNowMappingPage';
-import { TasksPage } from './pages/TasksPage';
-import { UsersRolesPage } from './pages/UsersRolesPage';
+import { loadAuthenticatedApp } from './routePrefetch';
+
+const LoginPage = lazy(() => import('./pages/LoginPage').then((m) => ({ default: m.LoginPage })));
+const AuthenticatedApp = lazy(() => loadAuthenticatedApp());
+
+function readHadSessionHint(): boolean {
+  try {
+    return window.sessionStorage.getItem('samsync_had_session') === '1';
+  } catch {
+    return false;
+  }
+}
+
+const AuthLoadingSkeleton: React.FC = () => {
+  if (readHadSessionHint()) {
+    return (
+      <div className="auth-loading-shell" role="status" aria-busy="true" aria-label="Loading workspace">
+        <div className="auth-loading-sidebar" aria-hidden="true">
+          <div className="skeleton-bar" style={{ width: '58%', height: 24, marginBottom: 24 }} />
+          <div className="skeleton-bar" style={{ width: '82%', height: 14, marginBottom: 12 }} />
+          <div className="skeleton-bar" style={{ width: '74%', height: 14, marginBottom: 12 }} />
+          <div className="skeleton-bar" style={{ width: '86%', height: 14, marginBottom: 12 }} />
+          <div className="skeleton-bar" style={{ width: '68%', height: 14 }} />
+        </div>
+        <div className="auth-loading-main" aria-hidden="true">
+          <div className="auth-loading-topbar">
+            <div className="skeleton-bar" style={{ width: 160, height: 18 }} />
+            <div className="skeleton-bar" style={{ width: 120, height: 18 }} />
+          </div>
+          <div className="route-skeleton">
+            <div className="skeleton-bar skeleton-title" />
+            <div className="skeleton-grid">
+              <div className="skeleton-card" />
+              <div className="skeleton-card" />
+              <div className="skeleton-card" />
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="auth-loading-card-wrap" role="status" aria-busy="true" aria-label="Verifying session">
+      <div className="auth-loading-card" aria-hidden="true">
+        <div className="skeleton-bar" style={{ width: 96, height: 26, marginBottom: 22 }} />
+        <div className="skeleton-bar" style={{ width: '72%', height: 20, marginBottom: 10 }} />
+        <div className="skeleton-bar" style={{ width: '90%', height: 14, marginBottom: 24 }} />
+        <div className="skeleton-bar" style={{ width: '100%', height: 38, marginBottom: 14 }} />
+        <div className="skeleton-bar" style={{ width: '100%', height: 38, marginBottom: 20 }} />
+        <div className="skeleton-bar" style={{ width: '100%', height: 40 }} />
+      </div>
+    </div>
+  );
+};
 
 const AuthGate: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { authStatus, user } = useRole();
 
   if (authStatus === 'loading') {
-    return (
-      <div
-        style={{
-          minHeight: '100vh',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          background: 'var(--bg)',
-          color: 'var(--muted)',
-          fontWeight: 600,
-        }}
-      >
-        Verifying session...
-      </div>
-    );
+    return <AuthLoadingSkeleton />;
   }
 
   if (authStatus === 'unauthenticated' || user?.mustChangePassword) {
-    return <LoginPage />;
+    return (
+      <Suspense fallback={<AuthLoadingSkeleton />}>
+        <LoginPage />
+      </Suspense>
+    );
   }
 
-  return <>{children}</>;
+  return <Suspense fallback={<AuthLoadingSkeleton />}>{children}</Suspense>;
 };
 
 export const App: React.FC = () => {
@@ -59,34 +82,7 @@ export const App: React.FC = () => {
       <ToastProvider>
         <RoleProvider>
           <AuthGate>
-            <SamSyncDataProvider>
-              <PageContentProvider>
-                <BrowserRouter>
-                <Routes>
-                  <Route element={<Layout />}>
-                    <Route path="/" element={<HomePage />} />
-                    <Route path="/accounts" element={<AccountsPage />} />
-                    <Route path="/accounts/:id" element={<AccountDetailPage />} />
-                    <Route path="/consultancy" element={<ConsultancyPage />} />
-                    <Route path="/consultancy/:id" element={<ConsultancyDetailPage />} />
-                    <Route path="/tasks" element={<TasksPage />} />
-                    <Route path="/documents" element={<DocumentsPage />} />
-                    <Route path="/documents/:id" element={<DocumentDetailPage />} />
-                    <Route path="/servers" element={<ServerOverviewPage />} />
-                    <Route path="/reporting" element={<ReportingPage />} />
-                    <Route path="/bugs-features" element={<BugsFeaturesPage />} />
-                    <Route path="/cases" element={<CasesPage />} />
-                    <Route path="/cases/:id" element={<CaseDetailPage />} />
-                    <Route path="/mappings" element={<ServiceNowMappingPage />} />
-                    <Route path="/users" element={<UsersRolesPage />} />
-                    <Route path="/studio" element={<PageStudioPage />} />
-                    <Route path="/custom/:slug" element={<CustomPageView />} />
-                    <Route path="*" element={<Navigate to="/" replace />} />
-                  </Route>
-                </Routes>
-                </BrowserRouter>
-              </PageContentProvider>
-            </SamSyncDataProvider>
+            <AuthenticatedApp />
           </AuthGate>
         </RoleProvider>
       </ToastProvider>

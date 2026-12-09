@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { postWithFallback, putWithFallback } from '../api/client';
 import { useRole } from '../auth/RoleContext';
 import {
@@ -123,8 +123,13 @@ const SamSyncDataContext = createContext<SamSyncDataContextValue | undefined>(un
 export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { role } = useRole();
   const [data, setData] = useState<DataState>(loadInitialData);
+  const isFirstRender = useRef(true);
 
   useEffect(() => {
+    if (isFirstRender.current) {
+      isFirstRender.current = false;
+      return;
+    }
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
     } catch {

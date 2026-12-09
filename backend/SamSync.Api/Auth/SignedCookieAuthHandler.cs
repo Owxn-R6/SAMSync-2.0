@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using SamSyncOrbit.SharedData;
+using SamSyncOrbit.SharedData.Entities;
 
 namespace SamSync.Api.Auth;
 
@@ -20,6 +21,7 @@ public sealed class SignedCookieAuthHandler(
 {
     public const string SchemeName = "SignedCookieAuth";
     public const string CookieName = "samsync_session";
+    public const string AuthenticatedUserItemKey = "SamSync.AuthenticatedUser";
     public const string ImpersonatedByUserIdClaim = "impersonated_by_user_id";
     public const string ImpersonatedByEmailClaim = "impersonated_by_email";
     public const string ImpersonatedByNameClaim = "impersonated_by_name";
@@ -140,10 +142,26 @@ public sealed class SignedCookieAuthHandler(
             return AuthenticateResult.NoResult();
         }
 
-        var actorUser = await db.Users.AsNoTracking()
-            .FirstOrDefaultAsync(
-                u => u.Id == payload.UserId && u.IsActive && u.ArchivedAt == null,
-                Context.RequestAborted);
+        SharedUser? actorUser;
+        SharedUser? targetUser = null;
+
+        if (payload.ImpersonatingUserId.HasValue && payload.ImpersonatingUserId.Value != payload.UserId)
+        {
+            var users = await db.Users.AsNoTracking()
+                .Where(u => (u.Id == payload.UserId || u.Id == payload.ImpersonatingUserId.Value)
+                            && u.IsActive
+                            && u.ArchivedAt == null)
+                .ToListAsync(Context.RequestAborted);
+            actorUser = users.FirstOrDefault(u => u.Id == payload.UserId);
+            targetUser = users.FirstOrDefault(u => u.Id == payload.ImpersonatingUserId.Value);
+        }
+        else
+        {
+            actorUser = await db.Users.AsNoTracking()
+                .FirstOrDefaultAsync(
+                    u => u.Id == payload.UserId && u.IsActive && u.ArchivedAt == null,
+                    Context.RequestAborted);
+        }
 
         if (actorUser is null)
         {
@@ -154,34 +172,28 @@ public sealed class SignedCookieAuthHandler(
                             r => string.Equals(r, actorUser.AppRole, StringComparison.OrdinalIgnoreCase))
                         ?? Roles.ReadOnly;
 
+        var effectiveUser = actorUser;
         var claims = new List<Claim>();
-        if (payload.ImpersonatingUserId.HasValue && actorRole == Roles.Admin)
+        if (targetUser is not null && actorRole == Roles.Admin)
         {
-            var targetUser = await db.Users.AsNoTracking()
-                .FirstOrDefaultAsync(
-                    u => u.Id == payload.ImpersonatingUserId.Value && u.IsActive && u.ArchivedAt == null,
-                    Context.RequestAborted);
+            effectiveUser = targetUser;
+            var targetRole = Roles.All.FirstOrDefault(
+                                 r => string.Equals(r, targetUser.AppRole, StringComparison.OrdinalIgnoreCase))
+                             ?? Roles.ReadOnly;
 
-            if (targetUser is not null && targetUser.Id != actorUser.Id)
+            claims.Add(new Claim(ClaimTypes.NameIdentifier, targetUser.Id.ToString()));
+            claims.Add(new Claim(ClaimTypes.Name, targetUser.FullName));
+            claims.Add(new Claim(ClaimTypes.Email, targetUser.Email));
+            claims.Add(new Claim(ClaimTypes.Role, targetRole));
+            claims.Add(new Claim("app_role", targetRole));
+            claims.Add(new Claim("remember_me", payload.RememberMe ? "true" : "false"));
+            claims.Add(new Claim(ImpersonatedByUserIdClaim, actorUser.Id.ToString()));
+            claims.Add(new Claim(ImpersonatedByEmailClaim, actorUser.Email));
+            claims.Add(new Claim(ImpersonatedByNameClaim, actorUser.FullName));
+            claims.Add(new Claim(ImpersonatedByRoleClaim, actorRole));
+            if (payload.ImpersonationSessionId.HasValue)
             {
-                var targetRole = Roles.All.FirstOrDefault(
-                                     r => string.Equals(r, targetUser.AppRole, StringComparison.OrdinalIgnoreCase))
-                                 ?? Roles.ReadOnly;
-
-                claims.Add(new Claim(ClaimTypes.NameIdentifier, targetUser.Id.ToString()));
-                claims.Add(new Claim(ClaimTypes.Name, targetUser.FullName));
-                claims.Add(new Claim(ClaimTypes.Email, targetUser.Email));
-                claims.Add(new Claim(ClaimTypes.Role, targetRole));
-                claims.Add(new Claim("app_role", targetRole));
-                claims.Add(new Claim("remember_me", payload.RememberMe ? "true" : "false"));
-                claims.Add(new Claim(ImpersonatedByUserIdClaim, actorUser.Id.ToString()));
-                claims.Add(new Claim(ImpersonatedByEmailClaim, actorUser.Email));
-                claims.Add(new Claim(ImpersonatedByNameClaim, actorUser.FullName));
-                claims.Add(new Claim(ImpersonatedByRoleClaim, actorRole));
-                if (payload.ImpersonationSessionId.HasValue)
-                {
-                    claims.Add(new Claim(ImpersonationSessionIdClaim, payload.ImpersonationSessionId.Value.ToString()));
-                }
+                claims.Add(new Claim(ImpersonationSessionIdClaim, payload.ImpersonationSessionId.Value.ToString()));
             }
         }
 
@@ -195,6 +207,7 @@ public sealed class SignedCookieAuthHandler(
             claims.Add(new Claim("remember_me", payload.RememberMe ? "true" : "false"));
         }
 
+        Context.Items[AuthenticatedUserItemKey] = effectiveUser;
         var identity = new ClaimsIdentity(claims, SchemeName);
         var principal = new ClaimsPrincipal(identity);
         return AuthenticateResult.Success(new AuthenticationTicket(principal, SchemeName));

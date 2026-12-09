@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   Activity,
@@ -25,14 +25,24 @@ import {
   Users,
 } from 'lucide-react';
 import { SamSyncLogo } from './SamSyncLogo';
+import { NotificationCenter } from './NotificationCenter';
 import { useRole } from '../auth/RoleContext';
 import { usePageContent } from '../context/PageContentContext';
 import { useTheme } from '../context/ThemeContext';
 import { useToast } from '../context/ToastContext';
+import { prefetchRoute } from '../routePrefetch';
 import { AccessRequestsResponse, RoleName } from '../types';
-import { CommandPalette } from './CommandPalette';
-import { HelpDrawer } from './HelpDrawer';
-import { PageEditorDrawer, PageOverrideBanner } from './PageHeaderBanner';
+import { PageOverrideBanner } from './PageHeaderBanner';
+
+const CommandPalette = lazy(() =>
+  import('./CommandPalette').then((m) => ({ default: m.CommandPalette }))
+);
+const HelpDrawer = lazy(() =>
+  import('./HelpDrawer').then((m) => ({ default: m.HelpDrawer }))
+);
+const PageEditorDrawer = lazy(() =>
+  import('./PageHeaderBanner').then((m) => ({ default: m.PageEditorDrawer }))
+);
 
 interface NavGroup {
   label: string;
@@ -70,14 +80,6 @@ const NAV_GROUPS: NavGroup[] = [
 const ALL_NAV_ITEMS = NAV_GROUPS.flatMap((g) => g.items);
 
 export const Layout: React.FC = () => {
-  const [collapsed, setCollapsed] = useState(false);
-  const [mobileNavOpen, setMobileNavOpen] = useState(false);
-  const [apiConnected, setApiConnected] = useState(false);
-  const [editorOpen, setEditorOpen] = useState(false);
-  const [paletteOpen, setPaletteOpen] = useState(false);
-  const [helpOpen, setHelpOpen] = useState(false);
-  const [adminAlertCount, setAdminAlertCount] = useState(0);
-  const [stoppingImpersonation, setStoppingImpersonation] = useState(false);
   const {
     role,
     setRole,
@@ -90,6 +92,14 @@ export const Layout: React.FC = () => {
     stopImpersonation,
     logout,
   } = useRole();
+  const [collapsed, setCollapsed] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [apiConnected, setApiConnected] = useState(isAuthenticatedMode);
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [adminAlertCount, setAdminAlertCount] = useState(0);
+  const [stoppingImpersonation, setStoppingImpersonation] = useState(false);
   const { customPages, getOverride } = usePageContent();
   const { theme, toggleTheme } = useTheme();
   const { showToast } = useToast();
@@ -100,10 +110,40 @@ export const Layout: React.FC = () => {
 
   useEffect(() => {
     setMobileNavOpen(false);
-    fetch('/api/health')
-      .then((r) => setApiConnected(r.ok))
-      .catch(() => setApiConnected(false));
   }, [location.pathname]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const checkHealth = () => {
+      if (document.visibilityState === 'hidden') return;
+      fetch('/api/health')
+        .then((r) => {
+          if (!cancelled) setApiConnected(r.ok);
+        })
+        .catch(() => {
+          if (!cancelled) setApiConnected(false);
+        });
+    };
+
+    if (isAuthenticatedMode) {
+      setApiConnected(true);
+    } else {
+      checkHealth();
+    }
+
+    const intervalId = window.setInterval(checkHealth, 60_000);
+    const onOnline = () => checkHealth();
+    const onOffline = () => setApiConnected(false);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(intervalId);
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, [isAuthenticatedMode]);
 
   useEffect(() => {
     if (!canManageUsers || !isAuthenticatedMode) {
@@ -112,10 +152,13 @@ export const Layout: React.FC = () => {
     }
 
     let cancelled = false;
+    let lastFetchedAt = 0;
+
     const refreshAlerts = async () => {
       try {
         const res = await fetch('/api/auth/access-requests', { credentials: 'include' });
         if (!res.ok || cancelled) return;
+        lastFetchedAt = Date.now();
         const data = (await res.json()) as AccessRequestsResponse;
         if (!cancelled) {
           setAdminAlertCount((data.pendingCount ?? 0) + (data.passwordResetAlerts?.length ?? 0));
@@ -127,12 +170,19 @@ export const Layout: React.FC = () => {
 
     void refreshAlerts();
     const onUpdated = () => void refreshAlerts();
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible' && Date.now() - lastFetchedAt > 60_000) {
+        void refreshAlerts();
+      }
+    };
     window.addEventListener('samsync:access-requests-updated', onUpdated);
+    document.addEventListener('visibilitychange', onVisibilityChange);
     return () => {
       cancelled = true;
       window.removeEventListener('samsync:access-requests-updated', onUpdated);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
     };
-  }, [canManageUsers, isAuthenticatedMode, location.pathname]);
+  }, [canManageUsers, isAuthenticatedMode]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -227,6 +277,8 @@ export const Layout: React.FC = () => {
                     end={item.end}
                     className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
                     title={item.label}
+                    onMouseEnter={() => prefetchRoute(item.to)}
+                    onFocus={() => prefetchRoute(item.to)}
                   >
                     <Icon size={16} strokeWidth={1.5} aria-hidden="true" />
                     <span className="nav-label">{item.label}</span>
@@ -245,6 +297,8 @@ export const Layout: React.FC = () => {
                   to={`/custom/${cp.slug}`}
                   className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
                   title={cp.title}
+                  onMouseEnter={() => prefetchRoute(`/custom/${cp.slug}`)}
+                  onFocus={() => prefetchRoute(`/custom/${cp.slug}`)}
                 >
                   <FileCode2 size={16} strokeWidth={1.5} aria-hidden="true" />
                   <span className="nav-label">{cp.title}</span>
@@ -261,6 +315,8 @@ export const Layout: React.FC = () => {
                   to="/users"
                   className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
                   title="User Management"
+                  onMouseEnter={() => prefetchRoute('/users')}
+                  onFocus={() => prefetchRoute('/users')}
                 >
                   <Users size={16} strokeWidth={1.5} aria-hidden="true" />
                   <span className="nav-label">User Management</span>
@@ -276,6 +332,8 @@ export const Layout: React.FC = () => {
                   to="/studio"
                   className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
                   title="Page Studio"
+                  onMouseEnter={() => prefetchRoute('/studio')}
+                  onFocus={() => prefetchRoute('/studio')}
                 >
                   <Code2 size={16} strokeWidth={1.5} aria-hidden="true" />
                   <span className="nav-label">Page Studio</span>
@@ -344,6 +402,8 @@ export const Layout: React.FC = () => {
             </div>
 
             <div className="topbar-right">
+              <NotificationCenter apiConnected={apiConnected} />
+
               {canManageUsers && isAuthenticatedMode && adminAlertCount > 0 && (
                 <Link
                   to="/users"
@@ -457,7 +517,20 @@ export const Layout: React.FC = () => {
           {location.pathname !== '/studio' && !location.pathname.startsWith('/custom/') && (
             <PageOverrideBanner routePath={location.pathname} />
           )}
-          <Outlet />
+          <Suspense
+            fallback={
+              <div className="route-skeleton" aria-busy="true" aria-label="Loading page">
+                <div className="skeleton-bar skeleton-title" />
+                <div className="skeleton-grid">
+                  <div className="skeleton-card" />
+                  <div className="skeleton-card" />
+                  <div className="skeleton-card" />
+                </div>
+              </div>
+            }
+          >
+            <Outlet />
+          </Suspense>
           <footer className="print-footer-band" aria-hidden="true">
             <SamSyncLogo tone="chrome" decorative style={{ height: 24, width: 'auto', display: 'block' }} />
             <span>Softcat SAM Operations &bull; Internal Confidential</span>
@@ -465,13 +538,25 @@ export const Layout: React.FC = () => {
         </main>
       </div>
 
-      <PageEditorDrawer
-        routePath={location.pathname}
-        open={editorOpen}
-        onClose={() => setEditorOpen(false)}
-      />
-      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
-      <HelpDrawer open={helpOpen} onClose={() => setHelpOpen(false)} />
+      {editorOpen && (
+        <Suspense fallback={null}>
+          <PageEditorDrawer
+            routePath={location.pathname}
+            open={editorOpen}
+            onClose={() => setEditorOpen(false)}
+          />
+        </Suspense>
+      )}
+      {paletteOpen && (
+        <Suspense fallback={null}>
+          <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
+        </Suspense>
+      )}
+      {helpOpen && (
+        <Suspense fallback={null}>
+          <HelpDrawer open={helpOpen} onClose={() => setHelpOpen(false)} />
+        </Suspense>
+      )}
     </div>
   );
 };

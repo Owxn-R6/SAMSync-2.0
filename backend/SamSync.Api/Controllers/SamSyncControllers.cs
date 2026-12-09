@@ -286,17 +286,3 @@ public sealed class NotesController(ISamSyncRepository repo) : ControllerBase
     public async Task<IActionResult> Delete(string id, CancellationToken ct)
         => await repo.DeleteNoteAsync(id, ct) ? NoContent() : NotFound();
 }
-
-[ApiController]
-[Route("api/notifications")]
-[Authorize(Policy = AuthorizationPolicies.AnyAuthenticated)]
-public sealed class NotificationsController(ISamSyncRepository repo) : ControllerBase
-{
-    [HttpGet]
-    public async Task<ActionResult<IEnumerable<NotificationDto>>> GetAll(CancellationToken ct)
-        => Ok(await repo.GetNotificationsAsync(ct));
-
-    [HttpPost("{id}/read")]
-    public async Task<IActionResult> MarkRead(string id, CancellationToken ct)
-        => await repo.MarkNotificationReadAsync(id, ct) ? NoContent() : NotFound();
-}

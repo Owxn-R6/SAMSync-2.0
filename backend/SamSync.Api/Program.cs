@@ -1,15 +1,25 @@
 using Microsoft.AspNetCore.Authentication;
 using SamSync.Api.Auth;
 using SamSync.Api.Data;
+using SamSync.Api.Services;
 using SamSyncOrbit.SharedData;
 using SamSyncOrbit.SharedData.Messaging;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers();
+builder.Services.AddResponseCompression(options =>
+{
+    options.EnableForHttps = true;
+});
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 builder.Services.AddSingleton<InMemoryStore>();
+builder.Services.AddHttpClient(NotifyEngineClient.HttpClientName, client =>
+{
+    client.Timeout = Timeout.InfiniteTimeSpan;
+});
+builder.Services.AddSingleton<NotifyEngineClient>();
 
 var pgConnection = builder.Configuration.GetConnectionString("Default");
 var usePostgres = !string.IsNullOrWhiteSpace(pgConnection);
@@ -29,7 +39,7 @@ builder.Services.AddCors(options =>
 if (usePostgres)
 {
     builder.Services.AddSharedPostgres(pgConnection!);
-    builder.Services.AddScoped<IMessageBus, PostgresOutboxMessageBus>();
+    builder.Services.AddScoped<IMessageBus, NotifyingOutboxMessageBus>();
     builder.Services.AddScoped<ISamSyncRepository, PostgresSamSyncRepository>();
     builder.Services.AddHostedService<CredentialBootstrapService>();
     builder.Services.AddAuthentication(SignedCookieAuthHandler.SchemeName)
@@ -54,6 +64,7 @@ if (enableSwagger)
     app.UseSwaggerUI();
 }
 
+app.UseResponseCompression();
 app.UseCors("LocalFrontend");
 app.UseAuthentication();
 app.UseAuthorization();

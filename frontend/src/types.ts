@@ -483,3 +483,46 @@ export interface CustomPage {
   updatedBy: string;
   updatedAt: string;
 }
+
+export interface NotificationItem {
+  id: string;
+  sourceApp: string;
+  eventType: string;
+  title: string;
+  message: string;
+  deepLinkUrl?: string | null;
+  isRead: boolean;
+  readAt?: string | null;
+  createdAt: string;
+}
+
+export interface NotificationSummary {
+  unreadCount: number;
+  totalCount: number;
+}
+
+export interface NotificationPreferences {
+  inApp: boolean;
+  email: boolean;
+  teams: boolean;
+  morningSummaryEnabled: boolean;
+}
+
+export type NotificationAudience = 'all' | 'users' | 'roles';
+
+export interface AdminSendNotificationPayload {
+  audience: NotificationAudience;
+  recipientUserIds?: string[];
+  recipientRoles?: string[];
+  title: string;
+  message: string;
+  deepLinkUrl?: string | null;
+  channels?: string[];
+}
+
+export interface AdminSendNotificationResponse {
+  eventId: string;
+  audience: string;
+  deliveredCount: number;
+  processedCount: number;
+}

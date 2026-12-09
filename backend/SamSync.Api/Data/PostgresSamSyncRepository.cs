@@ -950,9 +950,22 @@ public sealed class PostgresSamSyncRepository(PlatformDbContext db, IMessageBus 
         return true;
     }
 
-    public async Task<IReadOnlyList<NotificationDto>> GetNotificationsAsync(CancellationToken ct = default)
+    public async Task<IReadOnlyList<NotificationDto>> GetNotificationsAsync(
+        Guid? recipientUserId,
+        bool unreadOnly = false,
+        CancellationToken ct = default)
     {
-        return await db.Notifications.AsNoTracking()
+        var query = db.Notifications.AsNoTracking().AsQueryable();
+        if (recipientUserId.HasValue)
+        {
+            query = query.Where(n => n.RecipientUserId == recipientUserId.Value);
+        }
+        if (unreadOnly)
+        {
+            query = query.Where(n => !n.IsRead);
+        }
+
+        return await query
             .OrderByDescending(n => n.CreatedAt)
             .Take(50)
             .Select(n => new NotificationDto
@@ -964,20 +977,216 @@ public sealed class PostgresSamSyncRepository(PlatformDbContext db, IMessageBus 
                 Message = n.Message,
                 DeepLinkUrl = n.DeepLinkUrl,
                 IsRead = n.IsRead,
+                ReadAt = n.ReadAt.HasValue ? n.ReadAt.Value.ToString("O") : null,
                 CreatedAt = n.CreatedAt.ToString("O")
             })
             .ToListAsync(ct);
     }
 
-    public async Task<bool> MarkNotificationReadAsync(string id, CancellationToken ct = default)
+    public async Task<NotificationSummaryDto> GetNotificationSummaryAsync(
+        Guid? recipientUserId,
+        CancellationToken ct = default)
+    {
+        var query = db.Notifications.AsNoTracking().AsQueryable();
+        if (recipientUserId.HasValue)
+        {
+            query = query.Where(n => n.RecipientUserId == recipientUserId.Value);
+        }
+
+        var total = await query.CountAsync(ct);
+        var unread = await query.CountAsync(n => !n.IsRead, ct);
+        return new NotificationSummaryDto(unread, total);
+    }
+
+    public async Task<bool> MarkNotificationReadAsync(
+        string id,
+        Guid? recipientUserId,
+        CancellationToken ct = default)
     {
         if (!Guid.TryParse(id, out var nid)) return false;
-        var item = await db.Notifications.FirstOrDefaultAsync(n => n.Id == nid, ct);
+
+        var query = db.Notifications.Where(n => n.Id == nid);
+        if (recipientUserId.HasValue)
+        {
+            query = query.Where(n => n.RecipientUserId == recipientUserId.Value);
+        }
+
+        var item = await query.FirstOrDefaultAsync(ct);
         if (item is null) return false;
-        item.IsRead = true;
-        item.ReadAt = DateTimeOffset.UtcNow;
-        await db.SaveChangesAsync(ct);
+
+        if (!item.IsRead)
+        {
+            item.IsRead = true;
+            item.ReadAt = DateTimeOffset.UtcNow;
+            await db.SaveChangesAsync(ct);
+        }
+
         return true;
+    }
+
+    public async Task<int> MarkAllNotificationsReadAsync(
+        Guid? recipientUserId,
+        CancellationToken ct = default)
+    {
+        if (!recipientUserId.HasValue) return 0;
+
+        var unread = await db.Notifications
+            .Where(n => n.RecipientUserId == recipientUserId.Value && !n.IsRead)
+            .ToListAsync(ct);
+
+        if (unread.Count == 0) return 0;
+
+        var now = DateTimeOffset.UtcNow;
+        foreach (var item in unread)
+        {
+            item.IsRead = true;
+            item.ReadAt = now;
+        }
+
+        await db.SaveChangesAsync(ct);
+        return unread.Count;
+    }
+
+    public async Task<NotificationPreferencesDto> GetNotificationPreferencesAsync(
+        Guid? userId,
+        CancellationToken ct = default)
+    {
+        if (!userId.HasValue)
+        {
+            return new NotificationPreferencesDto();
+        }
+
+        var pref = await db.UserPreferences.AsNoTracking()
+            .FirstOrDefaultAsync(p => p.UserId == userId.Value, ct);
+        if (pref is null)
+        {
+            return new NotificationPreferencesDto();
+        }
+
+        var (inApp, email, teams) = ParseChannelPreferences(pref.ChannelsJson);
+        return new NotificationPreferencesDto(inApp, email, teams, pref.IsMorningSummaryEnabled);
+    }
+
+    public async Task<NotificationPreferencesDto> UpdateNotificationPreferencesAsync(
+        Guid? userId,
+        NotificationPreferencesDto preferences,
+        CancellationToken ct = default)
+    {
+        if (!userId.HasValue)
+        {
+            return preferences;
+        }
+
+        var pref = await db.UserPreferences.FirstOrDefaultAsync(p => p.UserId == userId.Value, ct);
+        var channelsJson = JsonSerializer.Serialize(new
+        {
+            inApp = preferences.InApp,
+            email = preferences.Email,
+            teams = preferences.Teams
+        }, JsonOptions);
+
+        if (pref is null)
+        {
+            pref = new SharedUserPreference
+            {
+                UserId = userId.Value,
+                IsMorningSummaryEnabled = preferences.MorningSummaryEnabled,
+                ChannelsJson = channelsJson,
+                UpdatedAt = DateTimeOffset.UtcNow
+            };
+            db.UserPreferences.Add(pref);
+        }
+        else
+        {
+            pref.IsMorningSummaryEnabled = preferences.MorningSummaryEnabled;
+            pref.ChannelsJson = channelsJson;
+            pref.UpdatedAt = DateTimeOffset.UtcNow;
+        }
+
+        await db.SaveChangesAsync(ct);
+        return preferences;
+    }
+
+    public async Task<int> DispatchDirectNotificationsAsync(
+        AdminNotificationDispatch dispatch,
+        CancellationToken ct = default)
+    {
+        var activeUsers = await db.Users.AsNoTracking()
+            .Where(u => u.IsActive && u.ArchivedAt == null)
+            .ToListAsync(ct);
+
+        IEnumerable<SharedUser> targets = dispatch.Audience.ToLowerInvariant() switch
+        {
+            "all" => activeUsers,
+            "users" when dispatch.RecipientUserIds is { Count: > 0 } =>
+                activeUsers.Where(u => dispatch.RecipientUserIds.Contains(u.Id)),
+            "roles" when dispatch.RecipientRoles is { Count: > 0 } =>
+                activeUsers.Where(u => dispatch.RecipientRoles.Contains(u.AppRole, StringComparer.OrdinalIgnoreCase)),
+            _ => []
+        };
+
+        var recipients = targets.DistinctBy(u => u.Id).ToList();
+        if (recipients.Count == 0)
+        {
+            return 0;
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var batchId = Guid.NewGuid().ToString("N");
+        var eventType = string.Equals(dispatch.Audience, "all", StringComparison.OrdinalIgnoreCase)
+            ? "samsync.admin.announcement"
+            : "samsync.admin.direct";
+        var logsJson = JsonSerializer.Serialize(new[]
+        {
+            new { channel = "in_app", status = "Delivered", at = now, sentBy = dispatch.SentByEmail }
+        }, JsonOptions);
+
+        foreach (var recipient in recipients)
+        {
+            db.Notifications.Add(new PlatformNotification
+            {
+                Id = Guid.NewGuid(),
+                RecipientUserId = recipient.Id,
+                SourceApp = "samsync",
+                EventType = eventType,
+                DedupeKey = $"admin-{batchId}-{recipient.Id:N}",
+                Title = dispatch.Title,
+                Message = dispatch.Message,
+                DeepLinkUrl = dispatch.DeepLinkUrl,
+                IsRead = false,
+                DeliveryLogsJson = logsJson,
+                CreatedAt = now
+            });
+        }
+
+        await db.SaveChangesAsync(ct);
+        return recipients.Count;
+    }
+
+    private static (bool InApp, bool Email, bool Teams) ParseChannelPreferences(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return (true, false, false);
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object) return (true, false, false);
+
+            var inApp = doc.RootElement.TryGetProperty("inApp", out var ia) && ia.ValueKind is JsonValueKind.True or JsonValueKind.False
+                ? ia.GetBoolean()
+                : true;
+            var email = doc.RootElement.TryGetProperty("email", out var em) && em.ValueKind is JsonValueKind.True or JsonValueKind.False
+                ? em.GetBoolean()
+                : false;
+            var teams = doc.RootElement.TryGetProperty("teams", out var tm) && tm.ValueKind is JsonValueKind.True or JsonValueKind.False
+                ? tm.GetBoolean()
+                : false;
+
+            return (inApp, email, teams);
+        }
+        catch
+        {
+            return (true, false, false);
+        }
     }
 
     private async Task<SharedUser?> FindUserByEmailAsync(string email, CancellationToken ct)

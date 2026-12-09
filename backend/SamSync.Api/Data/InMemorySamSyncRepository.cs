@@ -6,6 +6,7 @@ namespace SamSync.Api.Data;
 
 public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRepository
 {
+    private NotificationPreferencesDto _preferences = new();
     private readonly List<NotificationDto> _notifications =
     [
         new()
@@ -247,14 +248,101 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
     public Task<bool> DeleteNoteAsync(string id, CancellationToken ct = default)
         => Task.FromResult(store.Notes.RemoveAll(n => n.Id == id) > 0);
 
-    public Task<IReadOnlyList<NotificationDto>> GetNotificationsAsync(CancellationToken ct = default)
-        => Task.FromResult<IReadOnlyList<NotificationDto>>(_notifications);
+    public Task<IReadOnlyList<NotificationDto>> GetNotificationsAsync(
+        Guid? recipientUserId,
+        bool unreadOnly = false,
+        CancellationToken ct = default)
+    {
+        IEnumerable<NotificationDto> query = _notifications;
+        if (unreadOnly)
+        {
+            query = query.Where(n => !n.IsRead);
+        }
 
-    public Task<bool> MarkNotificationReadAsync(string id, CancellationToken ct = default)
+        return Task.FromResult<IReadOnlyList<NotificationDto>>(query.ToList());
+    }
+
+    public Task<NotificationSummaryDto> GetNotificationSummaryAsync(
+        Guid? recipientUserId,
+        CancellationToken ct = default)
+    {
+        var total = _notifications.Count;
+        var unread = _notifications.Count(n => !n.IsRead);
+        return Task.FromResult(new NotificationSummaryDto(unread, total));
+    }
+
+    public Task<bool> MarkNotificationReadAsync(
+        string id,
+        Guid? recipientUserId,
+        CancellationToken ct = default)
     {
         var item = _notifications.FirstOrDefault(n => n.Id == id);
         if (item is null) return Task.FromResult(false);
         item.IsRead = true;
+        item.ReadAt = DateTimeOffset.UtcNow.ToString("O");
         return Task.FromResult(true);
+    }
+
+    public Task<int> MarkAllNotificationsReadAsync(
+        Guid? recipientUserId,
+        CancellationToken ct = default)
+    {
+        var now = DateTimeOffset.UtcNow.ToString("O");
+        var count = 0;
+        foreach (var item in _notifications.Where(n => !n.IsRead))
+        {
+            item.IsRead = true;
+            item.ReadAt = now;
+            count++;
+        }
+
+        return Task.FromResult(count);
+    }
+
+    public Task<NotificationPreferencesDto> GetNotificationPreferencesAsync(
+        Guid? userId,
+        CancellationToken ct = default)
+        => Task.FromResult(_preferences);
+
+    public Task<NotificationPreferencesDto> UpdateNotificationPreferencesAsync(
+        Guid? userId,
+        NotificationPreferencesDto preferences,
+        CancellationToken ct = default)
+    {
+        _preferences = preferences;
+        return Task.FromResult(_preferences);
+    }
+
+    public Task<int> DispatchDirectNotificationsAsync(
+        AdminNotificationDispatch dispatch,
+        CancellationToken ct = default)
+    {
+        var eventType = string.Equals(dispatch.Audience, "all", StringComparison.OrdinalIgnoreCase)
+            ? "samsync.admin.announcement"
+            : "samsync.admin.direct";
+
+        _notifications.Insert(0, new NotificationDto
+        {
+            Id = $"ntf-{Guid.NewGuid():N}"[..12],
+            SourceApp = "samsync",
+            EventType = eventType,
+            Title = dispatch.Title,
+            Message = dispatch.Message,
+            DeepLinkUrl = dispatch.DeepLinkUrl,
+            IsRead = false,
+            CreatedAt = DateTimeOffset.UtcNow.ToString("O")
+        });
+
+        var activeUsers = store.Users.Where(u => u.IsActive).ToList();
+        var count = dispatch.Audience.ToLowerInvariant() switch
+        {
+            "all" => activeUsers.Count,
+            "users" => dispatch.RecipientUserIds?.Count ?? 1,
+            "roles" => activeUsers.Count(u =>
+                dispatch.RecipientRoles?.Contains(u.Role, StringComparer.OrdinalIgnoreCase) == true),
+            _ => 1
+        };
+
+        return Task.FromResult(Math.Max(1, count));
     }
 }

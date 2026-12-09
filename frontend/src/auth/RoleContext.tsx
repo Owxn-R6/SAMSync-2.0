@@ -100,6 +100,75 @@ interface RoleContextValue {
   changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
 }
 
+const SESSION_HINT_KEY = 'samsync_had_session';
+
+interface InitialAuthResult {
+  status: AuthStatus;
+  user: AuthUser | null;
+}
+
+let initialAuthCheckPromise: Promise<InitialAuthResult> | null = null;
+
+function setSessionHint(active: boolean): void {
+  try {
+    if (active) {
+      window.sessionStorage.setItem(SESSION_HINT_KEY, '1');
+    } else {
+      window.sessionStorage.removeItem(SESSION_HINT_KEY);
+    }
+  } catch {
+    // Ignore sessionStorage errors
+  }
+}
+
+function getInitialAuthCheck(): Promise<InitialAuthResult> {
+  if (!initialAuthCheckPromise) {
+    initialAuthCheckPromise = (async () => {
+      try {
+        const prefetched = window.__SAMSYNC_AUTH_PREFETCH__;
+        delete window.__SAMSYNC_AUTH_PREFETCH__;
+
+        const res =
+          (prefetched ? await prefetched : null) ??
+          (await fetch('/api/auth/me', { credentials: 'include' }));
+
+        if (res.ok) {
+          const payload = (await res.json()) as AuthUser;
+          const normalizedUser: AuthUser = {
+            ...payload,
+            role: normalizeRole(payload.role),
+            impersonation: normalizeImpersonation(payload.impersonation),
+          };
+          const status: AuthStatus =
+            normalizedUser.mode === 'local_demo' ? 'local_demo' : 'authenticated';
+          setSessionHint(status === 'authenticated');
+          return { status, user: normalizedUser };
+        }
+
+        if (res.status === 401) {
+          setSessionHint(false);
+          return { status: 'unauthenticated', user: null };
+        }
+
+        if (isLocalDevHost()) {
+          setSessionHint(false);
+          return { status: 'local_demo', user: null };
+        }
+        setSessionHint(false);
+        return { status: 'unauthenticated', user: null };
+      } catch {
+        if (isLocalDevHost()) {
+          setSessionHint(false);
+          return { status: 'local_demo', user: null };
+        }
+        setSessionHint(false);
+        return { status: 'unauthenticated', user: null };
+      }
+    })();
+  }
+  return initialAuthCheckPromise;
+}
+
 const RoleContext = createContext<RoleContextValue | undefined>(undefined);
 
 function normalizeImpersonation(raw: AuthUser['impersonation']): ImpersonationInfo | null {
@@ -121,54 +190,17 @@ export const RoleProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     let active = true;
 
-    const loadSession = async () => {
-      try {
-        const res = await fetch('/api/auth/me', { credentials: 'include' });
-        if (!active) return;
-
-        if (res.ok) {
-          const payload = (await res.json()) as AuthUser;
-          const normalizedUser: AuthUser = {
-            ...payload,
-            role: normalizeRole(payload.role),
-            impersonation: normalizeImpersonation(payload.impersonation),
-          };
-          setUser(normalizedUser);
-          setAuthStatus(normalizedUser.mode === 'local_demo' ? 'local_demo' : 'authenticated');
-          return;
-        }
-
-        if (res.status === 401) {
-          setUser(null);
-          setAuthStatus('unauthenticated');
-          return;
-        }
-
-        if (isLocalDevHost()) {
-          setUser(null);
-          setAuthStatus('local_demo');
-        } else {
-          setUser(null);
-          setAuthStatus('unauthenticated');
-        }
-      } catch {
-        if (!active) return;
-        if (isLocalDevHost()) {
-          setUser(null);
-          setAuthStatus('local_demo');
-        } else {
-          setUser(null);
-          setAuthStatus('unauthenticated');
-        }
-      }
-    };
-
-    void loadSession();
+    void getInitialAuthCheck().then((result) => {
+      if (!active) return;
+      setUser(result.user);
+      setAuthStatus(result.status);
+    });
 
     const onUnauthorized = () => {
       setUser(null);
       setDemoImpersonation(null);
       setDemoImpersonatedUser(null);
+      setSessionHint(false);
       setAuthStatus((prev) => (prev === 'local_demo' ? 'local_demo' : 'unauthenticated'));
     };
 
@@ -199,6 +231,7 @@ export const RoleProvider: React.FC<{ children: React.ReactNode }> = ({ children
       impersonation: normalizeImpersonation(payload.impersonation),
     };
     setUser(normalizedUser);
+    setSessionHint(true);
     setAuthStatus('authenticated');
     return normalizedUser;
   }, []);
@@ -213,6 +246,7 @@ export const RoleProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setUser(null);
       setDemoImpersonation(null);
       setDemoImpersonatedUser(null);
+      setSessionHint(false);
       setAuthStatus('unauthenticated');
     }
   }, []);

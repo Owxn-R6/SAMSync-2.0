@@ -96,16 +96,25 @@ public sealed class AuthController(
             return Unauthorized();
         }
 
-        var user = await db.Users.AsNoTracking()
-            .FirstOrDefaultAsync(u => u.Id == userId && u.IsActive && u.ArchivedAt == null, ct);
+        var user = HttpContext.Items.TryGetValue(SignedCookieAuthHandler.AuthenticatedUserItemKey, out var cached)
+            && cached is SharedUser cachedUser
+            ? cachedUser
+            : await db.Users.AsNoTracking()
+                .FirstOrDefaultAsync(u => u.Id == userId && u.IsActive && u.ArchivedAt == null, ct);
         if (user is null)
         {
             return Unauthorized();
         }
 
         var impersonation = BuildImpersonationInfo(User);
-        var cred = await db.LocalCredentials.AsNoTracking()
-            .FirstOrDefaultAsync(c => c.UserId == user.Id, ct);
+        var mustChangePassword = false;
+        if (impersonation is null)
+        {
+            mustChangePassword = await db.LocalCredentials.AsNoTracking()
+                .Where(c => c.UserId == user.Id)
+                .Select(c => (bool?)c.MustChangePassword)
+                .FirstOrDefaultAsync(ct) ?? false;
+        }
 
         return Ok(new
         {
@@ -114,7 +123,7 @@ public sealed class AuthController(
             fullName = user.FullName,
             role = user.AppRole,
             teamName = user.TeamName,
-            mustChangePassword = impersonation is null && (cred?.MustChangePassword ?? false),
+            mustChangePassword,
             mode = "authenticated",
             impersonation,
         });
