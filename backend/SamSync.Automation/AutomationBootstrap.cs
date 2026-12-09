@@ -75,7 +75,7 @@ public static class AutomationBootstrap
                 TriggerType = "Schedule",
                 ScheduleIntervalMinutes = 60,
                 ConditionsJson = JsonSerializer.Serialize(new { includeAccountRollup = true }, JsonOptions),
-                ActionsJson = JsonSerializer.Serialize(new[]
+                ActionsJson = JsonSerializer.Serialize(new object[]
                 {
                     new { type = "mark_expired_renewals", label = "Expire past-due renewals & sync account rollups" },
                     new { type = "notify", label = "Notify Admins & Leads on expired renewals", audience = "roles", roles = new[] { "Admin", "Lead" }, deepLinkUrl = "/accounts" }
@@ -96,7 +96,7 @@ public static class AutomationBootstrap
                 TriggerType = "Schedule",
                 ScheduleIntervalMinutes = 15,
                 ConditionsJson = JsonSerializer.Serialize(new { onlyMissingTasks = true }, JsonOptions),
-                ActionsJson = JsonSerializer.Serialize(new[]
+                ActionsJson = JsonSerializer.Serialize(new object[]
                 {
                     new { type = "spawn_tasks", label = "Spawn checklist tasks by work type" },
                     new { type = "notify", label = "Alert Consultants & CJT when tasks spawn", audience = "roles", roles = new[] { "Admin", "Lead", "Consultant", "CJT" }, deepLinkUrl = "/tasks" }
@@ -117,7 +117,7 @@ public static class AutomationBootstrap
                 TriggerType = "Schedule",
                 ScheduleIntervalMinutes = 1440,
                 ConditionsJson = JsonSerializer.Serialize(new { onlyChargeable = true }, JsonOptions),
-                ActionsJson = JsonSerializer.Serialize(new[]
+                ActionsJson = JsonSerializer.Serialize(new object[]
                 {
                     new { type = "project_chaser", label = "Scan overdue booked & uninvoiced projects" },
                     new { type = "notify", label = "Send chaser alert to CJT & Leads", audience = "roles", roles = new[] { "Admin", "Lead", "CJT" }, deepLinkUrl = "/consultancy" }
@@ -138,7 +138,7 @@ public static class AutomationBootstrap
                 TriggerType = "Schedule",
                 ScheduleIntervalMinutes = 1440,
                 ConditionsJson = "{}",
-                ActionsJson = JsonSerializer.Serialize(new[]
+                ActionsJson = JsonSerializer.Serialize(new object[]
                 {
                     new { type = "project_closer", label = "Audit completed & invoiced projects for closure" }
                 }, JsonOptions),
@@ -158,7 +158,7 @@ public static class AutomationBootstrap
                 TriggerType = "Schedule",
                 ScheduleIntervalMinutes = 15,
                 ConditionsJson = JsonSerializer.Serialize(new { devSandboxMode = true }, JsonOptions),
-                ActionsJson = JsonSerializer.Serialize(new[]
+                ActionsJson = JsonSerializer.Serialize(new object[]
                 {
                     new { type = "sync_watermark", integrationName = "servicenow.cases", label = "Advance Dev sync watermark" }
                 }, JsonOptions),
