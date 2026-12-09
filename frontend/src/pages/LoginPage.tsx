@@ -12,7 +12,7 @@ import {
   Sun,
   UserPlus,
 } from 'lucide-react';
-import samSyncLogo from '../assets/samsync-logo.png';
+import { SamSyncLogo } from '../components/SamSyncLogo';
 import { useRole } from '../auth/RoleContext';
 import { useTheme } from '../context/ThemeContext';
 import { RoleName } from '../types';
@@ -219,7 +219,7 @@ export const LoginPage: React.FC = () => {
       <main className="auth-center">
         <section className="auth-card" aria-labelledby="auth-heading">
           <div className="auth-card-header">
-            <img src={samSyncLogo} alt="SAMSync" className="auth-logo" />
+            <SamSyncLogo className="auth-logo" tone="chrome" />
             <span className="auth-header-scope">Softcat Internal</span>
           </div>
 

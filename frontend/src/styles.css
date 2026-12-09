@@ -25,6 +25,8 @@
   --accent-secondary: #6628d9;
   --accent-soft: rgba(102, 40, 217, 0.1);
   --accent-secondary-soft: rgba(102, 40, 217, 0.08);
+  --logo-signal: #b8218e;
+  --logo-signal-chrome: #e052b3;
   --hover-row: rgba(20, 21, 26, 0.03);
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.04);
   --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.06);
@@ -72,6 +74,8 @@
   --accent-secondary: #b794ff;
   --accent-soft: rgba(122, 63, 241, 0.16);
   --accent-secondary-soft: rgba(122, 63, 241, 0.12);
+  --logo-signal: #e052b3;
+  --logo-signal-chrome: #e052b3;
   --hover-row: rgba(237, 238, 242, 0.04);
   --shadow-sm: none;
   --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.36);
@@ -256,14 +260,12 @@ abbr[title] {
   border-radius: 6px;
 }
 
-.brand-logo {
+.brand-logo,
+.drawer-logo {
   height: 28px;
   width: auto;
   display: block;
-}
-
-[data-theme='light'] .drawer-logo {
-  filter: brightness(0) opacity(0.88);
+  flex-shrink: 0;
 }
 
 .sidebar.collapsed .brand-mark {

@@ -24,7 +24,7 @@ import {
   Ticket,
   Users,
 } from 'lucide-react';
-import samSyncLogo from '../assets/samsync-logo.png';
+import { SamSyncLogo } from './SamSyncLogo';
 import { useRole } from '../auth/RoleContext';
 import { usePageContent } from '../context/PageContentContext';
 import { useTheme } from '../context/ThemeContext';
@@ -194,7 +194,7 @@ export const Layout: React.FC = () => {
       >
         <div className="sidebar-brand">
           <Link to="/" className="brand-mark" aria-label="SAMSync Home">
-            <img src={samSyncLogo} alt="SAMSync" className="brand-logo" />
+            <SamSyncLogo className="brand-logo" tone="chrome" decorative />
           </Link>
           <button
             type="button"
@@ -459,7 +459,7 @@ export const Layout: React.FC = () => {
           )}
           <Outlet />
           <footer className="print-footer-band" aria-hidden="true">
-            <img src={samSyncLogo} alt="SAMSync" style={{ height: 24, width: 'auto' }} />
+            <SamSyncLogo tone="chrome" decorative style={{ height: 24, width: 'auto', display: 'block' }} />
             <span>Softcat SAM Operations &bull; Internal Confidential</span>
           </footer>
         </main>

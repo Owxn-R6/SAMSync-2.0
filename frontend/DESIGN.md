@@ -9,8 +9,8 @@
 ---
 
 ## Brand Assets
-- **Primary Logo:** [`src/assets/samsync-logo.png`](src/assets/samsync-logo.png) (`447×207` transparent wordmark + circular sync arrows) sitting cleanly on the corporate purple `.sidebar-brand` and `.auth-card-header` surfaces in both themes, and adapted in `.drawer-logo` for Light Mode.
-- **Favicon:** [`public/favicon.svg`](public/favicon.svg) (`64×64` rounded tile).
+- **Primary Logo:** [`src/components/SamSyncLogo.tsx`](src/components/SamSyncLogo.tsx) (E6 Minimal Signal Governance Frame vector emblem + Two-Tone `SAMSync` lockup) with `tone="chrome"` on corporate purple `.sidebar-brand` / `.auth-card-header` surfaces and `tone="surface"` inside `.drawer-logo` across both Light and Dark themes.
+- **Favicon:** [`public/favicon.svg`](public/favicon.svg) (`64×64` corporate purple rounded tile with the Governance Frame emblem).
 
 ---
 
