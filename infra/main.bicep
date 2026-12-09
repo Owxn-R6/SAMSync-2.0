@@ -778,6 +778,10 @@ resource n8nApp 'Microsoft.App/containerApps@2024-03-01' = if (enableVisualWorkf
                 value: 'https'
               }
               {
+                name: 'N8N_PROXY_HOPS'
+                value: '1'
+              }
+              {
                 name: 'WEBHOOK_URL'
                 value: 'https://ca-n8n-${environmentName}.${acaEnv.properties.defaultDomain}/'
               }

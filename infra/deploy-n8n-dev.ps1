@@ -8,19 +8,72 @@ param(
     [string]$PgAdminUser = 'pgadmin',
     [string]$AllowedClientIp = '149.13.201.77/32',
     [string]$N8nImage = 'ghcr.io/n8n-io/n8n:latest',
-    [string]$ApiAppName = 'ca-samsync-api-dev'
+    [string]$ApiAppName = 'ca-samsync-api-dev',
+    [switch]$PromptPassword
 )
 
 $ErrorActionPreference = 'Continue'
 
+function Wait-ContainerAppProvisioned {
+    param(
+        [string]$ResourceGroupName,
+        [string]$ContainerAppName
+    )
+
+    for ($i = 0; $i -lt 30; $i++) {
+        $provState = az containerapp show -g $ResourceGroupName -n $ContainerAppName --only-show-errors --query "properties.provisioningState" -o tsv 2>$null
+        if ($LASTEXITCODE -eq 0 -and $provState -ne 'InProgress') {
+            return
+        }
+        Start-Sleep -Seconds 3
+    }
+}
+
+function Set-ContainerAppSecretsJson {
+    param(
+        [string]$SubscriptionId,
+        [string]$ResourceGroupName,
+        [string]$ContainerAppName,
+        [string]$PostgresPassword,
+        [string]$EncryptionKey
+    )
+
+    $payload = @{
+        properties = @{
+            configuration = @{
+                secrets = @(
+                    @{ name = 'pg-password'; value = $PostgresPassword }
+                    @{ name = 'n8n-encryption-key'; value = $EncryptionKey }
+                )
+            }
+        }
+    } | ConvertTo-Json -Depth 5 -Compress
+
+    $tmpFile = Join-Path $env:TEMP ("n8n_secrets_" + [guid]::NewGuid().ToString('N') + ".json")
+    try {
+        $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+        [System.IO.File]::WriteAllText($tmpFile, $payload, $utf8NoBom)
+        $uri = "https://management.azure.com/subscriptions/$SubscriptionId/resourceGroups/$ResourceGroupName/providers/Microsoft.App/containerApps/$ContainerAppName`?api-version=2024-03-01"
+        az rest --method PATCH --url $uri --body "@$tmpFile" --only-show-errors | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "Failed to PATCH secrets on '$ContainerAppName'." }
+        Wait-ContainerAppProvisioned -ResourceGroupName $ResourceGroupName -ContainerAppName $ContainerAppName
+    } finally {
+        if (Test-Path $tmpFile) {
+            Remove-Item -Path $tmpFile -Force -ErrorAction SilentlyContinue
+        }
+        $payload = $null
+    }
+}
+
 Write-Host '=== SAMSync 2.0 Dev - n8n Visual Workflow Deployment ===' -ForegroundColor Cyan
 
 # Verify Azure CLI login
-$accountJson = az account show --only-show-errors --query "{name:name, user:user.name}" -o json 2>$null
+$accountJson = az account show --only-show-errors --query "{id:id, name:name, user:user.name}" -o json 2>$null
 if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($accountJson)) {
     throw 'Not logged into Azure CLI. Run "az login" first.'
 }
 $account = $accountJson | ConvertFrom-Json
+$subId = $account.id
 Write-Host "Subscription: $($account.name) ($($account.user))" -ForegroundColor Gray
 
 # 1. Ensure isolated Postgres database exists
@@ -47,14 +100,38 @@ if ([string]::IsNullOrWhiteSpace($existingDb)) {
     Write-Host "  Database '$PgDatabase' already present." -ForegroundColor Gray
 }
 
-# 2. Prompt securely for Postgres admin password (never logged or saved to repo)
-$pgPassSecure = Read-Host -Prompt "Enter PostgreSQL password for '$PgAdminUser' on '$PgServerName'" -AsSecureString
-$bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($pgPassSecure)
-$pgPassword = ''
-try {
-    $pgPassword = [Runtime.InteropServices.Marshal]::PtrToStringAuto($bstr)
-} finally {
-    [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
+# 2. Resolve Postgres credentials securely in memory (sync from API pg-conn or prompt)
+$pgPassword = $null
+if (-not $PromptPassword) {
+    $pgConn = az containerapp secret show -g $ResourceGroup -n $ApiAppName --secret-name 'pg-conn' --only-show-errors --query "value" -o tsv 2>$null
+    if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($pgConn)) {
+        $pwMatch = [regex]::Match($pgConn, '(?i)(?:^|;)\s*Password\s*=\s*([^;]+)')
+        if ($pwMatch.Success) {
+            $pgPassword = $pwMatch.Groups[1].Value.Trim()
+            if (($pgPassword.StartsWith('"') -and $pgPassword.EndsWith('"')) -or ($pgPassword.StartsWith("'") -and $pgPassword.EndsWith("'"))) {
+                $pgPassword = $pgPassword.Substring(1, $pgPassword.Length - 2)
+            }
+            Write-Host "  Synced Postgres credentials in memory from '$ApiAppName' (pg-conn)." -ForegroundColor Gray
+        }
+        $userMatch = [regex]::Match($pgConn, '(?i)(?:^|;)\s*(?:Username|User Id|UID)\s*=\s*([^;]+)')
+        if ($userMatch.Success) {
+            $parsedUser = $userMatch.Groups[1].Value.Trim()
+            if (-not [string]::IsNullOrWhiteSpace($parsedUser)) {
+                $PgAdminUser = $parsedUser
+            }
+        }
+    }
+    $pgConn = $null
+}
+
+if ([string]::IsNullOrWhiteSpace($pgPassword)) {
+    $pgPassSecure = Read-Host -Prompt "Enter PostgreSQL password for '$PgAdminUser' on '$PgServerName'" -AsSecureString
+    $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($pgPassSecure)
+    try {
+        $pgPassword = [Runtime.InteropServices.Marshal]::PtrToStringAuto($bstr)
+    } finally {
+        [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
+    }
 }
 
 if ([string]::IsNullOrWhiteSpace($pgPassword)) {
@@ -99,6 +176,7 @@ $commonEnvVars = @(
     "N8N_HOST=$n8nHost"
     "N8N_PORT=5678"
     "N8N_PROTOCOL=https"
+    "N8N_PROXY_HOPS=1"
     "WEBHOOK_URL=$n8nUrl/"
     "N8N_EDITOR_BASE_URL=$n8nUrl/"
     "N8N_PUSH_BACKEND=sse"
@@ -142,20 +220,27 @@ if ([string]::IsNullOrWhiteSpace($existingApp)) {
 
     & az @createArgs | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "Failed to create Container App '$AppName'." }
+
+    # Ensure exact UTF-8 JSON secret fidelity (prevents cmd.exe special-character mangling)
+    Set-ContainerAppSecretsJson -SubscriptionId $subId -ResourceGroupName $ResourceGroup -ContainerAppName $AppName -PostgresPassword $pgPassword -EncryptionKey $generatedKey
+    $latestRev = az containerapp show -g $ResourceGroup -n $AppName --only-show-errors --query "properties.latestRevisionName" -o tsv 2>$null
+    if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($latestRev)) {
+        az containerapp revision restart -g $ResourceGroup -n $AppName --revision $latestRev --only-show-errors | Out-Null
+        Wait-ContainerAppProvisioned -ResourceGroupName $ResourceGroup -ContainerAppName $AppName
+    }
 } else {
     Write-Host "[2/5] Updating existing Azure Container App '$AppName'..." -ForegroundColor Yellow
-    $existingSecretsJson = az containerapp secret list -g $ResourceGroup -n $AppName --only-show-errors -o json 2>$null
-    $secretNames = @()
-    if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($existingSecretsJson)) {
-        $secretNames = ($existingSecretsJson | ConvertFrom-Json) | ForEach-Object { $_.name }
-    }
-
-    if ($secretNames -contains 'n8n-encryption-key') {
-        az containerapp secret set -g $ResourceGroup -n $AppName --only-show-errors --secrets "pg-password=$pgPassword" | Out-Null
+    $encKey = $null
+    $existingEncKey = az containerapp secret show -g $ResourceGroup -n $AppName --secret-name 'n8n-encryption-key' --only-show-errors --query "value" -o tsv 2>$null
+    if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($existingEncKey)) {
+        $encKey = $existingEncKey.Trim()
     } else {
-        az containerapp secret set -g $ResourceGroup -n $AppName --only-show-errors --secrets "pg-password=$pgPassword" "n8n-encryption-key=$generatedKey" | Out-Null
+        $encKey = $generatedKey
     }
-    if ($LASTEXITCODE -ne 0) { throw "Failed to update secrets on '$AppName'." }
+    $existingEncKey = $null
+
+    Set-ContainerAppSecretsJson -SubscriptionId $subId -ResourceGroupName $ResourceGroup -ContainerAppName $AppName -PostgresPassword $pgPassword -EncryptionKey $encKey
+    $encKey = $null
 
     $updateArgs = @(
         'containerapp', 'update',
@@ -168,6 +253,13 @@ if ([string]::IsNullOrWhiteSpace($existingApp)) {
 
     & az @updateArgs | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "Failed to update Container App '$AppName'." }
+    Wait-ContainerAppProvisioned -ResourceGroupName $ResourceGroup -ContainerAppName $AppName
+
+    $latestRev = az containerapp show -g $ResourceGroup -n $AppName --only-show-errors --query "properties.latestRevisionName" -o tsv 2>$null
+    if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($latestRev)) {
+        az containerapp revision restart -g $ResourceGroup -n $AppName --revision $latestRev --only-show-errors | Out-Null
+        Wait-ContainerAppProvisioned -ResourceGroupName $ResourceGroup -ContainerAppName $AppName
+    }
 }
 
 # Clear sensitive values from script variables immediately after CLI call
@@ -188,12 +280,17 @@ if ($LASTEXITCODE -ne 0) { throw "Failed to apply ingress IP restriction on '$Ap
 
 # 4. Wire VISUAL_WORKFLOW_URL into SAMSync API
 Write-Host "[4/5] Wiring VISUAL_WORKFLOW_URL on '$ApiAppName'..." -ForegroundColor Yellow
-az containerapp update `
-    -g $ResourceGroup `
-    -n $ApiAppName `
-    --only-show-errors `
-    --set-env-vars "VISUAL_WORKFLOW_URL=$n8nUrl" | Out-Null
-if ($LASTEXITCODE -ne 0) { throw "Failed to set VISUAL_WORKFLOW_URL on '$ApiAppName'." }
+$currentVisualUrl = az containerapp show -g $ResourceGroup -n $ApiAppName --only-show-errors --query "properties.template.containers[0].env[?name=='VISUAL_WORKFLOW_URL'].value | [0]" -o tsv 2>$null
+if ($LASTEXITCODE -eq 0 -and $currentVisualUrl -eq $n8nUrl) {
+    Write-Host "  VISUAL_WORKFLOW_URL already set to $n8nUrl." -ForegroundColor Gray
+} else {
+    az containerapp update `
+        -g $ResourceGroup `
+        -n $ApiAppName `
+        --only-show-errors `
+        --set-env-vars "VISUAL_WORKFLOW_URL=$n8nUrl" | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "Failed to set VISUAL_WORKFLOW_URL on '$ApiAppName'." }
+}
 
 # 5. Summary
 Write-Host "[5/5] Verifying Container App status..." -ForegroundColor Yellow
