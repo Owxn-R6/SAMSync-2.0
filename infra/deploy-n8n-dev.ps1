@@ -7,7 +7,7 @@ param(
     [string]$PgDatabase = 'n8n_dev',
     [string]$PgAdminUser = 'pgadmin',
     [string]$AllowedClientIp = '149.13.201.77/32',
-    [string]$N8nImage = 'docker.n8n.io/n8nio/n8n:latest',
+    [string]$N8nImage = 'ghcr.io/n8n-io/n8n:latest',
     [string]$ApiAppName = 'ca-samsync-api-dev'
 )
 
@@ -74,9 +74,19 @@ if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($pgHost)) {
 $n8nHost = "$AppName.$defaultDomain"
 $n8nUrl = "https://$n8nHost"
 
-# Check if container app already exists
-$existingApp = az containerapp show -g $ResourceGroup -n $AppName --only-show-errors --query "name" -o tsv 2>$null
-if ($LASTEXITCODE -ne 0) { $existingApp = $null }
+# Check if container app already exists (clean up Failed initial provisions automatically)
+$existingApp = $null
+$existingAppJson = az containerapp show -g $ResourceGroup -n $AppName --only-show-errors --query "{name:name, state:properties.provisioningState}" -o json 2>$null
+if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($existingAppJson)) {
+    $existingAppInfo = $existingAppJson | ConvertFrom-Json
+    if ($existingAppInfo.state -eq 'Failed') {
+        Write-Host "  Removing previous failed '$AppName' provisioning before fresh create..." -ForegroundColor Yellow
+        az containerapp delete -g $ResourceGroup -n $AppName --yes --only-show-errors | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "Failed to clean up previous failed '$AppName'." }
+    } else {
+        $existingApp = $existingAppInfo.name
+    }
+}
 
 # Generate 32-byte hex key for n8n credential encryption when needed
 $bytes = New-Object byte[] 32

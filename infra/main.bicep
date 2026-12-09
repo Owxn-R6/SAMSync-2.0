@@ -88,7 +88,7 @@ param notificationWebhookUrl string = ''
 param enableVisualWorkflow bool = false
 
 @description('Container image for n8n Community Edition visual workflow editor')
-param n8nImage string = 'docker.n8n.io/n8nio/n8n:latest'
+param n8nImage string = 'ghcr.io/n8n-io/n8n:latest'
 
 @description('32-byte hex encryption key for n8n credential storage')
 @secure()
