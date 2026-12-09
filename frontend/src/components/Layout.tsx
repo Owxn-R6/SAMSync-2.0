@@ -434,7 +434,7 @@ export const Layout: React.FC = () => {
 
               <span
                 className="hide-mobile"
-                style={{ fontSize: 13, color: 'var(--text-secondary)', fontWeight: 500 }}
+                style={{ fontSize: 13, color: 'var(--topbar-text)', fontWeight: 500 }}
               >
                 {currentUserName} ({role})
               </span>
