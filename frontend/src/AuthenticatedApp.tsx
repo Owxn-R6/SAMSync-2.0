@@ -6,6 +6,7 @@ import { SamSyncDataProvider } from './context/SamSyncDataContext';
 import {
   loadAccountDetailPage,
   loadAccountsPage,
+  loadAutomationEditorPage,
   loadBugsFeaturesPage,
   loadCaseDetailPage,
   loadCasesPage,
@@ -59,6 +60,9 @@ const UsersRolesPage = lazy(() =>
 const PageStudioPage = lazy(() =>
   loadPageStudioPage().then((m) => ({ default: m.PageStudioPage }))
 );
+const AutomationEditorPage = lazy(() =>
+  loadAutomationEditorPage().then((m) => ({ default: m.AutomationEditorPage }))
+);
 const CustomPageView = lazy(() =>
   loadCustomPageView().then((m) => ({ default: m.CustomPageView }))
 );
@@ -85,6 +89,7 @@ export const AuthenticatedApp: React.FC = () => {
               <Route path="/cases/:id" element={<CaseDetailPage />} />
               <Route path="/mappings" element={<ServiceNowMappingPage />} />
               <Route path="/users" element={<UsersRolesPage />} />
+              <Route path="/automation" element={<AutomationEditorPage />} />
               <Route path="/studio" element={<PageStudioPage />} />
               <Route path="/custom/:slug" element={<CustomPageView />} />
               <Route path="*" element={<Navigate to="/" replace />} />

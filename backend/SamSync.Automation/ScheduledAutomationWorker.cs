@@ -8,26 +8,69 @@ namespace SamSync.Automation;
 
 public sealed class ScheduledAutomationWorker(
     IServiceScopeFactory scopeFactory,
+    IHttpClientFactory httpClientFactory,
+    IConfiguration configuration,
     ILogger<ScheduledAutomationWorker> logger) : BackgroundService
 {
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+    private readonly SemaphoreSlim _runLock = new(1, 1);
+    private readonly string? _notifyEngineUrl = configuration["NOTIFY_ENGINE_URL"]?.Trim().TrimEnd('/');
+    private readonly string? _internalKey = configuration["INTERNAL_SERVICE_KEY"]?.Trim();
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        // Initial delay so container passes health probes quickly
-        await Task.Delay(TimeSpan.FromSeconds(5), stoppingToken);
+        await Task.Delay(TimeSpan.FromSeconds(3), stoppingToken);
 
         while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
-                await RunJobAsync("renewals.expiry_check", "Schedule", stoppingToken);
-                await RunJobAsync("servicenow.cases", "Schedule", stoppingToken);
+                await RunDueScheduledRulesAsync(stoppingToken);
             }
             catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
             {
                 logger.LogError(ex, "Error in scheduled automation loop.");
             }
 
-            await Task.Delay(TimeSpan.FromMinutes(15), stoppingToken);
+            try
+            {
+                await Task.Delay(TimeSpan.FromSeconds(60), stoppingToken);
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                break;
+            }
+        }
+    }
+
+    public async Task EnsureBootstrappedAsync(CancellationToken ct)
+    {
+        using var scope = scopeFactory.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        await AutomationBootstrap.EnsureSchemaAndSeedAsync(db, logger, ct);
+    }
+
+    private async Task RunDueScheduledRulesAsync(CancellationToken ct)
+    {
+        using var scope = scopeFactory.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        await AutomationBootstrap.EnsureSchemaAndSeedAsync(db, logger, ct);
+
+        var now = DateTimeOffset.UtcNow;
+        var scheduledRules = await db.AutomationRules.AsNoTracking()
+            .Where(r => r.IsEnabled && r.TriggerType == "Schedule")
+            .OrderByDescending(r => r.IsBuiltIn)
+            .ThenBy(r => r.Name)
+            .ToListAsync(ct);
+
+        foreach (var rule in scheduledRules)
+        {
+            var intervalMinutes = Math.Max(1, rule.ScheduleIntervalMinutes);
+            var isDue = !rule.LastRunAt.HasValue || (now - rule.LastRunAt.Value).TotalMinutes >= intervalMinutes;
+            if (isDue)
+            {
+                await RunRuleAsync(rule.Id, "Schedule", ct);
+            }
         }
     }
 
@@ -35,89 +78,651 @@ public sealed class ScheduledAutomationWorker(
     {
         using var scope = scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
-        var bus = scope.ServiceProvider.GetRequiredService<IMessageBus>();
+        await AutomationBootstrap.EnsureSchemaAndSeedAsync(db, logger, ct);
 
-        var run = new PlatformAutomationJobRun
+        var matchingRule = await db.AutomationRules.AsNoTracking()
+            .FirstOrDefaultAsync(r => r.JobKey == jobName, ct);
+
+        if (matchingRule is not null)
         {
-            Id = Guid.NewGuid(),
-            JobName = jobName,
-            TargetApp = jobName.StartsWith("orbit.", StringComparison.OrdinalIgnoreCase) ? "orbit" : "samsync",
-            TriggerSource = triggerSource,
-            Status = "Running",
-            StartedAt = DateTimeOffset.UtcNow
-        };
+            return await RunRuleAsync(matchingRule.Id, triggerSource, ct);
+        }
 
-        db.AutomationJobRuns.Add(run);
-        await db.SaveChangesAsync(ct);
-
+        await _runLock.WaitAsync(ct);
         try
         {
-            object summary;
-            if (string.Equals(jobName, "renewals.expiry_check", StringComparison.OrdinalIgnoreCase))
+            var bus = scope.ServiceProvider.GetRequiredService<IMessageBus>();
+            var targetApp = jobName.StartsWith("orbit.", StringComparison.OrdinalIgnoreCase) ? "orbit" : "samsync";
+            var run = new PlatformAutomationJobRun
             {
-                var today = DateOnly.FromDateTime(DateTime.UtcNow);
-                var due = await db.AccountRenewals
-                    .Where(r => !r.IsExpired && r.ArchivedAt == null && r.EndDate < today)
-                    .ToListAsync(ct);
+                Id = Guid.NewGuid(),
+                JobName = jobName,
+                TargetApp = targetApp,
+                TriggerSource = triggerSource,
+                Status = "Running",
+                StartedAt = DateTimeOffset.UtcNow
+            };
+            db.AutomationJobRuns.Add(run);
+            await db.SaveChangesAsync(ct);
 
-                foreach (var renewal in due)
+            try
+            {
+                var (summary, publishedNotification) = await ExecuteBuiltInHandlerAsync(
+                    jobName,
+                    run.Id,
+                    "{}",
+                    db,
+                    bus,
+                    ct);
+                run.Status = "Succeeded";
+                run.FinishedAt = DateTimeOffset.UtcNow;
+                run.SummaryJson = JsonSerializer.Serialize(summary, JsonOptions);
+                await db.SaveChangesAsync(ct);
+
+                if (publishedNotification)
                 {
-                    renewal.IsExpired = true;
-                    renewal.UpdatedAt = DateTimeOffset.UtcNow;
+                    WakeNotifyEngineFireAndForget();
                 }
+
+                return run;
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                run.Status = "Failed";
+                run.FinishedAt = DateTimeOffset.UtcNow;
+                run.SummaryJson = JsonSerializer.Serialize(new { error = ex.Message }, JsonOptions);
+                await db.SaveChangesAsync(ct);
+                return run;
+            }
+        }
+        finally
+        {
+            _runLock.Release();
+        }
+    }
+
+    public async Task<PlatformAutomationJobRun> RunRuleAsync(Guid ruleId, string triggerSource, CancellationToken ct)
+    {
+        await _runLock.WaitAsync(ct);
+        try
+        {
+            using var scope = scopeFactory.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            var bus = scope.ServiceProvider.GetRequiredService<IMessageBus>();
+
+            await AutomationBootstrap.EnsureSchemaAndSeedAsync(db, logger, ct);
+
+            var rule = await db.AutomationRules.FirstOrDefaultAsync(r => r.Id == ruleId, ct)
+                ?? throw new KeyNotFoundException($"Automation rule '{ruleId}' was not found.");
+
+            var run = new PlatformAutomationJobRun
+            {
+                Id = Guid.NewGuid(),
+                JobName = rule.IsBuiltIn ? rule.JobKey : $"rule:{rule.Name}",
+                TargetApp = rule.TargetApp,
+                TriggerSource = triggerSource,
+                Status = "Running",
+                StartedAt = DateTimeOffset.UtcNow
+            };
+            db.AutomationJobRuns.Add(run);
+            await db.SaveChangesAsync(ct);
+
+            try
+            {
+                var (summary, publishedNotification) = rule.IsBuiltIn
+                    ? await ExecuteBuiltInHandlerAsync(rule.JobKey, run.Id, rule.ConditionsJson, db, bus, ct)
+                    : await ExecuteCustomActionsAsync(rule, run.Id, db, bus, ct);
+
+                var now = DateTimeOffset.UtcNow;
+                run.Status = "Succeeded";
+                run.FinishedAt = now;
+                run.SummaryJson = JsonSerializer.Serialize(summary, JsonOptions);
+
+                rule.LastRunAt = now;
+                rule.LastRunStatus = "Succeeded";
+                rule.UpdatedAt = now;
 
                 await db.SaveChangesAsync(ct);
 
-                if (due.Count > 0)
+                if (publishedNotification)
                 {
-                    await bus.PublishAsync("samsync", "samsync.renewal.expired", new
-                    {
-                        expiredCount = due.Count,
-                        title = "Expired Renewals Marked",
-                        message = $"{due.Count} customer renewal(s) passed their end date and were marked expired.",
-                        deepLinkUrl = "/renewals"
-                    }, ct: ct);
+                    WakeNotifyEngineFireAndForget();
                 }
 
-                summary = new { checkedDate = today.ToString("yyyy-MM-dd"), markedExpiredCount = due.Count };
+                return run;
             }
-            else
+            catch (Exception ex) when (!ct.IsCancellationRequested)
             {
                 var now = DateTimeOffset.UtcNow;
-                var watermark = await db.SyncWatermarks.FirstOrDefaultAsync(w => w.IntegrationName == jobName, ct);
-                if (watermark is null)
-                {
-                    watermark = new PlatformSyncWatermark
-                    {
-                        Id = Guid.NewGuid(),
-                        IntegrationName = jobName
-                    };
-                    db.SyncWatermarks.Add(watermark);
-                }
+                run.Status = "Failed";
+                run.FinishedAt = now;
+                run.SummaryJson = JsonSerializer.Serialize(new { error = ex.Message }, JsonOptions);
 
-                watermark.RunId = run.Id.ToString("N");
-                watermark.Status = "Idle";
-                watermark.LastAttemptAt = now;
-                watermark.LastSuccessfulSyncAt = now;
-                watermark.UpdatedAt = now;
+                rule.LastRunAt = now;
+                rule.LastRunStatus = "Failed";
+                rule.UpdatedAt = now;
+
                 await db.SaveChangesAsync(ct);
+                return run;
+            }
+        }
+        finally
+        {
+            _runLock.Release();
+        }
+    }
 
-                summary = new { integration = jobName, watermarkUpdatedAt = now };
+    private async Task<(object Summary, bool PublishedNotification)> ExecuteBuiltInHandlerAsync(
+        string jobKey,
+        Guid runId,
+        string conditionsJson,
+        PlatformDbContext db,
+        IMessageBus bus,
+        CancellationToken ct)
+    {
+        return jobKey.ToLowerInvariant() switch
+        {
+            "renewals.expiry_check" => await RunRenewalsExpiryCheckAsync(conditionsJson, db, bus, ct),
+            "consultancy.task_spawner" => await RunConsultancyTaskSpawnerAsync(conditionsJson, db, bus, ct),
+            "consultancy.project_chaser" => await RunConsultancyChaserAsync(conditionsJson, db, bus, ct),
+            "consultancy.project_closer" => await RunConsultancyCloserAsync(db, ct),
+            _ => await RunSyncWatermarkAsync(jobKey, runId, db, ct)
+        };
+    }
+
+    private static async Task<(object Summary, bool PublishedNotification)> RunRenewalsExpiryCheckAsync(
+        string conditionsJson,
+        PlatformDbContext db,
+        IMessageBus bus,
+        CancellationToken ct)
+    {
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var now = DateTimeOffset.UtcNow;
+
+        var due = await db.AccountRenewals
+            .Where(r => !r.IsExpired && r.ArchivedAt == null && r.EndDate < today)
+            .ToListAsync(ct);
+
+        foreach (var renewal in due)
+        {
+            renewal.IsExpired = true;
+            renewal.UpdatedAt = now;
+        }
+
+        await db.SaveChangesAsync(ct);
+
+        var includeRollup = !TryReadBoolCondition(conditionsJson, "includeAccountRollup", out var flag) || flag;
+        var updatedProfiles = 0;
+        if (includeRollup)
+        {
+            var activeRenewals = await db.AccountRenewals.AsNoTracking()
+                .Where(r => !r.IsExpired && r.ArchivedAt == null)
+                .ToListAsync(ct);
+
+            var rollupByAccount = activeRenewals
+                .GroupBy(r => r.AccountId)
+                .ToDictionary(
+                    g => g.Key,
+                    g => (
+                        NextDate: g.Min(x => x.EndDate),
+                        TotalLicenses: g.Sum(x => x.LicenseCount)
+                    ));
+
+            var profiles = await db.AccountProfiles
+                .Where(p => p.ArchivedAt == null)
+                .ToListAsync(ct);
+
+            foreach (var profile in profiles)
+            {
+                if (rollupByAccount.TryGetValue(profile.AccountId, out var rollup))
+                {
+                    if (profile.NextRenewalDate != rollup.NextDate || profile.DeviceCount != rollup.TotalLicenses)
+                    {
+                        profile.NextRenewalDate = rollup.NextDate;
+                        profile.DeviceCount = rollup.TotalLicenses;
+                        profile.UpdatedAt = now;
+                        updatedProfiles++;
+                    }
+                }
             }
 
-            run.Status = "Succeeded";
-            run.FinishedAt = DateTimeOffset.UtcNow;
-            run.SummaryJson = JsonSerializer.Serialize(summary);
-            await db.SaveChangesAsync(ct);
-            return run;
+            if (updatedProfiles > 0)
+            {
+                await db.SaveChangesAsync(ct);
+            }
         }
-        catch (Exception ex)
+
+        var notified = false;
+        if (due.Count > 0)
         {
-            run.Status = "Failed";
-            run.FinishedAt = DateTimeOffset.UtcNow;
-            run.SummaryJson = JsonSerializer.Serialize(new { error = ex.Message });
-            await db.SaveChangesAsync(ct);
-            return run;
+            await bus.PublishAsync("samsync", "samsync.renewal.expired", new
+            {
+                expiredCount = due.Count,
+                recipientRoles = new[] { "Admin", "Lead" },
+                title = "Expired Renewals Marked",
+                message = $"{due.Count} customer renewal(s) passed their end date and were marked expired.",
+                deepLinkUrl = "/accounts"
+            }, ct: ct);
+            notified = true;
         }
+
+        return (new
+        {
+            checkedDate = today.ToString("yyyy-MM-dd"),
+            markedExpiredCount = due.Count,
+            accountProfilesUpdated = updatedProfiles
+        }, notified);
+    }
+
+    private static async Task<(object Summary, bool PublishedNotification)> RunConsultancyTaskSpawnerAsync(
+        string conditionsJson,
+        PlatformDbContext db,
+        IMessageBus bus,
+        CancellationToken ct)
+    {
+        TryReadStringCondition(conditionsJson, "workType", out var filterWorkType);
+
+        var projects = await db.ConsultancyProjects.AsNoTracking()
+            .Where(p => p.ArchivedAt == null && p.StatusCode != "Completed")
+            .ToListAsync(ct);
+
+        if (!string.IsNullOrWhiteSpace(filterWorkType))
+        {
+            projects = projects
+                .Where(p => string.Equals(p.WorkTypeCode, filterWorkType, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+        }
+
+        var existingProjectIds = (await db.ConsultancyTasks.AsNoTracking()
+                .Where(t => t.ArchivedAt == null && t.ProjectId != null)
+                .Select(t => t.ProjectId!.Value)
+                .Distinct()
+                .ToListAsync(ct))
+            .ToHashSet();
+
+        var now = DateTimeOffset.UtcNow;
+        var spawnedTasks = 0;
+        var touchedProjects = 0;
+
+        foreach (var project in projects)
+        {
+            if (existingProjectIds.Contains(project.Id)) continue;
+
+            var templates = GetTaskTemplates(project.WorkTypeCode);
+            foreach (var (taskName, hours) in templates)
+            {
+                db.ConsultancyTasks.Add(new SamConsultancyTask
+                {
+                    Id = Guid.NewGuid(),
+                    ProjectId = project.Id,
+                    AssignedUserId = project.ConsultantUserId,
+                    TaskName = taskName,
+                    StatusCode = "New",
+                    EstimatedHours = hours,
+                    BookedAt = project.BookedAt,
+                    CreatedAt = now,
+                    UpdatedAt = now
+                });
+                spawnedTasks++;
+            }
+
+            touchedProjects++;
+        }
+
+        if (spawnedTasks > 0)
+        {
+            await db.SaveChangesAsync(ct);
+            await bus.PublishAsync("samsync", "samsync.consultancy.tasks_spawned", new
+            {
+                projectsSeeded = touchedProjects,
+                tasksCreated = spawnedTasks,
+                recipientRoles = new[] { "Admin", "Lead", "Consultant", "CJT" },
+                title = "Consultancy Tasks Auto-Spawned",
+                message = $"Automation created {spawnedTasks} checklist task(s) across {touchedProjects} project(s).",
+                deepLinkUrl = "/tasks"
+            }, ct: ct);
+        }
+
+        return (new
+        {
+            scannedProjects = projects.Count,
+            projectsSeeded = touchedProjects,
+            tasksCreated = spawnedTasks
+        }, spawnedTasks > 0);
+    }
+
+    private static async Task<(object Summary, bool PublishedNotification)> RunConsultancyChaserAsync(
+        string conditionsJson,
+        PlatformDbContext db,
+        IMessageBus bus,
+        CancellationToken ct)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var onlyChargeable = !TryReadBoolCondition(conditionsJson, "onlyChargeable", out var flag) || flag;
+
+        var projects = await db.ConsultancyProjects.AsNoTracking()
+            .Where(p => p.ArchivedAt == null)
+            .ToListAsync(ct);
+
+        var overdueBooked = projects.Count(p =>
+            p.StatusCode != "Completed" &&
+            p.BookedAt.HasValue &&
+            p.BookedAt.Value <= now);
+
+        var uninvoicedCompleted = projects.Count(p =>
+            p.StatusCode == "Completed" &&
+            !p.IsInvoiced &&
+            (!onlyChargeable || p.IsChargeable));
+
+        var notified = false;
+        if (overdueBooked > 0 || uninvoicedCompleted > 0)
+        {
+            await bus.PublishAsync("samsync", "samsync.consultancy.chaser", new
+            {
+                overdueBooked,
+                uninvoicedCompleted,
+                recipientRoles = new[] { "Admin", "Lead", "CJT" },
+                title = "Consultancy Chaser Summary",
+                message = $"{overdueBooked} booked project(s) due/overdue; {uninvoicedCompleted} completed project(s) awaiting invoicing.",
+                deepLinkUrl = "/consultancy"
+            }, ct: ct);
+            notified = true;
+        }
+
+        return (new
+        {
+            checkedProjects = projects.Count,
+            overdueBooked,
+            uninvoicedCompleted
+        }, notified);
+    }
+
+    private static async Task<(object Summary, bool PublishedNotification)> RunConsultancyCloserAsync(
+        PlatformDbContext db,
+        CancellationToken ct)
+    {
+        var readyToClose = await db.ConsultancyProjects.AsNoTracking()
+            .Where(p => p.ArchivedAt == null &&
+                        p.StatusCode == "Completed" &&
+                        (p.IsInvoiced || !p.IsChargeable))
+            .Select(p => p.Id)
+            .ToListAsync(ct);
+
+        if (readyToClose.Count > 0)
+        {
+            db.AuditLogs.Add(new SharedAuditLog
+            {
+                Id = Guid.NewGuid(),
+                SourceApp = "samsync",
+                Action = "ConsultancyCloserChecked",
+                EntitySchema = "samsync",
+                EntityTable = "consultancy_projects",
+                DiffJson = JsonSerializer.Serialize(new { readyToCloseCount = readyToClose.Count }, JsonOptions),
+                OccurredAt = DateTimeOffset.UtcNow
+            });
+            await db.SaveChangesAsync(ct);
+        }
+
+        return (new { readyToCloseCount = readyToClose.Count }, false);
+    }
+
+    private static async Task<(object Summary, bool PublishedNotification)> RunSyncWatermarkAsync(
+        string integrationName,
+        Guid runId,
+        PlatformDbContext db,
+        CancellationToken ct)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var watermark = await db.SyncWatermarks.FirstOrDefaultAsync(w => w.IntegrationName == integrationName, ct);
+        if (watermark is null)
+        {
+            watermark = new PlatformSyncWatermark
+            {
+                Id = Guid.NewGuid(),
+                IntegrationName = integrationName
+            };
+            db.SyncWatermarks.Add(watermark);
+        }
+
+        watermark.RunId = runId.ToString("N");
+        watermark.Status = "Idle";
+        watermark.LastAttemptAt = now;
+        watermark.LastSuccessfulSyncAt = now;
+        watermark.UpdatedAt = now;
+        await db.SaveChangesAsync(ct);
+
+        return (new { integration = integrationName, watermarkUpdatedAt = now }, false);
+    }
+
+    private static async Task<(object Summary, bool PublishedNotification)> ExecuteCustomActionsAsync(
+        PlatformAutomationRule rule,
+        Guid runId,
+        PlatformDbContext db,
+        IMessageBus bus,
+        CancellationToken ct)
+    {
+        var actionResults = new List<object>();
+        var publishedNotification = false;
+
+        using var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(rule.ActionsJson) ? "[]" : rule.ActionsJson);
+        if (doc.RootElement.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var actionEl in doc.RootElement.EnumerateArray())
+            {
+                if (actionEl.ValueKind != JsonValueKind.Object) continue;
+
+                var type = ReadJsonString(actionEl, "type")?.ToLowerInvariant() ?? "notify";
+                switch (type)
+                {
+                    case "mark_expired_renewals":
+                    {
+                        var (res, notified) = await RunRenewalsExpiryCheckAsync(rule.ConditionsJson, db, bus, ct);
+                        publishedNotification |= notified;
+                        actionResults.Add(new { type, result = res });
+                        break;
+                    }
+                    case "spawn_tasks":
+                    {
+                        var (res, notified) = await RunConsultancyTaskSpawnerAsync(rule.ConditionsJson, db, bus, ct);
+                        publishedNotification |= notified;
+                        actionResults.Add(new { type, result = res });
+                        break;
+                    }
+                    case "project_chaser":
+                    {
+                        var (res, notified) = await RunConsultancyChaserAsync(rule.ConditionsJson, db, bus, ct);
+                        publishedNotification |= notified;
+                        actionResults.Add(new { type, result = res });
+                        break;
+                    }
+                    case "project_closer":
+                    {
+                        var (res, notified) = await RunConsultancyCloserAsync(db, ct);
+                        publishedNotification |= notified;
+                        actionResults.Add(new { type, result = res });
+                        break;
+                    }
+                    case "sync_watermark":
+                    {
+                        var integration = ReadJsonString(actionEl, "integrationName") ?? $"rule.{rule.Id:N}";
+                        var (res, notified) = await RunSyncWatermarkAsync(integration, runId, db, ct);
+                        publishedNotification |= notified;
+                        actionResults.Add(new { type, result = res });
+                        break;
+                    }
+                    case "notify":
+                    {
+                        var title = ReadJsonString(actionEl, "title") ?? rule.Name;
+                        var message = ReadJsonString(actionEl, "message")
+                                      ?? $"Automation rule '{rule.Name}' executed.";
+                        var deepLink = ReadJsonString(actionEl, "deepLinkUrl");
+                        var audience = ReadJsonString(actionEl, "audience")?.ToLowerInvariant() ?? "roles";
+                        var roles = ReadJsonStringArray(actionEl, "roles");
+
+                        await bus.PublishAsync(rule.TargetApp, "samsync.automation.rule_triggered", new
+                        {
+                            broadcastAll = audience == "all",
+                            recipientRoles = audience == "all" ? null : (roles.Length > 0 ? roles : new[] { "Admin", "Lead" }),
+                            title,
+                            message,
+                            deepLinkUrl = deepLink
+                        }, ct: ct);
+
+                        publishedNotification = true;
+                        actionResults.Add(new { type, title, audience });
+                        break;
+                    }
+                    default:
+                    {
+                        actionResults.Add(new { type, status = "Skipped (unknown action type)" });
+                        break;
+                    }
+                }
+            }
+        }
+
+        return (new { ruleId = rule.Id, ruleName = rule.Name, actionsExecuted = actionResults.Count, results = actionResults }, publishedNotification);
+    }
+
+    private void WakeNotifyEngineFireAndForget()
+    {
+        if (string.IsNullOrWhiteSpace(_notifyEngineUrl)) return;
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                using var req = new HttpRequestMessage(HttpMethod.Post, $"{_notifyEngineUrl}/api/outbox/process");
+                if (!string.IsNullOrEmpty(_internalKey))
+                {
+                    req.Headers.Add("X-Internal-Key", _internalKey);
+                }
+                var client = httpClientFactory.CreateClient("notify-wake");
+                using var _ = await client.SendAsync(req, cts.Token);
+            }
+            catch (Exception ex)
+            {
+                logger.LogDebug(ex, "NotifyEngine wake-up from Automation Engine did not complete (outbox polling remains active).");
+            }
+        });
+    }
+
+    private static IReadOnlyList<(string TaskName, int EstimatedHours)> GetTaskTemplates(string? workType)
+    {
+        return (workType ?? string.Empty).Trim().ToLowerInvariant() switch
+        {
+            "healthcheck" => new[]
+            {
+                ("Pre-Engagement Discovery & Access Check", 2),
+                ("Platform Telemetry & License Audit", 6),
+                ("Draft Healthcheck Recommendations", 4),
+                ("Customer Executive Sign-Off Presentation", 2)
+            },
+            "implementation" => new[]
+            {
+                ("Kick-Off & Architecture Design Workshop", 4),
+                ("Core Server / Connector Deployment", 8),
+                ("Discovery & Inventory Source Integration", 6),
+                ("UAT Validation & Knowledge Transfer", 4),
+                ("Production Handover & Closure", 2)
+            },
+            "migration" => new[]
+            {
+                ("Legacy Platform Inventory & Baseline", 4),
+                ("Target Environment Provisioning", 6),
+                ("Data & Connector Migration Cutover", 8),
+                ("Agent / Inventory Re-Pointing", 6),
+                ("Parity Reconciliation & Verification", 4),
+                ("Legacy Environment Decommission", 2)
+            },
+            "upgrade" => new[]
+            {
+                ("Pre-Upgrade Snapshot & Compatibility Check", 2),
+                ("Staging Upgrade & Smoke Tests", 4),
+                ("Production Maintenance Window Upgrade", 4),
+                ("Connector & Data Feed Verification", 2),
+                ("Post-Upgrade Sign-Off", 2)
+            },
+            _ => new[]
+            {
+                ("Scoping & Requirements Review", 2),
+                ("Statement of Work & Effort Estimate", 2)
+            }
+        };
+    }
+
+    private static bool TryReadBoolCondition(string? json, string key, out bool value)
+    {
+        value = false;
+        if (string.IsNullOrWhiteSpace(json)) return false;
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object) return false;
+            foreach (var prop in doc.RootElement.EnumerateObject())
+            {
+                if (string.Equals(prop.Name, key, StringComparison.OrdinalIgnoreCase) &&
+                    prop.Value.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                {
+                    value = prop.Value.GetBoolean();
+                    return true;
+                }
+            }
+        }
+        catch
+        {
+            // Ignore malformed condition JSON
+        }
+        return false;
+    }
+
+    private static bool TryReadStringCondition(string? json, string key, out string? value)
+    {
+        value = null;
+        if (string.IsNullOrWhiteSpace(json)) return false;
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object) return false;
+            value = ReadJsonString(doc.RootElement, key);
+            return value is not null;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static string? ReadJsonString(JsonElement obj, string key)
+    {
+        foreach (var prop in obj.EnumerateObject())
+        {
+            if (string.Equals(prop.Name, key, StringComparison.OrdinalIgnoreCase) &&
+                prop.Value.ValueKind == JsonValueKind.String)
+            {
+                var v = prop.Value.GetString();
+                return string.IsNullOrWhiteSpace(v) ? null : v.Trim();
+            }
+        }
+        return null;
+    }
+
+    private static string[] ReadJsonStringArray(JsonElement obj, string key)
+    {
+        foreach (var prop in obj.EnumerateObject())
+        {
+            if (string.Equals(prop.Name, key, StringComparison.OrdinalIgnoreCase) &&
+                prop.Value.ValueKind == JsonValueKind.Array)
+            {
+                return prop.Value.EnumerateArray()
+                    .Where(x => x.ValueKind == JsonValueKind.String)
+                    .Select(x => x.GetString()?.Trim())
+                    .Where(x => !string.IsNullOrWhiteSpace(x))
+                    .Cast<string>()
+                    .ToArray();
+            }
+        }
+        return [];
     }
 }

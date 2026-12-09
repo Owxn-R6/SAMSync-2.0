@@ -23,6 +23,7 @@ import {
   Sun,
   Ticket,
   Users,
+  Workflow,
 } from 'lucide-react';
 import { SamSyncLogo } from './SamSyncLogo';
 import { NotificationCenter } from './NotificationCenter';
@@ -107,6 +108,7 @@ export const Layout: React.FC = () => {
   const navigate = useNavigate();
   const canManageUsers = can('users:manage');
   const canEditPages = can('pages:edit');
+  const canManageAutomation = can('automation:manage');
 
   useEffect(() => {
     setMobileNavOpen(false);
@@ -208,9 +210,11 @@ export const Layout: React.FC = () => {
     currentCustom?.title ||
     (location.pathname === '/studio'
       ? 'Page Studio'
-      : location.pathname === '/users'
-        ? 'User Management'
-        : currentNav?.label ?? 'SAMSync');
+      : location.pathname === '/automation'
+        ? 'Automation Editor'
+        : location.pathname === '/users'
+          ? 'User Management'
+          : currentNav?.label ?? 'SAMSync');
 
   const canEditCurrentPage = can('pages:edit') && location.pathname !== '/studio';
 
@@ -307,7 +311,7 @@ export const Layout: React.FC = () => {
             </>
           )}
 
-          {(canManageUsers || canEditPages) && (
+          {(canManageUsers || canEditPages || canManageAutomation) && (
             <>
               <div className="sidebar-group-label">Administration</div>
               {canManageUsers && (
@@ -325,6 +329,18 @@ export const Layout: React.FC = () => {
                       {adminAlertCount}
                     </span>
                   )}
+                </NavLink>
+              )}
+              {canManageAutomation && (
+                <NavLink
+                  to="/automation"
+                  className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
+                  title="Automation Editor"
+                  onMouseEnter={() => prefetchRoute('/automation')}
+                  onFocus={() => prefetchRoute('/automation')}
+                >
+                  <Workflow size={16} strokeWidth={1.5} aria-hidden="true" />
+                  <span className="nav-label">Automation Editor</span>
                 </NavLink>
               )}
               {canEditPages && (

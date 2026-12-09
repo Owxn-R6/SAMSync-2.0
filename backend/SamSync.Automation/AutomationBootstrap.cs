@@ -1,0 +1,189 @@
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using SamSyncOrbit.SharedData;
+using SamSyncOrbit.SharedData.Entities;
+
+namespace SamSync.Automation;
+
+public static class AutomationBootstrap
+{
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+
+    public static async Task EnsureSchemaAndSeedAsync(
+        PlatformDbContext db,
+        ILogger logger,
+        CancellationToken ct)
+    {
+        const string ddlSql = """
+            CREATE TABLE IF NOT EXISTS platform.automation_rules (
+                id                        uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+                name                      text NOT NULL,
+                description               text,
+                target_app                text NOT NULL DEFAULT 'samsync',
+                job_key                   text NOT NULL DEFAULT 'custom.rule',
+                trigger_type              text NOT NULL DEFAULT 'Schedule',
+                schedule_interval_minutes int NOT NULL DEFAULT 60,
+                trigger_event_type        text,
+                conditions_json           jsonb NOT NULL DEFAULT '{}'::jsonb,
+                actions_json              jsonb NOT NULL DEFAULT '[]'::jsonb,
+                is_enabled                boolean NOT NULL DEFAULT true,
+                is_built_in               boolean NOT NULL DEFAULT false,
+                last_run_at               timestamptz,
+                last_run_status           text,
+                created_by_email          text,
+                created_at                timestamptz NOT NULL DEFAULT now(),
+                updated_at                timestamptz NOT NULL DEFAULT now()
+            );
+
+            CREATE INDEX IF NOT EXISTS ix_automation_rules_enabled_trigger
+                ON platform.automation_rules (is_enabled, trigger_type, target_app);
+
+            DO $$
+            BEGIN
+                GRANT SELECT, INSERT, UPDATE, DELETE ON platform.automation_rules TO role_auto_engine, role_samsync_api;
+            EXCEPTION WHEN undefined_object THEN
+                NULL;
+            END $$;
+            """;
+
+        try
+        {
+            await db.Database.ExecuteSqlRawAsync(ddlSql, ct);
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            logger.LogWarning(ex, "Could not execute automation_rules bootstrap DDL (continuing if table already exists).");
+        }
+
+        var existingBuiltIns = await db.AutomationRules
+            .Where(r => r.IsBuiltIn)
+            .Select(r => r.JobKey)
+            .ToListAsync(ct);
+
+        var existingSet = new HashSet<string>(existingBuiltIns, StringComparer.OrdinalIgnoreCase);
+        var now = DateTimeOffset.UtcNow;
+
+        var seeds = new[]
+        {
+            new PlatformAutomationRule
+            {
+                Id = Guid.NewGuid(),
+                Name = "Renewal Expiry & Account Rollup",
+                Description = "Marks past-due active renewals as expired, recalculates account next-renewal dates and device counts, and alerts Leads/Admins.",
+                TargetApp = "samsync",
+                JobKey = "renewals.expiry_check",
+                TriggerType = "Schedule",
+                ScheduleIntervalMinutes = 60,
+                ConditionsJson = JsonSerializer.Serialize(new { includeAccountRollup = true }, JsonOptions),
+                ActionsJson = JsonSerializer.Serialize(new[]
+                {
+                    new { type = "mark_expired_renewals", label = "Expire past-due renewals & sync account rollups" },
+                    new { type = "notify", label = "Notify Admins & Leads on expired renewals", audience = "roles", roles = new[] { "Admin", "Lead" }, deepLinkUrl = "/accounts" }
+                }, JsonOptions),
+                IsEnabled = true,
+                IsBuiltIn = true,
+                CreatedByEmail = "system@samsync",
+                CreatedAt = now,
+                UpdatedAt = now
+            },
+            new PlatformAutomationRule
+            {
+                Id = Guid.NewGuid(),
+                Name = "Consultancy Task Auto-Spawner",
+                Description = "Creates standard consultancy checklist tasks by work type (Healthcheck, Implementation, Migration, Upgrade, Scoping) for projects without tasks.",
+                TargetApp = "samsync",
+                JobKey = "consultancy.task_spawner",
+                TriggerType = "Schedule",
+                ScheduleIntervalMinutes = 15,
+                ConditionsJson = JsonSerializer.Serialize(new { onlyMissingTasks = true }, JsonOptions),
+                ActionsJson = JsonSerializer.Serialize(new[]
+                {
+                    new { type = "spawn_tasks", label = "Spawn checklist tasks by work type" },
+                    new { type = "notify", label = "Alert Consultants & CJT when tasks spawn", audience = "roles", roles = new[] { "Admin", "Lead", "Consultant", "CJT" }, deepLinkUrl = "/tasks" }
+                }, JsonOptions),
+                IsEnabled = true,
+                IsBuiltIn = true,
+                CreatedByEmail = "system@samsync",
+                CreatedAt = now,
+                UpdatedAt = now
+            },
+            new PlatformAutomationRule
+            {
+                Id = Guid.NewGuid(),
+                Name = "Consultancy & Invoice Chaser",
+                Description = "Scans booked projects past their booked date and completed chargeable uninvoiced projects, then dispatches chaser notifications.",
+                TargetApp = "samsync",
+                JobKey = "consultancy.project_chaser",
+                TriggerType = "Schedule",
+                ScheduleIntervalMinutes = 1440,
+                ConditionsJson = JsonSerializer.Serialize(new { onlyChargeable = true }, JsonOptions),
+                ActionsJson = JsonSerializer.Serialize(new[]
+                {
+                    new { type = "project_chaser", label = "Scan overdue booked & uninvoiced projects" },
+                    new { type = "notify", label = "Send chaser alert to CJT & Leads", audience = "roles", roles = new[] { "Admin", "Lead", "CJT" }, deepLinkUrl = "/consultancy" }
+                }, JsonOptions),
+                IsEnabled = true,
+                IsBuiltIn = true,
+                CreatedByEmail = "system@samsync",
+                CreatedAt = now,
+                UpdatedAt = now
+            },
+            new PlatformAutomationRule
+            {
+                Id = Guid.NewGuid(),
+                Name = "Consultancy Project Auto-Closer",
+                Description = "Checks completed projects that are invoiced or non-chargeable and logs closure readiness in the audit trail.",
+                TargetApp = "samsync",
+                JobKey = "consultancy.project_closer",
+                TriggerType = "Schedule",
+                ScheduleIntervalMinutes = 1440,
+                ConditionsJson = "{}",
+                ActionsJson = JsonSerializer.Serialize(new[]
+                {
+                    new { type = "project_closer", label = "Audit completed & invoiced projects for closure" }
+                }, JsonOptions),
+                IsEnabled = true,
+                IsBuiltIn = true,
+                CreatedByEmail = "system@samsync",
+                CreatedAt = now,
+                UpdatedAt = now
+            },
+            new PlatformAutomationRule
+            {
+                Id = Guid.NewGuid(),
+                Name = "ServiceNow Case Sync (Dev Watermark)",
+                Description = "Updates ServiceNow integration watermark in Dev sandbox mode until org ServiceNow OAuth2 credentials are connected in Phase 3.",
+                TargetApp = "samsync",
+                JobKey = "servicenow.cases",
+                TriggerType = "Schedule",
+                ScheduleIntervalMinutes = 15,
+                ConditionsJson = JsonSerializer.Serialize(new { devSandboxMode = true }, JsonOptions),
+                ActionsJson = JsonSerializer.Serialize(new[]
+                {
+                    new { type = "sync_watermark", integrationName = "servicenow.cases", label = "Advance Dev sync watermark" }
+                }, JsonOptions),
+                IsEnabled = true,
+                IsBuiltIn = true,
+                CreatedByEmail = "system@samsync",
+                CreatedAt = now,
+                UpdatedAt = now
+            }
+        };
+
+        var added = 0;
+        foreach (var seed in seeds)
+        {
+            if (!existingSet.Contains(seed.JobKey))
+            {
+                db.AutomationRules.Add(seed);
+                added++;
+            }
+        }
+
+        if (added > 0)
+        {
+            await db.SaveChangesAsync(ct);
+            logger.LogInformation("Seeded {Count} built-in automation rule(s).", added);
+        }
+    }
+}

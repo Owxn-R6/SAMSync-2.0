@@ -568,3 +568,24 @@ public sealed class PlatformSyncWatermark
     public string? ErrorDetails { get; set; }
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
 }
+
+public sealed class PlatformAutomationRule
+{
+    public Guid Id { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public string? Description { get; set; }
+    public string TargetApp { get; set; } = "samsync";
+    public string JobKey { get; set; } = "custom.rule";
+    public string TriggerType { get; set; } = "Schedule";
+    public int ScheduleIntervalMinutes { get; set; } = 60;
+    public string? TriggerEventType { get; set; }
+    public string ConditionsJson { get; set; } = "{}";
+    public string ActionsJson { get; set; } = "[]";
+    public bool IsEnabled { get; set; } = true;
+    public bool IsBuiltIn { get; set; }
+    public DateTimeOffset? LastRunAt { get; set; }
+    public string? LastRunStatus { get; set; }
+    public string? CreatedByEmail { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+}

@@ -12,7 +12,8 @@ export type PermissionAction =
   | 'bugs:write'
   | 'users:manage'
   | 'reporting:export'
-  | 'pages:edit';
+  | 'pages:edit'
+  | 'automation:manage';
 
 export type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated' | 'local_demo';
 
@@ -28,6 +29,7 @@ const ROLE_PERMISSIONS: Record<RoleName, PermissionAction[]> = {
     'users:manage',
     'reporting:export',
     'pages:edit',
+    'automation:manage',
   ],
   Lead: [
     'accounts:write',
@@ -39,6 +41,7 @@ const ROLE_PERMISSIONS: Record<RoleName, PermissionAction[]> = {
     'bugs:write',
     'reporting:export',
     'pages:edit',
+    'automation:manage',
   ],
   Consultant: [
     'accounts:write',

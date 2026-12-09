@@ -53,6 +53,7 @@ const PERMISSION_LABELS: { action: PermissionAction; label: string }[] = [
   { action: 'bugs:write', label: 'Log Bugs & Feature Requests' },
   { action: 'reporting:export', label: 'Export Reporting CSVs' },
   { action: 'pages:edit', label: 'Edit Pages In-Browser (Page Studio)' },
+  { action: 'automation:manage', label: 'Manage Automation Rules & Jobs' },
   { action: 'users:manage', label: 'Manage System Users & RBAC Roles' },
 ];
 

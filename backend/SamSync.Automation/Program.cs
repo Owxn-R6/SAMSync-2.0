@@ -1,9 +1,18 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using SamSync.Automation;
 using SamSyncOrbit.SharedData;
+using SamSyncOrbit.SharedData.Entities;
 using SamSyncOrbit.SharedData.Messaging;
 
 var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddHttpClient("notify-wake", client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(5);
+});
 
 var pgConnection = builder.Configuration.GetConnectionString("Default");
 var dbConfigured = !string.IsNullOrWhiteSpace(pgConnection);
@@ -18,23 +27,66 @@ if (dbConfigured)
 
 var app = builder.Build();
 
+var expectedInternalKey = builder.Configuration["INTERNAL_SERVICE_KEY"]?.Trim();
+if (!string.IsNullOrEmpty(expectedInternalKey))
+{
+    var expectedKeyBytes = Encoding.UTF8.GetBytes(expectedInternalKey);
+    app.Use(async (ctx, next) =>
+    {
+        if (ctx.Request.Path.Equals("/health", StringComparison.OrdinalIgnoreCase))
+        {
+            await next();
+            return;
+        }
+
+        var provided = ctx.Request.Headers["X-Internal-Key"].FirstOrDefault();
+        if (string.IsNullOrEmpty(provided))
+        {
+            ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            return;
+        }
+
+        var providedBytes = Encoding.UTF8.GetBytes(provided);
+        if (providedBytes.Length != expectedKeyBytes.Length ||
+            !CryptographicOperations.FixedTimeEquals(providedBytes, expectedKeyBytes))
+        {
+            ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            return;
+        }
+
+        await next();
+    });
+}
+
 app.MapGet("/health", async (IServiceProvider sp, CancellationToken ct) =>
 {
     var dbConnected = false;
+    var ruleCount = 0;
+    var enabledRuleCount = 0;
+
     if (dbConfigured)
     {
         using var scope = sp.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
         dbConnected = await db.Database.CanConnectAsync(ct);
+        if (dbConnected)
+        {
+            var worker = sp.GetRequiredService<ScheduledAutomationWorker>();
+            await worker.EnsureBootstrappedAsync(ct);
+            ruleCount = await db.AutomationRules.CountAsync(ct);
+            enabledRuleCount = await db.AutomationRules.CountAsync(r => r.IsEnabled, ct);
+        }
     }
 
     return Results.Ok(new
     {
         status = "healthy",
         service = "SamSync.Automation",
-        version = "2.0.0",
+        version = "2.1.0",
         dbConfigured,
-        dbConnected
+        dbConnected,
+        ruleCount,
+        enabledRuleCount
     });
 });
 
@@ -42,19 +94,33 @@ app.MapGet("/api/jobs/runs", async (IServiceProvider sp, CancellationToken ct) =
 {
     if (!dbConfigured)
     {
-        return Results.Ok(new { runs = Array.Empty<object>(), watermarks = Array.Empty<object>() });
+        return Results.Ok(new
+        {
+            runs = Array.Empty<object>(),
+            watermarks = Array.Empty<object>(),
+            summary = new { total = 0, succeeded = 0, failed = 0, running = 0 }
+        });
     }
 
     using var scope = sp.CreateScope();
     var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
     var runs = await db.AutomationJobRuns.AsNoTracking()
         .OrderByDescending(r => r.StartedAt)
-        .Take(30)
+        .Take(40)
         .ToListAsync(ct);
     var watermarks = await db.SyncWatermarks.AsNoTracking()
         .OrderBy(w => w.IntegrationName)
         .ToListAsync(ct);
-    return Results.Ok(new { runs, watermarks });
+
+    var summary = new
+    {
+        total = runs.Count,
+        succeeded = runs.Count(r => r.Status == "Succeeded"),
+        failed = runs.Count(r => r.Status == "Failed"),
+        running = runs.Count(r => r.Status == "Running")
+    };
+
+    return Results.Ok(new { runs, watermarks, summary });
 });
 
 app.MapPost("/api/jobs/trigger/{jobName}", async (string jobName, IServiceProvider sp, CancellationToken ct) =>
@@ -69,4 +135,242 @@ app.MapPost("/api/jobs/trigger/{jobName}", async (string jobName, IServiceProvid
     return Results.Ok(run);
 });
 
+app.MapGet("/api/rules", async (IServiceProvider sp, CancellationToken ct) =>
+{
+    if (!dbConfigured)
+    {
+        return Results.Ok(Array.Empty<object>());
+    }
+
+    var worker = sp.GetRequiredService<ScheduledAutomationWorker>();
+    await worker.EnsureBootstrappedAsync(ct);
+
+    using var scope = sp.CreateScope();
+    var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+    var rules = await db.AutomationRules.AsNoTracking()
+        .OrderByDescending(r => r.IsBuiltIn)
+        .ThenBy(r => r.Name)
+        .ToListAsync(ct);
+    return Results.Ok(rules);
+});
+
+app.MapPost("/api/rules", async (SaveAutomationRuleRequest req, IServiceProvider sp, CancellationToken ct) =>
+{
+    if (!dbConfigured)
+    {
+        return Results.BadRequest(new { error = "Database connection is not configured." });
+    }
+
+    var validationError = ValidateRuleRequest(req);
+    if (validationError is not null)
+    {
+        return Results.BadRequest(new { error = validationError });
+    }
+
+    var worker = sp.GetRequiredService<ScheduledAutomationWorker>();
+    await worker.EnsureBootstrappedAsync(ct);
+
+    using var scope = sp.CreateScope();
+    var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+    var now = DateTimeOffset.UtcNow;
+
+    var entity = new PlatformAutomationRule
+    {
+        Id = Guid.NewGuid(),
+        Name = req.Name.Trim(),
+        Description = string.IsNullOrWhiteSpace(req.Description) ? null : req.Description.Trim(),
+        TargetApp = NormalizeTargetApp(req.TargetApp),
+        JobKey = string.IsNullOrWhiteSpace(req.JobKey) ? "custom.rule" : req.JobKey.Trim(),
+        TriggerType = NormalizeTriggerType(req.TriggerType),
+        ScheduleIntervalMinutes = Math.Clamp(req.ScheduleIntervalMinutes, 1, 43_200),
+        TriggerEventType = string.IsNullOrWhiteSpace(req.TriggerEventType) ? null : req.TriggerEventType.Trim(),
+        ConditionsJson = NormalizeJsonObject(req.ConditionsJson),
+        ActionsJson = NormalizeJsonArray(req.ActionsJson),
+        IsEnabled = req.IsEnabled,
+        IsBuiltIn = false,
+        CreatedByEmail = string.IsNullOrWhiteSpace(req.ActorEmail) ? "admin@samsync" : req.ActorEmail.Trim(),
+        CreatedAt = now,
+        UpdatedAt = now
+    };
+
+    db.AutomationRules.Add(entity);
+    await db.SaveChangesAsync(ct);
+    return Results.Created($"/api/rules/{entity.Id}", entity);
+});
+
+app.MapPut("/api/rules/{id:guid}", async (Guid id, SaveAutomationRuleRequest req, IServiceProvider sp, CancellationToken ct) =>
+{
+    if (!dbConfigured)
+    {
+        return Results.BadRequest(new { error = "Database connection is not configured." });
+    }
+
+    var validationError = ValidateRuleRequest(req);
+    if (validationError is not null)
+    {
+        return Results.BadRequest(new { error = validationError });
+    }
+
+    var worker = sp.GetRequiredService<ScheduledAutomationWorker>();
+    await worker.EnsureBootstrappedAsync(ct);
+
+    using var scope = sp.CreateScope();
+    var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+    var entity = await db.AutomationRules.FirstOrDefaultAsync(r => r.Id == id, ct);
+    if (entity is null)
+    {
+        return Results.NotFound(new { error = "Automation rule not found." });
+    }
+
+    entity.Name = req.Name.Trim();
+    entity.Description = string.IsNullOrWhiteSpace(req.Description) ? null : req.Description.Trim();
+    entity.TargetApp = NormalizeTargetApp(req.TargetApp);
+    entity.TriggerType = NormalizeTriggerType(req.TriggerType);
+    entity.ScheduleIntervalMinutes = Math.Clamp(req.ScheduleIntervalMinutes, 1, 43_200);
+    entity.TriggerEventType = string.IsNullOrWhiteSpace(req.TriggerEventType) ? null : req.TriggerEventType.Trim();
+    entity.ConditionsJson = NormalizeJsonObject(req.ConditionsJson);
+    if (!entity.IsBuiltIn)
+    {
+        entity.ActionsJson = NormalizeJsonArray(req.ActionsJson);
+    }
+    entity.IsEnabled = req.IsEnabled;
+    entity.UpdatedAt = DateTimeOffset.UtcNow;
+
+    await db.SaveChangesAsync(ct);
+    return Results.Ok(entity);
+});
+
+app.MapPost("/api/rules/{id:guid}/toggle", async (Guid id, IServiceProvider sp, CancellationToken ct) =>
+{
+    if (!dbConfigured)
+    {
+        return Results.BadRequest(new { error = "Database connection is not configured." });
+    }
+
+    var worker = sp.GetRequiredService<ScheduledAutomationWorker>();
+    await worker.EnsureBootstrappedAsync(ct);
+
+    using var scope = sp.CreateScope();
+    var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+    var entity = await db.AutomationRules.FirstOrDefaultAsync(r => r.Id == id, ct);
+    if (entity is null)
+    {
+        return Results.NotFound(new { error = "Automation rule not found." });
+    }
+
+    entity.IsEnabled = !entity.IsEnabled;
+    entity.UpdatedAt = DateTimeOffset.UtcNow;
+    await db.SaveChangesAsync(ct);
+    return Results.Ok(entity);
+});
+
+app.MapDelete("/api/rules/{id:guid}", async (Guid id, IServiceProvider sp, CancellationToken ct) =>
+{
+    if (!dbConfigured)
+    {
+        return Results.BadRequest(new { error = "Database connection is not configured." });
+    }
+
+    using var scope = sp.CreateScope();
+    var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+    var entity = await db.AutomationRules.FirstOrDefaultAsync(r => r.Id == id, ct);
+    if (entity is null)
+    {
+        return Results.NotFound(new { error = "Automation rule not found." });
+    }
+    if (entity.IsBuiltIn)
+    {
+        return Results.BadRequest(new { error = "Built-in platform rules cannot be deleted (disable them instead)." });
+    }
+
+    db.AutomationRules.Remove(entity);
+    await db.SaveChangesAsync(ct);
+    return Results.Ok(new { deleted = true, id });
+});
+
+app.MapPost("/api/rules/{id:guid}/run", async (Guid id, IServiceProvider sp, CancellationToken ct) =>
+{
+    if (!dbConfigured)
+    {
+        return Results.BadRequest(new { error = "Database connection is not configured." });
+    }
+
+    var worker = sp.GetRequiredService<ScheduledAutomationWorker>();
+    try
+    {
+        var run = await worker.RunRuleAsync(id, "Manual", ct);
+        using var scope = sp.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var rule = await db.AutomationRules.AsNoTracking().FirstOrDefaultAsync(r => r.Id == id, ct);
+        return Results.Ok(new { rule, run });
+    }
+    catch (KeyNotFoundException ex)
+    {
+        return Results.NotFound(new { error = ex.Message });
+    }
+});
+
 app.Run();
+
+static string? ValidateRuleRequest(SaveAutomationRuleRequest req)
+{
+    if (string.IsNullOrWhiteSpace(req.Name) || req.Name.Trim().Length > 120)
+    {
+        return "Rule name is required and must be 120 characters or fewer.";
+    }
+    if (!IsValidJson(req.ConditionsJson, JsonValueKind.Object))
+    {
+        return "ConditionsJson must be a valid JSON object.";
+    }
+    if (!IsValidJson(req.ActionsJson, JsonValueKind.Array))
+    {
+        return "ActionsJson must be a valid JSON array.";
+    }
+    return null;
+}
+
+static bool IsValidJson(string? raw, JsonValueKind expectedKind)
+{
+    if (string.IsNullOrWhiteSpace(raw)) return true;
+    try
+    {
+        using var doc = JsonDocument.Parse(raw);
+        return doc.RootElement.ValueKind == expectedKind;
+    }
+    catch
+    {
+        return false;
+    }
+}
+
+static string NormalizeTargetApp(string? raw)
+{
+    var val = raw?.Trim().ToLowerInvariant();
+    return val is "orbit" or "platform" ? val : "samsync";
+}
+
+static string NormalizeTriggerType(string? raw)
+{
+    return raw?.Trim().ToLowerInvariant() switch
+    {
+        "event" => "Event",
+        "manual" => "Manual",
+        _ => "Schedule"
+    };
+}
+
+static string NormalizeJsonObject(string? raw) => string.IsNullOrWhiteSpace(raw) ? "{}" : raw.Trim();
+static string NormalizeJsonArray(string? raw) => string.IsNullOrWhiteSpace(raw) ? "[]" : raw.Trim();
+
+public sealed record SaveAutomationRuleRequest(
+    string Name,
+    string? Description,
+    string? TargetApp,
+    string? JobKey,
+    string? TriggerType,
+    int ScheduleIntervalMinutes,
+    string? TriggerEventType,
+    string? ConditionsJson,
+    string? ActionsJson,
+    bool IsEnabled,
+    string? ActorEmail);

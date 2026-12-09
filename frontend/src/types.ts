@@ -526,3 +526,86 @@ export interface AdminSendNotificationResponse {
   deliveredCount: number;
   processedCount: number;
 }
+
+export type AutomationActionType =
+  | 'notify'
+  | 'mark_expired_renewals'
+  | 'spawn_tasks'
+  | 'project_chaser'
+  | 'project_closer'
+  | 'sync_watermark';
+
+export interface AutomationActionStep {
+  type: AutomationActionType;
+  label?: string;
+  title?: string;
+  message?: string;
+  audience?: 'all' | 'roles';
+  roles?: string[];
+  deepLinkUrl?: string;
+  integrationName?: string;
+}
+
+export interface AutomationRule {
+  id: string;
+  name: string;
+  description?: string | null;
+  targetApp: 'samsync' | 'orbit' | 'platform';
+  jobKey: string;
+  triggerType: 'Schedule' | 'Event' | 'Manual';
+  scheduleIntervalMinutes: number;
+  triggerEventType?: string | null;
+  conditionsJson: string;
+  actionsJson: string;
+  isEnabled: boolean;
+  isBuiltIn: boolean;
+  lastRunAt?: string | null;
+  lastRunStatus?: string | null;
+  createdByEmail?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AutomationJobRun {
+  id: string;
+  jobName: string;
+  targetApp: string;
+  triggerSource: string;
+  status: string;
+  startedAt: string;
+  finishedAt?: string | null;
+  summaryJson: string;
+}
+
+export interface SyncWatermark {
+  id: string;
+  integrationName: string;
+  runId?: string | null;
+  status: string;
+  lastAttemptAt?: string | null;
+  lastSuccessfulSyncAt?: string | null;
+  retrievedRecordCount: number;
+  upsertedRecordCount: number;
+  errorDetails?: string | null;
+  updatedAt: string;
+}
+
+export interface AutomationOverviewResponse {
+  engineConfigured: boolean;
+  rules: AutomationRule[];
+  runs: AutomationJobRun[];
+  watermarks: SyncWatermark[];
+}
+
+export interface SaveAutomationRulePayload {
+  name: string;
+  description?: string | null;
+  targetApp: 'samsync' | 'orbit' | 'platform';
+  jobKey?: string;
+  triggerType: 'Schedule' | 'Event' | 'Manual';
+  scheduleIntervalMinutes: number;
+  triggerEventType?: string | null;
+  conditionsJson: string;
+  actionsJson: string;
+  isEnabled: boolean;
+}

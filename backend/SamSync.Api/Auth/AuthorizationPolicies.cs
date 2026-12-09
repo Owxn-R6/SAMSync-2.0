@@ -12,6 +12,7 @@ public static class AuthorizationPolicies
     public const string MappingsWrite = "MappingsWrite";
     public const string BugsWrite = "BugsWrite";
     public const string UsersManage = "UsersManage";
+    public const string AutomationManage = "AutomationManage";
 
     public static void Configure(AuthorizationOptions options)
     {
@@ -23,5 +24,6 @@ public static class AuthorizationPolicies
         options.AddPolicy(MappingsWrite, p => p.RequireRole(Roles.Admin, Roles.Lead, Roles.Support));
         options.AddPolicy(BugsWrite, p => p.RequireRole(Roles.Admin, Roles.Lead, Roles.Consultant, Roles.Support));
         options.AddPolicy(UsersManage, p => p.RequireRole(Roles.Admin));
+        options.AddPolicy(AutomationManage, p => p.RequireRole(Roles.Admin, Roles.Lead));
     }
 }

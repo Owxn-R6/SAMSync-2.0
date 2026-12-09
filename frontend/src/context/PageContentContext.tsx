@@ -21,6 +21,7 @@ export const BUILT_IN_PAGES: BuiltInPageMeta[] = [
   { routePath: '/cases', defaultTitle: 'Cases', defaultDescription: 'Support cases and priority tracking.' },
   { routePath: '/mappings', defaultTitle: 'ServiceNow Mappings', defaultDescription: 'ServiceNow account reconciliation queue.' },
   { routePath: '/users', defaultTitle: 'User Management', defaultDescription: 'Administration of user accounts, RBAC roles, access requests, and impersonation auditing.' },
+  { routePath: '/automation', defaultTitle: 'Automation Editor', defaultDescription: 'Build scheduled or event-driven platform rules, inspect job history, and manage sync watermarks.' },
 ];
 
 interface StoredStudioState {

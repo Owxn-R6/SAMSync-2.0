@@ -25,6 +25,7 @@ export const loadCaseDetailPage = () => import('./pages/CaseDetailPage');
 export const loadServiceNowMappingPage = () => import('./pages/ServiceNowMappingPage');
 export const loadUsersRolesPage = () => import('./pages/UsersRolesPage');
 export const loadPageStudioPage = () => import('./pages/PageStudioPage');
+export const loadAutomationEditorPage = () => import('./pages/AutomationEditorPage');
 export const loadCustomPageView = () => import('./pages/CustomPageView');
 
 const ROUTE_LOADERS: { prefix: string; exact?: boolean; loader: () => Promise<unknown> }[] = [
@@ -39,6 +40,7 @@ const ROUTE_LOADERS: { prefix: string; exact?: boolean; loader: () => Promise<un
   { prefix: '/cases', loader: loadCasesPage },
   { prefix: '/mappings', loader: loadServiceNowMappingPage },
   { prefix: '/users', loader: loadUsersRolesPage },
+  { prefix: '/automation', loader: loadAutomationEditorPage },
   { prefix: '/studio', loader: loadPageStudioPage },
   { prefix: '/custom/', loader: loadCustomPageView },
 ];

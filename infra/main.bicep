@@ -407,6 +407,10 @@ resource samsyncApiApp 'Microsoft.App/containerApps@2024-03-01' = {
                 value: 'https://${notifyEngineApp.properties.configuration.ingress.fqdn}'
               }
               {
+                name: 'AUTO_ENGINE_URL'
+                value: 'https://ca-auto-engine-${environmentName}.internal.${acaEnv.properties.defaultDomain}'
+              }
+              {
                 name: 'ConnectionStrings__Default'
                 secretRef: 'pg-conn'
               }
@@ -619,7 +623,13 @@ resource autoEngineApp 'Microsoft.App/containerApps@2024-03-01' = {
             name: 'ghcr-pat'
             value: ghcrPassword
           }
-        ] : []
+        ] : [],
+        empty(internalServiceKey) ? [] : [
+          {
+            name: 'internal-service-key'
+            value: internalServiceKey
+          }
+        ]
       )
     }
     template: {
@@ -631,24 +641,36 @@ resource autoEngineApp 'Microsoft.App/containerApps@2024-03-01' = {
             cpu: json('0.25')
             memory: '0.5Gi'
           }
-          env: [
-            {
-              name: 'ASPNETCORE_URLS'
-              value: 'http://+:8080'
-            }
-            {
-              name: 'ASPNETCORE_ENVIRONMENT'
-              value: environmentName == 'prod' ? 'Production' : 'Development'
-            }
-            {
-              name: 'SAMSYNC_API_URL'
-              value: 'https://${samsyncApiApp.properties.configuration.ingress.fqdn}'
-            }
-            {
-              name: 'ConnectionStrings__Default'
-              secretRef: 'pg-conn'
-            }
-          ]
+          env: concat(
+            [
+              {
+                name: 'ASPNETCORE_URLS'
+                value: 'http://+:8080'
+              }
+              {
+                name: 'ASPNETCORE_ENVIRONMENT'
+                value: environmentName == 'prod' ? 'Production' : 'Development'
+              }
+              {
+                name: 'SAMSYNC_API_URL'
+                value: 'https://${samsyncApiApp.properties.configuration.ingress.fqdn}'
+              }
+              {
+                name: 'NOTIFY_ENGINE_URL'
+                value: 'https://${notifyEngineApp.properties.configuration.ingress.fqdn}'
+              }
+              {
+                name: 'ConnectionStrings__Default'
+                secretRef: 'pg-conn'
+              }
+            ],
+            empty(internalServiceKey) ? [] : [
+              {
+                name: 'INTERNAL_SERVICE_KEY'
+                secretRef: 'internal-service-key'
+              }
+            ]
+          )
         }
       ]
       scale: {

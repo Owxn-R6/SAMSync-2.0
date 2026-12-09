@@ -45,6 +45,7 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
     public DbSet<PlatformGeneratedFile> GeneratedFiles => Set<PlatformGeneratedFile>();
     public DbSet<PlatformAutomationJobRun> AutomationJobRuns => Set<PlatformAutomationJobRun>();
     public DbSet<PlatformSyncWatermark> SyncWatermarks => Set<PlatformSyncWatermark>();
+    public DbSet<PlatformAutomationRule> AutomationRules => Set<PlatformAutomationRule>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -275,6 +276,14 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
         {
             e.ToTable("sync_watermarks", "platform");
             e.HasKey(x => x.Id);
+        });
+
+        modelBuilder.Entity<PlatformAutomationRule>(e =>
+        {
+            e.ToTable("automation_rules", "platform");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.ConditionsJson).HasColumnType("jsonb");
+            e.Property(x => x.ActionsJson).HasColumnType("jsonb");
         });
     }
 }
