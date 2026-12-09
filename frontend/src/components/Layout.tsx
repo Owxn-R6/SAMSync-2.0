@@ -11,6 +11,7 @@ import {
   Code2,
   FileCode2,
   FileText,
+  GitBranch,
   HelpCircle,
   Home,
   Link2,
@@ -199,6 +200,12 @@ export const Layout: React.FC = () => {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
+  const routeSearchParams = new URLSearchParams(location.search);
+  const isVisualWorkflowTab =
+    location.pathname === '/automation' && routeSearchParams.get('tab') === 'visual';
+  const isAutomationRulesTab =
+    location.pathname === '/automation' && !isVisualWorkflowTab;
+
   const currentNav = ALL_NAV_ITEMS.find((n) =>
     n.end ? location.pathname === n.to : location.pathname.startsWith(n.to)
   );
@@ -210,11 +217,13 @@ export const Layout: React.FC = () => {
     currentCustom?.title ||
     (location.pathname === '/studio'
       ? 'Page Studio'
-      : location.pathname === '/automation'
-        ? 'Automation Editor'
-        : location.pathname === '/users'
-          ? 'User Management'
-          : currentNav?.label ?? 'SAMSync');
+      : isVisualWorkflowTab
+        ? 'Visual Workflows (n8n)'
+        : location.pathname === '/automation'
+          ? 'Automation Editor'
+          : location.pathname === '/users'
+            ? 'User Management'
+            : currentNav?.label ?? 'SAMSync');
 
   const canEditCurrentPage = can('pages:edit') && location.pathname !== '/studio';
 
@@ -332,16 +341,28 @@ export const Layout: React.FC = () => {
                 </NavLink>
               )}
               {canManageAutomation && (
-                <NavLink
-                  to="/automation"
-                  className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
-                  title="Automation Editor"
-                  onMouseEnter={() => prefetchRoute('/automation')}
-                  onFocus={() => prefetchRoute('/automation')}
-                >
-                  <Workflow size={16} strokeWidth={1.5} aria-hidden="true" />
-                  <span className="nav-label">Automation Editor</span>
-                </NavLink>
+                <>
+                  <NavLink
+                    to="/automation"
+                    className={() => `nav-item ${isAutomationRulesTab ? 'active' : ''}`}
+                    title="Automation Editor"
+                    onMouseEnter={() => prefetchRoute('/automation')}
+                    onFocus={() => prefetchRoute('/automation')}
+                  >
+                    <Workflow size={16} strokeWidth={1.5} aria-hidden="true" />
+                    <span className="nav-label">Automation Editor</span>
+                  </NavLink>
+                  <NavLink
+                    to="/automation?tab=visual"
+                    className={() => `nav-item ${isVisualWorkflowTab ? 'active' : ''}`}
+                    title="Visual Workflows (n8n)"
+                    onMouseEnter={() => prefetchRoute('/automation')}
+                    onFocus={() => prefetchRoute('/automation')}
+                  >
+                    <GitBranch size={16} strokeWidth={1.5} aria-hidden="true" />
+                    <span className="nav-label">Visual Workflows (n8n)</span>
+                  </NavLink>
+                </>
               )}
               {canEditPages && (
                 <NavLink

@@ -592,6 +592,7 @@ export interface SyncWatermark {
 
 export interface AutomationOverviewResponse {
   engineConfigured: boolean;
+  visualWorkflowUrl?: string | null;
   rules: AutomationRule[];
   runs: AutomationJobRun[];
   watermarks: SyncWatermark[];

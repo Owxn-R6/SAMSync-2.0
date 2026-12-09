@@ -19,6 +19,8 @@ param enableAcr = false
 param enableServiceBus = false
 param enableKeyVault = false
 param enablePrivateEndpoints = false
+param enableVisualWorkflow = true
+param n8nEncryptionKey = readEnvironmentVariable('N8N_ENCRYPTION_KEY', '')
 
 // GHCR container images built by .github/workflows/build-containers.yml
 param samsyncApiImage = 'ghcr.io/owxn-r6/samsync-api:latest'

@@ -15,7 +15,8 @@ namespace SamSync.Api.Controllers;
 [Authorize(Policy = AuthorizationPolicies.AutomationManage)]
 public sealed class AutomationController(
     AutoEngineClient autoClient,
-    IServiceProvider serviceProvider) : ControllerBase
+    IServiceProvider serviceProvider,
+    IConfiguration configuration) : ControllerBase
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
@@ -30,6 +31,9 @@ public sealed class AutomationController(
     [HttpGet("overview")]
     public async Task<IActionResult> GetOverview(CancellationToken ct)
     {
+        var rawVisualUrl = configuration["VISUAL_WORKFLOW_URL"];
+        var visualWorkflowUrl = string.IsNullOrWhiteSpace(rawVisualUrl) ? null : rawVisualUrl.Trim();
+
         if (autoClient.IsConfigured)
         {
             try
@@ -50,6 +54,7 @@ public sealed class AutomationController(
                 return Ok(new
                 {
                     engineConfigured = true,
+                    visualWorkflowUrl,
                     rules = rulesDoc.RootElement.Clone(),
                     runs = runsEl,
                     watermarks = watermarksEl
@@ -67,6 +72,7 @@ public sealed class AutomationController(
             return Ok(new
             {
                 engineConfigured = false,
+                visualWorkflowUrl,
                 rules = Array.Empty<object>(),
                 runs = Array.Empty<object>(),
                 watermarks = Array.Empty<object>()
@@ -88,6 +94,7 @@ public sealed class AutomationController(
         return Ok(new
         {
             engineConfigured = false,
+            visualWorkflowUrl,
             rules,
             runs,
             watermarks

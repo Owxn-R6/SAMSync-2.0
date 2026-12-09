@@ -2567,3 +2567,94 @@ table.data-table tbody tr:focus-within {
   flex-direction: column;
   gap: 8px;
 }
+
+.auto-visual-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.auto-visual-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.auto-visual-hero-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.auto-visual-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.auto-visual-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  font-size: 12.5px;
+}
+
+.auto-endpoint-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.auto-endpoint-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+}
+
+.auto-endpoint-main {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+
+.auto-endpoint-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+}
+
+.auto-endpoint-url {
+  font-size: 12px;
+  word-break: break-all;
+  color: var(--text);
+}
+
+.auto-endpoint-desc {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.auto-endpoint-hint {
+  font-size: 11.5px;
+  word-break: break-word;
+  color: var(--text-secondary);
+}

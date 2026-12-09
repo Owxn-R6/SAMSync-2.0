@@ -1,8 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   ArrowDown,
   ArrowUp,
+  Check,
   Clock,
+  Copy,
+  ExternalLink,
+  GitBranch,
   Pencil,
   Play,
   Plus,
@@ -43,6 +48,82 @@ const ACTION_OPTIONS: { type: AutomationActionType; label: string; desc: string 
   { type: 'project_chaser', label: 'Run Consultancy Chaser', desc: 'Scan overdue booked & uninvoiced projects and alert owners' },
   { type: 'project_closer', label: 'Audit Closure Readiness', desc: 'Check completed + invoiced projects ready for closure' },
   { type: 'sync_watermark', label: 'Update Sync Watermark', desc: 'Record integration checkpoint timestamp in Dev sandbox' },
+];
+
+type AutoTab = 'rules' | 'runs' | 'watermarks' | 'visual';
+
+interface InternalEndpointSpec {
+  id: string;
+  label: string;
+  method: 'GET' | 'POST';
+  url: string;
+  bodyHint?: string;
+  purpose: string;
+}
+
+const ACA_INTERNAL_DOMAIN = 'internal.icysmoke-4960490a.uksouth.azurecontainerapps.io';
+
+const N8N_INTERNAL_ENDPOINTS: InternalEndpointSpec[] = [
+  {
+    id: 'notify-send',
+    label: 'Push In-App Notification',
+    method: 'POST',
+    url: `https://ca-notify-engine-dev.${ACA_INTERNAL_DOMAIN}/api/notifications/send`,
+    bodyHint: '{ "title": "...", "message": "...", "audience": "roles", "recipientRoles": ["Admin", "Lead"], "deepLinkUrl": "/renewals" }',
+    purpose: 'Delivers a live SSE Bell notification inside SAMSync (add X-Internal-Key header when set).',
+  },
+  {
+    id: 'auto-trigger-job',
+    label: 'Trigger Automation Job',
+    method: 'POST',
+    url: `https://ca-auto-engine-dev.${ACA_INTERNAL_DOMAIN}/api/jobs/trigger/{jobName}`,
+    bodyHint: 'jobName values: renewal-alert, task-generator, project-chaser, or project-closure-audit',
+    purpose: 'Executes a scheduled SAMSync automation job on demand from an n8n HTTP Request node.',
+  },
+  {
+    id: 'auto-runs',
+    label: 'Read Job Runs & Watermarks',
+    method: 'GET',
+    url: `https://ca-auto-engine-dev.${ACA_INTERNAL_DOMAIN}/api/jobs/runs`,
+    purpose: 'Fetches the latest 40 job runs and integration sync watermark timestamps.',
+  },
+  {
+    id: 'api-health',
+    label: 'Core API Health Probe',
+    method: 'GET',
+    url: `https://ca-samsync-api-dev.${ACA_INTERNAL_DOMAIN}/api/health`,
+    purpose: 'Checks API & PostgreSQL Dev connectivity before downstream steps run.',
+  },
+];
+
+const N8N_STARTER_BLUEPRINTS: {
+  id: string;
+  title: string;
+  trigger: string;
+  nodes: string[];
+  description: string;
+}[] = [
+  {
+    id: 'bp-renewal-bell',
+    title: 'Daily Renewal Escalation Digest',
+    trigger: 'Schedule (08:30 UK Mon-Fri)',
+    nodes: ['Schedule', 'HTTP POST renewal-alert', 'IF updates > 0', 'HTTP POST notifications/send'],
+    description: 'Evaluates expiring accounts early each morning and pushes a direct Bell notification to Leads and Admins.',
+  },
+  {
+    id: 'bp-consultancy-seeder',
+    title: 'Consultancy Task Auto-Seeder',
+    trigger: 'Webhook / Schedule (Every 30m)',
+    nodes: ['Trigger', 'HTTP POST task-generator', 'HTTP POST notifications/send'],
+    description: 'Ensures newly booked consultancy projects receive checklist tasks and notifies the assigned delivery channel.',
+  },
+  {
+    id: 'bp-chaser-audit',
+    title: 'End-of-Day Chaser & Closure Audit',
+    trigger: 'Schedule (17:30 UK Mon-Fri)',
+    nodes: ['Schedule', 'HTTP POST project-chaser', 'HTTP POST project-closure-audit', 'Ops Digest Push'],
+    description: 'Chains overdue project chasing with closure readiness auditing and posts a daily wrap-up to Admins.',
+  },
 ];
 
 const ROLE_DEV_USER: Record<RoleName, string> = {
@@ -195,9 +276,21 @@ export const AutomationEditorPage: React.FC = () => {
   const { showToast } = useToast();
   const canManage = can('automation:manage');
 
-  const [tab, setTab] = useState<'rules' | 'runs' | 'watermarks'>('rules');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const rawTab = searchParams.get('tab');
+  const tab: AutoTab =
+    rawTab === 'runs' || rawTab === 'watermarks' || rawTab === 'visual' ? rawTab : 'rules';
+  const setTab = (next: AutoTab) => {
+    if (next === 'rules') {
+      setSearchParams({}, { replace: true });
+    } else {
+      setSearchParams({ tab: next }, { replace: true });
+    }
+  };
+  const [copiedId, setCopiedId] = useState<string | null>(null);
   const [overview, setOverview] = useState<AutomationOverviewResponse>({
     engineConfigured: false,
+    visualWorkflowUrl: null,
     rules: [],
     runs: [],
     watermarks: [],
@@ -601,17 +694,41 @@ export const AutomationEditorPage: React.FC = () => {
     }
   };
 
+  const handleCopyEndpoint = async (spec: InternalEndpointSpec) => {
+    try {
+      await navigator.clipboard.writeText(spec.url);
+      setCopiedId(spec.id);
+      showToast(`Copied ${spec.label} URL`);
+      window.setTimeout(() => {
+        setCopiedId((prev) => (prev === spec.id ? null : prev));
+      }, 1800);
+    } catch {
+      showToast('Clipboard access unavailable — select and copy the URL manually.', 'info');
+    }
+  };
+
   return (
     <div className="page-stack">
       <div className="page-header">
         <div>
           <h1>Automation Editor</h1>
           <p className="page-subtitle">
-            Build scheduled or event-driven rules, run platform jobs on demand, and monitor sync
-            watermarks on <code>ca-auto-engine-dev</code>.
+            Build scheduled or event-driven rules, run platform jobs on demand, monitor sync
+            watermarks on <code>ca-auto-engine-dev</code>, or launch the visual n8n workflow canvas.
           </p>
         </div>
         <div className="header-actions">
+          {overview.visualWorkflowUrl && (
+            <a
+              href={overview.visualWorkflowUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn btn-ghost"
+            >
+              <ExternalLink size={15} strokeWidth={1.5} aria-hidden="true" />
+              <span>Open n8n Canvas</span>
+            </a>
+          )}
           <button
             type="button"
             className="btn btn-ghost"
@@ -690,6 +807,16 @@ export const AutomationEditorPage: React.FC = () => {
         >
           <Zap size={15} strokeWidth={1.5} aria-hidden="true" />
           <span>Sync Watermarks ({overview.watermarks.length})</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'visual'}
+          className={`auto-tab ${tab === 'visual' ? 'active' : ''}`}
+          onClick={() => setTab('visual')}
+        >
+          <GitBranch size={15} strokeWidth={1.5} aria-hidden="true" />
+          <span>Visual Canvas (n8n)</span>
         </button>
       </div>
 
@@ -850,6 +977,142 @@ export const AutomationEditorPage: React.FC = () => {
         </div>
       )}
 
+      {tab === 'visual' && (
+        <div className="auto-visual-stack">
+          <div className="card auto-visual-hero">
+            <div className="auto-visual-hero-head">
+              <div className="auto-rule-badges">
+                <span className={`badge ${overview.visualWorkflowUrl ? 'badge-green' : 'badge-amber'}`}>
+                  {overview.visualWorkflowUrl ? 'Connected · VPN-Locked (149.13.201.77/32)' : 'Awaiting Provisioning'}
+                </span>
+                <span className="badge badge-gray">n8n Community Edition · PostgreSQL Backed</span>
+              </div>
+              {overview.visualWorkflowUrl ? (
+                <a
+                  href={overview.visualWorkflowUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn btn-primary"
+                >
+                  <ExternalLink size={15} strokeWidth={1.5} aria-hidden="true" />
+                  <span>Open Visual Workflow Canvas</span>
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={() => void loadOverview()}
+                  disabled={loading}
+                >
+                  <RefreshCw size={15} strokeWidth={1.5} aria-hidden="true" />
+                  <span>Check Connection</span>
+                </button>
+              )}
+            </div>
+
+            <h2 className="auto-visual-title">Drag-and-Drop Workflow Editor (n8n)</h2>
+            <p className="auto-rule-desc">
+              Design multi-step visual flows with schedules, conditional branches, HTTP nodes, and
+              webhooks inside <code>ca-n8n-dev</code> backed by the isolated <code>n8n_dev</code>{' '}
+              database. Opens in a dedicated tab so SSE live executions and n8n session cookies stay
+              isolated from iframe restrictions.
+            </p>
+
+            {overview.visualWorkflowUrl ? (
+              <div className="auto-visual-meta">
+                <span>
+                  Active Canvas URL: <code>{overview.visualWorkflowUrl}</code>
+                </span>
+                <span className="muted">
+                  Scale-to-zero active in Dev — first wake after idle takes ~15-30 seconds.
+                </span>
+              </div>
+            ) : (
+              <div className="alert-info">
+                <strong>One-time setup required:</strong> Run{' '}
+                <code>powershell -NoProfile -ExecutionPolicy Bypass -File ".\SAMSync 2.0\infra\deploy-n8n-dev.ps1"</code>{' '}
+                to create <code>ca-n8n-dev</code> with your PostgreSQL admin password and bind{' '}
+                <code>VISUAL_WORKFLOW_URL</code>.
+              </div>
+            )}
+          </div>
+
+          <div className="card">
+            <div className="card-header">
+              <div>
+                <h3>Internal Container App Endpoints for n8n HTTP Request Nodes</h3>
+                <p className="card-subtitle">
+                  Because <code>ca-n8n-dev</code> runs inside <code>cae-samsyncorbit-dev</code>,
+                  flows can call internal SAMSync microservices directly without going through external
+                  VPN IP restrictions.
+                </p>
+              </div>
+            </div>
+            <div className="auto-endpoint-list">
+              {N8N_INTERNAL_ENDPOINTS.map((ep) => (
+                <div key={ep.id} className="auto-endpoint-row">
+                  <div className="auto-endpoint-main">
+                    <div className="auto-endpoint-title">
+                      <span className={`badge ${ep.method === 'POST' ? 'badge-blue' : 'badge-gray'}`}>
+                        {ep.method}
+                      </span>
+                      <strong>{ep.label}</strong>
+                    </div>
+                    <code className="auto-endpoint-url">{ep.url}</code>
+                    <p className="auto-endpoint-desc">{ep.purpose}</p>
+                    {ep.bodyHint && (
+                      <code className="auto-endpoint-hint">{ep.bodyHint}</code>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => void handleCopyEndpoint(ep)}
+                  >
+                    {copiedId === ep.id ? (
+                      <Check size={14} strokeWidth={1.75} aria-hidden="true" />
+                    ) : (
+                      <Copy size={14} strokeWidth={1.5} aria-hidden="true" />
+                    )}
+                    <span>{copiedId === ep.id ? 'Copied' : 'Copy URL'}</span>
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="card">
+            <div className="card-header">
+              <div>
+                <h3>Starter Blueprints</h3>
+                <p className="card-subtitle">
+                  Recommended visual flow patterns connecting n8n nodes to SAMSync Dev APIs.
+                </p>
+              </div>
+            </div>
+            <div className="auto-rules-grid">
+              {N8N_STARTER_BLUEPRINTS.map((bp) => (
+                <article key={bp.id} className="card auto-rule-card">
+                  <div className="auto-rule-head">
+                    <span className="badge badge-blue">Blueprint</span>
+                    <span className="badge badge-gray">{bp.trigger}</span>
+                  </div>
+                  <h4 className="auto-rule-title">{bp.title}</h4>
+                  <p className="auto-rule-desc">{bp.description}</p>
+                  <div className="auto-step-flow">
+                    {bp.nodes.map((node, idx) => (
+                      <span key={`${bp.id}-n-${idx}`} className="auto-step-chip">
+                        {idx + 1}. {node}
+                      </span>
+                    ))}
+                  </div>
+                </article>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
       {tab === 'watermarks' && (
         <div className="card">
           <div className="table-wrap">
@@ -901,6 +1164,142 @@ export const AutomationEditorPage: React.FC = () => {
                 )}
               </tbody>
             </table>
+          </div>
+        </div>
+      )}
+
+      {tab === 'visual' && (
+        <div className="auto-visual-stack">
+          <div className="card auto-visual-hero">
+            <div className="auto-visual-hero-head">
+              <div className="auto-rule-badges">
+                <span className={`badge ${overview.visualWorkflowUrl ? 'badge-green' : 'badge-amber'}`}>
+                  {overview.visualWorkflowUrl ? 'Connected · VPN-Locked (149.13.201.77/32)' : 'Awaiting Provisioning'}
+                </span>
+                <span className="badge badge-gray">n8n Community Edition · PostgreSQL Backed</span>
+              </div>
+              {overview.visualWorkflowUrl ? (
+                <a
+                  href={overview.visualWorkflowUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn btn-primary"
+                >
+                  <ExternalLink size={15} strokeWidth={1.5} aria-hidden="true" />
+                  <span>Open Visual Workflow Canvas</span>
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={() => void loadOverview()}
+                  disabled={loading}
+                >
+                  <RefreshCw size={15} strokeWidth={1.5} aria-hidden="true" />
+                  <span>Check Connection</span>
+                </button>
+              )}
+            </div>
+
+            <h2 className="auto-visual-title">Drag-and-Drop Workflow Editor (n8n)</h2>
+            <p className="auto-rule-desc">
+              Design multi-step visual flows with schedules, conditional branches, HTTP nodes, and
+              webhooks inside <code>ca-n8n-dev</code> backed by the isolated <code>n8n_dev</code>{' '}
+              database. Opens in a dedicated tab so SSE live executions and n8n session cookies stay
+              isolated from iframe restrictions.
+            </p>
+
+            {overview.visualWorkflowUrl ? (
+              <div className="auto-visual-meta">
+                <span>
+                  Active Canvas URL: <code>{overview.visualWorkflowUrl}</code>
+                </span>
+                <span className="muted">
+                  Scale-to-zero active in Dev — first wake after idle takes ~15-30 seconds.
+                </span>
+              </div>
+            ) : (
+              <div className="alert-info">
+                <strong>One-time setup required:</strong> Run{' '}
+                <code>powershell -NoProfile -ExecutionPolicy Bypass -File ".\SAMSync 2.0\infra\deploy-n8n-dev.ps1"</code>{' '}
+                to create <code>ca-n8n-dev</code> with your PostgreSQL admin password and bind{' '}
+                <code>VISUAL_WORKFLOW_URL</code>.
+              </div>
+            )}
+          </div>
+
+          <div className="card">
+            <div className="card-header">
+              <div>
+                <h3>Internal Container App Endpoints for n8n HTTP Request Nodes</h3>
+                <p className="card-subtitle">
+                  Because <code>ca-n8n-dev</code> runs inside <code>cae-samsyncorbit-dev</code>,
+                  flows can call internal SAMSync microservices directly without going through external
+                  VPN IP restrictions.
+                </p>
+              </div>
+            </div>
+            <div className="auto-endpoint-list">
+              {N8N_INTERNAL_ENDPOINTS.map((ep) => (
+                <div key={ep.id} className="auto-endpoint-row">
+                  <div className="auto-endpoint-main">
+                    <div className="auto-endpoint-title">
+                      <span className={`badge ${ep.method === 'POST' ? 'badge-blue' : 'badge-gray'}`}>
+                        {ep.method}
+                      </span>
+                      <strong>{ep.label}</strong>
+                    </div>
+                    <code className="auto-endpoint-url">{ep.url}</code>
+                    <p className="auto-endpoint-desc">{ep.purpose}</p>
+                    {ep.bodyHint && (
+                      <code className="auto-endpoint-hint">{ep.bodyHint}</code>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => void handleCopyEndpoint(ep)}
+                  >
+                    {copiedId === ep.id ? (
+                      <Check size={14} strokeWidth={1.75} aria-hidden="true" />
+                    ) : (
+                      <Copy size={14} strokeWidth={1.5} aria-hidden="true" />
+                    )}
+                    <span>{copiedId === ep.id ? 'Copied' : 'Copy URL'}</span>
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="card">
+            <div className="card-header">
+              <div>
+                <h3>Starter Blueprints</h3>
+                <p className="card-subtitle">
+                  Recommended visual flow patterns connecting n8n nodes to SAMSync Dev APIs.
+                </p>
+              </div>
+            </div>
+            <div className="auto-rules-grid">
+              {N8N_STARTER_BLUEPRINTS.map((bp) => (
+                <article key={bp.id} className="card auto-rule-card">
+                  <div className="auto-rule-head">
+                    <span className="badge badge-blue">Blueprint</span>
+                    <span className="badge badge-gray">{bp.trigger}</span>
+                  </div>
+                  <h4 className="auto-rule-title">{bp.title}</h4>
+                  <p className="auto-rule-desc">{bp.description}</p>
+                  <div className="auto-step-flow">
+                    {bp.nodes.map((node, idx) => (
+                      <span key={`${bp.id}-n-${idx}`} className="auto-step-chip">
+                        {idx + 1}. {node}
+                      </span>
+                    ))}
+                  </div>
+                </article>
+              ))}
+            </div>
           </div>
         </div>
       )}
