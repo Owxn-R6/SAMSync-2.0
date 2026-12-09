@@ -11,15 +11,16 @@ param(
     [string]$ApiAppName = 'ca-samsync-api-dev'
 )
 
-$ErrorActionPreference = 'Stop'
+$ErrorActionPreference = 'Continue'
 
 Write-Host '=== SAMSync 2.0 Dev - n8n Visual Workflow Deployment ===' -ForegroundColor Cyan
 
 # Verify Azure CLI login
-$account = az account show --query "{name:name, user:user.name}" -o json 2>$null | ConvertFrom-Json
-if (-not $account) {
+$accountJson = az account show --only-show-errors --query "{name:name, user:user.name}" -o json 2>$null
+if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($accountJson)) {
     throw 'Not logged into Azure CLI. Run "az login" first.'
 }
+$account = $accountJson | ConvertFrom-Json
 Write-Host "Subscription: $($account.name) ($($account.user))" -ForegroundColor Gray
 
 # 1. Ensure isolated Postgres database exists
@@ -27,16 +28,19 @@ Write-Host "[1/5] Ensuring Postgres database '$PgDatabase' exists on '$PgServerN
 $existingDb = az postgres flexible-server db show `
     -g $ResourceGroup `
     -s $PgServerName `
-    -d $PgDatabase `
+    -n $PgDatabase `
+    --only-show-errors `
     --query "name" -o tsv 2>$null
+if ($LASTEXITCODE -ne 0) { $existingDb = $null }
 
-if (-not $existingDb) {
+if ([string]::IsNullOrWhiteSpace($existingDb)) {
     az postgres flexible-server db create `
         -g $ResourceGroup `
         -s $PgServerName `
         -n $PgDatabase `
         --charset UTF8 `
-        --collation en_US.utf8 | Out-Null
+        --collation en_US.utf8 `
+        --only-show-errors | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "Failed to create Postgres database '$PgDatabase'." }
     Write-Host "  Created database '$PgDatabase'." -ForegroundColor Green
 } else {
@@ -58,11 +62,11 @@ if ([string]::IsNullOrWhiteSpace($pgPassword)) {
 }
 
 # Resolve ACA default domain & Postgres FQDN
-$defaultDomain = az containerapp env show -g $ResourceGroup -n $AcaEnv --query "properties.defaultDomain" -o tsv
+$defaultDomain = az containerapp env show -g $ResourceGroup -n $AcaEnv --only-show-errors --query "properties.defaultDomain" -o tsv
 if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($defaultDomain)) {
     throw "Could not resolve Container Apps environment '$AcaEnv' default domain."
 }
-$pgHost = az postgres flexible-server show -g $ResourceGroup -n $PgServerName --query "fullyQualifiedDomainName" -o tsv
+$pgHost = az postgres flexible-server show -g $ResourceGroup -n $PgServerName --only-show-errors --query "fullyQualifiedDomainName" -o tsv
 if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($pgHost)) {
     throw "Could not resolve PostgreSQL server '$PgServerName' FQDN."
 }
@@ -71,7 +75,8 @@ $n8nHost = "$AppName.$defaultDomain"
 $n8nUrl = "https://$n8nHost"
 
 # Check if container app already exists
-$existingApp = az containerapp show -g $ResourceGroup -n $AppName --query "name" -o tsv 2>$null
+$existingApp = az containerapp show -g $ResourceGroup -n $AppName --only-show-errors --query "name" -o tsv 2>$null
+if ($LASTEXITCODE -ne 0) { $existingApp = $null }
 
 # Generate 32-byte hex key for n8n credential encryption when needed
 $bytes = New-Object byte[] 32
@@ -105,7 +110,7 @@ $commonEnvVars = @(
     "N8N_ENCRYPTION_KEY=secretref:n8n-encryption-key"
 )
 
-if (-not $existingApp) {
+if ([string]::IsNullOrWhiteSpace($existingApp)) {
     Write-Host "[2/5] Creating Azure Container App '$AppName' ($N8nImage)..." -ForegroundColor Yellow
     $createArgs = @(
         'containerapp', 'create',
@@ -120,6 +125,7 @@ if (-not $existingApp) {
         '--memory', '1.0Gi',
         '--min-replicas', '0',
         '--max-replicas', '1',
+        '--only-show-errors',
         '--secrets', "pg-password=$pgPassword", "n8n-encryption-key=$generatedKey",
         '--env-vars'
     ) + $commonEnvVars
@@ -128,16 +134,16 @@ if (-not $existingApp) {
     if ($LASTEXITCODE -ne 0) { throw "Failed to create Container App '$AppName'." }
 } else {
     Write-Host "[2/5] Updating existing Azure Container App '$AppName'..." -ForegroundColor Yellow
-    $existingSecretsJson = az containerapp secret list -g $ResourceGroup -n $AppName -o json 2>$null
+    $existingSecretsJson = az containerapp secret list -g $ResourceGroup -n $AppName --only-show-errors -o json 2>$null
     $secretNames = @()
-    if ($existingSecretsJson) {
+    if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($existingSecretsJson)) {
         $secretNames = ($existingSecretsJson | ConvertFrom-Json) | ForEach-Object { $_.name }
     }
 
     if ($secretNames -contains 'n8n-encryption-key') {
-        az containerapp secret set -g $ResourceGroup -n $AppName --secrets "pg-password=$pgPassword" | Out-Null
+        az containerapp secret set -g $ResourceGroup -n $AppName --only-show-errors --secrets "pg-password=$pgPassword" | Out-Null
     } else {
-        az containerapp secret set -g $ResourceGroup -n $AppName --secrets "pg-password=$pgPassword" "n8n-encryption-key=$generatedKey" | Out-Null
+        az containerapp secret set -g $ResourceGroup -n $AppName --only-show-errors --secrets "pg-password=$pgPassword" "n8n-encryption-key=$generatedKey" | Out-Null
     }
     if ($LASTEXITCODE -ne 0) { throw "Failed to update secrets on '$AppName'." }
 
@@ -146,6 +152,7 @@ if (-not $existingApp) {
         '-g', $ResourceGroup,
         '-n', $AppName,
         '--image', $N8nImage,
+        '--only-show-errors',
         '--set-env-vars'
     ) + $commonEnvVars
 
@@ -165,7 +172,8 @@ az containerapp ingress access-restriction set `
     --rule-name AllowSoftcatVpn `
     --description 'Softcat VPN egress IP' `
     --ip-address $AllowedClientIp `
-    --action Allow | Out-Null
+    --action Allow `
+    --only-show-errors | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "Failed to apply ingress IP restriction on '$AppName'." }
 
 # 4. Wire VISUAL_WORKFLOW_URL into SAMSync API
@@ -173,12 +181,17 @@ Write-Host "[4/5] Wiring VISUAL_WORKFLOW_URL on '$ApiAppName'..." -ForegroundCol
 az containerapp update `
     -g $ResourceGroup `
     -n $ApiAppName `
+    --only-show-errors `
     --set-env-vars "VISUAL_WORKFLOW_URL=$n8nUrl" | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "Failed to set VISUAL_WORKFLOW_URL on '$ApiAppName'." }
 
 # 5. Summary
 Write-Host "[5/5] Verifying Container App status..." -ForegroundColor Yellow
-$state = az containerapp show -g $ResourceGroup -n $AppName --query "{fqdn:properties.configuration.ingress.fqdn, runningStatus:properties.runningStatus, revision:properties.latestReadyRevisionName}" -o json | ConvertFrom-Json
+$stateJson = az containerapp show -g $ResourceGroup -n $AppName --only-show-errors --query "{fqdn:properties.configuration.ingress.fqdn, runningStatus:properties.runningStatus, revision:properties.latestReadyRevisionName}" -o json
+if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($stateJson)) {
+    throw "Failed to verify Container App '$AppName' status."
+}
+$state = $stateJson | ConvertFrom-Json
 
 Write-Host ''
 Write-Host 'n8n Visual Workflow deployment complete.' -ForegroundColor Green
