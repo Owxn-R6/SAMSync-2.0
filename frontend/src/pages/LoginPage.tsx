@@ -202,17 +202,17 @@ export const LoginPage: React.FC = () => {
       <div className="auth-theme-bar">
         <button
           type="button"
-          className="btn"
+          className="btn btn-ghost"
           onClick={toggleTheme}
           aria-label={`Switch to ${theme === 'light' ? 'Dark' : 'Light'} Mode`}
           title={`Switch to ${theme === 'light' ? 'Dark' : 'Light'} Mode`}
         >
-          <span
-            className={`theme-swatch ${theme === 'light' ? 'dark-plum' : 'light-mode'}`}
-            aria-hidden="true"
-          />
-          {theme === 'light' ? <Moon size={14} aria-hidden="true" /> : <Sun size={14} aria-hidden="true" />}
-          <span>{theme === 'light' ? 'Dark Mode' : 'Light Mode'}</span>
+          {theme === 'light' ? (
+            <Moon size={16} strokeWidth={1.5} aria-hidden="true" />
+          ) : (
+            <Sun size={16} strokeWidth={1.5} aria-hidden="true" />
+          )}
+          <span>{theme === 'light' ? 'Dark mode' : 'Light mode'}</span>
         </button>
       </div>
 

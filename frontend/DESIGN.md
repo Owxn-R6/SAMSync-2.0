@@ -1,17 +1,16 @@
 # Design System — SAMSync 2.0
 
 ## Mode & Visual Direction
-- **Surface Mode:** `Operate` (internal Softcat SAM Operations Cockpit for 20–40 users).
-- **Direction:** Softcat Purple & Magenta Executive Operations Cockpit — aligned with the sister site's near-black purple canvas (`#090513`), dark plum translucent panels (`rgba(44, 24, 72, 0.5)` / `#351E57`), magenta-pink primary accents (`#F06BC8` dark / `#B8218E` light), soft violet secondary highlights (`#A06BFF` / `#7A3FF1`), and the white SAMSync wordmark logo (`src/assets/samsync-logo.png`).
-- **Default Theme:** Dark Mode (`#090513` canvas) with full Light Mode companion toggle (`samsync_theme_v2` in `localStorage`) and `.theme-swatch` preview indicator in the topbar.
+- **Surface Mode:** `Operate` (internal Softcat SAM operations workbench for 20–40 consultants, analysts, and commercial staff).
+- **Direction:** Calm, Exact Operations Control Desk — neutral matte graphite surfaces in dark mode (`#0f1014` sidebar, `#14151a` canvas, `#1a1b22` cards) and crisp neutral paper in light mode (`#f3f4f6` sidebar, `#f8f9fb` canvas, `#ffffff` cards), keeping Softcat's magenta (`#e052b3` dark / `#b8218e` light) strictly as the focused primary accent.
+- **Signature Detail:** Semantic status dots paired with tabular `IBM Plex Mono` operational IDs (`SN-ACC-1042`, `CS0482910`, `SC-INV-NHS02`).
+- **Default Theme:** Dark Mode (`#14151a`) with full Light Mode toggle (`samsync_theme_v2` in `localStorage`).
 
 ---
 
-## Brand Assets & Gradients
-- **Primary Logo:** [`src/assets/samsync-logo.png`](src/assets/samsync-logo.png) (`447×207` transparent white wordmark + sync arrows) placed in the `.sidebar-brand` header, the Help Drawer explainer band (`.brand-band`), and the print/PDF footer band (`.print-footer-band`).
-- **Favicon:** [`public/favicon.svg`](public/favicon.svg) (`64×64` rounded `#090513` tile with circular sync arrows stroked using `--brand-gradient`).
-- **Sync / Accent Gradient (`--brand-gradient`):** `linear-gradient(135deg, #F06BC8 0%, #B8218E 50%, #7A3FF1 100%)` — applied to the `2px` bottom accents of `.sidebar-brand`, `.drawer-header`, `.modal-header`, and the favicon sync stroke.
-- **Band / Explainer / Print Gradient (`--band-gradient`):** `linear-gradient(135deg, #1d0b35 0%, #3a1250 52%, #5a1660 100%)` — applied to `.sidebar-brand`, `.sidebar-footer`, `.drawer-header`, `.modal-header`, `.brand-band`, and `@media print` `.print-footer-band`.
+## Brand Assets
+- **Primary Logo:** [`src/assets/samsync-logo.png`](src/assets/samsync-logo.png) (`447×207` transparent wordmark + circular sync arrows) displayed cleanly in `.sidebar-brand`, `.auth-card-header`, and the Help Drawer, adapted to Light Mode via brightness inversion filter.
+- **Favicon:** [`public/favicon.svg`](public/favicon.svg) (`64×64` rounded `#090513` tile).
 
 ---
 
@@ -19,42 +18,36 @@
 
 | Token | Light Mode | Dark Mode (Default) | Role |
 |---|---|---|---|
-| `--brand-dark` | `#1d0b35` | `#090513` | Deepest brand anchor |
-| `--brand` | `#190930` | `#120724` | Primary sidebar background |
-| `--brand-mid` | `#351E57` | `#351E57` | Dark plum swatch & active dark tab surface |
-| `--accent` | `#B8218E` | `#F06BC8` | Primary CTAs, focus rings, active tab accents |
-| `--accent-fg` | `#ffffff` | `#090513` | High-contrast foreground text on primary buttons (≥ 4.5:1 / 7.7:1 AAA in Dark Mode) |
-| `--accent-hover` | `#961973` | `#f688d6` | Hover state on primary buttons |
-| `--accent-secondary` | `#7A3FF1` | `#A06BFF` | Table links, breadcrumb links, active sort columns |
-| `--bg` | `#f7f4fb` | `#090513` | Application canvas background |
-| `--surface` | `#ffffff` | `rgba(44, 24, 72, 0.5)` | Cards, KPI tiles, accordion panels (with `backdrop-filter: blur(10px)`) |
-| `--surface-solid` | `#ffffff` | `#160c28` | Opaque surfaces for modals, drawers, command palette, toasts, and `<select>` options |
-| `--surface-topbar` | `rgba(255, 255, 255, 0.92)` | `rgba(17, 8, 34, 0.86)` | Frosted sticky `.topbar` and `.record-command-bar` |
-| `--surface-alt` | `#f4eefb` | `rgba(53, 30, 87, 0.45)` | Table headers, detail fields, triage items, segmented tab tracks |
-| `--border` | `#e4d8f2` | `rgba(160, 107, 255, 0.22)` | Standard 1px hairline borders |
-| `--border-strong` | `#cbb6e6` | `rgba(160, 107, 255, 0.38)` | Interactive input & button borders |
-| `--text` | `#180d2b` | `#f5f1ff` | Primary foreground text |
-| `--muted` | `#5f4f7a` | `#b6a6d6` | Secondary labels & metadata |
+| `--sidebar-bg` | `#f3f4f6` | `#0f1014` | Primary sidebar surface |
+| `--bg` | `#f8f9fb` | `#14151a` | Application canvas background |
+| `--surface` | `#ffffff` | `#1a1b22` | Cards, KPI tiles, accordion panels |
+| `--surface-raised` | `#e9ecf1` | `#22242d` | Active navigation row, default secondary buttons |
+| `--surface-alt` | `#f3f5f8` | `#17181f` | Table headers, card headers, detail fields, inputs |
+| `--border` | `rgba(20, 21, 26, 0.08)` | `rgba(237, 238, 242, 0.08)` | Standard 1px hairline dividers |
+| `--border-strong` | `rgba(20, 21, 26, 0.16)` | `rgba(237, 238, 242, 0.15)` | Interactive control & active tab borders |
+| `--text` | `#14151a` | `#edeef2` | Primary foreground text |
+| `--text-secondary` | `#4a4d5c` | `#a5a8b6` | Secondary body & nav labels |
+| `--muted` | `#666a7a` | `#8b8f9f` | Captions, table headers, metadata |
+| `--accent` | `#b8218e` | `#e052b3` | Primary CTAs, active nav icon, focus rings |
+| `--accent-fg` | `#ffffff` | `#0f1014` | High-contrast text on `--accent` |
+| `--accent-hover` | `#991b76` | `#ec6cc3` | Hover state on primary buttons |
 
-### Semantic Status Badges
-- **Success / Compliant / Active:** `--green-bg` / `--green-fg`
-- **Warning / Needs Review / Pending:** `--amber-bg` / `--amber-fg`
-- **Critical / HOT / Expired:** `--red-bg` / `--red-fg`
-- **Info / Category:** `--blue-bg` / `--blue-fg`
-- **Neutral:** `--gray-bg` / `--gray-fg`
+### Semantic Status Indicators
+- **Success / Compliant / Active:** `--green-fg` (`#5cd199` dark / `#15803d` light) + `--green-bg`
+- **Warning / Needs Review / Pending:** `--amber-fg` (`#f2c14e` dark / `#b45309` light) + `--amber-bg`
+- **Critical / HOT / Expired:** `--red-fg` (`#f27477` dark / `#b91c1c` light) + `--red-bg`
 
 ---
 
-## Typography & Hierarchy
-- **Font Family:** `'Segoe UI Variable', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, sans-serif` (`Consolas` monospace reserved strictly for IDs, URLs, and code editor).
-- **Scale:** Fixed Operate scale (`22px` page `<h1>`, `14px` card headings, `14px` body, `13px` table cells, `11.5px` uppercase labels).
-- **Numerals:** `font-variant-numeric: tabular-nums` enforced on all KPI values and data tables.
+## Typography & Spacing
+- **Fonts:** `'IBM Plex Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif` (`400` body, `500` headings/controls/nav), paired with `'IBM Plex Mono', Consolas, monospace` (`.mono-id`, `code`, `.kbd`).
+- **Scale & Case:** Sentence case across navigation group labels, KPI labels, and table headers. Strict `4px` spacing rhythm (`4, 8, 12, 16, 20, 24, 32`), `256px` desktop sidebar (sliding drawer on `<= 960px` viewports), `56px` topbar, `12px` cards, `8px` controls.
+- **Numerals:** `font-variant-numeric: tabular-nums` enforced across KPI figures, operational IDs, and tables.
 
 ---
 
-## Structural & Component Rules
-1. **No one-sided accent bars on rounded containers** (`border-left: 4px` / `border-top: 3px` avoided across `.kpi-card`, `.alert-info`, and renewal cards in favor of uniform `1px` full borders and surface tints).
-2. **Segmented Pill Tabs (`.tabs`):** Elevated active pill inside a subtle `--surface-alt` track (`#351E57` active pill in Dark Mode).
-3. **Actionable First Viewport (`HomePage.tsx`):** Daily SAM Triage Cockpit prioritizing HOT Customer Escalations, Renewal Watchlist, Server Health Exceptions, and Open Cases/Mappings.
-4. **Global Accelerators:** `Ctrl+K` Command Palette (`CommandPalette.tsx`), `?` Contextual Help & Glossary Drawer (`HelpDrawer.tsx`), `Ctrl+S` detail workspace save, `Ctrl+Enter` comment submit, and `Esc` dialog close.
-5. **Accessibility (WCAG 2.1 AA):** `#090513` foreground on `#F06BC8` buttons in Dark Mode, `#ffffff` on `#B8218E` in Light Mode, global `:focus-visible` outlines (`2px solid var(--accent)`), semantic `<Link>` rows, `<button aria-expanded>` accordions, `role="dialog" aria-modal="true"`, `<label htmlFor>`, and screen-reader `.sr-only` text for status icons.
+## Structural Rules
+1. **No decorative gradients, glows, or background blobs** on chrome or surfaces; hierarchy relies on neutral surface elevation (`#0f1014` → `#14151a` → `#1a1b22` → `#22242d`) and 1px hairlines.
+2. **Consistent Lucide Iconography:** `16px` line icons with `1.5` stroke inheriting muted or secondary text colors (accent color reserved for active navigation icon).
+3. **Asymmetric Content Grids:** `1.35fr / 1fr` triage grid (`HomePage.tsx`) and `1.5fr / 1fr` priority comparison + queue summary (`BugsFeaturesPage.tsx`).
+4. **Responsive Shell:** Sidebar collapses to a `256px` off-canvas drawer with backdrop at `<= 960px`, while verbose topbar utilities fold gracefully so mobile screens (`390px`) keep zero horizontal overflow.

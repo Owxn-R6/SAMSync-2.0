@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowUpDown, Building2, Flame, Plus, Search, X } from 'lucide-react';
+import { ArrowUpDown, Building2, Plus, Search, X } from 'lucide-react';
 import { useRole } from '../auth/RoleContext';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
@@ -115,9 +115,9 @@ export const AccountsPage: React.FC = () => {
     <div>
       <div className="page-header">
         <div>
-          <h1>My Active Accounts</h1>
+          <h1>Accounts</h1>
           <p className="page-desc">
-            Select a customer account to open its workspace (Summary, Timeline, Renewals, Products, Intelligence, Documents).
+            Select a customer account to manage summary details, timeline, renewals, products, and documents
           </p>
         </div>
         <button
@@ -130,7 +130,8 @@ export const AccountsPage: React.FC = () => {
             setShowCreate(true);
           }}
         >
-          <Plus size={15} aria-hidden="true" /> New Account
+          <Plus size={16} strokeWidth={1.5} aria-hidden="true" />
+          <span>New account</span>
         </button>
       </div>
 
@@ -158,11 +159,11 @@ export const AccountsPage: React.FC = () => {
           <div className="toolbar">
             <div className="toolbar-left">
               <div className="search-box">
-                <Search size={15} aria-hidden="true" />
+                <Search size={16} strokeWidth={1.5} aria-hidden="true" />
                 <input
                   className="input"
                   aria-label="Search accounts by name or ServiceNow ID"
-                  placeholder="Search account or ServiceNow ID..."
+                  placeholder="Search accounts"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                 />
@@ -252,27 +253,26 @@ export const AccountsPage: React.FC = () => {
                         <Link to={`/accounts/${acc.id}`} className="table-link">
                           {acc.name}
                         </Link>
-                        <div style={{ fontSize: 11.5, color: 'var(--muted)' }}>
-                          {acc.serviceNowId ?? 'Unmapped ServiceNow ID'}
+                        <div className="mono-id" style={{ marginTop: 2 }}>
+                          {acc.serviceNowId ?? 'Unmapped'}
                         </div>
                       </td>
                       <td>{acc.platform}</td>
                       <td>{acc.platformLocation}</td>
-                      <td>{acc.renewalDate ?? '—'}</td>
+                      <td className="mono-id">{acc.renewalDate ?? '—'}</td>
                       <td>{acc.itxmSpecialist}</td>
-                      <td>
-                        <span className={`badge ${acc.isManagedService ? 'badge-green' : 'badge-gray'}`}>
-                          {acc.isManagedService ? 'Yes' : 'No'}
-                        </span>
+                      <td style={{ color: acc.isManagedService ? 'var(--text)' : 'var(--muted)' }}>
+                        {acc.isManagedService ? 'Yes' : '—'}
                       </td>
                       <td>{acc.intelligenceAnalyst}</td>
                       <td>
                         {acc.isHotCustomer ? (
-                          <span className="badge badge-red">
-                            <Flame size={12} aria-hidden="true" /> Yes
+                          <span className="status-inline">
+                            <span className="status-dot dot-red" aria-hidden="true" />
+                            <span>HOT</span>
                           </span>
                         ) : (
-                          <span className="badge badge-gray">No</span>
+                          <span style={{ color: 'var(--muted)' }}>—</span>
                         )}
                       </td>
                     </tr>

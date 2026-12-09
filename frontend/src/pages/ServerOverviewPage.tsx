@@ -10,9 +10,6 @@ export const ServerOverviewPage: React.FC = () => {
     servers[0]?.id ? [servers[0].id] : []
   );
 
-  const statusBadgeClass = (status: HealthStatus) =>
-    status === 'Green' ? 'badge-green' : status === 'Amber' ? 'badge-amber' : 'badge-red';
-
   const statusLabel = (status: HealthStatus) =>
     status === 'Green' ? 'Compliant' : status === 'Amber' ? 'Needs Review' : 'Critical';
 
@@ -58,16 +55,16 @@ export const ServerOverviewPage: React.FC = () => {
 
       <div className="toolbar">
         <div className="toolbar-left">
-          <div className="search-box">
-            <Search size={15} aria-hidden="true" />
-            <input
-              className="input"
-              aria-label="Search servers by hostname, customer, or role"
-              placeholder="Search server, customer, or purpose..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-          </div>
+              <div className="search-box">
+                <Search size={16} strokeWidth={1.5} aria-hidden="true" />
+                <input
+                  className="input"
+                  aria-label="Search servers by hostname, customer, or role"
+                  placeholder="Search servers"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
+              </div>
           {search.trim() !== '' && (
             <button type="button" className="btn" onClick={() => setSearch('')}>
               Clear search
@@ -108,31 +105,32 @@ export const ServerOverviewPage: React.FC = () => {
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                   {isOpen ? (
-                    <ChevronDown size={18} aria-hidden="true" />
+                    <ChevronDown size={16} strokeWidth={1.5} aria-hidden="true" />
                   ) : (
-                    <ChevronRight size={18} aria-hidden="true" />
+                    <ChevronRight size={16} strokeWidth={1.5} aria-hidden="true" />
                   )}
-                  <Server size={18} color="var(--accent)" aria-hidden="true" />
+                  <Server size={16} strokeWidth={1.5} color="var(--text-secondary)" aria-hidden="true" />
                   <div>
-                    <div style={{ fontWeight: 700 }}>{srv.serverName}</div>
+                    <div className="mono-id" style={{ color: 'var(--text)', fontWeight: 500, fontSize: 13 }}>
+                      {srv.serverName}
+                    </div>
                     <div style={{ fontSize: 12, color: 'var(--muted)' }}>
                       {srv.accountName} &bull; {srv.purpose} &bull; v{srv.applicationVersion}
                     </div>
                   </div>
                 </div>
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                  <span className={`badge ${cpuCrit ? 'badge-red' : 'badge-green'}`}>
-                    CPU: {srv.cpuUsagePercent}%
+                <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
+                  <span className="status-inline">
+                    <span className={`status-dot ${cpuCrit ? 'dot-red' : 'dot-green'}`} aria-hidden="true" />
+                    <span className="mono-id">CPU {srv.cpuUsagePercent}%</span>
                   </span>
-                  <span className={`badge ${statusBadgeClass(srv.hardwareSpecStatus)}`}>
-                    Spec: {statusLabel(srv.hardwareSpecStatus)}
-                  </span>
-                  <span className={`badge ${statusBadgeClass(srv.applicationVersionStatus)}`}>
-                    Version: {statusLabel(srv.applicationVersionStatus)}
+                  <span className="status-inline">
+                    <span className={`status-dot ${srv.hardwareSpecStatus === 'Green' ? 'dot-green' : srv.hardwareSpecStatus === 'Amber' ? 'dot-amber' : 'dot-red'}`} aria-hidden="true" />
+                    <span>Spec: {statusLabel(srv.hardwareSpecStatus)}</span>
                   </span>
                   <span className={`badge ${hasAlert ? 'badge-red' : 'badge-green'}`}>
-                    {hasAlert ? 'Attention Required' : 'Healthy'}
+                    {hasAlert ? 'Attention required' : 'Healthy'}
                   </span>
                 </div>
               </button>

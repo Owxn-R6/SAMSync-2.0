@@ -10,9 +10,9 @@ export const ServiceNowMappingPage: React.FC = () => {
     <div>
       <div className="page-header">
         <div>
-          <h2>ServiceNow Account Mappings</h2>
+          <h1>ServiceNow account mappings</h1>
           <p className="page-desc">
-            Mirrors <code>oh_servicenowaccountmapping</code> reconciliation queue. Live ServiceNow API sync is deferred.
+            Reconcile incoming ServiceNow customer identifiers to SAMSync accounts
           </p>
         </div>
       </div>

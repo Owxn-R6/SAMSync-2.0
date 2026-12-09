@@ -13,9 +13,9 @@ export const TasksPage: React.FC = () => {
     <div>
       <div className="page-header">
         <div>
-          <h2>Consultancy Tasks</h2>
+          <h1>Consultancy tasks</h1>
           <p className="page-desc">
-            Mirrors <code>My Tasks</code> view. Click any task to open its parent Consultancy Project.
+            Click any task row to open its parent consultancy project
           </p>
         </div>
       </div>

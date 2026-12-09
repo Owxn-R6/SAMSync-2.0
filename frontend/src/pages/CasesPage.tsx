@@ -35,11 +35,11 @@ export const CasesPage: React.FC = () => {
           <div className="toolbar">
             <div className="toolbar-left">
               <div className="search-box">
-                <Search size={15} aria-hidden="true" />
+                <Search size={16} strokeWidth={1.5} aria-hidden="true" />
                 <input
                   className="input"
                   aria-label="Search cases by number, customer, or description"
-                  placeholder="Search case #, customer, or summary..."
+                  placeholder="Search cases"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                 />

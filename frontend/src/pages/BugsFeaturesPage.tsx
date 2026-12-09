@@ -47,15 +47,8 @@ export const BugsFeaturesPage: React.FC = () => {
     setShowCreate(false);
   };
 
-  const sevBadge = (s: 'Low' | 'Medium' | 'High') =>
-    s === 'High' ? 'badge-red' : s === 'Medium' ? 'badge-amber' : 'badge-gray';
-
-  // Pie Chart Math
-  const totalItems = Math.max(1, bugs.length + features.length);
-  const bugRatio = bugs.length / totalItems;
-  const radius = 52;
-  const circumference = 2 * Math.PI * radius;
-  const bugArc = bugRatio * circumference;
+  const sevDot = (s: 'Low' | 'Medium' | 'High') =>
+    s === 'High' ? 'dot-red' : s === 'Medium' ? 'dot-amber' : 'dot-muted';
 
   const bugPriorityCounts = {
     High: bugs.filter((b) => b.severity === 'High').length,
@@ -68,7 +61,7 @@ export const BugsFeaturesPage: React.FC = () => {
     Low: features.filter((f) => f.priority === 'Low').length,
   };
 
-  const maxBar = Math.max(
+  const maxCount = Math.max(
     1,
     bugPriorityCounts.High,
     bugPriorityCounts.Medium,
@@ -78,94 +71,116 @@ export const BugsFeaturesPage: React.FC = () => {
     featurePriorityCounts.Low
   );
 
+  const totalItems = bugs.length + features.length;
+  const bugSharePct = totalItems > 0 ? Math.round((bugs.length / totalItems) * 100) : 0;
+  const highPriorityTotal = bugPriorityCounts.High + featurePriorityCounts.High;
+
   return (
     <div>
       <div className="page-header">
         <div>
-          <h2>Bugs and Feature Requests</h2>
+          <h1>Bugs and feature requests</h1>
           <p className="page-desc">
-            Mirrors Canvas App <code>oh_bugsandfeatures_1f05d</code> with live Pie &amp; Priority Bar breakdowns.
+            Track platform defects and enhancement requests by priority
           </p>
         </div>
         <button
+          type="button"
           className="btn btn-primary"
           disabled={!can('bugs:write')}
           onClick={() => setShowCreate(true)}
         >
-          <Plus size={15} /> Log {tab === 'bugs' ? 'Bug' : 'Feature'}
+          <Plus size={16} strokeWidth={1.5} aria-hidden="true" />
+          <span>Log {tab === 'bugs' ? 'bug' : 'feature'}</span>
         </button>
       </div>
 
-      {/* 3 Visual Charts matching SAMSync_1.0.mp4 */}
-      <div className="charts-3col">
+      <div className="analytics-grid">
         <div className="card" style={{ marginBottom: 0 }}>
           <div className="card-header">
-            <h3>Bugs and Features Breakdown</h3>
-          </div>
-          <div className="card-body" style={{ display: 'flex', alignItems: 'center', gap: 18 }}>
-            <svg width="130" height="130" viewBox="0 0 130 130">
-              <circle
-                cx="65"
-                cy="65"
-                r={radius}
-                fill="none"
-                stroke="#7A3FF1"
-                strokeWidth="22"
-              />
-              <circle
-                cx="65"
-                cy="65"
-                r={radius}
-                fill="none"
-                stroke="#F06BC8"
-                strokeWidth="22"
-                strokeDasharray={`${bugArc} ${circumference}`}
-                transform="rotate(-90 65 65)"
-              />
-              <text
-                x="65"
-                y="69"
-                textAnchor="middle"
-                fontSize="14"
-                fontWeight="700"
-                fill="var(--text)"
-              >
-                {bugs.length + features.length}
-              </text>
-            </svg>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <span style={{ width: 12, height: 12, borderRadius: 3, background: '#F06BC8' }} />
-                <strong>Bugs:</strong> {bugs.length}
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <span style={{ width: 12, height: 12, borderRadius: 3, background: '#7A3FF1' }} />
-                <strong>Features:</strong> {features.length}
-              </div>
+            <h2>Priority breakdown</h2>
+            <div className="chart-legend">
+              <span className="chart-legend-item">
+                <span className="chart-swatch" style={{ background: 'var(--accent)' }} />
+                <span>Bugs</span>
+              </span>
+              <span className="chart-legend-item">
+                <span className="chart-swatch" style={{ background: 'var(--text-secondary)' }} />
+                <span>Feature requests</span>
+              </span>
             </div>
           </div>
-        </div>
-
-        <div className="card" style={{ marginBottom: 0 }}>
-          <div className="card-header">
-            <h3>Feature Breakdown on Priority</h3>
-          </div>
           <div className="card-body">
-            <svg width="100%" height="130" viewBox="0 0 240 130">
+            <svg width="100%" height="184" viewBox="0 0 560 184" role="img" aria-label="Bugs and feature requests by priority">
+              {[0.25, 0.5, 0.75, 1].map((step) => {
+                const x = Math.round(92 + step * 412);
+                return (
+                  <line
+                    key={step}
+                    x1={x}
+                    y1={12}
+                    x2={x}
+                    y2={164}
+                    stroke="var(--border)"
+                    strokeWidth="1"
+                  />
+                );
+              })}
+              <line x1="92" y1="12" x2="92" y2="164" stroke="var(--border-strong)" strokeWidth="1" />
+
               {(['High', 'Medium', 'Low'] as const).map((level, idx) => {
-                const count = featurePriorityCounts[level];
-                const barH = Math.round((count / maxBar) * 82);
-                const x = 35 + idx * 70;
-                const y = 100 - barH;
-                const color = level === 'High' ? '#ef4444' : level === 'Medium' ? '#f59e0b' : '#A06BFF';
+                const bCount = bugPriorityCounts[level];
+                const fCount = featurePriorityCounts[level];
+                const bWidth = bCount > 0 ? Math.max(8, Math.round((bCount / maxCount) * 412)) : 0;
+                const fWidth = fCount > 0 ? Math.max(8, Math.round((fCount / maxCount) * 412)) : 0;
+                const yBase = 20 + idx * 52;
+
                 return (
                   <g key={level}>
-                    <rect x={x} y={y} width="34" height={Math.max(4, barH)} rx="4" fill={color} />
-                    <text x={x + 17} y={y - 5} textAnchor="middle" fontSize="11" fontWeight="700" fill="var(--text)">
-                      {count}
-                    </text>
-                    <text x={x + 17} y="118" textAnchor="middle" fontSize="11" fill="var(--muted)">
+                    <text
+                      x="0"
+                      y={yBase + 17}
+                      fontSize="12"
+                      fontWeight="500"
+                      fill="var(--text-secondary)"
+                    >
                       {level}
+                    </text>
+
+                    <rect
+                      x="92"
+                      y={yBase}
+                      width={bWidth}
+                      height="14"
+                      rx="3"
+                      fill="var(--accent)"
+                    />
+                    <text
+                      x={98 + bWidth}
+                      y={yBase + 11}
+                      fontSize="11.5"
+                      fontFamily="'IBM Plex Mono', Consolas, monospace"
+                      fill="var(--muted)"
+                    >
+                      {bCount}
+                    </text>
+
+                    <rect
+                      x="92"
+                      y={yBase + 18}
+                      width={fWidth}
+                      height="14"
+                      rx="3"
+                      fill="var(--text-secondary)"
+                    />
+                    <text
+                      x={98 + fWidth}
+                      y={yBase + 29}
+                      fontSize="11.5"
+                      fontFamily="'IBM Plex Mono', Consolas, monospace"
+                      fill="var(--muted)"
+                    >
+                      {fCount}
                     </text>
                   </g>
                 );
@@ -176,29 +191,52 @@ export const BugsFeaturesPage: React.FC = () => {
 
         <div className="card" style={{ marginBottom: 0 }}>
           <div className="card-header">
-            <h3>Bug Breakdown on Priority</h3>
+            <h2>Queue summary</h2>
           </div>
           <div className="card-body">
-            <svg width="100%" height="130" viewBox="0 0 240 130">
-              {(['High', 'Medium', 'Low'] as const).map((level, idx) => {
-                const count = bugPriorityCounts[level];
-                const barH = Math.round((count / maxBar) * 82);
-                const x = 35 + idx * 70;
-                const y = 100 - barH;
-                const color = level === 'High' ? '#ef4444' : level === 'Medium' ? '#F06BC8' : '#A06BFF';
-                return (
-                  <g key={level}>
-                    <rect x={x} y={y} width="34" height={Math.max(4, barH)} rx="4" fill={color} />
-                    <text x={x + 17} y={y - 5} textAnchor="middle" fontSize="11" fontWeight="700" fill="var(--text)">
-                      {count}
-                    </text>
-                    <text x={x + 17} y="118" textAnchor="middle" fontSize="11" fill="var(--muted)">
-                      {level}
-                    </text>
-                  </g>
-                );
-              })}
-            </svg>
+            <div className="queue-summary-stack">
+              <div>
+                <div style={{ fontSize: 12, color: 'var(--muted)', fontWeight: 500 }}>
+                  Total tracked items
+                </div>
+                <div className="kpi-value" style={{ marginTop: 6 }}>
+                  {totalItems}
+                </div>
+                <div className="queue-ratio-track" style={{ marginTop: 12 }} aria-hidden="true">
+                  <div className="queue-ratio-bugs" style={{ width: `${bugSharePct}%` }} />
+                </div>
+              </div>
+
+              <div className="queue-metric-list">
+                <div className="queue-metric-row">
+                  <span className="status-inline">
+                    <span className="status-dot dot-accent" aria-hidden="true" />
+                    <span>Open bugs</span>
+                  </span>
+                  <span className="mono-id" style={{ color: 'var(--text)' }}>
+                    {bugs.length} ({bugSharePct}%)
+                  </span>
+                </div>
+                <div className="queue-metric-row">
+                  <span className="status-inline">
+                    <span className="status-dot dot-muted" aria-hidden="true" />
+                    <span>Feature requests</span>
+                  </span>
+                  <span className="mono-id" style={{ color: 'var(--text)' }}>
+                    {features.length} ({100 - bugSharePct}%)
+                  </span>
+                </div>
+                <div className="queue-metric-row">
+                  <span className="status-inline">
+                    <span className={`status-dot ${highPriorityTotal > 0 ? 'dot-red' : 'dot-green'}`} aria-hidden="true" />
+                    <span>High priority</span>
+                  </span>
+                  <span className="mono-id" style={{ color: 'var(--text)' }}>
+                    {highPriorityTotal}
+                  </span>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -207,16 +245,18 @@ export const BugsFeaturesPage: React.FC = () => {
         <div className="card-body">
           <div className="tabs">
             <button
+              type="button"
               className={`tab-btn ${tab === 'bugs' ? 'active' : ''}`}
               onClick={() => setTab('bugs')}
             >
               Bugs ({bugs.length})
             </button>
             <button
+              type="button"
               className={`tab-btn ${tab === 'features' ? 'active' : ''}`}
               onClick={() => setTab('features')}
             >
-              Feature Requests ({features.length})
+              Feature requests ({features.length})
             </button>
           </div>
 
@@ -228,7 +268,7 @@ export const BugsFeaturesPage: React.FC = () => {
                     <th>Title</th>
                     <th>Severity</th>
                     <th>Repeatable</th>
-                    <th>Logged By</th>
+                    <th>Logged by</th>
                     <th>Date</th>
                   </tr>
                 </thead>
@@ -236,15 +276,20 @@ export const BugsFeaturesPage: React.FC = () => {
                   {bugs.map((b) => (
                     <tr key={b.id}>
                       <td>
-                        <div style={{ fontWeight: 600 }}>{b.title}</div>
+                        <div style={{ fontWeight: 500 }}>{b.title}</div>
                         <div style={{ fontSize: 12, color: 'var(--muted)' }}>{b.description}</div>
                       </td>
                       <td>
-                        <span className={`badge ${sevBadge(b.severity)}`}>{b.severity}</span>
+                        <span className="status-inline">
+                          <span className={`status-dot ${sevDot(b.severity)}`} aria-hidden="true" />
+                          <span>{b.severity}</span>
+                        </span>
                       </td>
-                      <td>{b.repeatable ? 'Yes' : 'No'}</td>
+                      <td style={{ color: b.repeatable ? 'var(--text)' : 'var(--muted)' }}>
+                        {b.repeatable ? 'Yes' : 'No'}
+                      </td>
                       <td>{b.createdBy}</td>
-                      <td>{b.createdOn}</td>
+                      <td className="mono-id">{b.createdOn}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -255,9 +300,9 @@ export const BugsFeaturesPage: React.FC = () => {
               <table className="data-table">
                 <thead>
                   <tr>
-                    <th>Feature Title</th>
+                    <th>Feature title</th>
                     <th>Priority</th>
-                    <th>Requested By</th>
+                    <th>Requested by</th>
                     <th>Date</th>
                   </tr>
                 </thead>
@@ -265,14 +310,17 @@ export const BugsFeaturesPage: React.FC = () => {
                   {features.map((f) => (
                     <tr key={f.id}>
                       <td>
-                        <div style={{ fontWeight: 600 }}>{f.title}</div>
+                        <div style={{ fontWeight: 500 }}>{f.title}</div>
                         <div style={{ fontSize: 12, color: 'var(--muted)' }}>{f.description}</div>
                       </td>
                       <td>
-                        <span className={`badge ${sevBadge(f.priority)}`}>{f.priority}</span>
+                        <span className="status-inline">
+                          <span className={`status-dot ${sevDot(f.priority)}`} aria-hidden="true" />
+                          <span>{f.priority}</span>
+                        </span>
                       </td>
                       <td>{f.requestedBy}</td>
-                      <td>{f.createdOn}</td>
+                      <td className="mono-id">{f.createdOn}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -284,18 +332,18 @@ export const BugsFeaturesPage: React.FC = () => {
 
       {showCreate && (
         <div className="overlay-center" onClick={() => setShowCreate(false)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
+          <div className="modal" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
-              <h3>{tab === 'bugs' ? 'Log Bug Report' : 'Submit Feature Request'}</h3>
-              <button className="btn-icon" onClick={() => setShowCreate(false)}>
-                <X size={18} />
+              <h3>{tab === 'bugs' ? 'Log bug report' : 'Submit feature request'}</h3>
+              <button type="button" className="btn-icon" aria-label="Close modal" onClick={() => setShowCreate(false)}>
+                <X size={16} strokeWidth={1.5} />
               </button>
             </div>
             <form onSubmit={handleSubmit}>
               <div className="modal-body">
                 <div className="form-grid">
                   <div className="form-group full">
-                    <label>Title *</label>
+                    <label>Title</label>
                     <input
                       className="input"
                       required
@@ -326,13 +374,13 @@ export const BugsFeaturesPage: React.FC = () => {
                   </div>
                   {tab === 'bugs' && (
                     <div className="form-group" style={{ justifyContent: 'flex-end' }}>
-                      <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <label className="auth-check">
                         <input
                           type="checkbox"
                           checked={repeatable}
                           onChange={(e) => setRepeatable(e.target.checked)}
                         />
-                        Repeatable
+                        <span>Repeatable</span>
                       </label>
                     </div>
                   )}

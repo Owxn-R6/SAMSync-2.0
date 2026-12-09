@@ -164,12 +164,12 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ open, onClose })
         onClick={(e) => e.stopPropagation()}
       >
         <div className="cmdk-input-row">
-          <Search size={17} color="var(--muted)" aria-hidden="true" />
+          <Search size={16} strokeWidth={1.5} color="var(--muted)" aria-hidden="true" />
           <input
             className="cmdk-input"
             autoFocus
-            aria-label="Jump to any account, project, document, case, or page"
-            placeholder="Jump to account, project, document, case, or page..."
+            aria-label="Jump to account, project, document, case, or page"
+            placeholder="Jump to account, project, case, or page"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleKeyDown}
@@ -182,7 +182,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ open, onClose })
             aria-label="Close quick jump"
             onClick={onClose}
           >
-            <X size={16} />
+            <X size={16} strokeWidth={1.5} />
           </button>
         </div>
 

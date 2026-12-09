@@ -163,11 +163,11 @@ export const ConsultancyPage: React.FC = () => {
           <div className="toolbar">
             <div className="toolbar-left">
               <div className="search-box">
-                <Search size={15} aria-hidden="true" />
+                <Search size={16} strokeWidth={1.5} aria-hidden="true" />
                 <input
                   className="input"
                   aria-label="Search consultancy projects"
-                  placeholder="Search project, customer, consultant, or OREF..."
+                  placeholder="Search projects"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                 />

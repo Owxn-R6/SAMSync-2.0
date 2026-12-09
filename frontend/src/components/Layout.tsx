@@ -20,7 +20,6 @@ import {
   Pencil,
   Search,
   ShieldAlert,
-  ShieldCheck,
   Sun,
   Ticket,
   Users,
@@ -72,6 +71,7 @@ const ALL_NAV_ITEMS = NAV_GROUPS.flatMap((g) => g.items);
 
 export const Layout: React.FC = () => {
   const [collapsed, setCollapsed] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [apiConnected, setApiConnected] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -99,6 +99,7 @@ export const Layout: React.FC = () => {
   const canEditPages = can('pages:edit');
 
   useEffect(() => {
+    setMobileNavOpen(false);
     fetch('/api/health')
       .then((r) => setApiConnected(r.ok))
       .catch(() => setApiConnected(false));
@@ -138,6 +139,8 @@ export const Layout: React.FC = () => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setPaletteOpen((prev) => !prev);
+      } else if (e.key === 'Escape') {
+        setMobileNavOpen(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -177,7 +180,18 @@ export const Layout: React.FC = () => {
 
   return (
     <div className="app-shell">
-      <aside className={`sidebar ${collapsed ? 'collapsed' : ''}`} aria-label="Main navigation">
+      {mobileNavOpen && (
+        <div
+          className="sidebar-backdrop"
+          aria-hidden="true"
+          onClick={() => setMobileNavOpen(false)}
+        />
+      )}
+
+      <aside
+        className={`sidebar ${collapsed ? 'collapsed' : ''} ${mobileNavOpen ? 'mobile-open' : ''}`}
+        aria-label="Main navigation"
+      >
         <div className="sidebar-brand">
           <Link to="/" className="brand-mark" aria-label="SAMSync Home">
             <img src={samSyncLogo} alt="SAMSync" className="brand-logo" />
@@ -185,12 +199,18 @@ export const Layout: React.FC = () => {
           <button
             type="button"
             className="btn-icon"
-            onClick={() => setCollapsed((c) => !c)}
+            onClick={() => {
+              if (window.innerWidth <= 960) {
+                setMobileNavOpen(false);
+              } else {
+                setCollapsed((c) => !c);
+              }
+            }}
             aria-label={collapsed ? 'Expand sidebar navigation' : 'Collapse sidebar navigation'}
             aria-expanded={!collapsed}
             title={collapsed ? 'Expand navigation' : 'Collapse navigation'}
           >
-            <Menu size={18} aria-hidden="true" />
+            <Menu size={16} strokeWidth={1.5} aria-hidden="true" />
           </button>
         </div>
 
@@ -208,7 +228,7 @@ export const Layout: React.FC = () => {
                     className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
                     title={item.label}
                   >
-                    <Icon size={17} aria-hidden="true" />
+                    <Icon size={16} strokeWidth={1.5} aria-hidden="true" />
                     <span className="nav-label">{item.label}</span>
                   </NavLink>
                 );
@@ -218,7 +238,7 @@ export const Layout: React.FC = () => {
 
           {customPages.length > 0 && (
             <>
-              <div className="sidebar-group-label">Custom Pages</div>
+              <div className="sidebar-group-label">Custom pages</div>
               {customPages.map((cp) => (
                 <NavLink
                   key={cp.slug}
@@ -226,7 +246,7 @@ export const Layout: React.FC = () => {
                   className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
                   title={cp.title}
                 >
-                  <FileCode2 size={17} aria-hidden="true" />
+                  <FileCode2 size={16} strokeWidth={1.5} aria-hidden="true" />
                   <span className="nav-label">{cp.title}</span>
                 </NavLink>
               ))}
@@ -242,7 +262,7 @@ export const Layout: React.FC = () => {
                   className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
                   title="User Management"
                 >
-                  <Users size={17} aria-hidden="true" />
+                  <Users size={16} strokeWidth={1.5} aria-hidden="true" />
                   <span className="nav-label">User Management</span>
                   {adminAlertCount > 0 && (
                     <span className="nav-badge" aria-label={`${adminAlertCount} pending admin alerts`}>
@@ -257,7 +277,7 @@ export const Layout: React.FC = () => {
                   className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
                   title="Page Studio"
                 >
-                  <Code2 size={17} aria-hidden="true" />
+                  <Code2 size={16} strokeWidth={1.5} aria-hidden="true" />
                   <span className="nav-label">Page Studio</span>
                 </NavLink>
               )}
@@ -268,11 +288,11 @@ export const Layout: React.FC = () => {
         <div className="sidebar-footer">
           {!collapsed && (
             <>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
-                <ShieldCheck size={14} color="#34d399" aria-hidden="true" />
-                <span>20&ndash;40 Internal Users</span>
-              </div>
-              <div>Softcat Internal Infrastructure</div>
+              <span className="status-inline">
+                <span className={`status-dot ${apiConnected ? 'dot-green' : 'dot-muted'}`} aria-hidden="true" />
+                <span>Softcat SAM Operations</span>
+              </span>
+              <span>Internal workspace</span>
             </>
           )}
         </div>
@@ -283,7 +303,7 @@ export const Layout: React.FC = () => {
           {isImpersonating && impersonation && (
             <div className="impersonation-banner" role="status" aria-live="polite">
               <div className="impersonation-banner-text">
-                <ShieldAlert size={16} aria-hidden="true" />
+                <ShieldAlert size={16} strokeWidth={1.5} aria-hidden="true" />
                 <span>
                   Impersonating <strong>{currentUserName}</strong> ({role}) &bull; Admin session:{' '}
                   <strong>{impersonation.impersonatedByFullName}</strong> ({impersonation.impersonatedByEmail})
@@ -291,124 +311,146 @@ export const Layout: React.FC = () => {
               </div>
               <button
                 type="button"
-                className="btn btn-primary"
+                className="btn btn-primary btn-sm"
                 disabled={stoppingImpersonation}
                 onClick={() => void handleStopImpersonation()}
               >
-                {stoppingImpersonation ? 'Stopping...' : 'Stop Impersonation'}
+                {stoppingImpersonation ? 'Stopping...' : 'Stop impersonation'}
               </button>
             </div>
           )}
           <header className="topbar">
-          <div className="topbar-left">
-            <span className="topbar-title">{pageTitle}</span>
-            <button
-              type="button"
-              className="btn"
-              style={{ padding: '5px 10px', fontSize: 12.5 }}
-              onClick={() => setPaletteOpen(true)}
-              aria-label="Open quick jump search (Ctrl+K)"
-            >
-              <Search size={13} aria-hidden="true" />
-              <span>Quick Jump</span>
-              <span className="kbd">Ctrl+K</span>
-            </button>
-          </div>
-
-          <div className="topbar-right">
-            {canManageUsers && isAuthenticatedMode && adminAlertCount > 0 && (
-              <Link
-                to="/users"
-                className="topbar-alert-pill"
-                title="Review pending access requests and password reset alerts"
-              >
-                <Bell size={13} aria-hidden="true" />
-                <span>
-                  {adminAlertCount} Access {adminAlertCount === 1 ? 'Alert' : 'Alerts'}
-                </span>
-              </Link>
-            )}
-
-            <button
-              type="button"
-              className="btn"
-              onClick={() => setHelpOpen(true)}
-              aria-label="Open keyboard shortcuts and SAM glossary"
-              title="Shortcuts & Glossary"
-            >
-              <HelpCircle size={14} aria-hidden="true" /> Help
-            </button>
-
-            <button
-              type="button"
-              className="btn"
-              onClick={toggleTheme}
-              aria-label={`Switch to ${theme === 'light' ? 'Dark' : 'Light'} Mode`}
-              title={`Switch to ${theme === 'light' ? 'Dark' : 'Light'} Mode`}
-            >
-              <span
-                className={`theme-swatch ${theme === 'light' ? 'dark-plum' : 'light-mode'}`}
-                aria-hidden="true"
-              />
-              {theme === 'light' ? <Moon size={14} aria-hidden="true" /> : <Sun size={14} aria-hidden="true" />}
-              {theme === 'light' ? 'Dark' : 'Light'}
-            </button>
-
-            {canEditCurrentPage && (
+            <div className="topbar-left">
               <button
                 type="button"
-                className="btn"
-                onClick={() => setEditorOpen(true)}
-                title="Edit this page HTML/CSS in the browser"
+                className="btn btn-ghost mobile-nav-btn"
+                onClick={() => setMobileNavOpen(true)}
+                aria-label="Open navigation menu"
+                title="Menu"
               >
-                <Pencil size={14} aria-hidden="true" /> Edit Page
+                <Menu size={16} strokeWidth={1.5} aria-hidden="true" />
               </button>
-            )}
+              <span className="topbar-title">{pageTitle}</span>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => setPaletteOpen(true)}
+                aria-label="Open quick jump search (Ctrl+K)"
+              >
+                <Search size={16} strokeWidth={1.5} aria-hidden="true" />
+                <span>Search</span>
+                <span className="kbd hide-mobile">Ctrl+K</span>
+              </button>
+            </div>
 
-            <span className={`mode-pill ${apiConnected ? 'live' : ''}`}>
-              {isAuthenticatedMode
-                ? apiConnected
-                  ? 'Signed In'
-                  : 'API Reconnecting'
-                : apiConnected
-                  ? 'API Live'
-                  : 'Demo Mode'}
-            </span>
-
-            {authStatus === 'local_demo' && !isImpersonating && (
-              <div className="role-switcher" title="Preview RBAC permissions across roles">
-                <label htmlFor="role-select">Role:</label>
-                <select
-                  id="role-select"
-                  value={role}
-                  onChange={(e) => setRole(e.target.value as RoleName)}
+            <div className="topbar-right">
+              {canManageUsers && isAuthenticatedMode && adminAlertCount > 0 && (
+                <Link
+                  to="/users"
+                  className="topbar-alert-pill"
+                  title="Review pending access requests and password reset alerts"
                 >
-                  <option value="Admin">Admin</option>
-                  <option value="Lead">Lead</option>
-                  <option value="Consultant">Consultant</option>
-                  <option value="Support">Support</option>
-                  <option value="CJT">CJT</option>
-                  <option value="ReadOnly">ReadOnly</option>
-                </select>
-              </div>
-            )}
+                  <Bell size={16} strokeWidth={1.5} aria-hidden="true" />
+                  <span>
+                    {adminAlertCount} {adminAlertCount === 1 ? 'alert' : 'alerts'}
+                  </span>
+                </Link>
+              )}
 
-            <span style={{ fontSize: 12.5, color: 'var(--muted)', fontWeight: 600 }}>
-              {currentUserName} ({role})
-            </span>
-
-            {isAuthenticatedMode && (
               <button
                 type="button"
-                className="btn"
-                onClick={() => void logout()}
-                title="Sign out of SAMSync"
+                className="btn btn-ghost"
+                onClick={() => setHelpOpen(true)}
+                aria-label="Open keyboard shortcuts and SAM glossary"
+                title="Shortcuts & Glossary"
               >
-                Sign Out
+                <HelpCircle size={16} strokeWidth={1.5} aria-hidden="true" />
+                <span className="hide-mobile">Help</span>
               </button>
-            )}
-          </div>
-        </header>
+
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={toggleTheme}
+                aria-label={`Switch to ${theme === 'light' ? 'Dark' : 'Light'} Mode`}
+                title={`Switch to ${theme === 'light' ? 'Dark' : 'Light'} Mode`}
+              >
+                {theme === 'light' ? (
+                  <Moon size={16} strokeWidth={1.5} aria-hidden="true" />
+                ) : (
+                  <Sun size={16} strokeWidth={1.5} aria-hidden="true" />
+                )}
+                <span className="hide-mobile">{theme === 'light' ? 'Dark' : 'Light'}</span>
+              </button>
+
+              {canEditCurrentPage && (
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={() => setEditorOpen(true)}
+                  title="Edit this page in browser"
+                >
+                  <Pencil size={16} strokeWidth={1.5} aria-hidden="true" />
+                  <span className="hide-mobile">Edit page</span>
+                </button>
+              )}
+
+              <span
+                className="status-inline hide-mobile"
+                title={apiConnected ? 'Connected to API' : 'Offline demo mode'}
+              >
+                <span
+                  className={`status-dot ${apiConnected ? 'dot-green' : 'dot-amber'}`}
+                  aria-hidden="true"
+                />
+                <span>
+                  {isAuthenticatedMode
+                    ? apiConnected
+                      ? 'Live'
+                      : 'Reconnecting'
+                    : apiConnected
+                      ? 'API live'
+                      : 'Demo'}
+                </span>
+              </span>
+
+              {authStatus === 'local_demo' && !isImpersonating && (
+                <div className="role-switcher hide-mobile" title="Preview RBAC permissions across roles">
+                  <label htmlFor="role-select">Role</label>
+                  <select
+                    id="role-select"
+                    value={role}
+                    onChange={(e) => setRole(e.target.value as RoleName)}
+                  >
+                    <option value="Admin">Admin</option>
+                    <option value="Lead">Lead</option>
+                    <option value="Consultant">Consultant</option>
+                    <option value="Support">Support</option>
+                    <option value="CJT">CJT</option>
+                    <option value="ReadOnly">ReadOnly</option>
+                  </select>
+                </div>
+              )}
+
+              <span
+                className="hide-mobile"
+                style={{ fontSize: 13, color: 'var(--text-secondary)', fontWeight: 500 }}
+              >
+                {currentUserName} ({role})
+              </span>
+
+              {isAuthenticatedMode && (
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={() => void logout()}
+                  title="Sign out of SAMSync"
+                >
+                  Sign out
+                </button>
+              )}
+            </div>
+          </header>
         </div>
 
         <main className="page-content">

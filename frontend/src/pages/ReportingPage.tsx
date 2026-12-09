@@ -132,11 +132,11 @@ export const ReportingPage: React.FC = () => {
           <div className="toolbar">
             <div className="toolbar-left">
               <div className="search-box">
-                <Search size={15} aria-hidden="true" />
+                <Search size={16} strokeWidth={1.5} aria-hidden="true" />
                 <input
                   className="input"
                   aria-label="Filter report by customer or product"
-                  placeholder="Filter by customer or product..."
+                  placeholder="Filter reports"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                 />
