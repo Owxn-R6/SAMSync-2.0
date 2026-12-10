@@ -15,7 +15,9 @@ $sqlFiles = @(
     (Join-Path $scriptDir '003_seed_dev_data.sql'),
     (Join-Path $scriptDir '004_auth_credentials.sql'),
     (Join-Path $scriptDir '005_access_requests.sql'),
-    (Join-Path $scriptDir '007_orbit_seed_demo.sql')   # ORBIT's fictional sample customers (Dev only)
+    (Join-Path $scriptDir '006_automation_rules.sql'),
+    (Join-Path $scriptDir '007_orbit_seed_demo.sql'),   # ORBIT's fictional sample customers (Dev only)
+    (Join-Path $scriptDir '008_api_clients_and_pages.sql')
 )
 
 $securePwd = Read-Host -AsSecureString "Enter PostgreSQL password for '$AdminUser'"
