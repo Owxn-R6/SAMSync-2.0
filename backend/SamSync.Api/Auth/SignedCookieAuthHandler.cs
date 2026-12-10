@@ -16,7 +16,8 @@ public sealed class SignedCookieAuthHandler(
     ILoggerFactory logger,
     UrlEncoder encoder,
     IServiceScopeFactory scopeFactory,
-    IConfiguration configuration)
+    IConfiguration configuration,
+    ApiClientAuthService apiClientAuth)
     : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
 {
     public const string SchemeName = "SignedCookieAuth";
@@ -79,6 +80,11 @@ public sealed class SignedCookieAuthHandler(
 
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
     {
+        if (ApiClientAuthService.HasApiCredentials(Request))
+        {
+            return await apiClientAuth.AuthenticateRequestAsync(Context, SchemeName, Context.RequestAborted);
+        }
+
         if (!Request.Cookies.TryGetValue(CookieName, out var token) || string.IsNullOrWhiteSpace(token))
         {
             return AuthenticateResult.NoResult();
@@ -173,7 +179,10 @@ public sealed class SignedCookieAuthHandler(
                         ?? Roles.ReadOnly;
 
         var effectiveUser = actorUser;
-        var claims = new List<Claim>();
+        var claims = new List<Claim>
+        {
+            new(ApiClientAuthService.AuthTypeClaim, ApiClientAuthService.AuthTypeUserSession),
+        };
         if (targetUser is not null && actorRole == Roles.Admin)
         {
             effectiveUser = targetUser;
@@ -197,7 +206,7 @@ public sealed class SignedCookieAuthHandler(
             }
         }
 
-        if (claims.Count == 0)
+        if (claims.Count == 1)
         {
             claims.Add(new Claim(ClaimTypes.NameIdentifier, actorUser.Id.ToString()));
             claims.Add(new Claim(ClaimTypes.Name, actorUser.FullName));

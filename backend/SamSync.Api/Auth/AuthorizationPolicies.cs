@@ -5,25 +5,132 @@ namespace SamSync.Api.Auth;
 public static class AuthorizationPolicies
 {
     public const string AnyAuthenticated = "AnyAuthenticated";
+
+    public const string AccountsRead = "AccountsRead";
     public const string AccountsWrite = "AccountsWrite";
+    public const string AccountsDelete = "AccountsDelete";
+
+    public const string RenewalsRead = "RenewalsRead";
+    public const string RenewalsWrite = "RenewalsWrite";
+    public const string RenewalsDelete = "RenewalsDelete";
+
+    public const string ConsultancyRead = "ConsultancyRead";
     public const string ConsultancyWrite = "ConsultancyWrite";
+    public const string ConsultancyDelete = "ConsultancyDelete";
+
+    public const string TasksRead = "TasksRead";
+    public const string TasksWrite = "TasksWrite";
+    public const string TasksDelete = "TasksDelete";
+
+    public const string DocumentsRead = "DocumentsRead";
     public const string DocumentsWrite = "DocumentsWrite";
+    public const string DocumentsDelete = "DocumentsDelete";
+
+    public const string ServersRead = "ServersRead";
+
+    public const string CasesRead = "CasesRead";
     public const string CasesWrite = "CasesWrite";
+    public const string CasesDelete = "CasesDelete";
+
+    public const string MappingsRead = "MappingsRead";
     public const string MappingsWrite = "MappingsWrite";
+    public const string MappingsDelete = "MappingsDelete";
+
+    public const string BugsRead = "BugsRead";
     public const string BugsWrite = "BugsWrite";
+    public const string BugsDelete = "BugsDelete";
+
+    public const string PagesRead = "PagesRead";
+    public const string PagesWrite = "PagesWrite";
+
+    public const string NotesRead = "NotesRead";
+    public const string NotesWrite = "NotesWrite";
+    public const string NotesDelete = "NotesDelete";
+
     public const string UsersManage = "UsersManage";
     public const string AutomationManage = "AutomationManage";
+    public const string NotificationsSend = "NotificationsSend";
+
+    private static void RequireRoleOrScope(
+        AuthorizationOptions options,
+        string policyName,
+        string[] humanRoles,
+        string apiScope)
+    {
+        options.AddPolicy(policyName, p => p.RequireAssertion(ctx =>
+        {
+            var isApiClient = ctx.User.HasClaim(
+                ApiClientAuthService.AuthTypeClaim,
+                ApiClientAuthService.AuthTypeApiClient);
+            if (isApiClient)
+            {
+                return ctx.User.HasClaim(ApiClientAuthService.ScopeClaim, apiScope);
+            }
+
+            return humanRoles.Any(r => ctx.User.IsInRole(r));
+        }));
+    }
 
     public static void Configure(AuthorizationOptions options)
     {
-        options.AddPolicy(AnyAuthenticated, p => p.RequireRole(Roles.All));
-        options.AddPolicy(AccountsWrite, p => p.RequireRole(Roles.Admin, Roles.Lead, Roles.Consultant, Roles.Support));
-        options.AddPolicy(ConsultancyWrite, p => p.RequireRole(Roles.Admin, Roles.Lead, Roles.Consultant, Roles.Cjt));
-        options.AddPolicy(DocumentsWrite, p => p.RequireRole(Roles.Admin, Roles.Lead, Roles.Consultant));
-        options.AddPolicy(CasesWrite, p => p.RequireRole(Roles.Admin, Roles.Lead, Roles.Support));
-        options.AddPolicy(MappingsWrite, p => p.RequireRole(Roles.Admin, Roles.Lead, Roles.Support));
-        options.AddPolicy(BugsWrite, p => p.RequireRole(Roles.Admin, Roles.Lead, Roles.Consultant, Roles.Support));
-        options.AddPolicy(UsersManage, p => p.RequireRole(Roles.Admin));
-        options.AddPolicy(AutomationManage, p => p.RequireRole(Roles.Admin, Roles.Lead));
+        options.AddPolicy(AnyAuthenticated, p => p.RequireAssertion(ctx =>
+        {
+            var isApiClient = ctx.User.HasClaim(
+                ApiClientAuthService.AuthTypeClaim,
+                ApiClientAuthService.AuthTypeApiClient);
+            return !isApiClient && Roles.All.Any(r => ctx.User.IsInRole(r));
+        }));
+
+        options.AddPolicy(UsersManage, p => p.RequireAssertion(ctx =>
+        {
+            var isApiClient = ctx.User.HasClaim(
+                ApiClientAuthService.AuthTypeClaim,
+                ApiClientAuthService.AuthTypeApiClient);
+            return !isApiClient && ctx.User.IsInRole(Roles.Admin);
+        }));
+
+        RequireRoleOrScope(options, AccountsRead, Roles.All, "accounts:read");
+        RequireRoleOrScope(options, AccountsWrite, [Roles.Admin, Roles.Lead, Roles.Consultant, Roles.Support], "accounts:write");
+        RequireRoleOrScope(options, AccountsDelete, [Roles.Admin, Roles.Lead], "accounts:delete");
+
+        RequireRoleOrScope(options, RenewalsRead, Roles.All, "renewals:read");
+        RequireRoleOrScope(options, RenewalsWrite, [Roles.Admin, Roles.Lead, Roles.Consultant, Roles.Support], "renewals:write");
+        RequireRoleOrScope(options, RenewalsDelete, [Roles.Admin, Roles.Lead], "renewals:delete");
+
+        RequireRoleOrScope(options, ConsultancyRead, Roles.All, "consultancy:read");
+        RequireRoleOrScope(options, ConsultancyWrite, [Roles.Admin, Roles.Lead, Roles.Consultant, Roles.Cjt], "consultancy:write");
+        RequireRoleOrScope(options, ConsultancyDelete, [Roles.Admin, Roles.Lead], "consultancy:delete");
+
+        RequireRoleOrScope(options, TasksRead, Roles.All, "tasks:read");
+        RequireRoleOrScope(options, TasksWrite, [Roles.Admin, Roles.Lead, Roles.Consultant], "tasks:write");
+        RequireRoleOrScope(options, TasksDelete, [Roles.Admin, Roles.Lead], "tasks:delete");
+
+        RequireRoleOrScope(options, DocumentsRead, Roles.All, "documents:read");
+        RequireRoleOrScope(options, DocumentsWrite, [Roles.Admin, Roles.Lead, Roles.Consultant], "documents:write");
+        RequireRoleOrScope(options, DocumentsDelete, [Roles.Admin, Roles.Lead], "documents:delete");
+
+        RequireRoleOrScope(options, ServersRead, Roles.All, "servers:read");
+
+        RequireRoleOrScope(options, CasesRead, Roles.All, "cases:read");
+        RequireRoleOrScope(options, CasesWrite, [Roles.Admin, Roles.Lead, Roles.Support], "cases:write");
+        RequireRoleOrScope(options, CasesDelete, [Roles.Admin, Roles.Lead], "cases:delete");
+
+        RequireRoleOrScope(options, MappingsRead, Roles.All, "mappings:read");
+        RequireRoleOrScope(options, MappingsWrite, [Roles.Admin, Roles.Lead, Roles.Support], "mappings:write");
+        RequireRoleOrScope(options, MappingsDelete, [Roles.Admin, Roles.Lead], "mappings:delete");
+
+        RequireRoleOrScope(options, BugsRead, Roles.All, "bugs:read");
+        RequireRoleOrScope(options, BugsWrite, [Roles.Admin, Roles.Lead, Roles.Consultant, Roles.Support], "bugs:write");
+        RequireRoleOrScope(options, BugsDelete, [Roles.Admin, Roles.Lead], "bugs:delete");
+
+        RequireRoleOrScope(options, PagesRead, Roles.All, "pages:read");
+        RequireRoleOrScope(options, PagesWrite, [Roles.Admin, Roles.Lead], "pages:write");
+
+        RequireRoleOrScope(options, NotesRead, Roles.All, "notes:read");
+        RequireRoleOrScope(options, NotesWrite, Roles.All, "notes:write");
+        RequireRoleOrScope(options, NotesDelete, Roles.All, "notes:delete");
+
+        RequireRoleOrScope(options, AutomationManage, [Roles.Admin, Roles.Lead], "automation:write");
+        RequireRoleOrScope(options, NotificationsSend, [Roles.Admin], "notifications:write");
     }
 }

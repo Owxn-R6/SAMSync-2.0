@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -22,6 +23,7 @@ public sealed class AuthController(
     private static readonly TimeSpan LockoutDuration = TimeSpan.FromMinutes(15);
 
     public sealed record LoginRequest(string Email, string Password, bool RememberMe = false);
+    public sealed record ClientTokenRequest(string? GrantType, string? ClientId, string? ClientSecret);
     public sealed record ChangePasswordRequest(string CurrentPassword, string NewPassword);
     public sealed record AdminSetPasswordRequest(string Email, string TemporaryPassword, bool MustChangePassword = true);
     public sealed record ForgotPasswordRequest(string Email);
@@ -248,6 +250,105 @@ public sealed class AuthController(
             mode = "authenticated",
             impersonation = (object?)null,
         });
+    }
+
+    [HttpPost("token")]
+    [AllowAnonymous]
+    public async Task<IActionResult> IssueClientToken(CancellationToken ct)
+    {
+        string? grantType = null;
+        string? clientId = null;
+        string? clientSecret = null;
+
+        if (Request.HasFormContentType)
+        {
+            var form = await Request.ReadFormAsync(ct);
+            grantType = form["grant_type"].FirstOrDefault();
+            clientId = form["client_id"].FirstOrDefault();
+            clientSecret = form["client_secret"].FirstOrDefault();
+        }
+        else if (Request.ContentLength is > 0)
+        {
+            try
+            {
+                using var doc = await JsonDocument.ParseAsync(Request.Body, cancellationToken: ct);
+                if (doc.RootElement.ValueKind == JsonValueKind.Object)
+                {
+                    grantType = ReadCaseInsensitiveProp(doc.RootElement, "grant_type", "grantType");
+                    clientId = ReadCaseInsensitiveProp(doc.RootElement, "client_id", "clientId");
+                    clientSecret = ReadCaseInsensitiveProp(doc.RootElement, "client_secret", "clientSecret");
+                }
+            }
+            catch (JsonException)
+            {
+                return BadRequest(new { error = "invalid_request", error_description = "Invalid JSON body." });
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(clientId) || string.IsNullOrWhiteSpace(clientSecret))
+        {
+            var (hdrId, hdrSecret) = ApiClientAuthService.ExtractClientPair(Request);
+            clientId ??= hdrId;
+            clientSecret ??= hdrSecret;
+        }
+
+        grantType = string.IsNullOrWhiteSpace(grantType) ? "client_credentials" : grantType.Trim();
+        if (!string.Equals(grantType, "client_credentials", StringComparison.Ordinal))
+        {
+            return BadRequest(new
+            {
+                error = "unsupported_grant_type",
+                error_description = "Only grant_type=client_credentials is supported."
+            });
+        }
+
+        if (string.IsNullOrWhiteSpace(clientId) || string.IsNullOrWhiteSpace(clientSecret))
+        {
+            return Unauthorized(new
+            {
+                error = "invalid_client",
+                error_description = "client_id and client_secret are required."
+            });
+        }
+
+        var authService = services.GetRequiredService<ApiClientAuthService>();
+        var remoteIp = HttpContext.Connection.RemoteIpAddress?.ToString();
+        var client = await authService.ValidateClientSecretAsync(clientId, clientSecret, remoteIp, ct);
+        if (client is null)
+        {
+            return Unauthorized(new
+            {
+                error = "invalid_client",
+                error_description = "Invalid, inactive, or expired API client credentials."
+            });
+        }
+
+        var token = authService.IssueAccessToken(client, out var expiresIn);
+        var permissions = ApiPermissionCatalog.DeserializePermissions(client.PermissionsJson);
+        var scopes = ApiPermissionCatalog.ExpandScopes(permissions);
+
+        return Ok(new
+        {
+            access_token = token,
+            token_type = "Bearer",
+            expires_in = expiresIn,
+            scope = string.Join(' ', scopes),
+            client_id = client.ClientId,
+            permissions
+        });
+    }
+
+    private static string? ReadCaseInsensitiveProp(JsonElement obj, string snakeKey, string camelKey)
+    {
+        if (obj.TryGetProperty(snakeKey, out var snakeEl) && snakeEl.ValueKind == JsonValueKind.String)
+        {
+            return snakeEl.GetString();
+        }
+        if (obj.TryGetProperty(camelKey, out var camelEl) && camelEl.ValueKind == JsonValueKind.String)
+        {
+            return camelEl.GetString();
+        }
+        return null;
     }
 
     [HttpPost("logout")]

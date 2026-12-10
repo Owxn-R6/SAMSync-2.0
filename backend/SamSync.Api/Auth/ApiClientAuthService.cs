@@ -1,0 +1,359 @@
+using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.EntityFrameworkCore;
+using SamSync.Api.Data;
+using SamSyncOrbit.SharedData;
+using SamSyncOrbit.SharedData.Entities;
+
+namespace SamSync.Api.Auth;
+
+public sealed class ApiClientAuthService(
+    IServiceScopeFactory scopeFactory,
+    IConfiguration configuration,
+    ILogger<ApiClientAuthService> logger)
+{
+    public const string AuthTypeClaim = "auth_type";
+    public const string AuthTypeApiClient = "api_client";
+    public const string AuthTypeUserSession = "user_session";
+    public const string ClientIdClaim = "client_id";
+    public const string ScopeClaim = "api_scope";
+    public const int AccessTokenLifetimeSeconds = 3600;
+
+    private static readonly byte[] FallbackDevKeyBytes = RandomNumberGenerator.GetBytes(32);
+
+    private sealed record ApiAccessTokenPayload(
+        Guid Sub,
+        string Cid,
+        long Iat,
+        long Exp,
+        string Typ);
+
+    public static string GenerateClientId()
+        => "sam_cli_" + Convert.ToHexString(RandomNumberGenerator.GetBytes(12)).ToLowerInvariant();
+
+    public static string GenerateClientSecret()
+        => "sam_sec_" + Convert.ToHexString(RandomNumberGenerator.GetBytes(24)).ToLowerInvariant();
+
+    public static string GetSecretPrefix(string secret)
+        => secret.Length <= 14 ? secret : secret[..14];
+
+    public static bool HasApiCredentials(HttpRequest request)
+    {
+        if (request.Headers.ContainsKey("X-Client-Id") || request.Headers.ContainsKey("X-Client-Secret"))
+        {
+            return true;
+        }
+
+        var auth = request.Headers.Authorization.FirstOrDefault();
+        if (string.IsNullOrWhiteSpace(auth))
+        {
+            return false;
+        }
+
+        return auth.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
+               || auth.StartsWith("Basic ", StringComparison.OrdinalIgnoreCase);
+    }
+
+    public string IssueAccessToken(SharedApiClient client, out int expiresInSeconds)
+    {
+        expiresInSeconds = AccessTokenLifetimeSeconds;
+        var now = DateTimeOffset.UtcNow;
+        var payload = new ApiAccessTokenPayload(
+            Sub: client.Id,
+            Cid: client.ClientId,
+            Iat: now.ToUnixTimeSeconds(),
+            Exp: now.AddSeconds(expiresInSeconds).ToUnixTimeSeconds(),
+            Typ: "api_client_access");
+
+        var payloadBytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(payload));
+        var payloadB64 = Base64UrlEncode(payloadBytes);
+
+        using var hmac = new HMACSHA256(GetSigningKeyBytes());
+        var sigBytes = hmac.ComputeHash(Encoding.UTF8.GetBytes(payloadB64));
+        return $"v1.{payloadB64}.{Base64UrlEncode(sigBytes)}";
+    }
+
+    public async Task<SharedApiClient?> ValidateClientSecretAsync(
+        string clientId,
+        string clientSecret,
+        string? remoteIp,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(clientId) || string.IsNullOrWhiteSpace(clientSecret))
+        {
+            return null;
+        }
+
+        var normalizedId = clientId.Trim();
+        var now = DateTimeOffset.UtcNow;
+
+        using var scope = scopeFactory.CreateScope();
+        var db = scope.ServiceProvider.GetService<PlatformDbContext>();
+        if (db is null)
+        {
+            var store = scope.ServiceProvider.GetService<InMemoryStore>();
+            var memClient = store?.ApiClients.FirstOrDefault(c =>
+                string.Equals(c.ClientId, normalizedId, StringComparison.Ordinal));
+            if (memClient is null || !memClient.IsActive)
+            {
+                return null;
+            }
+            if (memClient.ExpiresAt.HasValue && memClient.ExpiresAt.Value <= now)
+            {
+                return null;
+            }
+            if (!PasswordHashing.VerifyPassword(memClient.SecretHash, clientSecret.Trim()))
+            {
+                return null;
+            }
+
+            memClient.LastUsedAt = now;
+            memClient.LastUsedIp = remoteIp;
+            return memClient;
+        }
+
+        var entity = await db.ApiClients
+            .FirstOrDefaultAsync(c => c.ClientId == normalizedId, ct);
+        if (entity is null || !entity.IsActive)
+        {
+            return null;
+        }
+
+        if (entity.ExpiresAt.HasValue && entity.ExpiresAt.Value <= now)
+        {
+            return null;
+        }
+
+        if (!PasswordHashing.VerifyPassword(entity.SecretHash, clientSecret.Trim()))
+        {
+            return null;
+        }
+
+        if (entity.LastUsedAt is null || (now - entity.LastUsedAt.Value) > TimeSpan.FromSeconds(60))
+        {
+            entity.LastUsedAt = now;
+            entity.LastUsedIp = remoteIp;
+            await db.SaveChangesAsync(ct);
+        }
+
+        return entity;
+    }
+
+    public async Task<SharedApiClient?> ValidateBearerTokenAsync(
+        string token,
+        string? remoteIp,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return null;
+        }
+
+        var parts = token.Trim().Split('.');
+        if (parts.Length != 3 || !string.Equals(parts[0], "v1", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        byte[] payloadBytes;
+        byte[] providedSig;
+        try
+        {
+            payloadBytes = Base64UrlDecode(parts[1]);
+            providedSig = Base64UrlDecode(parts[2]);
+        }
+        catch (FormatException)
+        {
+            return null;
+        }
+
+        using var hmac = new HMACSHA256(GetSigningKeyBytes());
+        var expectedSig = hmac.ComputeHash(Encoding.UTF8.GetBytes(parts[1]));
+        if (!CryptographicOperations.FixedTimeEquals(providedSig, expectedSig))
+        {
+            return null;
+        }
+
+        ApiAccessTokenPayload? payload;
+        try
+        {
+            payload = JsonSerializer.Deserialize<ApiAccessTokenPayload>(payloadBytes);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        if (payload is null ||
+            !string.Equals(payload.Typ, "api_client_access", StringComparison.Ordinal) ||
+            payload.Exp <= now.ToUnixTimeSeconds() ||
+            string.IsNullOrWhiteSpace(payload.Cid))
+        {
+            return null;
+        }
+
+        using var scope = scopeFactory.CreateScope();
+        var db = scope.ServiceProvider.GetService<PlatformDbContext>();
+        if (db is null)
+        {
+            var store = scope.ServiceProvider.GetService<InMemoryStore>();
+            var memClient = store?.ApiClients.FirstOrDefault(c =>
+                c.Id == payload.Sub && string.Equals(c.ClientId, payload.Cid, StringComparison.Ordinal));
+            if (memClient is null || !memClient.IsActive)
+            {
+                return null;
+            }
+            if (memClient.ExpiresAt.HasValue && memClient.ExpiresAt.Value <= now)
+            {
+                return null;
+            }
+
+            memClient.LastUsedAt = now;
+            memClient.LastUsedIp = remoteIp;
+            return memClient;
+        }
+
+        var entity = await db.ApiClients
+            .FirstOrDefaultAsync(c => c.Id == payload.Sub && c.ClientId == payload.Cid, ct);
+        if (entity is null || !entity.IsActive)
+        {
+            return null;
+        }
+
+        if (entity.ExpiresAt.HasValue && entity.ExpiresAt.Value <= now)
+        {
+            return null;
+        }
+
+        if (entity.LastUsedAt is null || (now - entity.LastUsedAt.Value) > TimeSpan.FromSeconds(60))
+        {
+            entity.LastUsedAt = now;
+            entity.LastUsedIp = remoteIp;
+            await db.SaveChangesAsync(ct);
+        }
+
+        return entity;
+    }
+
+    public async Task<AuthenticateResult> AuthenticateRequestAsync(
+        HttpContext httpContext,
+        string schemeName,
+        CancellationToken ct = default)
+    {
+        var remoteIp = httpContext.Connection.RemoteIpAddress?.ToString();
+        var authHeader = httpContext.Request.Headers.Authorization.FirstOrDefault();
+
+        if (!string.IsNullOrWhiteSpace(authHeader) &&
+            authHeader.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+        {
+            var bearer = authHeader["Bearer ".Length..].Trim();
+            var client = await ValidateBearerTokenAsync(bearer, remoteIp, ct);
+            if (client is null)
+            {
+                return AuthenticateResult.Fail("Invalid or expired API access token.");
+            }
+
+            return AuthenticateResult.Success(new AuthenticationTicket(BuildPrincipal(client, schemeName), schemeName));
+        }
+
+        var (clientId, clientSecret) = ExtractClientPair(httpContext.Request);
+        if (string.IsNullOrWhiteSpace(clientId) || string.IsNullOrWhiteSpace(clientSecret))
+        {
+            return AuthenticateResult.Fail("Missing API client credentials.");
+        }
+
+        var validated = await ValidateClientSecretAsync(clientId, clientSecret, remoteIp, ct);
+        if (validated is null)
+        {
+            logger.LogWarning("Rejected API client authentication attempt for ClientId {ClientId}.", clientId);
+            return AuthenticateResult.Fail("Invalid API client credentials.");
+        }
+
+        return AuthenticateResult.Success(new AuthenticationTicket(BuildPrincipal(validated, schemeName), schemeName));
+    }
+
+    public static (string? ClientId, string? ClientSecret) ExtractClientPair(HttpRequest request)
+    {
+        var headerId = request.Headers["X-Client-Id"].FirstOrDefault();
+        var headerSecret = request.Headers["X-Client-Secret"].FirstOrDefault();
+        if (!string.IsNullOrWhiteSpace(headerId) || !string.IsNullOrWhiteSpace(headerSecret))
+        {
+            return (headerId?.Trim(), headerSecret?.Trim());
+        }
+
+        var authHeader = request.Headers.Authorization.FirstOrDefault();
+        if (!string.IsNullOrWhiteSpace(authHeader) &&
+            authHeader.StartsWith("Basic ", StringComparison.OrdinalIgnoreCase))
+        {
+            var encoded = authHeader["Basic ".Length..].Trim();
+            try
+            {
+                var decoded = Encoding.UTF8.GetString(Convert.FromBase64String(encoded));
+                var colonIdx = decoded.IndexOf(':');
+                if (colonIdx > 0)
+                {
+                    return (decoded[..colonIdx].Trim(), decoded[(colonIdx + 1)..].Trim());
+                }
+            }
+            catch (FormatException)
+            {
+                return (null, null);
+            }
+        }
+
+        return (null, null);
+    }
+
+    public static ClaimsPrincipal BuildPrincipal(SharedApiClient client, string schemeName)
+    {
+        var permissions = ApiPermissionCatalog.DeserializePermissions(client.PermissionsJson);
+        var scopes = ApiPermissionCatalog.ExpandScopes(permissions);
+
+        var claims = new List<Claim>
+        {
+            new(AuthTypeClaim, AuthTypeApiClient),
+            new(ClaimTypes.NameIdentifier, client.Id.ToString()),
+            new(ClaimTypes.Name, client.Name),
+            new(ClaimTypes.Email, $"api-client:{client.ClientId}"),
+            new(ClientIdClaim, client.ClientId),
+        };
+
+        foreach (var scope in scopes)
+        {
+            claims.Add(new Claim(ScopeClaim, scope));
+        }
+
+        var identity = new ClaimsIdentity(claims, schemeName);
+        return new ClaimsPrincipal(identity);
+    }
+
+    private byte[] GetSigningKeyBytes()
+    {
+        var configured = configuration["AUTH_SIGNING_KEY"];
+        if (!string.IsNullOrWhiteSpace(configured) && configured.Length >= 32)
+        {
+            return Encoding.UTF8.GetBytes(configured);
+        }
+
+        return FallbackDevKeyBytes;
+    }
+
+    private static string Base64UrlEncode(byte[] bytes)
+        => Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+
+    private static byte[] Base64UrlDecode(string input)
+    {
+        var s = input.Replace('-', '+').Replace('_', '/');
+        switch (s.Length % 4)
+        {
+            case 2: s += "=="; break;
+            case 3: s += "="; break;
+        }
+
+        return Convert.FromBase64String(s);
+    }
+}

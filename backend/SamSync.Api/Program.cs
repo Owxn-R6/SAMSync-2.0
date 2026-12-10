@@ -25,6 +25,7 @@ builder.Services.AddHttpClient(AutoEngineClient.HttpClientName, client =>
     client.Timeout = TimeSpan.FromSeconds(30);
 });
 builder.Services.AddSingleton<AutoEngineClient>();
+builder.Services.AddSingleton<ApiClientAuthService>();
 
 var pgConnection = builder.Configuration.GetConnectionString("Default");
 var usePostgres = !string.IsNullOrWhiteSpace(pgConnection);
@@ -46,6 +47,7 @@ if (usePostgres)
     builder.Services.AddSharedPostgres(pgConnection!);
     builder.Services.AddScoped<IMessageBus, NotifyingOutboxMessageBus>();
     builder.Services.AddScoped<ISamSyncRepository, PostgresSamSyncRepository>();
+    builder.Services.AddHostedService<SchemaBootstrapService>();
     builder.Services.AddHostedService<CredentialBootstrapService>();
     builder.Services.AddAuthentication(SignedCookieAuthHandler.SchemeName)
         .AddScheme<AuthenticationSchemeOptions, SignedCookieAuthHandler>(SignedCookieAuthHandler.SchemeName, _ => { });

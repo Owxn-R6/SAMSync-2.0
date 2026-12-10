@@ -165,6 +165,23 @@ public sealed class PostgresSamSyncRepository(PlatformDbContext db, IMessageBus 
         return updated;
     }
 
+    public async Task<bool> DeleteAccountAsync(string id, string actorEmail, CancellationToken ct = default)
+    {
+        if (!Guid.TryParse(id, out var accountId)) return false;
+        var entity = await db.Accounts.FirstOrDefaultAsync(a => a.Id == accountId && a.ArchivedAt == null, ct);
+        if (entity is null) return false;
+
+        var actor = await FindUserByEmailAsync(actorEmail, ct);
+        var now = DateTimeOffset.UtcNow;
+        entity.ArchivedAt = now;
+        entity.UpdatedAt = now;
+        entity.UpdatedByUserId = actor?.Id;
+        AddAuditLog(actor?.Id, actorEmail, "AccountDeleted", "shared", "accounts", entity.Id, new { entity.Name }, now);
+
+        await db.SaveChangesAsync(ct);
+        return true;
+    }
+
     public async Task<IReadOnlyList<AccountRenewal>> GetRenewalsAsync(string? accountId, CancellationToken ct = default)
     {
         var query = db.AccountRenewals.AsNoTracking().Where(r => r.ArchivedAt == null);
@@ -249,6 +266,23 @@ public sealed class PostgresSamSyncRepository(PlatformDbContext db, IMessageBus 
         await db.SaveChangesAsync(ct);
         updated.Id = id;
         return updated;
+    }
+
+    public async Task<bool> DeleteRenewalAsync(string id, string actorEmail, CancellationToken ct = default)
+    {
+        if (!Guid.TryParse(id, out var renewalId)) return false;
+        var entity = await db.AccountRenewals.FirstOrDefaultAsync(r => r.Id == renewalId && r.ArchivedAt == null, ct);
+        if (entity is null) return false;
+
+        var actor = await FindUserByEmailAsync(actorEmail, ct);
+        var now = DateTimeOffset.UtcNow;
+        entity.ArchivedAt = now;
+        entity.UpdatedAt = now;
+        entity.UpdatedByUserId = actor?.Id;
+        AddAuditLog(actor?.Id, actorEmail, "RenewalDeleted", "shared", "account_renewals", entity.Id, new { entity.AccountId, entity.EndDate }, now);
+
+        await db.SaveChangesAsync(ct);
+        return true;
     }
 
     public async Task<IReadOnlyList<ConsultancyProject>> GetProjectsAsync(CancellationToken ct = default)
@@ -360,6 +394,23 @@ public sealed class PostgresSamSyncRepository(PlatformDbContext db, IMessageBus 
         return updated;
     }
 
+    public async Task<bool> DeleteProjectAsync(string id, string actorEmail, CancellationToken ct = default)
+    {
+        if (!Guid.TryParse(id, out var projectId)) return false;
+        var entity = await db.ConsultancyProjects.FirstOrDefaultAsync(p => p.Id == projectId && p.ArchivedAt == null, ct);
+        if (entity is null) return false;
+
+        var actor = await FindUserByEmailAsync(actorEmail, ct);
+        var now = DateTimeOffset.UtcNow;
+        entity.ArchivedAt = now;
+        entity.UpdatedAt = now;
+        entity.UpdatedByUserId = actor?.Id;
+        AddAuditLog(actor?.Id, actorEmail, "ConsultancyProjectDeleted", "samsync", "consultancy_projects", entity.Id, new { entity.ProjectName }, now);
+
+        await db.SaveChangesAsync(ct);
+        return true;
+    }
+
     public async Task<IReadOnlyList<ConsultancyTask>> GetTasksAsync(CancellationToken ct = default)
     {
         var tasks = await db.ConsultancyTasks.AsNoTracking().Where(t => t.ArchivedAt == null).ToListAsync(ct);
@@ -377,6 +428,104 @@ public sealed class PostgresSamSyncRepository(PlatformDbContext db, IMessageBus 
             BookedDate = t.BookedAt?.ToString("yyyy-MM-dd") ?? string.Empty,
             AssignedTo = t.AssignedUserId is Guid uid && users.TryGetValue(uid, out var un) ? un : string.Empty
         }).ToList();
+    }
+
+    public async Task<ConsultancyTask> CreateTaskAsync(ConsultancyTask task, string actorEmail, CancellationToken ct = default)
+    {
+        var actor = await FindUserByEmailAsync(actorEmail, ct);
+        var id = Guid.TryParse(task.Id, out var parsed) ? parsed : Guid.NewGuid();
+        var now = DateTimeOffset.UtcNow;
+
+        Guid? projectId = Guid.TryParse(task.ProjectId, out var pid) ? pid : null;
+        if (!projectId.HasValue && !string.IsNullOrWhiteSpace(task.ProjectName))
+        {
+            var matchedProj = await db.ConsultancyProjects.AsNoTracking()
+                .FirstOrDefaultAsync(p => p.ArchivedAt == null && p.ProjectName == task.ProjectName, ct);
+            projectId = matchedProj?.Id;
+        }
+
+        Guid? assignedUserId = null;
+        if (!string.IsNullOrWhiteSpace(task.AssignedTo))
+        {
+            var assignee = await db.Users.AsNoTracking()
+                .FirstOrDefaultAsync(u => u.ArchivedAt == null && (u.FullName == task.AssignedTo || u.Email == task.AssignedTo), ct);
+            assignedUserId = assignee?.Id;
+        }
+
+        var entity = new SamConsultancyTask
+        {
+            Id = id,
+            ProjectId = projectId,
+            AssignedUserId = assignedUserId,
+            TaskName = task.TaskName,
+            StatusCode = string.IsNullOrWhiteSpace(task.Status) ? "New" : task.Status,
+            EstimatedHours = task.EstimatedHours,
+            BookedAt = DateTimeOffset.TryParse(task.BookedDate, out var bd) ? bd.ToUniversalTime() : null,
+            CreatedAt = now,
+            CreatedByUserId = actor?.Id,
+            UpdatedAt = now,
+            UpdatedByUserId = actor?.Id
+        };
+
+        db.ConsultancyTasks.Add(entity);
+        AddAuditLog(actor?.Id, actorEmail, "TaskCreated", "samsync", "consultancy_tasks", id, new { task.TaskName, task.Status }, now);
+        await db.SaveChangesAsync(ct);
+
+        task.Id = id.ToString();
+        task.ProjectId = projectId?.ToString() ?? string.Empty;
+        return task;
+    }
+
+    public async Task<ConsultancyTask?> UpdateTaskAsync(string id, ConsultancyTask updated, string actorEmail, CancellationToken ct = default)
+    {
+        if (!Guid.TryParse(id, out var taskId)) return null;
+        var entity = await db.ConsultancyTasks.FirstOrDefaultAsync(t => t.Id == taskId && t.ArchivedAt == null, ct);
+        if (entity is null) return null;
+
+        var actor = await FindUserByEmailAsync(actorEmail, ct);
+        var now = DateTimeOffset.UtcNow;
+
+        if (Guid.TryParse(updated.ProjectId, out var pid))
+        {
+            entity.ProjectId = pid;
+        }
+        if (!string.IsNullOrWhiteSpace(updated.AssignedTo))
+        {
+            var assignee = await db.Users.AsNoTracking()
+                .FirstOrDefaultAsync(u => u.ArchivedAt == null && (u.FullName == updated.AssignedTo || u.Email == updated.AssignedTo), ct);
+            if (assignee is not null) entity.AssignedUserId = assignee.Id;
+        }
+
+        entity.TaskName = updated.TaskName;
+        entity.StatusCode = string.IsNullOrWhiteSpace(updated.Status) ? entity.StatusCode : updated.Status;
+        entity.EstimatedHours = updated.EstimatedHours;
+        if (DateTimeOffset.TryParse(updated.BookedDate, out var bd)) entity.BookedAt = bd.ToUniversalTime();
+        entity.UpdatedAt = now;
+        entity.UpdatedByUserId = actor?.Id;
+
+        AddAuditLog(actor?.Id, actorEmail, "TaskUpdated", "samsync", "consultancy_tasks", entity.Id, new { entity.TaskName, entity.StatusCode }, now);
+        await db.SaveChangesAsync(ct);
+
+        updated.Id = id;
+        updated.ProjectId = entity.ProjectId?.ToString() ?? string.Empty;
+        return updated;
+    }
+
+    public async Task<bool> DeleteTaskAsync(string id, string actorEmail, CancellationToken ct = default)
+    {
+        if (!Guid.TryParse(id, out var taskId)) return false;
+        var entity = await db.ConsultancyTasks.FirstOrDefaultAsync(t => t.Id == taskId && t.ArchivedAt == null, ct);
+        if (entity is null) return false;
+
+        var actor = await FindUserByEmailAsync(actorEmail, ct);
+        var now = DateTimeOffset.UtcNow;
+        entity.ArchivedAt = now;
+        entity.UpdatedAt = now;
+        entity.UpdatedByUserId = actor?.Id;
+        AddAuditLog(actor?.Id, actorEmail, "TaskDeleted", "samsync", "consultancy_tasks", entity.Id, new { entity.TaskName }, now);
+
+        await db.SaveChangesAsync(ct);
+        return true;
     }
 
     public async Task<IReadOnlyList<SamDocument>> GetDocumentsAsync(CancellationToken ct = default)
@@ -405,6 +554,128 @@ public sealed class PostgresSamSyncRepository(PlatformDbContext db, IMessageBus 
             CompliantApplications = d.CompliantApplications,
             Sections = DeserializeObject<DocumentSections>(d.SectionFlagsJson) ?? new DocumentSections()
         }).ToList();
+    }
+
+    public async Task<SamDocument> CreateDocumentAsync(SamDocument doc, string actorEmail, CancellationToken ct = default)
+    {
+        var actor = await FindUserByEmailAsync(actorEmail, ct);
+        var id = Guid.TryParse(doc.Id, out var parsed) ? parsed : Guid.NewGuid();
+        var now = DateTimeOffset.UtcNow;
+
+        Guid accountId;
+        if (Guid.TryParse(doc.AccountId, out var aid))
+        {
+            accountId = aid;
+        }
+        else
+        {
+            var matchedAccount = await db.Accounts.AsNoTracking()
+                .FirstOrDefaultAsync(a => a.ArchivedAt == null && a.Name == doc.AccountName, ct);
+            accountId = matchedAccount?.Id ?? await db.Accounts.Where(a => a.ArchivedAt == null).Select(a => a.Id).FirstAsync(ct);
+        }
+
+        Guid? projectId = null;
+        if (!string.IsNullOrWhiteSpace(doc.ProjectName))
+        {
+            var proj = await db.ConsultancyProjects.AsNoTracking()
+                .FirstOrDefaultAsync(p => p.ArchivedAt == null && p.ProjectName == doc.ProjectName, ct);
+            projectId = proj?.Id;
+        }
+
+        Guid? consultantId = actor?.Id;
+        if (!string.IsNullOrWhiteSpace(doc.Consultant))
+        {
+            var con = await db.Users.AsNoTracking()
+                .FirstOrDefaultAsync(u => u.ArchivedAt == null && (u.FullName == doc.Consultant || u.Email == doc.Consultant), ct);
+            if (con is not null) consultantId = con.Id;
+        }
+
+        var entity = new SamDocumentEntity
+        {
+            Id = id,
+            AccountId = accountId,
+            ProjectId = projectId,
+            ConsultantUserId = consultantId,
+            DocumentName = doc.DocumentName,
+            DocumentDate = DateOnly.TryParse(doc.DocumentDate, out var dd) ? dd : DateOnly.FromDateTime(DateTime.UtcNow),
+            Status = string.IsNullOrWhiteSpace(doc.Status) ? "Draft" : doc.Status,
+            DocumentFormat = string.IsNullOrWhiteSpace(doc.Format) ? "Classic Snow Healthcheck" : doc.Format,
+            InHoursDays = doc.DaysInBusinessHours,
+            OutOfHoursDays = doc.DaysOutOfHours,
+            PortalUrl = string.IsNullOrWhiteSpace(doc.PortalUrl) ? null : doc.PortalUrl,
+            PortalAuthMethod = string.IsNullOrWhiteSpace(doc.PortalAuthMethod) ? "SSO" : doc.PortalAuthMethod,
+            InventoriedDevices = doc.InventoriedDevices,
+            CompliantApplications = doc.CompliantApplications,
+            SectionFlagsJson = JsonSerializer.Serialize(doc.Sections ?? new DocumentSections(), JsonOptions),
+            CreatedAt = now,
+            CreatedByUserId = actor?.Id,
+            UpdatedAt = now,
+            UpdatedByUserId = actor?.Id
+        };
+
+        db.Documents.Add(entity);
+        AddAuditLog(actor?.Id, actorEmail, "DocumentCreated", "samsync", "documents", id, new { doc.DocumentName, doc.Status }, now);
+        await db.SaveChangesAsync(ct);
+
+        doc.Id = id.ToString();
+        doc.AccountId = accountId.ToString();
+        return doc;
+    }
+
+    public async Task<SamDocument?> UpdateDocumentAsync(string id, SamDocument updated, string actorEmail, CancellationToken ct = default)
+    {
+        if (!Guid.TryParse(id, out var docId)) return null;
+        var entity = await db.Documents.FirstOrDefaultAsync(d => d.Id == docId && d.ArchivedAt == null, ct);
+        if (entity is null) return null;
+
+        var actor = await FindUserByEmailAsync(actorEmail, ct);
+        var now = DateTimeOffset.UtcNow;
+
+        if (Guid.TryParse(updated.AccountId, out var aid)) entity.AccountId = aid;
+        if (!string.IsNullOrWhiteSpace(updated.Consultant))
+        {
+            var con = await db.Users.AsNoTracking()
+                .FirstOrDefaultAsync(u => u.ArchivedAt == null && (u.FullName == updated.Consultant || u.Email == updated.Consultant), ct);
+            if (con is not null) entity.ConsultantUserId = con.Id;
+        }
+
+        entity.DocumentName = updated.DocumentName;
+        if (DateOnly.TryParse(updated.DocumentDate, out var dd)) entity.DocumentDate = dd;
+        entity.Status = string.IsNullOrWhiteSpace(updated.Status) ? entity.Status : updated.Status;
+        entity.DocumentFormat = string.IsNullOrWhiteSpace(updated.Format) ? entity.DocumentFormat : updated.Format;
+        entity.InHoursDays = updated.DaysInBusinessHours;
+        entity.OutOfHoursDays = updated.DaysOutOfHours;
+        entity.PortalUrl = string.IsNullOrWhiteSpace(updated.PortalUrl) ? null : updated.PortalUrl;
+        entity.PortalAuthMethod = string.IsNullOrWhiteSpace(updated.PortalAuthMethod) ? entity.PortalAuthMethod : updated.PortalAuthMethod;
+        entity.InventoriedDevices = updated.InventoriedDevices;
+        entity.CompliantApplications = updated.CompliantApplications;
+        entity.SectionFlagsJson = JsonSerializer.Serialize(updated.Sections ?? new DocumentSections(), JsonOptions);
+        entity.UpdatedAt = now;
+        entity.UpdatedByUserId = actor?.Id;
+
+        AddAuditLog(actor?.Id, actorEmail, "DocumentUpdated", "samsync", "documents", entity.Id, new { entity.DocumentName, entity.Status }, now);
+        await db.SaveChangesAsync(ct);
+
+        updated.Id = id;
+        updated.AccountId = entity.AccountId.ToString();
+        return updated;
+    }
+
+    public async Task<bool> DeleteDocumentAsync(string id, string actorEmail, CancellationToken ct = default)
+    {
+        if (!Guid.TryParse(id, out var docId)) return false;
+        var entity = await db.Documents.FirstOrDefaultAsync(d => d.Id == docId && d.ArchivedAt == null, ct);
+        if (entity is null) return false;
+
+        var actor = await FindUserByEmailAsync(actorEmail, ct);
+        var now = DateTimeOffset.UtcNow;
+        entity.ArchivedAt = now;
+        entity.UpdatedAt = now;
+        entity.UpdatedByUserId = actor?.Id;
+        AddAuditLog(actor?.Id, actorEmail, "DocumentDeleted", "samsync", "documents", entity.Id, new { entity.DocumentName }, now);
+
+        await db.SaveChangesAsync(ct);
+        return true;
     }
 
     public async Task<IReadOnlyList<MasterServer>> GetServersAsync(CancellationToken ct = default)
@@ -460,6 +731,124 @@ public sealed class PostgresSamSyncRepository(PlatformDbContext db, IMessageBus 
         }).ToList();
     }
 
+    public async Task<SupportCase> CreateCaseAsync(SupportCase supportCase, string actorEmail, CancellationToken ct = default)
+    {
+        var actor = await FindUserByEmailAsync(actorEmail, ct);
+        var id = Guid.TryParse(supportCase.Id, out var parsed) ? parsed : Guid.NewGuid();
+        var now = DateTimeOffset.UtcNow;
+
+        Guid? accountId = null;
+        if (!string.IsNullOrWhiteSpace(supportCase.AccountName))
+        {
+            var acc = await db.Accounts.AsNoTracking()
+                .FirstOrDefaultAsync(a => a.ArchivedAt == null && a.Name == supportCase.AccountName, ct);
+            accountId = acc?.Id;
+        }
+
+        Guid? assignedUserId = null;
+        if (!string.IsNullOrWhiteSpace(supportCase.AssignedUser))
+        {
+            var assignee = await db.Users.AsNoTracking()
+                .FirstOrDefaultAsync(u => u.ArchivedAt == null && (u.FullName == supportCase.AssignedUser || u.Email == supportCase.AssignedUser), ct);
+            assignedUserId = assignee?.Id;
+        }
+
+        var caseNumber = string.IsNullOrWhiteSpace(supportCase.CaseNumber)
+            ? $"CS-{DateTime.UtcNow:yyyyMMdd}-{Random.Shared.Next(1000, 9999)}"
+            : supportCase.CaseNumber.Trim();
+        var state = string.IsNullOrWhiteSpace(supportCase.State) ? "Open" : supportCase.State.Trim();
+
+        var entity = new SharedCase
+        {
+            Id = id,
+            AccountId = accountId,
+            AssignedUserId = assignedUserId,
+            CaseSource = string.IsNullOrWhiteSpace(supportCase.ServiceNowId) ? "Internal" : "ServiceNow",
+            CaseNumber = caseNumber,
+            ServicenowCaseId = string.IsNullOrWhiteSpace(supportCase.ServiceNowId) ? null : supportCase.ServiceNowId.Trim(),
+            IsActive = supportCase.IsActive,
+            Priority = string.IsNullOrWhiteSpace(supportCase.Priority) ? "P3" : supportCase.Priority.Trim(),
+            State = state,
+            ShortDescription = supportCase.ShortDescription,
+            OpenedAt = DateTimeOffset.TryParse(supportCase.OpenedAt, out var oa) ? oa.ToUniversalTime() : now,
+            ResolvedAt = string.Equals(state, "Resolved", StringComparison.OrdinalIgnoreCase) ? now : null,
+            ClosedAt = string.Equals(state, "Closed", StringComparison.OrdinalIgnoreCase) ? now : null,
+            CreatedAt = now,
+            CreatedByUserId = actor?.Id,
+            UpdatedAt = now,
+            UpdatedByUserId = actor?.Id
+        };
+
+        db.Cases.Add(entity);
+        AddAuditLog(actor?.Id, actorEmail, "CaseCreated", "shared", "cases", id, new { caseNumber, state }, now);
+        await db.SaveChangesAsync(ct);
+
+        supportCase.Id = id.ToString();
+        supportCase.CaseNumber = caseNumber;
+        supportCase.OpenedAt = entity.OpenedAt.ToString("yyyy-MM-dd");
+        return supportCase;
+    }
+
+    public async Task<SupportCase?> UpdateCaseAsync(string id, SupportCase updated, string actorEmail, CancellationToken ct = default)
+    {
+        if (!Guid.TryParse(id, out var caseId)) return null;
+        var entity = await db.Cases.FirstOrDefaultAsync(c => c.Id == caseId && c.ArchivedAt == null, ct);
+        if (entity is null) return null;
+
+        var actor = await FindUserByEmailAsync(actorEmail, ct);
+        var now = DateTimeOffset.UtcNow;
+
+        if (!string.IsNullOrWhiteSpace(updated.AccountName))
+        {
+            var acc = await db.Accounts.AsNoTracking()
+                .FirstOrDefaultAsync(a => a.ArchivedAt == null && a.Name == updated.AccountName, ct);
+            if (acc is not null) entity.AccountId = acc.Id;
+        }
+
+        if (!string.IsNullOrWhiteSpace(updated.AssignedUser))
+        {
+            var assignee = await db.Users.AsNoTracking()
+                .FirstOrDefaultAsync(u => u.ArchivedAt == null && (u.FullName == updated.AssignedUser || u.Email == updated.AssignedUser), ct);
+            if (assignee is not null) entity.AssignedUserId = assignee.Id;
+        }
+
+        if (!string.IsNullOrWhiteSpace(updated.CaseNumber)) entity.CaseNumber = updated.CaseNumber.Trim();
+        if (!string.IsNullOrWhiteSpace(updated.ServiceNowId)) entity.ServicenowCaseId = updated.ServiceNowId.Trim();
+        entity.IsActive = updated.IsActive;
+        entity.Priority = string.IsNullOrWhiteSpace(updated.Priority) ? entity.Priority : updated.Priority.Trim();
+        entity.State = string.IsNullOrWhiteSpace(updated.State) ? entity.State : updated.State.Trim();
+        entity.ShortDescription = updated.ShortDescription;
+        if (string.Equals(entity.State, "Resolved", StringComparison.OrdinalIgnoreCase) && entity.ResolvedAt is null)
+            entity.ResolvedAt = now;
+        if (string.Equals(entity.State, "Closed", StringComparison.OrdinalIgnoreCase) && entity.ClosedAt is null)
+            entity.ClosedAt = now;
+        entity.UpdatedAt = now;
+        entity.UpdatedByUserId = actor?.Id;
+
+        AddAuditLog(actor?.Id, actorEmail, "CaseUpdated", "shared", "cases", entity.Id, new { entity.CaseNumber, entity.State, entity.Priority }, now);
+        await db.SaveChangesAsync(ct);
+
+        updated.Id = id;
+        return updated;
+    }
+
+    public async Task<bool> DeleteCaseAsync(string id, string actorEmail, CancellationToken ct = default)
+    {
+        if (!Guid.TryParse(id, out var caseId)) return false;
+        var entity = await db.Cases.FirstOrDefaultAsync(c => c.Id == caseId && c.ArchivedAt == null, ct);
+        if (entity is null) return false;
+
+        var actor = await FindUserByEmailAsync(actorEmail, ct);
+        var now = DateTimeOffset.UtcNow;
+        entity.ArchivedAt = now;
+        entity.UpdatedAt = now;
+        entity.UpdatedByUserId = actor?.Id;
+        AddAuditLog(actor?.Id, actorEmail, "CaseDeleted", "shared", "cases", entity.Id, new { entity.CaseNumber }, now);
+
+        await db.SaveChangesAsync(ct);
+        return true;
+    }
+
     public async Task<IReadOnlyList<ServiceNowAccountMapping>> GetMappingsAsync(CancellationToken ct = default)
     {
         var mappings = await db.AccountIdentifiers.AsNoTracking()
@@ -478,6 +867,136 @@ public sealed class PostgresSamSyncRepository(PlatformDbContext db, IMessageBus 
             FirstSeen = m.FirstSeenAt.ToString("yyyy-MM-dd"),
             LastSeen = m.LastSeenAt.ToString("yyyy-MM-dd")
         }).ToList();
+    }
+
+    public async Task<ServiceNowAccountMapping> CreateMappingAsync(ServiceNowAccountMapping mapping, string actorEmail, CancellationToken ct = default)
+    {
+        var actor = await FindUserByEmailAsync(actorEmail, ct);
+        var id = Guid.TryParse(mapping.Id, out var parsed) ? parsed : Guid.NewGuid();
+        var now = DateTimeOffset.UtcNow;
+
+        Guid? mappedAccountId = Guid.TryParse(mapping.MappedAccountId, out var aid) ? aid : null;
+        SharedAccount? account = mappedAccountId.HasValue
+            ? await db.Accounts.FirstOrDefaultAsync(a => a.Id == mappedAccountId.Value && a.ArchivedAt == null, ct)
+            : null;
+
+        var status = account is not null
+            ? "Mapped"
+            : (string.Equals(mapping.Status, "Ignored", StringComparison.OrdinalIgnoreCase) ? "Ignored" : "Pending");
+
+        var entity = new SharedAccountIdentifier
+        {
+            Id = id,
+            AccountId = account?.Id,
+            IdentifierType = "servicenow_account_id",
+            IdentifierValue = mapping.ServiceNowId.Trim(),
+            ExternalName = string.IsNullOrWhiteSpace(mapping.ServiceNowAccountName) ? null : mapping.ServiceNowAccountName.Trim(),
+            MappingStatus = status,
+            FirstSeenAt = now,
+            LastSeenAt = now,
+            CreatedAt = now,
+            CreatedByUserId = actor?.Id,
+            UpdatedAt = now,
+            UpdatedByUserId = actor?.Id
+        };
+
+        if (account is not null && string.IsNullOrWhiteSpace(account.ServicenowAccountId))
+        {
+            account.ServicenowAccountId = entity.IdentifierValue;
+            account.UpdatedAt = now;
+            account.UpdatedByUserId = actor?.Id;
+        }
+
+        db.AccountIdentifiers.Add(entity);
+        AddAuditLog(actor?.Id, actorEmail, "MappingCreated", "shared", "account_identifiers", id, new { entity.IdentifierValue, entity.MappingStatus }, now);
+        await db.SaveChangesAsync(ct);
+
+        mapping.Id = id.ToString();
+        mapping.MappedAccountId = account?.Id.ToString();
+        mapping.MappedAccountName = account?.Name;
+        mapping.Status = status;
+        mapping.FirstSeen = now.ToString("yyyy-MM-dd");
+        mapping.LastSeen = now.ToString("yyyy-MM-dd");
+        return mapping;
+    }
+
+    public async Task<ServiceNowAccountMapping?> UpdateMappingAsync(string id, ServiceNowAccountMapping updated, string actorEmail, CancellationToken ct = default)
+    {
+        if (!Guid.TryParse(id, out var mapId)) return null;
+        var entity = await db.AccountIdentifiers.FirstOrDefaultAsync(m => m.Id == mapId && m.ArchivedAt == null, ct);
+        if (entity is null) return null;
+
+        var actor = await FindUserByEmailAsync(actorEmail, ct);
+        var now = DateTimeOffset.UtcNow;
+
+        if (!string.IsNullOrWhiteSpace(updated.ServiceNowAccountName))
+            entity.ExternalName = updated.ServiceNowAccountName.Trim();
+        if (!string.IsNullOrWhiteSpace(updated.ServiceNowId))
+            entity.IdentifierValue = updated.ServiceNowId.Trim();
+
+        SharedAccount? account = null;
+        if (Guid.TryParse(updated.MappedAccountId, out var aid))
+        {
+            account = await db.Accounts.FirstOrDefaultAsync(a => a.Id == aid && a.ArchivedAt == null, ct);
+        }
+
+        if (account is not null)
+        {
+            entity.AccountId = account.Id;
+            entity.MappingStatus = "Mapped";
+            if (string.IsNullOrWhiteSpace(account.ServicenowAccountId))
+            {
+                account.ServicenowAccountId = entity.IdentifierValue;
+                account.UpdatedAt = now;
+                account.UpdatedByUserId = actor?.Id;
+            }
+        }
+        else if (string.Equals(updated.Status, "Ignored", StringComparison.OrdinalIgnoreCase))
+        {
+            entity.AccountId = null;
+            entity.MappingStatus = "Ignored";
+        }
+        else
+        {
+            entity.AccountId = null;
+            entity.MappingStatus = "Pending";
+        }
+
+        entity.LastSeenAt = now;
+        entity.UpdatedAt = now;
+        entity.UpdatedByUserId = actor?.Id;
+
+        AddAuditLog(actor?.Id, actorEmail, "MappingUpdated", "shared", "account_identifiers", entity.Id, new { entity.IdentifierValue, entity.MappingStatus, entity.AccountId }, now);
+        await db.SaveChangesAsync(ct);
+
+        return new ServiceNowAccountMapping
+        {
+            Id = entity.Id.ToString(),
+            ServiceNowAccountName = entity.ExternalName ?? entity.IdentifierValue,
+            ServiceNowId = entity.IdentifierValue,
+            MappedAccountId = entity.AccountId?.ToString(),
+            MappedAccountName = account?.Name,
+            Status = entity.MappingStatus,
+            FirstSeen = entity.FirstSeenAt.ToString("yyyy-MM-dd"),
+            LastSeen = entity.LastSeenAt.ToString("yyyy-MM-dd")
+        };
+    }
+
+    public async Task<bool> DeleteMappingAsync(string id, string actorEmail, CancellationToken ct = default)
+    {
+        if (!Guid.TryParse(id, out var mapId)) return false;
+        var entity = await db.AccountIdentifiers.FirstOrDefaultAsync(m => m.Id == mapId && m.ArchivedAt == null, ct);
+        if (entity is null) return false;
+
+        var actor = await FindUserByEmailAsync(actorEmail, ct);
+        var now = DateTimeOffset.UtcNow;
+        entity.ArchivedAt = now;
+        entity.UpdatedAt = now;
+        entity.UpdatedByUserId = actor?.Id;
+        AddAuditLog(actor?.Id, actorEmail, "MappingDeleted", "shared", "account_identifiers", entity.Id, new { entity.IdentifierValue }, now);
+
+        await db.SaveChangesAsync(ct);
+        return true;
     }
 
     public async Task<IReadOnlyList<BugReport>> GetBugsAsync(CancellationToken ct = default)
@@ -534,6 +1053,43 @@ public sealed class PostgresSamSyncRepository(PlatformDbContext db, IMessageBus 
         return bug;
     }
 
+    public async Task<BugReport?> UpdateBugAsync(string id, BugReport updated, string actorEmail, CancellationToken ct = default)
+    {
+        if (!Guid.TryParse(id, out var itemId)) return null;
+        var entity = await db.FeedbackItems.FirstOrDefaultAsync(f => f.Id == itemId && f.ItemType == "Bug" && f.ArchivedAt == null, ct);
+        if (entity is null) return null;
+
+        var actor = await FindUserByEmailAsync(actorEmail, ct);
+        var now = DateTimeOffset.UtcNow;
+        entity.Title = updated.Title;
+        entity.Description = updated.Description;
+        entity.IsRepeatable = updated.Repeatable;
+        entity.SeverityOrPriority = string.IsNullOrWhiteSpace(updated.Severity) ? entity.SeverityOrPriority : updated.Severity;
+        entity.UpdatedAt = now;
+
+        AddAuditLog(actor?.Id, actorEmail, "BugUpdated", "samsync", "feedback_items", entity.Id, new { entity.Title }, now);
+        await db.SaveChangesAsync(ct);
+
+        updated.Id = id;
+        return updated;
+    }
+
+    public async Task<bool> DeleteBugAsync(string id, string actorEmail, CancellationToken ct = default)
+    {
+        if (!Guid.TryParse(id, out var itemId)) return false;
+        var entity = await db.FeedbackItems.FirstOrDefaultAsync(f => f.Id == itemId && f.ItemType == "Bug" && f.ArchivedAt == null, ct);
+        if (entity is null) return false;
+
+        var actor = await FindUserByEmailAsync(actorEmail, ct);
+        var now = DateTimeOffset.UtcNow;
+        entity.ArchivedAt = now;
+        entity.UpdatedAt = now;
+        AddAuditLog(actor?.Id, actorEmail, "BugDeleted", "samsync", "feedback_items", entity.Id, new { entity.Title }, now);
+
+        await db.SaveChangesAsync(ct);
+        return true;
+    }
+
     public async Task<IReadOnlyList<FeatureRequest>> GetFeaturesAsync(CancellationToken ct = default)
     {
         var items = await db.FeedbackItems.AsNoTracking()
@@ -585,6 +1141,174 @@ public sealed class PostgresSamSyncRepository(PlatformDbContext db, IMessageBus 
         feature.Id = id.ToString();
         feature.CreatedOn = now.ToString("yyyy-MM-dd");
         return feature;
+    }
+
+    public async Task<FeatureRequest?> UpdateFeatureAsync(string id, FeatureRequest updated, string actorEmail, CancellationToken ct = default)
+    {
+        if (!Guid.TryParse(id, out var itemId)) return null;
+        var entity = await db.FeedbackItems.FirstOrDefaultAsync(f => f.Id == itemId && f.ItemType == "Feature" && f.ArchivedAt == null, ct);
+        if (entity is null) return null;
+
+        var actor = await FindUserByEmailAsync(actorEmail, ct);
+        var now = DateTimeOffset.UtcNow;
+        entity.Title = updated.Title;
+        entity.Description = updated.Description;
+        entity.SeverityOrPriority = string.IsNullOrWhiteSpace(updated.Priority) ? entity.SeverityOrPriority : updated.Priority;
+        entity.UpdatedAt = now;
+
+        AddAuditLog(actor?.Id, actorEmail, "FeatureUpdated", "samsync", "feedback_items", entity.Id, new { entity.Title }, now);
+        await db.SaveChangesAsync(ct);
+
+        updated.Id = id;
+        return updated;
+    }
+
+    public async Task<bool> DeleteFeatureAsync(string id, string actorEmail, CancellationToken ct = default)
+    {
+        if (!Guid.TryParse(id, out var itemId)) return false;
+        var entity = await db.FeedbackItems.FirstOrDefaultAsync(f => f.Id == itemId && f.ItemType == "Feature" && f.ArchivedAt == null, ct);
+        if (entity is null) return false;
+
+        var actor = await FindUserByEmailAsync(actorEmail, ct);
+        var now = DateTimeOffset.UtcNow;
+        entity.ArchivedAt = now;
+        entity.UpdatedAt = now;
+        AddAuditLog(actor?.Id, actorEmail, "FeatureDeleted", "samsync", "feedback_items", entity.Id, new { entity.Title }, now);
+
+        await db.SaveChangesAsync(ct);
+        return true;
+    }
+
+    public async Task<PageStudioStateDto> GetPageStudioAsync(CancellationToken ct = default)
+    {
+        var overrides = await db.PageOverrides.AsNoTracking()
+            .ToDictionaryAsync(
+                o => o.RoutePath,
+                o => new PageOverride
+                {
+                    RoutePath = o.RoutePath,
+                    Title = o.Title,
+                    Description = o.Description,
+                    CustomHtml = o.CustomHtml,
+                    UpdatedBy = o.UpdatedBy,
+                    UpdatedAt = o.UpdatedAt.ToString("yyyy-MM-dd")
+                },
+                ct);
+
+        var customPages = await db.CustomPages.AsNoTracking()
+            .OrderBy(p => p.Title)
+            .Select(p => new CustomPage
+            {
+                Slug = p.Slug,
+                Title = p.Title,
+                Description = p.Description,
+                HtmlContent = p.HtmlContent,
+                UpdatedBy = p.UpdatedBy,
+                UpdatedAt = p.UpdatedAt.ToString("yyyy-MM-dd")
+            })
+            .ToListAsync(ct);
+
+        return new PageStudioStateDto(overrides, customPages);
+    }
+
+    public async Task<PageOverride> SavePageOverrideAsync(PageOverride pageOverride, string actorEmail, CancellationToken ct = default)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var routePath = pageOverride.RoutePath.Trim();
+        var actor = await FindUserByEmailAsync(actorEmail, ct);
+        var updatedBy = !string.IsNullOrWhiteSpace(pageOverride.UpdatedBy)
+            ? pageOverride.UpdatedBy.Trim()
+            : (actor?.FullName ?? actorEmail);
+
+        var entity = await db.PageOverrides.FirstOrDefaultAsync(o => o.RoutePath == routePath, ct);
+        if (entity is null)
+        {
+            entity = new SamPageOverride { RoutePath = routePath };
+            db.PageOverrides.Add(entity);
+        }
+
+        entity.Title = pageOverride.Title ?? string.Empty;
+        entity.Description = pageOverride.Description ?? string.Empty;
+        entity.CustomHtml = pageOverride.CustomHtml ?? string.Empty;
+        entity.UpdatedBy = updatedBy;
+        entity.UpdatedAt = now;
+
+        AddAuditLog(actor?.Id, actorEmail, "PageOverrideSaved", "samsync", "page_overrides", null, new { routePath, updatedBy }, now);
+        await db.SaveChangesAsync(ct);
+
+        return new PageOverride
+        {
+            RoutePath = entity.RoutePath,
+            Title = entity.Title,
+            Description = entity.Description,
+            CustomHtml = entity.CustomHtml,
+            UpdatedBy = entity.UpdatedBy,
+            UpdatedAt = entity.UpdatedAt.ToString("yyyy-MM-dd")
+        };
+    }
+
+    public async Task<bool> DeletePageOverrideAsync(string routePath, string actorEmail, CancellationToken ct = default)
+    {
+        var key = routePath.Trim();
+        var entity = await db.PageOverrides.FirstOrDefaultAsync(o => o.RoutePath == key, ct);
+        if (entity is null) return false;
+
+        var actor = await FindUserByEmailAsync(actorEmail, ct);
+        var now = DateTimeOffset.UtcNow;
+        db.PageOverrides.Remove(entity);
+        AddAuditLog(actor?.Id, actorEmail, "PageOverrideReset", "samsync", "page_overrides", null, new { routePath = key }, now);
+        await db.SaveChangesAsync(ct);
+        return true;
+    }
+
+    public async Task<CustomPage> SaveCustomPageAsync(CustomPage customPage, string actorEmail, CancellationToken ct = default)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var slug = customPage.Slug.Trim().ToLowerInvariant();
+        var actor = await FindUserByEmailAsync(actorEmail, ct);
+        var updatedBy = !string.IsNullOrWhiteSpace(customPage.UpdatedBy)
+            ? customPage.UpdatedBy.Trim()
+            : (actor?.FullName ?? actorEmail);
+
+        var entity = await db.CustomPages.FirstOrDefaultAsync(p => p.Slug == slug, ct);
+        if (entity is null)
+        {
+            entity = new SamCustomPage { Slug = slug };
+            db.CustomPages.Add(entity);
+        }
+
+        entity.Title = customPage.Title.Trim();
+        entity.Description = customPage.Description ?? string.Empty;
+        entity.HtmlContent = customPage.HtmlContent ?? string.Empty;
+        entity.UpdatedBy = updatedBy;
+        entity.UpdatedAt = now;
+
+        AddAuditLog(actor?.Id, actorEmail, "CustomPageSaved", "samsync", "custom_pages", null, new { slug, entity.Title, updatedBy }, now);
+        await db.SaveChangesAsync(ct);
+
+        return new CustomPage
+        {
+            Slug = entity.Slug,
+            Title = entity.Title,
+            Description = entity.Description,
+            HtmlContent = entity.HtmlContent,
+            UpdatedBy = entity.UpdatedBy,
+            UpdatedAt = entity.UpdatedAt.ToString("yyyy-MM-dd")
+        };
+    }
+
+    public async Task<bool> DeleteCustomPageAsync(string slug, string actorEmail, CancellationToken ct = default)
+    {
+        var key = slug.Trim().ToLowerInvariant();
+        var entity = await db.CustomPages.FirstOrDefaultAsync(p => p.Slug == key, ct);
+        if (entity is null) return false;
+
+        var actor = await FindUserByEmailAsync(actorEmail, ct);
+        var now = DateTimeOffset.UtcNow;
+        db.CustomPages.Remove(entity);
+        AddAuditLog(actor?.Id, actorEmail, "CustomPageDeleted", "samsync", "custom_pages", null, new { slug = key }, now);
+        await db.SaveChangesAsync(ct);
+        return true;
     }
 
     public async Task<IReadOnlyList<AppUser>> GetUsersAsync(CancellationToken ct = default)
@@ -1187,6 +1911,30 @@ public sealed class PostgresSamSyncRepository(PlatformDbContext db, IMessageBus 
         {
             return (true, false, false);
         }
+    }
+
+    private void AddAuditLog(
+        Guid? actorUserId,
+        string actorEmail,
+        string action,
+        string entitySchema,
+        string entityTable,
+        Guid? entityId,
+        object diff,
+        DateTimeOffset now)
+    {
+        db.AuditLogs.Add(new SharedAuditLog
+        {
+            Id = Guid.NewGuid(),
+            ActorUserId = actorUserId,
+            SourceApp = "samsync",
+            Action = action,
+            EntitySchema = entitySchema,
+            EntityTable = entityTable,
+            EntityId = entityId,
+            DiffJson = JsonSerializer.Serialize(new { actorEmail, data = diff }, JsonOptions),
+            OccurredAt = now
+        });
     }
 
     private async Task<SharedUser?> FindUserByEmailAsync(string email, CancellationToken ct)

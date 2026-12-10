@@ -610,3 +610,44 @@ export interface SaveAutomationRulePayload {
   actionsJson: string;
   isEnabled: boolean;
 }
+
+export type ApiPermissionLevel = 'none' | 'read' | 'write' | 'admin';
+
+export interface ApiResourceDescriptor {
+  key: string;
+  label: string;
+  description: string;
+  supportsWrite: boolean;
+  supportsDelete: boolean;
+}
+
+export interface ApiClientSummary {
+  id: string;
+  name: string;
+  description: string;
+  clientId: string;
+  secretPrefix: string;
+  permissions: Record<string, ApiPermissionLevel>;
+  scopes: string[];
+  isActive: boolean;
+  expiresAt?: string | null;
+  lastUsedAt?: string | null;
+  lastUsedIp?: string | null;
+  createdByEmail: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SaveApiClientPayload {
+  name: string;
+  description?: string | null;
+  permissions: Record<string, ApiPermissionLevel>;
+  isActive: boolean;
+  expiresAt?: string | null;
+}
+
+export interface ApiClientSecretResult {
+  client: ApiClientSummary;
+  clientId: string;
+  clientSecret: string;
+}

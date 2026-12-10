@@ -1,5 +1,11 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
-import { postWithFallback, putWithFallback } from '../api/client';
+import {
+  deleteWithFallback,
+  fetchWithFallback,
+  isLocalDevHost,
+  postWithFallback,
+  putWithFallback,
+} from '../api/client';
 import { useRole } from '../auth/RoleContext';
 import {
   mockAccountProducts,
@@ -107,10 +113,17 @@ interface SamSyncDataContextValue extends DataState {
   addProject: (project: ConsultancyProject) => Promise<ConsultancyProject>;
   updateProject: (project: ConsultancyProject) => Promise<void>;
   upsertTask: (task: ConsultancyTask) => void;
+  deleteTask: (taskId: string) => Promise<void>;
+  addDocument: (doc: SamDocument) => Promise<SamDocument>;
   updateDocument: (doc: SamDocument) => void;
+  deleteDocument: (docId: string) => Promise<void>;
   updateServer: (server: MasterServer) => void;
+  addCase: (supportCase: SupportCase) => Promise<SupportCase>;
   updateCase: (supportCase: SupportCase) => void;
+  deleteCase: (caseId: string) => Promise<void>;
+  addMapping: (mapping: ServiceNowAccountMapping) => Promise<ServiceNowAccountMapping>;
   updateMapping: (mappingId: string, accountId: string) => void;
+  deleteMapping: (mappingId: string) => Promise<void>;
   addBug: (bug: BugReport) => Promise<void>;
   addFeature: (feature: FeatureRequest) => Promise<void>;
   addNote: (note: TimelineNote) => Promise<void>;
@@ -121,9 +134,57 @@ interface SamSyncDataContextValue extends DataState {
 const SamSyncDataContext = createContext<SamSyncDataContextValue | undefined>(undefined);
 
 export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { role } = useRole();
+  const { role, authStatus } = useRole();
   const [data, setData] = useState<DataState>(loadInitialData);
   const isFirstRender = useRef(true);
+
+  useEffect(() => {
+    if (authStatus !== 'authenticated' && !(authStatus === 'local_demo' && isLocalDevHost())) {
+      return;
+    }
+
+    let cancelled = false;
+    void Promise.all([
+      fetchWithFallback<Account[]>('/accounts', role, data.accounts),
+      fetchWithFallback<AccountRenewal[]>('/renewals', role, data.renewals),
+      fetchWithFallback<ConsultancyProject[]>('/consultancy', role, data.projects),
+      fetchWithFallback<ConsultancyTask[]>('/tasks', role, data.tasks),
+      fetchWithFallback<SamDocument[]>('/documents', role, data.documents),
+      fetchWithFallback<MasterServer[]>('/servers', role, data.servers),
+      fetchWithFallback<SupportCase[]>('/cases', role, data.cases),
+      fetchWithFallback<ServiceNowAccountMapping[]>('/mappings', role, data.mappings),
+      fetchWithFallback<BugReport[]>('/bugs', role, data.bugs),
+      fetchWithFallback<FeatureRequest[]>('/features', role, data.features),
+      fetchWithFallback<AppUser[]>('/users', role, data.users),
+      fetchWithFallback<TimelineNote[]>('/notes', role, data.notes),
+    ])
+      .then((results) => {
+        if (cancelled) return;
+        const [acc, ren, prj, tsk, doc, srv, cas, map, bug, ftr, usr, nte] = results;
+        setData((prev) => ({
+          ...prev,
+          accounts: acc.fromApi ? acc.data : prev.accounts,
+          renewals: ren.fromApi ? ren.data : prev.renewals,
+          projects: prj.fromApi ? prj.data : prev.projects,
+          tasks: tsk.fromApi ? tsk.data : prev.tasks,
+          documents: doc.fromApi ? doc.data : prev.documents,
+          servers: srv.fromApi ? srv.data : prev.servers,
+          cases: cas.fromApi ? cas.data : prev.cases,
+          mappings: map.fromApi ? map.data : prev.mappings,
+          bugs: bug.fromApi ? bug.data : prev.bugs,
+          features: ftr.fromApi ? ftr.data : prev.features,
+          users: usr.fromApi ? usr.data : prev.users,
+          notes: nte.fromApi ? nte.data : prev.notes,
+        }));
+      })
+      .catch(() => {
+        // Keep cached/mock state in local offline dev mode
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [role, authStatus]);
 
   useEffect(() => {
     if (isFirstRender.current) {
@@ -241,15 +302,55 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
   };
 
   const upsertTask = (task: ConsultancyTask) => {
-    setData((prev) => {
-      const exists = prev.tasks.some((t) => t.id === task.id);
-      return {
-        ...prev,
-        tasks: exists
-          ? prev.tasks.map((t) => (t.id === task.id ? task : t))
-          : [task, ...prev.tasks],
-      };
-    });
+    const exists = data.tasks.some((t) => t.id === task.id);
+    setData((prev) => ({
+      ...prev,
+      tasks: exists
+        ? prev.tasks.map((t) => (t.id === task.id ? task : t))
+        : [task, ...prev.tasks],
+    }));
+
+    const req = exists
+      ? putWithFallback<ConsultancyTask, ConsultancyTask>(
+          `/tasks/${encodeURIComponent(task.id)}`,
+          role,
+          task,
+          () => task
+        )
+      : postWithFallback<ConsultancyTask, ConsultancyTask>('/tasks', role, task, () => task);
+
+    void req
+      .then((res) => {
+        if (!res.fromApi) return;
+        setData((prev) => ({
+          ...prev,
+          tasks: exists
+            ? prev.tasks.map((t) => (t.id === task.id ? res.data : t))
+            : [res.data, ...prev.tasks.filter((t) => t.id !== task.id)],
+        }));
+      })
+      .catch(() => {});
+  };
+
+  const deleteTask = async (taskId: string) => {
+    await deleteWithFallback<{ removed?: boolean }>(
+      `/tasks/${encodeURIComponent(taskId)}`,
+      role,
+      () => ({ removed: true })
+    );
+    setData((prev) => ({ ...prev, tasks: prev.tasks.filter((t) => t.id !== taskId) }));
+  };
+
+  const addDocument = async (doc: SamDocument): Promise<SamDocument> => {
+    const res = await postWithFallback<SamDocument, SamDocument>(
+      '/documents',
+      role,
+      doc,
+      () => doc
+    );
+    const saved = { ...doc, ...res.data };
+    setData((prev) => ({ ...prev, documents: [saved, ...prev.documents] }));
+    return saved;
   };
 
   const updateDocument = (doc: SamDocument) => {
@@ -257,6 +358,29 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
       ...prev,
       documents: prev.documents.map((d) => (d.id === doc.id ? doc : d)),
     }));
+    void putWithFallback<SamDocument, SamDocument>(
+      `/documents/${encodeURIComponent(doc.id)}`,
+      role,
+      doc,
+      () => doc
+    )
+      .then((res) => {
+        if (!res.fromApi) return;
+        setData((prev) => ({
+          ...prev,
+          documents: prev.documents.map((d) => (d.id === doc.id ? res.data : d)),
+        }));
+      })
+      .catch(() => {});
+  };
+
+  const deleteDocument = async (docId: string) => {
+    await deleteWithFallback<{ removed?: boolean }>(
+      `/documents/${encodeURIComponent(docId)}`,
+      role,
+      () => ({ removed: true })
+    );
+    setData((prev) => ({ ...prev, documents: prev.documents.filter((d) => d.id !== docId) }));
   };
 
   const updateServer = (server: MasterServer) => {
@@ -266,30 +390,106 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
     }));
   };
 
+  const addCase = async (supportCase: SupportCase): Promise<SupportCase> => {
+    const res = await postWithFallback<SupportCase, SupportCase>(
+      '/cases',
+      role,
+      supportCase,
+      () => supportCase
+    );
+    const saved = { ...supportCase, ...res.data };
+    setData((prev) => ({ ...prev, cases: [saved, ...prev.cases] }));
+    return saved;
+  };
+
   const updateCase = (supportCase: SupportCase) => {
     setData((prev) => ({
       ...prev,
       cases: prev.cases.map((c) => (c.id === supportCase.id ? supportCase : c)),
     }));
+    void putWithFallback<SupportCase, SupportCase>(
+      `/cases/${encodeURIComponent(supportCase.id)}`,
+      role,
+      supportCase,
+      () => supportCase
+    )
+      .then((res) => {
+        if (!res.fromApi) return;
+        setData((prev) => ({
+          ...prev,
+          cases: prev.cases.map((c) => (c.id === supportCase.id ? res.data : c)),
+        }));
+      })
+      .catch(() => {});
+  };
+
+  const deleteCase = async (caseId: string) => {
+    await deleteWithFallback<{ removed?: boolean }>(
+      `/cases/${encodeURIComponent(caseId)}`,
+      role,
+      () => ({ removed: true })
+    );
+    setData((prev) => ({ ...prev, cases: prev.cases.filter((c) => c.id !== caseId) }));
+  };
+
+  const addMapping = async (
+    mapping: ServiceNowAccountMapping
+  ): Promise<ServiceNowAccountMapping> => {
+    const res = await postWithFallback<ServiceNowAccountMapping, ServiceNowAccountMapping>(
+      '/mappings',
+      role,
+      mapping,
+      () => mapping
+    );
+    const saved = { ...mapping, ...res.data };
+    setData((prev) => ({ ...prev, mappings: [saved, ...prev.mappings] }));
+    return saved;
   };
 
   const updateMapping = (mappingId: string, accountId: string) => {
-    setData((prev) => {
-      const acc = prev.accounts.find((a) => a.id === accountId);
-      return {
-        ...prev,
-        mappings: prev.mappings.map((m) =>
-          m.id === mappingId
-            ? {
-                ...m,
-                mappedAccountId: acc?.id,
-                mappedAccountName: acc?.name,
-                status: acc ? 'Mapped' : 'Pending',
-              }
-            : m
-        ),
-      };
-    });
+    const existing = data.mappings.find((m) => m.id === mappingId);
+    const acc = data.accounts.find((a) => a.id === accountId);
+    const optimistic: ServiceNowAccountMapping = {
+      ...(existing ?? {
+        id: mappingId,
+        serviceNowAccountName: '',
+        serviceNowId: '',
+        firstSeen: '',
+        lastSeen: '',
+      }),
+      mappedAccountId: acc?.id,
+      mappedAccountName: acc?.name,
+      status: acc ? 'Mapped' : 'Pending',
+    };
+
+    setData((prev) => ({
+      ...prev,
+      mappings: prev.mappings.map((m) => (m.id === mappingId ? optimistic : m)),
+    }));
+
+    void putWithFallback<ServiceNowAccountMapping, ServiceNowAccountMapping>(
+      `/mappings/${encodeURIComponent(mappingId)}`,
+      role,
+      optimistic,
+      () => optimistic
+    )
+      .then((res) => {
+        if (!res.fromApi) return;
+        setData((prev) => ({
+          ...prev,
+          mappings: prev.mappings.map((m) => (m.id === mappingId ? res.data : m)),
+        }));
+      })
+      .catch(() => {});
+  };
+
+  const deleteMapping = async (mappingId: string) => {
+    await deleteWithFallback<{ removed?: boolean }>(
+      `/mappings/${encodeURIComponent(mappingId)}`,
+      role,
+      () => ({ removed: true })
+    );
+    setData((prev) => ({ ...prev, mappings: prev.mappings.filter((m) => m.id !== mappingId) }));
   };
 
   const addBug = async (bug: BugReport) => {
@@ -314,6 +514,11 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
   const deleteNote = (noteId: string) => {
     setData((prev) => ({ ...prev, notes: prev.notes.filter((n) => n.id !== noteId) }));
+    void deleteWithFallback<{ removed?: boolean }>(
+      `/notes/${encodeURIComponent(noteId)}`,
+      role,
+      () => ({ removed: true })
+    ).catch(() => {});
   };
 
   const resetDemoData = () => {
@@ -348,10 +553,17 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
         addProject,
         updateProject,
         upsertTask,
+        deleteTask,
+        addDocument,
         updateDocument,
+        deleteDocument,
         updateServer,
+        addCase,
         updateCase,
+        deleteCase,
+        addMapping,
         updateMapping,
+        deleteMapping,
         addBug,
         addFeature,
         addNote,

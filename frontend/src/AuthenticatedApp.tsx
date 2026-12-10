@@ -22,6 +22,7 @@ import {
   loadServiceNowMappingPage,
   loadTasksPage,
   loadUsersRolesPage,
+  loadApiInstancesPage,
 } from './routePrefetch';
 
 const HomePage = lazy(() => loadHomePage().then((m) => ({ default: m.HomePage })));
@@ -57,6 +58,9 @@ const ServiceNowMappingPage = lazy(() =>
 const UsersRolesPage = lazy(() =>
   loadUsersRolesPage().then((m) => ({ default: m.UsersRolesPage }))
 );
+const ApiInstancesPage = lazy(() =>
+  loadApiInstancesPage().then((m) => ({ default: m.ApiInstancesPage }))
+);
 const PageStudioPage = lazy(() =>
   loadPageStudioPage().then((m) => ({ default: m.PageStudioPage }))
 );
@@ -89,6 +93,7 @@ export const AuthenticatedApp: React.FC = () => {
               <Route path="/cases/:id" element={<CaseDetailPage />} />
               <Route path="/mappings" element={<ServiceNowMappingPage />} />
               <Route path="/users" element={<UsersRolesPage />} />
+              <Route path="/api-instances" element={<ApiInstancesPage />} />
               <Route path="/automation" element={<AutomationEditorPage />} />
               <Route path="/studio" element={<PageStudioPage />} />
               <Route path="/custom/:slug" element={<CustomPageView />} />

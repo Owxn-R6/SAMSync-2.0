@@ -10,17 +10,22 @@ namespace SamSync.Api.Auth;
 /// can exercise real server-side [Authorize(Policy = ...)] checks before
 /// Microsoft Entra ID OIDC is wired up.
 /// </summary>
-public sealed class DevAuthHandler : AuthenticationHandler<AuthenticationSchemeOptions>
+public sealed class DevAuthHandler(
+    IOptionsMonitor<AuthenticationSchemeOptions> options,
+    ILoggerFactory logger,
+    UrlEncoder encoder,
+    ApiClientAuthService apiClientAuth)
+    : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
 {
     public const string SchemeName = "DevHeaderAuth";
 
-    public DevAuthHandler(
-        IOptionsMonitor<AuthenticationSchemeOptions> options,
-        ILoggerFactory logger,
-        UrlEncoder encoder) : base(options, logger, encoder) { }
-
-    protected override Task<AuthenticateResult> HandleAuthenticateAsync()
+    protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
     {
+        if (ApiClientAuthService.HasApiCredentials(Request))
+        {
+            return await apiClientAuth.AuthenticateRequestAsync(Context, SchemeName, Context.RequestAborted);
+        }
+
         var requestedRole = Request.Headers["X-Dev-Role"].FirstOrDefault();
         var role = Roles.All.Contains(requestedRole, StringComparer.OrdinalIgnoreCase)
             ? Roles.All.First(r => r.Equals(requestedRole, StringComparison.OrdinalIgnoreCase))
@@ -30,6 +35,7 @@ public sealed class DevAuthHandler : AuthenticationHandler<AuthenticationSchemeO
 
         var claims = new[]
         {
+            new Claim(ApiClientAuthService.AuthTypeClaim, ApiClientAuthService.AuthTypeUserSession),
             new Claim(ClaimTypes.NameIdentifier, email),
             new Claim(ClaimTypes.Name, email),
             new Claim(ClaimTypes.Email, email),
@@ -38,6 +44,6 @@ public sealed class DevAuthHandler : AuthenticationHandler<AuthenticationSchemeO
 
         var identity = new ClaimsIdentity(claims, SchemeName);
         var principal = new ClaimsPrincipal(identity);
-        return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(principal, SchemeName)));
+        return AuthenticateResult.Success(new AuthenticationTicket(principal, SchemeName));
     }
 }

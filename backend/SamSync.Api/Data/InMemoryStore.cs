@@ -1,5 +1,6 @@
 using SamSync.Api.Auth;
 using SamSync.Api.Models;
+using SamSyncOrbit.SharedData.Entities;
 
 namespace SamSync.Api.Data;
 
@@ -149,6 +150,7 @@ public sealed class InMemoryStore
 
     public Dictionary<string, PageOverride> PageOverrides { get; } = new();
     public List<CustomPage> CustomPages { get; } = [];
+    public List<SharedApiClient> ApiClients { get; } = [];
 
     public List<AccountProduct> AccountProducts { get; } =
     [

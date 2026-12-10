@@ -46,6 +46,9 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
     public DbSet<PlatformAutomationJobRun> AutomationJobRuns => Set<PlatformAutomationJobRun>();
     public DbSet<PlatformSyncWatermark> SyncWatermarks => Set<PlatformSyncWatermark>();
     public DbSet<PlatformAutomationRule> AutomationRules => Set<PlatformAutomationRule>();
+    public DbSet<SharedApiClient> ApiClients => Set<SharedApiClient>();
+    public DbSet<SamPageOverride> PageOverrides => Set<SamPageOverride>();
+    public DbSet<SamCustomPage> CustomPages => Set<SamCustomPage>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -284,6 +287,25 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
             e.HasKey(x => x.Id);
             e.Property(x => x.ConditionsJson).HasColumnType("jsonb");
             e.Property(x => x.ActionsJson).HasColumnType("jsonb");
+        });
+
+        modelBuilder.Entity<SharedApiClient>(e =>
+        {
+            e.ToTable("api_clients", "shared");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.PermissionsJson).HasColumnType("jsonb");
+        });
+
+        modelBuilder.Entity<SamPageOverride>(e =>
+        {
+            e.ToTable("page_overrides", "samsync");
+            e.HasKey(x => x.RoutePath);
+        });
+
+        modelBuilder.Entity<SamCustomPage>(e =>
+        {
+            e.ToTable("custom_pages", "samsync");
+            e.HasKey(x => x.Slug);
         });
     }
 }

@@ -21,9 +21,15 @@ public sealed class AutomationController(
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     private Guid? TryGetCurrentUserId()
-        => Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var parsed)
+    {
+        if (User.HasClaim(ApiClientAuthService.AuthTypeClaim, ApiClientAuthService.AuthTypeApiClient))
+        {
+            return null;
+        }
+        return Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var parsed)
             ? parsed
             : null;
+    }
 
     private string CurrentEmail()
         => User.FindFirstValue(ClaimTypes.Email) ?? string.Empty;

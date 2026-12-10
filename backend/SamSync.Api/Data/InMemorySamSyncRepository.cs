@@ -44,6 +44,9 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         return Task.FromResult<Account?>(updated);
     }
 
+    public Task<bool> DeleteAccountAsync(string id, string actorEmail, CancellationToken ct = default)
+        => Task.FromResult(store.Accounts.RemoveAll(a => a.Id == id) > 0);
+
     public Task<IReadOnlyList<AccountRenewal>> GetRenewalsAsync(string? accountId, CancellationToken ct = default)
         => Task.FromResult<IReadOnlyList<AccountRenewal>>(
             string.IsNullOrWhiteSpace(accountId)
@@ -66,6 +69,9 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         return Task.FromResult<AccountRenewal?>(updated);
     }
 
+    public Task<bool> DeleteRenewalAsync(string id, string actorEmail, CancellationToken ct = default)
+        => Task.FromResult(store.Renewals.RemoveAll(r => r.Id == id) > 0);
+
     public Task<IReadOnlyList<ConsultancyProject>> GetProjectsAsync(CancellationToken ct = default)
         => Task.FromResult<IReadOnlyList<ConsultancyProject>>(store.Projects);
 
@@ -85,11 +91,52 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         return Task.FromResult<ConsultancyProject?>(updated);
     }
 
+    public Task<bool> DeleteProjectAsync(string id, string actorEmail, CancellationToken ct = default)
+        => Task.FromResult(store.Projects.RemoveAll(p => p.Id == id) > 0);
+
     public Task<IReadOnlyList<ConsultancyTask>> GetTasksAsync(CancellationToken ct = default)
         => Task.FromResult<IReadOnlyList<ConsultancyTask>>(store.Tasks);
 
+    public Task<ConsultancyTask> CreateTaskAsync(ConsultancyTask task, string actorEmail, CancellationToken ct = default)
+    {
+        task.Id = string.IsNullOrWhiteSpace(task.Id) ? $"tsk-{Guid.NewGuid():N}"[..12] : task.Id;
+        store.Tasks.Insert(0, task);
+        return Task.FromResult(task);
+    }
+
+    public Task<ConsultancyTask?> UpdateTaskAsync(string id, ConsultancyTask updated, string actorEmail, CancellationToken ct = default)
+    {
+        var idx = store.Tasks.FindIndex(t => t.Id == id);
+        if (idx < 0) return Task.FromResult<ConsultancyTask?>(null);
+        updated.Id = id;
+        store.Tasks[idx] = updated;
+        return Task.FromResult<ConsultancyTask?>(updated);
+    }
+
+    public Task<bool> DeleteTaskAsync(string id, string actorEmail, CancellationToken ct = default)
+        => Task.FromResult(store.Tasks.RemoveAll(t => t.Id == id) > 0);
+
     public Task<IReadOnlyList<SamDocument>> GetDocumentsAsync(CancellationToken ct = default)
         => Task.FromResult<IReadOnlyList<SamDocument>>(store.Documents);
+
+    public Task<SamDocument> CreateDocumentAsync(SamDocument document, string actorEmail, CancellationToken ct = default)
+    {
+        document.Id = string.IsNullOrWhiteSpace(document.Id) ? $"doc-{Guid.NewGuid():N}"[..12] : document.Id;
+        store.Documents.Insert(0, document);
+        return Task.FromResult(document);
+    }
+
+    public Task<SamDocument?> UpdateDocumentAsync(string id, SamDocument updated, string actorEmail, CancellationToken ct = default)
+    {
+        var idx = store.Documents.FindIndex(d => d.Id == id);
+        if (idx < 0) return Task.FromResult<SamDocument?>(null);
+        updated.Id = id;
+        store.Documents[idx] = updated;
+        return Task.FromResult<SamDocument?>(updated);
+    }
+
+    public Task<bool> DeleteDocumentAsync(string id, string actorEmail, CancellationToken ct = default)
+        => Task.FromResult(store.Documents.RemoveAll(d => d.Id == id) > 0);
 
     public Task<IReadOnlyList<MasterServer>> GetServersAsync(CancellationToken ct = default)
         => Task.FromResult<IReadOnlyList<MasterServer>>(store.Servers);
@@ -97,8 +144,63 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
     public Task<IReadOnlyList<SupportCase>> GetCasesAsync(CancellationToken ct = default)
         => Task.FromResult<IReadOnlyList<SupportCase>>(store.Cases);
 
+    public Task<SupportCase> CreateCaseAsync(SupportCase supportCase, string actorEmail, CancellationToken ct = default)
+    {
+        supportCase.Id = string.IsNullOrWhiteSpace(supportCase.Id) ? $"cas-{Guid.NewGuid():N}"[..12] : supportCase.Id;
+        if (string.IsNullOrWhiteSpace(supportCase.CaseNumber))
+        {
+            supportCase.CaseNumber = $"CS-{DateTime.UtcNow:yyyyMMdd}-{Random.Shared.Next(1000, 9999)}";
+        }
+        if (string.IsNullOrWhiteSpace(supportCase.OpenedAt))
+        {
+            supportCase.OpenedAt = DateTime.UtcNow.ToString("yyyy-MM-dd");
+        }
+        store.Cases.Insert(0, supportCase);
+        return Task.FromResult(supportCase);
+    }
+
+    public Task<SupportCase?> UpdateCaseAsync(string id, SupportCase updated, string actorEmail, CancellationToken ct = default)
+    {
+        var idx = store.Cases.FindIndex(c => c.Id == id);
+        if (idx < 0) return Task.FromResult<SupportCase?>(null);
+        updated.Id = id;
+        store.Cases[idx] = updated;
+        return Task.FromResult<SupportCase?>(updated);
+    }
+
+    public Task<bool> DeleteCaseAsync(string id, string actorEmail, CancellationToken ct = default)
+        => Task.FromResult(store.Cases.RemoveAll(c => c.Id == id) > 0);
+
     public Task<IReadOnlyList<ServiceNowAccountMapping>> GetMappingsAsync(CancellationToken ct = default)
         => Task.FromResult<IReadOnlyList<ServiceNowAccountMapping>>(store.Mappings);
+
+    public Task<ServiceNowAccountMapping> CreateMappingAsync(ServiceNowAccountMapping mapping, string actorEmail, CancellationToken ct = default)
+    {
+        mapping.Id = string.IsNullOrWhiteSpace(mapping.Id) ? $"map-{Guid.NewGuid():N}"[..12] : mapping.Id;
+        var today = DateTime.UtcNow.ToString("yyyy-MM-dd");
+        if (string.IsNullOrWhiteSpace(mapping.FirstSeen)) mapping.FirstSeen = today;
+        if (string.IsNullOrWhiteSpace(mapping.LastSeen)) mapping.LastSeen = today;
+        store.Mappings.Insert(0, mapping);
+        return Task.FromResult(mapping);
+    }
+
+    public Task<ServiceNowAccountMapping?> UpdateMappingAsync(string id, ServiceNowAccountMapping updated, string actorEmail, CancellationToken ct = default)
+    {
+        var idx = store.Mappings.FindIndex(m => m.Id == id);
+        if (idx < 0) return Task.FromResult<ServiceNowAccountMapping?>(null);
+        updated.Id = id;
+        if (!string.IsNullOrWhiteSpace(updated.MappedAccountId))
+        {
+            var acc = store.Accounts.FirstOrDefault(a => a.Id == updated.MappedAccountId);
+            if (acc is not null) updated.MappedAccountName = acc.Name;
+            if (string.IsNullOrWhiteSpace(updated.Status) || updated.Status == "Pending") updated.Status = "Mapped";
+        }
+        store.Mappings[idx] = updated;
+        return Task.FromResult<ServiceNowAccountMapping?>(updated);
+    }
+
+    public Task<bool> DeleteMappingAsync(string id, string actorEmail, CancellationToken ct = default)
+        => Task.FromResult(store.Mappings.RemoveAll(m => m.Id == id) > 0);
 
     public Task<IReadOnlyList<BugReport>> GetBugsAsync(CancellationToken ct = default)
         => Task.FromResult<IReadOnlyList<BugReport>>(store.Bugs);
@@ -110,6 +212,18 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         return Task.FromResult(bug);
     }
 
+    public Task<BugReport?> UpdateBugAsync(string id, BugReport updated, string actorEmail, CancellationToken ct = default)
+    {
+        var idx = store.Bugs.FindIndex(b => b.Id == id);
+        if (idx < 0) return Task.FromResult<BugReport?>(null);
+        updated.Id = id;
+        store.Bugs[idx] = updated;
+        return Task.FromResult<BugReport?>(updated);
+    }
+
+    public Task<bool> DeleteBugAsync(string id, string actorEmail, CancellationToken ct = default)
+        => Task.FromResult(store.Bugs.RemoveAll(b => b.Id == id) > 0);
+
     public Task<IReadOnlyList<FeatureRequest>> GetFeaturesAsync(CancellationToken ct = default)
         => Task.FromResult<IReadOnlyList<FeatureRequest>>(store.Features);
 
@@ -119,6 +233,47 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         store.Features.Insert(0, feature);
         return Task.FromResult(feature);
     }
+
+    public Task<FeatureRequest?> UpdateFeatureAsync(string id, FeatureRequest updated, string actorEmail, CancellationToken ct = default)
+    {
+        var idx = store.Features.FindIndex(f => f.Id == id);
+        if (idx < 0) return Task.FromResult<FeatureRequest?>(null);
+        updated.Id = id;
+        store.Features[idx] = updated;
+        return Task.FromResult<FeatureRequest?>(updated);
+    }
+
+    public Task<bool> DeleteFeatureAsync(string id, string actorEmail, CancellationToken ct = default)
+        => Task.FromResult(store.Features.RemoveAll(f => f.Id == id) > 0);
+
+    public Task<PageStudioStateDto> GetPageStudioAsync(CancellationToken ct = default)
+        => Task.FromResult(new PageStudioStateDto(
+            new Dictionary<string, PageOverride>(store.PageOverrides),
+            store.CustomPages.ToList()));
+
+    public Task<PageOverride> SavePageOverrideAsync(PageOverride pageOverride, string actorEmail, CancellationToken ct = default)
+    {
+        pageOverride.UpdatedBy = string.IsNullOrWhiteSpace(pageOverride.UpdatedBy) ? actorEmail : pageOverride.UpdatedBy;
+        pageOverride.UpdatedAt = DateTime.UtcNow.ToString("yyyy-MM-dd");
+        store.PageOverrides[pageOverride.RoutePath] = pageOverride;
+        return Task.FromResult(pageOverride);
+    }
+
+    public Task<bool> DeletePageOverrideAsync(string routePath, string actorEmail, CancellationToken ct = default)
+        => Task.FromResult(store.PageOverrides.Remove(routePath));
+
+    public Task<CustomPage> SaveCustomPageAsync(CustomPage customPage, string actorEmail, CancellationToken ct = default)
+    {
+        customPage.Slug = customPage.Slug.Trim().ToLowerInvariant();
+        customPage.UpdatedBy = string.IsNullOrWhiteSpace(customPage.UpdatedBy) ? actorEmail : customPage.UpdatedBy;
+        customPage.UpdatedAt = DateTime.UtcNow.ToString("yyyy-MM-dd");
+        store.CustomPages.RemoveAll(p => p.Slug == customPage.Slug);
+        store.CustomPages.Add(customPage);
+        return Task.FromResult(customPage);
+    }
+
+    public Task<bool> DeleteCustomPageAsync(string slug, string actorEmail, CancellationToken ct = default)
+        => Task.FromResult(store.CustomPages.RemoveAll(p => string.Equals(p.Slug, slug, StringComparison.OrdinalIgnoreCase)) > 0);
 
     public Task<IReadOnlyList<AppUser>> GetUsersAsync(CancellationToken ct = default)
         => Task.FromResult<IReadOnlyList<AppUser>>(store.Users);

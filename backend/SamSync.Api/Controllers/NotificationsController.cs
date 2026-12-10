@@ -14,32 +14,42 @@ namespace SamSync.Api.Controllers;
 
 [ApiController]
 [Route("api/notifications")]
-[Authorize(Policy = AuthorizationPolicies.AnyAuthenticated)]
+[Authorize]
 public sealed class NotificationsController(
     ISamSyncRepository repo,
     NotifyEngineClient notifyClient,
     IServiceProvider serviceProvider) : ControllerBase
 {
     private Guid? TryGetCurrentUserId()
-        => Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var parsed)
+    {
+        if (User.HasClaim(ApiClientAuthService.AuthTypeClaim, ApiClientAuthService.AuthTypeApiClient))
+        {
+            return null;
+        }
+        return Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var parsed)
             ? parsed
             : null;
+    }
 
     [HttpGet]
+    [Authorize(Policy = AuthorizationPolicies.AnyAuthenticated)]
     public async Task<ActionResult<IEnumerable<NotificationDto>>> GetAll(
         [FromQuery] bool unreadOnly = false,
         CancellationToken ct = default)
         => Ok(await repo.GetNotificationsAsync(TryGetCurrentUserId(), unreadOnly, ct));
 
     [HttpGet("summary")]
+    [Authorize(Policy = AuthorizationPolicies.AnyAuthenticated)]
     public async Task<ActionResult<NotificationSummaryDto>> GetSummary(CancellationToken ct)
         => Ok(await repo.GetNotificationSummaryAsync(TryGetCurrentUserId(), ct));
 
     [HttpPost("{id}/read")]
+    [Authorize(Policy = AuthorizationPolicies.AnyAuthenticated)]
     public async Task<IActionResult> MarkRead(string id, CancellationToken ct)
         => await repo.MarkNotificationReadAsync(id, TryGetCurrentUserId(), ct) ? NoContent() : NotFound();
 
     [HttpPost("read-all")]
+    [Authorize(Policy = AuthorizationPolicies.AnyAuthenticated)]
     public async Task<IActionResult> MarkAllRead(CancellationToken ct)
     {
         var updatedCount = await repo.MarkAllNotificationsReadAsync(TryGetCurrentUserId(), ct);
@@ -47,16 +57,19 @@ public sealed class NotificationsController(
     }
 
     [HttpGet("preferences")]
+    [Authorize(Policy = AuthorizationPolicies.AnyAuthenticated)]
     public async Task<ActionResult<NotificationPreferencesDto>> GetPreferences(CancellationToken ct)
         => Ok(await repo.GetNotificationPreferencesAsync(TryGetCurrentUserId(), ct));
 
     [HttpPut("preferences")]
+    [Authorize(Policy = AuthorizationPolicies.AnyAuthenticated)]
     public async Task<ActionResult<NotificationPreferencesDto>> UpdatePreferences(
         [FromBody] NotificationPreferencesDto preferences,
         CancellationToken ct)
         => Ok(await repo.UpdateNotificationPreferencesAsync(TryGetCurrentUserId(), preferences, ct));
 
     [HttpGet("stream")]
+    [Authorize(Policy = AuthorizationPolicies.AnyAuthenticated)]
     public async Task Stream(CancellationToken ct)
     {
         Response.Headers.ContentType = "text/event-stream";
@@ -297,7 +310,7 @@ public sealed class NotificationsController(
     }
 
     [HttpPost("admin/send")]
-    [Authorize(Policy = AuthorizationPolicies.UsersManage)]
+    [Authorize(Policy = AuthorizationPolicies.NotificationsSend)]
     public async Task<IActionResult> SendAdminNotification(
         [FromBody] AdminSendNotificationPayload payload,
         CancellationToken ct)

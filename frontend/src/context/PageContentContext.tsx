@@ -1,4 +1,12 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import {
+  deleteWithFallback,
+  fetchWithFallback,
+  isLocalDevHost,
+  postWithFallback,
+  putWithFallback,
+} from '../api/client';
+import { useRole } from '../auth/RoleContext';
 import { CustomPage, PageOverride } from '../types';
 
 const STORAGE_KEY = 'samsync_page_studio_v1';
@@ -84,8 +92,32 @@ function loadInitialState(): StoredStudioState {
 }
 
 export const PageContentProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { role, authStatus } = useRole();
   const [state, setState] = useState<StoredStudioState>(loadInitialState);
   const isFirstRender = useRef(true);
+
+  useEffect(() => {
+    if (authStatus !== 'authenticated' && !(authStatus === 'local_demo' && isLocalDevHost())) {
+      return;
+    }
+
+    let cancelled = false;
+    void fetchWithFallback<StoredStudioState>('/pages', role, loadInitialState())
+      .then((res) => {
+        if (cancelled || !res.fromApi) return;
+        setState({
+          overrides: res.data.overrides ?? {},
+          customPages: Array.isArray(res.data.customPages) ? res.data.customPages : [],
+        });
+      })
+      .catch(() => {
+        // Keep local cache when backend is unreachable in local dev
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [role, authStatus]);
 
   useEffect(() => {
     if (isFirstRender.current) {
@@ -109,6 +141,12 @@ export const PageContentProvider: React.FC<{ children: React.ReactNode }> = ({ c
         [override.routePath]: override,
       },
     }));
+    void putWithFallback<PageOverride, PageOverride>(
+      '/pages/overrides',
+      role,
+      override,
+      () => override
+    ).catch(() => {});
   };
 
   const resetOverride = (routePath: string) => {
@@ -117,6 +155,11 @@ export const PageContentProvider: React.FC<{ children: React.ReactNode }> = ({ c
       delete next[routePath];
       return { ...prev, overrides: next };
     });
+    void deleteWithFallback<{ removed?: boolean }>(
+      `/pages/overrides?routePath=${encodeURIComponent(routePath)}`,
+      role,
+      () => ({ removed: true })
+    ).catch(() => {});
   };
 
   const saveCustomPage = (page: CustomPage) => {
@@ -129,6 +172,12 @@ export const PageContentProvider: React.FC<{ children: React.ReactNode }> = ({ c
           : [...prev.customPages, page],
       };
     });
+    void postWithFallback<CustomPage, CustomPage>(
+      '/pages/custom',
+      role,
+      page,
+      () => page
+    ).catch(() => {});
   };
 
   const deleteCustomPage = (slug: string) => {
@@ -136,6 +185,11 @@ export const PageContentProvider: React.FC<{ children: React.ReactNode }> = ({ c
       ...prev,
       customPages: prev.customPages.filter((p) => p.slug !== slug),
     }));
+    void deleteWithFallback<{ removed?: boolean }>(
+      `/pages/custom/${encodeURIComponent(slug)}`,
+      role,
+      () => ({ removed: true })
+    ).catch(() => {});
   };
 
   const exportLayoutJson = () => JSON.stringify(state, null, 2);

@@ -41,26 +41,55 @@ public interface ISamSyncRepository
     Task<IReadOnlyList<Account>> GetAccountsAsync(CancellationToken ct = default);
     Task<Account> CreateAccountAsync(Account account, string actorEmail, CancellationToken ct = default);
     Task<Account?> UpdateAccountAsync(string id, Account updated, string actorEmail, CancellationToken ct = default);
+    Task<bool> DeleteAccountAsync(string id, string actorEmail, CancellationToken ct = default);
 
     Task<IReadOnlyList<AccountRenewal>> GetRenewalsAsync(string? accountId, CancellationToken ct = default);
     Task<AccountRenewal> CreateRenewalAsync(AccountRenewal renewal, string actorEmail, CancellationToken ct = default);
     Task<AccountRenewal?> UpdateRenewalAsync(string id, AccountRenewal updated, string actorEmail, CancellationToken ct = default);
+    Task<bool> DeleteRenewalAsync(string id, string actorEmail, CancellationToken ct = default);
 
     Task<IReadOnlyList<ConsultancyProject>> GetProjectsAsync(CancellationToken ct = default);
     Task<ConsultancyProject> CreateProjectAsync(ConsultancyProject project, string actorEmail, CancellationToken ct = default);
     Task<ConsultancyProject?> UpdateProjectAsync(string id, ConsultancyProject updated, string actorEmail, CancellationToken ct = default);
+    Task<bool> DeleteProjectAsync(string id, string actorEmail, CancellationToken ct = default);
 
     Task<IReadOnlyList<ConsultancyTask>> GetTasksAsync(CancellationToken ct = default);
+    Task<ConsultancyTask> CreateTaskAsync(ConsultancyTask task, string actorEmail, CancellationToken ct = default);
+    Task<ConsultancyTask?> UpdateTaskAsync(string id, ConsultancyTask updated, string actorEmail, CancellationToken ct = default);
+    Task<bool> DeleteTaskAsync(string id, string actorEmail, CancellationToken ct = default);
+
     Task<IReadOnlyList<SamDocument>> GetDocumentsAsync(CancellationToken ct = default);
+    Task<SamDocument> CreateDocumentAsync(SamDocument document, string actorEmail, CancellationToken ct = default);
+    Task<SamDocument?> UpdateDocumentAsync(string id, SamDocument updated, string actorEmail, CancellationToken ct = default);
+    Task<bool> DeleteDocumentAsync(string id, string actorEmail, CancellationToken ct = default);
+
     Task<IReadOnlyList<MasterServer>> GetServersAsync(CancellationToken ct = default);
+
     Task<IReadOnlyList<SupportCase>> GetCasesAsync(CancellationToken ct = default);
+    Task<SupportCase> CreateCaseAsync(SupportCase supportCase, string actorEmail, CancellationToken ct = default);
+    Task<SupportCase?> UpdateCaseAsync(string id, SupportCase updated, string actorEmail, CancellationToken ct = default);
+    Task<bool> DeleteCaseAsync(string id, string actorEmail, CancellationToken ct = default);
+
     Task<IReadOnlyList<ServiceNowAccountMapping>> GetMappingsAsync(CancellationToken ct = default);
+    Task<ServiceNowAccountMapping> CreateMappingAsync(ServiceNowAccountMapping mapping, string actorEmail, CancellationToken ct = default);
+    Task<ServiceNowAccountMapping?> UpdateMappingAsync(string id, ServiceNowAccountMapping updated, string actorEmail, CancellationToken ct = default);
+    Task<bool> DeleteMappingAsync(string id, string actorEmail, CancellationToken ct = default);
 
     Task<IReadOnlyList<BugReport>> GetBugsAsync(CancellationToken ct = default);
     Task<BugReport> CreateBugAsync(BugReport bug, string actorEmail, CancellationToken ct = default);
+    Task<BugReport?> UpdateBugAsync(string id, BugReport updated, string actorEmail, CancellationToken ct = default);
+    Task<bool> DeleteBugAsync(string id, string actorEmail, CancellationToken ct = default);
 
     Task<IReadOnlyList<FeatureRequest>> GetFeaturesAsync(CancellationToken ct = default);
     Task<FeatureRequest> CreateFeatureAsync(FeatureRequest feature, string actorEmail, CancellationToken ct = default);
+    Task<FeatureRequest?> UpdateFeatureAsync(string id, FeatureRequest updated, string actorEmail, CancellationToken ct = default);
+    Task<bool> DeleteFeatureAsync(string id, string actorEmail, CancellationToken ct = default);
+
+    Task<PageStudioStateDto> GetPageStudioAsync(CancellationToken ct = default);
+    Task<PageOverride> SavePageOverrideAsync(PageOverride pageOverride, string actorEmail, CancellationToken ct = default);
+    Task<bool> DeletePageOverrideAsync(string routePath, string actorEmail, CancellationToken ct = default);
+    Task<CustomPage> SaveCustomPageAsync(CustomPage customPage, string actorEmail, CancellationToken ct = default);
+    Task<bool> DeleteCustomPageAsync(string slug, string actorEmail, CancellationToken ct = default);
 
     Task<IReadOnlyList<AppUser>> GetUsersAsync(CancellationToken ct = default);
     Task<CreateUserResult> CreateUserAsync(CreateUserPayload payload, Guid? actorUserId, CancellationToken ct = default);

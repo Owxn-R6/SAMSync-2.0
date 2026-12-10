@@ -14,6 +14,7 @@ import {
   GitBranch,
   HelpCircle,
   Home,
+  KeyRound,
   Link2,
   type LucideIcon,
   Menu,
@@ -223,7 +224,9 @@ export const Layout: React.FC = () => {
           ? 'Automation Editor'
           : location.pathname === '/users'
             ? 'User Management'
-            : currentNav?.label ?? 'SAMSync');
+            : location.pathname === '/api-instances'
+              ? 'API Instances'
+              : currentNav?.label ?? 'SAMSync');
 
   const canEditCurrentPage = can('pages:edit') && location.pathname !== '/studio';
 
@@ -324,21 +327,33 @@ export const Layout: React.FC = () => {
             <>
               <div className="sidebar-group-label">Administration</div>
               {canManageUsers && (
-                <NavLink
-                  to="/users"
-                  className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
-                  title="User Management"
-                  onMouseEnter={() => prefetchRoute('/users')}
-                  onFocus={() => prefetchRoute('/users')}
-                >
-                  <Users size={16} strokeWidth={1.5} aria-hidden="true" />
-                  <span className="nav-label">User Management</span>
-                  {adminAlertCount > 0 && (
-                    <span className="nav-badge" aria-label={`${adminAlertCount} pending admin alerts`}>
-                      {adminAlertCount}
-                    </span>
-                  )}
-                </NavLink>
+                <>
+                  <NavLink
+                    to="/users"
+                    className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
+                    title="User Management"
+                    onMouseEnter={() => prefetchRoute('/users')}
+                    onFocus={() => prefetchRoute('/users')}
+                  >
+                    <Users size={16} strokeWidth={1.5} aria-hidden="true" />
+                    <span className="nav-label">User Management</span>
+                    {adminAlertCount > 0 && (
+                      <span className="nav-badge" aria-label={`${adminAlertCount} pending admin alerts`}>
+                        {adminAlertCount}
+                      </span>
+                    )}
+                  </NavLink>
+                  <NavLink
+                    to="/api-instances"
+                    className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
+                    title="API Instances"
+                    onMouseEnter={() => prefetchRoute('/api-instances')}
+                    onFocus={() => prefetchRoute('/api-instances')}
+                  >
+                    <KeyRound size={16} strokeWidth={1.5} aria-hidden="true" />
+                    <span className="nav-label">API Instances</span>
+                  </NavLink>
+                </>
               )}
               {canManageAutomation && (
                 <>
