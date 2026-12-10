@@ -1,0 +1,764 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ORBIT</title>
+  <!-- Colours the app window's title bar to match ORBIT instead of the default grey -->
+  <meta name="theme-color" content="#03050b">
+  <meta name="color-scheme" content="dark">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/png" sizes="256x256" href="orbit.png">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='15.5' fill='%23180D2E'/><circle cx='16' cy='16' r='7.5' fill='none' stroke='%23B8218E' stroke-width='3.4'/><path d='M3 16a13 4.7 0 0 0 26 0' transform='rotate(-24 16 16)' fill='none' stroke='%23fff' stroke-width='1.6' stroke-linecap='round'/></svg>">
+  <link rel="stylesheet" href="styles.css">
+  <!-- The layout (3 Dec 2026; the only one since 7 Dec) -->
+  <link rel="stylesheet" href="newlayout.css">
+  <script src="boot.js"></script>
+</head>
+<body>
+  <!-- Space theme (8 Dec 2026, Rob): the Present look behind every page. Drifting glows + twinkling stars; cards stay solid. -->
+  <div class="space" aria-hidden="true">
+    <div class="sp-orb o1"></div><div class="sp-orb o2"></div><div class="sp-orb o3"></div>
+    <canvas id="spStars"></canvas>
+  </div>
+
+  <div class="update-bar" id="updateBar" hidden>
+    <strong>ORBIT has been updated.</strong> To finish, right-click the ORBIT icon by the clock, choose <strong>Quit</strong>, then open ORBIT again.
+  </div>
+  <div class="demo-banner" id="demoBanner" hidden>
+    <strong>Demo mode</strong> · you're looking at sample data.
+    <button class="link-btn" data-action="settings">Connect your accounts →</button>
+  </div>
+
+  <!-- The ORBIT logo's gradient and cut, shared by every logo on the page -->
+  <svg class="logo-defs" width="0" height="0" aria-hidden="true" focusable="false"><defs><linearGradient id="omO" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#F06BC8"/><stop offset=".5" stop-color="#B8218E"/><stop offset="1" stop-color="#7A3FF1"/></linearGradient><mask id="omCut" maskUnits="userSpaceOnUse" x="0" y="0" width="200" height="200"><rect width="200" height="200" fill="#fff"/><path d="M190 100A90 24 0 0 1 10 100" transform="rotate(-24 100 100)" fill="none" stroke="#000" stroke-width="13"/></mask></defs></svg>
+
+  <div class="shell">
+    <!-- The old top bar went 10 Dec 2026. These three are moved into the new top bar (newlayout.js moveTools). -->
+    <div class="nl-tools-src" hidden>
+      <span class="mask-pill" id="maskPill" hidden><svg viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.4 5.2A9.5 9.5 0 0 1 12 5c5 0 9 4.5 10 7a13 13 0 0 1-3.2 4.2M6.1 6.1A13 13 0 0 0 2 12c1 2.5 5 7 10 7a9.6 9.6 0 0 0 4.4-1.1"/></svg>Names hidden</span>
+      <button class="icon-btn mask-btn" id="btnMask" title="Hide customer names (Customer A, B, C…) for screen shares and screenshots" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.4 5.2A9.5 9.5 0 0 1 12 5c5 0 9 4.5 10 7a13 13 0 0 1-3.2 4.2M6.1 6.1A13 13 0 0 0 2 12c1 2.5 5 7 10 7a9.6 9.6 0 0 0 4.4-1.1"/></svg></button>
+      <div class="act-wrap">
+        <button class="icon-btn act-btn" id="btnActivity" title="Alerts and activity (mute them from your name menu)" aria-haspopup="dialog" aria-expanded="false">
+          <svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>
+          <span class="act-badge" id="actBadge" hidden></span>
+        </button>
+        <div class="act-pop activity" id="actPop" role="dialog" aria-label="Live activity" hidden>
+          <header class="panel-head">
+            <h2><span class="dot live"></span>Live activity</h2>
+            <span class="muted small" id="lastPoll"></span>
+            <button class="chip-btn clear-all" data-clear-all="event" title="Clear the activity feed">Clear</button>
+          </header>
+          <div class="list" id="listActivity"></div>
+        </div>
+      </div>
+    </div>
+
+    <main class="grid">
+      <!-- Inbox and Teams share one column: two tabs, one panel shown at a time -->
+      <div class="comms" id="comms" data-show="email">
+      <section class="panel" data-src="email">
+        <header class="panel-head">
+          <div class="tabs comms-tabs" role="tablist"><button class="tab on" data-comms="email" role="tab"><span class="dot"></span>Inbox<b class="ct" data-ct="email"></b></button><button class="tab" data-comms="chat" role="tab"><span class="dot"></span>Teams<b class="ct" data-ct="chat"></b></button></div>
+          <div class="chips" data-filter="email">
+            <button data-v="all" class="on">All</button><button data-v="unread">Unread</button>
+          </div>
+          <button class="chip-btn clear-all" data-clear-all="email" title="Clear everything shown here from the dashboard (nothing is deleted in Outlook)">Clear</button>
+        </header>
+        <div class="list" id="listEmail"><div class="skel"></div><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>
+      </section>
+
+      <section class="panel" data-src="chat">
+        <header class="panel-head">
+          <div class="tabs comms-tabs" role="tablist"><button class="tab" data-comms="email" role="tab"><span class="dot"></span>Inbox<b class="ct" data-ct="email"></b></button><button class="tab on" data-comms="chat" role="tab"><span class="dot"></span>Teams<b class="ct" data-ct="chat"></b></button></div>
+          <div class="chips" data-filter="chat">
+            <button data-v="all" class="on">All</button><button data-v="unread">Unread</button>
+          </div>
+          <button class="chip-btn clear-all" data-clear-all="chat" title="Clear everything shown here from the dashboard (nothing is deleted in Teams)">Clear</button>
+        </header>
+        <div class="list" id="listChat"><div class="skel"></div><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>
+      </section>
+      </div>
+
+      <section class="panel" data-src="ticket" id="ticketPanel" data-tab="sn">
+        <header class="panel-head">
+          <div class="tabs" id="ticketTabs" role="tablist"></div>
+          <div class="filter-wrap" id="filterWrap">
+            <button class="chip-btn filter-btn" id="filterBtn" title="Filter and group these cases" aria-haspopup="menu" aria-expanded="false">All</button>
+            <div class="filter-pop" id="filterPop" hidden>
+              <div class="chips" data-filter="ticket" id="snChips">
+                <button data-v="all" class="on">All</button><button data-v="high">P1–P2</button><button data-v="quiet" title="Cases nobody has updated for a while">Quiet</button><button data-v="replied" title="The customer (or someone else) wrote last">Replied</button><button data-v="waiting" title="You wrote last, or the case is awaiting info, and the customer hasn't replied">Waiting on customer</button>
+              </div>
+              <button class="chip-btn group-btn" id="groupBtn" title="Group cases by customer">By customer</button>
+            </div>
+          </div>
+          <button class="chip-btn" id="fxPortalBtn" data-action="fx-portal" hidden>Open portal ↗</button>
+        </header>
+        <div class="list" id="listTicket"><div class="skel"></div><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>
+      </section>
+
+      <!-- Snow: SPE (Snow License Manager DUJ) and Snow Atlas, one tab per region -->
+      <section class="panel" data-src="snow" id="snowPanel" data-tab="snow">
+        <header class="panel-head">
+          <div class="tabs" id="snowTabs" role="tablist"></div>
+          <button class="icon-btn check-btn" id="snowCheckBtn" data-action="snow-check" title="Check now" hidden><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5"/></svg></button>
+          <button class="icon-btn check-btn" id="atlasCheckBtn" data-action="atlas-check" title="Check now" hidden><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5"/></svg></button>
+          <button class="icon-btn check-btn" id="reportBtn" data-report="all" title="Customer report: inventory health and tickets raised" hidden><svg viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7"/></svg></button>
+        </header>
+        <div class="list" id="listSnow"><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>
+      </section>
+
+    </main>
+  </div>
+
+  <div class="modal-backdrop" id="settings" hidden>
+    <div class="modal set-modal" role="dialog" aria-modal="true" aria-labelledby="setTitle">
+      <header class="modal-head">
+        <div>
+          <h2 id="setTitle">Settings</h2>
+          <p class="muted small" id="setSub">Passwords and sign-ins are stored encrypted on this PC only.</p>
+        </div>
+        <button class="icon-btn" data-action="close" title="Close">
+          <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </header>
+
+      <div class="set-layout">
+      <!-- Side menu: one section at a time (built by app.js from the sections' data-sec) -->
+      <nav class="set-nav" id="setNav" aria-label="Settings sections"></nav>
+      <div class="modal-body">
+        <section class="conn v-set" data-sec="you">
+          <div class="conn-head"><div class="conn-icon you"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></div>
+            <div><h3>You &amp; your dashboard</h3><p class="muted small">Names shown in the header and browser tab</p></div></div>
+          <label class="field"><span>Your name</span>
+            <input id="fName" autocomplete="off" placeholder="e.g. Rob"><em class="saved" id="nameSaved">Saved</em></label>
+          <label class="field"><span>Dashboard name</span>
+            <input id="fAppName" autocomplete="off" maxlength="40" placeholder="ORBIT"><em class="saved" id="appNameSaved">Saved</em></label>
+          <label class="toggle" style="margin-top:14px">
+            <input type="checkbox" id="fStartup">
+            <span class="track"><span class="thumb"></span></span>
+            <span class="small"><strong>Start ORBIT when I sign in to Windows</strong><br><span class="muted">It starts quietly in the tray by the clock, so alerts and your morning summary arrive without opening anything.</span></span>
+          </label>
+        </section>
+
+        <section class="conn v-set" data-sec="appearance">
+          <div class="conn-head"><div class="conn-icon"><svg viewBox="0 0 24 24"><circle cx="13.5" cy="6.5" r="1.5"/><circle cx="17.5" cy="10.5" r="1.5"/><circle cx="8.5" cy="7.5" r="1.5"/><circle cx="6.5" cy="12.5" r="1.5"/><path d="M12 2a10 10 0 0 0 0 20c.9 0 1.6-.7 1.6-1.6 0-.4-.2-.8-.4-1.1-.3-.3-.4-.7-.4-1.1 0-.9.7-1.6 1.6-1.6H16a6 6 0 0 0 6-6c0-4.9-4.5-8.6-10-8.6z"/></svg></div>
+            <div><h3>Appearance</h3><p class="muted small">Softcat colours, in dark or light. The sun/moon in the top bar switches too. Only changes how ORBIT looks on this PC.</p></div></div>
+          <!-- One theme, dark or light (7 Dec 2026): the other six colour themes were removed -->
+          <div class="theme-grid" id="themeGrid" role="radiogroup" aria-label="Light or dark">
+            <button type="button" class="swatch" data-mode="dark" role="radio"><span class="sw-prev"></span><span class="sw-name">Dark</span><span class="sw-tick">✓</span></button>
+            <button type="button" class="swatch" data-mode="light" role="radio"><span class="sw-prev"></span><span class="sw-name">Light</span><span class="sw-tick">✓</span></button>
+            <button type="button" class="swatch" data-mode="auto" role="radio"><span class="sw-prev"></span><span class="sw-name">Match Windows</span><span class="sw-tick">✓</span></button>
+          </div>
+          <!-- Space background (8 Dec 2026, Rob): how much of it, and whether it moves -->
+          <div class="sp-set">
+            <div class="sp-row"><span><strong>Background</strong><br><span class="muted small">Glows and stars behind every page.</span></span>
+              <div class="sp-seg" id="spLevel" role="radiogroup" aria-label="Background"><button type="button" data-v="full" role="radio">Full</button><button type="button" data-v="subtle" role="radio">Subtle</button><button type="button" data-v="off" role="radio">Off</button></div></div>
+            <div class="sp-row"><span><strong>Motion</strong><br><span class="muted small">Always stops when ORBIT is hidden or Windows is set to reduce motion.</span></span>
+              <div class="sp-seg" id="spMotion" role="radiogroup" aria-label="Motion"><button type="button" data-v="on" role="radio">Moving</button><button type="button" data-v="still" role="radio">Still</button></div></div>
+          </div>
+          <!-- Calm background and Launch sequence left Settings (7 Dec 2026, Rob); kept hidden so saved choices still work -->
+          <label class="toggle" style="margin-top:14px" hidden>
+            <input type="checkbox" id="fCalm">
+            <span class="track"><span class="thumb"></span></span>
+            <span class="small"><strong>Calm background</strong><br><span class="muted">Hide the moving stars and orbit rings.</span></span>
+          </label>
+          <label class="toggle" style="margin-top:14px" hidden>
+            <input type="checkbox" id="fLaunch">
+            <span class="track"><span class="thumb"></span></span>
+            <span class="small"><strong>Launch sequence</strong><br><span class="muted">Play the short start-up animation when ORBIT opens.</span></span>
+          </label>
+        </section>
+
+        <section class="conn v-set" data-sec="alerts">
+          <div class="conn-head"><div class="conn-icon"><svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></div>
+            <div><h3>Alerts</h3><p class="muted small">How ORBIT lets you know about new things</p></div></div>
+          <label class="toggle">
+            <input type="checkbox" id="fPrefAlerts">
+            <span class="track"><span class="thumb"></span></span>
+            <span class="small"><strong>Desktop alerts</strong><br><span class="muted">A Windows pop-up when something new arrives and ORBIT isn't in front.</span></span>
+          </label>
+          <label class="toggle" style="margin-top:12px">
+            <input type="checkbox" id="fPrefSound">
+            <span class="track"><span class="thumb"></span></span>
+            <span class="small"><strong>Sound</strong><br><span class="muted">A short chime with each alert.</span></span>
+          </label>
+          <label class="toggle" style="margin-top:12px">
+            <input type="checkbox" id="fPrefCalls">
+            <span class="track"><span class="thumb"></span></span>
+            <span class="small"><strong>Pause alerts during Teams calls</strong><br><span class="muted">One catch-up note when the call ends. To mute for a while, use the moon button at the top.</span></span>
+          </label>
+          <div class="set-row small">
+            <span><strong>Flag a case as quiet after</strong><br><span class="muted">For the Quiet filter and stats</span></span>
+            <select id="fPrefStale">
+              <option value="2">2 days</option><option value="3">3 days</option><option value="5">5 days</option>
+              <option value="7">7 days</option><option value="10">10 days</option><option value="14">14 days</option>
+            </select>
+          </div>
+        </section>
+
+        <section class="conn v-set" data-src="summary" data-sec="summary">
+          <div class="conn-head">
+            <div class="conn-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></div>
+            <div><h3>Morning summary</h3><p class="muted small">One round-up to start your day</p></div>
+            <span class="status" id="sumStatus"></span>
+          </div>
+          <label class="toggle">
+            <input type="checkbox" id="fSum">
+            <span class="track"><span class="thumb"></span></span>
+            <span class="small">Each morning, get one notification with your queues, Flexera cases, unread emails and chats. If you sign in late, it still arrives (up to 4 hours after).</span>
+          </label>
+          <div class="sum-settings">
+            <label class="field"><span>Time</span><input type="time" id="fSumTime" value="09:00"></label>
+            <label class="check small"><input type="checkbox" id="fSumWeekdays" checked> Weekdays only</label>
+          </div>
+          <div class="actions"><button class="btn" type="button" id="btnSumNow">Show it now</button></div>
+        </section>
+
+        <!-- Connections (7 Dec 2026): one list of every connection, drawn by app.js (refreshSetNav) -->
+        <section class="conn v-set" data-sec="connections">
+          <div class="conn-head"><div class="conn-icon"><svg viewBox="0 0 24 24"><path d="M9 7H6a5 5 0 0 0 0 10h3M15 7h3a5 5 0 0 1 0 10h-3M8 12h8"/></svg></div>
+            <div><h3>Connections</h3><p class="muted small">The systems ORBIT reads from. Everything is read-only. Click a line to set it up or change it.</p></div></div>
+          <div id="hubList"></div>
+        </section>
+
+        <section class="conn v-conn" data-src="local" data-sec="local">
+          <div class="conn-head">
+            <div class="conn-icon"><svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg></div>
+            <div><h3>This PC's notifications</h3><p class="muted small">Recommended · no sign-in needed</p></div>
+            <span class="status" id="localStatus"></span>
+          </div>
+          <label class="toggle">
+            <input type="checkbox" id="fLocal">
+            <span class="track"><span class="thumb"></span></span>
+            <span class="small">Read Teams and Outlook pop-ups on this laptop: messages, emails, calls and meeting reminders. ServiceNow tickets are picked up from emails that mention a ticket number. <strong>Nothing leaves this PC.</strong></span>
+          </label>
+          <div id="localHelp"></div>
+        </section>
+
+
+        <section class="conn v-conn" data-src="email" data-sec="email">
+          <div class="conn-head">
+            <div class="conn-icon"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 7 8 6 8-6"/></svg></div>
+            <div><h3>Outlook &amp; Teams</h3><p class="muted small">Microsoft 365 sign-in · shows your whole inbox and chat list</p></div>
+            <span class="status" id="msStatus"></span>
+          </div>
+          <div id="msAction"></div>
+          <details>
+            <summary>Advanced</summary>
+            <label class="field"><span>Tenant (directory) ID</span><input id="fTenant" placeholder="organizations"></label>
+            <label class="field"><span>App (client) ID</span><input id="fClient" placeholder="Leave empty to use Microsoft's Graph Command Line Tools app"></label>
+            <p class="muted small">Only change these if your IT team gave you an app registration to use.</p>
+          </details>
+        </section>
+
+        <section class="conn v-conn" data-src="ticket" data-sec="ticket">
+          <div class="conn-head">
+            <div class="conn-icon"><svg viewBox="0 0 24 24"><path d="M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v3a2 2 0 0 0 0 4v3a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-3a2 2 0 0 0 0-4z"/></svg></div>
+            <div><h3>ServiceNow</h3><p class="muted small">API access · shows your full ticket queue</p></div>
+            <span class="status" id="snStatus"></span>
+          </div>
+          <form id="snForm" autocomplete="off">
+            <label class="field"><span>Instance</span><input id="fInstance" placeholder="yourcompany.service-now.com" required></label>
+            <label class="field"><span>Sign in with</span>
+              <select id="fAuth">
+                <option value="oauth">ServiceNow sign-in window (recommended)</option>
+                <option value="basic">Username &amp; password</option>
+                <option value="apikey">API key</option>
+                <option value="bearer">OAuth token</option>
+              </select></label>
+            <div id="oauthBox">
+              <div class="setup-note" id="oauthSetup">
+                <strong>One-time setup by your ServiceNow admin</strong>
+                <p>ServiceNow only allows sign-in windows for apps your admin has registered. Ask them to create an
+                  <em>OAuth API endpoint for external clients</em> (System OAuth → Application Registry) with this redirect URL, then send you its Client ID and Client secret:</p>
+                <code class="copy-url" id="redirectUrl" data-copy="">http://localhost:8787</code>
+              </div>
+              <label class="field"><span>Client ID</span><input id="fOauthId" autocomplete="off"></label>
+              <label class="field"><span>Client secret</span><input id="fOauthSecret" type="password" autocomplete="new-password"></label>
+            </div>
+            <div id="credBox">
+              <label class="field" id="userField"><span>Username</span><input id="fUser" autocomplete="off"></label>
+              <label class="field"><span id="secretLabel">Password</span><input id="fSecret" type="password" autocomplete="new-password"></label>
+            </div>
+            <details id="queueBox" open>
+              <summary>Queues (one tab each)</summary>
+              <p class="muted small tip">Paste a link to any ServiceNow list, such as your team's unassigned queue, or just its filter. Each queue becomes a tab in the Tickets panel.</p>
+              <div id="queueList"></div>
+              <div class="actions">
+                <button type="button" class="btn ghost" id="addQueue">+ Add a queue</button>
+                <button type="button" class="btn" id="saveQueues">Save queues</button>
+              </div>
+              <p class="ok-msg small" id="queuesSaved" hidden>Saved.</p>
+            </details>
+            <details class="conn-more" id="caseBox">
+              <summary><span class="row-chev" aria-hidden="true"></span>Advanced <span class="muted small">· "Raise case" defaults: case table, channel, impact, urgency, category, offering, group</span></summary>
+              <p class="muted small tip"><strong>Raise case</strong> opens ServiceNow's New Case form already filled in; you check it and press Submit. Use the names exactly as they appear in ServiceNow.</p>
+              <div class="sw-grid two">
+                <label class="field"><span>Case table</span><input id="cdTable" autocomplete="off" spellcheck="false"></label>
+                <label class="field"><span>Channel</span><input id="cdChannel" autocomplete="off"></label>
+                <label class="field"><span>Impact</span><input id="cdImpact" autocomplete="off"></label>
+                <label class="field"><span>Urgency</span><input id="cdUrgency" autocomplete="off"></label>
+                <label class="field"><span>Category</span><input id="cdCategory" autocomplete="off"></label>
+                <label class="field"><span>Subcategory</span><input id="cdSubcategory" autocomplete="off"></label>
+                <label class="field"><span>Service offering</span><input id="cdOffering" autocomplete="off"></label>
+                <label class="field"><span>Assignment group</span><input id="cdGroup" autocomplete="off"></label>
+              </div>
+              <div class="actions"><button type="button" class="btn" id="cdSave">Save defaults</button><span class="ok-msg small" id="cdSaved" hidden>Saved.</span></div>
+            </details>
+            <p class="err" id="snError" hidden></p>
+            <div class="actions">
+              <button type="submit" class="btn" id="snConnect">Connect ServiceNow</button>
+              <button type="button" class="btn ghost" id="snDisconnect" hidden>Disconnect</button>
+            </div>
+          </form>
+        </section>
+
+        <section class="conn v-conn" data-src="flexera" data-sec="flexera">
+          <div class="conn-head">
+            <div class="conn-icon"><svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 13h18"/></svg></div>
+            <div><h3>Flexera</h3><p class="muted small">Support cases from the Flexera community portal</p></div>
+            <span class="status" id="fxStatus"></span>
+          </div>
+          <label class="toggle">
+            <input type="checkbox" id="fFx">
+            <span class="track"><span class="thumb"></span></span>
+            <span class="small">Follow your Flexera cases from the emails Flexera sends ("Case #…"). New cases, updates, replies needed and closures appear in the <strong>Flexera</strong> tab and alert you. No extra sign-in needed.</span>
+          </label>
+          <label class="field"><span>Portal address</span><input id="fFxUrl" autocomplete="off" placeholder="https://community.flexera.com/s/case/Case/Default"></label>
+          <p class="muted small tip">Flexera's portal doesn't let other apps sign in to it, so ORBIT can't read cases straight from it. <strong>Open portal</strong> opens it in its own window, where you sign in as usual and Edge remembers you.</p>
+          <div class="actions"><button class="btn" type="button" data-action="fx-portal">Open Flexera portal</button></div>
+        </section>
+
+        <!-- Snow License Manager and Snow Atlas (7 Dec 2026, Rob): a neat list, a pop-up with only the essential fields, a ⋯ menu per row
+             for the extras, and one folded Advanced section. The list, pop-up and menu are drawn by app.js (cx-*). -->
+        <section class="conn v-conn" data-src="snow" data-sec="snow">
+          <div class="conn-head">
+            <div class="conn-icon"><svg viewBox="0 0 24 24"><path d="M12 2v20M4.2 7l15.6 10M4.2 17 19.8 7"/><path d="m9.5 3.5 2.5 2 2.5-2M9.5 20.5l2.5-2 2.5 2"/></svg></div>
+            <div><h3>Snow License Manager</h3><p class="muted small">Dedicated and hosted sites. One API account per site. Read-only.</p></div>
+            <span class="status" id="snowStatus"></span>
+            <button type="button" class="btn cx-add" id="addSnowSite">+ Add site</button>
+          </div>
+          <div id="snowSites" class="cx-list"></div>
+          <p class="err" id="snowError" hidden></p>
+          <p class="ok-msg small" id="snowSaved" hidden></p>
+          <details class="cx-adv">
+            <summary><span class="row-chev" aria-hidden="true"></span>Advanced <span class="muted small">check timings and how to set up an account</span></summary>
+            <div class="cx-advb">
+              <h4>Checks</h4>
+              <div class="sw-grid three">
+                <label class="field"><span>DUJ late after (hours without new data)</span><input id="fSnowDuj" type="number" min="6" max="96" step="1"></label>
+                <label class="field"><span>Not inventoried after (days)</span><input id="fSnowStale" type="number" min="1" max="90" step="1"></label>
+                <label class="field"><span>Healthy at this % of devices reporting</span><input id="fSnowBad" type="number" min="10" max="99" step="5"></label>
+              </div>
+              <p class="muted small snow-explain" id="snowExplain"></p>
+              <h4>How to set up an account</h4>
+              <p class="cx-guide">Use an account in Snow's <em>API Users</em> role, set up in Snow Management and Configuration Center. Ask your Snow admin if you don't have one: an API account can't log in to the website, and your normal login won't work here. Passwords are stored encrypted on this PC only.</p>
+            </div>
+          </details>
+        </section>
+
+        <section class="conn v-conn" data-src="atlas" data-sec="atlas">
+          <div class="conn-head">
+            <div class="conn-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></svg></div>
+            <div><h3>Snow Atlas</h3><p class="muted small">One app registration per customer. Read-only.</p></div>
+            <span class="status" id="atlasStatus"></span>
+            <button type="button" class="btn cx-add" data-atlas-add="westeurope">+ Add customer</button>
+          </div>
+          <div id="atlasTenants" class="cx-list"></div>
+          <p class="err" id="atlasError" hidden></p>
+          <details class="cx-adv">
+            <summary><span class="row-chev" aria-hidden="true"></span>Advanced <span class="muted small" id="atlasTimings"></span></summary>
+            <div class="cx-advb">
+              <h4>Checks</h4>
+              <div class="sw-grid three">
+                <label class="field"><span>Check every (hours)</span><input id="fAtlasEvery" type="number" min="1" max="24" step="1"></label>
+                <label class="field"><span>Late after (hours with no scans)</span><input id="fAtlasFresh" type="number" min="6" max="96" step="1"></label>
+                <label class="field"><span>Not scanned after (days)</span><input id="fAtlasStale" type="number" min="1" max="90" step="1"></label>
+              </div>
+              <label class="field"><span>Partner email domains (their sign-ins count as Softcat, not the customer, in Engagement)</span><input id="fAtlasPartners" type="text" maxlength="400" placeholder="softcat.com" autocomplete="off" spellcheck="false"></label>
+              <p class="muted small snow-explain" id="atlasExplain"></p>
+              <h4>Export</h4>
+              <div class="exp-line"><button type="button" class="chip-btn" id="atlasUsersExport" title="Everyone who can sign in to each customer's Snow Atlas: one CSV per customer in a zip in your Downloads, with a summary. Needs each customer's Org ID and the 'View users' permission.">Export platform users for every customer (CSV)</button><span class="small muted" id="atlasUsersMsg"></span></div>
+              <h4>How to set up a customer</h4>
+              <div class="cx-guide">
+                <p>In the customer's Snow Atlas, go to <em>Settings › Application registrations › Create registration</em>. Under Permissions:</p>
+                <ol class="small">
+                  <li><em>SAM applications</em> tab: type <code>Read</code> in the <em>Right</em> column filter, then tick the select-all box. That ticks every Read permission and no Write ones.</li>
+                  <li><em>System</em> tab: do the same.</li>
+                  <li>Never tick anything marked <em>Write</em>, <em>Update</em>, <em>Create</em> or <em>Delete</em>. Save, and copy the client ID and secret.</li>
+                </ol>
+                <p>If the customer won't allow everything, Technical health needs at least: <em>Computers › View computer data</em>, <em>Saas Management › View SaaS connectors</em>, <em>Containers › View health status</em> and <em>View configuration of container connectors</em> (SAM applications tab), plus <em>Applications › View managed application clients</em>, <em>Customer › View application registrations</em> and <em>Licences › View license entitlements</em> (System tab). If there's a Data visibility section, tick the top (root) node or no computers are shared.</p>
+                <p>The <strong>Org ID</strong> is under <em>Settings › Licenses and usage › General information</em>. It gives ORBIT their licences and when they end, plus Extenders and connectors. Then use <strong>⋯ › Check permissions</strong> on their row.</p>
+              </div>
+            </div>
+          </details>
+        </section>
+
+        <section class="conn v-conn" data-src="aternity" data-sec="aternity" id="aternityBox">
+          <div class="conn-head">
+            <div class="conn-icon"><svg viewBox="0 0 24 24"><path d="M3 18h18M5 18V9M10 18V5M15 18v-7M20 18v-4"/></svg></div>
+            <div><h3>Riverbed Aternity <span class="preview-tag" title="Only Check access for now: Technical health, Renewals and Engagement come next">Preview</span></h3><p class="muted small">Check what each Aternity login can read. Read-only.</p></div>
+            <span class="status" id="aternityStatus"></span>
+          </div>
+          <div id="aternityLogins"></div>
+          <button type="button" class="chip-btn region-add" id="aternityAdd">+ Add Aternity login</button>
+          <details class="conn-more">
+            <summary><span class="row-chev" aria-hidden="true"></span>How to add a login</summary>
+            <div class="setup-note">
+              <strong>An Aternity user with the OData REST API role</strong>
+              <p>In the customer's Aternity, the user needs the <em>OData REST API</em> role. Then open <em>User icon → REST API Access</em>: copy the <em>OData URL</em> into API address, and use that user's username and password. SSO users generate a REST API password there once (Aternity's REST API doesn't use single sign-on). If one Softcat login can see several customer accounts, add it once: Check access lists every account it sees. The password is stored encrypted on this PC only and is only ever sent to that aternity.com address.</p>
+            </div>
+          </details>
+          <p class="err" id="aternityError" hidden></p>
+        </section>
+
+        <section class="conn v-set" data-src="share" data-sec="team">
+          <div class="conn-head">
+            <div class="conn-icon"><svg viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg></div>
+            <div><h3>Share with your team</h3><p class="muted small">Make an installer your teammates can run</p></div>
+          </div>
+          <p class="small share-text">Creates <strong>ORBIT-Team-Setup.zip</strong> in your Downloads folder. Each person who installs it gets the welcome setup and connects their own accounts.</p>
+          <ul class="share-list small">
+            <li class="yes">Included: the app and your team's shared settings (ServiceNow address, which tickets to show, ServiceNow sign-in app ID)</li>
+            <li class="no">Never included: your name, your sign-ins, passwords, API keys or any secrets</li>
+          </ul>
+          <p class="err" id="shareError" hidden></p>
+          <p class="ok-msg small" id="shareDone" hidden></p>
+          <div class="actions"><button class="btn" type="button" id="btnShare">Create team installer</button></div>
+        </section>
+
+        <section class="conn v-set" data-src="share" data-sec="backup">
+          <div class="conn-head"><div class="conn-icon"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg></div>
+            <div><h3>Backup &amp; restore</h3><p class="muted small">Save your setup to a file, or bring it back on this PC or a new one.</p></div></div>
+          <p class="muted small" style="margin:0;line-height:1.5">Includes your name, theme, alerts, ticket queues, case defaults, Dedicated sites and Atlas customers (with tenant IDs). Restoring adds to what's here and doesn't remove anything.</p>
+          <label class="toggle">
+            <input type="checkbox" id="bkSecrets">
+            <span class="track"><span class="thumb"></span></span>
+            <span class="small"><strong>Include secrets</strong> (Atlas client secrets, Dedicated site passwords and the ServiceNow sign-in app's secret), locked with a password you choose. Nobody's own Microsoft or ServiceNow sign-in is ever included.</span>
+          </label>
+          <div id="bkPassBox" hidden>
+            <div class="sw-grid two">
+              <label class="field"><span>Password (12+ characters)</span><input id="bkPass" type="password" autocomplete="new-password"></label>
+              <label class="field"><span>Type it again</span><input id="bkPass2" type="password" autocomplete="new-password"></label>
+            </div>
+            <p class="muted small tip"><strong>Save a team file</strong> to set up a colleague: it has the customers, sites, ServiceNow address, queues and secrets, but not your name, theme or alerts. They connect their own Microsoft account, sign in to ServiceNow as themselves, and change the queues and their name. Send the file and the password separately.</p>
+          </div>
+          <div class="actions"><button class="btn" type="button" id="btnBackup">Save a backup</button><button class="btn" type="button" id="btnTeamFile" hidden>Save a team file</button><button class="btn ghost" type="button" id="btnRestore">Restore from a file</button></div>
+          <input type="file" id="restoreFile" accept=".json,application/json" hidden>
+          <div class="setup-note" id="bkUnlock" hidden>
+            <strong>This backup includes customer secrets</strong>
+            <p>Your settings are restored. Type the backup's password to add the secrets too, or skip and enter them in Connections.</p>
+            <label class="field"><span>Backup password</span><input id="bkUnlockPass" type="password" autocomplete="off"></label>
+            <div class="actions"><button class="btn" type="button" id="bkUnlockGo">Add secrets</button><button class="btn ghost" type="button" id="bkUnlockSkip">Skip</button></div>
+          </div>
+          <p class="err" id="backupErr" hidden></p>
+        </section>
+
+        <section class="conn v-set" data-sec="help">
+          <div class="conn-head"><div class="conn-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17.5v.01"/></svg></div>
+            <div><h3>Help &amp; diagnostics</h3><p class="muted small">Check ORBIT is running, see what's new, or start the setup again.</p></div></div>
+          <div class="set-row"><span><strong>Diagnostics</strong><br><span class="muted small">Is everything running? Last checks, connection status and recent errors.</span></span><button class="btn ghost" type="button" id="btnDiagnostics">Open</button></div>
+          <div class="set-row"><span><strong>What's new in ORBIT</strong><br><span class="muted small">See the latest updates again.</span></span><button class="btn ghost" type="button" id="btnWhatsNew">Show</button></div>
+          <div class="set-row"><span><strong>Run setup again</strong><br><span class="muted small">Accounts, Snow sites, preferences and the quick tour.</span></span><button class="btn ghost" type="button" id="btnRerunSetup">Start</button></div>
+          <label class="toggle" style="margin-top:14px">
+            <input type="checkbox" id="fDemo">
+            <span class="track"><span class="thumb"></span></span>
+            <span><strong>Show sample data</strong><br><span class="muted small">Demo mode. Turns off automatically when you connect an account.</span></span>
+          </label>
+        </section>
+      </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Case preview (tickets + Flexera) -->
+  <aside class="drawer" id="drawer" hidden aria-labelledby="drawerTitle">
+    <header class="drawer-head">
+      <div><span class="num" id="drawerNum"></span><h2 id="drawerTitle"></h2></div>
+      <button class="icon-btn" id="drawerClose" title="Close (Esc)"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </header>
+    <div class="drawer-body" id="drawerBody"></div>
+  </aside>
+
+  <!-- Snooze menu -->
+  <div class="snooze-menu" id="snoozeMenu" hidden role="menu"></div>
+
+  <!-- Search everything (Ctrl+K) -->
+  <div class="search-backdrop" id="search" hidden>
+    <div class="search-box" role="dialog" aria-label="Search">
+      <div class="search-input"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input id="searchInput" placeholder="Search emails, chats, tickets, customers, Flexera cases…" autocomplete="off"><kbd>Esc</kbd></div>
+      <div class="search-results" id="searchResults"></div>
+    </div>
+  </div>
+
+  <!-- Customers page: every Dedicated and Atlas customer as a tile, with health score, inventory, cases, licences and QBR dates -->
+  <div class="cust-page" id="custPage" hidden role="dialog" aria-labelledby="cpTitle">
+    <header class="cp-head">
+      <div class="cp-title"><h2 id="cpTitle">Technical health</h2><p class="muted small" id="cpSub">Last 30 days</p></div>
+      <input id="cpSearch" class="cp-search" type="search" placeholder="Search customers" autocomplete="off">
+      <div class="chips cp-filters" id="cpFilters">
+        <button data-f="all" class="on">All</button><button data-f="attention">Needs attention</button><button data-f="watch">Worth watching</button>
+        <button data-f="case">Case raised</button><button data-f="licence">Licences</button><button data-f="qbr">QBR soon</button>
+      </div>
+      <select id="cpSort" class="cp-sort" title="Sort"><option value="score">Lowest score first</option><option value="name">Name</option><option value="inv">Least inventoried</option></select>
+      <button class="icon-btn" id="cpClose" title="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </header>
+    <div class="cp-attention" id="cpAttention" hidden></div>
+    <div class="cp-grid" id="cpGrid"></div>
+  </div>
+
+  <!-- Health map (1 Dec 2026): every customer by Technical health and Engagement, with the week's movement; presentation mode -->
+  <div class="cust-page map-page" id="mapPage" hidden role="dialog" aria-labelledby="hmTitle">
+    <header class="cp-head">
+      <div class="cp-title"><h2 id="hmTitle">Health map</h2><p class="muted small" id="hmSub">Technical health across, Engagement up</p></div>
+      <div class="ep-actions"><button class="chip-btn" id="hmAnon" title="Show customers as Customer A, B, C… (for screens others can see)">Hide names</button><button class="chip-btn glow" id="hmPresent" title="Full screen, one slide at a time: arrow keys to move, A hides names, P pauses, Esc to leave">▶ Present</button></div>
+      <button class="icon-btn" id="hmClose" title="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </header>
+    <!-- Health map redesign (8 Dec 2026, Rob): search, platform, zone and "moved this week" filters; zone-coloured dots with names;
+         a click card; the same customers listed beside the map by zone -->
+    <div class="hm2-filters">
+      <label class="hm2-search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="hmQ" type="search" placeholder="Find a customer…" autocomplete="off"></label>
+      <div class="chips ep-src" id="hmSrc" title="Which platform"><button data-src="all" class="on">All</button><button data-src="atlas">Atlas</button><button data-src="spe">Dedicated</button><button data-src="hosted">Hosted</button></div>
+      <button type="button" class="hm2-tog" id="hmMoved"><span class="sw"></span>Moved this week</button>
+      <button type="button" class="chip-btn glow hm3-replay" id="hmReplay" hidden title="Watch every customer travel from where they were a week ago to now">▶ Replay the week</button>
+    </div>
+    <div class="hm3-tiles" id="hmZones"></div>
+    <div class="hm-body hm2">
+      <div class="hm-main"><div class="hm-chart" id="hmChart"></div>
+        <div class="hm-legend" id="hmLegend"></div><div class="hm2-pop" id="hmPop" hidden></div></div>
+      <aside class="hm-side hm2-side" id="hmList"></aside>
+    </div>
+  </div>
+
+  <!-- Presentation mode: full screen slides built from the health map -->
+  <!-- Present (rebuilt 8 Dec 2026, Rob; mock-up previews\clean-table\slides.html): six slides, click-through, space background -->
+  <div class="present ps" id="present" hidden>
+    <div class="ps-space"><div class="ps-orb o1"></div><div class="ps-orb o2"></div><div class="ps-orb o3"></div><canvas id="prStars"></canvas></div>
+    <div class="ps-top"><span class="ps-logo"><i></i>ORBIT</span><span>Customer health</span><span class="ps-sp"></span><button type="button" class="ps-pill" id="prAnon" title="Hide customer names (A)">Hide names</button><button type="button" class="ps-pill" id="prExit" title="Leave (Esc)">Exit</button></div>
+    <div class="ps-deck" id="prSlide"></div>
+    <div class="ps-bottom"><button type="button" class="ps-nav" id="prPrev" title="Back (←)">‹</button><div class="ps-steps" id="prDots"></div><span class="ps-keys"><b>←</b><b>→</b> move · <b>A</b> hide names · <b>Esc</b> leave</span><button type="button" class="ps-nav" id="prNext" title="Next (→)">›</button></div>
+  </div>
+
+  <!-- Customer engagement page: every Snow Atlas customer's engagement score as a tile, lowest first -->
+  <div class="cust-page eng-page" id="engPage" hidden role="dialog" aria-labelledby="epTitle">
+    <header class="cp-head">
+      <div class="cp-title"><h2 id="epTitle">Customer engagement <span class="preview-tag" title="The scoring is being tuned: weights and lines may change">Preview</span></h2><p class="muted small" id="epSub">How much each customer gets out of Snow Atlas</p></div>
+      <div class="ep-actions"><button class="chip-btn ep-read" id="engCheckBtn" title="Read everyone's engagement now"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5"/></svg>Read now</button><button class="chip-btn" id="epSetupBtn" title="What ORBIT can read for each customer, and what to ask them for">Setup status</button><button class="chip-btn" id="epScoringBtn" title="Weights, band lines and holds (preview)">Scoring</button><button class="chip-btn glow" id="epBossBtn" title="A one-page PDF summary of every customer's engagement">Summary</button></div>
+      <input id="epSearch" class="cp-search" type="search" placeholder="Search customers" autocomplete="off">
+      <div class="ep-filterbar">
+        <div class="chips ep-src" id="epSrc" title="Which platform">
+          <button data-src="all" class="on">All</button><button data-src="atlas" title="Snow Atlas customers only">Atlas</button><button data-src="spe" title="SPE (shared Dedicated, Snow License Manager) customers only: scored on data health">SPE</button><button data-src="hosted" title="Customers whose own Snow License Manager we host: scored on data health">Hosted</button>
+        </div>
+        <div class="chips cp-filters ep-status" id="epFilters">
+          <button data-f="all" class="on">Any score</button><button data-f="red"><i class="dot red"></i>Red</button><button data-f="amber"><i class="dot amber"></i>Amber</button><button data-f="green"><i class="dot green"></i>Green</button><button data-f="down" title="Score lower than a month ago">Falling</button><button data-f="risk" title="Some or high risk of not renewing">May not renew</button><button data-f="none">Not scored</button>
+        </div>
+      </div>
+      <select id="epSort" class="cp-sort" title="Sort"><option value="score">Lowest score first</option><option value="name">Name</option><option value="trend">Biggest fall first</option></select>
+      <button class="icon-btn" id="epClose" title="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </header>
+    <div class="ep-scroll">
+      <div class="ep-summary" id="epSummary"></div>
+      <div class="ep-risk" id="epRisk"></div>
+      <div class="cp-grid" id="epGrid"></div>
+    </div>
+  </div>
+
+  <!-- Recurring issues (26 Nov 2026): the same problem across many customers, with an email to copy; and renewal risk.
+       (The separate Renewals page was removed at Rob's request: renewal dates stay on each report and in Renewal risk.) -->
+  <div class="cust-page ren-page camp-page" id="campPage" hidden role="dialog" aria-labelledby="cmTitle">
+    <header class="cp-head">
+      <div class="cp-title"><h2 id="cmTitle">Recurring issues</h2><p class="muted small" id="cmSub"></p></div>
+      <div class="chips cp-filters" id="cmTabs"><button data-t="camp" class="on">Issues</button><button data-t="risk">Renewal risk</button></div>
+      <button class="icon-btn" id="cmClose" title="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </header>
+    <div class="ep-summary" id="cmSummary"></div>
+    <div class="cm-body" id="cmBody"></div>
+  </div>
+
+  <!-- Engagement tools: setup status for every customer, and the scoring settings -->
+  <div class="modal-backdrop" id="engTool" hidden>
+    <div class="modal report-modal eng-modal" role="dialog" aria-labelledby="etTitle">
+      <header class="modal-head">
+        <div><h2 id="etTitle"></h2><p class="muted small" id="etSub"></p></div>
+        <button class="icon-btn" id="etClose" title="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      </header>
+      <div class="modal-body" id="etBody"></div>
+    </div>
+  </div>
+
+  <!-- One customer's engagement dashboard -->
+  <div class="modal-backdrop" id="engDash" hidden>
+    <div class="modal report-modal eng-modal" role="dialog" aria-labelledby="edTitle">
+      <header class="modal-head">
+        <div><h2 id="edTitle">Customer engagement</h2><p class="muted small" id="edSub"></p></div>
+        <div class="ed-head-btns" id="edHeadBtns"></div>
+        <button class="icon-btn" id="edClose" title="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      </header>
+      <div class="modal-body" id="edBody"></div>
+    </div>
+  </div>
+
+  <!-- Customer report: inventory health and tickets raised, per customer or everyone, by period -->
+  <div class="modal-backdrop" id="report" hidden>
+    <div class="modal report-modal" role="dialog" aria-labelledby="rpTitle">
+      <header class="modal-head">
+        <div><h2 id="rpTitle">Customer report</h2><p class="muted small" id="rpSub">Inventory health and tickets raised</p></div>
+        <button class="icon-btn" id="rpClose" title="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      </header>
+      <div class="rp-controls">
+        <label class="field rp-cust"><span>Customer</span><select id="rpCustomer"><option value="all">All customers</option></select></label>
+        <div class="chips rp-periods" id="rpPeriods"><button data-period="week">Week</button><button data-period="month">Month</button><button data-period="quarter">Quarter</button><button data-period="year">Year</button></div>
+        <div class="rp-export"><button class="chip-btn" id="rpCsv" title="Download as a CSV file (opens in Excel)">Export CSV</button><button class="chip-btn" id="rpPdf" title="Save a designed PDF of this report to your Downloads folder and open it">Export PDF</button></div>
+      </div>
+      <div class="modal-body" id="rpBody"></div>
+    </div>
+  </div>
+
+  <!-- This week's numbers -->
+  <div class="modal-backdrop" id="stats" hidden>
+    <div class="modal stats-modal" role="dialog" aria-labelledby="statsTitle">
+      <header class="modal-head">
+        <div><h2 id="statsTitle">This week</h2><p class="muted small" id="statsSub">Your ServiceNow cases at a glance</p></div>
+        <button class="icon-btn" id="statsClose" title="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      </header>
+      <div class="modal-body" id="statsBody"></div>
+    </div>
+  </div>
+
+  <!-- First-launch setup -->
+  <div class="welcome" id="welcome" hidden>
+    <div class="welcome-card" role="dialog" aria-modal="true" aria-labelledby="wTitle">
+      <div class="welcome-logo" aria-hidden="true">
+        <svg viewBox="0 0 200 200">
+          <g transform="rotate(-24 100 100)"><path class="om-back" d="M10 100A90 24 0 0 1 190 100"/><circle class="om-sat" r="8"/></g>
+          <circle class="om-o" cx="100" cy="100" r="54" mask="url(#omCut)"/>
+          <g transform="rotate(-24 100 100)"><path class="om-front" d="M190 100A90 24 0 0 1 10 100"/><circle class="om-sat om-sat-f" r="8"/></g>
+        </svg>
+      </div>
+      <div class="steps" id="wSteps"><i class="on"></i><i></i><i></i><i></i><i></i></div>
+
+      <section class="w-step" data-step="1">
+        <h2 id="wTitle">Welcome to <span class="grad" id="wAppName">ORBIT</span></h2>
+        <p class="w-lead">Your Outlook, Teams, ServiceNow and Snow customers in one place, with an alert the moment something needs you. Setup takes a few minutes, and you can skip any step.</p>
+        <label class="field"><span>What should we call you?</span><input id="wName" autocomplete="given-name" placeholder="Your first name" maxlength="40"></label>
+        <div class="w-team">
+          <div class="w-text"><strong>Got a team file from a colleague?</strong><span>It sets up every Dedicated site and Atlas customer, with their secrets, in one go. You'll need the password they sent you separately.</span></div>
+          <input type="file" id="wTeamFile" accept=".json,application/json" hidden>
+          <button class="btn ghost" id="wTeamPick">Import team file</button>
+          <div class="w-team-pass" id="wTeamBox" hidden>
+            <label class="field"><span>Team file password</span><input type="password" id="wTeamPass" autocomplete="off"></label>
+            <button class="btn" id="wTeamGo">Add the secrets</button>
+          </div>
+          <p class="small" id="wTeamMsg" hidden></p>
+        </div>
+        <div class="actions end"><button class="btn primary" id="wNext1">Continue</button></div>
+      </section>
+
+      <section class="w-step" data-step="2" hidden>
+        <h2>Your accounts</h2>
+        <p class="w-lead">Connect whatever you use. You can change these any time under <strong>Connections</strong>.</p>
+        <div class="w-row" data-src="local">
+          <div class="conn-icon"><svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg></div>
+          <div class="w-text"><strong>This PC's notifications</strong><span>Instant alerts from Teams and Outlook pop-ups, with no sign-in. Nothing leaves your PC.</span></div>
+          <label class="toggle"><input type="checkbox" id="wLocal" checked><span class="track"><span class="thumb"></span></span></label>
+        </div>
+        <div class="w-row" data-src="email">
+          <div class="conn-icon"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 7 8 6 8-6"/></svg></div>
+          <div class="w-text"><strong>Outlook &amp; Teams</strong><span>Your whole inbox and chat list. Sign in with your work account.</span></div>
+          <div class="w-act" id="wMs"></div>
+        </div>
+        <div class="w-row" data-src="ticket">
+          <div class="conn-icon"><svg viewBox="0 0 24 24"><path d="M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v3a2 2 0 0 0 0 4v3a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-3a2 2 0 0 0 0-4z"/></svg></div>
+          <div class="w-text"><strong>ServiceNow</strong><span id="wSnText">Your ticket queue.</span></div>
+          <div class="w-act" id="wSn"></div>
+        </div>
+        <div class="w-row" data-src="flexera">
+          <div class="conn-icon"><svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 13h18"/></svg></div>
+          <div class="w-text"><strong>Flexera</strong><span>Follows your support cases from Flexera's emails. Open the portal once to sign in.</span></div>
+          <div class="w-act w-fx"><button class="btn ghost" data-action="fx-portal">Open portal</button>
+            <label class="toggle"><input type="checkbox" id="wFx" checked><span class="track"><span class="thumb"></span></span></label></div>
+        </div>
+        <div class="actions spread"><button class="btn ghost" id="wBack2">Back</button><button class="btn primary" id="wNext2">Continue</button></div>
+      </section>
+
+      <section class="w-step" data-step="3" hidden>
+        <h2>Snow</h2>
+        <p class="w-lead">ORBIT checks your Dedicated sites and Snow Atlas customers every few hours and tells you when inventory stops arriving.</p>
+        <h3 class="w-sub">Dedicated sites</h3>
+        <p class="small muted">Each site needs an account in Snow's "API Users" role. Leave a site blank to skip it. Sites ticked "Needs VPN" pause while you're off the work VPN.</p>
+        <div class="w-sites" id="wSnowRows"></div>
+        <div class="w-alerts"><button class="btn" id="wSnowSave">Save sites</button><span id="wSnowMsg" class="muted small"></span></div>
+        <h3 class="w-sub">Snow Atlas customers</h3>
+        <p class="small" id="wAtlasSum"></p>
+        <div class="actions spread"><button class="btn ghost" id="wBack3">Back</button><button class="btn primary" id="wNext3">Continue</button></div>
+      </section>
+
+      <section class="w-step" data-step="4" hidden>
+        <h2>A few preferences</h2>
+        <div class="w-row">
+          <div class="w-text"><strong>Desktop alerts</strong><span>A pop-up when something new arrives, even when ORBIT's window is in the background.</span></div>
+          <div class="w-act"><button class="btn" id="wAlerts">Turn on desktop alerts</button></div>
+        </div>
+        <p class="small muted" id="wAlertsState"></p>
+        <div class="w-row">
+          <div class="w-text"><strong>Start ORBIT with Windows</strong><span>Opens quietly in the tray when you sign in.</span></div>
+          <label class="toggle"><input type="checkbox" id="wStartup"><span class="track"><span class="thumb"></span></span></label>
+        </div>
+        <div class="w-row">
+          <div class="w-text"><strong>Morning summary</strong><span>One note each morning with what needs you today.</span></div>
+          <div class="w-act w-sum"><input type="time" id="wSumTime" value="09:00"><label class="toggle"><input type="checkbox" id="wSum"><span class="track"><span class="thumb"></span></span></label></div>
+        </div>
+        <label class="field"><span>OrbPack emails go to</span><input type="email" id="wQbrTo" placeholder="Samtechnical@softcat.com" maxlength="120"></label>
+        <p class="small muted">When you set a customer's QBR date, ORBIT prepares an email with their OrbPack to this address, ready for you to send.</p>
+        <div class="actions spread"><button class="btn ghost" id="wBack4">Back</button><button class="btn primary" id="wNext4">Continue</button></div>
+      </section>
+
+      <section class="w-step" data-step="5" hidden>
+        <h2>You're all set<span id="wName3"></span></h2>
+        <p class="w-lead">Four things worth knowing:</p>
+        <div class="w-tour">
+          <div class="w-card"><strong>Customers</strong><span>The Customers button at the top: every customer as a tile with a health score. Click one for its report.</span></div>
+          <div class="w-card"><strong>Raise case</strong><span>A customer not inventorying gets a Raise case button. ServiceNow's form opens filled in, and the warning turns blue once the case is open.</span></div>
+          <div class="w-card"><strong>OrbPack and QBR dates</strong><span>In a customer's report: OrbPack (PDF), agreed actions, and Next QBR. ORBIT reminds you and prepares the email.</span></div>
+          <div class="w-card"><strong>Waiting on customer</strong><span>In the ticket filter: cases where you wrote last and the customer hasn't replied for a few days.</span></div>
+        </div>
+        <p class="small muted">You can run this setup again any time from Settings.</p>
+        <div class="actions spread"><button class="btn ghost" id="wBack5">Back</button><button class="btn primary" id="wFinish">Open ORBIT</button></div>
+      </section>
+
+      <button class="alt-link w-skip" id="wSkip">Skip setup for now</button>
+    </div>
+  </div>
+
+  <!-- What's new: shown once after each update -->
+  <div class="modal-backdrop" id="whatsNew" hidden>
+    <div class="modal wn-modal" role="dialog" aria-modal="true" aria-labelledby="wnTitle">
+      <header class="modal-head"><div><h2 id="wnTitle">What's new in ORBIT</h2><p class="muted small" id="wnDate"></p></div>
+        <button class="icon-btn" id="wnClose" title="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header>
+      <div class="modal-body" id="wnBody"></div>
+    </div>
+  </div>
+
+  <!-- Launch sequence: plays once each time the ORBIT window opens -->
+  <div class="launch" id="launch" hidden aria-hidden="true">
+    <div class="launch-stage">
+      <svg class="launch-orb" viewBox="0 0 200 200">
+        <circle class="lo-glow" cx="100" cy="100" r="54"/>
+        <g transform="rotate(-24 100 100)"><path class="om-back lo-draw lo-d1" pathLength="1" d="M10 100A90 24 0 0 1 190 100"/><g class="lo-late"><circle class="om-sat lo-sat" r="8"/></g></g>
+        <g mask="url(#omCut)"><path class="om-o lo-o" pathLength="1" d="M100 46A54 54 0 1 1 100 154A54 54 0 1 1 100 46"/></g>
+        <g transform="rotate(-24 100 100)"><path class="om-front lo-draw lo-d2" pathLength="1" d="M190 100A90 24 0 0 1 10 100"/><g class="lo-late"><circle class="om-sat om-sat-f lo-sat" r="8"/></g></g>
+      </svg>
+      <div class="launch-name" id="launchName">ORBIT</div>
+      <div class="launch-greet" id="launchGreet">ORBIT is preparing to take off…</div>
+      <div class="launch-bar" id="launchBarWrap"><i id="launchBar"></i></div>
+      <div class="launch-end" id="launchEnd"></div>
+    </div>
+  </div>
+
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+  <script src="app.js"></script>
+  <script src="newlayout.js"></script>
+</body>
+</html>

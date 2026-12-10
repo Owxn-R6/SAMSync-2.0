@@ -94,6 +94,15 @@ param n8nImage string = 'ghcr.io/n8n-io/n8n:latest'
 @secure()
 param n8nEncryptionKey string = ''
 
+@description('Feature flag: deploy the parallel ORBIT API and Site Container Apps (off by default, so existing deploys are unchanged)')
+param enableOrbit bool = false
+
+@description('Container image for ORBIT API')
+param orbitApiImage string = 'mcr.microsoft.com/azuredocs/containerapps-helloworld:latest'
+
+@description('Container image for ORBIT Site')
+param orbitSiteImage string = 'mcr.microsoft.com/azuredocs/containerapps-helloworld:latest'
+
 var uniqueSuffix = take(uniqueString(resourceGroup().id, environmentName), 6)
 var cleanPrefix = toLower(replace(namePrefix, '-', ''))
 var storageAccountName = take('${cleanPrefix}${environmentName}${uniqueSuffix}', 24)
@@ -105,6 +114,7 @@ var logAnalyticsName = 'log-${namePrefix}-${environmentName}'
 var serviceBusName = 'sb-${namePrefix}-${environmentName}-${uniqueSuffix}'
 var keyVaultName = take('kv-${namePrefix}-${environmentName}-${uniqueSuffix}', 24)
 var storageBlobDataContributorRoleId = 'ba92f5b4-2d11-453d-a403-e96b0029c9fe'
+var keyVaultSecretsUserRoleId = '4633458b-17de-408a-b874-0445c86b69e6'
 
 // -----------------------------------------------------------------------------
 // 1. Observability (Log Analytics capped for $0 Dev free grant)
@@ -706,6 +716,12 @@ resource autoEngineApp 'Microsoft.App/containerApps@2024-03-01' = {
                 name: 'VISUAL_WORKFLOW_URL'
                 value: 'https://ca-n8n-${environmentName}.${acaEnv.properties.defaultDomain}'
               }
+            ] : [],
+            enableOrbit ? [
+              {
+                name: 'ORBIT_API_URL'
+                value: 'https://ca-orbit-api-${environmentName}.internal.${acaEnv.properties.defaultDomain}'
+              }
             ] : []
           )
         }
@@ -713,6 +729,219 @@ resource autoEngineApp 'Microsoft.App/containerApps@2024-03-01' = {
       scale: {
         minReplicas: minReplicas
         maxReplicas: 1
+      }
+    }
+  }
+}
+
+// -----------------------------------------------------------------------------
+// 7. ORBIT (parallel to SAMSync, same environment, own identity and images).
+//    Off unless enableOrbit = true. Nothing above changes when it is off.
+//    Connection secrets for ORBIT's connectors are never app settings: the API reads them from Key Vault with
+//    mi-orbit-api (named in shared.platform_connections.key_vault_secret_ref).
+// -----------------------------------------------------------------------------
+resource orbitKeyVaultRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (enableOrbit && enableKeyVault) {
+  name: guid(resourceGroup().id, keyVaultName, miOrbitApi.id, keyVaultSecretsUserRoleId)
+  scope: keyVault
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', keyVaultSecretsUserRoleId)
+    principalId: miOrbitApi.properties.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
+resource orbitApiApp 'Microsoft.App/containerApps@2024-03-01' = if (enableOrbit) {
+  name: 'ca-orbit-api-${environmentName}'
+  location: location
+  identity: {
+    type: 'UserAssigned'
+    userAssignedIdentities: {
+      '${miOrbitApi.id}': {}
+    }
+  }
+  properties: {
+    managedEnvironmentId: acaEnv.id
+    workloadProfileName: 'Consumption'
+    configuration: {
+      activeRevisionsMode: 'Single'
+      ingress: {
+        external: false
+        targetPort: 8080
+        transport: 'auto'
+      }
+      registries: !empty(ghcrUsername) && !empty(ghcrPassword) ? [
+        {
+          server: 'ghcr.io'
+          username: ghcrUsername
+          passwordSecretRef: 'ghcr-pat'
+        }
+      ] : []
+      secrets: concat(
+        [
+          {
+            name: 'pg-conn'
+            value: 'Host=${postgresServer.properties.fullyQualifiedDomainName};Database=${pgDbName};Username=${postgresAdminLogin};Password=${postgresAdminPassword};Ssl Mode=Require;'
+          }
+        ],
+        !empty(ghcrPassword) ? [
+          {
+            name: 'ghcr-pat'
+            value: ghcrPassword
+          }
+        ] : [],
+        empty(authSigningKey) ? [] : [
+          {
+            name: 'auth-signing-key'
+            value: authSigningKey
+          }
+        ],
+        empty(internalServiceKey) ? [] : [
+          {
+            name: 'internal-service-key'
+            value: internalServiceKey
+          }
+        ]
+      )
+    }
+    template: {
+      containers: [
+        {
+          name: 'orbit-api'
+          image: orbitApiImage
+          resources: {
+            cpu: json('0.25')
+            memory: '0.5Gi'
+          }
+          probes: [
+            {
+              type: 'Liveness'
+              httpGet: {
+                path: '/health'
+                port: 8080
+              }
+              initialDelaySeconds: 10
+              periodSeconds: 30
+            }
+          ]
+          env: concat(
+            [
+              {
+                name: 'ASPNETCORE_URLS'
+                value: 'http://+:8080'
+              }
+              {
+                name: 'ASPNETCORE_ENVIRONMENT'
+                value: environmentName == 'prod' ? 'Production' : 'Development'
+              }
+              {
+                name: 'AZURE_CLIENT_ID'
+                value: miOrbitApi.properties.clientId
+              }
+              {
+                name: 'STORAGE_ACCOUNT_URL'
+                value: storageAccount.properties.primaryEndpoints.blob
+              }
+              {
+                name: 'NOTIFY_ENGINE_URL'
+                value: 'https://${notifyEngineApp.properties.configuration.ingress.fqdn}'
+              }
+              {
+                name: 'AUTO_ENGINE_URL'
+                value: 'https://ca-auto-engine-${environmentName}.internal.${acaEnv.properties.defaultDomain}'
+              }
+              {
+                name: 'SAMSYNC_API_URL'
+                value: 'https://${samsyncApiApp.properties.configuration.ingress.fqdn}'
+              }
+              {
+                name: 'ConnectionStrings__Default'
+                secretRef: 'pg-conn'
+              }
+            ],
+            enableKeyVault ? [
+              {
+                name: 'KEY_VAULT_URL'
+                value: 'https://${keyVaultName}${environment().suffixes.keyvaultDns}/'
+              }
+            ] : [],
+            empty(authSigningKey) ? [] : [
+              {
+                name: 'AUTH_SIGNING_KEY'
+                secretRef: 'auth-signing-key'
+              }
+            ],
+            empty(internalServiceKey) ? [] : [
+              {
+                name: 'INTERNAL_SERVICE_KEY'
+                secretRef: 'internal-service-key'
+              }
+            ]
+          )
+        }
+      ]
+      scale: {
+        minReplicas: minReplicas
+        maxReplicas: environmentName == 'dev' ? 1 : 3
+      }
+    }
+  }
+}
+
+resource orbitSiteApp 'Microsoft.App/containerApps@2024-03-01' = if (enableOrbit) {
+  name: 'ca-orbit-site-${environmentName}'
+  location: location
+  properties: {
+    managedEnvironmentId: acaEnv.id
+    workloadProfileName: 'Consumption'
+    configuration: {
+      activeRevisionsMode: 'Single'
+      ingress: {
+        external: true
+        targetPort: 80
+        transport: 'auto'
+        ipSecurityRestrictions: empty(allowedClientIp) ? [] : [
+          {
+            name: 'AllowSoftcatVpn'
+            description: 'Softcat VPN egress IP'
+            ipAddressRange: allowedClientIp
+            action: 'Allow'
+          }
+        ]
+      }
+      registries: !empty(ghcrUsername) && !empty(ghcrPassword) ? [
+        {
+          server: 'ghcr.io'
+          username: ghcrUsername
+          passwordSecretRef: 'ghcr-pat'
+        }
+      ] : []
+      secrets: !empty(ghcrPassword) ? [
+        {
+          name: 'ghcr-pat'
+          value: ghcrPassword
+        }
+      ] : []
+    }
+    template: {
+      containers: [
+        {
+          name: 'orbit-site'
+          image: orbitSiteImage
+          resources: {
+            cpu: json('0.25')
+            memory: '0.5Gi'
+          }
+          env: [
+            {
+              name: 'API_UPSTREAM_URL'
+              value: 'https://ca-orbit-api-${environmentName}.internal.${acaEnv.properties.defaultDomain}'
+            }
+          ]
+        }
+      ]
+      scale: {
+        minReplicas: minReplicas
+        maxReplicas: environmentName == 'dev' ? 1 : 3
       }
     }
   }
@@ -862,5 +1091,7 @@ output storageAccountName string = storageAccount.name
 output acaEnvironmentName string = acaEnv.name
 output miSamsyncApiId string = miSamsyncApi.id
 output miOrbitApiId string = miOrbitApi.id
+output orbitSiteUrl string = enableOrbit ? 'https://ca-orbit-site-${environmentName}.${acaEnv.properties.defaultDomain}' : ''
+output orbitApiInternalFqdn string = enableOrbit ? 'ca-orbit-api-${environmentName}.internal.${acaEnv.properties.defaultDomain}' : ''
 output miNotifyEngineId string = miNotifyEngine.id
 output miAutoEngineId string = miAutoEngine.id
