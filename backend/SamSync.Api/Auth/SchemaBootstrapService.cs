@@ -1,3 +1,4 @@
+using System.Data;
 using Microsoft.EntityFrameworkCore;
 using SamSyncOrbit.SharedData;
 
@@ -55,14 +56,22 @@ public sealed class SchemaBootstrapService(
     {
         try
         {
-            using var scope = scopeFactory.CreateScope();
+            await using var scope = scopeFactory.CreateAsyncScope();
             var db = scope.ServiceProvider.GetService<PlatformDbContext>();
             if (db is null)
             {
                 return;
             }
 
-            await db.Database.ExecuteSqlRawAsync(BootstrapSql, cancellationToken);
+            var conn = db.Database.GetDbConnection();
+            if (conn.State != ConnectionState.Open)
+            {
+                await conn.OpenAsync(cancellationToken);
+            }
+
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = BootstrapSql;
+            await cmd.ExecuteNonQueryAsync(cancellationToken);
             logger.LogInformation("Verified shared.api_clients and samsync Page Studio tables.");
         }
         catch (Exception ex)
