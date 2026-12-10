@@ -82,7 +82,7 @@ public sealed class OrbitController(IOrbitReadModel read, IOrbitStateStore store
         {
             // Connections, sign-ins and secrets are never saved from here: they move to shared.platform_connections + Key Vault
             if (!EditableSettings.Contains(key)) continue;
-            if (JsonNode.DeepEquals(prefs[key], value)) continue;
+            if ((prefs[key]?.ToJsonString() ?? "null") == (value?.ToJsonString() ?? "null")) continue;
             prefs[key] = value?.DeepClone();
             changed = true;
         }
@@ -299,7 +299,7 @@ public sealed class OrbitController(IOrbitReadModel read, IOrbitStateStore store
         var key = (string?)body["key"] ?? string.Empty;
         var name = ((string?)body["name"] ?? string.Empty).Trim();
         if (!IsCustomerKey(key)) return Ok(new { ok = false, error = "Unknown customer." });
-        if (name.Length > 60 || name.IndexOfAny(['<', '>', '"']) >= 0) return Ok(new { ok = false, error = "Use a plain name, up to 60 characters." });
+        if (name.Length > 60 || name.IndexOfAny(new[] { '<', '>', '"' }) >= 0) return Ok(new { ok = false, error = "Use a plain name, up to 60 characters." });
 
         var map = await store.GetDocAsync("analysts", ct);
         if (name.Length > 0) map[key] = name; else map.Remove(key);
@@ -353,7 +353,7 @@ public sealed class OrbitController(IOrbitReadModel read, IOrbitStateStore store
                 ["date"] = date.Length > 0 ? date : DateTime.UtcNow.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                 ["kind"] = (string?)body["kind"] == "win" ? "win" : "action",
                 ["text"] = text,
-                ["amount"] = TryNumber(body["amount"], out var amt) && amt is > 0 and < 1e9 ? Math.Round(amt, 2) : null,
+                ["amount"] = TryNumber(body["amount"], out var amt) && amt is > 0 and < 1e9 ? (JsonNode?)Math.Round(amt, 2) : null,
                 ["currency"] = "GBP",
                 ["score"] = null,
                 ["done"] = null,
@@ -402,7 +402,7 @@ public sealed class OrbitController(IOrbitReadModel read, IOrbitStateStore store
 
     // ------------------------------------------------------------------ suggestions & changes
 
-    private static readonly HashSet<string> SuggestAreas = ["reports", "screens", "data", "scores", "alerts", "bug", "other"];
+    private static readonly HashSet<string> SuggestAreas = new(StringComparer.Ordinal) { "reports", "screens", "data", "scores", "alerts", "bug", "other" };
 
     [HttpGet("suggestions")]
     public async Task<IActionResult> Suggestions(CancellationToken ct)
@@ -522,7 +522,7 @@ public sealed class OrbitController(IOrbitReadModel read, IOrbitStateStore store
     private static string Line(JsonNode? v, int max)
     {
         var s = v is JsonValue jv && jv.TryGetValue<string>(out var str) ? str : v?.ToString() ?? string.Empty;
-        s = string.Join(' ', s.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)).Trim();
+        s = string.Join(' ', s.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)).Trim();
         return s.Length > max ? s[..max] : s;
     }
 

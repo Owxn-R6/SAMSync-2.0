@@ -14,13 +14,13 @@ namespace Orbit.Api.Tests;
 public sealed class OrbitApiTests(WebApplicationFactory<Program> factory) : IClassFixture<WebApplicationFactory<Program>>
 {
     /// <summary>The only customers allowed in DemoData: fictional names. A real customer name here fails the build.</summary>
-    private static readonly HashSet<string> FictionalCustomers =
-    [
+    private static readonly HashSet<string> FictionalCustomers = new(StringComparer.Ordinal)
+    {
         "Contoso Pharma", "Fabrikam Bank", "Adatum Borough Council", "Proseware University", "Alpine Ski House", "Blue Yonder Airlines",
         "Margies Travel", "Tailwind Traders", "Contoso Motors Ltd", "University of Northwind", "Fabrikam Water Services",
         "Woodgrove Building Society", "Wide World University", "Litware Cleaning UK", "Contoso Retail", "Fabrikam Health",
         "Tailspin Councils", "Northwind Logistics",
-    ];
+    };
 
     private HttpClient Client()
     {
@@ -61,11 +61,11 @@ public sealed class OrbitApiTests(WebApplicationFactory<Program> factory) : ICla
         foreach (var (key, _) in scores)
         {
             var name = key.StartsWith("spe:") ? key.Split(':', 3)[2] : null;
-            if (name is not null) Assert.Contains(name, FictionalCustomers);
+            if (name is not null) Assert.True(FictionalCustomers.Contains(name), $"Not a fictional customer: {name}");
         }
 
         var eng = await Client().GetFromJsonAsync<JsonObject>("/api/engagement");
-        foreach (var c in eng!["customers"]!.AsArray()) Assert.Contains((string)c!["name"]!, FictionalCustomers);
+        foreach (var c in eng!["customers"]!.AsArray()) { var n = (string?)c?["name"] ?? string.Empty; Assert.True(FictionalCustomers.Contains(n), $"Not a fictional customer: {n}"); }
     }
 
     [Fact]
@@ -117,7 +117,7 @@ public sealed class OrbitApiTests(WebApplicationFactory<Program> factory) : ICla
         var entryId = (string)add!["added"]!["id"]!;
 
         var detail = await c.GetFromJsonAsync<JsonObject>("/api/engagement/customer?id=tailwind-traders");
-        Assert.Contains(detail!["plan"]!.AsArray(), p => (string?)p!["id"] == entryId);
+        Assert.True(detail!["plan"]!.AsArray().Any(p => (string?)p?["id"] == entryId));
     }
 
     [Fact]

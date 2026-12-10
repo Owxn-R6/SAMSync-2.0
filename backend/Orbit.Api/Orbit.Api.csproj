@@ -17,7 +17,8 @@
 
   <ItemGroup>
     <!-- ORBIT's built-in sample data (fictional customers only), served when there are no live connectors -->
-    <Content Include="DemoData\*.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- The Web SDK already includes *.json as Content, so update those items instead of adding them twice (NETSDK1022) -->
+    <Content Update="DemoData\*.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>
