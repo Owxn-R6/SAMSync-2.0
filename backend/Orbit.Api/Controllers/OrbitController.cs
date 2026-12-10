@@ -47,7 +47,7 @@ public sealed class OrbitController(IOrbitReadModel read, IOrbitStateStore store
     [HttpGet("state")]
     public async Task<IActionResult> State([FromQuery] int since, [FromQuery] string? have, CancellationToken ct)
     {
-        if (read.Get("state", Request.Query) is not JsonObject s) return NotFound(new { error = "Not found" });
+        if (await read.GetAsync("state", Request.Query, ct) is not JsonObject s) return NotFound(new { error = "Not found" });
 
         s["displayName"] = Actor.Name;
         if (s["ms"] is JsonObject ms) ms["user"] = Actor.Name;
@@ -88,7 +88,7 @@ public sealed class OrbitController(IOrbitReadModel read, IOrbitStateStore store
         }
         if (changed) await store.SaveDocAsync("settings", prefs, Actor, "settings.update", ct);
 
-        var state = read.Get("state", Request.Query) as JsonObject;
+        var state = await read.GetAsync("state", Request.Query, ct) as JsonObject;
         return Ok(new JsonObject
         {
             ["ok"] = true,
@@ -100,7 +100,7 @@ public sealed class OrbitController(IOrbitReadModel read, IOrbitStateStore store
 
     private async Task<JsonObject> SettingsAsync(CancellationToken ct)
     {
-        var s = read.Get("settings", Request.Query) as JsonObject ?? new JsonObject();
+        var s = await read.GetAsync("settings", Request.Query, ct) as JsonObject ?? new JsonObject();
         foreach (var (key, value) in await store.GetDocAsync("settings", ct)) s[key] = value?.DeepClone();
         s["displayName"] = Actor.Name;
         if (s["serviceNow"] is JsonObject sn) sn["redirectUri"] = string.Empty;
@@ -110,10 +110,10 @@ public sealed class OrbitController(IOrbitReadModel read, IOrbitStateStore store
     // ------------------------------------------------------------------ reads from the read model
 
     [HttpGet("{*route}")]
-    public IActionResult Read(string route)
+    public async Task<IActionResult> Read(string route, CancellationToken ct)
     {
         if (!ReadRoutes.Contains(route)) return NotFound(new { error = "Not found" });
-        var node = read.Get(route, Request.Query);
+        var node = await read.GetAsync(route, Request.Query, ct);
         return node is null ? Ok(new { error = NotConnected }) : Ok(node);
     }
 
@@ -126,7 +126,7 @@ public sealed class OrbitController(IOrbitReadModel read, IOrbitStateStore store
     [HttpGet("engagement/customer")]
     public async Task<IActionResult> EngagementCustomer([FromQuery] string id, CancellationToken ct)
     {
-        if (read.Get("engagement/customer", Request.Query) is not JsonObject d) return Ok(new { error = "Unknown customer." });
+        if (await read.GetAsync("engagement/customer", Request.Query, ct) is not JsonObject d) return Ok(new { error = "Unknown customer." });
         var (plan, outcomes) = await store.GetPlanAsync(id, ct);
         if (plan.Count > 0) d["plan"] = plan;
         if (outcomes.Count > 0) d["outcomes"] = outcomes;
@@ -138,7 +138,7 @@ public sealed class OrbitController(IOrbitReadModel read, IOrbitStateStore store
     {
         var saved = await store.GetDocAsync("engagementConfig", ct);
         if (saved.Count > 0) return Ok(new JsonObject { ["config"] = saved });
-        return Ok(read.Get("engagement/config", Request.Query) ?? new JsonObject { ["config"] = new JsonObject() });
+        return Ok(await read.GetAsync("engagement/config", Request.Query, ct) ?? new JsonObject { ["config"] = new JsonObject() });
     }
 
     [HttpPost("engagement/config")]
@@ -148,7 +148,7 @@ public sealed class OrbitController(IOrbitReadModel read, IOrbitStateStore store
         if ((string?)body["op"] == "reset")
         {
             await store.SaveDocAsync("engagementConfig", new JsonObject(), Actor, "engagement.config.reset", ct);
-            return Ok(new JsonObject { ["error"] = null, ["config"] = read.Get("engagement/config", Request.Query)?["config"]?.DeepClone() });
+            return Ok(new JsonObject { ["error"] = null, ["config"] = (await read.GetAsync("engagement/config", Request.Query, ct))?["config"]?.DeepClone() });
         }
 
         var current = (await EngagementConfigNode(ct)).DeepClone().AsObject();
@@ -170,7 +170,7 @@ public sealed class OrbitController(IOrbitReadModel read, IOrbitStateStore store
     private async Task<JsonObject> EngagementConfigNode(CancellationToken ct)
     {
         var saved = await store.GetDocAsync("engagementConfig", ct);
-        return saved.Count > 0 ? saved : (read.Get("engagement/config", Request.Query)?["config"] as JsonObject ?? new JsonObject());
+        return saved.Count > 0 ? saved : ((await read.GetAsync("engagement/config", Request.Query, ct))?["config"] as JsonObject ?? new JsonObject());
     }
 
     // ------------------------------------------------------------------ customer notes, mutes, QBRs, analysts, archive

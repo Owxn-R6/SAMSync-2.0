@@ -14,6 +14,7 @@ public sealed class OrbitDbContext(DbContextOptions<OrbitDbContext> options) : D
     public DbSet<OrbitEngagementPlan> EngagementPlans => Set<OrbitEngagementPlan>();
     public DbSet<OrbitCampaign> Campaigns => Set<OrbitCampaign>();
     public DbSet<OrbitCampaignAccount> CampaignAccounts => Set<OrbitCampaignAccount>();
+    public DbSet<OrbitReadSnapshot> ReadSnapshots => Set<OrbitReadSnapshot>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -56,6 +57,13 @@ public sealed class OrbitDbContext(DbContextOptions<OrbitDbContext> options) : D
         {
             e.ToTable("campaign_accounts", "orbit");
             e.HasKey(x => new { x.CampaignId, x.AccountId });
+        });
+
+        modelBuilder.Entity<OrbitReadSnapshot>(e =>
+        {
+            e.ToTable("read_snapshots", "orbit");
+            e.HasKey(x => new { x.Route, x.QueryKey });
+            e.Property(x => x.PayloadJson).HasColumnType("jsonb");
         });
     }
 }

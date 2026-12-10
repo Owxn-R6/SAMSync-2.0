@@ -9,7 +9,6 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddControllers();
 builder.Services.AddResponseCompression(o => o.EnableForHttps = true);
 builder.Services.AddSingleton(TimeProvider.System);
-builder.Services.AddSingleton<IOrbitReadModel, DemoReadModel>();
 
 // Same dual-mode start-up as SamSync.Api: a connection string means PostgreSQL + the shared session cookie,
 // none means local demo mode (in memory, demo user), so the site runs with zero dependencies.
@@ -19,13 +18,16 @@ var usePostgres = !string.IsNullOrWhiteSpace(pgConnection);
 if (usePostgres)
 {
     builder.Services.AddSharedPostgres(pgConnection!);                       // shared.*, platform.*, 4 orbit.* tables
-    builder.Services.AddDbContext<OrbitDbContext>(o => o.UseNpgsql(pgConnection).UseSnakeCaseNamingConvention());   // the other 5 orbit.* tables
+    builder.Services.AddDbContext<OrbitDbContext>(o => o.UseNpgsql(pgConnection).UseSnakeCaseNamingConvention());   // the other 5 orbit.* tables + read_snapshots
+    builder.Services.AddHostedService<OrbitBootstrapService>();
+    builder.Services.AddSingleton<IOrbitReadModel, PostgresOrbitReadModel>();
     builder.Services.AddScoped<IOrbitStateStore, PostgresOrbitStateStore>();
     builder.Services.AddAuthentication(SignedCookieAuthHandler.SchemeName)
         .AddScheme<AuthenticationSchemeOptions, SignedCookieAuthHandler>(SignedCookieAuthHandler.SchemeName, _ => { });
 }
 else
 {
+    builder.Services.AddSingleton<IOrbitReadModel, DemoReadModel>();
     builder.Services.AddSingleton<IOrbitStateStore, InMemoryOrbitStateStore>();
     builder.Services.AddAuthentication(DemoAuthHandler.SchemeName)
         .AddScheme<AuthenticationSchemeOptions, DemoAuthHandler>(DemoAuthHandler.SchemeName, _ => { });

@@ -12,8 +12,13 @@ namespace Orbit.Api.Data;
 /// </summary>
 public interface IOrbitReadModel
 {
+    string SourceName => "sample-data";
+
     /// <summary>A fresh copy of the response for GET /api/{route}?{query}, or null when there isn't one.</summary>
     JsonNode? Get(string route, IQueryCollection query);
+
+    Task<JsonNode?> GetAsync(string route, IQueryCollection query, CancellationToken ct = default)
+        => Task.FromResult(Get(route, query));
 
     DateTimeOffset CapturedAt { get; }
 }

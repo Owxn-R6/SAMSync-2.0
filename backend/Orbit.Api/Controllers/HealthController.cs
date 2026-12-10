@@ -34,7 +34,7 @@ public sealed class HealthController(IServiceProvider services, IOrbitStateStore
             version = typeof(HealthController).Assembly.GetName().Version?.ToString(),
             mode = store.Mode,
             database,
-            connectors = "sample-data",
+            connectors = read.SourceName,
             sampleDataCapturedAt = read.CapturedAt,
         });
     }

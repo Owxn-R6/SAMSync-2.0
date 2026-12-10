@@ -74,3 +74,14 @@ public sealed class OrbitCampaignAccount
     public string? Notes { get; set; }
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
 }
+
+/// <summary>orbit.read_snapshots: database-backed ORBIT read-model route payloads.</summary>
+public sealed class OrbitReadSnapshot
+{
+    public string Route { get; set; } = string.Empty;
+    public string QueryKey { get; set; } = "_";
+    public string PayloadJson { get; set; } = "{}";
+    public DateTimeOffset CapturedAt { get; set; } = DateTimeOffset.UtcNow;
+    public string Source { get; set; } = "postgres";
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
