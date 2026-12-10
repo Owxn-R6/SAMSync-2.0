@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign in · ORBIT</title>
+  <link rel="icon" href="/orbit.ico">
+  <style>
+    :root { color-scheme: dark; --bg: #0b0616; --card: #1b0d30; --line: #3a2263; --text: #ece6f7; --muted: #aa9cc6; --accent: #7a3ff1; --pink: #b8218e; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; font-family: 'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif; color: var(--text);
+      background: radial-gradient(60vw 60vw at 15% 10%, rgba(122, 63, 241, .25), transparent 60%), radial-gradient(50vw 50vw at 90% 90%, rgba(184, 33, 142, .2), transparent 60%), var(--bg); }
+    form { width: min(380px, 92vw); background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 28px; box-shadow: 0 20px 60px rgba(0, 0, 0, .45); }
+    .brand { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; }
+    .brand img { width: 34px; height: 34px; }
+    h1 { font-size: 20px; margin: 0; letter-spacing: .02em; }
+    p { color: var(--muted); font-size: 13px; margin: 4px 0 18px; }
+    label { display: block; font-size: 12px; color: var(--muted); margin: 12px 0 5px; }
+    input[type=email], input[type=password] { width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line); background: #120822; color: var(--text); font: inherit; }
+    input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+    .row { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 13px; color: var(--muted); }
+    button { width: 100%; margin-top: 18px; padding: 11px; border: 0; border-radius: 8px; background: var(--accent); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+    button[disabled] { opacity: .6; cursor: default; }
+    .err { color: #ff8fb1; font-size: 13px; min-height: 18px; margin-top: 10px; }
+  </style>
+</head>
+<body>
+  <form id="f" autocomplete="on">
+    <div class="brand"><img src="/orbit.png" alt=""><h1>ORBIT</h1></div>
+    <p>Sign in with your SAMSync account.</p>
+    <label for="email">Email</label>
+    <input id="email" type="email" autocomplete="username" required>
+    <label for="pw">Password</label>
+    <input id="pw" type="password" autocomplete="current-password" required>
+    <label class="row"><input id="rm" type="checkbox"> Keep me signed in for 30 days</label>
+    <button id="go" type="submit">Sign in</button>
+    <div class="err" id="err" role="alert"></div>
+  </form>
+  <script>
+    (() => {
+      const $ = (id) => document.getElementById(id);
+      const next = (() => { const n = new URLSearchParams(location.search).get('next') || '/'; return n.startsWith('/') && !n.startsWith('//') ? n : '/'; })();
+      $('f').addEventListener('submit', async (e) => {
+        e.preventDefault(); $('err').textContent = ''; $('go').disabled = true;
+        try {
+          const r = await fetch('/api/auth/login', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Dashboard': '1' },
+            body: JSON.stringify({ email: $('email').value, password: $('pw').value, rememberMe: $('rm').checked }) });
+          const d = await r.json().catch(() => ({}));
+          if (r.ok && d.ok) { location.replace(next); return; }
+          $('err').textContent = d.error || 'Sign-in didn\'t work. Try again.';
+        } catch { $('err').textContent = 'ORBIT couldn\'t be reached. Try again in a moment.'; }
+        $('go').disabled = false;
+      });
+    })();
+  </script>
+</body>
+</html>

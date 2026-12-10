@@ -1,0 +1,10 @@
+{
+  "name": "ORBIT",
+  "short_name": "ORBIT",
+  "start_url": "/",
+  "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone"],
+  "background_color": "#03050b",
+  "theme_color": "#03050b",
+  "icons": [{ "src": "orbit.png", "sizes": "256x256", "type": "image/png" }]
+}

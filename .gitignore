@@ -20,6 +20,20 @@ dist-ssr/
 !.env.example
 appsettings.*.local.json
 
+# ORBIT (PowerShell build) local stores and DPAPI secrets: never commit. DemoData is fictional sample data and is kept.
+config.json
+atlas-*.xml
+snow-*.xml
+servicenow-*.xml
+microsoft-token.xml
+techhealth.json
+last-results.json
+scan-history.json
+health-history.json
+elp-*.json
+orbit-errors.log
+!backend/Orbit.Api/DemoData/*.json
+
 # OS
 .DS_Store
 Thumbs.db
