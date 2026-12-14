@@ -49,6 +49,9 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
     public DbSet<SharedApiClient> ApiClients => Set<SharedApiClient>();
     public DbSet<SamPageOverride> PageOverrides => Set<SamPageOverride>();
     public DbSet<SamCustomPage> CustomPages => Set<SamCustomPage>();
+    public DbSet<SamCalendarScheduleRule> CalendarScheduleRules => Set<SamCalendarScheduleRule>();
+    public DbSet<SamCalendarRuleAccountSetting> CalendarRuleAccountSettings => Set<SamCalendarRuleAccountSetting>();
+    public DbSet<SamCalendarEvent> CalendarEvents => Set<SamCalendarEvent>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -306,6 +309,24 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
         {
             e.ToTable("custom_pages", "samsync");
             e.HasKey(x => x.Slug);
+        });
+
+        modelBuilder.Entity<SamCalendarScheduleRule>(e =>
+        {
+            e.ToTable("calendar_schedule_rules", "samsync");
+            e.HasKey(x => x.Id);
+        });
+
+        modelBuilder.Entity<SamCalendarRuleAccountSetting>(e =>
+        {
+            e.ToTable("calendar_rule_account_settings", "samsync");
+            e.HasKey(x => x.Id);
+        });
+
+        modelBuilder.Entity<SamCalendarEvent>(e =>
+        {
+            e.ToTable("calendar_events", "samsync");
+            e.HasKey(x => x.Id);
         });
     }
 }

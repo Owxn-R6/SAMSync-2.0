@@ -222,3 +222,36 @@ export async function deleteWithFallback<TRes>(
     return { data: localFallback(), fromApi: false };
   }
 }
+
+export async function apiJson<T>(
+  endpoint: string,
+  role: RoleName,
+  options: { method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; body?: unknown } = {}
+): Promise<T> {
+  const hasBody = options.body !== undefined;
+  const res = await fetchWithTimeout(`/api${endpoint}`, {
+    method: options.method ?? 'GET',
+    headers: buildHeaders(role, hasBody ? 'application/json' : undefined),
+    body: hasBody ? JSON.stringify(options.body) : undefined,
+  });
+
+  if (res.status === 401) {
+    handleUnauthorized();
+  }
+
+  if (res.status === 403) {
+    const msg = await res.json().catch(() => ({ error: 'Forbidden for current role' }));
+    throw new Error(msg.error || 'Forbidden for current role');
+  }
+
+  if (!res.ok) {
+    const msg = await res.json().catch(() => ({ error: `API error ${res.status}` }));
+    throw new Error(msg.error || `API error ${res.status}`);
+  }
+
+  if (res.status === 204) {
+    return undefined as T;
+  }
+
+  return (await res.json()) as T;
+}
