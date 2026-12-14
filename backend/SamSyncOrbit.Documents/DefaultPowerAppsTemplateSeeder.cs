@@ -21,26 +21,54 @@ public static class DefaultPowerAppsTemplateSeeder
     {
         var bundle = BuildDefaultSeedData();
 
-        var existingAssetKeys = await db.DocumentAssets.AsNoTracking()
-            .Select(a => a.AssetKey)
+        // Phase 1: Assets (document_themes FKs reference document_assets)
+        var existingAssets = await db.DocumentAssets.AsNoTracking()
+            .Select(a => new { a.AssetKey, a.Id })
             .ToListAsync(ct);
-        var assetKeySet = new HashSet<string>(existingAssetKeys, StringComparer.OrdinalIgnoreCase);
+        var assetIdsByKey = new Dictionary<string, Guid>(StringComparer.OrdinalIgnoreCase);
+        foreach (var existing in existingAssets)
+        {
+            assetIdsByKey.TryAdd(existing.AssetKey, existing.Id);
+        }
 
         foreach (var asset in bundle.Assets)
         {
-            if (!assetKeySet.Contains(asset.AssetKey))
+            if (!assetIdsByKey.ContainsKey(asset.AssetKey))
             {
                 db.DocumentAssets.Add(asset);
+                assetIdsByKey[asset.AssetKey] = asset.Id;
             }
         }
 
-        var hasTheme = await db.DocumentThemes.AsNoTracking()
-            .AnyAsync(t => t.Slug == bundle.DefaultTheme.Slug, ct);
-        if (!hasTheme)
+        if (db.ChangeTracker.HasChanges())
         {
-            db.DocumentThemes.Add(bundle.DefaultTheme);
+            await db.SaveChangesAsync(ct);
         }
 
+        // Phase 2: Default Theme (document_templates FKs reference document_themes)
+        var existingThemeId = await db.DocumentThemes.AsNoTracking()
+            .Where(t => t.Slug == bundle.DefaultTheme.Slug)
+            .Select(t => (Guid?)t.Id)
+            .FirstOrDefaultAsync(ct);
+
+        Guid? resolvedThemeId = existingThemeId;
+        if (!existingThemeId.HasValue)
+        {
+            if (assetIdsByKey.TryGetValue("softcat-logo", out var logoId))
+            {
+                bundle.DefaultTheme.HeaderLogoAssetId = logoId;
+            }
+            if (assetIdsByKey.TryGetValue("softcat-cover-bg", out var bgId))
+            {
+                bundle.DefaultTheme.CoverBackgroundAssetId = bgId;
+            }
+
+            db.DocumentThemes.Add(bundle.DefaultTheme);
+            await db.SaveChangesAsync(ct);
+            resolvedThemeId = bundle.DefaultTheme.Id;
+        }
+
+        // Phase 3: Reusable Section Blocks & Document Templates
         var existingSectionKeys = await db.DocumentSectionBlocks.AsNoTracking()
             .Select(s => s.SectionKey)
             .ToListAsync(ct);
@@ -63,6 +91,7 @@ public static class DefaultPowerAppsTemplateSeeder
         {
             if (!templateKeySet.Contains(tpl.TemplateKey))
             {
+                tpl.ThemeId = resolvedThemeId;
                 db.DocumentTemplates.Add(tpl);
             }
         }
