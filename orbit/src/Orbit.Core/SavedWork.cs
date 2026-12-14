@@ -10,9 +10,14 @@ public interface ISavedWork
     // Everything saved, newest first, with any spare copies after it. Empty means nothing has ever been saved.
     // CAREFUL: never answer empty because it couldn't be reached. ORBIT would start afresh over everybody's work. Throw instead
     List<string> Read();
-    // All or nothing. Throws if it couldn't be saved
-    void Write(string json);
+    // All or nothing. Throws if it couldn't be saved. done: what people did, for the log
+    void Write(string json, IList<Done> done = null);
+    // True when Write keeps the log somewhere of its own. Otherwise OrbitStore keeps it with everything else
+    bool KeepsLog { get; }
 }
+
+// One line for the log. Who: the person's ID in SAMSync or Microsoft, if they have one. CAREFUL: never put a key, a password or what was typed in here
+public class Done { public string Who, Name, Action, What, Customer; }
 
 // Another copy of ORBIT saved something first, so this save was stopped rather than undoing theirs
 public class SavedElsewhere : Exception { }
@@ -20,6 +25,7 @@ public class SavedElsewhere : Exception { }
 public class FileWork : ISavedWork
 {
     readonly string file;
+    public bool KeepsLog { get { return false; } }
     public FileWork(string folder) { Directory.CreateDirectory(folder); file = Path.Combine(folder, "orbit-store.json"); }
 
     public List<string> Read()
@@ -30,7 +36,7 @@ public class FileWork : ISavedWork
         return found;
     }
 
-    public void Write(string json)
+    public void Write(string json, IList<Done> done = null)
     {
         string tmp = file + ".tmp";
         using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write))

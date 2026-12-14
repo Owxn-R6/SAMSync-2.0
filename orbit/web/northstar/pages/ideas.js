@@ -7,7 +7,7 @@ const PAIN = [['stop', 'Stops me working', 'r'], ['slow', 'Slows me down', 'a'],
 const IKIND = ['New feature', 'Change something', "Something's broken"], IOFTEN = ['Daily', 'Weekly', 'Now and then'];
 // A new team adds itself to this list. A new page has to be added by hand, and to herePage below
 const IWHERE = ['The whole app', 'Briefing', 'Customers', "A customer's page", 'Team actions', 'How ORBIT works', ...TEAMS.map((T) => T.n), 'People & access', 'Sources', 'Somewhere else'];
-const myTeam = () => TEAMS.find((T) => T.k === ME.home).n;
+const myTeam = () => (ME.home ? teamOf(ME.home).n : 'No team yet');
 /* ---- the form. What's typed is kept in IDRAFT, so closing it by accident loses nothing */
 let IDRAFT = null;
 // Fills in "Where in ORBIT?" with the page they were on

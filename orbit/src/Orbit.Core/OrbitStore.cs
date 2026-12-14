@@ -7,7 +7,9 @@
 //  - 5 wrong tries locks that username for 5 minutes.
 //  - New and reset accounts get a one-time password that must be changed at first sign-in, and runs out after 7 days.
 //  - A customer's key is locked by whatever IKeyLocker ORBIT is given (Windows on a PC, Key Vault in Azure) and is never sent back to a page.
-//  - In Azure, SAMSync or Microsoft signs people in instead. ORBIT has no passwords there, and an admin still has to add each person first.
+//  - In Azure, SAMSync or Microsoft signs people in instead. ORBIT has no passwords there.
+//  - With SAMSync, people are managed in the admin console both apps share: its role and team decide what somebody can do here (Follow), read again on every request.
+//    With Microsoft, an ORBIT admin still has to add each person first.
 //  - Every request re-reads the person's account, so turning somebody off or changing their access works straight away.
 //
 //  What's in the saved file (orbit-store.json):
@@ -16,7 +18,7 @@
 //    data            the shared work, one list for each name in Stores below, plus health. Everyone signed in gets all of it, so nothing secret goes here
 //    conns           each customer's Snow Atlas connection, with its key locked. Admins see these, without the key
 //    history         each customer's daily score, for the trend
-//    log             who changed what, the latest 2,000 lines
+//    log             who changed what, the latest 2,000 lines. In the shared database the log is shared.audit_log instead
 //    morning, seeded how the last daily reading went, and whether the demo connections have been added
 using System;
 using System.Collections;
@@ -31,7 +33,8 @@ using System.Text.RegularExpressions;
 public interface IKeyLocker { string Lock(string secret); string Unlock(string locked); }
 
 // Who Microsoft or SAMSync says is asking. Id never changes for a person, even if their email does
-public class Visitor { public string Id, Email, Name; }
+// Role and Team: what the admin console says, with SAMSync only
+public class Visitor { public string Id, Email, Name, Role, Team; }
 
 public class OrbitStore
 {
@@ -43,6 +46,13 @@ public class OrbitStore
 
     // KEEP IN STEP: each team's k in web/northstar/teams. A new team has to be added here too, or nobody can be given access to it
     static readonly string[] Teams = { "tech", "intel", "deliv", "dex", "cjt", "finops" };
+    // What each team can be called in the admin console, where it's a typing box. Capitals, spaces and the word "team" don't matter. Anything else means no team, so a slip
+    // of the keyboard can't give somebody SAM Technical's rights
+    static readonly Dictionary<string, string> TeamNames = new Dictionary<string, string> { { "samtechnical", "tech" }, { "technical", "tech" }, { "samintelligence", "intel" }, { "intelligence", "intel" }, { "samdelivery", "deliv" }, { "delivery", "deliv" },
+        { "aternitydex", "dex" }, { "aternity", "dex" }, { "dex", "dex" }, { "customerjourney", "cjt" }, { "cjt", "cjt" }, { "cjtoperations", "cjt" }, { "finops", "finops" } };
+    // Each store in the log: what the action is called, and the words for it
+    static readonly Dictionary<string, string[]> Said = new Dictionary<string, string[]> { { "cust", new[] { "Customer", "details" } }, { "plats", new[] { "Platforms", "platforms" } }, { "am", new[] { "AccountManager", "account manager" } }, { "svc", new[] { "Services", "services and contacts" } },
+        { "align", new[] { "Consultant", "aligned consultant" } }, { "rules", new[] { "HealthTarget", "health target" } }, { "logos", new[] { "Logo", "logo" } }, { "raised", new[] { "Case", "cases" } } };
     // What can be saved, each filed by customer name. WHO MAY SAVE EACH ONE is decided in SaveEntry below.
     //   cust   customers added in ORBIT (admins)           plats  a sample customer's platforms (admins)     am     account manager (anyone)
     //   svc    their Softcat services and contacts (anyone) align  their aligned consultant (SAM Technical)   rules  their own health target (SAM Technical)
@@ -75,6 +85,9 @@ public class OrbitStore
     readonly IKeyLocker locker;
     readonly string outside;      // who signs people in, in Azure: "microsoft" or "samsync". Null on a PC, where ORBIT does it itself
     bool Outside { get { return outside != null; } }
+    bool Console { get { return outside == "samsync"; } }   // people are managed in the admin console, not here
+    public string AdminSite = "";   // where that is, for admins' menu
+    readonly List<Done> done = new List<Done>();   // log lines waiting for the next Commit, when the log is kept outside the saved file
     readonly string firstAdmin;   // the email allowed to set a new ORBIT up in Azure. Otherwise it would be whoever found the address first
     // folder: where the saved file goes. engine, samplesFile and locker can be left out in tests that don't need them
     public OrbitStore(string folder, Func<Dictionary<string, object>, string> engine = null, string samplesFile = null, IKeyLocker locker = null, string outside = null, string firstAdmin = null)
@@ -139,6 +152,7 @@ public class OrbitStore
         if (op == "save") { SaveEntry(me, q, a); return; }
 
         if (!Bool(me, "admin")) throw new Refused("denied", "Only an ORBIT admin can do that.");
+        if (Console && (op == "people" || op == "person" || op == "active")) throw new Refused("denied", "People are managed in the admin console, for SAMSync and ORBIT together.");
         if (op == "people") { a["people"] = People.Select(Public).ToList(); return; }
         if (op == "person") { SavePerson(me, q, a); return; }
         if (op == "reset") { Reset(me, q, a); return; }
@@ -160,33 +174,57 @@ public class OrbitStore
         SetPassword(p, Str(q, "pass"), null);
         p["lastIn"] = Now();
         People.Add(p);
-        Log(p, "Set up ORBIT and became its first admin");
+        Log(p, "OrbitSetUp", "Set up ORBIT and became its first admin");
         Commit(false);
         Open(p, a);
     }
 
     string Whose { get { return outside == "samsync" ? "SAMSync" : "Microsoft"; } }
 
-    // Microsoft or SAMSync has already checked who this is. ORBIT decides whether they may come in: an admin adds their email, and the first time they arrive
+    // Microsoft or SAMSync has already checked who this is. With SAMSync, anybody active in the admin console may come in.
+    // With Microsoft, ORBIT decides: an admin adds their email, and the first time they arrive
     // their account is tied to their ID there, so somebody given the same email later can't use it. Moving from SAMSync's sign-in to Microsoft's ties it again, once
     void Enter(Visitor v, Dictionary<string, object> a)
     {
         if (v == null || string.IsNullOrEmpty(v.Id)) throw new Refused("signin", "Sign in first.");
         string email = (v.Email ?? "").Trim().ToLowerInvariant();
         var p = People.FirstOrDefault(x => Str(x, "msId") == v.Id) ?? People.FirstOrDefault(x => email != "" && Str(x, "user") == email && (Str(x, "msId") == "" || FromSamSync(Str(x, "msId")) != FromSamSync(v.Id)));
+        if (Console)
+        {
+            if (p == null)
+            {
+                p = new Dictionary<string, object> { { "id", Guid.NewGuid().ToString("N") }, { "mustChange", false }, { "created", Now() } };
+                p["msId"] = v.Id; Follow(p, v); People.Add(p);
+                Log(p, "OrbitFirstOpened", "Opened ORBIT for the first time");
+            }
+            p["msId"] = v.Id; Follow(p, v);
+            foreach (var x in People) if (x != p && Str(x, "user") == email) x["user"] = "";   // the email has moved to somebody new
+        }
         if (p == null && People.Count == 0 && firstAdmin != "" && email == firstAdmin)
         {
             p = new Dictionary<string, object> { { "id", Guid.NewGuid().ToString("N") } };
             Describe(p, new Dictionary<string, object> { { "name", (v.Name ?? "").Trim().Length < 2 ? email.Split('@')[0] : v.Name }, { "user", email } }, null);
             p["home"] = "tech"; p["areas"] = Teams.ToList(); p["admin"] = true; p["active"] = true; p["mustChange"] = false; p["created"] = Now();
             People.Add(p);
-            Log(p, "Set up ORBIT and became its first admin");
+            Log(p, "OrbitSetUp", "Set up ORBIT and became its first admin");
         }
         if (p == null) throw new Refused("nobody", "You're signed in to " + Whose + (email == "" ? "" : " as " + email) + ", but you haven't been added to ORBIT. Ask an ORBIT admin to add you.");
         if (!Bool(p, "active")) throw new Refused("off", "This account has been turned off. Ask your ORBIT admin.");
         p["msId"] = v.Id; p["lastIn"] = Now();
         Commit(false);
         Open(p, a);
+    }
+
+    // WHAT A ROLE AND TEAM IN THE ADMIN CONSOLE MEAN HERE. Change these with Rob and Owen's agreement, and add a test
+    //   Admin      ORBIT admin            ReadOnly, or a role ORBIT doesn't know   can look at everything and change nothing
+    //   the rest   everyday work          team   their home team. Everybody can look at every team's pages
+    static void Follow(Dictionary<string, object> p, Visitor v)
+    {
+        string role = v.Role ?? "", team = Regex.Replace((v.Team ?? "").ToLowerInvariant(), "[^a-z]", ""), home, name = Regex.Replace((v.Name ?? "").Trim(), @"\s+", " "), email = (v.Email ?? "").Trim().ToLowerInvariant();
+        if (team.EndsWith("team")) team = team.Substring(0, team.Length - 4);
+        p["name"] = name == "" ? email : name.Length > 60 ? name.Substring(0, 60) : name; p["user"] = email;
+        p["home"] = TeamNames.TryGetValue(team, out home) ? home : ""; p["areas"] = Teams.ToList(); p["active"] = true;
+        p["admin"] = role == "Admin"; p["view"] = !new[] { "Admin", "Lead", "Consultant", "Support", "CJT" }.Contains(role);
     }
 
     static bool FromSamSync(string id) { return id.StartsWith("samsync:", StringComparison.Ordinal); }
@@ -212,7 +250,7 @@ public class OrbitStore
         {
             int n = Num(p, "misses") + 1;
             p["misses"] = n >= MaxTries ? 0 : n;
-            if (n >= MaxTries) { p["lockedUntil"] = (DateTime.UtcNow + LockFor).ToString("o"); Log(p, "Locked for 5 minutes after 5 wrong passwords"); }
+            if (n >= MaxTries) { p["lockedUntil"] = (DateTime.UtcNow + LockFor).ToString("o"); Log(p, "LoginLocked", "Locked for 5 minutes after 5 wrong passwords"); }
             Commit(false);
             if (n >= MaxTries) throw Locked(DateTime.UtcNow + LockFor);
             throw new Refused("wrong", wrong);
@@ -250,6 +288,7 @@ public class OrbitStore
         if (s.Until < DateTime.UtcNow || p == null || !Bool(p, "active")) { sessions.Remove(token); throw new Refused("signin", "You've been signed out. Sign in again."); }
         // In Azure the token alone isn't enough: it has to come from the same person it was given to
         if (Outside && (visitor == null || string.IsNullOrEmpty(visitor.Id) || visitor.Id != Str(p, "msId"))) throw new Refused("signin", "You've been signed out. Sign in again.");
+        if (Console) Follow(p, visitor);   // a new role or team in the admin console works straight away
         return p;
     }
 
@@ -263,14 +302,14 @@ public class OrbitStore
             {
                 int n = Num(me, "misses") + 1;
                 me["misses"] = n >= MaxTries ? 0 : n;
-                if (n >= MaxTries) { me["lockedUntil"] = (DateTime.UtcNow + LockFor).ToString("o"); Log(me, "Locked for 5 minutes after 5 wrong passwords"); SignOut(Str(me, "id"), null); }
+                if (n >= MaxTries) { me["lockedUntil"] = (DateTime.UtcNow + LockFor).ToString("o"); Log(me, "LoginLocked", "Locked for 5 minutes after 5 wrong passwords"); SignOut(Str(me, "id"), null); }
                 Commit(false);
                 throw new Refused("wrong", "Your current password isn't right.");
             }
         }
         SetPassword(me, Str(q, "pass"), me);
         me["mustChange"] = false; me["misses"] = 0; me.Remove("tempUntil");
-        Log(me, "Changed their password");
+        Log(me, "PasswordChanged", "Changed their password");
         Commit(false);
         SignOut(Str(me, "id"), token);   // any other window signed in as them
         a["me"] = Me(me); a["rev"] = Rev; a["data"] = db["data"];
@@ -296,14 +335,14 @@ public class OrbitStore
             p["id"] = Guid.NewGuid().ToString("N"); p["active"] = true; p["created"] = Now();
             if (Outside) p["mustChange"] = false; else a["temp"] = Temporary(p);
             People.Add(p);
-            Log(me, "Added " + Str(p, "name") + (admin ? " as an admin" : ""));
+            Log(me, "PersonAdded", "Added " + Str(p, "name") + (admin ? " as an admin" : ""));
         }
         else
         {
             if (Str(p, "user") != Str(old, "user")) p.Remove("msId");   // a different email is a different person there: tie it again when they next arrive
             string what = admin != Bool(old, "admin") ? (admin ? "Made {0} an admin" : "Took admin access away from {0}") : "Changed {0}'s details or access";
             PeopleRaw[PeopleRaw.IndexOf(old)] = p;
-            Log(me, string.Format(what, Str(p, "name")));
+            Log(me, "PersonChanged", string.Format(what, Str(p, "name")));
         }
         Commit(false);
         a["person"] = Public(p);
@@ -326,7 +365,7 @@ public class OrbitStore
         var p = Find(Str(q, "id"));
         if (p == me) throw new Refused("self", "Change your own password from your name at the bottom of the menu.");
         a["temp"] = Temporary(p);
-        Log(me, "Reset " + Str(p, "name") + "'s password");
+        Log(me, "PasswordReset", "Reset " + Str(p, "name") + "'s password");
         Commit(false);
         SignOut(Str(p, "id"), null);
     }
@@ -338,7 +377,7 @@ public class OrbitStore
         bool on = Bool(q, "on");
         if (p == me) throw new Refused("self", "You can't turn off your own account.");
         p["active"] = on;
-        Log(me, (on ? "Turned on " : "Turned off ") + Str(p, "name") + "'s account");
+        Log(me, on ? "PersonTurnedOn" : "PersonTurnedOff", (on ? "Turned on " : "Turned off ") + Str(p, "name") + "'s account");
         Commit(false);
         if (!on) SignOut(Str(p, "id"), null);
         a["person"] = Public(p);
@@ -368,6 +407,7 @@ public class OrbitStore
         string store = Str(q, "store"), key = Str(q, "key");
         object value; q.TryGetValue("value", out value);
         if (!Stores.Contains(store) || key.Trim() == "" || key.Length > 200) throw new Refused("bad", "That request wasn't understood.");
+        if (Bool(me, "view")) throw new Refused("denied", "Your account can look but not change anything.");
         // WHO MAY SAVE WHAT. Anyone signed in can save the ones not named here. Change these with Rob or Owen's agreement, and add a test
         bool admin = Bool(me, "admin"), tech = Str(me, "home") == "tech";
         if ((store == "cust" || store == "plats") && !admin) throw new Refused("denied", "Only an ORBIT admin can change customers and their connections.");
@@ -403,10 +443,13 @@ public class OrbitStore
         object plats = store == "plats" ? value : store == "cust" && value != null ? (((Dictionary<string, object>)value).ContainsKey("plats") ? ((Dictionary<string, object>)value)["plats"] : null) : null;
         if ((store == "cust" || store == "plats") && !(plats is IList && ((IList)plats).OfType<string>().Contains("Snow Atlas")) && !(store == "plats" && value == null))
         {
-            if (Conns.Remove(key)) Log(me, "Deleted the Snow Atlas key for " + key);
+            if (Conns.Remove(key)) Log(me, "KeyDeleted", "Deleted the Snow Atlas key for " + key, key);
             Bag(data, "health").Remove(key); Bag(db, "history").Remove(key);
         }
-        Log(me, (value == null ? "Cleared " : "Saved ") + store + " for " + key);
+        string[] said = Said[store];
+        if (store == "raised" && value != null) Log(me, "CaseRaised", "Raised a case for " + key, key);
+        else if (store == "cust" && value == null) Log(me, "CustomerRemoved", "Removed " + key + " and everything saved about them", key);
+        else Log(me, said[0] + (value == null ? "Cleared" : "Saved"), (value == null ? "Cleared" : "Saved") + " the " + said[1] + " for " + key, key);
         Commit(true);
         // The version before and after, so the page can tell whether somebody else saved in between
         a["before"] = before; a["rev"] = Rev;
@@ -468,7 +511,7 @@ public class OrbitStore
         // ver changes with every save. Read uses it to notice that the details changed while it was busy
         c["key"] = Lock(secret); c["state"] = "new"; c["msg"] = ""; c["by"] = Str(me, "name"); c["ver"] = Hex(Random(8));
         Conns[name] = c;
-        Log(me, "Saved the Snow Atlas connection for " + name + (Str(q, "secret").Trim() == "" ? "" : ", with a new key"));
+        Log(me, "ConnectionSaved", "Saved the Snow Atlas connection for " + name + (Str(q, "secret").Trim() == "" ? "" : ", with a new key"), name);
         Commit(false);
         a["conn"] = Shown(name, c);
     }
@@ -477,23 +520,24 @@ public class OrbitStore
     void Check(bool test, Dictionary<string, object> q, Dictionary<string, object> a, Visitor visitor)
     {
         string name = Str(q, "name"), secret = "";
-        Dictionary<string, object> c = null;
+        Dictionary<string, object> c = null, me;
         // The same checks as Run, because this one doesn't go through it. KEEP IN STEP with Run
         lock (gate)
         {
             if (broken != null) throw new Refused("broken", broken);
-            var me = Who(Str(q, "token"), visitor);
+            me = Who(Str(q, "token"), visitor);
             if (Bool(me, "mustChange")) throw new Refused("change", "Choose your own password first.");
             if (!Bool(me, "admin")) throw new Refused("denied", "Only an ORBIT admin can do that.");
             if (engine == null) throw new Refused("engine", "ORBIT's engine isn't installed here.");
             Seed();
             if (test) c = Details(name, q, out secret);
         }
-        if (test) Result(Ask(true, name, c, secret), a); else Read(name, DateTime.UtcNow, a);
+        if (test) Result(Ask(true, name, c, secret), a); else Read(name, DateTime.UtcNow, a, me);
     }
 
     // Reads one saved connection, then keeps the result and shares the customer's health. Used by "Read now" and by the morning reading
-    void Read(string name, DateTime when, Dictionary<string, object> a)
+    // me: who pressed it, for the log. Null in the morning, which has a line of its own
+    void Read(string name, DateTime when, Dictionary<string, object> a, Dictionary<string, object> me = null)
     {
         string secret, ver;
         Dictionary<string, object> c;
@@ -525,6 +569,7 @@ public class OrbitStore
             object health;
             bool got = r != null && r.TryGetValue("health", out health) && health is Dictionary<string, object>;
             if (got) { Trend(name, (Dictionary<string, object>)r["health"], when); Bag((Dictionary<string, object>)db["data"], "health")[name] = r["health"]; }   // a failed read keeps the last good one
+            if (me != null) Log(me, "ConnectionRead", "Read " + name + "'s Snow Atlas" + (got ? "" : ", but it didn't work"), name);
             Commit(got);
             a["conn"] = Shown(name, c); a["health"] = got;
         }
@@ -609,7 +654,7 @@ public class OrbitStore
                 var today = Conns.Values.Cast<Dictionary<string, object>>().Where(c => Date(c, "triedAt") >= LastSeven(utc)).ToList();
                 int bad = today.Count(c => Str(c, "state") == "bad");
                 db["morning"] = new Dictionary<string, object> { { "at", Now() }, { "read", today.Count - bad }, { "failed", bad } };
-                Log(new Dictionary<string, object> { { "name", "ORBIT" } }, "Morning reading: " + read + " read, " + failed + " couldn't be read");
+                Log(new Dictionary<string, object> { { "name", "ORBIT" } }, "MorningReading", "Morning reading: " + read + " read, " + failed + " couldn't be read");
                 try { Commit(false); } catch (Refused) { }
             }
         }
@@ -721,17 +766,18 @@ public class OrbitStore
     void Commit(bool dataChanged)
     {
         if (dataChanged) db["rev"] = Rev + 1;
-        try { work.Write(Json.Write(db)); }
+        try { work.Write(Json.Write(db), done); done.Clear(); }
         catch (Exception e)
         {
-            Load();   // forget the change that couldn't be saved, so the screen and what's saved agree
+            done.Clear(); Load();   // forget the change that couldn't be saved, so the screen and what's saved agree
             if (e is SavedElsewhere) throw new Refused("again", "Somebody else saved at the same moment. Try that again.");
             throw new Refused("disk", "ORBIT couldn't save that. Try again, and if it keeps happening, tell whoever looks after ORBIT.");
         }
     }
     // Adds a line to the log. Never put a key, a password or what was typed in it
-    void Log(Dictionary<string, object> who, string what)
+    void Log(Dictionary<string, object> who, string action, string what, string customer = null)
     {
+        if (work.KeepsLog) { done.Add(new Done { Who = Str(who, "msId"), Name = Str(who, "name"), Action = action, What = what, Customer = customer }); return; }
         var l = (ArrayList)db["log"];
         l.Add(new Dictionary<string, object> { { "at", Now() }, { "by", Str(who, "name") }, { "what", what } });
         if (l.Count > MaxLog) l.RemoveRange(0, l.Count - MaxLog);
@@ -746,10 +792,11 @@ public class OrbitStore
     static string Now() { return DateTime.UtcNow.ToString("o"); }
 
     // What the pages are told. The hash, salt and lock details never leave this file
-    static Dictionary<string, object> Me(Dictionary<string, object> p)
+    Dictionary<string, object> Me(Dictionary<string, object> p)
     {
         var d = new Dictionary<string, object>();
         foreach (var k in new[] { "id", "name", "user", "home", "areas", "admin" }) d[k] = p[k];
+        d["view"] = Bool(p, "view"); d["console"] = Console && Bool(p, "admin") ? AdminSite : "";
         return d;
     }
     Dictionary<string, object> Public(Dictionary<string, object> p)

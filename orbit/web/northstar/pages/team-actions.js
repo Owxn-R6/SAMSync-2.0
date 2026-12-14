@@ -16,7 +16,7 @@ const areaRows = (k, i) => TEAMS.find((T) => T.k === k).areas()[i][2];
 const count = (secs) => secs.reduce((n, s) => n + s[2].length, 0);
 const teamTodo = (k) => count(teamOf(k).actions().todo);
 // Your own team's list, unless you've chosen to look at another
-const actTeam = () => S.at || ME.home;
+const actTeam = () => S.at || ME.home || TEAMS[0].k;
 const ACT_MAX = 6;   // longer lists show this many, then "Show all"
 // Builds both halves of the page. "Only mine" keeps rows whose who is exactly your name
 function actBody() {

@@ -5,8 +5,9 @@ function settings() {
   const c = find(S.set), x = c.th, rule = ruleOf(c), tgt = S.tgt ?? rule.target, lock = canAlign() ? '' : 'disabled', atlas = c.plats.includes('Snow Atlas');
   return `<div class="crumb"><button data-act="setback">${E(c.n)}</button> / Settings</div>
     <div class="chead reveal"><div><div class="eyebrow">Customer settings</div><h1 class="display">${E(c.n)}</h1></div>
-      <div class="acts"><button class="btn q" data-act="setback">Cancel</button><button class="btn" data-act="setsave">Save changes</button></div></div>
-    <div class="two set">
+      <div class="acts">${ME.view ? '<button class="btn q" data-act="setback">Back</button>' : '<button class="btn q" data-act="setback">Cancel</button><button class="btn" data-act="setsave">Save changes</button>'}</div></div>
+    ${ME.view ? `<div class="note reveal">${ic('users')}<span>Your account can look at these settings but not change them.</span></div>` : ''}
+    <div class="two set" ${ME.view ? 'inert' : ''}>
       <section class="card reveal" style="--i:1"><div class="card-h"><h3>Customer</h3></div><div class="form">
         <div class="fld"><span>Logo</span><div class="logobox" id="logobox">${logoBox(c)}</div></div>
         <div class="fld"><span>Customer name</span><div class="rofld"><b>${E(c.n)}</b><small>${snOf(c) ? `ServiceNow ID ${E(snOf(c).id)}` : 'ServiceNow not linked yet'}</small></div><small>Names come from SAMSync, matched by ServiceNow ID, so they can't be changed here.</small></div>
