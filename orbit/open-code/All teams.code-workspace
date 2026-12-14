@@ -1,0 +1,16 @@
+{
+  "folders": [
+    { "name": "SAM Technical", "path": "../web/northstar/teams/sam-technical" },
+    { "name": "SAM Intelligence", "path": "../web/northstar/teams/sam-intelligence" },
+    { "name": "Delivery", "path": "../web/northstar/teams/delivery" },
+    { "name": "Aternity DEX", "path": "../web/northstar/teams/aternity-dex" },
+    { "name": "Customer Journey", "path": "../web/northstar/teams/customer-journey" },
+    { "name": "FinOps", "path": "../web/northstar/teams/finops" },
+    { "name": "Every team (shared layout)", "path": "../web/northstar/teams/every-team" },
+    { "name": "Pages everyone sees", "path": "../web/northstar/pages" },
+    { "name": "Menu, icons and saving", "path": "../web/northstar/shared" },
+    { "name": "Colours and layout", "path": "../web/northstar/styles" },
+    { "name": "Engine, accounts and access", "path": "../src/Orbit.Core" },
+    { "name": "ORBIT window", "path": "../src/Orbit.Desktop" }
+  ]
+}

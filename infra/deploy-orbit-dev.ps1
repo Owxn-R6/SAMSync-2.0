@@ -7,7 +7,9 @@ param(
     [string]$SamSyncApiAppName = 'ca-samsync-api-dev',
     [string]$AllowedClientIp = '149.13.201.77/32',
     [string]$Tag = 'latest',
-    [string]$GhcrOwner = 'owxn-r6'
+    [string]$GhcrOwner = 'owxn-r6',
+    # Needed the first time only: the SAMSync email of the person who sets ORBIT up
+    [string]$FirstAdmin = ''
 )
 
 $ErrorActionPreference = 'Continue'
@@ -116,6 +118,30 @@ $orbitSiteImage = "ghcr.io/$GhcrOwner/orbit-site:$Tag"
 $orbitApiInternalUrl = "https://$ApiAppName.internal.$defaultDomain"
 $orbitSiteUrl = "https://$SiteAppName.$defaultDomain"
 
+# What locks the made-up customers' keys. Made once, then kept: a new one would mean connecting every customer again
+$lockKey = $null; $others = @()
+$oldApp = az containerapp show -g $ResourceGroup -n $ApiAppName --only-show-errors --query "{env:properties.template.containers[0].env, secrets:properties.configuration.secrets[].name}" -o json 2>$null
+if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($oldApp)) {
+    $old = $oldApp | ConvertFrom-Json
+    if (-not $FirstAdmin) { $FirstAdmin = [string]($old.env | Where-Object { $_.name -eq 'ORBIT_FIRST_ADMIN' } | Select-Object -First 1).value }
+    # Azure replaces the whole list of secrets at once, so any this script doesn't know about are carried over
+    foreach ($n in @($old.secrets | Where-Object { $_ -and $_ -notin 'pg-conn', 'auth-signing-key', 'orbit-lock-key', $ghcrSecretName })) {
+        $v = az containerapp secret show -g $ResourceGroup -n $ApiAppName --secret-name $n --only-show-errors --query "value" -o tsv 2>$null
+        if ($LASTEXITCODE -ne 0) { throw "Could not read ORBIT's secret '$n', so nothing has been changed. Try again." }
+        $others += @{ name = $n; value = [string]$v }
+    }
+    if ($old.secrets -contains 'orbit-lock-key') {
+        $lockKey = az containerapp secret show -g $ResourceGroup -n $ApiAppName --secret-name 'orbit-lock-key' --only-show-errors --query "value" -o tsv 2>$null
+        if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($lockKey)) { throw "Could not read ORBIT's lock key, so nothing has been changed. Try again." }
+    }
+}
+if ([string]::IsNullOrWhiteSpace($FirstAdmin)) { throw 'Say who sets ORBIT up: add -FirstAdmin and their SAMSync email.' }
+if (-not $lockKey) {
+    $random = New-Object byte[] 32
+    $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create(); $rng.GetBytes($random); $rng.Dispose()
+    $lockKey = [Convert]::ToBase64String($random)
+}
+
 # 2. Deploy ca-orbit-api-dev
 Write-Host "[2/4] Deploying '$ApiAppName' ($orbitApiImage)..." -ForegroundColor Yellow
 $apiExists = az containerapp show -g $ResourceGroup -n $ApiAppName --only-show-errors --query "name" -o tsv 2>$null
@@ -129,6 +155,9 @@ $apiEnvVars = @(
     "SAMSYNC_API_URL=https://$SamSyncApiAppName.internal.$defaultDomain"
     'ConnectionStrings__Default=secretref:pg-conn'
     'AUTH_SIGNING_KEY=secretref:auth-signing-key'
+    'ORBIT_SIGNIN=samsync'
+    "ORBIT_FIRST_ADMIN=$FirstAdmin"
+    'ORBIT_LOCK_KEY=secretref:orbit-lock-key'
 )
 if (-not [string]::IsNullOrWhiteSpace($storageUrl)) { $apiEnvVars += "STORAGE_ACCOUNT_URL=$storageUrl" }
 if ($miInfo -and $miInfo.clientId) { $apiEnvVars += "AZURE_CLIENT_ID=$($miInfo.clientId)" }
@@ -136,7 +165,8 @@ if ($miInfo -and $miInfo.clientId) { $apiEnvVars += "AZURE_CLIENT_ID=$($miInfo.c
 $apiSecretsPayload = @(
     @{ name = 'pg-conn'; value = $pgConn }
     @{ name = 'auth-signing-key'; value = $signingKey }
-)
+    @{ name = 'orbit-lock-key'; value = $lockKey }
+) + $others
 if (-not [string]::IsNullOrWhiteSpace($ghcrPat)) {
     $apiSecretsPayload += @{ name = $ghcrSecretName; value = $ghcrPat }
 }
@@ -156,7 +186,7 @@ if ([string]::IsNullOrWhiteSpace($apiExists)) {
         '--min-replicas', '0',
         '--max-replicas', '1',
         '--only-show-errors',
-        '--secrets', 'pg-conn=pending-sync', 'auth-signing-key=pending-sync'
+        '--secrets', 'pg-conn=pending-sync', 'auth-signing-key=pending-sync', 'orbit-lock-key=pending-sync'
     )
     if ($miInfo -and $miInfo.id) {
         $createApiArgs += @('--user-assigned', $miInfo.id)
@@ -239,6 +269,7 @@ if ([string]::IsNullOrWhiteSpace($siteExists)) {
 # Clear sensitive variables immediately
 $pgConn = $null
 $signingKey = $null
+$lockKey = $null; $others = $null; $v = $null
 $ghcrPat = $null
 $apiSecretsPayload = $null
 

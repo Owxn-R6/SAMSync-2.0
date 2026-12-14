@@ -1,0 +1,4 @@
+/* DUJ */
+.dujstrip { display: flex; align-items: center; gap: 14px; width: 100%; margin: 0 0 18px; padding: 13px 18px; text-align: left; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); } .dujstrip:hover { background: var(--hover); } .dujstrip b { display: block; font-weight: 600; } .dujstrip small, .dujstrip time { color: var(--muted); font-size: 12.5px; } .dujstrip time { margin-left: auto; white-space: nowrap; }
+.dujf { display: grid; grid-template-columns: repeat(4, auto); justify-content: space-between; gap: 16px; padding: 10px 20px 18px; } .dujf small { display: block; margin-bottom: 3px; font-size: 12px; color: var(--muted); } .dujf b { font-size: 14px; font-weight: 600; }
+.unread.short { padding: 34px 40px; } .dujsec { margin-top: 30px; } .dujsec .trow .pill { min-width: 92px; text-align: center; }

@@ -1,0 +1,19 @@
+/* ask bar on home */
+.askbar { margin: 26px 0 30px; }
+.askbar button.field { display: flex; align-items: center; gap: 12px; width: 100%; padding: 16px 18px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line-2); box-shadow: var(--shadow); color: var(--muted); font-size: 15px; text-align: left; transition: border-color .15s, box-shadow .15s; }
+[data-theme="light"] .askbar button.field { background: #fff; }
+.askbar button.field:hover { border-color: rgba(var(--pink-rgb), .5); box-shadow: 0 0 0 4px rgba(var(--pink-rgb), .08), var(--shadow); }
+.askbar .field .i { width: 20px; height: 20px; color: var(--pink); }
+.chips { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.chips button { font-size: 12.5px; padding: 6px 12px; border-radius: 99px; border: 1px solid var(--line); color: var(--text-2); background: var(--surface); }
+.chips button:hover { border-color: rgba(var(--pink-rgb), .5); color: var(--text); }
+
+/* KPIs */
+.kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 18px; }
+.kpi { padding: 18px 20px; }
+.kpi span { font-size: 12.5px; color: var(--muted); font-weight: 500; }
+.kpi b { display: block; margin: 6px 0 4px; font-size: 32px; font-weight: 650; letter-spacing: -.02em; }
+.kpi em { font-style: normal; font-size: 12px; color: var(--muted); }
+.kpi em.up { color: var(--red); } .kpi em.good { color: var(--green); }
+
+.split { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 18px; margin-bottom: 18px; align-items: start; }

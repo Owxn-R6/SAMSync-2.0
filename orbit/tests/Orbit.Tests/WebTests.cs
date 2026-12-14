@@ -1,0 +1,157 @@
+// Checks the Azure version: who gets in, what's refused, and how customer keys are locked. Runs the real Orbit.Web on this PC, with Azure's part played by the tests.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
+using Microsoft.AspNetCore.Builder;
+using static Program;
+
+static class WebTests
+{
+    const string Softcat = "11111111-2222-3333-4444-555555555555", Other = "99999999-2222-3333-4444-555555555555", Oid = "http://schemas.microsoft.com/identity/claims/objectidentifier";
+    static readonly HttpClient http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, CheckCertificateRevocationList = true });
+    static string at, raw; static HttpResponseMessage last;
+
+    // What Azure adds to a request once Microsoft has signed somebody in
+    static string Person(string id, string email, string tenant = Softcat, string kind = "aad")
+    {
+        var claims = new List<object> { With("typ", Oid, "val", id), With("typ", "http://schemas.microsoft.com/identity/claims/tenantid", "val", tenant), With("typ", "preferred_username", "val", email), With("typ", "name", "val", email.Split('@')[0] + " Test") };
+        return Convert.ToBase64String(Encoding.UTF8.GetBytes(Json.Write(With("auth_typ", kind, "claims", claims))));
+    }
+
+    static int Send(HttpMethod how, string path, string person, string body = null, string type = "application/json")
+    {
+        using (var ask = new HttpRequestMessage(how, at + path))
+        {
+            if (person != null) ask.Headers.TryAddWithoutValidation("X-MS-CLIENT-PRINCIPAL", person);
+            if (body != null) ask.Content = new StringContent(body, Encoding.UTF8, type);
+            last = http.Send(ask); using (var r = new StreamReader(last.Content.ReadAsStream())) raw = r.ReadToEnd();
+            return (int)last.StatusCode;
+        }
+    }
+    static int Get(string path, string person = null) { return Send(HttpMethod.Get, path, person); }
+    static Answer Ask(string person, params object[] pairs) { int code = Send(HttpMethod.Post, "/api", person, Json.Write(With(pairs))); return new Answer(code == 200 ? raw : "{\"code\":\"http " + code + "\"}"); }
+
+    public static string Address { get { return at; } }
+    public static void Open(Dictionary<string, object> settings, IKeyLocker locker, Action run)
+    {
+        using (var held = new SavedFile())
+        {
+            var app = OrbitWeb.Make(k => settings.ContainsKey(k) ? (string)settings[k] : null, held, locker);
+            app.Urls.Add("http://127.0.0.1:0"); app.StartAsync().GetAwaiter().GetResult(); at = app.Urls.First();
+            try { run(); } finally { app.StopAsync().GetAwaiter().GetResult(); ((IDisposable)app).Dispose(); }
+        }
+    }
+
+    public static void Run() { Doors(); Vault(); }
+
+    static void Doors()
+    {
+        string dir = TempFolder(), rob = Person("id-rob", "Rob@softcat.example"), eve = Person("id-eve", "eve@softcat.example");
+        var good = With("ORBIT_SIGNIN", "microsoft", "WEBSITE_AUTH_ENABLED", "True", "ORBIT_TENANT", Softcat, "ORBIT_DATA", dir, "ORBIT_FIRST_ADMIN", "rob@softcat.example");
+        Section("The Azure version: when it isn't set up safely");
+        foreach (string missing in new[] { "ORBIT_SIGNIN", "WEBSITE_AUTH_ENABLED", "ORBIT_TENANT", "ORBIT_DATA" })
+        {
+            var s = new Dictionary<string, object>(good); s.Remove(missing);
+            Open(s, null, () => Check("without " + missing + " nobody gets in, even with a sign-in", Get("/northstar/index.html", rob) == 503 && Ask(rob, "op", "status").Code == "http 503" && !raw.Contains(missing)));
+        }
+
+        Section("The Azure version: who gets in");
+        Open(good, null, () =>
+        {
+            Check("no sign-in, no pages and no answers", Get("/northstar/index.html") == 401 && Get("/data/tech-health.json") == 401 && Ask(null, "op", "status").Code == "http 401");
+            Check("someone from another company is refused", Get("/northstar/index.html", Person("id-rob", "rob@softcat.example", Other)) == 401);
+            Check("so is a sign-in that isn't Microsoft's, or is nonsense", Get("/northstar/index.html", Person("id-rob", "rob@softcat.example", Softcat, "google")) == 401 && Get("/", "rubbish!") == 401 && Get("/", Convert.ToBase64String(Encoding.UTF8.GetBytes("[1]"))) == 401);
+            Check("the health address says nothing but ok", Get("/healthz") == 200 && raw == "ok");
+            Check("only the named person can set it up", Ask(eve, "op", "enter").Code == "nobody");
+            var a = Ask(rob, "op", "enter"); string token = a.Text("token");
+            Check("and they become its admin", a.Ok && a.Yes("me", "admin") && a.Text("me", "user") == "rob@softcat.example");
+            Check("there are no passwords to guess or set", new[] { "login", "setup", "password", "reset" }.All(op => Ask(rob, "op", op, "token", token, "name", "Eve", "user", "eve", "pass", "three random words").Code == "denied"));
+            Check("being at Softcat isn't enough", Ask(eve, "op", "enter").Code == "nobody");
+            Check("someone else can't use a stolen token", Ask(eve, "op", "sync", "token", token).Code == "signin" && Ask(eve, "op", "conn.check", "token", token, "name", "Contoso Ltd").Code == "signin" && Ask(rob, "op", "sync", "token", token).Ok);
+            Check("people are added by email", Ask(rob, "op", "person", "token", token, "name", "Eve", "user", "eve", "home", "dex").Code == "user");
+            var p = Ask(rob, "op", "person", "token", token, "name", "Eve Adams", "user", "Eve@softcat.example", "home", "dex"); string id = p.Text("person", "id");
+            Check("with no one-time password", p.Ok && p["temp"] == null && p.Yes("person", "waiting"));
+            string evesToken = Ask(eve, "op", "enter").Text("token");
+            Check("then they get in, as themselves", evesToken != "" && !Ask(eve, "op", "sync", "token", evesToken).Yes("me", "admin") && Ask(eve, "op", "people", "token", evesToken).Code == "denied");
+            Check("a new person given the same email doesn't inherit the account", Ask(Person("id-new", "eve@softcat.example"), "op", "enter").Code == "nobody");
+            Check("a changed email still finds the same person", Ask(Person("id-eve", "eve.jones@softcat.example"), "op", "enter").Text("me", "name") == "Eve Adams");
+            Ask(rob, "op", "active", "token", token, "id", id, "on", false);
+            Check("turning somebody off works at once", Ask(eve, "op", "sync", "token", evesToken).Code == "signin" && Ask(eve, "op", "enter").Code == "off");
+            Ask(rob, "op", "people", "token", token); Check("Microsoft IDs stay in the service", raw.Contains("Eve Adams") && !raw.Contains("id-eve") && !raw.Contains("msId"));
+            Check("without Key Vault no customer key is kept", Ask(rob, "op", "conns", "token", token).Code == "engine");
+
+            Section("The Azure version: requests it shouldn't trust");
+            Check("another website's form is refused", Send(HttpMethod.Post, "/api", rob, "{\"op\":\"enter\"}", "text/plain") == 415);
+            Check("a huge request is refused", Send(HttpMethod.Post, "/api", rob, new string('x', 2 * 1024 * 1024)) == 413);
+            Check("nonsense gets a polite no", Send(HttpMethod.Post, "/api", rob, "{oops") == 200 && raw.Contains("\"ok\":false"));
+            Check("the saved file, keys and code can't be fetched", new[] { "/orbit-store.json", "/../orbit-store.json", "/..%2f..%2forbit-store.json", "/engine/customers.demo.json", "/%2e%2e/engine/customers.demo.json", "/Orbit.Web.dll", "/..%5cOrbit.Web.dll", "/web/northstar/index.html" }.All(x => Get(x, rob) == 404));
+            Check("pages load, and say no other site may frame or script them", Get("/northstar/index.html", rob) == 200 && last.Headers.GetValues("Content-Security-Policy").First().Contains("frame-ancestors 'none'") && last.Headers.GetValues("X-Content-Type-Options").First() == "nosniff");
+            Check("the front address leads to ORBIT", Get("/", rob) == 302 && last.Headers.Location.ToString() == "/northstar/index.html");
+            Check("nothing says what it's built with", !last.Headers.Contains("Server") && !last.Headers.Contains("X-Powered-By"));
+            bool second = false; try { using (var h = new SavedFile()) h.Take(dir, 0); } catch (InvalidOperationException) { second = true; }
+            Check("a second copy can't use the same saved file", second);
+        });
+        Open(good, null, () => Check("accounts are still there after a restart, and old sign-ins aren't", Ask(rob, "op", "enter").Ok));
+
+        Section("The Azure version: reading customers");
+        Open(good, new WindowsKeyLocker(), () =>
+        {
+            string token = Ask(rob, "op", "enter").Text("token"); var c = Ask(rob, "op", "conns", "token", token);
+            Check("the sample customers are connected, with no key sent", c.Size("conns") == 9 && !Regex.IsMatch(raw, "demo-secret|\"key\""));
+            Check("and can be read", Ask(rob, "op", "conn.check", "token", token, "name", "Contoso Ltd").Text("state") != "");
+            Check("a real Snow Atlas is refused", Ask(rob, "op", "conn.test", "token", token, "name", "X", "region", "uksouth", "tenant", "t-x", "client", "cc", "secret", "s").Code == "region");
+        });
+        Directory.Delete(dir, true);
+    }
+
+    // Plays Azure's identity service and Key Vault, with a real RSA key, so the locking is really tested
+    class PretendVault : HttpMessageHandler
+    {
+        public RSA Key = RSA.Create(2048); public int Calls; public string Sent = ""; public bool Down;
+        const string Id = "https://orbit-test.vault.azure.net/keys/customers/v1";
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage ask, CancellationToken stop) { return Task.FromResult(Send(ask, stop)); }
+        protected override HttpResponseMessage Send(HttpRequestMessage ask, CancellationToken stop)
+        {
+            string url = ask.RequestUri.GetLeftPart(UriPartial.Path), body = ""; Calls++; object answer = null;
+            if (ask.Content != null) using (var r = new StreamReader(ask.Content.ReadAsStream())) body = r.ReadToEnd();
+            Sent += body; bool known = ask.Headers.Authorization != null && ask.Headers.Authorization.Parameter == "azure-token";
+            if (url == "http://identity.test/token") { if (ask.Headers.GetValues("X-IDENTITY-HEADER").First() == "h") answer = With("access_token", "azure-token", "expires_on", DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeSeconds().ToString()); }
+            else if (Down || !known) { }
+            else if (url == "https://orbit-test.vault.azure.net/keys/customers") answer = With("key", With("kid", Id));
+            else if (url == Id + "/wrapkey") answer = With("kid", Id, "value", To64(Key.Encrypt(From64(body), RSAEncryptionPadding.OaepSHA256)));
+            else if (url == Id + "/unwrapkey") answer = With("kid", Id, "value", To64(Key.Decrypt(From64(body), RSAEncryptionPadding.OaepSHA256)));
+            return new HttpResponseMessage(answer == null ? HttpStatusCode.Forbidden : HttpStatusCode.OK) { Content = new StringContent(Json.Write(answer)) };
+        }
+        static byte[] From64(string body) { string s = Json.Str((Dictionary<string, object>)Json.Read(body), "value").Replace('-', '+').Replace('_', '/'); return Convert.FromBase64String(s.PadRight((s.Length + 3) / 4 * 4, '=')); }
+        static string To64(byte[] b) { return Convert.ToBase64String(b).TrimEnd('=').Replace('+', '-').Replace('/', '_'); }
+    }
+
+    static void Vault()
+    {
+        Section("Locking customer keys with Key Vault");
+        const string url = "https://orbit-test.vault.azure.net/keys/customers", secret = "a made up key, with £ and 日本";
+        Func<Action, bool> fails = a => { try { a(); return false; } catch (Exception) { return true; } };
+        using (var vault = new PretendVault()) using (var locker = new KeyVaultLocker(url, "http://identity.test/token", "h", null, vault))
+        {
+            string one = locker.Lock(secret), two = locker.Lock(secret);
+            Check("a locked key can be unlocked", locker.Unlock(one) == secret && locker.Unlock(two) == secret);
+            Check("a long one too", locker.Unlock(locker.Lock(new string('k', 2000))).Length == 2000);
+            Check("it can't be read in the file, and no two look the same", one != two && !one.Contains("made") && !Encoding.UTF8.GetString(Convert.FromBase64String(Convert.ToBase64String(Encoding.UTF8.GetBytes(one)))).Contains("made up"));
+            Check("the customer's key itself is never sent to Key Vault", !vault.Sent.Contains("made up"));
+            string[] p = one.Split('.'); char swap = p[4][0] == 'A' ? 'B' : 'A'; p[4] = swap + p[4].Substring(1);
+            Check("a changed one is refused", fails(() => locker.Unlock(string.Join(".", p))));
+            string[] q = one.Split('.'); q[1] = Convert.ToBase64String(Encoding.UTF8.GetBytes("https://evil.vault.azure.net/keys/customers/v1")).TrimEnd('='); int before = vault.Calls;
+            Check("a file can't point ORBIT at somebody else's vault", fails(() => locker.Unlock(string.Join(".", q))) && vault.Calls == before);
+            vault.Down = true; Check("if Key Vault says no, nothing is locked or unlocked", fails(() => locker.Lock(secret)) && fails(() => locker.Unlock(one)));
+        }
+        Check("only a real Key Vault address is accepted", new[] { "http://orbit-test.vault.azure.net/keys/x", "https://vault.azure.net.evil.example/keys/x", "https://orbit-test.vault.azure.net/secrets/x", "rubbish" }.All(u => fails(() => new KeyVaultLocker(u, "", "").Dispose())));
+    }
+}

@@ -1,0 +1,7 @@
+<Solution>
+  <Project Path="src/Orbit.Core/Orbit.Core.csproj" />
+  <Project Path="src/Orbit.Desktop/Orbit.Desktop.csproj" />
+  <Project Path="src/Orbit.Web/Orbit.Web.csproj" />
+  <Project Path="tests/Orbit.Tests/Orbit.Tests.csproj" />
+  <Project Path="tools/Orbit.DevServer/Orbit.DevServer.csproj" />
+</Solution>

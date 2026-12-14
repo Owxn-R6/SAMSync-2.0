@@ -1,0 +1,34 @@
+/* generic pages */
+.ph { display: flex; align-items: flex-end; gap: 16px; margin-bottom: 22px; }
+.ph h1 { margin: 0 0 6px; font-size: 32px; font-weight: 650; }
+.ph p { margin: 0; color: var(--text-2); }
+.ph .sp { margin-left: auto; }
+.filter { padding: 10px 14px; border-radius: 10px; border: 1px solid var(--line-2); background: var(--surface); outline: none; width: 280px; }
+.filter:focus { border-color: var(--pink); }
+/* hbar: the small bars by the numbers. seg: a row of choices with one picked. tiles: boxes three across */
+.hbar { display: inline-block; width: 70px; height: 6px; border-radius: 3px; background: var(--surface-2); vertical-align: middle; margin-right: 8px; overflow: hidden; }
+.hbar i { display: block; height: 100%; border-radius: 3px; }
+.seg { display: inline-flex; padding: 3px; border-radius: 10px; background: var(--surface-2); margin-bottom: 18px; }
+.seg button { padding: 7px 14px; border-radius: 8px; color: var(--text-2); font-weight: 500; }
+.seg button.on { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: var(--shadow); }
+.seg button small { color: var(--muted); font-weight: 500; margin-left: 4px; }
+.tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.tile { padding: 20px; }
+.tile .h { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.tile .h b { font-size: 16px; }
+.tile .h .pill { margin-left: auto; }
+.tile p { margin: 0 0 14px; color: var(--text-2); line-height: 1.5; font-size: 13px; }
+.tile .k { display: flex; gap: 18px; font-size: 12.5px; color: var(--muted); }
+.tile .k b { display: block; color: var(--text); font-size: 18px; }
+.tile.add { display: grid; place-items: center; text-align: center; border-style: dashed; color: var(--muted); cursor: pointer; min-height: 190px; box-shadow: none; }
+.tile.add:hover { color: var(--accent-text); border-color: rgba(var(--pink-rgb), .5); }
+/* ORBIT wordmark: the logo IS the "O", followed by RBIT.
+   The pink O fills ~59% of the logo image and sits centred, so the image is 1.24em tall to make the O match the capitals;
+   negative margins tuck the transparent padding away so R sits right after the O. */
+.wm { display: inline-flex; align-items: center; font-weight: 750; letter-spacing: .1em; line-height: 1; white-space: nowrap; font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; }
+/* Measured from the logo file and the font: the ring is as tall as a capital O, centred on the capitals, with the same gap to the R as the other letters */
+.wm img { height: 1.27em; width: auto; margin: -0.2em -0.193em -0.2em -0.149em; transform: translateY(0.067em); }
+.wm .ink { display: none; }
+[data-theme="light"] .wm:not(.on-dark) .ink { display: inline; }
+[data-theme="light"] .wm:not(.on-dark) .glow { display: none; }
+.wm span { padding-left: .06em; margin-right: -.1em; }

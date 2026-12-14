@@ -1,0 +1,24 @@
+/* ---------- sign in ---------- */
+.signin { display: grid; grid-template-columns: 1.1fr 1fr; height: 100%; }
+/* Sign-in brand panel: the ORBIT wordmark, big and centred, with orbit rings circling it */
+.signin .brand { position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 48px; color: #fff; background: radial-gradient(900px 700px at 50% 42%, #5a2275 0%, #34144f 45%, #1b0d2e 100%); -webkit-app-region: drag; app-region: drag; }
+.hero-logo { position: relative; font-size: clamp(56px, 6.2vw, 92px); margin: 0 0 54px; animation: rise .9s var(--ease) both; }
+.hero-logo .wm img { filter: drop-shadow(0 0 28px rgba(var(--pink-rgb), .55)) drop-shadow(0 6px 18px rgba(0,0,0,.35)); }
+.hero-logo .wm span { text-shadow: 0 6px 30px rgba(0,0,0,.35); }
+.signin .ring { position: absolute; left: 50%; top: 50%; border-radius: 50%; border: 1px solid rgba(255,255,255,.12); transform: translate(-50%, -50%); pointer-events: none; }
+.signin .ring.a { width: 4.2em; height: 4.2em; border-color: rgba(255,255,255,.22); background: radial-gradient(circle, rgba(var(--pink-rgb), .16), transparent 68%); }
+.signin .ring.b { width: 6.6em; height: 6.6em; border-color: rgba(255,255,255,.14); animation: ringspin 26s linear infinite; }
+.signin .ring.c { width: 9.4em; height: 9.4em; border-color: rgba(255,255,255,.08); animation: ringspin 48s linear infinite reverse; }
+.signin .ring.b::after, .signin .ring.c::after { content: ""; position: absolute; top: -4px; left: 50%; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; background: #fff; box-shadow: 0 0 12px rgba(255,255,255,.9), 0 0 24px rgba(var(--pink-rgb), .8); }
+.signin .ring.c::after { width: 6px; height: 6px; margin-left: -3px; top: -3px; opacity: .7; }
+/* Its own name on purpose: the loading spinner's spin (10-customer-settings.css) doesn't keep things centred */
+@keyframes ringspin { to { transform: translate(-50%, -50%) rotate(360deg); } }
+.signin h1 { position: relative; font-size: clamp(26px, 2.6vw, 36px); line-height: 1.15; margin: 0 0 14px; font-weight: 650; animation: rise .9s .15s var(--ease) both; }
+.signin .brand p { position: relative; margin: 0; max-width: 420px; font-size: 15.5px; line-height: 1.55; opacity: .78; animation: rise .9s .25s var(--ease) both; }
+.signin .quit { display: block; margin: 14px auto 0; font-size: 12px; color: var(--muted); }
+.signin .quit:hover { color: var(--text); }
+/* Frameless app window: a thin invisible strip along the top moves the window (only inside the ORBIT app) */
+.dragbar { position: fixed; left: 0; right: 0; top: 0; height: 12px; z-index: 100; -webkit-app-region: drag; app-region: drag; }
+.side .logo { -webkit-app-region: drag; app-region: drag; }
+.fs .dragbar { display: none; }   /* a full screen window can't be moved */
+.fs .side .logo, .fs .signin .brand { -webkit-app-region: no-drag; app-region: no-drag; }

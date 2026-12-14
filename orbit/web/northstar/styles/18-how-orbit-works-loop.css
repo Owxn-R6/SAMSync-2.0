@@ -1,0 +1,12 @@
+/* How ORBIT works: four columns and the loop back */
+.flow.four { grid-template-columns: 1fr 1.08fr 1.12fr .95fr; gap: 50px; padding-bottom: 62px; }
+.flow.four .node.team, .flow.four .node.out { height: 78px; margin-bottom: 10px; padding: 8px 13px; width: 100%; text-align: left; } .flow.four .node.team small { line-height: 1.35; font-size: 11.5px; }
+.flow .node.out { border-left: 3px solid color-mix(in srgb, var(--tc) 70%, transparent); } .flow .node.out b { font-size: 13.5px; } .flow .node.out.hot { border-left-color: var(--tc); }
+.flow .wire.share:not(.live) { stroke: color-mix(in srgb, var(--pink) 45%, transparent); stroke-dasharray: 3 5; } .flow .wire.loop:not(.live) { stroke: color-mix(in srgb, var(--text) 24%, transparent); }
+.again { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); z-index: 1; display: flex; align-items: baseline; gap: 9px; padding: 8px 18px; border-radius: 99px; white-space: nowrap; background: var(--surface); border: 1px solid var(--line-2); } .again b { font-size: 13px; } .again small { color: var(--muted); font-size: 12px; } .flow.dim .again { border-color: rgba(var(--pink-rgb), .6); }
+.engine .hd { margin-bottom: 14px; }
+@media (max-width: 1200px) { .flowwrap { overflow-x: auto; padding-bottom: 6px; } .flow.four { min-width: 940px; } }
+.col h5.own { margin-top: 14px; } .flow.four #srccol .node { margin-bottom: 6px; padding-top: 8px; padding-bottom: 8px; }
+.actpage .ph { align-items: flex-end; } .actpage .seg.mini { margin: 0 0 0 auto; } .actpage .seg.mini button { padding: 7px 14px; font-size: 12.5px; }
+.actteams { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 26px; } .acth { margin: 0 4px 16px; font-size: 20px; font-weight: 650; letter-spacing: -.01em; } .wsec + .acth, .actnone + .acth { margin-top: 38px; }
+.actpage .wsec h3 em { color: var(--tc); } .actpage .wt i { font-style: normal; font-weight: 600; color: var(--tc); } .actpage .wmain .pill { flex: none; } .actnone { padding: 22px 20px; color: var(--muted); margin: 0; } .actpage .note { margin-bottom: 24px; }

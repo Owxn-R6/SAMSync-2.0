@@ -1,0 +1,72 @@
+// Checks how ORBIT's engine copes when Snow Atlas misbehaves. Uses a small pretend server on this PC only, and no real details.
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Text;
+using System.Threading.Tasks;
+using static Program;
+
+static class EngineTests
+{
+    const int Port = 8799;
+    static int slow, stolen;
+    static string raw;
+
+    static Answer Ask(OrbitEngine engine, string address)
+    {
+        raw = engine.Run(With("mode", "check", "name", "Test", "baseUrl", address, "tenantId", "t", "clientId", "c", "secret", "not-a-real-secret", "demo", true));
+        return new Answer(raw ?? "{}");
+    }
+    static string FirstStep(Answer a) { var s = a["steps"] as object[]; return s == null ? "" : Json.Str((System.Collections.Generic.Dictionary<string, object>)s[0], "text"); }
+
+    public static void Run()
+    {
+        Agents();
+        Section("When Snow Atlas misbehaves");
+        var server = new HttpListener(); string at = "http://localhost:" + Port; server.Prefixes.Add(at + "/"); server.Start();
+        Task.Run(() => { while (server.IsListening) { HttpListenerContext c; try { c = server.GetContext(); } catch (Exception) { return; } try { Reply(c); } catch (Exception) { } } });
+        var engine = new OrbitEngine(Path.Combine(AppContext.BaseDirectory, "engine"), "no-such-file.json");
+        var r = Ask(engine, at + "/html"); Check("a page that is not Snow Atlas is recognised", !r.Ok && FirstStep(r).Contains("isn't Snow Atlas"));
+        r = Ask(engine, at + "/down"); Check("a server error is reported", !r.Ok && FirstStep(r).Contains("HTTP 503"));
+        r = Ask(engine, at + "/redirect"); Check("a redirect is refused, and the key is not sent on", !r.Ok && FirstStep(r).Contains("HTTP 307") && stolen == 0);
+        var w = Stopwatch.StartNew(); r = Ask(engine, at + "/busy"); Check("\"slow down\" is waited out, then it carries on", r.Ok && r["health"] != null && w.Elapsed.TotalSeconds >= 2);
+        r = Ask(engine, at + "/page"); Check("a maintenance page half-way is not read as health", !r.Ok && r["health"] == null);
+        r = Ask(engine, at + "/odd"); Check("odd or empty entries do not break it", r.Ok && r["health"] != null);
+        Check("the key is never in an answer", raw != null && !raw.Contains("not-a-real-secret"));
+        server.Stop();
+        // Port 1 has nobody listening
+        r = Ask(new OrbitEngine(Path.GetTempPath(), "no-such-file.json"), "http://localhost:1"); Check("nobody answering is reported plainly", !r.Ok && FirstStep(r).StartsWith("Couldn't reach Snow Atlas"));
+    }
+
+    // 100 devices on each of four versions: two current, one a step behind (half the points), one old (none). 200 need upgrading
+    static void Agents()
+    {
+        Section("Agent versions");
+        var agents = With("26.1", 100, "7.5", 100, "7.4", 100, "7.2", 100); var life = With("lines", new object[] { With("major", 7, "name", "7.x"), With("major", 26, "name", "26.x") });
+        var h = TechHealth.Score(With("total", 400, "reporting", 400, "agents", agents), 70, TechHealth.Judge(new[] { agents }), new string[0], life, DateTime.UtcNow);
+        var part = Json.List(h, "parts").First(p => Json.Str(p, "key") == "agents"); var old = Json.List(h, "fixes").FirstOrDefault(f => Json.Str(f, "key") == "agents|older");
+        Check("every device on an older agent is counted", Json.Str(old, "text").StartsWith("200 devices ") && Json.Str(old, "title").StartsWith("Upgrade 200 devices "));
+        Check("one version behind still loses only half the points", Convert.ToDouble(part["got"]) == 9.4);
+    }
+
+    static void Reply(HttpListenerContext c)
+    {
+        string path = c.Request.Url.AbsolutePath, mode = path.Split('/')[1], rest = path.Substring(mode.Length + 1), body = "{\"items\":[]}"; int code = 200;
+        bool computers = rest.EndsWith("/computers");
+        if (mode == "thief") stolen++;
+        else if (rest.StartsWith("/extender/")) body = "{\"version\":\"5.20.1\"}";
+        else if (rest == "/idp/api/connect/token")
+        {
+            body = mode == "html" ? "<html>Welcome to the office wifi</html>" : "{\"access_token\":\"t\",\"expires_in\":3600}";
+            if (mode == "down") code = 503;
+            if (mode == "redirect") { code = 307; c.Response.RedirectLocation = "http://localhost:" + Port + "/thief/"; }
+        }
+        else if (mode == "busy" && computers && slow++ < 2) { code = 429; c.Response.Headers["Retry-After"] = "1"; }
+        else if (mode == "page" && computers) body = "<html>Maintenance</html>";
+        else if (computers) body = "{\"items\":[{\"lastScanDate\":\"2026-12-12T08:00:00Z\",\"clientVersion\":\"26.1.0\",\"operatingSystem\":\"Windows\"}],\"pagination\":{\"total_items\":10}}";
+        else if (mode == "odd") body = "[null,{\"applicationType\":\"extender\"},{\"name\":null,\"status\":null},7]";
+        byte[] b = Encoding.UTF8.GetBytes(body); c.Response.StatusCode = code; c.Response.ContentType = "application/json"; c.Response.OutputStream.Write(b, 0, b.Length); c.Response.Close();
+    }
+}

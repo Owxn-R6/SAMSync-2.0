@@ -1,0 +1,29 @@
+/* Raise a case: per-problem button and the draft dialog */
+.thfix .fx .fxraise { margin-left: 8px; flex: none; padding: 4px 10px; font-size: 11.5px; }
+.fxcase { display: block; margin-top: 3px; font-size: 11.5px; color: #62d84e; }
+#raisewrap { position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center; }
+#raisewrap .scrim { position: absolute; inset: 0; z-index: 1; background: rgba(5,8,14,.55); backdrop-filter: blur(4px); }
+.rmodal { position: relative; z-index: 2; width: min(640px, 92vw); max-height: 88vh; overflow: auto; border-radius: 18px; background: var(--surface, #12151c); border: 1px solid var(--line, rgba(127,127,127,.2)); box-shadow: 0 30px 80px rgba(0,0,0,.45); animation: rpop .22s var(--ease, ease); }
+@keyframes rpop { from { opacity: 0; transform: translateY(8px) scale(.98); } }
+.rmodal .card-h { padding: 18px 20px 0; } .rmodal .card-h .tdot { margin-right: 8px; }
+.rmodal textarea { width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line, rgba(127,127,127,.22)); background: var(--surface-2); color: inherit; font: 12.5px/1.55 ui-monospace, Consolas, monospace; resize: vertical; }
+.rmodal .ro { padding: 9px 12px; border-radius: 10px; background: var(--surface-2); font-size: 13px; }
+.rmodal { width: min(760px, 94vw); }
+.seg.mini { display: inline-flex; padding: 3px; border-radius: 9px; background: var(--surface-2); gap: 2px; }
+.seg.mini button { border: 0; background: none; color: var(--muted); font: inherit; font-size: 12px; padding: 5px 12px; border-radius: 7px; cursor: pointer; }
+.seg.mini button.on { background: var(--surface); color: inherit; box-shadow: 0 1px 3px rgba(0,0,0,.25); }
+.vis { font-style: normal; font-weight: 600; font-size: 10.5px; margin-left: 8px; padding: 2px 7px; border-radius: 6px; background: rgba(240,170,60,.16); color: var(--amber); letter-spacing: 0; }
+.vis.int { background: rgba(127,127,127,.16); color: var(--muted); }
+.rmodal textarea#r-msg { font-family: inherit; font-size: 13px; }
+/* Preview: the case as it will appear in ServiceNow */
+.sncase { margin: 14px 20px 10px; border-radius: 12px; overflow: hidden; border: 1px solid var(--line, rgba(127,127,127,.2)); background: var(--surface-2); }
+.snbar { display: flex; align-items: center; gap: 10px; padding: 10px 14px; background: rgba(98,216,78,.12); border-bottom: 1px solid var(--line, rgba(127,127,127,.2)); font-size: 13px; } .snbar span { color: var(--muted); }
+.snpill { padding: 2px 8px; border-radius: 6px; background: var(--surface); font-size: 11.5px; color: inherit !important; }
+.sngrid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; padding: 10px 14px; }
+.pf { display: grid; grid-template-columns: 120px 1fr; gap: 8px; padding: 6px 0; font-size: 12.5px; border-bottom: 1px dashed var(--line, rgba(127,127,127,.15)); } .pf span { color: var(--muted); text-align: right; } .pf b { font-weight: 500; } .pf small { color: var(--muted); margin-left: 4px; }
+.snsec { padding: 6px 14px 12px; } .snsec > span { display: block; font-size: 11.5px; color: var(--muted); margin-bottom: 6px; font-weight: 600; }
+.snshort { margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--surface); font-size: 13.5px; font-weight: 600; }
+.snnote { border-left: 3px solid rgba(127,127,127,.4); padding: 8px 12px; border-radius: 0 8px 8px 0; background: var(--surface); } .snnote.cust { border-left-color: var(--amber); }
+.snnote small { display: block; color: var(--muted); font-size: 11px; margin-bottom: 4px; } .snnote pre { margin: 0; white-space: pre-wrap; font: 12.5px/1.55 inherit; font-family: inherit; }
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.ract { display: flex; justify-content: flex-end; gap: 10px; padding: 4px 20px 20px; } .ract .btn[disabled] { opacity: .5; cursor: not-allowed; }

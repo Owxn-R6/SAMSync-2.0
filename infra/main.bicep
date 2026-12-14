@@ -103,6 +103,13 @@ param orbitApiImage string = 'mcr.microsoft.com/azuredocs/containerapps-hellowor
 @description('Container image for ORBIT Site')
 param orbitSiteImage string = 'mcr.microsoft.com/azuredocs/containerapps-helloworld:latest'
 
+@description('The SAMSync email of the person who sets ORBIT up. Only matters while ORBIT is empty.')
+param orbitFirstAdmin string = ''
+
+@secure()
+@description('32 random bytes as base64. Locks the customer keys saved in ORBIT. Keep the same one, or every customer has to be connected again.')
+param orbitLockKey string = ''
+
 var uniqueSuffix = take(uniqueString(resourceGroup().id, environmentName), 6)
 var cleanPrefix = toLower(replace(namePrefix, '-', ''))
 var storageAccountName = take('${cleanPrefix}${environmentName}${uniqueSuffix}', 24)
@@ -795,6 +802,12 @@ resource orbitApiApp 'Microsoft.App/containerApps@2024-03-01' = if (enableOrbit)
             value: authSigningKey
           }
         ],
+        empty(orbitLockKey) ? [] : [
+          {
+            name: 'orbit-lock-key'
+            value: orbitLockKey
+          }
+        ],
         empty(internalServiceKey) ? [] : [
           {
             name: 'internal-service-key'
@@ -854,6 +867,14 @@ resource orbitApiApp 'Microsoft.App/containerApps@2024-03-01' = if (enableOrbit)
                 value: 'https://${samsyncApiApp.properties.configuration.ingress.fqdn}'
               }
               {
+                name: 'ORBIT_SIGNIN'
+                value: 'samsync'
+              }
+              {
+                name: 'ORBIT_FIRST_ADMIN'
+                value: orbitFirstAdmin
+              }
+              {
                 name: 'ConnectionStrings__Default'
                 secretRef: 'pg-conn'
               }
@@ -870,6 +891,12 @@ resource orbitApiApp 'Microsoft.App/containerApps@2024-03-01' = if (enableOrbit)
                 secretRef: 'auth-signing-key'
               }
             ],
+            empty(orbitLockKey) ? [] : [
+              {
+                name: 'ORBIT_LOCK_KEY'
+                secretRef: 'orbit-lock-key'
+              }
+            ],
             empty(internalServiceKey) ? [] : [
               {
                 name: 'INTERNAL_SERVICE_KEY'
@@ -881,7 +908,7 @@ resource orbitApiApp 'Microsoft.App/containerApps@2024-03-01' = if (enableOrbit)
       ]
       scale: {
         minReplicas: minReplicas
-        maxReplicas: environmentName == 'dev' ? 1 : 3
+        maxReplicas: 1 // ORBIT remembers who is signed in itself, so one copy for now
       }
     }
   }

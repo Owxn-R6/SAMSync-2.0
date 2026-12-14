@@ -1,0 +1,48 @@
+# ORBIT
+
+Softcat's internal platform for customer health, cases and projects across the SAM teams.
+**Owner:** Rob Higgins. **Co-owner:** Owen Harrison.
+
+This copy uses made-up data only. Real Snow Atlas addresses are refused (`RealConnections` in `OrbitStore.cs`) until the security sign-off.
+
+**Want to change something?** Open a team from `open-code` in Visual Studio Code. `All teams` shows every team, then the shared pages and the engine.
+
+## What's here
+
+| Folder | What it is |
+|---|---|
+| `src/Orbit.Core` | The service: accounts, access, saving, the Snow Atlas connector and the health score. Nothing in it depends on Windows, so it can move to Azure |
+| `src/Orbit.Desktop` | The window people open. Shows the pages and locks customer keys with Windows |
+| `src/Orbit.Web` | The Azure version: the same pages and rules in a browser, with SAMSync's sign-in and database |
+| `web` | The pages. Each team has its own folder in `web/northstar/teams` |
+| `open-code` | Opens one team's code, or everyone's, in Visual Studio Code |
+| `tests/Orbit.Tests` | Every check, on throwaway data |
+| `tools/Orbit.DevServer` | Shows the pages in a browser while working on them |
+| `demo` | The made-up Snow Atlas and ServiceNow, and the scripts that make the demo data |
+| `vendor` | Microsoft's WebView2 and Npgsql (which talks to the database), so building doesn't need the internet |
+
+## Build
+
+Needs the .NET 10 developer kit (SDK) on Windows. This checks the page, runs every test and puts the desktop app in `app` and the Azure version in `app-azure`. Add `-AzureOnly` while ORBIT is open:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File build.ps1
+```
+
+The build stops on any warning, including .NET's full set of security checks.
+
+GitHub runs the same build on every change (`.github/workflows/orbit-build.yml`, at the top of the repository), then packs the container (`Dockerfile`). The database tests need a PostgreSQL to use: see the top of `tests/Orbit.Tests/PostgresTests.cs`. To see the Azure version on a PC, run `tools/Orbit.DevServer` with an email address at the end.
+
+To put it in Azure, see `AZURE.md`.
+
+To run ORBIT, a PC needs the .NET 10 Desktop Runtime (included in the SDK) and Microsoft Edge WebView2 (part of Windows 11).
+
+## Rules
+
+- Never put a real key, a customer's name or saved data in this folder.
+- Who can do what is decided in `OrbitStore.cs`, never only in the page.
+- Every fix or new rule gets a test.
+- A team's code goes in that team's folder. A new file also goes in the list in `web/northstar/index.html`: the order matters, and `start.js` stays last.
+- The health score is worked out in both `TechHealth.cs` and SAM Technical's `technical-health.js`. Change both.
+- Never edit the `app` folder: every build replaces it.
+- Comments use the same words throughout, so you can search for them: `SAMPLE:` is still made up, `TO ADD` and `TO CHANGE` say how, `KEEP IN STEP` means something elsewhere has to match, `CAREFUL` is easy to get wrong.

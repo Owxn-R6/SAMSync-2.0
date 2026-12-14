@@ -1,0 +1,17 @@
+/* Customers: several platforms per customer */
+.wpage.cpage { max-width: 980px; } .cplats { display: flex; flex-wrap: wrap; gap: 5px; }
+/* The Customers list's columns, in order. The heading row uses the same line, so they always line up */
+.crow { grid-template-columns: minmax(0, 1.5fr) minmax(0, .95fr) minmax(0, .8fr) 254px 14px; }
+@media (max-width: 1000px) { .crow { grid-template-columns: minmax(0, 1fr) minmax(0, .7fr) 135px 14px; } }
+/* Anything marked hidden stays hidden, whatever other styles say. Several pages rely on this */
+[hidden] { display: none !important; }
+.askfor { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 20px 0; } .askfor span { padding: 5px 11px; border-radius: 8px; border: 1px dashed var(--line-2); font-size: 12.5px; color: var(--text-2); } .hint.last { margin-bottom: 18px; }
+/* Sources: a customer's connections */
+.connset { display: grid; gap: 18px; } .set .form.twof { grid-template-columns: 1fr 1fr; align-items: start; } .hint.bad { color: var(--red); }
+#platpick { padding: 14px 20px 18px; } .pon { display: flex; flex-wrap: wrap; gap: 8px; } .pon p { margin: 4px 0; }
+.pchip { display: flex; align-items: center; gap: 12px; padding: 9px 8px 9px 14px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--c) 45%, transparent); background: color-mix(in srgb, var(--c) 9%, var(--surface-2)); } .pchip b { display: block; font-size: 13.5px; } .pchip small { font-size: 11.5px; color: var(--muted); }
+.pchip button { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 8px; color: var(--muted); } .pchip button:hover { background: var(--hover); color: var(--text); } .pchip .i { width: 13px; height: 13px; }
+.padd { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); } .padd small { width: 100%; font-size: 12px; color: var(--muted); } .padd button { padding: 7px 12px; border-radius: 99px; border: 1px dashed color-mix(in srgb, var(--c) 55%, transparent); font-size: 13px; color: var(--text-2); } .padd button:hover { background: color-mix(in srgb, var(--c) 12%, transparent); color: var(--text); }
+.more { margin: 0 20px 14px; font-size: 13px; } .more summary { cursor: pointer; color: var(--muted); } .more summary:hover { color: var(--text); } .more .perms, .more .pulls { padding-left: 0; padding-right: 0; margin-left: 0; margin-right: 0; }
+.srcpl { display: flex; flex-wrap: wrap; gap: 6px; padding: 14px 20px; } .rmrow { text-align: right; }
+.crow.srow2 { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) 130px 14px; } .crow + .srow2 { box-shadow: 0 -1px 0 var(--line); } .srow2:hover { background: var(--hover); } .srow2 > :nth-child(3) { display: block; }

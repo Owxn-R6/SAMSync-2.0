@@ -1,0 +1,180 @@
+// ORBIT for Azure: shows the pages, and passes their requests to the same service the desktop app uses (OrbitStore.cs).
+//
+// WHO GETS IN. Set by ORBIT_SIGNIN. If what it needs is missing, ORBIT refuses everybody. Either way, an ORBIT admin has to have added them too.
+//   samsync    ORBIT's own sign-in page, with the same email and password as SAMSync (SamSyncLogin.cs). What we use now
+//   microsoft  Azure's sign-in stands in front of this app. It sends people to Microsoft, then adds headers saying who they are, and throws away any
+//              an outsider tried to add. Those headers mean nothing without it, so ORBIT checks it's on, and that they're from the right company
+//
+// Settings. The ones marked * are secrets, and belong in Azure's secrets:
+//   ORBIT_SIGNIN         samsync or microsoft
+//   ORBIT_FIRST_ADMIN    needed the first time: the email that may set ORBIT up
+//   ConnectionStrings__Default *  the PostgreSQL database shared with SAMSync. Needed for samsync. Without it, ORBIT saves to a file
+//   AUTH_SIGNING_KEY *   needed for samsync: the same one SAMSync has
+//   ORBIT_LOCK_KEY *     locks customers' keys during development (SecretKeyLocker.cs). Made-up customers only
+//   ORBIT_VAULT_KEY      https://<vault>.vault.azure.net/keys/<name>. Locks them properly, and is used instead of ORBIT_LOCK_KEY when both are there
+//   ORBIT_TENANT         needed for microsoft: Softcat's Microsoft tenant ID
+//   ORBIT_DATA           the folder for the saved file, when there's no database. CAREFUL: only one copy can use a file, so run one instance
+// With neither key setting ORBIT works, but won't save any customer's key
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Logging;
+
+public static class OrbitWeb
+{
+    // The biggest request: one save (600 KB) with room to spare
+    const int MaxRequest = 1024 * 1024;
+
+    public static void Main() { using (var held = new SavedFile()) Make(Environment.GetEnvironmentVariable, held).Run(); }
+
+    // Everything the app is, ready to run. The tests make one too, with their own settings
+    public static WebApplication Make(Func<string, string> setting, SavedFile held, IKeyLocker locker = null)
+    {
+        string here = AppContext.BaseDirectory, web = Path.Combine(here, "web"), engineFolder = Path.Combine(here, "engine");
+        string home = setting("HOME"), data = setting("ORBIT_DATA");
+        if (string.IsNullOrWhiteSpace(data)) data = string.IsNullOrWhiteSpace(home) ? null : Path.Combine(home, "data", "orbit");
+        string tenant = (setting("ORBIT_TENANT") ?? "").Trim(), vault = setting("ORBIT_VAULT_KEY"), lockKey = setting("ORBIT_LOCK_KEY"), signIn = (setting("ORBIT_SIGNIN") ?? "").Trim().ToLowerInvariant();
+        string database = setting("ConnectionStrings__Default"), signingKey = setting("AUTH_SIGNING_KEY"); bool samsync = signIn == "samsync", saved = !string.IsNullOrWhiteSpace(database);
+
+        // Anything here means ORBIT stays shut. The reason goes in Azure's log, not on the page
+        string shut = !samsync && signIn != "microsoft" ? "ORBIT_SIGNIN should be samsync or microsoft"
+            : !saved && data == null ? "ConnectionStrings__Default or ORBIT_DATA is missing"
+            : samsync ? (!saved ? "samsync sign-in needs ConnectionStrings__Default" : (signingKey ?? "").Length < 32 ? "AUTH_SIGNING_KEY is missing, or shorter than 32 characters" : null)
+            : !string.Equals(setting("WEBSITE_AUTH_ENABLED"), "true", StringComparison.OrdinalIgnoreCase) ? "Azure's sign-in is not turned on for this app (Authentication in the portal)"
+            : !Guid.TryParse(tenant, out _) ? "ORBIT_TENANT is missing, or isn't a tenant ID" : null;
+
+        // Always Production, even in Azure's development setup: Development shows the code behind an error to whoever is looking
+        var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { ContentRootPath = here, EnvironmentName = "Production" });
+        builder.WebHost.ConfigureKestrel(k => { k.AddServerHeader = false; k.Limits.MaxRequestBodySize = MaxRequest; });
+        string port = setting("PORT"); if (!string.IsNullOrEmpty(port)) builder.WebHost.UseUrls("http://+:" + port);
+        builder.WebHost.UseIIS();   // Azure's Windows plans. Does nothing on Linux or a PC
+        builder.Logging.AddFilter("Microsoft", LogLevel.Warning);
+
+        OrbitStore store = null; SamSyncLogin login = null; Npgsql.NpgsqlDataSource open = null;
+        if (shut == null)
+        {
+            ISavedWork work;
+            if (saved) work = new PostgresWork(open = PostgresWork.Open(database)); else { held.Take(data); work = new FileWork(data); }
+            if (samsync) login = new SamSyncLogin(open, signingKey);
+            if (locker == null && !string.IsNullOrWhiteSpace(vault)) locker = new KeyVaultLocker(vault.Trim(), setting("IDENTITY_ENDPOINT"), setting("IDENTITY_HEADER"), setting("AZURE_CLIENT_ID"));
+            if (locker == null && !string.IsNullOrWhiteSpace(lockKey)) locker = new SecretKeyLocker(lockKey);
+            var engine = new OrbitEngine(engineFolder, Path.Combine(web, "data", "tech-health.json"));
+            store = new OrbitStore(work, engine.Run, Path.Combine(engineFolder, "customers.demo.json"), locker, signIn, setting("ORBIT_FIRST_ADMIN"));
+        }
+        var app = builder.Build();
+        if (shut != null) app.Logger.LogError("ORBIT is shut: {Reason}", shut);
+        else
+        {
+            // The 7am reading. MorningRead decides whether anybody is due. Turn on Always On in Azure, or the app may be asleep at 7
+            var morning = new Timer(_ => { try { store.MorningRead(DateTime.UtcNow); } catch (Exception) { } }, null, TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(5));
+            app.Lifetime.ApplicationStopping.Register(() => morning.Dispose());
+            if (open != null) app.Lifetime.ApplicationStopped.Register(open.Dispose);
+        }
+
+        // Runs for every request, before anything else. The order is the protection
+        app.Use(async (c, next) =>
+        {
+            var h = c.Response.Headers;
+            h["Content-Security-Policy"] = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
+            h["Strict-Transport-Security"] = "max-age=31536000"; h["X-Content-Type-Options"] = "nosniff"; h["X-Frame-Options"] = "DENY"; h["Referrer-Policy"] = "no-referrer";
+            h["Cache-Control"] = "no-cache";   // keep a copy, but ask each time whether it has changed, so an update never mixes old and new pages
+            if (c.Request.Path == "/health" || c.Request.Path == "/healthz") { await Say(c, 200, "ok"); return; }   // for Azure to see it's running. Says nothing else
+            if (shut != null) { await Say(c, 503, "ORBIT isn't ready yet. Ask whoever looks after it."); return; }
+            // SAMSync sign-in has ORBIT's own sign-in page, so the pages open first. They hold nothing but made-up customers: everything saved comes from /api, which checks
+            if (samsync) { await next(c); return; }
+            var visitor = Read(c.Request.Headers, tenant);
+            if (visitor == null) { await Say(c, 401, "Sign in with your Softcat Microsoft account to open ORBIT."); return; }
+            c.Items["visitor"] = visitor;
+            await next(c);
+        });
+
+        app.MapGet("/", () => Results.Redirect("/northstar/index.html"));
+        app.MapPost("/api", async (HttpContext c) =>
+        {
+            c.Response.Headers["Cache-Control"] = "no-store";
+            // Only ORBIT's own pages can send this kind of request. Another website's page is stopped by the browser
+            if (!(c.Request.ContentType ?? "").StartsWith("application/json", StringComparison.OrdinalIgnoreCase)) { await Say(c, 415, "That request wasn't understood."); return; }
+            string body = await Body(c); if (body == null) { await Say(c, 413, "That's too big to save."); return; }
+            string answer = await Task.Run(() => samsync ? WithSamSync(c, body, store, login) : store.Handle(body, (Visitor)c.Items["visitor"]));
+            c.Response.ContentType = "application/json; charset=utf-8"; await c.Response.WriteAsync(answer);
+        });
+        app.UseStaticFiles(new StaticFileOptions { FileProvider = new PhysicalFileProvider(web) });
+        return app;
+    }
+
+    // The same requests, with who's asking taken from SAMSync's cookie. Signing in and out are the two it handles itself
+    static string WithSamSync(HttpContext c, string body, OrbitStore store, SamSyncLogin login)
+    {
+        try
+        {
+            Dictionary<string, object> q; try { q = Json.Read(body) as Dictionary<string, object>; } catch (Exception) { q = null; }
+            string op = Json.Str(q, "op");
+            // Out of reach of the page's own code, never sent to another site, and never over an unprotected connection (except on this PC, for testing)
+            var rules = new CookieOptions { HttpOnly = true, Secure = c.Request.Host.Host != "localhost", SameSite = SameSiteMode.Strict, Path = "/", IsEssential = true };
+            if (op == "signout") { c.Response.Cookies.Delete(SamSyncLogin.Cookie, rules); return "{\"ok\":true}"; }
+            if (op != "signin") return store.Handle(body, op == "status" ? null : login.Who(c.Request.Cookies[SamSyncLogin.Cookie]));
+            string cookie, error; var who = login.SignIn(Json.Str(q, "email"), Json.Str(q, "pass"), out cookie, out error);
+            if (who == null) return Json.Write(new Dictionary<string, object> { { "ok", false }, { "code", "wrong" }, { "error", error } });
+            c.Response.Cookies.Append(SamSyncLogin.Cookie, cookie, rules);
+            return store.Handle("{\"op\":\"enter\"}", who);
+        }
+        catch (Npgsql.NpgsqlException) { return "{\"ok\":false,\"code\":\"offline\",\"error\":\"ORBIT can't reach its database. Try again in a minute.\"}"; }
+    }
+
+    static Task Say(HttpContext c, int code, string what) { c.Response.StatusCode = code; c.Response.ContentType = "text/plain; charset=utf-8"; return c.Response.WriteAsync(what); }
+
+    // The whole request as text, or null if it's too big. Counted as it arrives, because the size it claims might not be true
+    static async Task<string> Body(HttpContext c)
+    {
+        using (var all = new MemoryStream())
+        {
+            var some = new byte[16384]; int n;
+            try { while ((n = await c.Request.Body.ReadAsync(some)) > 0) { if (all.Length + n > MaxRequest) return null; all.Write(some, 0, n); } }
+            catch (BadHttpRequestException) { return null; }
+            return Encoding.UTF8.GetString(all.ToArray());
+        }
+    }
+
+    // Who Azure says this is, or null. Needs their Microsoft ID and the right company. CAREFUL: only safe behind Azure's sign-in, which is why Make checks it's on
+    public static Visitor Read(IHeaderDictionary headers, string tenant)
+    {
+        var sent = headers["X-MS-CLIENT-PRINCIPAL"]; if (sent.Count != 1 || sent[0].Length > 100000) return null;
+        Dictionary<string, object> who;
+        try { who = Json.Read(Encoding.UTF8.GetString(Convert.FromBase64String(sent[0]))) as Dictionary<string, object>; } catch (Exception) { return null; }
+        if (who == null || Json.Str(who, "auth_typ") != "aad") return null;
+        var claims = Json.List(who, "claims");
+        // Microsoft's claims come with a short name or a long one, depending on how the sign-in was set up
+        Func<string[], string> claim = names => names.Select(n => claims.Where(x => Json.Str(x, "typ") == n).Select(x => Json.Str(x, "val")).FirstOrDefault()).FirstOrDefault(v => !string.IsNullOrEmpty(v)) ?? "";
+        string id = claim(new[] { "http://schemas.microsoft.com/identity/claims/objectidentifier", "oid" }), from = claim(new[] { "http://schemas.microsoft.com/identity/claims/tenantid", "tid" });
+        if (id == "" || !string.Equals(from, tenant, StringComparison.OrdinalIgnoreCase)) return null;
+        return new Visitor { Id = id, Email = claim(new[] { "preferred_username", "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/upn", "upn" }), Name = claim(new[] { "name" }) };
+    }
+}
+
+// Makes sure only one ORBIT uses the saved file. Two at once would save over each other's work
+public sealed class SavedFile : IDisposable
+{
+    FileStream held;
+    // An update starts the new ORBIT while the old one is closing, so wait for it a while
+    public void Take(string folder, int seconds = 60)
+    {
+        Directory.CreateDirectory(folder);
+        for (int i = 0; ; i++)
+        {
+            try { held = new FileStream(Path.Combine(folder, "orbit.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); return; }
+            catch (IOException) { if (i >= seconds) throw new InvalidOperationException("Another ORBIT is using the saved file. Run one instance only, and set WEBSITE_DISABLE_OVERLAPPED_RECYCLING to 1"); }
+            Thread.Sleep(1000);
+        }
+    }
+    public void Dispose() { if (held != null) held.Dispose(); held = null; }
+}

@@ -1,0 +1,38 @@
+// SAM Intelligence: everything this team's page, its door on the Briefing and its Team actions show
+// n: name, c: colour, src: what feeds it, job: the line under the title, kpis: the four numbers, areas: the three lists,
+// cols: the columns in the customer table, sort: its order. A list row is [title, detail, pill, pill colour, customer it opens]
+// A number in kpis is [words, number, how to show it ('' plain, 'pct', 'gbp'), small words, colour (good green, up red)]. Pill colours: r red, a amber, g green, '' grey
+// A row in actions has c customer, t what to do, s small line, src colour of the dot, when or pill on the right, who it's with, act: 1 for a Reply button
+// Uses: avg, bar and renPill from every-team/team-numbers.js, areaRows, snCases and caseRow from pages/team-actions.js, isManaged from pages/customer/services-and-people.js
+const TEAM_INTELLIGENCE = { k: 'intel', n: 'SAM Intelligence', c: '#A06BFF', src: ['Snow Atlas', 'Snow License Manager', 'Flexera One', 'IT Visibility', 'Xensam'],
+  job: 'Reports on the estate for managed customers, and makes sure they use their licences correctly.',
+  // Its boxes on How ORBIT works: its line, the sources that feed it, and what it does with them
+  how: { line: 'Reporting and licence use, for managed customers', feeds: ['atlas', 'slm', 'fxone', 'itv', 'xensam', 'aternity'], does: ['Send estate reports', 'to managed customers'] },
+  // SAMPLE: rd (report readiness) and save (possible saving) are made up until ORBIT reads licence positions
+  kpis: () => [['Average report readiness', Math.round(avg(CUST.map((c) => c.rd))), '', 'out of 100'], ['Reports blocked', CUST.filter((c) => c.rd < 60).length, '', 'readiness under 60', 'up'], ['Reports ready', CUST.filter((c) => c.rd >= 80).length, '', 'readiness 80 or more', 'good'], ['Savings found', CUST.reduce((s, c) => s + c.save, 0), 'gbp', 'spare licences at renewal', 'good']],
+  areas: () => [
+    ['Reports blocked', "what's stopping each report", CUST.filter((c) => c.rd < 60).sort((a, b) => a.rd - b.rd).slice(0, 5).map((c) => [c.n, c.err[0] || 'Licences not entered', c.rd + '/100', 'r'])],
+    // SAMPLE: typed in by hand. Licence use against what they own is a new reading ORBIT will need
+    ['Usage vs entitlement', 'biggest gaps this week', [['Microsoft 365 E3', 'Woodgrove Bank · 120 short', 'Shortfall', 'r', 'Woodgrove Bank'], ['Adobe Acrobat Pro', 'Contoso Ltd · 64 unused', 'Reclaim', 'a', 'Contoso Ltd'], ['Visio Plan 2', 'Fabrikam Inc · 38 unused', 'Reclaim', 'a', 'Fabrikam Inc'], ['Oracle Database EE', 'Proseware · 4 spare', 'Surplus', 'g', 'Proseware']]],
+    ['Biggest savings', 'could come off at renewal', CUST.slice().sort((a, b) => b.save - a.save).slice(0, 5).map((c) => [c.n, `renews in ${c.ren} days`, gbp(c.save), 'g'])],
+  ],
+  cols: [['Report readiness', (c) => bar(c.rd)], ['Could save', (c) => gbp(c.save)], ['Renews in', renPill]], sort: (a, b) => a.rd - b.rd,
+  // Its line on the Briefing: [number, words, sample data?]
+  door: () => { const n = CUST.filter((c) => c.rd < 60).length; return [n, n === 1 ? 'report blocked' : 'reports blocked']; },
+
+  // Its list on Team actions: todo is what to act on, now is what's already moving
+  actions() {
+    // Actions are only for customers with the Intelligence managed service, ticked in their settings. The page and the Briefing count everybody
+    const man = CUST.filter(isManaged), mine = new Set(man.map((c) => c.n)), rd = (c) => ({ c: c.n, s: `Report readiness ${c.rd} out of 100` });
+    return {
+      todo: [
+        ['Send the report', 'the data is ready', man.filter((c) => c.rd >= 70).sort((a, b) => b.rd - a.rd).map((c) => ({ ...rd(c), t: 'Estate report', pill: ['Ready', 'g'] }))],
+        ['Check licence use', 'not being used correctly', areaRows('intel', 1).filter((r) => mine.has(r[4]) && r[3] !== 'g').map((r) => ({ c: r[4], t: r[0], s: r[1].split(' · ')[1], pill: [r[2], r[3]] }))],
+      ],
+      now: [
+        ['Reports held up', "what's stopping them", man.filter((c) => c.rd < 70).sort((a, b) => a.rd - b.rd).map((c) => ({ ...rd(c), t: c.err[0] || 'Licences not entered', pill: ['Blocked', 'r'] }))],
+        ['With SAM Technical', 'cases open for managed customers', snCases().filter((k) => mine.has(k.cust)).map(caseRow)],
+      ],
+    };
+  },
+};

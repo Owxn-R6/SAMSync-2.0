@@ -1,0 +1,60 @@
+/* ORBIT "North Star" prototype (11 Dec 2026). Premium + polished. Softcat pink/purple kept. ALL data is fictional sample data. */
+/* ORBIT's colours. Use these names, e.g. var(--pink), and never a colour code, so light and dark both work. Team colours aren't here: each is c: in that team's team.js */
+:root {
+  --pink: #F06BC8; --purple: #A06BFF; --pink-rgb: 240,107,200; --purple-rgb: 160,107,255;
+  --red: #e5484d; --amber: #e8a33d; --green: #2fa36b;
+  --ease: cubic-bezier(.2,.8,.2,1);
+  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  font-feature-settings: "tnum" 1;
+}
+/* Light and dark. Every name has to be in both lists. surface: cards · surface-2: boxes inside cards · line: borders · text, text-2, muted: from strongest to faintest */
+[data-theme="light"] {
+  --bg: #f6f5f9; --surface: #ffffff; --surface-2: #f2f0f7; --hover: rgba(30,10,60,.035);
+  --line: rgba(30,10,60,.08); --line-2: rgba(30,10,60,.14);
+  --text: #14111c; --text-2: #4b4559; --muted: #847e93; --accent-text: #b02f8a;
+  --shadow: 0 1px 2px rgba(30,10,60,.04), 0 8px 24px rgba(30,10,60,.06);
+  --shadow-lg: 0 30px 80px rgba(30,10,60,.18); color-scheme: light;
+}
+[data-theme="dark"] {
+  --bg: #0b0a10; --surface: #13111a; --surface-2: #1a1723; --hover: rgba(255,255,255,.035);
+  --line: rgba(255,255,255,.07); --line-2: rgba(255,255,255,.13);
+  --text: #f4f2f9; --text-2: #bcb6ca; --muted: #8a849a; --accent-text: #f593d9;
+  --shadow: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.25);
+  --shadow-lg: 0 30px 80px rgba(0,0,0,.6); color-scheme: dark;
+}
+* { box-sizing: border-box; scrollbar-width: none; }
+*::-webkit-scrollbar { display: none; }
+html, body, #root { margin: 0; height: 100%; }
+body { background: var(--bg); color: var(--text); font-size: 14px; -webkit-font-smoothing: antialiased; transition: background .3s; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; padding: 0; }
+input { font: inherit; color: inherit; }
+svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.display { font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; letter-spacing: -.02em; }
+.grad-text { background: linear-gradient(90deg, var(--pink), var(--purple)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.btn { display: inline-flex; align-items: center; gap: 7px; padding: 9px 15px; border-radius: 10px; font-weight: 600; font-size: 13px; color: #fff; background: linear-gradient(135deg, var(--pink), var(--purple)); box-shadow: 0 4px 14px rgba(var(--pink-rgb), .28); transition: transform .15s var(--ease), box-shadow .15s; white-space: nowrap; }
+.btn:hover { transform: translateY(-1px); box-shadow: 0 8px 22px rgba(var(--pink-rgb), .35); }
+.btn.q { background: var(--surface); color: var(--text); border: 1px solid var(--line-2); box-shadow: none; }
+.btn.q:hover { border-color: rgba(var(--pink-rgb), .5); }
+.btn.sm { padding: 6px 11px; font-size: 12.5px; border-radius: 8px; }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex: none; }
+/* The colour letters used everywhere: r red, a amber, g green, p purple. The code picks the letter and these turn it into a colour */
+.dot.r { background: var(--red); } .dot.a { background: var(--amber); } .dot.g { background: var(--green); } .dot.p { background: var(--purple); } .dot.off { background: var(--muted); opacity: .45; }
+.src { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 600; padding: 3px 8px; border-radius: 6px; background: var(--surface-2); color: var(--text-2); white-space: nowrap; }
+.src::before { content: ""; width: 6px; height: 6px; border-radius: 2px; background: var(--c, var(--purple)); }
+.pill { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 99px; background: var(--surface-2); color: var(--text-2); white-space: nowrap; }
+.pill.r { background: rgba(229,72,77,.1); color: var(--red); } .pill.a { background: rgba(232,163,61,.13); color: #b67812; } [data-theme="dark"] .pill.a { color: var(--amber); } .pill.g { background: rgba(47,163,107,.12); color: var(--green); }
+/* Things fade up when a page opens. --i is the order they arrive in: style="--i:2" comes just after 1 */
+.reveal { animation: rise .6s var(--ease) both; animation-delay: calc(var(--i, 0) * 70ms); }
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } }
+.toast { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%); z-index: 90; padding: 12px 18px; border-radius: 12px; background: var(--text); color: var(--bg); font-weight: 500; box-shadow: var(--shadow-lg); animation: rise .3s var(--ease); max-width: 520px; text-align: center; }
+/* Seamless transitions between sections (View Transitions: built into Edge/WebView2). The menu stays put; the page glides. */
+.side { view-transition-name: side; }
+.canvas { view-transition-name: canvas; }
+::view-transition-old(canvas) { animation: vt-out .22s var(--ease) both; }
+::view-transition-new(canvas) { animation: vt-in .42s var(--ease) both; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .45s; }
+@keyframes vt-out { to { opacity: 0; transform: translateY(-6px) scale(.995); filter: blur(2px); } }
+@keyframes vt-in { from { opacity: 0; transform: translateY(14px) scale(.995); filter: blur(3px); } }
+.scrim.closing { animation: fade .18s reverse both; }
+@media (prefers-reduced-motion: reduce) { *, ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; transition: none !important; } }
+.mockflag { position: fixed; right: 14px; bottom: 12px; z-index: 40; font-size: 11px; color: var(--muted); }

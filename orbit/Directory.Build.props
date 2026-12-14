@@ -1,0 +1,13 @@
+<Project>
+  <!-- The same rules for every part of ORBIT. A warning stops the build, security warnings included -->
+  <PropertyGroup>
+    <Version>0.1.0</Version>
+    <Product>ORBIT</Product>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AnalysisLevelSecurity>latest-all</AnalysisLevelSecurity>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+</Project>

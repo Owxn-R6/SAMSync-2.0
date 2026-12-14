@@ -1,0 +1,1767 @@
+{
+    "generatedAt":  "2026-12-12T22:21:12.4625582Z",
+    "demo":  true,
+    "platform":  "Snow Atlas",
+    "rules":  {
+                  "defaultTargetPct":  70,
+                  "reportingDays":  7,
+                  "currentAgents":  [
+                                        "26.1",
+                                        "7.5"
+                                    ],
+                  "halfAgents":  [
+                                     "7.4"
+                                 ],
+                  "agentLifecycle":  {
+                                         "checked":  "2026-12-11",
+                                         "source":  "https://community.flexera.com/s/feed/0D5PL00000pW3dz0AC",
+                                         "lines":  [
+                                                       {
+                                                           "major":  26,
+                                                           "name":  "26.x",
+                                                           "status":  "Supported",
+                                                           "note":  "The current agent line (26.1 released June 2026)."
+                                                       },
+                                                       {
+                                                           "major":  7,
+                                                           "name":  "7.x",
+                                                           "status":  "Supported",
+                                                           "note":  "The previous line. No end date announced yet.",
+                                                           "unix":  {
+                                                                        "endOfLife":  "2026-09-30",
+                                                                        "endOfSupport":  "2026-12-31",
+                                                                        "note":  "Unix agent 7.x reached end of life on 30 Sep 2026."
+                                                                    }
+                                                       },
+                                                       {
+                                                           "major":  6,
+                                                           "name":  "6.x",
+                                                           "endOfLife":  "2026-09-30",
+                                                           "endOfSupport":  "2026-12-31",
+                                                           "note":  "Windows, macOS and Linux agent 6.x reached end of life on 30 Sep 2026."
+                                                       },
+                                                       {
+                                                           "major":  0,
+                                                           "name":  "5.x and older",
+                                                           "status":  "Unsupported",
+                                                           "note":  "Out of support for years."
+                                                       }
+                                                   ]
+                                     }
+              },
+    "customers":  [
+                      {
+                          "id":  "litware",
+                          "name":  "Litware Inc",
+                          "platform":  "Snow Atlas",
+                          "checkedAt":  "2026-12-12T22:20:55Z",
+                          "score":  26,
+                          "band":  "red",
+                          "capped":  false,
+                          "target":  70,
+                          "reportingPct":  38,
+                          "devices":  411,
+                          "reporting":  156,
+                          "days":  7,
+                          "seen":  {
+                                       "7":  156,
+                                       "14":  175,
+                                       "30":  222
+                                   },
+                          "old90":  61,
+                          "measured":  100,
+                          "parts":  [
+                                        {
+                                            "key":  "coverage",
+                                            "name":  "Inventory coverage",
+                                            "max":  40,
+                                            "got":  2.5,
+                                            "note":  "37% of 411 active devices reporting (target 70%)"
+                                        },
+                                        {
+                                            "key":  "arriving",
+                                            "name":  "Data arriving",
+                                            "max":  10,
+                                            "got":  0,
+                                            "note":  "Newest scan arrived 4 days ago"
+                                        },
+                                        {
+                                            "key":  "extenders",
+                                            "name":  "Extenders",
+                                            "max":  20,
+                                            "got":  0,
+                                            "note":  "1 of 1 not running properly"
+                                        },
+                                        {
+                                            "key":  "connectors",
+                                            "name":  "Connectors",
+                                            "max":  15,
+                                            "got":  15,
+                                            "note":  "1 connector working"
+                                        },
+                                        {
+                                            "key":  "agents",
+                                            "name":  "Agent versions",
+                                            "max":  15,
+                                            "got":  8,
+                                            "note":  "53% on a current agent (26.1 or 7.5); 41 on an end-of-support agent"
+                                        }
+                                    ],
+                          "fixes":  [
+                                        {
+                                            "text":  "Only 37% of devices are reporting, under the 70% target: get 132 more devices scanning.",
+                                            "level":  "red",
+                                            "points":  27,
+                                            "key":  "coverage|inventory",
+                                            "title":  "Inventory coverage 37% is below the 70% target"
+                                        },
+                                        {
+                                            "text":  "Extender LIT-EXT-01 is stopped with error, last heartbeat 8 days ago: restart it and check its log.",
+                                            "level":  "red",
+                                            "points":  14,
+                                            "key":  "extender|LIT-EXT-01",
+                                            "title":  "Snow Extender LIT-EXT-01 stopped with error"
+                                        },
+                                        {
+                                            "text":  "No new scans for 4 days: check the Extender and the agents are sending inventory.",
+                                            "level":  "red",
+                                            "points":  10,
+                                            "key":  "arriving|scans",
+                                            "title":  "No new inventory scans for 4 days"
+                                        },
+                                        {
+                                            "text":  "Extender LIT-EXT-01 is on 25.3.0, 3 releases behind 26.2.0: upgrade it.",
+                                            "level":  "amber",
+                                            "points":  6,
+                                            "key":  "extender-release|LIT-EXT-01",
+                                            "title":  "Upgrade Snow Extender LIT-EXT-01 from 25.3.0 to 26.2.0"
+                                        },
+                                        {
+                                            "text":  "230 devices are on an older (still supported) Snow agent: roll out 26.1.",
+                                            "level":  "amber",
+                                            "points":  5,
+                                            "key":  "agents|older",
+                                            "title":  "Upgrade 230 devices to Snow agent 26.1"
+                                        },
+                                        {
+                                            "text":  "41 devices (10%) are on agent 6.x: end of life since 30 Sep 2026; support ends 31 Dec 2026 (in 19 days). Upgrade them to 26.1.",
+                                            "level":  "red",
+                                            "points":  1,
+                                            "key":  "agents|6.x",
+                                            "title":  "Upgrade 41 devices from Snow agent 6.x (end of support)"
+                                        },
+                                        {
+                                            "text":  "61 devices not seen for 90+ days are still in the estate: archive or delete them.",
+                                            "level":  "info",
+                                            "points":  0,
+                                            "key":  "housekeeping|old90",
+                                            "title":  "Devices unseen for 90+ days still in the estate"
+                                        }
+                                    ],
+                          "extenders":  [
+                                            {
+                                                "name":  "LIT-EXT-01",
+                                                "disabled":  false,
+                                                "status":  "Stopped with error",
+                                                "release":  "25.3.0",
+                                                "lastHeartbeat":  "2026-12-04T04:20:50Z"
+                                            }
+                                        ],
+                          "connectors":  [
+                                             {
+                                                 "name":  "Microsoft 365",
+                                                 "type":  "Microsoft365",
+                                                 "kind":  "SaaS / cloud",
+                                                 "settings":  "Verified",
+                                                 "sync":  "Finished",
+                                                 "lastSync":  "2026-12-11T16:20:50Z",
+                                                 "message":  {
+
+                                                             },
+                                                 "archived":  false
+                                             }
+                                         ],
+                          "agents":  {
+                                         "7.4":  161,
+                                         "7.5":  140,
+                                         "7.2":  69,
+                                         "6.8":  41
+                                     },
+                          "agentsChecked":  411,
+                          "agentVersions":  [
+                                                {
+                                                    "version":  "7.5",
+                                                    "devices":  140,
+                                                    "pct":  34.1,
+                                                    "current":  "current",
+                                                    "support":  "supported",
+                                                    "supportLabel":  "Supported"
+                                                },
+                                                {
+                                                    "version":  "7.4",
+                                                    "devices":  161,
+                                                    "pct":  39.2,
+                                                    "current":  "one behind",
+                                                    "support":  "supported",
+                                                    "supportLabel":  "Supported"
+                                                },
+                                                {
+                                                    "version":  "7.2",
+                                                    "devices":  69,
+                                                    "pct":  16.8,
+                                                    "current":  "old",
+                                                    "support":  "supported",
+                                                    "supportLabel":  "Supported"
+                                                },
+                                                {
+                                                    "version":  "6.8",
+                                                    "devices":  41,
+                                                    "pct":  10,
+                                                    "current":  null,
+                                                    "support":  "ending",
+                                                    "supportLabel":  "End of life since 30 Sep 2026; support ends 31 Dec 2026 (in 19 days)"
+                                                }
+                                            ],
+                          "agentSupport":  {
+                                               "supported":  370,
+                                               "ending":  41,
+                                               "unsupported":  0
+                                           },
+                          "latestExtender":  "26.2.0",
+                          "serviceNowId":  "ACC0010002",
+                          "serviceNowSysId":  "6037f945d312e095e1a73232cd43e8a9",
+                          "serviceNowName":  "Litware Inc",
+                          "cases":  [
+                                        {
+                                            "number":  "CS0019301",
+                                            "title":  "Snow Extender LIT-EXT-01 stopped with error",
+                                            "state":  "New",
+                                            "priority":  "1 - Critical",
+                                            "issue":  "extender|LIT-EXT-01",
+                                            "assignedTo":  "",
+                                            "openedAt":  "2026-12-11 22:20:50",
+                                            "updatedAt":  "2026-12-12 02:20:50",
+                                            "url":  "http://localhost:8797/nav_to.do?uri=sn_customerservice_case.do?sys_id=081b996c6fc17b90c2e3cfee7f4d8a54"
+                                        }
+                                    ],
+                          "casesError":  null,
+                          "trend":  null
+                      },
+                      {
+                          "id":  "northwind",
+                          "name":  "Northwind Traders",
+                          "platform":  "Snow Atlas",
+                          "checkedAt":  "2026-12-12T22:20:56Z",
+                          "score":  66,
+                          "band":  "amber",
+                          "capped":  false,
+                          "target":  70,
+                          "reportingPct":  57.2,
+                          "devices":  923,
+                          "reporting":  528,
+                          "days":  7,
+                          "seen":  {
+                                       "7":  528,
+                                       "14":  554,
+                                       "30":  640
+                                   },
+                          "old90":  22,
+                          "measured":  100,
+                          "parts":  [
+                                        {
+                                            "key":  "coverage",
+                                            "name":  "Inventory coverage",
+                                            "max":  40,
+                                            "got":  19,
+                                            "note":  "57% of 923 active devices reporting (target 70%)"
+                                        },
+                                        {
+                                            "key":  "arriving",
+                                            "name":  "Data arriving",
+                                            "max":  10,
+                                            "got":  10,
+                                            "note":  "Newest scan arrived 5 hours ago"
+                                        },
+                                        {
+                                            "key":  "extenders",
+                                            "name":  "Extenders",
+                                            "max":  20,
+                                            "got":  15,
+                                            "note":  "1 of 2 not running properly"
+                                        },
+                                        {
+                                            "key":  "connectors",
+                                            "name":  "Connectors",
+                                            "max":  15,
+                                            "got":  15,
+                                            "note":  "1 connector working"
+                                        },
+                                        {
+                                            "key":  "agents",
+                                            "name":  "Agent versions",
+                                            "max":  15,
+                                            "got":  7.1,
+                                            "note":  "47% on a current agent (26.1 or 7.5); 210 on an end-of-support agent"
+                                        }
+                                    ],
+                          "fixes":  [
+                                        {
+                                            "text":  "Only 57% of devices are reporting, under the 70% target: get 119 more devices scanning.",
+                                            "level":  "red",
+                                            "points":  11,
+                                            "key":  "coverage|inventory",
+                                            "title":  "Inventory coverage 57% is below the 70% target"
+                                        },
+                                        {
+                                            "text":  "350 devices are on an older (still supported) Snow agent: roll out 26.1.",
+                                            "level":  "amber",
+                                            "points":  4,
+                                            "key":  "agents|older",
+                                            "title":  "Upgrade 350 devices to Snow agent 26.1"
+                                        },
+                                        {
+                                            "text":  "Extender NW-EXT-MAN is running with warning: check its log.",
+                                            "level":  "amber",
+                                            "points":  4,
+                                            "key":  "extender|NW-EXT-MAN",
+                                            "title":  "Snow Extender NW-EXT-MAN running with warning"
+                                        },
+                                        {
+                                            "text":  "160 devices (17.3%) are on agent 6.x: end of life since 30 Sep 2026; support ends 31 Dec 2026 (in 19 days). Upgrade them to 26.1.",
+                                            "level":  "red",
+                                            "points":  3,
+                                            "key":  "agents|6.x",
+                                            "title":  "Upgrade 160 devices from Snow agent 6.x (end of support)"
+                                        },
+                                        {
+                                            "text":  "Extender NW-EXT-MAN is on 25.4.0, 2 releases behind 26.2.0: upgrade it.",
+                                            "level":  "amber",
+                                            "points":  2,
+                                            "key":  "extender-release|NW-EXT-MAN",
+                                            "title":  "Upgrade Snow Extender NW-EXT-MAN from 25.4.0 to 26.2.0"
+                                        },
+                                        {
+                                            "text":  "50 devices (5.4%) are on agent 7.x (Unix): end of life since 30 Sep 2026; support ends 31 Dec 2026 (in 19 days). Upgrade them to 26.1.",
+                                            "level":  "red",
+                                            "points":  1,
+                                            "key":  "agents|7.x (Unix)",
+                                            "title":  "Upgrade 50 devices from Snow agent 7.x (Unix) (end of support)"
+                                        },
+                                        {
+                                            "text":  "22 devices not seen for 90+ days are still in the estate: archive or delete them.",
+                                            "level":  "info",
+                                            "points":  0,
+                                            "key":  "housekeeping|old90",
+                                            "title":  "Devices unseen for 90+ days still in the estate"
+                                        }
+                                    ],
+                          "extenders":  [
+                                            {
+                                                "name":  "NW-EXT-LON",
+                                                "disabled":  false,
+                                                "status":  "Running",
+                                                "release":  "26.1.0",
+                                                "lastHeartbeat":  "2026-12-12T21:20:50Z"
+                                            },
+                                            {
+                                                "name":  "NW-EXT-MAN",
+                                                "disabled":  false,
+                                                "status":  "Running with warning",
+                                                "release":  "25.4.0",
+                                                "lastHeartbeat":  "2026-12-12T19:20:50Z"
+                                            }
+                                        ],
+                          "connectors":  [
+                                             {
+                                                 "name":  "VMware vCenter",
+                                                 "type":  "VMware",
+                                                 "kind":  "SaaS / cloud",
+                                                 "settings":  "Verified",
+                                                 "sync":  "Finished",
+                                                 "lastSync":  "2026-12-12T02:20:50Z",
+                                                 "message":  {
+
+                                                             },
+                                                 "archived":  false
+                                             }
+                                         ],
+                          "agents":  {
+                                         "26.1":  169,
+                                         "7.4":  153,
+                                         "7.5":  194,
+                                         "unix 7.3":  50,
+                                         "6.8":  160,
+                                         "7.2":  197
+                                     },
+                          "agentsChecked":  923,
+                          "agentVersions":  [
+                                                {
+                                                    "version":  "26.1",
+                                                    "devices":  169,
+                                                    "pct":  18.3,
+                                                    "current":  "current",
+                                                    "support":  "supported",
+                                                    "supportLabel":  "Supported"
+                                                },
+                                                {
+                                                    "version":  "7.5",
+                                                    "devices":  194,
+                                                    "pct":  21,
+                                                    "current":  "current",
+                                                    "support":  "supported",
+                                                    "supportLabel":  "Supported"
+                                                },
+                                                {
+                                                    "version":  "7.4",
+                                                    "devices":  153,
+                                                    "pct":  16.6,
+                                                    "current":  "one behind",
+                                                    "support":  "supported",
+                                                    "supportLabel":  "Supported"
+                                                },
+                                                {
+                                                    "version":  "7.2",
+                                                    "devices":  197,
+                                                    "pct":  21.3,
+                                                    "current":  "old",
+                                                    "support":  "supported",
+                                                    "supportLabel":  "Supported"
+                                                },
+                                                {
+                                                    "version":  "6.8",
+                                                    "devices":  160,
+                                                    "pct":  17.3,
+                                                    "current":  null,
+                                                    "support":  "ending",
+                                                    "supportLabel":  "End of life since 30 Sep 2026; support ends 31 Dec 2026 (in 19 days)"
+                                                },
+                                                {
+                                                    "version":  "7.3 (Unix)",
+                                                    "devices":  50,
+                                                    "pct":  5.4,
+                                                    "current":  null,
+                                                    "support":  "ending",
+                                                    "supportLabel":  "End of life since 30 Sep 2026; support ends 31 Dec 2026 (in 19 days)"
+                                                }
+                                            ],
+                          "agentSupport":  {
+                                               "supported":  713,
+                                               "ending":  210,
+                                               "unsupported":  0
+                                           },
+                          "latestExtender":  "26.2.0",
+                          "serviceNowId":  "ACC0010003",
+                          "serviceNowSysId":  "fd76bd5dde937ce92019fe1a719cf7a2",
+                          "serviceNowName":  "Northwind Traders",
+                          "cases":  [
+                                        {
+                                            "number":  "CS0019188",
+                                            "title":  "Upgrade devices from Snow agent 6.x (end of support 31 Dec 2026)",
+                                            "state":  "Work in Progress",
+                                            "priority":  "3 - Moderate",
+                                            "issue":  "agents|6.x",
+                                            "assignedTo":  "Marcus Lee",
+                                            "openedAt":  "2026-12-03 22:20:50",
+                                            "updatedAt":  "2026-12-11 20:20:50",
+                                            "url":  "http://localhost:8797/nav_to.do?uri=sn_customerservice_case.do?sys_id=1bd769abf7392868f3c268f14982b03e"
+                                        }
+                                    ],
+                          "casesError":  null,
+                          "trend":  null
+                      },
+                      {
+                          "id":  "contoso",
+                          "name":  "Contoso Ltd",
+                          "platform":  "Snow Atlas",
+                          "checkedAt":  "2026-12-12T22:20:53Z",
+                          "score":  72,
+                          "band":  "amber",
+                          "capped":  false,
+                          "target":  70,
+                          "reportingPct":  63.1,
+                          "devices":  1258,
+                          "reporting":  794,
+                          "days":  7,
+                          "seen":  {
+                                       "7":  794,
+                                       "14":  841,
+                                       "30":  950
+                                   },
+                          "old90":  38,
+                          "measured":  100,
+                          "parts":  [
+                                        {
+                                            "key":  "coverage",
+                                            "name":  "Inventory coverage",
+                                            "max":  40,
+                                            "got":  24.1,
+                                            "note":  "63% of 1,258 active devices reporting (target 70%)"
+                                        },
+                                        {
+                                            "key":  "arriving",
+                                            "name":  "Data arriving",
+                                            "max":  10,
+                                            "got":  10,
+                                            "note":  "Newest scan arrived 2 hours ago"
+                                        },
+                                        {
+                                            "key":  "extenders",
+                                            "name":  "Extenders",
+                                            "max":  20,
+                                            "got":  20,
+                                            "note":  "1 Extender running"
+                                        },
+                                        {
+                                            "key":  "connectors",
+                                            "name":  "Connectors",
+                                            "max":  15,
+                                            "got":  5,
+                                            "note":  "2 of 3 not working fully"
+                                        },
+                                        {
+                                            "key":  "agents",
+                                            "name":  "Agent versions",
+                                            "max":  15,
+                                            "got":  12.6,
+                                            "note":  "84% on a current agent (26.1 or 7.5)"
+                                        }
+                                    ],
+                          "fixes":  [
+                                        {
+                                            "text":  "Only 63% of devices are reporting, under the 70% target: get 87 more devices scanning.",
+                                            "level":  "red",
+                                            "points":  6,
+                                            "key":  "coverage|inventory",
+                                            "title":  "Inventory coverage 63% is below the 70% target"
+                                        },
+                                        {
+                                            "text":  "Connector Azure (Production): sync failing, last good sync 2 days ago (Connection failure: 401 Unauthorized).",
+                                            "level":  "red",
+                                            "points":  5,
+                                            "key":  "connector|Azure (Production)",
+                                            "title":  "Snow Atlas connector Azure (Production): sync failing, last good sync 2 days ago"
+                                        },
+                                        {
+                                            "text":  "Connector Microsoft 365: settings failing, last good sync 3 days ago (The client secret for the Entra ID app has expired).",
+                                            "level":  "red",
+                                            "points":  5,
+                                            "key":  "connector|Microsoft 365",
+                                            "title":  "Snow Atlas connector Microsoft 365: settings failing, last good sync 3 days ago"
+                                        },
+                                        {
+                                            "text":  "296 devices are on an older (still supported) Snow agent: roll out 26.1.",
+                                            "level":  "info",
+                                            "points":  2,
+                                            "key":  "agents|older",
+                                            "title":  "Upgrade 296 devices to Snow agent 26.1"
+                                        },
+                                        {
+                                            "text":  "38 devices not seen for 90+ days are still in the estate: archive or delete them.",
+                                            "level":  "info",
+                                            "points":  0,
+                                            "key":  "housekeeping|old90",
+                                            "title":  "Devices unseen for 90+ days still in the estate"
+                                        }
+                                    ],
+                          "extenders":  [
+                                            {
+                                                "name":  "CON-EXT-01",
+                                                "disabled":  false,
+                                                "status":  "Running",
+                                                "release":  "26.2.0",
+                                                "lastHeartbeat":  "2026-12-12T21:56:50Z"
+                                            }
+                                        ],
+                          "connectors":  [
+                                             {
+                                                 "name":  "Microsoft 365",
+                                                 "type":  "Microsoft365",
+                                                 "kind":  "SaaS / cloud",
+                                                 "settings":  "Verification failed",
+                                                 "sync":  "Connection failure",
+                                                 "lastSync":  "2026-12-09T20:20:50Z",
+                                                 "message":  "The client secret for the Entra ID app has expired.",
+                                                 "archived":  false
+                                             },
+                                             {
+                                                 "name":  "Azure (Production)",
+                                                 "type":  "Azure",
+                                                 "kind":  "SaaS / cloud",
+                                                 "settings":  "Verified",
+                                                 "sync":  "Connection failure",
+                                                 "lastSync":  "2026-12-10T00:20:50Z",
+                                                 "message":  "Connection failure: 401 Unauthorized.",
+                                                 "archived":  false
+                                             },
+                                             {
+                                                 "name":  "Adobe Admin Console",
+                                                 "type":  "Adobe",
+                                                 "kind":  "SaaS / cloud",
+                                                 "settings":  "Verified",
+                                                 "sync":  "Finished",
+                                                 "lastSync":  "2026-12-12T13:20:50Z",
+                                                 "message":  {
+
+                                                             },
+                                                 "archived":  false
+                                             }
+                                         ],
+                          "agents":  {
+                                         "7.4":  192,
+                                         "7.5":  390,
+                                         "7.2":  104,
+                                         "26.1":  572
+                                     },
+                          "agentsChecked":  1258,
+                          "agentVersions":  [
+                                                {
+                                                    "version":  "26.1",
+                                                    "devices":  572,
+                                                    "pct":  45.5,
+                                                    "current":  "current",
+                                                    "support":  "supported",
+                                                    "supportLabel":  "Supported"
+                                                },
+                                                {
+                                                    "version":  "7.5",
+                                                    "devices":  390,
+                                                    "pct":  31,
+                                                    "current":  "current",
+                                                    "support":  "supported",
+                                                    "supportLabel":  "Supported"
+                                                },
+                                                {
+                                                    "version":  "7.4",
+                                                    "devices":  192,
+                                                    "pct":  15.3,
+                                                    "current":  "one behind",
+                                                    "support":  "supported",
+                                                    "supportLabel":  "Supported"
+                                                },
+                                                {
+                                                    "version":  "7.2",
+                                                    "devices":  104,
+                                                    "pct":  8.3,
+                                                    "current":  "old",
+                                                    "support":  "supported",
+                                                    "supportLabel":  "Supported"
+                                                }
+                                            ],
+                          "agentSupport":  {
+                                               "supported":  1258,
+                                               "ending":  0,
+                                               "unsupported":  0
+                                           },
+                          "latestExtender":  "26.2.0",
+                          "serviceNowId":  "ACC0010001",
+                          "serviceNowSysId":  "febda20978262b81f0042f066092d41c",
+                          "serviceNowName":  "Contoso Ltd",
+                          "cases":  [
+                                        {
+                                            "number":  "CS0019252",
+                                            "title":  "Snow Atlas connector Azure (Production): sync failing",
+                                            "state":  "Awaiting Info",
+                                            "priority":  "2 - High",
+                                            "issue":  "connector|Azure (Production)",
+                                            "assignedTo":  "Rob",
+                                            "openedAt":  "2026-12-09 22:20:50",
+                                            "updatedAt":  "2026-12-12 20:20:50",
+                                            "url":  "http://localhost:8797/nav_to.do?uri=sn_customerservice_case.do?sys_id=6ffd524d362ebf93465388c30c3e5b5d"
+                                        },
+                                        {
+                                            "number":  "CS0019107",
+                                            "title":  "Request: raise inventory target to 80% for FY27",
+                                            "state":  "Work in Progress",
+                                            "priority":  "4 - Low",
+                                            "issue":  null,
+                                            "assignedTo":  "Priya Shah",
+                                            "openedAt":  "2026-11-30 22:20:50",
+                                            "updatedAt":  "2026-12-10 00:20:50",
+                                            "url":  "http://localhost:8797/nav_to.do?uri=sn_customerservice_case.do?sys_id=65e35c011febdddb0cefe246dc1418f0"
+                                        }
+                                    ],
+                          "casesError":  null,
+                          "trend":  null
+                      },
+                      {
+                          "id":  "wideworld",
+                          "name":  "Wide World Importers",
+                          "platform":  "Snow Atlas",
+                          "checkedAt":  "2026-12-12T22:21:03Z",
+                          "score":  74,
+                          "band":  "amber",
+                          "capped":  true,
+                          "target":  85,
+                          "reportingPct":  81.5,
+                          "devices":  659,
+                          "reporting":  537,
+                          "days":  7,
+                          "seen":  {
+                                       "7":  537,
+                                       "14":  548,
+                                       "30":  582
+                                   },
+                          "old90":  9,
+                          "measured":  100,
+                          "parts":  [
+                                        {
+                                            "key":  "coverage",
+                                            "name":  "Inventory coverage",
+                                            "max":  40,
+                                            "got":  27.5,
+                                            "note":  "81% of 659 active devices reporting (target 85%)"
+                                        },
+                                        {
+                                            "key":  "arriving",
+                                            "name":  "Data arriving",
+                                            "max":  10,
+                                            "got":  10,
+                                            "note":  "Newest scan arrived 2 hours ago"
+                                        },
+                                        {
+                                            "key":  "extenders",
+                                            "name":  "Extenders",
+                                            "max":  20,
+                                            "got":  20,
+                                            "note":  "1 Extender running"
+                                        },
+                                        {
+                                            "key":  "connectors",
+                                            "name":  "Connectors",
+                                            "max":  15,
+                                            "got":  15,
+                                            "note":  "1 connector working"
+                                        },
+                                        {
+                                            "key":  "agents",
+                                            "name":  "Agent versions",
+                                            "max":  15,
+                                            "got":  14.4,
+                                            "note":  "96% on a current agent (26.1 or 7.5)"
+                                        }
+                                    ],
+                          "fixes":  [
+                                        {
+                                            "text":  "Only 81% of devices are reporting, under the 85% target: get 24 more devices scanning.",
+                                            "level":  "red",
+                                            "points":  2,
+                                            "key":  "coverage|inventory",
+                                            "title":  "Inventory coverage 81% is below the 85% target"
+                                        },
+                                        {
+                                            "text":  "49 devices are on an older (still supported) Snow agent: roll out 26.1.",
+                                            "level":  "info",
+                                            "points":  1,
+                                            "key":  "agents|older",
+                                            "title":  "Upgrade 49 devices to Snow agent 26.1"
+                                        },
+                                        {
+                                            "text":  "9 devices not seen for 90+ days are still in the estate: archive or delete them.",
+                                            "level":  "info",
+                                            "points":  0,
+                                            "key":  "housekeeping|old90",
+                                            "title":  "Devices unseen for 90+ days still in the estate"
+                                        }
+                                    ],
+                          "extenders":  [
+                                            {
+                                                "name":  "WWI-EXT-01",
+                                                "disabled":  false,
+                                                "status":  "Running",
+                                                "release":  "26.2.0",
+                                                "lastHeartbeat":  "2026-12-12T21:38:50Z"
+                                            }
+                                        ],
+                          "connectors":  [
+                                             {
+                                                 "name":  "Microsoft 365",
+                                                 "type":  "Microsoft365",
+                                                 "kind":  "SaaS / cloud",
+                                                 "settings":  "Verified",
+                                                 "sync":  "Finished",
+                                                 "lastSync":  "2026-12-12T15:20:50Z",
+                                                 "message":  {
+
+                                                             },
+                                                 "archived":  false
+                                             }
+                                         ],
+                          "agents":  {
+                                         "7.4":  49,
+                                         "7.5":  282,
+                                         "26.1":  328
+                                     },
+                          "agentsChecked":  659,
+                          "agentVersions":  [
+                                                {
+                                                    "version":  "26.1",
+                                                    "devices":  328,
+                                                    "pct":  49.8,
+                                                    "current":  "current",
+                                                    "support":  "supported",
+                                                    "supportLabel":  "Supported"
+                                                },
+                                                {
+                                                    "version":  "7.5",
+                                                    "devices":  282,
+                                                    "pct":  42.8,
+                                                    "current":  "current",
+                                                    "support":  "supported",
+                                                    "supportLabel":  "Supported"
+                                                },
+                                                {
+                                                    "version":  "7.4",
+                                                    "devices":  49,
+                                                    "pct":  7.4,
+                                                    "current":  "one behind",
+                                                    "support":  "supported",
+                                                    "supportLabel":  "Supported"
+                                                }
+                                            ],
+                          "agentSupport":  {
+                                               "supported":  659,
+                                               "ending":  0,
+                                               "unsupported":  0
+                                           },
+                          "latestExtender":  "26.2.0",
+                          "serviceNowId":  null,
+                          "serviceNowSysId":  null,
+                          "serviceNowName":  null,
+                          "cases":  [
+
+                                    ],
+                          "casesError":  "No ServiceNow ID mapped to this customer yet.",
+                          "trend":  null
+                      },
+                      {
+                          "id":  "proseware",
+                          "name":  "Proseware",
+                          "platform":  "Snow Atlas",
+                          "checkedAt":  "2026-12-12T22:21:07Z",
+                          "score":  86,
+                          "band":  "green",
+                          "capped":  false,
+                          "target":  70,
+                          "reportingPct":  84.9,
+                          "devices":  2052,
+                          "reporting":  1742,
+                          "days":  7,
+                          "seen":  {
+                                       "7":  1742,
+                                       "14":  1763,
+                                       "30":  1814
+                                   },
+                          "old90":  140,
+                          "measured":  100,
+                          "parts":  [
+                                        {
+                                            "key":  "coverage",
+                                            "name":  "Inventory coverage",
+                                            "max":  40,
+                                            "got":  35,
+                                            "note":  "84% of 2,052 active devices reporting (target 70%)"
+                                        },
+                                        {
+                                            "key":  "arriving",
+                                            "name":  "Data arriving",
+                                            "max":  10,
+                                            "got":  10,
+                                            "note":  "Newest scan arrived 1 hours ago"
+                                        },
+                                        {
+                                            "key":  "extenders",
+                                            "name":  "Extenders",
+                                            "max":  20,
+                                            "got":  20,
+                                            "note":  "2 Extenders running"
+                                        },
+                                        {
+                                            "key":  "connectors",
+                                            "name":  "Connectors",
+                                            "max":  15,
+                                            "got":  11.2,
+                                            "note":  "1 of 2 not working fully"
+                                        },
+                                        {
+                                            "key":  "agents",
+                                            "name":  "Agent versions",
+                                            "max":  15,
+                                            "got":  10.2,
+                                            "note":  "68% on a current agent (26.1 or 7.5); 456 on an end-of-support agent"
+                                        }
+                                    ],
+                          "fixes":  [
+                                        {
+                                            "text":  "310 active devices haven\u0027t scanned in 7 days.",
+                                            "level":  "info",
+                                            "points":  5,
+                                            "key":  "coverage|unscanned",
+                                            "title":  "Devices not scanning in the last 7 days"
+                                        },
+                                        {
+                                            "text":  "Connector PW-Openshift: Running with warning.",
+                                            "level":  "amber",
+                                            "points":  4,
+                                            "key":  "connector|PW-Openshift",
+                                            "title":  "Snow Atlas connector PW-Openshift: Running with warning"
+                                        },
+                                        {
+                                            "text":  "390 devices (19%) are on agent 6.x: end of life since 30 Sep 2026; support ends 31 Dec 2026 (in 19 days). Upgrade them to 26.1.",
+                                            "level":  "red",
+                                            "points":  3,
+                                            "key":  "agents|6.x",
+                                            "title":  "Upgrade 390 devices from Snow agent 6.x (end of support)"
+                                        },
+                                        {
+                                            "text":  "392 devices are on an older (still supported) Snow agent: roll out 26.1.",
+                                            "level":  "info",
+                                            "points":  1,
+                                            "key":  "agents|older",
+                                            "title":  "Upgrade 392 devices to Snow agent 26.1"
+                                        },
+                                        {
+                                            "text":  "66 devices (3.2%) are on agent 5.x and older: out of support. Upgrade them to 26.1.",
+                                            "level":  "red",
+                                            "points":  0,
+                                            "key":  "agents|5.x and older",
+                                            "title":  "Upgrade 66 devices from Snow agent 5.x and older (end of support)"
+                                        },
+                                        {
+                                            "text":  "140 devices not seen for 90+ days are still in the estate: archive or delete them.",
+                                            "level":  "info",
+                                            "points":  0,
+                                            "key":  "housekeeping|old90",
+                                            "title":  "Devices unseen for 90+ days still in the estate"
+                                        }
+                                    ],
+                          "extenders":  [
+                                            {
+                                                "name":  "PW-EXT-A",
+                                                "disabled":  false,
+                                                "status":  "Running",
+                                                "release":  "26.2.0",
+                                                "lastHeartbeat":  "2026-12-12T22:08:50Z"
+                                            },
+                                            {
+                                                "name":  "PW-EXT-B",
+                                                "disabled":  false,
+                                                "status":  "Running",
+                                                "release":  "26.2.0",
+                                                "lastHeartbeat":  "2026-12-12T21:44:50Z"
+                                            },
+                                            {
+                                                "name":  "PW-EXT-OLD",
+                                                "disabled":  true,
+                                                "status":  "Stopped",
+                                                "release":  "24.4.0",
+                                                "lastHeartbeat":  "2026-11-05T10:20:50Z"
+                                            }
+                                        ],
+                          "connectors":  [
+                                             {
+                                                 "name":  "Oracle LMS",
+                                                 "type":  "Oracle",
+                                                 "kind":  "SaaS / cloud",
+                                                 "settings":  "Verified",
+                                                 "sync":  "Finished",
+                                                 "lastSync":  "2026-12-12T08:20:50Z",
+                                                 "message":  {
+
+                                                             },
+                                                 "archived":  false
+                                             },
+                                             {
+                                                 "name":  "PW-Openshift",
+                                                 "type":  "Container agent",
+                                                 "kind":  "Container",
+                                                 "settings":  null,
+                                                 "sync":  "Running with warning",
+                                                 "lastSync":  null,
+                                                 "message":  null,
+                                                 "archived":  false
+                                             }
+                                         ],
+                          "agents":  {
+                                         "26.1":  614,
+                                         "7.4":  392,
+                                         "7.5":  590,
+                                         "6.4":  135,
+                                         "6.8":  255,
+                                         "5.2":  66
+                                     },
+                          "agentsChecked":  2052,
+                          "agentVersions":  [
+                                                {
+                                                    "version":  "26.1",
+                                                    "devices":  614,
+                                                    "pct":  29.9,
+                                                    "current":  "current",
+                                                    "support":  "supported",
+                                                    "supportLabel":  "Supported"
+                                                },
+                                                {
+                                                    "version":  "7.5",
+                                                    "devices":  590,
+                                                    "pct":  28.8,
+                                                    "current":  "current",
+                                                    "support":  "supported",
+                                                    "supportLabel":  "Supported"
+                                                },
+                                                {
+                                                    "version":  "7.4",
+                                                    "devices":  392,
+                                                    "pct":  19.1,
+                                                    "current":  "one behind",
+                                                    "support":  "supported",
+                                                    "supportLabel":  "Supported"
+                                                },
+                                                {
+                                                    "version":  "6.8",
+                                                    "devices":  255,
+                                                    "pct":  12.4,
+                                                    "current":  null,
+                                                    "support":  "ending",
+                                                    "supportLabel":  "End of life since 30 Sep 2026; support ends 31 Dec 2026 (in 19 days)"
+                                                },
+                                                {
+                                                    "version":  "6.4",
+                                                    "devices":  135,
+                                                    "pct":  6.6,
+                                                    "current":  null,
+                                                    "support":  "ending",
+                                                    "supportLabel":  "End of life since 30 Sep 2026; support ends 31 Dec 2026 (in 19 days)"
+                                                },
+                                                {
+                                                    "version":  "5.2",
+                                                    "devices":  66,
+                                                    "pct":  3.2,
+                                                    "current":  null,
+                                                    "support":  "unsupported",
+                                                    "supportLabel":  "Out of support"
+                                                }
+                                            ],
+                          "agentSupport":  {
+                                               "supported":  1596,
+                                               "ending":  390,
+                                               "unsupported":  66
+                                           },
+                          "latestExtender":  "26.2.0",
+                          "serviceNowId":  "ACC0010009",
+                          "serviceNowSysId":  "e3c9aaf32e6e295a4944a979ba759096",
+                          "serviceNowName":  "Proseware",
+                          "cases":  [
+                                        {
+                                            "number":  "CS0019155",
+                                            "title":  "Container agent PW-Openshift reporting warnings",
+                                            "state":  "On Hold",
+                                            "priority":  "4 - Low",
+                                            "issue":  "connector|PW-Openshift",
+                                            "assignedTo":  "Hannah Price",
+                                            "openedAt":  "2026-11-27 22:20:50",
+                                            "updatedAt":  "2026-12-08 22:20:50",
+                                            "url":  "http://localhost:8797/nav_to.do?uri=sn_customerservice_case.do?sys_id=e135cee1a179402ee536bdf275bf8838"
+                                        }
+                                    ],
+                          "casesError":  null,
+                          "trend":  null
+                      },
+                      {
+                          "id":  "tailspin",
+                          "name":  "Tailspin Toys",
+                          "platform":  "Snow Atlas",
+                          "checkedAt":  "2026-12-12T22:21:03Z",
+                          "score":  86,
+                          "band":  "green",
+                          "capped":  false,
+                          "target":  70,
+                          "reportingPct":  83.3,
+                          "devices":  312,
+                          "reporting":  260,
+                          "days":  7,
+                          "seen":  {
+                                       "7":  260,
+                                       "14":  264,
+                                       "30":  276
+                                   },
+                          "old90":  4,
+                          "measured":  85,
+                          "parts":  [
+                                        {
+                                            "key":  "coverage",
+                                            "name":  "Inventory coverage",
+                                            "max":  40,
+                                            "got":  34.4,
+                                            "note":  "83% of 312 active devices reporting (target 70%)"
+                                        },
+                                        {
+                                            "key":  "arriving",
+                                            "name":  "Data arriving",
+                                            "max":  10,
+                                            "got":  10,
+                                            "note":  "Newest scan arrived 3 hours ago"
+                                        },
+                                        {
+                                            "key":  "extenders",
+                                            "name":  "Extenders",
+                                            "max":  20,
+                                            "got":  14,
+                                            "note":  "1 Extender running"
+                                        },
+                                        {
+                                            "key":  "connectors",
+                                            "name":  "Connectors",
+                                            "max":  15,
+                                            "got":  null,
+                                            "note":  "No connectors: not counted"
+                                        },
+                                        {
+                                            "key":  "agents",
+                                            "name":  "Agent versions",
+                                            "max":  15,
+                                            "got":  14.7,
+                                            "note":  "98% on a current agent (26.1 or 7.5)"
+                                        }
+                                    ],
+                          "fixes":  [
+                                        {
+                                            "text":  "Extender TT-EXT-01 is on 25.3.0, 3 releases behind 26.2.0: upgrade it.",
+                                            "level":  "amber",
+                                            "points":  7,
+                                            "key":  "extender-release|TT-EXT-01",
+                                            "title":  "Upgrade Snow Extender TT-EXT-01 from 25.3.0 to 26.2.0"
+                                        },
+                                        {
+                                            "text":  "52 active devices haven\u0027t scanned in 7 days.",
+                                            "level":  "info",
+                                            "points":  7,
+                                            "key":  "coverage|unscanned",
+                                            "title":  "Devices not scanning in the last 7 days"
+                                        },
+                                        {
+                                            "text":  "11 devices are on an older (still supported) Snow agent: roll out 26.1.",
+                                            "level":  "info",
+                                            "points":  0,
+                                            "key":  "agents|older",
+                                            "title":  "Upgrade 11 devices to Snow agent 26.1"
+                                        },
+                                        {
+                                            "text":  "4 devices not seen for 90+ days are still in the estate: archive or delete them.",
+                                            "level":  "info",
+                                            "points":  0,
+                                            "key":  "housekeeping|old90",
+                                            "title":  "Devices unseen for 90+ days still in the estate"
+                                        }
+                                    ],
+                          "extenders":  [
+                                            {
+                                                "name":  "TT-EXT-01",
+                                                "disabled":  false,
+                                                "status":  "Running",
+                                                "release":  "25.3.0",
+                                                "lastHeartbeat":  "2026-12-12T21:50:50Z"
+                                            }
+                                        ],
+                          "connectors":  [
+
+                                         ],
+                          "agents":  {
+                                         "7.4":  11,
+                                         "7.5":  133,
+                                         "26.1":  168
+                                     },
+                          "agentsChecked":  312,
+                          "agentVersions":  [
+                                                {
+                                                    "version":  "26.1",
+                                                    "devices":  168,
+                                                    "pct":  53.8,
+                                                    "current":  "current",
+                                                    "support":  "supported",
+                                                    "supportLabel":  "Supported"
+                                                },
+                                                {
+                                                    "version":  "7.5",
+                                                    "devices":  133,
+                                                    "pct":  42.6,
+                                                    "current":  "current",
+                                                    "support":  "supported",
+                                                    "supportLabel":  "Supported"
+                                                },
+                                                {
+                                                    "version":  "7.4",
+                                                    "devices":  11,
+                                                    "pct":  3.5,
+                                                    "current":  "one behind",
+                                                    "support":  "supported",
+                                                    "supportLabel":  "Supported"
+                                                }
+                                            ],
+                          "agentSupport":  {
+                                               "supported":  312,
+                                               "ending":  0,
+                                               "unsupported":  0
+                                           },
+                          "latestExtender":  "26.2.0",
+                          "serviceNowId":  "ACC0010005",
+                          "serviceNowSysId":  "8a78fb7199f40e460107c828395db14b",
+                          "serviceNowName":  "Tailspin Toys",
+                          "cases":  [
+
+                                    ],
+                          "casesError":  null,
+                          "trend":  null
+                      },
+                      {
+                          "id":  "fabrikam",
+                          "name":  "Fabrikam Inc",
+                          "platform":  "Snow Atlas",
+                          "checkedAt":  "2026-12-12T22:21:04Z",
+                          "score":  87,
+                          "band":  "green",
+                          "capped":  false,
+                          "target":  70,
+                          "reportingPct":  78.5,
+                          "devices":  865,
+                          "reporting":  679,
+                          "days":  7,
+                          "seen":  {
+                                       "7":  679,
+                                       "14":  700,
+                                       "30":  747
+                                   },
+                          "old90":  15,
+                          "measured":  100,
+                          "parts":  [
+                                        {
+                                            "key":  "coverage",
+                                            "name":  "Inventory coverage",
+                                            "max":  40,
+                                            "got":  32.8,
+                                            "note":  "78% of 865 active devices reporting (target 70%)"
+                                        },
+                                        {
+                                            "key":  "arriving",
+                                            "name":  "Data arriving",
+                                            "max":  10,
+                                            "got":  10,
+                                            "note":  "Newest scan arrived 1 hours ago"
+                                        },
+                                        {
+                                            "key":  "extenders",
+                                            "name":  "Extenders",
+                                            "max":  20,
+                                            "got":  20,
+                                            "note":  "1 Extender running"
+                                        },
+                                        {
+                                            "key":  "connectors",
+                                            "name":  "Connectors",
+                                            "max":  15,
+                                            "got":  11.2,
+                                            "note":  "1 of 2 not working fully"
+                                        },
+                                        {
+                                            "key":  "agents",
+                                            "name":  "Agent versions",
+                                            "max":  15,
+                                            "got":  12.7,
+                                            "note":  "84% on a current agent (26.1 or 7.5)"
+                                        }
+                                    ],
+                          "fixes":  [
+                                        {
+                                            "text":  "186 active devices haven\u0027t scanned in 7 days.",
+                                            "level":  "info",
+                                            "points":  7,
+                                            "key":  "coverage|unscanned",
+                                            "title":  "Devices not scanning in the last 7 days"
+                                        },
+                                        {
+                                            "text":  "Connector ServiceNow SaaS: last sync 40 hours ago.",
+                                            "level":  "amber",
+                                            "points":  4,
+                                            "key":  "connector|ServiceNow SaaS",
+                                            "title":  "Snow Atlas connector ServiceNow SaaS: last sync 40 hours ago"
+                                        },
+                                        {
+                                            "text":  "227 devices are on an older (still supported) Snow agent: roll out 26.1.",
+                                            "level":  "info",
+                                            "points":  2,
+                                            "key":  "agents|older",
+                                            "title":  "Upgrade 227 devices to Snow agent 26.1"
+                                        },
+                                        {
+                                            "text":  "15 devices not seen for 90+ days are still in the estate: archive or delete them.",
+                                            "level":  "info",
+                                            "points":  0,
+                                            "key":  "housekeeping|old90",
+                                            "title":  "Devices unseen for 90+ days still in the estate"
+                                        }
+                                    ],
+                          "extenders":  [
+                                            {
+                                                "name":  "FAB-EXT-01",
+                                                "disabled":  false,
+                                                "status":  "Running",
+                                                "release":  "26.1.0",
+                                                "lastHeartbeat":  "2026-12-12T21:26:50Z"
+                                            }
+                                        ],
+                          "connectors":  [
+                                             {
+                                                 "name":  "Microsoft 365",
+                                                 "type":  "Microsoft365",
+                                                 "kind":  "SaaS / cloud",
+                                                 "settings":  "Verified",
+                                                 "sync":  "Finished",
+                                                 "lastSync":  "2026-12-12T17:20:50Z",
+                                                 "message":  {
+
+                                                             },
+                                                 "archived":  false
+                                             },
+                                             {
+                                                 "name":  "ServiceNow SaaS",
+                                                 "type":  "ServiceNow",
+                                                 "kind":  "SaaS / cloud",
+                                                 "settings":  "Testing",
+                                                 "sync":  "Unknown",
+                                                 "lastSync":  "2026-12-11T06:20:50Z",
+                                                 "message":  {
+
+                                                             },
+                                                 "archived":  false
+                                             }
+                                         ],
+                          "agents":  {
+                                         "7.4":  193,
+                                         "7.5":  334,
+                                         "7.2":  34,
+                                         "26.1":  304
+                                     },
+                          "agentsChecked":  865,
+                          "agentVersions":  [
+                                                {
+                                                    "version":  "26.1",
+                                                    "devices":  304,
+                                                    "pct":  35.1,
+                                                    "current":  "current",
+                                                    "support":  "supported",
+                                                    "supportLabel":  "Supported"
+                                                },
+                                                {
+                                                    "version":  "7.5",
+                                                    "devices":  334,
+                                                    "pct":  38.6,
+                                                    "current":  "current",
+                                                    "support":  "supported",
+                                                    "supportLabel":  "Supported"
+                                                },
+                                                {
+                                                    "version":  "7.4",
+                                                    "devices":  193,
+                                                    "pct":  22.3,
+                                                    "current":  "one behind",
+                                                    "support":  "supported",
+                                                    "supportLabel":  "Supported"
+                                                },
+                                                {
+                                                    "version":  "7.2",
+                                                    "devices":  34,
+                                                    "pct":  3.9,
+                                                    "current":  "old",
+                                                    "support":  "supported",
+                                                    "supportLabel":  "Supported"
+                                                }
+                                            ],
+                          "agentSupport":  {
+                                               "supported":  865,
+                                               "ending":  0,
+                                               "unsupported":  0
+                                           },
+                          "latestExtender":  "26.2.0",
+                          "serviceNowId":  "ACC0010007",
+                          "serviceNowSysId":  "0187433d6511ca897f0fcc832b58c6cd",
+                          "serviceNowName":  "Fabrikam Inc",
+                          "cases":  [
+                                        {
+                                            "number":  "CS0019290",
+                                            "title":  "Snow Atlas connector ServiceNow SaaS stuck on settings test",
+                                            "state":  "New",
+                                            "priority":  "3 - Moderate",
+                                            "issue":  "connector|ServiceNow SaaS",
+                                            "assignedTo":  "",
+                                            "openedAt":  "2026-12-11 22:20:50",
+                                            "updatedAt":  "2026-12-12 16:20:50",
+                                            "url":  "http://localhost:8797/nav_to.do?uri=sn_customerservice_case.do?sys_id=9eaf30b7d6fbd3afa8f3e09ec81a6983"
+                                        }
+                                    ],
+                          "casesError":  null,
+                          "trend":  null
+                      },
+                      {
+                          "id":  "woodgrove",
+                          "name":  "Woodgrove Bank",
+                          "platform":  "Snow Atlas",
+                          "checkedAt":  "2026-12-12T22:20:58Z",
+                          "score":  94,
+                          "band":  "green",
+                          "capped":  false,
+                          "target":  70,
+                          "reportingPct":  90.7,
+                          "devices":  2156,
+                          "reporting":  1956,
+                          "days":  7,
+                          "seen":  {
+                                       "7":  1956,
+                                       "14":  1975,
+                                       "30":  2011
+                                   },
+                          "old90":  12,
+                          "measured":  100,
+                          "parts":  [
+                                        {
+                                            "key":  "coverage",
+                                            "name":  "Inventory coverage",
+                                            "max":  40,
+                                            "got":  36.9,
+                                            "note":  "90% of 2,156 active devices reporting (target 70%)"
+                                        },
+                                        {
+                                            "key":  "arriving",
+                                            "name":  "Data arriving",
+                                            "max":  10,
+                                            "got":  10,
+                                            "note":  "Newest scan arrived 1 hours ago"
+                                        },
+                                        {
+                                            "key":  "extenders",
+                                            "name":  "Extenders",
+                                            "max":  20,
+                                            "got":  20,
+                                            "note":  "2 Extenders running"
+                                        },
+                                        {
+                                            "key":  "connectors",
+                                            "name":  "Connectors",
+                                            "max":  15,
+                                            "got":  13.1,
+                                            "note":  "1 of 4 not working fully"
+                                        },
+                                        {
+                                            "key":  "agents",
+                                            "name":  "Agent versions",
+                                            "max":  15,
+                                            "got":  14.4,
+                                            "note":  "96% on a current agent (26.1 or 7.5)"
+                                        }
+                                    ],
+                          "fixes":  [
+                                        {
+                                            "text":  "200 active devices haven\u0027t scanned in 7 days.",
+                                            "level":  "info",
+                                            "points":  3,
+                                            "key":  "coverage|unscanned",
+                                            "title":  "Devices not scanning in the last 7 days"
+                                        },
+                                        {
+                                            "text":  "Connector Salesforce: last sync 4 days ago.",
+                                            "level":  "amber",
+                                            "points":  2,
+                                            "key":  "connector|Salesforce",
+                                            "title":  "Snow Atlas connector Salesforce: last sync 4 days ago"
+                                        },
+                                        {
+                                            "text":  "164 devices are on an older (still supported) Snow agent: roll out 26.1.",
+                                            "level":  "info",
+                                            "points":  1,
+                                            "key":  "agents|older",
+                                            "title":  "Upgrade 164 devices to Snow agent 26.1"
+                                        },
+                                        {
+                                            "text":  "12 devices not seen for 90+ days are still in the estate: archive or delete them.",
+                                            "level":  "info",
+                                            "points":  0,
+                                            "key":  "housekeeping|old90",
+                                            "title":  "Devices unseen for 90+ days still in the estate"
+                                        }
+                                    ],
+                          "extenders":  [
+                                            {
+                                                "name":  "WGB-EXT-DC1",
+                                                "disabled":  false,
+                                                "status":  "Running",
+                                                "release":  "26.2.0",
+                                                "lastHeartbeat":  "2026-12-12T22:08:50Z"
+                                            },
+                                            {
+                                                "name":  "WGB-EXT-DC2",
+                                                "disabled":  false,
+                                                "status":  "Running",
+                                                "release":  "26.2.0",
+                                                "lastHeartbeat":  "2026-12-12T22:02:50Z"
+                                            }
+                                        ],
+                          "connectors":  [
+                                             {
+                                                 "name":  "Microsoft 365",
+                                                 "type":  "Microsoft365",
+                                                 "kind":  "SaaS / cloud",
+                                                 "settings":  "Verified",
+                                                 "sync":  "Finished",
+                                                 "lastSync":  "2026-12-12T16:20:50Z",
+                                                 "message":  {
+
+                                                             },
+                                                 "archived":  false
+                                             },
+                                             {
+                                                 "name":  "Salesforce",
+                                                 "type":  "Salesforce",
+                                                 "kind":  "SaaS / cloud",
+                                                 "settings":  "Verified",
+                                                 "sync":  "Finished",
+                                                 "lastSync":  "2026-12-08T20:20:50Z",
+                                                 "message":  {
+
+                                                             },
+                                                 "archived":  false
+                                             },
+                                             {
+                                                 "name":  "AWS",
+                                                 "type":  "AWS",
+                                                 "kind":  "SaaS / cloud",
+                                                 "settings":  "Verified",
+                                                 "sync":  "Finished",
+                                                 "lastSync":  "2026-12-12T11:20:50Z",
+                                                 "message":  {
+
+                                                             },
+                                                 "archived":  false
+                                             },
+                                             {
+                                                 "name":  "WGB-AKS-Agent",
+                                                 "type":  "Container agent",
+                                                 "kind":  "Container",
+                                                 "settings":  null,
+                                                 "sync":  "Running",
+                                                 "lastSync":  null,
+                                                 "message":  null,
+                                                 "archived":  false
+                                             }
+                                         ],
+                          "agents":  {
+                                         "7.4":  164,
+                                         "7.5":  656,
+                                         "26.1":  1336
+                                     },
+                          "agentsChecked":  2156,
+                          "agentVersions":  [
+                                                {
+                                                    "version":  "26.1",
+                                                    "devices":  1336,
+                                                    "pct":  62,
+                                                    "current":  "current",
+                                                    "support":  "supported",
+                                                    "supportLabel":  "Supported"
+                                                },
+                                                {
+                                                    "version":  "7.5",
+                                                    "devices":  656,
+                                                    "pct":  30.4,
+                                                    "current":  "current",
+                                                    "support":  "supported",
+                                                    "supportLabel":  "Supported"
+                                                },
+                                                {
+                                                    "version":  "7.4",
+                                                    "devices":  164,
+                                                    "pct":  7.6,
+                                                    "current":  "one behind",
+                                                    "support":  "supported",
+                                                    "supportLabel":  "Supported"
+                                                }
+                                            ],
+                          "agentSupport":  {
+                                               "supported":  2156,
+                                               "ending":  0,
+                                               "unsupported":  0
+                                           },
+                          "latestExtender":  "26.2.0",
+                          "serviceNowId":  "ACC0010004",
+                          "serviceNowSysId":  "d954afb5f1d3dc5714b103060c948186",
+                          "serviceNowName":  "Woodgrove Bank",
+                          "cases":  [
+                                        {
+                                            "number":  "CS0019274",
+                                            "title":  "Snow Atlas connector Salesforce: last sync 4 days ago",
+                                            "state":  "Awaiting Info",
+                                            "priority":  "3 - Moderate",
+                                            "issue":  "connector|Salesforce",
+                                            "assignedTo":  "Rob",
+                                            "openedAt":  "2026-12-10 22:20:50",
+                                            "updatedAt":  "2026-12-11 16:20:50",
+                                            "url":  "http://localhost:8797/nav_to.do?uri=sn_customerservice_case.do?sys_id=abe5d29ce319fb4e8c4f86aed0feab7f"
+                                        }
+                                    ],
+                          "casesError":  null,
+                          "trend":  null
+                      },
+                      {
+                          "id":  "adventure",
+                          "name":  "Adventure Works",
+                          "platform":  "Snow Atlas",
+                          "checkedAt":  "2026-12-12T22:21:06Z",
+                          "score":  99,
+                          "band":  "green",
+                          "capped":  false,
+                          "target":  70,
+                          "reportingPct":  95.7,
+                          "devices":  541,
+                          "reporting":  518,
+                          "days":  7,
+                          "seen":  {
+                                       "7":  518,
+                                       "14":  519,
+                                       "30":  525
+                                   },
+                          "old90":  2,
+                          "measured":  100,
+                          "parts":  [
+                                        {
+                                            "key":  "coverage",
+                                            "name":  "Inventory coverage",
+                                            "max":  40,
+                                            "got":  38.6,
+                                            "note":  "95% of 541 active devices reporting (target 70%)"
+                                        },
+                                        {
+                                            "key":  "arriving",
+                                            "name":  "Data arriving",
+                                            "max":  10,
+                                            "got":  10,
+                                            "note":  "Newest scan arrived under an hour ago"
+                                        },
+                                        {
+                                            "key":  "extenders",
+                                            "name":  "Extenders",
+                                            "max":  20,
+                                            "got":  20,
+                                            "note":  "1 Extender running"
+                                        },
+                                        {
+                                            "key":  "connectors",
+                                            "name":  "Connectors",
+                                            "max":  15,
+                                            "got":  15,
+                                            "note":  "3 connectors working"
+                                        },
+                                        {
+                                            "key":  "agents",
+                                            "name":  "Agent versions",
+                                            "max":  15,
+                                            "got":  15,
+                                            "note":  "100% on a current agent (26.1 or 7.5)"
+                                        }
+                                    ],
+                          "fixes":  [
+                                        {
+                                            "text":  "23 active devices haven\u0027t scanned in 7 days.",
+                                            "level":  "info",
+                                            "points":  1,
+                                            "key":  "coverage|unscanned",
+                                            "title":  "Devices not scanning in the last 7 days"
+                                        },
+                                        {
+                                            "text":  "2 devices not seen for 90+ days are still in the estate: archive or delete them.",
+                                            "level":  "info",
+                                            "points":  0,
+                                            "key":  "housekeeping|old90",
+                                            "title":  "Devices unseen for 90+ days still in the estate"
+                                        }
+                                    ],
+                          "extenders":  [
+                                            {
+                                                "name":  "AW-EXT-01",
+                                                "disabled":  false,
+                                                "status":  "Running",
+                                                "release":  "26.2.0",
+                                                "lastHeartbeat":  "2026-12-12T22:14:50Z"
+                                            }
+                                        ],
+                          "connectors":  [
+                                             {
+                                                 "name":  "Microsoft 365",
+                                                 "type":  "Microsoft365",
+                                                 "kind":  "SaaS / cloud",
+                                                 "settings":  "Verified",
+                                                 "sync":  "Finished",
+                                                 "lastSync":  "2026-12-12T19:20:50Z",
+                                                 "message":  {
+
+                                                             },
+                                                 "archived":  false
+                                             },
+                                             {
+                                                 "name":  "Google Workspace",
+                                                 "type":  "Google",
+                                                 "kind":  "SaaS / cloud",
+                                                 "settings":  "Verified",
+                                                 "sync":  "Running",
+                                                 "lastSync":  "2026-12-12T21:20:50Z",
+                                                 "message":  {
+
+                                                             },
+                                                 "archived":  false
+                                             },
+                                             {
+                                                 "name":  "AW-EKS-Agent",
+                                                 "type":  "Container agent",
+                                                 "kind":  "Container",
+                                                 "settings":  null,
+                                                 "sync":  "Running",
+                                                 "lastSync":  null,
+                                                 "message":  null,
+                                                 "archived":  false
+                                             }
+                                         ],
+                          "agents":  {
+                                         "7.5":  157,
+                                         "26.1":  384
+                                     },
+                          "agentsChecked":  541,
+                          "agentVersions":  [
+                                                {
+                                                    "version":  "26.1",
+                                                    "devices":  384,
+                                                    "pct":  71,
+                                                    "current":  "current",
+                                                    "support":  "supported",
+                                                    "supportLabel":  "Supported"
+                                                },
+                                                {
+                                                    "version":  "7.5",
+                                                    "devices":  157,
+                                                    "pct":  29,
+                                                    "current":  "current",
+                                                    "support":  "supported",
+                                                    "supportLabel":  "Supported"
+                                                }
+                                            ],
+                          "agentSupport":  {
+                                               "supported":  541,
+                                               "ending":  0,
+                                               "unsupported":  0
+                                           },
+                          "latestExtender":  "26.2.0",
+                          "serviceNowId":  "ACC0010008",
+                          "serviceNowSysId":  "188fcaf8c2f84c5b3781f31193007a19",
+                          "serviceNowName":  "Adventure Works",
+                          "cases":  [
+
+                                    ],
+                          "casesError":  null,
+                          "trend":  null
+                      }
+                  ]
+}

@@ -1,0 +1,12 @@
+# Built files
+bin/
+obj/
+app/
+app-azure/
+.vs/
+# Never keys, sign-ins or saved data
+*.pfx
+*.key
+*.env
+orbit-store.json*
+demo/customers.json
