@@ -26,15 +26,14 @@ function askBody() {
 // The box sits outside the page itself, so a redraw behind it doesn't close it
 function openAsk(q) {
   S.ask = q || ''; S.askRes = null;
-  let el = document.getElementById('askwrap');
+  let el = document.getElementById('askwrap'); if (el && el.classList.contains('closing')) { el.remove(); el = null; }
   if (!el) { el = document.createElement('div'); el.id = 'askwrap'; document.body.appendChild(el); el.innerHTML = askOverlay();
     el.querySelector('#askin').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.value.trim()) runAsk(e.target.value.trim()); }); }
   if (q) runAsk(q); else { document.getElementById('askbody').innerHTML = askBody(); focusAsk(); }
 }
 function closeAsk() {
   const el = document.getElementById('askwrap'); S.ask = null; S.askRes = null; if (!el) return;
-  // The wait for the closing animation, then it's really gone
-  el.querySelector('.scrim').classList.add('closing'); setTimeout(() => el.remove(), 170);
+  shut('askwrap');
 }
 function runAsk(q) {
   if (!document.getElementById('askwrap')) return openAsk(q);

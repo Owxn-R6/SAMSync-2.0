@@ -45,7 +45,7 @@ const GROUPS = ['SAM Technical', 'SAM Intelligence'];
 // Opens the form. A customer with no ServiceNow ID can be looked at, but not raised
 function openRaise(cn, key) {
   const c = find(cn), f = (c.th.fixes || []).find((v) => v.key === key); if (!f) return; const d = caseDraft(c, f), x = c.th, ok = !!x.serviceNowSysId;
-  const el = document.createElement('div'); el.id = 'raisewrap';
+  closeRaise(true); const el = document.createElement('div'); el.id = 'raisewrap';
   el.innerHTML = `<div class="scrim" data-act="raiseclose"></div><div class="rmodal" role="dialog" aria-label="Raise a ServiceNow case">
     <div class="card-h"><span class="tdot" style="background:#62d84e"></span><h3>Raise a ServiceNow case</h3><small>one problem, one case</small>
       <span class="sp"><span class="seg mini"><button class="on" data-act="raiseedit">Edit</button><button data-act="raiseprev">Preview</button></span></span></div>
@@ -88,13 +88,13 @@ function showPreview(on) {
     <div class="snsec"><span>Work notes <em class="vis int">internal</em></span><div class="snnote"><small>${E(ME.name)} · ${now}</small><pre>${E(r.desc)}</pre></div></div></div>
     <p class="fine" style="padding:0 20px">This is how the case will look in ServiceNow. The customer gets the comment above by email, from ServiceNow.</p>`;
 }
-function closeRaise() { document.getElementById('raisewrap')?.remove(); }
+function closeRaise(now) { shut('raisewrap', now); }
 // SAMPLE: makes up a case number and sends nothing to ServiceNow. TO MAKE IT REAL: the service should raise the case, with the key on its side, and give back the real number.
 // What ORBIT saves here is already right: one case per problem, and the service refuses a second
 function doRaise(cn, key) {
   const r = raiseVals(), num = 'CS00' + (19400 + Math.floor(Math.random() * 500));
   const k = { number: num, title: r.short, state: 'New', priority: r.pri, assignedTo: r.assign, contact: r.contact[0], group: r.group, updatedAt: new Date().toISOString().slice(0, 19).replace('T', ' '), issue: key };
-  keep('raised', cn, { [key]: k }).then((ok) => { closeRaise(); if (!ok) return; (RAISED[cn] = RAISED[cn] || {})[key] = k; draw(); redrawPeek(); toast(`${num} raised in ServiceNow for ${cn} (demo: nothing was sent)`); });
+  keep('raised', cn, { [key]: k }).then((ok) => { closeRaise(); if (!ok) return; (RAISED[cn] = RAISED[cn] || {})[key] = k; quietDraw(); toast(`${num} raised in ServiceNow for ${cn} (demo: nothing was sent)`); });
 }
 
 // Picking a different customer contact on a case updates the greeting in the customer message

@@ -49,14 +49,15 @@ function openPeek(name) {
 }
 // Slides a panel in. kind says which one it is: 'tech' is the one above, 'eng' is Engagement's (every-team/engagement.js)
 function showPeek(name, body, kind) {
-  closePeek();
+  closePeek(true);
   const el = document.createElement('div'); el.id = 'peek'; el.dataset.c = name; el.dataset.kind = kind;
   el.innerHTML = `<div class="pscrim" data-act="peekclose"></div><aside role="dialog" aria-modal="true" aria-label="${E(name)}">${body}</aside>`;
   document.body.appendChild(el); el.querySelector('.px').focus({ preventScroll: true });
 }
 // Closes the panel and puts the keyboard back on the row it came from
-function closePeek() {
-  const el = document.getElementById('peek'); if (!el) return; const n = el.dataset.c; el.remove();
+// now: straight away, when the page behind it is changing too
+function closePeek(now) {
+  const el = document.getElementById('peek'); if (!el) return; const n = el.dataset.c; shut('peek', now); if (now) return;
   [...document.querySelectorAll('button[data-peek], button[data-eng]')].find((b) => (b.dataset.peek || b.dataset.eng) === n)?.focus({ preventScroll: true });
 }
 function redrawPeek() { const el = document.getElementById('peek'); if (el && el.dataset.kind === 'tech') el.querySelector('aside').innerHTML = peekBody(find(el.dataset.c)); }
