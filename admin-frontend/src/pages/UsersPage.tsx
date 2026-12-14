@@ -4,6 +4,8 @@ import { adminApi, ApiError } from '../api/adminApi';
 import { AccessRequest, AdminUser, ImpersonationLogEntry, RoleName } from '../types';
 
 const ROLES: RoleName[] = ['Admin', 'Lead', 'Consultant', 'Support', 'CJT', 'ReadOnly'];
+// ORBIT's teams. Keep in step with TeamNames in orbit/src/Orbit.Core/OrbitStore.cs, which turns these names into a home team.
+const TEAMS = ['SAM Technical', 'SAM Intelligence', 'Delivery', 'Aternity DEX', 'Customer Journey', 'FinOps'];
 
 interface UsersPageProps {
   currentUserId: string;
@@ -221,6 +223,10 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
       u.teamName.toLowerCase().includes(q)
     );
   });
+
+  // A team saved before this was a list stays on offer, so editing somebody never drops it
+  const savedTeam = editing?.teamName ?? '';
+  const teamChoices = savedTeam && !TEAMS.includes(savedTeam) ? [...TEAMS, savedTeam] : TEAMS;
 
   const pendingCount = requests.filter((r) => r.status === 'Pending').length;
 
@@ -532,8 +538,11 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
                   </select>
                 </div>
                 <div className="field">
-                  <label>Team</label>
-                  <input type="text" value={teamName} onChange={(e) => setTeamName(e.target.value)} />
+                  <label htmlFor="user-team">Team</label>
+                  <select id="user-team" value={teamName} onChange={(e) => setTeamName(e.target.value)}>
+                    <option value="">No team</option>
+                    {teamChoices.map((t) => <option key={t} value={t}>{t}</option>)}
+                  </select>
                 </div>
                 <div className="field">
                   <label>Specialties</label>
