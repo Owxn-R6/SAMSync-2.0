@@ -21,6 +21,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { adminApi, ApiError } from '../api/adminApi';
+import { ScaledDocumentPreview } from '../components/ScaledDocumentPreview';
 import {
   AccountOption,
   DocumentAssetItem,
@@ -1806,14 +1807,12 @@ export const DocumentStudioPage: React.FC<DocumentStudioPageProps> = ({ onToast 
                 </div>
               )}
 
-              <div className="doc-preview-frame-wrap">
-                <iframe
-                  title="Live A4 Document Preview"
-                  sandbox=""
-                  srcDoc={previewHtml || '<html><body><p style="font-family:sans-serif;padding:24px;color:#666;">Select a template to preview A4 output.</p></body></html>'}
-                  className="doc-preview-iframe"
-                />
-              </div>
+              <ScaledDocumentPreview
+                html={previewHtml || '<html><body><p style="font-family:sans-serif;padding:24px;color:#666;">Select a template to preview A4 output.</p></body></html>'}
+                pageSize={draftSchema.pageSettings?.size}
+                orientation={draftSchema.pageSettings?.orientation}
+                title="Live A4 Document Preview"
+              />
             </div>
           </div>
         </div>

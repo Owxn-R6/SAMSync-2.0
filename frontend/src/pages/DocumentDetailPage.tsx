@@ -18,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import { ApiError, apiJson, fetchWithFallback, getBlob } from '../api/client';
+import { ScaledDocumentPreview } from '../components/ScaledDocumentPreview';
 import { useRole } from '../auth/RoleContext';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
@@ -902,17 +903,9 @@ export const DocumentDetailPage: React.FC = () => {
                       )}
                     </div>
                   </div>
-                  <iframe
+                  <ScaledDocumentPreview
+                    html={preview.renderedHtml}
                     title="A4 Document Preview"
-                    sandbox=""
-                    srcDoc={preview.renderedHtml}
-                    style={{
-                      width: '100%',
-                      minHeight: 780,
-                      border: '1px solid var(--border-strong)',
-                      borderRadius: 8,
-                      background: '#ffffff',
-                    }}
                   />
                 </div>
               ) : (

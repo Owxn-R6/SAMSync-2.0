@@ -1148,25 +1148,35 @@ textarea:focus {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  min-width: 0;
+}
+
+.doc-preview-zoombar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 .doc-preview-frame-wrap {
   border: 1px solid var(--border-strong);
   border-radius: 10px;
   background: #d8dce3;
-  padding: 12px;
-  overflow: auto;
-  max-height: calc(100vh - 200px);
+  padding: 6px;
+  height: calc(100vh - 235px);
+  min-height: 540px;
+  display: flex;
+  justify-content: center;
+  min-width: 0;
 }
 
-.doc-preview-iframe {
-  width: 100%;
-  min-height: 760px;
-  height: 76vh;
-  border: none;
+.doc-preview-stage {
+  overflow: hidden;
   border-radius: 6px;
   background: #ffffff;
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.25);
+  flex-shrink: 0;
 }
 
 .rag-dot {
