@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import {
+  ApiError,
   deleteWithFallback,
   fetchWithFallback,
   isLocalDevHost,
@@ -41,6 +42,85 @@ import {
 } from '../types';
 
 const STORAGE_KEY = 'samsync_workspace_data_v2';
+
+function ensureDocumentShape(doc: SamDocument): SamDocument {
+  const rawSections = (doc.sections ?? {}) as Partial<SamDocument['sections']> & Record<string, boolean | undefined>;
+  const smaccFallback = Boolean(
+    rawSections.includeAdDiscovery || rawSections.includeQuarantine || rawSections.includeCloudMetering
+  );
+
+  return {
+    ...doc,
+    projectId: doc.projectId ?? '',
+    projectName: doc.projectName ?? '',
+    customFieldsJson: doc.customFieldsJson ?? '{}',
+    generatedFileName: doc.generatedFileName ?? `${doc.accountName || 'Document'} - ${doc.format}.pdf`,
+    orderReference: doc.orderReference ?? '',
+    purchaseOrderNumber: doc.purchaseOrderNumber ?? '',
+    scopeOfWorkName: doc.scopeOfWorkName ?? doc.projectName ?? '',
+    detailsOfWork: doc.detailsOfWork ?? '',
+    overviewInventoriedDevices: doc.overviewInventoriedDevices ?? 0,
+    overviewLicensedDevices: doc.overviewLicensedDevices ?? 0,
+    overviewRenewalDate: doc.overviewRenewalDate ?? '',
+    overviewSupportCases12M: doc.overviewSupportCases12M ?? 0,
+    projectTasks: doc.projectTasks ?? [],
+    recommendations: doc.recommendations ?? [],
+    currencies: doc.currencies ?? [],
+    contactImports: doc.contactImports ?? [],
+    agents: doc.agents ?? [],
+    sections: {
+      includeSignOff: rawSections.includeSignOff ?? false,
+      includeCustomerOverview: rawSections.includeCustomerOverview ?? rawSections.includePlatformOverview ?? false,
+      includeSnowServers: rawSections.includeSnowServers ?? rawSections.includeServerSpecs ?? false,
+      includeSmaccSettings: rawSections.includeSmaccSettings ?? smaccFallback,
+      includeAtlasPlatformSettings: rawSections.includeAtlasPlatformSettings ?? false,
+      includeCurrencyManagement: rawSections.includeCurrencyManagement ?? false,
+      includeSimConnectors: rawSections.includeSimConnectors ?? rawSections.includeConnectors ?? false,
+      includeUsers: rawSections.includeUsers ?? false,
+      includeSnowAgents: rawSections.includeSnowAgents ?? rawSections.includeAgents ?? false,
+      includeAdditionalModules: rawSections.includeAdditionalModules ?? rawSections.includeOracleSettings ?? false,
+      includeHealthcheckAdvice: rawSections.includeHealthcheckAdvice ?? rawSections.includeRecommendations ?? false,
+      includePlatformUtilisation: rawSections.includePlatformUtilisation ?? rawSections.includeCompliance ?? false,
+    },
+    smaccSettings: doc.smaccSettings ?? {
+      portalUrl: '',
+      portalAuthMethod: 'SSO',
+      adDeviceDiscovery: true,
+      adUserDiscovery: true,
+      adDiscoveryPeriodDays: 1,
+      cloudAppMetering: true,
+      complianceCleanupActive: true,
+      complianceCleanupMonths: 12,
+      deviceQuarantineActive: true,
+      deviceQuarantineDays: 90,
+      deviceQuarantineDeleteActive: true,
+      deviceQuarantineDeleteDays: 180,
+      userQuarantineActive: true,
+      userQuarantineDays: 90,
+      userQuarantineDeleteActive: true,
+      userQuarantineDeleteDays: 180,
+      quarantineAction: 'Archive',
+    },
+    atlasSettings: doc.atlasSettings ?? {
+      portalAuthMethod: 'SSO',
+      externalAccess: 'Disabled',
+      saveIncompleteLicenses: false,
+      licenseExternalIdUsed: true,
+      allowlistFileExtensions: '',
+      denylistFileExtensions: '',
+      enableAtlassianIntegration: false,
+      adDiscoveryPeriodDays: 1,
+      deviceQuarantineDays: 90,
+      deviceQuarantineDeleteAction: 'Archive',
+      deviceQuarantineDeleteActive: true,
+      daysBeforeRemovingInactiveDatacentres: 30,
+      userQuarantineDays: 90,
+      userQuarantineDeleteDays: 180,
+      userQuarantineDeleteActive: true,
+      historicSoftwareUsageMeteringMonths: 12,
+    },
+  };
+}
 
 interface DataState {
   accounts: Account[];
@@ -115,8 +195,12 @@ interface SamSyncDataContextValue extends DataState {
   upsertTask: (task: ConsultancyTask) => void;
   deleteTask: (taskId: string) => Promise<void>;
   addDocument: (doc: SamDocument) => Promise<SamDocument>;
-  updateDocument: (doc: SamDocument) => void;
+  updateDocument: (doc: SamDocument) => Promise<SamDocument>;
   deleteDocument: (docId: string) => Promise<void>;
+  refreshDocuments: () => Promise<void>;
+  patchLocalDocument: (docId: string, fields: Partial<SamDocument>) => void;
+  documentError: string | null;
+  clearDocumentError: () => void;
   updateServer: (server: MasterServer) => void;
   addCase: (supportCase: SupportCase) => Promise<SupportCase>;
   updateCase: (supportCase: SupportCase) => void;
@@ -136,6 +220,7 @@ const SamSyncDataContext = createContext<SamSyncDataContextValue | undefined>(un
 export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { role, authStatus } = useRole();
   const [data, setData] = useState<DataState>(loadInitialData);
+  const [documentError, setDocumentError] = useState<string | null>(null);
   const isFirstRender = useRef(true);
 
   useEffect(() => {
@@ -167,7 +252,7 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
           renewals: ren.fromApi ? ren.data : prev.renewals,
           projects: prj.fromApi ? prj.data : prev.projects,
           tasks: tsk.fromApi ? tsk.data : prev.tasks,
-          documents: doc.fromApi ? doc.data : prev.documents,
+          documents: doc.fromApi ? doc.data.map(ensureDocumentShape) : prev.documents,
           servers: srv.fromApi ? srv.data : prev.servers,
           cases: cas.fromApi ? cas.data : prev.cases,
           mappings: map.fromApi ? map.data : prev.mappings,
@@ -342,46 +427,95 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
   };
 
   const addDocument = async (doc: SamDocument): Promise<SamDocument> => {
+    setDocumentError(null);
     const res = await postWithFallback<SamDocument, SamDocument>(
       '/documents',
       role,
       doc,
       () => doc
     );
-    const saved = { ...doc, ...res.data };
+    const saved = ensureDocumentShape({ ...doc, ...res.data });
     setData((prev) => ({ ...prev, documents: [saved, ...prev.documents] }));
     return saved;
   };
 
-  const updateDocument = (doc: SamDocument) => {
-    setData((prev) => ({
-      ...prev,
-      documents: prev.documents.map((d) => (d.id === doc.id ? doc : d)),
-    }));
-    void putWithFallback<SamDocument, SamDocument>(
-      `/documents/${encodeURIComponent(doc.id)}`,
-      role,
-      doc,
-      () => doc
-    )
-      .then((res) => {
-        if (!res.fromApi) return;
-        setData((prev) => ({
-          ...prev,
-          documents: prev.documents.map((d) => (d.id === doc.id ? res.data : d)),
-        }));
-      })
-      .catch(() => {});
+  const updateDocument = async (doc: SamDocument): Promise<SamDocument> => {
+    setDocumentError(null);
+    try {
+      const res = await putWithFallback<SamDocument, SamDocument>(
+        `/documents/${encodeURIComponent(doc.id)}`,
+        role,
+        doc,
+        () => {
+          const existing = data.documents.find((d) => d.id === doc.id);
+          if (existing?.frozenSnapshotId) {
+            throw new ApiError(
+              'Document is frozen at a Final snapshot. Create a new revision before editing.',
+              409
+            );
+          }
+          return doc;
+        }
+      );
+      const saved = ensureDocumentShape({ ...doc, ...res.data });
+      setData((prev) => ({
+        ...prev,
+        documents: prev.documents.map((d) => (d.id === doc.id ? saved : d)),
+      }));
+      return saved;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to update document.';
+      setDocumentError(msg);
+      throw err;
+    }
   };
 
   const deleteDocument = async (docId: string) => {
-    await deleteWithFallback<{ removed?: boolean }>(
-      `/documents/${encodeURIComponent(docId)}`,
-      role,
-      () => ({ removed: true })
-    );
-    setData((prev) => ({ ...prev, documents: prev.documents.filter((d) => d.id !== docId) }));
+    setDocumentError(null);
+    try {
+      await deleteWithFallback<{ removed?: boolean }>(
+        `/documents/${encodeURIComponent(docId)}`,
+        role,
+        () => {
+          const existing = data.documents.find((d) => d.id === docId);
+          if (existing?.frozenSnapshotId) {
+            throw new ApiError(
+              'Document is frozen at a Final snapshot and cannot be deleted.',
+              409
+            );
+          }
+          return { removed: true };
+        }
+      );
+      setData((prev) => ({ ...prev, documents: prev.documents.filter((d) => d.id !== docId) }));
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to delete document.';
+      setDocumentError(msg);
+      throw err;
+    }
   };
+
+  const refreshDocuments = async () => {
+    const res = await fetchWithFallback<SamDocument[]>('/documents', role, data.documents);
+    if (res.fromApi) {
+      setData((prev) => ({
+        ...prev,
+        documents: res.data.map((serverDoc) => {
+          const existing = prev.documents.find((d) => d.id === serverDoc.id);
+          return ensureDocumentShape(existing ? { ...existing, ...serverDoc } : serverDoc);
+        }),
+      }));
+    }
+  };
+
+  const patchLocalDocument = (docId: string, fields: Partial<SamDocument>) => {
+    setData((prev) => ({
+      ...prev,
+      documents: prev.documents.map((d) => (d.id === docId ? { ...d, ...fields } : d)),
+    }));
+  };
+
+  const clearDocumentError = () => setDocumentError(null);
 
   const updateServer = (server: MasterServer) => {
     setData((prev) => ({
@@ -557,6 +691,10 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
         addDocument,
         updateDocument,
         deleteDocument,
+        refreshDocuments,
+        patchLocalDocument,
+        documentError,
+        clearDocumentError,
         updateServer,
         addCase,
         updateCase,

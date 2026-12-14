@@ -418,6 +418,24 @@ public sealed class SamDocumentEntity
     public string AssessmentMetricsJson { get; set; } = "{}";
     public string CurrenciesJson { get; set; } = "[]";
     public string AgentsJson { get; set; } = "{}";
+    public Guid? TemplateId { get; set; }
+    public string CustomFieldsJson { get; set; } = "{}";
+    public Guid? FrozenSnapshotId { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public Guid? CreatedByUserId { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public Guid? UpdatedByUserId { get; set; }
+    public DateTimeOffset? ArchivedAt { get; set; }
+}
+
+public sealed class SamDocumentRecommendation
+{
+    public Guid Id { get; set; }
+    public Guid DocumentId { get; set; }
+    public string Severity { get; set; } = string.Empty;
+    public string Title { get; set; } = string.Empty;
+    public string Comment { get; set; } = string.Empty;
+    public int SortOrder { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public Guid? CreatedByUserId { get; set; }
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;

@@ -3,6 +3,7 @@ using Admin.Api.Data;
 using Admin.Api.Services;
 using Microsoft.AspNetCore.Authentication;
 using SamSyncOrbit.Connectors;
+using SamSyncOrbit.Documents;
 using SamSyncOrbit.SharedData;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -16,6 +17,7 @@ builder.Services.AddHttpClient(AdminAutoEngineClient.HttpClientName, client =>
 builder.Services.AddSingleton<AdminAutoEngineClient>();
 builder.Services.AddSingleton<AdminInMemoryStore>();
 builder.Services.AddConnectorSecretStore(builder.Configuration);
+builder.Services.AddDocumentGenerator(builder.Configuration);
 
 var pgConnection = builder.Configuration.GetConnectionString("Default");
 var usePostgres = !string.IsNullOrWhiteSpace(pgConnection);
@@ -36,6 +38,7 @@ if (usePostgres)
 {
     builder.Services.AddSharedPostgres(pgConnection!);
     builder.Services.AddHostedService<AdminSchemaBootstrapService>();
+    builder.Services.AddHostedService<DocumentStudioSeederHostedService>();
     builder.Services.AddAuthentication(AdminSignedCookieAuthHandler.SchemeName)
         .AddScheme<AuthenticationSchemeOptions, AdminSignedCookieAuthHandler>(AdminSignedCookieAuthHandler.SchemeName, _ => { });
 }

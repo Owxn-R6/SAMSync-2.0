@@ -1,22 +1,45 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, Pencil, Plus, RotateCcw, Save, X } from 'lucide-react';
+import {
+  AlertTriangle,
+  ArrowLeft,
+  Download,
+  Eye,
+  FileCheck2,
+  FileOutput,
+  History,
+  Lock,
+  Pencil,
+  Plus,
+  RefreshCw,
+  RotateCcw,
+  Save,
+  Unlock,
+  X,
+} from 'lucide-react';
+import { ApiError, apiJson, fetchWithFallback, getBlob } from '../api/client';
 import { useRole } from '../auth/RoleContext';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
 import {
   DocumentAgent,
   DocumentCurrency,
+  DocumentPreviewResponse,
   DocumentProjectTask,
   DocumentRecommendation,
   DocumentSections,
+  DocumentSnapshotSummary,
+  GeneratePdfResponse,
   HealthStatus,
   MasterServer,
+  PublishedTemplateSummary,
   SamDocument,
 } from '../types';
 
 type DocTab =
   | 'details'
+  | 'preview'
+  | 'history'
   | 'signoff'
   | 'overview'
   | 'advice'
@@ -45,7 +68,7 @@ const MODULE_TOGGLES: { key: keyof DocumentSections; label: string; tabId?: DocT
 
 export const DocumentDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
-  const { can } = useRole();
+  const { can, role } = useRole();
   const { showToast } = useToast();
   const {
     documents,
@@ -54,13 +77,28 @@ export const DocumentDetailPage: React.FC = () => {
     contacts,
     updateDocument,
     updateServer,
+    patchLocalDocument,
+    refreshDocuments,
+    documentError,
+    clearDocumentError,
   } = useSamSyncData();
 
   const source = documents.find((d) => d.id === id);
   const [draft, setDraft] = useState<SamDocument | undefined>(source);
   const [dirty, setDirty] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [tab, setTab] = useState<DocTab>('details');
+
+  const [templates, setTemplates] = useState<PublishedTemplateSummary[]>([]);
+  const [preview, setPreview] = useState<DocumentPreviewResponse | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [generatingPdf, setGeneratingPdf] = useState<'Draft' | 'Final' | null>(null);
+  const [unfreezing, setUnfreezing] = useState(false);
+  const [snapshots, setSnapshots] = useState<DocumentSnapshotSummary[]>([]);
+  const [snapshotsLoading, setSnapshotsLoading] = useState(false);
+  const [downloadingSnapshotId, setDownloadingSnapshotId] = useState<string | null>(null);
 
   const [editingRec, setEditingRec] = useState<DocumentRecommendation | null>(null);
   const [editingCurrency, setEditingCurrency] = useState<DocumentCurrency | null>(null);
@@ -75,6 +113,112 @@ export const DocumentDetailPage: React.FC = () => {
     }
   }, [source]);
 
+  useEffect(() => {
+    let cancelled = false;
+    void fetchWithFallback<PublishedTemplateSummary[]>('/documents/templates', role, []).then(
+      (res) => {
+        if (cancelled) return;
+        if (Array.isArray(res.data)) {
+          setTemplates(res.data);
+        }
+      }
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [role]);
+
+  const loadSnapshots = useCallback(async () => {
+    if (!id) return;
+    setSnapshotsLoading(true);
+    try {
+      const list = await apiJson<DocumentSnapshotSummary[]>(
+        `/documents/${encodeURIComponent(id)}/snapshots`,
+        role
+      );
+      setSnapshots(Array.isArray(list) ? list : []);
+    } catch {
+      // Snapshots endpoint may be unavailable in pure offline mode without backend
+    } finally {
+      setSnapshotsLoading(false);
+    }
+  }, [id, role]);
+
+  useEffect(() => {
+    void loadSnapshots();
+  }, [loadSnapshots]);
+
+  const loadPreview = useCallback(
+    async (overrideTemplateId?: string | null) => {
+      if (!draft) return;
+      setPreviewLoading(true);
+      setActionError(null);
+      try {
+        const res = await apiJson<DocumentPreviewResponse>(
+          `/documents/${encodeURIComponent(draft.id)}/preview`,
+          role,
+          {
+            method: 'POST',
+            body: {
+              templateId: overrideTemplateId ?? draft.templateId ?? undefined,
+              customFieldsJson: draft.customFieldsJson ?? '{}',
+              sectionFlags: draft.sections,
+            },
+            timeoutMs: 30000,
+          }
+        );
+        setPreview(res);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Failed to render document preview.';
+        setActionError(msg);
+        showToast(msg, 'error');
+      } finally {
+        setPreviewLoading(false);
+      }
+    },
+    [draft, role, showToast]
+  );
+
+  const canWrite = can('documents:write');
+  const isFrozen = Boolean(draft?.frozenSnapshotId);
+  const canEdit = canWrite && !isFrozen;
+
+  const handleSave = useCallback(async () => {
+    if (!canWrite || !draft || saving) return;
+    setSaving(true);
+    setActionError(null);
+    clearDocumentError();
+    try {
+      const saved = await updateDocument(draft);
+      setDraft({ ...saved });
+      setDirty(false);
+      setSavedNotice(true);
+      showToast(`Saved document "${saved.documentName}"`);
+    } catch (err) {
+      const msg =
+        err instanceof ApiError && err.status === 409
+          ? err.message
+          : err instanceof Error
+          ? err.message
+          : 'Failed to save document.';
+      setActionError(msg);
+      showToast(msg, 'error');
+    } finally {
+      setSaving(false);
+    }
+  }, [canWrite, clearDocumentError, draft, saving, showToast, updateDocument]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && dirty && canEdit) {
+        e.preventDefault();
+        void handleSave();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [canEdit, dirty, handleSave]);
+
   if (!source || !draft) {
     return (
       <div className="card">
@@ -88,12 +232,25 @@ export const DocumentDetailPage: React.FC = () => {
     );
   }
 
-  const canWrite = can('documents:write');
   const linkedServers = servers.filter((s) => s.accountId === draft.accountId);
   const linkedProducts = accountProducts.filter((p) => p.accountId === draft.accountId);
   const linkedContacts = contacts.filter((c) => c.accountId === draft.accountId);
 
+  const selectedTemplate = templates.find((t) => t.id === draft.templateId);
+  let customFieldsMap: Record<string, string> = {};
+  try {
+    const parsed = JSON.parse(draft.customFieldsJson || '{}') as unknown;
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      customFieldsMap = Object.fromEntries(
+        Object.entries(parsed as Record<string, unknown>).map(([k, v]) => [k, String(v ?? '')])
+      );
+    }
+  } catch {
+    customFieldsMap = {};
+  }
+
   const patch = (fields: Partial<SamDocument>) => {
+    if (isFrozen) return;
     setDraft((prev) => {
       if (!prev) return prev;
       const merged = { ...prev, ...fields };
@@ -106,7 +263,7 @@ export const DocumentDetailPage: React.FC = () => {
   };
 
   const toggleModule = (key: keyof DocumentSections) => {
-    if (!canWrite) return;
+    if (!canEdit) return;
     patch({
       sections: {
         ...draft.sections,
@@ -115,39 +272,133 @@ export const DocumentDetailPage: React.FC = () => {
     });
   };
 
-  const handleSave = () => {
-    if (!canWrite) return;
-    updateDocument(draft);
-    setDirty(false);
-    setSavedNotice(true);
-    showToast(`Saved document "${draft.documentName}"`);
-  };
-
   const handleDiscard = () => {
     setDraft({ ...source });
     setDirty(false);
     setSavedNotice(false);
+    setActionError(null);
+    clearDocumentError();
     setTab('details');
     showToast('Discarded unsaved document changes', 'info');
   };
 
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && dirty && canWrite) {
-        e.preventDefault();
-        handleSave();
+  const handleOpenPreview = () => {
+    setTab('preview');
+    void loadPreview();
+  };
+
+  const handleGeneratePdf = async (status: 'Draft' | 'Final') => {
+    if (!canEdit || generatingPdf) return;
+    setGeneratingPdf(status);
+    setActionError(null);
+    clearDocumentError();
+    try {
+      const res = await apiJson<GeneratePdfResponse>(
+        `/documents/${encodeURIComponent(draft.id)}/generate-pdf`,
+        role,
+        {
+          method: 'POST',
+          body: {
+            templateId: draft.templateId ?? undefined,
+            status,
+            customFieldsJson: draft.customFieldsJson ?? '{}',
+            sectionFlags: draft.sections,
+          },
+          timeoutMs: 65000,
+        }
+      );
+
+      const updatedFields: Partial<SamDocument> = {
+        templateId: res.templateId ?? draft.templateId,
+      };
+      if (res.isFrozen) {
+        updatedFields.frozenSnapshotId = res.snapshotId;
+        updatedFields.status = 'Final';
       }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  });
+      setDraft((prev) => (prev ? { ...prev, ...updatedFields } : prev));
+      patchLocalDocument(draft.id, updatedFields);
+      await refreshDocuments().catch(() => {});
+      await loadSnapshots();
+      setTab('history');
+      showToast(
+        res.isFrozen
+          ? `Generated Final frozen snapshot v${res.versionNumber}`
+          : `Generated Draft PDF snapshot v${res.versionNumber}`
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to generate PDF.';
+      setActionError(msg);
+      showToast(msg, 'error');
+    } finally {
+      setGeneratingPdf(null);
+    }
+  };
+
+  const handleUnfreezeRevision = async () => {
+    if (!canWrite || unfreezing) return;
+    setUnfreezing(true);
+    setActionError(null);
+    clearDocumentError();
+    try {
+      await apiJson<{ id: string; status: string; frozenSnapshotId: string | null }>(
+        `/documents/${encodeURIComponent(draft.id)}/unfreeze-revision`,
+        role,
+        { method: 'POST' }
+      );
+      const updatedFields: Partial<SamDocument> = {
+        frozenSnapshotId: null,
+        status: 'Draft',
+      };
+      setDraft((prev) => (prev ? { ...prev, ...updatedFields } : prev));
+      patchLocalDocument(draft.id, updatedFields);
+      await refreshDocuments().catch(() => {});
+      await loadSnapshots();
+      showToast('New Draft revision unlocked. Historical snapshots remain immutable.');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to unfreeze revision.';
+      setActionError(msg);
+      showToast(msg, 'error');
+    } finally {
+      setUnfreezing(false);
+    }
+  };
+
+  const handleDownloadSnapshotPdf = async (snap: DocumentSnapshotSummary) => {
+    if (downloadingSnapshotId) return;
+    setDownloadingSnapshotId(snap.id);
+    try {
+      const { blob, filename } = await getBlob(
+        `/documents/${encodeURIComponent(draft.id)}/snapshots/${encodeURIComponent(snap.id)}/pdf`,
+        role
+      );
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename || `${draft.documentName}-v${snap.versionNumber}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to download snapshot PDF.', 'error');
+    } finally {
+      setDownloadingSnapshotId(null);
+    }
+  };
+
+  const formatBytes = (bytes?: number | null) => {
+    if (!bytes || bytes <= 0) return '—';
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  };
 
   const ragBadge = (s: HealthStatus) =>
     s === 'Green' ? 'badge-green' : s === 'Amber' ? 'badge-amber' : 'badge-red';
 
   const handleAddProjectTask = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newTaskName.trim() || !canWrite) return;
+    if (!newTaskName.trim() || !canEdit) return;
     const item: DocumentProjectTask = {
       id: `pt-${Date.now()}`,
       taskName: newTaskName.trim(),
@@ -160,7 +411,7 @@ export const DocumentDetailPage: React.FC = () => {
 
   const handleSaveRec = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editingRec) return;
+    if (!editingRec || !canEdit) return;
     const exists = draft.recommendations.some((r) => r.id === editingRec.id);
     patch({
       recommendations: exists
@@ -172,7 +423,7 @@ export const DocumentDetailPage: React.FC = () => {
 
   const handleSaveCurrency = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editingCurrency) return;
+    if (!editingCurrency || !canEdit) return;
     const exists = draft.currencies.some((c) => c.id === editingCurrency.id);
     patch({
       currencies: exists
@@ -184,17 +435,19 @@ export const DocumentDetailPage: React.FC = () => {
 
   const handleSaveServer = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editingServer) return;
+    if (!editingServer || !canEdit) return;
     updateServer(editingServer);
     setEditingServer(null);
   };
 
   const handleSaveAgent = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!addingAgent || !addingAgent.agentName.trim()) return;
+    if (!addingAgent || !addingAgent.agentName.trim() || !canEdit) return;
     patch({ agents: [...draft.agents, addingAgent] });
     setAddingAgent(null);
   };
+
+  const activeError = actionError || documentError;
 
   return (
     <div>
@@ -208,23 +461,124 @@ export const DocumentDetailPage: React.FC = () => {
           <span className={`badge ${draft.status === 'Final' ? 'badge-green' : 'badge-amber'}`}>
             {draft.status}
           </span>
+          {isFrozen && (
+            <span className="badge badge-blue">
+              <Lock size={11} style={{ marginRight: 4 }} aria-hidden="true" /> Final Frozen Snapshot
+            </span>
+          )}
           {dirty && <span className="badge badge-amber">Unsaved Changes</span>}
           {savedNotice && !dirty && <span className="badge badge-green">Saved</span>}
         </div>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <button className="btn" disabled={!dirty} onClick={handleDiscard}>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button type="button" className="btn" onClick={handleOpenPreview}>
+            <Eye size={14} /> Preview A4
+          </button>
+          <button
+            type="button"
+            className="btn"
+            disabled={!canEdit || generatingPdf !== null}
+            onClick={() => void handleGeneratePdf('Draft')}
+          >
+            <FileOutput size={14} /> {generatingPdf === 'Draft' ? 'Generating...' : 'Generate Draft PDF'}
+          </button>
+          <button
+            type="button"
+            className="btn"
+            disabled={!canEdit || generatingPdf !== null}
+            onClick={() => void handleGeneratePdf('Final')}
+          >
+            <FileCheck2 size={14} /> {generatingPdf === 'Final' ? 'Freezing...' : 'Generate Final PDF'}
+          </button>
+          <button type="button" className="btn" disabled={!dirty || isFrozen} onClick={handleDiscard}>
             <RotateCcw size={14} /> Discard
           </button>
-          <button className="btn btn-primary" disabled={!canWrite || !dirty} onClick={handleSave}>
-            <Save size={14} /> Save
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={!canEdit || !dirty || saving}
+            onClick={() => void handleSave()}
+          >
+            <Save size={14} /> {saving ? 'Saving...' : 'Save'}
           </button>
         </div>
       </div>
 
-      {/* Dynamic Tab Bar Driven by Document Modules */}
+      {isFrozen && (
+        <div
+          className="alert-info"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 12,
+            marginBottom: 14,
+            flexWrap: 'wrap',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <Lock size={16} aria-hidden="true" />
+            <span>
+              <strong>Final Frozen Snapshot:</strong> This document is locked against edits and overwrites. All historical PDFs remain immutable in Version History.
+            </span>
+          </div>
+          {canWrite && (
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={unfreezing}
+              onClick={() => void handleUnfreezeRevision()}
+            >
+              <Unlock size={14} /> {unfreezing ? 'Unlocking...' : 'Create New Revision'}
+            </button>
+          )}
+        </div>
+      )}
+
+      {activeError && (
+        <div
+          className="alert-error"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 12,
+            marginBottom: 14,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <AlertTriangle size={16} aria-hidden="true" />
+            <span>{activeError}</span>
+          </div>
+          <button
+            type="button"
+            className="btn-icon"
+            aria-label="Dismiss error"
+            onClick={() => {
+              setActionError(null);
+              clearDocumentError();
+            }}
+          >
+            <X size={15} />
+          </button>
+        </div>
+      )}
+
+      {/* Dynamic Tab Bar Driven by Document Modules + Preview & History */}
       <div className="tabs">
         <button className={`tab-btn ${tab === 'details' ? 'active' : ''}`} onClick={() => setTab('details')}>
           Document Details
+        </button>
+        <button className={`tab-btn ${tab === 'preview' ? 'active' : ''}`} onClick={handleOpenPreview}>
+          Live A4 Preview
+        </button>
+        <button
+          className={`tab-btn ${tab === 'history' ? 'active' : ''}`}
+          onClick={() => {
+            setTab('history');
+            void loadSnapshots();
+          }}
+        >
+          Version History ({snapshots.length})
         </button>
         {draft.sections.includeSignOff && (
           <button className={`tab-btn ${tab === 'signoff' ? 'active' : ''}`} onClick={() => setTab('signoff')}>
@@ -291,7 +645,7 @@ export const DocumentDetailPage: React.FC = () => {
                   <label>Document Status</label>
                   <select
                     className="select"
-                    disabled={!canWrite}
+                    disabled={!canEdit}
                     value={draft.status}
                     onChange={(e) => patch({ status: e.target.value as SamDocument['status'] })}
                   >
@@ -307,7 +661,7 @@ export const DocumentDetailPage: React.FC = () => {
                   <label>Document Name</label>
                   <input
                     className="input"
-                    disabled={!canWrite}
+                    disabled={!canEdit}
                     value={draft.documentName}
                     onChange={(e) => patch({ documentName: e.target.value })}
                   />
@@ -316,7 +670,7 @@ export const DocumentDetailPage: React.FC = () => {
                   <label>Consultant</label>
                   <input
                     className="input"
-                    disabled={!canWrite}
+                    disabled={!canEdit}
                     value={draft.consultant}
                     onChange={(e) => patch({ consultant: e.target.value })}
                   />
@@ -326,7 +680,7 @@ export const DocumentDetailPage: React.FC = () => {
                   <input
                     className="input"
                     type="date"
-                    disabled={!canWrite}
+                    disabled={!canEdit}
                     value={draft.documentDate}
                     onChange={(e) => patch({ documentDate: e.target.value })}
                   />
@@ -336,10 +690,34 @@ export const DocumentDetailPage: React.FC = () => {
                   <input className="input" disabled value={draft.projectName} />
                 </div>
                 <div className="form-group">
+                  <label>Published Template</label>
+                  <select
+                    className="select"
+                    aria-label="Published Template"
+                    disabled={!canEdit}
+                    value={draft.templateId ?? ''}
+                    onChange={(e) => {
+                      const nextId = e.target.value || null;
+                      const tpl = templates.find((t) => t.id === nextId);
+                      patch({
+                        templateId: nextId,
+                        ...(tpl ? { format: tpl.documentType as SamDocument['format'] } : {}),
+                      });
+                    }}
+                  >
+                    <option value="">Auto-match by Document Type</option>
+                    {templates.map((tpl) => (
+                      <option key={tpl.id} value={tpl.id}>
+                        {tpl.name} (v{tpl.version})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="form-group">
                   <label>Document Type</label>
                   <select
                     className="select"
-                    disabled={!canWrite}
+                    disabled={!canEdit}
                     value={draft.format}
                     onChange={(e) => patch({ format: e.target.value as SamDocument['format'] })}
                   >
@@ -348,13 +726,15 @@ export const DocumentDetailPage: React.FC = () => {
                     <option value="Atlas Buildsheet">Atlas Buildsheet</option>
                     <option value="Atlas Healthcheck">Atlas Healthcheck</option>
                     <option value="Standard Consultancy">Standard Consultancy</option>
+                    <option value="ORBIT QBR Pack">ORBIT QBR Pack</option>
+                    <option value="Custom">Custom</option>
                   </select>
                 </div>
-                <div className="form-group">
+                <div className="form-group full">
                   <label>Generated Document Filename</label>
                   <input
                     className="input"
-                    disabled={!canWrite}
+                    disabled={!canEdit}
                     value={draft.generatedFileName}
                     onChange={(e) => patch({ generatedFileName: e.target.value })}
                   />
@@ -362,6 +742,54 @@ export const DocumentDetailPage: React.FC = () => {
               </div>
             </div>
           </div>
+
+          {selectedTemplate && selectedTemplate.customFields.length > 0 && (
+            <div className="card">
+              <div className="card-header">
+                <h3>Template Custom Fields ({selectedTemplate.name})</h3>
+              </div>
+              <div className="card-body">
+                <div className="form-grid">
+                  {selectedTemplate.customFields.map((cf) => (
+                    <div key={cf.key} className="form-group">
+                      <label>
+                        {cf.label || cf.key}
+                        {cf.required ? ' *' : ''}
+                      </label>
+                      {cf.options && cf.options.length > 0 ? (
+                        <select
+                          className="select"
+                          disabled={!canEdit}
+                          value={customFieldsMap[cf.key] ?? cf.defaultValue ?? ''}
+                          onChange={(e) => {
+                            const updatedMap = { ...customFieldsMap, [cf.key]: e.target.value };
+                            patch({ customFieldsJson: JSON.stringify(updatedMap) });
+                          }}
+                        >
+                          <option value="">Select...</option>
+                          {cf.options.map((opt) => (
+                            <option key={opt} value={opt}>
+                              {opt}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <input
+                          className="input"
+                          disabled={!canEdit}
+                          value={customFieldsMap[cf.key] ?? cf.defaultValue ?? ''}
+                          onChange={(e) => {
+                            const updatedMap = { ...customFieldsMap, [cf.key]: e.target.value };
+                            patch({ customFieldsJson: JSON.stringify(updatedMap) });
+                          }}
+                        />
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
 
           <div className="card">
             <div className="card-header">
@@ -374,7 +802,7 @@ export const DocumentDetailPage: React.FC = () => {
                     <span style={{ fontWeight: 600, fontSize: 13 }}>{m.label}</span>
                     <input
                       type="checkbox"
-                      disabled={!canWrite}
+                      disabled={!canEdit}
                       checked={draft.sections[m.key]}
                       onChange={() => toggleModule(m.key)}
                     />
@@ -382,6 +810,201 @@ export const DocumentDetailPage: React.FC = () => {
                 ))}
               </div>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB: Live A4 Preview & PDF Generation */}
+      {tab === 'preview' && (
+        <div>
+          <div className="card">
+            <div className="card-header">
+              <h3>Live A4 Document Preview</h3>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                <select
+                  className="select"
+                  aria-label="Preview Template Picker"
+                  style={{ minWidth: 230 }}
+                  disabled={!canEdit}
+                  value={draft.templateId ?? ''}
+                  onChange={(e) => {
+                    const nextId = e.target.value || null;
+                    const tpl = templates.find((t) => t.id === nextId);
+                    patch({
+                      templateId: nextId,
+                      ...(tpl ? { format: tpl.documentType as SamDocument['format'] } : {}),
+                    });
+                    void loadPreview(nextId);
+                  }}
+                >
+                  <option value="">Auto-match ({draft.format})</option>
+                  {templates.map((tpl) => (
+                    <option key={tpl.id} value={tpl.id}>
+                      {tpl.name} (v{tpl.version})
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={previewLoading}
+                  onClick={() => void loadPreview()}
+                >
+                  <RefreshCw size={14} /> {previewLoading ? 'Rendering...' : 'Refresh Preview'}
+                </button>
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={!canEdit || generatingPdf !== null}
+                  onClick={() => void handleGeneratePdf('Draft')}
+                >
+                  <FileOutput size={14} /> {generatingPdf === 'Draft' ? 'Generating...' : 'Generate Draft PDF'}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={!canEdit || generatingPdf !== null}
+                  onClick={() => void handleGeneratePdf('Final')}
+                >
+                  <FileCheck2 size={14} /> {generatingPdf === 'Final' ? 'Freezing...' : 'Generate Final PDF'}
+                </button>
+              </div>
+            </div>
+            <div className="card-body">
+              {preview && preview.missingFields.length > 0 && (
+                <div className="alert-info" style={{ marginBottom: 12 }}>
+                  <strong>Unpopulated placeholders ({preview.missingFields.length}):</strong>{' '}
+                  {preview.missingFields.slice(0, 8).join(', ')}
+                  {preview.missingFields.length > 8 ? ` (+${preview.missingFields.length - 8} more)` : ''}
+                </div>
+              )}
+
+              {preview ? (
+                <div style={{ display: 'grid', gridTemplateColumns: '240px 1fr', gap: 16, alignItems: 'start' }}>
+                  <div className="card" style={{ margin: 0 }}>
+                    <div className="card-header">
+                      <h3 style={{ fontSize: 13.5 }}>Table of Contents ({preview.tocEntries.length})</h3>
+                    </div>
+                    <div className="card-body" style={{ padding: 10 }}>
+                      <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 8 }}>
+                        Template: <strong>{preview.templateName}</strong>
+                      </div>
+                      {preview.tocEntries.length === 0 ? (
+                        <p style={{ fontSize: 12.5, color: 'var(--muted)', margin: 0 }}>
+                          No TOC entries visible for current module toggles.
+                        </p>
+                      ) : (
+                        <ol style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, lineHeight: 1.65 }}>
+                          {preview.tocEntries.map((entry) => (
+                            <li key={entry.id}>{entry.title}</li>
+                          ))}
+                        </ol>
+                      )}
+                    </div>
+                  </div>
+                  <iframe
+                    title="A4 Document Preview"
+                    sandbox=""
+                    srcDoc={preview.renderedHtml}
+                    style={{
+                      width: '100%',
+                      minHeight: 780,
+                      border: '1px solid var(--border-strong)',
+                      borderRadius: 8,
+                      background: '#ffffff',
+                    }}
+                  />
+                </div>
+              ) : (
+                <div className="empty-state">
+                  <Eye size={28} style={{ opacity: 0.45 }} aria-hidden="true" />
+                  <p>
+                    {previewLoading
+                      ? 'Rendering A4 print HTML preview...'
+                      : 'Click "Refresh Preview" to render the live A4 document preview.'}
+                  </p>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB: Version History & PDF Snapshots */}
+      {tab === 'history' && (
+        <div className="card">
+          <div className="card-header">
+            <h3>Immutable Snapshot &amp; PDF Version History ({snapshots.length})</h3>
+            <button
+              type="button"
+              className="btn"
+              disabled={snapshotsLoading}
+              onClick={() => void loadSnapshots()}
+            >
+              <RefreshCw size={14} /> {snapshotsLoading ? 'Refreshing...' : 'Refresh'}
+            </button>
+          </div>
+          <div className="card-body">
+            {snapshots.length === 0 ? (
+              <div className="empty-state">
+                <History size={28} style={{ opacity: 0.45 }} aria-hidden="true" />
+                <p>No PDF snapshots generated for this document yet.</p>
+              </div>
+            ) : (
+              <div className="table-wrap">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Version</th>
+                      <th>Status</th>
+                      <th>Immutability</th>
+                      <th>Generated At</th>
+                      <th>Generated By</th>
+                      <th>PDF Size</th>
+                      <th>Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {snapshots.map((snap) => (
+                      <tr key={snap.id}>
+                        <td style={{ fontWeight: 600 }}>v{snap.versionNumber}</td>
+                        <td>
+                          <span
+                            className={`badge ${snap.status === 'Final' ? 'badge-green' : 'badge-amber'}`}
+                          >
+                            {snap.status}
+                          </span>
+                        </td>
+                        <td>
+                          {snap.isFrozen ? (
+                            <span className="badge badge-blue">
+                              <Lock size={11} style={{ marginRight: 4 }} aria-hidden="true" /> Frozen
+                            </span>
+                          ) : (
+                            <span className="badge badge-gray">Draft Snapshot</span>
+                          )}
+                        </td>
+                        <td>{new Date(snap.createdAt).toLocaleString()}</td>
+                        <td>{snap.createdByEmail || '—'}</td>
+                        <td>{formatBytes(snap.pdfSizeBytes)}</td>
+                        <td>
+                          <button
+                            type="button"
+                            className="btn"
+                            style={{ padding: '4px 10px', fontSize: 12.5 }}
+                            disabled={downloadingSnapshotId === snap.id}
+                            onClick={() => void handleDownloadSnapshotPdf(snap)}
+                          >
+                            <Download size={13} />{' '}
+                            {downloadingSnapshotId === snap.id ? 'Downloading...' : 'Download PDF'}
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -399,7 +1022,7 @@ export const DocumentDetailPage: React.FC = () => {
                   <label>Order Ref</label>
                   <input
                     className="input"
-                    disabled={!canWrite}
+                    disabled={!canEdit}
                     value={draft.orderReference}
                     onChange={(e) => patch({ orderReference: e.target.value })}
                   />
@@ -408,7 +1031,7 @@ export const DocumentDetailPage: React.FC = () => {
                   <label>PO Number</label>
                   <input
                     className="input"
-                    disabled={!canWrite}
+                    disabled={!canEdit}
                     value={draft.purchaseOrderNumber}
                     onChange={(e) => patch({ purchaseOrderNumber: e.target.value })}
                   />
@@ -417,7 +1040,7 @@ export const DocumentDetailPage: React.FC = () => {
                   <label>Name of Scope of Work</label>
                   <input
                     className="input"
-                    disabled={!canWrite}
+                    disabled={!canEdit}
                     value={draft.scopeOfWorkName}
                     onChange={(e) => patch({ scopeOfWorkName: e.target.value })}
                   />
@@ -428,7 +1051,7 @@ export const DocumentDetailPage: React.FC = () => {
                     className="input"
                     type="number"
                     step="0.5"
-                    disabled={!canWrite}
+                    disabled={!canEdit}
                     value={draft.daysInBusinessHours}
                     onChange={(e) => patch({ daysInBusinessHours: Number(e.target.value) })}
                   />
@@ -439,7 +1062,7 @@ export const DocumentDetailPage: React.FC = () => {
                     className="input"
                     type="number"
                     step="0.5"
-                    disabled={!canWrite}
+                    disabled={!canEdit}
                     value={draft.daysOutOfHours}
                     onChange={(e) => patch({ daysOutOfHours: Number(e.target.value) })}
                   />
@@ -453,7 +1076,7 @@ export const DocumentDetailPage: React.FC = () => {
                   <textarea
                     className="textarea"
                     rows={3}
-                    disabled={!canWrite}
+                    disabled={!canEdit}
                     value={draft.detailsOfWork}
                     onChange={(e) => patch({ detailsOfWork: e.target.value })}
                   />
@@ -467,7 +1090,7 @@ export const DocumentDetailPage: React.FC = () => {
               <h3>Project Tasks ({draft.projectTasks.length})</h3>
             </div>
             <div className="card-body">
-              {canWrite && (
+              {canEdit && (
                 <form onSubmit={handleAddProjectTask} style={{ display: 'flex', gap: 10, marginBottom: 12 }}>
                   <input
                     className="input"
@@ -497,7 +1120,7 @@ export const DocumentDetailPage: React.FC = () => {
                       <td>
                         <select
                           className="select"
-                          disabled={!canWrite}
+                          disabled={!canEdit}
                           value={pt.taskStatus}
                           onChange={(e) =>
                             patch({
@@ -540,7 +1163,7 @@ export const DocumentDetailPage: React.FC = () => {
                 <input
                   className="input"
                   type="number"
-                  disabled={!canWrite}
+                  disabled={!canEdit}
                   value={draft.overviewInventoriedDevices}
                   onChange={(e) => patch({ overviewInventoriedDevices: Number(e.target.value) })}
                 />
@@ -550,7 +1173,7 @@ export const DocumentDetailPage: React.FC = () => {
                 <input
                   className="input"
                   type="number"
-                  disabled={!canWrite}
+                  disabled={!canEdit}
                   value={draft.overviewLicensedDevices}
                   onChange={(e) => patch({ overviewLicensedDevices: Number(e.target.value) })}
                 />
@@ -560,7 +1183,7 @@ export const DocumentDetailPage: React.FC = () => {
                 <input
                   className="input"
                   type="date"
-                  disabled={!canWrite}
+                  disabled={!canEdit}
                   value={draft.overviewRenewalDate}
                   onChange={(e) => patch({ overviewRenewalDate: e.target.value })}
                 />
@@ -570,7 +1193,7 @@ export const DocumentDetailPage: React.FC = () => {
                 <input
                   className="input"
                   type="number"
-                  disabled={!canWrite}
+                  disabled={!canEdit}
                   value={draft.overviewSupportCases12M}
                   onChange={(e) => patch({ overviewSupportCases12M: Number(e.target.value) })}
                 />
@@ -585,7 +1208,7 @@ export const DocumentDetailPage: React.FC = () => {
         <div className="card">
           <div className="card-header">
             <h3>Healthcheck Recommendations ({draft.recommendations.length})</h3>
-            {canWrite && (
+            {canEdit && (
               <button
                 className="btn btn-primary"
                 onClick={() =>
@@ -606,7 +1229,7 @@ export const DocumentDetailPage: React.FC = () => {
                 <tr>
                   <th>Recommendation Comment</th>
                   <th>Severity</th>
-                  {canWrite && <th>Action</th>}
+                  {canEdit && <th>Action</th>}
                 </tr>
               </thead>
               <tbody>
@@ -626,7 +1249,7 @@ export const DocumentDetailPage: React.FC = () => {
                         {r.severity}
                       </span>
                     </td>
-                    {canWrite && (
+                    {canEdit && (
                       <td>
                         <button
                           className="btn"
@@ -704,7 +1327,7 @@ export const DocumentDetailPage: React.FC = () => {
                   <label>SLM Portal URL</label>
                   <input
                     className="input"
-                    disabled={!canWrite}
+                    disabled={!canEdit}
                     value={draft.smaccSettings.portalUrl}
                     onChange={(e) =>
                       patch({
@@ -717,7 +1340,7 @@ export const DocumentDetailPage: React.FC = () => {
                   <label>Portal Authentication Method</label>
                   <select
                     className="select"
-                    disabled={!canWrite}
+                    disabled={!canEdit}
                     value={draft.smaccSettings.portalAuthMethod}
                     onChange={(e) =>
                       patch({
@@ -736,7 +1359,7 @@ export const DocumentDetailPage: React.FC = () => {
                   <span>AD Device Discovery</span>
                   <input
                     type="checkbox"
-                    disabled={!canWrite}
+                    disabled={!canEdit}
                     checked={draft.smaccSettings.adDeviceDiscovery}
                     onChange={(e) =>
                       patch({
@@ -752,7 +1375,7 @@ export const DocumentDetailPage: React.FC = () => {
                   <span>Cloud App Metering</span>
                   <input
                     type="checkbox"
-                    disabled={!canWrite}
+                    disabled={!canEdit}
                     checked={draft.smaccSettings.cloudAppMetering}
                     onChange={(e) =>
                       patch({
@@ -771,7 +1394,7 @@ export const DocumentDetailPage: React.FC = () => {
                   <span>Device Quarantine Active</span>
                   <input
                     type="checkbox"
-                    disabled={!canWrite}
+                    disabled={!canEdit}
                     checked={draft.smaccSettings.deviceQuarantineActive}
                     onChange={(e) =>
                       patch({
@@ -788,7 +1411,7 @@ export const DocumentDetailPage: React.FC = () => {
                   <input
                     className="input"
                     type="number"
-                    disabled={!canWrite}
+                    disabled={!canEdit}
                     value={draft.smaccSettings.deviceQuarantineDays}
                     onChange={(e) =>
                       patch({
@@ -804,7 +1427,7 @@ export const DocumentDetailPage: React.FC = () => {
                   <label>Quarantine Delete Action</label>
                   <select
                     className="select"
-                    disabled={!canWrite}
+                    disabled={!canEdit}
                     value={draft.smaccSettings.quarantineAction}
                     onChange={(e) =>
                       patch({
@@ -827,7 +1450,7 @@ export const DocumentDetailPage: React.FC = () => {
                   <span>User Quarantine Active</span>
                   <input
                     type="checkbox"
-                    disabled={!canWrite}
+                    disabled={!canEdit}
                     checked={draft.smaccSettings.userQuarantineActive}
                     onChange={(e) =>
                       patch({
@@ -844,7 +1467,7 @@ export const DocumentDetailPage: React.FC = () => {
                   <input
                     className="input"
                     type="number"
-                    disabled={!canWrite}
+                    disabled={!canEdit}
                     value={draft.smaccSettings.userQuarantineDays}
                     onChange={(e) =>
                       patch({
@@ -861,7 +1484,7 @@ export const DocumentDetailPage: React.FC = () => {
                   <input
                     className="input"
                     type="number"
-                    disabled={!canWrite}
+                    disabled={!canEdit}
                     value={draft.smaccSettings.complianceCleanupMonths}
                     onChange={(e) =>
                       patch({
@@ -892,7 +1515,7 @@ export const DocumentDetailPage: React.FC = () => {
                   <label>Portal Authentication Method</label>
                   <select
                     className="select"
-                    disabled={!canWrite}
+                    disabled={!canEdit}
                     value={draft.atlasSettings.portalAuthMethod}
                     onChange={(e) =>
                       patch({
@@ -911,7 +1534,7 @@ export const DocumentDetailPage: React.FC = () => {
                   <label>External Access</label>
                   <input
                     className="input"
-                    disabled={!canWrite}
+                    disabled={!canEdit}
                     value={draft.atlasSettings.externalAccess}
                     onChange={(e) =>
                       patch({
@@ -924,7 +1547,7 @@ export const DocumentDetailPage: React.FC = () => {
                   <label>Allowlist File Extensions</label>
                   <input
                     className="input"
-                    disabled={!canWrite}
+                    disabled={!canEdit}
                     value={draft.atlasSettings.allowlistFileExtensions}
                     onChange={(e) =>
                       patch({
@@ -944,7 +1567,7 @@ export const DocumentDetailPage: React.FC = () => {
                   <input
                     className="input"
                     type="number"
-                    disabled={!canWrite}
+                    disabled={!canEdit}
                     value={draft.atlasSettings.deviceQuarantineDays}
                     onChange={(e) =>
                       patch({
@@ -960,7 +1583,7 @@ export const DocumentDetailPage: React.FC = () => {
                   <label>Quarantine Delete Action</label>
                   <select
                     className="select"
-                    disabled={!canWrite}
+                    disabled={!canEdit}
                     value={draft.atlasSettings.deviceQuarantineDeleteAction}
                     onChange={(e) =>
                       patch({
@@ -983,7 +1606,7 @@ export const DocumentDetailPage: React.FC = () => {
                   <span>Enable Atlassian Integration</span>
                   <input
                     type="checkbox"
-                    disabled={!canWrite}
+                    disabled={!canEdit}
                     checked={draft.atlasSettings.enableAtlassianIntegration}
                     onChange={(e) =>
                       patch({
@@ -1003,7 +1626,7 @@ export const DocumentDetailPage: React.FC = () => {
                   <input
                     className="input"
                     type="number"
-                    disabled={!canWrite}
+                    disabled={!canEdit}
                     value={draft.atlasSettings.historicSoftwareUsageMeteringMonths}
                     onChange={(e) =>
                       patch({
@@ -1020,7 +1643,7 @@ export const DocumentDetailPage: React.FC = () => {
                   <input
                     className="input"
                     type="number"
-                    disabled={!canWrite}
+                    disabled={!canEdit}
                     value={draft.atlasSettings.userQuarantineDays}
                     onChange={(e) =>
                       patch({
@@ -1043,7 +1666,7 @@ export const DocumentDetailPage: React.FC = () => {
         <div className="card">
           <div className="card-header">
             <h3>Currency Management ({draft.currencies.length})</h3>
-            {canWrite && (
+            {canEdit && (
               <button
                 className="btn btn-primary"
                 onClick={() =>
@@ -1079,7 +1702,7 @@ export const DocumentDetailPage: React.FC = () => {
                   <tr
                     key={c.id}
                     className="clickable"
-                    onClick={() => canWrite && setEditingCurrency({ ...c })}
+                    onClick={() => canEdit && setEditingCurrency({ ...c })}
                   >
                     <td style={{ fontWeight: 600 }}>{c.currencyName}</td>
                     <td>{c.description}</td>
@@ -1224,7 +1847,7 @@ export const DocumentDetailPage: React.FC = () => {
         <div className="card">
           <div className="card-header">
             <h3>Snow Agents ({draft.agents.length})</h3>
-            {canWrite && (
+            {canEdit && (
               <button
                 className="btn btn-primary"
                 onClick={() =>
@@ -1432,7 +2055,7 @@ export const DocumentDetailPage: React.FC = () => {
                     <label>Application Version</label>
                     <input
                       className="input"
-                      disabled={!canWrite}
+                      disabled={!canEdit}
                       value={editingServer.applicationVersion}
                       onChange={(e) =>
                         setEditingServer({ ...editingServer, applicationVersion: e.target.value })
@@ -1443,7 +2066,7 @@ export const DocumentDetailPage: React.FC = () => {
                     <label>Spec RAG</label>
                     <select
                       className="select"
-                      disabled={!canWrite}
+                      disabled={!canEdit}
                       value={editingServer.hardwareSpecStatus}
                       onChange={(e) =>
                         setEditingServer({
@@ -1461,7 +2084,7 @@ export const DocumentDetailPage: React.FC = () => {
                     <label>Version RAG</label>
                     <select
                       className="select"
-                      disabled={!canWrite}
+                      disabled={!canEdit}
                       value={editingServer.applicationVersionStatus}
                       onChange={(e) =>
                         setEditingServer({
@@ -1479,7 +2102,7 @@ export const DocumentDetailPage: React.FC = () => {
                     <label>Spec Comment</label>
                     <input
                       className="input"
-                      disabled={!canWrite}
+                      disabled={!canEdit}
                       value={editingServer.hardwareSpecComment}
                       onChange={(e) =>
                         setEditingServer({ ...editingServer, hardwareSpecComment: e.target.value })
@@ -1490,7 +2113,7 @@ export const DocumentDetailPage: React.FC = () => {
                     <label>Version Comment</label>
                     <input
                       className="input"
-                      disabled={!canWrite}
+                      disabled={!canEdit}
                       value={editingServer.applicationVersionComment}
                       onChange={(e) =>
                         setEditingServer({
@@ -1506,7 +2129,7 @@ export const DocumentDetailPage: React.FC = () => {
                 <button type="button" className="btn" onClick={() => setEditingServer(null)}>
                   Cancel
                 </button>
-                {canWrite && (
+                {canEdit && (
                   <button type="submit" className="btn btn-primary">
                     Save Server
                   </button>

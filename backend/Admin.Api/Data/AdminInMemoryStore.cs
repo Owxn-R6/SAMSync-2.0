@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using Admin.Api.Auth;
+using SamSyncOrbit.Documents;
 using SamSyncOrbit.SharedData.Auth;
 using SamSyncOrbit.SharedData.Entities;
 
@@ -42,6 +43,12 @@ public sealed class AdminInMemoryStore
     public List<PlatformSyncWatermark> Watermarks { get; }
     public List<SharedAuditLog> AuditLogs { get; }
     public List<DemoImpersonationLog> ImpersonationLogs { get; }
+    public List<DocumentAsset> DocumentAssets { get; }
+    public List<DocumentTheme> DocumentThemes { get; }
+    public List<DocumentSectionBlock> DocumentSectionBlocks { get; }
+    public List<DocumentTemplate> DocumentTemplates { get; }
+    public List<DocumentSnapshot> DocumentSnapshots { get; }
+    public List<PlatformGeneratedFile> GeneratedFiles { get; }
 
     public AdminInMemoryStore()
     {
@@ -494,6 +501,61 @@ public sealed class AdminInMemoryStore
         ];
 
         ImpersonationLogs = [];
+
+        var seedBundle = DefaultPowerAppsTemplateSeeder.BuildDefaultSeedData();
+        DocumentAssets = [.. seedBundle.Assets];
+        DocumentThemes = [seedBundle.DefaultTheme];
+        DocumentSectionBlocks = [.. seedBundle.Sections];
+        DocumentTemplates = [.. seedBundle.Templates];
+
+        var sampleTemplate = DocumentTemplates.FirstOrDefault(t => t.TemplateKey == "classic-snow-healthcheck") ?? DocumentTemplates[0];
+        var sampleGenFileId = Guid.Parse("75000000-0000-0000-0000-000000000001");
+        var sampleSnapshotId = Guid.Parse("76000000-0000-0000-0000-000000000001");
+        var sampleHtml = "<!DOCTYPE html><html><body><h1>Contoso Health NHS Trust — Annual Snow Healthcheck</h1><p>Demo seeded snapshot.</p></body></html>";
+
+        GeneratedFiles =
+        [
+            new PlatformGeneratedFile
+            {
+                Id = sampleGenFileId,
+                SourceApp = "samsync",
+                AccountId = acct1,
+                RequestedByUserId = owenId,
+                ArtifactType = "HealthcheckPdf",
+                Status = "Completed",
+                ProgressPct = 100,
+                BlobUri = "memory://generated-files/demo/contoso-healthcheck-v1.pdf",
+                MetadataJson = JsonSerializer.Serialize(new { templateKey = sampleTemplate.TemplateKey, versionNumber = 1 }),
+                RequestedAt = now.AddHours(-4),
+                CompletedAt = now.AddHours(-4).AddSeconds(3),
+            }
+        ];
+
+        DocumentSnapshots =
+        [
+            new DocumentSnapshot
+            {
+                Id = sampleSnapshotId,
+                SourceApp = "samsync",
+                DocumentId = Guid.Parse("77000000-0000-0000-0000-000000000001"),
+                AccountId = acct1,
+                TemplateId = sampleTemplate.Id,
+                TemplateVersion = sampleTemplate.Version,
+                VersionNumber = 1,
+                Title = "Contoso Health NHS Trust — Classic Snow Healthcheck (Demo Snapshot)",
+                Status = "Final",
+                IsFrozen = true,
+                DataSnapshotJson = "{\"customerName\":\"Contoso Health NHS Trust\"}",
+                RenderedHtml = sampleHtml,
+                RenderedHtmlSha256 = HtmlSanitizer.ComputeSha256Hex(sampleHtml),
+                PdfBlobUri = "memory://generated-files/demo/contoso-healthcheck-v1.pdf",
+                PdfSizeBytes = 1024,
+                GeneratedFileId = sampleGenFileId,
+                CreatedAt = now.AddHours(-4),
+                CreatedByUserId = owenId,
+                CreatedByEmail = "OwenHa@softcat.com",
+            }
+        ];
     }
 
     public static string GenerateTemporaryPassword()

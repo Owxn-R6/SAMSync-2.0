@@ -88,18 +88,167 @@ public sealed class ConsultancyTask
 
 public sealed class DocumentSections
 {
-    public bool IncludeSignOff { get; set; }
-    public bool IncludePlatformOverview { get; set; }
-    public bool IncludeServerSpecs { get; set; }
-    public bool IncludeAgents { get; set; }
-    public bool IncludeConnectors { get; set; }
-    public bool IncludeAdDiscovery { get; set; }
-    public bool IncludeQuarantine { get; set; }
-    public bool IncludeCompliance { get; set; }
-    public bool IncludeCustomFields { get; set; }
-    public bool IncludeCloudMetering { get; set; }
-    public bool IncludeRecommendations { get; set; }
-    public bool IncludeOracleSettings { get; set; }
+    private bool? _includeSignOff;
+    private bool? _includePlatformOverview;
+    private bool? _includeCustomerOverview;
+    private bool? _includeServerSpecs;
+    private bool? _includeSnowServers;
+    private bool? _includeAgents;
+    private bool? _includeSnowAgents;
+    private bool? _includeConnectors;
+    private bool? _includeSimConnectors;
+    private bool? _includeAdDiscovery;
+    private bool? _includeQuarantine;
+    private bool? _includeCompliance;
+    private bool? _includePlatformUtilisation;
+    private bool? _includeCustomFields;
+    private bool? _includeCloudMetering;
+    private bool? _includeRecommendations;
+    private bool? _includeHealthcheckAdvice;
+    private bool? _includeOracleSettings;
+    private bool? _includeAdditionalModules;
+    private bool? _includeSmaccSettings;
+    private bool? _includeAtlasPlatformSettings;
+    private bool? _includeCurrencyManagement;
+    private bool? _includeUsers;
+
+    public bool IncludeSignOff
+    {
+        get => _includeSignOff ?? false;
+        set => _includeSignOff = value;
+    }
+
+    public bool IncludePlatformOverview
+    {
+        get => _includePlatformOverview ?? _includeCustomerOverview ?? false;
+        set => _includePlatformOverview = value;
+    }
+
+    public bool IncludeCustomerOverview
+    {
+        get => _includeCustomerOverview ?? _includePlatformOverview ?? false;
+        set => _includeCustomerOverview = value;
+    }
+
+    public bool IncludeServerSpecs
+    {
+        get => _includeServerSpecs ?? _includeSnowServers ?? false;
+        set => _includeServerSpecs = value;
+    }
+
+    public bool IncludeSnowServers
+    {
+        get => _includeSnowServers ?? _includeServerSpecs ?? false;
+        set => _includeSnowServers = value;
+    }
+
+    public bool IncludeAgents
+    {
+        get => _includeAgents ?? _includeSnowAgents ?? false;
+        set => _includeAgents = value;
+    }
+
+    public bool IncludeSnowAgents
+    {
+        get => _includeSnowAgents ?? _includeAgents ?? false;
+        set => _includeSnowAgents = value;
+    }
+
+    public bool IncludeConnectors
+    {
+        get => _includeConnectors ?? _includeSimConnectors ?? false;
+        set => _includeConnectors = value;
+    }
+
+    public bool IncludeSimConnectors
+    {
+        get => _includeSimConnectors ?? _includeConnectors ?? false;
+        set => _includeSimConnectors = value;
+    }
+
+    public bool IncludeAdDiscovery
+    {
+        get => _includeAdDiscovery ?? _includeSmaccSettings ?? false;
+        set => _includeAdDiscovery = value;
+    }
+
+    public bool IncludeQuarantine
+    {
+        get => _includeQuarantine ?? _includeSmaccSettings ?? false;
+        set => _includeQuarantine = value;
+    }
+
+    public bool IncludeCompliance
+    {
+        get => _includeCompliance ?? _includePlatformUtilisation ?? false;
+        set => _includeCompliance = value;
+    }
+
+    public bool IncludePlatformUtilisation
+    {
+        get => _includePlatformUtilisation ?? _includeCompliance ?? false;
+        set => _includePlatformUtilisation = value;
+    }
+
+    public bool IncludeCustomFields
+    {
+        get => _includeCustomFields ?? false;
+        set => _includeCustomFields = value;
+    }
+
+    public bool IncludeCloudMetering
+    {
+        get => _includeCloudMetering ?? _includeSmaccSettings ?? false;
+        set => _includeCloudMetering = value;
+    }
+
+    public bool IncludeRecommendations
+    {
+        get => _includeRecommendations ?? _includeHealthcheckAdvice ?? false;
+        set => _includeRecommendations = value;
+    }
+
+    public bool IncludeHealthcheckAdvice
+    {
+        get => _includeHealthcheckAdvice ?? _includeRecommendations ?? false;
+        set => _includeHealthcheckAdvice = value;
+    }
+
+    public bool IncludeOracleSettings
+    {
+        get => _includeOracleSettings ?? _includeAdditionalModules ?? false;
+        set => _includeOracleSettings = value;
+    }
+
+    public bool IncludeAdditionalModules
+    {
+        get => _includeAdditionalModules ?? _includeOracleSettings ?? false;
+        set => _includeAdditionalModules = value;
+    }
+
+    public bool IncludeSmaccSettings
+    {
+        get => _includeSmaccSettings ?? (_includeAdDiscovery == true || _includeQuarantine == true || _includeCloudMetering == true);
+        set => _includeSmaccSettings = value;
+    }
+
+    public bool IncludeAtlasPlatformSettings
+    {
+        get => _includeAtlasPlatformSettings ?? false;
+        set => _includeAtlasPlatformSettings = value;
+    }
+
+    public bool IncludeCurrencyManagement
+    {
+        get => _includeCurrencyManagement ?? false;
+        set => _includeCurrencyManagement = value;
+    }
+
+    public bool IncludeUsers
+    {
+        get => _includeUsers ?? false;
+        set => _includeUsers = value;
+    }
 }
 
 public sealed class SamDocument
@@ -108,6 +257,7 @@ public sealed class SamDocument
     public string DocumentName { get; set; } = string.Empty;
     public string AccountId { get; set; } = string.Empty;
     public string AccountName { get; set; } = string.Empty;
+    public string? ProjectId { get; set; }
     public string ProjectName { get; set; } = string.Empty;
     public string Consultant { get; set; } = string.Empty;
     public string DocumentDate { get; set; } = string.Empty;
@@ -120,6 +270,9 @@ public sealed class SamDocument
     public string PortalAuthMethod { get; set; } = "SSO";
     public int InventoriedDevices { get; set; }
     public int CompliantApplications { get; set; }
+    public Guid? TemplateId { get; set; }
+    public string CustomFieldsJson { get; set; } = "{}";
+    public Guid? FrozenSnapshotId { get; set; }
     public DocumentSections Sections { get; set; } = new();
 }
 

@@ -544,6 +544,7 @@ public sealed class PostgresSamSyncRepository(
             DocumentName = d.DocumentName,
             AccountId = d.AccountId.ToString(),
             AccountName = accounts.TryGetValue(d.AccountId, out var an) ? an : string.Empty,
+            ProjectId = d.ProjectId?.ToString(),
             ProjectName = d.ProjectId is Guid pid && projects.TryGetValue(pid, out var pn) ? pn : string.Empty,
             Consultant = d.ConsultantUserId is Guid cid && users.TryGetValue(cid, out var cn) ? cn : string.Empty,
             DocumentDate = d.DocumentDate.ToString("yyyy-MM-dd"),
@@ -555,6 +556,9 @@ public sealed class PostgresSamSyncRepository(
             PortalAuthMethod = d.PortalAuthMethod ?? "SSO",
             InventoriedDevices = d.InventoriedDevices,
             CompliantApplications = d.CompliantApplications,
+            TemplateId = d.TemplateId,
+            CustomFieldsJson = string.IsNullOrWhiteSpace(d.CustomFieldsJson) ? "{}" : d.CustomFieldsJson,
+            FrozenSnapshotId = d.FrozenSnapshotId,
             Sections = DeserializeObject<DocumentSections>(d.SectionFlagsJson) ?? new DocumentSections()
         }).ToList();
     }
@@ -577,8 +581,8 @@ public sealed class PostgresSamSyncRepository(
             accountId = matchedAccount?.Id ?? await db.Accounts.Where(a => a.ArchivedAt == null).Select(a => a.Id).FirstAsync(ct);
         }
 
-        Guid? projectId = null;
-        if (!string.IsNullOrWhiteSpace(doc.ProjectName))
+        Guid? projectId = Guid.TryParse(doc.ProjectId, out var parsedProjId) ? parsedProjId : null;
+        if (!projectId.HasValue && !string.IsNullOrWhiteSpace(doc.ProjectName))
         {
             var proj = await db.ConsultancyProjects.AsNoTracking()
                 .FirstOrDefaultAsync(p => p.ArchivedAt == null && p.ProjectName == doc.ProjectName, ct);
@@ -592,6 +596,8 @@ public sealed class PostgresSamSyncRepository(
                 .FirstOrDefaultAsync(u => u.ArchivedAt == null && (u.FullName == doc.Consultant || u.Email == doc.Consultant), ct);
             if (con is not null) consultantId = con.Id;
         }
+
+        var customFieldsJson = string.IsNullOrWhiteSpace(doc.CustomFieldsJson) ? "{}" : doc.CustomFieldsJson;
 
         var entity = new SamDocumentEntity
         {
@@ -610,6 +616,9 @@ public sealed class PostgresSamSyncRepository(
             InventoriedDevices = doc.InventoriedDevices,
             CompliantApplications = doc.CompliantApplications,
             SectionFlagsJson = JsonSerializer.Serialize(doc.Sections ?? new DocumentSections(), JsonOptions),
+            TemplateId = doc.TemplateId,
+            CustomFieldsJson = customFieldsJson,
+            FrozenSnapshotId = null,
             CreatedAt = now,
             CreatedByUserId = actor?.Id,
             UpdatedAt = now,
@@ -617,24 +626,33 @@ public sealed class PostgresSamSyncRepository(
         };
 
         db.Documents.Add(entity);
-        AddAuditLog(actor?.Id, actorEmail, "DocumentCreated", "samsync", "documents", id, new { doc.DocumentName, doc.Status }, now);
+        AddAuditLog(actor?.Id, actorEmail, "DocumentCreated", "samsync", "documents", id, new { doc.DocumentName, doc.Status, doc.TemplateId }, now);
         await db.SaveChangesAsync(ct);
 
         doc.Id = id.ToString();
         doc.AccountId = accountId.ToString();
+        doc.ProjectId = projectId?.ToString();
+        doc.CustomFieldsJson = customFieldsJson;
+        doc.FrozenSnapshotId = null;
         return doc;
     }
 
-    public async Task<SamDocument?> UpdateDocumentAsync(string id, SamDocument updated, string actorEmail, CancellationToken ct = default)
+    public async Task<DocumentUpdateResult> UpdateDocumentAsync(string id, SamDocument updated, string actorEmail, CancellationToken ct = default)
     {
-        if (!Guid.TryParse(id, out var docId)) return null;
+        if (!Guid.TryParse(id, out var docId)) return new DocumentUpdateResult(DocumentMutationStatus.NotFound);
         var entity = await db.Documents.FirstOrDefaultAsync(d => d.Id == docId && d.ArchivedAt == null, ct);
-        if (entity is null) return null;
+        if (entity is null) return new DocumentUpdateResult(DocumentMutationStatus.NotFound);
+
+        if (entity.FrozenSnapshotId is not null)
+        {
+            return new DocumentUpdateResult(DocumentMutationStatus.FrozenConflict, null, entity.FrozenSnapshotId);
+        }
 
         var actor = await FindUserByEmailAsync(actorEmail, ct);
         var now = DateTimeOffset.UtcNow;
 
         if (Guid.TryParse(updated.AccountId, out var aid)) entity.AccountId = aid;
+        if (Guid.TryParse(updated.ProjectId, out var pid)) entity.ProjectId = pid;
         if (!string.IsNullOrWhiteSpace(updated.Consultant))
         {
             var con = await db.Users.AsNoTracking()
@@ -653,22 +671,39 @@ public sealed class PostgresSamSyncRepository(
         entity.InventoriedDevices = updated.InventoriedDevices;
         entity.CompliantApplications = updated.CompliantApplications;
         entity.SectionFlagsJson = JsonSerializer.Serialize(updated.Sections ?? new DocumentSections(), JsonOptions);
+        if (updated.TemplateId.HasValue)
+        {
+            entity.TemplateId = updated.TemplateId.Value;
+        }
+        if (!string.IsNullOrWhiteSpace(updated.CustomFieldsJson))
+        {
+            entity.CustomFieldsJson = updated.CustomFieldsJson;
+        }
         entity.UpdatedAt = now;
         entity.UpdatedByUserId = actor?.Id;
 
-        AddAuditLog(actor?.Id, actorEmail, "DocumentUpdated", "samsync", "documents", entity.Id, new { entity.DocumentName, entity.Status }, now);
+        AddAuditLog(actor?.Id, actorEmail, "DocumentUpdated", "samsync", "documents", entity.Id, new { entity.DocumentName, entity.Status, entity.TemplateId }, now);
         await db.SaveChangesAsync(ct);
 
         updated.Id = id;
         updated.AccountId = entity.AccountId.ToString();
-        return updated;
+        updated.ProjectId = entity.ProjectId?.ToString();
+        updated.TemplateId = entity.TemplateId;
+        updated.CustomFieldsJson = entity.CustomFieldsJson;
+        updated.FrozenSnapshotId = entity.FrozenSnapshotId;
+        return new DocumentUpdateResult(DocumentMutationStatus.Success, updated);
     }
 
-    public async Task<bool> DeleteDocumentAsync(string id, string actorEmail, CancellationToken ct = default)
+    public async Task<DocumentMutationStatus> DeleteDocumentAsync(string id, string actorEmail, CancellationToken ct = default)
     {
-        if (!Guid.TryParse(id, out var docId)) return false;
+        if (!Guid.TryParse(id, out var docId)) return DocumentMutationStatus.NotFound;
         var entity = await db.Documents.FirstOrDefaultAsync(d => d.Id == docId && d.ArchivedAt == null, ct);
-        if (entity is null) return false;
+        if (entity is null) return DocumentMutationStatus.NotFound;
+
+        if (entity.FrozenSnapshotId is not null)
+        {
+            return DocumentMutationStatus.FrozenConflict;
+        }
 
         var actor = await FindUserByEmailAsync(actorEmail, ct);
         var now = DateTimeOffset.UtcNow;
@@ -678,7 +713,7 @@ public sealed class PostgresSamSyncRepository(
         AddAuditLog(actor?.Id, actorEmail, "DocumentDeleted", "samsync", "documents", entity.Id, new { entity.DocumentName }, now);
 
         await db.SaveChangesAsync(ct);
-        return true;
+        return DocumentMutationStatus.Success;
     }
 
     public async Task<IReadOnlyList<MasterServer>> GetServersAsync(CancellationToken ct = default)

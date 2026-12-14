@@ -24,6 +24,11 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
     public DbSet<SharedCase> Cases => Set<SharedCase>();
     public DbSet<SharedTimelineNote> TimelineNotes => Set<SharedTimelineNote>();
     public DbSet<SharedAuditLog> AuditLogs => Set<SharedAuditLog>();
+    public DbSet<DocumentAsset> DocumentAssets => Set<DocumentAsset>();
+    public DbSet<DocumentTheme> DocumentThemes => Set<DocumentTheme>();
+    public DbSet<DocumentSectionBlock> DocumentSectionBlocks => Set<DocumentSectionBlock>();
+    public DbSet<DocumentTemplate> DocumentTemplates => Set<DocumentTemplate>();
+    public DbSet<DocumentSnapshot> DocumentSnapshots => Set<DocumentSnapshot>();
 
     // samsync.*
     public DbSet<SamLookupItem> LookupCatalog => Set<SamLookupItem>();
@@ -31,6 +36,7 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
     public DbSet<SamConsultancyProject> ConsultancyProjects => Set<SamConsultancyProject>();
     public DbSet<SamConsultancyTask> ConsultancyTasks => Set<SamConsultancyTask>();
     public DbSet<SamDocumentEntity> Documents => Set<SamDocumentEntity>();
+    public DbSet<SamDocumentRecommendation> DocumentRecommendations => Set<SamDocumentRecommendation>();
     public DbSet<SamMasterServer> MasterServers => Set<SamMasterServer>();
     public DbSet<SamServerPerformanceLog> ServerPerformanceLogs => Set<SamServerPerformanceLog>();
     public DbSet<SamFeedbackItem> FeedbackItems => Set<SamFeedbackItem>();
@@ -221,6 +227,13 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
             e.Property(x => x.AssessmentMetricsJson).HasColumnType("jsonb");
             e.Property(x => x.CurrenciesJson).HasColumnType("jsonb");
             e.Property(x => x.AgentsJson).HasColumnType("jsonb");
+            e.Property(x => x.CustomFieldsJson).HasColumnType("jsonb");
+        });
+
+        modelBuilder.Entity<SamDocumentRecommendation>(e =>
+        {
+            e.ToTable("document_recommendations", "samsync");
+            e.HasKey(x => x.Id);
         });
 
         modelBuilder.Entity<SamMasterServer>(e =>
@@ -393,6 +406,43 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
             e.HasKey(x => x.Id);
             e.Property(x => x.PayloadJson).HasColumnType("jsonb");
             e.Property(x => x.ResponseJson).HasColumnType("jsonb");
+        });
+
+        modelBuilder.Entity<DocumentAsset>(e =>
+        {
+            e.ToTable("document_assets", "shared");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Sha256).HasColumnName("sha256");
+            e.Property(x => x.ContentBytes).HasColumnType("bytea");
+        });
+
+        modelBuilder.Entity<DocumentTheme>(e =>
+        {
+            e.ToTable("document_themes", "shared");
+            e.HasKey(x => x.Id);
+        });
+
+        modelBuilder.Entity<DocumentSectionBlock>(e =>
+        {
+            e.ToTable("document_section_blocks", "shared");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.VisibilityRuleJson).HasColumnType("jsonb");
+            e.Property(x => x.BlocksJson).HasColumnType("jsonb");
+        });
+
+        modelBuilder.Entity<DocumentTemplate>(e =>
+        {
+            e.ToTable("document_templates", "shared");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.SchemaJson).HasColumnType("jsonb");
+        });
+
+        modelBuilder.Entity<DocumentSnapshot>(e =>
+        {
+            e.ToTable("document_snapshots", "shared");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.DataSnapshotJson).HasColumnType("jsonb");
+            e.Property(x => x.RenderedHtmlSha256).HasColumnName("rendered_html_sha256");
         });
     }
 }

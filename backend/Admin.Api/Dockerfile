@@ -10,12 +10,14 @@ ARG TARGETARCH=amd64
 WORKDIR /src
 COPY backend/SamSyncOrbit.SharedData/SamSyncOrbit.SharedData.csproj backend/SamSyncOrbit.SharedData/
 COPY backend/SamSyncOrbit.Connectors/SamSyncOrbit.Connectors.csproj backend/SamSyncOrbit.Connectors/
+COPY backend/SamSyncOrbit.Documents/SamSyncOrbit.Documents.csproj backend/SamSyncOrbit.Documents/
 COPY backend/Admin.Api/Admin.Api.csproj backend/Admin.Api/
 RUN RID=$([ "$TARGETARCH" = "arm64" ] && echo "linux-arm64" || echo "linux-x64") && \
     dotnet restore backend/Admin.Api/Admin.Api.csproj -r "$RID"
 
 COPY backend/SamSyncOrbit.SharedData/ backend/SamSyncOrbit.SharedData/
 COPY backend/SamSyncOrbit.Connectors/ backend/SamSyncOrbit.Connectors/
+COPY backend/SamSyncOrbit.Documents/ backend/SamSyncOrbit.Documents/
 COPY backend/Admin.Api/ backend/Admin.Api/
 RUN RID=$([ "$TARGETARCH" = "arm64" ] && echo "linux-arm64" || echo "linux-x64") && \
     dotnet publish backend/Admin.Api/Admin.Api.csproj -c Release -r "$RID" --no-self-contained -o /app/publish /p:UseAppHost=false /p:PublishReadyToRun=true

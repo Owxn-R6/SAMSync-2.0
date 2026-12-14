@@ -150,6 +150,51 @@ public sealed class SchemaBootstrapService(
         );
         """;
 
+    private const string DocumentGeneratorColumnsSql = """
+        DO $$
+        BEGIN
+            IF to_regclass('samsync.documents') IS NOT NULL THEN
+                IF to_regclass('shared.document_templates') IS NOT NULL THEN
+                    ALTER TABLE samsync.documents
+                        ADD COLUMN IF NOT EXISTS template_id uuid REFERENCES shared.document_templates(id) ON DELETE SET NULL;
+                ELSE
+                    ALTER TABLE samsync.documents
+                        ADD COLUMN IF NOT EXISTS template_id uuid;
+                END IF;
+
+                ALTER TABLE samsync.documents
+                    ADD COLUMN IF NOT EXISTS custom_fields_json jsonb NOT NULL DEFAULT '{}'::jsonb;
+
+                IF to_regclass('shared.document_snapshots') IS NOT NULL THEN
+                    ALTER TABLE samsync.documents
+                        ADD COLUMN IF NOT EXISTS frozen_snapshot_id uuid REFERENCES shared.document_snapshots(id) ON DELETE SET NULL;
+                ELSE
+                    ALTER TABLE samsync.documents
+                        ADD COLUMN IF NOT EXISTS frozen_snapshot_id uuid;
+                END IF;
+
+                CREATE INDEX IF NOT EXISTS ix_documents_template_id
+                    ON samsync.documents (template_id);
+            END IF;
+
+            IF to_regclass('platform.generated_files') IS NOT NULL THEN
+                ALTER TABLE platform.generated_files
+                    DROP CONSTRAINT IF EXISTS ck_generated_files_type;
+                ALTER TABLE platform.generated_files
+                    ADD CONSTRAINT ck_generated_files_type
+                    CHECK (artifact_type IN (
+                        'HealthcheckPdf',
+                        'OrbitReportPdf',
+                        'QbrPack',
+                        'AtlasUsersZip',
+                        'BuildsheetPdf',
+                        'CustomDocumentPdf'
+                    ));
+            END IF;
+        END
+        $$;
+        """;
+
     public async Task StartAsync(CancellationToken cancellationToken)
     {
         try
@@ -171,6 +216,18 @@ public sealed class SchemaBootstrapService(
             cmd.CommandText = BootstrapSql;
             await cmd.ExecuteNonQueryAsync(cancellationToken);
             logger.LogInformation("Verified shared.api_clients and samsync Page Studio tables.");
+
+            try
+            {
+                await using var docCmd = conn.CreateCommand();
+                docCmd.CommandText = DocumentGeneratorColumnsSql;
+                await docCmd.ExecuteNonQueryAsync(cancellationToken);
+                logger.LogInformation("Verified samsync.documents Document Generator columns and platform.generated_files constraint.");
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "Document generator column bootstrap skipped or restricted; ensure db/013_document_generator.sql has been applied.");
+            }
         }
         catch (Exception ex)
         {

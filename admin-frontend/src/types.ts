@@ -371,3 +371,283 @@ export interface AuditLogItem {
   diffJson: string;
   occurredAt: string;
 }
+
+// =============================================================================
+// Document Studio Types
+// =============================================================================
+
+export type DocumentBlockType =
+  | 'CoverPage'
+  | 'AutoToc'
+  | 'HeadingNarrative'
+  | 'KeyValueTable'
+  | 'RepeatingTable'
+  | 'KpiGrid'
+  | 'RecommendationsList'
+  | 'SignOffBlock'
+  | 'PageBreak'
+  | 'Divider'
+  | 'CustomHtml';
+
+export interface VisibilityRule {
+  whenFlag?: string | null;
+  collectionPath?: string | null;
+  minRows?: number;
+  negateFlag?: boolean;
+}
+
+export interface CustomFieldDefinition {
+  key: string;
+  label: string;
+  fieldType: string;
+  defaultValue?: string | null;
+  required?: boolean;
+  options?: string[] | null;
+}
+
+export interface CoverMetadataPair {
+  label: string;
+  valueTemplate: string;
+}
+
+export interface KeyValueTableRow {
+  label: string;
+  valueTemplate: string;
+  suggestedValueTemplate?: string | null;
+  ragField?: string | null;
+  commentTemplate?: string | null;
+}
+
+export interface RepeatingTableColumn {
+  header: string;
+  field: string;
+  width?: string | null;
+  ragField?: string | null;
+  nestedCollectionPath?: string | null;
+  nestedColumns?: RepeatingTableColumn[] | null;
+  format?: string | null;
+}
+
+export interface KpiGridItem {
+  label: string;
+  valueTemplate: string;
+  subLabelTemplate?: string | null;
+  ragField?: string | null;
+}
+
+export interface DocumentBlock {
+  id: string;
+  type: DocumentBlockType;
+  title?: string | null;
+  subtitle?: string | null;
+  htmlContent?: string | null;
+  bodyTemplate?: string | null;
+  logoAssetKey?: string | null;
+  backgroundAssetKey?: string | null;
+  metadataPairs?: CoverMetadataPair[] | null;
+  primaryHeaderLabel?: string | null;
+  valueHeaderLabel?: string | null;
+  suggestedHeaderLabel?: string | null;
+  ragHeaderLabel?: string | null;
+  commentHeaderLabel?: string | null;
+  rows?: KeyValueTableRow[] | null;
+  collectionPath?: string | null;
+  emptyMessage?: string | null;
+  columns?: RepeatingTableColumn[] | null;
+  nestedCollectionPath?: string | null;
+  nestedColumns?: RepeatingTableColumn[] | null;
+  nestedTitleTemplate?: string | null;
+  rowFooterTemplate?: string | null;
+  items?: KpiGridItem[] | null;
+  includeSeverities?: string[] | null;
+  showSignatureLine?: boolean;
+  consultantNameTemplate?: string | null;
+  consultantDateTemplate?: string | null;
+  consultantSignatureTemplate?: string | null;
+  projectedDaysTemplate?: string | null;
+  actualDatesTemplate?: string | null;
+  commentsTemplate?: string | null;
+}
+
+export interface DocumentSectionInstance {
+  id: string;
+  sectionKey: string;
+  moduleKey: string;
+  title: string;
+  legacyTag?: string | null;
+  visibilityRule: VisibilityRule;
+  pageBreakBefore: boolean;
+  includeInToc: boolean;
+  blocks: DocumentBlock[];
+}
+
+export interface PageSettings {
+  size: string;
+  orientation: string;
+  marginTopMm: number;
+  marginRightMm: number;
+  marginBottomMm: number;
+  marginLeftMm: number;
+  showHeaderLogo: boolean;
+  showFooter: boolean;
+  showPageNumbers: boolean;
+}
+
+export interface DocumentTemplateSchema {
+  pageSettings: PageSettings;
+  sections: DocumentSectionInstance[];
+  customFields: CustomFieldDefinition[];
+}
+
+export interface DocumentTemplateItem {
+  id: string;
+  templateKey: string;
+  name: string;
+  documentType: string;
+  targetApp: 'samsync' | 'orbit' | 'shared' | string;
+  description: string;
+  themeId: string | null;
+  version: number;
+  status: 'Draft' | 'Published' | 'Archived' | string;
+  isDefault: boolean;
+  schemaJson: string;
+  schema: DocumentTemplateSchema;
+  publishedAt: string | null;
+  updatedAt: string;
+}
+
+export interface DocumentSectionLibraryItem {
+  id: string;
+  sectionKey: string;
+  moduleKey: string;
+  variant: 'Shared' | 'Healthcheck' | 'BuildSheet' | 'Consultancy' | 'Orbit' | string;
+  title: string;
+  description: string;
+  sortOrder: number;
+  legacyTag: string | null;
+  visibilityRuleJson: string;
+  visibilityRule: VisibilityRule;
+  blocksJson: string;
+  blocks: DocumentBlock[];
+  isSystem: boolean;
+  isActive: boolean;
+  updatedAt: string;
+}
+
+export interface DocumentThemeItem {
+  id: string;
+  slug: string;
+  name: string;
+  description: string;
+  primaryColor: string;
+  secondaryColor: string;
+  accentColor: string;
+  textColor: string;
+  mutedColor: string;
+  fontFamily: string;
+  headerLogoAssetId: string | null;
+  coverBackgroundAssetId: string | null;
+  customCss: string;
+  headerHtml: string;
+  footerHtml: string;
+  isDefault: boolean;
+  isActive: boolean;
+  updatedAt: string;
+}
+
+export interface DocumentAssetItem {
+  id: string;
+  assetKey: string;
+  name: string;
+  fileName: string;
+  contentType: string;
+  sizeBytes: number;
+  sha256: string;
+  widthPx: number | null;
+  heightPx: number | null;
+  createdAt: string;
+  rawUrl: string;
+}
+
+export interface DocumentVariableDefinition {
+  key: string;
+  category: string;
+  description: string;
+  legacyAliases: string[];
+  exampleValue: string;
+}
+
+export interface DocumentFlagDefinition {
+  key: string;
+  legacyTag: string;
+  moduleName: string;
+  description: string;
+}
+
+export interface DocumentCollectionDefinition {
+  key: string;
+  legacyAliases: string[];
+  description: string;
+  fields: string[];
+}
+
+export interface DocumentVariableCatalog {
+  variables: DocumentVariableDefinition[];
+  flags: DocumentFlagDefinition[];
+  collections: DocumentCollectionDefinition[];
+  allLegacyFieldTags: string[];
+  allLegacySectionTags: string[];
+}
+
+export interface DocumentTocEntry {
+  index: number;
+  id: string;
+  title: string;
+  moduleKey: string;
+}
+
+export interface DocumentPreviewResponse {
+  templateId: string;
+  templateName: string;
+  combinedPreviewHtml: string;
+  indexHtml: string;
+  tocEntries: DocumentTocEntry[];
+}
+
+export interface DocumentSnapshotHistoryItem {
+  id: string;
+  sourceApp: string;
+  documentId: string | null;
+  accountId: string | null;
+  accountName: string | null;
+  templateId: string | null;
+  templateName: string | null;
+  templateVersion: number;
+  versionNumber: number;
+  title: string;
+  status: string;
+  isFrozen: boolean;
+  pdfBlobUri: string | null;
+  pdfSizeBytes: number | null;
+  generatedFileId: string | null;
+  createdAt: string;
+  createdByEmail: string | null;
+}
+
+export interface GeneratedFileHistoryItem {
+  id: string;
+  sourceApp: string;
+  accountId: string | null;
+  accountName: string | null;
+  artifactType: string;
+  status: string;
+  progressPct: number;
+  blobUri: string | null;
+  requestedAt: string;
+  completedAt: string | null;
+}
+
+export interface DocumentHistoryResponse {
+  snapshots: DocumentSnapshotHistoryItem[];
+  generatedFiles: GeneratedFileHistoryItem[];
+}

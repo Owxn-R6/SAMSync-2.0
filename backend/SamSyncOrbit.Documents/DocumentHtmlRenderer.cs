@@ -1,0 +1,1012 @@
+using System.Globalization;
+using System.Net;
+using System.Text;
+using System.Text.RegularExpressions;
+using SamSyncOrbit.SharedData.Entities;
+
+namespace SamSyncOrbit.Documents;
+
+public sealed record TocEntry(int Index, string Id, string Title, string ModuleKey);
+
+public sealed record RenderedDocumentBundle(
+    string IndexHtml,
+    string HeaderHtml,
+    string FooterHtml,
+    IReadOnlyList<TocEntry> TocEntries,
+    string CombinedPreviewHtml);
+
+public sealed partial class DocumentHtmlRenderer
+{
+    public RenderedDocumentBundle Render(
+        DocumentTemplateSchema schema,
+        DocumentTheme? theme,
+        DocumentRenderContext context)
+    {
+        var palette = ResolvePalette(theme);
+        var page = schema.PageSettings ?? new PageSettings();
+
+        // 1. Evaluate section visibility BEFORE building Auto-TOC
+        var visibleSections = new List<(DocumentSectionInstance Section, string AnchorId, string ResolvedTitle)>();
+        var tocEntries = new List<TocEntry>();
+        var tocIndex = 1;
+
+        foreach (var section in schema.Sections)
+        {
+            if (!IsSectionVisible(section, context))
+            {
+                continue;
+            }
+
+            var resolvedTitle = InterpolatePlain(section.Title, context);
+            var anchorId = $"sec-{visibleSections.Count + 1}-{Slugify(string.IsNullOrWhiteSpace(section.SectionKey) ? resolvedTitle : section.SectionKey)}";
+            visibleSections.Add((section, anchorId, resolvedTitle));
+
+            var isCoverOrTocOnly = section.Blocks.Count > 0 &&
+                                   section.Blocks.All(b => b.Type is DocumentBlockType.CoverPage or DocumentBlockType.AutoToc or DocumentBlockType.PageBreak);
+
+            if (section.IncludeInToc && !isCoverOrTocOnly && !string.IsNullOrWhiteSpace(resolvedTitle))
+            {
+                tocEntries.Add(new TocEntry(tocIndex++, anchorId, resolvedTitle, section.ModuleKey));
+            }
+        }
+
+        var hasCoverPage = visibleSections.Any(s => s.Section.Blocks.Any(b => b.Type == DocumentBlockType.CoverPage));
+
+        // 2. Render cover blocks vs body blocks separately so cover page can remain full-bleed in both Gotenberg and CombinedPreviewHtml
+        var coverSb = new StringBuilder();
+        var bodySb = new StringBuilder();
+
+        foreach (var (section, anchorId, _) in visibleSections)
+        {
+            var sectionHasCover = section.Blocks.Any(b => b.Type == DocumentBlockType.CoverPage);
+            if (sectionHasCover)
+            {
+                foreach (var block in section.Blocks)
+                {
+                    if (block.Type == DocumentBlockType.CoverPage)
+                    {
+                        coverSb.Append(RenderBlock(block, context, palette, tocEntries));
+                    }
+                    else
+                    {
+                        bodySb.Append(RenderBlock(block, context, palette, tocEntries));
+                    }
+                }
+                continue;
+            }
+
+            if (section.PageBreakBefore)
+            {
+                bodySb.AppendLine("<div class=\"page-break\"></div>");
+            }
+
+            bodySb.Append($"<section id=\"{WebUtility.HtmlEncode(anchorId)}\" class=\"doc-section\" data-section-key=\"{WebUtility.HtmlEncode(section.SectionKey)}\">");
+            foreach (var block in section.Blocks)
+            {
+                bodySb.Append(RenderBlock(block, context, palette, tocEntries));
+            }
+            bodySb.AppendLine("</section>");
+        }
+
+        // 3. Build Header & Footer HTML (full <!DOCTYPE html> documents for Gotenberg multipart upload)
+        var logoAsset = ResolveThemeLogo(theme, context);
+        var headerHtml = BuildHeaderDocument(theme, page, palette, context, logoAsset);
+        var footerHtml = BuildFooterDocument(theme, page, palette, context);
+
+        // 4. Build Gotenberg index.html (uses @page :first { margin: 0mm; } + @page content margins; Gotenberg injects header.html/footer.html)
+        var indexCss = BuildPrintCss(page, palette, hasCoverPage, isPreview: false);
+        var indexHtml = $$"""
+            <!DOCTYPE html>
+            <html lang="en">
+            <head>
+              <meta charset="utf-8" />
+              <title>{{InterpolateEncoded("{{document_title}}", context)}}</title>
+              <style>{{indexCss}}</style>
+            </head>
+            <body>
+            {{coverSb}}
+            <main class="doc-body">
+            {{bodySb}}
+            </main>
+            </body>
+            </html>
+            """;
+
+        // 5. Build CombinedPreviewHtml (standalone browser iframe preview with repeating print table header)
+        var previewCss = BuildPrintCss(page, palette, hasCoverPage, isPreview: true);
+        var headerSnippet = BuildPreviewHeaderSnippet(page, palette, context, logoAsset);
+        var footerSnippet = BuildPreviewFooterSnippet(page, palette, context);
+        var combinedPreviewHtml = $$"""
+            <!DOCTYPE html>
+            <html lang="en">
+            <head>
+              <meta charset="utf-8" />
+              <title>{{InterpolateEncoded("{{document_title}}", context)}} — Preview</title>
+              <style>{{previewCss}}</style>
+            </head>
+            <body class="preview-body">
+            <div class="preview-sheet">
+            {{coverSb}}
+            <table class="print-container-table">
+              <thead>
+                <tr>
+                  <td class="page-header-cell">{{headerSnippet}}</td>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="page-content-cell">
+                    {{bodySb}}
+                  </td>
+                </tr>
+              </tbody>
+              <tfoot>
+                <tr>
+                  <td class="page-footer-cell">{{footerSnippet}}</td>
+                </tr>
+              </tfoot>
+            </table>
+            </div>
+            </body>
+            </html>
+            """;
+
+        return new RenderedDocumentBundle(indexHtml, headerHtml, footerHtml, tocEntries, combinedPreviewHtml);
+    }
+
+    private static bool IsSectionVisible(DocumentSectionInstance section, DocumentRenderContext ctx)
+    {
+        var rule = section.VisibilityRule;
+        if (rule is null)
+        {
+            return true;
+        }
+
+        if (!string.IsNullOrWhiteSpace(rule.WhenFlag))
+        {
+            var flagVal = ctx.GetFlag(rule.WhenFlag, defaultValue: false);
+            var passed = rule.NegateFlag ? !flagVal : flagVal;
+            if (!passed)
+            {
+                return false;
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(rule.CollectionPath) && rule.MinRows > 0)
+        {
+            var count = ctx.GetCollection(rule.CollectionPath).Count;
+            if (count < rule.MinRows)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private string RenderBlock(
+        DocumentBlock block,
+        DocumentRenderContext ctx,
+        ThemePalette palette,
+        IReadOnlyList<TocEntry> tocEntries)
+    {
+        return block.Type switch
+        {
+            DocumentBlockType.CoverPage => RenderCoverPage(block, ctx, palette),
+            DocumentBlockType.AutoToc => RenderAutoToc(block, tocEntries),
+            DocumentBlockType.HeadingNarrative => RenderHeadingNarrative(block, ctx),
+            DocumentBlockType.KeyValueTable => RenderKeyValueTable(block, ctx),
+            DocumentBlockType.RepeatingTable => RenderRepeatingTable(block, ctx),
+            DocumentBlockType.KpiGrid => RenderKpiGrid(block, ctx),
+            DocumentBlockType.RecommendationsList => RenderRecommendationsList(block, ctx),
+            DocumentBlockType.SignOffBlock => RenderSignOffBlock(block, ctx),
+            DocumentBlockType.PageBreak => "<div class=\"page-break\"></div>\n",
+            DocumentBlockType.Divider => "<hr class=\"doc-divider\" />\n",
+            DocumentBlockType.CustomHtml => RenderCustomHtml(block, ctx),
+            _ => string.Empty
+        };
+    }
+
+    private string RenderCoverPage(DocumentBlock block, DocumentRenderContext ctx, ThemePalette palette)
+    {
+        var bgAsset = ctx.ResolveAsset(block.BackgroundAssetKey) ?? ctx.ResolveAsset("softcat-cover-bg");
+        var logoAsset = ctx.ResolveAsset(block.LogoAssetKey) ?? ctx.ResolveAsset("softcat-logo");
+
+        var bgStyle = bgAsset is not null && HtmlSanitizer.IsSafeRasterDataUri(bgAsset.DataUri)
+            ? $"background-color: {palette.Primary}; background-image: url('{bgAsset.DataUri}'); background-size: cover; background-position: center;"
+            : $"background-color: {palette.Primary};";
+
+        var title = InterpolateEncoded(string.IsNullOrWhiteSpace(block.Title) ? "{{document_title}}" : block.Title, ctx);
+        var subtitle = InterpolateEncoded(string.IsNullOrWhiteSpace(block.Subtitle) ? "{{Customer_Name}}" : block.Subtitle, ctx);
+
+        var pairs = block.MetadataPairs is { Count: > 0 }
+            ? block.MetadataPairs
+            :
+            [
+                new CoverMetadataPair { Label = "Author", ValueTemplate = "{{consultant_name}}" },
+                new CoverMetadataPair { Label = "Date", ValueTemplate = "{{document_date}}" },
+                new CoverMetadataPair { Label = "Document Status", ValueTemplate = "{{document_status}}" },
+                new CoverMetadataPair { Label = "Sensitivity", ValueTemplate = "{{document_sensitivity}}" }
+            ];
+
+        var metaSb = new StringBuilder();
+        metaSb.Append("<table class=\"cover-meta-table\"><tbody>");
+        for (var i = 0; i < pairs.Count; i += 2)
+        {
+            metaSb.Append("<tr>");
+            var left = pairs[i];
+            metaSb.Append($"<td><div class=\"cover-meta-label\">{WebUtility.HtmlEncode(left.Label)}</div><div class=\"cover-meta-val\">{InterpolateEncoded(left.ValueTemplate, ctx)}</div></td>");
+            if (i + 1 < pairs.Count)
+            {
+                var right = pairs[i + 1];
+                metaSb.Append($"<td><div class=\"cover-meta-label\">{WebUtility.HtmlEncode(right.Label)}</div><div class=\"cover-meta-val\">{InterpolateEncoded(right.ValueTemplate, ctx)}</div></td>");
+            }
+            else
+            {
+                metaSb.Append("<td></td>");
+            }
+            metaSb.Append("</tr>");
+        }
+        metaSb.Append("</tbody></table>");
+
+        var logoHtml = logoAsset is not null && HtmlSanitizer.IsSafeRasterDataUri(logoAsset.DataUri)
+            ? $"<div class=\"cover-logo-wrap\"><img src=\"{logoAsset.DataUri}\" alt=\"Brand Logo\" class=\"cover-logo\" /></div>"
+            : string.Empty;
+
+        return $"""
+            <div class="cover-page" style="{bgStyle}">
+              {logoHtml}
+              <div class="cover-hero">
+                <div class="cover-title">{title}</div>
+                <div class="cover-customer">{subtitle}</div>
+              </div>
+              <div class="cover-meta-wrap">
+                {metaSb}
+              </div>
+            </div>
+            """;
+    }
+
+    private static string RenderAutoToc(DocumentBlock block, IReadOnlyList<TocEntry> tocEntries)
+    {
+        var heading = string.IsNullOrWhiteSpace(block.Title) ? "Table of Contents" : block.Title;
+        var sb = new StringBuilder();
+        sb.Append($"<div class=\"toc-block\"><h1>{WebUtility.HtmlEncode(heading)}</h1>");
+        if (tocEntries.Count == 0)
+        {
+            sb.Append("<p class=\"muted\">No active sections in this document.</p>");
+        }
+        else
+        {
+            sb.Append("<table class=\"doc-table toc-table\"><thead><tr><th style=\"width:48px;\">#</th><th>Section</th><th>Module</th></tr></thead><tbody>");
+            foreach (var entry in tocEntries)
+            {
+                sb.Append($"<tr><td>{entry.Index}</td><td><a href=\"#{WebUtility.HtmlEncode(entry.Id)}\" class=\"toc-link\">{WebUtility.HtmlEncode(entry.Title)}</a></td><td class=\"muted\">{WebUtility.HtmlEncode(entry.ModuleKey)}</td></tr>");
+            }
+            sb.Append("</tbody></table>");
+        }
+        sb.Append("</div><div class=\"page-break\"></div>");
+        return sb.ToString();
+    }
+
+    private string RenderHeadingNarrative(DocumentBlock block, DocumentRenderContext ctx)
+    {
+        var sb = new StringBuilder();
+        sb.Append("<div class=\"narrative-block\">");
+        if (!string.IsNullOrWhiteSpace(block.Title))
+        {
+            sb.Append($"<h1>{InterpolateEncoded(block.Title, ctx)}</h1>");
+        }
+        if (!string.IsNullOrWhiteSpace(block.Subtitle))
+        {
+            sb.Append($"<p class=\"subtitle\">{InterpolateEncoded(block.Subtitle, ctx)}</p>");
+        }
+        if (!string.IsNullOrWhiteSpace(block.BodyTemplate))
+        {
+            var encodedBody = InterpolateEncoded(block.BodyTemplate, ctx);
+            var paragraphs = encodedBody.Replace("\r\n", "\n").Split("\n\n", StringSplitOptions.RemoveEmptyEntries);
+            foreach (var p in paragraphs)
+            {
+                sb.Append($"<p>{p.Replace("\n", "<br />")}</p>");
+            }
+        }
+        sb.Append("</div>");
+        return sb.ToString();
+    }
+
+    private string RenderKeyValueTable(DocumentBlock block, DocumentRenderContext ctx)
+    {
+        var rows = block.Rows ?? [];
+        var hasSuggested = !string.IsNullOrWhiteSpace(block.SuggestedHeaderLabel) || rows.Any(r => !string.IsNullOrWhiteSpace(r.SuggestedValueTemplate));
+        var hasRag = !string.IsNullOrWhiteSpace(block.RagHeaderLabel) || rows.Any(r => !string.IsNullOrWhiteSpace(r.RagField));
+        var hasComment = !string.IsNullOrWhiteSpace(block.CommentHeaderLabel) || rows.Any(r => !string.IsNullOrWhiteSpace(r.CommentTemplate));
+
+        var col1 = string.IsNullOrWhiteSpace(block.PrimaryHeaderLabel) ? "Setting" : block.PrimaryHeaderLabel;
+        var col2 = string.IsNullOrWhiteSpace(block.ValueHeaderLabel) ? "Value" : block.ValueHeaderLabel;
+        var col3 = string.IsNullOrWhiteSpace(block.SuggestedHeaderLabel) ? "Suggested Value" : block.SuggestedHeaderLabel;
+        var colRag = string.IsNullOrWhiteSpace(block.RagHeaderLabel) ? "Status" : block.RagHeaderLabel;
+        var colComment = string.IsNullOrWhiteSpace(block.CommentHeaderLabel) ? "Comments" : block.CommentHeaderLabel;
+
+        var sb = new StringBuilder();
+        if (!string.IsNullOrWhiteSpace(block.Title))
+        {
+            sb.Append($"<h2>{InterpolateEncoded(block.Title, ctx)}</h2>");
+        }
+        sb.Append("<table class=\"doc-table kv-table\"><thead><tr>");
+        sb.Append($"<th>{WebUtility.HtmlEncode(col1)}</th>");
+        sb.Append($"<th>{WebUtility.HtmlEncode(col2)}</th>");
+        if (hasSuggested) sb.Append($"<th>{WebUtility.HtmlEncode(col3)}</th>");
+        if (hasRag) sb.Append($"<th style=\"width:90px;\">{WebUtility.HtmlEncode(colRag)}</th>");
+        if (hasComment) sb.Append($"<th>{WebUtility.HtmlEncode(colComment)}</th>");
+        sb.Append("</tr></thead><tbody>");
+
+        foreach (var row in rows)
+        {
+            sb.Append("<tr>");
+            sb.Append($"<td class=\"kv-label\">{InterpolateEncoded(row.Label, ctx)}</td>");
+            sb.Append($"<td>{InterpolateEncoded(row.ValueTemplate, ctx)}</td>");
+            if (hasSuggested)
+            {
+                sb.Append($"<td>{InterpolateEncoded(row.SuggestedValueTemplate, ctx)}</td>");
+            }
+            if (hasRag)
+            {
+                var ragVal = string.IsNullOrWhiteSpace(row.RagField) ? string.Empty : ctx.ResolveScalar(row.RagField, row.RagField);
+                sb.Append($"<td class=\"rag-cell\">{RenderRagBadge(ragVal)}</td>");
+            }
+            if (hasComment)
+            {
+                sb.Append($"<td>{InterpolateEncoded(row.CommentTemplate, ctx)}</td>");
+            }
+            sb.Append("</tr>");
+        }
+
+        sb.Append("</tbody></table>");
+        return sb.ToString();
+    }
+
+    private string RenderRepeatingTable(DocumentBlock block, DocumentRenderContext ctx)
+    {
+        var sb = new StringBuilder();
+        if (!string.IsNullOrWhiteSpace(block.Title))
+        {
+            sb.Append($"<h2>{InterpolateEncoded(block.Title, ctx)}</h2>");
+        }
+
+        var rows = ctx.GetCollection(block.CollectionPath);
+        if (rows.Count == 0)
+        {
+            var emptyMsg = string.IsNullOrWhiteSpace(block.EmptyMessage) ? "No records recorded." : block.EmptyMessage;
+            sb.Append($"<p class=\"muted empty-msg\">{WebUtility.HtmlEncode(emptyMsg)}</p>");
+            return sb.ToString();
+        }
+
+        var columns = block.Columns ?? [];
+        if (columns.Count == 0)
+        {
+            return sb.ToString();
+        }
+
+        // Check if any column itself embeds a nested collection, or block has NestedCollectionPath
+        var nestedPath = block.NestedCollectionPath;
+        var nestedCols = block.NestedColumns;
+
+        sb.Append("<table class=\"doc-table repeating-table\"><thead><tr>");
+        foreach (var col in columns)
+        {
+            var trimmedWidth = col.Width?.Trim();
+            var styleAttr = !string.IsNullOrEmpty(trimmedWidth) && SafeColumnWidthRegex().IsMatch(trimmedWidth)
+                ? $" style=\"width:{trimmedWidth};\""
+                : string.Empty;
+            sb.Append($"<th{styleAttr}>{WebUtility.HtmlEncode(col.Header)}</th>");
+        }
+        sb.Append("</tr></thead><tbody>");
+
+        foreach (var row in rows)
+        {
+            sb.Append("<tr>");
+            foreach (var col in columns)
+            {
+                if (!string.IsNullOrWhiteSpace(col.NestedCollectionPath) && col.NestedColumns is { Count: > 0 })
+                {
+                    row.NestedCollections.TryGetValue(col.NestedCollectionPath, out var colNestedRows);
+                    sb.Append("<td>");
+                    sb.Append(RenderNestedSubTable(colNestedRows ?? [], col.NestedColumns));
+                    sb.Append("</td>");
+                }
+                else if (!string.IsNullOrWhiteSpace(col.RagField))
+                {
+                    var ragRaw = row.Get(col.RagField, row.Get(col.Field));
+                    sb.Append($"<td class=\"rag-cell\">{RenderRagBadge(ragRaw)}</td>");
+                }
+                else
+                {
+                    var rawVal = col.Field.Contains("{{", StringComparison.Ordinal)
+                        ? InterpolateEncoded(col.Field, ctx, row)
+                        : WebUtility.HtmlEncode(row.Get(col.Field));
+                    sb.Append($"<td>{rawVal}</td>");
+                }
+            }
+            sb.Append("</tr>");
+
+            // Row-level nested collection (e.g. Rows_ServerPurposeVersions beneath each server row)
+            if (!string.IsNullOrWhiteSpace(nestedPath) && nestedCols is { Count: > 0 } &&
+                row.NestedCollections.TryGetValue(nestedPath, out var subRows) && subRows.Count > 0)
+            {
+                sb.Append($"<tr class=\"nested-row\"><td colspan=\"{columns.Count}\">");
+                if (!string.IsNullOrWhiteSpace(block.NestedTitleTemplate))
+                {
+                    sb.Append($"<div class=\"nested-title\">{InterpolateEncoded(block.NestedTitleTemplate, ctx, row)}</div>");
+                }
+                sb.Append(RenderNestedSubTable(subRows, nestedCols));
+                sb.Append("</td></tr>");
+            }
+
+            if (!string.IsNullOrWhiteSpace(block.RowFooterTemplate))
+            {
+                sb.Append($"<tr class=\"row-footer\"><td colspan=\"{columns.Count}\">{InterpolateEncoded(block.RowFooterTemplate, ctx, row)}</td></tr>");
+            }
+        }
+
+        sb.Append("</tbody></table>");
+        return sb.ToString();
+    }
+
+    private string RenderNestedSubTable(IReadOnlyList<DocumentRowContext> subRows, IReadOnlyList<RepeatingTableColumn> nestedCols)
+    {
+        if (subRows.Count == 0)
+        {
+            return "<span class=\"muted\">None</span>";
+        }
+
+        var sb = new StringBuilder();
+        sb.Append("<table class=\"doc-table nested-subtable\"><thead><tr>");
+        foreach (var col in nestedCols)
+        {
+            sb.Append($"<th>{WebUtility.HtmlEncode(col.Header)}</th>");
+        }
+        sb.Append("</tr></thead><tbody>");
+        foreach (var sr in subRows)
+        {
+            sb.Append("<tr>");
+            foreach (var col in nestedCols)
+            {
+                if (!string.IsNullOrWhiteSpace(col.RagField))
+                {
+                    var ragVal = sr.Get(col.RagField, sr.Get(col.Field));
+                    sb.Append($"<td class=\"rag-cell\">{RenderRagBadge(ragVal)}</td>");
+                }
+                else
+                {
+                    sb.Append($"<td>{WebUtility.HtmlEncode(sr.Get(col.Field))}</td>");
+                }
+            }
+            sb.Append("</tr>");
+        }
+        sb.Append("</tbody></table>");
+        return sb.ToString();
+    }
+
+    private string RenderKpiGrid(DocumentBlock block, DocumentRenderContext ctx)
+    {
+        var items = block.Items ?? [];
+        var sb = new StringBuilder();
+        if (!string.IsNullOrWhiteSpace(block.Title))
+        {
+            sb.Append($"<h2>{InterpolateEncoded(block.Title, ctx)}</h2>");
+        }
+
+        sb.Append("<div class=\"kpi-grid\">");
+        foreach (var item in items)
+        {
+            var rag = string.IsNullOrWhiteSpace(item.RagField) ? string.Empty : ctx.ResolveScalar(item.RagField, item.RagField);
+            var badge = string.IsNullOrWhiteSpace(rag) ? string.Empty : $"<div class=\"kpi-rag\">{RenderRagBadge(rag)}</div>";
+            var sub = string.IsNullOrWhiteSpace(item.SubLabelTemplate)
+                ? string.Empty
+                : $"<div class=\"kpi-sub\">{InterpolateEncoded(item.SubLabelTemplate, ctx)}</div>";
+
+            sb.Append($"""
+                <div class="kpi-card">
+                  <div class="kpi-label">{WebUtility.HtmlEncode(item.Label)}</div>
+                  <div class="kpi-value">{InterpolateEncoded(item.ValueTemplate, ctx)}</div>
+                  {sub}
+                  {badge}
+                </div>
+                """);
+        }
+        sb.Append("</div>");
+        return sb.ToString();
+    }
+
+    private string RenderRecommendationsList(DocumentBlock block, DocumentRenderContext ctx)
+    {
+        var sb = new StringBuilder();
+        var title = string.IsNullOrWhiteSpace(block.Title) ? "Recommendations & Advice" : block.Title;
+        sb.Append($"<h2>{InterpolateEncoded(title, ctx)}</h2>");
+
+        var allowed = block.IncludeSeverities is { Count: > 0 }
+            ? new HashSet<string>(block.IncludeSeverities.Select(DocumentDataResolver.NormalizeSeverity), StringComparer.OrdinalIgnoreCase)
+            : new HashSet<string>(["High", "Medium", "Low"], StringComparer.OrdinalIgnoreCase);
+
+        var filtered = ctx.Recommendations
+            .Where(r => allowed.Contains(DocumentDataResolver.NormalizeSeverity(r.Severity)))
+            .OrderBy(r => r.SortOrder)
+            .ToList();
+
+        if (filtered.Count == 0)
+        {
+            var empty = string.IsNullOrWhiteSpace(block.EmptyMessage) ? "No recommendations recorded for this review." : block.EmptyMessage;
+            sb.Append($"<p class=\"muted\">{WebUtility.HtmlEncode(empty)}</p>");
+            return sb.ToString();
+        }
+
+        var buckets = new (string Severity, string Heading, string Rag)[]
+        {
+            ("High", "Priority Improvements Required", "Red"),
+            ("Medium", "Enhanced Utilisation Opportunities", "Amber"),
+            ("Low", "Best Practice Adjustments", "Green")
+        };
+
+        foreach (var (sev, heading, rag) in buckets)
+        {
+            if (!allowed.Contains(sev)) continue;
+            var group = filtered.Where(r => DocumentDataResolver.NormalizeSeverity(r.Severity) == sev).ToList();
+            if (group.Count == 0) continue;
+
+            sb.Append($"<div class=\"rec-group\"><h3>{RenderRagBadge(rag)} {WebUtility.HtmlEncode(heading)}</h3>");
+            sb.Append("<table class=\"doc-table rec-table\"><thead><tr><th style=\"width:32%;\">Finding</th><th>Recommendation / Detail</th></tr></thead><tbody>");
+            foreach (var item in group)
+            {
+                sb.Append($"<tr><td class=\"kv-label\">{WebUtility.HtmlEncode(item.Title)}</td><td>{WebUtility.HtmlEncode(item.Comment)}</td></tr>");
+            }
+            sb.Append("</tbody></table></div>");
+        }
+
+        return sb.ToString();
+    }
+
+    private string RenderSignOffBlock(DocumentBlock block, DocumentRenderContext ctx)
+    {
+        var title = string.IsNullOrWhiteSpace(block.Title) ? "Project Sign-Off" : block.Title;
+        var consultantName = InterpolateEncoded(block.ConsultantNameTemplate ?? "{{Document_ConsultantName}}", ctx);
+        var consultantDate = InterpolateEncoded(block.ConsultantDateTemplate ?? "{{Document_ConsultantDate}}", ctx);
+        var projectedDays = InterpolateEncoded(block.ProjectedDaysTemplate ?? "{{Document_DaysProjected}}", ctx);
+        var actualDates = InterpolateEncoded(block.ActualDatesTemplate ?? "{{Document_DatesActual}}", ctx);
+        var comments = InterpolateEncoded(block.CommentsTemplate ?? "{{Document_ProjectComments}}", ctx);
+        var sigRaw = ctx.ResolveScalar(UnwrapToken(block.ConsultantSignatureTemplate ?? "{{Document_ConsultantSignature}}"));
+        var sigHtml = HtmlSanitizer.IsSafeRasterDataUri(sigRaw)
+            ? $"<img src=\"{WebUtility.HtmlEncode(sigRaw.Trim())}\" alt=\"Signature\" style=\"max-height:40px;\" />"
+            : $"<span class=\"sig-text\">{WebUtility.HtmlEncode(sigRaw)}</span>";
+
+        var customerSigRow = block.ShowSignatureLine
+            ? "<tr><td class=\"kv-label\">Customer Representative</td><td>______________________________</td><td>Date: ______________</td></tr>"
+            : string.Empty;
+
+        return $"""
+            <div class="signoff-block">
+              <h2>{InterpolateEncoded(title, ctx)}</h2>
+              <table class="doc-table">
+                <thead>
+                  <tr><th>Consultancy Metric</th><th>Value</th><th>Notes</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td class="kv-label">Projected Consultancy Days</td><td>{projectedDays}</td><td>Contracted allocation</td></tr>
+                  <tr><td class="kv-label">Actual Delivery Dates</td><td>{actualDates}</td><td>{comments}</td></tr>
+                </tbody>
+              </table>
+              <table class="doc-table" style="margin-top:10px;">
+                <thead>
+                  <tr><th>Sign-Off Party</th><th>Name / Signature</th><th>Date</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td class="kv-label">Softcat Consultant</td><td>{consultantName}<br />{sigHtml}</td><td>{consultantDate}</td></tr>
+                  {customerSigRow}
+                </tbody>
+              </table>
+            </div>
+            """;
+    }
+
+    private string RenderCustomHtml(DocumentBlock block, DocumentRenderContext ctx)
+    {
+        if (string.IsNullOrWhiteSpace(block.HtmlContent))
+        {
+            return string.Empty;
+        }
+
+        // First interpolate {{tokens}} with HTML-encoded scalar values, then sanitize the resulting HTML strictly
+        var interpolated = InterpolateEncoded(block.HtmlContent, ctx);
+        var sanitized = HtmlSanitizer.Sanitize(interpolated);
+        return $"<div class=\"custom-html-block\">{sanitized}</div>";
+    }
+
+    public static string RenderRagBadge(string? ragValue)
+    {
+        var norm = (ragValue ?? string.Empty).Trim();
+        if (norm.Equals("Red", StringComparison.OrdinalIgnoreCase) ||
+            norm.Equals("High", StringComparison.OrdinalIgnoreCase) ||
+            norm.Equals("Critical", StringComparison.OrdinalIgnoreCase) ||
+            norm.Equals("Fail", StringComparison.OrdinalIgnoreCase))
+        {
+            return $"<span class=\"rag-badge rag-red\">{WebUtility.HtmlEncode(string.IsNullOrEmpty(norm) ? "Red" : norm)}</span>";
+        }
+
+        if (norm.Equals("Amber", StringComparison.OrdinalIgnoreCase) ||
+            norm.Equals("Medium", StringComparison.OrdinalIgnoreCase) ||
+            norm.Equals("Warning", StringComparison.OrdinalIgnoreCase) ||
+            norm.Equals("Partial", StringComparison.OrdinalIgnoreCase))
+        {
+            return $"<span class=\"rag-badge rag-amber\">{WebUtility.HtmlEncode(string.IsNullOrEmpty(norm) ? "Amber" : norm)}</span>";
+        }
+
+        if (norm.Equals("Green", StringComparison.OrdinalIgnoreCase) ||
+            norm.Equals("Low", StringComparison.OrdinalIgnoreCase) ||
+            norm.Equals("Healthy", StringComparison.OrdinalIgnoreCase) ||
+            norm.Equals("Pass", StringComparison.OrdinalIgnoreCase) ||
+            norm.Equals("Active", StringComparison.OrdinalIgnoreCase))
+        {
+            return $"<span class=\"rag-badge rag-green\">{WebUtility.HtmlEncode(string.IsNullOrEmpty(norm) ? "Green" : norm)}</span>";
+        }
+
+        return $"<span class=\"rag-badge rag-neutral\">{WebUtility.HtmlEncode(string.IsNullOrEmpty(norm) ? "N/A" : norm)}</span>";
+    }
+
+    private string InterpolateEncoded(string? template, DocumentRenderContext ctx, DocumentRowContext? row = null)
+    {
+        if (string.IsNullOrEmpty(template))
+        {
+            return string.Empty;
+        }
+
+        return TokenRegex().Replace(template, match =>
+        {
+            var key = match.Groups[1].Value.Trim();
+            string resolved;
+            if (row is not null && row.Fields.TryGetValue(key, out var rowVal) && !string.IsNullOrEmpty(rowVal))
+            {
+                resolved = rowVal;
+            }
+            else
+            {
+                resolved = ctx.ResolveScalar(key);
+            }
+
+            return WebUtility.HtmlEncode(resolved);
+        });
+    }
+
+    private static string InterpolatePlain(string? template, DocumentRenderContext ctx)
+    {
+        if (string.IsNullOrEmpty(template))
+        {
+            return string.Empty;
+        }
+
+        return TokenRegex().Replace(template, match =>
+        {
+            var key = match.Groups[1].Value.Trim();
+            return ctx.ResolveScalar(key);
+        });
+    }
+
+    private static string UnwrapToken(string input)
+    {
+        var m = TokenRegex().Match(input);
+        return m.Success ? m.Groups[1].Value.Trim() : input.Trim();
+    }
+
+    private string BuildHeaderDocument(
+        DocumentTheme? theme,
+        PageSettings page,
+        ThemePalette palette,
+        DocumentRenderContext ctx,
+        DocumentAssetData? logoAsset)
+    {
+        var content = !string.IsNullOrWhiteSpace(theme?.HeaderHtml)
+            ? HtmlSanitizer.Sanitize(InterpolateEncoded(theme.HeaderHtml, ctx))
+            : BuildPreviewHeaderSnippet(page, palette, ctx, logoAsset);
+
+        return $$"""
+            <!DOCTYPE html>
+            <html lang="en">
+            <head>
+              <meta charset="utf-8" />
+              <style>
+                * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+                body { margin: 0; padding: 4mm 12mm 2mm 12mm; font-family: {{palette.FontFamily}}; font-size: 9px; color: {{palette.Muted}}; }
+                .hdr-row { width: 100%; display: flex; align-items: center; justify-content: space-between; border-bottom: 1.5px solid {{palette.Primary}}; padding-bottom: 4px; }
+                .logo-header { width: 4.2cm; height: auto; max-height: 1.3cm; object-fit: contain; }
+                .hdr-meta { text-align: right; font-size: 9px; color: {{palette.Muted}}; }
+                .hdr-title { font-weight: 600; color: {{palette.Primary}}; font-size: 10px; }
+              </style>
+            </head>
+            <body>{{content}}</body>
+            </html>
+            """;
+    }
+
+    private string BuildFooterDocument(
+        DocumentTheme? theme,
+        PageSettings page,
+        ThemePalette palette,
+        DocumentRenderContext ctx)
+    {
+        var pageNumbersHtml = page.ShowPageNumbers
+            ? "<span>Page <span class=\"pageNumber\"></span> of <span class=\"totalPages\"></span></span>"
+            : string.Empty;
+
+        var content = !string.IsNullOrWhiteSpace(theme?.FooterHtml)
+            ? HtmlSanitizer.Sanitize(InterpolateEncoded(theme.FooterHtml, ctx))
+            : $"<div class=\"ftr-row\"><span>{InterpolateEncoded("{{Customer_Name}} — {{document_sensitivity}}", ctx)}</span>{pageNumbersHtml}</div>";
+
+        return $$"""
+            <!DOCTYPE html>
+            <html lang="en">
+            <head>
+              <meta charset="utf-8" />
+              <style>
+                * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+                body { margin: 0; padding: 2mm 12mm 4mm 12mm; font-family: {{palette.FontFamily}}; font-size: 9px; color: {{palette.Muted}}; }
+                .ftr-row { width: 100%; display: flex; align-items: center; justify-content: space-between; border-top: 1px solid #d1d5db; padding-top: 4px; }
+              </style>
+            </head>
+            <body>{{content}}</body>
+            </html>
+            """;
+    }
+
+    private string BuildPreviewHeaderSnippet(
+        PageSettings page,
+        ThemePalette palette,
+        DocumentRenderContext ctx,
+        DocumentAssetData? logoAsset)
+    {
+        if (!page.ShowHeaderLogo)
+        {
+            return $"<div class=\"hdr-row\"><span class=\"hdr-title\">{InterpolateEncoded("{{document_title}}", ctx)}</span><span class=\"hdr-meta\">{InterpolateEncoded("{{Customer_Name}}", ctx)}</span></div>";
+        }
+
+        var logoHtml = logoAsset is not null && HtmlSanitizer.IsSafeRasterDataUri(logoAsset.DataUri)
+            ? $"<img class=\"logo-header\" src=\"{logoAsset.DataUri}\" alt=\"Logo\" />"
+            : $"<span class=\"hdr-title\">{InterpolateEncoded("{{document_title}}", ctx)}</span>";
+
+        return $"""
+            <div class="hdr-row">
+              <div>{logoHtml}</div>
+              <div class="hdr-meta">
+                <div class="hdr-title">{InterpolateEncoded("{{document_title}}", ctx)}</div>
+                <div>{InterpolateEncoded("{{Customer_Name}} | {{document_date}}", ctx)}</div>
+              </div>
+            </div>
+            """;
+    }
+
+    private string BuildPreviewFooterSnippet(PageSettings page, ThemePalette palette, DocumentRenderContext ctx)
+    {
+        if (!page.ShowFooter)
+        {
+            return string.Empty;
+        }
+
+        var sensitivity = InterpolateEncoded("{{Customer_Name}} — {{document_sensitivity}}", ctx);
+        var status = InterpolateEncoded("{{document_status}}", ctx);
+        return $"<div class=\"ftr-row\"><span>{sensitivity}</span><span>Status: {status}</span></div>";
+    }
+
+    private static DocumentAssetData? ResolveThemeLogo(DocumentTheme? theme, DocumentRenderContext ctx)
+    {
+        if (theme?.HeaderLogoAssetId is Guid lid)
+        {
+            var byId = ctx.ResolveAsset(lid.ToString());
+            if (byId is not null) return byId;
+        }
+        return ctx.ResolveAsset("softcat-logo");
+    }
+
+    private static ThemePalette ResolvePalette(DocumentTheme? theme) => new(
+        Primary: SafeColor(theme?.PrimaryColor, "#6b3f6b"),
+        Secondary: SafeColor(theme?.SecondaryColor, "#4a254a"),
+        Accent: SafeColor(theme?.AccentColor, "#8b5a8b"),
+        Text: SafeColor(theme?.TextColor, "#1f2937"),
+        Muted: SafeColor(theme?.MutedColor, "#555555"),
+        FontFamily: string.IsNullOrWhiteSpace(theme?.FontFamily)
+            ? "\"Avenir Next LT Pro\", \"Segoe UI\", \"Helvetica Neue\", Arial, sans-serif"
+            : HtmlSanitizer.SanitizeCss(theme.FontFamily),
+        CustomCss: HtmlSanitizer.SanitizeCss(theme?.CustomCss));
+
+    private static string SafeColor(string? color, string fallback)
+    {
+        if (string.IsNullOrWhiteSpace(color)) return fallback;
+        var trimmed = color.Trim();
+        return HexColorRegex().IsMatch(trimmed) ? trimmed : fallback;
+    }
+
+    private static string BuildPrintCss(PageSettings page, ThemePalette palette, bool hasCoverPage, bool isPreview)
+    {
+        var size = ValidatePageSize(page.Size);
+        var orientation = string.Equals(page.Orientation, "landscape", StringComparison.OrdinalIgnoreCase) ? "landscape" : "portrait";
+        var firstPageRule = hasCoverPage ? "@page :first { margin: 0mm; }" : string.Empty;
+
+        var marginTop = FormatSafeMargin(page.MarginTopMm, 16);
+        var marginRight = FormatSafeMargin(page.MarginRightMm, 12);
+        var marginBottom = FormatSafeMargin(page.MarginBottomMm, 18);
+        var marginLeft = FormatSafeMargin(page.MarginLeftMm, 12);
+
+        return $$"""
+            {{firstPageRule}}
+            @page {
+              size: {{size}} {{orientation}};
+              margin: {{marginTop}}mm {{marginRight}}mm {{marginBottom}}mm {{marginLeft}}mm;
+            }
+            * {
+              box-sizing: border-box;
+              -webkit-print-color-adjust: exact !important;
+              print-color-adjust: exact !important;
+            }
+            html, body {
+              margin: 0;
+              padding: 0;
+              font-family: {{palette.FontFamily}};
+              color: {{palette.Text}};
+              background: #ffffff;
+              font-size: 12px;
+              line-height: 1.45;
+            }
+            .preview-body {
+              background: #e5e7eb;
+              padding: 16px;
+            }
+            .preview-sheet {
+              width: 210mm;
+              margin: 0 auto;
+              background: #ffffff;
+              box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
+            }
+            .print-container-table {
+              width: 100%;
+              border-collapse: collapse;
+            }
+            .print-container-table thead { display: table-header-group; }
+            .print-container-table tfoot { display: table-footer-group; }
+            .page-header-cell { padding: 10mm 12mm 4mm 12mm; }
+            .page-content-cell { padding: 4mm 12mm 8mm 12mm; }
+            .page-footer-cell { padding: 4mm 12mm 8mm 12mm; font-size: 10px; color: {{palette.Muted}}; }
+            .hdr-row {
+              display: flex;
+              align-items: center;
+              justify-content: space-between;
+              border-bottom: 2px solid {{palette.Primary}};
+              padding-bottom: 6px;
+            }
+            .hdr-meta { text-align: right; font-size: 10px; color: {{palette.Muted}}; }
+            .hdr-title { font-weight: 700; color: {{palette.Primary}}; font-size: 11px; }
+            .ftr-row {
+              display: flex;
+              justify-content: space-between;
+              border-top: 1px solid #d1d5db;
+              padding-top: 6px;
+            }
+            .logo-header { width: 4.8cm; height: auto; max-height: 1.49cm; object-fit: contain; }
+            .cover-page {
+              width: 100%;
+              min-height: {{(isPreview ? "297mm" : "100vh")}};
+              height: 297mm;
+              padding: 24mm 20mm;
+              display: flex;
+              flex-direction: column;
+              justify-content: space-between;
+              color: #ffffff;
+              page-break-after: always;
+              break-after: page;
+              page-break-inside: avoid;
+              break-inside: avoid;
+            }
+            .cover-logo-wrap { text-align: right; }
+            .cover-logo { max-width: 180px; max-height: 60px; background: rgba(255,255,255,0.92); padding: 6px 10px; border-radius: 4px; }
+            .cover-hero { text-align: right; margin-top: 40mm; }
+            .cover-title { font-size: 36px; font-weight: 700; line-height: 1.15; color: #ffffff; }
+            .cover-customer { font-size: 28px; font-weight: 600; margin-top: 14px; color: #f3e8ff; }
+            .cover-meta-wrap { margin-top: auto; }
+            .cover-meta-table { width: 100%; border-collapse: collapse; background: rgba(25, 12, 32, 0.72); border: 1px solid rgba(255,255,255,0.3); }
+            .cover-meta-table td { padding: 10px 14px; width: 50%; border: 1px solid rgba(255,255,255,0.22); vertical-align: top; }
+            .cover-meta-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; color: #e9d5ff; }
+            .cover-meta-val { font-size: 13px; font-weight: 600; color: #ffffff; margin-top: 3px; }
+            h1 { font-size: 18px; color: {{palette.Primary}}; margin: 16px 0 8px 0; border-bottom: 2px solid {{palette.Primary}}; padding-bottom: 4px; page-break-after: avoid; break-after: avoid; }
+            h2 { font-size: 14px; color: {{palette.Secondary}}; margin: 14px 0 6px 0; page-break-after: avoid; break-after: avoid; }
+            h3 { font-size: 13px; color: {{palette.Text}}; margin: 10px 0 6px 0; }
+            p { margin: 0 0 8px 0; }
+            .subtitle { color: {{palette.Muted}}; font-size: 12px; margin-bottom: 8px; }
+            .muted { color: {{palette.Muted}}; }
+            .doc-section { margin-bottom: 14px; }
+            .doc-table { width: 100%; border-collapse: collapse; margin-bottom: 10px; font-size: 11px; }
+            .doc-table th {
+              background-color: {{palette.Primary}};
+              color: #ffffff;
+              text-align: left;
+              padding: 6px 8px;
+              border: 1px solid #1f2937;
+              font-weight: 600;
+            }
+            .doc-table td {
+              padding: 5px 8px;
+              border: 1px solid #1f2937;
+              vertical-align: top;
+            }
+            .doc-table tr { page-break-inside: avoid; break-inside: avoid; }
+            .kv-label { font-weight: 600; background-color: #f9fafb; width: 32%; }
+            .nested-subtable { margin: 4px 0 0 0; font-size: 10.5px; }
+            .nested-subtable th { background-color: {{palette.Secondary}}; }
+            .nested-title { font-weight: 600; color: {{palette.Primary}}; margin-bottom: 4px; font-size: 11px; }
+            .row-footer td { background-color: #f8fafc; font-size: 11px; color: {{palette.Muted}}; }
+            .kpi-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+            .kpi-card { border: 1px solid #d1d5db; border-top: 3px solid {{palette.Primary}}; padding: 8px 10px; background: #f9fafb; page-break-inside: avoid; break-inside: avoid; }
+            .kpi-label { font-size: 10px; text-transform: uppercase; color: {{palette.Muted}}; font-weight: 600; }
+            .kpi-value { font-size: 18px; font-weight: 700; color: {{palette.Text}}; margin-top: 2px; }
+            .kpi-sub { font-size: 10px; color: {{palette.Muted}}; margin-top: 2px; }
+            .kpi-rag { margin-top: 4px; }
+            .rag-cell { text-align: center; white-space: nowrap; }
+            .rag-badge { display: inline-block; padding: 2px 8px; border-radius: 3px; font-weight: 700; font-size: 10px; text-transform: uppercase; }
+            .rag-red { background-color: #cc0000; color: #ffffff; }
+            .rag-amber { background-color: #ffbf00; color: #111827; }
+            .rag-green { background-color: #00cc00; color: #111827; }
+            .rag-neutral { background-color: #e5e7eb; color: #374151; }
+            .toc-link { color: {{palette.Primary}}; text-decoration: none; font-weight: 500; }
+            .page-break { page-break-after: always; break-after: page; height: 0; }
+            .doc-divider { border: 0; border-top: 1.5px solid {{palette.Accent}}; margin: 14px 0; }
+            .signoff-block { page-break-inside: avoid; break-inside: avoid; }
+            {{palette.CustomCss}}
+            """;
+    }
+
+    private static string ValidatePageSize(string? size)
+    {
+        if (string.IsNullOrWhiteSpace(size))
+        {
+            return "A4";
+        }
+
+        var trimmed = size.Trim();
+        if (trimmed.Equals("A4", StringComparison.OrdinalIgnoreCase)) return "A4";
+        if (trimmed.Equals("A3", StringComparison.OrdinalIgnoreCase)) return "A3";
+        if (trimmed.Equals("A5", StringComparison.OrdinalIgnoreCase)) return "A5";
+        if (trimmed.Equals("Letter", StringComparison.OrdinalIgnoreCase)) return "Letter";
+        if (trimmed.Equals("Legal", StringComparison.OrdinalIgnoreCase)) return "Legal";
+
+        return SafePageDimensionRegex().IsMatch(trimmed) ? trimmed : "A4";
+    }
+
+    private static string FormatSafeMargin(double value, double fallback)
+    {
+        var safe = double.IsFinite(value) && value is >= 0 and <= 100 ? value : fallback;
+        return safe.ToString("0.##", CultureInfo.InvariantCulture);
+    }
+
+    private static string Slugify(string input)
+    {
+        var chars = input.ToLowerInvariant()
+            .Select(c => char.IsLetterOrDigit(c) ? c : '-')
+            .ToArray();
+        return Regex.Replace(new string(chars), "-+", "-").Trim('-');
+    }
+
+    [GeneratedRegex(@"\{\{\s*([^{}]+?)\s*\}\}", RegexOptions.Compiled)]
+    private static partial Regex TokenRegex();
+
+    [GeneratedRegex(@"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$", RegexOptions.Compiled)]
+    private static partial Regex HexColorRegex();
+
+    [GeneratedRegex(@"^\d+(?:\.\d+)?(?:px|%|mm|cm|em|rem)$", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
+    private static partial Regex SafeColumnWidthRegex();
+
+    [GeneratedRegex(@"^\d+(?:\.\d+)?(?:mm|cm|in|px)$", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
+    private static partial Regex SafePageDimensionRegex();
+
+    private sealed record ThemePalette(
+        string Primary,
+        string Secondary,
+        string Accent,
+        string Text,
+        string Muted,
+        string FontFamily,
+        string CustomCss);
+}

@@ -1,5 +1,6 @@
 using SamSync.Api.Auth;
 using SamSync.Api.Models;
+using SamSyncOrbit.Documents;
 using SamSyncOrbit.SharedData.Entities;
 
 namespace SamSync.Api.Data;
@@ -11,6 +12,30 @@ namespace SamSync.Api.Data;
 /// </summary>
 public sealed class InMemoryStore
 {
+    public object SyncRoot { get; } = new();
+
+    public List<DocumentAsset> DocumentAssets { get; } = [];
+    public List<DocumentTheme> DocumentThemes { get; } = [];
+    public List<DocumentSectionBlock> DocumentSections { get; } = [];
+    public List<DocumentTemplate> DocumentTemplates { get; } = [];
+    public List<DocumentSnapshot> DocumentSnapshots { get; } = [];
+
+    public InMemoryStore()
+    {
+        var seed = DefaultPowerAppsTemplateSeeder.BuildDefaultSeedData();
+        DocumentAssets.AddRange(seed.Assets);
+        DocumentThemes.Add(seed.DefaultTheme);
+        DocumentSections.AddRange(seed.Sections);
+        DocumentTemplates.AddRange(seed.Templates);
+
+        var defaultTemplate = DocumentTemplates.FirstOrDefault(t => t.TemplateKey == "classic-snow-healthcheck")
+            ?? DocumentTemplates.FirstOrDefault();
+        if (defaultTemplate is not null && Documents.Count > 0)
+        {
+            Documents[0].ProjectId = "prj-001";
+            Documents[0].TemplateId = defaultTemplate.Id;
+        }
+    }
     public List<Account> Accounts { get; } =
     [
         new()
@@ -73,10 +98,15 @@ public sealed class InMemoryStore
             InventoriedDevices = 8412, CompliantApplications = 91,
             Sections = new DocumentSections
             {
-                IncludeSignOff = true, IncludePlatformOverview = true, IncludeServerSpecs = true,
-                IncludeAgents = true, IncludeConnectors = true, IncludeAdDiscovery = true,
-                IncludeQuarantine = true, IncludeCompliance = true, IncludeCloudMetering = true,
-                IncludeRecommendations = true
+                IncludeSignOff = true, IncludePlatformOverview = true, IncludeCustomerOverview = true,
+                IncludeServerSpecs = true, IncludeSnowServers = true,
+                IncludeAgents = true, IncludeSnowAgents = true,
+                IncludeConnectors = true, IncludeSimConnectors = true,
+                IncludeAdDiscovery = true, IncludeQuarantine = true, IncludeSmaccSettings = true,
+                IncludeCurrencyManagement = true, IncludeUsers = true,
+                IncludeCompliance = true, IncludePlatformUtilisation = true,
+                IncludeCloudMetering = true,
+                IncludeRecommendations = true, IncludeHealthcheckAdvice = true
             }
         }
     ];

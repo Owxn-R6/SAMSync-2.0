@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authentication;
 using SamSync.Api.Auth;
 using SamSync.Api.Data;
 using SamSync.Api.Services;
+using SamSyncOrbit.Documents;
 using SamSyncOrbit.SharedData;
 using SamSyncOrbit.SharedData.Messaging;
 
@@ -15,6 +16,7 @@ builder.Services.AddResponseCompression(options =>
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 builder.Services.AddSingleton<InMemoryStore>();
+builder.Services.AddDocumentGenerator(builder.Configuration);
 builder.Services.AddHttpClient(NotifyEngineClient.HttpClientName, client =>
 {
     client.Timeout = Timeout.InfiniteTimeSpan;

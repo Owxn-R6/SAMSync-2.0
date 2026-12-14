@@ -122,6 +122,9 @@ param connectorPollerImage string = 'quay.io/curl/curl:8.11.1'
 @description('Optional comma-separated hostnames or CIDRs allowlisted for private/RFC1918 connector targets')
 param connectorAllowedPrivateHosts string = ''
 
+@description('Container image for Gotenberg PDF renderer')
+param pdfRendererImage string = 'docker.io/gotenberg/gotenberg:8.15.2'
+
 var uniqueSuffix = take(uniqueString(resourceGroup().id, environmentName), 6)
 var cleanPrefix = toLower(replace(namePrefix, '-', ''))
 var storageAccountName = take('${cleanPrefix}${environmentName}${uniqueSuffix}', 24)
@@ -237,6 +240,16 @@ resource orbitBlobRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
   properties: {
     roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', storageBlobDataContributorRoleId)
     principalId: miOrbitApi.properties.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
+resource adminBlobRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(storageAccount.id, miAdminApi.id, storageBlobDataContributorRoleId)
+  scope: storageAccount
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', storageBlobDataContributorRoleId)
+    principalId: miAdminApi.properties.principalId
     principalType: 'ServicePrincipal'
   }
 }
@@ -453,8 +466,16 @@ resource samsyncApiApp 'Microsoft.App/containerApps@2024-03-01' = {
                 value: environmentName == 'prod' ? 'Production' : 'Development'
               }
               {
+                name: 'AZURE_CLIENT_ID'
+                value: miSamsyncApi.properties.clientId
+              }
+              {
                 name: 'STORAGE_ACCOUNT_URL'
                 value: storageAccount.properties.primaryEndpoints.blob
+              }
+              {
+                name: 'PDF_RENDERER_URL'
+                value: 'https://${pdfRendererApp.properties.configuration.ingress.fqdn}'
               }
               {
                 name: 'NOTIFY_ENGINE_URL'
@@ -803,6 +824,58 @@ resource autoEngineKeyVaultRole 'Microsoft.Authorization/roleAssignments@2022-04
   }
 }
 
+resource pdfRendererApp 'Microsoft.App/containerApps@2024-03-01' = {
+  name: 'ca-pdf-renderer-${environmentName}'
+  location: location
+  properties: {
+    managedEnvironmentId: acaEnv.id
+    workloadProfileName: 'Consumption'
+    configuration: {
+      activeRevisionsMode: 'Single'
+      ingress: {
+        external: false
+        targetPort: 3000
+        transport: 'auto'
+      }
+    }
+    template: {
+      containers: [
+        {
+          name: 'pdf-renderer'
+          image: pdfRendererImage
+          command: [
+            'gotenberg'
+          ]
+          args: [
+            '--chromium-disable-javascript=true'
+            '--chromium-deny-list=(^file:(?!///tmp/).*)|(^https?://.*)'
+            '--api-timeout=60s'
+          ]
+          resources: {
+            cpu: json('1.0')
+            memory: '2.0Gi'
+          }
+          probes: [
+            {
+              type: 'Liveness'
+              httpGet: {
+                path: '/health'
+                port: 3000
+              }
+              initialDelaySeconds: 10
+              periodSeconds: 30
+            }
+          ]
+        }
+      ]
+      scale: {
+        minReplicas: minReplicas
+        maxReplicas: environmentName == 'dev' ? 1 : 3
+      }
+    }
+  }
+}
+
 resource connectorPollerJob 'Microsoft.App/jobs@2024-03-01' = {
   name: 'job-connector-poller-${environmentName}'
   location: location
@@ -960,6 +1033,10 @@ resource orbitApiApp 'Microsoft.App/containerApps@2024-03-01' = if (enableOrbit)
               {
                 name: 'STORAGE_ACCOUNT_URL'
                 value: storageAccount.properties.primaryEndpoints.blob
+              }
+              {
+                name: 'PDF_RENDERER_URL'
+                value: 'https://${pdfRendererApp.properties.configuration.ingress.fqdn}'
               }
               {
                 name: 'NOTIFY_ENGINE_URL'
@@ -1198,6 +1275,7 @@ output samsyncSiteUrl string = 'https://${samsyncSiteApp.properties.configuratio
 output samsyncApiInternalFqdn string = samsyncApiApp.properties.configuration.ingress.fqdn
 output notifyEngineInternalFqdn string = notifyEngineApp.properties.configuration.ingress.fqdn
 output autoEngineInternalFqdn string = autoEngineApp.properties.configuration.ingress.fqdn
+output pdfRendererInternalFqdn string = pdfRendererApp.properties.configuration.ingress.fqdn
 output n8nUrl string = enableVisualWorkflow ? 'https://ca-n8n-${environmentName}.${acaEnv.properties.defaultDomain}' : ''
 output postgresHost string = postgresServer.properties.fullyQualifiedDomainName
 output postgresDatabase string = pgDbName
@@ -1325,6 +1403,14 @@ resource adminApp 'Microsoft.App/containerApps@2024-03-01' = if (enableAdminCons
               {
                 name: 'AZURE_CLIENT_ID'
                 value: miAdminApi.properties.clientId
+              }
+              {
+                name: 'STORAGE_ACCOUNT_URL'
+                value: storageAccount.properties.primaryEndpoints.blob
+              }
+              {
+                name: 'PDF_RENDERER_URL'
+                value: 'https://${pdfRendererApp.properties.configuration.ingress.fqdn}'
               }
               {
                 name: 'AUTO_ENGINE_URL'

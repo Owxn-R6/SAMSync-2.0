@@ -173,13 +173,33 @@ public sealed class DocumentsController(ISamSyncRepository repo) : ControllerBas
     public async Task<ActionResult<SamDocument>> Update(string id, [FromBody] SamDocument updated, CancellationToken ct)
     {
         var res = await repo.UpdateDocumentAsync(id, updated, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
-        return res is null ? NotFound() : Ok(res);
+        return res.Status switch
+        {
+            DocumentMutationStatus.NotFound => NotFound(),
+            DocumentMutationStatus.FrozenConflict => Conflict(new
+            {
+                error = "Document is frozen at a Final snapshot. Create a new revision before editing.",
+                frozenSnapshotId = res.FrozenSnapshotId
+            }),
+            _ => Ok(res.Document)
+        };
     }
 
     [HttpDelete("{id}")]
     [Authorize(Policy = AuthorizationPolicies.DocumentsDelete)]
     public async Task<IActionResult> Delete(string id, CancellationToken ct)
-        => await repo.DeleteDocumentAsync(id, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct) ? NoContent() : NotFound();
+    {
+        var status = await repo.DeleteDocumentAsync(id, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
+        return status switch
+        {
+            DocumentMutationStatus.NotFound => NotFound(),
+            DocumentMutationStatus.FrozenConflict => Conflict(new
+            {
+                error = "Document is frozen at a Final snapshot and cannot be deleted. Create a new revision first."
+            }),
+            _ => NoContent()
+        };
+    }
 }
 
 [ApiController]

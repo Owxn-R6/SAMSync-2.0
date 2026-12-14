@@ -5,6 +5,18 @@ export interface ApiResult<T> {
   fromApi: boolean;
 }
 
+export class ApiError extends Error {
+  status: number;
+  data?: unknown;
+
+  constructor(message: string, status: number, data?: unknown) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.data = data;
+  }
+}
+
 const ROLE_USER_MAP: Record<RoleName, string> = {
   Admin: 'Alex Morgan (Dev Admin)',
   Lead: 'Samira Patel (Dev Lead)',
@@ -35,7 +47,37 @@ function handleUnauthorized(): never {
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('samsync:unauthorized'));
   }
-  throw new Error('Authentication required. Please sign in again.');
+  throw new ApiError('Authentication required. Please sign in again.', 401);
+}
+
+async function parseErrorResponse(res: Response, fallbackMessage?: string): Promise<ApiError> {
+  let parsed: Record<string, unknown> | undefined;
+  try {
+    parsed = (await res.json()) as Record<string, unknown>;
+  } catch {
+    parsed = undefined;
+  }
+  const msg =
+    (typeof parsed?.error === 'string' && parsed.error) ||
+    (typeof parsed?.message === 'string' && parsed.message) ||
+    (typeof parsed?.title === 'string' && parsed.title) ||
+    fallbackMessage ||
+    `API error ${res.status}`;
+  return new ApiError(msg, res.status, parsed);
+}
+
+function extractFilenameFromDisposition(disposition: string | null): string | undefined {
+  if (!disposition) return undefined;
+  const utf8Match = /filename\*=UTF-8''([^;]+)/i.exec(disposition);
+  if (utf8Match?.[1]) {
+    try {
+      return decodeURIComponent(utf8Match[1]);
+    } catch {
+      return utf8Match[1];
+    }
+  }
+  const plainMatch = /filename="?([^";]+)"?/i.exec(disposition);
+  return plainMatch?.[1];
 }
 
 async function fetchWithTimeout(
@@ -108,14 +150,16 @@ export async function postWithFallback<TReq, TRes>(
     }
 
     if (res.status === 403) {
-      const msg = await res.json().catch(() => ({ error: 'Forbidden for current role' }));
-      throw new Error(msg.error || 'Forbidden for current role');
+      throw await parseErrorResponse(res, 'Forbidden for current role');
+    }
+
+    if (res.status === 409) {
+      throw await parseErrorResponse(res, 'Conflict: resource is locked or modified');
     }
 
     if (!res.ok) {
       if (!isLocalDevHost()) {
-        const msg = await res.json().catch(() => ({ error: `API error ${res.status}` }));
-        throw new Error(msg.error || `API error ${res.status}`);
+        throw await parseErrorResponse(res);
       }
       return { data: localFallback(), fromApi: false };
     }
@@ -124,10 +168,11 @@ export async function postWithFallback<TReq, TRes>(
     return { data, fromApi: true };
   } catch (err) {
     if (
-      err instanceof Error &&
-      (err.message.includes('Forbidden') ||
-        err.message.includes('Authentication required') ||
-        !isLocalDevHost())
+      err instanceof ApiError ||
+      (err instanceof Error &&
+        (err.message.includes('Forbidden') ||
+          err.message.includes('Authentication required') ||
+          !isLocalDevHost()))
     ) {
       throw err;
     }
@@ -153,14 +198,16 @@ export async function putWithFallback<TReq, TRes>(
     }
 
     if (res.status === 403) {
-      const msg = await res.json().catch(() => ({ error: 'Forbidden for current role' }));
-      throw new Error(msg.error || 'Forbidden for current role');
+      throw await parseErrorResponse(res, 'Forbidden for current role');
+    }
+
+    if (res.status === 409) {
+      throw await parseErrorResponse(res, 'Conflict: resource is locked or modified');
     }
 
     if (!res.ok) {
       if (!isLocalDevHost()) {
-        const msg = await res.json().catch(() => ({ error: `API error ${res.status}` }));
-        throw new Error(msg.error || `API error ${res.status}`);
+        throw await parseErrorResponse(res);
       }
       return { data: localFallback(), fromApi: false };
     }
@@ -169,10 +216,11 @@ export async function putWithFallback<TReq, TRes>(
     return { data, fromApi: true };
   } catch (err) {
     if (
-      err instanceof Error &&
-      (err.message.includes('Forbidden') ||
-        err.message.includes('Authentication required') ||
-        !isLocalDevHost())
+      err instanceof ApiError ||
+      (err instanceof Error &&
+        (err.message.includes('Forbidden') ||
+          err.message.includes('Authentication required') ||
+          !isLocalDevHost()))
     ) {
       throw err;
     }
@@ -196,26 +244,33 @@ export async function deleteWithFallback<TRes>(
     }
 
     if (res.status === 403) {
-      const msg = await res.json().catch(() => ({ error: 'Forbidden for current role' }));
-      throw new Error(msg.error || 'Forbidden for current role');
+      throw await parseErrorResponse(res, 'Forbidden for current role');
+    }
+
+    if (res.status === 409) {
+      throw await parseErrorResponse(res, 'Conflict: resource is locked or modified');
     }
 
     if (!res.ok) {
       if (!isLocalDevHost()) {
-        const msg = await res.json().catch(() => ({ error: `API error ${res.status}` }));
-        throw new Error(msg.error || `API error ${res.status}`);
+        throw await parseErrorResponse(res);
       }
       return { data: localFallback(), fromApi: false };
+    }
+
+    if (res.status === 204) {
+      return { data: localFallback(), fromApi: true };
     }
 
     const data = (await res.json()) as TRes;
     return { data, fromApi: true };
   } catch (err) {
     if (
-      err instanceof Error &&
-      (err.message.includes('Forbidden') ||
-        err.message.includes('Authentication required') ||
-        !isLocalDevHost())
+      err instanceof ApiError ||
+      (err instanceof Error &&
+        (err.message.includes('Forbidden') ||
+          err.message.includes('Authentication required') ||
+          !isLocalDevHost()))
     ) {
       throw err;
     }
@@ -226,27 +281,29 @@ export async function deleteWithFallback<TRes>(
 export async function apiJson<T>(
   endpoint: string,
   role: RoleName,
-  options: { method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; body?: unknown } = {}
+  options: { method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; body?: unknown; timeoutMs?: number } = {}
 ): Promise<T> {
   const hasBody = options.body !== undefined;
-  const res = await fetchWithTimeout(`/api${endpoint}`, {
-    method: options.method ?? 'GET',
-    headers: buildHeaders(role, hasBody ? 'application/json' : undefined),
-    body: hasBody ? JSON.stringify(options.body) : undefined,
-  });
+  const res = await fetchWithTimeout(
+    `/api${endpoint}`,
+    {
+      method: options.method ?? 'GET',
+      headers: buildHeaders(role, hasBody ? 'application/json' : undefined),
+      body: hasBody ? JSON.stringify(options.body) : undefined,
+    },
+    options.timeoutMs ?? 15000
+  );
 
   if (res.status === 401) {
     handleUnauthorized();
   }
 
   if (res.status === 403) {
-    const msg = await res.json().catch(() => ({ error: 'Forbidden for current role' }));
-    throw new Error(msg.error || 'Forbidden for current role');
+    throw await parseErrorResponse(res, 'Forbidden for current role');
   }
 
   if (!res.ok) {
-    const msg = await res.json().catch(() => ({ error: `API error ${res.status}` }));
-    throw new Error(msg.error || `API error ${res.status}`);
+    throw await parseErrorResponse(res);
   }
 
   if (res.status === 204) {
@@ -254,4 +311,69 @@ export async function apiJson<T>(
   }
 
   return (await res.json()) as T;
+}
+
+export async function getBlob(
+  endpoint: string,
+  role: RoleName,
+  timeoutMs = 65000
+): Promise<{ blob: Blob; filename?: string }> {
+  const res = await fetchWithTimeout(
+    `/api${endpoint}`,
+    {
+      method: 'GET',
+      headers: buildHeaders(role),
+    },
+    timeoutMs
+  );
+
+  if (res.status === 401) {
+    handleUnauthorized();
+  }
+
+  if (res.status === 403) {
+    throw await parseErrorResponse(res, 'Forbidden for current role');
+  }
+
+  if (!res.ok) {
+    throw await parseErrorResponse(res);
+  }
+
+  const blob = await res.blob();
+  const filename = extractFilenameFromDisposition(res.headers.get('Content-Disposition'));
+  return { blob, filename };
+}
+
+export async function postBlob<TReq = unknown>(
+  endpoint: string,
+  role: RoleName,
+  body?: TReq,
+  timeoutMs = 65000
+): Promise<{ blob: Blob; filename?: string }> {
+  const hasBody = body !== undefined;
+  const res = await fetchWithTimeout(
+    `/api${endpoint}`,
+    {
+      method: 'POST',
+      headers: buildHeaders(role, hasBody ? 'application/json' : undefined),
+      body: hasBody ? JSON.stringify(body) : undefined,
+    },
+    timeoutMs
+  );
+
+  if (res.status === 401) {
+    handleUnauthorized();
+  }
+
+  if (res.status === 403) {
+    throw await parseErrorResponse(res, 'Forbidden for current role');
+  }
+
+  if (!res.ok) {
+    throw await parseErrorResponse(res);
+  }
+
+  const blob = await res.blob();
+  const filename = extractFilenameFromDisposition(res.headers.get('Content-Disposition'));
+  return { blob, filename };
 }
