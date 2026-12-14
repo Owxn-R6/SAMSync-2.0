@@ -10,13 +10,22 @@ namespace SamSync.Api.Controllers;
 [ApiController]
 [Route("api/health")]
 [AllowAnonymous]
-public sealed class HealthController(ISamSyncRepository repo) : ControllerBase
+public sealed class HealthController(ISamSyncRepository repo, IConfiguration configuration) : ControllerBase
 {
     [HttpGet]
     public async Task<IActionResult> Get(CancellationToken ct)
     {
         var (mode, dbOk) = await repo.GetHealthAsync(ct);
-        return Ok(new { status = "healthy", service = "SamSync.Api", version = "2.0.0", dataMode = mode, dbConnected = dbOk });
+        var adminConsoleUrl = configuration["ADMIN_CONSOLE_URL"]?.Trim().TrimEnd('/');
+        return Ok(new
+        {
+            status = "healthy",
+            service = "SamSync.Api",
+            version = "2.0.0",
+            dataMode = mode,
+            dbConnected = dbOk,
+            adminConsoleUrl = string.IsNullOrWhiteSpace(adminConsoleUrl) ? null : adminConsoleUrl,
+        });
     }
 }
 
@@ -308,72 +317,6 @@ public sealed class UsersController(ISamSyncRepository repo) : ControllerBase
 {
     [HttpGet]
     public async Task<ActionResult<IEnumerable<AppUser>>> GetAll(CancellationToken ct) => Ok(await repo.GetUsersAsync(ct));
-
-    [HttpPost]
-    [Authorize(Policy = AuthorizationPolicies.UsersManage)]
-    public async Task<IActionResult> Create([FromBody] CreateUserPayload payload, CancellationToken ct)
-    {
-        Guid? actorId = Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var parsed)
-            ? parsed
-            : null;
-        try
-        {
-            var result = await repo.CreateUserAsync(payload, actorId, ct);
-            return Created($"/api/users/{result.User.Id}", new
-            {
-                user = result.User,
-                temporaryPassword = result.TemporaryPassword,
-            });
-        }
-        catch (ArgumentException ex)
-        {
-            return BadRequest(new { error = ex.Message });
-        }
-        catch (InvalidOperationException ex)
-        {
-            return Conflict(new { error = ex.Message });
-        }
-    }
-
-    [HttpPut("{id}")]
-    [Authorize(Policy = AuthorizationPolicies.UsersManage)]
-    public async Task<IActionResult> Update(string id, [FromBody] UpdateUserPayload payload, CancellationToken ct)
-    {
-        Guid? actorId = Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var parsed)
-            ? parsed
-            : null;
-        try
-        {
-            var updated = await repo.UpdateUserAsync(id, payload, actorId, ct);
-            return updated is null ? NotFound(new { error = "User not found." }) : Ok(updated);
-        }
-        catch (ArgumentException ex)
-        {
-            return BadRequest(new { error = ex.Message });
-        }
-        catch (InvalidOperationException ex)
-        {
-            return Conflict(new { error = ex.Message });
-        }
-    }
-
-    [HttpDelete("{id}")]
-    [Authorize(Policy = AuthorizationPolicies.UsersManage)]
-    public async Task<IActionResult> Delete(string id, CancellationToken ct)
-    {
-        Guid? actorId = Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var parsed)
-            ? parsed
-            : null;
-        try
-        {
-            var removed = await repo.DeleteUserAsync(id, actorId, ct);
-            return removed ? Ok(new { removed = true, id }) : NotFound(new { error = "User not found." });
-        }
-        catch (ArgumentException ex)
-        {
-            return BadRequest(new { error = ex.Message });
-        }
-    }
 }
 
 [ApiController]
@@ -388,61 +331,6 @@ public sealed class PagesController(ISamSyncRepository repo) : ControllerBase
         var state = await repo.GetPageStudioAsync(ct);
         return Ok(new { overrides = state.Overrides, customPages = state.CustomPages });
     }
-
-    [HttpPut("overrides")]
-    [Authorize(Policy = AuthorizationPolicies.PagesWrite)]
-    public async Task<ActionResult<PageOverride>> SaveOverride([FromBody] PageOverride pageOverride, CancellationToken ct)
-    {
-        if (string.IsNullOrWhiteSpace(pageOverride.RoutePath))
-        {
-            return BadRequest(new { error = "routePath is required." });
-        }
-
-        var saved = await repo.SavePageOverrideAsync(
-            pageOverride,
-            User.FindFirstValue(ClaimTypes.Email) ?? string.Empty,
-            ct);
-        return Ok(saved);
-    }
-
-    [HttpDelete("overrides")]
-    [Authorize(Policy = AuthorizationPolicies.PagesWrite)]
-    public async Task<IActionResult> DeleteOverride([FromQuery] string routePath, CancellationToken ct)
-    {
-        if (string.IsNullOrWhiteSpace(routePath))
-        {
-            return BadRequest(new { error = "routePath query parameter is required." });
-        }
-
-        var removed = await repo.DeletePageOverrideAsync(
-            routePath,
-            User.FindFirstValue(ClaimTypes.Email) ?? string.Empty,
-            ct);
-        return removed ? NoContent() : NotFound();
-    }
-
-    [HttpPost("custom")]
-    [Authorize(Policy = AuthorizationPolicies.PagesWrite)]
-    public async Task<ActionResult<CustomPage>> SaveCustomPage([FromBody] CustomPage customPage, CancellationToken ct)
-    {
-        if (string.IsNullOrWhiteSpace(customPage.Slug) || string.IsNullOrWhiteSpace(customPage.Title))
-        {
-            return BadRequest(new { error = "slug and title are required." });
-        }
-
-        var saved = await repo.SaveCustomPageAsync(
-            customPage,
-            User.FindFirstValue(ClaimTypes.Email) ?? string.Empty,
-            ct);
-        return Ok(saved);
-    }
-
-    [HttpDelete("custom/{slug}")]
-    [Authorize(Policy = AuthorizationPolicies.PagesWrite)]
-    public async Task<IActionResult> DeleteCustomPage(string slug, CancellationToken ct)
-        => await repo.DeleteCustomPageAsync(slug, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct)
-            ? NoContent()
-            : NotFound();
 }
 
 [ApiController]

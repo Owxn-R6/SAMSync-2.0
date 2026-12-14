@@ -475,6 +475,12 @@ resource samsyncApiApp 'Microsoft.App/containerApps@2024-03-01' = {
                 name: 'VISUAL_WORKFLOW_URL'
                 value: 'https://ca-n8n-${environmentName}.${acaEnv.properties.defaultDomain}'
               }
+            ] : [],
+            enableAdminConsole ? [
+              {
+                name: 'ADMIN_CONSOLE_URL'
+                value: 'https://ca-admin-${environmentName}.${acaEnv.properties.defaultDomain}'
+              }
             ] : []
           )
         }

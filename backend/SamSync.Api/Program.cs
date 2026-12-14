@@ -20,11 +20,6 @@ builder.Services.AddHttpClient(NotifyEngineClient.HttpClientName, client =>
     client.Timeout = Timeout.InfiniteTimeSpan;
 });
 builder.Services.AddSingleton<NotifyEngineClient>();
-builder.Services.AddHttpClient(AutoEngineClient.HttpClientName, client =>
-{
-    client.Timeout = TimeSpan.FromSeconds(30);
-});
-builder.Services.AddSingleton<AutoEngineClient>();
 builder.Services.AddSingleton<ApiClientAuthService>();
 
 var pgConnection = builder.Configuration.GetConnectionString("Default");

@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { isLocalDevHost } from '../api/client';
-import { AppUser, AuthUser, ImpersonationInfo, ImpersonationLogEntry, RoleName } from '../types';
+import { AppUser, AuthUser, ImpersonationInfo, RoleName } from '../types';
 
 export type PermissionAction =
   | 'accounts:write'
@@ -103,8 +103,6 @@ interface RoleContextValue {
   isAuthenticatedMode: boolean;
   impersonation: ImpersonationInfo | null;
   isImpersonating: boolean;
-  localImpersonationLogs: ImpersonationLogEntry[];
-  startImpersonation: (targetUser: AppUser, reason?: string) => Promise<void>;
   stopImpersonation: () => Promise<void>;
   login: (email: string, password: string, rememberMe?: boolean) => Promise<AuthUser>;
   logout: () => Promise<void>;
@@ -196,7 +194,6 @@ export const RoleProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [demoRole, setDemoRole] = useState<RoleName>('Admin');
   const [demoImpersonation, setDemoImpersonation] = useState<ImpersonationInfo | null>(null);
   const [demoImpersonatedUser, setDemoImpersonatedUser] = useState<AppUser | null>(null);
-  const [localImpersonationLogs, setLocalImpersonationLogs] = useState<ImpersonationLogEntry[]>([]);
 
   useEffect(() => {
     let active = true;
@@ -294,99 +291,6 @@ export const RoleProvider: React.FC<{ children: React.ReactNode }> = ({ children
     : demoImpersonation;
   const isImpersonating = Boolean(impersonation);
 
-  const startImpersonation = useCallback(
-    async (targetUser: AppUser, reason?: string): Promise<void> => {
-      const trimmedReason = reason?.trim() || null;
-
-      if (isAuthenticatedMode) {
-        const res = await fetch('/api/auth/impersonate/start', {
-          method: 'POST',
-          credentials: 'include',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            targetUserId: targetUser.id,
-            reason: trimmedReason,
-          }),
-        });
-
-        if (!res.ok) {
-          const errBody = await res.json().catch(() => ({ error: 'Unable to start impersonation.' }));
-          throw new Error(errBody.error || 'Unable to start impersonation.');
-        }
-
-        const payload = (await res.json()) as AuthUser;
-        setUser({
-          ...payload,
-          role: normalizeRole(payload.role),
-          impersonation: normalizeImpersonation(payload.impersonation),
-        });
-        window.dispatchEvent(new CustomEvent('samsync:access-requests-updated'));
-        return;
-      }
-
-      if (role !== 'Admin' || demoImpersonation) {
-        throw new Error('Only an active Admin session can start user impersonation.');
-      }
-
-      const sessionId =
-        typeof window.crypto?.randomUUID === 'function'
-          ? window.crypto.randomUUID()
-          : `imp-${Date.now()}`;
-      const adminName = user?.fullName ?? ROLE_USER_NAMES.Admin;
-      const adminEmail = user?.email ?? 'admin@softcat.com';
-      const adminId = user?.id ?? 'usr-001';
-
-      if (isLocalDevHost()) {
-        try {
-          await fetch('/api/auth/impersonate/start', {
-            method: 'POST',
-            credentials: 'include',
-            headers: {
-              'Content-Type': 'application/json',
-              'X-Dev-Role': 'Admin',
-              'X-Dev-User': adminEmail,
-            },
-            body: JSON.stringify({
-              targetUserId: targetUser.id,
-              reason: trimmedReason,
-            }),
-          });
-        } catch {
-          // Offline local_demo mode falls back to localImpersonationLogs
-        }
-      }
-
-      const info: ImpersonationInfo = {
-        impersonatedByUserId: adminId,
-        impersonatedByEmail: adminEmail,
-        impersonatedByFullName: adminName,
-        impersonatedByRole: 'Admin',
-        impersonationSessionId: sessionId,
-      };
-      setDemoImpersonation(info);
-      setDemoImpersonatedUser(targetUser);
-      setLocalImpersonationLogs((prev) => [
-        {
-          id: `imp-log-${Date.now()}-start`,
-          action: 'ImpersonationStarted',
-          impersonationSessionId: sessionId,
-          adminUserId: adminId,
-          adminFullName: adminName,
-          adminEmail,
-          targetUserId: targetUser.id,
-          targetFullName: targetUser.fullName,
-          targetEmail: targetUser.email,
-          targetRole: targetUser.role,
-          reason: trimmedReason,
-          stopReason: null,
-          occurredAt: new Date().toISOString(),
-        },
-        ...prev,
-      ]);
-    },
-    [demoImpersonation, isAuthenticatedMode, role, user]
-  );
-
   const stopImpersonation = useCallback(async (): Promise<void> => {
     if (isAuthenticatedMode) {
       const res = await fetch('/api/auth/impersonate/stop', {
@@ -405,7 +309,6 @@ export const RoleProvider: React.FC<{ children: React.ReactNode }> = ({ children
         role: normalizeRole(payload.role),
         impersonation: normalizeImpersonation(payload.impersonation),
       });
-      window.dispatchEvent(new CustomEvent('samsync:access-requests-updated'));
       return;
     }
 
@@ -432,28 +335,10 @@ export const RoleProvider: React.FC<{ children: React.ReactNode }> = ({ children
           }),
         });
       } catch {
-        // Offline local_demo mode falls back to localImpersonationLogs
+        // Offline local_demo mode
       }
     }
 
-    setLocalImpersonationLogs((prev) => [
-      {
-        id: `imp-log-${Date.now()}-stop`,
-        action: 'ImpersonationStopped',
-        impersonationSessionId: demoImpersonation.impersonationSessionId,
-        adminUserId: demoImpersonation.impersonatedByUserId,
-        adminFullName: demoImpersonation.impersonatedByFullName,
-        adminEmail: demoImpersonation.impersonatedByEmail,
-        targetUserId: demoImpersonatedUser.id,
-        targetFullName: demoImpersonatedUser.fullName,
-        targetEmail: demoImpersonatedUser.email,
-        targetRole: demoImpersonatedUser.role,
-        reason: null,
-        stopReason: 'ManualStop',
-        occurredAt: new Date().toISOString(),
-      },
-      ...prev,
-    ]);
     setDemoImpersonation(null);
     setDemoImpersonatedUser(null);
     setDemoRole('Admin');
@@ -487,8 +372,6 @@ export const RoleProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isAuthenticatedMode,
         impersonation,
         isImpersonating,
-        localImpersonationLogs,
-        startImpersonation,
         stopImpersonation,
         login,
         logout,
