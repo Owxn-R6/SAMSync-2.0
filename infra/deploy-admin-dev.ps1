@@ -15,6 +15,19 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+function Invoke-AzOptional {
+    param([scriptblock]$Action)
+    $prev = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $out = & $Action 2>$null
+        if ($LASTEXITCODE -ne 0) { return $null }
+        return $out
+    } finally {
+        $ErrorActionPreference = $prev
+    }
+}
+
 function Wait-ContainerAppProvisioned {
     param(
         [string]$ResourceGroupName,
@@ -98,12 +111,9 @@ $samsyncSiteUrl = "https://$SamSyncSiteAppName.$defaultDomain"
 $orbitSiteUrl = "https://$OrbitSiteAppName.$defaultDomain"
 $n8nUrl = "https://$N8nAppName.$defaultDomain"
 
-$orbitExists = az containerapp show -g $ResourceGroup -n $OrbitSiteAppName --only-show-errors --query "name" -o tsv 2>$null
-if ($LASTEXITCODE -ne 0) { $orbitExists = $null }
-$n8nExists = az containerapp show -g $ResourceGroup -n $N8nAppName --only-show-errors --query "name" -o tsv 2>$null
-if ($LASTEXITCODE -ne 0) { $n8nExists = $null }
-$adminExists = az containerapp show -g $ResourceGroup -n $AdminAppName --only-show-errors --query "name" -o tsv 2>$null
-if ($LASTEXITCODE -ne 0) { $adminExists = $null }
+$orbitExists = Invoke-AzOptional { az containerapp show -g $ResourceGroup -n $OrbitSiteAppName --only-show-errors --query "name" -o tsv }
+$n8nExists = Invoke-AzOptional { az containerapp show -g $ResourceGroup -n $N8nAppName --only-show-errors --query "name" -o tsv }
+$adminExists = Invoke-AzOptional { az containerapp show -g $ResourceGroup -n $AdminAppName --only-show-errors --query "name" -o tsv }
 
 if ($WhatIfOnly) {
     Write-Host '[WhatIfOnly] Planned Admin Console configuration:' -ForegroundColor Cyan
@@ -130,13 +140,11 @@ $signingKey = az containerapp secret show -g $ResourceGroup -n $SamSyncApiAppNam
 if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($signingKey)) {
     throw "Could not read 'auth-signing-key' secret from '$SamSyncApiAppName'."
 }
-$internalKey = az containerapp secret show -g $ResourceGroup -n $SamSyncApiAppName --secret-name 'internal-service-key' --only-show-errors --query "value" -o tsv 2>$null
-if ($LASTEXITCODE -ne 0) { $internalKey = $null }
-$ghcrPat = az containerapp secret show -g $ResourceGroup -n $SamSyncApiAppName --secret-name $ghcrSecretName --only-show-errors --query "value" -o tsv 2>$null
-if ($LASTEXITCODE -ne 0) { $ghcrPat = $null }
+$internalKey = Invoke-AzOptional { az containerapp secret show -g $ResourceGroup -n $SamSyncApiAppName --secret-name 'internal-service-key' --only-show-errors --query "value" -o tsv }
+$ghcrPat = Invoke-AzOptional { az containerapp secret show -g $ResourceGroup -n $SamSyncApiAppName --secret-name $ghcrSecretName --only-show-errors --query "value" -o tsv }
 
-$miJson = az identity show -g $ResourceGroup -n 'mi-admin-api-dev' --only-show-errors --query "{id:id, clientId:clientId}" -o json 2>$null
-if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($miJson)) {
+$miJson = Invoke-AzOptional { az identity show -g $ResourceGroup -n 'mi-admin-api-dev' --only-show-errors --query "{id:id, clientId:clientId}" -o json }
+if ([string]::IsNullOrWhiteSpace($miJson)) {
     Write-Host "  Creating user-assigned identity 'mi-admin-api-dev'..." -ForegroundColor Yellow
     $rgLocation = az group show -n $ResourceGroup --only-show-errors --query location -o tsv
     if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($rgLocation)) {
