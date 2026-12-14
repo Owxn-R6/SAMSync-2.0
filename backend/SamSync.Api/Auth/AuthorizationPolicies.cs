@@ -47,6 +47,10 @@ public static class AuthorizationPolicies
     public const string NotesWrite = "NotesWrite";
     public const string NotesDelete = "NotesDelete";
 
+    public const string CalendarRead = "CalendarRead";
+    public const string CalendarWrite = "CalendarWrite";
+    public const string CalendarManage = "CalendarManage";
+
     public const string UsersManage = "UsersManage";
     public const string AutomationManage = "AutomationManage";
     public const string NotificationsSend = "NotificationsSend";
@@ -129,6 +133,10 @@ public static class AuthorizationPolicies
         RequireRoleOrScope(options, NotesRead, Roles.All, "notes:read");
         RequireRoleOrScope(options, NotesWrite, Roles.All, "notes:write");
         RequireRoleOrScope(options, NotesDelete, Roles.All, "notes:delete");
+
+        RequireRoleOrScope(options, CalendarRead, Roles.All, "calendar:read");
+        RequireRoleOrScope(options, CalendarWrite, [Roles.Admin, Roles.Lead, Roles.Consultant, Roles.Support, Roles.Cjt], "calendar:write");
+        RequireRoleOrScope(options, CalendarManage, [Roles.Admin, Roles.Lead], "calendar:manage");
 
         RequireRoleOrScope(options, AutomationManage, [Roles.Admin, Roles.Lead], "automation:write");
         RequireRoleOrScope(options, NotificationsSend, [Roles.Admin], "notifications:write");

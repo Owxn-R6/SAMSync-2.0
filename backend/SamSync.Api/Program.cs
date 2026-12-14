@@ -47,6 +47,7 @@ if (usePostgres)
     builder.Services.AddSharedPostgres(pgConnection!);
     builder.Services.AddScoped<IMessageBus, NotifyingOutboxMessageBus>();
     builder.Services.AddScoped<ISamSyncRepository, PostgresSamSyncRepository>();
+    builder.Services.AddScoped<ICalendarService, PostgresCalendarService>();
     builder.Services.AddHostedService<SchemaBootstrapService>();
     builder.Services.AddHostedService<CredentialBootstrapService>();
     builder.Services.AddAuthentication(SignedCookieAuthHandler.SchemeName)
@@ -55,6 +56,7 @@ if (usePostgres)
 else
 {
     builder.Services.AddScoped<ISamSyncRepository, InMemorySamSyncRepository>();
+    builder.Services.AddSingleton<ICalendarService, InMemoryCalendarService>();
     builder.Services.AddAuthentication(DevAuthHandler.SchemeName)
         .AddScheme<AuthenticationSchemeOptions, DevAuthHandler>(DevAuthHandler.SchemeName, _ => { });
 }

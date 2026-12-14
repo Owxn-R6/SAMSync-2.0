@@ -50,6 +50,104 @@ public sealed class SchemaBootstrapService(
             updated_by   text NOT NULL DEFAULT '',
             updated_at   timestamptz NOT NULL DEFAULT now()
         );
+
+        CREATE TABLE IF NOT EXISTS samsync.calendar_schedule_rules (
+            id                   uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+            name                 text NOT NULL,
+            event_type           text NOT NULL,
+            cadence_type         text NOT NULL,
+            custom_interval_days integer,
+            anchor_source        text NOT NULL,
+            offset_days          integer NOT NULL DEFAULT 0,
+            horizon_months       integer NOT NULL DEFAULT 24,
+            description          text NOT NULL DEFAULT '',
+            is_active            boolean NOT NULL DEFAULT true,
+            created_at           timestamptz NOT NULL DEFAULT now(),
+            updated_at           timestamptz NOT NULL DEFAULT now(),
+            created_by_user_id   uuid REFERENCES shared.users(id),
+            updated_by_user_id   uuid REFERENCES shared.users(id),
+            CONSTRAINT ck_calendar_rule_event_type CHECK (event_type IN ('Healthcheck', 'QBR', 'Reminder', 'Consultancy', 'Custom')),
+            CONSTRAINT ck_calendar_rule_cadence_type CHECK (cadence_type IN ('Quarterly', 'SemiAnnual', 'Annual', 'CustomDays')),
+            CONSTRAINT ck_calendar_rule_anchor_source CHECK (anchor_source IN ('RenewalDate', 'LicenseEndDate', 'Manual')),
+            CONSTRAINT ck_calendar_rule_horizon CHECK (horizon_months BETWEEN 1 AND 60),
+            CONSTRAINT ck_calendar_rule_custom_days CHECK (custom_interval_days IS NULL OR custom_interval_days BETWEEN 1 AND 1825)
+        );
+
+        CREATE TABLE IF NOT EXISTS samsync.calendar_rule_account_settings (
+            id                   uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+            rule_id              uuid NOT NULL REFERENCES samsync.calendar_schedule_rules(id) ON DELETE CASCADE,
+            account_id           uuid NOT NULL REFERENCES shared.accounts(id) ON DELETE CASCADE,
+            is_omitted           boolean NOT NULL DEFAULT false,
+            custom_anchor_date   date,
+            stagger_offset_days  integer NOT NULL DEFAULT 0,
+            updated_at           timestamptz NOT NULL DEFAULT now(),
+            updated_by_user_id   uuid REFERENCES shared.users(id),
+            CONSTRAINT uq_calendar_rule_account UNIQUE (rule_id, account_id)
+        );
+
+        CREATE TABLE IF NOT EXISTS samsync.calendar_events (
+            id                   uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+            rule_id              uuid REFERENCES samsync.calendar_schedule_rules(id) ON DELETE CASCADE,
+            account_id           uuid NOT NULL REFERENCES shared.accounts(id) ON DELETE CASCADE,
+            title                text NOT NULL,
+            event_type           text NOT NULL,
+            scheduled_date       date NOT NULL,
+            occurrence_index     integer NOT NULL DEFAULT 0,
+            status               text NOT NULL DEFAULT 'Planned',
+            is_date_overridden   boolean NOT NULL DEFAULT false,
+            notes                text NOT NULL DEFAULT '',
+            created_at           timestamptz NOT NULL DEFAULT now(),
+            updated_at           timestamptz NOT NULL DEFAULT now(),
+            created_by_user_id   uuid REFERENCES shared.users(id),
+            updated_by_user_id   uuid REFERENCES shared.users(id),
+            CONSTRAINT ck_calendar_event_type CHECK (event_type IN ('Healthcheck', 'QBR', 'Reminder', 'Consultancy', 'Custom')),
+            CONSTRAINT ck_calendar_event_status CHECK (status IN ('Planned', 'Confirmed', 'Completed', 'Cancelled'))
+        );
+
+        CREATE INDEX IF NOT EXISTS ix_calendar_events_scheduled_date
+            ON samsync.calendar_events (scheduled_date);
+
+        CREATE INDEX IF NOT EXISTS ix_calendar_events_account_date
+            ON samsync.calendar_events (account_id, scheduled_date);
+
+        CREATE INDEX IF NOT EXISTS ix_calendar_events_rule_account_occ
+            ON samsync.calendar_events (rule_id, account_id, occurrence_index);
+
+        INSERT INTO samsync.calendar_schedule_rules (
+            id, name, event_type, cadence_type, custom_interval_days, anchor_source, offset_days, horizon_months, description, is_active
+        )
+        SELECT
+            '10000000-0000-0000-0000-000000000101'::uuid,
+            'Annual Healthcheck Pre-Planning',
+            'Healthcheck',
+            'Annual',
+            NULL,
+            'RenewalDate',
+            -60,
+            24,
+            'Pre-plan annual Snow/SAM Healthcheck consultancy booking 60 days ahead of customer renewal date.',
+            true
+        WHERE NOT EXISTS (
+            SELECT 1 FROM samsync.calendar_schedule_rules WHERE name = 'Annual Healthcheck Pre-Planning'
+        );
+
+        INSERT INTO samsync.calendar_schedule_rules (
+            id, name, event_type, cadence_type, custom_interval_days, anchor_source, offset_days, horizon_months, description, is_active
+        )
+        SELECT
+            '10000000-0000-0000-0000-000000000102'::uuid,
+            'Quarterly Customer QBR',
+            'QBR',
+            'Quarterly',
+            NULL,
+            'LicenseEndDate',
+            -14,
+            24,
+            'Quarterly Business Review pre-scheduled relative to each customer license expiry date.',
+            true
+        WHERE NOT EXISTS (
+            SELECT 1 FROM samsync.calendar_schedule_rules WHERE name = 'Quarterly Customer QBR'
+        );
         """;
 
     public async Task StartAsync(CancellationToken cancellationToken)

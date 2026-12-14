@@ -8,6 +8,8 @@ import {
   loadAccountsPage,
   loadAutomationEditorPage,
   loadBugsFeaturesPage,
+  loadCalendarAdminPage,
+  loadCalendarPage,
   loadCaseDetailPage,
   loadCasesPage,
   loadConsultancyDetailPage,
@@ -67,6 +69,12 @@ const PageStudioPage = lazy(() =>
 const AutomationEditorPage = lazy(() =>
   loadAutomationEditorPage().then((m) => ({ default: m.AutomationEditorPage }))
 );
+const CalendarPage = lazy(() =>
+  loadCalendarPage().then((m) => ({ default: m.CalendarPage }))
+);
+const CalendarAdminPage = lazy(() =>
+  loadCalendarAdminPage().then((m) => ({ default: m.CalendarAdminPage }))
+);
 const CustomPageView = lazy(() =>
   loadCustomPageView().then((m) => ({ default: m.CustomPageView }))
 );
@@ -95,6 +103,8 @@ export const AuthenticatedApp: React.FC = () => {
               <Route path="/users" element={<UsersRolesPage />} />
               <Route path="/api-instances" element={<ApiInstancesPage />} />
               <Route path="/automation" element={<AutomationEditorPage />} />
+              <Route path="/calendar" element={<CalendarPage />} />
+              <Route path="/calendar-admin" element={<CalendarAdminPage />} />
               <Route path="/studio" element={<PageStudioPage />} />
               <Route path="/custom/:slug" element={<CustomPageView />} />
               <Route path="*" element={<Navigate to="/" replace />} />

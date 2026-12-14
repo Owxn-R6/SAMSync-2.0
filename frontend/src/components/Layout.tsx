@@ -7,6 +7,8 @@ import {
   Briefcase,
   Bug,
   Building2,
+  Calendar,
+  CalendarCog,
   CheckSquare,
   Code2,
   FileCode2,
@@ -58,6 +60,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { to: '/', label: 'Home', icon: Home, end: true },
       { to: '/accounts', label: 'Accounts', icon: Building2 },
+      { to: '/calendar', label: 'Calendar', icon: Calendar },
       { to: '/consultancy', label: 'Consultancy', icon: Briefcase },
       { to: '/tasks', label: 'Consultancy Tasks', icon: CheckSquare },
     ],
@@ -111,6 +114,7 @@ export const Layout: React.FC = () => {
   const canManageUsers = can('users:manage');
   const canEditPages = can('pages:edit');
   const canManageAutomation = can('automation:manage');
+  const canManageCalendar = can('calendar:manage');
 
   useEffect(() => {
     setMobileNavOpen(false);
@@ -323,7 +327,7 @@ export const Layout: React.FC = () => {
             </>
           )}
 
-          {(canManageUsers || canEditPages || canManageAutomation) && (
+          {(canManageUsers || canEditPages || canManageAutomation || canManageCalendar) && (
             <>
               <div className="sidebar-group-label">Administration</div>
               {canManageUsers && (
@@ -378,6 +382,18 @@ export const Layout: React.FC = () => {
                     <span className="nav-label">Visual Workflows (n8n)</span>
                   </NavLink>
                 </>
+              )}
+              {canManageCalendar && (
+                <NavLink
+                  to="/calendar-admin"
+                  className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
+                  title="Calendar Preplanning"
+                  onMouseEnter={() => prefetchRoute('/calendar-admin')}
+                  onFocus={() => prefetchRoute('/calendar-admin')}
+                >
+                  <CalendarCog size={16} strokeWidth={1.5} aria-hidden="true" />
+                  <span className="nav-label">Calendar Preplanning</span>
+                </NavLink>
               )}
               {canEditPages && (
                 <NavLink

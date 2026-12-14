@@ -627,3 +627,51 @@ public sealed class SamCustomPage
     public string UpdatedBy { get; set; } = string.Empty;
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
 }
+
+public sealed class SamCalendarScheduleRule
+{
+    public Guid Id { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public string EventType { get; set; } = "Healthcheck";
+    public string CadenceType { get; set; } = "Annual";
+    public int? CustomIntervalDays { get; set; }
+    public string AnchorSource { get; set; } = "RenewalDate";
+    public int OffsetDays { get; set; }
+    public int HorizonMonths { get; set; } = 24;
+    public string Description { get; set; } = string.Empty;
+    public bool IsActive { get; set; } = true;
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public Guid? CreatedByUserId { get; set; }
+    public Guid? UpdatedByUserId { get; set; }
+}
+
+public sealed class SamCalendarRuleAccountSetting
+{
+    public Guid Id { get; set; }
+    public Guid RuleId { get; set; }
+    public Guid AccountId { get; set; }
+    public bool IsOmitted { get; set; }
+    public DateOnly? CustomAnchorDate { get; set; }
+    public int StaggerOffsetDays { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public Guid? UpdatedByUserId { get; set; }
+}
+
+public sealed class SamCalendarEvent
+{
+    public Guid Id { get; set; }
+    public Guid? RuleId { get; set; }
+    public Guid AccountId { get; set; }
+    public string Title { get; set; } = string.Empty;
+    public string EventType { get; set; } = "Healthcheck";
+    public DateOnly ScheduledDate { get; set; }
+    public int OccurrenceIndex { get; set; }
+    public string Status { get; set; } = "Planned";
+    public bool IsDateOverridden { get; set; }
+    public string Notes { get; set; } = string.Empty;
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public Guid? CreatedByUserId { get; set; }
+    public Guid? UpdatedByUserId { get; set; }
+}

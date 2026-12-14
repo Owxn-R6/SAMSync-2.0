@@ -13,7 +13,9 @@ export type PermissionAction =
   | 'users:manage'
   | 'reporting:export'
   | 'pages:edit'
-  | 'automation:manage';
+  | 'automation:manage'
+  | 'calendar:write'
+  | 'calendar:manage';
 
 export type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated' | 'local_demo';
 
@@ -30,6 +32,8 @@ const ROLE_PERMISSIONS: Record<RoleName, PermissionAction[]> = {
     'reporting:export',
     'pages:edit',
     'automation:manage',
+    'calendar:write',
+    'calendar:manage',
   ],
   Lead: [
     'accounts:write',
@@ -42,6 +46,8 @@ const ROLE_PERMISSIONS: Record<RoleName, PermissionAction[]> = {
     'reporting:export',
     'pages:edit',
     'automation:manage',
+    'calendar:write',
+    'calendar:manage',
   ],
   Consultant: [
     'accounts:write',
@@ -49,6 +55,7 @@ const ROLE_PERMISSIONS: Record<RoleName, PermissionAction[]> = {
     'documents:write',
     'bugs:write',
     'reporting:export',
+    'calendar:write',
   ],
   Support: [
     'accounts:write',
@@ -56,8 +63,9 @@ const ROLE_PERMISSIONS: Record<RoleName, PermissionAction[]> = {
     'mappings:write',
     'bugs:write',
     'reporting:export',
+    'calendar:write',
   ],
-  CJT: ['consultancy:write', 'consultancy:finance', 'reporting:export'],
+  CJT: ['consultancy:write', 'consultancy:finance', 'reporting:export', 'calendar:write'],
   ReadOnly: ['reporting:export'],
 };
 

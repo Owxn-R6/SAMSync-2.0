@@ -651,3 +651,128 @@ export interface ApiClientSecretResult {
   clientId: string;
   clientSecret: string;
 }
+
+export type CalendarEventType =
+  | 'LicenseEnd'
+  | 'Renewal'
+  | 'Consultancy'
+  | 'ConsultancyTask'
+  | 'Healthcheck'
+  | 'QBR'
+  | 'Reminder'
+  | 'Custom';
+
+export type CalendarRuleEventType = 'Healthcheck' | 'QBR' | 'Reminder' | 'Consultancy' | 'Custom';
+export type CalendarCadenceType = 'Quarterly' | 'SemiAnnual' | 'Annual' | 'CustomDays';
+export type CalendarAnchorSource = 'RenewalDate' | 'LicenseEndDate' | 'Manual';
+export type CalendarEventStatus = 'Planned' | 'Confirmed' | 'Completed' | 'Cancelled';
+
+export interface CalendarEventItem {
+  id: string;
+  ruleId?: string | null;
+  ruleName?: string | null;
+  accountId: string;
+  accountName: string;
+  title: string;
+  eventType: CalendarEventType;
+  source: 'Renewal' | 'Account' | 'ConsultancyProject' | 'ConsultancyTask' | 'Preplanned' | 'Manual';
+  scheduledDate: string;
+  occurrenceIndex: number;
+  status: string;
+  isDateOverridden: boolean;
+  canReschedule: boolean;
+  cascadeSupported: boolean;
+  linkUrl?: string | null;
+  notes: string;
+  ownerName?: string | null;
+  expired?: boolean | null;
+  noticeServed?: boolean | null;
+  licenseCount?: number | null;
+  billingSchedule?: string | null;
+  workType?: string | null;
+}
+
+export interface CreateCalendarEventPayload {
+  accountId: string;
+  title: string;
+  eventType: CalendarRuleEventType;
+  scheduledDate: string;
+  status?: CalendarEventStatus;
+  notes?: string;
+}
+
+export interface UpdateCalendarEventPayload {
+  title?: string;
+  scheduledDate?: string;
+  status?: CalendarEventStatus;
+  notes?: string;
+  cascadeFuture: boolean;
+}
+
+export interface RescheduleCalendarEventResult {
+  updatedEvent: CalendarEventItem;
+  cascadedCount: number;
+  deltaDays: number;
+}
+
+export interface CalendarScheduleRule {
+  id: string;
+  name: string;
+  eventType: CalendarRuleEventType;
+  cadenceType: CalendarCadenceType;
+  customIntervalDays?: number | null;
+  anchorSource: CalendarAnchorSource;
+  offsetDays: number;
+  horizonMonths: number;
+  description: string;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface UpsertCalendarRulePayload {
+  name: string;
+  eventType: CalendarRuleEventType;
+  cadenceType: CalendarCadenceType;
+  customIntervalDays?: number | null;
+  anchorSource: CalendarAnchorSource;
+  offsetDays: number;
+  horizonMonths: number;
+  description: string;
+  isActive: boolean;
+  autoGenerate: boolean;
+}
+
+export interface CalendarRuleAccountSetting {
+  accountId: string;
+  accountName: string;
+  customerType: string;
+  isOmitted: boolean;
+  customAnchorDate?: string | null;
+  staggerOffsetDays: number;
+  sourceAnchorDate?: string | null;
+  sourceAnchorKind?: string | null;
+  nextScheduledDate?: string | null;
+  missingAnchor: boolean;
+  plannedCount: number;
+}
+
+export interface UpdateRuleAccountSettingPayload {
+  isOmitted: boolean;
+  customAnchorDate?: string | null;
+  staggerOffsetDays: number;
+  regenerate: boolean;
+}
+
+export interface CalendarRuleWithAccounts {
+  rule: CalendarScheduleRule;
+  accounts: CalendarRuleAccountSetting[];
+}
+
+export interface CalendarSyncResult {
+  ruleId: string;
+  generatedCount: number;
+  activeAccountsCount: number;
+  omittedAccountsCount: number;
+  missingAnchorCount: number;
+}
