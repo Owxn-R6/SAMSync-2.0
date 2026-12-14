@@ -6,6 +6,7 @@ import { ApiClientsPage } from './pages/ApiClientsPage';
 import { AuditLogPage } from './pages/AuditLogPage';
 import { AutomationPage } from './pages/AutomationPage';
 import { ConnectionsPage } from './pages/ConnectionsPage';
+import { DocsPage } from './pages/DocsPage';
 import { LoginPage } from './pages/LoginPage';
 import { OverviewPage } from './pages/OverviewPage';
 import { PageStudioPage } from './pages/PageStudioPage';
@@ -122,6 +123,7 @@ export const App: React.FC = () => {
           <Route path="/pages" element={<PageStudioPage onToast={pushToast} />} />
           <Route path="/connections" element={<ConnectionsPage onToast={pushToast} />} />
           <Route path="/audit" element={<AuditLogPage onToast={pushToast} />} />
+          <Route path="/docs" element={<DocsPage health={health} onToast={pushToast} />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>

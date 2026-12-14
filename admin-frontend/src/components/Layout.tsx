@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
   Activity,
+  BookOpen,
   Cable,
   Code2,
   KeyRound,
@@ -30,6 +31,7 @@ const NAV_ITEMS = [
   { to: '/pages', label: 'Page Studio', icon: Code2 },
   { to: '/connections', label: 'Connections', icon: Cable },
   { to: '/audit', label: 'Audit Log', icon: Activity },
+  { to: '/docs', label: 'Documentation', icon: BookOpen },
 ];
 
 export const Layout: React.FC<LayoutProps> = ({ me, health, pendingRequests, onLogout }) => {

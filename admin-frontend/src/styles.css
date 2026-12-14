@@ -725,3 +725,270 @@ textarea:focus {
     padding: 16px;
   }
 }
+
+/* Documentation Library (/docs) */
+.docs-search-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+  padding: 12px 14px;
+}
+
+.docs-search-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 240px;
+}
+
+.docs-search-icon {
+  position: absolute;
+  left: 11px;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.docs-search-input-wrap input[type='text'] {
+  padding-left: 34px;
+  padding-right: 36px;
+}
+
+.docs-search-input-wrap .btn-ghost {
+  position: absolute;
+  right: 4px;
+}
+
+.docs-search-summary {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.docs-layout {
+  display: grid;
+  grid-template-columns: 230px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.docs-rail {
+  position: sticky;
+  top: 76px;
+}
+
+.docs-rail-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  padding: 4px 8px 8px;
+}
+
+.docs-rail-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.docs-rail-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  text-align: left;
+  padding: 9px 10px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.docs-rail-item:hover:not(:disabled) {
+  background: var(--surface-alt);
+  color: var(--text);
+}
+
+.docs-rail-item.active {
+  background: var(--info-bg);
+  color: var(--info-fg);
+  border-color: var(--border-strong);
+  font-weight: 600;
+}
+
+.docs-rail-item:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.docs-content {
+  min-width: 0;
+}
+
+.docs-section-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.diagram-frame {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-alt);
+  padding: 10px;
+  overflow-x: auto;
+}
+
+.diagram-svg {
+  display: block;
+  width: 100%;
+  min-width: 680px;
+  height: auto;
+}
+
+.diagram-node {
+  cursor: pointer;
+  outline: none;
+}
+
+.diagram-node rect {
+  transition: stroke 0.15s ease, fill 0.15s ease;
+}
+
+.diagram-node:hover rect {
+  stroke: var(--accent);
+}
+
+.diagram-node:focus-visible rect {
+  stroke: var(--accent);
+  stroke-width: 2.5px;
+}
+
+.diagram-inspector {
+  margin-top: 14px;
+  padding: 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-alt);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.diagram-inspector-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.inspector-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  margin-bottom: 4px;
+}
+
+.code-block {
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--bg);
+  overflow: hidden;
+}
+
+.code-block-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  background: var(--surface-alt);
+  border-bottom: 1px solid var(--border);
+}
+
+.code-block-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.code-block-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.code-block-pre {
+  margin: 0;
+  padding: 12px 14px;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--text);
+  overflow-x: auto;
+  white-space: pre;
+}
+
+.doc-callout {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 13px 14px;
+  border-radius: 10px;
+  font-size: 13px;
+  line-height: 1.5;
+  border: 1px solid var(--border-strong);
+}
+
+.doc-callout svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.doc-callout.info {
+  background: var(--info-bg);
+  color: var(--info-fg);
+  border-color: rgba(144, 180, 255, 0.3);
+}
+
+.doc-callout.warn {
+  background: var(--amber-bg);
+  color: var(--amber-fg);
+  border-color: rgba(242, 193, 78, 0.3);
+}
+
+.doc-callout.danger {
+  background: var(--red-bg);
+  color: var(--red-fg);
+  border-color: rgba(242, 116, 119, 0.3);
+}
+
+.docs-ordered-list {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13.5px;
+  color: var(--text-secondary);
+}
+
+@media (max-width: 960px) {
+  .docs-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .docs-rail {
+    position: static;
+  }
+}
