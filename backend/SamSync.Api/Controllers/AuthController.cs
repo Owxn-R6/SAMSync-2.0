@@ -9,6 +9,7 @@ using SamSync.Api.Auth;
 using SamSync.Api.Data;
 using SamSync.Api.Models;
 using SamSyncOrbit.SharedData;
+using SamSyncOrbit.SharedData.Auth;
 using SamSyncOrbit.SharedData.Entities;
 
 namespace SamSync.Api.Controllers;
@@ -25,12 +26,8 @@ public sealed class AuthController(
     public sealed record LoginRequest(string Email, string Password, bool RememberMe = false);
     public sealed record ClientTokenRequest(string? GrantType, string? ClientId, string? ClientSecret);
     public sealed record ChangePasswordRequest(string CurrentPassword, string NewPassword);
-    public sealed record AdminSetPasswordRequest(string Email, string TemporaryPassword, bool MustChangePassword = true);
     public sealed record ForgotPasswordRequest(string Email);
     public sealed record SubmitAccessRequest(string FullName, string Email, string? TeamName, string RequestedRole, string? Justification);
-    public sealed record ApproveAccessPayload(string? AssignedRole, string? ReviewNote);
-    public sealed record DeclineAccessPayload(string? ReviewNote);
-    public sealed record StartImpersonationPayload(string TargetUserId, string? Reason);
     public sealed record StopImpersonationPayload(
         string? ImpersonationSessionId = null,
         string? AdminFullName = null,
@@ -66,12 +63,6 @@ public sealed class AuthController(
         Roles.Cjt,
         Roles.ReadOnly,
     ];
-
-    private static string GenerateTemporaryPassword()
-    {
-        var bytes = RandomNumberGenerator.GetBytes(9);
-        return $"S@mSync-{Convert.ToHexString(bytes)[..12]}";
-    }
 
     [HttpGet("me")]
     [Authorize]
@@ -464,86 +455,6 @@ public sealed class AuthController(
         return Ok(new { mustChangePassword = false });
     }
 
-    [HttpPost("admin/set-password")]
-    [Authorize(Policy = AuthorizationPolicies.UsersManage)]
-    public async Task<IActionResult> AdminSetPassword([FromBody] AdminSetPasswordRequest request, CancellationToken ct)
-    {
-        var db = services.GetService<PlatformDbContext>();
-        if (db is null)
-        {
-            return StatusCode(StatusCodes.Status503ServiceUnavailable,
-                new { error = "Password management is unavailable in InMemory mode." });
-        }
-
-        if (string.IsNullOrWhiteSpace(request.Email) ||
-            string.IsNullOrWhiteSpace(request.TemporaryPassword) ||
-            request.TemporaryPassword.Length < 12)
-        {
-            return BadRequest(new { error = "Valid email and temporary password (at least 12 characters) are required." });
-        }
-
-        var email = request.Email.Trim();
-        var targetUser = await db.Users.AsNoTracking()
-            .FirstOrDefaultAsync(u => u.Email == email && u.IsActive && u.ArchivedAt == null, ct);
-        if (targetUser is null)
-        {
-            return NotFound(new { error = "Active user not found." });
-        }
-
-        var now = DateTimeOffset.UtcNow;
-        var hash = PasswordHashing.HashPassword(request.TemporaryPassword);
-        var cred = await db.LocalCredentials.FirstOrDefaultAsync(c => c.UserId == targetUser.Id, ct);
-
-        if (cred is null)
-        {
-            cred = new SharedLocalCredential
-            {
-                UserId = targetUser.Id,
-                PasswordHash = hash,
-                MustChangePassword = request.MustChangePassword,
-                FailedAttempts = 0,
-                LockedUntil = null,
-                PasswordUpdatedAt = now,
-                UpdatedAt = now,
-            };
-            db.LocalCredentials.Add(cred);
-        }
-        else
-        {
-            cred.PasswordHash = hash;
-            cred.MustChangePassword = request.MustChangePassword;
-            cred.FailedAttempts = 0;
-            cred.LockedUntil = null;
-            cred.PasswordUpdatedAt = now;
-            cred.UpdatedAt = now;
-        }
-
-        Guid? actorId = Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var parsedActor)
-            ? parsedActor
-            : null;
-
-        db.AuditLogs.Add(new SharedAuditLog
-        {
-            Id = Guid.NewGuid(),
-            ActorUserId = actorId,
-            SourceApp = "samsync",
-            Action = "AdminResetPassword",
-            EntitySchema = "shared",
-            EntityTable = "local_credentials",
-            EntityId = targetUser.Id,
-            DiffJson = JsonSerializer.Serialize(new { mustChangePassword = request.MustChangePassword }),
-            OccurredAt = now,
-        });
-        await db.SaveChangesAsync(ct);
-
-        return Ok(new
-        {
-            userId = targetUser.Id,
-            email = targetUser.Email,
-            mustChangePassword = cred.MustChangePassword,
-        });
-    }
-
     [HttpPost("forgot-password")]
     [AllowAnonymous]
     public async Task<IActionResult> ForgotPassword([FromBody] ForgotPasswordRequest request, CancellationToken ct)
@@ -719,475 +630,6 @@ public sealed class AuthController(
         });
     }
 
-    [HttpGet("access-requests")]
-    [Authorize(Policy = AuthorizationPolicies.UsersManage)]
-    public async Task<IActionResult> ListAccessRequests(CancellationToken ct)
-    {
-        var db = services.GetService<PlatformDbContext>();
-        if (db is null)
-        {
-            return Ok(new
-            {
-                pendingCount = 0,
-                requests = Array.Empty<object>(),
-                passwordResetAlerts = Array.Empty<object>(),
-            });
-        }
-
-        Guid? currentAdminId = Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var parsedId)
-            ? parsedId
-            : null;
-
-        var requests = await db.AccessRequests.AsNoTracking()
-            .OrderByDescending(r => r.Status == "Pending")
-            .ThenByDescending(r => r.CreatedAt)
-            .Take(100)
-            .Select(r => new
-            {
-                id = r.Id,
-                fullName = r.FullName,
-                email = r.Email,
-                teamName = r.TeamName,
-                requestedRole = r.RequestedRole,
-                justification = r.Justification,
-                status = r.Status,
-                reviewedAt = r.ReviewedAt,
-                reviewNote = r.ReviewNote,
-                createdAt = r.CreatedAt,
-            })
-            .ToListAsync(ct);
-
-        var resetAlertsQuery = db.Notifications.AsNoTracking()
-            .Where(n => n.EventType == "PasswordResetRequested" && !n.IsRead);
-
-        if (currentAdminId.HasValue)
-        {
-            resetAlertsQuery = resetAlertsQuery.Where(n => n.RecipientUserId == currentAdminId.Value);
-        }
-
-        var passwordResetAlerts = await resetAlertsQuery
-            .OrderByDescending(n => n.CreatedAt)
-            .Take(25)
-            .Select(n => new
-            {
-                id = n.Id,
-                title = n.Title,
-                message = n.Message,
-                createdAt = n.CreatedAt,
-            })
-            .ToListAsync(ct);
-
-        var pendingCount = requests.Count(r => r.status == "Pending");
-        return Ok(new
-        {
-            pendingCount,
-            requests,
-            passwordResetAlerts,
-        });
-    }
-
-    [HttpPost("access-requests/{id:guid}/approve")]
-    [Authorize(Policy = AuthorizationPolicies.UsersManage)]
-    public async Task<IActionResult> ApproveAccessRequest(
-        Guid id,
-        [FromBody] ApproveAccessPayload? request,
-        CancellationToken ct)
-    {
-        var db = services.GetService<PlatformDbContext>();
-        if (db is null)
-        {
-            return StatusCode(StatusCodes.Status503ServiceUnavailable,
-                new { error = "Access request approvals are unavailable in InMemory mode." });
-        }
-
-        var accessRequest = await db.AccessRequests.FirstOrDefaultAsync(r => r.Id == id, ct);
-        if (accessRequest is null)
-        {
-            return NotFound(new { error = "Access request not found." });
-        }
-
-        if (!string.Equals(accessRequest.Status, "Pending", StringComparison.OrdinalIgnoreCase))
-        {
-            return Conflict(new { error = $"Access request has already been {accessRequest.Status.ToLowerInvariant()}." });
-        }
-
-        var assignedRole = Roles.All.FirstOrDefault(
-            r => string.Equals(r, request?.AssignedRole?.Trim(), StringComparison.OrdinalIgnoreCase))
-            ?? Roles.All.FirstOrDefault(
-                r => string.Equals(r, accessRequest.RequestedRole, StringComparison.OrdinalIgnoreCase))
-            ?? Roles.ReadOnly;
-
-        var now = DateTimeOffset.UtcNow;
-        var user = await db.Users.FirstOrDefaultAsync(u => u.Email == accessRequest.Email, ct);
-        if (user is null)
-        {
-            user = new SharedUser
-            {
-                Id = Guid.NewGuid(),
-                FullName = accessRequest.FullName,
-                Email = accessRequest.Email,
-                AppRole = assignedRole,
-                TeamName = accessRequest.TeamName,
-                IsActive = true,
-                CreatedAt = now,
-                UpdatedAt = now,
-            };
-            db.Users.Add(user);
-        }
-        else
-        {
-            user.FullName = accessRequest.FullName;
-            user.AppRole = assignedRole;
-            if (!string.IsNullOrWhiteSpace(accessRequest.TeamName))
-            {
-                user.TeamName = accessRequest.TeamName;
-            }
-            user.IsActive = true;
-            user.ArchivedAt = null;
-            user.UpdatedAt = now;
-        }
-
-        var temporaryPassword = GenerateTemporaryPassword();
-        var passwordHash = PasswordHashing.HashPassword(temporaryPassword);
-        var cred = await db.LocalCredentials.FirstOrDefaultAsync(c => c.UserId == user.Id, ct);
-        if (cred is null)
-        {
-            cred = new SharedLocalCredential
-            {
-                UserId = user.Id,
-                PasswordHash = passwordHash,
-                MustChangePassword = true,
-                FailedAttempts = 0,
-                LockedUntil = null,
-                PasswordUpdatedAt = now,
-                UpdatedAt = now,
-            };
-            db.LocalCredentials.Add(cred);
-        }
-        else
-        {
-            cred.PasswordHash = passwordHash;
-            cred.MustChangePassword = true;
-            cred.FailedAttempts = 0;
-            cred.LockedUntil = null;
-            cred.PasswordUpdatedAt = now;
-            cred.UpdatedAt = now;
-        }
-
-        Guid? actorId = Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var parsedActor)
-            ? parsedActor
-            : null;
-
-        accessRequest.Status = "Approved";
-        accessRequest.ReviewedByUserId = actorId;
-        accessRequest.ReviewedAt = now;
-        accessRequest.ReviewNote = string.IsNullOrWhiteSpace(request?.ReviewNote) ? null : request.ReviewNote.Trim();
-        accessRequest.UpdatedAt = now;
-
-        var prefix = $"access-req:{accessRequest.Id}:";
-        var alerts = await db.Notifications
-            .Where(n => n.DedupeKey != null && n.DedupeKey.StartsWith(prefix) && !n.IsRead)
-            .ToListAsync(ct);
-        foreach (var alert in alerts)
-        {
-            alert.IsRead = true;
-            alert.ReadAt = now;
-        }
-
-        db.AuditLogs.Add(new SharedAuditLog
-        {
-            Id = Guid.NewGuid(),
-            ActorUserId = actorId,
-            SourceApp = "samsync",
-            Action = "AccessRequestApproved",
-            EntitySchema = "shared",
-            EntityTable = "access_requests",
-            EntityId = accessRequest.Id,
-            DiffJson = JsonSerializer.Serialize(new { email = user.Email, assignedRole, userId = user.Id }),
-            OccurredAt = now,
-        });
-
-        await db.SaveChangesAsync(ct);
-
-        return Ok(new
-        {
-            requestId = accessRequest.Id,
-            userId = user.Id,
-            email = user.Email,
-            fullName = user.FullName,
-            assignedRole,
-            temporaryPassword,
-        });
-    }
-
-    [HttpPost("access-requests/{id:guid}/decline")]
-    [Authorize(Policy = AuthorizationPolicies.UsersManage)]
-    public async Task<IActionResult> DeclineAccessRequest(
-        Guid id,
-        [FromBody] DeclineAccessPayload? request,
-        CancellationToken ct)
-    {
-        var db = services.GetService<PlatformDbContext>();
-        if (db is null)
-        {
-            return StatusCode(StatusCodes.Status503ServiceUnavailable,
-                new { error = "Access request reviews are unavailable in InMemory mode." });
-        }
-
-        var accessRequest = await db.AccessRequests.FirstOrDefaultAsync(r => r.Id == id, ct);
-        if (accessRequest is null)
-        {
-            return NotFound(new { error = "Access request not found." });
-        }
-
-        if (!string.Equals(accessRequest.Status, "Pending", StringComparison.OrdinalIgnoreCase))
-        {
-            return Conflict(new { error = $"Access request has already been {accessRequest.Status.ToLowerInvariant()}." });
-        }
-
-        Guid? actorId = Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var parsedActor)
-            ? parsedActor
-            : null;
-        var now = DateTimeOffset.UtcNow;
-
-        accessRequest.Status = "Declined";
-        accessRequest.ReviewedByUserId = actorId;
-        accessRequest.ReviewedAt = now;
-        accessRequest.ReviewNote = string.IsNullOrWhiteSpace(request?.ReviewNote) ? null : request.ReviewNote.Trim();
-        accessRequest.UpdatedAt = now;
-
-        var prefix = $"access-req:{accessRequest.Id}:";
-        var alerts = await db.Notifications
-            .Where(n => n.DedupeKey != null && n.DedupeKey.StartsWith(prefix) && !n.IsRead)
-            .ToListAsync(ct);
-        foreach (var alert in alerts)
-        {
-            alert.IsRead = true;
-            alert.ReadAt = now;
-        }
-
-        db.AuditLogs.Add(new SharedAuditLog
-        {
-            Id = Guid.NewGuid(),
-            ActorUserId = actorId,
-            SourceApp = "samsync",
-            Action = "AccessRequestDeclined",
-            EntitySchema = "shared",
-            EntityTable = "access_requests",
-            EntityId = accessRequest.Id,
-            DiffJson = JsonSerializer.Serialize(new { email = accessRequest.Email }),
-            OccurredAt = now,
-        });
-
-        await db.SaveChangesAsync(ct);
-
-        return Ok(new
-        {
-            requestId = accessRequest.Id,
-            status = accessRequest.Status,
-        });
-    }
-
-    [HttpPost("notifications/{id:guid}/dismiss")]
-    [Authorize(Policy = AuthorizationPolicies.UsersManage)]
-    public async Task<IActionResult> DismissNotification(Guid id, CancellationToken ct)
-    {
-        var db = services.GetService<PlatformDbContext>();
-        if (db is null)
-        {
-            return Ok(new { dismissed = true });
-        }
-
-        var target = await db.Notifications.FirstOrDefaultAsync(n => n.Id == id, ct);
-        if (target is null)
-        {
-            return NotFound();
-        }
-
-        var now = DateTimeOffset.UtcNow;
-        var siblingAlerts = await db.Notifications
-            .Where(n => n.EventType == target.EventType &&
-                        n.Title == target.Title &&
-                        n.Message == target.Message &&
-                        !n.IsRead)
-            .ToListAsync(ct);
-
-        foreach (var alert in siblingAlerts)
-        {
-            alert.IsRead = true;
-            alert.ReadAt = now;
-        }
-
-        if (!target.IsRead)
-        {
-            target.IsRead = true;
-            target.ReadAt = now;
-        }
-
-        await db.SaveChangesAsync(ct);
-        return Ok(new { dismissed = true });
-    }
-
-    [HttpPost("impersonate/start")]
-    [Authorize(Policy = AuthorizationPolicies.UsersManage)]
-    public async Task<IActionResult> StartImpersonation(
-        [FromBody] StartImpersonationPayload request,
-        CancellationToken ct)
-    {
-        if (!string.IsNullOrWhiteSpace(User.FindFirstValue(SignedCookieAuthHandler.ImpersonatedByUserIdClaim)))
-        {
-            return BadRequest(new { error = "Already impersonating a user. Stop the current impersonation session first." });
-        }
-
-        if (string.IsNullOrWhiteSpace(request.TargetUserId))
-        {
-            return BadRequest(new { error = "Target user ID is required." });
-        }
-
-        var reason = string.IsNullOrWhiteSpace(request.Reason) ? null : request.Reason.Trim();
-        var now = DateTimeOffset.UtcNow;
-        var impersonationSessionId = Guid.NewGuid();
-        var db = services.GetService<PlatformDbContext>();
-
-        if (db is null)
-        {
-            var store = services.GetService<InMemoryStore>();
-            var target = store?.Users.FirstOrDefault(u => u.Id == request.TargetUserId.Trim());
-            if (target is null || !target.IsActive)
-            {
-                return NotFound(new { error = "Active target user not found." });
-            }
-
-            var adminEmail = User.FindFirstValue(ClaimTypes.Email) ?? "dev@localhost";
-            var adminName = User.Identity?.Name ?? "Local Developer";
-            var adminId = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "usr-001";
-
-            if (string.Equals(target.Email, adminEmail, StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(target.Id, adminId, StringComparison.OrdinalIgnoreCase))
-            {
-                return BadRequest(new { error = "Cannot impersonate your own account." });
-            }
-
-            store!.ImpersonationLogs.Insert(0, new ImpersonationLogEntry(
-                Id: Guid.NewGuid().ToString(),
-                Action: "ImpersonationStarted",
-                ImpersonationSessionId: impersonationSessionId.ToString(),
-                AdminUserId: adminId,
-                AdminFullName: adminName,
-                AdminEmail: adminEmail,
-                TargetUserId: target.Id,
-                TargetFullName: target.FullName,
-                TargetEmail: target.Email,
-                TargetRole: target.Role,
-                Reason: reason,
-                StopReason: null,
-                OccurredAt: now.ToString("O")));
-
-            return Ok(new
-            {
-                id = target.Id,
-                email = target.Email,
-                fullName = target.FullName,
-                role = target.Role,
-                teamName = target.TeamName,
-                mustChangePassword = false,
-                mode = "local_demo",
-                impersonation = new
-                {
-                    impersonatedByUserId = adminId,
-                    impersonatedByEmail = adminEmail,
-                    impersonatedByFullName = adminName,
-                    impersonatedByRole = Roles.Admin,
-                    impersonationSessionId = impersonationSessionId.ToString(),
-                },
-            });
-        }
-
-        if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var adminGuid))
-        {
-            return Unauthorized();
-        }
-
-        if (!Guid.TryParse(request.TargetUserId.Trim(), out var targetGuid))
-        {
-            return BadRequest(new { error = "Invalid target user ID." });
-        }
-
-        if (targetGuid == adminGuid)
-        {
-            return BadRequest(new { error = "Cannot impersonate your own account." });
-        }
-
-        var adminUser = await db.Users.AsNoTracking()
-            .FirstOrDefaultAsync(u => u.Id == adminGuid && u.IsActive && u.ArchivedAt == null, ct);
-        if (adminUser is null || !string.Equals(adminUser.AppRole, Roles.Admin, StringComparison.OrdinalIgnoreCase))
-        {
-            return Forbid();
-        }
-
-        var targetUser = await db.Users.AsNoTracking()
-            .FirstOrDefaultAsync(u => u.Id == targetGuid && u.IsActive && u.ArchivedAt == null, ct);
-        if (targetUser is null)
-        {
-            return NotFound(new { error = "Active target user not found." });
-        }
-
-        db.AuditLogs.Add(new SharedAuditLog
-        {
-            Id = Guid.NewGuid(),
-            ActorUserId = adminUser.Id,
-            SourceApp = "samsync",
-            Action = "ImpersonationStarted",
-            EntitySchema = "shared",
-            EntityTable = "users",
-            EntityId = targetUser.Id,
-            DiffJson = JsonSerializer.Serialize(new
-            {
-                impersonationSessionId = impersonationSessionId.ToString(),
-                adminUserId = adminUser.Id.ToString(),
-                adminEmail = adminUser.Email,
-                adminFullName = adminUser.FullName,
-                targetUserId = targetUser.Id.ToString(),
-                targetEmail = targetUser.Email,
-                targetFullName = targetUser.FullName,
-                targetRole = targetUser.AppRole,
-                reason,
-                startedAt = now,
-            }),
-            OccurredAt = now,
-        });
-        await db.SaveChangesAsync(ct);
-
-        var rememberMe = string.Equals(User.FindFirstValue("remember_me"), "true", StringComparison.OrdinalIgnoreCase);
-        SignedCookieAuthHandler.IssueSessionCookie(
-            HttpContext,
-            configuration,
-            adminUser.Id,
-            adminUser.Email,
-            rememberMe,
-            targetUser.Id,
-            impersonationSessionId);
-
-        return Ok(new
-        {
-            id = targetUser.Id,
-            email = targetUser.Email,
-            fullName = targetUser.FullName,
-            role = targetUser.AppRole,
-            teamName = targetUser.TeamName,
-            mustChangePassword = false,
-            mode = "authenticated",
-            impersonation = new
-            {
-                impersonatedByUserId = adminUser.Id.ToString(),
-                impersonatedByEmail = adminUser.Email,
-                impersonatedByFullName = adminUser.FullName,
-                impersonatedByRole = adminUser.AppRole,
-                impersonationSessionId = impersonationSessionId.ToString(),
-            },
-        });
-    }
-
     [HttpPost("impersonate/stop")]
     [Authorize]
     public async Task<IActionResult> StopImpersonation(
@@ -1290,68 +732,88 @@ public sealed class AuthController(
         });
     }
 
-    [HttpGet("impersonation-logs")]
-    [Authorize(Policy = AuthorizationPolicies.UsersManage)]
-    public async Task<IActionResult> ListImpersonationLogs(CancellationToken ct)
+    [HttpGet("impersonate/consume")]
+    [AllowAnonymous]
+    public async Task<IActionResult> ConsumeImpersonationHandoff([FromQuery] string? token, CancellationToken ct)
     {
         var db = services.GetService<PlatformDbContext>();
         if (db is null)
         {
-            var store = services.GetService<InMemoryStore>();
-            var entries = (store?.ImpersonationLogs ?? [])
-                .OrderByDescending(l => l.OccurredAt)
-                .Take(100)
-                .ToList();
-            return Ok(entries);
+            return Redirect("/");
         }
 
-        var logs = await db.AuditLogs.AsNoTracking()
-            .Where(a => a.Action == "ImpersonationStarted" || a.Action == "ImpersonationStopped")
-            .OrderByDescending(a => a.OccurredAt)
-            .Take(100)
+        var signingKey = configuration["AUTH_SIGNING_KEY"] ?? string.Empty;
+        if (!ImpersonationHandoffTokens.TryValidateToken(signingKey, token, "samsync", out var payload) || payload is null)
+        {
+            return Unauthorized(new { error = "Invalid or expired impersonation handoff token." });
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var claimedCount = await db.ImpersonationHandoffs
+            .Where(h => h.Nonce == payload.Nonce
+                        && h.TargetApp == "samsync"
+                        && h.AdminUserId == payload.AdminUserId
+                        && h.TargetUserId == payload.TargetUserId
+                        && h.ImpersonationSessionId == payload.ImpersonationSessionId
+                        && h.ConsumedAt == null
+                        && h.ExpiresAt > now)
+            .ExecuteUpdateAsync(
+                s => s.SetProperty(h => h.ConsumedAt, now),
+                ct);
+
+        if (claimedCount != 1)
+        {
+            return Unauthorized(new { error = "Impersonation handoff token has already been used or expired." });
+        }
+
+        var users = await db.Users.AsNoTracking()
+            .Where(u => (u.Id == payload.AdminUserId || u.Id == payload.TargetUserId)
+                        && u.IsActive
+                        && u.ArchivedAt == null)
             .ToListAsync(ct);
 
-        var result = logs.Select(l =>
+        var adminUser = users.FirstOrDefault(u => u.Id == payload.AdminUserId);
+        var targetUser = users.FirstOrDefault(u => u.Id == payload.TargetUserId);
+        if (adminUser is null ||
+            !string.Equals(adminUser.AppRole, Roles.Admin, StringComparison.OrdinalIgnoreCase) ||
+            targetUser is null)
         {
-            using var doc = ParseJsonSafe(l.DiffJson);
-            var root = doc?.RootElement;
-            return new ImpersonationLogEntry(
-                Id: l.Id.ToString(),
-                Action: l.Action,
-                ImpersonationSessionId: ReadJsonString(root, "impersonationSessionId"),
-                AdminUserId: ReadJsonString(root, "adminUserId", l.ActorUserId?.ToString() ?? string.Empty),
-                AdminFullName: ReadJsonString(root, "adminFullName"),
-                AdminEmail: ReadJsonString(root, "adminEmail"),
-                TargetUserId: ReadJsonString(root, "targetUserId", l.EntityId?.ToString() ?? string.Empty),
-                TargetFullName: ReadJsonString(root, "targetFullName"),
-                TargetEmail: ReadJsonString(root, "targetEmail"),
-                TargetRole: ReadJsonString(root, "targetRole", Roles.ReadOnly),
-                Reason: ReadNullableJsonString(root, "reason"),
-                StopReason: ReadNullableJsonString(root, "stopReason"),
-                OccurredAt: l.OccurredAt.ToString("O"));
-        }).ToList();
+            return Forbid();
+        }
 
-        return Ok(result);
-    }
+        db.AuditLogs.Add(new SharedAuditLog
+        {
+            Id = Guid.NewGuid(),
+            ActorUserId = adminUser.Id,
+            SourceApp = "samsync",
+            Action = "ImpersonationHandoffConsumed",
+            EntitySchema = "shared",
+            EntityTable = "impersonation_handoffs",
+            EntityId = targetUser.Id,
+            DiffJson = JsonSerializer.Serialize(new
+            {
+                impersonationSessionId = payload.ImpersonationSessionId.ToString(),
+                adminUserId = adminUser.Id.ToString(),
+                adminEmail = adminUser.Email,
+                adminFullName = adminUser.FullName,
+                targetUserId = targetUser.Id.ToString(),
+                targetEmail = targetUser.Email,
+                targetFullName = targetUser.FullName,
+                targetRole = targetUser.AppRole,
+            }),
+            OccurredAt = now,
+        });
+        await db.SaveChangesAsync(ct);
 
-    private static JsonDocument? ParseJsonSafe(string? json)
-    {
-        if (string.IsNullOrWhiteSpace(json)) return null;
-        try { return JsonDocument.Parse(json); }
-        catch { return null; }
-    }
+        SignedCookieAuthHandler.IssueSessionCookie(
+            HttpContext,
+            configuration,
+            adminUser.Id,
+            adminUser.Email,
+            rememberMe: false,
+            targetUser.Id,
+            payload.ImpersonationSessionId);
 
-    private static string ReadJsonString(JsonElement? root, string propertyName, string fallback = "")
-    {
-        if (root is not JsonElement el || !el.TryGetProperty(propertyName, out var prop))
-            return fallback;
-        return prop.ValueKind == JsonValueKind.String ? (prop.GetString() ?? fallback) : fallback;
-    }
-
-    private static string? ReadNullableJsonString(JsonElement? root, string propertyName)
-    {
-        if (root is not JsonElement el || !el.TryGetProperty(propertyName, out var prop))
-            return null;
-        return prop.ValueKind == JsonValueKind.String ? prop.GetString() : null;
+        return Redirect("/");
     }
 }

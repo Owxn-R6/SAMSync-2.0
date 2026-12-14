@@ -1,0 +1,73 @@
+using Admin.Api.Auth;
+using Admin.Api.Data;
+using Admin.Api.Services;
+using Microsoft.AspNetCore.Authentication;
+using SamSyncOrbit.Connectors;
+using SamSyncOrbit.Documents;
+using SamSyncOrbit.SharedData;
+
+var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddControllers();
+builder.Services.AddResponseCompression(o => o.EnableForHttps = true);
+builder.Services.AddHttpClient(AdminAutoEngineClient.HttpClientName, client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(150);
+});
+builder.Services.AddSingleton<AdminAutoEngineClient>();
+builder.Services.AddSingleton<AdminInMemoryStore>();
+builder.Services.AddConnectorSecretStore(builder.Configuration);
+builder.Services.AddDocumentGenerator(builder.Configuration);
+
+var pgConnection = builder.Configuration.GetConnectionString("Default");
+var usePostgres = !string.IsNullOrWhiteSpace(pgConnection);
+
+var corsOrigins = (builder.Configuration["CORS_ORIGINS"] ?? "http://localhost:5175")
+    .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("LocalAdminFrontend", policy =>
+        policy.WithOrigins(corsOrigins)
+              .AllowAnyHeader()
+              .AllowAnyMethod()
+              .AllowCredentials());
+});
+
+if (usePostgres)
+{
+    builder.Services.AddSharedPostgres(pgConnection!);
+    builder.Services.AddHostedService<AdminSchemaBootstrapService>();
+    builder.Services.AddHostedService<DocumentStudioSeederHostedService>();
+    builder.Services.AddAuthentication(AdminSignedCookieAuthHandler.SchemeName)
+        .AddScheme<AuthenticationSchemeOptions, AdminSignedCookieAuthHandler>(AdminSignedCookieAuthHandler.SchemeName, _ => { });
+}
+else
+{
+    builder.Services.AddAuthentication(AdminDemoAuthHandler.SchemeName)
+        .AddScheme<AuthenticationSchemeOptions, AdminDemoAuthHandler>(AdminDemoAuthHandler.SchemeName, _ => { });
+}
+
+builder.Services.AddAuthorization(AdminPolicies.Configure);
+
+var app = builder.Build();
+
+app.Logger.LogInformation("Platform Admin Console API starting in {Mode} mode.", usePostgres ? "PostgreSQL" : "local demo");
+
+app.UseResponseCompression();
+app.UseCors("LocalAdminFrontend");
+app.UseDefaultFiles();
+app.UseStaticFiles();
+app.UseAuthentication();
+app.UseAuthorization();
+
+app.MapControllers();
+
+// Guard /api/* from SPA fallback so unknown API routes return 404 JSON rather than index.html
+app.Map("/api/{**slug}", () => Results.NotFound(new { error = "API endpoint not found." }));
+app.MapFallbackToFile("index.html");
+
+app.Run();
+
+/// <summary>Visible to integration tests (WebApplicationFactory).</summary>
+public partial class Program;

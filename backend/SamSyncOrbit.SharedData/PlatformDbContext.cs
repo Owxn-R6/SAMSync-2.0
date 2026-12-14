@@ -15,6 +15,8 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
     public DbSet<SharedAccountIdentifier> AccountIdentifiers => Set<SharedAccountIdentifier>();
     public DbSet<SharedContact> Contacts => Set<SharedContact>();
     public DbSet<SharedPlatformConnection> PlatformConnections => Set<SharedPlatformConnection>();
+    public DbSet<SharedConnectionDataset> ConnectionDatasets => Set<SharedConnectionDataset>();
+    public DbSet<SharedConnectorRecord> ConnectorRecords => Set<SharedConnectorRecord>();
     public DbSet<SharedProduct> Products => Set<SharedProduct>();
     public DbSet<SharedAccountProduct> AccountProducts => Set<SharedAccountProduct>();
     public DbSet<SharedAccountRenewal> AccountRenewals => Set<SharedAccountRenewal>();
@@ -22,6 +24,11 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
     public DbSet<SharedCase> Cases => Set<SharedCase>();
     public DbSet<SharedTimelineNote> TimelineNotes => Set<SharedTimelineNote>();
     public DbSet<SharedAuditLog> AuditLogs => Set<SharedAuditLog>();
+    public DbSet<DocumentAsset> DocumentAssets => Set<DocumentAsset>();
+    public DbSet<DocumentTheme> DocumentThemes => Set<DocumentTheme>();
+    public DbSet<DocumentSectionBlock> DocumentSectionBlocks => Set<DocumentSectionBlock>();
+    public DbSet<DocumentTemplate> DocumentTemplates => Set<DocumentTemplate>();
+    public DbSet<DocumentSnapshot> DocumentSnapshots => Set<DocumentSnapshot>();
 
     // samsync.*
     public DbSet<SamLookupItem> LookupCatalog => Set<SamLookupItem>();
@@ -29,6 +36,7 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
     public DbSet<SamConsultancyProject> ConsultancyProjects => Set<SamConsultancyProject>();
     public DbSet<SamConsultancyTask> ConsultancyTasks => Set<SamConsultancyTask>();
     public DbSet<SamDocumentEntity> Documents => Set<SamDocumentEntity>();
+    public DbSet<SamDocumentRecommendation> DocumentRecommendations => Set<SamDocumentRecommendation>();
     public DbSet<SamMasterServer> MasterServers => Set<SamMasterServer>();
     public DbSet<SamServerPerformanceLog> ServerPerformanceLogs => Set<SamServerPerformanceLog>();
     public DbSet<SamFeedbackItem> FeedbackItems => Set<SamFeedbackItem>();
@@ -52,6 +60,12 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
     public DbSet<SamCalendarScheduleRule> CalendarScheduleRules => Set<SamCalendarScheduleRule>();
     public DbSet<SamCalendarRuleAccountSetting> CalendarRuleAccountSettings => Set<SamCalendarRuleAccountSetting>();
     public DbSet<SamCalendarEvent> CalendarEvents => Set<SamCalendarEvent>();
+    public DbSet<SharedPageOverride> SharedPageOverrides => Set<SharedPageOverride>();
+    public DbSet<SharedCustomPage> SharedCustomPages => Set<SharedCustomPage>();
+    public DbSet<SharedImpersonationHandoff> ImpersonationHandoffs => Set<SharedImpersonationHandoff>();
+    public DbSet<PlatformConnectionSecret> ConnectionSecrets => Set<PlatformConnectionSecret>();
+    public DbSet<PlatformConnectorTestLog> ConnectorTestLogs => Set<PlatformConnectorTestLog>();
+    public DbSet<PlatformOutboundSyncJob> OutboundSyncJobs => Set<PlatformOutboundSyncJob>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -107,6 +121,23 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
         {
             e.ToTable("platform_connections", "shared");
             e.HasKey(x => x.Id);
+            e.Property(x => x.MetadataJson).HasColumnType("jsonb");
+        });
+
+        modelBuilder.Entity<SharedConnectionDataset>(e =>
+        {
+            e.ToTable("connection_datasets", "shared");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.SelectedFieldsJson).HasColumnType("jsonb");
+            e.Property(x => x.FilterConfigJson).HasColumnType("jsonb");
+        });
+
+        modelBuilder.Entity<SharedConnectorRecord>(e =>
+        {
+            e.ToTable("connector_records", "shared");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.PayloadSha256).HasColumnName("payload_sha256");
+            e.Property(x => x.PayloadJson).HasColumnType("jsonb");
         });
 
         modelBuilder.Entity<SharedProduct>(e =>
@@ -196,6 +227,13 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
             e.Property(x => x.AssessmentMetricsJson).HasColumnType("jsonb");
             e.Property(x => x.CurrenciesJson).HasColumnType("jsonb");
             e.Property(x => x.AgentsJson).HasColumnType("jsonb");
+            e.Property(x => x.CustomFieldsJson).HasColumnType("jsonb");
+        });
+
+        modelBuilder.Entity<SamDocumentRecommendation>(e =>
+        {
+            e.ToTable("document_recommendations", "samsync");
+            e.HasKey(x => x.Id);
         });
 
         modelBuilder.Entity<SamMasterServer>(e =>
@@ -327,6 +365,84 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
         {
             e.ToTable("calendar_events", "samsync");
             e.HasKey(x => x.Id);
+        });
+
+        modelBuilder.Entity<SharedPageOverride>(e =>
+        {
+            e.ToTable("page_overrides", "shared");
+            e.HasKey(x => new { x.AppKey, x.RoutePath });
+        });
+
+        modelBuilder.Entity<SharedCustomPage>(e =>
+        {
+            e.ToTable("custom_pages", "shared");
+            e.HasKey(x => new { x.AppKey, x.Slug });
+        });
+
+        modelBuilder.Entity<SharedImpersonationHandoff>(e =>
+        {
+            e.ToTable("impersonation_handoffs", "shared");
+            e.HasKey(x => x.Id);
+        });
+
+        modelBuilder.Entity<PlatformConnectionSecret>(e =>
+        {
+            e.ToTable("connection_secrets", "platform");
+            e.HasKey(x => x.ConnectionId);
+            e.Property(x => x.Ciphertext).HasColumnType("bytea");
+            e.Property(x => x.Nonce).HasColumnType("bytea");
+            e.Property(x => x.AuthTag).HasColumnType("bytea");
+        });
+
+        modelBuilder.Entity<PlatformConnectorTestLog>(e =>
+        {
+            e.ToTable("connector_test_logs", "platform");
+            e.HasKey(x => x.Id);
+        });
+
+        modelBuilder.Entity<PlatformOutboundSyncJob>(e =>
+        {
+            e.ToTable("outbound_sync_jobs", "platform");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.PayloadJson).HasColumnType("jsonb");
+            e.Property(x => x.ResponseJson).HasColumnType("jsonb");
+        });
+
+        modelBuilder.Entity<DocumentAsset>(e =>
+        {
+            e.ToTable("document_assets", "shared");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Sha256).HasColumnName("sha256");
+            e.Property(x => x.ContentBytes).HasColumnType("bytea");
+        });
+
+        modelBuilder.Entity<DocumentTheme>(e =>
+        {
+            e.ToTable("document_themes", "shared");
+            e.HasKey(x => x.Id);
+        });
+
+        modelBuilder.Entity<DocumentSectionBlock>(e =>
+        {
+            e.ToTable("document_section_blocks", "shared");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.VisibilityRuleJson).HasColumnType("jsonb");
+            e.Property(x => x.BlocksJson).HasColumnType("jsonb");
+        });
+
+        modelBuilder.Entity<DocumentTemplate>(e =>
+        {
+            e.ToTable("document_templates", "shared");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.SchemaJson).HasColumnType("jsonb");
+        });
+
+        modelBuilder.Entity<DocumentSnapshot>(e =>
+        {
+            e.ToTable("document_snapshots", "shared");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.DataSnapshotJson).HasColumnType("jsonb");
+            e.Property(x => x.RenderedHtmlSha256).HasColumnName("rendered_html_sha256");
         });
     }
 }

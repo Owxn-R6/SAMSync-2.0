@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authentication;
 using SamSync.Api.Auth;
 using SamSync.Api.Data;
 using SamSync.Api.Services;
+using SamSyncOrbit.Documents;
 using SamSyncOrbit.SharedData;
 using SamSyncOrbit.SharedData.Messaging;
 
@@ -15,16 +16,12 @@ builder.Services.AddResponseCompression(options =>
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 builder.Services.AddSingleton<InMemoryStore>();
+builder.Services.AddDocumentGenerator(builder.Configuration);
 builder.Services.AddHttpClient(NotifyEngineClient.HttpClientName, client =>
 {
     client.Timeout = Timeout.InfiniteTimeSpan;
 });
 builder.Services.AddSingleton<NotifyEngineClient>();
-builder.Services.AddHttpClient(AutoEngineClient.HttpClientName, client =>
-{
-    client.Timeout = TimeSpan.FromSeconds(30);
-});
-builder.Services.AddSingleton<AutoEngineClient>();
 builder.Services.AddSingleton<ApiClientAuthService>();
 
 var pgConnection = builder.Configuration.GetConnectionString("Default");
@@ -46,6 +43,7 @@ if (usePostgres)
 {
     builder.Services.AddSharedPostgres(pgConnection!);
     builder.Services.AddScoped<IMessageBus, NotifyingOutboxMessageBus>();
+    builder.Services.AddScoped<IOutboundSyncDispatcher, PostgresOutboundSyncDispatcher>();
     builder.Services.AddScoped<ISamSyncRepository, PostgresSamSyncRepository>();
     builder.Services.AddScoped<ICalendarService, PostgresCalendarService>();
     builder.Services.AddHostedService<SchemaBootstrapService>();
@@ -55,6 +53,7 @@ if (usePostgres)
 }
 else
 {
+    builder.Services.AddScoped<IOutboundSyncDispatcher, NoOpOutboundSyncDispatcher>();
     builder.Services.AddScoped<ISamSyncRepository, InMemorySamSyncRepository>();
     builder.Services.AddSingleton<ICalendarService, InMemoryCalendarService>();
     builder.Services.AddAuthentication(DevAuthHandler.SchemeName)
@@ -80,3 +79,6 @@ app.UseAuthorization();
 app.MapControllers();
 
 app.Run();
+
+/// <summary>Visible to the test project (WebApplicationFactory).</summary>
+public partial class Program;

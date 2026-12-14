@@ -3,31 +3,26 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-do
 import {
   Activity,
   BarChart3,
-  Bell,
   Briefcase,
   Bug,
   Building2,
   Calendar,
   CalendarCog,
   CheckSquare,
-  Code2,
+  ExternalLink,
   FileCode2,
   FileText,
-  GitBranch,
   HelpCircle,
   Home,
-  KeyRound,
   Link2,
   type LucideIcon,
   Menu,
   Moon,
-  Pencil,
   Search,
   ShieldAlert,
+  ShieldCheck,
   Sun,
   Ticket,
-  Users,
-  Workflow,
 } from 'lucide-react';
 import { SamSyncLogo } from './SamSyncLogo';
 import { NotificationCenter } from './NotificationCenter';
@@ -36,7 +31,7 @@ import { usePageContent } from '../context/PageContentContext';
 import { useTheme } from '../context/ThemeContext';
 import { useToast } from '../context/ToastContext';
 import { prefetchRoute } from '../routePrefetch';
-import { AccessRequestsResponse, RoleName } from '../types';
+import { RoleName } from '../types';
 import { PageOverrideBanner } from './PageHeaderBanner';
 
 const CommandPalette = lazy(() =>
@@ -44,9 +39,6 @@ const CommandPalette = lazy(() =>
 );
 const HelpDrawer = lazy(() =>
   import('./HelpDrawer').then((m) => ({ default: m.HelpDrawer }))
-);
-const PageEditorDrawer = lazy(() =>
-  import('./PageHeaderBanner').then((m) => ({ default: m.PageEditorDrawer }))
 );
 
 interface NavGroup {
@@ -101,10 +93,9 @@ export const Layout: React.FC = () => {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [apiConnected, setApiConnected] = useState(isAuthenticatedMode);
-  const [editorOpen, setEditorOpen] = useState(false);
+  const [adminConsoleUrl, setAdminConsoleUrl] = useState<string | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
-  const [adminAlertCount, setAdminAlertCount] = useState(0);
   const [stoppingImpersonation, setStoppingImpersonation] = useState(false);
   const { customPages, getOverride } = usePageContent();
   const { theme, toggleTheme } = useTheme();
@@ -112,8 +103,6 @@ export const Layout: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const canManageUsers = can('users:manage');
-  const canEditPages = can('pages:edit');
-  const canManageAutomation = can('automation:manage');
   const canManageCalendar = can('calendar:manage');
 
   useEffect(() => {
@@ -125,8 +114,15 @@ export const Layout: React.FC = () => {
     const checkHealth = () => {
       if (document.visibilityState === 'hidden') return;
       fetch('/api/health')
-        .then((r) => {
-          if (!cancelled) setApiConnected(r.ok);
+        .then(async (r) => {
+          if (cancelled) return;
+          setApiConnected(r.ok);
+          if (r.ok) {
+            const data = (await r.json().catch(() => null)) as { adminConsoleUrl?: string | null } | null;
+            if (!cancelled && data && typeof data.adminConsoleUrl === 'string' && data.adminConsoleUrl) {
+              setAdminConsoleUrl(data.adminConsoleUrl);
+            }
+          }
         })
         .catch(() => {
           if (!cancelled) setApiConnected(false);
@@ -135,9 +131,8 @@ export const Layout: React.FC = () => {
 
     if (isAuthenticatedMode) {
       setApiConnected(true);
-    } else {
-      checkHealth();
     }
+    checkHealth();
 
     const intervalId = window.setInterval(checkHealth, 60_000);
     const onOnline = () => checkHealth();
@@ -154,45 +149,6 @@ export const Layout: React.FC = () => {
   }, [isAuthenticatedMode]);
 
   useEffect(() => {
-    if (!canManageUsers || !isAuthenticatedMode) {
-      setAdminAlertCount(0);
-      return;
-    }
-
-    let cancelled = false;
-    let lastFetchedAt = 0;
-
-    const refreshAlerts = async () => {
-      try {
-        const res = await fetch('/api/auth/access-requests', { credentials: 'include' });
-        if (!res.ok || cancelled) return;
-        lastFetchedAt = Date.now();
-        const data = (await res.json()) as AccessRequestsResponse;
-        if (!cancelled) {
-          setAdminAlertCount((data.pendingCount ?? 0) + (data.passwordResetAlerts?.length ?? 0));
-        }
-      } catch {
-        // Ignore transient network errors for background alert poll
-      }
-    };
-
-    void refreshAlerts();
-    const onUpdated = () => void refreshAlerts();
-    const onVisibilityChange = () => {
-      if (document.visibilityState === 'visible' && Date.now() - lastFetchedAt > 60_000) {
-        void refreshAlerts();
-      }
-    };
-    window.addEventListener('samsync:access-requests-updated', onUpdated);
-    document.addEventListener('visibilitychange', onVisibilityChange);
-    return () => {
-      cancelled = true;
-      window.removeEventListener('samsync:access-requests-updated', onUpdated);
-      document.removeEventListener('visibilitychange', onVisibilityChange);
-    };
-  }, [canManageUsers, isAuthenticatedMode]);
-
-  useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
@@ -205,12 +161,6 @@ export const Layout: React.FC = () => {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  const routeSearchParams = new URLSearchParams(location.search);
-  const isVisualWorkflowTab =
-    location.pathname === '/automation' && routeSearchParams.get('tab') === 'visual';
-  const isAutomationRulesTab =
-    location.pathname === '/automation' && !isVisualWorkflowTab;
-
   const currentNav = ALL_NAV_ITEMS.find((n) =>
     n.end ? location.pathname === n.to : location.pathname.startsWith(n.to)
   );
@@ -220,19 +170,9 @@ export const Layout: React.FC = () => {
   const pageTitle =
     override?.title ||
     currentCustom?.title ||
-    (location.pathname === '/studio'
-      ? 'Page Studio'
-      : isVisualWorkflowTab
-        ? 'Visual Workflows (n8n)'
-        : location.pathname === '/automation'
-          ? 'Automation Editor'
-          : location.pathname === '/users'
-            ? 'User Management'
-            : location.pathname === '/api-instances'
-              ? 'API Instances'
-              : currentNav?.label ?? 'SAMSync');
-
-  const canEditCurrentPage = can('pages:edit') && location.pathname !== '/studio';
+    (location.pathname === '/calendar-admin'
+      ? 'Calendar Preplanning'
+      : currentNav?.label ?? 'SAMSync');
 
   const handleStopImpersonation = async () => {
     if (stoppingImpersonation) return;
@@ -240,7 +180,7 @@ export const Layout: React.FC = () => {
     try {
       await stopImpersonation();
       showToast('Impersonation session ended. Returned to Admin account.');
-      navigate('/users');
+      navigate('/');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Unable to stop impersonation.', 'error');
     } finally {
@@ -327,62 +267,9 @@ export const Layout: React.FC = () => {
             </>
           )}
 
-          {(canManageUsers || canEditPages || canManageAutomation || canManageCalendar) && (
+          {(canManageCalendar || (canManageUsers && adminConsoleUrl)) && (
             <>
               <div className="sidebar-group-label">Administration</div>
-              {canManageUsers && (
-                <>
-                  <NavLink
-                    to="/users"
-                    className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
-                    title="User Management"
-                    onMouseEnter={() => prefetchRoute('/users')}
-                    onFocus={() => prefetchRoute('/users')}
-                  >
-                    <Users size={16} strokeWidth={1.5} aria-hidden="true" />
-                    <span className="nav-label">User Management</span>
-                    {adminAlertCount > 0 && (
-                      <span className="nav-badge" aria-label={`${adminAlertCount} pending admin alerts`}>
-                        {adminAlertCount}
-                      </span>
-                    )}
-                  </NavLink>
-                  <NavLink
-                    to="/api-instances"
-                    className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
-                    title="API Instances"
-                    onMouseEnter={() => prefetchRoute('/api-instances')}
-                    onFocus={() => prefetchRoute('/api-instances')}
-                  >
-                    <KeyRound size={16} strokeWidth={1.5} aria-hidden="true" />
-                    <span className="nav-label">API Instances</span>
-                  </NavLink>
-                </>
-              )}
-              {canManageAutomation && (
-                <>
-                  <NavLink
-                    to="/automation"
-                    className={() => `nav-item ${isAutomationRulesTab ? 'active' : ''}`}
-                    title="Automation Editor"
-                    onMouseEnter={() => prefetchRoute('/automation')}
-                    onFocus={() => prefetchRoute('/automation')}
-                  >
-                    <Workflow size={16} strokeWidth={1.5} aria-hidden="true" />
-                    <span className="nav-label">Automation Editor</span>
-                  </NavLink>
-                  <NavLink
-                    to="/automation?tab=visual"
-                    className={() => `nav-item ${isVisualWorkflowTab ? 'active' : ''}`}
-                    title="Visual Workflows (n8n)"
-                    onMouseEnter={() => prefetchRoute('/automation')}
-                    onFocus={() => prefetchRoute('/automation')}
-                  >
-                    <GitBranch size={16} strokeWidth={1.5} aria-hidden="true" />
-                    <span className="nav-label">Visual Workflows (n8n)</span>
-                  </NavLink>
-                </>
-              )}
               {canManageCalendar && (
                 <NavLink
                   to="/calendar-admin"
@@ -395,17 +282,18 @@ export const Layout: React.FC = () => {
                   <span className="nav-label">Calendar Preplanning</span>
                 </NavLink>
               )}
-              {canEditPages && (
-                <NavLink
-                  to="/studio"
-                  className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
-                  title="Page Studio"
-                  onMouseEnter={() => prefetchRoute('/studio')}
-                  onFocus={() => prefetchRoute('/studio')}
+              {canManageUsers && adminConsoleUrl && (
+                <a
+                  href={adminConsoleUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="nav-item"
+                  title="Open Unified Platform Admin Console"
                 >
-                  <Code2 size={16} strokeWidth={1.5} aria-hidden="true" />
-                  <span className="nav-label">Page Studio</span>
-                </NavLink>
+                  <ShieldCheck size={16} strokeWidth={1.5} aria-hidden="true" />
+                  <span className="nav-label">Admin Console</span>
+                  <ExternalLink size={13} strokeWidth={1.5} style={{ marginLeft: 'auto', opacity: 0.7 }} aria-hidden="true" />
+                </a>
               )}
             </>
           )}
@@ -472,19 +360,6 @@ export const Layout: React.FC = () => {
             <div className="topbar-right">
               <NotificationCenter apiConnected={apiConnected} />
 
-              {canManageUsers && isAuthenticatedMode && adminAlertCount > 0 && (
-                <Link
-                  to="/users"
-                  className="topbar-alert-pill"
-                  title="Review pending access requests and password reset alerts"
-                >
-                  <Bell size={16} strokeWidth={1.5} aria-hidden="true" />
-                  <span>
-                    {adminAlertCount} {adminAlertCount === 1 ? 'alert' : 'alerts'}
-                  </span>
-                </Link>
-              )}
-
               <button
                 type="button"
                 className="btn btn-ghost"
@@ -510,18 +385,6 @@ export const Layout: React.FC = () => {
                 )}
                 <span className="hide-mobile">{theme === 'light' ? 'Dark' : 'Light'}</span>
               </button>
-
-              {canEditCurrentPage && (
-                <button
-                  type="button"
-                  className="btn btn-ghost"
-                  onClick={() => setEditorOpen(true)}
-                  title="Edit this page in browser"
-                >
-                  <Pencil size={16} strokeWidth={1.5} aria-hidden="true" />
-                  <span className="hide-mobile">Edit page</span>
-                </button>
-              )}
 
               <span
                 className="status-inline hide-mobile"
@@ -582,7 +445,7 @@ export const Layout: React.FC = () => {
         </div>
 
         <main className="page-content">
-          {location.pathname !== '/studio' && !location.pathname.startsWith('/custom/') && (
+          {!location.pathname.startsWith('/custom/') && (
             <PageOverrideBanner routePath={location.pathname} />
           )}
           <Suspense
@@ -606,15 +469,6 @@ export const Layout: React.FC = () => {
         </main>
       </div>
 
-      {editorOpen && (
-        <Suspense fallback={null}>
-          <PageEditorDrawer
-            routePath={location.pathname}
-            open={editorOpen}
-            onClose={() => setEditorOpen(false)}
-          />
-        </Suspense>
-      )}
       {paletteOpen && (
         <Suspense fallback={null}>
           <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />

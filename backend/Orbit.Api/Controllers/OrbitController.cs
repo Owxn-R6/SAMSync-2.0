@@ -5,10 +5,155 @@ using System.Text;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using Orbit.Api.Auth;
 using Orbit.Api.Data;
+using SamSyncOrbit.SharedData;
+using SamSyncOrbit.SharedData.Entities;
+using SamSyncOrbit.SharedData.Messaging;
 
 namespace Orbit.Api.Controllers;
+
+public interface IOrbitServiceNowGateway
+{
+    Task<Guid?> FindActiveConnectionIdAsync(Guid? accountId, CancellationToken ct = default);
+    Task<Guid?> ResolveAccountIdAsync(string? key, string? name, CancellationToken ct = default);
+    Task<(Guid JobId, Guid EntityId)?> FindExistingOutboundJobAsync(string idempotencyKey, CancellationToken ct = default)
+        => Task.FromResult<(Guid JobId, Guid EntityId)?>(null);
+    Task<Guid> CreateLocalCaseAsync(
+        Guid? accountId,
+        string shortDescription,
+        string description,
+        string priority,
+        OrbitActor actor,
+        CancellationToken ct = default);
+}
+
+public sealed class DemoOrbitServiceNowGateway : IOrbitServiceNowGateway
+{
+    public Task<Guid?> FindActiveConnectionIdAsync(Guid? accountId, CancellationToken ct = default)
+        => Task.FromResult<Guid?>(null);
+
+    public Task<Guid?> ResolveAccountIdAsync(string? key, string? name, CancellationToken ct = default)
+        => Task.FromResult<Guid?>(null);
+
+    public Task<Guid> CreateLocalCaseAsync(
+        Guid? accountId,
+        string shortDescription,
+        string description,
+        string priority,
+        OrbitActor actor,
+        CancellationToken ct = default)
+        => Task.FromResult(Guid.NewGuid());
+}
+
+public sealed class PostgresOrbitServiceNowGateway(PlatformDbContext db) : IOrbitServiceNowGateway
+{
+    public async Task<Guid?> FindActiveConnectionIdAsync(Guid? accountId, CancellationToken ct = default)
+    {
+        return await db.PlatformConnections.AsNoTracking()
+            .Where(c => c.ArchivedAt == null
+                     && c.IsEnabled
+                     && c.PlatformType == "ServiceNow"
+                     && (c.AccountId == null || (accountId != null && c.AccountId == accountId)))
+            .OrderByDescending(c => accountId != null && c.AccountId == accountId)
+            .ThenBy(c => c.CreatedAt)
+            .Select(c => (Guid?)c.Id)
+            .FirstOrDefaultAsync(ct);
+    }
+
+    public async Task<Guid?> ResolveAccountIdAsync(string? key, string? name, CancellationToken ct = default)
+    {
+        if (!string.IsNullOrWhiteSpace(key))
+        {
+            var trimmedKey = key.Trim();
+            var byLegacy = await db.AccountIdentifiers.AsNoTracking()
+                .Where(i => i.ArchivedAt == null && i.AccountId != null && i.IdentifierValue == trimmedKey)
+                .Select(i => i.AccountId)
+                .FirstOrDefaultAsync(ct);
+            if (byLegacy.HasValue) return byLegacy;
+
+            var slug = trimmedKey.StartsWith("atlas:", StringComparison.OrdinalIgnoreCase)
+                ? trimmedKey["atlas:".Length..]
+                : trimmedKey;
+            var bySlug = await db.AccountIdentifiers.AsNoTracking()
+                .Where(i => i.ArchivedAt == null && i.AccountId != null && i.IdentifierType == "snow_atlas_slug" && i.IdentifierValue == slug)
+                .Select(i => i.AccountId)
+                .FirstOrDefaultAsync(ct);
+            if (bySlug.HasValue) return bySlug;
+        }
+
+        if (!string.IsNullOrWhiteSpace(name))
+        {
+            var trimmedName = name.Trim().ToLowerInvariant();
+            var byName = await db.Accounts.AsNoTracking()
+                .Where(a => a.ArchivedAt == null && a.Name.ToLower() == trimmedName)
+                .Select(a => (Guid?)a.Id)
+                .FirstOrDefaultAsync(ct);
+            if (byName.HasValue) return byName;
+        }
+
+        return null;
+    }
+
+    public async Task<(Guid JobId, Guid EntityId)?> FindExistingOutboundJobAsync(string idempotencyKey, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(idempotencyKey)) return null;
+        var trimmed = idempotencyKey.Trim();
+        var existing = await db.OutboundSyncJobs.AsNoTracking()
+            .Where(j => j.IdempotencyKey == trimmed)
+            .Select(j => new { j.Id, j.EntityId })
+            .FirstOrDefaultAsync(ct);
+        return existing is null ? null : (existing.Id, existing.EntityId);
+    }
+
+    public async Task<Guid> CreateLocalCaseAsync(
+        Guid? accountId,
+        string shortDescription,
+        string description,
+        string priority,
+        OrbitActor actor,
+        CancellationToken ct = default)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var caseId = Guid.NewGuid();
+        var caseNumber = $"CS-{DateTime.UtcNow:yyyyMMdd}-{Random.Shared.Next(1000, 9999)}";
+
+        db.Cases.Add(new SharedCase
+        {
+            Id = caseId,
+            AccountId = accountId,
+            CaseSource = "Internal",
+            CaseNumber = caseNumber,
+            IsActive = true,
+            Priority = string.IsNullOrWhiteSpace(priority) ? "P3" : priority.Trim(),
+            State = "Open",
+            ShortDescription = shortDescription,
+            Description = description,
+            OpenedAt = now,
+            CreatedAt = now,
+            CreatedByUserId = actor.UserId,
+            UpdatedAt = now,
+            UpdatedByUserId = actor.UserId
+        });
+
+        db.AuditLogs.Add(new SharedAuditLog
+        {
+            Id = Guid.NewGuid(),
+            ActorUserId = actor.UserId,
+            SourceApp = "orbit",
+            Action = "CaseCreated",
+            EntitySchema = "shared",
+            EntityTable = "cases",
+            EntityId = caseId,
+            DiffJson = System.Text.Json.JsonSerializer.Serialize(new { caseNumber, shortDescription, actor = actor.Name }),
+            OccurredAt = now
+        });
+
+        await db.SaveChangesAsync(ct);
+        return caseId;
+    }
+}
 
 /// <summary>
 /// The same /api/* routes the ORBIT web UI calls in the PowerShell build (Dashboard.ps1 Invoke-Request), so the screens are
@@ -18,7 +163,12 @@ namespace Orbit.Api.Controllers;
 [ApiController]
 [Route("api")]
 [Authorize(Policy = OrbitPolicies.AnyAuthenticated)]
-public sealed class OrbitController(IOrbitReadModel read, IOrbitStateStore store, ILogger<OrbitController> log) : ControllerBase
+public sealed class OrbitController(
+    IOrbitReadModel read,
+    IOrbitStateStore store,
+    ILogger<OrbitController> log,
+    IOutboundSyncDispatcher? outboundDispatcher = null,
+    IOrbitServiceNowGateway? serviceNowGateway = null) : ControllerBase
 {
     internal const string NotConnected = "Not connected yet in the SAMSync build of ORBIT: the live connectors (Snow Atlas, Snow License Manager, Aternity, ServiceNow, Microsoft 365) are still being ported. You're seeing ORBIT's sample data.";
     internal const string ServiceNowNotConnected = "ServiceNow isn't connected in the SAMSync build of ORBIT yet.";
@@ -122,6 +272,221 @@ public sealed class OrbitController(IOrbitReadModel read, IOrbitStateStore store
     [HttpGet("raise-case")]
     [HttpGet("engagement/plan-case")]
     public IActionResult ServiceNowReads() => Ok(new { error = ServiceNowNotConnected });
+
+    [HttpPost("raise-case")]
+    [Authorize(Policy = OrbitPolicies.OrbitWrite)]
+    public async Task<IActionResult> RaiseCase([FromBody] JsonObject? body, CancellationToken ct)
+    {
+        if (serviceNowGateway is null || outboundDispatcher is null)
+        {
+            return Ok(new { ok = false, error = ServiceNowNotConnected });
+        }
+
+        var key = Line(body?["key"], 200);
+        if (key.Length == 0) key = Request.Query["key"].FirstOrDefault()?.Trim() ?? string.Empty;
+        var kind = Line(body?["kind"], 60);
+        if (kind.Length == 0) kind = Request.Query["kind"].FirstOrDefault()?.Trim() ?? "tech";
+        var name = Line(body?["name"] ?? body?["customer"], 120);
+        var title = Line(body?["title"] ?? body?["shortDescription"], 200);
+        var description = ((string?)body?["description"] ?? string.Empty).Trim();
+        if (description.Length > 4000) description = description[..4000];
+        var priority = Line(body?["priority"], 20);
+        if (priority.Length == 0) priority = "P3";
+
+        Guid? accountId = Guid.TryParse((string?)body?["accountId"], out var aid) ? aid : null;
+        if (!accountId.HasValue)
+        {
+            accountId = await serviceNowGateway.ResolveAccountIdAsync(key, name, ct);
+        }
+
+        var connectionId = await serviceNowGateway.FindActiveConnectionIdAsync(accountId, ct);
+        if (!connectionId.HasValue)
+        {
+            return Ok(new { ok = false, error = ServiceNowNotConnected });
+        }
+
+        if (key.Length == 0 && title.Length == 0 && name.Length == 0)
+        {
+            return Ok(new { ok = false, error = "Which customer or issue?" });
+        }
+
+        var shortDescription = title.Length > 0
+            ? title
+            : (name.Length > 0 ? $"{name} - {kind}" : $"{key} - {kind}");
+
+        var idempotencyKey = Line(body?["idempotencyKey"], 120);
+        if (idempotencyKey.Length > 0)
+        {
+            var existing = await serviceNowGateway.FindExistingOutboundJobAsync(idempotencyKey, ct);
+            if (existing.HasValue)
+            {
+                return Ok(new
+                {
+                    ok = true,
+                    queued = true,
+                    deduplicated = true,
+                    jobId = existing.Value.JobId,
+                    caseId = existing.Value.EntityId,
+                    connectionId = connectionId.Value,
+                    status = "Pending"
+                });
+            }
+        }
+
+        var caseId = await serviceNowGateway.CreateLocalCaseAsync(
+            accountId,
+            shortDescription,
+            description.Length > 0 ? description : shortDescription,
+            priority,
+            Actor,
+            ct);
+
+        if (idempotencyKey.Length == 0)
+        {
+            idempotencyKey = $"orbit:raise-case:{caseId:N}";
+        }
+
+        var jobId = await outboundDispatcher.EnqueueAsync(new OutboundSyncJobRequest(
+            ConnectionId: connectionId.Value,
+            SourceApp: "orbit",
+            EntityTable: "shared.cases",
+            EntityId: caseId,
+            Operation: "Create",
+            ExternalId: null,
+            IdempotencyKey: idempotencyKey,
+            Payload: new
+            {
+                caseId,
+                accountId,
+                key,
+                kind,
+                customerName = name,
+                short_description = shortDescription,
+                description = description.Length > 0 ? description : shortDescription,
+                priority,
+                raisedBy = Actor.Name
+            }), ct);
+
+        return Ok(new
+        {
+            ok = true,
+            queued = true,
+            jobId,
+            caseId,
+            connectionId = connectionId.Value,
+            status = "Pending"
+        });
+    }
+
+    [HttpPost("engagement/plan-case")]
+    [Authorize(Policy = OrbitPolicies.OrbitWrite)]
+    public async Task<IActionResult> RaiseEngagementPlanCase([FromBody] JsonObject? body, CancellationToken ct)
+    {
+        if (serviceNowGateway is null || outboundDispatcher is null)
+        {
+            return Ok(new { ok = false, error = ServiceNowNotConnected });
+        }
+
+        var customerId = Line(body?["id"] ?? body?["customerId"], 200);
+        if (customerId.Length == 0) customerId = Request.Query["id"].FirstOrDefault()?.Trim() ?? string.Empty;
+        var entryId = Line(body?["entryId"] ?? body?["planId"], 120);
+        if (entryId.Length == 0) entryId = Request.Query["entryId"].FirstOrDefault()?.Trim() ?? string.Empty;
+        var name = Line(body?["name"] ?? body?["customer"], 120);
+        var title = Line(body?["title"] ?? body?["shortDescription"] ?? body?["text"], 200);
+        var description = ((string?)body?["description"] ?? (string?)body?["text"] ?? string.Empty).Trim();
+        if (description.Length > 4000) description = description[..4000];
+        var priority = Line(body?["priority"], 20);
+        if (priority.Length == 0) priority = "P3";
+
+        Guid? accountId = Guid.TryParse((string?)body?["accountId"], out var aid) ? aid : null;
+        if (!accountId.HasValue)
+        {
+            accountId = await serviceNowGateway.ResolveAccountIdAsync(customerId, name, ct);
+        }
+
+        var connectionId = await serviceNowGateway.FindActiveConnectionIdAsync(accountId, ct);
+        if (!connectionId.HasValue)
+        {
+            return Ok(new { ok = false, error = ServiceNowNotConnected });
+        }
+
+        if (entryId.Length == 0 && customerId.Length == 0 && title.Length == 0)
+        {
+            return Ok(new { ok = false, error = "Which engagement plan item?" });
+        }
+
+        var shortDescription = title.Length > 0
+            ? title
+            : $"Engagement plan action {(entryId.Length > 0 ? entryId : customerId)}";
+
+        var idempotencyKey = Line(body?["idempotencyKey"], 120);
+        if (idempotencyKey.Length == 0 && entryId.Length > 0)
+        {
+            idempotencyKey = $"orbit:plan-case:{(customerId.Length > 0 ? customerId : "cust")}:{entryId}";
+        }
+
+        if (idempotencyKey.Length > 0)
+        {
+            var existing = await serviceNowGateway.FindExistingOutboundJobAsync(idempotencyKey, ct);
+            if (existing.HasValue)
+            {
+                return Ok(new
+                {
+                    ok = true,
+                    queued = true,
+                    deduplicated = true,
+                    jobId = existing.Value.JobId,
+                    caseId = existing.Value.EntityId,
+                    connectionId = connectionId.Value,
+                    status = "Pending"
+                });
+            }
+        }
+
+        var caseId = await serviceNowGateway.CreateLocalCaseAsync(
+            accountId,
+            shortDescription,
+            description.Length > 0 ? description : shortDescription,
+            priority,
+            Actor,
+            ct);
+
+        if (idempotencyKey.Length == 0)
+        {
+            idempotencyKey = $"orbit:plan-case:{caseId:N}";
+        }
+
+        var jobId = await outboundDispatcher.EnqueueAsync(new OutboundSyncJobRequest(
+            ConnectionId: connectionId.Value,
+            SourceApp: "orbit",
+            EntityTable: "shared.cases",
+            EntityId: caseId,
+            Operation: "Create",
+            ExternalId: null,
+            IdempotencyKey: idempotencyKey,
+            Payload: new
+            {
+                caseId,
+                accountId,
+                customerId,
+                entryId,
+                customerName = name,
+                short_description = shortDescription,
+                description = description.Length > 0 ? description : shortDescription,
+                priority,
+                raisedBy = Actor.Name
+            }), ct);
+
+        return Ok(new
+        {
+            ok = true,
+            queued = true,
+            jobId,
+            caseId,
+            connectionId = connectionId.Value,
+            status = "Pending"
+        });
+    }
 
     [HttpGet("engagement/customer")]
     public async Task<IActionResult> EngagementCustomer([FromQuery] string id, CancellationToken ct)

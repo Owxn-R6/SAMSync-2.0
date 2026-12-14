@@ -1,11 +1,5 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
-import {
-  deleteWithFallback,
-  fetchWithFallback,
-  isLocalDevHost,
-  postWithFallback,
-  putWithFallback,
-} from '../api/client';
+import { fetchWithFallback, isLocalDevHost } from '../api/client';
 import { useRole } from '../auth/RoleContext';
 import { CustomPage, PageOverride } from '../types';
 
@@ -23,13 +17,11 @@ export const BUILT_IN_PAGES: BuiltInPageMeta[] = [
   { routePath: '/consultancy', defaultTitle: 'Consultancy', defaultDescription: 'Consultancy projects, order references, and delivery status.' },
   { routePath: '/tasks', defaultTitle: 'Consultancy Tasks', defaultDescription: 'Task-level tracking for active consultancy projects.' },
   { routePath: '/documents', defaultTitle: 'Documents', defaultDescription: 'Healthcheck and Buildsheet section configuration.' },
-  { routePath: '/servers', defaultTitle: 'Server Overview', defaultDescription: 'Hosted server health, storage, services, and automation status.' },
+  // { routePath: '/servers', defaultTitle: 'Server Overview', defaultDescription: 'Hosted server health, storage, services, and automation status.' },
   { routePath: '/reporting', defaultTitle: 'Reporting', defaultDescription: 'Joined Account, Product, and Renewal reporting view.' },
   { routePath: '/bugs-features', defaultTitle: 'Bugs & Features', defaultDescription: 'Internal issue and enhancement tracker.' },
   { routePath: '/cases', defaultTitle: 'Cases', defaultDescription: 'Support cases and priority tracking.' },
   { routePath: '/mappings', defaultTitle: 'ServiceNow Mappings', defaultDescription: 'ServiceNow account reconciliation queue.' },
-  { routePath: '/users', defaultTitle: 'User Management', defaultDescription: 'Administration of user accounts, RBAC roles, access requests, and impersonation auditing.' },
-  { routePath: '/automation', defaultTitle: 'Automation Editor', defaultDescription: 'Build scheduled or event-driven platform rules, inspect job history, and manage sync watermarks.' },
 ];
 
 interface StoredStudioState {
@@ -65,12 +57,6 @@ interface PageContentContextValue {
   overrides: Record<string, PageOverride>;
   customPages: CustomPage[];
   getOverride: (routePath: string) => PageOverride | undefined;
-  saveOverride: (override: PageOverride) => void;
-  resetOverride: (routePath: string) => void;
-  saveCustomPage: (page: CustomPage) => void;
-  deleteCustomPage: (slug: string) => void;
-  exportLayoutJson: () => string;
-  importLayoutJson: (jsonText: string) => void;
 }
 
 const PageContentContext = createContext<PageContentContextValue | undefined>(undefined);
@@ -133,87 +119,12 @@ export const PageContentProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
   const getOverride = (routePath: string) => state.overrides[routePath];
 
-  const saveOverride = (override: PageOverride) => {
-    setState((prev) => ({
-      ...prev,
-      overrides: {
-        ...prev.overrides,
-        [override.routePath]: override,
-      },
-    }));
-    void putWithFallback<PageOverride, PageOverride>(
-      '/pages/overrides',
-      role,
-      override,
-      () => override
-    ).catch(() => {});
-  };
-
-  const resetOverride = (routePath: string) => {
-    setState((prev) => {
-      const next = { ...prev.overrides };
-      delete next[routePath];
-      return { ...prev, overrides: next };
-    });
-    void deleteWithFallback<{ removed?: boolean }>(
-      `/pages/overrides?routePath=${encodeURIComponent(routePath)}`,
-      role,
-      () => ({ removed: true })
-    ).catch(() => {});
-  };
-
-  const saveCustomPage = (page: CustomPage) => {
-    setState((prev) => {
-      const exists = prev.customPages.some((p) => p.slug === page.slug);
-      return {
-        ...prev,
-        customPages: exists
-          ? prev.customPages.map((p) => (p.slug === page.slug ? page : p))
-          : [...prev.customPages, page],
-      };
-    });
-    void postWithFallback<CustomPage, CustomPage>(
-      '/pages/custom',
-      role,
-      page,
-      () => page
-    ).catch(() => {});
-  };
-
-  const deleteCustomPage = (slug: string) => {
-    setState((prev) => ({
-      ...prev,
-      customPages: prev.customPages.filter((p) => p.slug !== slug),
-    }));
-    void deleteWithFallback<{ removed?: boolean }>(
-      `/pages/custom/${encodeURIComponent(slug)}`,
-      role,
-      () => ({ removed: true })
-    ).catch(() => {});
-  };
-
-  const exportLayoutJson = () => JSON.stringify(state, null, 2);
-
-  const importLayoutJson = (jsonText: string) => {
-    const parsed = JSON.parse(jsonText) as StoredStudioState;
-    setState({
-      overrides: parsed.overrides ?? {},
-      customPages: Array.isArray(parsed.customPages) ? parsed.customPages : [],
-    });
-  };
-
   return (
     <PageContentContext.Provider
       value={{
         overrides: state.overrides,
         customPages: state.customPages,
         getOverride,
-        saveOverride,
-        resetOverride,
-        saveCustomPage,
-        deleteCustomPage,
-        exportLayoutJson,
-        importLayoutJson,
       }}
     >
       {children}

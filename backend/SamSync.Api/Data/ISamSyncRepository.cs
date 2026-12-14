@@ -34,6 +34,18 @@ public sealed record AdminNotificationDispatch(
     string? DeepLinkUrl,
     string? SentByEmail);
 
+public enum DocumentMutationStatus
+{
+    Success,
+    NotFound,
+    FrozenConflict
+}
+
+public sealed record DocumentUpdateResult(
+    DocumentMutationStatus Status,
+    SamDocument? Document = null,
+    Guid? FrozenSnapshotId = null);
+
 public interface ISamSyncRepository
 {
     Task<(string DataMode, bool DbConnected)> GetHealthAsync(CancellationToken ct = default);
@@ -60,8 +72,8 @@ public interface ISamSyncRepository
 
     Task<IReadOnlyList<SamDocument>> GetDocumentsAsync(CancellationToken ct = default);
     Task<SamDocument> CreateDocumentAsync(SamDocument document, string actorEmail, CancellationToken ct = default);
-    Task<SamDocument?> UpdateDocumentAsync(string id, SamDocument updated, string actorEmail, CancellationToken ct = default);
-    Task<bool> DeleteDocumentAsync(string id, string actorEmail, CancellationToken ct = default);
+    Task<DocumentUpdateResult> UpdateDocumentAsync(string id, SamDocument updated, string actorEmail, CancellationToken ct = default);
+    Task<DocumentMutationStatus> DeleteDocumentAsync(string id, string actorEmail, CancellationToken ct = default);
 
     Task<IReadOnlyList<MasterServer>> GetServersAsync(CancellationToken ct = default);
 

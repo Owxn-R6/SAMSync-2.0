@@ -12,6 +12,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\SamSyncOrbit.SharedData\SamSyncOrbit.SharedData.csproj" />
+    <ProjectReference Include="..\SamSyncOrbit.Documents\SamSyncOrbit.Documents.csproj" />
   </ItemGroup>
 
 </Project>

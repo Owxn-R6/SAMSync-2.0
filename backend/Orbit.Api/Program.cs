@@ -1,14 +1,18 @@
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.EntityFrameworkCore;
 using Orbit.Api.Auth;
+using Orbit.Api.Controllers;
 using Orbit.Api.Data;
+using SamSyncOrbit.Documents;
 using SamSyncOrbit.SharedData;
+using SamSyncOrbit.SharedData.Messaging;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers();
 builder.Services.AddResponseCompression(o => o.EnableForHttps = true);
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddDocumentGenerator(builder.Configuration);
 
 // Same dual-mode start-up as SamSync.Api: a connection string means PostgreSQL + the shared session cookie,
 // none means local demo mode (in memory, demo user), so the site runs with zero dependencies.
@@ -22,6 +26,9 @@ if (usePostgres)
     builder.Services.AddHostedService<OrbitBootstrapService>();
     builder.Services.AddSingleton<IOrbitReadModel, PostgresOrbitReadModel>();
     builder.Services.AddScoped<IOrbitStateStore, PostgresOrbitStateStore>();
+    builder.Services.AddScoped<IOutboundSyncDispatcher, PostgresOutboundSyncDispatcher>();
+    builder.Services.AddScoped<IConnectorDataQueryService, PostgresConnectorDataQueryService>();
+    builder.Services.AddScoped<IOrbitServiceNowGateway, PostgresOrbitServiceNowGateway>();
     builder.Services.AddAuthentication(SignedCookieAuthHandler.SchemeName)
         .AddScheme<AuthenticationSchemeOptions, SignedCookieAuthHandler>(SignedCookieAuthHandler.SchemeName, _ => { });
 }
@@ -29,6 +36,9 @@ else
 {
     builder.Services.AddSingleton<IOrbitReadModel, DemoReadModel>();
     builder.Services.AddSingleton<IOrbitStateStore, InMemoryOrbitStateStore>();
+    builder.Services.AddScoped<IOutboundSyncDispatcher, NoOpOutboundSyncDispatcher>();
+    builder.Services.AddScoped<IConnectorDataQueryService, DemoConnectorDataQueryService>();
+    builder.Services.AddScoped<IOrbitServiceNowGateway, DemoOrbitServiceNowGateway>();
     builder.Services.AddAuthentication(DemoAuthHandler.SchemeName)
         .AddScheme<AuthenticationSchemeOptions, DemoAuthHandler>(DemoAuthHandler.SchemeName, _ => { });
 }

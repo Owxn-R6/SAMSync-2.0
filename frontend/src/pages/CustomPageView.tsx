@@ -1,5 +1,5 @@
 import React from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import { usePageContent } from '../context/PageContentContext';
 import { sanitizeHtml } from '../utils/sanitizeHtml';
 
@@ -14,8 +14,7 @@ export const CustomPageView: React.FC = () => {
         <div className="card-body">
           <h3>Custom page not found</h3>
           <p>
-            No page exists for <code>/custom/{slug}</code>. Create one in{' '}
-            <Link to="/studio">Page Studio</Link>.
+            No page exists for <code>/custom/{slug}</code>. Create one in the Platform Admin Console (Page Studio).
           </p>
         </div>
       </div>

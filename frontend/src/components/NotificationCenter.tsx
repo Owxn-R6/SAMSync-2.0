@@ -43,7 +43,6 @@ const ROUTE_PRESETS: { label: string; value: string }[] = [
   { label: 'ServiceNow Mappings (/mappings)', value: '/mappings' },
   { label: 'Reporting (/reporting)', value: '/reporting' },
   { label: 'Bugs & Features (/bugs-features)', value: '/bugs-features' },
-  { label: 'User Management (/users)', value: '/users' },
   { label: 'Custom relative path...', value: '__custom__' },
 ];
 

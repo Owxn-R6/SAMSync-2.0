@@ -122,21 +122,54 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
     public Task<SamDocument> CreateDocumentAsync(SamDocument document, string actorEmail, CancellationToken ct = default)
     {
         document.Id = string.IsNullOrWhiteSpace(document.Id) ? $"doc-{Guid.NewGuid():N}"[..12] : document.Id;
+        document.CustomFieldsJson = string.IsNullOrWhiteSpace(document.CustomFieldsJson) ? "{}" : document.CustomFieldsJson;
+        document.FrozenSnapshotId = null;
+        if (!string.IsNullOrWhiteSpace(document.AccountId) && string.IsNullOrWhiteSpace(document.AccountName))
+        {
+            document.AccountName = store.Accounts.FirstOrDefault(a => a.Id == document.AccountId)?.Name ?? string.Empty;
+        }
+        if (!string.IsNullOrWhiteSpace(document.ProjectId) && string.IsNullOrWhiteSpace(document.ProjectName))
+        {
+            document.ProjectName = store.Projects.FirstOrDefault(p => p.Id == document.ProjectId)?.ProjectName ?? string.Empty;
+        }
         store.Documents.Insert(0, document);
         return Task.FromResult(document);
     }
 
-    public Task<SamDocument?> UpdateDocumentAsync(string id, SamDocument updated, string actorEmail, CancellationToken ct = default)
+    public Task<DocumentUpdateResult> UpdateDocumentAsync(string id, SamDocument updated, string actorEmail, CancellationToken ct = default)
     {
         var idx = store.Documents.FindIndex(d => d.Id == id);
-        if (idx < 0) return Task.FromResult<SamDocument?>(null);
+        if (idx < 0) return Task.FromResult(new DocumentUpdateResult(DocumentMutationStatus.NotFound));
+
+        var existing = store.Documents[idx];
+        if (existing.FrozenSnapshotId is not null)
+        {
+            return Task.FromResult(new DocumentUpdateResult(
+                DocumentMutationStatus.FrozenConflict,
+                null,
+                existing.FrozenSnapshotId));
+        }
+
         updated.Id = id;
+        updated.TemplateId ??= existing.TemplateId;
+        if (string.IsNullOrWhiteSpace(updated.CustomFieldsJson))
+        {
+            updated.CustomFieldsJson = existing.CustomFieldsJson;
+        }
+        updated.FrozenSnapshotId = existing.FrozenSnapshotId;
         store.Documents[idx] = updated;
-        return Task.FromResult<SamDocument?>(updated);
+        return Task.FromResult(new DocumentUpdateResult(DocumentMutationStatus.Success, updated));
     }
 
-    public Task<bool> DeleteDocumentAsync(string id, string actorEmail, CancellationToken ct = default)
-        => Task.FromResult(store.Documents.RemoveAll(d => d.Id == id) > 0);
+    public Task<DocumentMutationStatus> DeleteDocumentAsync(string id, string actorEmail, CancellationToken ct = default)
+    {
+        var existing = store.Documents.FirstOrDefault(d => d.Id == id);
+        if (existing is null) return Task.FromResult(DocumentMutationStatus.NotFound);
+        if (existing.FrozenSnapshotId is not null) return Task.FromResult(DocumentMutationStatus.FrozenConflict);
+
+        store.Documents.Remove(existing);
+        return Task.FromResult(DocumentMutationStatus.Success);
+    }
 
     public Task<IReadOnlyList<MasterServer>> GetServersAsync(CancellationToken ct = default)
         => Task.FromResult<IReadOnlyList<MasterServer>>(store.Servers);
