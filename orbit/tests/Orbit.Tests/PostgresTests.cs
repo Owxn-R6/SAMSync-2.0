@@ -18,7 +18,7 @@ static class PostgresTests
 {
     // KEEP IN STEP with db/001, 002 and 004 in SAMSync's repository. Only the parts ORBIT uses
     const string Tables = @"CREATE EXTENSION IF NOT EXISTS citext; CREATE SCHEMA shared; CREATE SCHEMA orbit;
-CREATE TABLE shared.users (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), entra_oid uuid UNIQUE, full_name text NOT NULL, email citext NOT NULL UNIQUE, app_role text NOT NULL DEFAULT 'ReadOnly', is_active boolean NOT NULL DEFAULT true, updated_at timestamptz NOT NULL DEFAULT now(), archived_at timestamptz);
+CREATE TABLE shared.users (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), entra_oid uuid UNIQUE, full_name text NOT NULL, email citext NOT NULL UNIQUE, app_role text NOT NULL DEFAULT 'ReadOnly', team_name text, is_active boolean NOT NULL DEFAULT true, updated_at timestamptz NOT NULL DEFAULT now(), archived_at timestamptz);
 CREATE TABLE shared.local_credentials (user_id uuid PRIMARY KEY REFERENCES shared.users(id) ON DELETE CASCADE, password_hash text NOT NULL, must_change_password boolean NOT NULL DEFAULT true, failed_attempts integer NOT NULL DEFAULT 0, locked_until timestamptz, last_login_at timestamptz, password_updated_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now());
 CREATE TABLE shared.audit_log (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), actor_user_id uuid REFERENCES shared.users(id), source_app text NOT NULL CHECK (source_app IN ('samsync', 'orbit', 'automation', 'notification')), action text NOT NULL, entity_schema text NOT NULL, entity_table text NOT NULL, entity_id uuid, diff_json jsonb NOT NULL DEFAULT '{}'::jsonb, occurred_at timestamptz NOT NULL DEFAULT now());
 CREATE TABLE orbit.configurations (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), config_key text NOT NULL, environment_stage text NOT NULL DEFAULT 'Production' CHECK (environment_stage IN ('Staging', 'Production')), is_active boolean NOT NULL DEFAULT true, value_json jsonb NOT NULL DEFAULT '{}'::jsonb, updated_by_user_id uuid REFERENCES shared.users(id), updated_at timestamptz NOT NULL DEFAULT now(), UNIQUE (config_key, environment_stage));
@@ -82,13 +82,13 @@ INSERT INTO orbit.configurations (config_key, value_json) VALUES ('orbit.engagem
     static object One(NpgsqlDataSource db, string sql) { using (var c = db.CreateCommand(sql)) return c.ExecuteScalar(); }
 #pragma warning restore CA2100
 
-    static Guid Person(NpgsqlDataSource db, string email, string fullName, string pass, bool mustChange = false)
+    static Guid Person(NpgsqlDataSource db, string email, string fullName, string pass, bool mustChange = false, string role = "Admin", string team = "SAM Technical")
     {
         byte[] salt = RandomNumberGenerator.GetBytes(16);
         string hash = "pbkdf2-sha256$310000$" + Convert.ToBase64String(salt) + "$" + Convert.ToBase64String(Rfc2898DeriveBytes.Pbkdf2(pass, salt, 310000, HashAlgorithmName.SHA256, 32));
-        using (var c = db.CreateCommand("WITH u AS (INSERT INTO shared.users (full_name, email, app_role) VALUES (@n, @e::citext, 'Admin') RETURNING id) INSERT INTO shared.local_credentials (user_id, password_hash, must_change_password) SELECT id, @h, @m FROM u RETURNING user_id"))
+        using (var c = db.CreateCommand("WITH u AS (INSERT INTO shared.users (full_name, email, app_role, team_name) VALUES (@n, @e::citext, @r, @t) RETURNING id) INSERT INTO shared.local_credentials (user_id, password_hash, must_change_password) SELECT id, @h, @m FROM u RETURNING user_id"))
         {
-            c.Parameters.AddWithValue("n", fullName); c.Parameters.AddWithValue("e", email); c.Parameters.AddWithValue("h", hash); c.Parameters.AddWithValue("m", mustChange);
+            c.Parameters.AddWithValue("n", fullName); c.Parameters.AddWithValue("e", email); c.Parameters.AddWithValue("h", hash); c.Parameters.AddWithValue("m", mustChange); c.Parameters.AddWithValue("r", role); c.Parameters.AddWithValue("t", team);
             return (Guid)c.ExecuteScalar();
         }
     }
@@ -121,9 +121,9 @@ INSERT INTO orbit.configurations (config_key, value_json) VALUES ('orbit.engagem
 
     static void Everything(NpgsqlDataSource owner, string asOrbit)
     {
-        Guid rob = Person(owner, "rob@softcat.example", "Rob Test", pw), eve = Person(owner, "eve@softcat.example", "Eve Test", pw);
+        Guid rob = Person(owner, "rob@softcat.example", "Rob Test", pw), eve = Person(owner, "eve@softcat.example", "Eve Test", pw, false, "ReadOnly", "Delivery");
         Person(owner, "new@softcat.example", "New Test", pw, true); Person(owner, "guess@softcat.example", "Guess Test", pw);
-        var s = With("ORBIT_SIGNIN", "samsync", "ConnectionStrings__Default", asOrbit, "AUTH_SIGNING_KEY", signingKey, "ORBIT_FIRST_ADMIN", "rob@softcat.example", "ORBIT_LOCK_KEY", Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
+        var s = With("ORBIT_SIGNIN", "samsync", "ConnectionStrings__Default", asOrbit, "AUTH_SIGNING_KEY", signingKey, "ORBIT_ADMIN_SITE", "https://admin.example", "ORBIT_LOCK_KEY", Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
         Action<Action> open = run => WebTests.Open(s, null, () => { at = WebTests.Address; run(); });
         Section("Signing in with SAMSync's email and password");
         foreach (string missing in new[] { "ConnectionStrings__Default", "AUTH_SIGNING_KEY" })
@@ -137,9 +137,9 @@ INSERT INTO orbit.configurations (config_key, value_json) VALUES ('orbit.engagem
             var a = Ask(null, "op", "status"); Check("the page is told which sign-in to show", a.Ok && a.Text("outside") == "samsync" && !a.Yes("setup"));
             Check("nothing works without signing in", Ask(null, "op", "enter").Code == "signin" && Ask(null, "op", "sync", "token", "x").Code == "signin");
             a = SignIn("eve@softcat.example", pw); eves = cookie;
-            Check("a SAMSync person who isn't in ORBIT is told so, and gets no data", a.Code == "nobody" && a["data"] == null && a["token"] == null);
+            Check("somebody in the admin console can open ORBIT, with the role and team it gives them", a.Ok && a.Yes("me", "view") && !a.Yes("me", "admin") && a.Text("me", "home") == "deliv");
             a = SignIn(" ROB@softcat.example ", pw); robs = cookie; token = a.Text("token");
-            Check("the same email and password work here", a.Ok && a.Text("me", "name") == "Rob Test" && a.Yes("me", "admin"));
+            Check("the same email and password work here", a.Ok && a.Text("me", "name") == "Rob Test" && a.Yes("me", "admin") && a.Text("me", "console") == "https://admin.example/");
             Check("the cookie is kept from page code and other sites", setCookie.Contains("httponly", StringComparison.OrdinalIgnoreCase) && setCookie.Contains("secure", StringComparison.OrdinalIgnoreCase) && setCookie.Contains("samesite=strict", StringComparison.OrdinalIgnoreCase));
             var theirs = JsonSerializer.Deserialize<Theirs>(Convert.FromBase64String(Pad(robs.Split('.')[0])));
             Check("SAMSync can read ORBIT's cookie", theirs.UserId == rob && theirs.Email == "rob@softcat.example" && theirs.ExpiresAtUnix > DateTimeOffset.UtcNow.ToUnixTimeSeconds());
@@ -154,11 +154,16 @@ INSERT INTO orbit.configurations (config_key, value_json) VALUES ('orbit.engagem
             a = SignIn("new@softcat.example", pw); Check("a one-time SAMSync password has to be changed in SAMSync", !a.Ok && a.Text("error").Contains("SAMSync") && cookie == "");
             var guesses = Enumerable.Range(0, 12).Select(i => Task.Run(() => { using (var ask = new HttpRequestMessage(HttpMethod.Post, at + "/api") { Content = new StringContent("{\"op\":\"signin\",\"email\":\"guess@softcat.example\",\"pass\":\"wrong" + i + "\"}", Encoding.UTF8, "application/json") }) using (http.Send(ask)) { } })).ToArray(); Task.WaitAll(guesses);
             Check("guessing locks the account, even 12 at once", (int)One(owner, "SELECT failed_attempts FROM shared.local_credentials c JOIN shared.users u ON u.id = c.user_id WHERE u.email = 'guess@softcat.example'") == 5 && SignIn("guess@softcat.example", pw).Text("error").Contains("15 minutes"));
-            Check("SAMSync's record shows who signed in, through ORBIT", (long)One(owner, "SELECT count(*) FROM shared.audit_log WHERE source_app = 'orbit' AND action = 'auth.login' AND actor_user_id = '" + rob + "'") == 1);
+            Check("SAMSync's record shows who signed in, through ORBIT", (long)One(owner, "SELECT count(*) FROM shared.audit_log WHERE source_app = 'orbit' AND action = 'LoginSuccess' AND actor_user_id = '" + rob + "'") == 1);
 
             Section("ORBIT next to SAMSync");
-            Check("an ORBIT admin adds people, and chooses what they see", Ask(robs, "op", "person", "token", token, "name", "Eve Test", "user", "eve@softcat.example", "home", "deliv").Ok && Ask(eves, "op", "enter").Text("me", "home") == "deliv");
-            Check("being an admin in SAMSync doesn't make them one here", !Ask(eves, "op", "enter").Yes("me", "admin"));
+            string evesToken = Ask(eves, "op", "enter").Text("token"); Check("ReadOnly in the admin console can't change anything", Ask(eves, "op", "save", "token", evesToken, "store", "am", "key", "X Ltd", "value", "No").Code == "denied");
+            Do(owner, "UPDATE shared.users SET app_role = 'Lead', team_name = 'FinOps' WHERE email = 'eve@softcat.example'");
+            Check("a new role and team there work here straight away", Ask(eves, "op", "save", "token", evesToken, "store", "am", "key", "W Ltd", "value", "Eve").Ok && Ask(eves, "op", "sync", "token", evesToken).Text("me", "home") == "finops");
+            Check("and what they did is in the shared log, under their name", (long)One(owner, "SELECT count(*) FROM shared.audit_log WHERE source_app = 'orbit' AND action = 'AccountManagerSaved' AND actor_user_id = '" + eve + "' AND diff_json->>'customer' = 'W Ltd'") == 1);
+            Do(owner, "REVOKE INSERT ON shared.audit_log FROM " + new NpgsqlConnectionStringBuilder(asOrbit).Username);
+            Check("if it can't be logged, it isn't saved", Ask(eves, "op", "save", "token", evesToken, "store", "am", "key", "Unlogged Ltd", "value", "Eve").Code == "disk" && !((string)One(owner, "SELECT value_json::text FROM orbit.configurations WHERE config_key = 'orbit.workspace'")).Contains("Unlogged"));
+            Do(owner, "GRANT INSERT ON shared.audit_log TO " + new NpgsqlConnectionStringBuilder(asOrbit).Username);
             Check("work is saved in the database", Ask(robs, "op", "save", "token", token, "store", "am", "key", "X Ltd", "value", "Zoë £ 日本").Ok && ((string)One(owner, "SELECT value_json::text FROM orbit.configurations WHERE config_key = 'orbit.workspace'")).Contains("Zoë £ 日本"));
             Check("customers are connected, with their keys locked", Ask(robs, "op", "conns", "token", token).Size("conns") == 9 && !((string)One(owner, "SELECT value_json::text FROM orbit.configurations WHERE config_key = 'orbit.workspace'")).Contains("demo-secret"));
             Check("and can be read", Ask(robs, "op", "conn.check", "token", token, "name", "Adventure Works").Text("state") == "ok");

@@ -103,8 +103,6 @@ param orbitApiImage string = 'mcr.microsoft.com/azuredocs/containerapps-hellowor
 @description('Container image for ORBIT Site')
 param orbitSiteImage string = 'mcr.microsoft.com/azuredocs/containerapps-helloworld:latest'
 
-@description('The SAMSync email of the person who sets ORBIT up. Only matters while ORBIT is empty.')
-param orbitFirstAdmin string = ''
 
 @secure()
 @description('32 random bytes as base64. Locks the customer keys saved in ORBIT. Keep the same one, or every customer has to be connected again.')
@@ -1068,8 +1066,8 @@ resource orbitApiApp 'Microsoft.App/containerApps@2024-03-01' = if (enableOrbit)
                 value: 'samsync'
               }
               {
-                name: 'ORBIT_FIRST_ADMIN'
-                value: orbitFirstAdmin
+                name: 'ORBIT_ADMIN_SITE'
+                value: enableAdminConsole ? 'https://ca-admin-${environmentName}.${acaEnv.properties.defaultDomain}' : ''
               }
               {
                 name: 'ConnectionStrings__Default'

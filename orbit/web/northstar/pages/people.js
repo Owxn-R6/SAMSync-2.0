@@ -1,4 +1,4 @@
-// People & access (admins)
+// People & access (admins). On a PC, or with Microsoft's sign-in. Next to SAMSync the menu opens the admin console instead (menu.js)
 /* ============================================================ PEOPLE & ACCESS (admins) */
 // "today", "yesterday" or the number of days, counted by calendar day and not by 24 hours
 const dayAgo = (t) => { const d = new Date(t), n = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 864e5); return n <= 0 ? 'today' : n === 1 ? 'yesterday' : 'on ' + d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }); };

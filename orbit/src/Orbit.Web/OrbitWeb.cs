@@ -1,13 +1,15 @@
 // ORBIT for Azure: shows the pages, and passes their requests to the same service the desktop app uses (OrbitStore.cs).
 //
-// WHO GETS IN. Set by ORBIT_SIGNIN. If what it needs is missing, ORBIT refuses everybody. Either way, an ORBIT admin has to have added them too.
-//   samsync    ORBIT's own sign-in page, with the same email and password as SAMSync (SamSyncLogin.cs). What we use now
+// WHO GETS IN. Set by ORBIT_SIGNIN. If what it needs is missing, ORBIT refuses everybody.
+//   samsync    ORBIT's own sign-in page, with the same email and password as SAMSync (SamSyncLogin.cs). What we use now.
+//              People, roles and teams all come from the admin console they share
 //   microsoft  Azure's sign-in stands in front of this app. It sends people to Microsoft, then adds headers saying who they are, and throws away any
 //              an outsider tried to add. Those headers mean nothing without it, so ORBIT checks it's on, and that they're from the right company
 //
 // Settings. The ones marked * are secrets, and belong in Azure's secrets:
 //   ORBIT_SIGNIN         samsync or microsoft
-//   ORBIT_FIRST_ADMIN    needed the first time: the email that may set ORBIT up
+//   ORBIT_ADMIN_SITE     for samsync: the https address of the admin console, so ORBIT's menu can open it
+//   ORBIT_FIRST_ADMIN    for microsoft, needed the first time: the email that may set ORBIT up
 //   ConnectionStrings__Default *  the PostgreSQL database shared with SAMSync. Needed for samsync. Without it, ORBIT saves to a file
 //   AUTH_SIGNING_KEY *   needed for samsync: the same one SAMSync has
 //   ORBIT_LOCK_KEY *     locks customers' keys during development (SecretKeyLocker.cs). Made-up customers only
@@ -69,7 +71,7 @@ public static class OrbitWeb
             if (locker == null && !string.IsNullOrWhiteSpace(vault)) locker = new KeyVaultLocker(vault.Trim(), setting("IDENTITY_ENDPOINT"), setting("IDENTITY_HEADER"), setting("AZURE_CLIENT_ID"));
             if (locker == null && !string.IsNullOrWhiteSpace(lockKey)) locker = new SecretKeyLocker(lockKey);
             var engine = new OrbitEngine(engineFolder, Path.Combine(web, "data", "tech-health.json"));
-            store = new OrbitStore(work, engine.Run, Path.Combine(engineFolder, "customers.demo.json"), locker, signIn, setting("ORBIT_FIRST_ADMIN"));
+            store = new OrbitStore(work, engine.Run, Path.Combine(engineFolder, "customers.demo.json"), locker, signIn, setting("ORBIT_FIRST_ADMIN")) { AdminSite = Https(setting("ORBIT_ADMIN_SITE")) };
         }
         var app = builder.Build();
         if (shut != null) app.Logger.LogError("ORBIT is shut: {Reason}", shut);
@@ -130,6 +132,9 @@ public static class OrbitWeb
         }
         catch (Npgsql.NpgsqlException) { return "{\"ok\":false,\"code\":\"offline\",\"error\":\"ORBIT can't reach its database. Try again in a minute.\"}"; }
     }
+
+    // An address a page may link to, or nothing. Only a whole https one will do
+    static string Https(string s) { Uri at; return Uri.TryCreate((s ?? "").Trim(), UriKind.Absolute, out at) && at.Scheme == "https" ? at.AbsoluteUri : ""; }
 
     static Task Say(HttpContext c, int code, string what) { c.Response.StatusCode = code; c.Response.ContentType = "text/plain; charset=utf-8"; return c.Response.WriteAsync(what); }
 

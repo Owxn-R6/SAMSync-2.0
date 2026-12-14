@@ -8,8 +8,8 @@ param(
     [string]$AllowedClientIp = '149.13.201.77/32',
     [string]$Tag = 'latest',
     [string]$GhcrOwner = 'owxn-r6',
-    # Needed the first time only: the SAMSync email of the person who sets ORBIT up
-    [string]$FirstAdmin = ''
+    # People, roles and teams for ORBIT are managed here, and its menu links to it
+    [string]$AdminAppName = 'ca-admin-dev'
 )
 
 $ErrorActionPreference = 'Continue'
@@ -123,7 +123,6 @@ $lockKey = $null; $others = @()
 $oldApp = az containerapp show -g $ResourceGroup -n $ApiAppName --only-show-errors --query "{env:properties.template.containers[0].env, secrets:properties.configuration.secrets[].name}" -o json 2>$null
 if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($oldApp)) {
     $old = $oldApp | ConvertFrom-Json
-    if (-not $FirstAdmin) { $FirstAdmin = [string]($old.env | Where-Object { $_.name -eq 'ORBIT_FIRST_ADMIN' } | Select-Object -First 1).value }
     # Azure replaces the whole list of secrets at once, so any this script doesn't know about are carried over
     foreach ($n in @($old.secrets | Where-Object { $_ -and $_ -notin 'pg-conn', 'auth-signing-key', 'orbit-lock-key', $ghcrSecretName })) {
         $v = az containerapp secret show -g $ResourceGroup -n $ApiAppName --secret-name $n --only-show-errors --query "value" -o tsv 2>$null
@@ -135,7 +134,6 @@ if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($oldApp)) {
         if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($lockKey)) { throw "Could not read ORBIT's lock key, so nothing has been changed. Try again." }
     }
 }
-if ([string]::IsNullOrWhiteSpace($FirstAdmin)) { throw 'Say who sets ORBIT up: add -FirstAdmin and their SAMSync email.' }
 if (-not $lockKey) {
     $random = New-Object byte[] 32
     $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create(); $rng.GetBytes($random); $rng.Dispose()
@@ -156,7 +154,7 @@ $apiEnvVars = @(
     'ConnectionStrings__Default=secretref:pg-conn'
     'AUTH_SIGNING_KEY=secretref:auth-signing-key'
     'ORBIT_SIGNIN=samsync'
-    "ORBIT_FIRST_ADMIN=$FirstAdmin"
+    "ORBIT_ADMIN_SITE=https://$AdminAppName.$defaultDomain"
     'ORBIT_LOCK_KEY=secretref:orbit-lock-key'
 )
 if (-not [string]::IsNullOrWhiteSpace($storageUrl)) { $apiEnvVars += "STORAGE_ACCOUNT_URL=$storageUrl" }

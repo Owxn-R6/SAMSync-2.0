@@ -15,7 +15,7 @@ function go(change) {
 // Cases are raised one per problem, only from SAM Technical's customer panel or page (opened from its team page, Team actions, Customers or the search), and only by SAM Technical people
 // Who sees the Raise buttons. The service checks it again when the case is saved (OrbitStore.cs), so hiding the button is only for tidiness
 const techView = () => ME.team === 'Technical' && (S.view !== 'team' || S.team === 'tech');
-const canRaise = () => techView();
+const canRaise = () => techView() && !ME.view;
 // What buttons say when the thing they'll do isn't built yet. When one is built, give it its own line in the click list below and delete it from here
 const MSG = { samsync: 'Will open this project in SAMSync once it is connected.', reply: 'Opens the reply, with the case history already loaded.', raise: 'Opens a ServiceNow case, already filled in from what ORBIT knows.', elp: 'Reads the latest licence position and opens the ELP PDF.', tell: 'Sends James Holt a summary with the shortfall and the ELP attached.', pack: 'Builds the renewal pack from every source: health, licences, cases and savings.', key: 'Search for the customer and paste the new secret key. Connected customers stay out of sight.', addsrc: 'Pick a source, enter its keys, and its data appears everywhere it\'s useful.' };
 // THE MAIN CLICK LIST. Buttons don't have their own code: they carry a label such as data-act="settings" or data-view="customers", and this finds it and acts.

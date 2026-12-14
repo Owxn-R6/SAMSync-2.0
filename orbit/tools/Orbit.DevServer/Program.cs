@@ -1,7 +1,8 @@
 // For developers: shows ORBIT's pages in an ordinary browser, with the real accounts and saving service on a throwaway data folder.
 // Add an email address at the end to see the Azure version, as if Microsoft had signed that person in. The first one becomes the admin.
+// Add a role and a team as well to see it next to SAMSync, as if the admin console had given them those: rob@x.example Admin "SAM Technical"
 // Only this PC can reach it. Never point it at ORBIT's real data folder.
-//   dotnet run --project tools/Orbit.DevServer -- <web folder> <throwaway data folder> [port] [email]
+//   dotnet run --project tools/Orbit.DevServer -- <web folder> <throwaway data folder> [port] [email] [role] [team]
 using System;
 using System.IO;
 using System.Net;
@@ -16,8 +17,8 @@ static class Program
         int port = args.Length > 2 ? int.Parse(args[2]) : 8795;
         string email = args.Length > 3 ? args[3] : null;
         var engine = new OrbitEngine(engineFolder, Path.Combine(web, "data", "tech-health.json"));
-        var store = new OrbitStore(data, engine.Run, Path.Combine(engineFolder, "customers.demo.json"), new WindowsKeyLocker(), email == null ? null : "microsoft", email);
-        var visitor = email == null ? null : new Visitor { Id = "dev-" + email, Email = email, Name = email.Split('@')[0] };
+        var store = new OrbitStore(data, engine.Run, Path.Combine(engineFolder, "customers.demo.json"), new WindowsKeyLocker(), email == null ? null : args.Length > 4 ? "samsync" : "microsoft", email) { AdminSite = "https://admin.example/" };
+        var visitor = email == null ? null : new Visitor { Id = "dev-" + email, Email = email, Name = email.Split('@')[0], Role = args.Length > 4 ? args[4] : null, Team = args.Length > 5 ? args[5] : null };
         var server = new HttpListener(); server.Prefixes.Add("http://localhost:" + port + "/"); server.Start();
         Console.WriteLine("ORBIT's pages: http://localhost:" + port + "/northstar/index.html");
         while (true)

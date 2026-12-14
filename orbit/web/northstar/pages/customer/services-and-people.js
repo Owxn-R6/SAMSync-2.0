@@ -28,7 +28,7 @@ function saveSvc() {
 // SAMPLE: the consultants who can be picked. A name that isn't here can still be typed
 const CONSULTANTS = ['Rob', 'Alex Reed'];
 const ALIGN = {};
-const canAlign = () => ME.admin || ME.team === 'Technical';
+const canAlign = () => !ME.view && (ME.admin || ME.team === 'Technical');
 const fromProject = (c) => { const p = projOf(c); return p ? p.who0 || p.who : ''; };
 // Are they being set up? Only then do they have an aligned consultant
 const hasJob = (c) => !!projOf(c) || inSetup(c);
@@ -49,7 +49,7 @@ document.addEventListener('click', (e) => { const b = e.target.closest('[data-al
   go(() => { S.set = b.dataset.align; S.mode = null; S.tgt = null; S.logo = undefined; }); setTimeout(() => { const i = document.getElementById(b.dataset.field || 'aligned'); if (i) { i.focus(); i.select(); } }, 450); });
 // The Softcat people on a customer page: aligned consultant, account manager, plus Intelligence and CJT contacts when the customer has them
 function softcatTeam(c) {
-  const v = CSET[c.n] || {}, con = alignedTo(c), edit = canAlign() ? `<button class="plink" data-align="${E(c.n)}" aria-label="${con ? 'Change' : 'Choose'} the aligned consultant">${con ? 'Change' : 'Choose'}</button>` : '', rows = (hasJob(c) ? [['Aligned consultant, SAM Technical', con || 'Not aligned yet', '#3aa0ff', edit]] : []).concat([['Account manager', c.am || NOAM, '#7d8499', `<button class="plink" data-align="${E(c.n)}" data-field="acctmgr" aria-label="Change the account manager">Change</button>`]], SVC.filter(([k]) => v[k]).map(([k, , , , team, col]) => [team, v[k + 'Name'] || 'No contact set', col]));
+  const v = CSET[c.n] || {}, con = alignedTo(c), edit = canAlign() ? `<button class="plink" data-align="${E(c.n)}" aria-label="${con ? 'Change' : 'Choose'} the aligned consultant">${con ? 'Change' : 'Choose'}</button>` : '', rows = (hasJob(c) ? [['Aligned consultant, SAM Technical', con || 'Not aligned yet', '#3aa0ff', edit]] : []).concat([['Account manager', c.am || NOAM, '#7d8499', `${ME.view ? '' : `<button class="plink" data-align="${E(c.n)}" data-field="acctmgr" aria-label="Change the account manager">Change</button>`}`]], SVC.filter(([k]) => v[k]).map(([k, , , , team, col]) => [team, v[k + 'Name'] || 'No contact set', col]));
   return `<div class="steam"><h4>At Softcat</h4>${rows.map(([r, n, col, more]) => `<div class="person"><span class="av" style="width:30px;height:30px;font-size:11px;background:${col}">${E(n).split(' ').map((w) => w[0]).join('').slice(0, 2)}</span><div><b>${E(n)}</b><small>${r}</small></div>${more || ''}</div>`).join('')}<h4>At ${E(c.n)}</h4></div>`;
 }
 document.addEventListener('change', (e) => { const k = e.target.dataset && e.target.dataset.svc; if (!k) return; const row = document.querySelector(`[data-svcrow="${k}"]`); row.classList.toggle('open', e.target.checked); if (e.target.checked) setTimeout(() => document.getElementById('svc-' + k)?.focus(), 200); });

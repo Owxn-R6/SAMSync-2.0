@@ -20,7 +20,48 @@ static class StoreTests
     static string[] List(params string[] l) { return l; }
     static string FiveWrong(string user) { return string.Join(",", Enumerable.Range(0, 5).Select(i => Ask("op", "login", "user", user, "pass", "wrong wrong").Code)); }
 
-    public static void Run() { People(); Connections(); Morning(); }
+    public static void Run() { People(); Console(); Connections(); Morning(); }
+
+    // Stands in for the shared database: keeps the work in memory, and the log lines that came with it
+    class Shared : ISavedWork
+    {
+        public string Kept; public bool Fail; public readonly List<Done> Lines = new List<Done>();
+        public bool KeepsLog { get { return true; } }
+        public List<string> Read() { return Kept == null ? new List<string>() : new List<string> { Kept }; }
+        public void Write(string json, IList<Done> done = null) { if (Fail) throw new IOException(); Kept = json; Lines.AddRange(done); }
+    }
+
+    static void Console()
+    {
+        var work = new Shared(); store = new OrbitStore(work, null, null, null, "samsync") { AdminSite = "https://admin.example/" };
+        Func<string, string, string, Visitor> who = (n, role, team) => new Visitor { Id = "samsync:" + n, Email = n + "@softcat.example", Name = n + " Test", Role = role, Team = team };
+        Func<Visitor, object[], Answer> ask = (v, pairs) => { raw = store.Handle(Json.Write(With(pairs)), v); return new Answer(raw); };
+        Func<Visitor, Answer> enter = v => ask(v, new object[] { "op", "enter" });
+        Func<Visitor, string, string, string, object, Answer> save = (v, t, s, k, value) => ask(v, new[] { "op", "save", "token", t, "store", s, "key", k, "value", value });
+        Section("People from the admin console");
+        var rob = who("rob", "Admin", "SAM Technical"); var a = enter(rob); string robs = a.Text("token");
+        Check("an Admin there is an admin here, with nobody adding them", a.Ok && a.Yes("me", "admin") && a.Text("me", "home") == "tech" && a.Size("me", "areas") == 6);
+        Check("only admins are told where the console is", a.Text("me", "console") == "https://admin.example/" && enter(who("sam", "Lead", "Delivery")).Text("me", "console") == "");
+        Check("the team there is their home team here", new[] { "SAM Intelligence|intel", "delivery team|deliv", "  Customer  Journey |cjt", "CJT|cjt", "FinOps|finops", "Aternity DEX|dex", "technical|tech" }.All(x => enter(who("t", "Support", x.Split('|')[0])).Text("me", "home") == x.Split('|')[1]));
+        Check("a team ORBIT doesn't know gives nobody SAM Technical's rights", new[] { "", null, "SAM Technicall", "Not SAM Technical", "SAM Technical, Delivery" }.All(x => enter(who("t", "Support", x)).Text("me", "home") == ""));
+        var eve = who("eve", "Consultant", "Delivery"); string eves = enter(eve).Text("token");
+        Check("everyday roles can do everyday work, and no more", !enter(eve).Yes("me", "view") && save(eve, eves, "am", "X Ltd", "Zoe").Ok && save(eve, eves, "cust", "X Ltd", With()).Code == "denied" && save(eve, eves, "rules", "X Ltd", With()).Code == "denied" && save(eve, eves, "raised", "X Ltd", With("k", "1")).Code == "denied");
+        eve = who("eve", "Consultant", "SAM Technical"); Check("a new team there works here straight away, without signing in again", save(eve, eves, "raised", "X Ltd", With("k", "1")).Ok);
+        eve = who("eve", "Admin", "SAM Technical"); Check("so does becoming an admin", ask(eve, new object[] { "op", "sync", "token", eves }).Yes("me", "admin") && save(eve, eves, "cust", "Y Ltd", With("plats", new string[0])).Ok);
+        eve = who("eve", "ReadOnly", "SAM Technical"); Check("and losing it", save(eve, eves, "cust", "Y Ltd", null).Code == "denied" && !ask(eve, new object[] { "op", "sync", "token", eves }).Yes("me", "admin"));
+        Check("ReadOnly can look at everything and change nothing", ask(eve, new object[] { "op", "sync", "token", eves }).Yes("me", "view") && new[] { "cust", "plats", "am", "svc", "align", "rules", "logos", "raised" }.All(s => save(eve, eves, s, "X Ltd", "x").Code == "denied") && save(eve, eves, "am", "X Ltd", null).Code == "denied");
+        Check("a role ORBIT doesn't know is treated the same", enter(who("odd", "Owner", "SAM Technical")).Yes("me", "view") && enter(who("odd", null, null)).Yes("me", "view") && enter(who("odd", "admin ", "")).Yes("me", "view") && !enter(who("odd", "admin", "")).Yes("me", "admin"));
+        Check("ORBIT's own people list is closed, even to admins", new[] { "people", "person", "active", "reset" }.All(op => ask(rob, new object[] { "op", op, "token", robs, "name", "Mal", "user", "mal@softcat.example", "home", "tech", "admin", true }).Code == "denied"));
+        Check("nobody gets in without being signed in to SAMSync", enter(null).Code == "signin" && enter(new Visitor { Email = "rob@softcat.example", Role = "Admin" }).Code == "signin" && ask(eve, new object[] { "op", "sync", "token", robs }).Code == "signin");
+        var moved = who("new", "Support", "Delivery"); moved.Email = "rob@softcat.example"; Check("somebody given an old email gets their own account, not the last person's", enter(moved).Ok && enter(moved).Text("me", "id") != enter(rob).Text("me", "id") && !enter(moved).Yes("me", "admin"));
+
+        Section("The shared log");
+        Check("what people do is logged under their name, with the customer", work.Lines.Any(l => l.Who == "samsync:eve" && l.Action == "AccountManagerSaved" && l.Customer == "X Ltd") && work.Lines.Any(l => l.Action == "CaseRaised") && work.Lines.Any(l => l.Action == "CustomerSaved") && work.Lines.Count(l => l.Who == "samsync:rob" && l.Action == "OrbitFirstOpened") == 1);
+        Check("and isn't kept twice", !work.Kept.Contains("AccountManagerSaved") && !work.Kept.Contains("account manager for"));
+        int before = work.Lines.Count; Check("a refusal logs nothing as done", save(eve, eves, "am", "X Ltd", "No").Code == "denied" && work.Lines.Count == before);
+        robs = enter(rob).Text("token"); work.Fail = true; Check("a save that fails is never logged later", save(rob, robs, "am", "X Ltd", "Lost").Code == "disk"); work.Fail = false;
+        Check("and the next one is", save(rob, robs, "am", "Z Ltd", "Kept").Ok && work.Lines.Count == before + 1 && work.Lines.Last().Customer == "Z Ltd");
+    }
 
     static void People()
     {

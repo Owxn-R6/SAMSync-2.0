@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { RefreshCw, X } from 'lucide-react';
 import { adminApi, ApiError } from '../api/adminApi';
 import { AuditLogItem } from '../types';
@@ -7,16 +7,26 @@ interface AuditLogPageProps {
   onToast: (msg: string, kind?: 'info' | 'error') => void;
 }
 
+// One log each for SAMSync and ORBIT. Everything also has the admin console's own changes and the background jobs
+const LOGS = [
+  { app: 'samsync', label: 'SAMSync audit', intro: 'What people did in SAMSync 2.0, including signing in.' },
+  { app: 'orbit', label: 'ORBIT audit', intro: 'What people did in ORBIT, including signing in.' },
+  { app: '', label: 'Everything', intro: 'Both apps, plus the Admin Console and automation.' },
+];
+
 export const AuditLogPage: React.FC<AuditLogPageProps> = ({ onToast }) => {
   const [items, setItems] = useState<AuditLogItem[]>([]);
   const [total, setTotal] = useState(0);
-  const [sourceApp, setSourceApp] = useState('');
+  const [log, setLog] = useState('samsync');
+  const [sourceApp, setSourceApp] = useState('samsync');
   const [search, setSearch] = useState('');
   const [offset, setOffset] = useState(0);
   const [selected, setSelected] = useState<AuditLogItem | null>(null);
   const limit = 50;
+  const latest = useRef(0);
 
   const load = async (nextOffset = offset) => {
+    const request = ++latest.current; // a slow answer for one log must never show under another
     try {
       const qs = new URLSearchParams();
       if (sourceApp) qs.set('sourceApp', sourceApp);
@@ -25,9 +35,11 @@ export const AuditLogPage: React.FC<AuditLogPageProps> = ({ onToast }) => {
       qs.set('offset', String(nextOffset));
 
       const res = await adminApi.get<{ total: number; items: AuditLogItem[] }>(`/api/audit?${qs.toString()}`);
+      if (request !== latest.current) return;
       setItems(res.items);
       setTotal(res.total);
     } catch (err) {
+      if (request !== latest.current) return;
       onToast(err instanceof ApiError ? err.message : 'Failed to load audit log.', 'error');
     }
   };
@@ -37,12 +49,22 @@ export const AuditLogPage: React.FC<AuditLogPageProps> = ({ onToast }) => {
     setOffset(0);
   }, [sourceApp]);
 
+  const openLog = (app: string) => {
+    if (app === log) return;
+    setItems([]);
+    setTotal(0);
+    setLog(app);
+    if (app === sourceApp) void load(0);
+    else setSourceApp(app);
+    setOffset(0);
+  };
+
   return (
     <div>
       <div className="page-header">
         <div>
-          <h1>Unified Platform Audit Log</h1>
-          <p>Immutable `shared.audit_log` stream across SAMSync 2.0, ORBIT, and the Admin Console.</p>
+          <h1>{log ? LOGS.find((l) => l.app === log)?.label : 'Unified Platform Audit Log'}</h1>
+          <p>{LOGS.find((l) => l.app === log)?.intro}</p>
         </div>
         <button type="button" className="btn" onClick={() => void load(offset)}>
           <RefreshCw size={14} />
@@ -50,16 +72,26 @@ export const AuditLogPage: React.FC<AuditLogPageProps> = ({ onToast }) => {
         </button>
       </div>
 
+      <div className="tabs">
+        {LOGS.map((l) => (
+          <button key={l.label} type="button" className={`tab-btn ${log === l.app ? 'active' : ''}`} onClick={() => openLog(l.app)}>
+            {l.label}
+          </button>
+        ))}
+      </div>
+
       <div className="card">
         <div className="card-header">
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', flex: 1 }}>
-            <select value={sourceApp} onChange={(e) => setSourceApp(e.target.value)} style={{ maxWidth: 180 }}>
-              <option value="">All Source Apps</option>
-              <option value="admin">admin</option>
-              <option value="samsync">samsync</option>
-              <option value="orbit">orbit</option>
-              <option value="automation">automation</option>
-            </select>
+            {log === '' && (
+              <select value={sourceApp} onChange={(e) => setSourceApp(e.target.value)} style={{ maxWidth: 180 }}>
+                <option value="">All Source Apps</option>
+                <option value="admin">admin</option>
+                <option value="samsync">samsync</option>
+                <option value="orbit">orbit</option>
+                <option value="automation">automation</option>
+              </select>
+            )}
             <input
               type="text"
               placeholder="Search action, table, or diff JSON..."

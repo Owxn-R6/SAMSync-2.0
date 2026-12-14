@@ -1,7 +1,7 @@
 // Small tools every page uses: finding a customer, colours, money, safe text (E), icons and the ORBIT wordmark
 // Each source's colour, by name. A new source needs a colour here, or its tag shows in ORBIT purple
 const SC = Object.fromEntries(SOURCES.map((s) => [s.n, s.c])); SC.Renewals = '#F06BC8'; SC.Engagement = '#e8a33d';
-const ME = { name: '', team: '', home: 'tech', areas: [], admin: false };   // whoever is signed in, as told by ORBIT's service (setMe). admin: sees People & access and Sources
+const ME = { name: '', team: '', home: 'tech', areas: [], admin: false, view: false, console: '' };   // whoever is signed in, as told by ORBIT's service (setMe). admin: sees People & access and Sources. home is '' when the admin console gives them no team ORBIT knows. view: can look but not change anything. console: the admin console's address, for admins next to SAMSync
 SC['Snow License Manager'] = '#3aa0ff'; SC['Flexera One'] = '#ff6f5e'; SC['IT Visibility'] = '#ffa347'; SC['Flexera CCO'] = '#f2d230'; SC.Xensam = '#e04f8f';
 // A customer added in Sources: the same shape as the sample ones, but with no numbers yet. added: true is how pages know not to expect any
 const newCust = (o) => ({ n: o.n, am: o.am || '', plats: newNames(o.plats || []), plat: (o.plats || [])[0] || '', dev: 0, err: [], contacts: [], added: true, sn: o.sn || null });

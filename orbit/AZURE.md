@@ -12,9 +12,18 @@
 These are the same two the old ORBIT used, so the address hasn't changed. The old one is in GitHub's history.
 
 - **Sign-in:** ORBIT's own sign-in page, with the same email and password as SAMSync.
-- **Who can do what:** decided in ORBIT's People & access. Being an admin in SAMSync doesn't make somebody one in ORBIT.
+- **People:** managed in the admin console, for SAMSync and ORBIT together. ORBIT has no list of its own here: **People & access** in its menu opens the console. Changes there work in ORBIT straight away.
+
+| In the admin console | In ORBIT |
+|---|---|
+| Admin | ORBIT admin: everyday work, plus customers and Sources |
+| Lead, Consultant, Support, CJT | Everyday work |
+| ReadOnly | Can look at everything and change nothing |
+| Team | Their home team: SAM Technical, SAM Intelligence, Delivery, Aternity DEX, Customer Journey or FinOps. Anything else counts as no team. Everybody can look at every team's pages |
+
+- **Log:** everything people change in ORBIT goes in `shared.audit_log`, marked `orbit`, so the console's audit page shows it. If it can't be logged, it isn't saved.
 - **Saving:** in SAMSync's PostgreSQL, in one row of `orbit.configurations` called `orbit.workspace`. ORBIT doesn't change the database's layout.
-- **Outside `orbit`** it only records sign-ins: in `shared.local_credentials`, and in `shared.audit_log` marked `orbit`.
+- **Outside `orbit`** it only writes sign-ins, in `shared.local_credentials`, and the log.
 
 ## Send an update
 
@@ -23,18 +32,18 @@ These are the same two the old ORBIT used, so the address hasn't changed. The ol
 3. Run the go-live script from the repository's folder, signed in to Azure (`az login`), with that tag:
 
 ```powershell
-./infra/deploy-orbit-dev.ps1 -ResourceGroup <resource group> -Tag sha-1234567 -FirstAdmin <your SAMSync email>
+./infra/deploy-orbit-dev.ps1 -ResourceGroup <resource group> -Tag sha-1234567
 ```
 
-`-FirstAdmin` is only needed the first time. To go back, run it again with the tag from before.
+To go back, run it again with the tag from before.
 
 It copies the database connection and sign-in key from SAMSync's own app without showing them, and makes ORBIT's lock key the first time.
 
 ## Check it
 
 1. On the VPN, the address opens ORBIT's sign-in page. Off the VPN, it doesn't open.
-2. The first admin signs in with their SAMSync password and gets in. Anybody else is told to ask an admin.
-3. In **People & access**, add one more person by email. They can now sign in.
+2. Anybody active in the admin console signs in with their SAMSync password. Make sure at least one Admin there can get in.
+3. As an Admin, **People & access** in the menu opens the admin console. Change something in ORBIT, and it shows on the console's audit page.
 
 If it says "ORBIT isn't ready yet", the reason is in `ca-orbit-api-dev`'s log. The first page can take up to a minute: Azure puts ORBIT to sleep when nobody is using it.
 

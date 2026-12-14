@@ -26,6 +26,7 @@
 .side { display: flex; flex-direction: column; padding: 20px 14px 16px; gap: 2px; }
 .side .logo { padding: 6px 12px 24px; font-size: 21px; }
 .nav { display: flex; align-items: center; gap: 11px; width: 100%; padding: 8px 10px; border-radius: 9px; color: var(--text-2); font-weight: 500; text-align: left; transition: background .15s, color .15s; }
+a.nav { text-decoration: none; } a.nav .chev { margin-left: auto; font-size: 13px; line-height: 1; }
 .nav:hover { background: var(--hover); color: var(--text); }
 .nav.on { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: var(--shadow); }
 .nav.on .i { color: var(--pink); }
