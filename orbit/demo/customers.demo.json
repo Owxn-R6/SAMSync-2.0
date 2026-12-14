@@ -1,0 +1,18 @@
+{
+  "_about": "DEMO connections: the fake Snow Atlas and ServiceNow on this PC. serviceNowId can be the account number (ACC...) or the account's sys_id: ORBIT always links on the sys_id. Real customers go in customers.json, with their secret kept encrypted (never in this file).",
+  "defaultTargetPct": 70,
+  "reportingDays": 7,
+  "serviceNow": { "baseUrl": "http://localhost:8797", "user": "orbit.demo", "caseTable": "sn_customerservice_case", "accountTable": "customer_account", "accountField": "account" },
+  "extenderVersionUrl": "http://localhost:8796/extender/Extender_version.json",
+  "customers": [
+    { "id": "contoso",   "name": "Contoso Ltd",          "baseUrl": "http://localhost:8796", "tenantId": "t-contoso",   "clientId": "demo-contoso", "serviceNowId": "ACC0010001" },
+    { "id": "litware",   "name": "Litware Inc",          "baseUrl": "http://localhost:8796", "tenantId": "t-litware",   "clientId": "demo-litware", "serviceNowId": "ACC0010002" },
+    { "id": "northwind", "name": "Northwind Traders",    "baseUrl": "http://localhost:8796", "tenantId": "t-northwind", "clientId": "demo-northwind", "serviceNowId": "ACC0010003" },
+    { "id": "woodgrove", "name": "Woodgrove Bank",       "baseUrl": "http://localhost:8796", "tenantId": "t-woodgrove", "clientId": "demo-woodgrove", "serviceNowId": "ACC0010004" },
+    { "id": "tailspin",  "name": "Tailspin Toys",        "baseUrl": "http://localhost:8796", "tenantId": "t-tailspin",  "clientId": "demo-tailspin", "serviceNowId": "ACC0010005" },
+    { "id": "wideworld", "name": "Wide World Importers", "baseUrl": "http://localhost:8796", "tenantId": "t-wideworld", "clientId": "demo-wideworld", "targetPct": 85 },
+    { "id": "fabrikam",  "name": "Fabrikam Inc",         "baseUrl": "http://localhost:8796", "tenantId": "t-fabrikam",  "clientId": "demo-fabrikam", "serviceNowId": "ACC0010007" },
+    { "id": "adventure", "name": "Adventure Works",      "baseUrl": "http://localhost:8796", "tenantId": "t-adventure", "clientId": "demo-adventure", "serviceNowId": "ACC0010008" },
+    { "id": "proseware", "name": "Proseware",            "baseUrl": "http://localhost:8796", "tenantId": "t-proseware", "clientId": "demo-proseware", "serviceNowId": "e3c9aaf32e6e295a4944a979ba759096" }
+  ]
+}

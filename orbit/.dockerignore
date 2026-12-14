@@ -1,0 +1,16 @@
+# Never sent into the container's build: built files, and anything that could hold a key or saved work
+**/bin
+**/obj
+app
+app-azure
+.git
+.github
+.vs
+**/*.env
+**/*.pfx
+**/*.key
+**/orbit-store.json*
+demo/customers.json
+tests
+open-code
+vendor/webview2-sdk/*.dll

@@ -1,0 +1,12 @@
+/* Front door (Briefing) */
+.front { max-width: 860px; margin: 0 auto; padding-top: 7vh; }
+.doors { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.door { display: flex; align-items: center; gap: 15px; padding: 20px; text-align: left; border-radius: 16px; background: var(--surface); border: 1px solid var(--line); transition: border-color .18s, background .18s; }
+.door:hover { background: var(--hover); border-color: color-mix(in srgb, var(--tc) 55%, transparent); } .door:focus-visible { outline: 2px solid var(--tc); outline-offset: 2px; }
+.door.mine { grid-column: 1 / -1; padding: 26px 22px; border-color: color-mix(in srgb, var(--tc) 38%, transparent); background: linear-gradient(100deg, color-mix(in srgb, var(--tc) 13%, var(--surface)), var(--surface) 65%); }
+.door .dn { flex: 1; min-width: 0; } .door .dn b { font-size: 16px; font-weight: 600; } .door.mine .dn b { font-size: 21px; } .door .dn em { margin-left: 10px; font-style: normal; font-size: 12px; color: var(--tc); }
+.door .dn small { display: block; margin-top: 4px; font-size: 13px; color: var(--muted); } .door .dn strong { color: var(--text); font-weight: 600; }
+.door:hover .chev { transform: translateX(3px); }
+.door:not(.mine):last-child:nth-child(even) { grid-column: 1 / -1; }
+.runcard { margin-bottom: 18px; }
+@media (max-width: 760px) { .doors { grid-template-columns: 1fr; } }

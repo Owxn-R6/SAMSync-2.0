@@ -1,0 +1,19 @@
+/* Teams: in the menu, and one page per team (same layout for every team, tinted with the team's colour) */
+/* --tc is the colour of the team whose page it is, set at the top of each page. Use var(--tc) to tint something for every team at once */
+.side { overflow-y: auto; scrollbar-width: none; }
+.tdot { flex: none; width: 9px; height: 9px; margin: 0 4.5px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 20%, transparent); transition: box-shadow .2s, transform .2s; }
+.nav:hover .tdot, .nav.on .tdot { transform: scale(1.15); box-shadow: 0 0 0 4px color-mix(in srgb, var(--c) 28%, transparent), 0 0 12px var(--c); }
+.nav em.home { margin-left: auto; font-style: normal; font-size: 10.5px; font-weight: 600; color: var(--muted); }
+.teampage { position: relative; }
+.teampage::before { content: ""; position: absolute; left: -60px; right: -60px; top: -60px; height: 260px; pointer-events: none; background: radial-gradient(600px 220px at 20% 0%, color-mix(in srgb, var(--tc) 16%, transparent), transparent 70%); view-transition-name: teamglow; }
+.teampage .eyebrow.tc { color: var(--tc); }
+.teampage h1 { view-transition-name: teamtitle; width: fit-content; }
+.teampage .kpi { border-top: 2px solid color-mix(in srgb, var(--tc) 55%, transparent); }
+.fedby { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: flex-end; max-width: 360px; }
+.fedby small { color: var(--muted); margin-right: 2px; }
+.areas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-bottom: 18px; }
+.areas .sub { margin: 4px 20px 0; color: var(--muted); font-size: 12.5px; }
+.li.static { cursor: default; }
+.note { display: flex; gap: 10px; align-items: center; padding: 11px 16px; margin-bottom: 16px; border-radius: 12px; background: rgba(232,163,61,.1); color: var(--text-2); font-size: 13px; }
+.note .i { width: 16px; height: 16px; color: var(--amber); flex: none; }
+.note.live { background: rgba(58,160,255,.09); } .note.live .i { color: #3aa0ff; }

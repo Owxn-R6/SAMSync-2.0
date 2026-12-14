@@ -1,24 +1,23 @@
 name: ORBIT - build, test and publish containers
 
 # Separate from build-containers.yml so SAMSync's own images and triggers are untouched.
-# Only main publishes :latest. SAMSync-Orbit-Combi publishes :orbit-combi, other branches their branch name, all with :sha-<short>.
+# Only main publishes :latest. Other branches publish their own name, and all of them :sha-<short>.
+# It has no way into Azure. Going live is always somebody running infra/deploy-orbit-dev.ps1
 on:
   push:
     branches:
       - main
-      - SAMSync-Orbit-Combi
       - 'orbit/**'
     paths:
-      - 'backend/**'
+      - 'orbit/**'
       - 'orbit-frontend/**'
+      - 'backend/**'
       - 'infra/**'
-      - 'db/**'
       - 'SamSync.sln'
       - '.github/workflows/orbit-build.yml'
   pull_request:
     branches:
       - main
-      - SAMSync-Orbit-Combi
   workflow_dispatch:
 
 permissions:
@@ -29,63 +28,94 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test:
-    name: Build solution, run tests, check Bicep
+  # SAMSync shares this repository, so make sure a change to ORBIT hasn't broken it
+  shared:
+    name: SAMSync builds, Bicep compiles, no secrets
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up .NET 8
-        uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
-
-      - name: Build every .NET project (SAMSync + ORBIT)
+      - name: Build SAMSync
         run: dotnet build SamSync.sln -c Release
-
-      - name: ORBIT API tests
-        run: dotnet test backend/Orbit.Api.Tests/Orbit.Api.Tests.csproj -c Release --no-build --logger "console;verbosity=normal"
-
       - name: Bicep compiles (no Azure sign-in needed)
         run: |
           az bicep install
           az bicep build --file infra/main.bicep --stdout > /dev/null
-
-      - name: No secrets or local ORBIT stores in the repository
+      - name: No secrets or saved ORBIT work in the repository
         run: |
-          # DemoData is ORBIT's fictional sample data (checked by the tests), everything else matching is a local ORBIT store
-          bad=$(git ls-files | grep -v '^backend/Orbit.Api/DemoData/' | grep -Ei '(^|/)(config\.json|atlas-.*\.xml|snow-.*\.xml|servicenow-.*\.xml|microsoft-token\.xml|engagement\.json|techhealth\.json|last-results\.json|elp-.*\.json)$' || true)
-          if [ -n "$bad" ]; then echo "ORBIT local data files must never be committed:"; echo "$bad"; exit 1; fi
+          bad=$(git ls-files | grep -Ei '(^|/)(config\.json|atlas-.*\.xml|snow-.*\.xml|servicenow-.*\.xml|microsoft-token\.xml|orbit-store\.json.*|.*\.pfx|.*\.env)$' || true)
+          if [ -n "$bad" ]; then echo "These must never be committed:"; echo "$bad"; exit 1; fi
+
+  test:
+    name: ORBIT's checks and tests
+    runs-on: windows-latest   # the desktop app only builds on Windows
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      # GitHub's Windows machines come with PostgreSQL. This makes an empty one that only this run can reach
+      - name: Start a throwaway database
+        shell: powershell
+        run: |
+          $data = "$env:RUNNER_TEMP\pg"
+          & "$env:PGBIN\initdb.exe" -D $data -U postgres -A trust -E UTF8 --locale=C | Out-Null
+          Add-Content "$data\postgresql.conf" "listen_addresses='localhost'`nport=5433" -Encoding ascii
+          Start-Process "$env:PGBIN\pg_ctl.exe" -ArgumentList "-D `"$data`" -l `"$env:RUNNER_TEMP\pg.log`" start" -WindowStyle Hidden
+          foreach ($i in 1..30) { & "$env:PGBIN\pg_isready.exe" -h localhost -p 5433; if ($LASTEXITCODE -eq 0) { exit 0 }; Start-Sleep 1 }
+          throw 'The database did not start'
+      - name: Check, build and test
+        shell: powershell
+        env:
+          ORBIT_TEST_PG: Host=localhost;Port=5433;Username=postgres
+        run: ./orbit/build.ps1
 
   images:
     name: Publish ${{ matrix.name }}
-    needs: test
+    needs: [shared, test]
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
       packages: write
     strategy:
       matrix:
         include:
-          - name: orbit-api
-            context: backend
-            dockerfile: backend/Orbit.Api/Dockerfile
-          - name: orbit-site
+          - name: orbit-api        # ORBIT itself: the pages and the service
+            context: orbit
+          - name: orbit-site       # the front door that passes requests to it
             context: orbit-frontend
-            dockerfile: orbit-frontend/Dockerfile
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Pack it
+        run: docker build -t try ${{ matrix.context }}
+      - name: Make sure ORBIT starts, and stays shut without its settings
+        if: matrix.name == 'orbit-api'
+        run: |
+          docker run -d --name try -p 8080:8080 try
+          for i in $(seq 20); do curl -fs localhost:8080/health && break; sleep 1; done
+          curl -fs localhost:8080/health
+          test "$(curl -s -o /dev/null -w '%{http_code}' localhost:8080/northstar/index.html)" = 503
+      - name: Make sure the front door's settings are right
+        if: matrix.name == 'orbit-site'
+        run: docker run --rm try nginx -t
       - name: Log in to GitHub Container Registry
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-
       - name: Image tags
         id: meta
         uses: docker/metadata-action@v5
@@ -95,15 +125,9 @@ jobs:
             latest=false
           tags: |
             type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
-            type=raw,value=orbit-combi,enable=${{ github.ref == 'refs/heads/SAMSync-Orbit-Combi' }}
-            type=ref,event=branch,enable=${{ github.ref != 'refs/heads/main' && github.ref != 'refs/heads/SAMSync-Orbit-Combi' }}
+            type=ref,event=branch,enable=${{ github.ref != 'refs/heads/main' }}
             type=sha,prefix=sha-
-
-      - name: Build and push image
-        uses: docker/build-push-action@v6
-        with:
-          context: ${{ matrix.context }}
-          file: ${{ matrix.dockerfile }}
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
+      - name: Keep it
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: for tag in $TAGS; do docker tag try "$tag"; docker push "$tag"; done

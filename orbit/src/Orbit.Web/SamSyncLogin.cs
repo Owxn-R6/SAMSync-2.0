@@ -1,0 +1,110 @@
+// Signing in with a SAMSync email and password: the same accounts, the same rules and the same signed cookie as SAMSync itself.
+// It only says WHO somebody is. Whether they may use ORBIT, and what they see, is still decided in OrbitStore.
+// KEEP IN STEP with SAMSync's repository: SamSync.Api/Auth/SignedCookieAuthHandler.cs (the cookie), PasswordHashing.cs (passwords) and AuthController.cs (5 tries, 15 minutes)
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using System.Threading;
+using Npgsql;
+
+public sealed class SamSyncLogin
+{
+    public const string Cookie = "samsync_session";
+    static readonly TimeSpan Lasts = TimeSpan.FromHours(8);
+    // Checked when the email is unknown, so it takes as long as a real one and nobody can fish for accounts
+    const string Nobody = "pbkdf2-sha256$310000$AAAAAAAAAAAAAAAAAAAAAA==$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+    readonly NpgsqlDataSource data;
+    readonly byte[] key;
+    readonly SemaphoreSlim busy = new SemaphoreSlim(4);   // checking a password is slow on purpose, so only a few at once
+
+    // signingKey: AUTH_SIGNING_KEY, the same one SAMSync has. Anybody who has it can sign in as anybody, so it's kept as an Azure secret
+    public SamSyncLogin(NpgsqlDataSource data, string signingKey)
+    {
+        if (string.IsNullOrWhiteSpace(signingKey) || signingKey.Length < 32) throw new InvalidOperationException("AUTH_SIGNING_KEY must be at least 32 characters");
+        this.data = data; key = Encoding.UTF8.GetBytes(signingKey);
+    }
+
+    // Who a cookie belongs to, or null. Looked up every time, so turning somebody off in SAMSync turns them off here at once
+    public Visitor Who(string cookie)
+    {
+        if (string.IsNullOrEmpty(cookie) || cookie.Length > 4000) return null;
+        string[] p = cookie.Split('.'); if (p.Length != 2) return null;
+        byte[] mark, body;
+        try { mark = From64(p[1]); body = From64(p[0]); } catch (FormatException) { return null; }
+        if (!CryptographicOperations.FixedTimeEquals(mark, HMACSHA256.HashData(key, Encoding.UTF8.GetBytes(p[0])))) return null;
+        Dictionary<string, object> d; long until; Guid id;
+        try { d = Json.Read(Encoding.UTF8.GetString(body)) as Dictionary<string, object>; } catch (Exception) { return null; }
+        if (!long.TryParse(Json.Str(d, "ExpiresAtUnix"), NumberStyles.None, CultureInfo.InvariantCulture, out until) || until <= DateTimeOffset.UtcNow.ToUnixTimeSeconds()) return null;
+        // SAMSync's admins can view it as somebody else. ORBIT doesn't allow that: its log would name the wrong person
+        if (Json.Str(d, "ImpersonatingUserId") != "" || !Guid.TryParse(Json.Str(d, "UserId"), out id)) return null;
+        using (var ask = data.CreateCommand("SELECT email::text, full_name FROM shared.users WHERE id = @id AND is_active AND archived_at IS NULL"))
+        {
+            ask.Parameters.AddWithValue("id", id);
+            using (var r = ask.ExecuteReader()) return r.Read() ? Person(id, r.GetString(0), r.GetString(1)) : null;
+        }
+    }
+
+    static Visitor Person(Guid id, string email, string name) { return new Visitor { Id = "samsync:" + id, Email = email, Name = name }; }
+
+    // Checks an email and password. Gives back the person and their cookie, or the reason it was refused
+    public Visitor SignIn(string email, string pass, out string cookie, out string error)
+    {
+        const string wrong = "That email and password don't match.";
+        cookie = null; error = wrong; email = (email ?? "").Trim();
+        if (email == "" || string.IsNullOrEmpty(pass)) { error = "Type your email and password."; return null; }
+        if (email.Length > 200 || pass.Length > 500 || email.Contains('\0')) return null;
+        Guid id; string name, hash; bool locked, change;
+        using (var ask = data.CreateCommand("SELECT u.id, u.email::text, u.full_name, c.password_hash, coalesce(c.locked_until > now(), false), c.must_change_password FROM shared.users u JOIN shared.local_credentials c ON c.user_id = u.id WHERE u.email = @email::citext AND u.is_active AND u.archived_at IS NULL"))
+        {
+            ask.Parameters.AddWithValue("email", email);
+            using (var r = ask.ExecuteReader())
+            {
+                if (!r.Read()) { r.Close(); Matches(Nobody, pass); return null; }
+                id = r.GetGuid(0); email = r.GetString(1); name = r.GetString(2); hash = r.GetString(3); locked = r.GetBoolean(4); change = r.GetBoolean(5);
+            }
+        }
+        if (locked) { Log(id, "auth.login.locked"); error = "Too many wrong tries. Try again in 15 minutes."; return null; }
+        // Counted before checking, in one step, so lots of guesses at the same moment can't slip past the limit
+        int tries;
+        using (var ask = data.CreateCommand("UPDATE shared.local_credentials SET failed_attempts = failed_attempts + 1, locked_until = CASE WHEN failed_attempts + 1 >= 5 THEN now() + interval '15 minutes' ELSE locked_until END, updated_at = now() WHERE user_id = @id AND (locked_until IS NULL OR locked_until <= now()) RETURNING failed_attempts"))
+        {
+            ask.Parameters.AddWithValue("id", id); object n = ask.ExecuteScalar();
+            if (n == null) { error = "Too many wrong tries. Try again in 15 minutes."; return null; }
+            tries = (int)n;
+        }
+        if (!Matches(hash, pass)) { Log(id, "auth.login.failed"); if (tries >= 5) error = "Too many wrong tries. Try again in 15 minutes."; return null; }
+        using (var ask = data.CreateCommand("UPDATE shared.local_credentials SET failed_attempts = 0, locked_until = NULL, last_login_at = CASE WHEN @in THEN now() ELSE last_login_at END, updated_at = now() WHERE user_id = @id"))
+        {
+            ask.Parameters.AddWithValue("id", id); ask.Parameters.AddWithValue("in", !change); ask.ExecuteNonQuery();
+        }
+        if (change) { error = "Choose a new password in SAMSync first, then sign in here."; return null; }
+        Log(id, "auth.login");
+        string body = To64(Encoding.UTF8.GetBytes(Json.Write(new Dictionary<string, object> { { "UserId", id.ToString() }, { "Email", email }, { "ExpiresAtUnix", DateTimeOffset.UtcNow.Add(Lasts).ToUnixTimeSeconds() }, { "RememberMe", false }, { "ImpersonatingUserId", null }, { "ImpersonationSessionId", null } })));
+        cookie = body + "." + To64(HMACSHA256.HashData(key, Encoding.UTF8.GetBytes(body))); error = null;
+        return Person(id, email, name);
+    }
+
+    bool Matches(string stored, string pass)
+    {
+        string[] p = stored.Split('$'); int rounds;
+        if (p.Length != 4 || p[0] != "pbkdf2-sha256" || !int.TryParse(p[1], NumberStyles.None, CultureInfo.InvariantCulture, out rounds) || rounds < 1 || rounds > 5000000) return false;
+        busy.Wait();
+        try { byte[] want = Convert.FromBase64String(p[3]); return want.Length >= 16 && CryptographicOperations.FixedTimeEquals(want, Rfc2898DeriveBytes.Pbkdf2(pass, Convert.FromBase64String(p[2]), rounds, HashAlgorithmName.SHA256, want.Length)); }
+        catch (FormatException) { return false; }
+        finally { busy.Release(); }
+    }
+
+    // SAMSync's own record of sign-ins, marked as coming from ORBIT
+    void Log(Guid id, string what)
+    {
+        using (var ask = data.CreateCommand("INSERT INTO shared.audit_log (actor_user_id, source_app, action, entity_schema, entity_table, entity_id) VALUES (@id, 'orbit', @what, 'shared', 'users', @id)"))
+        {
+            ask.Parameters.AddWithValue("id", id); ask.Parameters.AddWithValue("what", what); ask.ExecuteNonQuery();
+        }
+    }
+
+    static string To64(byte[] b) { return Convert.ToBase64String(b).TrimEnd('=').Replace('+', '-').Replace('/', '_'); }
+    static byte[] From64(string s) { s = s.Replace('-', '+').Replace('_', '/'); return Convert.FromBase64String(s.PadRight(s.Length + (4 - s.Length % 4) % 4, '=')); }
+}

@@ -1,0 +1,185 @@
+// Checks ORBIT next to SAMSync: the shared sign-in, and saving in the shared PostgreSQL database. Needs a real PostgreSQL to talk to, for testing only:
+//   $env:ORBIT_TEST_PG = 'Host=localhost;Port=5433;Username=postgres'
+// Without that setting these are skipped, and the result says so. They make their own database with a random name, and delete it afterwards. Never point this at a shared one
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Net.Http;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using System.Threading.Tasks;
+using Npgsql;
+using static Program;
+
+static class PostgresTests
+{
+    // KEEP IN STEP with db/001, 002 and 004 in SAMSync's repository. Only the parts ORBIT uses
+    const string Tables = @"CREATE EXTENSION IF NOT EXISTS citext; CREATE SCHEMA shared; CREATE SCHEMA orbit;
+CREATE TABLE shared.users (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), entra_oid uuid UNIQUE, full_name text NOT NULL, email citext NOT NULL UNIQUE, app_role text NOT NULL DEFAULT 'ReadOnly', is_active boolean NOT NULL DEFAULT true, updated_at timestamptz NOT NULL DEFAULT now(), archived_at timestamptz);
+CREATE TABLE shared.local_credentials (user_id uuid PRIMARY KEY REFERENCES shared.users(id) ON DELETE CASCADE, password_hash text NOT NULL, must_change_password boolean NOT NULL DEFAULT true, failed_attempts integer NOT NULL DEFAULT 0, locked_until timestamptz, last_login_at timestamptz, password_updated_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE shared.audit_log (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), actor_user_id uuid REFERENCES shared.users(id), source_app text NOT NULL CHECK (source_app IN ('samsync', 'orbit', 'automation', 'notification')), action text NOT NULL, entity_schema text NOT NULL, entity_table text NOT NULL, entity_id uuid, diff_json jsonb NOT NULL DEFAULT '{}'::jsonb, occurred_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE orbit.configurations (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), config_key text NOT NULL, environment_stage text NOT NULL DEFAULT 'Production' CHECK (environment_stage IN ('Staging', 'Production')), is_active boolean NOT NULL DEFAULT true, value_json jsonb NOT NULL DEFAULT '{}'::jsonb, updated_by_user_id uuid REFERENCES shared.users(id), updated_at timestamptz NOT NULL DEFAULT now(), UNIQUE (config_key, environment_stage));
+INSERT INTO orbit.configurations (config_key, value_json) VALUES ('orbit.engagement', '{""old"": ""orbit""}');";
+
+    // What SAMSync puts in its cookie (SessionTokenPayload), so both are checked against the real shape
+    sealed record Theirs(Guid UserId, string Email, long ExpiresAtUnix, bool RememberMe = false, Guid? ImpersonatingUserId = null, Guid? ImpersonationSessionId = null);
+
+    static readonly string signingKey = Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N"), pw = "T-" + Guid.NewGuid().ToString("N");
+    static readonly HttpClient http = new HttpClient(new HttpClientHandler { UseCookies = false, CheckCertificateRevocationList = true });
+    static string at, raw, cookie, setCookie;
+
+    static Answer Ask(string withCookie, params object[] pairs)
+    {
+        using (var ask = new HttpRequestMessage(HttpMethod.Post, at + "/api") { Content = new StringContent(Json.Write(With(pairs)), Encoding.UTF8, "application/json") })
+        {
+            if (withCookie != null) ask.Headers.TryAddWithoutValidation("Cookie", "samsync_session=" + withCookie);
+            using (var r = http.Send(ask))
+            {
+                IEnumerable<string> set; setCookie = r.Headers.TryGetValues("Set-Cookie", out set) ? set.First() : ""; cookie = Regex.Match(setCookie, "samsync_session=([^;]*)").Groups[1].Value;
+                using (var s = new StreamReader(r.Content.ReadAsStream())) raw = s.ReadToEnd();
+                return new Answer(raw);
+            }
+        }
+    }
+    static Answer SignIn(string email, string pass) { return Ask(null, "op", "signin", "email", email, "pass", pass); }
+
+    static string Bake(Theirs t, string key)
+    {
+        Func<byte[], string> b64 = b => Convert.ToBase64String(b).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        string body = b64(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(t)));
+        return body + "." + b64(HMACSHA256.HashData(Encoding.UTF8.GetBytes(key), Encoding.UTF8.GetBytes(body)));
+    }
+
+    // Returns false when there's no PostgreSQL to test with
+    public static bool Run()
+    {
+        string server = Environment.GetEnvironmentVariable("ORBIT_TEST_PG"); if (string.IsNullOrWhiteSpace(server)) return false;
+        string name = "orbit_test_" + Guid.NewGuid().ToString("N"), login = name + "_app";
+        using (var all = NpgsqlDataSource.Create(server))
+        {
+            Do(all, "CREATE DATABASE " + name); Do(all, "CREATE ROLE " + login + " LOGIN PASSWORD '" + signingKey + "'");
+            string asOwner = new NpgsqlConnectionStringBuilder(server) { Database = name }.ConnectionString, asOrbit = new NpgsqlConnectionStringBuilder(server) { Database = name, Username = login, Password = signingKey }.ConnectionString;
+            try
+            {
+                using (var owner = NpgsqlDataSource.Create(asOwner))
+                {
+                    Do(owner, Tables);
+                    // The least ORBIT can work with. Give its real login this and no more
+                    Do(owner, "GRANT USAGE ON SCHEMA shared, orbit TO " + login + "; GRANT SELECT ON shared.users TO " + login + "; GRANT SELECT, UPDATE ON shared.local_credentials TO " + login + "; GRANT INSERT ON shared.audit_log TO " + login + "; GRANT SELECT, INSERT, UPDATE ON orbit.configurations TO " + login);
+                    Saving(owner, asOrbit); Everything(owner, asOrbit);
+                }
+            }
+            finally { NpgsqlConnection.ClearAllPools(); Do(all, "DROP DATABASE " + name + " WITH (FORCE)"); Do(all, "DROP ROLE " + login); }
+        }
+        return true;
+    }
+
+#pragma warning disable CA2100 // only names made above, never anything typed
+    static void Do(NpgsqlDataSource db, string sql) { using (var c = db.CreateCommand(sql)) c.ExecuteNonQuery(); }
+    static object One(NpgsqlDataSource db, string sql) { using (var c = db.CreateCommand(sql)) return c.ExecuteScalar(); }
+#pragma warning restore CA2100
+
+    static Guid Person(NpgsqlDataSource db, string email, string fullName, string pass, bool mustChange = false)
+    {
+        byte[] salt = RandomNumberGenerator.GetBytes(16);
+        string hash = "pbkdf2-sha256$310000$" + Convert.ToBase64String(salt) + "$" + Convert.ToBase64String(Rfc2898DeriveBytes.Pbkdf2(pass, salt, 310000, HashAlgorithmName.SHA256, 32));
+        using (var c = db.CreateCommand("WITH u AS (INSERT INTO shared.users (full_name, email, app_role) VALUES (@n, @e::citext, 'Admin') RETURNING id) INSERT INTO shared.local_credentials (user_id, password_hash, must_change_password) SELECT id, @h, @m FROM u RETURNING user_id"))
+        {
+            c.Parameters.AddWithValue("n", fullName); c.Parameters.AddWithValue("e", email); c.Parameters.AddWithValue("h", hash); c.Parameters.AddWithValue("m", mustChange);
+            return (Guid)c.ExecuteScalar();
+        }
+    }
+
+    static void Saving(NpgsqlDataSource owner, string asOrbit)
+    {
+        Section("Saving in the shared database");
+        using (var db = PostgresWork.Open(asOrbit))
+        {
+            var one = new PostgresWork(db); Check("an empty database is a fresh start", one.Read().Count == 0);
+            var two = new PostgresWork(db); two.Read();
+            one.Write("{\"a\":1}"); Check("what's saved comes back", new PostgresWork(db).Read().Single().Replace(" ", "") == "{\"a\":1}");
+            Func<PostgresWork, bool> stopped = w => { try { w.Write("{\"a\":9}"); return false; } catch (SavedElsewhere) { return true; } };
+            Check("a second copy can't start afresh over the top", stopped(two));
+            two.Read(); two.Write("{\"a\":2}"); Check("or undo what another has just saved", stopped(one));
+            Check("the old ORBIT's settings in the same table are left alone", (string)One(owner, "SELECT value_json->>'old' FROM orbit.configurations WHERE config_key = 'orbit.engagement'") == "orbit");
+            Do(owner, "UPDATE orbit.configurations SET value_json = '{\"odd\":1}' WHERE config_key = 'orbit.workspace'");
+            var store = new OrbitStore(new PostgresWork(db)); raw = store.Handle("{\"op\":\"status\"}");
+            Check("a damaged row stops ORBIT, rather than starting empty", new Answer(raw).Code == "broken" && (string)One(owner, "SELECT value_json->>'odd' FROM orbit.configurations WHERE config_key = 'orbit.workspace'") == "1");
+            Do(owner, "DELETE FROM orbit.configurations WHERE config_key = 'orbit.workspace'");
+            Check("and it carries on once that's put right", new Answer(store.Handle("{\"op\":\"status\"}")).Ok);
+        }
+        using (var gone = PostgresWork.Open("Host=localhost;Port=1;Username=x;Timeout=2"))
+        {
+            raw = new OrbitStore(new PostgresWork(gone)).Handle("{\"op\":\"setup\",\"name\":\"Eve\",\"user\":\"eve\",\"pass\":\"three random words\"}");
+            Check("no database means a polite no, never an empty ORBIT", new Answer(raw).Code == "broken");
+        }
+        using (var far = PostgresWork.Open("Host=db.example;Username=x;SSL Mode=Disable")) Check("a database on another computer is always encrypted", far.ConnectionString.Contains("SSL Mode=Require"));
+    }
+
+    static void Everything(NpgsqlDataSource owner, string asOrbit)
+    {
+        Guid rob = Person(owner, "rob@softcat.example", "Rob Test", pw), eve = Person(owner, "eve@softcat.example", "Eve Test", pw);
+        Person(owner, "new@softcat.example", "New Test", pw, true); Person(owner, "guess@softcat.example", "Guess Test", pw);
+        var s = With("ORBIT_SIGNIN", "samsync", "ConnectionStrings__Default", asOrbit, "AUTH_SIGNING_KEY", signingKey, "ORBIT_FIRST_ADMIN", "rob@softcat.example", "ORBIT_LOCK_KEY", Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
+        Action<Action> open = run => WebTests.Open(s, null, () => { at = WebTests.Address; run(); });
+        Section("Signing in with SAMSync's email and password");
+        foreach (string missing in new[] { "ConnectionStrings__Default", "AUTH_SIGNING_KEY" })
+        {
+            var less = new Dictionary<string, object>(s); less.Remove(missing); less["ORBIT_DATA"] = TempFolder();
+            WebTests.Open(less, null, () => { using (var r = http.Send(new HttpRequestMessage(HttpMethod.Get, WebTests.Address + "/northstar/index.html"))) Check("without " + missing + " ORBIT stays shut", (int)r.StatusCode == 503); });
+        }
+        string robs = "", eves = "", token = "";
+        open(() =>
+        {
+            var a = Ask(null, "op", "status"); Check("the page is told which sign-in to show", a.Ok && a.Text("outside") == "samsync" && !a.Yes("setup"));
+            Check("nothing works without signing in", Ask(null, "op", "enter").Code == "signin" && Ask(null, "op", "sync", "token", "x").Code == "signin");
+            a = SignIn("eve@softcat.example", pw); eves = cookie;
+            Check("a SAMSync person who isn't in ORBIT is told so, and gets no data", a.Code == "nobody" && a["data"] == null && a["token"] == null);
+            a = SignIn(" ROB@softcat.example ", pw); robs = cookie; token = a.Text("token");
+            Check("the same email and password work here", a.Ok && a.Text("me", "name") == "Rob Test" && a.Yes("me", "admin"));
+            Check("the cookie is kept from page code and other sites", setCookie.Contains("httponly", StringComparison.OrdinalIgnoreCase) && setCookie.Contains("secure", StringComparison.OrdinalIgnoreCase) && setCookie.Contains("samesite=strict", StringComparison.OrdinalIgnoreCase));
+            var theirs = JsonSerializer.Deserialize<Theirs>(Convert.FromBase64String(Pad(robs.Split('.')[0])));
+            Check("SAMSync can read ORBIT's cookie", theirs.UserId == rob && theirs.Email == "rob@softcat.example" && theirs.ExpiresAtUnix > DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+            long later = DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeSeconds();
+            Check("and ORBIT can read SAMSync's", Ask(Bake(new Theirs(rob, "rob@softcat.example", later), signingKey), "op", "enter").Ok);
+            Check("a forged, changed, or run-out cookie is refused", Ask(Bake(new Theirs(rob, "rob@softcat.example", later), new string('k', 40)), "op", "enter").Code == "signin" && Ask(eves.Split('.')[0] + "." + robs.Split('.')[1], "op", "enter").Code == "signin"
+                && Ask(Bake(new Theirs(rob, "rob@softcat.example", later - 7200), signingKey), "op", "enter").Code == "signin" && Ask("rubbish", "op", "enter").Code == "signin" && Ask("a.b", "op", "enter").Code == "signin");
+            Check("viewing SAMSync as somebody else doesn't work here", Ask(Bake(new Theirs(eve, "eve@softcat.example", later, false, rob, Guid.NewGuid()), signingKey), "op", "enter").Code == "signin");
+            Check("somebody else's cookie can't use a stolen token", Ask(eves, "op", "sync", "token", token).Code == "signin" && Ask(robs, "op", "sync", "token", token).Ok);
+            Check("a wrong password and an unknown email get the same answer", SignIn("rob@softcat.example", "nope").Text("error") == SignIn("nobody@softcat.example", "nope").Text("error") && raw.Contains("\"ok\":false"));
+            Check("typing database code as an email does nothing", SignIn("' OR 1=1 --", pw).Code == "wrong");
+            a = SignIn("new@softcat.example", pw); Check("a one-time SAMSync password has to be changed in SAMSync", !a.Ok && a.Text("error").Contains("SAMSync") && cookie == "");
+            var guesses = Enumerable.Range(0, 12).Select(i => Task.Run(() => { using (var ask = new HttpRequestMessage(HttpMethod.Post, at + "/api") { Content = new StringContent("{\"op\":\"signin\",\"email\":\"guess@softcat.example\",\"pass\":\"wrong" + i + "\"}", Encoding.UTF8, "application/json") }) using (http.Send(ask)) { } })).ToArray(); Task.WaitAll(guesses);
+            Check("guessing locks the account, even 12 at once", (int)One(owner, "SELECT failed_attempts FROM shared.local_credentials c JOIN shared.users u ON u.id = c.user_id WHERE u.email = 'guess@softcat.example'") == 5 && SignIn("guess@softcat.example", pw).Text("error").Contains("15 minutes"));
+            Check("SAMSync's record shows who signed in, through ORBIT", (long)One(owner, "SELECT count(*) FROM shared.audit_log WHERE source_app = 'orbit' AND action = 'auth.login' AND actor_user_id = '" + rob + "'") == 1);
+
+            Section("ORBIT next to SAMSync");
+            Check("an ORBIT admin adds people, and chooses what they see", Ask(robs, "op", "person", "token", token, "name", "Eve Test", "user", "eve@softcat.example", "home", "deliv").Ok && Ask(eves, "op", "enter").Text("me", "home") == "deliv");
+            Check("being an admin in SAMSync doesn't make them one here", !Ask(eves, "op", "enter").Yes("me", "admin"));
+            Check("work is saved in the database", Ask(robs, "op", "save", "token", token, "store", "am", "key", "X Ltd", "value", "Zoë £ 日本").Ok && ((string)One(owner, "SELECT value_json::text FROM orbit.configurations WHERE config_key = 'orbit.workspace'")).Contains("Zoë £ 日本"));
+            Check("customers are connected, with their keys locked", Ask(robs, "op", "conns", "token", token).Size("conns") == 9 && !((string)One(owner, "SELECT value_json::text FROM orbit.configurations WHERE config_key = 'orbit.workspace'")).Contains("demo-secret"));
+            Check("and can be read", Ask(robs, "op", "conn.check", "token", token, "name", "Adventure Works").Text("state") == "ok");
+            Do(owner, "UPDATE shared.users SET is_active = false WHERE email = 'eve@softcat.example'");
+            Check("turned off in SAMSync means out of ORBIT at once", Ask(eves, "op", "enter").Code == "signin");
+        });
+        open(() =>
+        {
+            var a = Ask(robs, "op", "enter"); token = a.Text("token");
+            Check("after a restart the work is still there, and so is the sign-in", a.Text("data", "am", "X Ltd") == "Zoë £ 日本" && a.Number("data", "health", "Adventure Works", "score") == 99);
+            Check("and a page left open is told to come back in, not that it worked", Ask(robs, "op", "sync", "token", "from-before").Code == "signin");
+            Check("saved keys still work", Ask(robs, "op", "conn.check", "token", token, "name", "Adventure Works").Text("state") == "ok");
+            Ask(robs, "op", "signout"); Check("signing out clears the cookie", cookie == "" && setCookie.Contains("1970"));
+        });
+        // The same people later sign in with Microsoft instead
+        using (var db = PostgresWork.Open(asOrbit))
+        {
+            var store = new OrbitStore(new PostgresWork(db), null, null, null, "microsoft"); var v = new Visitor { Id = "ms-rob", Email = "rob@softcat.example", Name = "Rob" };
+            Check("moving to Microsoft sign-in later keeps everybody's account", new Answer(store.Handle("{\"op\":\"enter\"}", v)).Yes("me", "admin"));
+            Check("and is tied to them from then on", new Answer(store.Handle("{\"op\":\"enter\"}", new Visitor { Id = "ms-other", Email = "rob@softcat.example" })).Code == "nobody");
+        }
+    }
+    static string Pad(string s) { s = s.Replace('-', '+').Replace('_', '/'); return s.PadRight((s.Length + 3) / 4 * 4, '='); }
+}

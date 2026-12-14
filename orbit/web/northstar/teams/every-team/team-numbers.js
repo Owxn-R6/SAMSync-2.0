@@ -1,0 +1,13 @@
+// Numbers more than one team uses
+// The average of a list of numbers. The list can't be empty
+const avg = (a) => a.reduce((s, v) => s + v, 0) / a.length;
+const checkin = (c) => Math.min(99, c.t + 4);                                   // sample: % of devices checking in
+const dx = (c) => 40 + ((c.t * 7 + c.e * 3 + c.dev) % 56);                      // sample DEX score, until Aternity is connected
+const cloud = (c) => Math.round((c.dev * (6 + (c.t % 9))) / 10) * 10;           // sample monthly cloud spend, until Flexera CCO is connected
+const waste = (c) => 4 + ((c.dev * 3 + c.t) % 20);                              // sample: % of cloud spend that could be cut, until Flexera CCO is connected
+const saving = (c) => Math.round((cloud(c) * waste(c)) / 100);                  // the same in pounds a month
+// A small bar with its number, green, amber or red by lvl() in helpers.js. For technical health use bar(c.t, healthLvl)
+const bar = (v, level = lvl) => `<span class="hbar"><i style="width:${v}%;background:${col(level(v))}"></i></span>${v}`;
+// Days to renewal: 30 or under red, 60 or under amber
+const renPill = (c) => `<span class="pill ${c.ren <= 30 ? 'r' : c.ren <= 60 ? 'a' : ''}">${c.ren} days</span>`;
+const hasCase = (c) => CASES.some((k) => k.cust === c.n);

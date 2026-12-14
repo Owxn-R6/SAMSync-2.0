@@ -1,0 +1,69 @@
+// Who looks after a customer: managed services, aligned consultant and account manager
+/* Which Softcat services a customer has, and who their contact is. Saved per customer. */
+// [key, name, the question, words over the contact box, the team it belongs to, colour]. TO ADD A SERVICE: add a line here, and its people in TEAM_PPL
+const SVC = [['intel', 'SAM Intelligence managed service', 'Does this customer have the Intelligence managed service?', 'Intelligence contact', 'SAM Intelligence', '#A06BFF'],
+  ['cjt', 'Customer Journey (CJT)', 'Does this customer have a Customer Journey contact?', 'CJT contact', 'Customer Journey', '#F06BC8']];
+// SAMPLE: who can be picked for each service. These should come from People & access
+const TEAM_PPL = { intel: ['Marcus Lee'], cjt: ['Priya Shah', 'Hannah Price'] };
+// CSET: each customer's answers. intel: true means they have it, and intelName is their contact there
+const CSET = Object.assign({ 'Contoso Ltd': { intel: true, intelName: 'Marcus Lee', cjt: true, cjtName: 'Priya Shah' }, 'Woodgrove Bank': { cjt: true, cjtName: 'Hannah Price' } });
+['Woodgrove Bank', 'Fabrikam Inc', 'Proseware', 'Litware Inc', 'Adventure Works'].forEach((n) => { CSET[n] = { intel: true, intelName: 'Marcus Lee', ...CSET[n] }; });
+const CSET0 = JSON.parse(JSON.stringify(CSET));   // the sample answers, before anything saved is laid over them
+function svcBlock(c) {
+  const v = (c && CSET[c.n]) || {};
+  return `<div class="svc">${SVC.map(([k, label, q, fl, , col]) => `<div class="svcrow ${v[k] ? 'open' : ''}" data-svcrow="${k}" style="--c:${col}">
+    <label class="tog"><input type="checkbox" data-svc="${k}" ${v[k] ? 'checked' : ''}><span class="sw"></span><span class="tl"><b>${label}</b><small>${q}</small></span></label>
+    <div class="svcf"><div>${`<label class="fld"><span>${fl}</span><input id="svc-${k}" list="ppl-${k}" value="${E(v[k + 'Name'] || '')}" placeholder="Name of their ${fl.replace(' contact', '')} contact"></label>`}
+      <datalist id="ppl-${k}">${TEAM_PPL[k].map((p) => `<option value="${p}">`).join('')}</datalist></div></div></div>`).join('')}</div>`;
+}
+// Saves only when something changed
+function saveSvc() {
+  const name = S.set; if (!name || name === '__new') return;
+  const o = {}; SVC.forEach(([k]) => { const cb = document.querySelector(`[data-svc="${k}"]`), inp = document.getElementById('svc-' + k); o[k] = !!(cb && cb.checked); if (o[k] && inp) o[k + 'Name'] = inp.value.trim(); });
+  const was = CSET[name] || {}; if (SVC.every(([k]) => !!was[k] === o[k] && (!o[k] || (was[k + 'Name'] || '') === (o[k + 'Name'] || '')))) return;
+  CSET[name] = o; keep('svc', name, o);
+}
+/* The consultant aligned to a customer comes from their SAMSync project, and goes completely when the project is signed off. Until then, SAM Technical (or an admin)
+   can choose somebody else in the customer's settings: their open project moves to that person as well. ALIGN holds those choices. */
+// SAMPLE: the consultants who can be picked. A name that isn't here can still be typed
+const CONSULTANTS = ['Rob', 'Alex Reed'];
+const ALIGN = {};
+const canAlign = () => ME.admin || ME.team === 'Technical';
+const fromProject = (c) => { const p = projOf(c); return p ? p.who0 || p.who : ''; };
+// Are they being set up? Only then do they have an aligned consultant
+const hasJob = (c) => !!projOf(c) || inSetup(c);
+// Whoever was chosen in ORBIT, otherwise whoever SAMSync says
+const alignedTo = (c) => (hasJob(c) ? ALIGN[c.n] || fromProject(c) : '');
+// who0 remembers the project's own consultant, so clearing the choice puts them back
+const applyAlign = () => PROJ.forEach((p) => { p.who0 = p.who0 || p.who; p.who = ALIGN[p.c] || p.who0; });
+function saveAlign() {
+  const el = document.getElementById('aligned'), c = el && find(S.set); if (!c) return;
+  const v = el.value.trim().replace(/\s+/g, ' '), name = CONSULTANTS.find((p) => p.toLowerCase() === v.toLowerCase()) || v;
+  if (name === alignedTo(c)) return;
+  if (name && name !== fromProject(c)) ALIGN[c.n] = name; else delete ALIGN[c.n];
+  keep('align', c.n, ALIGN[c.n] || null); applyAlign();
+}
+const alignField = (c) => (!canAlign() || !hasJob(c) ? '' : fld('Aligned consultant', `<input id="aligned" list="ppl-cons" autocomplete="off" value="${E(alignedTo(c))}" placeholder="Name of their SAM Technical consultant">`, projOf(c) ? 'Their project and its jobs in Team actions move to this person too.' : '')
+  + `<datalist id="ppl-cons">${[...new Set(CONSULTANTS.concat(Object.values(ALIGN)))].map((p) => `<option value="${E(p)}">`).join('')}</datalist>`);
+document.addEventListener('click', (e) => { const b = e.target.closest('[data-align]'); if (!b) return;
+  go(() => { S.set = b.dataset.align; S.mode = null; S.tgt = null; S.logo = undefined; }); setTimeout(() => { const i = document.getElementById(b.dataset.field || 'aligned'); if (i) { i.focus(); i.select(); } }, 450); });
+// The Softcat people on a customer page: aligned consultant, account manager, plus Intelligence and CJT contacts when the customer has them
+function softcatTeam(c) {
+  const v = CSET[c.n] || {}, con = alignedTo(c), edit = canAlign() ? `<button class="plink" data-align="${E(c.n)}" aria-label="${con ? 'Change' : 'Choose'} the aligned consultant">${con ? 'Change' : 'Choose'}</button>` : '', rows = (hasJob(c) ? [['Aligned consultant, SAM Technical', con || 'Not aligned yet', '#3aa0ff', edit]] : []).concat([['Account manager', c.am || NOAM, '#7d8499', `<button class="plink" data-align="${E(c.n)}" data-field="acctmgr" aria-label="Change the account manager">Change</button>`]], SVC.filter(([k]) => v[k]).map(([k, , , , team, col]) => [team, v[k + 'Name'] || 'No contact set', col]));
+  return `<div class="steam"><h4>At Softcat</h4>${rows.map(([r, n, col, more]) => `<div class="person"><span class="av" style="width:30px;height:30px;font-size:11px;background:${col}">${E(n).split(' ').map((w) => w[0]).join('').slice(0, 2)}</span><div><b>${E(n)}</b><small>${r}</small></div>${more || ''}</div>`).join('')}<h4>At ${E(c.n)}</h4></div>`;
+}
+document.addEventListener('change', (e) => { const k = e.target.dataset && e.target.dataset.svc; if (!k) return; const row = document.querySelector(`[data-svcrow="${k}"]`); row.classList.toggle('open', e.target.checked); if (e.target.checked) setTimeout(() => document.getElementById('svc-' + k)?.focus(), 200); });
+
+// Managed customers are the ones SAM Intelligence reports on
+const isManaged = (c) => !!(CSET[c.n] || {}).intel;
+
+// Account managers changed in a customer's settings. Cleared means "Not set". Customers added in Sources keep theirs with the rest of their details
+const NOAM = 'Not set', amList = () => [...new Set(allCust().map((c) => c.am).filter((a) => a && a !== NOAM))].sort();
+// If it's a name ORBIT already knows in different capitals, the known one is used, so "hannah price" doesn't become a second person
+function saveAm() {
+  const el = document.getElementById('acctmgr'), c = el && find(S.set); if (!c) return;
+  const v = el.value.trim().replace(/\s+/g, ' '), am = amList().find((p) => p.toLowerCase() === v.toLowerCase()) || v || NOAM;
+  if (am === (c.am || NOAM)) return;
+  c.am = am; keep('am', c.n, am);
+}
+const amField = (c) => fld('Account manager', `<input id="acctmgr" list="ppl-am" autocomplete="off" value="${E(c.am === NOAM ? '' : c.am)}" placeholder="Who owns the account at Softcat">`) + `<datalist id="ppl-am">${amList().map((p) => `<option value="${E(p)}">`).join('')}</datalist>`;

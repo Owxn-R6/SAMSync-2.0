@@ -1,0 +1,22 @@
+/* ask overlay */
+.scrim { position: fixed; inset: 0; z-index: 60; background: rgba(10,6,20,.38); backdrop-filter: blur(6px); display: grid; justify-items: center; align-items: start; padding-top: 11vh; animation: fade .2s; }
+@keyframes fade { from { opacity: 0; } }
+.askbox { width: min(760px, 92vw); border-radius: 18px; background: var(--surface); border: 1px solid var(--line-2); box-shadow: var(--shadow-lg); overflow: hidden; animation: rise .3s var(--ease); }
+.askbox .in { display: flex; align-items: center; gap: 12px; padding: 18px 20px; border-bottom: 1px solid var(--line); }
+.askbox .in .i { width: 22px; height: 22px; color: var(--pink); }
+.askbox input { flex: 1; border: 0; outline: none; background: none; font-size: 17px; }
+.askbox .body { max-height: 62vh; overflow: auto; padding: 18px 20px 20px; }
+.askbox .hint { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; margin-bottom: 8px; }
+.sugg { display: grid; gap: 4px; }
+.sugg button { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; text-align: left; color: var(--text-2); }
+.sugg button:hover { background: var(--hover); color: var(--text); }
+.thinking { display: flex; align-items: center; gap: 10px; color: var(--muted); }
+.thinking i { width: 7px; height: 7px; border-radius: 50%; background: var(--pink); animation: blink 1s infinite; }
+.thinking i:nth-child(2) { animation-delay: .15s; background: #c86de0; } .thinking i:nth-child(3) { animation-delay: .3s; background: var(--purple); }
+@keyframes blink { 50% { opacity: .2; transform: scale(.7); } }
+.answer p.a { margin: 0 0 14px; font-size: 15.5px; line-height: 1.55; }
+.answer table, .tbl { width: 100%; border-collapse: collapse; }
+.answer th, .tbl th { text-align: left; font-size: 11.5px; font-weight: 600; color: var(--muted); padding: 8px 10px; border-bottom: 1px solid var(--line); }
+.answer td, .tbl td { padding: 11px 10px; border-bottom: 1px solid var(--line); }
+.answer tr.go, .tbl tr.go { cursor: pointer; } .answer tr.go:hover td, .tbl tr.go:hover td { background: var(--hover); }
+.answer .used { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 14px; font-size: 12px; color: var(--muted); }

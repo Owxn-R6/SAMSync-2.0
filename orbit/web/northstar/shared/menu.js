@@ -1,0 +1,35 @@
+// What is on screen (S), drawing the page, and the menu down the left
+/* ============================================================ state + render */
+// S is everything about what's on screen. Change it, then draw(), and the page matches. It's forgotten when ORBIT closes; anything worth keeping goes through keep() in saving.js
+//   Where you are:  in signed in · view which page · team which team's page · cust the open customer · set the customer whose settings are open ('__new' = adding one) · mode 'conn' = their connections
+//   Sign-in:        gate in, setup or change · gmsg its message
+//   Customers:      cq search · cp platform door · cs column sorted by
+//   SAM Technical:  tf filter · tv list or table · tq search · tok healthy ones unfolded · pm only my projects · dok DUJs unfolded
+//   Under a team:   tt the choice in its drop-down (every-team/team-menu.js) · lf filter · lq search · lok green ones unfolded · ep the Engagement platform
+//   Team actions:   at whose list · mine only mine · more lists opened in full
+//   Sources:        srcv which door · sf filter · sq search · plats, found, sc the form being filled in · tgt, logo unsaved settings
+//   Others:         ask, askRes the search box · ppl, pplErr the people list
+const S = { in: false, view: 'brief', cust: null, ask: null };
+const root = document.getElementById('root');
+// Draws the whole page again from S. Simple and always right, but anything half typed is lost, so typing only ever redraws its own list (redrawCust, redrawTech, redrawSrc)
+function draw() {
+  root.innerHTML = S.in ? shell() : signin();
+  if (S.in) after();
+}
+// The small message that appears for a moment, e.g. "Settings saved"
+function toast(m) { document.querySelector('.toast')?.remove(); const t = document.createElement('div'); t.className = 'toast'; t.textContent = m; document.body.appendChild(t); setTimeout(() => t.remove(), 2800); }
+
+// The menu and the page beside it. TO ADD A PAGE: write a function that returns its HTML in a file in pages, list the file in index.html,
+// add a nav(...) line below, and add the function's name to the list at the end of this function (the name has to match the first word given to nav)
+function shell() {
+  // nav: [the page's function name, icon, words, the number on the right if there is one]
+  const nav = (v, icon, label, badge) => `<button class="nav ${S.view === v ? 'on' : ''}" data-view="${v}">${ic(icon)}${label}${badge ? `<b>${badge}</b>` : ''}</button>`;
+  return `<div class="shell"><aside class="side">
+      <div class="logo">${wm()}</div>
+      ${nav('brief', 'home', 'Briefing')}${nav('customers', 'users', 'Customers')}${nav('work', 'work', 'Team actions', teamTodo(ME.home))}${nav('platform', 'spark', 'How ORBIT works')}
+      <div class="grp">Teams</div>${seen().map(teamNav).join('')}
+      ${ME.admin ? `<div class="grp">Admin</div>${nav('people', 'shield', 'People & access')}${nav('sources', 'plug', 'Sources')}` : ''}
+      <div class="foot"><button class="suggest" data-ideaopen="1">${ic('bulb')}Suggest an idea</button>${IN_APP ? `<div class="winbtns"><button data-win="min" title="Minimise">${ic('min')}</button><button data-win="max" title="Maximise / restore">${ic('max')}</button><button data-win="fs" title="${isFS() ? 'Leave full screen (Esc)' : 'Full screen (F11)'}">${ic(isFS() ? 'fsout' : 'fs')}</button><button class="x" data-win="close" title="Quit ORBIT">${ic('x')}</button></div>` : ''}<div class="theme">${[['light', 'Light'], ['dark', 'Dark'], ['system', 'Auto']].map(([k, l]) => `<button data-theme-set="${k}" class="${themePref === k ? 'on' : ''}" title="${k === 'system' ? 'Match Windows' : l}">${l}</button>`).join('')}</div>
+        <div class="me"><button class="meb" data-pp="mypass" title="${OUTSIDE ? E(ME.name) : 'Change your password'}"><span class="av">${E(initials(ME.name))}</span><span><b>${E(ME.name)}</b><small>${myTeam()}</small></span></button><button data-act="out" title="Sign out">${ic('out')}</button></div></div>
+    </aside><main class="main"><div class="canvas">${S.set ? (S.mode === 'conn' ? connections() : settings()) : S.cust ? story() : { brief, customers, work, sources, people, platform, team }[S.view]()}</div></main></div>`;
+}

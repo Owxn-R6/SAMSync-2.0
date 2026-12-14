@@ -1,0 +1,85 @@
+// SAM Technical: the health score, each customer's own rules, and the health card
+/* ============================================================ Technical health from ORBIT's engine (demo\Run-TechHealth.ps1
+   writes data/tech-health.json). When it's there, SAM Technical and every customer page use the real scores and breakdowns. */
+// TH is the health data once it has loaded: TH.customers is everyone with a score to show, worst first, and TH.generatedAt is the newest reading. Empty until then, so check it first
+let TH = null;
+// TH.base is the demo file as it came. Health read through a connection (HEALTH) wins when it's newer. Data can start arriving while consultants
+// are still working: it's kept out of sight (c.held) until the Snow Atlas project is signed off
+function linkTH() {
+  if (!TH) return;
+  const all = new Map(TH.base.map((x) => [x.name, x]));
+  // Each newer reading keeps the demo file's ServiceNow link, cases and trend, because a Snow Atlas reading doesn't have them
+  Object.entries(HEALTH).forEach(([n, x]) => { const b = all.get(n), c = find(n); if (b && b.checkedAt > x.checkedAt) return;
+    const sn = b ? { serviceNowId: b.serviceNowId, serviceNowSysId: b.serviceNowSysId, serviceNowName: b.serviceNowName } : c && c.sn ? { serviceNowId: c.sn.id, serviceNowSysId: c.sn.sys, serviceNowName: c.sn.name } : {};
+    all.set(n, { trend: b ? b.trend : null, cases: b ? b.cases : [], ...sn, ...x, name: n }); });
+  allCust().forEach((c) => { c.th = null; c.held = null; if (START.has(c)) c.t = START.get(c).t; });
+  TH.customers = [];
+  all.forEach((v, n) => { const c = find(n); if (!c || !c.plats.includes('Snow Atlas')) return; const x = copy(v);
+    // Being set up: keep it in c.held, and show no score until their project is signed off
+    if (PROJ.some((p) => p.c === n && p.p === 'Snow Atlas')) { c.held = x; return; }
+    c.th = x; if (x.score != null) c.t = x.score; TH.customers.push(x); });
+  allCust().forEach(applyRules);
+  TH.customers.sort((a, b) => (a.score ?? 999) - (b.score ?? 999));
+  linkEng();   // engagement counts devices scanned too (every-team/engagement.js)
+  TH.generatedAt = TH.customers.reduce((m, x) => (x.checkedAt > m ? x.checkedAt : m), '') || TH.generatedAt;
+}
+// Points for devices reporting, out of 40. On target is 30, 100% is 40, and half the target or less is 0.
+// KEEP IN STEP: the same sum is in Score() in src/Orbit.Core/TechHealth.cs, and demo/TechHealth.psm1. The weights are there too
+const covPts = (pct, t) => { const h = t / 2; return pct < t ? 30 * Math.max(0, (pct - h) / h) : 30 + (10 * (pct - t)) / Math.max(1, 100 - t); };
+/* Each customer's own rules: the check-in target and the reporting window (how recently a device must have scanned to count). Set in the customer's
+   settings. ORBIT's engine counts devices for every window, so the score is worked out again here with the same sums as src\Orbit.Core\TechHealth.cs. */
+// KEEP IN STEP: the windows counted in Snapshot() in SnowAtlas.cs. A new one has to be counted there before it can be chosen here
+const WINDOWS = [7, 14, 30];
+// Customers with their own rules, by name: { target, days }. Nobody here uses the standard 70% in 7 days, unless the reading came with its own
+const RULES = {};
+const evenRound = (v) => { const f = Math.floor(v), d = v - f; return Math.abs(d - 0.5) < 1e-9 ? f + (f % 2) : Math.round(v); };   // the engine rounds halves to even
+// The rules in force for a customer: their own if set, otherwise what came with the reading
+const ruleOf = (c) => { const x = c.th || c.held, b = (x && x.base) || { target: x ? x.target : 70, days: (x && x.days) || 7 }; return { target: b.target, days: b.days, ...RULES[c.n] }; };
+// Works the score out again for different rules. x is changed, so pass a copy if it's only to look (see tgtPreview in settings.js). x.base keeps the original rules, so they can be put back
+function rescore(x, r) {
+  x.base = x.base || { target: x.target, days: x.days || 7, trend: x.trend };
+  const n = x.seen ? x.seen[r.days] : r.days === (x.days || 7) ? x.reporting : null, cov = (x.parts || []).find((p) => p.key === 'coverage');
+  if (n == null || !x.devices || !cov || cov.got == null) return x;
+  const pct = (100 * n) / x.devices, got = covPts(pct, r.target), low = pct < r.target, whole = Math.floor(pct), num = (v) => v.toLocaleString('en-GB');
+  Object.assign(x, { reporting: n, days: r.days, target: r.target, reportingPct: Math.round(pct * 10) / 10 });
+  Object.assign(cov, { got: Math.round(got * 10) / 10, note: `${whole}% of ${num(x.devices)} active devices reporting (target ${r.target}%)` });
+  // Parts that couldn't be measured are left out and the rest scaled up to 100. With under 40 points measurable there's no score at all
+  const on = x.parts.filter((p) => p.got != null), max = on.reduce((s, p) => s + p.max, 0); let score = max >= 40 ? evenRound((100 * on.reduce((s, p) => s + p.got, 0)) / max) : null;
+  // Never green while they're under their own target, however good the rest is. 75 and 50 are the bands, as in TechHealth.cs
+  x.capped = score != null && low && score >= 75; if (x.capped) score = 74;
+  x.score = score; x.band = score == null ? 'unknown' : score >= 75 ? 'green' : score >= 50 ? 'amber' : 'red';
+  const pts = (v) => evenRound((v * 100) / max), rest = (x.fixes || []).filter((f) => !/^coverage\|/.test(f.key || ''));
+  if (low) rest.unshift({ text: `Only ${whole}% of devices are reporting, under the ${r.target}% target: get ${num(Math.ceil((x.devices * r.target) / 100) - n)} more devices scanning.`, level: 'red', points: pts(30 - got), key: 'coverage|inventory', title: `Inventory coverage ${whole}% is below the ${r.target}% target` });
+  else if (pct < 100) rest.unshift({ text: `${num(x.devices - n)} active devices haven't scanned in ${r.days} days.`, level: 'info', points: pts(40 - got), key: 'coverage|unscanned', title: `Devices not scanning in the last ${r.days} days` });
+  x.fixes = rest.sort((a, b) => b.points - a.points);
+  // The arrow compares with last week, so it only makes sense while the rules are the same
+  x.trend = r.target !== x.base.target || r.days !== x.base.days ? null : x.base.trend;   // last week's score used different rules
+  return x;
+}
+function applyRules(c) { const x = c.th || c.held; if (!x || (!RULES[c.n] && !x.base)) return; rescore(x, ruleOf(c)); if (c.th && x.score != null) c.t = x.score; }
+// Going back to the standard rules removes the saved ones, so this customer follows the standard again if it ever changes
+function saveRules() {
+  const t = document.getElementById('tgt'), w = document.getElementById('rwin'), c = t && find(S.set); if (!c || t.disabled) return;
+  const x = c.th || c.held, b = (x && x.base) || { target: x ? x.target : 70, days: (x && x.days) || 7 }, r = { target: +t.value, days: +w.value };
+  if (r.target === b.target && r.days === b.days) { if (!RULES[c.n]) return; delete RULES[c.n]; } else if (RULES[c.n] && RULES[c.n].target === r.target && RULES[c.n].days === r.days) return; else RULES[c.n] = r;
+  keep('rules', c.n, RULES[c.n] || null); if (x) { rescore(x, r); if (c.th && x.score != null) c.t = x.score; }
+}
+// The band as a colour key: g, a or r
+const thBand = (x) => ({ green: 'g', amber: 'a', red: 'r' }[x.band] || '');
+const thScore = (x) => (x.score == null ? '<span class="pill">Not measured</span>' : `<span class="pill ${thBand(x)} sc">${x.score}</span>`);
+const thPart = (x, k) => (x.parts || []).find((p) => p.key === k) || {};
+// The table on SAM Technical's page: [heading, what to show]. x is the customer's reading
+const thCols = [['Technical health', (x) => thScore(x) + (x.trend ? ` <small class="trend ${x.trend > 0 ? 'up' : 'down'}">${x.trend > 0 ? '▲' : '▼'}${Math.abs(x.trend)}</small>` : '')],
+  ['Reporting / target', (x) => (x.reportingPct == null ? '—' : `${bar(Math.floor(x.reportingPct))} <small style="color:var(--muted)">/ ${x.target}%</small>`)],
+  ['Extenders', (x) => thPart(x, 'extenders').note || '—'], ['Connectors', (x) => thPart(x, 'connectors').note || '—'],
+  ['Agents', (x) => { const s = x.agentSupport || {}, end = (s.ending || 0) + (s.unsupported || 0), p = thPart(x, 'agents'); return p.got == null ? (p.note || '—') : `${Math.floor((100 * p.got) / p.max)}% current${end ? ` <span class="pill r">${end.toLocaleString('en-GB')} end of support</span>` : ''}`; }]];
+// The technical health card on a customer's page: five parts with their points, and what to fix (each with its points)
+function thCard(c) {
+  const x = c.th; if (!x) return '';
+  const when = x.checkedAt ? new Date(x.checkedAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+  return `<section class="card reveal th" style="--i:2"><div class="card-h">${ic('shield')}<h3>Technical health</h3><small>${x.platform} · checked ${when}${TH && TH.demo ? ' · demo data' : ''}</small><span class="sp">${thScore(x)}</span></div>
+    ${x.capped ? `<p class="thnote">Held at amber: reporting is under this customer's ${x.target}% target.</p>` : ''}
+    <div class="thparts">${(x.parts || []).map((p) => `<div class="thp ${p.got == null ? 'na' : ''}"><div class="thl"><b>${p.name}</b><span>${p.got == null ? 'not counted' : `${p.got} / ${p.max}`}</span></div><div class="thbar"><i style="width:${p.got == null ? 0 : (100 * p.got) / p.max}%;background:${p.got == null ? 'transparent' : col(lvl((100 * p.got) / p.max))}"></i></div><small>${E(p.note || '')}</small></div>`).join('')}</div>
+    ${(x.agentVersions || []).length ? `<div class="thfix"><h4>Snow agent versions${x.agentsChecked ? ` · ${x.agentsChecked.toLocaleString('en-GB')} devices read` : ''}</h4><table class="agt">${x.agentVersions.map((v) => `<tr class="${v.support}"><td><b>${E(v.version)}</b></td><td>${v.devices.toLocaleString('en-GB')}</td><td><div class="thbar"><i style="width:${v.pct}%;background:${v.support === 'supported' ? (v.current === 'current' ? 'var(--green)' : 'var(--amber)') : 'var(--red)'}"></i></div></td><td>${v.pct}%</td><td>${v.support === 'supported' ? (v.current === 'current' ? '<span class="pill g">Current</span>' : v.current === 'one behind' ? '<span class="pill a">One behind</span>' : '<span class="pill a">Old</span>') : `<span class="pill r">${v.support === 'ending' ? 'End of life' : 'Out of support'}</span>`}<small>${E(v.support === 'supported' ? '' : v.supportLabel.replace(/^(End of life|Out of support) ?/, '').replace(/^s/, 'S'))}</small></td></tr>`).join('')}</table></div>` : ''}
+    ${fixList(c)}</section>`;
+}

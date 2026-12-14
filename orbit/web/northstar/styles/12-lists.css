@@ -1,0 +1,8 @@
+.two { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 18px; }
+.list { padding: 8px 10px 10px; }
+.li { display: flex; align-items: center; gap: 13px; padding: 11px 10px; border-radius: 10px; cursor: pointer; }
+.li:hover { background: var(--hover); }
+.li .t { flex: 1; min-width: 0; }
+.li .t b { font-weight: 550; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.li .t small { color: var(--muted); }
+.li time { color: var(--muted); font-size: 12px; }

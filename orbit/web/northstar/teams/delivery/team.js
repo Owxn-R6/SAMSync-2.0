@@ -1,0 +1,33 @@
+// Delivery: everything this team's page, its door on the Briefing and its Team actions show
+// n: name, c: colour, src: what feeds it, job: the line under the title, kpis: the four numbers, areas: the three lists,
+// cols: the columns in the customer table, sort: its order. A list row is [title, detail, pill, pill colour, customer it opens]
+// A number in kpis is [words, number, how to show it ('' plain, 'pct', 'gbp'), small words, colour (good green, up red)]. Pill colours: r red, a amber, g green, '' grey
+// A row in actions has c customer, t what to do, s small line, src colour of the dot, when or pill on the right, who it's with, act: 1 for a Reply button
+// Uses: bar and renPill from every-team/team-numbers.js, with ren (days to renewal) and rd (report readiness) from the customer
+const TEAM_DELIVERY = { k: 'deliv', n: 'Delivery', c: '#5fc36b', src: ['Snow Atlas', 'Snow License Manager', 'Flexera One', 'IT Visibility', 'Xensam', 'ServiceNow'],
+  job: "Creates each customer's licence position (ELP) and sends it before they renew.",
+  // Its boxes on How ORBIT works: its line, the sources that feed it, and what it does with them
+  how: { line: 'Licence positions (ELP) for customers', feeds: ['atlas', 'slm', 'fxone', 'itv', 'xensam', 'snow'], does: ['Create the ELP', 'and send the licence position'] },
+  // An ELP is due when they renew within 60 days, and can be started when report readiness is 70 or more. Both numbers are used several times below: change them everywhere, and in customer-page.js
+  // The choices under its name in the menu (every-team/team-menu.js), and the platforms its Engagement page shows, in order (every-team/engagement.js)
+  menu: ['eng'], eng: ['Snow Atlas', 'SLM / SPE', 'IT Visibility', 'Xensam'],
+  kpis: () => { const due = CUST.filter((c) => c.ren <= 60); return [['ELPs due', due.length, '', 'renewing in 60 days'], ['Due in 30 days', due.filter((c) => c.ren <= 30).length, '', 'start these first', 'up'], ['Ready to create', due.filter((c) => c.rd >= 70).length, '', 'licence data is good enough', 'good'], ['Waiting on data', due.filter((c) => c.rd < 70).length, '', 'readiness under 70']]; },
+  areas: () => { const due = CUST.filter((c) => c.ren <= 60).sort((a, b) => a.ren - b.ren); return [
+    ['Due next', 'soonest renewal first', due.slice(0, 5).map((c) => [c.n, c.am, `${c.ren} days`, c.ren <= 30 ? 'r' : 'a'])],
+    ['Ready to create', 'licence data is good enough', due.filter((c) => c.rd >= 70).slice(0, 5).map((c) => [c.n, `readiness ${c.rd}/100`, 'Ready', 'g'])],
+    ['Waiting on data', "what's holding each ELP up", due.filter((c) => c.rd < 70).slice(0, 5).map((c) => [c.n, c.err[0] || 'Licences not entered', c.rd + '/100', 'r'])],
+  ]; },
+  cols: [['Renews in', renPill], ['Report readiness', (c) => bar(c.rd)], ['Account manager', (c) => E(c.am)]], sort: (a, b) => a.ren - b.ren,
+  // Its line on the Briefing: [number, words, sample data?]
+  door: () => { const n = CUST.filter((c) => c.ren <= 60).length; return [n, `${n === 1 ? 'ELP' : 'ELPs'} due in the next 60 days`]; },
+
+  // Its list on Team actions: todo is what to act on, now is what's already moving
+  actions() {
+    const by = CUST.slice().sort((a, b) => a.ren - b.ren), due = by.filter((c) => c.ren <= 60), row = (c, t) => ({ c: c.n, t, s: `Licence data ${c.rd} out of 100 · ${c.am}`, pill: [`Renews in ${c.ren} days`, c.ren <= 30 ? 'r' : c.ren <= 60 ? 'a' : ''] });
+    return {
+      todo: [['Create the ELP', 'data is ready, soonest renewal first', due.filter((c) => c.rd >= 70).map((c) => row(c, 'ELP ready to create'))]],
+      now: [['Waiting on data', "can't start yet", due.filter((c) => c.rd < 70).map((c) => row(c, c.err[0] || 'Licences not entered'))],
+        ['Coming up', 'due next', by.filter((c) => c.ren > 60 && c.ren <= 90).map((c) => row(c, 'ELP not due yet'))]],
+    };
+  },
+};

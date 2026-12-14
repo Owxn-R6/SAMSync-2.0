@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Adventure Works (made-up demo logo)">
+  <circle cx="45" cy="17" r="7" fill="#f5a524"/>
+  <path d="M4 53 25 15l21 38z" fill="#0f766e"/>
+  <path d="M25 15l8.3 15-4.6 4-3.9-3.6-4.2 3.8-3.9-4.2z" fill="#fff"/>
+  <path d="M31 53l14-23 15 23z" fill="#14b8a6"/>
+</svg>

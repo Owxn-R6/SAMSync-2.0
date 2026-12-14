@@ -1,0 +1,6 @@
+{
+  "folders": [
+    { "name": "SAM Technical", "path": "../web/northstar/teams/sam-technical" },
+    { "name": "Engine, accounts and access", "path": "../src/Orbit.Core" }
+  ]
+}

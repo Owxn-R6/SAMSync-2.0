@@ -1,0 +1,19 @@
+/* The choices that drop down under a team in the menu, and the Engagement page */
+.tnav .chev { margin-left: auto; font-size: 15px; line-height: 1; opacity: .55; } .tnav em.home + .chev { margin-left: 0; } .tnav.open .chev { transform: rotate(90deg); }
+.tnav.open { color: var(--text); font-weight: 600; } .tnav.open .tdot { box-shadow: 0 0 0 4px color-mix(in srgb, var(--c) 28%, transparent), 0 0 12px var(--c); }
+.subnav { display: grid; gap: 1px; margin: 2px 0 8px 18px; padding-left: 11px; border-left: 1px solid color-mix(in srgb, var(--tc) 45%, transparent); }
+.subnav button { padding: 7px 10px; border-radius: 8px; text-align: left; font-size: 13px; color: var(--text-2); transition: background .15s, color .15s; }
+.subnav button:hover { background: var(--hover); color: var(--text); } .subnav button.on { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: var(--shadow); }
+.subnav button:focus-visible, .tnav:focus-visible { outline: 2px solid var(--tc, var(--pink)); outline-offset: -2px; }
+/* Engagement: the platform buttons, the line under them, and a platform that's coming soon */
+.engp { display: flex; flex-wrap: wrap; gap: 8px; margin: 2px 0 16px; }
+.engp button { display: flex; align-items: center; gap: 9px; padding: 9px 15px; border-radius: 11px; border: 1px solid var(--line-2); color: var(--text-2); font-weight: 500; transition: background .15s, color .15s, border-color .15s; }
+.engp button:hover { background: var(--hover); color: var(--text); } .engp button.on { color: var(--text); font-weight: 600; border-color: var(--pc); background: color-mix(in srgb, var(--pc) 13%, transparent); }
+.engp button small { font-size: 11px; font-weight: 500; color: var(--muted); } .engp button:focus-visible, .engwho button:focus-visible { outline: 2px solid var(--pc); outline-offset: 2px; }
+.engp .cdot, .engsoon .cdot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--pc); }
+.engnote { margin: 0 0 20px; color: var(--muted); font-size: 13px; }
+.engsoon { padding: 30px 32px 32px; } .engsoon .cdot { display: block; width: 12px; height: 12px; box-shadow: 0 0 0 6px color-mix(in srgb, var(--pc) 18%, transparent); margin: 4px 0 20px 6px; }
+.engsoon h2 { margin: 0 0 8px; font-size: 23px; } .engsoon p { margin: 0; max-width: 56ch; color: var(--text-2); line-height: 1.55; } .engsoon h4 { margin: 26px 0 12px; font-size: 13px; color: var(--muted); font-weight: 600; }
+.engwho { display: flex; flex-wrap: wrap; gap: 8px; } .engwho button { padding: 7px 13px; border-radius: 99px; border: 1px solid var(--line-2); font-size: 13px; color: var(--text-2); } .engwho button:hover { background: var(--hover); color: var(--text); }
+.engheld { margin: 16px 20px 0; padding: 11px 14px; border-radius: 10px; font-size: 13px; background: color-mix(in srgb, var(--amber) 12%, transparent); } .engnext { margin: 0 0 8px; font-size: 13px; color: var(--text-2); } .engdone { margin: 0; padding: 0 20px 20px; }
+.thfix .fx > b { margin-left: auto; }

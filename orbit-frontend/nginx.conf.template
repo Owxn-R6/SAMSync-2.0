@@ -1,71 +1,26 @@
-map $http_x_forwarded_proto $forwarded_proto {
-    default $http_x_forwarded_proto;
-    ""      $scheme;
-}
-
+# The front door for ORBIT: takes every request and passes it to ca-orbit-api, which has the pages and the service in one.
+# ca-orbit-api isn't reachable from outside Azure, so everything comes through here. The security headers come from ORBIT itself (orbit/src/Orbit.Web/OrbitWeb.cs)
 server {
     listen 80;
     server_name _;
-
-    root /usr/share/nginx/html;
-    index index.html;
-
-    # ORBIT's pages are plain files (not hashed), so the browser always checks for a newer copy
-    add_header Cache-Control "no-cache" always;
-    add_header X-Content-Type-Options "nosniff" always;
-    add_header Referrer-Policy "same-origin" always;
-    add_header X-Frame-Options "SAMEORIGIN" always;
+    server_tokens off;
 
     gzip on;
     gzip_vary on;
     gzip_proxied any;
-    gzip_comp_level 6;
     gzip_min_length 256;
-    gzip_types
-        text/plain
-        text/css
-        text/javascript
-        application/javascript
-        application/json
-        image/svg+xml;
-
-    location ~* \.(png|ico)$ {
-        expires 7d;
-        add_header Cache-Control "public, max-age=604800";
-        try_files $uri =404;
-    }
-
-    location = /api/notifications/stream {
-        proxy_pass ${API_UPSTREAM_URL};
-        proxy_http_version 1.1;
-        proxy_ssl_server_name on;
-        proxy_set_header Connection "";
-        proxy_set_header Host $proxy_host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $forwarded_proto;
-        proxy_buffering off;
-        proxy_cache off;
-        chunked_transfer_encoding on;
-        proxy_connect_timeout 30s;
-        proxy_read_timeout 3600s;
-    }
-
-    location /api/ {
-        proxy_pass ${API_UPSTREAM_URL};
-        proxy_http_version 1.1;
-        proxy_ssl_server_name on;
-        proxy_set_header Connection "";
-        proxy_set_header Host $proxy_host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $forwarded_proto;
-        proxy_connect_timeout 30s;
-        proxy_read_timeout 120s;
-        client_max_body_size 5m;
-    }
+    gzip_types text/plain text/css text/javascript application/javascript application/json image/svg+xml;
 
     location / {
-        try_files $uri $uri/ /index.html;
+        proxy_pass ${API_UPSTREAM_URL};
+        proxy_http_version 1.1;
+        proxy_ssl_server_name on;
+        proxy_set_header Connection "";
+        proxy_set_header Host $proxy_host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_connect_timeout 60s;    # ORBIT may be waking up
+        proxy_read_timeout 210s;      # reading a customer's Snow Atlas can take a few minutes
+        client_max_body_size 2m;
     }
 }

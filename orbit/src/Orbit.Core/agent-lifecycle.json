@@ -1,0 +1,13 @@
+{
+  "_about": "Snow Inventory Agent support dates, from Flexera's announcements. Edit this file when Flexera announces new dates: ORBIT reads it on every run.",
+  "checked": "2026-12-11",
+  "source": "https://community.flexera.com/s/feed/0D5PL00000pW3dz0AC",
+  "lines": [
+    { "major": 26, "name": "26.x", "status": "Supported", "note": "The current agent line (26.1 released June 2026)." },
+    { "major": 7,  "name": "7.x",  "status": "Supported", "note": "The previous line. No end date announced yet.",
+      "unix": { "endOfLife": "2026-09-30", "endOfSupport": "2026-12-31", "note": "Unix agent 7.x reached end of life on 30 Sep 2026." } },
+    { "major": 6,  "name": "6.x",  "endOfLife": "2026-09-30", "endOfSupport": "2026-12-31", "note": "Windows, macOS and Linux agent 6.x reached end of life on 30 Sep 2026." },
+    { "major": 0,  "name": "5.x and older", "status": "Unsupported", "note": "Out of support for years." }
+  ],
+  "warnDays": 180
+}
