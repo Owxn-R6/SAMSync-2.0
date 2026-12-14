@@ -2,6 +2,7 @@ using Admin.Api.Auth;
 using Admin.Api.Data;
 using Admin.Api.Services;
 using Microsoft.AspNetCore.Authentication;
+using SamSyncOrbit.Connectors;
 using SamSyncOrbit.SharedData;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -10,10 +11,11 @@ builder.Services.AddControllers();
 builder.Services.AddResponseCompression(o => o.EnableForHttps = true);
 builder.Services.AddHttpClient(AdminAutoEngineClient.HttpClientName, client =>
 {
-    client.Timeout = TimeSpan.FromSeconds(30);
+    client.Timeout = TimeSpan.FromSeconds(150);
 });
 builder.Services.AddSingleton<AdminAutoEngineClient>();
 builder.Services.AddSingleton<AdminInMemoryStore>();
+builder.Services.AddConnectorSecretStore(builder.Configuration);
 
 var pgConnection = builder.Configuration.GetConnectionString("Default");
 var usePostgres = !string.IsNullOrWhiteSpace(pgConnection);

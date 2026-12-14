@@ -37,16 +37,35 @@ public sealed class AdminAutoEngineClient(
     public Task<string?> RunRuleJsonAsync(Guid id, CancellationToken ct)
         => SendJsonRequestAsync(HttpMethod.Post, $"/api/rules/{id}/run", null, ct);
 
+    public Task<string?> TestConnectorJsonAsync(Guid id, string? triggeredBy, CancellationToken ct)
+        => SendJsonRequestAsync(HttpMethod.Post, $"/api/connectors/{id}/test", new { triggeredBy }, ct);
+
+    public Task<string?> TestDraftConnectorJsonAsync(object payload, CancellationToken ct)
+        => SendJsonRequestAsync(HttpMethod.Post, "/api/connectors/test-draft", payload, ct);
+
+    public Task<string?> TestAllConnectorsJsonAsync(string? triggeredBy, bool includeDisabled, string? platformType, CancellationToken ct)
+        => SendJsonRequestAsync(HttpMethod.Post, "/api/connectors/test-all", new { triggeredBy, includeDisabled, platformType }, ct, TimeSpan.FromSeconds(120));
+
+    public Task<string?> PollConnectionJsonAsync(Guid id, string? triggeredBy, CancellationToken ct)
+        => SendJsonRequestAsync(HttpMethod.Post, $"/api/connectors/{id}/poll", new { triggeredBy }, ct, TimeSpan.FromSeconds(120));
+
+    public Task<string?> PollDatasetJsonAsync(Guid datasetId, string? triggeredBy, CancellationToken ct)
+        => SendJsonRequestAsync(HttpMethod.Post, $"/api/connectors/datasets/{datasetId}/poll", new { triggeredBy }, ct, TimeSpan.FromSeconds(120));
+
+    public Task<string?> ProcessOutboundJobsJsonAsync(int batchSize, CancellationToken ct)
+        => SendJsonRequestAsync(HttpMethod.Post, "/api/connectors/outbound/process", new { batchSize }, ct, TimeSpan.FromSeconds(120));
+
     private async Task<string?> SendJsonRequestAsync(
         HttpMethod method,
         string path,
         object? body,
-        CancellationToken ct)
+        CancellationToken ct,
+        TimeSpan? timeout = null)
     {
         if (!IsConfigured) return null;
 
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        cts.CancelAfter(TimeSpan.FromSeconds(30));
+        cts.CancelAfter(timeout ?? TimeSpan.FromSeconds(30));
 
         using var req = new HttpRequestMessage(method, $"{_baseUrl}{path}");
         if (!string.IsNullOrEmpty(_internalKey))

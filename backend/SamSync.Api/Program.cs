@@ -41,6 +41,7 @@ if (usePostgres)
 {
     builder.Services.AddSharedPostgres(pgConnection!);
     builder.Services.AddScoped<IMessageBus, NotifyingOutboxMessageBus>();
+    builder.Services.AddScoped<IOutboundSyncDispatcher, PostgresOutboundSyncDispatcher>();
     builder.Services.AddScoped<ISamSyncRepository, PostgresSamSyncRepository>();
     builder.Services.AddScoped<ICalendarService, PostgresCalendarService>();
     builder.Services.AddHostedService<SchemaBootstrapService>();
@@ -50,6 +51,7 @@ if (usePostgres)
 }
 else
 {
+    builder.Services.AddScoped<IOutboundSyncDispatcher, NoOpOutboundSyncDispatcher>();
     builder.Services.AddScoped<ISamSyncRepository, InMemorySamSyncRepository>();
     builder.Services.AddSingleton<ICalendarService, InMemoryCalendarService>();
     builder.Services.AddAuthentication(DevAuthHandler.SchemeName)
@@ -75,3 +77,6 @@ app.UseAuthorization();
 app.MapControllers();
 
 app.Run();
+
+/// <summary>Visible to the test project (WebApplicationFactory).</summary>
+public partial class Program;

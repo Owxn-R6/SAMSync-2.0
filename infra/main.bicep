@@ -112,6 +112,16 @@ param adminImage string = 'mcr.microsoft.com/azuredocs/containerapps-helloworld:
 @description('Optional CIDR IP allowlist for ca-admin ingress (falls back to allowedClientIp when empty)')
 param adminAllowedClientIp string = ''
 
+@description('32-byte encryption key (Base64 or 64-char hex) for AES-256-GCM connector credential storage when Key Vault is disabled')
+@secure()
+param connectorEncryptionKey string = ''
+
+@description('Container image for scheduled connector poller and outbound queue processor job')
+param connectorPollerImage string = 'quay.io/curl/curl:8.11.1'
+
+@description('Optional comma-separated hostnames or CIDRs allowlisted for private/RFC1918 connector targets')
+param connectorAllowedPrivateHosts string = ''
+
 var uniqueSuffix = take(uniqueString(resourceGroup().id, environmentName), 6)
 var cleanPrefix = toLower(replace(namePrefix, '-', ''))
 var storageAccountName = take('${cleanPrefix}${environmentName}${uniqueSuffix}', 24)
@@ -124,6 +134,7 @@ var serviceBusName = 'sb-${namePrefix}-${environmentName}-${uniqueSuffix}'
 var keyVaultName = take('kv-${namePrefix}-${environmentName}-${uniqueSuffix}', 24)
 var storageBlobDataContributorRoleId = 'ba92f5b4-2d11-453d-a403-e96b0029c9fe'
 var keyVaultSecretsUserRoleId = '4633458b-17de-408a-b874-0445c86b69e6'
+var keyVaultSecretsOfficerRoleId = 'b86a8fe4-44ce-4948-aee5-eccb2c155cd7'
 
 // -----------------------------------------------------------------------------
 // 1. Observability (Log Analytics capped for $0 Dev free grant)
@@ -690,6 +701,12 @@ resource autoEngineApp 'Microsoft.App/containerApps@2024-03-01' = {
             name: 'internal-service-key'
             value: internalServiceKey
           }
+        ],
+        empty(connectorEncryptionKey) ? [] : [
+          {
+            name: 'connector-encryption-key'
+            value: connectorEncryptionKey
+          }
         ]
       )
     }
@@ -713,6 +730,10 @@ resource autoEngineApp 'Microsoft.App/containerApps@2024-03-01' = {
                 value: environmentName == 'prod' ? 'Production' : 'Development'
               }
               {
+                name: 'AZURE_CLIENT_ID'
+                value: miAutoEngine.properties.clientId
+              }
+              {
                 name: 'SAMSYNC_API_URL'
                 value: 'https://${samsyncApiApp.properties.configuration.ingress.fqdn}'
               }
@@ -723,6 +744,24 @@ resource autoEngineApp 'Microsoft.App/containerApps@2024-03-01' = {
               {
                 name: 'ConnectionStrings__Default'
                 secretRef: 'pg-conn'
+              }
+            ],
+            enableKeyVault ? [
+              {
+                name: 'KEY_VAULT_URL'
+                value: 'https://${keyVaultName}${environment().suffixes.keyvaultDns}/'
+              }
+            ] : [],
+            empty(connectorEncryptionKey) ? [] : [
+              {
+                name: 'CONNECTOR_ENCRYPTION_KEY'
+                secretRef: 'connector-encryption-key'
+              }
+            ],
+            empty(connectorAllowedPrivateHosts) ? [] : [
+              {
+                name: 'CONNECTOR_ALLOWED_PRIVATE_HOSTS'
+                value: connectorAllowedPrivateHosts
               }
             ],
             empty(internalServiceKey) ? [] : [
@@ -754,22 +793,83 @@ resource autoEngineApp 'Microsoft.App/containerApps@2024-03-01' = {
   }
 }
 
-// -----------------------------------------------------------------------------
-// 7. ORBIT (parallel to SAMSync, same environment, own identity and images).
-//    Off unless enableOrbit = true. Nothing above changes when it is off.
-//    Connection secrets for ORBIT's connectors are never app settings: the API reads them from Key Vault with
-//    mi-orbit-api (named in shared.platform_connections.key_vault_secret_ref).
-// -----------------------------------------------------------------------------
-resource orbitKeyVaultRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (enableOrbit && enableKeyVault) {
-  name: guid(resourceGroup().id, keyVaultName, miOrbitApi.id, keyVaultSecretsUserRoleId)
+resource autoEngineKeyVaultRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (enableKeyVault) {
+  name: guid(resourceGroup().id, keyVaultName, miAutoEngine.id, keyVaultSecretsUserRoleId)
   scope: keyVault
   properties: {
     roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', keyVaultSecretsUserRoleId)
-    principalId: miOrbitApi.properties.principalId
+    principalId: miAutoEngine.properties.principalId
     principalType: 'ServicePrincipal'
   }
 }
 
+resource connectorPollerJob 'Microsoft.App/jobs@2024-03-01' = {
+  name: 'job-connector-poller-${environmentName}'
+  location: location
+  dependsOn: [
+    autoEngineApp
+  ]
+  properties: {
+    environmentId: acaEnv.id
+    workloadProfileName: 'Consumption'
+    configuration: {
+      triggerType: 'Schedule'
+      replicaTimeout: 300
+      replicaRetryLimit: 1
+      scheduleTriggerConfig: {
+        cronExpression: '*/5 * * * *'
+        parallelism: 1
+        replicaCompletionCount: 1
+      }
+      secrets: empty(internalServiceKey) ? [] : [
+        {
+          name: 'internal-service-key'
+          value: internalServiceKey
+        }
+      ]
+    }
+    template: {
+      containers: [
+        {
+          name: 'connector-poller'
+          image: connectorPollerImage
+          resources: {
+            cpu: json('0.25')
+            memory: '0.5Gi'
+          }
+          command: [
+            '/bin/sh'
+            '-c'
+          ]
+          args: [
+            'set -e; CURL_OPTS="-fsS --connect-timeout 15 --max-time 120 --retry 2 --retry-delay 5 --retry-all-errors -X POST"; if [ -n "$INTERNAL_SERVICE_KEY" ]; then curl $CURL_OPTS -H "X-Internal-Key: $INTERNAL_SERVICE_KEY" "$AUTO_ENGINE_URL/api/connectors/poll-due"; curl $CURL_OPTS -H "X-Internal-Key: $INTERNAL_SERVICE_KEY" "$AUTO_ENGINE_URL/api/connectors/outbound/process"; else curl $CURL_OPTS "$AUTO_ENGINE_URL/api/connectors/poll-due"; curl $CURL_OPTS "$AUTO_ENGINE_URL/api/connectors/outbound/process"; fi'
+          ]
+          env: concat(
+            [
+              {
+                name: 'AUTO_ENGINE_URL'
+                value: 'https://ca-auto-engine-${environmentName}.internal.${acaEnv.properties.defaultDomain}'
+              }
+            ],
+            empty(internalServiceKey) ? [] : [
+              {
+                name: 'INTERNAL_SERVICE_KEY'
+                secretRef: 'internal-service-key'
+              }
+            ]
+          )
+        }
+      ]
+    }
+  }
+}
+
+// -----------------------------------------------------------------------------
+// 7. ORBIT (parallel to SAMSync, same environment, own identity and images).
+//    Off unless enableOrbit = true. Nothing above changes when it is off.
+//    Zero connector secret access: ca-orbit-api never receives KEY_VAULT_URL or CONNECTOR_ENCRYPTION_KEY;
+//    all connector credential reads and outbound HTTP calls happen solely in ca-auto-engine.
+// -----------------------------------------------------------------------------
 resource orbitApiApp 'Microsoft.App/containerApps@2024-03-01' = if (enableOrbit) {
   name: 'ca-orbit-api-${environmentName}'
   location: location
@@ -878,12 +978,6 @@ resource orbitApiApp 'Microsoft.App/containerApps@2024-03-01' = if (enableOrbit)
                 secretRef: 'pg-conn'
               }
             ],
-            enableKeyVault ? [
-              {
-                name: 'KEY_VAULT_URL'
-                value: 'https://${keyVaultName}${environment().suffixes.keyvaultDns}/'
-              }
-            ] : [],
             empty(authSigningKey) ? [] : [
               {
                 name: 'AUTH_SIGNING_KEY'
@@ -1122,10 +1216,10 @@ output miAutoEngineId string = miAutoEngine.id
 var effectiveAdminAllowedIp = !empty(adminAllowedClientIp) ? adminAllowedClientIp : allowedClientIp
 
 resource adminKeyVaultRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (enableAdminConsole && enableKeyVault) {
-  name: guid(resourceGroup().id, keyVaultName, miAdminApi.id, keyVaultSecretsUserRoleId)
+  name: guid(resourceGroup().id, keyVaultName, miAdminApi.id, keyVaultSecretsOfficerRoleId)
   scope: keyVault
   properties: {
-    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', keyVaultSecretsUserRoleId)
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', keyVaultSecretsOfficerRoleId)
     principalId: miAdminApi.properties.principalId
     principalType: 'ServicePrincipal'
   }
@@ -1189,6 +1283,12 @@ resource adminApp 'Microsoft.App/containerApps@2024-03-01' = if (enableAdminCons
             name: 'internal-service-key'
             value: internalServiceKey
           }
+        ],
+        empty(connectorEncryptionKey) ? [] : [
+          {
+            name: 'connector-encryption-key'
+            value: connectorEncryptionKey
+          }
         ]
       )
     }
@@ -1241,6 +1341,18 @@ resource adminApp 'Microsoft.App/containerApps@2024-03-01' = if (enableAdminCons
               {
                 name: 'ConnectionStrings__Default'
                 secretRef: 'pg-conn'
+              }
+            ],
+            enableKeyVault ? [
+              {
+                name: 'KEY_VAULT_URL'
+                value: 'https://${keyVaultName}${environment().suffixes.keyvaultDns}/'
+              }
+            ] : [],
+            empty(connectorEncryptionKey) ? [] : [
+              {
+                name: 'CONNECTOR_ENCRYPTION_KEY'
+                secretRef: 'connector-encryption-key'
               }
             ],
             enableOrbit ? [

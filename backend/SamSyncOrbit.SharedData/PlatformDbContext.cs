@@ -15,6 +15,8 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
     public DbSet<SharedAccountIdentifier> AccountIdentifiers => Set<SharedAccountIdentifier>();
     public DbSet<SharedContact> Contacts => Set<SharedContact>();
     public DbSet<SharedPlatformConnection> PlatformConnections => Set<SharedPlatformConnection>();
+    public DbSet<SharedConnectionDataset> ConnectionDatasets => Set<SharedConnectionDataset>();
+    public DbSet<SharedConnectorRecord> ConnectorRecords => Set<SharedConnectorRecord>();
     public DbSet<SharedProduct> Products => Set<SharedProduct>();
     public DbSet<SharedAccountProduct> AccountProducts => Set<SharedAccountProduct>();
     public DbSet<SharedAccountRenewal> AccountRenewals => Set<SharedAccountRenewal>();
@@ -55,6 +57,9 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
     public DbSet<SharedPageOverride> SharedPageOverrides => Set<SharedPageOverride>();
     public DbSet<SharedCustomPage> SharedCustomPages => Set<SharedCustomPage>();
     public DbSet<SharedImpersonationHandoff> ImpersonationHandoffs => Set<SharedImpersonationHandoff>();
+    public DbSet<PlatformConnectionSecret> ConnectionSecrets => Set<PlatformConnectionSecret>();
+    public DbSet<PlatformConnectorTestLog> ConnectorTestLogs => Set<PlatformConnectorTestLog>();
+    public DbSet<PlatformOutboundSyncJob> OutboundSyncJobs => Set<PlatformOutboundSyncJob>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -110,6 +115,23 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
         {
             e.ToTable("platform_connections", "shared");
             e.HasKey(x => x.Id);
+            e.Property(x => x.MetadataJson).HasColumnType("jsonb");
+        });
+
+        modelBuilder.Entity<SharedConnectionDataset>(e =>
+        {
+            e.ToTable("connection_datasets", "shared");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.SelectedFieldsJson).HasColumnType("jsonb");
+            e.Property(x => x.FilterConfigJson).HasColumnType("jsonb");
+        });
+
+        modelBuilder.Entity<SharedConnectorRecord>(e =>
+        {
+            e.ToTable("connector_records", "shared");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.PayloadSha256).HasColumnName("payload_sha256");
+            e.Property(x => x.PayloadJson).HasColumnType("jsonb");
         });
 
         modelBuilder.Entity<SharedProduct>(e =>
@@ -348,6 +370,29 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
         {
             e.ToTable("impersonation_handoffs", "shared");
             e.HasKey(x => x.Id);
+        });
+
+        modelBuilder.Entity<PlatformConnectionSecret>(e =>
+        {
+            e.ToTable("connection_secrets", "platform");
+            e.HasKey(x => x.ConnectionId);
+            e.Property(x => x.Ciphertext).HasColumnType("bytea");
+            e.Property(x => x.Nonce).HasColumnType("bytea");
+            e.Property(x => x.AuthTag).HasColumnType("bytea");
+        });
+
+        modelBuilder.Entity<PlatformConnectorTestLog>(e =>
+        {
+            e.ToTable("connector_test_logs", "platform");
+            e.HasKey(x => x.Id);
+        });
+
+        modelBuilder.Entity<PlatformOutboundSyncJob>(e =>
+        {
+            e.ToTable("outbound_sync_jobs", "platform");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.PayloadJson).HasColumnType("jsonb");
+            e.Property(x => x.ResponseJson).HasColumnType("jsonb");
         });
     }
 }

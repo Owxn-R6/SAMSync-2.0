@@ -9,7 +9,10 @@ using SamSyncOrbit.SharedData.Messaging;
 
 namespace SamSync.Api.Data;
 
-public sealed class PostgresSamSyncRepository(PlatformDbContext db, IMessageBus bus) : ISamSyncRepository
+public sealed class PostgresSamSyncRepository(
+    PlatformDbContext db,
+    IMessageBus bus,
+    IOutboundSyncDispatcher? outboundDispatcher = null) : ISamSyncRepository
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
@@ -782,6 +785,7 @@ public sealed class PostgresSamSyncRepository(PlatformDbContext db, IMessageBus 
         db.Cases.Add(entity);
         AddAuditLog(actor?.Id, actorEmail, "CaseCreated", "shared", "cases", id, new { caseNumber, state }, now);
         await db.SaveChangesAsync(ct);
+        await TryEnqueueCaseOutboundAsync(entity, supportCase.AccountName, "Create", now, ct);
 
         supportCase.Id = id.ToString();
         supportCase.CaseNumber = caseNumber;
@@ -828,8 +832,80 @@ public sealed class PostgresSamSyncRepository(PlatformDbContext db, IMessageBus 
         AddAuditLog(actor?.Id, actorEmail, "CaseUpdated", "shared", "cases", entity.Id, new { entity.CaseNumber, entity.State, entity.Priority }, now);
         await db.SaveChangesAsync(ct);
 
+        var operation = string.IsNullOrWhiteSpace(entity.ServicenowCaseId) ? "Create" : "Update";
+        await TryEnqueueCaseOutboundAsync(entity, updated.AccountName, operation, now, ct);
+
         updated.Id = id;
         return updated;
+    }
+
+    private async Task TryEnqueueCaseOutboundAsync(
+        SharedCase entity,
+        string? accountName,
+        string operation,
+        DateTimeOffset timestamp,
+        CancellationToken ct)
+    {
+        if (outboundDispatcher is null) return;
+
+        var snConnection = await db.PlatformConnections.AsNoTracking()
+            .Where(c => c.ArchivedAt == null
+                     && c.IsEnabled
+                     && c.PlatformType == "ServiceNow"
+                     && (c.AccountId == null || (entity.AccountId != null && c.AccountId == entity.AccountId)))
+            .OrderByDescending(c => entity.AccountId != null && c.AccountId == entity.AccountId)
+            .ThenBy(c => c.CreatedAt)
+            .FirstOrDefaultAsync(ct);
+
+        if (snConnection is null) return;
+
+        string? servicenowAccountId = null;
+        var resolvedAccountName = accountName;
+        if (entity.AccountId.HasValue)
+        {
+            var account = await db.Accounts.AsNoTracking()
+                .Where(a => a.Id == entity.AccountId.Value)
+                .Select(a => new { a.Name, a.ServicenowAccountId })
+                .FirstOrDefaultAsync(ct);
+            if (account is not null)
+            {
+                servicenowAccountId = account.ServicenowAccountId;
+                if (string.IsNullOrWhiteSpace(resolvedAccountName))
+                {
+                    resolvedAccountName = account.Name;
+                }
+            }
+        }
+
+        var idempotencyKey = string.Equals(operation, "Create", StringComparison.Ordinal)
+            ? $"samsync:case:{entity.Id:N}:create"
+            : $"samsync:case:{entity.Id:N}:update:{timestamp.UtcTicks}";
+
+        var payload = new
+        {
+            caseId = entity.Id,
+            caseNumber = entity.CaseNumber,
+            accountId = entity.AccountId,
+            accountName = resolvedAccountName,
+            servicenowAccountId,
+            short_description = entity.ShortDescription ?? string.Empty,
+            description = entity.Description ?? entity.ShortDescription ?? string.Empty,
+            priority = entity.Priority ?? "P3",
+            state = entity.State,
+            isActive = entity.IsActive,
+            assignment_group = entity.AssignmentGroup,
+            servicenow_case_id = entity.ServicenowCaseId
+        };
+
+        await outboundDispatcher.EnqueueAsync(new OutboundSyncJobRequest(
+            ConnectionId: snConnection.Id,
+            SourceApp: "samsync",
+            EntityTable: "shared.cases",
+            EntityId: entity.Id,
+            Operation: operation,
+            ExternalId: entity.ServicenowCaseId,
+            IdempotencyKey: idempotencyKey,
+            Payload: payload), ct);
     }
 
     public async Task<bool> DeleteCaseAsync(string id, string actorEmail, CancellationToken ct = default)

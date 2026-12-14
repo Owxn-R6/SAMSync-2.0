@@ -2,10 +2,12 @@ FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
 WORKDIR /src
 
 COPY SamSyncOrbit.SharedData/SamSyncOrbit.SharedData.csproj SamSyncOrbit.SharedData/
+COPY SamSyncOrbit.Connectors/SamSyncOrbit.Connectors.csproj SamSyncOrbit.Connectors/
 COPY SamSync.Automation/SamSync.Automation.csproj SamSync.Automation/
 RUN dotnet restore SamSync.Automation/SamSync.Automation.csproj
 
 COPY SamSyncOrbit.SharedData/ SamSyncOrbit.SharedData/
+COPY SamSyncOrbit.Connectors/ SamSyncOrbit.Connectors/
 COPY SamSync.Automation/ SamSync.Automation/
 RUN dotnet publish SamSync.Automation/SamSync.Automation.csproj -c Release -o /app/publish /p:UseAppHost=false
 

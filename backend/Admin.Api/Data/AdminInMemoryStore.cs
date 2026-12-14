@@ -33,6 +33,9 @@ public sealed class AdminInMemoryStore
     public List<SharedPageOverride> PageOverrides { get; }
     public List<SharedCustomPage> CustomPages { get; }
     public List<SharedPlatformConnection> Connections { get; }
+    public List<SharedConnectionDataset> ConnectionDatasets { get; }
+    public List<PlatformConnectorTestLog> ConnectorTestLogs { get; }
+    public List<PlatformOutboundSyncJob> OutboundSyncJobs { get; }
     public List<DemoAccountSummary> Accounts { get; }
     public List<PlatformAutomationRule> AutomationRules { get; }
     public List<PlatformAutomationJobRun> JobRuns { get; }
@@ -209,11 +212,14 @@ public sealed class AdminInMemoryStore
             new DemoAccountSummary(acct2, "Northwind Financial Group", "SC-ACC-2091"),
         ];
 
+        var connAtlasId = Guid.Parse("50000000-0000-0000-0000-000000000001");
+        var connSnId = Guid.Parse("50000000-0000-0000-0000-000000000002");
+
         Connections =
         [
             new SharedPlatformConnection
             {
-                Id = Guid.Parse("50000000-0000-0000-0000-000000000001"),
+                Id = connAtlasId,
                 AccountId = acct1,
                 PlatformType = "SnowAtlas",
                 ConnectionName = "Contoso Snow Atlas EU",
@@ -223,14 +229,20 @@ public sealed class AdminInMemoryStore
                 KeyVaultSecretRef = "kv-snowatlas-contoso-secret",
                 IsSpeShared = false,
                 IsEnabled = true,
+                RateLimitRpm = 60,
+                ConsecutiveFailures = 0,
+                CircuitState = "Closed",
+                HasCredentials = true,
+                ClientIdDisplay = "snow-atlas-contoso-svc",
+                SecretHint = "••••a8f2",
                 LastTestedAt = now.AddHours(-2),
-                LastTestStatus = "Success",
+                LastTestStatus = "Succeeded",
                 CreatedAt = now.AddDays(-40),
                 UpdatedAt = now.AddHours(-2),
             },
             new SharedPlatformConnection
             {
-                Id = Guid.Parse("50000000-0000-0000-0000-000000000002"),
+                Id = connSnId,
                 AccountId = null,
                 PlatformType = "ServiceNow",
                 ConnectionName = "Softcat ServiceNow Prod",
@@ -240,10 +252,132 @@ public sealed class AdminInMemoryStore
                 KeyVaultSecretRef = "kv-servicenow-oauth-prod",
                 IsSpeShared = true,
                 IsEnabled = true,
+                RateLimitRpm = 90,
+                ConsecutiveFailures = 0,
+                CircuitState = "Closed",
+                HasCredentials = true,
+                ClientIdDisplay = "samsync-sn-integration",
+                SecretHint = "••••9c14",
                 LastTestedAt = now.AddMinutes(-35),
-                LastTestStatus = "Success",
+                LastTestStatus = "Succeeded",
                 CreatedAt = now.AddDays(-90),
                 UpdatedAt = now.AddMinutes(-35),
+            }
+        ];
+
+        ConnectionDatasets =
+        [
+            new SharedConnectionDataset
+            {
+                Id = Guid.Parse("51000000-0000-0000-0000-000000000001"),
+                ConnectionId = connAtlasId,
+                DatasetKey = "devices_summary",
+                DisplayName = "Snow Atlas Device Health Summary",
+                Direction = "Inbound",
+                TargetSchema = "orbit",
+                TargetTable = "platform_checks",
+                PollingIntervalMinutes = 60,
+                IsEnabled = true,
+                SelectedFieldsJson = "[\"tenantId\",\"totalDevices\",\"activeDevices\",\"staleDevices\",\"quarantineCount\",\"extenderAgents\",\"summary\",\"updatedAt\"]",
+                FilterConfigJson = "{}",
+                LastWatermark = now.AddMinutes(-22).ToString("O"),
+                LastPolledAt = now.AddMinutes(-22),
+                LastPollStatus = "Succeeded",
+                LastRecordCount = 40,
+                CreatedAt = now.AddDays(-30),
+                UpdatedAt = now.AddMinutes(-22),
+            },
+            new SharedConnectionDataset
+            {
+                Id = Guid.Parse("51000000-0000-0000-0000-000000000002"),
+                ConnectionId = connSnId,
+                DatasetKey = "cases",
+                DisplayName = "ServiceNow Customer Service Cases",
+                Direction = "Bidirectional",
+                TargetSchema = "shared",
+                TargetTable = "cases",
+                PollingIntervalMinutes = 15,
+                IsEnabled = true,
+                SelectedFieldsJson = "[\"sys_id\",\"number\",\"account\",\"contact\",\"assigned_to\",\"priority\",\"state\",\"active\",\"short_description\",\"sys_updated_on\"]",
+                FilterConfigJson = "{}",
+                LastWatermark = now.AddMinutes(-12).ToString("yyyy-MM-dd HH:mm:ss"),
+                LastPolledAt = now.AddMinutes(-12),
+                LastPollStatus = "Succeeded",
+                LastRecordCount = 14,
+                CreatedAt = now.AddDays(-60),
+                UpdatedAt = now.AddMinutes(-12),
+            }
+        ];
+
+        ConnectorTestLogs =
+        [
+            new PlatformConnectorTestLog
+            {
+                Id = Guid.Parse("52000000-0000-0000-0000-000000000001"),
+                ConnectionId = connSnId,
+                PlatformType = "ServiceNow",
+                TestMode = "Scheduled",
+                Status = "Succeeded",
+                HttpStatusCode = 200,
+                LatencyMs = 142,
+                Message = "HTTP 200 OK from /api/now/table/sys_user.",
+                TriggeredBy = "ScheduledPoller",
+                TestedAt = now.AddMinutes(-35),
+            },
+            new PlatformConnectorTestLog
+            {
+                Id = Guid.Parse("52000000-0000-0000-0000-000000000002"),
+                ConnectionId = connAtlasId,
+                PlatformType = "SnowAtlas",
+                TestMode = "Saved",
+                Status = "Succeeded",
+                HttpStatusCode = 200,
+                LatencyMs = 188,
+                Message = "HTTP 200 OK from /api/v1/tenants.",
+                TriggeredBy = "OwenHa@softcat.com",
+                TestedAt = now.AddHours(-2),
+            }
+        ];
+
+        OutboundSyncJobs =
+        [
+            new PlatformOutboundSyncJob
+            {
+                Id = Guid.Parse("53000000-0000-0000-0000-000000000001"),
+                ConnectionId = connSnId,
+                SourceApp = "samsync",
+                EntityTable = "shared.cases",
+                EntityId = Guid.Parse("54000000-0000-0000-0000-000000000001"),
+                Operation = "Create",
+                ExternalId = "CS0014829",
+                IdempotencyKey = "case-create-54000000000000000000000000000001",
+                PayloadJson = "{\"short_description\":\"Annual Healthcheck Follow-up\",\"priority\":\"3\"}",
+                Status = "Succeeded",
+                RetryCount = 0,
+                MaxRetries = 5,
+                NextAttemptAt = now.AddHours(-1),
+                ResponseJson = "{\"sys_id\":\"sn-sys-001\",\"number\":\"CS0014829\"}",
+                CreatedAt = now.AddHours(-1),
+                ProcessedAt = now.AddHours(-1).AddSeconds(2),
+            },
+            new PlatformOutboundSyncJob
+            {
+                Id = Guid.Parse("53000000-0000-0000-0000-000000000002"),
+                ConnectionId = connSnId,
+                SourceApp = "orbit",
+                EntityTable = "shared.cases",
+                EntityId = Guid.Parse("54000000-0000-0000-0000-000000000002"),
+                Operation = "Create",
+                ExternalId = null,
+                IdempotencyKey = "case-create-54000000000000000000000000000002",
+                PayloadJson = "{\"short_description\":\"ORBIT: Stale device threshold breached\",\"priority\":\"2\"}",
+                Status = "DeadLetter",
+                RetryCount = 5,
+                MaxRetries = 5,
+                NextAttemptAt = now.AddMinutes(-20),
+                LastError = "HTTP 503 Service Unavailable from ServiceNow table endpoint.",
+                CreatedAt = now.AddHours(-3),
+                ProcessedAt = now.AddMinutes(-20),
             }
         ];
 
