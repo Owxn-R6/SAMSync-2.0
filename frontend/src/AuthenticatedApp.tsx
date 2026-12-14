@@ -6,7 +6,6 @@ import { SamSyncDataProvider } from './context/SamSyncDataContext';
 import {
   loadAccountDetailPage,
   loadAccountsPage,
-  loadAutomationEditorPage,
   loadBugsFeaturesPage,
   loadCalendarAdminPage,
   loadCalendarPage,
@@ -18,13 +17,10 @@ import {
   loadDocumentDetailPage,
   loadDocumentsPage,
   loadHomePage,
-  loadPageStudioPage,
   loadReportingPage,
   loadServerOverviewPage,
   loadServiceNowMappingPage,
   loadTasksPage,
-  loadUsersRolesPage,
-  loadApiInstancesPage,
 } from './routePrefetch';
 
 const HomePage = lazy(() => loadHomePage().then((m) => ({ default: m.HomePage })));
@@ -57,18 +53,6 @@ const CaseDetailPage = lazy(() =>
 const ServiceNowMappingPage = lazy(() =>
   loadServiceNowMappingPage().then((m) => ({ default: m.ServiceNowMappingPage }))
 );
-const UsersRolesPage = lazy(() =>
-  loadUsersRolesPage().then((m) => ({ default: m.UsersRolesPage }))
-);
-const ApiInstancesPage = lazy(() =>
-  loadApiInstancesPage().then((m) => ({ default: m.ApiInstancesPage }))
-);
-const PageStudioPage = lazy(() =>
-  loadPageStudioPage().then((m) => ({ default: m.PageStudioPage }))
-);
-const AutomationEditorPage = lazy(() =>
-  loadAutomationEditorPage().then((m) => ({ default: m.AutomationEditorPage }))
-);
 const CalendarPage = lazy(() =>
   loadCalendarPage().then((m) => ({ default: m.CalendarPage }))
 );
@@ -100,12 +84,8 @@ export const AuthenticatedApp: React.FC = () => {
               <Route path="/cases" element={<CasesPage />} />
               <Route path="/cases/:id" element={<CaseDetailPage />} />
               <Route path="/mappings" element={<ServiceNowMappingPage />} />
-              <Route path="/users" element={<UsersRolesPage />} />
-              <Route path="/api-instances" element={<ApiInstancesPage />} />
-              <Route path="/automation" element={<AutomationEditorPage />} />
               <Route path="/calendar" element={<CalendarPage />} />
               <Route path="/calendar-admin" element={<CalendarAdminPage />} />
-              <Route path="/studio" element={<PageStudioPage />} />
               <Route path="/custom/:slug" element={<CustomPageView />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Route>

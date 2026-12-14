@@ -28,6 +28,9 @@ jobs:
           - name: samsync-site
             context: frontend
             dockerfile: frontend/Dockerfile
+          - name: samsync-admin
+            context: .
+            dockerfile: backend/Admin.Api/Dockerfile
 
     steps:
       - name: Checkout repository
@@ -51,6 +54,7 @@ jobs:
           tags: |
             type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
             type=raw,value=orbit-combi,enable=${{ github.ref == 'refs/heads/SAMSync-Orbit-Combi' }}
+            type=raw,value=admin-console,enable=${{ github.ref == 'refs/heads/feat/admin-console' }}
             type=sha,prefix=sha-
 
       - name: Build and push image

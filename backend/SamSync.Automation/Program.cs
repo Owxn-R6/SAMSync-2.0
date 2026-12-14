@@ -2,7 +2,11 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using SamSync.Automation;
+using SamSyncOrbit.Connectors;
+using SamSyncOrbit.Connectors.Abstractions;
+using SamSyncOrbit.Connectors.Secrets;
 using SamSyncOrbit.SharedData;
 using SamSyncOrbit.SharedData.Entities;
 using SamSyncOrbit.SharedData.Messaging;
@@ -14,6 +18,10 @@ builder.Services.AddHttpClient("notify-wake", client =>
     client.Timeout = TimeSpan.FromSeconds(5);
 });
 
+builder.Services.AddConnectorPlatform(builder.Configuration);
+builder.Services.AddSingleton<ConnectorUpsertPipeline>();
+builder.Services.AddSingleton<ConnectorSyncWorker>();
+
 var pgConnection = builder.Configuration.GetConnectionString("Default");
 var dbConfigured = !string.IsNullOrWhiteSpace(pgConnection);
 
@@ -23,6 +31,10 @@ if (dbConfigured)
     builder.Services.AddScoped<IMessageBus, PostgresOutboxMessageBus>();
     builder.Services.AddSingleton<ScheduledAutomationWorker>();
     builder.Services.AddHostedService(sp => sp.GetRequiredService<ScheduledAutomationWorker>());
+}
+else
+{
+    builder.Services.TryAddScoped<IMessageBus, PostgresOutboxMessageBus>();
 }
 
 var app = builder.Build();
@@ -310,7 +322,183 @@ app.MapPost("/api/rules/{id:guid}/run", async (Guid id, IServiceProvider sp, Can
     }
 });
 
+// =============================================================================
+// Connector Control Plane Endpoints (protected by X-Internal-Key middleware)
+// =============================================================================
+
+app.MapPost("/api/connectors/{id:guid}/test", async (
+    Guid id,
+    HttpRequest httpRequest,
+    IServiceProvider sp,
+    ConnectorSyncWorker connectorWorker,
+    CancellationToken ct) =>
+{
+    if (!HasPlatformDb(sp))
+    {
+        return Results.Json(new { error = "Database connection is not configured." }, statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+
+    var body = await TryReadOptionalJsonAsync<ConnectorTriggerRequest>(httpRequest, ct);
+    var result = await connectorWorker.TestConnectionAsync(id, "Saved", body?.TriggeredBy, ct);
+    return result is null
+        ? Results.NotFound(new { error = "Platform connection not found." })
+        : Results.Ok(result);
+});
+
+app.MapPost("/api/connectors/test-draft", async (
+    HttpRequest httpRequest,
+    IConnectorAdapterRegistry adapterRegistry,
+    ConnectorSyncWorker connectorWorker,
+    CancellationToken ct) =>
+{
+    TestDraftConnectorBody? req;
+    try
+    {
+        req = await TryReadOptionalJsonAsync<TestDraftConnectorBody>(httpRequest, ct);
+    }
+    catch (JsonException)
+    {
+        return Results.BadRequest(new { error = "Request body must be valid JSON." });
+    }
+
+    if (req is null || string.IsNullOrWhiteSpace(req.PlatformType) || string.IsNullOrWhiteSpace(req.BaseUrl))
+    {
+        return Results.BadRequest(new { error = "platformType and baseUrl are required." });
+    }
+
+    if (adapterRegistry.Resolve(req.PlatformType) is null)
+    {
+        return Results.BadRequest(new { error = $"Unsupported platformType '{req.PlatformType}'." });
+    }
+
+    var result = await connectorWorker.TestDraftAsync(new TestDraftConnectorRequest(
+        ConnectionId: req.ConnectionId,
+        PlatformType: req.PlatformType,
+        BaseUrl: req.BaseUrl,
+        AuthMode: req.AuthMode,
+        TenantOrSiteKey: req.TenantOrSiteKey,
+        MetadataJson: req.MetadataJson,
+        TriggeredBy: req.TriggeredBy,
+        Credentials: req.Credentials), ct);
+
+    return Results.Ok(result);
+});
+
+app.MapPost("/api/connectors/test-all", async (
+    HttpRequest httpRequest,
+    IServiceProvider sp,
+    ConnectorSyncWorker connectorWorker,
+    CancellationToken ct) =>
+{
+    if (!HasPlatformDb(sp))
+    {
+        return Results.Json(new { error = "Database connection is not configured." }, statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+
+    var body = await TryReadOptionalJsonAsync<TestAllConnectorsRequest>(httpRequest, ct);
+    var result = await connectorWorker.TestAllAsync(
+        triggeredBy: body?.TriggeredBy,
+        includeDisabled: body?.IncludeDisabled ?? false,
+        platformType: body?.PlatformType,
+        ct: ct);
+    return Results.Ok(result);
+});
+
+app.MapPost("/api/connectors/{id:guid}/poll", async (
+    Guid id,
+    HttpRequest httpRequest,
+    IServiceProvider sp,
+    ConnectorSyncWorker connectorWorker,
+    CancellationToken ct) =>
+{
+    if (!HasPlatformDb(sp))
+    {
+        return Results.Json(new { error = "Database connection is not configured." }, statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+
+    var body = await TryReadOptionalJsonAsync<ConnectorTriggerRequest>(httpRequest, ct);
+    var result = await connectorWorker.PollConnectionAsync(id, body?.TriggeredBy, ct);
+    return result is null
+        ? Results.NotFound(new { error = "Platform connection not found." })
+        : Results.Ok(result);
+});
+
+app.MapPost("/api/connectors/datasets/{datasetId:guid}/poll", async (
+    Guid datasetId,
+    HttpRequest httpRequest,
+    IServiceProvider sp,
+    ConnectorSyncWorker connectorWorker,
+    CancellationToken ct) =>
+{
+    if (!HasPlatformDb(sp))
+    {
+        return Results.Json(new { error = "Database connection is not configured." }, statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+
+    var body = await TryReadOptionalJsonAsync<ConnectorTriggerRequest>(httpRequest, ct);
+    var result = await connectorWorker.PollDatasetAsync(datasetId, body?.TriggeredBy, ct);
+    return result is null
+        ? Results.NotFound(new { error = "Connection dataset not found." })
+        : Results.Ok(result);
+});
+
+app.MapPost("/api/connectors/poll-due", async (
+    HttpRequest httpRequest,
+    IServiceProvider sp,
+    ConnectorSyncWorker connectorWorker,
+    CancellationToken ct) =>
+{
+    if (!HasPlatformDb(sp))
+    {
+        return Results.Json(new { error = "Database connection is not configured." }, statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+
+    var body = await TryReadOptionalJsonAsync<ConnectorTriggerRequest>(httpRequest, ct);
+    var result = await connectorWorker.PollDueAsync(body?.TriggeredBy, ct);
+    return Results.Ok(result);
+});
+
+app.MapPost("/api/connectors/outbound/process", async (
+    HttpRequest httpRequest,
+    IServiceProvider sp,
+    ConnectorSyncWorker connectorWorker,
+    CancellationToken ct) =>
+{
+    if (!HasPlatformDb(sp))
+    {
+        return Results.Json(new { error = "Database connection is not configured." }, statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+
+    var body = await TryReadOptionalJsonAsync<ProcessOutboundRequest>(httpRequest, ct);
+    var result = await connectorWorker.ProcessOutboundAsync(body?.BatchSize ?? 25, ct);
+    return Results.Ok(result);
+});
+
 app.Run();
+
+static bool HasPlatformDb(IServiceProvider sp)
+{
+    using var scope = sp.CreateScope();
+    return scope.ServiceProvider.GetService<PlatformDbContext>() is not null;
+}
+
+static async Task<T?> TryReadOptionalJsonAsync<T>(HttpRequest request, CancellationToken ct) where T : class
+{
+    if (request.ContentLength is 0)
+    {
+        return null;
+    }
+
+    request.EnableBuffering();
+    using var reader = new StreamReader(request.Body, Encoding.UTF8, detectEncodingFromByteOrderMarks: false, leaveOpen: true);
+    var raw = await reader.ReadToEndAsync(ct);
+    if (string.IsNullOrWhiteSpace(raw))
+    {
+        return null;
+    }
+
+    return JsonSerializer.Deserialize<T>(raw, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+}
 
 static string? ValidateRuleRequest(SaveAutomationRuleRequest req)
 {
@@ -374,3 +562,24 @@ public sealed record SaveAutomationRuleRequest(
     string? ActionsJson,
     bool IsEnabled,
     string? ActorEmail);
+
+public sealed record ConnectorTriggerRequest(string? TriggeredBy = null);
+
+public sealed record TestAllConnectorsRequest(
+    string? TriggeredBy = null,
+    bool IncludeDisabled = false,
+    string? PlatformType = null);
+
+public sealed record TestDraftConnectorBody(
+    Guid? ConnectionId,
+    string PlatformType,
+    string BaseUrl,
+    string? AuthMode,
+    string? TenantOrSiteKey,
+    string? MetadataJson,
+    string? TriggeredBy,
+    ConnectorCredentials? Credentials);
+
+public sealed record ProcessOutboundRequest(int BatchSize = 25);
+
+public partial class Program;

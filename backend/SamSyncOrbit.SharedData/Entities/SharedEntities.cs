@@ -133,10 +133,59 @@ public sealed class SharedPlatformConnection
     public bool IsEnabled { get; set; } = true;
     public DateTimeOffset? LastTestedAt { get; set; }
     public string? LastTestStatus { get; set; }
+    public int RateLimitRpm { get; set; } = 60;
+    public int ConsecutiveFailures { get; set; }
+    public string CircuitState { get; set; } = "Closed";
+    public DateTimeOffset? CircuitOpenedAt { get; set; }
+    public string? LastError { get; set; }
+    public bool HasCredentials { get; set; }
+    public string? ClientIdDisplay { get; set; }
+    public string? SecretHint { get; set; }
+    public string MetadataJson { get; set; } = "{}";
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public Guid? CreatedByUserId { get; set; }
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
     public Guid? UpdatedByUserId { get; set; }
+    public DateTimeOffset? ArchivedAt { get; set; }
+}
+
+public sealed class SharedConnectionDataset
+{
+    public Guid Id { get; set; }
+    public Guid ConnectionId { get; set; }
+    public string DatasetKey { get; set; } = string.Empty;
+    public string DisplayName { get; set; } = string.Empty;
+    public string Direction { get; set; } = "Inbound";
+    public string TargetSchema { get; set; } = string.Empty;
+    public string TargetTable { get; set; } = string.Empty;
+    public int PollingIntervalMinutes { get; set; } = 60;
+    public bool IsEnabled { get; set; } = true;
+    public string SelectedFieldsJson { get; set; } = "[]";
+    public string FilterConfigJson { get; set; } = "{}";
+    public string? LastWatermark { get; set; }
+    public DateTimeOffset? LastPolledAt { get; set; }
+    public string? LastPollStatus { get; set; }
+    public int LastRecordCount { get; set; }
+    public string? LastError { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+public sealed class SharedConnectorRecord
+{
+    public Guid Id { get; set; }
+    public Guid ConnectionId { get; set; }
+    public Guid? DatasetId { get; set; }
+    public Guid? AccountId { get; set; }
+    public string PlatformType { get; set; } = string.Empty;
+    public string DatasetKey { get; set; } = string.Empty;
+    public string ExternalId { get; set; } = string.Empty;
+    public string PayloadSha256 { get; set; } = string.Empty;
+    public string PayloadJson { get; set; } = "{}";
+    public string? CanonicalEntityTable { get; set; }
+    public Guid? CanonicalEntityId { get; set; }
+    public DateTimeOffset? SourceUpdatedAt { get; set; }
+    public DateTimeOffset SyncedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? ArchivedAt { get; set; }
 }
 
@@ -369,6 +418,24 @@ public sealed class SamDocumentEntity
     public string AssessmentMetricsJson { get; set; } = "{}";
     public string CurrenciesJson { get; set; } = "[]";
     public string AgentsJson { get; set; } = "{}";
+    public Guid? TemplateId { get; set; }
+    public string CustomFieldsJson { get; set; } = "{}";
+    public Guid? FrozenSnapshotId { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public Guid? CreatedByUserId { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public Guid? UpdatedByUserId { get; set; }
+    public DateTimeOffset? ArchivedAt { get; set; }
+}
+
+public sealed class SamDocumentRecommendation
+{
+    public Guid Id { get; set; }
+    public Guid DocumentId { get; set; }
+    public string Severity { get; set; } = string.Empty;
+    public string Title { get; set; } = string.Empty;
+    public string Comment { get; set; } = string.Empty;
+    public int SortOrder { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public Guid? CreatedByUserId { get; set; }
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
@@ -674,4 +741,87 @@ public sealed class SamCalendarEvent
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
     public Guid? CreatedByUserId { get; set; }
     public Guid? UpdatedByUserId { get; set; }
+}
+
+public sealed class SharedPageOverride
+{
+    public string AppKey { get; set; } = "samsync";
+    public string RoutePath { get; set; } = string.Empty;
+    public string Title { get; set; } = string.Empty;
+    public string Description { get; set; } = string.Empty;
+    public string CustomHtml { get; set; } = string.Empty;
+    public string UpdatedBy { get; set; } = string.Empty;
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+public sealed class SharedCustomPage
+{
+    public string AppKey { get; set; } = "samsync";
+    public string Slug { get; set; } = string.Empty;
+    public string Title { get; set; } = string.Empty;
+    public string Description { get; set; } = string.Empty;
+    public string HtmlContent { get; set; } = string.Empty;
+    public string UpdatedBy { get; set; } = string.Empty;
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+public sealed class SharedImpersonationHandoff
+{
+    public Guid Id { get; set; }
+    public string Nonce { get; set; } = string.Empty;
+    public Guid AdminUserId { get; set; }
+    public Guid TargetUserId { get; set; }
+    public string TargetApp { get; set; } = "samsync";
+    public Guid ImpersonationSessionId { get; set; }
+    public DateTimeOffset ExpiresAt { get; set; }
+    public DateTimeOffset? ConsumedAt { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+public sealed class PlatformConnectionSecret
+{
+    public Guid ConnectionId { get; set; }
+    public byte[] Ciphertext { get; set; } = [];
+    public byte[] Nonce { get; set; } = [];
+    public byte[] AuthTag { get; set; } = [];
+    public string EncryptionAlg { get; set; } = "AES-256-GCM";
+    public int KeyVersion { get; set; } = 1;
+    public Guid? UpdatedByUserId { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+public sealed class PlatformConnectorTestLog
+{
+    public Guid Id { get; set; }
+    public Guid? ConnectionId { get; set; }
+    public string PlatformType { get; set; } = string.Empty;
+    public string TestMode { get; set; } = "Saved";
+    public string Status { get; set; } = string.Empty;
+    public int? HttpStatusCode { get; set; }
+    public int LatencyMs { get; set; }
+    public string? Message { get; set; }
+    public string? TriggeredBy { get; set; }
+    public DateTimeOffset TestedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+public sealed class PlatformOutboundSyncJob
+{
+    public Guid Id { get; set; }
+    public Guid ConnectionId { get; set; }
+    public string SourceApp { get; set; } = string.Empty;
+    public string EntityTable { get; set; } = string.Empty;
+    public Guid EntityId { get; set; }
+    public string Operation { get; set; } = "Create";
+    public string? ExternalId { get; set; }
+    public string IdempotencyKey { get; set; } = string.Empty;
+    public string PayloadJson { get; set; } = "{}";
+    public string Status { get; set; } = "Pending";
+    public int RetryCount { get; set; }
+    public int MaxRetries { get; set; } = 5;
+    public DateTimeOffset NextAttemptAt { get; set; } = DateTimeOffset.UtcNow;
+    public string? LastError { get; set; }
+    public string? ResponseJson { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset? ProcessedAt { get; set; }
 }

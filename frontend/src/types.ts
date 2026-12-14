@@ -302,7 +302,12 @@ export interface SamDocument {
     | 'Classic Snow Healthcheck'
     | 'Atlas Buildsheet'
     | 'Atlas Healthcheck'
-    | 'Standard Consultancy';
+    | 'Standard Consultancy'
+    | 'ORBIT QBR Pack'
+    | 'Custom';
+  templateId?: string | null;
+  customFieldsJson?: string;
+  frozenSnapshotId?: string | null;
   generatedFileName: string;
   orderReference: string;
   purchaseOrderNumber: string;
@@ -323,6 +328,69 @@ export interface SamDocument {
   agents: DocumentAgent[];
   smaccSettings: SmaccSettings;
   atlasSettings: AtlasSettings;
+}
+
+export interface CustomFieldDefinition {
+  key: string;
+  label: string;
+  fieldType: string;
+  defaultValue?: string | null;
+  required: boolean;
+  options?: string[] | null;
+}
+
+export interface PublishedTemplateSummary {
+  id: string;
+  templateKey: string;
+  name: string;
+  documentType: string;
+  targetApp: string;
+  description: string;
+  themeId?: string | null;
+  version: number;
+  isDefault: boolean;
+  customFields: CustomFieldDefinition[];
+  publishedAt?: string | null;
+}
+
+export interface DocumentTocEntry {
+  index: number;
+  id: string;
+  title: string;
+  moduleKey: string;
+}
+
+export interface DocumentPreviewResponse {
+  renderedHtml: string;
+  tocEntries: DocumentTocEntry[];
+  missingFields: string[];
+  templateId: string;
+  templateName: string;
+}
+
+export interface DocumentSnapshotSummary {
+  id: string;
+  versionNumber: number;
+  status: 'Draft' | 'Final';
+  isFrozen: boolean;
+  createdAt: string;
+  createdByEmail?: string | null;
+  pdfSizeBytes?: number | null;
+  templateId?: string | null;
+  title?: string;
+}
+
+export interface GeneratePdfResponse {
+  snapshotId: string;
+  documentId: string;
+  versionNumber: number;
+  status: 'Draft' | 'Final';
+  isFrozen: boolean;
+  templateId?: string | null;
+  pdfSizeBytes?: number | null;
+  createdAt: string;
+  createdByEmail?: string | null;
+  downloadUrl: string;
 }
 
 export interface MasterServer {

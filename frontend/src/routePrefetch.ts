@@ -23,10 +23,6 @@ export const loadBugsFeaturesPage = () => import('./pages/BugsFeaturesPage');
 export const loadCasesPage = () => import('./pages/CasesPage');
 export const loadCaseDetailPage = () => import('./pages/CaseDetailPage');
 export const loadServiceNowMappingPage = () => import('./pages/ServiceNowMappingPage');
-export const loadUsersRolesPage = () => import('./pages/UsersRolesPage');
-export const loadApiInstancesPage = () => import('./pages/ApiInstancesPage');
-export const loadPageStudioPage = () => import('./pages/PageStudioPage');
-export const loadAutomationEditorPage = () => import('./pages/AutomationEditorPage');
 export const loadCalendarPage = () => import('./pages/CalendarPage');
 export const loadCalendarAdminPage = () => import('./pages/CalendarAdminPage');
 export const loadCustomPageView = () => import('./pages/CustomPageView');
@@ -42,12 +38,8 @@ const ROUTE_LOADERS: { prefix: string; exact?: boolean; loader: () => Promise<un
   { prefix: '/bugs-features', loader: loadBugsFeaturesPage },
   { prefix: '/cases', loader: loadCasesPage },
   { prefix: '/mappings', loader: loadServiceNowMappingPage },
-  { prefix: '/users', loader: loadUsersRolesPage },
-  { prefix: '/api-instances', loader: loadApiInstancesPage },
-  { prefix: '/automation', loader: loadAutomationEditorPage },
   { prefix: '/calendar-admin', loader: loadCalendarAdminPage },
   { prefix: '/calendar', loader: loadCalendarPage },
-  { prefix: '/studio', loader: loadPageStudioPage },
   { prefix: '/custom/', loader: loadCustomPageView },
 ];
 

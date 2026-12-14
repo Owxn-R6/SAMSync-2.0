@@ -1,0 +1,1452 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using SamSyncOrbit.Connectors.Abstractions;
+using SamSyncOrbit.Connectors.Catalog;
+using SamSyncOrbit.Connectors.Secrets;
+using SamSyncOrbit.SharedData;
+using SamSyncOrbit.SharedData.Entities;
+
+namespace SamSync.Automation;
+
+public sealed record UpsertPipelineSummary(
+    int InsertedCount,
+    int UpdatedCount,
+    int UnchangedCount,
+    int CanonicalProjectedCount,
+    int UnmappedAccountCount,
+    int SkippedEchoCount);
+
+public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> logger)
+{
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+
+    private static readonly Dictionary<string, string> AllowedContactPermissions =
+        new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Viewer"] = "Viewer",
+            ["Viewer with reports"] = "Viewer with reports",
+            ["User"] = "User",
+            ["Administrator"] = "Administrator",
+            ["System Administrator"] = "System Administrator",
+            ["Licensing Administrator"] = "Licensing Administrator"
+        };
+
+    public async Task<UpsertPipelineSummary> UpsertAndProjectAsync(
+        PlatformDbContext db,
+        SharedPlatformConnection connection,
+        SharedConnectionDataset? dataset,
+        string datasetKey,
+        IReadOnlyList<ConnectorPolledRecord> records,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        ArgumentNullException.ThrowIfNull(connection);
+        ArgumentNullException.ThrowIfNull(records);
+
+        var catalogDef = ConnectorDatasetCatalog.Find(connection.PlatformType, datasetKey);
+        if (string.Equals(connection.PlatformType, "MicrosoftGraph", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(catalogDef?.Direction, "LiveReadOnly", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(dataset?.Direction, "LiveReadOnly", StringComparison.OrdinalIgnoreCase))
+        {
+            logger.LogInformation(
+                "Skipping persistence for LiveReadOnly dataset {PlatformType}/{DatasetKey} on connection {ConnectionId}.",
+                connection.PlatformType,
+                datasetKey,
+                connection.Id);
+            return new UpsertPipelineSummary(0, 0, 0, 0, 0, 0);
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var inserted = 0;
+        var updated = 0;
+        var unchanged = 0;
+        var canonicalProjected = 0;
+        var unmappedAccounts = 0;
+        var skippedEcho = 0;
+
+        var existingRecords = await db.ConnectorRecords
+            .Where(r => r.ConnectionId == connection.Id && r.DatasetKey == datasetKey)
+            .ToListAsync(ct);
+
+        var byExternalId = existingRecords
+            .GroupBy(r => r.ExternalId, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+
+        foreach (var polled in records)
+        {
+            if (polled.IsEchoSkipped)
+            {
+                skippedEcho++;
+                continue;
+            }
+
+            if (string.IsNullOrWhiteSpace(polled.ExternalId))
+            {
+                continue;
+            }
+
+            var externalId = polled.ExternalId.Trim();
+            var normalizedPayload = NormalizeJsonPayload(polled.PayloadJson);
+            var sha256 = ComputeSha256Hex(normalizedPayload);
+
+            byExternalId.TryGetValue(externalId, out var existing);
+            if (existing is not null &&
+                existing.ArchivedAt is null &&
+                string.Equals(existing.PayloadSha256, sha256, StringComparison.OrdinalIgnoreCase))
+            {
+                unchanged++;
+                continue;
+            }
+
+            var isNew = existing is null;
+            var staged = existing ?? new SharedConnectorRecord
+            {
+                Id = Guid.NewGuid(),
+                ConnectionId = connection.Id,
+                PlatformType = connection.PlatformType,
+                DatasetKey = datasetKey,
+                ExternalId = externalId
+            };
+
+            staged.DatasetId = dataset?.Id;
+            staged.PlatformType = connection.PlatformType;
+            staged.PayloadSha256 = sha256;
+            staged.PayloadJson = normalizedPayload;
+            staged.SourceUpdatedAt = polled.SourceUpdatedAt;
+            staged.SyncedAt = now;
+            staged.ArchivedAt = null;
+
+            if (isNew)
+            {
+                db.ConnectorRecords.Add(staged);
+                byExternalId[externalId] = staged;
+                inserted++;
+            }
+            else
+            {
+                updated++;
+            }
+
+            using var doc = JsonDocument.Parse(normalizedPayload);
+            var root = doc.RootElement;
+
+            var projection = await ProjectCanonicalAsync(
+                db,
+                connection,
+                datasetKey,
+                externalId,
+                normalizedPayload,
+                root,
+                polled.SourceUpdatedAt,
+                staged.Id,
+                now,
+                ct);
+
+            staged.AccountId = projection.AccountId;
+            staged.CanonicalEntityTable = projection.CanonicalEntityTable;
+            staged.CanonicalEntityId = projection.CanonicalEntityId;
+
+            if (projection.Projected)
+            {
+                canonicalProjected++;
+            }
+
+            if (projection.UnmappedAccount)
+            {
+                unmappedAccounts++;
+            }
+
+            AddAuditLog(
+                db,
+                action: isNew ? "ConnectorRecordInserted" : "ConnectorRecordUpdated",
+                entityTable: "connector_records",
+                entityId: staged.Id,
+                diff: new
+                {
+                    connectionId = connection.Id,
+                    platformType = connection.PlatformType,
+                    datasetKey,
+                    externalId,
+                    payloadSha256 = sha256,
+                    accountId = staged.AccountId,
+                    canonicalEntityTable = staged.CanonicalEntityTable,
+                    canonicalEntityId = staged.CanonicalEntityId
+                },
+                occurredAt: now);
+        }
+
+        await db.SaveChangesAsync(ct);
+
+        return new UpsertPipelineSummary(
+            InsertedCount: inserted,
+            UpdatedCount: updated,
+            UnchangedCount: unchanged,
+            CanonicalProjectedCount: canonicalProjected,
+            UnmappedAccountCount: unmappedAccounts,
+            SkippedEchoCount: skippedEcho);
+    }
+
+    private async Task<(Guid? AccountId, string? CanonicalEntityTable, Guid? CanonicalEntityId, bool Projected, bool UnmappedAccount)> ProjectCanonicalAsync(
+        PlatformDbContext db,
+        SharedPlatformConnection connection,
+        string datasetKey,
+        string externalId,
+        string rawPayloadJson,
+        JsonElement root,
+        DateTimeOffset? sourceUpdatedAt,
+        Guid stagedRecordId,
+        DateTimeOffset now,
+        CancellationToken ct)
+    {
+        var platform = connection.PlatformType.Trim();
+        var key = datasetKey.Trim().ToLowerInvariant();
+
+        if (string.Equals(platform, "ServiceNow", StringComparison.OrdinalIgnoreCase))
+        {
+            return key switch
+            {
+                "accounts" => await ProjectServiceNowAccountAsync(db, connection, externalId, root, now, ct),
+                "contacts" => await ProjectServiceNowContactAsync(db, connection, externalId, root, now, ct),
+                "cases" => await ProjectServiceNowCaseAsync(db, connection, externalId, root, sourceUpdatedAt, now, ct),
+                _ => (connection.AccountId, "shared.connector_records", stagedRecordId, false, false)
+            };
+        }
+
+        if (string.Equals(platform, "SnowAtlas", StringComparison.OrdinalIgnoreCase))
+        {
+            return key switch
+            {
+                "tenants" => await ProjectSnowAtlasTenantAsync(db, connection, externalId, rawPayloadJson, root, now, ct),
+                "devices_summary" => await ProjectSnowAtlasDevicesSummaryAsync(db, connection, externalId, rawPayloadJson, root, sourceUpdatedAt, now, ct),
+                "users" => await ProjectSnowAtlasUserAsync(db, connection, externalId, root, now, ct),
+                _ => (connection.AccountId, "shared.connector_records", stagedRecordId, false, false)
+            };
+        }
+
+        if (string.Equals(platform, "SnowSLM", StringComparison.OrdinalIgnoreCase))
+        {
+            return key switch
+            {
+                "customers" => await ProjectSnowSlmCustomerAsync(db, connection, externalId, root, sourceUpdatedAt, now, ct),
+                "health_metrics" => await ProjectSnowSlmHealthMetricsAsync(db, connection, externalId, rawPayloadJson, root, sourceUpdatedAt, now, ct),
+                _ => (connection.AccountId, "shared.connector_records", stagedRecordId, false, false)
+            };
+        }
+
+        if (string.Equals(platform, "Aternity", StringComparison.OrdinalIgnoreCase) && key == "device_health")
+        {
+            return await ProjectAternityDeviceHealthAsync(db, connection, externalId, rawPayloadJson, root, sourceUpdatedAt, now, ct);
+        }
+
+        if (string.Equals(platform, "FlexeraOne", StringComparison.OrdinalIgnoreCase) && key == "inventory_summary")
+        {
+            return await ProjectFlexeraInventoryAsync(db, connection, externalId, rawPayloadJson, root, sourceUpdatedAt, now, ct);
+        }
+
+        // CustomRest or unknown datasets stay in staging shared.connector_records
+        return (connection.AccountId, "shared.connector_records", stagedRecordId, false, false);
+    }
+
+    private async Task<(Guid? AccountId, string? CanonicalEntityTable, Guid? CanonicalEntityId, bool Projected, bool UnmappedAccount)> ProjectServiceNowAccountAsync(
+        PlatformDbContext db,
+        SharedPlatformConnection connection,
+        string externalId,
+        JsonElement root,
+        DateTimeOffset now,
+        CancellationToken ct)
+    {
+        var sysId = GetString(root, "sys_id") ?? externalId;
+        var number = GetString(root, "number");
+        var name = GetString(root, "name") ?? number ?? sysId;
+        var accountManager = GetString(root, "u_account_manager");
+
+        var account = await FindAccountAsync(db, sysId, connection.AccountId, ct);
+        var isNew = account is null;
+        if (account is null)
+        {
+            account = new SharedAccount
+            {
+                Id = Guid.NewGuid(),
+                Name = name,
+                ServicenowAccountId = sysId,
+                AccountManager = accountManager,
+                IsActive = true,
+                CreatedAt = now,
+                UpdatedAt = now
+            };
+            db.Accounts.Add(account);
+        }
+        else
+        {
+            account.Name = name;
+            account.ServicenowAccountId ??= sysId;
+            if (!string.IsNullOrWhiteSpace(accountManager))
+            {
+                account.AccountManager = accountManager;
+            }
+            account.UpdatedAt = now;
+        }
+
+        AddAuditLog(
+            db,
+            isNew ? "AccountCreatedFromConnector" : "AccountUpdatedFromConnector",
+            "accounts",
+            account.Id,
+            new { connectionId = connection.Id, servicenowAccountId = sysId, name = account.Name, number },
+            now);
+
+        await UpsertAccountIdentifierAsync(
+            db,
+            account.Id,
+            "servicenow_account_id",
+            sysId,
+            name,
+            connection.TenantOrSiteKey,
+            isPrimary: true,
+            now,
+            ct);
+
+        if (!string.IsNullOrWhiteSpace(number))
+        {
+            await UpsertAccountIdentifierAsync(
+                db,
+                account.Id,
+                "servicenow_acct_number",
+                number,
+                name,
+                connection.TenantOrSiteKey,
+                isPrimary: false,
+                now,
+                ct);
+        }
+
+        return (account.Id, "shared.accounts", account.Id, true, false);
+    }
+
+    private async Task<(Guid? AccountId, string? CanonicalEntityTable, Guid? CanonicalEntityId, bool Projected, bool UnmappedAccount)> ProjectServiceNowContactAsync(
+        PlatformDbContext db,
+        SharedPlatformConnection connection,
+        string externalId,
+        JsonElement root,
+        DateTimeOffset now,
+        CancellationToken ct)
+    {
+        var sysId = GetString(root, "sys_id") ?? externalId;
+        var accountRef = GetString(root, "account");
+        var resolvedAccountId = await ResolveAccountIdAsync(
+            db,
+            connection,
+            [
+                ("servicenow_account_id", accountRef),
+                ("servicenow_acct_number", accountRef)
+            ],
+            ct);
+
+        if (!resolvedAccountId.HasValue)
+        {
+            return (null, null, null, false, true);
+        }
+
+        var email = GetString(root, "email");
+        var fullName = GetString(root, "name") ?? email ?? sysId;
+        var title = GetString(root, "title");
+
+        var contact = db.Contacts.Local.FirstOrDefault(c => c.ServicenowContactId == sysId)
+            ?? await db.Contacts.FirstOrDefaultAsync(c => c.ServicenowContactId == sysId, ct);
+
+        if (contact is null && !string.IsNullOrWhiteSpace(email))
+        {
+            contact = db.Contacts.Local.FirstOrDefault(c =>
+                    c.AccountId == resolvedAccountId.Value &&
+                    string.Equals(c.Email, email, StringComparison.OrdinalIgnoreCase))
+                ?? await db.Contacts.FirstOrDefaultAsync(
+                    c => c.AccountId == resolvedAccountId.Value && c.Email != null && c.Email.ToLower() == email.ToLower(),
+                    ct);
+        }
+
+        var isNew = contact is null;
+        if (contact is null)
+        {
+            contact = new SharedContact
+            {
+                Id = Guid.NewGuid(),
+                AccountId = resolvedAccountId.Value,
+                FullName = fullName,
+                Email = email,
+                JobRole = title,
+                ServicenowContactId = sysId,
+                IsImportedUser = true,
+                CreatedAt = now,
+                UpdatedAt = now
+            };
+            db.Contacts.Add(contact);
+        }
+        else
+        {
+            contact.AccountId = resolvedAccountId.Value;
+            contact.FullName = fullName;
+            if (!string.IsNullOrWhiteSpace(email)) contact.Email = email;
+            if (!string.IsNullOrWhiteSpace(title)) contact.JobRole = title;
+            contact.ServicenowContactId ??= sysId;
+            contact.IsImportedUser = true;
+            contact.UpdatedAt = now;
+        }
+
+        AddAuditLog(
+            db,
+            isNew ? "ContactCreatedFromConnector" : "ContactUpdatedFromConnector",
+            "contacts",
+            contact.Id,
+            new { connectionId = connection.Id, accountId = contact.AccountId, servicenowContactId = sysId, email },
+            now);
+
+        return (resolvedAccountId.Value, "shared.contacts", contact.Id, true, false);
+    }
+
+    private async Task<(Guid? AccountId, string? CanonicalEntityTable, Guid? CanonicalEntityId, bool Projected, bool UnmappedAccount)> ProjectServiceNowCaseAsync(
+        PlatformDbContext db,
+        SharedPlatformConnection connection,
+        string externalId,
+        JsonElement root,
+        DateTimeOffset? sourceUpdatedAt,
+        DateTimeOffset now,
+        CancellationToken ct)
+    {
+        var sysId = GetString(root, "sys_id") ?? externalId;
+        var number = GetString(root, "number");
+        var accountRef = GetString(root, "account");
+        var contactRef = GetString(root, "contact");
+        var assignedToRef = GetString(root, "assigned_to");
+
+        var resolvedAccountId = await ResolveAccountIdAsync(
+            db,
+            connection,
+            [
+                ("servicenow_account_id", accountRef),
+                ("servicenow_acct_number", accountRef)
+            ],
+            ct);
+
+        Guid? contactId = null;
+        if (!string.IsNullOrWhiteSpace(contactRef))
+        {
+            contactId = db.Contacts.Local.FirstOrDefault(c => c.ServicenowContactId == contactRef)?.Id
+                ?? await db.Contacts.AsNoTracking()
+                    .Where(c => c.ServicenowContactId == contactRef)
+                    .Select(c => (Guid?)c.Id)
+                    .FirstOrDefaultAsync(ct);
+        }
+
+        Guid? assignedUserId = null;
+        if (!string.IsNullOrWhiteSpace(assignedToRef))
+        {
+            assignedUserId = db.Users.Local.FirstOrDefault(u => u.ServicenowUserId == assignedToRef)?.Id
+                ?? await db.Users.AsNoTracking()
+                    .Where(u => u.ServicenowUserId == assignedToRef)
+                    .Select(u => (Guid?)u.Id)
+                    .FirstOrDefaultAsync(ct);
+        }
+
+        var existingCase = db.Cases.Local.FirstOrDefault(c => c.ServicenowCaseId == sysId)
+            ?? await db.Cases.FirstOrDefaultAsync(c => c.ServicenowCaseId == sysId, ct);
+
+        if (existingCase is null && !string.IsNullOrWhiteSpace(number))
+        {
+            existingCase = db.Cases.Local.FirstOrDefault(c => c.CaseNumber == number)
+                ?? await db.Cases.FirstOrDefaultAsync(c => c.CaseNumber == number, ct);
+        }
+
+        var isNew = existingCase is null;
+        var entity = existingCase ?? new SharedCase
+        {
+            Id = Guid.NewGuid(),
+            CaseSource = "ServiceNow",
+            ServicenowCaseId = sysId,
+            OpenedAt = GetDateTimeOffset(root, "opened_at") ?? sourceUpdatedAt ?? now,
+            CreatedAt = now
+        };
+
+        if (resolvedAccountId.HasValue) entity.AccountId = resolvedAccountId.Value;
+        if (contactId.HasValue) entity.ContactId = contactId.Value;
+        if (assignedUserId.HasValue) entity.AssignedUserId = assignedUserId.Value;
+
+        entity.CaseSource = "ServiceNow";
+        entity.ServicenowCaseId = sysId;
+        if (!string.IsNullOrWhiteSpace(number)) entity.CaseNumber = number;
+        entity.ServicenowOpenedById = GetString(root, "opened_by") ?? entity.ServicenowOpenedById;
+        entity.Priority = GetString(root, "priority") ?? entity.Priority;
+        entity.State = GetString(root, "state") ?? (string.IsNullOrWhiteSpace(entity.State) ? "Open" : entity.State);
+        entity.IsActive = GetBool(root, "active") ?? entity.IsActive;
+        entity.AssignmentGroup = GetString(root, "assignment_group") ?? entity.AssignmentGroup;
+        entity.ShortDescription = GetString(root, "short_description") ?? entity.ShortDescription;
+        entity.Description = GetString(root, "description") ?? entity.Description;
+        entity.CloseNotes = GetString(root, "close_notes") ?? entity.CloseNotes;
+        entity.OpenedAt = GetDateTimeOffset(root, "opened_at") ?? entity.OpenedAt;
+        entity.ResolvedAt = GetDateTimeOffset(root, "resolved_at") ?? entity.ResolvedAt;
+        entity.ClosedAt = GetDateTimeOffset(root, "closed_at") ?? entity.ClosedAt;
+        entity.UpdatedAt = now;
+
+        if (isNew)
+        {
+            db.Cases.Add(entity);
+        }
+
+        AddAuditLog(
+            db,
+            isNew ? "CaseCreatedFromConnector" : "CaseUpdatedFromConnector",
+            "cases",
+            entity.Id,
+            new { connectionId = connection.Id, servicenowCaseId = sysId, caseNumber = entity.CaseNumber, state = entity.State },
+            now);
+
+        return (entity.AccountId, "shared.cases", entity.Id, true, false);
+    }
+
+    private async Task<(Guid? AccountId, string? CanonicalEntityTable, Guid? CanonicalEntityId, bool Projected, bool UnmappedAccount)> ProjectSnowAtlasTenantAsync(
+        PlatformDbContext db,
+        SharedPlatformConnection connection,
+        string externalId,
+        string rawPayloadJson,
+        JsonElement root,
+        DateTimeOffset now,
+        CancellationToken ct)
+    {
+        var tenantId = GetString(root, "tenantId", "id") ?? externalId;
+        var slug = GetString(root, "slug");
+        var name = GetString(root, "name");
+
+        var resolvedAccountId = await ResolveAccountIdAsync(
+            db,
+            connection,
+            [
+                ("snow_atlas_tenant_id", tenantId),
+                ("snow_atlas_slug", slug)
+            ],
+            ct);
+
+        await UpsertAccountIdentifierAsync(
+            db,
+            resolvedAccountId,
+            "snow_atlas_tenant_id",
+            tenantId,
+            name,
+            connection.TenantOrSiteKey,
+            isPrimary: true,
+            now,
+            ct);
+
+        if (!string.IsNullOrWhiteSpace(slug))
+        {
+            await UpsertAccountIdentifierAsync(
+                db,
+                resolvedAccountId,
+                "snow_atlas_slug",
+                slug,
+                name,
+                connection.TenantOrSiteKey,
+                isPrimary: false,
+                now,
+                ct);
+        }
+
+        if (!resolvedAccountId.HasValue)
+        {
+            return (null, null, null, false, true);
+        }
+
+        var check = new OrbitPlatformCheck
+        {
+            Id = Guid.NewGuid(),
+            AccountId = resolvedAccountId.Value,
+            ConnectionId = connection.Id,
+            SourcePlatform = "SnowAtlas",
+            Status = NormalizeCheckStatus(GetString(root, "status")),
+            CheckedAt = now,
+            StaleDeviceCount = GetInt(root, "staleDevices") ?? 0,
+            QuarantineCount = GetInt(root, "quarantineCount") ?? 0,
+            SummaryJson = rawPayloadJson
+        };
+        db.OrbitPlatformChecks.Add(check);
+
+        return (resolvedAccountId.Value, "orbit.platform_checks", check.Id, true, false);
+    }
+
+    private async Task<(Guid? AccountId, string? CanonicalEntityTable, Guid? CanonicalEntityId, bool Projected, bool UnmappedAccount)> ProjectSnowAtlasDevicesSummaryAsync(
+        PlatformDbContext db,
+        SharedPlatformConnection connection,
+        string externalId,
+        string rawPayloadJson,
+        JsonElement root,
+        DateTimeOffset? sourceUpdatedAt,
+        DateTimeOffset now,
+        CancellationToken ct)
+    {
+        var tenantId = GetString(root, "tenantId") ?? connection.TenantOrSiteKey ?? externalId;
+        var resolvedAccountId = await ResolveAccountIdAsync(
+            db,
+            connection,
+            [
+                ("snow_atlas_tenant_id", tenantId),
+                ("snow_atlas_slug", tenantId)
+            ],
+            ct);
+
+        if (!resolvedAccountId.HasValue)
+        {
+            return (null, null, null, false, true);
+        }
+
+        var totalDevices = GetInt(root, "totalDevices") ?? 0;
+        var activeDevices = GetInt(root, "activeDevices") ?? 0;
+        var staleDevices = GetInt(root, "staleDevices") ?? 0;
+        var quarantineCount = GetInt(root, "quarantineCount") ?? 0;
+        var extenderAgentsJson = GetRawJsonOrDefault(root, "extenderAgents", "[]");
+        var summaryJson = GetRawJsonOrDefault(root, "summary", rawPayloadJson);
+
+        var check = new OrbitPlatformCheck
+        {
+            Id = Guid.NewGuid(),
+            AccountId = resolvedAccountId.Value,
+            ConnectionId = connection.Id,
+            SourcePlatform = "SnowAtlas",
+            Status = quarantineCount > 0 || staleDevices > 0 ? "Warning" : "Healthy",
+            CheckedAt = now,
+            StaleDeviceCount = staleDevices,
+            QuarantineCount = quarantineCount,
+            SummaryJson = summaryJson,
+            ExtenderAgentsJson = extenderAgentsJson,
+            DetailJson = rawPayloadJson
+        };
+        db.OrbitPlatformChecks.Add(check);
+
+        var metricDate = DateOnly.FromDateTime((sourceUpdatedAt ?? now).UtcDateTime);
+        await UpsertDailyMetricAsync(
+            db,
+            resolvedAccountId.Value,
+            connection.Id,
+            metricDate,
+            "SnowAtlas",
+            totalDevices,
+            activeDevices,
+            staleDevices,
+            techHealthScore: null,
+            breakdownJson: summaryJson,
+            ct);
+
+        await EmitSignalsFromPayloadAsync(db, resolvedAccountId.Value, check.Id, root, now);
+
+        return (resolvedAccountId.Value, "orbit.platform_checks", check.Id, true, false);
+    }
+
+    private async Task<(Guid? AccountId, string? CanonicalEntityTable, Guid? CanonicalEntityId, bool Projected, bool UnmappedAccount)> ProjectSnowAtlasUserAsync(
+        PlatformDbContext db,
+        SharedPlatformConnection connection,
+        string externalId,
+        JsonElement root,
+        DateTimeOffset now,
+        CancellationToken ct)
+    {
+        var tenantId = GetString(root, "tenantId") ?? connection.TenantOrSiteKey;
+        var resolvedAccountId = await ResolveAccountIdAsync(
+            db,
+            connection,
+            [
+                ("snow_atlas_tenant_id", tenantId),
+                ("snow_atlas_slug", tenantId)
+            ],
+            ct);
+
+        if (!resolvedAccountId.HasValue)
+        {
+            return (null, null, null, false, true);
+        }
+
+        var email = GetString(root, "email");
+        var username = GetString(root, "username") ?? externalId;
+        var fullName = GetString(root, "fullName", "name") ?? email ?? username;
+        var rawRole = GetString(root, "role");
+        var mappedPermission = MapContactPermission(rawRole);
+        var lastActiveAt = GetDateTimeOffset(root, "lastActiveAt");
+
+        SharedContact? contact = null;
+        if (!string.IsNullOrWhiteSpace(username))
+        {
+            contact = db.Contacts.Local.FirstOrDefault(c =>
+                    c.AccountId == resolvedAccountId.Value &&
+                    string.Equals(c.SnowPortalUsername, username, StringComparison.OrdinalIgnoreCase))
+                ?? await db.Contacts.FirstOrDefaultAsync(
+                    c => c.AccountId == resolvedAccountId.Value && c.SnowPortalUsername == username,
+                    ct);
+        }
+
+        if (contact is null && !string.IsNullOrWhiteSpace(email))
+        {
+            contact = db.Contacts.Local.FirstOrDefault(c =>
+                    c.AccountId == resolvedAccountId.Value &&
+                    string.Equals(c.Email, email, StringComparison.OrdinalIgnoreCase))
+                ?? await db.Contacts.FirstOrDefaultAsync(
+                    c => c.AccountId == resolvedAccountId.Value && c.Email != null && c.Email.ToLower() == email.ToLower(),
+                    ct);
+        }
+
+        var isNew = contact is null;
+        if (contact is null)
+        {
+            contact = new SharedContact
+            {
+                Id = Guid.NewGuid(),
+                AccountId = resolvedAccountId.Value,
+                FullName = fullName,
+                Email = email,
+                JobRole = rawRole,
+                AccountPermission = mappedPermission,
+                SnowPortalUsername = username,
+                ApplicationLastActiveAt = lastActiveAt,
+                IsImportedUser = true,
+                CreatedAt = now,
+                UpdatedAt = now
+            };
+            db.Contacts.Add(contact);
+        }
+        else
+        {
+            contact.FullName = fullName;
+            if (!string.IsNullOrWhiteSpace(email)) contact.Email = email;
+            if (!string.IsNullOrWhiteSpace(rawRole)) contact.JobRole = rawRole;
+            contact.AccountPermission = mappedPermission;
+            contact.SnowPortalUsername = username;
+            if (lastActiveAt.HasValue) contact.ApplicationLastActiveAt = lastActiveAt;
+            contact.IsImportedUser = true;
+            contact.UpdatedAt = now;
+        }
+
+        AddAuditLog(
+            db,
+            isNew ? "ContactCreatedFromConnector" : "ContactUpdatedFromConnector",
+            "contacts",
+            contact.Id,
+            new
+            {
+                connectionId = connection.Id,
+                accountId = contact.AccountId,
+                username,
+                email,
+                rawRole,
+                mappedPermission
+            },
+            now);
+
+        return (resolvedAccountId.Value, "shared.contacts", contact.Id, true, false);
+    }
+
+    private async Task<(Guid? AccountId, string? CanonicalEntityTable, Guid? CanonicalEntityId, bool Projected, bool UnmappedAccount)> ProjectSnowSlmCustomerAsync(
+        PlatformDbContext db,
+        SharedPlatformConnection connection,
+        string externalId,
+        JsonElement root,
+        DateTimeOffset? sourceUpdatedAt,
+        DateTimeOffset now,
+        CancellationToken ct)
+    {
+        var customerId = GetString(root, "customerId", "id") ?? externalId;
+        var customerName = GetString(root, "customerName", "name");
+        var serverName = GetString(root, "serverName");
+        var appVersion = GetString(root, "appVersion");
+
+        var resolvedAccountId = await ResolveAccountIdAsync(
+            db,
+            connection,
+            [
+                ("snow_slm_customer_id", customerId),
+                ("snow_slm_customer_name", customerName)
+            ],
+            ct);
+
+        var idEntity = await UpsertAccountIdentifierAsync(
+            db,
+            resolvedAccountId,
+            "snow_slm_customer_id",
+            customerId,
+            customerName,
+            connection.TenantOrSiteKey,
+            isPrimary: true,
+            now,
+            ct);
+
+        if (!string.IsNullOrWhiteSpace(customerName))
+        {
+            await UpsertAccountIdentifierAsync(
+                db,
+                resolvedAccountId,
+                "snow_slm_customer_name",
+                customerName,
+                customerName,
+                connection.TenantOrSiteKey,
+                isPrimary: false,
+                now,
+                ct);
+        }
+
+        if (!string.IsNullOrWhiteSpace(serverName))
+        {
+            var server = db.MasterServers.Local.FirstOrDefault(s =>
+                    string.Equals(s.ServerName, serverName, StringComparison.OrdinalIgnoreCase))
+                ?? await db.MasterServers.FirstOrDefaultAsync(s => s.ServerName == serverName, ct);
+
+            if (server is null)
+            {
+                server = new SamMasterServer
+                {
+                    Id = Guid.NewGuid(),
+                    AccountId = resolvedAccountId,
+                    ConnectionId = connection.Id,
+                    ServerName = serverName,
+                    ServerOwner = "Softcat Owned",
+                    ServerPurpose = "SLM",
+                    AppVersion = appVersion,
+                    LastTelemetryAt = sourceUpdatedAt ?? now,
+                    CreatedAt = now,
+                    UpdatedAt = now
+                };
+                db.MasterServers.Add(server);
+            }
+            else
+            {
+                if (resolvedAccountId.HasValue) server.AccountId = resolvedAccountId.Value;
+                server.ConnectionId = connection.Id;
+                if (!string.IsNullOrWhiteSpace(appVersion)) server.AppVersion = appVersion;
+                server.LastTelemetryAt = sourceUpdatedAt ?? now;
+                server.UpdatedAt = now;
+            }
+
+            return (resolvedAccountId, "samsync.master_servers", server.Id, true, false);
+        }
+
+        if (resolvedAccountId.HasValue)
+        {
+            return (resolvedAccountId, "shared.account_identifiers", idEntity.Id, true, false);
+        }
+
+        return (null, null, null, false, true);
+    }
+
+    private async Task<(Guid? AccountId, string? CanonicalEntityTable, Guid? CanonicalEntityId, bool Projected, bool UnmappedAccount)> ProjectSnowSlmHealthMetricsAsync(
+        PlatformDbContext db,
+        SharedPlatformConnection connection,
+        string externalId,
+        string rawPayloadJson,
+        JsonElement root,
+        DateTimeOffset? sourceUpdatedAt,
+        DateTimeOffset now,
+        CancellationToken ct)
+    {
+        var customerId = GetString(root, "customerId") ?? externalId;
+        var resolvedAccountId = await ResolveAccountIdAsync(
+            db,
+            connection,
+            [
+                ("snow_slm_customer_id", customerId),
+                ("snow_slm_customer_name", GetString(root, "customerName"))
+            ],
+            ct);
+
+        if (!resolvedAccountId.HasValue)
+        {
+            return (null, null, null, false, true);
+        }
+
+        var totalDevices = GetInt(root, "totalDevices") ?? 0;
+        var activeDevices = GetInt(root, "activeDevices") ?? 0;
+        var staleDevices = GetInt(root, "staleDevices") ?? 0;
+        var quarantineCount = GetInt(root, "quarantineCount") ?? 0;
+        var detailJson = GetRawJsonOrDefault(root, "details", rawPayloadJson);
+
+        var check = new OrbitPlatformCheck
+        {
+            Id = Guid.NewGuid(),
+            AccountId = resolvedAccountId.Value,
+            ConnectionId = connection.Id,
+            SourcePlatform = "SnowSLM",
+            Status = quarantineCount > 0 || staleDevices > 0 ? "Warning" : "Healthy",
+            CheckedAt = now,
+            StaleDeviceCount = staleDevices,
+            QuarantineCount = quarantineCount,
+            SummaryJson = rawPayloadJson,
+            DetailJson = detailJson
+        };
+        db.OrbitPlatformChecks.Add(check);
+
+        var metricDate = DateOnly.FromDateTime((sourceUpdatedAt ?? now).UtcDateTime);
+        await UpsertDailyMetricAsync(
+            db,
+            resolvedAccountId.Value,
+            connection.Id,
+            metricDate,
+            "SnowSLM",
+            totalDevices,
+            activeDevices,
+            staleDevices,
+            techHealthScore: null,
+            breakdownJson: detailJson,
+            ct);
+
+        await EmitSignalsFromPayloadAsync(db, resolvedAccountId.Value, check.Id, root, now);
+
+        return (resolvedAccountId.Value, "orbit.platform_checks", check.Id, true, false);
+    }
+
+    private async Task<(Guid? AccountId, string? CanonicalEntityTable, Guid? CanonicalEntityId, bool Projected, bool UnmappedAccount)> ProjectAternityDeviceHealthAsync(
+        PlatformDbContext db,
+        SharedPlatformConnection connection,
+        string externalId,
+        string rawPayloadJson,
+        JsonElement root,
+        DateTimeOffset? sourceUpdatedAt,
+        DateTimeOffset now,
+        CancellationToken ct)
+    {
+        var accountCode = GetString(root, "accountCode") ?? externalId;
+        var resolvedAccountId = await ResolveAccountIdAsync(
+            db,
+            connection,
+            [("orbit_legacy_key", accountCode)],
+            ct,
+            softcatAcctCode: accountCode);
+
+        if (!resolvedAccountId.HasValue)
+        {
+            return (null, null, null, false, true);
+        }
+
+        var totalDevices = GetInt(root, "totalDevices") ?? 0;
+        var activeDevices = GetInt(root, "activeDevices") ?? 0;
+        var staleDevices = GetInt(root, "staleDevices") ?? 0;
+        var techHealthScore = GetDecimal(root, "techHealthScore", "epmScore");
+
+        var check = new OrbitPlatformCheck
+        {
+            Id = Guid.NewGuid(),
+            AccountId = resolvedAccountId.Value,
+            ConnectionId = connection.Id,
+            SourcePlatform = "Aternity",
+            Status = staleDevices > 0 ? "Warning" : "Healthy",
+            CheckedAt = now,
+            StaleDeviceCount = staleDevices,
+            QuarantineCount = 0,
+            SummaryJson = rawPayloadJson,
+            DetailJson = rawPayloadJson
+        };
+        db.OrbitPlatformChecks.Add(check);
+
+        var metricDate = DateOnly.FromDateTime((sourceUpdatedAt ?? now).UtcDateTime);
+        await UpsertDailyMetricAsync(
+            db,
+            resolvedAccountId.Value,
+            connection.Id,
+            metricDate,
+            "Aternity",
+            totalDevices,
+            activeDevices,
+            staleDevices,
+            techHealthScore: techHealthScore,
+            breakdownJson: rawPayloadJson,
+            ct);
+
+        await EmitSignalsFromPayloadAsync(db, resolvedAccountId.Value, check.Id, root, now);
+
+        return (resolvedAccountId.Value, "orbit.platform_checks", check.Id, true, false);
+    }
+
+    private async Task<(Guid? AccountId, string? CanonicalEntityTable, Guid? CanonicalEntityId, bool Projected, bool UnmappedAccount)> ProjectFlexeraInventoryAsync(
+        PlatformDbContext db,
+        SharedPlatformConnection connection,
+        string externalId,
+        string rawPayloadJson,
+        JsonElement root,
+        DateTimeOffset? sourceUpdatedAt,
+        DateTimeOffset now,
+        CancellationToken ct)
+    {
+        var orgId = GetString(root, "orgId", "id") ?? externalId;
+        var orgName = GetString(root, "orgName", "name");
+
+        var resolvedAccountId = await ResolveAccountIdAsync(
+            db,
+            connection,
+            [("flexera_customer_id", orgId)],
+            ct);
+
+        await UpsertAccountIdentifierAsync(
+            db,
+            resolvedAccountId,
+            "flexera_customer_id",
+            orgId,
+            orgName,
+            connection.TenantOrSiteKey,
+            isPrimary: true,
+            now,
+            ct);
+
+        if (!resolvedAccountId.HasValue)
+        {
+            return (null, null, null, false, true);
+        }
+
+        var deviceCount = GetInt(root, "deviceCount", "totalDevices") ?? 0;
+        var activeCount = GetInt(root, "activeCount", "activeDevices") ?? 0;
+        var breakdown = GetRawJsonOrDefault(root, "summary", rawPayloadJson);
+        var metricDate = DateOnly.FromDateTime((sourceUpdatedAt ?? now).UtcDateTime);
+
+        var metric = await UpsertDailyMetricAsync(
+            db,
+            resolvedAccountId.Value,
+            connection.Id,
+            metricDate,
+            "FlexeraOne",
+            deviceCount,
+            activeCount,
+            staleDevices: 0,
+            techHealthScore: null,
+            breakdownJson: breakdown,
+            ct);
+
+        return (resolvedAccountId.Value, "orbit.account_metrics_daily", metric.Id, true, false);
+    }
+
+    private static async Task<OrbitAccountMetricDaily> UpsertDailyMetricAsync(
+        PlatformDbContext db,
+        Guid accountId,
+        Guid connectionId,
+        DateOnly metricDate,
+        string sourcePlatform,
+        int totalDevices,
+        int activeDevices,
+        int staleDevices,
+        decimal? techHealthScore,
+        string breakdownJson,
+        CancellationToken ct)
+    {
+        var metric = db.OrbitAccountMetricsDaily.Local.FirstOrDefault(m =>
+                m.AccountId == accountId &&
+                m.MetricDate == metricDate &&
+                string.Equals(m.SourcePlatform, sourcePlatform, StringComparison.OrdinalIgnoreCase))
+            ?? await db.OrbitAccountMetricsDaily.FirstOrDefaultAsync(
+                m => m.AccountId == accountId &&
+                     m.MetricDate == metricDate &&
+                     m.SourcePlatform == sourcePlatform,
+                ct);
+
+        if (metric is null)
+        {
+            metric = new OrbitAccountMetricDaily
+            {
+                Id = Guid.NewGuid(),
+                AccountId = accountId,
+                ConnectionId = connectionId,
+                MetricDate = metricDate,
+                SourcePlatform = sourcePlatform,
+                TotalDeviceCount = totalDevices,
+                ActiveDeviceCount = activeDevices,
+                StaleDeviceCount = staleDevices,
+                TechHealthScore = techHealthScore,
+                BreakdownJson = breakdownJson
+            };
+            db.OrbitAccountMetricsDaily.Add(metric);
+        }
+        else
+        {
+            metric.ConnectionId = connectionId;
+            metric.TotalDeviceCount = totalDevices;
+            metric.ActiveDeviceCount = activeDevices;
+            metric.StaleDeviceCount = staleDevices;
+            if (techHealthScore.HasValue) metric.TechHealthScore = techHealthScore;
+            metric.BreakdownJson = breakdownJson;
+        }
+
+        return metric;
+    }
+
+    private static async Task EmitSignalsFromPayloadAsync(
+        PlatformDbContext db,
+        Guid accountId,
+        Guid platformCheckId,
+        JsonElement root,
+        DateTimeOffset now)
+    {
+        if (!TryGetPropertyIgnoreCase(root, "signals", out var signalsEl) || signalsEl.ValueKind != JsonValueKind.Array)
+        {
+            return;
+        }
+
+        foreach (var item in signalsEl.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Object) continue;
+
+            var signalKey = GetString(item, "signalKey", "key") ?? "connector.signal";
+            var title = GetString(item, "title", "message") ?? signalKey;
+            var severity = NormalizeSignalSeverity(GetString(item, "severity"));
+            var action = GetString(item, "recommendedAction");
+
+            db.OrbitSignals.Add(new OrbitSignal
+            {
+                Id = Guid.NewGuid(),
+                AccountId = accountId,
+                PlatformCheckId = platformCheckId,
+                SignalKey = signalKey,
+                Severity = severity,
+                Status = "Open",
+                Title = title,
+                RecommendedAction = action,
+                PayloadJson = item.GetRawText(),
+                DetectedAt = now
+            });
+        }
+
+        await Task.CompletedTask;
+    }
+
+    private async Task<SharedAccountIdentifier> UpsertAccountIdentifierAsync(
+        PlatformDbContext db,
+        Guid? accountId,
+        string identifierType,
+        string identifierValue,
+        string? externalName,
+        string? siteScope,
+        bool isPrimary,
+        DateTimeOffset now,
+        CancellationToken ct)
+    {
+        var existing = db.AccountIdentifiers.Local.FirstOrDefault(i =>
+                i.IdentifierType == identifierType && i.IdentifierValue == identifierValue)
+            ?? await db.AccountIdentifiers.FirstOrDefaultAsync(
+                i => i.IdentifierType == identifierType && i.IdentifierValue == identifierValue,
+                ct);
+
+        var isNew = existing is null;
+        var entity = existing ?? new SharedAccountIdentifier
+        {
+            Id = Guid.NewGuid(),
+            IdentifierType = identifierType,
+            IdentifierValue = identifierValue,
+            FirstSeenAt = now,
+            CreatedAt = now
+        };
+
+        if (accountId.HasValue)
+        {
+            entity.AccountId = accountId.Value;
+            entity.MappingStatus = "Mapped";
+        }
+        else if (isNew)
+        {
+            entity.MappingStatus = "Pending";
+        }
+
+        if (!string.IsNullOrWhiteSpace(externalName)) entity.ExternalName = externalName;
+        if (!string.IsNullOrWhiteSpace(siteScope)) entity.SiteScope = siteScope;
+        entity.IsPrimary = entity.IsPrimary || isPrimary;
+        entity.LastSeenAt = now;
+        entity.UpdatedAt = now;
+        entity.ArchivedAt = null;
+
+        if (isNew)
+        {
+            db.AccountIdentifiers.Add(entity);
+        }
+
+        AddAuditLog(
+            db,
+            isNew ? "AccountIdentifierCreatedFromConnector" : "AccountIdentifierUpdatedFromConnector",
+            "account_identifiers",
+            entity.Id,
+            new
+            {
+                accountId = entity.AccountId,
+                identifierType,
+                identifierValue,
+                mappingStatus = entity.MappingStatus
+            },
+            now);
+
+        return entity;
+    }
+
+    private static async Task<SharedAccount?> FindAccountAsync(
+        PlatformDbContext db,
+        string servicenowAccountId,
+        Guid? fallbackAccountId,
+        CancellationToken ct)
+    {
+        var acct = db.Accounts.Local.FirstOrDefault(a => a.ServicenowAccountId == servicenowAccountId)
+            ?? await db.Accounts.FirstOrDefaultAsync(a => a.ServicenowAccountId == servicenowAccountId, ct);
+
+        if (acct is not null) return acct;
+
+        if (fallbackAccountId.HasValue)
+        {
+            return db.Accounts.Local.FirstOrDefault(a => a.Id == fallbackAccountId.Value)
+                ?? await db.Accounts.FirstOrDefaultAsync(a => a.Id == fallbackAccountId.Value, ct);
+        }
+
+        return null;
+    }
+
+    private static async Task<Guid?> ResolveAccountIdAsync(
+        PlatformDbContext db,
+        SharedPlatformConnection connection,
+        IReadOnlyList<(string IdentifierType, string? IdentifierValue)> candidates,
+        CancellationToken ct,
+        string? softcatAcctCode = null)
+    {
+        foreach (var (idType, idVal) in candidates)
+        {
+            if (string.IsNullOrWhiteSpace(idVal)) continue;
+            var trimmed = idVal.Trim();
+
+            var local = db.AccountIdentifiers.Local.FirstOrDefault(i =>
+                i.ArchivedAt == null &&
+                i.AccountId != null &&
+                i.IdentifierType == idType &&
+                string.Equals(i.IdentifierValue, trimmed, StringComparison.OrdinalIgnoreCase));
+            if (local?.AccountId is Guid localId)
+            {
+                return localId;
+            }
+
+            var fromDb = await db.AccountIdentifiers.AsNoTracking()
+                .Where(i => i.ArchivedAt == null &&
+                            i.AccountId != null &&
+                            i.IdentifierType == idType &&
+                            i.IdentifierValue == trimmed)
+                .Select(i => i.AccountId)
+                .FirstOrDefaultAsync(ct);
+
+            if (fromDb.HasValue)
+            {
+                return fromDb.Value;
+            }
+
+            if (idType == "servicenow_account_id")
+            {
+                var acctId = db.Accounts.Local.FirstOrDefault(a => a.ServicenowAccountId == trimmed)?.Id
+                    ?? await db.Accounts.AsNoTracking()
+                        .Where(a => a.ServicenowAccountId == trimmed)
+                        .Select(a => (Guid?)a.Id)
+                        .FirstOrDefaultAsync(ct);
+                if (acctId.HasValue) return acctId.Value;
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(softcatAcctCode))
+        {
+            var code = softcatAcctCode.Trim();
+            var byCode = db.Accounts.Local.FirstOrDefault(a =>
+                    string.Equals(a.SoftcatAcctCode, code, StringComparison.OrdinalIgnoreCase))?.Id
+                ?? await db.Accounts.AsNoTracking()
+                    .Where(a => a.SoftcatAcctCode != null && a.SoftcatAcctCode.ToLower() == code.ToLower())
+                    .Select(a => (Guid?)a.Id)
+                    .FirstOrDefaultAsync(ct);
+            if (byCode.HasValue) return byCode.Value;
+        }
+
+        return connection.AccountId;
+    }
+
+    public static string? MapContactPermission(string? rawRole)
+    {
+        if (string.IsNullOrWhiteSpace(rawRole)) return null;
+        return AllowedContactPermissions.TryGetValue(rawRole.Trim(), out var canonical)
+            ? canonical
+            : null;
+    }
+
+    public static string ComputeSha256Hex(string payload)
+    {
+        var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(payload));
+        return Convert.ToHexString(bytes).ToLowerInvariant();
+    }
+
+    private static string NormalizeJsonPayload(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return "{}";
+        try
+        {
+            using var doc = JsonDocument.Parse(raw);
+            return doc.RootElement.GetRawText();
+        }
+        catch (JsonException)
+        {
+            return JsonSerializer.Serialize(new { raw }, JsonOptions);
+        }
+    }
+
+    private static void AddAuditLog(
+        PlatformDbContext db,
+        string action,
+        string entityTable,
+        Guid? entityId,
+        object diff,
+        DateTimeOffset occurredAt)
+    {
+        var diffJson = SecretScrubber.Scrub(JsonSerializer.Serialize(diff, JsonOptions));
+        db.AuditLogs.Add(new SharedAuditLog
+        {
+            Id = Guid.NewGuid(),
+            ActorUserId = null,
+            SourceApp = "automation",
+            Action = action,
+            EntitySchema = "shared",
+            EntityTable = entityTable,
+            EntityId = entityId,
+            DiffJson = diffJson,
+            OccurredAt = occurredAt
+        });
+    }
+
+    private static string NormalizeCheckStatus(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return "Healthy";
+        var trimmed = raw.Trim();
+        return trimmed.Length > 40 ? trimmed[..40] : trimmed;
+    }
+
+    private static string NormalizeSignalSeverity(string? raw)
+    {
+        return raw?.Trim().ToLowerInvariant() switch
+        {
+            "green" => "Green",
+            "red" => "Red",
+            _ => "Amber"
+        };
+    }
+
+    private static bool TryGetPropertyIgnoreCase(JsonElement obj, string name, out JsonElement value)
+    {
+        if (obj.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var prop in obj.EnumerateObject())
+            {
+                if (string.Equals(prop.Name, name, StringComparison.OrdinalIgnoreCase))
+                {
+                    value = prop.Value;
+                    return true;
+                }
+            }
+        }
+        value = default;
+        return false;
+    }
+
+    private static string? GetString(JsonElement obj, params string[] names)
+    {
+        foreach (var name in names)
+        {
+            if (!TryGetPropertyIgnoreCase(obj, name, out var prop)) continue;
+            if (prop.ValueKind == JsonValueKind.String)
+            {
+                var s = prop.GetString();
+                if (!string.IsNullOrWhiteSpace(s)) return s.Trim();
+            }
+            else if (prop.ValueKind == JsonValueKind.Number)
+            {
+                return prop.GetRawText();
+            }
+            else if (prop.ValueKind == JsonValueKind.Object)
+            {
+                if (TryGetPropertyIgnoreCase(prop, "value", out var valProp) && valProp.ValueKind == JsonValueKind.String)
+                {
+                    var v = valProp.GetString();
+                    if (!string.IsNullOrWhiteSpace(v)) return v.Trim();
+                }
+                if (TryGetPropertyIgnoreCase(prop, "display_value", out var dispProp) && dispProp.ValueKind == JsonValueKind.String)
+                {
+                    var d = dispProp.GetString();
+                    if (!string.IsNullOrWhiteSpace(d)) return d.Trim();
+                }
+            }
+        }
+        return null;
+    }
+
+    private static int? GetInt(JsonElement obj, params string[] names)
+    {
+        foreach (var name in names)
+        {
+            if (!TryGetPropertyIgnoreCase(obj, name, out var prop)) continue;
+            if (prop.ValueKind == JsonValueKind.Number && prop.TryGetInt32(out var iv)) return iv;
+            if (prop.ValueKind == JsonValueKind.String && int.TryParse(prop.GetString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed))
+                return parsed;
+        }
+        return null;
+    }
+
+    private static decimal? GetDecimal(JsonElement obj, params string[] names)
+    {
+        foreach (var name in names)
+        {
+            if (!TryGetPropertyIgnoreCase(obj, name, out var prop)) continue;
+            if (prop.ValueKind == JsonValueKind.Number && prop.TryGetDecimal(out var dv)) return dv;
+            if (prop.ValueKind == JsonValueKind.String && decimal.TryParse(prop.GetString(), NumberStyles.Number, CultureInfo.InvariantCulture, out var parsed))
+                return parsed;
+        }
+        return null;
+    }
+
+    private static bool? GetBool(JsonElement obj, params string[] names)
+    {
+        foreach (var name in names)
+        {
+            if (!TryGetPropertyIgnoreCase(obj, name, out var prop)) continue;
+            if (prop.ValueKind == JsonValueKind.True) return true;
+            if (prop.ValueKind == JsonValueKind.False) return false;
+            if (prop.ValueKind == JsonValueKind.String)
+            {
+                var s = prop.GetString()?.Trim();
+                if (bool.TryParse(s, out var b)) return b;
+                if (s == "1") return true;
+                if (s == "0") return false;
+            }
+        }
+        return null;
+    }
+
+    private static DateTimeOffset? GetDateTimeOffset(JsonElement obj, params string[] names)
+    {
+        var raw = GetString(obj, names);
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+
+        if (DateTimeOffset.TryParseExact(
+            raw,
+            "yyyy-MM-dd HH:mm:ss",
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
+            out var snowDto))
+        {
+            return snowDto;
+        }
+
+        if (DateTimeOffset.TryParse(
+            raw,
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
+            out var dto))
+        {
+            return dto;
+        }
+
+        return null;
+    }
+
+    private static string GetRawJsonOrDefault(JsonElement obj, string name, string fallback)
+    {
+        if (TryGetPropertyIgnoreCase(obj, name, out var prop) &&
+            prop.ValueKind is JsonValueKind.Object or JsonValueKind.Array)
+        {
+            return prop.GetRawText();
+        }
+        return fallback;
+    }
+}

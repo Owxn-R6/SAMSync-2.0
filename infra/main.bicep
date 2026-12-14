@@ -110,6 +110,28 @@ param orbitFirstAdmin string = ''
 @description('32 random bytes as base64. Locks the customer keys saved in ORBIT. Keep the same one, or every customer has to be connected again.')
 param orbitLockKey string = ''
 
+@description('Feature flag: deploy the Unified Platform Admin Console container app (off by default)')
+param enableAdminConsole bool = false
+
+@description('Container image for Unified Platform Admin Console (Option A1 single container)')
+param adminImage string = 'mcr.microsoft.com/azuredocs/containerapps-helloworld:latest'
+
+@description('Optional CIDR IP allowlist for ca-admin ingress (falls back to allowedClientIp when empty)')
+param adminAllowedClientIp string = ''
+
+@description('32-byte encryption key (Base64 or 64-char hex) for AES-256-GCM connector credential storage when Key Vault is disabled')
+@secure()
+param connectorEncryptionKey string = ''
+
+@description('Container image for scheduled connector poller and outbound queue processor job')
+param connectorPollerImage string = 'quay.io/curl/curl:8.11.1'
+
+@description('Optional comma-separated hostnames or CIDRs allowlisted for private/RFC1918 connector targets')
+param connectorAllowedPrivateHosts string = ''
+
+@description('Container image for Gotenberg PDF renderer')
+param pdfRendererImage string = 'docker.io/gotenberg/gotenberg:8.15.2'
+
 var uniqueSuffix = take(uniqueString(resourceGroup().id, environmentName), 6)
 var cleanPrefix = toLower(replace(namePrefix, '-', ''))
 var storageAccountName = take('${cleanPrefix}${environmentName}${uniqueSuffix}', 24)
@@ -122,6 +144,7 @@ var serviceBusName = 'sb-${namePrefix}-${environmentName}-${uniqueSuffix}'
 var keyVaultName = take('kv-${namePrefix}-${environmentName}-${uniqueSuffix}', 24)
 var storageBlobDataContributorRoleId = 'ba92f5b4-2d11-453d-a403-e96b0029c9fe'
 var keyVaultSecretsUserRoleId = '4633458b-17de-408a-b874-0445c86b69e6'
+var keyVaultSecretsOfficerRoleId = 'b86a8fe4-44ce-4948-aee5-eccb2c155cd7'
 
 // -----------------------------------------------------------------------------
 // 1. Observability (Log Analytics capped for $0 Dev free grant)
@@ -160,6 +183,11 @@ resource miNotifyEngine 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-0
 
 resource miAutoEngine 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = {
   name: 'mi-auto-engine-${environmentName}'
+  location: location
+}
+
+resource miAdminApi 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = {
+  name: 'mi-admin-api-${environmentName}'
   location: location
 }
 
@@ -219,6 +247,16 @@ resource orbitBlobRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
   properties: {
     roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', storageBlobDataContributorRoleId)
     principalId: miOrbitApi.properties.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
+resource adminBlobRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(storageAccount.id, miAdminApi.id, storageBlobDataContributorRoleId)
+  scope: storageAccount
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', storageBlobDataContributorRoleId)
+    principalId: miAdminApi.properties.principalId
     principalType: 'ServicePrincipal'
   }
 }
@@ -435,8 +473,16 @@ resource samsyncApiApp 'Microsoft.App/containerApps@2024-03-01' = {
                 value: environmentName == 'prod' ? 'Production' : 'Development'
               }
               {
+                name: 'AZURE_CLIENT_ID'
+                value: miSamsyncApi.properties.clientId
+              }
+              {
                 name: 'STORAGE_ACCOUNT_URL'
                 value: storageAccount.properties.primaryEndpoints.blob
+              }
+              {
+                name: 'PDF_RENDERER_URL'
+                value: 'https://${pdfRendererApp.properties.configuration.ingress.fqdn}'
               }
               {
                 name: 'NOTIFY_ENGINE_URL'
@@ -467,6 +513,12 @@ resource samsyncApiApp 'Microsoft.App/containerApps@2024-03-01' = {
               {
                 name: 'VISUAL_WORKFLOW_URL'
                 value: 'https://ca-n8n-${environmentName}.${acaEnv.properties.defaultDomain}'
+              }
+            ] : [],
+            enableAdminConsole ? [
+              {
+                name: 'ADMIN_CONSOLE_URL'
+                value: 'https://ca-admin-${environmentName}.${acaEnv.properties.defaultDomain}'
               }
             ] : []
           )
@@ -677,6 +729,12 @@ resource autoEngineApp 'Microsoft.App/containerApps@2024-03-01' = {
             name: 'internal-service-key'
             value: internalServiceKey
           }
+        ],
+        empty(connectorEncryptionKey) ? [] : [
+          {
+            name: 'connector-encryption-key'
+            value: connectorEncryptionKey
+          }
         ]
       )
     }
@@ -700,6 +758,10 @@ resource autoEngineApp 'Microsoft.App/containerApps@2024-03-01' = {
                 value: environmentName == 'prod' ? 'Production' : 'Development'
               }
               {
+                name: 'AZURE_CLIENT_ID'
+                value: miAutoEngine.properties.clientId
+              }
+              {
                 name: 'SAMSYNC_API_URL'
                 value: 'https://${samsyncApiApp.properties.configuration.ingress.fqdn}'
               }
@@ -710,6 +772,24 @@ resource autoEngineApp 'Microsoft.App/containerApps@2024-03-01' = {
               {
                 name: 'ConnectionStrings__Default'
                 secretRef: 'pg-conn'
+              }
+            ],
+            enableKeyVault ? [
+              {
+                name: 'KEY_VAULT_URL'
+                value: 'https://${keyVaultName}${environment().suffixes.keyvaultDns}/'
+              }
+            ] : [],
+            empty(connectorEncryptionKey) ? [] : [
+              {
+                name: 'CONNECTOR_ENCRYPTION_KEY'
+                secretRef: 'connector-encryption-key'
+              }
+            ],
+            empty(connectorAllowedPrivateHosts) ? [] : [
+              {
+                name: 'CONNECTOR_ALLOWED_PRIVATE_HOSTS'
+                value: connectorAllowedPrivateHosts
               }
             ],
             empty(internalServiceKey) ? [] : [
@@ -741,22 +821,135 @@ resource autoEngineApp 'Microsoft.App/containerApps@2024-03-01' = {
   }
 }
 
-// -----------------------------------------------------------------------------
-// 7. ORBIT (parallel to SAMSync, same environment, own identity and images).
-//    Off unless enableOrbit = true. Nothing above changes when it is off.
-//    Connection secrets for ORBIT's connectors are never app settings: the API reads them from Key Vault with
-//    mi-orbit-api (named in shared.platform_connections.key_vault_secret_ref).
-// -----------------------------------------------------------------------------
-resource orbitKeyVaultRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (enableOrbit && enableKeyVault) {
-  name: guid(resourceGroup().id, keyVaultName, miOrbitApi.id, keyVaultSecretsUserRoleId)
+resource autoEngineKeyVaultRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (enableKeyVault) {
+  name: guid(resourceGroup().id, keyVaultName, miAutoEngine.id, keyVaultSecretsUserRoleId)
   scope: keyVault
   properties: {
     roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', keyVaultSecretsUserRoleId)
-    principalId: miOrbitApi.properties.principalId
+    principalId: miAutoEngine.properties.principalId
     principalType: 'ServicePrincipal'
   }
 }
 
+resource pdfRendererApp 'Microsoft.App/containerApps@2024-03-01' = {
+  name: 'ca-pdf-renderer-${environmentName}'
+  location: location
+  properties: {
+    managedEnvironmentId: acaEnv.id
+    workloadProfileName: 'Consumption'
+    configuration: {
+      activeRevisionsMode: 'Single'
+      ingress: {
+        external: false
+        targetPort: 3000
+        transport: 'auto'
+      }
+    }
+    template: {
+      containers: [
+        {
+          name: 'pdf-renderer'
+          image: pdfRendererImage
+          command: [
+            'gotenberg'
+          ]
+          args: [
+            '--chromium-disable-javascript=true'
+            '--chromium-deny-list=(^file:(?!///tmp/).*)|(^https?://.*)'
+            '--api-timeout=60s'
+          ]
+          resources: {
+            cpu: json('1.0')
+            memory: '2.0Gi'
+          }
+          probes: [
+            {
+              type: 'Liveness'
+              httpGet: {
+                path: '/health'
+                port: 3000
+              }
+              initialDelaySeconds: 10
+              periodSeconds: 30
+            }
+          ]
+        }
+      ]
+      scale: {
+        minReplicas: minReplicas
+        maxReplicas: environmentName == 'dev' ? 1 : 3
+      }
+    }
+  }
+}
+
+resource connectorPollerJob 'Microsoft.App/jobs@2024-03-01' = {
+  name: 'job-connector-poller-${environmentName}'
+  location: location
+  dependsOn: [
+    autoEngineApp
+  ]
+  properties: {
+    environmentId: acaEnv.id
+    workloadProfileName: 'Consumption'
+    configuration: {
+      triggerType: 'Schedule'
+      replicaTimeout: 300
+      replicaRetryLimit: 1
+      scheduleTriggerConfig: {
+        cronExpression: '*/5 * * * *'
+        parallelism: 1
+        replicaCompletionCount: 1
+      }
+      secrets: empty(internalServiceKey) ? [] : [
+        {
+          name: 'internal-service-key'
+          value: internalServiceKey
+        }
+      ]
+    }
+    template: {
+      containers: [
+        {
+          name: 'connector-poller'
+          image: connectorPollerImage
+          resources: {
+            cpu: json('0.25')
+            memory: '0.5Gi'
+          }
+          command: [
+            '/bin/sh'
+            '-c'
+          ]
+          args: [
+            'set -e; CURL_OPTS="-fsS --connect-timeout 15 --max-time 120 --retry 2 --retry-delay 5 --retry-all-errors -X POST"; if [ -n "$INTERNAL_SERVICE_KEY" ]; then curl $CURL_OPTS -H "X-Internal-Key: $INTERNAL_SERVICE_KEY" "$AUTO_ENGINE_URL/api/connectors/poll-due"; curl $CURL_OPTS -H "X-Internal-Key: $INTERNAL_SERVICE_KEY" "$AUTO_ENGINE_URL/api/connectors/outbound/process"; else curl $CURL_OPTS "$AUTO_ENGINE_URL/api/connectors/poll-due"; curl $CURL_OPTS "$AUTO_ENGINE_URL/api/connectors/outbound/process"; fi'
+          ]
+          env: concat(
+            [
+              {
+                name: 'AUTO_ENGINE_URL'
+                value: 'https://ca-auto-engine-${environmentName}.internal.${acaEnv.properties.defaultDomain}'
+              }
+            ],
+            empty(internalServiceKey) ? [] : [
+              {
+                name: 'INTERNAL_SERVICE_KEY'
+                secretRef: 'internal-service-key'
+              }
+            ]
+          )
+        }
+      ]
+    }
+  }
+}
+
+// -----------------------------------------------------------------------------
+// 7. ORBIT (parallel to SAMSync, same environment, own identity and images).
+//    Off unless enableOrbit = true. Nothing above changes when it is off.
+//    Zero connector secret access: ca-orbit-api never receives KEY_VAULT_URL or CONNECTOR_ENCRYPTION_KEY;
+//    all connector credential reads and outbound HTTP calls happen solely in ca-auto-engine.
+// -----------------------------------------------------------------------------
 resource orbitApiApp 'Microsoft.App/containerApps@2024-03-01' = if (enableOrbit) {
   name: 'ca-orbit-api-${environmentName}'
   location: location
@@ -855,6 +1048,10 @@ resource orbitApiApp 'Microsoft.App/containerApps@2024-03-01' = if (enableOrbit)
                 value: storageAccount.properties.primaryEndpoints.blob
               }
               {
+                name: 'PDF_RENDERER_URL'
+                value: 'https://${pdfRendererApp.properties.configuration.ingress.fqdn}'
+              }
+              {
                 name: 'NOTIFY_ENGINE_URL'
                 value: 'https://${notifyEngineApp.properties.configuration.ingress.fqdn}'
               }
@@ -879,12 +1076,6 @@ resource orbitApiApp 'Microsoft.App/containerApps@2024-03-01' = if (enableOrbit)
                 secretRef: 'pg-conn'
               }
             ],
-            enableKeyVault ? [
-              {
-                name: 'KEY_VAULT_URL'
-                value: 'https://${keyVaultName}${environment().suffixes.keyvaultDns}/'
-              }
-            ] : [],
             empty(authSigningKey) ? [] : [
               {
                 name: 'AUTH_SIGNING_KEY'
@@ -1111,6 +1302,7 @@ output samsyncSiteUrl string = 'https://${samsyncSiteApp.properties.configuratio
 output samsyncApiInternalFqdn string = samsyncApiApp.properties.configuration.ingress.fqdn
 output notifyEngineInternalFqdn string = notifyEngineApp.properties.configuration.ingress.fqdn
 output autoEngineInternalFqdn string = autoEngineApp.properties.configuration.ingress.fqdn
+output pdfRendererInternalFqdn string = pdfRendererApp.properties.configuration.ingress.fqdn
 output n8nUrl string = enableVisualWorkflow ? 'https://ca-n8n-${environmentName}.${acaEnv.properties.defaultDomain}' : ''
 output postgresHost string = postgresServer.properties.fullyQualifiedDomainName
 output postgresDatabase string = pgDbName
@@ -1122,3 +1314,194 @@ output orbitSiteUrl string = enableOrbit ? 'https://ca-orbit-site-${environmentN
 output orbitApiInternalFqdn string = enableOrbit ? 'ca-orbit-api-${environmentName}.internal.${acaEnv.properties.defaultDomain}' : ''
 output miNotifyEngineId string = miNotifyEngine.id
 output miAutoEngineId string = miAutoEngine.id
+
+// -----------------------------------------------------------------------------
+// 8. Unified Platform Admin Console (Option A1 single container: Admin.Api + SPA)
+// -----------------------------------------------------------------------------
+var effectiveAdminAllowedIp = !empty(adminAllowedClientIp) ? adminAllowedClientIp : allowedClientIp
+
+resource adminKeyVaultRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (enableAdminConsole && enableKeyVault) {
+  name: guid(resourceGroup().id, keyVaultName, miAdminApi.id, keyVaultSecretsOfficerRoleId)
+  scope: keyVault
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', keyVaultSecretsOfficerRoleId)
+    principalId: miAdminApi.properties.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
+resource adminApp 'Microsoft.App/containerApps@2024-03-01' = if (enableAdminConsole) {
+  name: 'ca-admin-${environmentName}'
+  location: location
+  identity: {
+    type: 'UserAssigned'
+    userAssignedIdentities: {
+      '${miAdminApi.id}': {}
+    }
+  }
+  properties: {
+    managedEnvironmentId: acaEnv.id
+    workloadProfileName: 'Consumption'
+    configuration: {
+      activeRevisionsMode: 'Single'
+      ingress: {
+        external: true
+        targetPort: 8080
+        transport: 'auto'
+        ipSecurityRestrictions: empty(effectiveAdminAllowedIp) ? [] : [
+          {
+            name: 'AllowAdminVpn'
+            description: 'Admin Console VPN / IP allowlist'
+            ipAddressRange: effectiveAdminAllowedIp
+            action: 'Allow'
+          }
+        ]
+      }
+      registries: !empty(ghcrUsername) && !empty(ghcrPassword) ? [
+        {
+          server: 'ghcr.io'
+          username: ghcrUsername
+          passwordSecretRef: 'ghcr-pat'
+        }
+      ] : []
+      secrets: concat(
+        [
+          {
+            name: 'pg-conn'
+            value: 'Host=${postgresServer.properties.fullyQualifiedDomainName};Database=${pgDbName};Username=${postgresAdminLogin};Password=${postgresAdminPassword};Ssl Mode=Require;'
+          }
+        ],
+        !empty(ghcrPassword) ? [
+          {
+            name: 'ghcr-pat'
+            value: ghcrPassword
+          }
+        ] : [],
+        empty(authSigningKey) ? [] : [
+          {
+            name: 'auth-signing-key'
+            value: authSigningKey
+          }
+        ],
+        empty(internalServiceKey) ? [] : [
+          {
+            name: 'internal-service-key'
+            value: internalServiceKey
+          }
+        ],
+        empty(connectorEncryptionKey) ? [] : [
+          {
+            name: 'connector-encryption-key'
+            value: connectorEncryptionKey
+          }
+        ]
+      )
+    }
+    template: {
+      containers: [
+        {
+          name: 'samsync-admin'
+          image: adminImage
+          resources: {
+            cpu: json('0.25')
+            memory: '0.5Gi'
+          }
+          probes: [
+            {
+              type: 'Liveness'
+              httpGet: {
+                path: '/api/health'
+                port: 8080
+              }
+              initialDelaySeconds: 10
+              periodSeconds: 30
+            }
+          ]
+          env: concat(
+            [
+              {
+                name: 'ASPNETCORE_URLS'
+                value: 'http://+:8080'
+              }
+              {
+                name: 'ASPNETCORE_ENVIRONMENT'
+                value: environmentName == 'prod' ? 'Production' : 'Development'
+              }
+              {
+                name: 'AZURE_CLIENT_ID'
+                value: miAdminApi.properties.clientId
+              }
+              {
+                name: 'STORAGE_ACCOUNT_URL'
+                value: storageAccount.properties.primaryEndpoints.blob
+              }
+              {
+                name: 'PDF_RENDERER_URL'
+                value: 'https://${pdfRendererApp.properties.configuration.ingress.fqdn}'
+              }
+              {
+                name: 'AUTO_ENGINE_URL'
+                value: 'https://ca-auto-engine-${environmentName}.internal.${acaEnv.properties.defaultDomain}'
+              }
+              {
+                name: 'NOTIFY_ENGINE_URL'
+                value: 'https://${notifyEngineApp.properties.configuration.ingress.fqdn}'
+              }
+              {
+                name: 'SAMSYNC_SITE_URL'
+                value: 'https://${samsyncSiteApp.properties.configuration.ingress.fqdn}'
+              }
+              {
+                name: 'ConnectionStrings__Default'
+                secretRef: 'pg-conn'
+              }
+            ],
+            enableKeyVault ? [
+              {
+                name: 'KEY_VAULT_URL'
+                value: 'https://${keyVaultName}${environment().suffixes.keyvaultDns}/'
+              }
+            ] : [],
+            empty(connectorEncryptionKey) ? [] : [
+              {
+                name: 'CONNECTOR_ENCRYPTION_KEY'
+                secretRef: 'connector-encryption-key'
+              }
+            ],
+            enableOrbit ? [
+              {
+                name: 'ORBIT_SITE_URL'
+                value: 'https://ca-orbit-site-${environmentName}.${acaEnv.properties.defaultDomain}'
+              }
+            ] : [],
+            enableVisualWorkflow ? [
+              {
+                name: 'VISUAL_WORKFLOW_URL'
+                value: 'https://ca-n8n-${environmentName}.${acaEnv.properties.defaultDomain}'
+              }
+            ] : [],
+            empty(authSigningKey) ? [] : [
+              {
+                name: 'AUTH_SIGNING_KEY'
+                secretRef: 'auth-signing-key'
+              }
+            ],
+            empty(internalServiceKey) ? [] : [
+              {
+                name: 'INTERNAL_SERVICE_KEY'
+                secretRef: 'internal-service-key'
+              }
+            ]
+          )
+        }
+      ]
+      scale: {
+        minReplicas: minReplicas
+        maxReplicas: environmentName == 'dev' ? 1 : 2
+      }
+    }
+  }
+}
+
+output adminConsoleUrl string = enableAdminConsole ? 'https://ca-admin-${environmentName}.${acaEnv.properties.defaultDomain}' : ''
+output miAdminApiId string = enableAdminConsole ? miAdminApi.id : ''

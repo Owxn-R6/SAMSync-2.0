@@ -8,10 +8,8 @@ import {
   FileText,
   Search,
   Ticket,
-  Users,
   X,
 } from 'lucide-react';
-import { useRole } from '../auth/RoleContext';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 
 interface CommandPaletteProps {
@@ -42,25 +40,11 @@ const ROUTE_ENTRIES: PaletteEntry[] = [
 
 export const CommandPalette: React.FC<CommandPaletteProps> = ({ open, onClose }) => {
   const { accounts, projects, documents, cases, servers } = useSamSyncData();
-  const { can } = useRole();
-  const canManageUsers = can('users:manage');
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
 
   const allEntries = useMemo<PaletteEntry[]>(() => {
-    const adminItems: PaletteEntry[] = canManageUsers
-      ? [
-          {
-            id: 'nav-users',
-            label: 'User Management',
-            subtitle: 'Add/edit users, RBAC matrix, and impersonation',
-            category: 'Administration',
-            to: '/users',
-            icon: <Users size={15} />,
-          },
-        ]
-      : [];
     const accItems: PaletteEntry[] = accounts.map((a) => ({
       id: `acc-${a.id}`,
       label: a.name,
@@ -102,8 +86,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ open, onClose })
       icon: <Activity size={15} />,
     }));
 
-    return [...accItems, ...prjItems, ...docItems, ...caseItems, ...srvItems, ...ROUTE_ENTRIES, ...adminItems];
-  }, [accounts, projects, documents, cases, servers, canManageUsers]);
+    return [...accItems, ...prjItems, ...docItems, ...caseItems, ...srvItems, ...ROUTE_ENTRIES];
+  }, [accounts, projects, documents, cases, servers]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
