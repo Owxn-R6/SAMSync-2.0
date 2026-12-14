@@ -8,6 +8,11 @@ const TEAM_DEX = { k: 'dex', n: 'Aternity DEX', c: '#20c4b5', src: ['Aternity', 
   job: "Part of Delivery, with its own goals: monitors each customer's platform, and takes the reports, bugs and fixes they raise to Nuavis.",
   // Its boxes on How ORBIT works: its line, the sources that feed it, and what it does with them
   how: { line: 'Monitors device health, apps and DEX score', feeds: ['aternity', 'snow'], does: ['Take customer issues', 'to Nuavis and follow up'] },
+  // The choices under its name in the menu (every-team/team-menu.js), and the platforms its Engagement page shows, in order (every-team/engagement.js)
+  menu: ['health', 'eng'], eng: ['Aternity'],
+  // What Customer health means to this team. Each setting is explained in every-team/customer-health.js. Devices in poor health are worked out the same way as the number at the top of the main page
+  health: { line: 'Device experience (DEX) score out of 100, lowest first', words: ['Poor experience', 'Need attention', 'Good experience'], score: dx, band: (c) => lvl(dx(c)),
+    tags: (c) => areaRows('dex', 2).filter((r) => r[0] === c.n).map((r) => r[1]), side: (c) => `<b>${Math.round(c.dev * (dx(c) < 55 ? 0.18 : 0.03)).toLocaleString('en-GB')}</b> devices in poor health` },
   kpis: () => [['Average DEX score', Math.round(avg(CUST.map(dx))), '', 'out of 100'], ['Devices in poor health', Math.round(CUST.reduce((s, c) => s + (dx(c) < 55 ? c.dev * 0.18 : c.dev * 0.03), 0)), '', 'slow, crashing or full', 'up'], ['App crashes this week', 1284, '', '−9% on last week', 'good'], ['Issues with Nuavis', 3, '', 'raised by customers']],
   areas: () => [
     ['Lowest DEX score', 'where people struggle most', CUST.slice().sort((a, b) => dx(a) - dx(b)).slice(0, 5).map((c) => [c.n, `${c.dev.toLocaleString('en-GB')} devices`, dx(c) + '/100', dx(c) < 55 ? 'r' : 'a'])],

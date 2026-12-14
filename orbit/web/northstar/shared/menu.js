@@ -4,7 +4,8 @@
 //   Where you are:  in signed in · view which page · team which team's page · cust the open customer · set the customer whose settings are open ('__new' = adding one) · mode 'conn' = their connections
 //   Sign-in:        gate in, setup or change · gmsg its message
 //   Customers:      cq search · cp platform door · cs column sorted by
-//   SAM Technical:  tf filter · tv list or table · tq search · tok healthy ones unfolded · tt 'impl' = the projects tab · pm only my projects · dok DUJs unfolded
+//   SAM Technical:  tf filter · tv list or table · tq search · tok healthy ones unfolded · pm only my projects · dok DUJs unfolded
+//   Under a team:   tt the choice in its drop-down (every-team/team-menu.js) · lf filter · lq search · lok green ones unfolded · ep the Engagement platform
 //   Team actions:   at whose list · mine only mine · more lists opened in full
 //   Sources:        srcv which door · sf filter · sq search · plats, found, sc the form being filled in · tgt, logo unsaved settings
 //   Others:         ask, askRes the search box · ppl, pplErr the people list
@@ -26,7 +27,7 @@ function shell() {
   return `<div class="shell"><aside class="side">
       <div class="logo">${wm()}</div>
       ${nav('brief', 'home', 'Briefing')}${nav('customers', 'users', 'Customers')}${nav('work', 'work', 'Team actions', teamTodo(ME.home))}${nav('platform', 'spark', 'How ORBIT works')}
-      <div class="grp">Teams</div>${seen().map((T) => `<button class="nav ${S.view === 'team' && S.team === T.k ? 'on' : ''}" data-team-go="${T.k}"><span class="tdot" style="--c:${T.c}"></span>${T.n}${T.k === ME.home ? '<em class="home">Yours</em>' : ''}</button>`).join('')}
+      <div class="grp">Teams</div>${seen().map(teamNav).join('')}
       ${ME.admin ? `<div class="grp">Admin</div>${nav('people', 'shield', 'People & access')}${nav('sources', 'plug', 'Sources')}` : ''}
       <div class="foot"><button class="suggest" data-ideaopen="1">${ic('bulb')}Suggest an idea</button>${IN_APP ? `<div class="winbtns"><button data-win="min" title="Minimise">${ic('min')}</button><button data-win="max" title="Maximise / restore">${ic('max')}</button><button data-win="fs" title="${isFS() ? 'Leave full screen (Esc)' : 'Full screen (F11)'}">${ic(isFS() ? 'fsout' : 'fs')}</button><button class="x" data-win="close" title="Quit ORBIT">${ic('x')}</button></div>` : ''}<div class="theme">${[['light', 'Light'], ['dark', 'Dark'], ['system', 'Auto']].map(([k, l]) => `<button data-theme-set="${k}" class="${themePref === k ? 'on' : ''}" title="${k === 'system' ? 'Match Windows' : l}">${l}</button>`).join('')}</div>
         <div class="me"><button class="meb" data-pp="mypass" title="${OUTSIDE ? E(ME.name) : 'Change your password'}"><span class="av">${E(initials(ME.name))}</span><span><b>${E(ME.name)}</b><small>${myTeam()}</small></span></button><button data-act="out" title="Sign out">${ic('out')}</button></div></div>

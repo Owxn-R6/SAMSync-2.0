@@ -20,6 +20,7 @@ function linkTH() {
     c.th = x; if (x.score != null) c.t = x.score; TH.customers.push(x); });
   allCust().forEach(applyRules);
   TH.customers.sort((a, b) => (a.score ?? 999) - (b.score ?? 999));
+  linkEng();   // engagement counts devices scanned too (every-team/engagement.js)
   TH.generatedAt = TH.customers.reduce((m, x) => (x.checkedAt > m ? x.checkedAt : m), '') || TH.generatedAt;
 }
 // Points for devices reporting, out of 40. On target is 30, 100% is 40, and half the target or less is 0.

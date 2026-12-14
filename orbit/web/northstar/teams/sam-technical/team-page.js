@@ -9,12 +9,10 @@ const tAreas = (x) => TAREAS.filter(([, , re]) => (x.fixes || []).some((f) => f.
 const TBANDS = [['red', 'Critical', 'r'], ['amber', 'Need attention', 'a'], ['green', 'Healthy', 'g']];
 // The page. TH is the health data, and S.tf is the filter: all, a band, or an area
 function techTeam(T) {
-  if (S.tt === 'impl') return implPage(T);
   const n = (b) => TH.customers.filter((x) => x.band === b).length, a = (k) => TH.customers.filter((x) => tAreas(x).some((t) => t[0] === k)).length;
   const when = new Date(TH.generatedAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   const f = S.tf || 'all';
-  return `<div class="teampage" style="--tc:${T.c}"><div class="ph reveal"><div><div class="eyebrow tc">Team${T.k === ME.home ? ' · yours' : ''}</div><h1 class="display">${T.n}</h1><p>${TH.customers.length} Snow Atlas customers · checked ${when}${TH.demo ? ' · demo data' : ''}</p></div></div>
-    ${techTabs()}
+  return `<div class="teampage" style="--tc:${T.c}">${menuHead(T, 'health', `${TH.customers.length} Snow Atlas customers · checked ${when}${TH.demo ? ' · demo data' : ''}`)}
     ${dujStrip()}
     <div class="tsum reveal" style="--i:1">${TBANDS.map(([b, l, k]) => `<button data-tf="${b}" class="${f === b ? 'on' : ''}" aria-pressed="${f === b}"><span class="dot ${k}"></span><b class="display">${n(b)}</b><span>${l}</span></button>`).join('')}</div>
     <div class="tbar reveal" style="--i:2"><div class="chips"><button data-tf="all" class="${f === 'all' ? 'on' : ''}" aria-pressed="${f === 'all'}">All customers</button>${TAREAS.filter(([k]) => a(k)).map(([k, l]) => `<button data-tf="${k}" class="${f === k ? 'on' : ''}" aria-pressed="${f === k}">${l}<small>${a(k)}</small></button>`).join('')}</div>
@@ -47,17 +45,21 @@ function peekBody(c) {
     <footer><button class="btn q" data-act="settings" data-c="${E(c.n)}">${ic('gear')}Settings</button><button class="btn" data-act="story" data-c="${E(c.n)}">Open full page</button></footer>`;
 }
 function openPeek(name) {
-  const c = find(name); if (!c || !c.th) return; closePeek();
-  const el = document.createElement('div'); el.id = 'peek'; el.dataset.c = name;
-  el.innerHTML = `<div class="pscrim" data-act="peekclose"></div><aside role="dialog" aria-modal="true" aria-label="${E(name)}">${peekBody(c)}</aside>`;
+  const c = find(name); if (c && c.th) showPeek(name, peekBody(c), 'tech');
+}
+// Slides a panel in. kind says which one it is: 'tech' is the one above, 'eng' is Engagement's (every-team/engagement.js)
+function showPeek(name, body, kind) {
+  closePeek();
+  const el = document.createElement('div'); el.id = 'peek'; el.dataset.c = name; el.dataset.kind = kind;
+  el.innerHTML = `<div class="pscrim" data-act="peekclose"></div><aside role="dialog" aria-modal="true" aria-label="${E(name)}">${body}</aside>`;
   document.body.appendChild(el); el.querySelector('.px').focus({ preventScroll: true });
 }
 // Closes the panel and puts the keyboard back on the row it came from
 function closePeek() {
   const el = document.getElementById('peek'); if (!el) return; const n = el.dataset.c; el.remove();
-  [...document.querySelectorAll('button[data-peek]')].find((b) => b.dataset.peek === n)?.focus({ preventScroll: true });
+  [...document.querySelectorAll('button[data-peek], button[data-eng]')].find((b) => (b.dataset.peek || b.dataset.eng) === n)?.focus({ preventScroll: true });
 }
-function redrawPeek() { const el = document.getElementById('peek'); if (el) el.querySelector('aside').innerHTML = peekBody(find(el.dataset.c)); }
+function redrawPeek() { const el = document.getElementById('peek'); if (el && el.dataset.kind === 'tech') el.querySelector('aside').innerHTML = peekBody(find(el.dataset.c)); }
 document.addEventListener('input', (e) => { if (e.target.id === 'tq') { S.tq = e.target.value; redrawTech(); } });
 // One part of the score as a bar, and one customer's fixes: used by the panel and the full customer page
 const thBar = (p) => `<div class="thp ${p.got == null ? 'na' : ''}"><div class="thl"><b>${p.name}</b><span>${p.got == null ? 'not counted' : `${p.got} / ${p.max}`}</span></div><div class="thbar"><i style="width:${p.got == null ? 0 : (100 * p.got) / p.max}%;background:${p.got == null ? 'transparent' : col(lvl((100 * p.got) / p.max))}"></i></div><small>${E(p.note || '')}</small></div>`;

@@ -9,6 +9,11 @@ const TEAM_INTELLIGENCE = { k: 'intel', n: 'SAM Intelligence', c: '#A06BFF', src
   // Its boxes on How ORBIT works: its line, the sources that feed it, and what it does with them
   how: { line: 'Reporting and licence use, for managed customers', feeds: ['atlas', 'slm', 'fxone', 'itv', 'xensam', 'aternity'], does: ['Send estate reports', 'to managed customers'] },
   // SAMPLE: rd (report readiness) and save (possible saving) are made up until ORBIT reads licence positions
+  // The choices under its name in the menu (every-team/team-menu.js), and the platforms its Engagement page shows, in order (every-team/engagement.js)
+  menu: ['health', 'eng'], eng: ['Snow Atlas', 'SLM / SPE', 'IT Visibility', 'Xensam'],
+  // What Customer health means to this team. Each setting is explained in every-team/customer-health.js. Under 60 is blocked and 80 is ready, the same as the numbers at the top of the main page
+  health: { line: 'Report readiness out of 100, and licences not being used properly. Lowest first', words: ['Report blocked', 'Nearly ready', 'Report ready'], score: (c) => c.rd, band: (c) => (c.rd < 60 ? 'r' : c.rd < 80 ? 'a' : 'g'),
+    tags: (c) => (c.rd < 60 ? [c.err[0] || 'Licences not entered'] : []).concat(areaRows('intel', 1).filter((r) => r[4] === c.n && r[3] !== 'g').map((r) => `${r[0]}: ${r[1].split(' · ')[1]}`)), side: (c) => `<b>${gbp(c.save)}</b> could save` },
   kpis: () => [['Average report readiness', Math.round(avg(CUST.map((c) => c.rd))), '', 'out of 100'], ['Reports blocked', CUST.filter((c) => c.rd < 60).length, '', 'readiness under 60', 'up'], ['Reports ready', CUST.filter((c) => c.rd >= 80).length, '', 'readiness 80 or more', 'good'], ['Savings found', CUST.reduce((s, c) => s + c.save, 0), 'gbp', 'spare licences at renewal', 'good']],
   areas: () => [
     ['Reports blocked', "what's stopping each report", CUST.filter((c) => c.rd < 60).sort((a, b) => a.rd - b.rd).slice(0, 5).map((c) => [c.n, c.err[0] || 'Licences not entered', c.rd + '/100', 'r'])],

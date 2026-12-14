@@ -40,13 +40,11 @@ applyAlign();
 const inSetup = (c) => !c.th && (!!projOf(c) || !!c.added);
 const nextTask = (p) => p.wait || `Next: ${p.tasks[p.done].toLowerCase()}`;
 const stage = (p) => `${p.done} of ${p.tasks.length} done`;
-/* ============================================================ CONSULTANCY PROJECTS: the consultants' own tab on SAM Technical.
+/* ============================================================ CONSULTANCY PROJECTS: the consultants' own page, under SAM Technical in the menu.
    SAMSync holds the project; this shows where each one is. When every task is ticked and the customer has signed off, the project closes
    and the customer moves across to Customer health, with a score like everyone else. */
 // Finished projects, newest first: customer, scope, consultant, the day the customer signed off. Sample until SAMSync is connected
 const CLOSED = [{ c: 'Proseware', scope: 'Full Snow Atlas install', who: 'Alex Reed', on: '4 Dec' }, { c: 'Adventure Works', scope: 'Connector setup', who: 'Rob', on: '28 Nov' }];
-// The two tabs: Customer health, and Consultancy projects
-const techTabs = () => `<div class="seg ttabs reveal" style="--i:1"><button data-tt="" class="${S.tt ? '' : 'on'}">Customer health</button><button data-tt="impl" class="${S.tt ? 'on' : ''}">Consultancy projects<small>${PROJ.length}</small></button></div>`;
 function implList() {
   const mine = (p) => !S.pm || p.who === ME.name, open = PROJ.filter(mine).sort((a, b) => (a.tasks.length - a.done) - (b.tasks.length - b.done)), shut = CLOSED.filter(mine);
   const row = (p) => `<button class="irow" data-c="${E(p.c)}" data-open="1"><span class="iname">${custBadge(find(p.c))}<span><b>${E(p.c)}</b><small>${E(p.scope)}</small></span></span><span class="iwho">${E(p.who)}${p.tasks ? `<small>finish ${dayMon(workDay(p.due))}</small>` : ''}</span>
@@ -55,8 +53,8 @@ function implList() {
     ${shut.length ? `<section class="wsec"><h3>Signed off<em>${shut.length}</em><small>closed, and being checked like every other customer</small></h3><div class="card wcard">${shut.map(row).join('')}</div></section>` : ''}`;
 }
 function implPage(T) {
-  return `<div class="teampage" style="--tc:${T.c}"><div class="ph reveal"><div><div class="eyebrow tc">Team${T.k === ME.home ? ' · yours' : ''}</div><h1 class="display">${T.n}</h1><p>Projects your consultants are working on in SAMSync · sample until it's connected</p></div></div>
-    <div class="tthead">${techTabs()}<div class="seg mini reveal" style="--i:1"><button data-pm="" class="${S.pm ? '' : 'on'}">Everyone</button><button data-pm="1" class="${S.pm ? 'on' : ''}">Just mine</button></div></div>
+  return `<div class="teampage" style="--tc:${T.c}">${menuHead(T, 'impl', "What your consultants are working on in SAMSync · sample until it's connected")}
+    <div class="tthead"><div class="seg mini reveal" style="--i:1"><button data-pm="" class="${S.pm ? '' : 'on'}">Everyone</button><button data-pm="1" class="${S.pm ? 'on' : ''}">Just mine</button></div></div>
     <div id="ilist" class="reveal" style="--i:2">${implList()}</div></div>`;
 }
 /* The customer has signed off: close the project and start the health checks. SAMSync will trigger this; until then there's a demo link on the last task.
@@ -76,8 +74,7 @@ function signOff(name) {
 }
 const signedNote = (c) => { const p = CLOSED.find((x) => x.c === c.n && x.on === 'today'); return p ? `<div class="note ok reveal"><span class="pk ok">✓</span><span>${E(p.scope)} signed off today. Setup is closed and health checks have started.</span></div>` : ''; };
 document.addEventListener('click', (e) => {
-  const tt = e.target.closest('[data-tt]'), pm = e.target.closest('[data-pm]'), so = e.target.closest('[data-signoff]');
-  if (tt) go(() => { S.tt = tt.dataset.tt || null; });
+  const pm = e.target.closest('[data-pm]'), so = e.target.closest('[data-signoff]');
   if (pm) { S.pm = !!pm.dataset.pm; document.querySelectorAll('[data-pm]').forEach((b) => b.classList.toggle('on', b === pm)); document.getElementById('ilist').innerHTML = implList(); }
   if (so) signOff(so.dataset.signoff);
 });

@@ -9,6 +9,8 @@ const TEAM_TECHNICAL = { k: 'tech', n: 'SAM Technical', c: '#3aa0ff', src: ['Sno
   job: "Implements every platform for customers, then keeps the data flowing: check-ins, connectors, Extenders and agents, fixed before anyone else notices.",
   // Its boxes on How ORBIT works: its line, the sources that feed it, and what it does with them
   how: { line: 'Implements every platform, then keeps it healthy', feeds: ['atlas', 'slm', 'fxone', 'itv', 'cco', 'xensam', 'aternity', 'snow', 'samsync'], does: ['Implement the platforms', 'then raise and fix cases'] },
+  // The choices under its name in the menu (every-team/team-menu.js), and the platforms its Engagement page shows, in order (every-team/engagement.js)
+  menu: ['health', 'impl', 'eng'], eng: ['Snow Atlas', 'SLM / SPE', 'IT Visibility', 'Flexera CCO', 'Xensam', 'Aternity'],
   kpis: () => [['Average check-in', Math.round(avg(CUST.map(checkin))), 'pct', 'target 70%', 'good'], ['Below check-in target', CUST.filter((c) => checkin(c) < 70).length, '', 'customers'], ['Connector & Extender problems', CUST.reduce((s, c) => s + c.err.length, 0), '', 'across every customer', 'up'], ['Open cases', CASES.length, '', `${CASES.filter((k) => k.you).length} need you`]],
   areas: () => [
     ['Below check-in target', 'fewer than 70% of devices checking in', CUST.filter((c) => checkin(c) < 70).sort((a, b) => checkin(a) - checkin(b)).slice(0, 5).map((c) => [c.n, `${c.dev.toLocaleString('en-GB')} devices`, checkin(c) + '%', 'r'])],

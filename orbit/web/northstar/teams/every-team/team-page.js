@@ -9,6 +9,8 @@ function countUp() {
 // The standard page: numbers, any extra card, three lists, then the customer table. A team that needs its own layout can have its own page, the way SAM Technical does on the next lines
 function team() {
   const T = TEAMS.find((x) => x.k === S.team);
+  // A choice from the team's drop-down has its own page (team-menu.js). Anything else is the team's main page
+  const sub = S.tt && T.menu.includes(S.tt) && TEAM_PAGES[S.tt](T); if (sub) return sub;
   if (T.k === 'tech' && TH) return techTeam(T);
   // The table shows the first 12 by that team's own order. The full list is in Customers
   const cols = T.cols, rows = CUST.slice().sort(T.sort).slice(0, 12);

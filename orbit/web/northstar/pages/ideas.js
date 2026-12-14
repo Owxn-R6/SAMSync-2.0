@@ -11,7 +11,7 @@ const myTeam = () => TEAMS.find((T) => T.k === ME.home).n;
 /* ---- the form. What's typed is kept in IDRAFT, so closing it by accident loses nothing */
 let IDRAFT = null;
 // Fills in "Where in ORBIT?" with the page they were on
-const herePage = () => (S.cust ? "A customer's page" : S.set ? 'Sources' : S.view === 'team' ? TEAMS.find((T) => T.k === S.team).n : { brief: 'Briefing', customers: 'Customers', work: 'Team actions', platform: 'How ORBIT works', people: 'People & access', sources: 'Sources' }[S.view] || 'The whole app');
+const herePage = () => (S.cust ? "A customer's page" : S.set ? 'Sources' : S.view === 'team' ? teamOf(S.team).n + (S.tt ? `: ${TEAM_MENU[S.tt]}` : '') : { brief: 'Briefing', customers: 'Customers', work: 'Team actions', platform: 'How ORBIT works', people: 'People & access', sources: 'Sources' }[S.view] || 'The whole app');
 function openIdea() {
   if (document.getElementById('ideawrap')) return;
   IDRAFT = IDRAFT || { kind: IKIND[0], want: '', help: '', pain: '', often: '', shot: '' }; IDRAFT.where = herePage(); const D = IDRAFT;
