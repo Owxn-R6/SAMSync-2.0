@@ -103,6 +103,15 @@ param orbitApiImage string = 'mcr.microsoft.com/azuredocs/containerapps-hellowor
 @description('Container image for ORBIT Site')
 param orbitSiteImage string = 'mcr.microsoft.com/azuredocs/containerapps-helloworld:latest'
 
+@description('Feature flag: deploy the Unified Platform Admin Console container app (off by default)')
+param enableAdminConsole bool = false
+
+@description('Container image for Unified Platform Admin Console (Option A1 single container)')
+param adminImage string = 'mcr.microsoft.com/azuredocs/containerapps-helloworld:latest'
+
+@description('Optional CIDR IP allowlist for ca-admin ingress (falls back to allowedClientIp when empty)')
+param adminAllowedClientIp string = ''
+
 var uniqueSuffix = take(uniqueString(resourceGroup().id, environmentName), 6)
 var cleanPrefix = toLower(replace(namePrefix, '-', ''))
 var storageAccountName = take('${cleanPrefix}${environmentName}${uniqueSuffix}', 24)
@@ -153,6 +162,11 @@ resource miNotifyEngine 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-0
 
 resource miAutoEngine 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = {
   name: 'mi-auto-engine-${environmentName}'
+  location: location
+}
+
+resource miAdminApi 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = {
+  name: 'mi-admin-api-${environmentName}'
   location: location
 }
 
@@ -1095,3 +1109,168 @@ output orbitSiteUrl string = enableOrbit ? 'https://ca-orbit-site-${environmentN
 output orbitApiInternalFqdn string = enableOrbit ? 'ca-orbit-api-${environmentName}.internal.${acaEnv.properties.defaultDomain}' : ''
 output miNotifyEngineId string = miNotifyEngine.id
 output miAutoEngineId string = miAutoEngine.id
+
+// -----------------------------------------------------------------------------
+// 8. Unified Platform Admin Console (Option A1 single container: Admin.Api + SPA)
+// -----------------------------------------------------------------------------
+var effectiveAdminAllowedIp = !empty(adminAllowedClientIp) ? adminAllowedClientIp : allowedClientIp
+
+resource adminKeyVaultRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (enableAdminConsole && enableKeyVault) {
+  name: guid(resourceGroup().id, keyVaultName, miAdminApi.id, keyVaultSecretsUserRoleId)
+  scope: keyVault
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', keyVaultSecretsUserRoleId)
+    principalId: miAdminApi.properties.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
+resource adminApp 'Microsoft.App/containerApps@2024-03-01' = if (enableAdminConsole) {
+  name: 'ca-admin-${environmentName}'
+  location: location
+  identity: {
+    type: 'UserAssigned'
+    userAssignedIdentities: {
+      '${miAdminApi.id}': {}
+    }
+  }
+  properties: {
+    managedEnvironmentId: acaEnv.id
+    workloadProfileName: 'Consumption'
+    configuration: {
+      activeRevisionsMode: 'Single'
+      ingress: {
+        external: true
+        targetPort: 8080
+        transport: 'auto'
+        ipSecurityRestrictions: empty(effectiveAdminAllowedIp) ? [] : [
+          {
+            name: 'AllowAdminVpn'
+            description: 'Admin Console VPN / IP allowlist'
+            ipAddressRange: effectiveAdminAllowedIp
+            action: 'Allow'
+          }
+        ]
+      }
+      registries: !empty(ghcrUsername) && !empty(ghcrPassword) ? [
+        {
+          server: 'ghcr.io'
+          username: ghcrUsername
+          passwordSecretRef: 'ghcr-pat'
+        }
+      ] : []
+      secrets: concat(
+        [
+          {
+            name: 'pg-conn'
+            value: 'Host=${postgresServer.properties.fullyQualifiedDomainName};Database=${pgDbName};Username=${postgresAdminLogin};Password=${postgresAdminPassword};Ssl Mode=Require;'
+          }
+        ],
+        !empty(ghcrPassword) ? [
+          {
+            name: 'ghcr-pat'
+            value: ghcrPassword
+          }
+        ] : [],
+        empty(authSigningKey) ? [] : [
+          {
+            name: 'auth-signing-key'
+            value: authSigningKey
+          }
+        ],
+        empty(internalServiceKey) ? [] : [
+          {
+            name: 'internal-service-key'
+            value: internalServiceKey
+          }
+        ]
+      )
+    }
+    template: {
+      containers: [
+        {
+          name: 'samsync-admin'
+          image: adminImage
+          resources: {
+            cpu: json('0.25')
+            memory: '0.5Gi'
+          }
+          probes: [
+            {
+              type: 'Liveness'
+              httpGet: {
+                path: '/api/health'
+                port: 8080
+              }
+              initialDelaySeconds: 10
+              periodSeconds: 30
+            }
+          ]
+          env: concat(
+            [
+              {
+                name: 'ASPNETCORE_URLS'
+                value: 'http://+:8080'
+              }
+              {
+                name: 'ASPNETCORE_ENVIRONMENT'
+                value: environmentName == 'prod' ? 'Production' : 'Development'
+              }
+              {
+                name: 'AZURE_CLIENT_ID'
+                value: miAdminApi.properties.clientId
+              }
+              {
+                name: 'AUTO_ENGINE_URL'
+                value: 'https://ca-auto-engine-${environmentName}.internal.${acaEnv.properties.defaultDomain}'
+              }
+              {
+                name: 'NOTIFY_ENGINE_URL'
+                value: 'https://${notifyEngineApp.properties.configuration.ingress.fqdn}'
+              }
+              {
+                name: 'SAMSYNC_SITE_URL'
+                value: 'https://${samsyncSiteApp.properties.configuration.ingress.fqdn}'
+              }
+              {
+                name: 'ConnectionStrings__Default'
+                secretRef: 'pg-conn'
+              }
+            ],
+            enableOrbit ? [
+              {
+                name: 'ORBIT_SITE_URL'
+                value: 'https://ca-orbit-site-${environmentName}.${acaEnv.properties.defaultDomain}'
+              }
+            ] : [],
+            enableVisualWorkflow ? [
+              {
+                name: 'VISUAL_WORKFLOW_URL'
+                value: 'https://ca-n8n-${environmentName}.${acaEnv.properties.defaultDomain}'
+              }
+            ] : [],
+            empty(authSigningKey) ? [] : [
+              {
+                name: 'AUTH_SIGNING_KEY'
+                secretRef: 'auth-signing-key'
+              }
+            ],
+            empty(internalServiceKey) ? [] : [
+              {
+                name: 'INTERNAL_SERVICE_KEY'
+                secretRef: 'internal-service-key'
+              }
+            ]
+          )
+        }
+      ]
+      scale: {
+        minReplicas: minReplicas
+        maxReplicas: environmentName == 'dev' ? 1 : 2
+      }
+    }
+  }
+}
+
+output adminConsoleUrl string = enableAdminConsole ? 'https://ca-admin-${environmentName}.${acaEnv.properties.defaultDomain}' : ''
+output miAdminApiId string = enableAdminConsole ? miAdminApi.id : ''

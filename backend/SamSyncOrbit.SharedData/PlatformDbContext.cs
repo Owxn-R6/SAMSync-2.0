@@ -52,6 +52,9 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
     public DbSet<SamCalendarScheduleRule> CalendarScheduleRules => Set<SamCalendarScheduleRule>();
     public DbSet<SamCalendarRuleAccountSetting> CalendarRuleAccountSettings => Set<SamCalendarRuleAccountSetting>();
     public DbSet<SamCalendarEvent> CalendarEvents => Set<SamCalendarEvent>();
+    public DbSet<SharedPageOverride> SharedPageOverrides => Set<SharedPageOverride>();
+    public DbSet<SharedCustomPage> SharedCustomPages => Set<SharedCustomPage>();
+    public DbSet<SharedImpersonationHandoff> ImpersonationHandoffs => Set<SharedImpersonationHandoff>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -326,6 +329,24 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
         modelBuilder.Entity<SamCalendarEvent>(e =>
         {
             e.ToTable("calendar_events", "samsync");
+            e.HasKey(x => x.Id);
+        });
+
+        modelBuilder.Entity<SharedPageOverride>(e =>
+        {
+            e.ToTable("page_overrides", "shared");
+            e.HasKey(x => new { x.AppKey, x.RoutePath });
+        });
+
+        modelBuilder.Entity<SharedCustomPage>(e =>
+        {
+            e.ToTable("custom_pages", "shared");
+            e.HasKey(x => new { x.AppKey, x.Slug });
+        });
+
+        modelBuilder.Entity<SharedImpersonationHandoff>(e =>
+        {
+            e.ToTable("impersonation_handoffs", "shared");
             e.HasKey(x => x.Id);
         });
     }

@@ -675,3 +675,38 @@ public sealed class SamCalendarEvent
     public Guid? CreatedByUserId { get; set; }
     public Guid? UpdatedByUserId { get; set; }
 }
+
+public sealed class SharedPageOverride
+{
+    public string AppKey { get; set; } = "samsync";
+    public string RoutePath { get; set; } = string.Empty;
+    public string Title { get; set; } = string.Empty;
+    public string Description { get; set; } = string.Empty;
+    public string CustomHtml { get; set; } = string.Empty;
+    public string UpdatedBy { get; set; } = string.Empty;
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+public sealed class SharedCustomPage
+{
+    public string AppKey { get; set; } = "samsync";
+    public string Slug { get; set; } = string.Empty;
+    public string Title { get; set; } = string.Empty;
+    public string Description { get; set; } = string.Empty;
+    public string HtmlContent { get; set; } = string.Empty;
+    public string UpdatedBy { get; set; } = string.Empty;
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+public sealed class SharedImpersonationHandoff
+{
+    public Guid Id { get; set; }
+    public string Nonce { get; set; } = string.Empty;
+    public Guid AdminUserId { get; set; }
+    public Guid TargetUserId { get; set; }
+    public string TargetApp { get; set; } = "samsync";
+    public Guid ImpersonationSessionId { get; set; }
+    public DateTimeOffset ExpiresAt { get; set; }
+    public DateTimeOffset? ConsumedAt { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+}

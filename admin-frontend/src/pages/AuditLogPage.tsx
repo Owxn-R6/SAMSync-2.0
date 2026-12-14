@@ -1,0 +1,192 @@
+import React, { useEffect, useState } from 'react';
+import { RefreshCw, X } from 'lucide-react';
+import { adminApi, ApiError } from '../api/adminApi';
+import { AuditLogItem } from '../types';
+
+interface AuditLogPageProps {
+  onToast: (msg: string, kind?: 'info' | 'error') => void;
+}
+
+export const AuditLogPage: React.FC<AuditLogPageProps> = ({ onToast }) => {
+  const [items, setItems] = useState<AuditLogItem[]>([]);
+  const [total, setTotal] = useState(0);
+  const [sourceApp, setSourceApp] = useState('');
+  const [search, setSearch] = useState('');
+  const [offset, setOffset] = useState(0);
+  const [selected, setSelected] = useState<AuditLogItem | null>(null);
+  const limit = 50;
+
+  const load = async (nextOffset = offset) => {
+    try {
+      const qs = new URLSearchParams();
+      if (sourceApp) qs.set('sourceApp', sourceApp);
+      if (search.trim()) qs.set('search', search.trim());
+      qs.set('limit', String(limit));
+      qs.set('offset', String(nextOffset));
+
+      const res = await adminApi.get<{ total: number; items: AuditLogItem[] }>(`/api/audit?${qs.toString()}`);
+      setItems(res.items);
+      setTotal(res.total);
+    } catch (err) {
+      onToast(err instanceof ApiError ? err.message : 'Failed to load audit log.', 'error');
+    }
+  };
+
+  useEffect(() => {
+    void load(0);
+    setOffset(0);
+  }, [sourceApp]);
+
+  return (
+    <div>
+      <div className="page-header">
+        <div>
+          <h1>Unified Platform Audit Log</h1>
+          <p>Immutable `shared.audit_log` stream across SAMSync 2.0, ORBIT, and the Admin Console.</p>
+        </div>
+        <button type="button" className="btn" onClick={() => void load(offset)}>
+          <RefreshCw size={14} />
+          <span>Refresh</span>
+        </button>
+      </div>
+
+      <div className="card">
+        <div className="card-header">
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', flex: 1 }}>
+            <select value={sourceApp} onChange={(e) => setSourceApp(e.target.value)} style={{ maxWidth: 180 }}>
+              <option value="">All Source Apps</option>
+              <option value="admin">admin</option>
+              <option value="samsync">samsync</option>
+              <option value="orbit">orbit</option>
+              <option value="automation">automation</option>
+            </select>
+            <input
+              type="text"
+              placeholder="Search action, table, or diff JSON..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  setOffset(0);
+                  void load(0);
+                }
+              }}
+              style={{ maxWidth: 320 }}
+            />
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => {
+                setOffset(0);
+                void load(0);
+              }}
+            >
+              Filter
+            </button>
+          </div>
+          <span style={{ fontSize: 12.5, color: 'var(--muted)' }} className="tabular">
+            {total} matching record(s)
+          </span>
+        </div>
+
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Timestamp</th>
+                <th>App</th>
+                <th>Actor</th>
+                <th>Action</th>
+                <th>Target</th>
+                <th>Diff</th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.length === 0 && (
+                <tr><td colSpan={6} style={{ color: 'var(--muted)' }}>No matching audit entries.</td></tr>
+              )}
+              {items.map((item) => (
+                <tr key={item.id}>
+                  <td className="mono">{new Date(item.occurredAt).toLocaleString()}</td>
+                  <td><span className="pill pill-info">{item.sourceApp}</span></td>
+                  <td>
+                    <div>{item.actorName}</div>
+                    {item.actorEmail && <div className="mono" style={{ fontSize: 11, color: 'var(--muted)' }}>{item.actorEmail}</div>}
+                  </td>
+                  <td className="mono">{item.action}</td>
+                  <td className="mono">{item.entitySchema}.{item.entityTable}</td>
+                  <td>
+                    <button type="button" className="btn btn-sm" onClick={() => setSelected(item)}>Inspect</button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 12 }}>
+          <button
+            type="button"
+            className="btn btn-sm"
+            disabled={offset === 0}
+            onClick={() => {
+              const next = Math.max(0, offset - limit);
+              setOffset(next);
+              void load(next);
+            }}
+          >
+            Previous
+          </button>
+          <button
+            type="button"
+            className="btn btn-sm"
+            disabled={offset + limit >= total}
+            onClick={() => {
+              const next = offset + limit;
+              setOffset(next);
+              void load(next);
+            }}
+          >
+            Next
+          </button>
+        </div>
+      </div>
+
+      {selected && (
+        <div className="modal-backdrop">
+          <div className="modal">
+            <div className="modal-header">
+              <h2 className="mono">{selected.action}</h2>
+              <button type="button" className="btn btn-sm" onClick={() => setSelected(null)}><X size={14} /></button>
+            </div>
+            <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginBottom: 10 }}>
+              Actor: <strong>{selected.actorName}</strong> ({selected.actorEmail || 'system'}) &bull; App:{' '}
+              <span className="mono">{selected.sourceApp}</span> &bull; Entity:{' '}
+              <span className="mono">{selected.entitySchema}.{selected.entityTable}</span>
+            </div>
+            <pre
+              className="mono"
+              style={{
+                background: 'var(--surface-alt)',
+                border: '1px solid var(--border)',
+                borderRadius: 8,
+                padding: 12,
+                overflowX: 'auto',
+                fontSize: 12,
+                margin: 0,
+              }}
+            >
+              {(() => {
+                try {
+                  return JSON.stringify(JSON.parse(selected.diffJson || '{}'), null, 2);
+                } catch {
+                  return selected.diffJson;
+                }
+              })()}
+            </pre>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

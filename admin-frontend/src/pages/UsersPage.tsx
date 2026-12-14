@@ -1,0 +1,561 @@
+import React, { useEffect, useState } from 'react';
+import { Copy, ExternalLink, KeyRound, Pencil, Trash2, UserCheck, UserPlus, X } from 'lucide-react';
+import { adminApi, ApiError } from '../api/adminApi';
+import { AccessRequest, AdminUser, ImpersonationLogEntry, RoleName } from '../types';
+
+const ROLES: RoleName[] = ['Admin', 'Lead', 'Consultant', 'Support', 'CJT', 'ReadOnly'];
+
+interface UsersPageProps {
+  currentUserId: string;
+  onToast: (msg: string, kind?: 'info' | 'error') => void;
+  onRequestsChanged: () => Promise<void>;
+}
+
+interface SecretNotice {
+  title: string;
+  email: string;
+  password: string;
+  note?: string;
+}
+
+export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, onRequestsChanged }) => {
+  const [tab, setTab] = useState<'users' | 'requests' | 'impersonation' | 'rbac'>('users');
+  const [users, setUsers] = useState<AdminUser[]>([]);
+  const [requests, setRequests] = useState<AccessRequest[]>([]);
+  const [impLogs, setImpLogs] = useState<ImpersonationLogEntry[]>([]);
+  const [search, setSearch] = useState('');
+  const [loading, setLoading] = useState(true);
+
+  const [editing, setEditing] = useState<AdminUser | null>(null);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [fullName, setFullName] = useState('');
+  const [email, setEmail] = useState('');
+  const [role, setRole] = useState<RoleName>('Consultant');
+  const [teamName, setTeamName] = useState('');
+  const [specialties, setSpecialties] = useState('');
+  const [serviceNowId, setServiceNowId] = useState('');
+  const [isActive, setIsActive] = useState(true);
+
+  const [secretNotice, setSecretNotice] = useState<SecretNotice | null>(null);
+  const [approveRoles, setApproveRoles] = useState<Record<string, RoleName>>({});
+  const [handoffLaunch, setHandoffLaunch] = useState<{
+    launchUrl: string;
+    targetApp: string;
+    targetName: string;
+    expiresAt: string;
+  } | null>(null);
+
+  const loadAll = async () => {
+    setLoading(true);
+    try {
+      const [u, r, l] = await Promise.all([
+        adminApi.get<AdminUser[]>('/api/users'),
+        adminApi.get<{ requests: AccessRequest[] }>('/api/users/access-requests'),
+        adminApi.get<ImpersonationLogEntry[]>('/api/users/impersonation-logs'),
+      ]);
+      setUsers(u);
+      setRequests(r.requests);
+      setImpLogs(l);
+      const roleDefaults: Record<string, RoleName> = {};
+      r.requests.forEach((req) => {
+        roleDefaults[req.id] = req.requestedRole;
+      });
+      setApproveRoles(roleDefaults);
+    } catch (err) {
+      onToast(err instanceof ApiError ? err.message : 'Failed to load users.', 'error');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadAll();
+  }, []);
+
+  const openCreate = () => {
+    setEditing(null);
+    setFullName('');
+    setEmail('');
+    setRole('Consultant');
+    setTeamName('');
+    setSpecialties('');
+    setServiceNowId('');
+    setIsActive(true);
+    setModalOpen(true);
+  };
+
+  const openEdit = (u: AdminUser) => {
+    setEditing(u);
+    setFullName(u.fullName);
+    setEmail(u.email);
+    setRole(u.role);
+    setTeamName(u.teamName);
+    setSpecialties(u.specialties);
+    setServiceNowId(u.serviceNowId);
+    setIsActive(u.isActive);
+    setModalOpen(true);
+  };
+
+  const saveUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      if (editing) {
+        await adminApi.put(`/api/users/${editing.id}`, {
+          fullName,
+          email,
+          role,
+          teamName,
+          specialties,
+          serviceNowUserId: serviceNowId,
+          isActive,
+        });
+        onToast(`Updated ${fullName}`);
+      } else {
+        const res = await adminApi.post<{ user: AdminUser; temporaryPassword: string }>('/api/users', {
+          fullName,
+          email,
+          role,
+          teamName,
+          specialties,
+          serviceNowUserId: serviceNowId,
+          isActive,
+        });
+        setSecretNotice({
+          title: 'User Created — One-Time Temporary Password',
+          email: res.user.email,
+          password: res.temporaryPassword,
+          note: 'Share securely. User must rotate on first login.',
+        });
+        onToast(`Created ${fullName}`);
+      }
+      setModalOpen(false);
+      await loadAll();
+    } catch (err) {
+      onToast(err instanceof ApiError ? err.message : 'Save failed.', 'error');
+    }
+  };
+
+  const handleResetPassword = async (u: AdminUser) => {
+    if (!window.confirm(`Reset password for ${u.fullName} (${u.email})?`)) return;
+    try {
+      const res = await adminApi.post<{ email: string; temporaryPassword: string }>(`/api/users/${u.id}/reset-password`, {});
+      setSecretNotice({
+        title: 'Temporary Password Issued',
+        email: res.email,
+        password: res.temporaryPassword,
+        note: 'Account lockout cleared and must-change-password set.',
+      });
+    } catch (err) {
+      onToast(err instanceof ApiError ? err.message : 'Password reset failed.', 'error');
+    }
+  };
+
+  const handleArchive = async (u: AdminUser) => {
+    if (!window.confirm(`Archive ${u.fullName}? They will lose access to both SAMSync and ORBIT.`)) return;
+    try {
+      await adminApi.del(`/api/users/${u.id}`);
+      onToast(`Archived ${u.fullName}`);
+      await loadAll();
+    } catch (err) {
+      onToast(err instanceof ApiError ? err.message : 'Archive failed.', 'error');
+    }
+  };
+
+  const handleApprove = async (req: AccessRequest) => {
+    try {
+      const assignedRole = approveRoles[req.id] ?? req.requestedRole;
+      const res = await adminApi.post<{ email: string; temporaryPassword: string }>(
+        `/api/users/access-requests/${req.id}/approve`,
+        { assignedRole }
+      );
+      setSecretNotice({
+        title: `Approved Access Request (${assignedRole})`,
+        email: res.email,
+        password: res.temporaryPassword,
+      });
+      await loadAll();
+      await onRequestsChanged();
+    } catch (err) {
+      onToast(err instanceof ApiError ? err.message : 'Approval failed.', 'error');
+    }
+  };
+
+  const handleDecline = async (req: AccessRequest) => {
+    try {
+      await adminApi.post(`/api/users/access-requests/${req.id}/decline`, {});
+      onToast(`Declined request for ${req.email}`);
+      await loadAll();
+      await onRequestsChanged();
+    } catch (err) {
+      onToast(err instanceof ApiError ? err.message : 'Decline failed.', 'error');
+    }
+  };
+
+  const launchImpersonation = async (u: AdminUser, targetApp: 'samsync' | 'orbit') => {
+    const reason = window.prompt(`Reason for impersonating ${u.fullName} in ${targetApp.toUpperCase()} (optional):`) ?? '';
+    try {
+      const res = await adminApi.post<{ launchUrl: string; targetApp: string; expiresAt: string }>(
+        '/api/users/impersonate/handoff',
+        { targetUserId: u.id, targetApp, reason }
+      );
+      setHandoffLaunch({
+        launchUrl: res.launchUrl,
+        targetApp: res.targetApp,
+        targetName: u.fullName,
+        expiresAt: res.expiresAt,
+      });
+      window.open(res.launchUrl, '_blank', 'noopener');
+      await loadAll();
+    } catch (err) {
+      onToast(err instanceof ApiError ? err.message : 'Impersonation handoff failed.', 'error');
+    }
+  };
+
+  const filteredUsers = users.filter((u) => {
+    const q = search.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      u.fullName.toLowerCase().includes(q) ||
+      u.email.toLowerCase().includes(q) ||
+      u.role.toLowerCase().includes(q) ||
+      u.teamName.toLowerCase().includes(q)
+    );
+  });
+
+  const pendingCount = requests.filter((r) => r.status === 'Pending').length;
+
+  return (
+    <div>
+      <div className="page-header">
+        <div>
+          <h1>Users, Roles &amp; Access</h1>
+          <p>Single canonical staff directory (`shared.users`) governing both SAMSync 2.0 and ORBIT.</p>
+        </div>
+        <button type="button" className="btn btn-primary" onClick={openCreate}>
+          <UserPlus size={15} />
+          <span>Add Staff User</span>
+        </button>
+      </div>
+
+      {secretNotice && (
+        <div className="banner banner-info" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+          <div>
+            <strong>{secretNotice.title}</strong> — <span className="mono">{secretNotice.email}</span> &bull; Temp password:{' '}
+            <code className="mono" style={{ fontWeight: 600 }}>{secretNotice.password}</code>
+            {secretNotice.note && <span style={{ marginLeft: 8, opacity: 0.85 }}>({secretNotice.note})</span>}
+          </div>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => {
+                void navigator.clipboard?.writeText(secretNotice.password);
+                onToast('Copied temporary password');
+              }}
+            >
+              <Copy size={13} />
+              <span>Copy</span>
+            </button>
+            <button type="button" className="btn btn-sm" onClick={() => setSecretNotice(null)}>
+              <X size={13} />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {handoffLaunch && (
+        <div className="banner banner-warn" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+          <div>
+            Impersonation handoff issued for <strong>{handoffLaunch.targetName}</strong> ({handoffLaunch.targetApp.toUpperCase()}). Single-use link expires at{' '}
+            <span className="mono">{new Date(handoffLaunch.expiresAt).toLocaleTimeString()}</span>.
+          </div>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <a href={handoffLaunch.launchUrl} target="_blank" rel="noreferrer" className="btn btn-sm btn-primary">
+              <span>Launch {handoffLaunch.targetApp.toUpperCase()}</span>
+              <ExternalLink size={12} />
+            </a>
+            <button type="button" className="btn btn-sm" onClick={() => setHandoffLaunch(null)}>Dismiss</button>
+          </div>
+        </div>
+      )}
+
+      <div className="tabs">
+        <button type="button" className={`tab-btn ${tab === 'users' ? 'active' : ''}`} onClick={() => setTab('users')}>
+          Staff Directory ({users.length})
+        </button>
+        <button type="button" className={`tab-btn ${tab === 'requests' ? 'active' : ''}`} onClick={() => setTab('requests')}>
+          Access Requests {pendingCount > 0 ? `(${pendingCount} Pending)` : ''}
+        </button>
+        <button type="button" className={`tab-btn ${tab === 'impersonation' ? 'active' : ''}`} onClick={() => setTab('impersonation')}>
+          Impersonation Logs ({impLogs.length})
+        </button>
+        <button type="button" className={`tab-btn ${tab === 'rbac' ? 'active' : ''}`} onClick={() => setTab('rbac')}>
+          6-Role Matrix
+        </button>
+      </div>
+
+      {tab === 'users' && (
+        <div className="card">
+          <div className="card-header">
+            <input
+              type="text"
+              placeholder="Search name, email, role, or team..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              style={{ maxWidth: 340 }}
+            />
+          </div>
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Email</th>
+                  <th>Role</th>
+                  <th>Team</th>
+                  <th>Status</th>
+                  <th>Impersonate</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {loading && (
+                  <tr><td colSpan={7} style={{ color: 'var(--muted)' }}>Loading users...</td></tr>
+                )}
+                {!loading && filteredUsers.map((u) => {
+                  const isSelf = u.id === currentUserId;
+                  return (
+                    <tr key={u.id}>
+                      <td><strong>{u.fullName}</strong></td>
+                      <td className="mono">{u.email}</td>
+                      <td><span className={`pill ${u.role === 'Admin' ? 'pill-info' : 'pill-muted'}`}>{u.role}</span></td>
+                      <td>{u.teamName || '—'}</td>
+                      <td>
+                        <span className={`pill ${u.isActive ? 'pill-green' : 'pill-red'}`}>
+                          {u.isActive ? 'Active' : 'Disabled'}
+                        </span>
+                      </td>
+                      <td>
+                        <div style={{ display: 'flex', gap: 6 }}>
+                          <button
+                            type="button"
+                            className="btn btn-sm"
+                            disabled={!u.isActive || isSelf}
+                            onClick={() => void launchImpersonation(u, 'samsync')}
+                            title={isSelf ? 'Cannot impersonate self' : 'Launch SAMSync as this user'}
+                          >
+                            <UserCheck size={12} />
+                            <span>SAMSync</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-sm"
+                            disabled={!u.isActive || isSelf}
+                            onClick={() => void launchImpersonation(u, 'orbit')}
+                            title={isSelf ? 'Cannot impersonate self' : 'Launch ORBIT as this user'}
+                          >
+                            <UserCheck size={12} />
+                            <span>ORBIT</span>
+                          </button>
+                        </div>
+                      </td>
+                      <td>
+                        <div style={{ display: 'flex', gap: 6 }}>
+                          <button type="button" className="btn btn-sm" onClick={() => openEdit(u)} title="Edit user">
+                            <Pencil size={13} />
+                          </button>
+                          <button type="button" className="btn btn-sm" onClick={() => void handleResetPassword(u)} title="Reset password">
+                            <KeyRound size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-danger"
+                            disabled={isSelf}
+                            onClick={() => void handleArchive(u)}
+                            title="Archive user"
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {tab === 'requests' && (
+        <div className="card">
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Applicant</th>
+                  <th>Email</th>
+                  <th>Team</th>
+                  <th>Justification</th>
+                  <th>Assign Role</th>
+                  <th>Status</th>
+                  <th>Review</th>
+                </tr>
+              </thead>
+              <tbody>
+                {requests.length === 0 && (
+                  <tr><td colSpan={7} style={{ color: 'var(--muted)' }}>No access requests found.</td></tr>
+                )}
+                {requests.map((req) => (
+                  <tr key={req.id}>
+                    <td><strong>{req.fullName}</strong></td>
+                    <td className="mono">{req.email}</td>
+                    <td>{req.teamName || '—'}</td>
+                    <td style={{ maxWidth: 280 }}>{req.justification || '—'}</td>
+                    <td>
+                      {req.status === 'Pending' ? (
+                        <select
+                          value={approveRoles[req.id] ?? req.requestedRole}
+                          onChange={(e) => setApproveRoles({ ...approveRoles, [req.id]: e.target.value as RoleName })}
+                        >
+                          {ROLES.map((r) => <option key={r} value={r}>{r}</option>)}
+                        </select>
+                      ) : (
+                        req.requestedRole
+                      )}
+                    </td>
+                    <td>
+                      <span className={`pill ${req.status === 'Approved' ? 'pill-green' : req.status === 'Declined' ? 'pill-red' : 'pill-amber'}`}>
+                        {req.status}
+                      </span>
+                    </td>
+                    <td>
+                      {req.status === 'Pending' ? (
+                        <div style={{ display: 'flex', gap: 6 }}>
+                          <button type="button" className="btn btn-sm btn-primary" onClick={() => void handleApprove(req)}>Approve</button>
+                          <button type="button" className="btn btn-sm btn-danger" onClick={() => void handleDecline(req)}>Decline</button>
+                        </div>
+                      ) : (
+                        <span style={{ color: 'var(--muted)' }}>
+                          {req.reviewedAt ? new Date(req.reviewedAt).toLocaleDateString() : 'Reviewed'}
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {tab === 'impersonation' && (
+        <div className="card">
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Time</th>
+                  <th>Event</th>
+                  <th>Admin</th>
+                  <th>Target User</th>
+                  <th>Role</th>
+                  <th>Reason</th>
+                </tr>
+              </thead>
+              <tbody>
+                {impLogs.length === 0 && (
+                  <tr><td colSpan={6} style={{ color: 'var(--muted)' }}>No impersonation activity recorded.</td></tr>
+                )}
+                {impLogs.map((log) => (
+                  <tr key={log.id}>
+                    <td className="mono">{new Date(log.occurredAt).toLocaleString()}</td>
+                    <td className="mono">{log.action}</td>
+                    <td>{log.adminFullName} ({log.adminEmail})</td>
+                    <td>{log.targetFullName} ({log.targetEmail})</td>
+                    <td><span className="pill pill-muted">{log.targetRole}</span></td>
+                    <td>{log.reason || log.stopReason || '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {tab === 'rbac' && (
+        <div className="card">
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Role</th>
+                  <th>SAMSync 2.0 Scope</th>
+                  <th>ORBIT Scope</th>
+                  <th>Platform Admin Console</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td><strong>Admin</strong></td><td>Full domain + finance + automation</td><td>Full ORBIT + settings + exports</td><td>Full Access (Exclusive)</td></tr>
+                <tr><td><strong>Lead</strong></td><td>Accounts, Consultancy, Finance, Documents, Mappings</td><td>Read + Write (notes, plans, mutes)</td><td>No Access (403)</td></tr>
+                <tr><td><strong>Consultant</strong></td><td>Accounts, Consultancy, Tasks, Documents, Cases</td><td>Read + Write</td><td>No Access (403)</td></tr>
+                <tr><td><strong>Support</strong></td><td>Cases, Servers, Tasks, Mappings, Bugs</td><td>Read + Write</td><td>No Access (403)</td></tr>
+                <tr><td><strong>CJT</strong></td><td>Accounts (read/write), Renewals, Reporting</td><td>Read + Write</td><td>No Access (403)</td></tr>
+                <tr><td><strong>ReadOnly</strong></td><td>Read-only operational visibility</td><td>Read-only</td><td>No Access (403)</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {modalOpen && (
+        <div className="modal-backdrop">
+          <div className="modal">
+            <div className="modal-header">
+              <h2>{editing ? `Edit ${editing.fullName}` : 'Add Staff User'}</h2>
+              <button type="button" className="btn btn-sm" onClick={() => setModalOpen(false)}><X size={14} /></button>
+            </div>
+            <form onSubmit={(e) => void saveUser(e)}>
+              <div className="form-grid">
+                <div className="field">
+                  <label>Full name</label>
+                  <input type="text" required value={fullName} onChange={(e) => setFullName(e.target.value)} />
+                </div>
+                <div className="field">
+                  <label>Email</label>
+                  <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+                </div>
+                <div className="field">
+                  <label>App role</label>
+                  <select value={role} onChange={(e) => setRole(e.target.value as RoleName)}>
+                    {ROLES.map((r) => <option key={r} value={r}>{r}</option>)}
+                  </select>
+                </div>
+                <div className="field">
+                  <label>Team</label>
+                  <input type="text" value={teamName} onChange={(e) => setTeamName(e.target.value)} />
+                </div>
+                <div className="field">
+                  <label>Specialties</label>
+                  <input type="text" value={specialties} onChange={(e) => setSpecialties(e.target.value)} />
+                </div>
+                <div className="field">
+                  <label>ServiceNow User ID</label>
+                  <input type="text" value={serviceNowId} onChange={(e) => setServiceNowId(e.target.value)} />
+                </div>
+              </div>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 12, fontSize: 13 }}>
+                <input type="checkbox" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} />
+                Account active
+              </label>
+              <div className="modal-footer">
+                <button type="button" className="btn" onClick={() => setModalOpen(false)}>Cancel</button>
+                <button type="submit" className="btn btn-primary">{editing ? 'Save Changes' : 'Create User'}</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

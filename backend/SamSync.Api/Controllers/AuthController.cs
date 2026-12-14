@@ -9,6 +9,7 @@ using SamSync.Api.Auth;
 using SamSync.Api.Data;
 using SamSync.Api.Models;
 using SamSyncOrbit.SharedData;
+using SamSyncOrbit.SharedData.Auth;
 using SamSyncOrbit.SharedData.Entities;
 
 namespace SamSync.Api.Controllers;
@@ -1332,6 +1333,91 @@ public sealed class AuthController(
         }).ToList();
 
         return Ok(result);
+    }
+
+    [HttpGet("impersonate/consume")]
+    [AllowAnonymous]
+    public async Task<IActionResult> ConsumeImpersonationHandoff([FromQuery] string? token, CancellationToken ct)
+    {
+        var db = services.GetService<PlatformDbContext>();
+        if (db is null)
+        {
+            return Redirect("/");
+        }
+
+        var signingKey = configuration["AUTH_SIGNING_KEY"] ?? string.Empty;
+        if (!ImpersonationHandoffTokens.TryValidateToken(signingKey, token, "samsync", out var payload) || payload is null)
+        {
+            return Unauthorized(new { error = "Invalid or expired impersonation handoff token." });
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var claimedCount = await db.ImpersonationHandoffs
+            .Where(h => h.Nonce == payload.Nonce
+                        && h.TargetApp == "samsync"
+                        && h.AdminUserId == payload.AdminUserId
+                        && h.TargetUserId == payload.TargetUserId
+                        && h.ImpersonationSessionId == payload.ImpersonationSessionId
+                        && h.ConsumedAt == null
+                        && h.ExpiresAt > now)
+            .ExecuteUpdateAsync(
+                s => s.SetProperty(h => h.ConsumedAt, now),
+                ct);
+
+        if (claimedCount != 1)
+        {
+            return Unauthorized(new { error = "Impersonation handoff token has already been used or expired." });
+        }
+
+        var users = await db.Users.AsNoTracking()
+            .Where(u => (u.Id == payload.AdminUserId || u.Id == payload.TargetUserId)
+                        && u.IsActive
+                        && u.ArchivedAt == null)
+            .ToListAsync(ct);
+
+        var adminUser = users.FirstOrDefault(u => u.Id == payload.AdminUserId);
+        var targetUser = users.FirstOrDefault(u => u.Id == payload.TargetUserId);
+        if (adminUser is null ||
+            !string.Equals(adminUser.AppRole, Roles.Admin, StringComparison.OrdinalIgnoreCase) ||
+            targetUser is null)
+        {
+            return Forbid();
+        }
+
+        db.AuditLogs.Add(new SharedAuditLog
+        {
+            Id = Guid.NewGuid(),
+            ActorUserId = adminUser.Id,
+            SourceApp = "samsync",
+            Action = "ImpersonationHandoffConsumed",
+            EntitySchema = "shared",
+            EntityTable = "impersonation_handoffs",
+            EntityId = targetUser.Id,
+            DiffJson = JsonSerializer.Serialize(new
+            {
+                impersonationSessionId = payload.ImpersonationSessionId.ToString(),
+                adminUserId = adminUser.Id.ToString(),
+                adminEmail = adminUser.Email,
+                adminFullName = adminUser.FullName,
+                targetUserId = targetUser.Id.ToString(),
+                targetEmail = targetUser.Email,
+                targetFullName = targetUser.FullName,
+                targetRole = targetUser.AppRole,
+            }),
+            OccurredAt = now,
+        });
+        await db.SaveChangesAsync(ct);
+
+        SignedCookieAuthHandler.IssueSessionCookie(
+            HttpContext,
+            configuration,
+            adminUser.Id,
+            adminUser.Email,
+            rememberMe: false,
+            targetUser.Id,
+            payload.ImpersonationSessionId);
+
+        return Redirect("/");
     }
 
     private static JsonDocument? ParseJsonSafe(string? json)

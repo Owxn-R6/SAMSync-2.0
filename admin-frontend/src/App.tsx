@@ -1,0 +1,142 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { adminApi, ApiError } from './api/adminApi';
+import { Layout } from './components/Layout';
+import { ApiClientsPage } from './pages/ApiClientsPage';
+import { AuditLogPage } from './pages/AuditLogPage';
+import { AutomationPage } from './pages/AutomationPage';
+import { ConnectionsPage } from './pages/ConnectionsPage';
+import { LoginPage } from './pages/LoginPage';
+import { OverviewPage } from './pages/OverviewPage';
+import { PageStudioPage } from './pages/PageStudioPage';
+import { UsersPage } from './pages/UsersPage';
+import { AuthMeResponse, HealthResponse } from './types';
+
+interface ToastItem {
+  id: number;
+  msg: string;
+  kind: 'info' | 'error';
+}
+
+export const App: React.FC = () => {
+  const [me, setMe] = useState<AuthMeResponse | null>(null);
+  const [health, setHealth] = useState<HealthResponse | null>(null);
+  const [pendingRequests, setPendingRequests] = useState(0);
+  const [authChecked, setAuthChecked] = useState(false);
+  const [accessDenied, setAccessDenied] = useState(false);
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+
+  const pushToast = useCallback((msg: string, kind: 'info' | 'error' = 'info') => {
+    const id = Date.now() + Math.random();
+    setToasts((prev) => [...prev, { id, msg, kind }]);
+    window.setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 4000);
+  }, []);
+
+  const refreshAccessRequestsCount = useCallback(async () => {
+    try {
+      const res = await adminApi.get<{ pendingCount: number }>('/api/users/access-requests');
+      setPendingRequests(res.pendingCount ?? 0);
+    } catch {
+      setPendingRequests(0);
+    }
+  }, []);
+
+  const refreshState = useCallback(async () => {
+    try {
+      const [meRes, healthRes] = await Promise.all([
+        adminApi.get<AuthMeResponse>('/api/auth/me'),
+        adminApi.get<HealthResponse>('/api/health').catch(() => null),
+      ]);
+      setHealth(healthRes);
+      if (!meRes.isAdmin) {
+        setMe(null);
+        setAccessDenied(true);
+      } else {
+        setAccessDenied(false);
+        setMe(meRes);
+        await refreshAccessRequestsCount();
+      }
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        setMe(null);
+      }
+    } finally {
+      setAuthChecked(true);
+    }
+  }, [refreshAccessRequestsCount]);
+
+  useEffect(() => {
+    void refreshState();
+  }, [refreshState]);
+
+  const handleLogout = async () => {
+    await adminApi.post('/api/auth/logout', {}).catch(() => undefined);
+    setMe(null);
+  };
+
+  if (!authChecked) {
+    return (
+      <div className="login-shell">
+        <div style={{ color: 'var(--muted)' }}>Loading Platform Admin Console...</div>
+      </div>
+    );
+  }
+
+  if (accessDenied) {
+    return (
+      <div className="login-shell">
+        <div className="login-card">
+          <div className="login-card-header">
+            <strong>Access Restricted</strong>
+          </div>
+          <div className="login-card-body">
+            <div className="banner banner-error" style={{ marginBottom: 0 }}>
+              Your account does not hold the <code>Admin</code> role required for the Platform Admin Console.
+            </div>
+            <button type="button" className="btn" onClick={() => void handleLogout().then(() => setAccessDenied(false))}>
+              Sign out and switch account
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!me) {
+    return <LoginPage onLoggedIn={refreshState} />;
+  }
+
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route element={<Layout me={me} health={health} pendingRequests={pendingRequests} onLogout={handleLogout} />}>
+          <Route path="/" element={<OverviewPage health={health} onRefreshGlobal={refreshState} />} />
+          <Route
+            path="/users"
+            element={<UsersPage currentUserId={me.id} onToast={pushToast} onRequestsChanged={refreshAccessRequestsCount} />}
+          />
+          <Route path="/api-clients" element={<ApiClientsPage onToast={pushToast} />} />
+          <Route path="/automation" element={<AutomationPage onToast={pushToast} />} />
+          <Route path="/pages" element={<PageStudioPage onToast={pushToast} />} />
+          <Route path="/connections" element={<ConnectionsPage onToast={pushToast} />} />
+          <Route path="/audit" element={<AuditLogPage onToast={pushToast} />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Route>
+      </Routes>
+
+      {toasts.length > 0 && (
+        <div className="toast-stack" role="status" aria-live="polite">
+          {toasts.map((t) => (
+            <div key={t.id} className={`toast ${t.kind === 'error' ? 'error' : ''}`}>
+              {t.msg}
+            </div>
+          ))}
+        </div>
+      )}
+    </BrowserRouter>
+  );
+};
+
+export default App;
