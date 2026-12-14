@@ -66,6 +66,12 @@ CREATE INDEX IF NOT EXISTS ix_impersonation_handoffs_expires_at
 CREATE INDEX IF NOT EXISTS ix_impersonation_handoffs_nonce
     ON shared.impersonation_handoffs (nonce);
 
+-- Allow Admin Console audit entries in shared.audit_log
+ALTER TABLE shared.audit_log DROP CONSTRAINT IF EXISTS ck_audit_log_source_app;
+ALTER TABLE shared.audit_log
+    ADD CONSTRAINT ck_audit_log_source_app
+    CHECK (source_app IN ('samsync', 'orbit', 'admin', 'automation', 'notification'));
+
 -- Backfill existing SAMSync Page Studio rows into shared.* (expand-only)
 DO $$
 BEGIN

@@ -73,6 +73,11 @@ public sealed class AdminSchemaBootstrapService(
             END IF;
         END
         $$;
+
+        ALTER TABLE shared.audit_log DROP CONSTRAINT IF EXISTS ck_audit_log_source_app;
+        ALTER TABLE shared.audit_log
+            ADD CONSTRAINT ck_audit_log_source_app
+            CHECK (source_app IN ('samsync', 'orbit', 'admin', 'automation', 'notification'));
         """;
 
     public async Task StartAsync(CancellationToken cancellationToken)
@@ -92,7 +97,7 @@ public sealed class AdminSchemaBootstrapService(
             await using var cmd = conn.CreateCommand();
             cmd.CommandText = BootstrapSql;
             await cmd.ExecuteNonQueryAsync(cancellationToken);
-            logger.LogInformation("Verified shared Page Studio and impersonation handoff schema.");
+            logger.LogInformation("Verified shared Page Studio, impersonation handoff schema, and audit_log source_app constraint.");
         }
         catch (Exception ex)
         {
