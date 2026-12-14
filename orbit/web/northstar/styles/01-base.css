@@ -43,18 +43,8 @@ svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-widt
 .src::before { content: ""; width: 6px; height: 6px; border-radius: 2px; background: var(--c, var(--purple)); }
 .pill { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 99px; background: var(--surface-2); color: var(--text-2); white-space: nowrap; }
 .pill.r { background: rgba(229,72,77,.1); color: var(--red); } .pill.a { background: rgba(232,163,61,.13); color: #b67812; } [data-theme="dark"] .pill.a { color: var(--amber); } .pill.g { background: rgba(47,163,107,.12); color: var(--green); }
-/* Things fade up when a page opens. --i is the order they arrive in: style="--i:2" comes just after 1 */
-.reveal { animation: rise .6s var(--ease) both; animation-delay: calc(var(--i, 0) * 70ms); }
+/* .reveal, the moves between pages and everything closing are in 22-motion.css */
 @keyframes rise { from { opacity: 0; transform: translateY(10px); } }
-.toast { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%); z-index: 90; padding: 12px 18px; border-radius: 12px; background: var(--text); color: var(--bg); font-weight: 500; box-shadow: var(--shadow-lg); animation: rise .3s var(--ease); max-width: 520px; text-align: center; }
-/* Seamless transitions between sections (View Transitions: built into Edge/WebView2). The menu stays put; the page glides. */
-.side { view-transition-name: side; }
-.canvas { view-transition-name: canvas; }
-::view-transition-old(canvas) { animation: vt-out .22s var(--ease) both; }
-::view-transition-new(canvas) { animation: vt-in .42s var(--ease) both; }
-::view-transition-old(root), ::view-transition-new(root) { animation-duration: .45s; }
-@keyframes vt-out { to { opacity: 0; transform: translateY(-6px) scale(.995); filter: blur(2px); } }
-@keyframes vt-in { from { opacity: 0; transform: translateY(14px) scale(.995); filter: blur(3px); } }
-.scrim.closing { animation: fade .18s reverse both; }
+.toast { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%); z-index: 90; padding: 12px 18px; border-radius: 12px; background: var(--text); color: var(--bg); font-weight: 500; box-shadow: var(--shadow-lg); max-width: 520px; text-align: center; }
 @media (prefers-reduced-motion: reduce) { *, ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; transition: none !important; } }
 .mockflag { position: fixed; right: 14px; bottom: 12px; z-index: 40; font-size: 11px; color: var(--muted); }

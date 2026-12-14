@@ -13,7 +13,7 @@ let IDRAFT = null;
 // Fills in "Where in ORBIT?" with the page they were on
 const herePage = () => (S.cust ? "A customer's page" : S.set ? 'Sources' : S.view === 'team' ? teamOf(S.team).n + (S.tt ? `: ${TEAM_MENU[S.tt]}` : '') : { brief: 'Briefing', customers: 'Customers', work: 'Team actions', platform: 'How ORBIT works', people: 'People & access', sources: 'Sources' }[S.view] || 'The whole app');
 function openIdea() {
-  if (document.getElementById('ideawrap')) return;
+  const old = document.getElementById('ideawrap'); if (old && !old.classList.contains('closing')) return; if (old) old.remove();
   IDRAFT = IDRAFT || { kind: IKIND[0], want: '', help: '', pain: '', often: '', shot: '' }; IDRAFT.where = herePage(); const D = IDRAFT;
   const pick = (k, list) => `<div class="ipick" role="group">${list.map(([v, l]) => `<button type="button" data-ik="${k}" data-iv="${E(v)}" class="${D[k] === v ? 'on' : ''}" aria-pressed="${D[k] === v}">${E(l)}</button>`).join('')}</div>`, same = (a) => a.map((v) => [v, v]);
   const el = document.createElement('div'); el.id = 'ideawrap';
@@ -34,7 +34,7 @@ function openIdea() {
 }
 // What's shown for the screenshot: the picture with Remove, or the box to add one
 const shotBox = () => (IDRAFT.shot ? `<div class="ishot"><img src="${IDRAFT.shot}" alt="Your screenshot"><button type="button" class="btn sm q" data-shotdel="1">Remove</button></div>` : '<label class="idrop">Choose a picture, or paste one with Ctrl+V<input type="file" accept="image/*" id="ifile"></label>');
-const closeIdea = () => document.getElementById('ideawrap')?.remove();
+const closeIdea = () => shut('ideawrap');
 const ideaErr = (m) => { const p = document.getElementById('ierr'); p.textContent = m; p.hidden = !m; if (m) p.scrollIntoView({ block: 'nearest' }); };
 // Screenshots are shrunk first, so they don't fill the space ORBIT has on this PC
 function takeShot(file) {

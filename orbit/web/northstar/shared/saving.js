@@ -69,7 +69,7 @@ function hydrate(d) {
 // Is the person in the middle of something? Open settings, a case being written, or anything with typing in it. The Customers search (#cq) doesn't count
 const busy = () => { const a = document.activeElement; return !!(S.set || document.getElementById('raisewrap') || (a && root.contains(a) && a.matches('textarea, select, input:not(#cq)')) || [...root.querySelectorAll('textarea')].some((t) => t.value.trim())); };
 // Draws again without the animations and without moving the page, so someone else's change just appears
-function quietDraw() { const m = document.querySelector('.main'), top = m ? m.scrollTop : 0; root.classList.add('quiet'); draw(); const n = document.querySelector('.main'); if (n) n.scrollTop = top; setTimeout(() => root.classList.remove('quiet'), 400); if (document.getElementById('peek')) redrawPeek(); }
+function quietDraw() { const m = document.querySelector('.main'), top = m ? m.scrollTop : 0; draw(true); const n = document.querySelector('.main'); if (n) n.scrollTop = top; if (document.getElementById('peek')) redrawPeek(); }
 async function sync() {
   if (!S.in || (busy() && REV)) return;
   const r = await api({ op: 'sync', rev: REV }); if (!r.ok || !S.in) return;

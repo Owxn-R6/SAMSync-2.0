@@ -20,8 +20,6 @@
 .picked { display: flex; align-items: center; gap: 14px; margin: 12px 20px 4px; padding-right: 14px; border-radius: 12px; background: var(--surface-2); } .picked .found { margin: 0; flex: 1; min-width: 0; }
 .gerr { color: var(--red); font-size: 13px; line-height: 1.45; } .gerr:not(:empty) { margin-top: 14px; } .signin form small { display: block; margin-top: 7px; font-size: 12px; color: var(--muted); } .btn:disabled { opacity: .6; cursor: default; }
 .meb { display: flex; align-items: center; gap: 10px; min-width: 0; text-align: left; border-radius: 9px; } .me .meb { margin: 0; color: inherit; } .meb > span:last-child { min-width: 0; } .meb b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .meb:focus-visible { outline: 2px solid var(--pink); outline-offset: 3px; }
-/* Turns the animations off when ORBIT refreshes itself (quietDraw in saving.js) */
-.quiet *, .quiet *::before, .quiet *::after { animation-duration: 0s !important; animation-delay: 0s !important; }
 /* People and access, and its boxes */
 .ptw { overflow-x: auto; } .ptbl .c { text-align: center; } .ptbl td small { display: block; margin-top: 2px; color: var(--muted); white-space: nowrap; } .ptbl tr.isoff td:not(:last-child) { opacity: .5; } .pst { font-style: normal; } .pst.a { color: var(--amber); } .pst.r { color: var(--red); }
 #pmodal { position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center; } #pmodal .scrim { position: absolute; inset: 0; z-index: 1; background: rgba(5,8,14,.55); backdrop-filter: blur(4px); } .rmodal.psm { width: min(580px, 94vw); }

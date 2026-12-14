@@ -1,0 +1,63 @@
+/* How ORBIT moves. What kind of move each one is gets worked out in shared/motion.js, which puts it on the page as data-go. To make everything quicker or slower, change the times here */
+/* Each of these moves as one piece. CAREFUL: two things on screen can't share a name, or the move is skipped */
+.side { view-transition-name: side; } .canvas { view-transition-name: canvas; } .page { view-transition-name: page; }
+#peek .pscrim { view-transition-name: pscrim; } #peek aside { view-transition-name: peek; } #askwrap .scrim { view-transition-name: ask; } .toast { view-transition-name: toast; } .mockflag { view-transition-name: flag; } .burst { view-transition-name: burst; }
+/* You can click again before a move has finished */
+::view-transition { pointer-events: none; }
+
+/* The old page is nearly gone before the new one shows, so their words never sit on top of each other. Where the old page goes (--pt) and where the new one comes from (--pf) */
+html[data-go="in"] { --pt: scale(1.035); --pf: scale(.96); } html[data-go="out"] { --pt: scale(.97); --pf: scale(1.025); }
+html[data-go="down"], html[data-go="enter"] { --pt: translateY(-14px); --pf: translateY(20px); } html[data-go="up"], html[data-go="leave"] { --pt: translateY(14px); --pf: translateY(-20px); }
+html[data-go="next"] { --pt: translateX(-18px); --pf: translateX(26px); } html[data-go="prev"] { --pt: translateX(18px); --pf: translateX(-26px); }
+html[data-go]:not([data-go="theme"])::view-transition-group(page) { animation: none; }
+html[data-go]:not([data-go="theme"])::view-transition-old(page) { animation: page-out .13s ease-in both; transform-origin: var(--gx, 50%) calc(var(--gy, 0px) - var(--dy, 0px)); }
+html[data-go]:not([data-go="theme"])::view-transition-new(page) { animation: page-in .42s .07s var(--ease) both; transform-origin: var(--gx, 50%) var(--gy, 0px); }
+@keyframes page-out { from { transform: translateY(var(--dy, 0px)); } to { opacity: 0; transform: translateY(var(--dy, 0px)) var(--pt, none); } }
+@keyframes page-in { from { opacity: 0; transform: var(--pf, none); } 55% { opacity: 1; } }
+/* The menu and the page's frame hold still. The menu moves its own pieces (menuNow in motion.js) */
+html[data-stay]::view-transition-group(side), html[data-stay]::view-transition-group(canvas), html[data-stay]::view-transition-new(side), html[data-stay]::view-transition-new(canvas) { animation: none; }
+html[data-stay]::view-transition-old(side), html[data-stay]::view-transition-old(canvas) { display: none; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .4s; }
+/* A customer's badge travelling between the list and their page, the panel sliding away, and the burst */
+::view-transition-group(badge) { animation-duration: .44s; animation-timing-function: var(--ease); } ::view-transition-old(badge), ::view-transition-new(badge) { width: 100%; height: 100%; }
+::view-transition-old(peek):only-child { animation: peek-out .24s ease-in both; } ::view-transition-old(pscrim):only-child, ::view-transition-old(ask):only-child { animation: gone .24s ease-out both; }
+.burst { position: fixed; z-index: 30; width: 720px; height: 720px; margin: -360px 0 0 -360px; pointer-events: none; clip-path: inset(0 0 0 var(--cut, 0px)); }   /* --cut keeps it off the menu */ .burst i { display: block; height: 100%; border-radius: 50%; animation: burst .55s ease-out both; background: radial-gradient(closest-side, color-mix(in srgb, var(--bc) 34%, transparent), color-mix(in srgb, var(--bc) 15%, transparent) 55%, transparent); }
+::view-transition-new(burst), ::view-transition-group(burst) { animation: none; }   /* the glow inside it does the moving */
+@keyframes burst { from { opacity: .4; transform: scale(.05); } 30% { opacity: 1; transform: scale(.55); } to { opacity: 0; transform: scale(1.15); } }
+@keyframes gone { to { opacity: 0; } }
+@keyframes peek-out { to { opacity: 0; transform: translateX(40px); } }
+
+/* The sections of a page arrive one just after the other. --i is the order: style="--i:2" comes just after 1. Anything past 6 arrives with 6, so a long page is never slow */
+.reveal { animation: rise .38s var(--ease) both; animation-delay: calc(min(var(--i, 0), 6) * 28ms); }
+.chead.reveal { animation: none; }   /* a customer's heading comes in with their badge */
+.still .reveal { animation: none; } .still .ring .fg, .still .thbar i { transition: none; }   /* ORBIT refreshing itself (quietDraw): nothing should move */
+
+/* The menu's highlight, which slides. The pieces above it are see-through, so it shows behind them */
+.side { position: relative; } .side > *:not(.navpill):not(.subnav), .subnav button { position: relative; z-index: 1; }   /* CAREFUL: not .subnav itself, or the highlight measures from the wrong place */
+.navpill { position: absolute; left: 0; top: 0; z-index: 0; border-radius: 9px; background: var(--surface); box-shadow: var(--shadow); pointer-events: none; }
+.side .nav.on, .side .subnav button.on { background: none; box-shadow: none; }
+.tnav .chev { transition: transform .25s var(--ease); }
+
+/* Pop-ups: they open with a small lift and fade away when they close (shut in motion.js) */
+.iscrim, #raisewrap .scrim, #pmodal .scrim { animation: fade .2s; } .rmodal { animation: pop .28s var(--ease); }
+@keyframes pop { from { opacity: 0; transform: translateY(14px) scale(.97); } }
+.closing { pointer-events: none; } .closing .scrim, .closing .pscrim, .closing .iscrim { animation: gone .18s ease-out both !important; }
+.closing .rmodal, .closing .askbox { animation: drop .18s ease-in both !important; } .closing aside { animation: peek-out .18s ease-in both !important; }
+@keyframes drop { to { opacity: 0; transform: translateY(8px) scale(.98); } }
+/* The toast is centred with a transform, so its movement has to keep it */
+.toast { animation: toast-in .32s var(--ease) both; } .toast.closing { animation: toast-out .2s ease-in both; }
+@keyframes toast-in { from { opacity: 0; transform: translate(-50%, 14px); } } @keyframes toast-out { to { opacity: 0; transform: translate(-50%, 8px); } }
+
+/* Everything you can click answers straight away */
+.door, .trow, .crow, .tfold, .btn { transition: background .18s, border-color .18s, box-shadow .18s, transform .18s var(--ease); } .door:hover { transform: translateY(-2px); box-shadow: var(--shadow); }
+.door:active, .btn:active { transform: scale(.985); } .trow:active, .crow[data-open]:active { transform: scale(.995); }
+.trow .chev, .crow .chev, .door .chev { transition: transform .18s var(--ease); } .trow:hover .chev, .crow[data-open]:hover .chev { transform: translateX(3px); }
+.kpi, .nav .i { transition: color .18s; }
+
+/* Tidier at smaller sizes: numbers two by two, lists under each other, and a bar to scroll the picture on How ORBIT works, which used to be cut off with no sign of it */
+@media (max-width: 1100px) { .rings, .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .areas { grid-template-columns: 1fr; } .flowwrap { scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; padding-bottom: 14px; } }
+/* The sample-data label has its own backing, so it never runs into the words behind it */
+.mockflag { right: 22px; bottom: 20px; padding: 4px 10px; border-radius: 99px; background: var(--surface-2); border: 1px solid var(--line); box-shadow: var(--shadow); pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .door:hover, .door:active, .btn:active, .trow:active, .crow[data-open]:active { transform: none; } }
+/* The glow at the top of a page stays inside the page's frame. KEEP IN STEP: these match the padding of .canvas (11-menu-and-cards.css) */
+.teampage::before, .cpage::before { left: -44px; right: -44px; top: -38px; border-radius: 17px 17px 0 0; }

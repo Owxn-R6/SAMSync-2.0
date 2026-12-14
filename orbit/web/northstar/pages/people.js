@@ -27,7 +27,7 @@ function pBox(html) {
   document.body.insertAdjacentHTML('beforeend', `<div id="pmodal"><div class="scrim"></div><div class="rmodal psm" role="dialog" aria-modal="true" aria-labelledby="pmh">${html}</div></div>`);
   setTimeout(() => document.querySelector('#pmodal input:not([type=checkbox]), #pmodal .btn')?.focus(), 60);
 }
-const pClose = () => document.getElementById('pmodal')?.remove();
+const pClose = () => shut('pmodal');
 // An on or off switch. lock: shown but can't be changed, such as somebody's home team
 const tog = (id, on, label, note, c, lock) => `<label class="tog" style="--c:${c}"><input type="checkbox" data-area="${id}" ${on ? 'checked' : ''} ${lock ? 'disabled' : ''}><span class="sw"></span><span class="tl"><b>${label}</b>${note ? `<small>${note}</small>` : ''}</span></label>`;
 // Adding somebody (p is null) or changing them. The service checks all of it again, including that the person saving is an admin

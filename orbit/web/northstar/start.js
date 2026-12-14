@@ -1,17 +1,12 @@
 // Starts ORBIT. Always loaded last: every other file has to be ready first
 /* ============================================================ after render: animations + listeners */
 // Runs after every draw(): starts the moving parts, such as numbers counting up, the rings and the charts
-function after() {
-  runway(); countUp(); drawFlows(); setTimeout(drawFlows, 700); // redraw once the reveal animation has settled
-  document.querySelectorAll('.ring .fg').forEach((c) => requestAnimationFrame(() => setTimeout(() => (c.style.strokeDashoffset = c.dataset.off), 60)));
+function after(quiet) {
+  runway(); countUp(quiet); drawFlows(); setTimeout(drawFlows, 700); // redraw once the reveal animation has settled
+  document.querySelectorAll('.ring .fg').forEach((c) => (quiet ? (c.style.strokeDashoffset = c.dataset.off) : requestAnimationFrame(() => setTimeout(() => (c.style.strokeDashoffset = c.dataset.off), 60))));
   document.getElementById('cq')?.focus({ preventScroll: true });
 }
-// every move between sections goes through go(): a smooth View Transition where supported
-// Use go() to move to a different page, and draw() to refresh the one you're on. E.g. go(() => { S.view = 'customers'; })
-function go(change) {
-  const run = () => { closePeek(); change(); draw(); const m = document.querySelector('.main'); if (m) m.scrollTop = 0; };
-  if (document.startViewTransition && !document.hidden && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.startViewTransition(run); else run();
-}
+// Moving between pages is go(), in shared/motion.js
 // Cases are raised one per problem, only from SAM Technical's customer panel or page (opened from its team page, Team actions, Customers or the search), and only by SAM Technical people
 // Who sees the Raise buttons. The service checks it again when the case is saved (OrbitStore.cs), so hiding the button is only for tidiness
 const techView = () => ME.team === 'Technical' && (S.view !== 'team' || S.team === 'tech');
@@ -23,7 +18,7 @@ const MSG = { samsync: 'Will open this project in SAMSync once it is connected.'
 // TO ADD A BUTTON: give it data-act="something" and add a line for it here. Things only one page uses have their own listener in that page's file
 document.addEventListener('click', (e) => {
   const t = e.target;
-  const th = t.closest('[data-theme-set]'); if (th) { const set = () => { themePref = th.dataset.themeSet; localStorage.setItem('orbit-ns-theme', themePref); applyTheme(); document.querySelectorAll('[data-theme-set]').forEach((b) => b.classList.toggle('on', b === th)); }; document.startViewTransition ? document.startViewTransition(set) : set(); return; }
+  const th = t.closest('[data-theme-set]'); if (th) { const set = () => { themePref = th.dataset.themeSet; localStorage.setItem('orbit-ns-theme', themePref); applyTheme(); document.querySelectorAll('[data-theme-set]').forEach((b) => b.classList.toggle('on', b === th)); }; document.startViewTransition && !calm() ? shift(() => { set(); return 'theme'; }) : set(); return; }
   const wb = t.closest('[data-win]'); if (wb) { win(wb.dataset.win); return; }
   const ask = t.closest('[data-ask]'); if (ask) { openAsk(ask.dataset.ask); return; }
   let act = t.closest('[data-act]');
@@ -63,7 +58,7 @@ document.addEventListener('click', (e) => {
   const tg = t.closest('[data-team-go]'); if (tg && !ME.areas.includes(tg.dataset.teamGo)) { toast('Your account can\'t see that team. Ask your ORBIT admin.'); return; } if (tg) { go(() => { S.view = 'team'; S.tt = tg.dataset.tt || null; S.team = tg.dataset.teamGo; S.lf = null; S.lq = ''; S.lok = false; S.ep = null; S.cust = null; S.set = null; }); return; }
   // Moving to another page clears the searches and filters, so a page never opens already filtered
   const v = t.closest('[data-view]'); if (v) { if (v.dataset.view === 'sources') loadConns().then(showConns); go(() => { S.view = v.dataset.view; S.at = null; S.cust = null; S.set = null; S.cp = null; S.cq = ''; S.srcv = null; S.sf = ''; S.sq = ''; }); return; }
-  const o = t.closest('[data-open]'); if (o && o.dataset.c && find(o.dataset.c)) { const wasAsk = !!document.getElementById('askwrap'); if (wasAsk) closeAsk(); go(() => (S.cust = o.dataset.c)); }
+  const o = t.closest('[data-open]'); if (o && o.dataset.c && find(o.dataset.c)) go(() => { S.ask = null; S.askRes = null; S.cust = o.dataset.c; });
 });
 // Escape closes one thing at a time, whatever is on top first. Changing the order changes which one that is
 document.addEventListener('keydown', (e) => {
@@ -78,7 +73,7 @@ document.addEventListener('keydown', (e) => {
 // SAMPLE: made by the scripts in the demo folder. A customer read through a real connection replaces their line here (linkTH in technical-health.js)
 fetch('../data/tech-health.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((j) => {
   if (!j || !j.customers) return; TH = j; TH.base = j.customers;
-  linkTH(); if (S.in && !busy()) draw();
+  linkTH(); if (S.in && !busy()) quietDraw();
 }).catch(() => {});
 // Draw once straight away, so there's never a blank window, then ask the service whether ORBIT has been set up yet
 draw();

@@ -12,12 +12,16 @@
 const S = { in: false, view: 'brief', cust: null, ask: null };
 const root = document.getElementById('root');
 // Draws the whole page again from S. Simple and always right, but anything half typed is lost, so typing only ever redraws its own list (redrawCust, redrawTech, redrawSrc)
-function draw() {
+// quiet: ORBIT is refreshing itself, so nothing on the page should move (quietDraw in saving.js)
+function draw(quiet) {
+  const was = menuWas();
   root.innerHTML = S.in ? shell() : signin();
-  if (S.in) after();
+  if (!S.in) return;
+  if (quiet) root.firstElementChild.classList.add('still');
+  menuNow(was); after(quiet);
 }
 // The small message that appears for a moment, e.g. "Settings saved"
-function toast(m) { document.querySelector('.toast')?.remove(); const t = document.createElement('div'); t.className = 'toast'; t.textContent = m; document.body.appendChild(t); setTimeout(() => t.remove(), 2800); }
+function toast(m) { document.querySelector('.toast')?.remove(); const t = document.createElement('div'); t.className = 'toast'; t.textContent = m; document.body.appendChild(t); setTimeout(() => t.classList.add('closing'), 2800); setTimeout(() => t.remove(), 3000); }
 
 // The menu and the page beside it. TO ADD A PAGE: write a function that returns its HTML in a file in pages, list the file in index.html,
 // add a nav(...) line below, and add the function's name to the list at the end of this function (the name has to match the first word given to nav)
@@ -32,5 +36,5 @@ function shell() {
       ${ME.admin ? `<div class="grp">Admin</div>${OUTSIDE !== 'samsync' ? nav('people', 'shield', 'People & access') : ME.console ? `<a class="nav" href="${E(ME.console)}" target="_blank" rel="noopener noreferrer" title="Opens the admin console SAMSync and ORBIT share, in a new tab">${ic('shield')}People & access<span class="chev" aria-hidden="true">&#8599;</span></a>` : ''}${nav('sources', 'plug', 'Sources')}` : ''}
       <div class="foot"><button class="suggest" data-ideaopen="1">${ic('bulb')}Suggest an idea</button>${IN_APP ? `<div class="winbtns"><button data-win="min" title="Minimise">${ic('min')}</button><button data-win="max" title="Maximise / restore">${ic('max')}</button><button data-win="fs" title="${isFS() ? 'Leave full screen (Esc)' : 'Full screen (F11)'}">${ic(isFS() ? 'fsout' : 'fs')}</button><button class="x" data-win="close" title="Quit ORBIT">${ic('x')}</button></div>` : ''}<div class="theme">${[['light', 'Light'], ['dark', 'Dark'], ['system', 'Auto']].map(([k, l]) => `<button data-theme-set="${k}" class="${themePref === k ? 'on' : ''}" title="${k === 'system' ? 'Match Windows' : l}">${l}</button>`).join('')}</div>
         <div class="me"><button class="meb" data-pp="mypass" title="${OUTSIDE ? E(ME.name) : 'Change your password'}"><span class="av">${E(initials(ME.name))}</span><span><b>${E(ME.name)}</b><small>${myTeam()}${ME.view ? ' &middot; view only' : ''}</small></span></button><button data-act="out" title="Sign out">${ic('out')}</button></div></div>
-    </aside><main class="main"><div class="canvas">${S.set ? (S.mode === 'conn' ? connections() : settings()) : S.cust ? story() : { brief, customers, work, sources, people, platform, team }[S.view]()}</div></main></div>`;
+    </aside><main class="main"><div class="canvas"><div class="page">${S.set ? (S.mode === 'conn' ? connections() : settings()) : S.cust ? story() : { brief, customers, work, sources, people, platform, team }[S.view]()}</div></div></main></div>`;
 }

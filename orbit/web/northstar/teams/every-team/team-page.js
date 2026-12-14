@@ -2,8 +2,8 @@
 // One of the numbers at the top. fmt: '' plain, 'pct' adds %, 'gbp' is money. cls: good green, up red, blank grey
 const kpi = (i, l, v, fmt, sub, cls) => `<div class="card kpi reveal" style="--i:${2 + i}"><span>${l}</span><b class="display" data-count="${v}" data-fmt="${fmt}">0</b><em class="${cls || ''}">${sub}</em></div>`;
 // Counts each number up from 0 when the page opens
-function countUp() {
-  document.querySelectorAll('[data-count]').forEach((el) => { const to = +el.dataset.count, fmt = el.dataset.fmt, t0 = performance.now(), d = 1100;
+function countUp(quiet) {
+  document.querySelectorAll('[data-count]').forEach((el) => { const to = +el.dataset.count, fmt = el.dataset.fmt, t0 = performance.now() - (quiet ? 1e4 : 0), d = 800;
     const f = (now) => { const p = Math.min(1, (now - t0) / d), v = to * (1 - Math.pow(1 - p, 3)); el.textContent = fmt === 'gbp' ? gbp(Math.round(v)) : Math.round(v).toLocaleString('en-GB') + (fmt === 'pct' ? '%' : ''); if (p < 1) requestAnimationFrame(f); }; requestAnimationFrame(f); });
 }
 // The standard page: numbers, any extra card, three lists, then the customer table. A team that needs its own layout can have its own page, the way SAM Technical does on the next lines

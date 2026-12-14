@@ -52,7 +52,7 @@ document.addEventListener('click', (e) => {
   // Same rule as today's ORBIT: a DUJ problem is an internal case for the team, one per site, with no customer on it
   const site = r.dataset.dujraise, num = 'CS00' + (19400 + Math.floor(Math.random() * 500));
   const duj = { number: num, state: 'New', assignedTo: ME.name }; r.disabled = true;
-  keep('raised', 'site:' + site, { duj }).then((ok) => { if (!ok) return; RAISED['site:' + site] = { duj }; draw(); toast(`${num} raised for ${site} (demo: nothing was sent)`); });
+  keep('raised', 'site:' + site, { duj }).then((ok) => { if (!ok) return; RAISED['site:' + site] = { duj }; quietDraw(); toast(`${num} raised for ${site} (demo: nothing was sent)`); });
 });
 /* Telling SAM Technical: a line at the top of their team page. Not on the Briefing, and no Windows notifications (Rob, 12 Dec 2026) */
 // Counted by site, not by customer, so a shared site isn't counted several times
