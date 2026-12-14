@@ -13,6 +13,7 @@ on:
       - 'orbit-frontend/**'
       - 'backend/**'
       - 'infra/**'
+      - 'admin-frontend/**'
       - 'SamSync.sln'
       - '.github/workflows/orbit-build.yml'
   pull_request:
@@ -42,6 +43,12 @@ jobs:
           dotnet-version: '8.0.x'
       - name: Build SAMSync
         run: dotnet build SamSync.sln -c Release
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Build the admin console's pages
+        working-directory: admin-frontend
+        run: npm ci && npm run build
       - name: Bicep compiles (no Azure sign-in needed)
         run: |
           az bicep install
