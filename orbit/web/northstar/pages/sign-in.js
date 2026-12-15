@@ -16,12 +16,12 @@ const FRESH = { in: false, view: 'brief', cust: null, ask: null };
 // A SAMSync temporary password, kept in memory only while they choose their own (see gateGo). Emptied by leave()
 let TEMP = null;
 // Signed in: remember the token, take the saved data, and show the Briefing
-function enter(r) { TOKEN = r.token || TOKEN; setMe(r.me); hydrate(r.data); REV = r.rev; go(() => { S.in = true; S.wait = false; S.gate = null; S.gmsg = ''; }); }
+function enter(r) { TOKEN = r.token || TOKEN; setMe(r.me); takeSamSync(r.samsync); hydrate(r.data); REV = r.rev; go(() => { S.in = true; S.wait = false; S.gate = null; S.gmsg = ''; }); }
 // Signed out, by choice or because the service said so. Closes every open box and empties everything that was loaded
 function leave(msg) {
   TEMP = null;
   ['raisewrap', 'pmodal', 'askwrap', 'peek', 'ideawrap'].forEach((id) => document.getElementById(id)?.remove());
-  TOKEN = ''; REV = 0; LAST = []; hydrate({}); Object.keys(CONNS).forEach((k) => delete CONNS[k]);
+  TOKEN = ''; REV = 0; LAST = []; takeSamSync(null); hydrate({}); Object.keys(CONNS).forEach((k) => delete CONNS[k]);
   go(() => { Object.keys(S).forEach((k) => delete S[k]); Object.assign(S, FRESH, { gmsg: msg || '' }); });
   setTimeout(gateFocus, 60);
 }

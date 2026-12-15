@@ -1,0 +1,76 @@
+// Checks how SAMSync's customers become ORBIT's (SamSyncCustomers.cs), and how the service hands them to the pages (OrbitStore.cs).
+// No database: the rows are made up here, in the order the reader's queries give them
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using static Program;
+
+static class SamSyncTests
+{
+    class Feed : ISamSyncFeed { public Dictionary<string, object> Latest { get; set; } }
+    class Nowhere : ISavedWork
+    {
+        public bool KeepsLog { get { return true; } }
+        public List<string> Read() { return new List<string>(); }
+        public void Write(string json, IList<Done> done = null) { }
+    }
+    static List<object[]> Rows(params object[][] r) { return r.ToList(); }
+    static List<Dictionary<string, object>> Customers(Dictionary<string, object> d) { return Json.List(d, "customers"); }
+
+    public static void Run()
+    {
+        Section("Customers from SAMSync");
+        var now = new DateTime(2026, 12, 15, 9, 0, 0, DateTimeKind.Utc);
+        var accounts = Rows(new object[] { "a1", "Fabrikam Ltd", "ACC0020001", "Sam Hill", true, false }, new object[] { "a2", "Alpine Ski House", "", "", true, false },
+            new object[] { "a3", "Lapsed Co", "ACC0020003", "Jo Bloggs", true, true }, new object[] { "a4", "  ", "", "", true, false });
+        var contacts = Rows(new object[] { "a1", "Lee Lead", "IT Manager", true }, new object[] { "a1", "Ann Other", "Buyer", false });
+        var products = Rows(new object[] { "a1", "Microsoft 365 SIM Connector" }, new object[] { "a1", "Snow Atlas Core" }, new object[] { "a2", "Snow License Manager" });
+        var ids = Rows(new object[] { "a1", "snow_atlas_tenant_id" }, new object[] { "a2", "flexera_customer_id" });
+        var renewals = Rows(new object[] { "a1", new DateTime(2026, 1, 1) }, new object[] { "a1", new DateTime(2027, 3, 31) }, new object[] { "a1", new DateTime(2028, 3, 31) });
+        var profiles = Rows(new object[] { "a2", "Intelligence", "Xensam", 1200, new DateTime(2027, 6, 1), true, "Ivy Analyst", "Sue Support", null, null });
+        var projects = Rows(new object[] { "a2", "Snow onboarding", "InProgress", "Onboarding", "Carl Consultant" }, new object[] { "a2", "Old health check", "Completed", "HealthCheck", "Old Hand" });
+
+        var only = SamSyncCustomers.Build(accounts, contacts, products, ids, renewals, null, null, now);
+        var list = Customers(only); var fab = list.FirstOrDefault(c => Json.Str(c, "n") == "Fabrikam Ltd");
+        Check("every SAMSync customer with a name comes across, lapsed ones marked as such", list.Count == 3 && !list.Any(c => Json.Str(c, "n").Trim() == "") && Json.Bool(list.First(c => Json.Str(c, "n") == "Lapsed Co"), "lapsed") && !Json.Bool(list.First(c => Json.Str(c, "n") == "Lapsed Co"), "active"));
+        Check("in name order", string.Join("|", list.Select(c => Json.Str(c, "n"))) == "Alpine Ski House|Fabrikam Ltd|Lapsed Co");
+        Check("with their ServiceNow ID, account manager and contacts, lead contact first", fab != null && Json.Str(fab, "sn") == "ACC0020001" && Json.Str(fab, "am") == "Sam Hill" && ((List<object[]>)fab["contacts"]).Select(p => (string)p[0]).SequenceEqual(new[] { "Lee Lead", "Ann Other" }));
+        Check("products and IDs become ORBIT's platforms, and connectors don't", string.Join(",", (List<string>)fab["plats"]) == "Snow Atlas" && string.Join(",", (List<string>)list[0]["plats"]) == "SLM / SPE,Flexera One");
+        Check("their next renewal is the soonest one still to come", Json.Str(fab, "renews") == "2027-03-31");
+        Check("without the profile and project grant it says so, and sends no guesses", !Json.Bool(Json.Dict(only, "access"), "profiles") && !Json.Bool(Json.Dict(only, "access"), "projects") && !fab.ContainsKey("intel") && !fab.ContainsKey("projects") && Json.Bool(only, "ok"));
+
+        var full = Customers(SamSyncCustomers.Build(accounts, contacts, products, ids, renewals, profiles, projects, now)); var alp = full[0];
+        Check("with it, their type, devices and people come too", Json.Str(alp, "type") == "Intelligence" && (int)alp["devices"] == 1200 && Json.Str(alp, "intel") == "Ivy Analyst" && Json.Str(alp, "support") == "Sue Support" && Json.Str(alp, "l3") == "");
+        Check("their main platform from SAMSync joins the rest", string.Join(",", (List<string>)alp["plats"]) == "SLM / SPE,Flexera One,Xensam");
+        Check("with no renewal row, the date on their profile is used", Json.Str(alp, "renews") == "2027-06-01");
+        var pj = Json.List(alp, "projects");
+        Check("projects come with their consultant, and finished ones are marked closed", pj.Count == 2 && Json.Str(pj[0], "who") == "Carl Consultant" && Json.Bool(pj[0], "open") && !Json.Bool(pj[1], "open"));
+        Check("SAMSync's platform words map to ORBIT's, and others to none", SamSyncCustomers.Platform("snow_slm") == "SLM / SPE" && SamSyncCustomers.Platform("Snow Atlas") == "Snow Atlas" && SamSyncCustomers.Platform("Flexera One Cloud Cost Optimization") == "Flexera CCO"
+            && SamSyncCustomers.Platform("Flexera One IT Visibility") == "IT Visibility" && SamSyncCustomers.Platform("Xensam") == "Xensam" && SamSyncCustomers.Platform("Microsoft 365 SIM Connector") == null && SamSyncCustomers.Platform(null) == null);
+
+        Section("Handing them to the pages");
+        var feed = new Feed(); var store = new OrbitStore(new Nowhere(), null, null, null, "samsync") { SamSync = feed };
+        var rob = new Visitor { Id = "samsync:rob", Email = "rob@softcat.example", Name = "Rob Test", Role = "Admin", Team = "SAM Technical" };
+        Func<object[], Answer> ask = pairs => new Answer(store.Handle(Json.Write(With(pairs)), rob));
+        var e = ask(new object[] { "op", "enter" }); string t = e.Text("token");
+        Check("before the first read, nothing is sent", e.Ok && e["samsync"] == null && ask(new object[] { "op", "sync", "token", t })["samsync"] == null);
+        only["v"] = 1; feed.Latest = only;
+        Check("signing in brings the latest read", ask(new object[] { "op", "enter" }).Size("samsync", "customers") == 3);
+        Check("sync sends it to a page that hasn't got it", ask(new object[] { "op", "sync", "token", t, "srev", 0 }).Number("samsync", "v") == 1);
+        Check("and not again once it has", ask(new object[] { "op", "sync", "token", t, "srev", 1 })["samsync"] == null);
+        Check("nobody signed out gets it", ask(new object[] { "op", "sync", "token", "nope", "srev", 0 })["samsync"] == null);
+        Check("the reader only ever reads", !File.ReadAllText(Source("src", "Orbit.Web", "SamSyncCustomers.cs")).Split('"').Where((s, i) => i % 2 == 1).Any(s => System.Text.RegularExpressions.Regex.IsMatch(s, @"\b(INSERT|UPDATE|DELETE|TRUNCATE|DROP|ALTER|GRANT|CREATE)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)));
+    }
+
+    // A file in ORBIT's source, found by walking up from where the tests run
+    static string Source(params string[] path)
+    {
+        for (var d = new DirectoryInfo(AppContext.BaseDirectory); d != null; d = d.Parent)
+        {
+            string p = Path.Combine(new[] { d.FullName }.Concat(path).ToArray());
+            if (File.Exists(p)) return p;
+        }
+        throw new FileNotFoundException(string.Join("/", path));
+    }
+}

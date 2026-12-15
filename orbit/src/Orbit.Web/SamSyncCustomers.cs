@@ -1,0 +1,142 @@
+// SAMSync's customers, for ORBIT. Read every 5 minutes from the PostgreSQL database the two apps share, so a customer added or changed in SAMSync
+// shows in ORBIT on its own, and one archived there leaves. ORBIT only reads here: it never changes SAMSync's data.
+//
+// WHAT IT READS
+//   shared.accounts, contacts, account_products + products, account_identifiers, account_renewals   ORBIT's database role can read these now
+//   samsync.account_profiles + lookup_catalog   the customer's type, main platform, devices and their people (Intelligence analyst, SAM support, L3, ITXM)
+//   samsync.consultancy_projects                each project and its consultant
+// The two samsync ones need a read grant for role_orbit_api from Owen (a db/015 script in SAMSync's repository). Until then they're skipped, access says
+// so, and the Data check page under Sources shows it. Once granted they fill in at the next read, with no change here.
+// Plan and field list: the "SAMSync to ORBIT data bridge" doc
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Threading;
+using Npgsql;
+
+public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
+{
+    public static readonly TimeSpan Every = TimeSpan.FromMinutes(5);
+    readonly NpgsqlDataSource data;
+    readonly Timer timer;
+    Dictionary<string, object> latest;
+    int v, busy;
+
+    public SamSyncCustomers(NpgsqlDataSource data, bool start = true)
+    {
+        this.data = data;
+        if (start) timer = new Timer(_ => Read(), null, TimeSpan.FromSeconds(5), Every);
+    }
+    public Dictionary<string, object> Latest { get { return Volatile.Read(ref latest); } }
+    public void Dispose() { if (timer != null) timer.Dispose(); }
+
+    // One read. A failed one keeps the customers from the last good read, and says it failed. The reason is a code only: an error's text could hold a customer's name
+    public void Read()
+    {
+        if (Interlocked.Exchange(ref busy, 1) == 1) return;
+        try
+        {
+            Dictionary<string, object> next;
+            try
+            {
+                using (var db = data.OpenConnection())
+                    next = Build(Rows(db, Accounts), Rows(db, Contacts), Rows(db, Products), Rows(db, Ids), Rows(db, Renewals), Maybe(db, Profiles), Maybe(db, Projects), DateTime.UtcNow);
+            }
+            catch (Exception e)
+            {
+                var last = Latest;
+                next = new Dictionary<string, object> { { "at", last == null ? "" : last["at"] }, { "ok", false }, { "error", e is NpgsqlException ? "offline" : "fault" },
+                    { "access", last == null ? new Dictionary<string, object>() : last["access"] }, { "customers", last == null ? new List<object>() : last["customers"] } };
+            }
+            next["v"] = Interlocked.Increment(ref v);
+            Volatile.Write(ref latest, next);
+        }
+        finally { Volatile.Write(ref busy, 0); }
+    }
+
+    const string Accounts = "SELECT id::text, name, servicenow_account_id, account_manager, is_active, is_lapsed FROM shared.accounts WHERE archived_at IS NULL";
+    const string Contacts = "SELECT account_id::text, full_name, job_role, is_lead_contact FROM shared.contacts WHERE archived_at IS NULL ORDER BY is_lead_contact DESC, full_name";
+    const string Products = "SELECT ap.account_id::text, p.product_name FROM shared.account_products ap JOIN shared.products p ON p.id = ap.product_id WHERE ap.archived_at IS NULL AND p.archived_at IS NULL ORDER BY p.product_name";
+    const string Ids = "SELECT account_id::text, identifier_type FROM shared.account_identifiers WHERE archived_at IS NULL AND account_id IS NOT NULL AND mapping_status <> 'Ignored'";
+    const string Renewals = "SELECT account_id::text, end_date FROM shared.account_renewals WHERE archived_at IS NULL AND NOT is_expired AND end_date IS NOT NULL";
+    const string Profiles = "SELECT p.account_id::text, p.customer_type, pl.display_name, p.device_count, p.next_renewal_date, p.is_managed_service, ia.full_name, ss.full_name, l3.full_name, it.full_name"
+        + " FROM samsync.account_profiles p LEFT JOIN samsync.lookup_catalog pl ON pl.id = p.platform_lookup_id"
+        + " LEFT JOIN shared.users ia ON ia.id = p.intel_analyst_user_id LEFT JOIN shared.users ss ON ss.id = p.sam_support_user_id"
+        + " LEFT JOIN shared.users l3 ON l3.id = p.l3_escalation_user_id LEFT JOIN shared.users it ON it.id = p.itxm_specialist_user_id WHERE p.archived_at IS NULL";
+    const string Projects = "SELECT cp.account_id::text, cp.project_name, cp.status_code, cp.work_type_code, u.full_name FROM samsync.consultancy_projects cp"
+        + " LEFT JOIN shared.users u ON u.id = cp.consultant_user_id WHERE cp.archived_at IS NULL ORDER BY cp.created_at DESC";
+
+    // sql is only ever one of the fixed queries above, with nothing from outside in it
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA2100", Justification = "Only the constant queries in this file")]
+    static List<object[]> Rows(NpgsqlConnection db, string sql)
+    {
+        var all = new List<object[]>();
+        using (var ask = new NpgsqlCommand(sql, db))
+        using (var r = ask.ExecuteReader())
+            while (r.Read()) { var row = new object[r.FieldCount]; for (int i = 0; i < row.Length; i++) row[i] = r.IsDBNull(i) ? null : r.GetValue(i); all.Add(row); }
+        return all;
+    }
+    // A table ORBIT may not be allowed to read yet: null instead of failing the whole read
+    static List<object[]> Maybe(NpgsqlConnection db, string sql)
+    {
+        try { return Rows(db, sql); }
+        catch (PostgresException e) when (e.SqlState == "42501" || e.SqlState == "42P01") { return null; }   // no permission, or no such table
+    }
+
+    // SAMSync's rows as ORBIT's customers. profiles and projects are null when ORBIT can't read them yet. Separate from the database, so the tests can check it
+    public static Dictionary<string, object> Build(List<object[]> accounts, List<object[]> contacts, List<object[]> products, List<object[]> ids, List<object[]> renewals,
+        List<object[]> profiles, List<object[]> projects, DateTime now)
+    {
+        Func<object, string> s = o => (Convert.ToString(o, CultureInfo.InvariantCulture) ?? "").Trim();
+        Func<object, bool> yes = o => o is bool && (bool)o;
+        Func<object, string> day = o => o is DateTime ? ((DateTime)o).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : o is DateOnly ? ((DateOnly)o).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : "";
+        Func<List<object[]>, ILookup<string, object[]>> by = rows => (rows ?? new List<object[]>()).ToLookup(r => s(r[0]));
+        var con = by(contacts); var prod = by(products); var id = by(ids); var ren = by(renewals); var prof = by(profiles); var proj = by(projects);
+        string today = now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+        var list = new List<object>();
+        foreach (var a in accounts.Where(r => s(r[1]) != "").OrderBy(r => s(r[1]), StringComparer.OrdinalIgnoreCase))
+        {
+            string key = s(a[0]);
+            var c = new Dictionary<string, object> { { "id", key }, { "n", s(a[1]) }, { "sn", s(a[2]) }, { "am", s(a[3]) }, { "active", yes(a[4]) && !yes(a[5]) }, { "lapsed", yes(a[5]) } };
+            c["contacts"] = con[key].Where(r => s(r[1]) != "").Take(20).Select(r => new object[] { s(r[1]), s(r[2]), yes(r[3]) }).ToList();
+            var products_ = prod[key].Select(r => s(r[1])).Where(x => x != "").Distinct().ToList();
+            var idTypes = id[key].Select(r => s(r[1])).Distinct().OrderBy(x => x, StringComparer.Ordinal).ToList();
+            c["products"] = products_; c["ids"] = idTypes;
+            var p = prof[key].FirstOrDefault();
+            var plats = products_.Concat(idTypes).Concat(p == null ? new string[0] : new[] { s(p[2]) }).Select(Platform).Where(x => x != null).Distinct().OrderBy(x => Array.IndexOf(Order, x)).ToList();
+            c["plats"] = plats;
+            // The next renewal: the soonest one still to come, otherwise the date on their profile
+            string next = ren[key].Select(r => day(r[1])).Where(x => x != "" && string.CompareOrdinal(x, today) >= 0).OrderBy(x => x, StringComparer.Ordinal).FirstOrDefault();
+            if (next == null && p != null && day(p[4]) != "") next = day(p[4]);
+            c["renews"] = next ?? "";
+            if (p != null)
+            {
+                c["type"] = s(p[1]); c["devices"] = p[3] is int ? (int)p[3] : 0; c["managed"] = yes(p[5]);
+                c["intel"] = s(p[6]); c["support"] = s(p[7]); c["l3"] = s(p[8]); c["itxm"] = s(p[9]);
+            }
+            if (projects != null)
+                c["projects"] = proj[key].Take(10).Select(r => new Dictionary<string, object> { { "name", s(r[1]) }, { "status", s(r[2]) }, { "work", s(r[3]) }, { "who", s(r[4]) }, { "open", !Closed.Contains(s(r[2])) } }).ToList();
+            list.Add(c);
+        }
+        return new Dictionary<string, object> { { "at", now.ToString("o", CultureInfo.InvariantCulture) }, { "ok", true }, { "error", "" },
+            { "access", new Dictionary<string, object> { { "profiles", profiles != null }, { "projects", projects != null } } }, { "customers", list } };
+    }
+
+    static readonly HashSet<string> Closed = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Completed", "Closed", "Cancelled", "Canceled", "Signed off" };
+    // ORBIT's platforms, in the order its pages show them. KEEP IN STEP with PLAT in web/northstar/shared/platforms.js
+    static readonly string[] Order = { "Snow Atlas", "SLM / SPE", "Flexera One", "IT Visibility", "Flexera CCO", "Xensam" };
+    // Which of ORBIT's platforms a SAMSync product, platform name or ID type means. Null for anything else, such as a connector
+    public static string Platform(string what)
+    {
+        string w = (what ?? "").ToLowerInvariant();
+        if (w.Contains("atlas")) return "Snow Atlas";
+        if (w.Contains("license manager") || w.Contains("snow_slm") || w.Contains("snow slm") || w == "slm" || w.StartsWith("slm ") || w == "spe" || w.Contains("(spe)")) return "SLM / SPE";
+        if (w.Contains("xensam")) return "Xensam";
+        if (w.Contains("it visibility") || w == "itv") return "IT Visibility";
+        if (w.Contains("cloud cost") || w == "cco" || w.EndsWith(" cco")) return "Flexera CCO";
+        if (w.Contains("flexera one") || w.StartsWith("flexera_")) return "Flexera One";
+        return null;
+    }
+}

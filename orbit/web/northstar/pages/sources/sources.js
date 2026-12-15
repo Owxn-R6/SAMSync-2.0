@@ -4,10 +4,11 @@
 const SFILT = [['', 'All'], ['ok', 'Connected'], ['fix', 'Needs fixing'], ['todo', 'Needs details'], ['soon', 'Coming'], ['none', 'Nothing connected']];
 function srcList() {
   const q = (S.sq || '').trim().toLowerCase(), hit = allCust().filter((c) => (!S.sf || connState(c)[2] === S.sf) && (!q || (c.n + ' ' + c.plats.join(' ')).toLowerCase().includes(q))).sort((a, b) => a.n.localeCompare(b.n));
-  return hit.length ? hit.map((c) => { const s = connState(c); return `<button class="crow srow2" style="--av:${avCol(c.n)}" data-act="conn" data-c="${E(c.n)}"><span class="cname">${custBadge(c)}<b>${E(c.n)}</b></span><span class="cplats">${platPills(c)}</span><span><span class="pill ${s[0]}">${s[1]}</span></span><span class="chev">›</span></button>`; }).join('') : '<p class="tnone">No customers match.</p>';
+  return hit.length ? hit.map((c) => { const s = connState(c); return `<button class="crow srow2" style="--av:${avCol(c.n)}" data-act="conn" data-c="${E(c.n)}"><span class="cname">${custBadge(c)}<b>${E(c.n)}</b>${fromSamSync(c) ? '<small class="fromss">SAMSync</small>' : ''}</span><span class="cplats">${platPills(c)}</span><span><span class="pill ${s[0]}">${s[1]}</span></span><span class="chev">›</span></button>`; }).join('') : '<p class="tnone">No customers match.</p>';
 }
 function redrawSrc() { document.getElementById('slist').innerHTML = srcList(); document.querySelectorAll('[data-sf]').forEach((b) => b.classList.toggle('on', b.dataset.sf === (S.sf || ''))); }
-/* Sources opens calm: how adding a customer works, then two doors (S.srcv: null = this front page, 'cust' = customer connections, 'src' = source health) */
+/* Sources opens calm: how adding a customer works, then three doors (S.srcv: null = this front page, 'cust' = customer connections, 'src' = source health,
+   'data' = the Data check: what came across from SAMSync, in samsync.js) */
 // The steps shown on the front page: [step, what to do]
 const SRC_STEPS = [['Find the customer', 'Pick them from SAMSync. Their name and ServiceNow ID come too.'], ['Choose their platforms', 'Snow Atlas, SLM / SPE, Flexera, Xensam: whatever they have.'], ['Connect them', 'Paste in the API details and test them. ORBIT does the rest.']];
 // Only admins reach this page. The service refuses everyone else, whatever the menu shows
@@ -17,10 +18,11 @@ function srcFront() {
   return `<div class="wpage cpage"><div class="ph reveal"><div><div class="eyebrow">Admin only</div><h1 class="display">Sources</h1><p>Where customers are added to ORBIT, and their platforms connected</p></div></div>
     <section class="card srchow reveal" style="--i:1"><h2 class="display">Adding a customer</h2><ol>${SRC_STEPS.map(([h, p], n) => `<li><i>${n + 1}</i><div><b>${h}</b><p>${p}</p></div></li>`).join('')}</ol>
       <div class="srcgo"><button class="btn" data-act="conn">＋ Add a customer</button><span class="muted">They show in Customers straight away, marked as being set up.</span></div></section>
-    <div class="doors srcdoors reveal" style="--i:2">${door('cust', 'users', 'Customer connections', 'See or change what each one has', allCust().length, 'customers', fix ? `${fix} to fix` : todo ? `${todo} need${todo === 1 ? 's' : ''} details` : '')}${door('src', 'plug', 'Source health', 'Is each system sending ORBIT its data?', SOURCES.length, 'sources', bad ? `${bad} to check` : '')}</div></div>`;
+    <div class="doors srcdoors reveal" style="--i:2">${door('cust', 'users', 'Customer connections', 'See or change what each one has', allCust().length, 'customers', fix ? `${fix} to fix` : todo ? `${todo} need${todo === 1 ? 's' : ''} details` : '')}${door('src', 'plug', 'Source health', 'Is each system sending ORBIT its data?', SOURCES.length, 'sources', bad ? `${bad} to check` : '')}${door('data', 'shield', 'Data check', 'What came across from SAMSync, and what is missing', SAMFEED ? samActive().length : '—', SAMFEED ? 'from SAMSync' : 'not next to SAMSync', SAMFEED && !SAMFEED.ok ? 'last read failed' : '')}</div></div>`;
 }
 function sources() {
   if (!S.srcv) return srcFront();
+  if (S.srcv === 'data') return dataCheck();
   const by = S.srcv === 'src', n = (k) => allCust().filter((c) => !k || connState(c)[2] === k).length;
   return `<div class="wpage cpage"><div class="crumb"><button data-srcv="">Sources</button> / ${by ? 'Source health' : 'Customer connections'}</div>
     <div class="ph reveal"><div><h1 class="display">${by ? 'Source health' : 'Customer connections'}</h1><p>${by ? 'Is each system sending ORBIT its data?' : 'Choose a customer to see or change what they have connected'}</p></div>${by ? '' : '<button class="btn q sp" data-act="conn">＋ Add a customer</button>'}</div>${by ? '' : `<p class="mline" id="mline">${morningLine()}</p>`}

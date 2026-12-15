@@ -8,7 +8,7 @@ const snOf = (c) => (c && c.th && c.th.serviceNowSysId ? { id: c.th.serviceNowId
 // An exact match on the account number (ACC…) or the long record ID
 const snLook = (v) => { const k = v.trim().toLowerCase(); return k ? allCust().map(snOf).filter(Boolean).concat(SYNCC).find((a) => a.id.toLowerCase() === k || a.sys.toLowerCase() === k) : null; };
 // Is that customer in ORBIT already? Matched by record ID or name, so nobody is added twice
-const snTaken = (m) => allCust().find((c) => { const s = snOf(c); return (s && s.sys === m.sys) || c.n.toLowerCase() === m.name.toLowerCase(); });
+const snTaken = (m) => allCust().find((c) => { const s = snOf(c); return (s && s.sys && s.sys === m.sys) || c.n.toLowerCase() === m.name.toLowerCase(); });
 // The green tick box with the account that was found
 const snFound = (m, warn) => `<div class="found"><span class="pk ok">✓</span><div><b>${E(m.name)}</b><small>${E(m.id)} · record ID <code>${E(m.sys)}</code> · ${m.cases} open case${m.cases === 1 ? '' : 's'}</small>${warn ? `<small class="snwarn">${warn}</small>` : ''}</div></div>`;
 function findSn() {   // an existing customer's ServiceNow ID

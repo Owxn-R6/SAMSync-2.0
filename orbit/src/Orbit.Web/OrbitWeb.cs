@@ -63,7 +63,7 @@ public static class OrbitWeb
         builder.WebHost.UseIIS();   // Azure's Windows plans. Does nothing on Linux or a PC
         builder.Logging.AddFilter("Microsoft", LogLevel.Warning);
 
-        OrbitStore store = null; SamSyncLogin login = null; Npgsql.NpgsqlDataSource open = null;
+        OrbitStore store = null; SamSyncLogin login = null; Npgsql.NpgsqlDataSource open = null; SamSyncCustomers feed = null;
         if (shut == null)
         {
             ISavedWork work;
@@ -73,6 +73,7 @@ public static class OrbitWeb
             if (locker == null && !string.IsNullOrWhiteSpace(lockKey)) locker = new SecretKeyLocker(lockKey);
             var engine = new OrbitEngine(engineFolder, Path.Combine(web, "data", "tech-health.json"));
             store = new OrbitStore(work, engine.Run, Path.Combine(engineFolder, "customers.demo.json"), locker, signIn, setting("ORBIT_FIRST_ADMIN")) { AdminSite = Https(setting("ORBIT_ADMIN_SITE")), SamSyncSite = Https(setting("ORBIT_SAMSYNC_SITE")) };
+            if (open != null) store.SamSync = feed = new SamSyncCustomers(open);   // SAMSync's customers, read every 5 minutes. Only reads
         }
         var app = builder.Build();
         if (shut != null) app.Logger.LogError("ORBIT is shut: {Reason}", shut);
@@ -81,6 +82,7 @@ public static class OrbitWeb
             // The 7am reading. MorningRead decides whether anybody is due. Turn on Always On in Azure, or the app may be asleep at 7
             var morning = new Timer(_ => { try { store.MorningRead(DateTime.UtcNow); } catch (Exception) { } }, null, TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(5));
             app.Lifetime.ApplicationStopping.Register(() => morning.Dispose());
+            if (feed != null) app.Lifetime.ApplicationStopping.Register(feed.Dispose);
             if (open != null) app.Lifetime.ApplicationStopped.Register(open.Dispose);
         }
 

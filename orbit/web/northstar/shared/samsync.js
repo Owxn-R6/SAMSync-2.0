@@ -1,0 +1,65 @@
+// SAMSync's customers, joined into ORBIT's own list
+/* ============================================================ SAMSYNC CUSTOMERS
+   In Azure, ORBIT's service reads every customer from SAMSync every 5 minutes (src\Orbit.Web\SamSyncCustomers.cs) and sends the latest read with sync.
+   Each one shows in Customers on its own, with its ServiceNow ID, account manager, contacts, platforms and Intelligence analyst, marked as coming from SAMSync.
+   A customer already in ORBIT with the same name or ServiceNow ID isn't added twice: SAMSync's details are added to them instead.
+   Only active customers come across. Lapsed ones are counted on the Data check page under Sources. On a PC there's no feed, so nothing here changes. */
+// SAMFEED: the latest read (null when there's none) · SREV: its number, so the service only sends a newer one · SAVED: what hydrate last laid over the customers
+let SAMFEED = null, SREV = 0, SAVED = {};
+// The read as the service sent it, or null to forget it (signing out)
+function takeSamSync(f) {
+  if (f === null) { SAMFEED = null; SREV = 0; }
+  else if (f && Array.isArray(f.customers)) { SAMFEED = f; SREV = f.v || 0; }
+  else return;
+  joinSamSync();
+}
+// A ServiceNow sys_id is 32 letters and numbers. Anything else is the account number (ACC…)
+const snFrom = (id, name) => (id ? { id, sys: /^[0-9a-f]{32}$/i.test(id) ? id : '', name, cases: 0 } : null);
+const samActive = () => (SAMFEED ? SAMFEED.customers.filter((r) => r.active && r.n) : []);
+// Builds SAMC again from the latest read. hydrate runs this too, after it has reset the other customers, so nothing is joined twice
+function joinSamSync() {
+  CUST.concat(NEWC).forEach((c) => { delete c.ss; });
+  const list = [];
+  samActive().forEach((r) => {
+    const key = r.n.toLowerCase(), have = CUST.concat(NEWC).find((c) => c.n.toLowerCase() === key || (r.sn && c.sn && (c.sn.id === r.sn || c.sn.sys === r.sn)));
+    if (have) { have.ss = r; if (!have.sn && r.sn) have.sn = snFrom(r.sn, r.n); if (!have.am && r.am) have.am = r.am; if (!have.contacts.length) have.contacts = (r.contacts || []).map((p) => [p[0], p[1] || '']); return; }
+    if (list.some((c) => c.n.toLowerCase() === key)) return;   // two SAMSync accounts with one name: the first one only
+    const c = newCust({ n: r.n, am: r.am, plats: r.plats || [], sn: snFrom(r.sn, r.n) });
+    c.plats = c.plats.filter((p) => PLAT[p]); c.contacts = (r.contacts || []).map((p) => [p[0], p[1] || '']); c.ss = r;
+    // Changes made in ORBIT win, until somebody clears them
+    const p = (SAVED.plats || {})[r.n], am = (SAVED.am || {})[r.n];
+    if (Array.isArray(p)) c.plats = newNames(p).filter((x) => PLAT[x]);
+    if (am) c.am = am;
+    list.push(c);
+  });
+  SAMC.splice(0, SAMC.length, ...list);
+  // Their Intelligence analyst, unless someone has chosen in ORBIT
+  allCust().forEach((c) => { if (c.ss && c.ss.intel && !CSET[c.n]) CSET[c.n] = { intel: true, intelName: c.ss.intel, cjt: false }; });
+  // Every SAMSync customer arrives by itself, so the made-up ones to pick from in Sources are no longer needed
+  if (SAMFEED) SYNCC.splice(0, SYNCC.length);
+}
+const fromSamSync = (c) => !!(c && c.ss);
+
+/* ---------- The Data check page (Sources): what came across from SAMSync for each customer, and what's missing */
+// [heading, what it reads for a customer, which part of the read it needs]. needs: '' always readable, 'profiles' or 'projects' only once Owen's grant is in,
+// 'none' for something SAMSync doesn't hold yet
+const DCOLS = [['ServiceNow ID', (r) => r.sn, ''], ['Account manager', (r) => r.am, ''], ['Main contact', (r) => ((r.contacts || []).find((p) => p[2]) || (r.contacts || [])[0] || [])[0], ''],
+  ['Platforms', (r) => (r.plats || []).join(', '), ''], ['Renews', (r) => r.renews, ''], ['Customer type', (r) => r.type, 'profiles'], ['Intelligence', (r) => r.intel, 'profiles'],
+  ['Consultant', (r) => ((r.projects || []).find((p) => p.open && p.who) || {}).who, 'projects'], ['Customer Journey', () => '', 'none'], ['Delivery', () => '', 'none']];
+function dataCheck() {
+  const head = `<div class="crumb"><button data-srcv="">Sources</button> / Data check</div><div class="ph reveal"><div><h1 class="display">Data check</h1><p>What ORBIT has read from SAMSync for each customer, and what's missing</p></div></div>`;
+  if (!SAMFEED) return `<div class="wpage cpage">${head}<section class="card reveal" style="--i:1"><p class="hint">This copy of ORBIT isn't next to SAMSync, so it has no SAMSync customers to check. In Azure, ORBIT reads them every 5 minutes.</p></section></div>`;
+  const f = SAMFEED, acc = f.access || {}, all = f.customers || [], on = all.filter((r) => r.active), when = f.at ? new Date(f.at) : null;
+  const can = (n) => !n || !!acc[n], got = (r, [, get, n]) => (n === 'none' ? 'none' : !can(n) ? 'wait' : get(r) ? 'ok' : 'miss');
+  const cell = (r, d) => { const k = got(r, d), v = d[1](r); return k === 'ok' ? `<td title="${E(v)}">${E(v)}</td>` : `<td class="dmiss ${k}">${{ miss: 'Missing', wait: 'No access yet', none: 'Not in SAMSync' }[k]}</td>`; };
+  const missing = (d) => on.filter((r) => got(r, d) === 'miss').length;
+  const notes = [!f.ok && `The last read didn't work (${f.error === 'offline' ? "the database couldn't be reached" : 'something went wrong'}). These are from the read before.`,
+    (!acc.profiles || !acc.projects) && "ORBIT isn't allowed to read SAMSync's customer profiles and projects yet, so their type, Intelligence analyst and consultant can't come across. That needs a read permission added on SAMSync's side.",
+    'SAMSync has nowhere to record each customer\'s Customer Journey or Delivery person yet.'].filter(Boolean);
+  return `<div class="wpage cpage">${head}
+    <div class="dsum reveal" style="--i:1"><div><b class="display">${on.length}</b><small>active customers</small></div><div><b class="display">${all.length - on.length}</b><small>lapsed, not shown</small></div><div><b class="display">${when ? when.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '—'}</b><small>last read · every 5 minutes</small></div>
+      <div><b class="display">${DCOLS.filter((d) => d[2] !== 'none' && can(d[2])).reduce((n, d) => n + missing(d), 0)}</b><small>gaps to fill in SAMSync</small></div></div>
+    ${notes.map((n) => `<p class="mline reveal" style="--i:2">${n}</p>`).join('')}
+    <div class="card wcard reveal dcheck" style="--i:3">${on.length ? `<table><thead><tr><th>Customer</th>${DCOLS.map((d) => `<th>${d[0]}${can(d[2]) && d[2] !== 'none' && missing(d) ? `<small>${missing(d)} missing</small>` : ''}</th>`).join('')}</tr></thead>
+      <tbody>${on.slice().sort((a, b) => a.n.localeCompare(b.n)).map((r) => `<tr><th><button class="plink" data-act="conn" data-c="${E((allCust().find((c) => c.ss === r) || r).n)}">${E(r.n)}</button></th>${DCOLS.map((d) => cell(r, d)).join('')}</tr>`).join('')}</tbody></table>` : '<p class="tnone">SAMSync has no active customers yet.</p>'}</div></div>`;
+}
