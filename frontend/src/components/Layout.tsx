@@ -15,6 +15,7 @@ import {
   HelpCircle,
   Home,
   Link2,
+  LogOut,
   type LucideIcon,
   Menu,
   Moon,
@@ -174,6 +175,15 @@ export const Layout: React.FC = () => {
       ? 'Calendar Preplanning'
       : currentNav?.label ?? 'SAMSync');
 
+  // Up to two letters for the round badge by your name at the bottom of the menu
+  const initials =
+    (currentUserName || '?')
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((w) => w[0]?.toUpperCase() ?? '')
+      .join('') || '?';
+
   const handleStopImpersonation = async () => {
     if (stoppingImpersonation) return;
     setStoppingImpersonation(true);
@@ -202,27 +212,43 @@ export const Layout: React.FC = () => {
         className={`sidebar ${collapsed ? 'collapsed' : ''} ${mobileNavOpen ? 'mobile-open' : ''}`}
         aria-label="Main navigation"
       >
+        {/* No top bar: everything that was in it now lives in this menu, the way ORBIT does it */}
         <div className="sidebar-brand">
           <Link to="/" className="brand-mark" aria-label="SAMSync Home">
-            <SamSyncLogo className="brand-logo" tone="chrome" decorative />
+            <SamSyncLogo className="brand-logo" tone="surface" decorative />
           </Link>
-          <button
-            type="button"
-            className="btn-icon"
-            onClick={() => {
-              if (window.innerWidth <= 960) {
-                setMobileNavOpen(false);
-              } else {
-                setCollapsed((c) => !c);
-              }
-            }}
-            aria-label={collapsed ? 'Expand sidebar navigation' : 'Collapse sidebar navigation'}
-            aria-expanded={!collapsed}
-            title={collapsed ? 'Expand navigation' : 'Collapse navigation'}
-          >
-            <Menu size={16} strokeWidth={1.5} aria-hidden="true" />
-          </button>
+          <div className="sidebar-brand-actions">
+            {!collapsed && <NotificationCenter apiConnected={apiConnected} />}
+            <button
+              type="button"
+              className="btn-icon"
+              onClick={() => {
+                if (window.innerWidth <= 960) {
+                  setMobileNavOpen(false);
+                } else {
+                  setCollapsed((c) => !c);
+                }
+              }}
+              aria-label={collapsed ? 'Expand sidebar navigation' : 'Collapse sidebar navigation'}
+              aria-expanded={!collapsed}
+              title={collapsed ? 'Expand navigation' : 'Collapse navigation'}
+            >
+              <Menu size={16} strokeWidth={1.5} aria-hidden="true" />
+            </button>
+          </div>
         </div>
+
+        <button
+          type="button"
+          className="sidebar-search"
+          onClick={() => setPaletteOpen(true)}
+          aria-label="Open quick jump search (Ctrl+K)"
+          title="Search (Ctrl+K)"
+        >
+          <Search size={16} strokeWidth={1.5} aria-hidden="true" />
+          <span className="nav-label">Search</span>
+          <span className="kbd nav-label">Ctrl K</span>
+        </button>
 
         <nav className="nav-list">
           {NAV_GROUPS.map((group) => (
@@ -300,20 +326,121 @@ export const Layout: React.FC = () => {
         </nav>
 
         <div className="sidebar-footer">
-          {!collapsed && (
-            <>
-              <span className="status-inline">
-                <span className={`status-dot ${apiConnected ? 'dot-green' : 'dot-muted'}`} aria-hidden="true" />
-                <span>Softcat SAM Operations</span>
+          <button
+            type="button"
+            className="nav-item"
+            onClick={() => setHelpOpen(true)}
+            aria-label="Open keyboard shortcuts and SAM glossary"
+            title="Shortcuts & Glossary"
+          >
+            <HelpCircle size={16} strokeWidth={1.5} aria-hidden="true" />
+            <span className="nav-label">Help</span>
+            <span
+              className="status-inline nav-label sidebar-live"
+              title={apiConnected ? 'Connected to API' : 'Offline demo mode'}
+            >
+              <span className={`status-dot ${apiConnected ? 'dot-green' : 'dot-amber'}`} aria-hidden="true" />
+              <span>
+                {isAuthenticatedMode
+                  ? apiConnected
+                    ? 'Live'
+                    : 'Reconnecting'
+                  : apiConnected
+                    ? 'API live'
+                    : 'Demo'}
               </span>
-              <span>Internal workspace</span>
-            </>
+            </span>
+          </button>
+
+          {authStatus === 'local_demo' && !isImpersonating && !collapsed && (
+            <div className="role-switcher" title="Preview RBAC permissions across roles">
+              <label htmlFor="role-select">Role</label>
+              <select
+                id="role-select"
+                value={role}
+                onChange={(e) => setRole(e.target.value as RoleName)}
+              >
+                <option value="Admin">Admin</option>
+                <option value="Lead">Lead</option>
+                <option value="Consultant">Consultant</option>
+                <option value="Support">Support</option>
+                <option value="CJT">CJT</option>
+                <option value="ReadOnly">ReadOnly</option>
+              </select>
+            </div>
           )}
+
+          {/* Light and dark side by side, like ORBIT. The selected one is filled in */}
+          <div className="theme-switch" role="group" aria-label="Colour mode">
+            <button
+              type="button"
+              className={theme === 'light' ? 'on' : ''}
+              aria-pressed={theme === 'light'}
+              onClick={() => theme !== 'light' && toggleTheme()}
+              title="Light mode"
+            >
+              <Sun size={14} strokeWidth={1.5} aria-hidden="true" />
+              <span className="nav-label">Light</span>
+            </button>
+            <button
+              type="button"
+              className={theme === 'dark' ? 'on' : ''}
+              aria-pressed={theme === 'dark'}
+              onClick={() => theme !== 'dark' && toggleTheme()}
+              title="Dark mode"
+            >
+              <Moon size={14} strokeWidth={1.5} aria-hidden="true" />
+              <span className="nav-label">Dark</span>
+            </button>
+          </div>
+
+          <div className="sidebar-me">
+            <span className="me-avatar" aria-hidden="true">{initials}</span>
+            <span className="me-text nav-label">
+              <b>{currentUserName}</b>
+              <small>{role}</small>
+            </span>
+            {isAuthenticatedMode && (
+              <button
+                type="button"
+                className="btn-icon nav-label"
+                onClick={() => void logout()}
+                aria-label="Sign out of SAMSync"
+                title="Sign out of SAMSync"
+              >
+                <LogOut size={16} strokeWidth={1.5} aria-hidden="true" />
+              </button>
+            )}
+          </div>
         </div>
       </aside>
 
       <div className="main-area">
-        <div className="topbar-sticky-wrap">
+        {/* Phones and narrow windows only: a slim bar to open the menu, since the menu slides away there */}
+        <div className="mobile-bar">
+          <button
+            type="button"
+            className="btn btn-ghost"
+            onClick={() => setMobileNavOpen(true)}
+            aria-label="Open navigation menu"
+            title="Menu"
+          >
+            <Menu size={16} strokeWidth={1.5} aria-hidden="true" />
+          </button>
+          <span className="mobile-bar-title">{pageTitle}</span>
+          <button
+            type="button"
+            className="btn btn-ghost"
+            onClick={() => setPaletteOpen(true)}
+            aria-label="Open quick jump search"
+            title="Search"
+          >
+            <Search size={16} strokeWidth={1.5} aria-hidden="true" />
+          </button>
+        </div>
+
+        {/* The page sits in one big rounded panel, like ORBIT */}
+        <div className="workspace-canvas">
           {isImpersonating && impersonation && (
             <div className="impersonation-banner" role="status" aria-live="polite">
               <div className="impersonation-banner-text">
@@ -333,140 +460,31 @@ export const Layout: React.FC = () => {
               </button>
             </div>
           )}
-          <header className="topbar">
-            <div className="topbar-left">
-              <button
-                type="button"
-                className="btn btn-ghost mobile-nav-btn"
-                onClick={() => setMobileNavOpen(true)}
-                aria-label="Open navigation menu"
-                title="Menu"
-              >
-                <Menu size={16} strokeWidth={1.5} aria-hidden="true" />
-              </button>
-              <span className="topbar-title">{pageTitle}</span>
-              <button
-                type="button"
-                className="btn btn-ghost"
-                onClick={() => setPaletteOpen(true)}
-                aria-label="Open quick jump search (Ctrl+K)"
-              >
-                <Search size={16} strokeWidth={1.5} aria-hidden="true" />
-                <span>Search</span>
-                <span className="kbd hide-mobile">Ctrl+K</span>
-              </button>
-            </div>
 
-            <div className="topbar-right">
-              <NotificationCenter apiConnected={apiConnected} />
-
-              <button
-                type="button"
-                className="btn btn-ghost"
-                onClick={() => setHelpOpen(true)}
-                aria-label="Open keyboard shortcuts and SAM glossary"
-                title="Shortcuts & Glossary"
-              >
-                <HelpCircle size={16} strokeWidth={1.5} aria-hidden="true" />
-                <span className="hide-mobile">Help</span>
-              </button>
-
-              <button
-                type="button"
-                className="btn btn-ghost"
-                onClick={toggleTheme}
-                aria-label={`Switch to ${theme === 'light' ? 'Dark' : 'Light'} Mode`}
-                title={`Switch to ${theme === 'light' ? 'Dark' : 'Light'} Mode`}
-              >
-                {theme === 'light' ? (
-                  <Moon size={16} strokeWidth={1.5} aria-hidden="true" />
-                ) : (
-                  <Sun size={16} strokeWidth={1.5} aria-hidden="true" />
-                )}
-                <span className="hide-mobile">{theme === 'light' ? 'Dark' : 'Light'}</span>
-              </button>
-
-              <span
-                className="status-inline hide-mobile"
-                title={apiConnected ? 'Connected to API' : 'Offline demo mode'}
-              >
-                <span
-                  className={`status-dot ${apiConnected ? 'dot-green' : 'dot-amber'}`}
-                  aria-hidden="true"
-                />
-                <span>
-                  {isAuthenticatedMode
-                    ? apiConnected
-                      ? 'Live'
-                      : 'Reconnecting'
-                    : apiConnected
-                      ? 'API live'
-                      : 'Demo'}
-                </span>
-              </span>
-
-              {authStatus === 'local_demo' && !isImpersonating && (
-                <div className="role-switcher hide-mobile" title="Preview RBAC permissions across roles">
-                  <label htmlFor="role-select">Role</label>
-                  <select
-                    id="role-select"
-                    value={role}
-                    onChange={(e) => setRole(e.target.value as RoleName)}
-                  >
-                    <option value="Admin">Admin</option>
-                    <option value="Lead">Lead</option>
-                    <option value="Consultant">Consultant</option>
-                    <option value="Support">Support</option>
-                    <option value="CJT">CJT</option>
-                    <option value="ReadOnly">ReadOnly</option>
-                  </select>
+          <main className="page-content">
+            {!location.pathname.startsWith('/custom/') && (
+              <PageOverrideBanner routePath={location.pathname} />
+            )}
+            <Suspense
+              fallback={
+                <div className="route-skeleton" aria-busy="true" aria-label="Loading page">
+                  <div className="skeleton-bar skeleton-title" />
+                  <div className="skeleton-grid">
+                    <div className="skeleton-card" />
+                    <div className="skeleton-card" />
+                    <div className="skeleton-card" />
+                  </div>
                 </div>
-              )}
-
-              <span
-                className="hide-mobile"
-                style={{ fontSize: 13, color: 'var(--topbar-text)', fontWeight: 500 }}
-              >
-                {currentUserName} ({role})
-              </span>
-
-              {isAuthenticatedMode && (
-                <button
-                  type="button"
-                  className="btn btn-ghost"
-                  onClick={() => void logout()}
-                  title="Sign out of SAMSync"
-                >
-                  Sign out
-                </button>
-              )}
-            </div>
-          </header>
+              }
+            >
+              <Outlet />
+            </Suspense>
+            <footer className="print-footer-band" aria-hidden="true">
+              <SamSyncLogo tone="chrome" decorative style={{ height: 24, width: 'auto', display: 'block' }} />
+              <span>Softcat SAM Operations &bull; Internal Confidential</span>
+            </footer>
+          </main>
         </div>
-
-        <main className="page-content">
-          {!location.pathname.startsWith('/custom/') && (
-            <PageOverrideBanner routePath={location.pathname} />
-          )}
-          <Suspense
-            fallback={
-              <div className="route-skeleton" aria-busy="true" aria-label="Loading page">
-                <div className="skeleton-bar skeleton-title" />
-                <div className="skeleton-grid">
-                  <div className="skeleton-card" />
-                  <div className="skeleton-card" />
-                  <div className="skeleton-card" />
-                </div>
-              </div>
-            }
-          >
-            <Outlet />
-          </Suspense>
-          <footer className="print-footer-band" aria-hidden="true">
-            <SamSyncLogo tone="chrome" decorative style={{ height: 24, width: 'auto', display: 'block' }} />
-            <span>Softcat SAM Operations &bull; Internal Confidential</span>
-          </footer>
-        </main>
       </div>
 
       {paletteOpen && (
