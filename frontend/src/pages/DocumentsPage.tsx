@@ -161,6 +161,7 @@ function buildDefaultDocument(params: {
       userQuarantineDeleteActive: true,
       historicSoftwareUsageMeteringMonths: 12,
     },
+    templateFields: {},
   };
 }
 

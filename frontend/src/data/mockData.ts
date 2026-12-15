@@ -522,6 +522,7 @@ export const mockDocuments: SamDocument[] = [
       userQuarantineDeleteActive: false,
       historicSoftwareUsageMeteringMonths: 12,
     },
+    templateFields: {},
   },
   {
     id: 'doc-002',
@@ -630,6 +631,7 @@ export const mockDocuments: SamDocument[] = [
       userQuarantineDeleteActive: false,
       historicSoftwareUsageMeteringMonths: 12,
     },
+    templateFields: {},
   },
 ];
 
