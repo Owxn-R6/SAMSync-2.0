@@ -1073,6 +1073,11 @@ public sealed partial class DocumentGenerationController(
             input.Servers.Add(sRow);
         }
 
+        if (doc.Content is { Count: > 0 })
+        {
+            DocumentDataResolver.ApplyTabContent(input, JsonSerializer.Serialize(doc.Content));
+        }
+
         foreach (var asset in store.DocumentAssets.Where(a => a.ArchivedAt == null))
         {
             input.Assets.Add(new DocumentAssetData

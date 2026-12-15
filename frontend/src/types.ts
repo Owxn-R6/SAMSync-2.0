@@ -248,6 +248,9 @@ export interface DocumentAgent {
   cloudAppMetering: boolean;
 }
 
+// KEEP IN STEP: the PDF generator maps these tab fields (and SamDocument's sign-off,
+// overview, agents and projectTasks fields) onto template tags in
+// backend/SamSyncOrbit.Documents/DocumentTabContentProjector.cs. Rename a field there too.
 export interface SmaccSettings {
   portalUrl: string;
   portalAuthMethod: 'SSO' | 'User Accounts';

@@ -847,6 +847,16 @@ public sealed class DocumentDataResolver
             input.Assets.Add(MapAsset(asset));
         }
 
+        // Map the document tabs (sign-off, customer overview, SMACC and Atlas settings) onto
+        // the template tags. This runs last because the sign-off checklist replaces the
+        // project's task list and the overview figures override the account's.
+        if (doc is not null)
+        {
+            DocumentTabContentProjector.Apply(doc.SignoffJson, input);
+            DocumentTabContentProjector.Apply(doc.AssessmentMetricsJson, input);
+        }
+        input.LicenseCompleteness = ComputeLicenseCompleteness(input.InventoriedDevices, input.LicensedDevices);
+
         var ctx = ResolveFromModel(input);
         ApplyOverrides(ctx, request);
         return ctx;
@@ -1624,6 +1634,13 @@ public sealed class DocumentDataResolver
             if (doc.RootElement.ValueKind != JsonValueKind.Object) return;
             foreach (var prop in doc.RootElement.EnumerateObject())
             {
+                // Nested tab content (smaccSettings, projectTasks ...) is mapped onto tags by
+                // DocumentTabContentProjector; copying it here would print raw JSON.
+                if (prop.Value.ValueKind is JsonValueKind.Object or JsonValueKind.Array)
+                {
+                    continue;
+                }
+
                 target[prop.Name] = prop.Value.ValueKind switch
                 {
                     JsonValueKind.String => prop.Value.GetString() ?? string.Empty,
@@ -1725,6 +1742,7 @@ public sealed class DocumentDataResolver
                     ? prop.Value.GetString() ?? string.Empty
                     : prop.Value.GetRawText();
             }
+            DocumentTabContentProjector.AddAgentAliases(row);
             rows.Add(row);
         }
     }
@@ -1785,6 +1803,69 @@ public sealed class DocumentDataResolver
                 ctx.Flags[kv.Key] = kv.Value;
             }
         }
+    }
+
+    /// <summary>
+    /// Applies document tab content held as one JSON object with the frontend's top-level
+    /// keys (the in-memory store keeps it this way). The database path reads the same keys
+    /// from the separate columns in <see cref="ResolveAsync"/>.
+    /// </summary>
+    public static void ApplyTabContent(DocumentModelInput input, string? contentJson)
+    {
+        if (string.IsNullOrWhiteSpace(contentJson)) return;
+        try
+        {
+            using var doc = JsonDocument.Parse(contentJson);
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object) return;
+
+            if (root.TryGetProperty("currencies", out var currencies) && currencies.ValueKind == JsonValueKind.Array)
+            {
+                input.Currencies.Clear();
+                MergeCurrenciesFromJson(currencies.GetRawText(), input.Currencies);
+            }
+
+            if (root.TryGetProperty("agents", out var agents) && agents.ValueKind == JsonValueKind.Array)
+            {
+                input.Agents.Clear();
+                AddAgentRows(agents, input.Agents);
+            }
+
+            if (root.TryGetProperty("recommendations", out var recs) && recs.ValueKind == JsonValueKind.Array)
+            {
+                input.Recommendations.Clear();
+                var order = 0;
+                foreach (var r in recs.EnumerateArray())
+                {
+                    if (r.ValueKind != JsonValueKind.Object) continue;
+                    var comment = GetJsonString(r, "comment") ?? string.Empty;
+                    var title = GetJsonString(r, "title") ?? string.Empty;
+                    if (string.IsNullOrWhiteSpace(comment) && string.IsNullOrWhiteSpace(title)) continue;
+                    input.Recommendations.Add(new RecommendationItem
+                    {
+                        Severity = NormalizeSeverity(GetJsonString(r, "severity")),
+                        Title = title,
+                        Comment = comment,
+                        SortOrder = order++
+                    });
+                }
+            }
+
+            DocumentTabContentProjector.Apply(root, input);
+        }
+        catch (JsonException)
+        {
+            // Malformed content is treated as empty.
+        }
+        input.LicenseCompleteness = ComputeLicenseCompleteness(input.InventoriedDevices, input.LicensedDevices);
+    }
+
+    /// <summary>Licensed devices as a share of inventoried devices, or empty when either is unknown.</summary>
+    public static string ComputeLicenseCompleteness(int inventoriedDevices, int licensedDevices)
+    {
+        if (inventoriedDevices <= 0 || licensedDevices <= 0) return string.Empty;
+        var percent = Math.Min(100m, Math.Round(licensedDevices * 100m / inventoriedDevices, MidpointRounding.AwayFromZero));
+        return percent.ToString("0", CultureInfo.InvariantCulture) + "%";
     }
 
     public static string NormalizeSeverity(string? severity)
