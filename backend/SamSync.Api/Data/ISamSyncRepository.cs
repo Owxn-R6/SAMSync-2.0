@@ -56,6 +56,17 @@ public enum ServerMutationStatus
 
 public sealed record ServerMutationResult(ServerMutationStatus Status, MasterServer? Server = null);
 
+public enum AccountItemMutationStatus
+{
+    Success,
+    NotFound,
+    AccountNotFound
+}
+
+public sealed record ContactMutationResult(AccountItemMutationStatus Status, AccountContact? Contact = null);
+
+public sealed record AccountProductMutationResult(AccountItemMutationStatus Status, AccountProduct? Product = null);
+
 public interface ISamSyncRepository
 {
     Task<(string DataMode, bool DbConnected)> GetHealthAsync(CancellationToken ct = default);
@@ -88,6 +99,14 @@ public interface ISamSyncRepository
     Task<IReadOnlyList<MasterServer>> GetServersAsync(CancellationToken ct = default);
     Task<ServerMutationResult> CreateServerAsync(MasterServer server, string actorEmail, CancellationToken ct = default);
     Task<ServerMutationResult> UpdateServerAsync(string id, MasterServer updated, string actorEmail, CancellationToken ct = default);
+
+    Task<IReadOnlyList<AccountContact>> GetContactsAsync(CancellationToken ct = default);
+    Task<ContactMutationResult> CreateContactAsync(AccountContact contact, string actorEmail, CancellationToken ct = default);
+    Task<ContactMutationResult> UpdateContactAsync(string id, AccountContact updated, string actorEmail, CancellationToken ct = default);
+
+    Task<IReadOnlyList<AccountProduct>> GetAccountProductsAsync(CancellationToken ct = default);
+    Task<AccountProductMutationResult> CreateAccountProductAsync(AccountProduct product, string actorEmail, CancellationToken ct = default);
+    Task<AccountProductMutationResult> UpdateAccountProductAsync(string id, AccountProduct updated, string actorEmail, CancellationToken ct = default);
 
     Task<IReadOnlyList<SupportCase>> GetCasesAsync(CancellationToken ct = default);
     Task<SupportCase> CreateCaseAsync(SupportCase supportCase, string actorEmail, CancellationToken ct = default);

@@ -198,14 +198,19 @@ export const AccountDetailPage: React.FC = () => {
     });
   };
 
-  const handleSaveContact = (e: React.FormEvent) => {
+  const handleSaveContact = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingContact || !editingContact.fullName.trim()) return;
-    upsertContact(editingContact);
-    if (editingContact.isLeadContact) {
-      patch({ primaryContactId: editingContact.id });
+    try {
+      const saved = await upsertContact(editingContact);
+      if (saved.isLeadContact) {
+        patch({ primaryContactId: saved.id });
+      }
+      showToast(`Saved contact "${saved.fullName}"`);
+      setEditingContact(null);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to save contact.', 'error');
     }
-    setEditingContact(null);
   };
 
   const startNewProduct = () => {
@@ -224,11 +229,16 @@ export const AccountDetailPage: React.FC = () => {
     });
   };
 
-  const handleSaveProduct = (e: React.FormEvent) => {
+  const handleSaveProduct = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!addingProduct || !addingProduct.productName.trim()) return;
-    addAccountProduct(addingProduct);
-    setAddingProduct(null);
+    try {
+      const saved = await addAccountProduct(addingProduct);
+      showToast(`Added product "${saved.productName}"`);
+      setAddingProduct(null);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to add product.', 'error');
+    }
   };
 
   return (

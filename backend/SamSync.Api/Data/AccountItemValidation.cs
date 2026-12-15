@@ -1,0 +1,56 @@
+using System.Globalization;
+using SamSync.Api.Models;
+
+namespace SamSync.Api.Data;
+
+/// <summary>Checks contacts and account products sent from the account page before they are saved.</summary>
+public static class AccountItemValidation
+{
+    /// <summary>Same values as the ck_contacts_permission constraint on shared.contacts.</summary>
+    public static readonly IReadOnlyList<string> Permissions =
+        ["Viewer", "Viewer with reports", "User", "Administrator", "System Administrator", "Licensing Administrator"];
+
+    /// <summary>Contacts inactive this long are flagged on healthchecks (same rule as shared.v_contacts_with_hc_flag).</summary>
+    public const int InactiveDaysForHealthcheckFlag = 90;
+
+    private const int MaxNameLength = 200;
+    private const int MaxTextLength = 2000;
+
+    public static string? ValidateContact(AccountContact contact)
+    {
+        var name = contact.FullName?.Trim() ?? string.Empty;
+        if (name.Length == 0) return "Full name is required.";
+        if (name.Length > MaxNameLength) return $"Full name must be {MaxNameLength} characters or fewer.";
+        if (string.IsNullOrWhiteSpace(contact.AccountId)) return "Account is required.";
+        if (!Permissions.Contains(contact.AccountPermission)) return $"Account permission must be one of: {string.Join(", ", Permissions)}.";
+        if ((contact.Email?.Length ?? 0) > 320) return "Email must be 320 characters or fewer.";
+        if (!string.IsNullOrWhiteSpace(contact.Email) && !contact.Email.Contains('@')) return "Email must be a valid address.";
+        if (!IsBlankOrDate(contact.InviteDate)) return "Invite date must be a date (yyyy-MM-dd).";
+        if (!IsBlankOrDate(contact.LastActivityDate)) return "Last activity date must be a date (yyyy-MM-dd).";
+        string?[] texts = [contact.ApplicationUsername, contact.ApplicationRole, contact.ServiceNowId];
+        if (texts.Any(t => (t?.Length ?? 0) > MaxNameLength)) return $"Text fields must be {MaxNameLength} characters or fewer.";
+        return null;
+    }
+
+    public static string? ValidateProduct(AccountProduct product)
+    {
+        var name = product.ProductName?.Trim() ?? string.Empty;
+        if (name.Length == 0) return "Product name is required.";
+        if (name.Length > MaxNameLength) return $"Product name must be {MaxNameLength} characters or fewer.";
+        if (string.IsNullOrWhiteSpace(product.AccountId)) return "Account is required.";
+        string?[] shortTexts = [product.ProductSet, product.ProductVendor, product.OrderReference, product.Schedule];
+        if (shortTexts.Any(t => (t?.Length ?? 0) > MaxNameLength)) return $"Text fields must be {MaxNameLength} characters or fewer.";
+        if ((product.TestingNote?.Length ?? 0) > MaxTextLength) return $"Testing note must be {MaxTextLength} characters or fewer.";
+        return null;
+    }
+
+    public static DateTimeOffset? ParseDate(string? value)
+        => DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d)
+            ? new DateTimeOffset(d.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero)
+            : null;
+
+    public static bool IsFlagged(DateTimeOffset? lastActive, DateTimeOffset now)
+        => lastActive is not null && lastActive <= now.AddDays(-InactiveDaysForHealthcheckFlag);
+
+    private static bool IsBlankOrDate(string? value) => string.IsNullOrWhiteSpace(value) || ParseDate(value) is not null;
+}

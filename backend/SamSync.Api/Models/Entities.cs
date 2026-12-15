@@ -38,6 +38,25 @@ public sealed class AccountProduct
     public string? RenewalId { get; set; }
     public bool PassedAggregationTest { get; set; }
     public bool PassedPortalTest { get; set; }
+    public string TestingNote { get; set; } = string.Empty;
+}
+
+/// <summary>A customer contact, shown on the account and in a document's Users tab.</summary>
+public sealed class AccountContact
+{
+    public string Id { get; set; } = string.Empty;
+    public string AccountId { get; set; } = string.Empty;
+    public string FullName { get; set; } = string.Empty;
+    public string Email { get; set; } = string.Empty;
+    public string ApplicationUsername { get; set; } = string.Empty;
+    public string ApplicationRole { get; set; } = string.Empty;
+    public string AccountPermission { get; set; } = "User";
+    public string InviteDate { get; set; } = string.Empty;
+    public string LastActivityDate { get; set; } = string.Empty;
+    /// <summary>Read-only: true when the contact hasn't been active for 90 days (same rule as shared.v_contacts_with_hc_flag).</summary>
+    public bool FlagOnHealthcheck { get; set; }
+    public bool IsLeadContact { get; set; }
+    public string? ServiceNowId { get; set; }
 }
 
 public sealed class AccountRenewal

@@ -187,8 +187,8 @@ function loadInitialData(): DataState {
 interface SamSyncDataContextValue extends DataState {
   addAccount: (account: Account) => Promise<Account>;
   updateAccount: (account: Account) => Promise<void>;
-  upsertContact: (contact: AccountContact) => void;
-  addAccountProduct: (product: AccountProduct) => void;
+  upsertContact: (contact: AccountContact) => Promise<AccountContact>;
+  addAccountProduct: (product: AccountProduct) => Promise<AccountProduct>;
   upsertRenewal: (renewal: AccountRenewal) => Promise<void>;
   addProject: (project: ConsultancyProject) => Promise<ConsultancyProject>;
   updateProject: (project: ConsultancyProject) => Promise<void>;
@@ -233,6 +233,8 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
     void Promise.all([
       fetchWithFallback<Account[]>('/accounts', role, data.accounts),
       fetchWithFallback<AccountRenewal[]>('/renewals', role, data.renewals),
+      fetchWithFallback<AccountContact[]>('/contacts', role, data.contacts),
+      fetchWithFallback<AccountProduct[]>('/account-products', role, data.accountProducts),
       fetchWithFallback<ConsultancyProject[]>('/consultancy', role, data.projects),
       fetchWithFallback<ConsultancyTask[]>('/tasks', role, data.tasks),
       fetchWithFallback<SamDocument[]>('/documents', role, data.documents),
@@ -246,11 +248,13 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
     ])
       .then((results) => {
         if (cancelled) return;
-        const [acc, ren, prj, tsk, doc, srv, cas, map, bug, ftr, usr, nte] = results;
+        const [acc, ren, con, apr, prj, tsk, doc, srv, cas, map, bug, ftr, usr, nte] = results;
         setData((prev) => ({
           ...prev,
           accounts: acc.fromApi ? acc.data : prev.accounts,
           renewals: ren.fromApi ? ren.data : prev.renewals,
+          contacts: con.fromApi ? con.data : prev.contacts,
+          accountProducts: apr.fromApi ? apr.data : prev.accountProducts,
           projects: prj.fromApi ? prj.data : prev.projects,
           tasks: tsk.fromApi ? tsk.data : prev.tasks,
           documents: doc.fromApi ? doc.data.map(ensureDocumentShape) : prev.documents,
@@ -304,20 +308,44 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
     }));
   };
 
-  const upsertContact = (contact: AccountContact) => {
+  const upsertContact = async (contact: AccountContact): Promise<AccountContact> => {
+    const exists = data.contacts.some((c) => c.id === contact.id);
+    const res = exists
+      ? await putWithFallback<AccountContact, AccountContact>(
+          `/contacts/${encodeURIComponent(contact.id)}`,
+          role,
+          contact,
+          () => contact
+        )
+      : await postWithFallback<AccountContact, AccountContact>('/contacts', role, contact, () => contact);
+    const saved: AccountContact = { ...contact, ...res.data };
     setData((prev) => {
-      const exists = prev.contacts.some((c) => c.id === contact.id);
+      const list = exists
+        ? prev.contacts.map((c) => (c.id === contact.id ? saved : c))
+        : [saved, ...prev.contacts];
+      // The API keeps one lead contact per account, so mirror that locally.
       return {
         ...prev,
-        contacts: exists
-          ? prev.contacts.map((c) => (c.id === contact.id ? contact : c))
-          : [contact, ...prev.contacts],
+        contacts: saved.isLeadContact
+          ? list.map((c) =>
+              c.id !== saved.id && c.accountId === saved.accountId ? { ...c, isLeadContact: false } : c
+            )
+          : list,
       };
     });
+    return saved;
   };
 
-  const addAccountProduct = (product: AccountProduct) => {
-    setData((prev) => ({ ...prev, accountProducts: [product, ...prev.accountProducts] }));
+  const addAccountProduct = async (product: AccountProduct): Promise<AccountProduct> => {
+    const res = await postWithFallback<AccountProduct, AccountProduct>(
+      '/account-products',
+      role,
+      product,
+      () => product
+    );
+    const saved: AccountProduct = { ...product, ...res.data };
+    setData((prev) => ({ ...prev, accountProducts: [saved, ...prev.accountProducts] }));
+    return saved;
   };
 
   const upsertRenewal = async (renewal: AccountRenewal) => {

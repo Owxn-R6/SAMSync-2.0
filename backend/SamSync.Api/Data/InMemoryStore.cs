@@ -182,6 +182,16 @@ public sealed class InMemoryStore
     public List<CustomPage> CustomPages { get; } = [];
     public List<SharedApiClient> ApiClients { get; } = [];
 
+    public List<AccountContact> Contacts { get; } =
+    [
+        new()
+        {
+            Id = "cnt-001", AccountId = "acc-001", FullName = "David Finch", Email = "david.finch@example.test",
+            ApplicationUsername = "dfinch", ApplicationRole = "IT Asset Manager", AccountPermission = "Administrator",
+            InviteDate = "2025-03-01", LastActivityDate = "2026-11-28", IsLeadContact = true
+        }
+    ];
+
     public List<AccountProduct> AccountProducts { get; } =
     [
         new()

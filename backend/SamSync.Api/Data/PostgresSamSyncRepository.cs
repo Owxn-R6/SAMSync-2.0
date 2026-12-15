@@ -898,6 +898,215 @@ public sealed class PostgresSamSyncRepository(
 
     private static string? NullIfBlank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
+    public async Task<IReadOnlyList<AccountContact>> GetContactsAsync(CancellationToken ct = default)
+    {
+        var contacts = await db.Contacts.AsNoTracking()
+            .Where(c => c.ArchivedAt == null)
+            .OrderBy(c => c.FullName)
+            .ToListAsync(ct);
+        var now = DateTimeOffset.UtcNow;
+        return contacts.Select(c => ToContactDto(c, now)).ToList();
+    }
+
+    public async Task<ContactMutationResult> CreateContactAsync(AccountContact contact, string actorEmail, CancellationToken ct = default)
+    {
+        if (!Guid.TryParse(contact.AccountId, out var accountId)
+            || !await db.Accounts.AnyAsync(a => a.Id == accountId && a.ArchivedAt == null, ct))
+        {
+            return new ContactMutationResult(AccountItemMutationStatus.AccountNotFound);
+        }
+
+        var actor = await FindUserByEmailAsync(actorEmail, ct);
+        var now = DateTimeOffset.UtcNow;
+        var entity = new SharedContact
+        {
+            Id = Guid.NewGuid(),
+            AccountId = accountId,
+            CreatedAt = now,
+            CreatedByUserId = actor?.Id
+        };
+        ApplyContactFields(entity, contact, actor?.Id, now);
+        db.Contacts.Add(entity);
+        if (entity.IsLeadContact) await ClearOtherLeadContactsAsync(accountId, entity.Id, ct);
+        AddAuditLog(actor?.Id, actorEmail, "ContactCreated", "shared", "contacts", entity.Id, new { entity.FullName, entity.AccountId }, now);
+        await db.SaveChangesAsync(ct);
+        return new ContactMutationResult(AccountItemMutationStatus.Success, ToContactDto(entity, now));
+    }
+
+    public async Task<ContactMutationResult> UpdateContactAsync(string id, AccountContact updated, string actorEmail, CancellationToken ct = default)
+    {
+        if (!Guid.TryParse(id, out var contactId)) return new ContactMutationResult(AccountItemMutationStatus.NotFound);
+        var entity = await db.Contacts.FirstOrDefaultAsync(c => c.Id == contactId && c.ArchivedAt == null, ct);
+        if (entity is null) return new ContactMutationResult(AccountItemMutationStatus.NotFound);
+
+        var actor = await FindUserByEmailAsync(actorEmail, ct);
+        var now = DateTimeOffset.UtcNow;
+        ApplyContactFields(entity, updated, actor?.Id, now);
+        if (entity.IsLeadContact) await ClearOtherLeadContactsAsync(entity.AccountId, entity.Id, ct);
+        AddAuditLog(actor?.Id, actorEmail, "ContactUpdated", "shared", "contacts", entity.Id, new { entity.FullName, entity.AccountPermission }, now);
+        await db.SaveChangesAsync(ct);
+        return new ContactMutationResult(AccountItemMutationStatus.Success, ToContactDto(entity, now));
+    }
+
+    /// <summary>Copies the fields a person edits. The account link is set on create only.</summary>
+    private static void ApplyContactFields(SharedContact entity, AccountContact src, Guid? actorId, DateTimeOffset now)
+    {
+        entity.FullName = src.FullName.Trim();
+        entity.Email = NullIfBlank(src.Email);
+        entity.JobRole = NullIfBlank(src.ApplicationRole);
+        entity.AccountPermission = src.AccountPermission;
+        entity.SnowPortalUsername = NullIfBlank(src.ApplicationUsername);
+        entity.ApplicationInvitedAt = AccountItemValidation.ParseDate(src.InviteDate);
+        entity.ApplicationLastActiveAt = AccountItemValidation.ParseDate(src.LastActivityDate);
+        entity.IsLeadContact = src.IsLeadContact;
+        if (!string.IsNullOrWhiteSpace(src.ServiceNowId)) entity.ServicenowContactId = src.ServiceNowId.Trim();
+        entity.UpdatedAt = now;
+        entity.UpdatedByUserId = actorId;
+    }
+
+    private async Task ClearOtherLeadContactsAsync(Guid accountId, Guid keepId, CancellationToken ct)
+    {
+        var others = await db.Contacts
+            .Where(c => c.AccountId == accountId && c.Id != keepId && c.IsLeadContact && c.ArchivedAt == null)
+            .ToListAsync(ct);
+        foreach (var c in others) c.IsLeadContact = false;
+    }
+
+    private static AccountContact ToContactDto(SharedContact c, DateTimeOffset now) => new()
+    {
+        Id = c.Id.ToString(),
+        AccountId = c.AccountId.ToString(),
+        FullName = c.FullName,
+        Email = c.Email ?? string.Empty,
+        ApplicationUsername = c.SnowPortalUsername ?? string.Empty,
+        ApplicationRole = c.JobRole ?? string.Empty,
+        AccountPermission = c.AccountPermission ?? "User",
+        InviteDate = c.ApplicationInvitedAt?.ToString("yyyy-MM-dd") ?? string.Empty,
+        LastActivityDate = c.ApplicationLastActiveAt?.ToString("yyyy-MM-dd") ?? string.Empty,
+        FlagOnHealthcheck = AccountItemValidation.IsFlagged(c.ApplicationLastActiveAt, now),
+        IsLeadContact = c.IsLeadContact,
+        ServiceNowId = c.ServicenowContactId
+    };
+
+    public async Task<IReadOnlyList<AccountProduct>> GetAccountProductsAsync(CancellationToken ct = default)
+    {
+        var rows = await db.AccountProducts.AsNoTracking().Where(p => p.ArchivedAt == null).ToListAsync(ct);
+        var products = await db.Products.AsNoTracking().ToDictionaryAsync(p => p.Id, ct);
+        var accounts = await db.Accounts.AsNoTracking().ToDictionaryAsync(a => a.Id, a => a.Name, ct);
+        var renewalLinks = await db.RenewalProducts.AsNoTracking().ToListAsync(ct);
+        var renewalByProduct = renewalLinks
+            .GroupBy(r => r.AccountProductId)
+            .ToDictionary(g => g.Key, g => g.First().RenewalId);
+
+        return rows
+            .Select(r => ToAccountProductDto(r, products.GetValueOrDefault(r.ProductId),
+                accounts.GetValueOrDefault(r.AccountId), renewalByProduct.TryGetValue(r.Id, out var ren) ? ren : null))
+            .OrderBy(p => p.AccountName).ThenBy(p => p.ProductName)
+            .ToList();
+    }
+
+    public async Task<AccountProductMutationResult> CreateAccountProductAsync(AccountProduct product, string actorEmail, CancellationToken ct = default)
+    {
+        if (!Guid.TryParse(product.AccountId, out var accountId)) return new AccountProductMutationResult(AccountItemMutationStatus.AccountNotFound);
+        var account = await db.Accounts.AsNoTracking().FirstOrDefaultAsync(a => a.Id == accountId && a.ArchivedAt == null, ct);
+        if (account is null) return new AccountProductMutationResult(AccountItemMutationStatus.AccountNotFound);
+
+        var actor = await FindUserByEmailAsync(actorEmail, ct);
+        var now = DateTimeOffset.UtcNow;
+        var catalogProduct = await FindOrCreateProductAsync(product, actor?.Id, now, ct);
+        var entity = new SharedAccountProduct
+        {
+            Id = Guid.NewGuid(),
+            AccountId = accountId,
+            ProductId = catalogProduct.Id,
+            CreatedAt = now,
+            CreatedByUserId = actor?.Id
+        };
+        ApplyAccountProductFields(entity, product, actor?.Id, now);
+        db.AccountProducts.Add(entity);
+        AddAuditLog(actor?.Id, actorEmail, "AccountProductCreated", "shared", "account_products", entity.Id,
+            new { catalogProduct.ProductName, entity.AccountId }, now);
+        await db.SaveChangesAsync(ct);
+        return new AccountProductMutationResult(AccountItemMutationStatus.Success,
+            ToAccountProductDto(entity, catalogProduct, account.Name, null));
+    }
+
+    public async Task<AccountProductMutationResult> UpdateAccountProductAsync(string id, AccountProduct updated, string actorEmail, CancellationToken ct = default)
+    {
+        if (!Guid.TryParse(id, out var rowId)) return new AccountProductMutationResult(AccountItemMutationStatus.NotFound);
+        var entity = await db.AccountProducts.FirstOrDefaultAsync(p => p.Id == rowId && p.ArchivedAt == null, ct);
+        if (entity is null) return new AccountProductMutationResult(AccountItemMutationStatus.NotFound);
+
+        var actor = await FindUserByEmailAsync(actorEmail, ct);
+        var now = DateTimeOffset.UtcNow;
+        var catalogProduct = await FindOrCreateProductAsync(updated, actor?.Id, now, ct);
+        entity.ProductId = catalogProduct.Id;
+        ApplyAccountProductFields(entity, updated, actor?.Id, now);
+        AddAuditLog(actor?.Id, actorEmail, "AccountProductUpdated", "shared", "account_products", entity.Id,
+            new { catalogProduct.ProductName, entity.PassedAggregationTest, entity.PassedPortalTest }, now);
+        await db.SaveChangesAsync(ct);
+
+        var accountName = await db.Accounts.AsNoTracking().Where(a => a.Id == entity.AccountId).Select(a => a.Name).FirstOrDefaultAsync(ct);
+        var renewalId = await db.RenewalProducts.AsNoTracking().Where(r => r.AccountProductId == entity.Id).Select(r => (Guid?)r.RenewalId).FirstOrDefaultAsync(ct);
+        return new AccountProductMutationResult(AccountItemMutationStatus.Success,
+            ToAccountProductDto(entity, catalogProduct, accountName, renewalId));
+    }
+
+    /// <summary>
+    /// Products are a shared catalogue keyed by name (uq_products_product_name). An existing
+    /// product is reused as it is; a new name adds a catalogue entry with the set and vendor given.
+    /// </summary>
+    private async Task<SharedProduct> FindOrCreateProductAsync(AccountProduct src, Guid? actorId, DateTimeOffset now, CancellationToken ct)
+    {
+        var name = src.ProductName.Trim();
+        var existing = db.Products.Local.FirstOrDefault(p => p.ProductName == name)
+            ?? await db.Products.FirstOrDefaultAsync(p => p.ProductName == name, ct);
+        if (existing is not null) return existing;
+
+        var set = string.IsNullOrWhiteSpace(src.ProductSet) ? "Other" : src.ProductSet.Trim();
+        var created = new SharedProduct
+        {
+            Id = Guid.NewGuid(),
+            ProductName = name,
+            ProductSet = set,
+            ProductVendor = string.IsNullOrWhiteSpace(src.ProductVendor) ? "Other" : src.ProductVendor.Trim(),
+            IsConnector = set.Contains("Connector", StringComparison.OrdinalIgnoreCase),
+            CreatedAt = now,
+            CreatedByUserId = actorId,
+            UpdatedAt = now,
+            UpdatedByUserId = actorId
+        };
+        db.Products.Add(created);
+        return created;
+    }
+
+    private static void ApplyAccountProductFields(SharedAccountProduct entity, AccountProduct src, Guid? actorId, DateTimeOffset now)
+    {
+        entity.OrderRef = NullIfBlank(src.OrderReference);
+        entity.Schedule = NullIfBlank(src.Schedule);
+        entity.PassedAggregationTest = src.PassedAggregationTest;
+        entity.PassedPortalTest = src.PassedPortalTest;
+        entity.TestingNote = NullIfBlank(src.TestingNote);
+        entity.UpdatedAt = now;
+        entity.UpdatedByUserId = actorId;
+    }
+
+    private static AccountProduct ToAccountProductDto(SharedAccountProduct r, SharedProduct? p, string? accountName, Guid? renewalId) => new()
+    {
+        Id = r.Id.ToString(),
+        AccountId = r.AccountId.ToString(),
+        AccountName = accountName ?? string.Empty,
+        ProductName = p?.ProductName ?? string.Empty,
+        ProductSet = p?.ProductSet ?? string.Empty,
+        ProductVendor = p?.ProductVendor ?? string.Empty,
+        OrderReference = r.OrderRef ?? string.Empty,
+        Schedule = r.Schedule ?? string.Empty,
+        RenewalId = renewalId?.ToString(),
+        PassedAggregationTest = r.PassedAggregationTest,
+        PassedPortalTest = r.PassedPortalTest,
+        TestingNote = r.TestingNote ?? string.Empty
+    };
+
     public async Task<IReadOnlyList<SupportCase>> GetCasesAsync(CancellationToken ct = default)
     {
         var cases = await db.Cases.AsNoTracking()
