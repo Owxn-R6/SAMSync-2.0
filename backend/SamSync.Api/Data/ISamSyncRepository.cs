@@ -81,6 +81,11 @@ public interface ISamSyncRepository
     /// <summary>Takes a name off a people list. Accounts that use it keep it until they are changed.</summary>
     Task<bool> RemoveFieldListItemAsync(string category, string id, string actorEmail, CancellationToken ct = default);
     Task<bool> DeleteAccountAsync(string id, string actorEmail, CancellationToken ct = default);
+    /// <summary>
+    /// Marks the account as retired (the customer left the service) or reinstates it. Everything on the account
+    /// is kept for reporting. Null when there's no such account.
+    /// </summary>
+    Task<Account?> SetAccountRetiredAsync(string id, bool retired, string? reason, string actorEmail, CancellationToken ct = default);
     /// <summary>ORBIT's technical health and engagement for an account, as ORBIT saved them. Null when there's no such account.</summary>
     Task<OrbitIndicators?> GetOrbitIndicatorsAsync(string accountId, CancellationToken ct = default);
 

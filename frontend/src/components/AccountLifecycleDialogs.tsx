@@ -1,0 +1,172 @@
+import React, { useEffect, useState } from 'react';
+import { X } from 'lucide-react';
+import { MAX_RETIRE_REASON_LENGTH } from '../data/accountStatus';
+
+function useEscape(onClose: () => void) {
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
+}
+
+interface RetireProps {
+  accountName: string;
+  onConfirm: (reason: string) => Promise<void>;
+  onClose: () => void;
+}
+
+/** Asks before retiring an account, with an optional reason for reporting. */
+export const RetireAccountDialog: React.FC<RetireProps> = ({ accountName, onConfirm, onClose }) => {
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  useEscape(onClose);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      await onConfirm(reason.trim());
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to retire the account.');
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="overlay-center" onClick={onClose}>
+      <div
+        className="modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="retire-account-title"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="modal-header">
+          <h3 id="retire-account-title">Retire {accountName}?</h3>
+          <button type="button" className="btn-icon" aria-label="Close" onClick={onClose}>
+            <X size={18} />
+          </button>
+        </div>
+        <form onSubmit={submit}>
+          <div className="modal-body">
+            {error && (
+              <div className="alert-error" role="alert">
+                {error}
+              </div>
+            )}
+            <p className="page-desc" style={{ marginTop: 0 }}>
+              Use this when the customer has left the service. The account and everything on it are kept for
+              reporting, it is marked Retired and hidden from the Accounts list unless you filter for it, and it
+              shows as inactive in ORBIT. You can reinstate it later.
+            </p>
+            <div className="form-group full">
+              <label htmlFor="retire-reason">Reason (optional)</label>
+              <textarea
+                id="retire-reason"
+                className="input"
+                rows={3}
+                maxLength={MAX_RETIRE_REASON_LENGTH}
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                placeholder="e.g. Contract ended, moved to another supplier"
+              />
+            </div>
+          </div>
+          <div className="modal-footer">
+            <button type="button" className="btn" onClick={onClose}>
+              Cancel
+            </button>
+            <button type="submit" className="btn btn-primary" disabled={busy}>
+              {busy ? 'Retiring...' : 'Retire account'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};
+
+interface DeleteProps {
+  accountName: string;
+  onConfirm: () => Promise<void>;
+  onClose: () => void;
+}
+
+/** Asks an Admin to type the account's name before deleting it. */
+export const DeleteAccountDialog: React.FC<DeleteProps> = ({ accountName, onConfirm, onClose }) => {
+  const [typed, setTyped] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  useEscape(onClose);
+  const matches = typed.trim() === accountName.trim();
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!matches) return;
+    setBusy(true);
+    setError('');
+    try {
+      await onConfirm();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to delete the account.');
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="overlay-center" onClick={onClose}>
+      <div
+        className="modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="delete-account-title"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="modal-header">
+          <h3 id="delete-account-title">Delete {accountName}?</h3>
+          <button type="button" className="btn-icon" aria-label="Close" onClick={onClose}>
+            <X size={18} />
+          </button>
+        </div>
+        <form onSubmit={submit}>
+          <div className="modal-body">
+            {error && (
+              <div className="alert-error" role="alert">
+                {error}
+              </div>
+            )}
+            <p className="page-desc" style={{ marginTop: 0 }}>
+              The account, its contacts, products and renewals disappear from SAMSync and ORBIT, and it drops out of
+              reports. If the customer has just left, retire the account instead so its data stays for reporting.
+            </p>
+            <div className="form-group full">
+              <label htmlFor="delete-confirm">
+                Type <strong>{accountName}</strong> to confirm
+              </label>
+              <input
+                id="delete-confirm"
+                className="input"
+                autoComplete="off"
+                value={typed}
+                onChange={(e) => setTyped(e.target.value)}
+              />
+            </div>
+          </div>
+          <div className="modal-footer">
+            <button type="button" className="btn" onClick={onClose}>
+              Cancel
+            </button>
+            <button type="submit" className="btn btn-danger" disabled={!matches || busy}>
+              {busy ? 'Deleting...' : 'Delete account'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};

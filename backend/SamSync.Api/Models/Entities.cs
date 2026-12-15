@@ -24,6 +24,18 @@ public sealed class Account
     public string AccountManager { get; set; } = string.Empty;
     public string BillingSchedule { get; set; } = string.Empty;
     public string Vendors { get; set; } = string.Empty;
+
+    // Retirement is read-only here: it only changes through POST /api/accounts/{id}/retire and /reinstate.
+    public bool IsRetired { get; set; }
+    public string? RetiredAt { get; set; }
+    public string? RetiredBy { get; set; }
+    public string? RetiredReason { get; set; }
+}
+
+/// <summary>Body of POST /api/accounts/{id}/retire.</summary>
+public sealed class RetireAccountRequest
+{
+    public string? Reason { get; set; }
 }
 
 /// <summary>A name on one of the account screen's people lists (Intelligence Analyst, ITXM Specialist).</summary>

@@ -25,7 +25,8 @@ $sqlFiles = @(
     (Join-Path $scriptDir '013_document_generator.sql'),
     (Join-Path $scriptDir '015_account_dropdown_lookups.sql'),   # 014 is a one-off, run by hand
     (Join-Path $scriptDir '016_account_people_lists.sql'),
-    (Join-Path $scriptDir '017_orbit_account_indicators.sql')
+    (Join-Path $scriptDir '017_orbit_account_indicators.sql'),
+    (Join-Path $scriptDir '018_account_retirement.sql')
 )
 
 $securePwd = Read-Host -AsSecureString "Enter PostgreSQL password for '$AdminUser'"

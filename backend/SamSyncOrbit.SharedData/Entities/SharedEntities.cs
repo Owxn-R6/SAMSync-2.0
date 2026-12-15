@@ -76,6 +76,10 @@ public sealed class SharedAccount
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
     public Guid? UpdatedByUserId { get; set; }
     public DateTimeOffset? ArchivedAt { get; set; }
+    /// <summary>Set when the customer left the service. The account and its data stay for reporting (db/018).</summary>
+    public DateTimeOffset? RetiredAt { get; set; }
+    public Guid? RetiredByUserId { get; set; }
+    public string? RetiredReason { get; set; }
 }
 
 public sealed class SharedAccountIdentifier

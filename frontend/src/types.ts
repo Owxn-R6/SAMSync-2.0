@@ -97,6 +97,11 @@ export interface Account {
   enableTier2Uploads: boolean;
   archiveMachines: boolean;
   saasReporting: boolean;
+  /** Retired when the customer left the service. Its data is kept for reporting. Only the retire and reinstate actions change these. */
+  isRetired?: boolean;
+  retiredAt?: string | null;
+  retiredBy?: string | null;
+  retiredReason?: string | null;
 }
 
 export interface AccountContact {
