@@ -64,6 +64,31 @@ export const AccountDetailPage: React.FC = () => {
     }
   }, [sourceAccount]);
 
+  const canWrite = can('accounts:write');
+
+  // Declared before the not-found return below so the hooks run in the same order on every render.
+  const handleSave = async () => {
+    if (!canWrite || !draft) return;
+    await updateAccount(draft);
+    setDirty(false);
+    setSavedNotice(true);
+    showToast(`Saved account "${draft.name}"`);
+    if (!draft.isHotCustomer && tab === 'hot') {
+      setTab('summary');
+    }
+  };
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && dirty && canWrite) {
+        e.preventDefault();
+        void handleSave();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
+
   if (!sourceAccount || !draft) {
     return (
       <div className="card">
@@ -77,7 +102,6 @@ export const AccountDetailPage: React.FC = () => {
     );
   }
 
-  const canWrite = can('accounts:write');
   const accountContacts = contacts.filter((c) => c.accountId === sourceAccount.id);
   const primaryContact =
     accountContacts.find((c) => c.id === draft.primaryContactId) ??
@@ -95,34 +119,12 @@ export const AccountDetailPage: React.FC = () => {
     setSavedNotice(false);
   };
 
-  const handleSave = async () => {
-    if (!canWrite) return;
-    await updateAccount(draft);
-    setDirty(false);
-    setSavedNotice(true);
-    showToast(`Saved account "${draft.name}"`);
-    if (!draft.isHotCustomer && tab === 'hot') {
-      setTab('summary');
-    }
-  };
-
   const handleDiscard = () => {
     setDraft({ ...sourceAccount });
     setDirty(false);
     setSavedNotice(false);
     showToast('Discarded unsaved account changes', 'info');
   };
-
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && dirty && canWrite) {
-        e.preventDefault();
-        void handleSave();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  });
 
   const startNewRenewal = () => {
     const today = new Date().toISOString().slice(0, 10);

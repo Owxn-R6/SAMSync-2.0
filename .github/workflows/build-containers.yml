@@ -11,7 +11,12 @@ permissions:
   packages: write
 
 jobs:
+  # Images are only pushed once the .NET tests and the frontend checks pass
+  checks:
+    uses: ./.github/workflows/samsync-ci.yml
+
   build-and-push:
+    needs: checks
     runs-on: ubuntu-latest
     strategy:
       matrix:

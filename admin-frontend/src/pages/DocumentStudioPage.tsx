@@ -840,7 +840,7 @@ export const DocumentStudioPage: React.FC<DocumentStudioPageProps> = ({ onToast 
 
   const handleSaveLibrarySection = async (e: React.FormEvent) => {
     e.preventDefault();
-    let parsedBlocks: DocumentBlock[] = [];
+    let parsedBlocks: DocumentBlock[];
     try {
       parsedBlocks = JSON.parse(secFormBlocksJson) as DocumentBlock[];
       if (!Array.isArray(parsedBlocks)) throw new Error('Blocks JSON must be an array');
