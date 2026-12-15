@@ -215,7 +215,7 @@ export const Layout: React.FC = () => {
         {/* No top bar: everything that was in it now lives in this menu, the way ORBIT does it */}
         <div className="sidebar-brand">
           <Link to="/" className="brand-mark" aria-label="SAMSync Home">
-            <SamSyncLogo className="brand-logo" tone="surface" decorative />
+            <SamSyncLogo className="brand-logo" tone="chrome" decorative />
           </Link>
           <div className="sidebar-brand-actions">
             {!collapsed && <NotificationCenter apiConnected={apiConnected} />}
