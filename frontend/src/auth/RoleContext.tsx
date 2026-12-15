@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { isLocalDevHost } from '../api/client';
+import { CSRF_HEADER, isLocalDevHost } from '../api/client';
 import { AppUser, AuthUser, ImpersonationInfo, RoleName } from '../types';
 
 export type PermissionAction =
@@ -223,7 +223,7 @@ export const RoleProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const res = await fetch('/api/auth/login', {
       method: 'POST',
       credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { ...CSRF_HEADER, 'Content-Type': 'application/json' },
       body: JSON.stringify({ email, password, rememberMe }),
     });
 
@@ -249,6 +249,7 @@ export const RoleProvider: React.FC<{ children: React.ReactNode }> = ({ children
       await fetch('/api/auth/logout', {
         method: 'POST',
         credentials: 'include',
+        headers: { ...CSRF_HEADER },
       });
     } finally {
       setUser(null);
@@ -264,7 +265,7 @@ export const RoleProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const res = await fetch('/api/auth/change-password', {
         method: 'POST',
         credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { ...CSRF_HEADER, 'Content-Type': 'application/json' },
         body: JSON.stringify({ currentPassword, newPassword }),
       });
 
@@ -296,6 +297,7 @@ export const RoleProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const res = await fetch('/api/auth/impersonate/stop', {
         method: 'POST',
         credentials: 'include',
+        headers: { ...CSRF_HEADER },
       });
 
       if (!res.ok) {
@@ -320,6 +322,7 @@ export const RoleProvider: React.FC<{ children: React.ReactNode }> = ({ children
           method: 'POST',
           credentials: 'include',
           headers: {
+            ...CSRF_HEADER,
             'Content-Type': 'application/json',
             'X-Dev-Role': demoImpersonatedUser.role,
             'X-Dev-User': demoImpersonatedUser.email,

@@ -80,6 +80,7 @@ if (enableSwagger)
 
 app.UseResponseCompression();
 app.UseCors("LocalFrontend");
+app.UseMiddleware<CsrfHeaderMiddleware>();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();

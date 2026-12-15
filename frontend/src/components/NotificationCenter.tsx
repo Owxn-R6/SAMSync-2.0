@@ -11,7 +11,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { fetchWithFallback, isLocalDevHost } from '../api/client';
+import { CSRF_HEADER, fetchWithFallback, isLocalDevHost } from '../api/client';
 import { useRole } from '../auth/RoleContext';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
@@ -102,7 +102,7 @@ function loadDemoPreferences(): NotificationPreferences {
 }
 
 function buildRequestHeaders(role: RoleName, contentType?: string): Record<string, string> {
-  const headers: Record<string, string> = {};
+  const headers: Record<string, string> = { ...CSRF_HEADER };
   if (contentType) headers['Content-Type'] = contentType;
   if (isLocalDevHost()) {
     headers['X-Dev-Role'] = role;

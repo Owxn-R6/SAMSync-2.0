@@ -31,8 +31,14 @@ export function isLocalDevHost(): boolean {
   return window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
 }
 
+/**
+ * SAMSync.Api refuses a POST, PUT, PATCH or DELETE without this header (CSRF defence, issue #15).
+ * KEEP IN STEP with CsrfHeaderMiddleware in backend/SamSync.Api/Auth.
+ */
+export const CSRF_HEADER = { 'X-Requested-With': 'SamSync' } as const;
+
 function buildHeaders(role: RoleName, contentType?: string): Record<string, string> {
-  const headers: Record<string, string> = {};
+  const headers: Record<string, string> = { ...CSRF_HEADER };
   if (contentType) {
     headers['Content-Type'] = contentType;
   }
