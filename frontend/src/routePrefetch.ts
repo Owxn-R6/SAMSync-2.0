@@ -17,9 +17,7 @@ export const loadConsultancyDetailPage = () => import('./pages/ConsultancyDetail
 export const loadTasksPage = () => import('./pages/TasksPage');
 export const loadDocumentsPage = () => import('./pages/DocumentsPage');
 export const loadDocumentDetailPage = () => import('./pages/DocumentDetailPage');
-export const loadServerOverviewPage = () => import('./pages/ServerOverviewPage');
 export const loadReportingPage = () => import('./pages/ReportingPage');
-export const loadBugsFeaturesPage = () => import('./pages/BugsFeaturesPage');
 export const loadCasesPage = () => import('./pages/CasesPage');
 export const loadCaseDetailPage = () => import('./pages/CaseDetailPage');
 export const loadServiceNowMappingPage = () => import('./pages/ServiceNowMappingPage');
@@ -33,9 +31,7 @@ const ROUTE_LOADERS: { prefix: string; exact?: boolean; loader: () => Promise<un
   { prefix: '/consultancy', loader: loadConsultancyPage },
   { prefix: '/tasks', loader: loadTasksPage },
   { prefix: '/documents', loader: loadDocumentsPage },
-  { prefix: '/servers', loader: loadServerOverviewPage },
   { prefix: '/reporting', loader: loadReportingPage },
-  { prefix: '/bugs-features', loader: loadBugsFeaturesPage },
   { prefix: '/cases', loader: loadCasesPage },
   { prefix: '/mappings', loader: loadServiceNowMappingPage },
   { prefix: '/calendar-admin', loader: loadCalendarAdminPage },

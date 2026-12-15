@@ -7,21 +7,13 @@ import { useToast } from '../context/ToastContext';
 
 export const HomePage: React.FC = () => {
   const { isAuthenticatedMode } = useRole();
-  const { accounts, renewals, projects, servers, cases, mappings, resetDemoData } =
+  const { accounts, renewals, projects, cases, mappings, resetDemoData } =
     useSamSyncData();
   const { showToast } = useToast();
 
   const hotAccounts = accounts.filter((a) => a.isHotCustomer);
   const sortedRenewals = [...renewals].sort((a, b) => a.endDate.localeCompare(b.endDate));
   const flaggedRenewals = sortedRenewals.filter((r) => r.expired || r.noticeServed);
-
-  const serverAlerts = servers.filter((srv) => {
-    const cpuCrit = srv.cpuUsagePercent > 90;
-    const lowDisk = srv.drives.some((d) => (d.freeGb / d.totalGb) * 100 < 10);
-    const stoppedService = srv.services.some((s) => s.status !== 'Running');
-    const failedAuto = srv.automations.some((a) => a.lastRunStatus === 'Failed');
-    return cpuCrit || lowDisk || stoppedService || failedAuto;
-  });
 
   const openCases = cases.filter((c) => c.isActive);
   const pendingMappings = mappings.filter((m) => m.status === 'Pending');
@@ -39,7 +31,7 @@ export const HomePage: React.FC = () => {
         <div>
           <h1>Operations overview</h1>
           <p className="page-desc">
-            Active escalations, upcoming renewals, hosted server exceptions, and open cases across {accounts.length} managed accounts and {activeProjects.length} active projects
+            Active escalations, upcoming renewals and open cases across {accounts.length} managed accounts and {activeProjects.length} active projects
           </p>
         </div>
         {!isAuthenticatedMode && (
@@ -71,14 +63,6 @@ export const HomePage: React.FC = () => {
           </div>
           <div className="kpi-value">{flaggedRenewals.length}</div>
           <div className="kpi-sub">Expired or notice served ({renewals.length} total)</div>
-        </Link>
-        <Link to="/servers" className="kpi-card">
-          <div className="kpi-label">
-            <span>Server alerts</span>
-            <span className={`status-dot ${serverAlerts.length > 0 ? 'dot-red' : 'dot-green'}`} aria-hidden="true" />
-          </div>
-          <div className="kpi-value">{serverAlerts.length}</div>
-          <div className="kpi-sub">Of {servers.length} hosted Snow servers</div>
         </Link>
         <Link to="/cases" className="kpi-card">
           <div className="kpi-label">
@@ -167,42 +151,6 @@ export const HomePage: React.FC = () => {
         </div>
 
         <div>
-          <div className="card">
-            <div className="card-header">
-              <h2>Server health exceptions</h2>
-              <Link className="table-link" to="/servers" style={{ fontSize: 12.5, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                <span>Server overview</span>
-                <ArrowRight size={14} strokeWidth={1.5} aria-hidden="true" />
-              </Link>
-            </div>
-            <div className="card-body">
-              {serverAlerts.length === 0 ? (
-                <div className="empty-state" style={{ padding: '16px 12px' }}>
-                  <p style={{ margin: 0 }}>All hosted servers reporting nominal telemetry</p>
-                </div>
-              ) : (
-                <div className="triage-list">
-                  {serverAlerts.map((srv) => (
-                    <Link key={srv.id} to="/servers" className="triage-item">
-                      <div>
-                        <div className="triage-item-title mono-id" style={{ color: 'var(--text)', fontSize: 13 }}>
-                          {srv.serverName}
-                        </div>
-                        <div className="triage-item-meta">
-                          {srv.accountName} &bull; CPU {srv.cpuUsagePercent}% &bull; {srv.purpose}
-                        </div>
-                      </div>
-                      <span className="status-inline">
-                        <span className="status-dot dot-red" aria-hidden="true" />
-                        <span>Attention</span>
-                      </span>
-                    </Link>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-
           <div className="card" style={{ marginBottom: 0 }}>
             <div className="card-header">
               <h2>Open support cases and mappings</h2>

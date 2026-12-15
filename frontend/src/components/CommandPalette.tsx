@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Activity,
   Briefcase,
   Building2,
   Compass,
@@ -32,14 +31,13 @@ const ROUTE_ENTRIES: PaletteEntry[] = [
   { id: 'nav-consultancy', label: 'Consultancy Projects', subtitle: 'Delivery & order pipeline', category: 'Navigate', to: '/consultancy', icon: <Briefcase size={15} /> },
   { id: 'nav-tasks', label: 'Consultancy Tasks', subtitle: 'Project delivery tasks', category: 'Navigate', to: '/tasks', icon: <Compass size={15} /> },
   { id: 'nav-docs', label: 'Documents', subtitle: 'Healthchecks & Buildsheets', category: 'Navigate', to: '/documents', icon: <FileText size={15} /> },
-  { id: 'nav-servers', label: 'Server Overview', subtitle: 'Hosted server telemetry', category: 'Navigate', to: '/servers', icon: <Activity size={15} /> },
   { id: 'nav-reporting', label: 'Reporting', subtitle: 'Joined renewal exposure report', category: 'Navigate', to: '/reporting', icon: <Compass size={15} /> },
   { id: 'nav-cases', label: 'Support Cases', subtitle: 'Active and closed tickets', category: 'Navigate', to: '/cases', icon: <Ticket size={15} /> },
   { id: 'nav-mappings', label: 'ServiceNow Mappings', subtitle: 'Account ID reconciliation', category: 'Navigate', to: '/mappings', icon: <Compass size={15} /> },
 ];
 
 export const CommandPalette: React.FC<CommandPaletteProps> = ({ open, onClose }) => {
-  const { accounts, projects, documents, cases, servers } = useSamSyncData();
+  const { accounts, projects, documents, cases } = useSamSyncData();
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
@@ -77,17 +75,9 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ open, onClose })
       to: `/cases/${c.id}`,
       icon: <Ticket size={15} />,
     }));
-    const srvItems: PaletteEntry[] = servers.map((s) => ({
-      id: `srv-${s.id}`,
-      label: s.serverName,
-      subtitle: `${s.accountName} • ${s.purpose}`,
-      category: 'Server',
-      to: '/servers',
-      icon: <Activity size={15} />,
-    }));
 
-    return [...accItems, ...prjItems, ...docItems, ...caseItems, ...srvItems, ...ROUTE_ENTRIES];
-  }, [accounts, projects, documents, cases, servers]);
+    return [...accItems, ...prjItems, ...docItems, ...caseItems, ...ROUTE_ENTRIES];
+  }, [accounts, projects, documents, cases]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();

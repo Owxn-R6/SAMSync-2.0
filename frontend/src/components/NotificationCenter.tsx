@@ -38,11 +38,9 @@ const ROUTE_PRESETS: { label: string; value: string }[] = [
   { label: 'Consultancy (/consultancy)', value: '/consultancy' },
   { label: 'Consultancy Tasks (/tasks)', value: '/tasks' },
   { label: 'Documents (/documents)', value: '/documents' },
-  { label: 'Server Overview (/servers)', value: '/servers' },
   { label: 'Cases (/cases)', value: '/cases' },
   { label: 'ServiceNow Mappings (/mappings)', value: '/mappings' },
   { label: 'Reporting (/reporting)', value: '/reporting' },
-  { label: 'Bugs & Features (/bugs-features)', value: '/bugs-features' },
   { label: 'Custom relative path...', value: '__custom__' },
 ];
 
