@@ -1077,6 +1077,10 @@ public sealed class PostgresSamSyncRepository(
             UpdatedByUserId = actorId
         };
         db.Products.Add(created);
+        // The model maps no relationship between products and account_products, so EF can't order
+        // the inserts itself. Save the catalogue row first or Postgres rejects the account product
+        // with account_products_product_id_fkey.
+        await db.SaveChangesAsync(ct);
         return created;
     }
 
