@@ -35,6 +35,18 @@ param devClientIp string = ''
 @description('Minimum container replicas (0 = scale to zero for $0 Dev)')
 param minReplicas int = 0
 
+@description('Keep the user-facing apps (SAMSync API and site, ORBIT API and site, admin console) at one warm replica during working hours, so the first visit of the day does not wait for a cold start. Outside these hours they still scale to zero.')
+param keepWarmDuringWorkHours bool = false
+
+@description('IANA time zone for the working-hours window')
+param workHoursTimeZone string = 'Europe/London'
+
+@description('Cron expression for when the warm window starts (minute hour day-of-month month day-of-week)')
+param workHoursStart string = '0 7 * * 1-5'
+
+@description('Cron expression for when the warm window ends')
+param workHoursEnd string = '0 19 * * 1-5'
+
 @description('Log Analytics daily ingestion cap in GB (0.15 keeps under 5 GB/mo free grant)')
 param logDailyCapGb string = '0.15'
 
@@ -137,6 +149,31 @@ var acrName = take('${cleanPrefix}acr${environmentName}${uniqueSuffix}', 50)
 var pgServerName = '${namePrefix}-pg-${environmentName}-${uniqueSuffix}'
 var pgDbName = 'samsync_orbit_${environmentName}'
 var acaEnvName = 'cae-${namePrefix}-${environmentName}'
+// Scale rules for the user-facing apps. Defining any rule replaces Container Apps'
+// implicit HTTP rule, so the HTTP rule is listed explicitly and a request still wakes
+// an app outside working hours. KEEP IN STEP with infra/set-work-hours-dev.ps1.
+var httpScaleRule = {
+  name: 'http-requests'
+  http: {
+    metadata: {
+      concurrentRequests: '10'
+    }
+  }
+}
+var workHoursScaleRule = {
+  name: 'work-hours'
+  custom: {
+    type: 'cron'
+    metadata: {
+      timezone: workHoursTimeZone
+      start: workHoursStart
+      end: workHoursEnd
+      desiredReplicas: '1'
+    }
+  }
+}
+var userFacingScaleRules = keepWarmDuringWorkHours ? [httpScaleRule, workHoursScaleRule] : [httpScaleRule]
+
 var logAnalyticsName = 'log-${namePrefix}-${environmentName}'
 var serviceBusName = 'sb-${namePrefix}-${environmentName}-${uniqueSuffix}'
 var keyVaultName = take('kv-${namePrefix}-${environmentName}-${uniqueSuffix}', 24)
@@ -532,6 +569,7 @@ resource samsyncApiApp 'Microsoft.App/containerApps@2024-03-01' = {
       scale: {
         minReplicas: minReplicas
         maxReplicas: environmentName == 'dev' ? 1 : 3
+        rules: userFacingScaleRules
       }
     }
   }
@@ -579,6 +617,7 @@ resource samsyncSiteApp 'Microsoft.App/containerApps@2024-03-01' = {
       scale: {
         minReplicas: minReplicas
         maxReplicas: environmentName == 'dev' ? 1 : 3
+        rules: userFacingScaleRules
       }
     }
   }
@@ -1110,6 +1149,7 @@ resource orbitApiApp 'Microsoft.App/containerApps@2024-03-01' = if (enableOrbit)
       scale: {
         minReplicas: minReplicas
         maxReplicas: 1 // ORBIT remembers who is signed in itself, so one copy for now
+        rules: userFacingScaleRules
       }
     }
   }
@@ -1170,6 +1210,7 @@ resource orbitSiteApp 'Microsoft.App/containerApps@2024-03-01' = if (enableOrbit
       scale: {
         minReplicas: minReplicas
         maxReplicas: environmentName == 'dev' ? 1 : 3
+        rules: userFacingScaleRules
       }
     }
   }
@@ -1508,6 +1549,7 @@ resource adminApp 'Microsoft.App/containerApps@2024-03-01' = if (enableAdminCons
       scale: {
         minReplicas: minReplicas
         maxReplicas: environmentName == 'dev' ? 1 : 2
+        rules: userFacingScaleRules
       }
     }
   }
