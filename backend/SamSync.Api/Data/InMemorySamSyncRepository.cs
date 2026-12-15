@@ -233,6 +233,73 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         return Task.FromResult(new ServerMutationResult(ServerMutationStatus.Success, updated));
     }
 
+    public Task<IReadOnlyList<AccountContact>> GetContactsAsync(CancellationToken ct = default)
+    {
+        var now = DateTimeOffset.UtcNow;
+        foreach (var c in store.Contacts)
+        {
+            c.FlagOnHealthcheck = AccountItemValidation.IsFlagged(AccountItemValidation.ParseDate(c.LastActivityDate), now);
+        }
+        return Task.FromResult<IReadOnlyList<AccountContact>>(store.Contacts);
+    }
+
+    public Task<ContactMutationResult> CreateContactAsync(AccountContact contact, string actorEmail, CancellationToken ct = default)
+    {
+        if (store.Accounts.All(a => a.Id != contact.AccountId))
+            return Task.FromResult(new ContactMutationResult(AccountItemMutationStatus.AccountNotFound));
+        contact.Id = $"cnt-{Guid.NewGuid():N}"[..12];
+        contact.FullName = contact.FullName.Trim();
+        contact.FlagOnHealthcheck = AccountItemValidation.IsFlagged(AccountItemValidation.ParseDate(contact.LastActivityDate), DateTimeOffset.UtcNow);
+        if (contact.IsLeadContact) ClearOtherLeads(contact.AccountId, contact.Id);
+        store.Contacts.Insert(0, contact);
+        return Task.FromResult(new ContactMutationResult(AccountItemMutationStatus.Success, contact));
+    }
+
+    public Task<ContactMutationResult> UpdateContactAsync(string id, AccountContact updated, string actorEmail, CancellationToken ct = default)
+    {
+        var idx = store.Contacts.FindIndex(c => c.Id == id);
+        if (idx < 0) return Task.FromResult(new ContactMutationResult(AccountItemMutationStatus.NotFound));
+        updated.Id = id;
+        updated.AccountId = store.Contacts[idx].AccountId; // a contact can't move between accounts
+        updated.FullName = updated.FullName.Trim();
+        updated.FlagOnHealthcheck = AccountItemValidation.IsFlagged(AccountItemValidation.ParseDate(updated.LastActivityDate), DateTimeOffset.UtcNow);
+        if (updated.IsLeadContact) ClearOtherLeads(updated.AccountId, id);
+        store.Contacts[idx] = updated;
+        return Task.FromResult(new ContactMutationResult(AccountItemMutationStatus.Success, updated));
+    }
+
+    private void ClearOtherLeads(string accountId, string keepId)
+    {
+        foreach (var c in store.Contacts.Where(c => c.AccountId == accountId && c.Id != keepId)) c.IsLeadContact = false;
+    }
+
+    public Task<IReadOnlyList<AccountProduct>> GetAccountProductsAsync(CancellationToken ct = default)
+        => Task.FromResult<IReadOnlyList<AccountProduct>>(store.AccountProducts);
+
+    public Task<AccountProductMutationResult> CreateAccountProductAsync(AccountProduct product, string actorEmail, CancellationToken ct = default)
+    {
+        var account = store.Accounts.FirstOrDefault(a => a.Id == product.AccountId);
+        if (account is null) return Task.FromResult(new AccountProductMutationResult(AccountItemMutationStatus.AccountNotFound));
+        product.Id = $"ap-{Guid.NewGuid():N}"[..12];
+        product.AccountName = account.Name;
+        product.ProductName = product.ProductName.Trim();
+        store.AccountProducts.Insert(0, product);
+        return Task.FromResult(new AccountProductMutationResult(AccountItemMutationStatus.Success, product));
+    }
+
+    public Task<AccountProductMutationResult> UpdateAccountProductAsync(string id, AccountProduct updated, string actorEmail, CancellationToken ct = default)
+    {
+        var idx = store.AccountProducts.FindIndex(p => p.Id == id);
+        if (idx < 0) return Task.FromResult(new AccountProductMutationResult(AccountItemMutationStatus.NotFound));
+        var existing = store.AccountProducts[idx];
+        updated.Id = id;
+        updated.AccountId = existing.AccountId;
+        updated.AccountName = existing.AccountName;
+        updated.ProductName = updated.ProductName.Trim();
+        store.AccountProducts[idx] = updated;
+        return Task.FromResult(new AccountProductMutationResult(AccountItemMutationStatus.Success, updated));
+    }
+
     public Task<IReadOnlyList<SupportCase>> GetCasesAsync(CancellationToken ct = default)
         => Task.FromResult<IReadOnlyList<SupportCase>>(store.Cases);
 

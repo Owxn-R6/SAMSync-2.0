@@ -245,6 +245,72 @@ public sealed class ServersController(ISamSyncRepository repo) : ControllerBase
     };
 }
 
+/// <summary>Customer contacts. They are account data, so they use the account policies.</summary>
+[ApiController]
+[Route("api/contacts")]
+[Authorize]
+public sealed class ContactsController(ISamSyncRepository repo) : ControllerBase
+{
+    [HttpGet]
+    [Authorize(Policy = AuthorizationPolicies.AccountsRead)]
+    public async Task<ActionResult<IEnumerable<AccountContact>>> GetAll(CancellationToken ct) => Ok(await repo.GetContactsAsync(ct));
+
+    [HttpPost]
+    [Authorize(Policy = AuthorizationPolicies.AccountsWrite)]
+    public async Task<ActionResult<AccountContact>> Create([FromBody] AccountContact contact, CancellationToken ct)
+    {
+        if (AccountItemValidation.ValidateContact(contact) is { } error) return BadRequest(new { error });
+        var res = await repo.CreateContactAsync(contact, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
+        return res.Status switch
+        {
+            AccountItemMutationStatus.AccountNotFound => BadRequest(new { error = "That account doesn't exist." }),
+            _ => CreatedAtAction(nameof(GetAll), new { id = res.Contact!.Id }, res.Contact)
+        };
+    }
+
+    [HttpPut("{id}")]
+    [Authorize(Policy = AuthorizationPolicies.AccountsWrite)]
+    public async Task<ActionResult<AccountContact>> Update(string id, [FromBody] AccountContact updated, CancellationToken ct)
+    {
+        if (AccountItemValidation.ValidateContact(updated) is { } error) return BadRequest(new { error });
+        var res = await repo.UpdateContactAsync(id, updated, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
+        return res.Status == AccountItemMutationStatus.NotFound ? NotFound() : Ok(res.Contact);
+    }
+}
+
+/// <summary>Products an account has bought (licences and SIM connectors), shown on a document's Connectors tab.</summary>
+[ApiController]
+[Route("api/account-products")]
+[Authorize]
+public sealed class AccountProductsController(ISamSyncRepository repo) : ControllerBase
+{
+    [HttpGet]
+    [Authorize(Policy = AuthorizationPolicies.AccountsRead)]
+    public async Task<ActionResult<IEnumerable<AccountProduct>>> GetAll(CancellationToken ct) => Ok(await repo.GetAccountProductsAsync(ct));
+
+    [HttpPost]
+    [Authorize(Policy = AuthorizationPolicies.AccountsWrite)]
+    public async Task<ActionResult<AccountProduct>> Create([FromBody] AccountProduct product, CancellationToken ct)
+    {
+        if (AccountItemValidation.ValidateProduct(product) is { } error) return BadRequest(new { error });
+        var res = await repo.CreateAccountProductAsync(product, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
+        return res.Status switch
+        {
+            AccountItemMutationStatus.AccountNotFound => BadRequest(new { error = "That account doesn't exist." }),
+            _ => CreatedAtAction(nameof(GetAll), new { id = res.Product!.Id }, res.Product)
+        };
+    }
+
+    [HttpPut("{id}")]
+    [Authorize(Policy = AuthorizationPolicies.AccountsWrite)]
+    public async Task<ActionResult<AccountProduct>> Update(string id, [FromBody] AccountProduct updated, CancellationToken ct)
+    {
+        if (AccountItemValidation.ValidateProduct(updated) is { } error) return BadRequest(new { error });
+        var res = await repo.UpdateAccountProductAsync(id, updated, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
+        return res.Status == AccountItemMutationStatus.NotFound ? NotFound() : Ok(res.Product);
+    }
+}
+
 [ApiController]
 [Route("api/cases")]
 [Authorize]
