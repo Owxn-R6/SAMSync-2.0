@@ -17,7 +17,6 @@ import { useRole } from '../auth/RoleContext';
 import { CommentThread } from '../components/CommentThread';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
-<<<<<<< Updated upstream
 import {
   BILLING_SCHEDULES,
   CatalogProduct,
@@ -30,9 +29,7 @@ import {
   locationsFor,
   selectOptions,
 } from '../data/accountFieldOptions';
-=======
 import { orbitAccountUrl, useOrbitSite } from '../components/orbitLink';
->>>>>>> Stashed changes
 import { Account, AccountContact, AccountProduct, AccountRenewal } from '../types';
 
 type AccountTab =
