@@ -1,5 +1,5 @@
 /* ask overlay */
-.scrim { position: fixed; inset: 0; z-index: 60; background: rgba(10,6,20,.38); backdrop-filter: blur(6px); display: grid; justify-items: center; align-items: start; padding-top: 11vh; animation: fade .2s; }
+.scrim { position: fixed; inset: 0; z-index: 60; background: rgba(10,6,20,.5); display: grid; justify-items: center; align-items: start; padding-top: 11vh; animation: fade .2s; }
 @keyframes fade { from { opacity: 0; } }
 .askbox { width: min(760px, 92vw); border-radius: 18px; background: var(--surface); border: 1px solid var(--line-2); box-shadow: var(--shadow-lg); overflow: hidden; animation: rise .3s var(--ease); }
 .askbox .in { display: flex; align-items: center; gap: 12px; padding: 18px 20px; border-bottom: 1px solid var(--line); }

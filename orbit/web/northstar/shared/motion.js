@@ -44,26 +44,25 @@ function go(change) {
   };
   // Back on a list: to where it was. Anywhere else: to the top
   const place = (k) => { if (main()) main().scrollTop = k === 'out' ? SCROLLS[placeNow()] || 0 : 0; };
-  if (calm() || !document.startViewTransition) { run(); place(kind()); return; }
-  // A customer's badge travels between the list and their page. This is the one it sets off from
-  const from = hit && !was.cust ? hit.el.querySelector('.cav') || document.querySelector('#peek .cav') : document.querySelector('.chead .cav'); if (from) from.style.viewTransitionName = 'badge';
-  shift(() => {
-    const oldTop = document.querySelector('.page')?.getBoundingClientRect().top || 0;
-    run(); const k = kind(), doc = document.documentElement; place(k);
-    const page = document.querySelector('.page')?.getBoundingClientRect(), to = S.cust !== was.cust && (S.cust ? document.querySelector('.chead .cav') : [...document.querySelectorAll('.page [data-c]')].find((b) => b.dataset.c === was.cust)?.querySelector('.cav'));
-    if (to) to.style.viewTransitionName = 'badge';
-    // --dy keeps the old page still while the new one opens at a different height. --gx and --gy are the point it grows from
-    if (page) { const set = (n, v) => doc.style.setProperty(n, `${Math.round(v)}px`); set('--dy', oldTop - page.top); set('--gx', (hit ? hit.x : innerWidth / 2) - page.left); set('--gy', (hit ? hit.y : innerHeight / 3) - page.top); }
-    if (k === 'in' && hit) burst(hit);
-    return k;
-  }, was.in);
+  run(); const k = kind(); place(k);
+  if (calm()) return;
+  // The new page glides in by itself. SPEED: only the page moves, and only its position and see-through-ness, which any laptop draws
+  // without effort. (It used to photograph the whole screen for each move, which stuttered badly in Chrome on laptops.)
+  const id = ++MOVE, doc = document.documentElement, page = document.querySelector('.page'); doc.dataset.go = k;
+  setTimeout(() => { if (id === MOVE) delete doc.dataset.go; }, 320);
+  if (!page) return;
+  const r = page.getBoundingClientRect(); page.style.transformOrigin = `${Math.round((hit ? hit.x : innerWidth / 2) - r.left)}px ${Math.round((hit ? hit.y : innerHeight / 3) - r.top)}px`;
+  page.animate([{ opacity: 0, transform: PAGE_FROM[k] || 'none' }, { opacity: 1, offset: .55 }, { opacity: 1, transform: 'none' }], { duration: 260, easing: EASE });
+  if (k === 'in' && hit) burst(hit);
 }
-// Runs a change as one smooth move. change gives back what kind it was. stay: the menu and the page's frame hold still, and only what's inside moves
+// Where the new page comes from, for each kind of move
+const PAGE_FROM = { in: 'scale(.97)', out: 'scale(1.02)', down: 'translateY(18px)', enter: 'translateY(18px)', up: 'translateY(-18px)', leave: 'translateY(-18px)', next: 'translateX(24px)', prev: 'translateX(-24px)' };
+// The Light/Dark switch: the whole screen cross-fades into the new colours. It's the one move that still photographs the screen, and it's rare
 let MOVE = 0, MOVING = null;
-function shift(change, stay) {
+function shift(change) {
   const id = ++MOVE, doc = document.documentElement; let vt;
-  const tidy = () => { if (id !== MOVE) return; MOVING = null; delete doc.dataset.go; delete doc.dataset.stay; document.querySelector('.burst')?.remove(); document.querySelectorAll('.cav').forEach((b) => (b.style.viewTransitionName = '')); };
-  vt = document.startViewTransition(() => { document.querySelector('.burst')?.remove(); const k = change(); doc.dataset.go = k; if (stay && S.in && k !== 'theme') doc.dataset.stay = '1'; else delete doc.dataset.stay; });
+  const tidy = () => { if (id !== MOVE) return; MOVING = null; delete doc.dataset.go; };
+  vt = document.startViewTransition(() => { doc.dataset.go = change(); });
   MOVING = vt; vt.ready.catch(() => {}); vt.updateCallbackDone.catch((e) => console.error(e)); vt.finished.then(tidy, tidy);   // ready fails when the window is hidden, or another move starts first. Both are fine
 }
 // While a move is playing the browser shows a picture of the page, so a click lands on nothing. This finishes the move at once and passes the click on, so nobody ever has to wait
@@ -73,7 +72,7 @@ document.addEventListener('click', (e) => {
   MOVING.finished.then(pass, pass); MOVING.skipTransition();
 });
 // The soft glow that opens out from where you clicked, in the colour of what you opened
-function burst(hit) { const b = document.createElement('div'); b.className = 'burst'; b.innerHTML = '<i></i>'; b.style.cssText = `left:${hit.x}px;top:${hit.y}px;--bc:${hit.col};--cut:${Math.max(0, 360 - (hit.x - (document.querySelector('.canvas')?.getBoundingClientRect().left || 0)))}px`; document.body.appendChild(b); }
+function burst(hit) { document.querySelector('.burst')?.remove(); const b = document.createElement('div'); setTimeout(() => b.remove(), 600); b.className = 'burst'; b.innerHTML = '<i></i>'; b.style.cssText = `left:${hit.x}px;top:${hit.y}px;--bc:${hit.col};--cut:${Math.max(0, 360 - (hit.x - (document.querySelector('.canvas')?.getBoundingClientRect().left || 0)))}px`; document.body.appendChild(b); }
 
 /* ---------- the menu: the highlight slides to its new place, and a team's choices drop down, instead of everything jumping ---------- */
 const menuKey = (b) => b.dataset.view || (b.dataset.teamGo ? `${b.dataset.teamGo}:${b.dataset.tt || ''}` : b.textContent);
