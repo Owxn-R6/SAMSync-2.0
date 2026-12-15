@@ -16,7 +16,7 @@ const FRESH = { in: false, view: 'brief', cust: null, ask: null };
 // A SAMSync temporary password, kept in memory only while they choose their own (see gateGo). Emptied by leave()
 let TEMP = null;
 // Signed in: remember the token, take the saved data, and show the Briefing
-function enter(r) { TOKEN = r.token || TOKEN; setMe(r.me); hydrate(r.data); REV = r.rev; go(() => { S.in = true; S.gate = null; S.gmsg = ''; }); }
+function enter(r) { TOKEN = r.token || TOKEN; setMe(r.me); hydrate(r.data); REV = r.rev; go(() => { S.in = true; S.wait = false; S.gate = null; S.gmsg = ''; }); }
 // Signed out, by choice or because the service said so. Closes every open box and empties everything that was loaded
 function leave(msg) {
   TEMP = null;
@@ -43,11 +43,13 @@ function pwRules(p) {
 async function outsideEnter() {
   const r = await api({ op: 'enter' }); if (r.ok) { enter(r); return; }
   // Not signed in to SAMSync yet is normal: show the form without complaining
-  S.gmsg = OUTSIDE === 'samsync' && r.code === 'signin' ? '' : r.error; draw(); setTimeout(gateFocus, 60);
+  S.wait = false; S.gmsg = OUTSIDE === 'samsync' && r.code === 'signin' ? '' : r.error; draw(); setTimeout(gateFocus, 60);
 }
 // One form with five uses, chosen by S.gate: in (sign in), setup (the very first person), change (swapping a one-time password),
 // and in Azure: samsync (their SAMSync email and password) or microsoft (a button, because Microsoft asks for the password)
 function signin() {
+  // Still finding out whether they're signed in: a blank page, with the logo fading in only if it takes a moment
+  if (S.wait) return `<div class="opening" aria-busy="true" aria-label="Opening ORBIT">${wm()}</div>`;
   const g = S.gate || OUTSIDE || 'in', [h, p, btn, body] = {
     in: ['Sign in', 'Use the account your ORBIT admin gave you.', 'Sign in', `<label for="u">Username</label><input id="u" value="${E(localStorage.getItem('orbit-user') || '')}" spellcheck="false" autocapitalize="off"><label for="p">Password</label><input id="p" type="password">`],
     setup: ['Set up ORBIT', "You're the first person here, so you'll be its admin. You can add everyone else afterwards.", 'Create my account', `<label for="nm">Your name</label><input id="nm" value="Rob"><label for="u">Username</label><input id="u" value="rob" spellcheck="false" autocapitalize="off"><label for="p">Choose a password</label><input id="p" type="password" aria-describedby="ph"><small id="ph">${pwHint}</small><label for="p2">Type it again</label><input id="p2" type="password">`],

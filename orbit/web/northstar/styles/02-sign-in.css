@@ -17,6 +17,10 @@
 @keyframes ringspin { to { transform: translate(-50%, -50%) rotate(360deg); } }
 .signin h1 { position: relative; font-size: clamp(26px, 2.6vw, 36px); line-height: 1.15; margin: 0 0 14px; font-weight: 650; animation: rise .9s .15s var(--ease) both; }
 .signin .brand p { position: relative; margin: 0; max-width: 420px; font-size: 15.5px; line-height: 1.55; opacity: .78; animation: rise .9s .25s var(--ease) both; }
+/* Opening: the blank page while ORBIT checks whether they're already signed in (S.wait). The logo only fades in if that takes a moment */
+.opening { height: 100%; display: grid; place-items: center; font-size: 34px; background: var(--bg); -webkit-app-region: drag; app-region: drag; }
+.opening .wm { opacity: 0; animation: opening-in .5s .35s ease-out forwards; }
+@keyframes opening-in { to { opacity: .55; } }
 .signin .quit { display: block; margin: 14px auto 0; font-size: 12px; color: var(--muted); }
 .signin .quit:hover { color: var(--text); }
 /* Frameless app window: a thin invisible strip along the top moves the window (only inside the ORBIT app) */
