@@ -86,8 +86,11 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
     static List<object[]> Maybe(NpgsqlConnection db, string sql)
     {
         try { return Rows(db, sql); }
-        catch (PostgresException e) when (e.SqlState == "42501" || e.SqlState == "42P01") { return null; }   // no permission, or no such table
+        catch (PostgresException e) when (NotYet(e.SqlState)) { return null; }
     }
+    // No permission (42501), no such table (42P01), or no such column (42703): something SAMSync's side hasn't added yet, such as db/016's people lists.
+    // Anything else is a real fault, and fails the read
+    public static bool NotYet(string sqlState) { return sqlState == "42501" || sqlState == "42P01" || sqlState == "42703"; }
 
     // SAMSync's rows as ORBIT's customers. profiles and projects are null when ORBIT can't read them yet. Separate from the database, so the tests can check it
     public static Dictionary<string, object> Build(List<object[]> accounts, List<object[]> contacts, List<object[]> products, List<object[]> ids, List<object[]> renewals,

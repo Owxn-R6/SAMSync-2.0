@@ -46,6 +46,8 @@ static class SamSyncTests
         Check("with no renewal row, the date on their profile is used", Json.Str(alp, "renews") == "2027-06-01");
         var pj = Json.List(alp, "projects");
         Check("projects come with their consultant, and finished ones are marked closed", pj.Count == 2 && Json.Str(pj[0], "who") == "Carl Consultant" && Json.Bool(pj[0], "open") && !Json.Bool(pj[1], "open"));
+        Check("a table or column SAMSync hasn't added or shared yet only skips that part; anything else fails the read",
+            SamSyncCustomers.NotYet("42501") && SamSyncCustomers.NotYet("42P01") && SamSyncCustomers.NotYet("42703") && !SamSyncCustomers.NotYet("08006") && !SamSyncCustomers.NotYet("42601") && !SamSyncCustomers.NotYet(null));
         Check("SAMSync's platform words map to ORBIT's, and others to none", SamSyncCustomers.Platform("snow_slm") == "SLM / SPE" && SamSyncCustomers.Platform("Snow Atlas") == "Snow Atlas" && SamSyncCustomers.Platform("Flexera One Cloud Cost Optimization") == "Flexera CCO"
             && SamSyncCustomers.Platform("Flexera One IT Visibility") == "IT Visibility" && SamSyncCustomers.Platform("Xensam") == "Xensam" && SamSyncCustomers.Platform("Microsoft 365 SIM Connector") == null && SamSyncCustomers.Platform(null) == null);
 
