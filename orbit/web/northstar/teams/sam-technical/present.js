@@ -1,7 +1,7 @@
 // SAM Technical: Present, full-screen slides for the stand-up, started from the Technical health card (book-health.js).
 /* Rob, 15 Dec 2026: brought over from the old ORBIT (Dave's favourite), redesigned in ORBIT's new look. Four slides:
    Today (the book's score and who changed band), Most improved (this week, then this month), ServiceNow cases (this month, then this week)
-   and One fix, many customers. → or a click moves on, ← goes back, A hides names (Customer A, B, C), Esc leaves. */
+   One fix, many customers, and Engagement (today, then the renewal radar). → or a click moves on, ← goes back, A hides names (Customer A, B, C), Esc leaves. */
 
 const PR = { open: false, i: 0, step: 0, anon: false, full: false, back: null };
 // Each slide: k (its look), t (its name in the footer), steps (→ goes through these first), html(step)
@@ -9,12 +9,14 @@ const PR_SLIDES = [
   { k: 'today', t: 'Today', steps: 1, html: () => psToday() },
   { k: 'up', t: 'Most improved', steps: 2, html: (s) => psImproved(s) },
   { k: 'cases', t: 'ServiceNow cases', steps: 2, html: (s) => psCases(s) },
-  { k: 'fix', t: 'One fix, many customers', steps: 1, html: () => psFix() }];
+  { k: 'fix', t: 'One fix, many customers', steps: 1, html: () => psFix() },
+  { k: 'eng', t: 'Engagement', steps: 2, html: (s) => psEng(s) }];
 
 // A customer's name, or Customer A, B ... AA when names are hidden. Letters follow the names in A to Z order, so a customer keeps its letter
 function prWho(n) {
   if (!PR.anon) return E(n);
-  let k = TH.customers.map((x) => x.name).sort((a, b) => a.localeCompare(b)).indexOf(n) + 1, s = '';
+  // Everyone Present can show: the scored customers, and the ones on the Engagement slide
+  let k = [...new Set(TH.customers.map((x) => x.name).concat(CUST.map((c) => c.n)))].sort((a, b) => a.localeCompare(b)).indexOf(n) + 1, s = '';
   if (k < 1) return 'A customer';
   while (k > 0) { k--; s = String.fromCharCode(65 + (k % 26)) + s; k = Math.floor(k / 26); }
   return 'Customer ' + s;
@@ -100,6 +102,27 @@ function psFix() {
     ${devices ? `<div class="card ps-eos"><b class="display" data-count="${devices}">0</b><div><span>devices on Snow agents at or past end of support</span><small>across ${eos.length} customer${eos.length === 1 ? '' : 's'}</small></div></div>` : ''}`;
 }
 
+// 5. Engagement (eng-view.js): step 0 the platform's engagement today, step 1 the renewal radar, full size.
+// The platform is the one picked on SAM Technical's Engagement page, or Snow Atlas
+const prEngPlat = () => { const T = TEAMS.find((t) => t.k === 'tech'); return T && T.eng.includes(S.ep) && ENG_HOW[S.ep] ? S.ep : 'Snow Atlas'; };
+function psEng(step) {
+  const p = prEngPlat(), b = engSums(engRows(p)), v = b.avg || 0, r = 88, len = 2 * Math.PI * r;
+  const head = psHead(`${E(p)} engagement`, step ? 'Renewal radar' : 'Engagement today', psSeg(['Today', 'Renewal radar'], step));
+  if (step) return `${head}${engRadar(b.rows, prWho, true)}`;
+  const chg = { r: 0, a: 0, g: 0 }; b.rows.forEach((x) => { if (engMove(x)) { chg[healthLvl(x.past.week)]--; chg[x.g.band]++; } });
+  const tile = (k, i) => { const c = chg[k], good = k === 'g' ? c > 0 : k === 'r' ? c < 0 : null;
+    return `<div class="card ps-band ${k}"><b class="display" data-count="${b[k]}">0</b><span>${ENG_WORDS[i]}</span><small class="${c ? (good ? 'good' : good === false ? 'bad' : '') : ''}">${c ? `${c > 0 ? '+' : '−'}${Math.abs(c)} since Monday` : 'Same as Monday'}</small></div>`; };
+  const risk = b.risk.slice().sort((x, y) => x.c.ren - y.c.ren);
+  return `${head}
+    <div class="ps-grid">
+      <div class="ps-gauge"><svg class="ps-ring" viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="${r}" class="trk"/><circle cx="100" cy="100" r="${r}" class="val" style="--len:${len};--to:${len * (1 - v / 100)};--rc:${col(healthLvl(v))}"/></svg>
+        <div><b class="display" data-count="${v}">0</b><span>average across ${plural(b.rows.length, 'customer')}</span>${deltaChip(b.week)}</div></div>
+      <div><div class="ps-bands">${RBANDS.map(tile).join('')}</div>
+        <div class="card ps-eos ps-risk"><b class="display" data-count="${risk.length}">0</b><div><span>${risk.length === 1 ? 'renewal' : 'renewals'} at risk: renewing in 90 days, not yet engaged</span>
+          ${risk.length ? `<div class="ps-riskwho">${risk.slice(0, 5).map((x) => `<span class="ps-mover">${prWho(x.c.n)}${pill(x.g.score)}<i>${x.c.ren} days</i></span>`).join('')}</div>` : '<small>Nobody right now</small>'}</div></div></div>
+    </div>`;
+}
+
 // Numbers count up when a slide appears (not for people who asked for less motion)
 function prCount(root) {
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -121,13 +144,14 @@ function prNext() { const s = PR_SLIDES[PR.i]; if (PR.step < s.steps - 1) PR.ste
 function prPrev() { if (PR.step > 0) PR.step--; else if (PR.i > 0) { PR.i--; PR.step = PR_SLIDES[PR.i].steps - 1; } else return; prDraw(-1); }
 function prAnon() { PR.anon = !PR.anon; const b = document.querySelector('[data-pranon]'); if (b) b.setAttribute('aria-pressed', PR.anon); prDraw(0); }
 
-function openPresent() {
+// from: the slide to start on ('eng' from the Engagement page)
+function openPresent(from) {
   if (!TH || PR.open) return;
-  Object.assign(PR, { open: true, i: 0, step: 0, back: document.activeElement });
+  Object.assign(PR, { open: true, i: Math.max(0, PR_SLIDES.findIndex((s) => s.k === from)), step: 0, back: document.activeElement });
   const w = document.createElement('div');
   w.id = 'present'; w.className = 'pr'; w.setAttribute('role', 'dialog'); w.setAttribute('aria-modal', 'true'); w.setAttribute('aria-label', 'Present: SAM Technical');
   const T = TEAMS.find((t) => t.k === 'tech'); if (T) w.style.setProperty('--tc', T.c);
-  w.innerHTML = `<header class="pr-top">${wm()}<span class="pr-t">SAM Technical<small>Technical health${TH.demo ? ' · sample data' : ''}</small></span>
+  w.innerHTML = `<header class="pr-top">${wm()}<span class="pr-t">SAM Technical<small>Technical health and engagement${TH.demo ? ' · sample data' : ''}</small></span>
       <button class="btn q sm pr-anon" data-pranon="1" aria-pressed="${PR.anon}">Hide names<kbd>A</kbd></button><button class="btn q sm pr-x" data-prclose="1" aria-label="Leave Present">${ic('x')}</button></header>
     <main class="pr-stage" id="prstage" aria-live="polite"></main>
     <footer class="pr-foot"><nav class="seg" aria-label="Slides">${PR_SLIDES.map((s, i) => `<button data-prgo="${i}">${s.t}</button>`).join('')}</nav><span class="pr-hint">← → to move · A hides names · Esc to leave</span><span class="pr-n" id="prn"></span></footer>`;
@@ -144,7 +168,7 @@ function closePresent() {
 
 document.addEventListener('click', (e) => {
   const t = e.target;
-  if (t.closest('[data-present]')) { openPresent(); return; }
+  const pres = t.closest('[data-present]'); if (pres) { openPresent(pres.dataset.present); return; }
   if (!PR.open || !t.closest('#present')) return;
   const go = t.closest('[data-prgo]'); if (go) { const to = +go.dataset.prgo; const dir = to >= PR.i ? 1 : -1; PR.i = to; PR.step = 0; prDraw(dir); return; }
   const st = t.closest('[data-prstep]'); if (st) { const to = +st.dataset.prstep; const dir = to >= PR.step ? 1 : -1; PR.step = to; prDraw(dir); return; }
