@@ -1,4 +1,4 @@
-// Briefing: the page people land on. Each door's line comes from that team's own team.js
+// Briefing, shown to people as "Home" (Rob, 15 Dec 2026; the view is still 'brief' so saved places keep working): the page people land on. Each door's line comes from that team's own team.js
 /* ============================================================ BRIEFING (home) */
 // The front door: greeting, search, and one door into each team. The detail lives on the team pages, never here.
 // Each door has one quiet line, counted the same way as that team's own page: [number, words, sample data?]
