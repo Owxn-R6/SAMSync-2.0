@@ -168,6 +168,7 @@ public sealed class DocumentsController(ISamSyncRepository repo) : ControllerBas
     [Authorize(Policy = AuthorizationPolicies.DocumentsWrite)]
     public async Task<ActionResult<SamDocument>> Create([FromBody] SamDocument document, CancellationToken ct)
     {
+        if (DocumentContentMapper.Validate(document) is { } createError) return BadRequest(new { error = createError });
         var created = await repo.CreateDocumentAsync(document, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
         return CreatedAtAction(nameof(GetAll), new { id = created.Id }, created);
     }
@@ -176,6 +177,7 @@ public sealed class DocumentsController(ISamSyncRepository repo) : ControllerBas
     [Authorize(Policy = AuthorizationPolicies.DocumentsWrite)]
     public async Task<ActionResult<SamDocument>> Update(string id, [FromBody] SamDocument updated, CancellationToken ct)
     {
+        if (DocumentContentMapper.Validate(updated) is { } updateError) return BadRequest(new { error = updateError });
         var res = await repo.UpdateDocumentAsync(id, updated, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
         return res.Status switch
         {

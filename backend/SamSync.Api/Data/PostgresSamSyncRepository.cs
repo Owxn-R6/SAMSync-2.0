@@ -537,6 +537,11 @@ public sealed class PostgresSamSyncRepository(
         var accounts = await db.Accounts.AsNoTracking().ToDictionaryAsync(a => a.Id, a => a.Name, ct);
         var projects = await db.ConsultancyProjects.AsNoTracking().ToDictionaryAsync(p => p.Id, p => p.ProjectName, ct);
         var users = await db.Users.AsNoTracking().ToDictionaryAsync(u => u.Id, u => u.FullName, ct);
+        var docIds = docs.Select(d => d.Id).ToList();
+        var recsByDoc = (await db.DocumentRecommendations.AsNoTracking()
+                .Where(r => r.ArchivedAt == null && docIds.Contains(r.DocumentId))
+                .ToListAsync(ct))
+            .ToLookup(r => r.DocumentId);
 
         return docs.Select(d => new SamDocument
         {
@@ -559,12 +564,14 @@ public sealed class PostgresSamSyncRepository(
             TemplateId = d.TemplateId,
             CustomFieldsJson = string.IsNullOrWhiteSpace(d.CustomFieldsJson) ? "{}" : d.CustomFieldsJson,
             FrozenSnapshotId = d.FrozenSnapshotId,
-            Sections = DeserializeObject<DocumentSections>(d.SectionFlagsJson) ?? new DocumentSections()
+            Sections = DeserializeObject<DocumentSections>(d.SectionFlagsJson) ?? new DocumentSections(),
+            Content = DocumentContentMapper.ToContent(d, recsByDoc[d.Id])
         }).ToList();
     }
 
     public async Task<SamDocument> CreateDocumentAsync(SamDocument doc, string actorEmail, CancellationToken ct = default)
     {
+        DocumentContentMapper.NormalizeAliases(doc);
         var actor = await FindUserByEmailAsync(actorEmail, ct);
         var id = Guid.TryParse(doc.Id, out var parsed) ? parsed : Guid.NewGuid();
         var now = DateTimeOffset.UtcNow;
@@ -625,7 +632,9 @@ public sealed class PostgresSamSyncRepository(
             UpdatedByUserId = actor?.Id
         };
 
+        DocumentContentMapper.ApplyToEntity(doc, entity);
         db.Documents.Add(entity);
+        var createdRecs = ReplaceRecommendations(id, DocumentContentMapper.ReadRecommendations(doc) ?? [], [], actor?.Id, now);
         AddAuditLog(actor?.Id, actorEmail, "DocumentCreated", "samsync", "documents", id, new { doc.DocumentName, doc.Status, doc.TemplateId }, now);
         await db.SaveChangesAsync(ct);
 
@@ -634,6 +643,7 @@ public sealed class PostgresSamSyncRepository(
         doc.ProjectId = projectId?.ToString();
         doc.CustomFieldsJson = customFieldsJson;
         doc.FrozenSnapshotId = null;
+        doc.Content = DocumentContentMapper.ToContent(entity, createdRecs);
         return doc;
     }
 
@@ -648,6 +658,7 @@ public sealed class PostgresSamSyncRepository(
             return new DocumentUpdateResult(DocumentMutationStatus.FrozenConflict, null, entity.FrozenSnapshotId);
         }
 
+        DocumentContentMapper.NormalizeAliases(updated);
         var actor = await FindUserByEmailAsync(actorEmail, ct);
         var now = DateTimeOffset.UtcNow;
 
@@ -679,6 +690,16 @@ public sealed class PostgresSamSyncRepository(
         {
             entity.CustomFieldsJson = updated.CustomFieldsJson;
         }
+        DocumentContentMapper.ApplyToEntity(updated, entity);
+
+        var existingRecs = await db.DocumentRecommendations
+            .Where(r => r.DocumentId == entity.Id && r.ArchivedAt == null)
+            .ToListAsync(ct);
+        var incomingRecs = DocumentContentMapper.ReadRecommendations(updated);
+        var currentRecs = incomingRecs is null
+            ? existingRecs
+            : ReplaceRecommendations(entity.Id, incomingRecs, existingRecs, actor?.Id, now);
+
         entity.UpdatedAt = now;
         entity.UpdatedByUserId = actor?.Id;
 
@@ -691,7 +712,46 @@ public sealed class PostgresSamSyncRepository(
         updated.TemplateId = entity.TemplateId;
         updated.CustomFieldsJson = entity.CustomFieldsJson;
         updated.FrozenSnapshotId = entity.FrozenSnapshotId;
+        updated.InventoriedDevices = entity.InventoriedDevices;
+        updated.PortalUrl = entity.PortalUrl ?? string.Empty;
+        updated.Content = DocumentContentMapper.ToContent(entity, currentRecs);
         return new DocumentUpdateResult(DocumentMutationStatus.Success, updated);
+    }
+
+    /// <summary>
+    /// Archives the document's current healthcheck advice and adds the incoming items in order.
+    /// The generator reads these rows for the Recommendations section of the PDF.
+    /// </summary>
+    private List<SamDocumentRecommendation> ReplaceRecommendations(
+        Guid documentId,
+        List<RecommendationInput> incoming,
+        List<SamDocumentRecommendation> existing,
+        Guid? actorId,
+        DateTimeOffset now)
+    {
+        foreach (var old in existing)
+        {
+            old.ArchivedAt = now;
+            old.UpdatedAt = now;
+            old.UpdatedByUserId = actorId;
+        }
+
+        var added = incoming.Select((r, i) => new SamDocumentRecommendation
+        {
+            Id = Guid.NewGuid(),
+            DocumentId = documentId,
+            Severity = r.Severity,
+            Title = r.Title,
+            Comment = r.Comment,
+            SortOrder = i,
+            CreatedAt = now,
+            CreatedByUserId = actorId,
+            UpdatedAt = now,
+            UpdatedByUserId = actorId
+        }).ToList();
+
+        db.DocumentRecommendations.AddRange(added);
+        return added;
     }
 
     public async Task<DocumentMutationStatus> DeleteDocumentAsync(string id, string actorEmail, CancellationToken ct = default)
