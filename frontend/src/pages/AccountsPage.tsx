@@ -10,7 +10,7 @@ import { Account } from '../types';
 type SortKey = 'name' | 'platform' | 'renewalDate';
 
 export const AccountsPage: React.FC = () => {
-  const { can, currentUserName } = useRole();
+  const { can } = useRole();
   const { accounts, renewals, addAccount } = useSamSyncData();
   const { showToast } = useToast();
   const navigate = useNavigate();
@@ -86,11 +86,13 @@ export const AccountsPage: React.FC = () => {
         deviceCount: Math.max(0, Number(newDevices) || 0),
         isHotCustomer: newHot,
         hotEscalationLevel: undefined,
-        samSupportOwner: currentUserName.replace(/\s*\([^)]*\)$/, ''),
-        intelligenceAnalyst: 'Unassigned',
-        l3Escalation: 'Unassigned',
-        itxmSpecialist: 'Unassigned',
-        accountManager: 'Unassigned',
+        // The people fields must be picked from the Intelligence Analyst and ITXM Specialist lists,
+        // so a new account starts with them empty and they're set on the account's Intelligence tab.
+        samSupportOwner: '',
+        intelligenceAnalyst: '',
+        l3Escalation: '',
+        itxmSpecialist: '',
+        accountManager: '',
         billingSchedule: BILLING_SCHEDULES[0],
         vendors: '',
         includeAmsInReports: false,

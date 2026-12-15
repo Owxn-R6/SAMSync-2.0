@@ -48,6 +48,7 @@ public sealed class AccountsController(ISamSyncRepository repo) : ControllerBase
     {
         var errors = AccountFieldOptions.Validate(account, existing: null, await NamesAsync(AccountFieldOptions.IntelligenceAnalystCategory, ct),
             await NamesAsync(AccountFieldOptions.ItxmSpecialistCategory, ct));
+        if (string.IsNullOrWhiteSpace(account.Name)) errors[nameof(Account.Name)] = ["Account name is required."];
         if (errors.Count > 0) return ValidationProblem(new ValidationProblemDetails(errors));
 
         var created = await repo.CreateAccountAsync(account, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
