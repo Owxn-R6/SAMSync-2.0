@@ -40,6 +40,24 @@ function joinSamSync() {
 }
 const fromSamSync = (c) => !!(c && c.ss);
 
+/* ---------- Moving between the two apps on the same customer. Both use the customer's id from shared.accounts
+   ORBIT → SAMSync: the button on a customer's page opens their account there (SAMSync's /accounts/<id> page), in a new tab
+   SAMSync → ORBIT: SAMSync links to ORBIT's index.html#account=<id>, and ORBIT opens that customer once you're signed in (enter, in sign-in.js) */
+function samsyncLink(c) {
+  if (!c || !c.ss || !/^[0-9a-f-]{36}$/i.test(c.ss.id || '') || !ME.samsync) return '';
+  try { const u = new URL('/accounts/' + c.ss.id, ME.samsync); return u.protocol === 'https:' || u.hostname === 'localhost' ? u.href : ''; } catch (e) { return ''; }
+}
+const ssOpen = (c) => { const h = samsyncLink(c); return h ? `<a class="btn q" href="${E(h)}" target="_blank" rel="noopener noreferrer" title="Opens ${E(c.n)} in SAMSync, in a new tab">Open in SAMSync ↗</a>` : ''; };
+// The customer SAMSync's link asked for, read once when the page opens. Only an id: nothing else from the address is used
+let WANT = (/[#&]account=([0-9a-f-]{36})(?:&|$)/i.exec(location.hash) || [])[1] || '';
+// Their name, once, if they're in ORBIT. The address is tidied so a refresh doesn't open them again
+function wanted() {
+  if (!WANT) return '';
+  const c = allCust().find((x) => x.ss && x.ss.id.toLowerCase() === WANT.toLowerCase()); WANT = '';
+  try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* not allowed for a local file: harmless */ }
+  return c ? c.n : '';
+}
+
 /* ---------- The Data check page (Sources): what came across from SAMSync for each customer, and what's missing */
 // [heading, what it reads for a customer, which part of the read it needs]. needs: '' always readable, 'profiles' or 'projects' only once Owen's grant is in,
 // 'none' for something SAMSync doesn't hold yet

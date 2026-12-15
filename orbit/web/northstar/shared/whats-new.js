@@ -5,6 +5,7 @@
 //   title  a few words. text: one or two plain sentences saying what changed and how to use it
 // ORBIT's service remembers each person's newest seen id (news.seen in OrbitStore.cs), so New follows them to any computer
 const NEWS = [
+  { id: '2026-12-15-13-your-customers', title: 'Your customers, one click from SAMSync', text: 'Home now lists the customers you look after, worst health first, and Customers has a Your customers door. A customer from SAMSync has an Open in SAMSync button on its page, and SAMSync\'s account page has Open in ORBIT.' },
   { id: '2026-12-15-12-samsync-customers', title: 'Customers arrive from SAMSync', text: 'Every active SAMSync customer now shows in ORBIT on its own, with its ServiceNow ID, account manager, contacts and platforms, and stays up to date every 5 minutes. Admins can see what came across, and what is missing, in Sources under Data check.' },
   { id: '2026-12-15-11-one-customer', title: 'Ready for real customers', text: 'The made-up customers have been cleared out ahead of real ones arriving from SAMSync. One sample customer, Contoso Ltd, stays with something on every page, so you can still look around everything: health, DUJs, engagement, cases, projects and Present.' },
   { id: '2026-12-15-10-smooth', title: 'Smooth on every laptop', text: 'Moving between pages and opening a customer now glide smoothly in Chrome and Edge on any laptop. Pages no longer take a picture of the whole screen to animate, and panels dim what\'s behind them instead of blurring it.' },

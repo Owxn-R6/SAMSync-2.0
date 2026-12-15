@@ -26,6 +26,7 @@ import {
 import { SamSyncLogo } from './SamSyncLogo';
 import { NotificationCenter } from './NotificationCenter';
 import { PlatformSwitcher } from './PlatformSwitcher';
+import { setOrbitSite } from './orbitLink';
 import { ChangePasswordDialog } from './ChangePasswordDialog';
 import { useRole } from '../auth/RoleContext';
 import { usePageContent } from '../context/PageContentContext';
@@ -97,6 +98,8 @@ export const Layout: React.FC = () => {
   const [orbitUrl, setOrbitUrl] = useState<string | null>(
     import.meta.env.DEV ? 'http://localhost:8797/northstar/index.html' : null
   );
+  // Pages that link to one customer in ORBIT (the account page) read it from here
+  useEffect(() => setOrbitSite(orbitUrl), [orbitUrl]);
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);

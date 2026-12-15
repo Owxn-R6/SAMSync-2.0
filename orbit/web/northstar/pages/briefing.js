@@ -12,6 +12,29 @@ function brief() {
     <div class="askbar reveal" style="--i:1"><button class="field" data-ask="">${ic('spark')}Find a customer, or ask ORBIT anything…</button></div>
     ${ME.home ? '' : `<div class="note reveal" style="--i:1">${ic('users')}<span>ORBIT doesn't know which team you're in. Ask whoever looks after the admin console to set it, and this page will lead with your team.</span></div>`}
     <div class="doors">${order.map(door).join('')}</div>
-    ${newsCard()}</div>`;   // What's New, under the teams (shared/whats-new.js)
+    ${myCard()}${newsCard()}</div>`;   // What's New, under the teams (shared/whats-new.js)
+}
+/* Your customers: the ones you look after, matched by your name (as the admin console has it) against each customer's people.
+   Those people come from SAMSync (account manager, Intelligence analyst, support, consultant) and from each customer's settings in ORBIT */
+const sameName = (a) => !!(a && ME.name && a.trim().toLowerCase() === ME.name.trim().toLowerCase());
+// What you are to this customer, in words: [] when you're nobody to them
+function myRoles(c) {
+  const s = c.ss || {}, v = CSET[c.n] || {}, r = [];
+  if (sameName(c.am)) r.push('Account manager');
+  if ((v.intel && sameName(v.intelName)) || sameName(s.intel)) r.push('Intelligence');
+  if (v.cjt && sameName(v.cjtName)) r.push('Customer Journey');
+  if (sameName(alignedTo(c)) || (s.projects || []).some((p) => p.open && sameName(p.who))) r.push('Consultant');
+  if (sameName(s.support)) r.push('SAM support'); if (sameName(s.l3)) r.push('L3'); if (sameName(s.itxm)) r.push('ITXM');
+  return r;
+}
+const mine = () => allCust().filter((c) => myRoles(c).length);
+// Worst first: measured and lowest score, then being set up, then the rest
+const myRank = (c) => (c.th && c.th.score != null ? c.th.score : inSetup(c) ? 200 : 300);
+const myState = (c) => (c.th && c.th.score != null ? thScore(c.th) : inSetup(c) ? '<span class="pill">Being set up</span>' : '<span class="pill">No reading yet</span>');
+function myCard() {
+  const all = mine().sort((a, b) => myRank(a) - myRank(b) || a.n.localeCompare(b.n)), top = all.slice(0, 6);
+  if (!all.length) return '';
+  return `<section class="mycard reveal" style="--i:9"><div class="my-head"><h2>Your customers <span class="wn-count">${all.length}</span></h2>${all.length > top.length ? `<button class="btn sm q" data-view="customers" data-cp="mine">See all ${all.length}</button>` : ''}</div>
+    ${top.map((c) => `<button class="myrow" style="--av:${avCol(c.n)}" data-c="${E(c.n)}" data-open="1"><span class="cname">${custBadge(c)}<b>${E(c.n)}</b></span><small>${myRoles(c).join(' · ')}</small>${myState(c)}<span class="chev">›</span></button>`).join('')}</section>`;
 }
 const hello = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'; };
