@@ -101,6 +101,7 @@ jobs:
         # nothing is deployed from CI.
         env:
           POSTGRES_ADMIN_PASSWORD: ci-placeholder-not-a-secret
+          ALLOWED_CLIENT_IP: 192.0.2.1/32
         run: |
           for f in infra/*.bicepparam; do
             echo "Building $f"

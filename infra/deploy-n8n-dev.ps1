@@ -6,13 +6,19 @@ param(
     [string]$PgServerName = 'samsyncorbit-pg-dev-p7rdrk',
     [string]$PgDatabase = 'n8n_dev',
     [string]$PgAdminUser = 'pgadmin',
-    [string]$AllowedClientIp = '149.13.201.77/32',
+    [string]$AllowedClientIp = $env:ALLOWED_CLIENT_IP,
     [string]$N8nImage = 'ghcr.io/n8n-io/n8n:latest',
     [string]$ApiAppName = 'ca-samsync-api-dev',
     [switch]$PromptPassword
 )
 
 $ErrorActionPreference = 'Continue'
+
+# The corporate VPN range isn't kept in the repo (issue #18). Set it once, e.g. in your PowerShell profile:
+#   $env:ALLOWED_CLIENT_IP = '<vpn-ip>/32'
+if ([string]::IsNullOrWhiteSpace($AllowedClientIp)) {
+    throw 'Set $env:ALLOWED_CLIENT_IP (the VPN CIDR, e.g. 203.0.113.10/32) or pass -AllowedClientIp. Without it the app would be open to the internet.'
+}
 
 function Wait-ContainerAppProvisioned {
     param(

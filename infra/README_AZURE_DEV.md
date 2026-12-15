@@ -25,6 +25,12 @@ az account show
 
 ## Step 2: Deploy the $0 Azure Foundation (`infra/deploy-dev.ps1`)
 
+The VPN range that the apps are locked to is not kept in the repo. Set it once before you run any `deploy-*.ps1` script (adding it to your PowerShell profile saves doing it every time). The scripts stop if it's missing, so they never deploy an app that is open to the internet:
+
+```powershell
+$env:ALLOWED_CLIENT_IP = '<corporate VPN IP>/32'
+```
+
 From `SAMSync 2.0\`:
 
 ```powershell
