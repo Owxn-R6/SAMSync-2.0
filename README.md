@@ -1,49 +1,73 @@
-# SAMSync 2.0 — Local Web Application Framework
+# SAMSync 2.0 + ORBIT
 
-Local **React + TypeScript + Vite** webpage and **C# / .NET 8 Web API** skeleton mimicking the existing `new_SAMSync` (`v1.1.0.6`) Power Platform environment.
+One repository for two internal web apps that share a PostgreSQL database and are hosted in Azure:
 
-> **Current Milestone Scope:** Core webpage shell, domain views, and 5-role RBAC (`Admin`, `Consultant`, `Support`, `CJT`, `ReadOnly`). Automation flows, database containerization, and third-party external API integrations (ServiceNow, M365, Flexera) are intentionally omitted at this stage.
+- **SAMSync 2.0** replaces the `new_SAMSync` Power Platform app. It covers accounts, cases, projects, renewals and documents for the SAM teams.
+- **ORBIT** covers customer health, cases and projects across the SAM teams. It has a Windows desktop version and an Azure web version. See [`orbit/README.md`](orbit/README.md).
 
----
+## What's here
 
-## Folder Structure
+| Folder | What it is |
+|---|---|
+| `frontend/` | SAMSync web app (React 18, TypeScript, Vite). Falls back to built-in sample data when the API isn't running |
+| `admin-frontend/` | Admin console pages (React, Vite). Built into the `Admin.Api` image |
+| `backend/SamSync.Api` | SAMSync REST API (ASP.NET Core) with six roles: Admin, Lead, Consultant, Support, CJT, ReadOnly |
+| `backend/Admin.Api` | Admin console API: users and access requests, API clients, connections, automation rules, pages, audit log and Document Studio |
+| `backend/SamSync.Automation` | Background worker for scheduled automation rules and connector syncs |
+| `backend/SamSync.Notifications` | Background worker that sends notifications from the outbox |
+| `backend/SamSyncOrbit.SharedData` | EF Core `PlatformDbContext` and password rules, shared by SAMSync and ORBIT |
+| `backend/SamSyncOrbit.Connectors` | Connectors for ServiceNow, Snow Atlas, Snow SLM, Aternity and generic OAuth2 REST, with secret storage and outbound URL checks |
+| `backend/SamSyncOrbit.Documents` | Document generator: block schema, HTML rendering, sanitising, PDF through Gotenberg, Azure Blob storage |
+| `backend/*.Tests` | xUnit tests for each of the projects above |
+| `orbit/`, `orbit-frontend/` | ORBIT (its own solution, `orbit/Orbit.slnx`) and the nginx front door for its Azure version |
+| `db/` | Numbered PostgreSQL scripts (`001`–`014`) and `apply-db.ps1` |
+| `infra/` | Azure Bicep (`main.bicep`) and the dev deploy and rollback scripts |
+| `.github/workflows/` | CI and container builds (see below) |
 
-```text
-SAMSync 2.0/
-├── SamSync.sln
-├── frontend/                   # React + TypeScript + Vite local web app
-│   ├── src/
-│   │   ├── api/                # API client with automatic local sample fallback
-│   │   ├── auth/               # Dev role switcher & RBAC helpers
-│   │   ├── components/         # Layout shell mimicking new_SAMSync SiteMap
-│   │   ├── data/               # Sample SAMSync dataset for instant local preview
-│   │   └── pages/              # All 11 domain screens
-│   └── package.json
-└── backend/
-    └── SamSync.Api/            # C# / .NET 8 Web API with 5-role RBAC + in-memory store
-        ├── Auth/               # Roles, DevAuthHandler, AuthorizationPolicies
-        ├── Controllers/        # REST endpoints with [Authorize(Policy = ...)]
-        ├── Data/               # InMemoryStore seeded with SAMSync sample records
-        ├── Models/             # Normalized domain entities (fixing Power Platform debt)
-        └── Program.cs
-```
+Further reading: [`ORBIT_INTEGRATION_GUIDE.md`](ORBIT_INTEGRATION_GUIDE.md) for the architecture and database plan, [`infra/README_AZURE_DEV.md`](infra/README_AZURE_DEV.md) for the Azure dev runbook, [`db/CONNECTOR_TABLE_MAPPING.md`](db/CONNECTOR_TABLE_MAPPING.md), and [`frontend/DESIGN.md`](frontend/DESIGN.md) and [`frontend/PRODUCT.md`](frontend/PRODUCT.md) for the design system and product notes.
 
----
+## Running locally
 
-## Running the Webpage Locally
+You need the [.NET SDK](https://dotnet.microsoft.com/download) (see the `TargetFramework` in `backend/*/*.csproj`) and Node.js 22.
 
-### Frontend (runs right now with Node.js)
 ```powershell
+# SAMSync API on http://localhost:5000
+dotnet run --project backend/SamSync.Api
+
+# SAMSync web app on http://localhost:5173 (proxies /api to :5000)
 cd frontend
 npm.cmd install
 npm.cmd run dev
+
+# Admin console API on http://localhost:5055 and its pages on http://localhost:5175
+dotnet run --project backend/Admin.Api
+cd admin-frontend; npm.cmd install; npm.cmd run dev
 ```
-Open the URL printed by Vite (typically `http://localhost:5173`). When the `.NET` API is not running, the webpage automatically switches to **Local Demo Mode** using realistic sample data so every tab, drawer, filter, and role switch works immediately.
 
-*(Note: If PowerShell blocks `npm.ps1`, use `npm.cmd`.)*
+If the API isn't running, the SAMSync web app switches to **Local Demo Mode** and uses sample data. In Development, `SamSync.Api` uses header-based dev sign-in (`UseDevHeaderAuth`). Swagger is available when `ENABLE_SWAGGER=true`.
 
-### Backend API (once .NET 8 SDK is installed)
+On Windows, use `npm.cmd` if PowerShell blocks `npm.ps1`.
+
+## Tests and checks
+
 ```powershell
-dotnet run --project backend/SamSync.Api
+dotnet test SamSync.sln            # all backend tests (no database needed)
+
+cd frontend                        # the same commands work in admin-frontend
+npm.cmd run lint
+npm.cmd test
+npm.cmd run build
 ```
-The Vite dev server proxies `/api/*` to `http://localhost:5000`.
+
+To build and test ORBIT, run `orbit/build.ps1` on Windows. See [`orbit/README.md`](orbit/README.md).
+
+## Database
+
+`db/apply-db.ps1 -PostgresServerName <server>` applies scripts `001` to `013` in order to the Azure dev database. Script `014` is a one-off that you run by hand, as explained at the top of the file. Add a new script as the next number and add it to `apply-db.ps1`.
+
+## CI and deployment
+
+- **`samsync-ci.yml`** runs on every pull request. It runs the .NET build and tests, plus lint, tests and build for both frontends.
+- **`build-containers.yml`** runs on pushes to `main`. It runs the checks above, then pushes the SAMSync images (`samsync-api`, `-notifications`, `-automation`, `-site`, `-admin`) to GHCR.
+- **`orbit-build.yml`** builds and tests ORBIT, checks that SAMSync still builds and the Bicep compiles, scans for files that must never be committed, and publishes `orbit-api` and `orbit-site`.
+- Nothing deploys automatically. To go live, someone runs a script in `infra/` (`deploy-dev.ps1`, `deploy-admin-dev.ps1`, `deploy-orbit-dev.ps1`). `rollback-dev.ps1 -Sha <commit>` points the SAMSync Container Apps back at the `sha-` images of an earlier commit.
