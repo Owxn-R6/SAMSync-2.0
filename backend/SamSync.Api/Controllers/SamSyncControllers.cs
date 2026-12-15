@@ -216,6 +216,33 @@ public sealed class ServersController(ISamSyncRepository repo) : ControllerBase
     [HttpGet]
     [Authorize(Policy = AuthorizationPolicies.ServersRead)]
     public async Task<ActionResult<IEnumerable<MasterServer>>> GetAll(CancellationToken ct) => Ok(await repo.GetServersAsync(ct));
+
+    [HttpPost]
+    [Authorize(Policy = AuthorizationPolicies.ServersWrite)]
+    public async Task<ActionResult<MasterServer>> Create([FromBody] MasterServer server, CancellationToken ct)
+    {
+        if (ServerValidation.Validate(server, isCreate: true) is { } error) return BadRequest(new { error });
+        var res = await repo.CreateServerAsync(server, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
+        return ToResult(res, created: true);
+    }
+
+    [HttpPut("{id}")]
+    [Authorize(Policy = AuthorizationPolicies.ServersWrite)]
+    public async Task<ActionResult<MasterServer>> Update(string id, [FromBody] MasterServer updated, CancellationToken ct)
+    {
+        if (ServerValidation.Validate(updated, isCreate: false) is { } error) return BadRequest(new { error });
+        var res = await repo.UpdateServerAsync(id, updated, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
+        return ToResult(res, created: false);
+    }
+
+    private ActionResult<MasterServer> ToResult(ServerMutationResult res, bool created) => res.Status switch
+    {
+        ServerMutationStatus.NotFound => NotFound(),
+        ServerMutationStatus.NameTaken => Conflict(new { error = "Another server already has that name." }),
+        ServerMutationStatus.AccountNotFound => BadRequest(new { error = "That account doesn't exist." }),
+        _ when created => CreatedAtAction(nameof(GetAll), new { id = res.Server!.Id }, res.Server),
+        _ => Ok(res.Server)
+    };
 }
 
 [ApiController]

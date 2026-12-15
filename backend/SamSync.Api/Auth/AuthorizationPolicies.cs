@@ -27,6 +27,7 @@ public static class AuthorizationPolicies
     public const string DocumentsDelete = "DocumentsDelete";
 
     public const string ServersRead = "ServersRead";
+    public const string ServersWrite = "ServersWrite";
 
     public const string CasesRead = "CasesRead";
     public const string CasesWrite = "CasesWrite";
@@ -114,6 +115,8 @@ public static class AuthorizationPolicies
         RequireRoleOrScope(options, DocumentsDelete, [Roles.Admin, Roles.Lead], "documents:delete");
 
         RequireRoleOrScope(options, ServersRead, Roles.All, "servers:read");
+        // Servers are edited from a document's Servers tab, so the same roles as DocumentsWrite.
+        RequireRoleOrScope(options, ServersWrite, [Roles.Admin, Roles.Lead, Roles.Consultant], "servers:write");
 
         RequireRoleOrScope(options, CasesRead, Roles.All, "cases:read");
         RequireRoleOrScope(options, CasesWrite, [Roles.Admin, Roles.Lead, Roles.Support], "cases:write");
