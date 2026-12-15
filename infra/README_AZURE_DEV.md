@@ -65,3 +65,14 @@ This applies:
 1. Push the `SAMSync 2.0\` folder to a GitHub repository and wait for `.github/workflows/build-containers.yml` to publish `samsync-api:latest` and `samsync-site:latest` to `ghcr.io/<your-github-username>/`.
    *(Ensure package visibility allows ACA pull, or configure a GHCR PAT secret on the ACA apps if the repo/packages are private.)*
 2. Update `infra/dev-free.bicepparam` (`samsyncApiImage` & `samsyncSiteImage`) to point to your `ghcr.io` images and re-run `.\infra\deploy-dev.ps1`.
+
+---
+
+## Keeping the apps warm during working hours
+
+On the Consumption plan every app scales to zero when nobody uses it, so the first visit of the day waits for a cold start. The user-facing apps (`ca-samsync-api-dev`, `ca-samsync-site-dev`, `ca-orbit-api-dev`, `ca-orbit-site-dev`, `ca-admin-dev`) have a cron scale rule that holds one replica from 7am to 7pm UK time, Monday to Friday. Outside that window they still scale to zero, and a request still wakes them.
+
+- **Bicep:** `keepWarmDuringWorkHours = true` in `dev-free.bicepparam`. Change the window with `workHoursStart`, `workHoursEnd` and `workHoursTimeZone`.
+- **Live apps, no full redeploy:** run `.\infra\set-work-hours-dev.ps1`. It only changes the scale rules (each app gets a new revision). Use `-Start '0 7 * * *' -End '0 19 * * *'` to include weekends, or `-Off` to go back to scale to zero all day.
+
+A replica held up by the cron rule is billed at the active rate. One 0.25 vCPU / 0.5 GiB app warm for 12 hours on weekdays is roughly 240,000 vCPU-seconds and 475,000 GiB-seconds a month, before the monthly free grant of 180,000 vCPU-seconds and 360,000 GiB-seconds per subscription. The PDF renderer (1 vCPU / 2 GiB) and the background workers stay scale to zero.

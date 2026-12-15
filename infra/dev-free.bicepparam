@@ -13,6 +13,8 @@ param authSigningKey = readEnvironmentVariable('AUTH_SIGNING_KEY', '')
 param postgresSkuName = 'Standard_B1ms'
 param postgresStorageSizeGb = 32
 param minReplicas = 0
+// One warm replica of each user-facing app, 7am to 7pm UK time, Monday to Friday
+param keepWarmDuringWorkHours = true
 param logDailyCapGb = '0.15'
 
 // Enterprise features disabled in $0 Dev
