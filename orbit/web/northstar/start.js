@@ -72,7 +72,7 @@ document.addEventListener('keydown', (e) => {
 // The customers' health data
 // SAMPLE: made by the scripts in the demo folder. A customer read through a real connection replaces their line here (linkTH in technical-health.js)
 fetch('../data/tech-health.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((j) => {
-  if (!j || !j.customers) return; TH = j; TH.base = j.customers;
+  if (!j || !j.customers) return; TH = j; TH.base = j.customers; if (j.demo) samplePast(j.customers);
   linkTH(); if (S.in && !busy()) quietDraw();
 }).catch(() => {});
 // Draw once straight away (a calm blank page while S.wait), then ask the service whether ORBIT has been set up yet.

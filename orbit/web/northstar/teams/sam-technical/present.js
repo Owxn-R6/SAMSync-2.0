@@ -1,0 +1,169 @@
+// SAM Technical: Present, full-screen slides for the stand-up, started from the Technical health card (book-health.js).
+/* Rob, 15 Dec 2026: brought over from the old ORBIT (Dave's favourite), redesigned in ORBIT's new look. Four slides:
+   Today (the book's score and who changed band), Most improved (this week, then this month), ServiceNow cases (this month, then this week)
+   and One fix, many customers. → or a click moves on, ← goes back, A hides names (Customer A, B, C), Esc leaves. */
+
+const PR = { open: false, i: 0, step: 0, anon: false, full: false, back: null };
+// Each slide: k (its look), t (its name in the footer), steps (→ goes through these first), html(step)
+const PR_SLIDES = [
+  { k: 'today', t: 'Today', steps: 1, html: () => psToday() },
+  { k: 'up', t: 'Most improved', steps: 2, html: (s) => psImproved(s) },
+  { k: 'cases', t: 'ServiceNow cases', steps: 2, html: (s) => psCases(s) },
+  { k: 'fix', t: 'One fix, many customers', steps: 1, html: () => psFix() }];
+
+// A customer's name, or Customer A, B ... AA when names are hidden. Letters follow the names in A to Z order, so a customer keeps its letter
+function prWho(n) {
+  if (!PR.anon) return E(n);
+  let k = TH.customers.map((x) => x.name).sort((a, b) => a.localeCompare(b)).indexOf(n) + 1, s = '';
+  if (k < 1) return 'A customer';
+  while (k > 0) { k--; s = String.fromCharCode(65 + (k % 26)) + s; k = Math.floor(k / 26); }
+  return 'Customer ' + s;
+}
+// When this week (Monday) or this month (the 1st) began, here
+const prStart = (month) => { const n = new Date(); return month ? new Date(n.getFullYear(), n.getMonth(), 1) : new Date(n.getFullYear(), n.getMonth(), n.getDate() - ((n.getDay() + 6) % 7)); };
+const prSince = (month) => 'Since ' + prStart(month).toLocaleDateString('en-GB', month ? { day: 'numeric', month: 'long' } : { weekday: 'long', day: 'numeric', month: 'long' });
+// ServiceNow writes times in UTC without the T and Z
+const prTime = (s) => (s ? new Date(s.replace(' ', 'T') + 'Z') : null);
+// Everything here uses ORBIT's own look (Rob, 15 Dec 2026: "stick to the new orbit theming for everything"): eyebrow, display, card, seg, pill and btn
+const psHead = (eyebrow, title, extra = '') => `<header class="ps-h"><div class="eyebrow tc">${eyebrow}</div><h2 class="display">${title}</h2>${extra}</header>`;
+// This week / This month, for the slides with two steps. step is which one is showing
+const psSeg = (labels, step) => `<div class="seg ps-seg">${labels.map((l, i) => `<button data-prstep="${i}" class="${i === step ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+const pill = (v) => `<span class="pill ${healthLvl(v)} sc">${v}</span>`;
+
+// 1. Today: the book's average as a ring, the three bands with their change since Monday, and who moved band
+function psToday() {
+  const b = bookSums(), v = b.avg || 0, r = 88, len = 2 * Math.PI * r;
+  // Each band's count against Monday, from the customers who moved
+  const chg = { red: 0, amber: 0, green: 0 }, name = { r: 'red', a: 'amber', g: 'green' };
+  b.all.forEach((x) => { if (bandMove(x)) { chg[name[healthLvl(x.past.week)]]--; chg[x.band]++; } });
+  const tile = ([k, l, d]) => { const c = chg[k], good = k === 'green' ? c > 0 : k === 'red' ? c < 0 : null;
+    return `<div class="card ps-band ${d}"><b class="display" data-count="${b[k]}">0</b><span>${l}</span><small class="${c ? (good ? 'good' : good === false ? 'bad' : '') : ''}">${b.week == null ? 'No week to compare yet' : c ? `${c > 0 ? '+' : '−'}${Math.abs(c)} since Monday` : 'Same as Monday'}</small></div>`; };
+  const who = (list) => (list.length ? list.map((x) => `<span class="ps-mover">${prWho(x.name)}${pill(x.past.week)}<i>→</i>${pill(x.score)}</span>`).join('') : '');
+  return `${psHead(new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }), 'Technical health today')}
+    <div class="ps-grid">
+      <div class="ps-gauge"><svg class="ps-ring" viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="${r}" class="trk"/><circle cx="100" cy="100" r="${r}" class="val" style="--len:${len};--to:${len * (1 - v / 100)};--rc:${col(healthLvl(v))}"/></svg>
+        <div><b class="display" data-count="${v}">0</b><span>average across ${b.all.length} customers</span>${deltaChip(b.week)}</div></div>
+      <div><div class="ps-bands">${TBANDS.map(tile).join('')}</div>
+        <div class="ps-movers"><div class="card"><h4><span class="up">▲</span> Moved up a band</h4>${who(b.up) || '<p class="ps-none">Nobody this week</p>'}</div><div class="card"><h4><span class="down">▼</span> Moved down a band</h4>${who(b.down) || '<p class="ps-none">Nobody this week</p>'}</div></div></div>
+    </div>`;
+}
+
+// 2. Most improved, and who slipped: step 0 since Monday, step 1 since the 1st
+function psImproved(step) {
+  const month = step === 1, d = month ? sinceMonth : sinceWeek, was = (x) => (month ? x.past.month : x.past.week), rows = TH.customers.filter((x) => d(x) != null);
+  const up = rows.filter((x) => d(x) > 0).sort((a, b) => d(b) - d(a)).slice(0, 5), down = rows.filter((x) => d(x) < 0).sort((a, b) => d(a) - d(b)).slice(0, 5);
+  const max = Math.max(1, ...up.concat(down).map((x) => Math.abs(d(x))));
+  const row = (x, i) => `<li style="--i:${i}"><span class="ps-rank">${i + 1}</span><b>${prWho(x.name)}</b><span class="ps-from">${pill(was(x))}<i>→</i>${pill(x.score)}</span><span class="ps-amt ${d(x) > 0 ? 'up' : 'down'}"><i style="--w:${Math.abs(d(x)) / max}"></i><b>${d(x) > 0 ? '+' : '−'}${Math.abs(d(x))}</b></span></li>`;
+  const list = (h, l, cls, none) => `<div class="card ps-col ${cls}"><h3>${h}</h3>${l.length ? `<ol>${l.map(row).join('')}</ol>` : `<p class="ps-none">${none}</p>`}</div>`;
+  const when = month ? 'this month' : 'this week';
+  return `${psHead('Technical health', 'Most improved', psSeg(['This week', 'This month'], step) + `<span class="ps-since">${prSince(month)}${rows.length ? '' : ' · ORBIT starts comparing once it has scores from before then'}</span>`)}
+    <div class="ps-two">${list('Went up', up, 'up', `No scores went up ${when}.`)}${list('Slipped', down, 'down', `No scores went down ${when}.`)}</div>`;
+}
+
+// 3. SAM Technical's ServiceNow cases: step 0 this month, step 1 this week. Closed means closed, resolved or cancelled
+const CASE_DONE = /^(closed|resolved|cancel)/i;
+function psCases(step) {
+  const month = step === 0, since = prStart(month);
+  const all = TH.customers.flatMap((x) => (x.cases || []).map((c) => ({ ...c, cust: x.name })));
+  const open = all.filter((c) => !CASE_DONE.test(c.state || '')), opened = all.filter((c) => prTime(c.openedAt) >= since), closed = all.filter((c) => CASE_DONE.test(c.state || '') && prTime(c.updatedAt) >= since);
+  const p1 = open.filter((c) => /^1/.test(c.priority || '')).length, oldest = open.slice().sort((a, b) => String(a.openedAt).localeCompare(String(b.openedAt))).slice(0, 5);
+  // With names hidden, a case's title can still give the customer away (Extender names), so it shows the kind of problem instead
+  const title = (c) => (PR.anon ? E(c.issue ? fixGroup(c.issue).label : 'Case') : E(c.title || ''));
+  const stat = (v, l, s, cls = '') => `<div class="card ps-stat ${cls}"><b class="display" data-count="${v}">0</b><span>${l}</span><small>${s}</small></div>`;
+  return `${psHead('SAM Technical', 'ServiceNow cases', psSeg(['This month', 'This week'], step) + `<span class="ps-since">${prSince(month)}</span>`)}
+    <div class="ps-stats">${stat(opened.length, 'Opened', month ? 'this month' : 'this week')}${stat(closed.length, 'Closed', month ? 'this month' : 'this week', 'g')}${stat(open.length, 'Open now', p1 ? `${p1} critical` : 'none critical', p1 ? 'r' : '')}</div>
+    <div class="card ps-list ps-cases"><h3>Waiting longest</h3>${oldest.length ? `<ol>${oldest.map((c, i) => `<li style="--i:${i}"><span class="ps-num">${E(c.number || '')}</span><b>${prWho(c.cust)}</b><span class="ps-ttl">${title(c)}</span><span class="ps-age">${ago(c.openedAt)}</span></li>`).join('')}</ol>` : '<p class="ps-none">No open cases.</p>'}</div>`;
+}
+
+// 4. One fix, many customers: problems shared by more than one customer, worst spread first, plus agents losing support.
+// A problem's key from TechHealth.cs ("connector|Microsoft 365") grouped so the same kind of problem counts once per customer
+function fixGroup(key, title) {
+  const [k, rest = ''] = String(key || '').split('|');
+  if (k === 'coverage') return { id: 'coverage', label: 'Below their check-in target' };
+  if (k === 'arriving') return { id: 'arriving', label: 'No new inventory arriving' };
+  if (k === 'extender-release') return { id: k, label: 'Snow Extenders on an older release' };
+  if (k === 'extender') return { id: k, label: 'Snow Extenders stopped or warning' };
+  if (k === 'connector') return { id: key, label: `${rest} connector failing or late` };
+  if (k === 'agents') return rest === 'older' ? { id: key, label: 'Snow agents behind the current version' } : { id: key, label: `Snow agent ${rest} at end of support` };
+  return { id: key || title, label: title || key };
+}
+function psFix() {
+  const g = new Map();
+  TH.customers.forEach((x) => (x.fixes || []).filter((f) => f.level !== 'info').forEach((f) => {
+    const k = fixGroup(f.key, f.title), e = g.get(k.id) || { ...k, who: new Set(), pts: 0 }; e.who.add(x.name); e.pts += f.points || 0; g.set(k.id, e); }));
+  const shared = [...g.values()].filter((e) => e.who.size > 1).sort((a, b) => b.who.size - a.who.size || b.pts - a.pts).slice(0, 5);
+  const eos = TH.customers.map((x) => ({ x, n: ((x.agentSupport || {}).ending || 0) + ((x.agentSupport || {}).unsupported || 0) })).filter((o) => o.n);
+  const devices = eos.reduce((s, o) => s + o.n, 0);
+  const names = (set) => { const l = [...set]; return l.slice(0, 4).map(prWho).join(' · ') + (l.length > 4 ? ` +${l.length - 4} more` : ''); };
+  return `${psHead('Where one fix goes furthest', 'One fix, many customers')}
+    <div class="card ps-list ps-fixes"><h3>Shared problems</h3>${shared.length ? `<ol>${shared.map((e, i) => `<li style="--i:${i}"><b class="ps-big display" data-count="${e.who.size}">0</b><div><b>${E(e.label)}</b><span class="ps-who">${names(e.who)}</span></div><small>${e.pts} score points</small></li>`).join('')}</ol>` : '<p class="ps-none">No problem affects more than one customer right now.</p>'}</div>
+    ${devices ? `<div class="card ps-eos"><b class="display" data-count="${devices}">0</b><div><span>devices on Snow agents at or past end of support</span><small>across ${eos.length} customer${eos.length === 1 ? '' : 's'}</small></div></div>` : ''}`;
+}
+
+// Numbers count up when a slide appears (not for people who asked for less motion)
+function prCount(root) {
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  root.querySelectorAll('[data-count]').forEach((el) => {
+    const to = Number(el.dataset.count) || 0; if (still || !to) { el.textContent = to.toLocaleString('en-GB'); return; }
+    const t0 = performance.now(), f = (now) => { const k = Math.min(1, (now - t0) / 1100); el.textContent = Math.round(to * (1 - Math.pow(1 - k, 4))).toLocaleString('en-GB'); if (k < 1 && el.isConnected) requestAnimationFrame(f); };
+    requestAnimationFrame(f);
+  });
+}
+function prDraw(dir = 1) {
+  const st = document.getElementById('prstage'); if (!st || !TH) return;
+  const s = PR_SLIDES[PR.i];
+  st.innerHTML = `<div class="ps ps-${s.k}" style="--dir:${dir}">${s.html(PR.step)}</div>`;
+  document.querySelectorAll('[data-prgo]').forEach((b) => b.classList.toggle('on', +b.dataset.prgo === PR.i));
+  document.getElementById('prn').textContent = `${PR.i + 1} / ${PR_SLIDES.length}`;
+  prCount(st);
+}
+function prNext() { const s = PR_SLIDES[PR.i]; if (PR.step < s.steps - 1) PR.step++; else if (PR.i < PR_SLIDES.length - 1) { PR.i++; PR.step = 0; } else return; prDraw(1); }
+function prPrev() { if (PR.step > 0) PR.step--; else if (PR.i > 0) { PR.i--; PR.step = PR_SLIDES[PR.i].steps - 1; } else return; prDraw(-1); }
+function prAnon() { PR.anon = !PR.anon; const b = document.querySelector('[data-pranon]'); if (b) b.setAttribute('aria-pressed', PR.anon); prDraw(0); }
+
+function openPresent() {
+  if (!TH || PR.open) return;
+  Object.assign(PR, { open: true, i: 0, step: 0, back: document.activeElement });
+  const w = document.createElement('div');
+  w.id = 'present'; w.className = 'pr'; w.setAttribute('role', 'dialog'); w.setAttribute('aria-modal', 'true'); w.setAttribute('aria-label', 'Present: SAM Technical');
+  const T = TEAMS.find((t) => t.k === 'tech'); if (T) w.style.setProperty('--tc', T.c);
+  w.innerHTML = `<header class="pr-top">${wm()}<span class="pr-t">SAM Technical<small>Technical health${TH.demo ? ' · sample data' : ''}</small></span>
+      <button class="btn q sm pr-anon" data-pranon="1" aria-pressed="${PR.anon}">Hide names<kbd>A</kbd></button><button class="btn q sm pr-x" data-prclose="1" aria-label="Leave Present">${ic('x')}</button></header>
+    <main class="pr-stage" id="prstage" aria-live="polite"></main>
+    <footer class="pr-foot"><nav class="seg" aria-label="Slides">${PR_SLIDES.map((s, i) => `<button data-prgo="${i}">${s.t}</button>`).join('')}</nav><span class="pr-hint">← → to move · A hides names · Esc to leave</span><span class="pr-n" id="prn"></span></footer>`;
+  document.body.appendChild(w); document.body.classList.add('pr-open');
+  if (w.requestFullscreen) w.requestFullscreen().then(() => { PR.full = true; }).catch(() => {});
+  prDraw(); w.querySelector('.pr-x').focus();
+}
+function closePresent() {
+  if (!PR.open) return; PR.open = false;
+  document.getElementById('present')?.remove(); document.body.classList.remove('pr-open');
+  if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+  PR.full = false; if (PR.back && PR.back.isConnected) PR.back.focus();
+}
+
+document.addEventListener('click', (e) => {
+  const t = e.target;
+  if (t.closest('[data-present]')) { openPresent(); return; }
+  if (!PR.open || !t.closest('#present')) return;
+  const go = t.closest('[data-prgo]'); if (go) { const to = +go.dataset.prgo; const dir = to >= PR.i ? 1 : -1; PR.i = to; PR.step = 0; prDraw(dir); return; }
+  const st = t.closest('[data-prstep]'); if (st) { const to = +st.dataset.prstep; const dir = to >= PR.step ? 1 : -1; PR.step = to; prDraw(dir); return; }
+  if (t.closest('[data-pranon]')) { prAnon(); return; }
+  if (t.closest('[data-prclose]')) { closePresent(); return; }
+  if (t.closest('#prstage')) prNext();
+});
+// While Present is open it has the keyboard to itself. Enter and Space still press a focused button
+document.addEventListener('keydown', (e) => {
+  if (!PR.open) return;
+  const k = e.key; if ((k === 'Enter' || k === ' ') && e.target.closest && e.target.closest('button')) return;
+  let used = true;
+  if (k === 'ArrowRight' || k === 'ArrowDown' || k === ' ' || k === 'PageDown' || k === 'Enter') prNext();
+  else if (k === 'ArrowLeft' || k === 'ArrowUp' || k === 'PageUp' || k === 'Backspace') prPrev();
+  else if (k === 'a' || k === 'A') prAnon();
+  else if (k === 'Home') { PR.i = 0; PR.step = 0; prDraw(-1); }
+  else if (k === 'Escape') closePresent();
+  else used = false;
+  if (used) { e.preventDefault(); e.stopImmediatePropagation(); }
+}, true);
+// Leaving full screen (Esc does that first in most browsers) leaves Present too
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && PR.full && PR.open) { PR.full = false; closePresent(); } });

@@ -247,7 +247,10 @@ static class StoreTests
         Check("no trend until there is a week to compare", Sync(rob)["data", "health", "Contoso Ltd", "trend"] == null);
         score = 72; readAt("2027-01-18 08:00"); var s = Sync(rob);
         Check("then the change since a week ago", s.Number("data", "health", "Contoso Ltd", "score") == 72 && s.Number("data", "health", "Contoso Ltd", "trend") == 12);
+        Check("and the score before this week began (Monday 18th: the Friday before)", s.Number("data", "health", "Contoso Ltd", "past", "week") == 60);
+        Check("no start-of-month score when history doesn't go back that far", s["data", "health", "Contoso Ltd", "past", "month"] == null);
         readAt("2027-03-29 05:00"); Check("7am UK in summer time", readAt("2027-03-29 05:59") == 0 && readAt("2027-03-29 06:00") == 9);
+        s = Sync(rob); Check("later, the score from before the 1st of the month", s.Number("data", "health", "Contoso Ltd", "past", "month") == 72);
         mood["Contoso Ltd"] = "Couldn't reach Snow Atlas."; mood["Litware Inc"] = "Client ID or secret not accepted."; mood["Proseware"] = "garbled";
         Check("one failing customer does not stop the rest", readAt("2027-06-02 06:00") == 9);
         Func<Answer, bool> totals = m => m.Number("morning", "read") == 6 && m.Number("morning", "failed") == 3;
