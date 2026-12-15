@@ -157,7 +157,12 @@ public sealed class UsersController(
             CreatedAt = now,
             UpdatedAt = now,
         };
+
+        // The password row points at the user row, and the model doesn't link the two, so EF Core
+        // could write them in either order. Save the user first, both inside one transaction.
+        await using var tx = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(ct) : null;
         db.Users.Add(user);
+        await db.SaveChangesAsync(ct);
 
         db.LocalCredentials.Add(new SharedLocalCredential
         {
@@ -183,6 +188,7 @@ public sealed class UsersController(
         });
 
         await db.SaveChangesAsync(ct);
+        if (tx is not null) await tx.CommitAsync(ct);
 
         return Created($"/api/users/{user.Id}", new
         {
@@ -538,6 +544,8 @@ public sealed class UsersController(
                         ?? AdminPolicies.AllRoles.FirstOrDefault(r => string.Equals(r, accessRequest.RequestedRole, StringComparison.OrdinalIgnoreCase))
                         ?? "ReadOnly";
 
+        // A new user row must be saved before its password row (see Create), so both go in one transaction
+        await using var tx = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(ct) : null;
         var existingUser = await db.Users.FirstOrDefaultAsync(u => u.Email == accessRequest.Email, ct);
         if (existingUser is null)
         {
@@ -553,6 +561,7 @@ public sealed class UsersController(
                 UpdatedAt = now,
             };
             db.Users.Add(existingUser);
+            await db.SaveChangesAsync(ct);
         }
         else
         {
@@ -609,6 +618,7 @@ public sealed class UsersController(
         });
 
         await db.SaveChangesAsync(ct);
+        if (tx is not null) await tx.CommitAsync(ct);
 
         return Ok(new
         {
