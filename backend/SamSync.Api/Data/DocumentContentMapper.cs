@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using SamSync.Api.Models;
+using SamSyncOrbit.Documents;
 using SamSyncOrbit.SharedData.Entities;
 
 namespace SamSync.Api.Data;
@@ -45,7 +46,8 @@ public static class DocumentContentMapper
         "overviewSupportCases12M",
         SmaccSettingsKey,
         "atlasSettings",
-        "contactImports"
+        "contactImports",
+        DocumentTabContentProjector.TemplateFieldsKey
     ];
 
     private static readonly HashSet<string> AllowedKeys = new(
@@ -69,6 +71,13 @@ public static class DocumentContentMapper
             recs.GetArrayLength() > MaxRecommendations)
         {
             return $"A document can hold at most {MaxRecommendations} healthcheck advice items.";
+        }
+
+        if (doc.Content.TryGetValue(DocumentTabContentProjector.TemplateFieldsKey, out var fields) &&
+            fields.ValueKind != JsonValueKind.Null)
+        {
+            var error = DocumentTabContentProjector.ValidateTemplateFields(fields);
+            if (error is not null) return error;
         }
 
         return null;

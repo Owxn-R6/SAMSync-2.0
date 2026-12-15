@@ -19,6 +19,18 @@ import {
 } from 'lucide-react';
 import { ApiError, apiJson, fetchWithFallback, getBlob } from '../api/client';
 import { ScaledDocumentPreview } from '../components/ScaledDocumentPreview';
+import { TemplateFieldsCard } from '../components/TemplateFieldsCard';
+import {
+  APPLICATIONS_LICENSES_GROUP,
+  ATLAS_EXTRA_GROUP,
+  INVENTORY_OVERVIEW_GROUP,
+  PRODUCT_UTILISATION_GROUP,
+  SIGNOFF_EXTRA_GROUP,
+  SIM_CONFIG_GROUP,
+  SMACC_DATACENTRE_GROUP,
+  SUS_CONFIG_GROUP,
+  type TemplateFieldGroup,
+} from '../data/templateFieldGroups';
 import { useRole } from '../auth/RoleContext';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
@@ -50,7 +62,22 @@ type DocTab =
   | 'currency'
   | 'connectors'
   | 'users'
-  | 'agents';
+  | 'agents'
+  | 'utilisation'
+  | 'modules';
+
+/** Free-text agent detail fields printed in the buildsheet's Snow Agent Detail Record. */
+const AGENT_TEXT_FIELDS: [keyof DocumentAgent, string][] = [
+  ['siteName', 'Site Name'],
+  ['proxyAddress', 'Proxy Address'],
+  ['sslCertificate', 'SSL Certificate'],
+  ['meteringDays', 'Metering Days'],
+  ['meteringTimings', 'Metering Timings'],
+  ['includeLocations', 'Specific Include Locations'],
+  ['includeFileTypes', 'Specific Include File Types'],
+  ['excludeLocations', 'Specific Exclude Locations'],
+  ['additionalPackages', 'Additional Packages Required'],
+];
 
 const MODULE_TOGGLES: { key: keyof DocumentSections; label: string; tabId?: DocTab }[] = [
   { key: 'includeSignOff', label: 'Include Sign Off', tabId: 'signoff' },
@@ -62,9 +89,9 @@ const MODULE_TOGGLES: { key: keyof DocumentSections; label: string; tabId?: DocT
   { key: 'includeSimConnectors', label: 'Include SIM Connectors', tabId: 'connectors' },
   { key: 'includeUsers', label: 'Include Users', tabId: 'users' },
   { key: 'includeSnowAgents', label: 'Include Snow Agents', tabId: 'agents' },
-  { key: 'includeAdditionalModules', label: 'Include Additional Modules' },
+  { key: 'includeAdditionalModules', label: 'Include Additional Modules', tabId: 'modules' },
   { key: 'includeHealthcheckAdvice', label: 'Include Healthcheck Advice', tabId: 'advice' },
-  { key: 'includePlatformUtilisation', label: 'Include Platform Utilisation' },
+  { key: 'includePlatformUtilisation', label: 'Include Platform Utilisation', tabId: 'utilisation' },
 ];
 
 const SERVER_PURPOSES: MasterServer['purpose'][] = [
@@ -494,9 +521,23 @@ export const DocumentDetailPage: React.FC = () => {
   const handleSaveAgent = (e: React.FormEvent) => {
     e.preventDefault();
     if (!addingAgent || !addingAgent.agentName.trim() || !canEdit) return;
-    patch({ agents: [...draft.agents, addingAgent] });
+    const exists = draft.agents.some((a) => a.id === addingAgent.id);
+    patch({
+      agents: exists
+        ? draft.agents.map((a) => (a.id === addingAgent.id ? addingAgent : a))
+        : [...draft.agents, addingAgent],
+    });
     setAddingAgent(null);
   };
+
+  const renderTemplateFields = (group: TemplateFieldGroup) => (
+    <TemplateFieldsCard
+      group={group}
+      values={draft.templateFields}
+      disabled={!canEdit}
+      onChange={(templateFields) => patch({ templateFields })}
+    />
+  );
 
   const activeError = actionError || documentError;
 
@@ -679,6 +720,16 @@ export const DocumentDetailPage: React.FC = () => {
         {draft.sections.includeSnowAgents && (
           <button className={`tab-btn ${tab === 'agents' ? 'active' : ''}`} onClick={() => setTab('agents')}>
             Snow Agents
+          </button>
+        )}
+        {draft.sections.includePlatformUtilisation && (
+          <button className={`tab-btn ${tab === 'utilisation' ? 'active' : ''}`} onClick={() => setTab('utilisation')}>
+            Platform Utilisation
+          </button>
+        )}
+        {draft.sections.includeAdditionalModules && (
+          <button className={`tab-btn ${tab === 'modules' ? 'active' : ''}`} onClick={() => setTab('modules')}>
+            Additional Modules
           </button>
         )}
       </div>
@@ -1927,7 +1978,11 @@ export const DocumentDetailPage: React.FC = () => {
               </thead>
               <tbody>
                 {draft.agents.map((a) => (
-                  <tr key={a.id}>
+                  <tr
+                    key={a.id}
+                    className={canEdit ? 'clickable' : undefined}
+                    onClick={() => canEdit && setAddingAgent({ ...a })}
+                  >
                     <td style={{ fontWeight: 600 }}>{a.agentName}</td>
                     <td>{a.operatingSystem}</td>
                     <td>{a.endpointAddress}</td>
@@ -1940,6 +1995,20 @@ export const DocumentDetailPage: React.FC = () => {
           </div>
         </div>
       )}
+
+      {/* Template fields with no other home (saved in templateFields under the tag name) */}
+      {tab === 'signoff' && renderTemplateFields(SIGNOFF_EXTRA_GROUP)}
+      {tab === 'smacc' && renderTemplateFields(SMACC_DATACENTRE_GROUP)}
+      {tab === 'atlas' && renderTemplateFields(ATLAS_EXTRA_GROUP)}
+      {tab === 'connectors' && renderTemplateFields(SIM_CONFIG_GROUP)}
+      {tab === 'agents' && renderTemplateFields(INVENTORY_OVERVIEW_GROUP)}
+      {tab === 'utilisation' && (
+        <>
+          {renderTemplateFields(PRODUCT_UTILISATION_GROUP)}
+          {renderTemplateFields(APPLICATIONS_LICENSES_GROUP)}
+        </>
+      )}
+      {tab === 'modules' && renderTemplateFields(SUS_CONFIG_GROUP)}
 
       {/* Drawer: Recommendation */}
       {editingRec && (
@@ -2319,7 +2388,7 @@ export const DocumentDetailPage: React.FC = () => {
         <div className="overlay" onClick={() => setAddingAgent(null)}>
           <div className="drawer" onClick={(e) => e.stopPropagation()}>
             <div className="drawer-header">
-              <h3>New Snow Agent</h3>
+              <h3>{draft.agents.some((a) => a.id === addingAgent.id) ? 'Edit Snow Agent' : 'New Snow Agent'}</h3>
               <button className="btn-icon" onClick={() => setAddingAgent(null)}>
                 <X size={18} />
               </button>
@@ -2375,6 +2444,58 @@ export const DocumentDetailPage: React.FC = () => {
                       }
                     />
                   </div>
+                  <div className="form-group">
+                    <label htmlFor="agent-logging">Logging Level</label>
+                    <input
+                      id="agent-logging"
+                      className="input"
+                      value={addingAgent.loggingLevel}
+                      onChange={(e) => setAddingAgent({ ...addingAgent, loggingLevel: e.target.value })}
+                    />
+                  </div>
+                  <label className="toggle-item">
+                    <span>SaaS / Cloud App Metering</span>
+                    <input
+                      type="checkbox"
+                      checked={addingAgent.cloudAppMetering}
+                      onChange={(e) => setAddingAgent({ ...addingAgent, cloudAppMetering: e.target.checked })}
+                    />
+                  </label>
+                  {AGENT_TEXT_FIELDS.map(([key, label]) => (
+                    <div className="form-group" key={key}>
+                      <label htmlFor={`agent-${key}`}>{label}</label>
+                      <input
+                        id={`agent-${key}`}
+                        className="input"
+                        value={(addingAgent[key] as string | undefined) ?? ''}
+                        onChange={(e) => setAddingAgent({ ...addingAgent, [key]: e.target.value })}
+                      />
+                    </div>
+                  ))}
+                  <label className="toggle-item">
+                    <span>SSL Verify</span>
+                    <input
+                      type="checkbox"
+                      checked={addingAgent.sslVerify ?? false}
+                      onChange={(e) => setAddingAgent({ ...addingAgent, sslVerify: e.target.checked })}
+                    />
+                  </label>
+                  <div className="form-group">
+                    <label htmlFor="agent-installations">Deployed Installations</label>
+                    <input
+                      id="agent-installations"
+                      className="input"
+                      type="number"
+                      min={0}
+                      value={addingAgent.installationsCount ?? ''}
+                      onChange={(e) =>
+                        setAddingAgent({
+                          ...addingAgent,
+                          installationsCount: e.target.value === '' ? undefined : Number(e.target.value),
+                        })
+                      }
+                    />
+                  </div>
                 </div>
               </div>
               <div className="modal-footer">
@@ -2382,7 +2503,7 @@ export const DocumentDetailPage: React.FC = () => {
                   Cancel
                 </button>
                 <button type="submit" className="btn btn-primary">
-                  Add Agent
+                  {draft.agents.some((a) => a.id === addingAgent.id) ? 'Save Agent' : 'Add Agent'}
                 </button>
               </div>
             </form>

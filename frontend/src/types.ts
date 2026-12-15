@@ -246,6 +246,18 @@ export interface DocumentAgent {
   agentVersion: string;
   loggingLevel: string;
   cloudAppMetering: boolean;
+  // Detail record fields for the buildsheet (all optional, printed as typed).
+  siteName?: string;
+  proxyAddress?: string;
+  sslCertificate?: string;
+  sslVerify?: boolean;
+  meteringDays?: string;
+  meteringTimings?: string;
+  includeLocations?: string;
+  includeFileTypes?: string;
+  excludeLocations?: string;
+  additionalPackages?: string;
+  installationsCount?: number;
 }
 
 // KEEP IN STEP: the PDF generator maps these tab fields (and SamDocument's sign-off,
@@ -331,6 +343,8 @@ export interface SamDocument {
   agents: DocumentAgent[];
   smaccSettings: SmaccSettings;
   atlasSettings: AtlasSettings;
+  /** Template fields with no other home, keyed by template tag. See data/templateFieldGroups.ts. */
+  templateFields: Record<string, string>;
 }
 
 export interface CustomFieldDefinition {

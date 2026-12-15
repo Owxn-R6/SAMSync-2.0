@@ -68,6 +68,7 @@ function ensureDocumentShape(doc: SamDocument): SamDocument {
     currencies: doc.currencies ?? [],
     contactImports: doc.contactImports ?? [],
     agents: doc.agents ?? [],
+    templateFields: doc.templateFields ?? {},
     sections: {
       includeSignOff: rawSections.includeSignOff ?? false,
       includeCustomerOverview: rawSections.includeCustomerOverview ?? rawSections.includePlatformOverview ?? false,
