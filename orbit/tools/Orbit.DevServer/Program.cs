@@ -10,6 +10,7 @@ using System.Text;
 
 static class Program
 {
+    static PageBundle pages;
     static void Main(string[] args)
     {
         // The same service as the real app, so accounts and rules behave exactly the same. Only the window is missing
@@ -19,6 +20,8 @@ static class Program
         var engine = new OrbitEngine(engineFolder, Path.Combine(web, "data", "tech-health.json"));
         var store = new OrbitStore(data, engine.Run, Path.Combine(engineFolder, "customers.demo.json"), new WindowsKeyLocker(), email == null ? null : args.Length > 4 ? "samsync" : "microsoft", email) { AdminSite = "https://admin.example/", SamSyncSite = "http://localhost:5173/" };   // SAMSync's own test server, for the switcher on the logo
         var visitor = email == null ? null : new Visitor { Id = "dev-" + email, Email = email, Name = email.Split('@')[0], Role = args.Length > 4 ? args[4] : null, Team = args.Length > 5 ? args[5] : null };
+        // ORBIT_BUNDLE=1 serves the pages bundled, the way Azure does (PageBundle.cs). Off by default, so edits show without restarting
+        if (Environment.GetEnvironmentVariable("ORBIT_BUNDLE") == "1") pages = PageBundle.Make(Path.Combine(web, "northstar"), email == null ? "" : args.Length > 4 ? "samsync" : "microsoft");
         var server = new HttpListener(); server.Prefixes.Add("http://localhost:" + port + "/"); server.Start();
         Console.WriteLine("ORBIT's pages: http://localhost:" + port + "/northstar/index.html");
         while (true)
@@ -46,6 +49,13 @@ static class Program
                 c.Response.ContentType = "application/json";
             }
             // Runs the daily reading now, without waiting for 7am
+            else if (pages != null && (path == "/northstar/index.html" || path == "/northstar/" + pages.ScriptName || path == "/northstar/" + pages.StyleName))
+            {
+                bool html = path.EndsWith(".html"), script = path.EndsWith(".js");
+                body = Encoding.UTF8.GetBytes(html ? pages.Html : script ? pages.Script : pages.Style);
+                c.Response.ContentType = html ? "text/html; charset=utf-8" : script ? "text/javascript; charset=utf-8" : "text/css; charset=utf-8";
+                c.Response.Headers["Cache-Control"] = html ? "no-cache" : "public, max-age=31536000, immutable";
+            }
             else if (path == "/morning") body = Encoding.UTF8.GetBytes(store.MorningRead(DateTime.UtcNow).ToString());   // what the app's timer does
             else
             {

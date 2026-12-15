@@ -101,6 +101,28 @@ public static class OrbitWeb
             await next(c);
         });
 
+        // ORBIT's pages as one script and one stylesheet that browsers keep (PageBundle.cs). If that can't be made, the separate files still work, just slower
+        PageBundle pages = null;
+        if (shut == null) try { pages = PageBundle.Make(Path.Combine(web, "northstar"), signIn); } catch (Exception e) { app.Logger.LogError("ORBIT's pages couldn't be bundled, so they're sent separately: {Reason}", e.Message); }
+        app.Use(async (c, next) =>
+        {
+            string path = c.Request.Path.Value;
+            if (pages == null || !HttpMethods.IsGet(c.Request.Method) || path == null || !path.StartsWith("/northstar/", StringComparison.Ordinal)) { await next(c); return; }
+            string body = null, kind = null;
+            if (path == "/northstar/index.html")
+            {
+                // Checked every time (no-cache, from above), but a browser that already has this one just hears "not changed"
+                c.Response.Headers.ETag = pages.Tag;
+                if (c.Request.Headers.IfNoneMatch.ToString() == pages.Tag) { c.Response.StatusCode = 304; return; }
+                body = pages.Html; kind = "text/html; charset=utf-8";
+            }
+            else if (path == "/northstar/" + pages.ScriptName) { body = pages.Script; kind = "text/javascript; charset=utf-8"; }
+            else if (path == "/northstar/" + pages.StyleName) { body = pages.Style; kind = "text/css; charset=utf-8"; }
+            if (body == null) { await next(c); return; }
+            if (kind != "text/html; charset=utf-8") c.Response.Headers.CacheControl = "public, max-age=31536000, immutable";   // its name changes whenever what's in it does
+            c.Response.ContentType = kind; await c.Response.WriteAsync(body);
+        });
+
         app.MapGet("/", () => Results.Redirect("/northstar/index.html"));
         app.MapPost("/api", async (HttpContext c) =>
         {
