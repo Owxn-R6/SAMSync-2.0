@@ -102,11 +102,15 @@ static class WebTests
             Check("the page asks for one script and one stylesheet, not seventy", js != "" && css != "" && Regex.Matches(page, "<script ").Count == 1 && Regex.Matches(page, "rel=\"stylesheet\"").Count == 1);
             Check("and says which sign-in to use, so it needn't ask", page.Contains("<meta name=\"orbit-signin\" content=\"microsoft\">"));
             Check("the page itself is checked every time", last.Headers.CacheControl.NoCache && tag != "");
-            using (var again = new HttpRequestMessage(HttpMethod.Get, at + "/northstar/index.html")) { again.Headers.TryAddWithoutValidation("X-MS-CLIENT-PRINCIPAL", rob); again.Headers.TryAddWithoutValidation("If-None-Match", tag); using (var r = http.Send(again)) Check("but a browser that has it just hears it hasn't changed", (int)r.StatusCode == 304); }
+            Func<string, int> having = t => { using (var again = new HttpRequestMessage(HttpMethod.Get, at + "/northstar/index.html")) { again.Headers.TryAddWithoutValidation("X-MS-CLIENT-PRINCIPAL", rob); again.Headers.TryAddWithoutValidation("If-None-Match", t); using (var r = http.Send(again)) return (int)r.StatusCode; } };
+            Check("but a browser that has it just hears it hasn't changed", having(tag) == 304);
+            Check("also with the weak tag the front door hands out, or among others", having("W/" + tag) == 304 && having("\"old\", W/" + tag) == 304);
+            Check("an older page's tag gets the new page", having("W/\"000000000000-microsoft-00000000\"") == 200);
             Check("the script is every script, in index.html's order, and browsers keep it", Get("/northstar/" + js, rob) == 200 && last.Headers.CacheControl.ToString().Contains("immutable") && last.Content.Headers.ContentType.MediaType == "text/javascript"
                 && raw.IndexOf("// shared/sample-data.js", StringComparison.Ordinal) == 0 && raw.IndexOf("// shared/helpers.js", StringComparison.Ordinal) < raw.IndexOf("// start.js", StringComparison.Ordinal) && raw.Contains("function draw("));
             Check("the stylesheet is every stylesheet, and browsers keep it", Get("/northstar/" + css, rob) == 200 && last.Headers.CacheControl.ToString().Contains("immutable") && raw.StartsWith("/* styles/01-base.css */") && raw.Contains("/* styles/22-motion.css */"));
             Check("they still need a sign-in", Get("/northstar/" + js) == 401 && Get("/northstar/" + css) == 401);
+            Check("asking for just the headers works, and sends no body", Send(HttpMethod.Head, "/northstar/" + js, rob) == 200 && last.Headers.CacheControl.ToString().Contains("immutable") && raw == "");
             Check("a made-up bundle name isn't found", Get("/northstar/orbit-000000000000.js", rob) == 404);
             Check("the separate files still work, for anybody with the old page open", Get("/northstar/start.js", rob) == 200);
             Check("nothing says what it's built with", !last.Headers.Contains("Server") && !last.Headers.Contains("X-Powered-By"));
