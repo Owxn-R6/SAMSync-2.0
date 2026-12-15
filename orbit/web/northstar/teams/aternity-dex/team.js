@@ -18,7 +18,7 @@ const TEAM_DEX = { k: 'dex', n: 'Aternity DEX', c: '#20c4b5', src: ['Aternity', 
     ['Lowest DEX score', 'where people struggle most', CUST.slice().sort((a, b) => dx(a) - dx(b)).slice(0, 5).map((c) => [c.n, `${c.dev.toLocaleString('en-GB')} devices`, dx(c) + '/100', dx(c) < 55 ? 'r' : 'a'])],
     // SAMPLE: typed in by hand, like the list under it
     ['Apps crashing most', 'across every customer, this week', [['Microsoft Teams', '14 customers · mostly on old builds', '412', 'r'], ['Outlook', '11 customers · add-in conflicts', '288', 'a'], ['SAP GUI', '3 customers', '174', 'a'], ['Google Chrome', '9 customers', '96', '']]],
-    ['Raised by customers', 'reports, bugs and fixes', [['Contoso Ltd', 'Bug: DEX score missing for one office', 'With Nuavis', 'a'], ['Fabrikam Inc', 'Bug: app crash counts too high', 'With Nuavis', 'a'], ['Proseware', 'Fix: agent stops after an update', 'With Nuavis', 'a'], ['Adventure Works', 'Report: monthly device health', 'New', 'r']]],
+    ['Raised by customers', 'reports, bugs and fixes', [['Contoso Ltd', 'Bug: DEX score missing for one office', 'With Nuavis', 'a'], ['Contoso Ltd', 'Report: monthly device health', 'New', 'r']]],
   ],
   cols: [['DEX score', (c) => bar(dx(c))], ['Devices', (c) => c.dev.toLocaleString('en-GB')], ['Technical health', (c) => bar(c.t, healthLvl)]], sort: (a, b) => dx(a) - dx(b),
   // Its line on the Briefing: [number, words, sample data?]

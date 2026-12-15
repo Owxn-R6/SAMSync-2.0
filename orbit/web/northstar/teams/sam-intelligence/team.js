@@ -18,7 +18,7 @@ const TEAM_INTELLIGENCE = { k: 'intel', n: 'SAM Intelligence', c: '#A06BFF', src
   areas: () => [
     ['Reports blocked', "what's stopping each report", CUST.filter((c) => c.rd < 60).sort((a, b) => a.rd - b.rd).slice(0, 5).map((c) => [c.n, c.err[0] || 'Licences not entered', c.rd + '/100', 'r'])],
     // SAMPLE: typed in by hand. Licence use against what they own is a new reading ORBIT will need
-    ['Usage vs entitlement', 'biggest gaps this week', [['Microsoft 365 E3', 'Woodgrove Bank · 120 short', 'Shortfall', 'r', 'Woodgrove Bank'], ['Adobe Acrobat Pro', 'Contoso Ltd · 64 unused', 'Reclaim', 'a', 'Contoso Ltd'], ['Visio Plan 2', 'Fabrikam Inc · 38 unused', 'Reclaim', 'a', 'Fabrikam Inc'], ['Oracle Database EE', 'Proseware · 4 spare', 'Surplus', 'g', 'Proseware']]],
+    ['Usage vs entitlement', 'biggest gaps this week', [['Microsoft 365 E3', 'Contoso Ltd · 120 short', 'Shortfall', 'r', 'Contoso Ltd'], ['Adobe Acrobat Pro', 'Contoso Ltd · 64 unused', 'Reclaim', 'a', 'Contoso Ltd'], ['Oracle Database EE', 'Contoso Ltd · 4 spare', 'Surplus', 'g', 'Contoso Ltd']]],
     ['Biggest savings', 'could come off at renewal', CUST.slice().sort((a, b) => b.save - a.save).slice(0, 5).map((c) => [c.n, `renews in ${c.ren} days`, gbp(c.save), 'g'])],
   ],
   cols: [['Report readiness', (c) => bar(c.rd)], ['Could save', (c) => gbp(c.save)], ['Renews in', renPill]], sort: (a, b) => a.rd - b.rd,

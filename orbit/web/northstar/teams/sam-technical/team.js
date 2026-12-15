@@ -16,7 +16,7 @@ const TEAM_TECHNICAL = { k: 'tech', n: 'SAM Technical', c: '#3aa0ff', src: ['Sno
     ['Below check-in target', 'fewer than 70% of devices checking in', CUST.filter((c) => checkin(c) < 70).sort((a, b) => checkin(a) - checkin(b)).slice(0, 5).map((c) => [c.n, `${c.dev.toLocaleString('en-GB')} devices`, checkin(c) + '%', 'r'])],
     ['Connectors & Extenders', 'not reporting, or out of date', CUST.filter((c) => c.err.length).slice(0, 5).map((c) => [c.n, c.err[0], hasCase(c) ? 'Case open' : 'No case', hasCase(c) ? 'a' : 'r'])],
     // SAMPLE: agent versions. The real ones are in each customer's health reading
-    ['Agent versions', 'devices on an old agent', [['Proseware', '312 devices on agent 6.x', 'Upgrade', 'a'], ['Northwind Traders', '88 devices on agent 6.x', 'Upgrade', 'a'], ['Fabrikam Inc', '41 devices on agent 6.x', 'Upgrade', 'a'], ['Adventure Works', 'every device up to date', 'OK', 'g']]],
+    ['Agent versions', 'devices on an old agent', [['Contoso Ltd', '312 devices on agent 6.x', 'Upgrade', 'a']]],
   ],
   cols: [['Check-in', (c) => bar(checkin(c))], ['Technical health', (c) => bar(c.t, healthLvl)], ['Problems', (c) => (c.err.length ? `<span class="pill r">${c.err.length}</span>` : '<span class="pill g">None</span>')]], sort: (a, b) => a.t - b.t,
   // Its line on the Briefing: [number, words, sample data?]
