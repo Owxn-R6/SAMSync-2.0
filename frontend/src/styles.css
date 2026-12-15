@@ -1531,6 +1531,13 @@ table.data-table tbody tr:focus-within {
   color: var(--text-secondary);
 }
 
+/* A short note under a box, such as the password rules */
+.form-hint {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-muted, var(--text-secondary));
+}
+
 /* Toggle Switch Grid */
 .toggle-grid {
   display: grid;

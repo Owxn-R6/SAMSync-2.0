@@ -405,11 +405,6 @@ public sealed class AuthController(
                 new { error = "Password management is unavailable in InMemory mode." });
         }
 
-        if (string.IsNullOrWhiteSpace(request.NewPassword) || request.NewPassword.Length < 12)
-        {
-            return BadRequest(new { error = "New password must be at least 12 characters." });
-        }
-
         if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
         {
             return Unauthorized();
@@ -422,10 +417,22 @@ public sealed class AuthController(
             return Unauthorized();
         }
 
+        // The same rules as the admin console and ORBIT (SamSyncOrbit.SharedData.Auth.PasswordRules)
+        var problem = PasswordRules.Problem(request.NewPassword, user.FullName, user.Email);
+        if (problem is not null)
+        {
+            return BadRequest(new { error = problem });
+        }
+
         var cred = await db.LocalCredentials.FirstOrDefaultAsync(c => c.UserId == userId, ct);
         if (cred is null || !PasswordHashing.VerifyPassword(cred.PasswordHash, request.CurrentPassword))
         {
             return BadRequest(new { error = "Current password is incorrect." });
+        }
+
+        if (request.NewPassword == request.CurrentPassword)
+        {
+            return BadRequest(new { error = "Choose a different password from your current one." });
         }
 
         var now = DateTimeOffset.UtcNow;

@@ -558,6 +558,8 @@ public sealed class AdminInMemoryStore
         ];
     }
 
+    // Always has a capital, small letters, a special character and (with the 2 digits on the end) a number,
+    // so it passes SamSyncOrbit.SharedData.Auth.PasswordRules
     public static string GenerateTemporaryPassword()
-        => "S@mSync-" + Convert.ToHexString(RandomNumberGenerator.GetBytes(6)).ToUpperInvariant();
+        => "S@mSync-" + Convert.ToHexString(RandomNumberGenerator.GetBytes(6)).ToUpperInvariant() + RandomNumberGenerator.GetInt32(10, 100);
 }

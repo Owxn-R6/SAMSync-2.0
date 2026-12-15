@@ -91,6 +91,9 @@ public sealed class UsersController(
         var tempPassword = string.IsNullOrWhiteSpace(payload.TemporaryPassword)
             ? AdminInMemoryStore.GenerateTemporaryPassword()
             : payload.TemporaryPassword.Trim();
+        // A password typed in by an admin must pass the same rules as one people choose themselves
+        var typedProblem = string.IsNullOrWhiteSpace(payload.TemporaryPassword) ? null : PasswordRules.Problem(tempPassword, payload.FullName, email);
+        if (typedProblem is not null) return BadRequest(new { error = typedProblem });
         var now = DateTimeOffset.UtcNow;
 
         var db = services.GetService<PlatformDbContext>();
@@ -352,6 +355,9 @@ public sealed class UsersController(
             ? AdminInMemoryStore.GenerateTemporaryPassword()
             : payload.TemporaryPassword.Trim();
         var mustChange = payload?.MustChangePassword ?? true;
+        // A password typed in by an admin must pass the same rules as one people choose themselves
+        var typedProblem = string.IsNullOrWhiteSpace(payload?.TemporaryPassword) ? null : PasswordRules.Problem(tempPassword);
+        if (typedProblem is not null) return BadRequest(new { error = typedProblem });
         var now = DateTimeOffset.UtcNow;
 
         var db = services.GetService<PlatformDbContext>();

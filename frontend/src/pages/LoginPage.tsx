@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { SamSyncLogo } from '../components/SamSyncLogo';
 import { useRole } from '../auth/RoleContext';
+import { PASSWORD_HINT, passwordProblem } from '../auth/passwordRules';
 import { useTheme } from '../context/ThemeContext';
 import { prefetchAuthenticatedWorkspace } from '../routePrefetch';
 import { RoleName } from '../types';
@@ -98,8 +99,9 @@ export const LoginPage: React.FC = () => {
     e.preventDefault();
     setError(null);
 
-    if (newPassword.length < 12) {
-      setError('New password must be at least 12 characters long.');
+    const problem = passwordProblem(newPassword);
+    if (problem) {
+      setError(problem);
       return;
     }
 
@@ -192,7 +194,7 @@ export const LoginPage: React.FC = () => {
         : 'Sign in to SAMSync';
 
   const subtitleText = mustChangePassword
-    ? `Signed in as ${user?.email}. Choose a personal password of at least 12 characters before entering the workspace.`
+    ? `Signed in as ${user?.email}. Choose a new personal password before entering the workspace. It works in SAMSync and ORBIT.`
     : view === 'forgot'
       ? 'Enter your Softcat email address to alert an administrator for a temporary password reset.'
       : view === 'request'
@@ -256,13 +258,14 @@ export const LoginPage: React.FC = () => {
                 </div>
 
                 <div className="form-group">
-                  <label htmlFor="new-password">New Password (minimum 12 characters)</label>
+                  <label htmlFor="new-password">New Password</label>
                   <div className="auth-password-wrap">
                     <input
                       id="new-password"
                       className="input"
                       type={showNewPassword ? 'text' : 'password'}
                       autoComplete="new-password"
+                      aria-describedby="new-password-hint"
                       minLength={12}
                       required
                       value={newPassword}
@@ -278,6 +281,9 @@ export const LoginPage: React.FC = () => {
                       {showNewPassword ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
                     </button>
                   </div>
+                  <small id="new-password-hint" className="form-hint">
+                    {PASSWORD_HINT}
+                  </small>
                 </div>
 
                 <div className="form-group">

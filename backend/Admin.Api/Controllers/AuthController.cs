@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SamSyncOrbit.SharedData;
+using SamSyncOrbit.SharedData.Auth;
 using SamSyncOrbit.SharedData.Entities;
 
 namespace Admin.Api.Controllers;
@@ -145,9 +146,16 @@ public sealed class AuthController(
     [Authorize(Policy = AdminPolicies.AdminOnly)]
     public async Task<IActionResult> ChangePassword([FromBody] ChangePasswordRequest request, CancellationToken ct)
     {
-        if (string.IsNullOrEmpty(request.CurrentPassword) || string.IsNullOrEmpty(request.NewPassword) || request.NewPassword.Length < 10)
+        if (string.IsNullOrEmpty(request.CurrentPassword) || string.IsNullOrEmpty(request.NewPassword))
         {
-            return BadRequest(new { error = "Current password and a new password of at least 10 characters are required." });
+            return BadRequest(new { error = "Type your current password and a new one." });
+        }
+
+        // The same rules as SAMSync and ORBIT. Name and email are checked once the person is known, below
+        var basic = PasswordRules.Problem(request.NewPassword);
+        if (basic is not null)
+        {
+            return BadRequest(new { error = basic });
         }
 
         var db = services.GetService<PlatformDbContext>();
@@ -165,6 +173,18 @@ public sealed class AuthController(
         if (cred is null || !PasswordHashing.VerifyPassword(cred.PasswordHash, request.CurrentPassword))
         {
             return BadRequest(new { error = "Current password is incorrect." });
+        }
+
+        var me = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId, ct);
+        var personal = PasswordRules.Problem(request.NewPassword, me?.FullName, me?.Email);
+        if (personal is not null)
+        {
+            return BadRequest(new { error = personal });
+        }
+
+        if (request.NewPassword == request.CurrentPassword)
+        {
+            return BadRequest(new { error = "Choose a different password from your current one." });
         }
 
         var now = DateTimeOffset.UtcNow;

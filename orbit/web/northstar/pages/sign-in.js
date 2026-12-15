@@ -28,6 +28,17 @@ function leave(msg) {
 // Puts the cursor in the first empty box
 const gateFocus = () => { const el = [...document.querySelectorAll('#signin input')].find((i) => !i.value); if (el) el.focus(); };
 const pwHint = 'At least 10 characters. Three random words work well.';
+// SAMSync accounts (Azure): KEEP IN STEP with PasswordRules.cs. The service checks again, including that it isn't their name or email
+const samHint = "At least 12 characters, with a capital letter, a small letter, a number and a special character (like ! ? # or £). Don't use your name or email.";
+function pwRules(p) {
+  const miss = [];
+  if (p.length < 12) miss.push('at least 12 characters');
+  if (!/\p{Lu}/u.test(p)) miss.push('a capital letter');
+  if (!/\p{Ll}/u.test(p)) miss.push('a small letter');
+  if (!/\p{Nd}/u.test(p)) miss.push('a number');
+  if (!/[^\p{L}\p{Nd}\s]/u.test(p)) miss.push('a special character (like ! ? # or £)');
+  return miss.length ? 'Your password needs ' + (miss.length === 1 ? miss[0] : miss.slice(0, -1).join(', ') + ' and ' + miss[miss.length - 1]) + '.' : '';
+}
 // Azure only: if Microsoft or SAMSync has already signed them in, this just asks ORBIT to let them in. If it can't, the page says why
 async function outsideEnter() {
   const r = await api({ op: 'enter' }); if (r.ok) { enter(r); return; }
@@ -43,7 +54,7 @@ function signin() {
     change: ['Choose your password', 'The one you just used only works once. Only you will know the new one.', 'Save and open ORBIT', `<label for="p">New password</label><input id="p" type="password" aria-describedby="ph"><small id="ph">${pwHint}</small><label for="p2">Type it again</label><input id="p2" type="password">`],
     samsync: ['Sign in', 'Use the same email and password as SAMSync.', 'Sign in', `<label for="u">Email</label><input id="u" type="email" value="${E(localStorage.getItem('orbit-user') || '')}" spellcheck="false" autocapitalize="off"><label for="p">Password</label><input id="p" type="password">`],
     // KEEP IN STEP with SamSyncLogin.SignIn and SAMSync's own rule (at least 12 characters)
-    samchange: ['Choose your password', "The one you just used was temporary. Your new one works in ORBIT and SAMSync, and only you will know it.", 'Save and open ORBIT', `<label for="p">New password</label><input id="p" type="password" aria-describedby="ph"><small id="ph">At least 12 characters. Three random words work well.</small><label for="p2">Type it again</label><input id="p2" type="password">`],
+    samchange: ['Choose your password', "The one you just used was temporary. Your new one works in ORBIT and SAMSync, and only you will know it.", 'Save and open ORBIT', `<label for="p">New password</label><input id="p" type="password" aria-describedby="ph"><small id="ph">${samHint}</small><label for="p2">Type it again</label><input id="p2" type="password">`],
     microsoft: ['Sign in', S.gmsg ? '' : 'Opening ORBIT with your Microsoft account.', 'Sign in with Microsoft', ''],
   }[g];
   return `<div class="signin"><section class="brand">
@@ -65,7 +76,7 @@ async function gateGo(form) {
   if (g === 'samsync' && (!val('u').trim() || !val('p'))) return say('Type your email and password.');
   if (g !== 'in' && g !== 'samsync' && twice()) return say(twice());
   btn.disabled = true; err.textContent = '';
-  if (g === 'samchange' && val('p').length < 12) return say('Your new password needs at least 12 characters.');
+  if (g === 'samchange' && pwRules(val('p'))) return say(pwRules(val('p')));
   const user = val('u').trim(), r = await api(g === 'samsync' ? { op: 'signin', email: user, pass: val('p') } : g === 'samchange' ? { op: 'signin', email: TEMP.email, pass: TEMP.pass, newPass: val('p') } : g === 'in' ? { op: 'login', user, pass: val('p') } : g === 'setup' ? { op: 'setup', name: val('nm'), user, pass: val('p') } : { op: 'password', pass: val('p') });
   // SAMSync's temporary password was right. It's held in this page only (never saved) until they've chosen their own
   if (!r.ok && g === 'samsync' && r.code === 'change') { TEMP = { email: user, pass: val('p') }; localStorage.setItem('orbit-user', user); go(() => { S.gate = 'samchange'; S.gmsg = ''; }); setTimeout(gateFocus, 60); return; }
