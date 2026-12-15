@@ -44,11 +44,9 @@ public sealed class PagesController(IServiceProvider services) : ControllerBase
                 new("/consultancy", "Consultancy", "Active consultancy projects and delivery milestones"),
                 new("/tasks", "Consultancy Tasks", "Task board across consultancy engagements"),
                 new("/documents", "Documents", "Healthcheck and Buildsheet documentation"),
-                new("/servers", "Server Overview", "Master server telemetry and service checks"),
                 new("/reporting", "Reporting", "Renewal, consultancy, and commercial analytics"),
                 new("/cases", "Cases", "ServiceNow, VendorEmail, and HOT support cases"),
                 new("/mappings", "ServiceNow Mappings", "ServiceNow account crosswalk mappings"),
-                new("/bugs-features", "Bugs & Features", "Platform feedback and feature backlog"),
             ],
             ["orbit"] =
             [

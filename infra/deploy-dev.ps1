@@ -2,10 +2,17 @@
 param(
     [string]$ResourceGroupName = 'rg-samsync-orbit-dev',
     [string]$Location = 'uksouth',
+    [string]$AllowedClientIp = $env:ALLOWED_CLIENT_IP,
     [switch]$WhatIfOnly
 )
 
 $ErrorActionPreference = 'Stop'
+
+# The corporate VPN range isn't kept in the repo (issue #18). Set it once, e.g. in your PowerShell profile:
+#   $env:ALLOWED_CLIENT_IP = '<vpn-ip>/32'
+if ([string]::IsNullOrWhiteSpace($AllowedClientIp)) {
+    throw 'Set $env:ALLOWED_CLIENT_IP (the VPN CIDR, e.g. 203.0.113.10/32) or pass -AllowedClientIp. Without it the app would be open to the internet.'
+}
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $bicepParamFile = Join-Path $scriptDir 'dev-free.bicepparam'
 
@@ -43,6 +50,7 @@ if ([string]::IsNullOrWhiteSpace($plainPwd) -or $plainPwd.Length -lt 12) {
 
 $env:POSTGRES_ADMIN_PASSWORD = $plainPwd
 $env:DEV_CLIENT_IP = $clientIp
+$env:ALLOWED_CLIENT_IP = $AllowedClientIp
 
 try {
     Write-Host "Ensuring resource group '$ResourceGroupName' exists in '$Location'..." -ForegroundColor Cyan

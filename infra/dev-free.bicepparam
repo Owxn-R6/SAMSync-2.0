@@ -7,7 +7,8 @@ param namePrefix = 'samsyncorbit'
 param postgresAdminLogin = 'pgadmin'
 param postgresAdminPassword = readEnvironmentVariable('POSTGRES_ADMIN_PASSWORD')
 param devClientIp = readEnvironmentVariable('DEV_CLIENT_IP', '')
-param allowedClientIp = '149.13.201.77/32'
+// No default on purpose: an empty value would leave the apps open to the internet. deploy-dev.ps1 sets it.
+param allowedClientIp = readEnvironmentVariable('ALLOWED_CLIENT_IP')
 param authSigningKey = readEnvironmentVariable('AUTH_SIGNING_KEY', '')
 param postgresSkuName = 'Standard_B1ms'
 param postgresStorageSizeGb = 32

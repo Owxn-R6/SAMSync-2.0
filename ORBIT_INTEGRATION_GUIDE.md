@@ -30,7 +30,7 @@
 
 ```mermaid
 flowchart TB
-    users["Internal Users (Softcat VPN: 149.13.201.77/32)"]
+    users["Internal Users (Softcat VPN, ALLOWED_CLIENT_IP)"]
 
     subgraph cae["Shared Azure Container Apps Environment (cae-samsyncorbit-{env})"]
         subgraph parallel_sites["Parallel External Web Sites (HTTPS Ingress)"]
@@ -181,7 +181,7 @@ SAMSync 2.0/
   - Resource Group: `rg-samsync-orbit-dev` in `uksouth`
   - ACA Environment: `cae-samsyncorbit-dev` (Consumption workload profile, `minReplicas = 0` scale-to-zero)
   - Existing ACA Apps:
-    - `ca-samsync-site-dev` (external ingress port 80, Softcat VPN IP restriction `149.13.201.77/32`)
+    - `ca-samsync-site-dev` (external ingress port 80, Softcat VPN IP restriction from `ALLOWED_CLIENT_IP`)
     - `ca-samsync-api-dev` (internal ingress port 8080, identity `mi-samsync-api-dev`)
     - `ca-notify-engine-dev` (internal ingress port 8080, identity `mi-notify-engine-dev`)
     - `ca-auto-engine-dev` (internal ingress port 8080, identity `mi-auto-engine-dev`)

@@ -783,8 +783,10 @@ public sealed class AuthController(
         var targetUser = users.FirstOrDefault(u => u.Id == payload.TargetUserId);
         if (adminUser is null ||
             !string.Equals(adminUser.AppRole, Roles.Admin, StringComparison.OrdinalIgnoreCase) ||
-            targetUser is null)
+            targetUser is null ||
+            string.Equals(targetUser.AppRole, Roles.Admin, StringComparison.OrdinalIgnoreCase))
         {
+            // An Admin may never impersonate another Admin (issue #13).
             return Forbid();
         }
 

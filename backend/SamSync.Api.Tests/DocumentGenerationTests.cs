@@ -13,6 +13,7 @@ public sealed class DocumentGenerationTests(WebApplicationFactory<Program> facto
     public async Task GetPublishedTemplates_ReturnsSeededTemplates()
     {
         var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Requested-With", "SamSync");
         var res = await client.GetAsync("/api/documents/templates");
         Assert.Equal(HttpStatusCode.OK, res.StatusCode);
 
@@ -42,7 +43,9 @@ public sealed class DocumentGenerationTests(WebApplicationFactory<Program> facto
         // Isolated WebApplicationFactory instance so doc-001 mutations do not leak to other test classes
         await using var isolatedFactory = factory.WithWebHostBuilder(_ => { });
         var readOnlyClient = isolatedFactory.CreateClient();
+        readOnlyClient.DefaultRequestHeaders.Add("X-Requested-With", "SamSync");
         var client = isolatedFactory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Requested-With", "SamSync");
         client.DefaultRequestHeaders.Add("X-Dev-Role", "Consultant");
 
         // ReadOnly cannot generate PDFs
@@ -151,6 +154,7 @@ public sealed class DocumentGenerationTests(WebApplicationFactory<Program> facto
     {
         await using var isolatedFactory = factory.WithWebHostBuilder(_ => { });
         var client = isolatedFactory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Requested-With", "SamSync");
         client.DefaultRequestHeaders.Add("X-Dev-Role", "Consultant");
 
         var createRes = await client.PostAsJsonAsync("/api/documents", new

@@ -11,7 +11,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { fetchWithFallback, isLocalDevHost } from '../api/client';
+import { CSRF_HEADER, fetchWithFallback, isLocalDevHost } from '../api/client';
 import { useRole } from '../auth/RoleContext';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
@@ -38,11 +38,9 @@ const ROUTE_PRESETS: { label: string; value: string }[] = [
   { label: 'Consultancy (/consultancy)', value: '/consultancy' },
   { label: 'Consultancy Tasks (/tasks)', value: '/tasks' },
   { label: 'Documents (/documents)', value: '/documents' },
-  { label: 'Server Overview (/servers)', value: '/servers' },
   { label: 'Cases (/cases)', value: '/cases' },
   { label: 'ServiceNow Mappings (/mappings)', value: '/mappings' },
   { label: 'Reporting (/reporting)', value: '/reporting' },
-  { label: 'Bugs & Features (/bugs-features)', value: '/bugs-features' },
   { label: 'Custom relative path...', value: '__custom__' },
 ];
 
@@ -104,7 +102,7 @@ function loadDemoPreferences(): NotificationPreferences {
 }
 
 function buildRequestHeaders(role: RoleName, contentType?: string): Record<string, string> {
-  const headers: Record<string, string> = {};
+  const headers: Record<string, string> = { ...CSRF_HEADER };
   if (contentType) headers['Content-Type'] = contentType;
   if (isLocalDevHost()) {
     headers['X-Dev-Role'] = role;

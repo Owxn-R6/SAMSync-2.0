@@ -18,6 +18,7 @@ import { PASSWORD_HINT, passwordProblem } from '../auth/passwordRules';
 import { useTheme } from '../context/ThemeContext';
 import { prefetchAuthenticatedWorkspace } from '../routePrefetch';
 import { RoleName } from '../types';
+import { CSRF_HEADER } from '../api/client';
 
 type AuthView = 'signin' | 'forgot' | 'request';
 
@@ -129,7 +130,7 @@ export const LoginPage: React.FC = () => {
       const res = await fetch('/api/auth/forgot-password', {
         method: 'POST',
         credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { ...CSRF_HEADER, 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: forgotEmail.trim() }),
       });
       const body = (await res.json().catch(() => ({}))) as { error?: string; message?: string };
@@ -156,7 +157,7 @@ export const LoginPage: React.FC = () => {
       const res = await fetch('/api/auth/request-access', {
         method: 'POST',
         credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { ...CSRF_HEADER, 'Content-Type': 'application/json' },
         body: JSON.stringify({
           fullName: reqName.trim(),
           email: reqEmail.trim(),

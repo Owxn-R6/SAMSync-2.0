@@ -5,7 +5,7 @@ param(
     [string]$ApiAppName = 'ca-orbit-api-dev',
     [string]$SiteAppName = 'ca-orbit-site-dev',
     [string]$SamSyncApiAppName = 'ca-samsync-api-dev',
-    [string]$AllowedClientIp = '149.13.201.77/32',
+    [string]$AllowedClientIp = $env:ALLOWED_CLIENT_IP,
     [string]$Tag = 'latest',
     [string]$GhcrOwner = 'owxn-r6',
     # People, roles and teams for ORBIT are managed here, and its menu links to it
@@ -13,6 +13,12 @@ param(
 )
 
 $ErrorActionPreference = 'Continue'
+
+# The corporate VPN range isn't kept in the repo (issue #18). Set it once, e.g. in your PowerShell profile:
+#   $env:ALLOWED_CLIENT_IP = '<vpn-ip>/32'
+if ([string]::IsNullOrWhiteSpace($AllowedClientIp)) {
+    throw 'Set $env:ALLOWED_CLIENT_IP (the VPN CIDR, e.g. 203.0.113.10/32) or pass -AllowedClientIp. Without it the app would be open to the internet.'
+}
 
 function Wait-ContainerAppProvisioned {
     param(

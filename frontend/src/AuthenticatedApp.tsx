@@ -6,7 +6,6 @@ import { SamSyncDataProvider } from './context/SamSyncDataContext';
 import {
   loadAccountDetailPage,
   loadAccountsPage,
-  loadBugsFeaturesPage,
   loadCalendarAdminPage,
   loadCalendarPage,
   loadCaseDetailPage,
@@ -18,7 +17,6 @@ import {
   loadDocumentsPage,
   loadHomePage,
   loadReportingPage,
-  loadServerOverviewPage,
   loadServiceNowMappingPage,
   loadTasksPage,
 } from './routePrefetch';
@@ -39,13 +37,7 @@ const DocumentsPage = lazy(() => loadDocumentsPage().then((m) => ({ default: m.D
 const DocumentDetailPage = lazy(() =>
   loadDocumentDetailPage().then((m) => ({ default: m.DocumentDetailPage }))
 );
-const ServerOverviewPage = lazy(() =>
-  loadServerOverviewPage().then((m) => ({ default: m.ServerOverviewPage }))
-);
 const ReportingPage = lazy(() => loadReportingPage().then((m) => ({ default: m.ReportingPage })));
-const BugsFeaturesPage = lazy(() =>
-  loadBugsFeaturesPage().then((m) => ({ default: m.BugsFeaturesPage }))
-);
 const CasesPage = lazy(() => loadCasesPage().then((m) => ({ default: m.CasesPage })));
 const CaseDetailPage = lazy(() =>
   loadCaseDetailPage().then((m) => ({ default: m.CaseDetailPage }))
@@ -78,9 +70,7 @@ export const AuthenticatedApp: React.FC = () => {
               <Route path="/tasks" element={<TasksPage />} />
               <Route path="/documents" element={<DocumentsPage />} />
               <Route path="/documents/:id" element={<DocumentDetailPage />} />
-              <Route path="/servers" element={<ServerOverviewPage />} />
               <Route path="/reporting" element={<ReportingPage />} />
-              <Route path="/bugs-features" element={<BugsFeaturesPage />} />
               <Route path="/cases" element={<CasesPage />} />
               <Route path="/cases/:id" element={<CaseDetailPage />} />
               <Route path="/mappings" element={<ServiceNowMappingPage />} />

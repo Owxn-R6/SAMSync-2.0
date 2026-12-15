@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Authentication;
 using SamSync.Api.Auth;
 using SamSync.Api.Data;
@@ -23,6 +24,11 @@ builder.Services.AddHttpClient(NotifyEngineClient.HttpClientName, client =>
 });
 builder.Services.AddSingleton<NotifyEngineClient>();
 builder.Services.AddSingleton<ApiClientAuthService>();
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddSingleton<ImpersonationAuditInterceptor>();
+// Applies to PlatformDbContext however it is registered (pooled Postgres here, or a test's own registration).
+builder.Services.ConfigureDbContext<PlatformDbContext>((sp, options) =>
+    options.AddInterceptors(sp.GetRequiredService<ImpersonationAuditInterceptor>()));
 
 var pgConnection = builder.Configuration.GetConnectionString("Default");
 var usePostgres = !string.IsNullOrWhiteSpace(pgConnection);
@@ -74,6 +80,7 @@ if (enableSwagger)
 
 app.UseResponseCompression();
 app.UseCors("LocalFrontend");
+app.UseMiddleware<CsrfHeaderMiddleware>();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();

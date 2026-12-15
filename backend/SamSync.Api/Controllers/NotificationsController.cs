@@ -356,15 +356,19 @@ public sealed class NotificationsController(
 
         var sentByEmail = User.FindFirstValue(ClaimTypes.Email) ?? string.Empty;
 
-        var db = serviceProvider.GetService<PlatformDbContext>();
-        if (db is not null)
+        // The audit entry is written only once we know what happened (issue #17): "Sent" after the engine or the
+        // direct dispatch succeeded, "DispatchFailed" when the engine call failed, so the log never claims a send
+        // that didn't happen.
+        async Task WriteAuditAsync(string action, string? error)
         {
+            var db = serviceProvider.GetService<PlatformDbContext>();
+            if (db is null) return;
             db.AuditLogs.Add(new SharedAuditLog
             {
                 Id = Guid.NewGuid(),
                 ActorUserId = TryGetCurrentUserId(),
                 SourceApp = "samsync",
-                Action = "AdminNotificationSent",
+                Action = action,
                 EntitySchema = "platform",
                 EntityTable = "notifications",
                 DiffJson = JsonSerializer.Serialize(new
@@ -373,35 +377,40 @@ public sealed class NotificationsController(
                     title,
                     recipientUserIds = audience == "users" ? recipientUserIds : null,
                     recipientRoles = audience == "roles" ? recipientRoles : null,
-                    channels = payload.Channels
+                    channels = payload.Channels,
+                    error
                 }),
                 OccurredAt = DateTimeOffset.UtcNow
             });
-            await db.SaveChangesAsync(ct);
+            // CancellationToken.None: a client that disconnects mid-send must not lose the audit row.
+            await db.SaveChangesAsync(CancellationToken.None);
         }
 
         if (notifyClient.IsConfigured)
         {
+            var forwardPayload = new
+            {
+                audience,
+                recipientUserIds = audience == "users" ? recipientUserIds : null,
+                recipientRoles = audience == "roles" ? recipientRoles : null,
+                title,
+                message,
+                deepLinkUrl,
+                channels = payload.Channels,
+                sentByEmail
+            };
+            string? json;
             try
             {
-                var forwardPayload = new
-                {
-                    audience,
-                    recipientUserIds = audience == "users" ? recipientUserIds : null,
-                    recipientRoles = audience == "roles" ? recipientRoles : null,
-                    title,
-                    message,
-                    deepLinkUrl,
-                    channels = payload.Channels,
-                    sentByEmail
-                };
-                var json = await notifyClient.SendAdminNotificationJsonAsync(forwardPayload, ct);
-                return Content(json ?? "{}", "application/json");
+                json = await notifyClient.SendAdminNotificationJsonAsync(forwardPayload, ct);
             }
             catch (Exception ex)
             {
+                await WriteAuditAsync("AdminNotificationDispatchFailed", ex.Message);
                 return StatusCode(StatusCodes.Status502BadGateway, new { error = ex.Message });
             }
+            await WriteAuditAsync("AdminNotificationSent", null);
+            return Content(json ?? "{}", "application/json");
         }
 
         var deliveredCount = await repo.DispatchDirectNotificationsAsync(
@@ -414,6 +423,7 @@ public sealed class NotificationsController(
                 deepLinkUrl,
                 sentByEmail),
             ct);
+        await WriteAuditAsync("AdminNotificationSent", null);
 
         return Ok(new
         {
