@@ -9,6 +9,8 @@ public static class AuthorizationPolicies
     public const string AccountsRead = "AccountsRead";
     public const string AccountsWrite = "AccountsWrite";
     public const string AccountsDelete = "AccountsDelete";
+    /// <summary>Retire an account when the customer leaves, or reinstate it. The account's data is kept.</summary>
+    public const string AccountsRetire = "AccountsRetire";
     /// <summary>Add or remove names on the account people lists (Intelligence Analyst, ITXM Specialist).</summary>
     public const string AccountListsManage = "AccountListsManage";
 
@@ -98,7 +100,9 @@ public static class AuthorizationPolicies
 
         RequireRoleOrScope(options, AccountsRead, Roles.All, "accounts:read");
         RequireRoleOrScope(options, AccountsWrite, [Roles.Admin, Roles.Lead, Roles.Consultant, Roles.Support], "accounts:write");
-        RequireRoleOrScope(options, AccountsDelete, [Roles.Admin, Roles.Lead], "accounts:delete");
+        // Deleting an account removes it from both apps, so only Admins. Retiring keeps everything for reporting.
+        RequireRoleOrScope(options, AccountsDelete, [Roles.Admin], "accounts:delete");
+        RequireRoleOrScope(options, AccountsRetire, [Roles.Admin, Roles.Lead, Roles.Cjt], "accounts:delete");
         RequireRoleOrScope(options, AccountListsManage, [Roles.Admin, Roles.Lead], "accounts:lists");
 
         RequireRoleOrScope(options, RenewalsRead, Roles.All, "renewals:read");

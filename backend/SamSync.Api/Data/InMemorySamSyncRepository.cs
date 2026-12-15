@@ -40,8 +40,35 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         var idx = store.Accounts.FindIndex(a => a.Id == id);
         if (idx < 0) return Task.FromResult<Account?>(null);
         updated.Id = id;
+        // Retirement only changes through SetAccountRetiredAsync, never through a save.
+        var current = store.Accounts[idx];
+        updated.IsRetired = current.IsRetired;
+        updated.RetiredAt = current.RetiredAt;
+        updated.RetiredBy = current.RetiredBy;
+        updated.RetiredReason = current.RetiredReason;
         store.Accounts[idx] = updated;
         return Task.FromResult<Account?>(updated);
+    }
+
+    public Task<Account?> SetAccountRetiredAsync(string id, bool retired, string? reason, string actorEmail, CancellationToken ct = default)
+    {
+        var account = store.Accounts.FirstOrDefault(a => a.Id == id);
+        if (account is null) return Task.FromResult<Account?>(null);
+        if (retired && !account.IsRetired)
+        {
+            account.IsRetired = true;
+            account.RetiredAt = DateTimeOffset.UtcNow.ToString("o");
+            account.RetiredBy = actorEmail;
+            account.RetiredReason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
+        }
+        else if (!retired && account.IsRetired)
+        {
+            account.IsRetired = false;
+            account.RetiredAt = null;
+            account.RetiredBy = null;
+            account.RetiredReason = null;
+        }
+        return Task.FromResult<Account?>(account);
     }
 
     // Without the database there's no ORBIT to read, unless a test has put rows in the store
@@ -87,7 +114,14 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
     }
 
     public Task<bool> DeleteAccountAsync(string id, string actorEmail, CancellationToken ct = default)
-        => Task.FromResult(store.Accounts.RemoveAll(a => a.Id == id) > 0);
+    {
+        if (store.Accounts.RemoveAll(a => a.Id == id) == 0) return Task.FromResult(false);
+        // The account's own contacts, products and renewals go with it, as in the database.
+        store.Contacts.RemoveAll(c => c.AccountId == id);
+        store.AccountProducts.RemoveAll(p => p.AccountId == id);
+        store.Renewals.RemoveAll(r => r.AccountId == id);
+        return Task.FromResult(true);
+    }
 
     public Task<IReadOnlyList<AccountRenewal>> GetRenewalsAsync(string? accountId, CancellationToken ct = default)
         => Task.FromResult<IReadOnlyList<AccountRenewal>>(

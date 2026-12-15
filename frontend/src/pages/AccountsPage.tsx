@@ -5,6 +5,7 @@ import { useRole } from '../auth/RoleContext';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
 import { BILLING_SCHEDULES, PLATFORMS, locationAfterPlatformChange, locationsFor } from '../data/accountFieldOptions';
+import { ACCOUNT_STATUS_FILTERS, AccountStatusFilter, matchesStatus, retiredSummary } from '../data/accountStatus';
 import { Account } from '../types';
 
 type SortKey = 'name' | 'platform' | 'renewalDate';
@@ -17,6 +18,8 @@ export const AccountsPage: React.FC = () => {
 
   const [search, setSearch] = useState('');
   const [platformFilter, setPlatformFilter] = useState('All');
+  // Retired customers (left the service, data kept for reporting) are hidden unless asked for.
+  const [statusFilter, setStatusFilter] = useState<AccountStatusFilter>('active');
   const [sortKey, setSortKey] = useState<SortKey>('name');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
 
@@ -42,7 +45,14 @@ export const AccountsPage: React.FC = () => {
 
   const platforms = ['All', ...Array.from(new Set(accounts.map((a) => a.platform)))];
 
-  const hasFilters = search.trim() !== '' || platformFilter !== 'All';
+  const hasFilters = search.trim() !== '' || platformFilter !== 'All' || statusFilter !== 'active';
+  const activeAccounts = accounts.filter((a) => !a.isRetired);
+  const retiredCount = accounts.length - activeAccounts.length;
+  const clearFilters = () => {
+    setSearch('');
+    setPlatformFilter('All');
+    setStatusFilter('active');
+  };
 
   const filtered = accounts
     .filter((a) => {
@@ -50,7 +60,7 @@ export const AccountsPage: React.FC = () => {
         a.name.toLowerCase().includes(search.toLowerCase()) ||
         (a.serviceNowId ?? '').toLowerCase().includes(search.toLowerCase());
       const matchesPlatform = platformFilter === 'All' || a.platform === platformFilter;
-      return matchesSearch && matchesPlatform;
+      return matchesSearch && matchesPlatform && matchesStatus(a, statusFilter);
     })
     .sort((a, b) => {
       const valA = (a[sortKey] ?? '').toLowerCase();
@@ -140,16 +150,16 @@ export const AccountsPage: React.FC = () => {
 
       <div className="kpi-grid">
         <div className="kpi-card">
-          <div className="kpi-label">Total Accounts</div>
-          <div className="kpi-value">{accounts.length}</div>
+          <div className="kpi-label">Active Accounts</div>
+          <div className="kpi-value">{activeAccounts.length}</div>
         </div>
         <div className="kpi-card">
           <div className="kpi-label">Managed Service</div>
-          <div className="kpi-value">{accounts.filter((a) => a.isManagedService).length}</div>
+          <div className="kpi-value">{activeAccounts.filter((a) => a.isManagedService).length}</div>
         </div>
         <div className="kpi-card">
           <div className="kpi-label">HOT Customers</div>
-          <div className="kpi-value">{accounts.filter((a) => a.isHotCustomer).length}</div>
+          <div className="kpi-value">{activeAccounts.filter((a) => a.isHotCustomer).length}</div>
         </div>
         <div className="kpi-card">
           <div className="kpi-label">Tracked Renewals</div>
@@ -183,14 +193,24 @@ export const AccountsPage: React.FC = () => {
                   </option>
                 ))}
               </select>
+              <select
+                className="select"
+                aria-label="Filter accounts by status"
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value as AccountStatusFilter)}
+              >
+                {ACCOUNT_STATUS_FILTERS.map((f) => (
+                  <option key={f.value} value={f.value}>
+                    Status: {f.label}
+                    {f.value === 'retired' ? ` (${retiredCount})` : ''}
+                  </option>
+                ))}
+              </select>
               {hasFilters && (
                 <button
                   type="button"
                   className="btn"
-                  onClick={() => {
-                    setSearch('');
-                    setPlatformFilter('All');
-                  }}
+                  onClick={clearFilters}
                 >
                   Clear filters
                 </button>
@@ -204,15 +224,12 @@ export const AccountsPage: React.FC = () => {
           {filtered.length === 0 ? (
             <div className="empty-state">
               <Building2 size={28} style={{ opacity: 0.45 }} aria-hidden="true" />
-              <p>No customer accounts match your current search or platform filter.</p>
+              <p>No customer accounts match your current search or filters.</p>
               {hasFilters && (
                 <button
                   type="button"
                   className="btn"
-                  onClick={() => {
-                    setSearch('');
-                    setPlatformFilter('All');
-                  }}
+                  onClick={clearFilters}
                 >
                   Clear filters
                 </button>
@@ -256,6 +273,11 @@ export const AccountsPage: React.FC = () => {
                         <Link to={`/accounts/${acc.id}`} className="table-link">
                           {acc.name}
                         </Link>
+                        {acc.isRetired && (
+                          <span className="badge badge-gray" style={{ marginLeft: 6 }} title={retiredSummary(acc)}>
+                            Retired
+                          </span>
+                        )}
                         <div className="mono-id" style={{ marginTop: 2 }}>
                           {acc.serviceNowId ?? 'Unmapped'}
                         </div>

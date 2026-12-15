@@ -61,7 +61,11 @@ public sealed class PostgresSamSyncRepository(
                 ItxmSpecialist = PersonName(p?.ItxmSpecialistLookupId, p?.ItxmSpecialistUserId, lookups, users),
                 AccountManager = a.AccountManager ?? string.Empty,
                 BillingSchedule = a.BillingSchedule ?? string.Empty,
-                Vendors = p is not null ? string.Join(", ", DeserializeList<string>(p.IntelVendorsJson)) : string.Empty
+                Vendors = p is not null ? string.Join(", ", DeserializeList<string>(p.IntelVendorsJson)) : string.Empty,
+                IsRetired = a.RetiredAt is not null,
+                RetiredAt = a.RetiredAt?.ToString("o"),
+                RetiredBy = a.RetiredByUserId is Guid rb && users.TryGetValue(rb, out var rbName) ? rbName : null,
+                RetiredReason = a.RetiredReason
             };
         }).ToList();
     }
@@ -189,6 +193,13 @@ public sealed class PostgresSamSyncRepository(
 
         await db.SaveChangesAsync(ct);
         updated.Id = id;
+        // Retirement isn't changed by a save, so send back what's stored rather than what the client sent.
+        updated.IsRetired = entity.RetiredAt is not null;
+        updated.RetiredAt = entity.RetiredAt?.ToString("o");
+        updated.RetiredReason = entity.RetiredReason;
+        updated.RetiredBy = entity.RetiredByUserId is Guid rb
+            ? await db.Users.AsNoTracking().Where(u => u.Id == rb).Select(u => u.FullName).FirstOrDefaultAsync(ct)
+            : null;
         return updated;
     }
 
@@ -355,10 +366,56 @@ public sealed class PostgresSamSyncRepository(
         entity.ArchivedAt = now;
         entity.UpdatedAt = now;
         entity.UpdatedByUserId = actor?.Id;
+
+        // The contacts, products and renewals belong to the account alone, so they go with it. Projects,
+        // documents and cases are records of work done and are left as they are.
+        foreach (var c in await db.Contacts.Where(c => c.AccountId == accountId && c.ArchivedAt == null).ToListAsync(ct)) c.ArchivedAt = now;
+        foreach (var p in await db.AccountProducts.Where(p => p.AccountId == accountId && p.ArchivedAt == null).ToListAsync(ct)) p.ArchivedAt = now;
+        foreach (var r in await db.AccountRenewals.Where(r => r.AccountId == accountId && r.ArchivedAt == null).ToListAsync(ct)) r.ArchivedAt = now;
+
         AddAuditLog(actor?.Id, actorEmail, "AccountDeleted", "shared", "accounts", entity.Id, new { entity.Name }, now);
 
         await db.SaveChangesAsync(ct);
         return true;
+    }
+
+    public async Task<Account?> SetAccountRetiredAsync(string id, bool retired, string? reason, string actorEmail, CancellationToken ct = default)
+    {
+        if (!Guid.TryParse(id, out var accountId)) return null;
+        var entity = await db.Accounts.FirstOrDefaultAsync(a => a.Id == accountId && a.ArchivedAt == null, ct);
+        if (entity is null) return null;
+
+        var actor = await FindUserByEmailAsync(actorEmail, ct);
+        var now = DateTimeOffset.UtcNow;
+        var wasRetired = entity.RetiredAt is not null;
+
+        if (retired && !wasRetired)
+        {
+            entity.RetiredAt = now;
+            entity.RetiredByUserId = actor?.Id;
+            entity.RetiredReason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
+            // ORBIT reads is_active, so a retired customer shows as inactive there too.
+            entity.IsActive = false;
+        }
+        else if (!retired && wasRetired)
+        {
+            entity.RetiredAt = null;
+            entity.RetiredByUserId = null;
+            entity.RetiredReason = null;
+            entity.IsActive = true;
+        }
+
+        if (retired != wasRetired)
+        {
+            entity.UpdatedAt = now;
+            entity.UpdatedByUserId = actor?.Id;
+            AddAuditLog(actor?.Id, actorEmail, retired ? "AccountRetired" : "AccountReinstated", "shared", "accounts", entity.Id,
+                new { entity.Name, Reason = retired ? entity.RetiredReason : null }, now);
+            await db.SaveChangesAsync(ct);
+        }
+
+        db.ChangeTracker.Clear();
+        return (await GetAccountsAsync(ct)).FirstOrDefault(a => a.Id == id);
     }
 
     public async Task<IReadOnlyList<AccountRenewal>> GetRenewalsAsync(string? accountId, CancellationToken ct = default)

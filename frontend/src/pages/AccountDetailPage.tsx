@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
+  Archive,
+  ArchiveRestore,
   ArrowLeft,
   CalendarClock,
   ExternalLink,
@@ -9,11 +11,13 @@ import {
   Plus,
   RotateCcw,
   Save,
+  Trash2,
   UserPlus,
   X,
 } from 'lucide-react';
 import { fetchWithFallback } from '../api/client';
 import { useRole } from '../auth/RoleContext';
+import { DeleteAccountDialog, RetireAccountDialog } from '../components/AccountLifecycleDialogs';
 import { CommentThread } from '../components/CommentThread';
 import { PeopleListsDialog } from '../components/PeopleListsDialog';
 import { useSamSyncData } from '../context/SamSyncDataContext';
@@ -33,6 +37,7 @@ import {
 import { orbitAccountUrl, useOrbitSite } from '../components/orbitLink';
 import { OrbitIndicatorsCard } from '../components/OrbitIndicatorsCard';
 import { useOrbitIndicators } from '../components/orbitIndicators';
+import { retiredSummary } from '../data/accountStatus';
 import { Account, AccountContact, AccountProduct, AccountRenewal } from '../types';
 
 type AccountTab =
@@ -58,6 +63,8 @@ export const AccountDetailPage: React.FC = () => {
     documents,
     notes,
     updateAccount,
+    setAccountRetired,
+    deleteAccount,
     upsertContact,
     addAccountProduct,
     upsertRenewal,
@@ -74,6 +81,8 @@ export const AccountDetailPage: React.FC = () => {
   const [dirty, setDirty] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
   const [tab, setTab] = useState<AccountTab>('summary');
+  // Retire (Admin, Lead, CJT) and delete (Admin) ask first in a dialog.
+  const [lifecycleDialog, setLifecycleDialog] = useState<'retire' | 'delete' | null>(null);
 
   const [editingRenewal, setEditingRenewal] = useState<AccountRenewal | null>(null);
   const [editingContact, setEditingContact] = useState<AccountContact | null>(null);
@@ -93,6 +102,8 @@ export const AccountDetailPage: React.FC = () => {
   }, [sourceAccount]);
 
   const canWrite = can('accounts:write');
+  const canRetire = can('accounts:retire');
+  const canDelete = can('accounts:delete');
 
   // Declared before the not-found return below so the hooks run in the same order on every render.
   const handleSave = async () => {
@@ -311,6 +322,28 @@ export const AccountDetailPage: React.FC = () => {
     }
   };
 
+  const handleRetire = async (reason: string) => {
+    await setAccountRetired(sourceAccount.id, true, reason);
+    setLifecycleDialog(null);
+    showToast(`Retired account "${sourceAccount.name}". Its data is kept for reporting.`);
+  };
+
+  const handleReinstate = async () => {
+    try {
+      await setAccountRetired(sourceAccount.id, false);
+      showToast(`Reinstated account "${sourceAccount.name}"`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Unable to reinstate the account.', 'error');
+    }
+  };
+
+  const handleDelete = async () => {
+    await deleteAccount(sourceAccount.id);
+    setLifecycleDialog(null);
+    showToast(`Deleted account "${sourceAccount.name}"`);
+    navigate('/accounts');
+  };
+
   return (
     <div>
       {/* Sticky Power-Apps-Style Command Bar */}
@@ -330,6 +363,11 @@ export const AccountDetailPage: React.FC = () => {
               <Flame size={12} /> HOT
             </span>
           )}
+          {sourceAccount.isRetired && (
+            <span className="badge badge-gray" title={retiredSummary(sourceAccount)}>
+              <Archive size={12} /> Retired
+            </span>
+          )}
           {dirty && <span className="badge badge-amber">Unsaved Changes</span>}
           {savedNotice && !dirty && <span className="badge badge-green">Saved</span>}
         </div>
@@ -339,6 +377,39 @@ export const AccountDetailPage: React.FC = () => {
             <a className="btn" href={inOrbit} target="_blank" rel="noopener noreferrer" title="Opens this customer in ORBIT, in a new tab">
               <ExternalLink size={14} /> Open in ORBIT
             </a>
+          )}
+          {canRetire &&
+            (sourceAccount.isRetired ? (
+              <button
+                className="btn"
+                disabled={dirty}
+                onClick={handleReinstate}
+                title={dirty ? 'Save or discard your changes first' : 'Bring this customer back into service'}
+              >
+                <ArchiveRestore size={14} /> Reinstate
+              </button>
+            ) : (
+              <button
+                className="btn"
+                disabled={dirty}
+                onClick={() => setLifecycleDialog('retire')}
+                title={
+                  dirty
+                    ? 'Save or discard your changes first'
+                    : "The customer has left the service. Keeps the account's data for reporting."
+                }
+              >
+                <Archive size={14} /> Retire
+              </button>
+            ))}
+          {canDelete && (
+            <button
+              className="btn btn-danger"
+              onClick={() => setLifecycleDialog('delete')}
+              title="Delete this account. Admins only."
+            >
+              <Trash2 size={14} /> Delete
+            </button>
           )}
           <button className="btn" disabled={!dirty} onClick={handleDiscard}>
             <RotateCcw size={14} /> Discard
@@ -352,6 +423,29 @@ export const AccountDetailPage: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {sourceAccount.isRetired && (
+        <div className="alert-info" role="status" style={{ marginBottom: 12 }}>
+          <strong>{retiredSummary(sourceAccount)}.</strong> This customer has left the service. The account's data is
+          kept for reporting.
+          {sourceAccount.retiredReason && <> Reason: {sourceAccount.retiredReason}</>}
+        </div>
+      )}
+
+      {lifecycleDialog === 'retire' && (
+        <RetireAccountDialog
+          accountName={sourceAccount.name}
+          onConfirm={handleRetire}
+          onClose={() => setLifecycleDialog(null)}
+        />
+      )}
+      {lifecycleDialog === 'delete' && (
+        <DeleteAccountDialog
+          accountName={sourceAccount.name}
+          onConfirm={handleDelete}
+          onClose={() => setLifecycleDialog(null)}
+        />
+      )}
 
       {/* ORBIT's technical health and engagement, on every tab */}
       <OrbitIndicatorsCard data={orbitIndicators} orbitUrl={inOrbit} />

@@ -5,6 +5,8 @@ import { AppUser, AuthUser, ImpersonationInfo, RoleName } from '../types';
 export type PermissionAction =
   | 'accounts:write'
   | 'accounts:lists'
+  | 'accounts:retire'
+  | 'accounts:delete'
   | 'consultancy:write'
   | 'consultancy:finance'
   | 'documents:write'
@@ -24,6 +26,8 @@ const ROLE_PERMISSIONS: Record<RoleName, PermissionAction[]> = {
   Admin: [
     'accounts:write',
     'accounts:lists',
+    'accounts:retire',
+    'accounts:delete',
     'consultancy:write',
     'consultancy:finance',
     'documents:write',
@@ -40,6 +44,7 @@ const ROLE_PERMISSIONS: Record<RoleName, PermissionAction[]> = {
   Lead: [
     'accounts:write',
     'accounts:lists',
+    'accounts:retire',
     'consultancy:write',
     'consultancy:finance',
     'documents:write',
@@ -68,7 +73,7 @@ const ROLE_PERMISSIONS: Record<RoleName, PermissionAction[]> = {
     'reporting:export',
     'calendar:write',
   ],
-  CJT: ['consultancy:write', 'consultancy:finance', 'reporting:export', 'calendar:write'],
+  CJT: ['accounts:retire', 'consultancy:write', 'consultancy:finance', 'reporting:export', 'calendar:write'],
   ReadOnly: ['reporting:export'],
 };
 

@@ -50,6 +50,9 @@ public sealed class AccountsController(ISamSyncRepository repo) : ControllerBase
             await NamesAsync(AccountFieldOptions.ItxmSpecialistCategory, ct));
         if (string.IsNullOrWhiteSpace(account.Name)) errors[nameof(Account.Name)] = ["Account name is required."];
         if (errors.Count > 0) return ValidationProblem(new ValidationProblemDetails(errors));
+        // A new account is never retired; that only happens through the retire endpoint.
+        account.IsRetired = false;
+        account.RetiredAt = account.RetiredBy = account.RetiredReason = null;
 
         var created = await repo.CreateAccountAsync(account, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
         return CreatedAtAction(nameof(GetAll), new { id = created.Id }, created);
@@ -81,10 +84,43 @@ public sealed class AccountsController(ISamSyncRepository repo) : ControllerBase
         return result is null ? NotFound() : Ok(result);
     }
 
+    /// <summary>Deletes the account (Admins only). It disappears from SAMSync and ORBIT; the rows stay archived in the database.</summary>
     [HttpDelete("{id}")]
     [Authorize(Policy = AuthorizationPolicies.AccountsDelete)]
     public async Task<IActionResult> Delete(string id, CancellationToken ct)
         => await repo.DeleteAccountAsync(id, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct) ? NoContent() : NotFound();
+
+    /// <summary>
+    /// Retires the account when the customer leaves the service. It stays in SAMSync with all its data for
+    /// reporting, marked Retired, and shows as inactive in ORBIT. Admin, Lead and CJT.
+    /// </summary>
+    [HttpPost("{id}/retire")]
+    [Authorize(Policy = AuthorizationPolicies.AccountsRetire)]
+    public async Task<ActionResult<Account>> Retire(string id, [FromBody] RetireAccountRequest? body, CancellationToken ct)
+    {
+        var reason = body?.Reason?.Trim();
+        if (reason is { Length: > MaxRetireReasonLength })
+        {
+            return ValidationProblem(new ValidationProblemDetails(new Dictionary<string, string[]>
+            {
+                [nameof(RetireAccountRequest.Reason)] = [$"The reason must be {MaxRetireReasonLength} characters or fewer."],
+            }));
+        }
+        var res = await repo.SetAccountRetiredAsync(id, retired: true, reason, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
+        return res is null ? NotFound() : Ok(res);
+    }
+
+    /// <summary>Brings a retired account back into service. Same roles as retiring.</summary>
+    [HttpPost("{id}/reinstate")]
+    [Authorize(Policy = AuthorizationPolicies.AccountsRetire)]
+    public async Task<ActionResult<Account>> Reinstate(string id, CancellationToken ct)
+    {
+        var res = await repo.SetAccountRetiredAsync(id, retired: false, reason: null, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
+        return res is null ? NotFound() : Ok(res);
+    }
+
+    /// <summary>KEEP IN STEP with MAX_RETIRE_REASON_LENGTH in frontend/src/data/accountStatus.ts.</summary>
+    public const int MaxRetireReasonLength = 500;
 
     private async Task<IReadOnlyCollection<string>> NamesAsync(string category, CancellationToken ct)
         => (await repo.GetFieldListAsync(category, ct)).Select(i => i.Name).ToList();

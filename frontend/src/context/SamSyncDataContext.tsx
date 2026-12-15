@@ -188,6 +188,10 @@ function loadInitialData(): DataState {
 interface SamSyncDataContextValue extends DataState {
   addAccount: (account: Account) => Promise<Account>;
   updateAccount: (account: Account) => Promise<void>;
+  /** Retire (customer left, data kept for reporting) or reinstate an account. Admin, Lead and CJT. */
+  setAccountRetired: (accountId: string, retired: boolean, reason?: string) => Promise<Account>;
+  /** Delete an account and its contacts, products and renewals. Admins only. */
+  deleteAccount: (accountId: string) => Promise<void>;
   upsertContact: (contact: AccountContact) => Promise<AccountContact>;
   addAccountProduct: (product: AccountProduct) => Promise<AccountProduct>;
   upsertRenewal: (renewal: AccountRenewal) => Promise<void>;
@@ -306,6 +310,46 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
     setData((prev) => ({
       ...prev,
       accounts: prev.accounts.map((a) => (a.id === res.data.id ? res.data : a)),
+    }));
+  };
+
+  const setAccountRetired = async (accountId: string, retired: boolean, reason?: string): Promise<Account> => {
+    const current = data.accounts.find((a) => a.id === accountId);
+    const local = (): Account => ({
+      ...(current as Account),
+      isRetired: retired,
+      retiredAt: retired ? new Date().toISOString() : null,
+      retiredBy: retired ? 'You' : null,
+      retiredReason: retired ? reason?.trim() || null : null,
+    });
+    const id = encodeURIComponent(accountId);
+    const res = await postWithFallback<{ reason?: string }, Account>(
+      retired ? `/accounts/${id}/retire` : `/accounts/${id}/reinstate`,
+      role,
+      retired ? { reason } : {},
+      local
+    );
+    const saved = res.data;
+    setData((prev) => ({
+      ...prev,
+      accounts: prev.accounts.map((a) => (a.id === accountId ? { ...a, ...saved } : a)),
+    }));
+    return saved;
+  };
+
+  const deleteAccount = async (accountId: string) => {
+    await deleteWithFallback<{ removed?: boolean }>(
+      `/accounts/${encodeURIComponent(accountId)}`,
+      role,
+      () => ({ removed: true })
+    );
+    // The API takes the account's own contacts, products and renewals with it.
+    setData((prev) => ({
+      ...prev,
+      accounts: prev.accounts.filter((a) => a.id !== accountId),
+      contacts: prev.contacts.filter((c) => c.accountId !== accountId),
+      accountProducts: prev.accountProducts.filter((p) => p.accountId !== accountId),
+      renewals: prev.renewals.filter((r) => r.accountId !== accountId),
     }));
   };
 
@@ -731,6 +775,8 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
         ...data,
         addAccount,
         updateAccount,
+        setAccountRetired,
+        deleteAccount,
         upsertContact,
         addAccountProduct,
         upsertRenewal,
