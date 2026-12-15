@@ -57,7 +57,7 @@ document.addEventListener('click', (e) => {
   // A team in the menu, or one of the choices under it (data-tt). Its filters and search start again
   const tg = t.closest('[data-team-go]'); if (tg && !ME.areas.includes(tg.dataset.teamGo)) { toast('Your account can\'t see that team. Ask your ORBIT admin.'); return; } if (tg) { go(() => { S.view = 'team'; S.tt = tg.dataset.tt || null; S.team = tg.dataset.teamGo; S.lf = null; S.lq = ''; S.lok = false; S.ep = null; S.cust = null; S.set = null; }); return; }
   // Moving to another page clears the searches and filters, so a page never opens already filtered
-  const v = t.closest('[data-view]'); if (v) { if (v.dataset.view === 'sources') loadConns().then(showConns); go(() => { S.view = v.dataset.view; S.at = null; S.cust = null; S.set = null; S.cp = null; S.cq = ''; S.srcv = null; S.sf = ''; S.sq = ''; }); return; }
+  const v = t.closest('[data-view]'); if (v) { if (v.dataset.view === 'sources') loadConns().then(showConns); go(() => { S.view = v.dataset.view; S.at = null; S.cust = null; S.set = null; S.cp = v.dataset.cp || null; S.cq = ''; S.srcv = null; S.sf = ''; S.sq = ''; }); return; }
   const o = t.closest('[data-open]'); if (o && o.dataset.c && find(o.dataset.c)) go(() => { S.ask = null; S.askRes = null; S.cust = o.dataset.c; });
 });
 // Escape closes one thing at a time, whatever is on top first. Changing the order changes which one that is

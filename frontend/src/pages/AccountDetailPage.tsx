@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
   CalendarClock,
+  ExternalLink,
   Flame,
   Pencil,
   Plus,
@@ -28,6 +29,7 @@ import {
   locationsFor,
   selectOptions,
 } from '../data/accountFieldOptions';
+import { orbitAccountUrl, useOrbitSite } from '../components/orbitLink';
 import { Account, AccountContact, AccountProduct, AccountRenewal } from '../types';
 
 type AccountTab =
@@ -61,6 +63,8 @@ export const AccountDetailPage: React.FC = () => {
   } = useSamSyncData();
 
   const sourceAccount = accounts.find((a) => a.id === id);
+  // The same customer in ORBIT. No button for the demo's made-up accounts, or when ORBIT's address isn't known
+  const inOrbit = orbitAccountUrl(useOrbitSite(), id);
   const [draft, setDraft] = useState<Account | undefined>(sourceAccount);
   const [dirty, setDirty] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
@@ -301,6 +305,11 @@ export const AccountDetailPage: React.FC = () => {
         </div>
 
         <div style={{ display: 'flex', gap: 8 }}>
+          {inOrbit && (
+            <a className="btn" href={inOrbit} target="_blank" rel="noopener noreferrer" title="Opens this customer in ORBIT, in a new tab">
+              <ExternalLink size={14} /> Open in ORBIT
+            </a>
+          )}
           <button className="btn" disabled={!dirty} onClick={handleDiscard}>
             <RotateCcw size={14} /> Discard
           </button>
