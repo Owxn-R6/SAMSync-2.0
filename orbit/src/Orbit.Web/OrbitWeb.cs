@@ -107,20 +107,21 @@ public static class OrbitWeb
         app.Use(async (c, next) =>
         {
             string path = c.Request.Path.Value;
-            if (pages == null || !HttpMethods.IsGet(c.Request.Method) || path == null || !path.StartsWith("/northstar/", StringComparison.Ordinal)) { await next(c); return; }
+            if (pages == null || !(HttpMethods.IsGet(c.Request.Method) || HttpMethods.IsHead(c.Request.Method)) || path == null || !path.StartsWith("/northstar/", StringComparison.Ordinal)) { await next(c); return; }
             string body = null, kind = null;
             if (path == "/northstar/index.html")
             {
-                // Checked every time (no-cache, from above), but a browser that already has this one just hears "not changed"
+                // Checked every time (no-cache, from above), but a browser that already has this one just hears "not changed".
+                // ORBIT's front door compresses the page and so marks the tag weak (W/"..."), which is what browsers send back: both forms count
                 c.Response.Headers.ETag = pages.Tag;
-                if (c.Request.Headers.IfNoneMatch.ToString() == pages.Tag) { c.Response.StatusCode = 304; return; }
+                if (c.Request.Headers.IfNoneMatch.ToString().Split(',').Any(t => { t = t.Trim(); return t == "*" || (t.StartsWith("W/", StringComparison.Ordinal) ? t.Substring(2) : t) == pages.Tag; })) { c.Response.StatusCode = 304; return; }
                 body = pages.Html; kind = "text/html; charset=utf-8";
             }
             else if (path == "/northstar/" + pages.ScriptName) { body = pages.Script; kind = "text/javascript; charset=utf-8"; }
             else if (path == "/northstar/" + pages.StyleName) { body = pages.Style; kind = "text/css; charset=utf-8"; }
             if (body == null) { await next(c); return; }
             if (kind != "text/html; charset=utf-8") c.Response.Headers.CacheControl = "public, max-age=31536000, immutable";   // its name changes whenever what's in it does
-            c.Response.ContentType = kind; await c.Response.WriteAsync(body);
+            c.Response.ContentType = kind; if (HttpMethods.IsGet(c.Request.Method)) await c.Response.WriteAsync(body);   // HEAD: the headers only
         });
 
         app.MapGet("/", () => Results.Redirect("/northstar/index.html"));
