@@ -55,9 +55,10 @@ public sealed class PostgresSamSyncRepository(
                 ServiceNowId = a.ServicenowAccountId,
                 IsHotCustomer = p?.IsHotCustomer ?? false,
                 HotEscalationLevel = p?.HotLevelCode,
-                SamSupportOwner = p?.SamSupportUserId is Guid ssId && users.TryGetValue(ssId, out var ss) ? ss : string.Empty,
-                IntelligenceAnalyst = p?.IntelAnalystUserId is Guid iaId && users.TryGetValue(iaId, out var ia) ? ia : string.Empty,
-                ItxmSpecialist = p?.ItxmSpecialistUserId is Guid ixId && users.TryGetValue(ixId, out var ix) ? ix : string.Empty,
+                SamSupportOwner = PersonName(p?.SamSupportLookupId, p?.SamSupportUserId, lookups, users),
+                IntelligenceAnalyst = PersonName(p?.IntelAnalystLookupId, p?.IntelAnalystUserId, lookups, users),
+                L3Escalation = PersonName(p?.L3EscalationLookupId, p?.L3EscalationUserId, lookups, users),
+                ItxmSpecialist = PersonName(p?.ItxmSpecialistLookupId, p?.ItxmSpecialistUserId, lookups, users),
                 AccountManager = a.AccountManager ?? string.Empty,
                 BillingSchedule = a.BillingSchedule ?? string.Empty,
                 Vendors = p is not null ? string.Join(", ", DeserializeList<string>(p.IntelVendorsJson)) : string.Empty
@@ -84,12 +85,21 @@ public sealed class PostgresSamSyncRepository(
             UpdatedByUserId = actor?.Id
         };
 
+        // No relationship between accounts and account_profiles is mapped, so EF can't order the inserts.
+        // Save the account first or Postgres rejects the profile with account_profiles_account_id_fkey.
+        db.Accounts.Add(entity);
+        await db.SaveChangesAsync(ct);
+
         var profile = new SamAccountProfile
         {
             AccountId = id,
             CustomerType = string.IsNullOrWhiteSpace(account.CustomerType) ? "Platform" : account.CustomerType,
             PlatformLookupId = await ResolveLookupIdAsync(PlatformCategory, account.Platform, now, ct),
             PlatformLocationLookupId = await ResolveLookupIdAsync(PlatformLocationCategory, account.PlatformLocation, now, ct),
+            SamSupportLookupId = await FindListItemIdAsync(AccountFieldOptions.IntelligenceAnalystCategory, account.SamSupportOwner, ct),
+            IntelAnalystLookupId = await FindListItemIdAsync(AccountFieldOptions.IntelligenceAnalystCategory, account.IntelligenceAnalyst, ct),
+            L3EscalationLookupId = await FindListItemIdAsync(AccountFieldOptions.IntelligenceAnalystCategory, account.L3Escalation, ct),
+            ItxmSpecialistLookupId = await FindListItemIdAsync(AccountFieldOptions.ItxmSpecialistCategory, account.ItxmSpecialist, ct),
             IsManagedService = account.IsManagedService,
             ManagedServiceType = account.ManagedServiceType,
             IsHotCustomer = account.IsHotCustomer,
@@ -105,7 +115,6 @@ public sealed class PostgresSamSyncRepository(
             UpdatedByUserId = actor?.Id
         };
 
-        db.Accounts.Add(entity);
         db.AccountProfiles.Add(profile);
         db.AuditLogs.Add(new SharedAuditLog
         {
@@ -157,6 +166,14 @@ public sealed class PostgresSamSyncRepository(
             profile.CustomerType = string.IsNullOrWhiteSpace(updated.CustomerType) ? profile.CustomerType : updated.CustomerType;
             profile.PlatformLookupId = await ResolveLookupIdAsync(PlatformCategory, updated.Platform, now, ct);
             profile.PlatformLocationLookupId = await ResolveLookupIdAsync(PlatformLocationCategory, updated.PlatformLocation, now, ct);
+            await ApplyPersonAsync(AccountFieldOptions.IntelligenceAnalystCategory, updated.SamSupportOwner,
+                id => profile.SamSupportLookupId = id, () => profile.SamSupportUserId = null, ct);
+            await ApplyPersonAsync(AccountFieldOptions.IntelligenceAnalystCategory, updated.IntelligenceAnalyst,
+                id => profile.IntelAnalystLookupId = id, () => profile.IntelAnalystUserId = null, ct);
+            await ApplyPersonAsync(AccountFieldOptions.IntelligenceAnalystCategory, updated.L3Escalation,
+                id => profile.L3EscalationLookupId = id, () => profile.L3EscalationUserId = null, ct);
+            await ApplyPersonAsync(AccountFieldOptions.ItxmSpecialistCategory, updated.ItxmSpecialist,
+                id => profile.ItxmSpecialistLookupId = id, () => profile.ItxmSpecialistUserId = null, ct);
             profile.IntelVendorsJson = JsonSerializer.Serialize(
                 (updated.Vendors ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
                 JsonOptions);
@@ -173,6 +190,105 @@ public sealed class PostgresSamSyncRepository(
         await db.SaveChangesAsync(ct);
         updated.Id = id;
         return updated;
+    }
+
+    private static string PersonName(Guid? lookupId, Guid? userId, Dictionary<Guid, string> lookups, Dictionary<Guid, string> users)
+    {
+        if (lookupId is Guid l && lookups.TryGetValue(l, out var listName)) return listName;
+        if (userId is Guid u && users.TryGetValue(u, out var userName)) return userName;
+        return string.Empty;
+    }
+
+    private async Task<Guid?> FindListItemIdAsync(string category, string? name, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return null;
+        var trimmed = name.Trim();
+        return await db.LookupCatalog.Where(l => l.Category == category && l.DisplayName == trimmed)
+            .OrderByDescending(l => l.IsActive)
+            .Select(l => (Guid?)l.Id)
+            .FirstOrDefaultAsync(ct);
+    }
+
+    /// <summary>
+    /// Sets a people field. Empty clears it. A name on the list replaces any older user link. A name
+    /// that isn't on the list can only be an older value sent back unchanged (the controller checks), so it is left alone.
+    /// </summary>
+    private async Task ApplyPersonAsync(string category, string? name, Action<Guid?> setLookup, Action clearUser, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            setLookup(null);
+            clearUser();
+            return;
+        }
+
+        if (await FindListItemIdAsync(category, name, ct) is Guid id)
+        {
+            setLookup(id);
+            clearUser();
+        }
+    }
+
+    public async Task<IReadOnlyList<AccountFieldListItem>> GetFieldListAsync(string category, CancellationToken ct = default)
+        => await db.LookupCatalog.AsNoTracking()
+            .Where(l => l.Category == category && l.IsActive)
+            .OrderBy(l => l.DisplayName)
+            .Select(l => new AccountFieldListItem { Id = l.Id.ToString(), Name = l.DisplayName })
+            .ToListAsync(ct);
+
+    public async Task<AccountFieldListItem> AddFieldListItemAsync(string category, string name, string actorEmail, CancellationToken ct = default)
+    {
+        var trimmed = name.Trim();
+        var lower = trimmed.ToLowerInvariant();
+        var actor = await FindUserByEmailAsync(actorEmail, ct);
+        var now = DateTimeOffset.UtcNow;
+
+        var existing = await db.LookupCatalog
+            .Where(l => l.Category == category && l.DisplayName.ToLower() == lower)
+            .OrderByDescending(l => l.IsActive)
+            .FirstOrDefaultAsync(ct);
+        if (existing is not null)
+        {
+            if (!existing.IsActive)
+            {
+                existing.IsActive = true;
+                existing.UpdatedAt = now;
+                AddAuditLog(actor?.Id, actorEmail, "AccountFieldListItemRestored", "samsync", "lookup_catalog", existing.Id, new { category, existing.DisplayName }, now);
+                await db.SaveChangesAsync(ct);
+            }
+            return new AccountFieldListItem { Id = existing.Id.ToString(), Name = existing.DisplayName };
+        }
+
+        var item = new SamLookupItem
+        {
+            Id = Guid.NewGuid(),
+            Category = category,
+            Code = $"p_{Guid.NewGuid():N}",
+            DisplayName = trimmed,
+            SortOrder = 100,
+            IsActive = true,
+            CreatedAt = now,
+            UpdatedAt = now
+        };
+        db.LookupCatalog.Add(item);
+        AddAuditLog(actor?.Id, actorEmail, "AccountFieldListItemAdded", "samsync", "lookup_catalog", item.Id, new { category, item.DisplayName }, now);
+        await db.SaveChangesAsync(ct);
+        return new AccountFieldListItem { Id = item.Id.ToString(), Name = item.DisplayName };
+    }
+
+    public async Task<bool> RemoveFieldListItemAsync(string category, string id, string actorEmail, CancellationToken ct = default)
+    {
+        if (!Guid.TryParse(id, out var itemId)) return false;
+        var item = await db.LookupCatalog.FirstOrDefaultAsync(l => l.Id == itemId && l.Category == category && l.IsActive, ct);
+        if (item is null) return false;
+
+        var actor = await FindUserByEmailAsync(actorEmail, ct);
+        var now = DateTimeOffset.UtcNow;
+        item.IsActive = false;
+        item.UpdatedAt = now;
+        AddAuditLog(actor?.Id, actorEmail, "AccountFieldListItemRemoved", "samsync", "lookup_catalog", item.Id, new { category, item.DisplayName }, now);
+        await db.SaveChangesAsync(ct);
+        return true;
     }
 
     private const string PlatformCategory = "Platform";
@@ -212,6 +328,8 @@ public sealed class PostgresSamSyncRepository(
             UpdatedAt = now
         };
         db.LookupCatalog.Add(item);
+        // Saved now for the same reason as the account above: the profile's foreign key needs the row to exist first.
+        await db.SaveChangesAsync(ct);
         return item.Id;
     }
 

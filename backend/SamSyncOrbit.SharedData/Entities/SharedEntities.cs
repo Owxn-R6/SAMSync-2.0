@@ -338,6 +338,12 @@ public sealed class SamAccountProfile
     public Guid? IntelAnalystUserId { get; set; }
     public Guid? L3EscalationUserId { get; set; }
     public Guid? ItxmSpecialistUserId { get; set; }
+    // The four people fields are picked from lists in samsync.lookup_catalog (db/016). The *UserId
+    // columns above are the older way and are only read when no list entry is set.
+    public Guid? SamSupportLookupId { get; set; }
+    public Guid? IntelAnalystLookupId { get; set; }
+    public Guid? L3EscalationLookupId { get; set; }
+    public Guid? ItxmSpecialistLookupId { get; set; }
     public string IntelFlagsJson { get; set; } = "{}";
     public string IntelVendorsJson { get; set; } = "[]";
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;

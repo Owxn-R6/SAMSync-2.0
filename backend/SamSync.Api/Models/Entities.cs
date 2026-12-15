@@ -19,10 +19,18 @@ public sealed class Account
     public string? HotEscalationLevel { get; set; }
     public string SamSupportOwner { get; set; } = string.Empty;
     public string IntelligenceAnalyst { get; set; } = string.Empty;
+    public string L3Escalation { get; set; } = string.Empty;
     public string ItxmSpecialist { get; set; } = string.Empty;
     public string AccountManager { get; set; } = string.Empty;
     public string BillingSchedule { get; set; } = string.Empty;
     public string Vendors { get; set; } = string.Empty;
+}
+
+/// <summary>A name on one of the account screen's people lists (Intelligence Analyst, ITXM Specialist).</summary>
+public sealed class AccountFieldListItem
+{
+    public string Id { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
 }
 
 public sealed class AccountProduct

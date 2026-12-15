@@ -60,10 +60,15 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
     const string Products = "SELECT ap.account_id::text, p.product_name FROM shared.account_products ap JOIN shared.products p ON p.id = ap.product_id WHERE ap.archived_at IS NULL AND p.archived_at IS NULL ORDER BY p.product_name";
     const string Ids = "SELECT account_id::text, identifier_type FROM shared.account_identifiers WHERE archived_at IS NULL AND account_id IS NOT NULL AND mapping_status <> 'Ignored'";
     const string Renewals = "SELECT account_id::text, end_date FROM shared.account_renewals WHERE archived_at IS NULL AND NOT is_expired AND end_date IS NOT NULL";
-    const string Profiles = "SELECT p.account_id::text, p.customer_type, pl.display_name, p.device_count, p.next_renewal_date, p.is_managed_service, ia.full_name, ss.full_name, l3.full_name, it.full_name"
+    // The four people come from SAMSync's people lists (lookup_catalog, db/016) and fall back to the older user links.
+    const string Profiles = "SELECT p.account_id::text, p.customer_type, pl.display_name, p.device_count, p.next_renewal_date, p.is_managed_service,"
+        + " COALESCE(ial.display_name, ia.full_name), COALESCE(ssl.display_name, ss.full_name), COALESCE(l3l.display_name, l3.full_name), COALESCE(itl.display_name, it.full_name)"
         + " FROM samsync.account_profiles p LEFT JOIN samsync.lookup_catalog pl ON pl.id = p.platform_lookup_id"
         + " LEFT JOIN shared.users ia ON ia.id = p.intel_analyst_user_id LEFT JOIN shared.users ss ON ss.id = p.sam_support_user_id"
-        + " LEFT JOIN shared.users l3 ON l3.id = p.l3_escalation_user_id LEFT JOIN shared.users it ON it.id = p.itxm_specialist_user_id WHERE p.archived_at IS NULL";
+        + " LEFT JOIN shared.users l3 ON l3.id = p.l3_escalation_user_id LEFT JOIN shared.users it ON it.id = p.itxm_specialist_user_id"
+        + " LEFT JOIN samsync.lookup_catalog ial ON ial.id = p.intel_analyst_lookup_id LEFT JOIN samsync.lookup_catalog ssl ON ssl.id = p.sam_support_lookup_id"
+        + " LEFT JOIN samsync.lookup_catalog l3l ON l3l.id = p.l3_escalation_lookup_id LEFT JOIN samsync.lookup_catalog itl ON itl.id = p.itxm_specialist_lookup_id"
+        + " WHERE p.archived_at IS NULL";
     const string Projects = "SELECT cp.account_id::text, cp.project_name, cp.status_code, cp.work_type_code, u.full_name FROM samsync.consultancy_projects cp"
         + " LEFT JOIN shared.users u ON u.id = cp.consultant_user_id WHERE cp.archived_at IS NULL ORDER BY cp.created_at DESC";
 

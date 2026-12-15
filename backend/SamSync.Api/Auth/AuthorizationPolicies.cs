@@ -9,6 +9,8 @@ public static class AuthorizationPolicies
     public const string AccountsRead = "AccountsRead";
     public const string AccountsWrite = "AccountsWrite";
     public const string AccountsDelete = "AccountsDelete";
+    /// <summary>Add or remove names on the account people lists (Intelligence Analyst, ITXM Specialist).</summary>
+    public const string AccountListsManage = "AccountListsManage";
 
     public const string RenewalsRead = "RenewalsRead";
     public const string RenewalsWrite = "RenewalsWrite";
@@ -97,6 +99,7 @@ public static class AuthorizationPolicies
         RequireRoleOrScope(options, AccountsRead, Roles.All, "accounts:read");
         RequireRoleOrScope(options, AccountsWrite, [Roles.Admin, Roles.Lead, Roles.Consultant, Roles.Support], "accounts:write");
         RequireRoleOrScope(options, AccountsDelete, [Roles.Admin, Roles.Lead], "accounts:delete");
+        RequireRoleOrScope(options, AccountListsManage, [Roles.Admin, Roles.Lead], "accounts:lists");
 
         RequireRoleOrScope(options, RenewalsRead, Roles.All, "renewals:read");
         RequireRoleOrScope(options, RenewalsWrite, [Roles.Admin, Roles.Lead, Roles.Consultant, Roles.Support], "renewals:write");

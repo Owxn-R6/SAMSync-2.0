@@ -44,6 +44,36 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         return Task.FromResult<Account?>(updated);
     }
 
+    public Task<IReadOnlyList<AccountFieldListItem>> GetFieldListAsync(string category, CancellationToken ct = default)
+    {
+        lock (store.FieldLists)
+        {
+            var list = store.FieldLists.GetValueOrDefault(category) ?? [];
+            return Task.FromResult<IReadOnlyList<AccountFieldListItem>>(list.OrderBy(i => i.Name, StringComparer.OrdinalIgnoreCase).ToList());
+        }
+    }
+
+    public Task<AccountFieldListItem> AddFieldListItemAsync(string category, string name, string actorEmail, CancellationToken ct = default)
+    {
+        lock (store.FieldLists)
+        {
+            if (!store.FieldLists.TryGetValue(category, out var list)) store.FieldLists[category] = list = [];
+            var existing = list.FirstOrDefault(i => string.Equals(i.Name, name, StringComparison.OrdinalIgnoreCase));
+            if (existing is not null) return Task.FromResult(existing);
+            var item = new AccountFieldListItem { Id = $"fl-{Guid.NewGuid():N}"[..12], Name = name };
+            list.Add(item);
+            return Task.FromResult(item);
+        }
+    }
+
+    public Task<bool> RemoveFieldListItemAsync(string category, string id, string actorEmail, CancellationToken ct = default)
+    {
+        lock (store.FieldLists)
+        {
+            return Task.FromResult(store.FieldLists.TryGetValue(category, out var list) && list.RemoveAll(i => i.Id == id) > 0);
+        }
+    }
+
     public Task<bool> DeleteAccountAsync(string id, string actorEmail, CancellationToken ct = default)
         => Task.FromResult(store.Accounts.RemoveAll(a => a.Id == id) > 0);
 

@@ -32,6 +32,7 @@ describe('account dropdown options', () => {
     ]);
     expect(selectOptions(['Green', 'Orange', 'Red'], 'Red')).toHaveLength(3);
     expect(selectOptions(['Green'], undefined)).toHaveLength(1);
+    expect(selectOptions(['Ann'], 'Bob', 'not on the list')[1].label).toBe('Bob (not on the list)');
   });
 
   it('colour codes the HOT level', () => {

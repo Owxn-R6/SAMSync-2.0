@@ -4,6 +4,7 @@ import { AppUser, AuthUser, ImpersonationInfo, RoleName } from '../types';
 
 export type PermissionAction =
   | 'accounts:write'
+  | 'accounts:lists'
   | 'consultancy:write'
   | 'consultancy:finance'
   | 'documents:write'
@@ -22,6 +23,7 @@ export type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated' | 'loca
 const ROLE_PERMISSIONS: Record<RoleName, PermissionAction[]> = {
   Admin: [
     'accounts:write',
+    'accounts:lists',
     'consultancy:write',
     'consultancy:finance',
     'documents:write',
@@ -37,6 +39,7 @@ const ROLE_PERMISSIONS: Record<RoleName, PermissionAction[]> = {
   ],
   Lead: [
     'accounts:write',
+    'accounts:lists',
     'consultancy:write',
     'consultancy:finance',
     'documents:write',
