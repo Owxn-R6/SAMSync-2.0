@@ -309,17 +309,6 @@ abbr[title] {
   padding: 0 0 12px;
 }
 
-.sidebar .btn-icon,
-.sidebar .btn-ghost {
-  color: var(--muted);
-}
-
-.sidebar .btn-icon:hover,
-.sidebar .btn-ghost:hover:not(:disabled) {
-  background: var(--nav-hover);
-  color: var(--text);
-}
-
 /* The notifications list opens to the right of the bell, over the page */
 .sidebar .notif-popover {
   right: auto;
@@ -539,6 +528,188 @@ abbr[title] {
   display: none;
 }
 
+/* Softcat menu: the frame round the page uses Softcat's brand purples
+   (Jacarta #472566, Grape #351E57, Revolver #3B1A3D), never grey, so the page panel floats on purple.
+   Atlantis green #94C83D marks the page you're on and the Live dot; Trendy Pink #915DA3 is your avatar. */
+:root {
+  --shell-bg: linear-gradient(180deg, #472566 0%, #3e2161 45%, #351e57 100%);
+  --shell-top: #472566;
+  --side-text: #f7f1fc;
+  --side-muted: rgba(240, 228, 250, 0.74);
+  --side-faint: rgba(240, 228, 250, 0.52);
+  --side-hover: rgba(255, 255, 255, 0.08);
+  --side-line: rgba(255, 255, 255, 0.13);
+  --side-active: rgba(255, 255, 255, 0.14);
+  --softcat-green: #94c83d;
+  --softcat-pink: #915da3;
+}
+
+[data-theme='dark'] {
+  --shell-bg: linear-gradient(180deg, #351e57 0%, #2c1849 50%, #2a1532 100%);
+  --shell-top: #351e57;
+}
+
+.app-shell {
+  background: var(--shell-bg);
+  background-attachment: fixed;
+}
+
+.sidebar {
+  background: transparent;
+  color: var(--side-muted);
+  /* Above the page, so the notifications list is never covered by page content */
+  z-index: 30;
+}
+
+.sidebar-brand-actions > .btn-icon,
+.sidebar .notif-bell-btn,
+.sidebar-me .btn-icon {
+  color: var(--side-muted);
+}
+
+.sidebar-brand-actions > .btn-icon:hover,
+.sidebar .notif-bell-btn:hover:not(:disabled),
+.sidebar-me .btn-icon:hover {
+  background: var(--side-hover);
+  color: var(--side-text);
+}
+
+.sidebar .sidebar-search {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: var(--side-line);
+  color: var(--side-muted);
+}
+
+.sidebar .sidebar-search:hover {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.22);
+  color: var(--side-text);
+}
+
+.sidebar .kbd {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: var(--side-line);
+  color: var(--side-text);
+}
+
+.sidebar .sidebar-group-label {
+  color: var(--side-faint);
+}
+
+.sidebar .nav-item {
+  color: var(--side-muted);
+}
+
+.sidebar .nav-item svg {
+  color: var(--side-faint);
+}
+
+.sidebar .nav-item:hover {
+  background: var(--side-hover);
+  color: var(--side-text);
+}
+
+.sidebar .nav-item:hover svg {
+  color: var(--side-text);
+}
+
+/* The page you're on: a lighter purple pill, a green icon and a thin green bar on the left */
+.sidebar .nav-item.active {
+  position: relative;
+  background: var(--side-active);
+  color: #ffffff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 2px 10px rgba(20, 8, 40, 0.25);
+}
+
+.sidebar .nav-item.active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 9px;
+  bottom: 9px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--softcat-green);
+}
+
+.sidebar .nav-item.active svg {
+  color: var(--softcat-green);
+}
+
+.sidebar .sidebar-footer {
+  border-top-color: var(--side-line);
+}
+
+.sidebar .sidebar-live {
+  color: var(--side-muted);
+}
+
+.sidebar .dot-green {
+  background: var(--softcat-green);
+}
+
+.sidebar .theme-switch {
+  background: rgba(0, 0, 0, 0.22);
+}
+
+.sidebar .theme-switch button {
+  color: var(--side-muted);
+}
+
+.sidebar .theme-switch button.on {
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.sidebar .role-switcher {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: var(--side-line);
+}
+
+.sidebar .role-switcher label {
+  color: var(--side-muted);
+}
+
+.sidebar .role-switcher select {
+  color: var(--side-text);
+}
+
+.sidebar .me-text b {
+  color: var(--side-text);
+}
+
+.sidebar .me-text small {
+  color: var(--side-muted);
+}
+
+.sidebar .me-avatar {
+  background: linear-gradient(135deg, var(--softcat-pink), #6b3f8a);
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.18);
+}
+
+/* The page panel sits on purple now, so give it a slightly deeper shadow */
+.workspace-canvas {
+  box-shadow: 0 1px 2px rgba(20, 8, 40, 0.2), 0 12px 32px rgba(20, 8, 40, 0.28);
+}
+
+/* Phones: the slim top bar is Softcat purple too */
+.mobile-bar {
+  background: var(--shell-top);
+}
+
+.mobile-bar-title {
+  color: var(--side-text);
+}
+
+.mobile-bar .btn-ghost {
+  color: var(--side-muted);
+}
+
+.mobile-bar .btn-ghost:hover:not(:disabled) {
+  background: var(--side-hover);
+  color: var(--side-text);
+}
 /* Main content: the rounded panel */
 .main-area {
   flex: 1;
@@ -1924,6 +2095,10 @@ table.data-table tbody tr:focus-within {
     box-shadow: var(--shadow-lg);
   }
 
+  .sidebar {
+    background: var(--shell-bg);
+  }
+
   .sidebar.collapsed {
     width: 256px;
     padding-inline: 12px;
@@ -1960,7 +2135,7 @@ table.data-table tbody tr:focus-within {
     z-index: 25;
     height: 52px;
     padding: 0 2px;
-    background: var(--bg);
+    background: var(--shell-top);
   }
 
   .mobile-bar-title {
@@ -1968,7 +2143,7 @@ table.data-table tbody tr:focus-within {
     min-width: 0;
     font-size: 14px;
     font-weight: 600;
-    color: var(--text);
+    color: var(--side-text);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -2066,18 +2241,18 @@ table.data-table tbody tr:focus-within {
 .auth-loading-shell {
   min-height: 100vh;
   display: flex;
-  background: var(--bg);
+  background: var(--shell-bg);
 }
 
 .auth-loading-sidebar {
   width: 244px;
   flex-shrink: 0;
-  background: var(--bg);
+  background: transparent;
   padding: 18px 16px;
 }
 
 .auth-loading-sidebar .skeleton-bar {
-  background: var(--surface-raised);
+  background: rgba(255, 255, 255, 0.12);
 }
 
 .auth-loading-main {
