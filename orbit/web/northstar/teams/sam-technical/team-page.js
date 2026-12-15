@@ -9,12 +9,12 @@ const tAreas = (x) => TAREAS.filter(([, , re]) => (x.fixes || []).some((f) => f.
 const TBANDS = [['red', 'Critical', 'r'], ['amber', 'Need attention', 'a'], ['green', 'Healthy', 'g']];
 // The page. TH is the health data, and S.tf is the filter: all, a band, or an area
 function techTeam(T) {
-  const n = (b) => TH.customers.filter((x) => x.band === b).length, a = (k) => TH.customers.filter((x) => tAreas(x).some((t) => t[0] === k)).length;
+  const a = (k) => TH.customers.filter((x) => tAreas(x).some((t) => t[0] === k)).length;
   const when = new Date(TH.generatedAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   const f = S.tf || 'all';
   return `<div class="teampage" style="--tc:${T.c}">${menuHead(T, 'health', `${TH.customers.length} Snow Atlas customers · checked ${when}${TH.demo ? ' · demo data' : ''}`)}
     ${dujStrip()}
-    <div class="tsum reveal" style="--i:1">${TBANDS.map(([b, l, k]) => `<button data-tf="${b}" class="${f === b ? 'on' : ''}" aria-pressed="${f === b}"><span class="dot ${k}"></span><b class="display">${n(b)}</b><span>${l}</span></button>`).join('')}</div>
+    ${bookHealth()}
     <div class="tbar reveal" style="--i:2"><div class="chips"><button data-tf="all" class="${f === 'all' ? 'on' : ''}" aria-pressed="${f === 'all'}">All customers</button>${TAREAS.filter(([k]) => a(k)).map(([k, l]) => `<button data-tf="${k}" class="${f === k ? 'on' : ''}" aria-pressed="${f === k}">${l}<small>${a(k)}</small></button>`).join('')}</div>
       <input class="filter" id="tq" placeholder="Find a customer…" aria-label="Find a customer" value="${E(S.tq || '')}">
       <span class="seg mini"><button data-tv="list" class="${S.tv !== 'table' ? 'on' : ''}">List</button><button data-tv="table" class="${S.tv === 'table' ? 'on' : ''}">Table</button></span></div>

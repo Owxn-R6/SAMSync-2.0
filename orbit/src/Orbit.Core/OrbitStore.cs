@@ -672,19 +672,24 @@ public class OrbitStore
         return read;
     }
 
-    // One score per customer per UK day, for 90 days. The trend is the change since about a week ago
+    // One score per customer per UK day, kept for a year (Rob, 15 Dec 2026). The trend is the change since about a week ago.
+    // past.week and past.month are the scores just before this Monday and before the 1st, for SAM Technical's health card and Present (null until history goes back that far)
+    public const int HistoryDays = 366;
     void Trend(string name, Dictionary<string, object> health, DateTime when)
     {
-        object had, score; var all = Bag(db, "history"); health["trend"] = null;
+        object had, score; var all = Bag(db, "history"); health["trend"] = null; health["past"] = null;
         if (!health.TryGetValue("score", out score) || !(score is int)) return;
-        string today = TimeZoneInfo.ConvertTimeFromUtc(when, Uk).ToString("yyyy-MM-dd");
+        DateTime day = TimeZoneInfo.ConvertTimeFromUtc(when, Uk).Date;
+        string today = day.ToString("yyyy-MM-dd");
         var days = (all.TryGetValue(name, out had) ? ((IEnumerable)had).OfType<Dictionary<string, object>>() : new Dictionary<string, object>[0]).Where(d => Str(d, "d") != today).ToList();
         days.Add(new Dictionary<string, object> { { "d", today }, { "s", score } });
-        if (days.Count > 90) days = days.Skip(days.Count - 90).ToList();
+        if (days.Count > HistoryDays) days = days.Skip(days.Count - HistoryDays).ToList();
         all[name] = days;
-        string week = DateTime.ParseExact(today, "yyyy-MM-dd", null).AddDays(-6).ToString("yyyy-MM-dd");
-        var old = days.LastOrDefault(d => string.CompareOrdinal(Str(d, "d"), week) <= 0);
-        if (old != null) health["trend"] = (int)score - Num(old, "s");
+        // The last score saved on or before a day, or null if history starts after it
+        Func<DateTime, object> at = d => { string k = d.ToString("yyyy-MM-dd"); var o = days.LastOrDefault(x => string.CompareOrdinal(Str(x, "d"), k) <= 0); return o == null ? null : (object)Num(o, "s"); };
+        object week = at(day.AddDays(-6));
+        if (week != null) health["trend"] = (int)score - (int)week;
+        health["past"] = new Dictionary<string, object> { { "week", at(day.AddDays(-(((int)day.DayOfWeek + 6) % 7) - 1)) }, { "month", at(new DateTime(day.Year, day.Month, 1).AddDays(-1)) } };
     }
 
     // The only two places a customer's key is locked or unlocked. An unlocked key is never saved, logged or sent back

@@ -11,7 +11,9 @@ function linkTH() {
   // Each newer reading keeps the demo file's ServiceNow link, cases and trend, because a Snow Atlas reading doesn't have them
   Object.entries(HEALTH).forEach(([n, x]) => { const b = all.get(n), c = find(n); if (b && b.checkedAt > x.checkedAt) return;
     const sn = b ? { serviceNowId: b.serviceNowId, serviceNowSysId: b.serviceNowSysId, serviceNowName: b.serviceNowName } : c && c.sn ? { serviceNowId: c.sn.id, serviceNowSysId: c.sn.sys, serviceNowName: c.sn.name } : {};
-    all.set(n, { trend: b ? b.trend : null, cases: b ? b.cases : [], ...sn, ...x, name: n }); });
+    // Until ORBIT has saved a week of its own scores, a demo customer keeps the made-up history from samplePast (book-health.js)
+    const keepSample = x.past == null && b && b.samplePast ? { past: b.past, trend: x.trend ?? b.trend, samplePast: true } : {};
+    all.set(n, { trend: b ? b.trend : null, cases: b ? b.cases : [], ...sn, ...x, name: n, ...keepSample }); });
   allCust().forEach((c) => { c.th = null; c.held = null; if (START.has(c)) c.t = START.get(c).t; });
   TH.customers = [];
   all.forEach((v, n) => { const c = find(n); if (!c || !c.plats.includes('Snow Atlas')) return; const x = copy(v);
@@ -37,7 +39,7 @@ const evenRound = (v) => { const f = Math.floor(v), d = v - f; return Math.abs(d
 const ruleOf = (c) => { const x = c.th || c.held, b = (x && x.base) || { target: x ? x.target : 70, days: (x && x.days) || 7 }; return { target: b.target, days: b.days, ...RULES[c.n] }; };
 // Works the score out again for different rules. x is changed, so pass a copy if it's only to look (see tgtPreview in settings.js). x.base keeps the original rules, so they can be put back
 function rescore(x, r) {
-  x.base = x.base || { target: x.target, days: x.days || 7, trend: x.trend };
+  x.base = x.base || { target: x.target, days: x.days || 7, trend: x.trend, past: x.past };
   const n = x.seen ? x.seen[r.days] : r.days === (x.days || 7) ? x.reporting : null, cov = (x.parts || []).find((p) => p.key === 'coverage');
   if (n == null || !x.devices || !cov || cov.got == null) return x;
   const pct = (100 * n) / x.devices, got = covPts(pct, r.target), low = pct < r.target, whole = Math.floor(pct), num = (v) => v.toLocaleString('en-GB');
@@ -53,7 +55,8 @@ function rescore(x, r) {
   else if (pct < 100) rest.unshift({ text: `${num(x.devices - n)} active devices haven't scanned in ${r.days} days.`, level: 'info', points: pts(40 - got), key: 'coverage|unscanned', title: `Devices not scanning in the last ${r.days} days` });
   x.fixes = rest.sort((a, b) => b.points - a.points);
   // The arrow compares with last week, so it only makes sense while the rules are the same
-  x.trend = r.target !== x.base.target || r.days !== x.base.days ? null : x.base.trend;   // last week's score used different rules
+  const same = r.target === x.base.target && r.days === x.base.days;   // last week's score used different rules otherwise
+  x.trend = same ? x.base.trend : null; x.past = same ? x.base.past : null;
   return x;
 }
 function applyRules(c) { const x = c.th || c.held; if (!x || (!RULES[c.n] && !x.base)) return; rescore(x, ruleOf(c)); if (c.th && x.score != null) c.t = x.score; }

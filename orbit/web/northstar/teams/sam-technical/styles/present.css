@@ -1,0 +1,114 @@
+/* SAM Technical: the Technical health card (book-health.js) and Present (present.js).
+   Rob, 15 Dec 2026: "stick to the new orbit theming for everything". So this file only lays things out: the look comes from ORBIT's own
+   card, eyebrow, display, seg, pill, btn and tsum, and every colour is one of ORBIT's theme colours, so Light, Dark and Auto all work. */
+
+/* ---------- the card at the top of SAM Technical's page ---------- */
+.bh { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 28px; padding: 22px 24px 8px; margin: 4px 0 24px; }
+.bh > * { min-width: 0; }
+.bh-score { display: flex; align-items: baseline; flex-wrap: wrap; gap: 10px; margin: 8px 0 14px; } .bh-score > b { font-size: 44px; line-height: 1; } .bh-score > span:not(.pill) { color: var(--muted); font-size: 13px; } .bh-score .pill { align-self: center; }
+.bh-bar { display: flex; gap: 3px; height: 8px; border-radius: 99px; overflow: hidden; }
+.bh-bar i { display: block; min-width: 6px; transform-origin: left; animation: bhgrow .9s var(--ease) both; }
+.bh-bar .r { background: var(--red); } .bh-bar .a { background: var(--amber); } .bh-bar .g { background: var(--green); } .bh-bar .none { background: var(--line-2); }
+@keyframes bhgrow { from { transform: scaleX(0); } }
+.bh .tsum { margin: 12px 0 8px; }
+.bh-side { display: flex; flex-direction: column; justify-content: space-between; align-items: flex-end; gap: 16px; padding-bottom: 14px; }
+.bh-moves { display: grid; gap: 6px; justify-items: end; font-size: 13px; color: var(--muted); text-align: right; }
+.bh-moves .up, .bh-moves .down { color: var(--text-2); } .bh-moves .up b { color: var(--green); } .bh-moves .down b { color: var(--red); }
+@media (max-width: 900px) { .bh { grid-template-columns: 1fr; } .bh-side { align-items: flex-start; } .bh-moves { justify-items: start; text-align: left; } }
+
+/* ---------- Present: a full-screen ORBIT page ---------- */
+body.pr-open { overflow: hidden; } body.pr-open .mockflag { display: none; }
+.pr { position: fixed; inset: 0; z-index: 300; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; background: var(--bg); color: var(--text); user-select: none; animation: prin .3s var(--ease); }
+@keyframes prin { from { opacity: 0; } }
+.pr-top { display: flex; align-items: center; gap: 16px; padding: 22px clamp(24px, 3vw, 40px); }
+.pr-t { font-weight: 600; font-size: 14px; padding-left: 16px; border-left: 1px solid var(--line-2); } .pr-t small { display: block; font-weight: 500; color: var(--muted); font-size: 12px; margin-top: 2px; }
+.pr-anon { margin-left: auto; } .pr-anon[aria-pressed="true"] { border-color: var(--tc); }
+.pr-anon kbd { font: inherit; font-size: 11px; color: var(--muted); margin-left: 6px; padding: 0 5px; border: 1px solid var(--line-2); border-radius: 5px; }
+.pr-x { padding: 6px; } .pr-x .i { width: 16px; height: 16px; margin: 0; }
+.pr-stage { display: grid; min-height: 0; overflow: auto; padding: 0 clamp(28px, 6vw, 96px); cursor: pointer; }
+.pr-foot { display: flex; align-items: center; gap: 18px; padding: 14px clamp(24px, 3vw, 40px) 22px; } .pr-foot .seg { margin: 0; flex-wrap: wrap; }
+.pr-hint { margin-left: auto; color: var(--muted); font-size: 12px; } .pr-n { color: var(--text-2); font-size: 13px; font-variant-numeric: tabular-nums; }
+.pr button:focus-visible { outline: 2px solid var(--tc); outline-offset: 2px; }
+
+/* one slide */
+.ps { align-self: center; width: 100%; max-width: 1200px; margin: 0 auto; padding: 8px 0 24px; animation: psin .4s var(--ease); }
+@keyframes psin { from { opacity: 0; transform: translateX(calc(var(--dir, 1) * 24px)); } }
+.ps-h { margin-bottom: clamp(18px, 3.5vh, 36px); } .ps-h h2 { margin: 6px 0 0; font-size: clamp(32px, 4vw, 54px); line-height: 1.05; }
+.ps-seg { margin: 16px 0 0; } .ps-since { display: block; margin-top: 10px; color: var(--muted); font-size: 13.5px; }
+.ps-none { margin: 0; color: var(--muted); font-size: 14px; }
+.ps h3, .ps h4 { margin: 0 0 12px; font-size: 14px; font-weight: 600; color: var(--text-2); }
+.ps ol { list-style: none; margin: 0; padding: 0; }
+.ps li { animation: psrow .45s var(--ease) both; animation-delay: calc(var(--i, 0) * 60ms); }
+@keyframes psrow { from { opacity: 0; transform: translateY(6px); } }
+.ps .pill.sc { min-width: 32px; justify-content: center; }
+.ps h4 .up, .ps-amt.up b { color: var(--green); } .ps h4 .down, .ps-amt.down b { color: var(--red); }
+
+/* 1. Today */
+.ps-today .ps-grid { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: clamp(28px, 5vw, 72px); align-items: center; }
+.ps-gauge { position: relative; width: clamp(220px, 24vw, 320px); aspect-ratio: 1; }
+.ps-ring { width: 100%; height: 100%; transform: rotate(-90deg); } .ps-ring circle { fill: none; stroke-width: 10; } .ps-ring .trk { stroke: var(--line-2); }
+.ps-ring .val { stroke-linecap: round; stroke-dasharray: var(--len); stroke-dashoffset: var(--to); animation: psring 1.2s var(--ease) both; }
+@keyframes psring { from { stroke-dashoffset: var(--len); } }
+.ps-gauge > div { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; text-align: center; padding: 0 36px; }
+.ps-gauge b { font-size: clamp(60px, 7vw, 100px); line-height: 1; } .ps-gauge span { color: var(--muted); font-size: 13.5px; margin-top: 4px; } .ps-gauge .pill { margin-top: 12px; }
+.ps-bands { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.ps-band { padding: 20px 22px 18px; } .ps-band b { display: block; font-size: clamp(40px, 4.5vw, 64px); line-height: 1; }
+.ps-band.r b { color: var(--red); } .ps-band.a b { color: var(--amber); } .ps-band.g b { color: var(--green); }
+.ps-band span { display: block; margin-top: 10px; font-size: 15px; font-weight: 600; } .ps-band small { display: block; margin-top: 4px; color: var(--muted); font-size: 13px; }
+.ps-band small.good { color: var(--green); } .ps-band small.bad { color: var(--red); }
+.ps-movers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 14px; } .ps-movers .card { padding: 16px 18px 10px; }
+.ps-mover { display: inline-flex; align-items: center; gap: 7px; margin: 0 8px 8px 0; padding: 5px 6px 5px 11px; border-radius: 10px; border: 1px solid var(--line); font-size: 13.5px; }
+.ps-mover i, .ps-from i { font-style: normal; color: var(--muted); }
+
+/* 2. Most improved */
+.ps-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.ps-col { padding: 20px 22px; }
+.ps-col li { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto minmax(90px, 140px); align-items: center; gap: 14px; padding: 12px 2px; border-top: 1px solid var(--line); } .ps-col li:first-child { border-top: 0; }
+.ps-rank { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.ps-col li > b { font-size: clamp(14.5px, 1.3vw, 18px); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ps-from { display: flex; align-items: center; gap: 6px; }
+.ps-amt { position: relative; display: flex; align-items: center; justify-content: flex-end; height: 28px; }
+.ps-amt i { position: absolute; left: 0; top: 50%; height: 6px; margin-top: -3px; width: max(6px, calc((100% - 48px) * var(--w, 0))); border-radius: 99px; transform-origin: left; animation: bhgrow .9s var(--ease) both; }
+.ps-amt.up i { background: var(--green); } .ps-amt.down i { background: var(--red); } .ps-amt b { font-size: 20px; }
+
+/* 3. ServiceNow cases */
+.ps-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-bottom: 14px; }
+.ps-stat { padding: 20px 22px; } .ps-stat b { display: block; font-size: clamp(40px, 4.5vw, 64px); line-height: 1; }
+.ps-stat.g b { color: var(--green); } .ps-stat.r b { color: var(--red); } .ps-stat span { display: block; margin-top: 10px; font-size: 15px; font-weight: 600; } .ps-stat small { display: block; margin-top: 4px; color: var(--muted); font-size: 13px; }
+.ps-list { padding: 20px 22px; }
+.ps-cases li { display: grid; grid-template-columns: 100px minmax(0, 180px) minmax(0, 1fr) auto; align-items: center; gap: 16px; padding: 12px 2px; border-top: 1px solid var(--line); } .ps-cases li:first-child { border-top: 0; }
+.ps-num { font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; color: var(--muted); } .ps-cases li > b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ps-ttl { color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ps-age { color: var(--muted); font-size: 13px; white-space: nowrap; }
+
+/* 4. One fix, many customers */
+.ps-fixes li { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; align-items: center; gap: 16px; padding: 13px 2px; border-top: 1px solid var(--line); } .ps-fixes li:first-child { border-top: 0; }
+.ps-big { font-size: 34px; line-height: 1; color: var(--tc); text-align: center; }
+.ps-fixes li div b { display: block; font-size: clamp(14.5px, 1.3vw, 18px); font-weight: 600; } .ps-who { display: block; margin-top: 3px; color: var(--muted); font-size: 13px; } .ps-fixes small { color: var(--muted); font-size: 12.5px; white-space: nowrap; }
+.ps-eos { display: flex; align-items: center; gap: 18px; margin-top: 14px; padding: 18px 22px; border-left: 3px solid var(--red); }
+.ps-eos > b { font-size: clamp(34px, 3.5vw, 48px); line-height: 1; color: var(--red); } .ps-eos span { display: block; font-weight: 600; } .ps-eos small { display: block; margin-top: 2px; color: var(--muted); font-size: 13px; }
+
+/* ---------- the glow (Rob, 15 Dec 2026: "make all the red/amber/green look fancy and glowing").
+   Built from ORBIT's own --red, --amber and --green, so it follows the theme; --glow is softer in Light ---------- */
+.bh, .pr { --glow: 1; } [data-theme="light"] .bh, [data-theme="light"] .pr { --glow: .55; }
+.bh-bar, .bh-bar.bh-bar { overflow: visible; } .bh-bar i { border-radius: 99px; }
+.bh-bar .r, .ps-band.r, .ps-stat.r, .ps-eos, .ps-amt.down { --c: var(--red); }
+.bh-bar .a, .ps-band.a { --c: var(--amber); }
+.bh-bar .g, .ps-band.g, .ps-stat.g, .ps-amt.up { --c: var(--green); }
+.bh-bar i:not(.none) { background: linear-gradient(90deg, color-mix(in srgb, var(--c) 75%, transparent), var(--c)); box-shadow: 0 0 calc(14px * var(--glow)) color-mix(in srgb, var(--c) 55%, transparent); }
+.bh .tsum .dot { box-shadow: 0 0 calc(10px * var(--glow)) var(--dc, transparent); }
+.bh .tsum .dot.r { --dc: var(--red); } .bh .tsum .dot.a { --dc: var(--amber); } .bh .tsum .dot.g { --dc: var(--green); }
+.bh .pill.g, .bh .pill.r, .ps .pill.g, .ps .pill.r, .ps .pill.a { box-shadow: 0 0 calc(12px * var(--glow)) color-mix(in srgb, currentColor 30%, transparent), inset 0 0 0 1px color-mix(in srgb, currentColor 25%, transparent); }
+.ps-ring .val { stroke: var(--rc); filter: drop-shadow(0 0 calc(10px * var(--glow)) color-mix(in srgb, var(--rc) 70%, transparent)); }
+.ps-ring .trk { stroke: color-mix(in srgb, var(--rc, var(--line-2)) 12%, var(--line-2)); }
+.ps-band, .ps-stat.r, .ps-stat.g, .ps-eos { position: relative; overflow: hidden; border-color: color-mix(in srgb, var(--c) 32%, var(--line)); background: radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--c) calc(14% * var(--glow)), transparent), transparent 60%), var(--surface); }
+.ps-band::before, .ps-stat.r::before, .ps-stat.g::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 2px; background: linear-gradient(90deg, transparent, var(--c), transparent); box-shadow: 0 0 calc(16px * var(--glow)) var(--c); }
+.ps-band b, .ps-stat.r b, .ps-stat.g b, .ps-eos > b { text-shadow: 0 0 calc(28px * var(--glow)) color-mix(in srgb, var(--c) 55%, transparent); }
+.ps-amt i { background: linear-gradient(90deg, color-mix(in srgb, var(--c) 40%, transparent), var(--c)) !important; box-shadow: 0 0 calc(12px * var(--glow)) color-mix(in srgb, var(--c) 60%, transparent); }
+.ps-amt b { text-shadow: 0 0 calc(18px * var(--glow)) color-mix(in srgb, var(--c) 50%, transparent); }
+.ps-eos { border-left: 3px solid var(--red); box-shadow: 0 0 calc(30px * var(--glow)) color-mix(in srgb, var(--red) 18%, transparent); }
+.ps-mover { background: var(--surface); }
+@media (prefers-reduced-motion: no-preference) { .ps-band::before { animation: glowpulse 3.2s ease-in-out infinite; } }
+@keyframes glowpulse { 50% { opacity: .45; } }
+
+@media (max-width: 1000px) { .ps-today .ps-grid, .ps-two { grid-template-columns: 1fr; } .ps-gauge { margin: 0 auto; } .ps-cases li { grid-template-columns: 90px minmax(0, 1fr) auto; } .ps-cases .ps-ttl { display: none; } .pr-hint { display: none; } }
+@media (prefers-reduced-motion: reduce) { .pr, .ps, .ps li, .ps-ring .val, .ps-amt i, .bh-bar i { animation: none !important; } }
