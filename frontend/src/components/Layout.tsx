@@ -1,10 +1,8 @@
 import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
-  Activity,
   BarChart3,
   Briefcase,
-  Bug,
   Building2,
   Calendar,
   CalendarCog,
@@ -62,7 +60,6 @@ const NAV_GROUPS: NavGroup[] = [
     label: 'Operations & Health',
     items: [
       { to: '/documents', label: 'Documents', icon: FileText },
-      { to: '/servers', label: 'Server Overview', icon: Activity },
       { to: '/reporting', label: 'Reporting', icon: BarChart3 },
       { to: '/cases', label: 'Cases', icon: Ticket },
     ],
@@ -71,7 +68,6 @@ const NAV_GROUPS: NavGroup[] = [
     label: 'Governance',
     items: [
       { to: '/mappings', label: 'ServiceNow Mappings', icon: Link2 },
-      { to: '/bugs-features', label: 'Bugs & Features', icon: Bug },
     ],
   },
 ];
