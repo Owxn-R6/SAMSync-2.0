@@ -311,6 +311,7 @@ public sealed class MasterServer
 {
     public string Id { get; set; } = string.Empty;
     public string ServerName { get; set; } = string.Empty;
+    public string AccountId { get; set; } = string.Empty;
     public string AccountName { get; set; } = string.Empty;
     public string Owner { get; set; } = "Softcat Owned";
     public string Purpose { get; set; } = "SLM";
@@ -318,9 +319,14 @@ public sealed class MasterServer
     public string OperatingSystem { get; set; } = string.Empty;
     public string CpuSpec { get; set; } = string.Empty;
     public int RamGb { get; set; }
+    public string DiskStorageSummary { get; set; } = string.Empty;
     public string BackupMethod { get; set; } = "Druva";
+    public string BackupFrequency { get; set; } = string.Empty;
+    public string BackupRetentionPeriod { get; set; } = string.Empty;
     public string HardwareSpecStatus { get; set; } = "Green";
+    public string HardwareSpecComment { get; set; } = string.Empty;
     public string ApplicationVersionStatus { get; set; } = "Green";
+    public string ApplicationVersionComment { get; set; } = string.Empty;
     public int CpuUsagePercent { get; set; }
     public double RamUsageGb { get; set; }
     public List<ServerDrive> Drives { get; set; } = [];

@@ -36,7 +36,7 @@ public static class UnifiedApiPermissionCatalog
         new("consultancy", "Consultancy", "Consultancy projects, PO/SOW refs, and delivery status", "samsync"),
         new("tasks", "Consultancy Tasks", "Project tasks and effort tracking", "samsync"),
         new("documents", "Documents", "Healthcheck and Buildsheet records", "samsync"),
-        new("servers", "Servers", "Master server telemetry & status (read-only)", "samsync", SupportsWrite: false, SupportsDelete: false),
+        new("servers", "Servers", "Master server specs, RAG status and telemetry", "samsync", SupportsWrite: true, SupportsDelete: false),
         new("cases", "Support Cases", "Support cases and assignment state", "samsync"),
         new("mappings", "ServiceNow Mappings", "ServiceNow account crosswalk mappings", "samsync"),
         new("bugs", "Bugs & Features", "Bug reports and feature requests", "samsync"),

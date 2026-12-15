@@ -183,6 +183,56 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
     public Task<IReadOnlyList<MasterServer>> GetServersAsync(CancellationToken ct = default)
         => Task.FromResult<IReadOnlyList<MasterServer>>(store.Servers);
 
+    public Task<ServerMutationResult> CreateServerAsync(MasterServer server, string actorEmail, CancellationToken ct = default)
+    {
+        server.ServerName = server.ServerName.Trim();
+        if (store.Servers.Any(s => s.ServerName.Equals(server.ServerName, StringComparison.Ordinal)))
+        {
+            return Task.FromResult(new ServerMutationResult(ServerMutationStatus.NameTaken));
+        }
+        if (!string.IsNullOrWhiteSpace(server.AccountId))
+        {
+            var account = store.Accounts.FirstOrDefault(a => a.Id == server.AccountId);
+            if (account is null) return Task.FromResult(new ServerMutationResult(ServerMutationStatus.AccountNotFound));
+            server.AccountName = account.Name;
+        }
+        server.Id = $"srv-{Guid.NewGuid():N}"[..12];
+        server.CpuUsagePercent = 0;
+        server.RamUsageGb = 0;
+        server.Drives = [];
+        server.Services = [];
+        server.Automations = [];
+        store.Servers.Add(server);
+        return Task.FromResult(new ServerMutationResult(ServerMutationStatus.Success, server));
+    }
+
+    public Task<ServerMutationResult> UpdateServerAsync(string id, MasterServer updated, string actorEmail, CancellationToken ct = default)
+    {
+        var idx = store.Servers.FindIndex(s => s.Id == id);
+        if (idx < 0) return Task.FromResult(new ServerMutationResult(ServerMutationStatus.NotFound));
+        var existing = store.Servers[idx];
+
+        var name = updated.ServerName.Trim();
+        if (string.IsNullOrWhiteSpace(name)) name = existing.ServerName;
+        if (name != existing.ServerName && store.Servers.Any(s => s.Id != id && s.ServerName == name))
+        {
+            return Task.FromResult(new ServerMutationResult(ServerMutationStatus.NameTaken));
+        }
+
+        // Account link and telemetry are not editable from the Servers tab.
+        updated.Id = id;
+        updated.ServerName = name;
+        updated.AccountId = existing.AccountId;
+        updated.AccountName = existing.AccountName;
+        updated.CpuUsagePercent = existing.CpuUsagePercent;
+        updated.RamUsageGb = existing.RamUsageGb;
+        updated.Drives = existing.Drives;
+        updated.Services = existing.Services;
+        updated.Automations = existing.Automations;
+        store.Servers[idx] = updated;
+        return Task.FromResult(new ServerMutationResult(ServerMutationStatus.Success, updated));
+    }
+
     public Task<IReadOnlyList<SupportCase>> GetCasesAsync(CancellationToken ct = default)
         => Task.FromResult<IReadOnlyList<SupportCase>>(store.Cases);
 

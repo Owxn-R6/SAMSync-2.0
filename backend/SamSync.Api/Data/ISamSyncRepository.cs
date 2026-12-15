@@ -46,6 +46,16 @@ public sealed record DocumentUpdateResult(
     SamDocument? Document = null,
     Guid? FrozenSnapshotId = null);
 
+public enum ServerMutationStatus
+{
+    Success,
+    NotFound,
+    NameTaken,
+    AccountNotFound
+}
+
+public sealed record ServerMutationResult(ServerMutationStatus Status, MasterServer? Server = null);
+
 public interface ISamSyncRepository
 {
     Task<(string DataMode, bool DbConnected)> GetHealthAsync(CancellationToken ct = default);
@@ -76,6 +86,8 @@ public interface ISamSyncRepository
     Task<DocumentMutationStatus> DeleteDocumentAsync(string id, string actorEmail, CancellationToken ct = default);
 
     Task<IReadOnlyList<MasterServer>> GetServersAsync(CancellationToken ct = default);
+    Task<ServerMutationResult> CreateServerAsync(MasterServer server, string actorEmail, CancellationToken ct = default);
+    Task<ServerMutationResult> UpdateServerAsync(string id, MasterServer updated, string actorEmail, CancellationToken ct = default);
 
     Task<IReadOnlyList<SupportCase>> GetCasesAsync(CancellationToken ct = default);
     Task<SupportCase> CreateCaseAsync(SupportCase supportCase, string actorEmail, CancellationToken ct = default);

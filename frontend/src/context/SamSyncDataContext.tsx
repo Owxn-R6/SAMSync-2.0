@@ -201,7 +201,8 @@ interface SamSyncDataContextValue extends DataState {
   patchLocalDocument: (docId: string, fields: Partial<SamDocument>) => void;
   documentError: string | null;
   clearDocumentError: () => void;
-  updateServer: (server: MasterServer) => void;
+  addServer: (server: MasterServer) => Promise<MasterServer>;
+  updateServer: (server: MasterServer) => Promise<MasterServer>;
   addCase: (supportCase: SupportCase) => Promise<SupportCase>;
   updateCase: (supportCase: SupportCase) => void;
   deleteCase: (caseId: string) => Promise<void>;
@@ -517,11 +518,31 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
   const clearDocumentError = () => setDocumentError(null);
 
-  const updateServer = (server: MasterServer) => {
+  const addServer = async (server: MasterServer): Promise<MasterServer> => {
+    const res = await postWithFallback<MasterServer, MasterServer>(
+      '/servers',
+      role,
+      server,
+      () => ({ ...server, id: server.id || `srv-${Date.now()}` })
+    );
+    const saved: MasterServer = { ...server, ...res.data };
+    setData((prev) => ({ ...prev, servers: [saved, ...prev.servers] }));
+    return saved;
+  };
+
+  const updateServer = async (server: MasterServer): Promise<MasterServer> => {
+    const res = await putWithFallback<MasterServer, MasterServer>(
+      `/servers/${encodeURIComponent(server.id)}`,
+      role,
+      server,
+      () => server
+    );
+    const saved: MasterServer = { ...server, ...res.data };
     setData((prev) => ({
       ...prev,
-      servers: prev.servers.map((s) => (s.id === server.id ? server : s)),
+      servers: prev.servers.map((s) => (s.id === saved.id ? saved : s)),
     }));
+    return saved;
   };
 
   const addCase = async (supportCase: SupportCase): Promise<SupportCase> => {
@@ -695,6 +716,7 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
         patchLocalDocument,
         documentError,
         clearDocumentError,
+        addServer,
         updateServer,
         addCase,
         updateCase,

@@ -67,6 +67,15 @@ const MODULE_TOGGLES: { key: keyof DocumentSections; label: string; tabId?: DocT
   { key: 'includePlatformUtilisation', label: 'Include Platform Utilisation' },
 ];
 
+const SERVER_PURPOSES: MasterServer['purpose'][] = [
+  'SLM',
+  'Snow Inventory Server',
+  'Snow DB',
+  'Snow Gateway',
+  'SIM',
+  'Snow Extender',
+];
+
 export const DocumentDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const { can, role } = useRole();
@@ -77,6 +86,7 @@ export const DocumentDetailPage: React.FC = () => {
     accountProducts,
     contacts,
     updateDocument,
+    addServer,
     updateServer,
     patchLocalDocument,
     refreshDocuments,
@@ -104,6 +114,7 @@ export const DocumentDetailPage: React.FC = () => {
   const [editingRec, setEditingRec] = useState<DocumentRecommendation | null>(null);
   const [editingCurrency, setEditingCurrency] = useState<DocumentCurrency | null>(null);
   const [editingServer, setEditingServer] = useState<MasterServer | null>(null);
+  const [savingServer, setSavingServer] = useState(false);
   const [addingAgent, setAddingAgent] = useState<DocumentAgent | null>(null);
   const [newTaskName, setNewTaskName] = useState('');
 
@@ -434,11 +445,50 @@ export const DocumentDetailPage: React.FC = () => {
     setEditingCurrency(null);
   };
 
-  const handleSaveServer = (e: React.FormEvent) => {
+  const newServer = (): MasterServer => ({
+    id: '',
+    serverName: '',
+    accountId: draft.accountId,
+    accountName: draft.accountName,
+    owner: 'Softcat Owned',
+    purpose: 'SLM',
+    applicationVersion: '',
+    operatingSystem: '',
+    cpuSpec: '',
+    ramGb: 0,
+    diskStorageSummary: '',
+    backupMethod: 'Druva',
+    backupFrequency: '',
+    backupRetentionPeriod: '',
+    hardwareSpecStatus: 'Green',
+    hardwareSpecComment: '',
+    applicationVersionStatus: 'Green',
+    applicationVersionComment: '',
+    cpuUsagePercent: 0,
+    ramUsageGb: 0,
+    drives: [],
+    services: [],
+    automations: [],
+  });
+
+  const handleSaveServer = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editingServer || !canEdit) return;
-    updateServer(editingServer);
-    setEditingServer(null);
+    if (!editingServer || !canEdit || savingServer) return;
+    const isNew = !editingServer.id;
+    if (isNew && !editingServer.serverName.trim()) {
+      showToast('Enter a server name.', 'error');
+      return;
+    }
+    setSavingServer(true);
+    try {
+      const saved = isNew ? await addServer(editingServer) : await updateServer(editingServer);
+      showToast(`${isNew ? 'Added' : 'Saved'} server "${saved.serverName}"`);
+      setEditingServer(null);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to save server.', 'error');
+    } finally {
+      setSavingServer(false);
+    }
   };
 
   const handleSaveAgent = (e: React.FormEvent) => {
@@ -1266,6 +1316,11 @@ export const DocumentDetailPage: React.FC = () => {
         <div className="card">
           <div className="card-header">
             <h3>Server List ({linkedServers.length})</h3>
+            {canEdit && (
+              <button className="btn btn-primary" onClick={() => setEditingServer(newServer())}>
+                <Plus size={14} /> Add Server
+              </button>
+            )}
           </div>
           <div className="card-body">
             <table className="data-table">
@@ -2036,7 +2091,7 @@ export const DocumentDetailPage: React.FC = () => {
         <div className="overlay" onClick={() => setEditingServer(null)}>
           <div className="drawer" onClick={(e) => e.stopPropagation()}>
             <div className="drawer-header">
-              <h3>{editingServer.serverName}</h3>
+              <h3>{editingServer.id ? editingServer.serverName : 'Add Server'}</h3>
               <button className="btn-icon" onClick={() => setEditingServer(null)}>
                 <X size={18} />
               </button>
@@ -2044,6 +2099,132 @@ export const DocumentDetailPage: React.FC = () => {
             <form onSubmit={handleSaveServer} style={{ display: 'flex', flexDirection: 'column', flex: 1 }}>
               <div className="drawer-body">
                 <div className="form-grid">
+                  <div className="form-group full">
+                    <label>Server Name</label>
+                    <input
+                      className="input"
+                      disabled={!canEdit}
+                      required
+                      maxLength={200}
+                      placeholder="e.g. SC-SLM-CP01.softcat.local"
+                      value={editingServer.serverName}
+                      onChange={(e) => setEditingServer({ ...editingServer, serverName: e.target.value })}
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label>Owner</label>
+                    <select
+                      className="select"
+                      disabled={!canEdit}
+                      value={editingServer.owner}
+                      onChange={(e) =>
+                        setEditingServer({ ...editingServer, owner: e.target.value as MasterServer['owner'] })
+                      }
+                    >
+                      <option value="Softcat Owned">Softcat Owned</option>
+                      <option value="Customer Owned">Customer Owned</option>
+                    </select>
+                  </div>
+                  <div className="form-group">
+                    <label>Purpose</label>
+                    <select
+                      className="select"
+                      disabled={!canEdit}
+                      value={editingServer.purpose}
+                      onChange={(e) =>
+                        setEditingServer({ ...editingServer, purpose: e.target.value as MasterServer['purpose'] })
+                      }
+                    >
+                      {SERVER_PURPOSES.map((p) => (
+                        <option key={p} value={p}>
+                          {p}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="form-group">
+                    <label>Operating System</label>
+                    <input
+                      className="input"
+                      disabled={!canEdit}
+                      value={editingServer.operatingSystem}
+                      onChange={(e) => setEditingServer({ ...editingServer, operatingSystem: e.target.value })}
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label>CPU</label>
+                    <input
+                      className="input"
+                      disabled={!canEdit}
+                      placeholder="e.g. 8 vCPU"
+                      value={editingServer.cpuSpec}
+                      onChange={(e) => setEditingServer({ ...editingServer, cpuSpec: e.target.value })}
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label>RAM (GB)</label>
+                    <input
+                      className="input"
+                      type="number"
+                      min={0}
+                      max={65536}
+                      disabled={!canEdit}
+                      value={editingServer.ramGb}
+                      onChange={(e) =>
+                        setEditingServer({ ...editingServer, ramGb: Math.max(0, Number(e.target.value) || 0) })
+                      }
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label>Disk Storage</label>
+                    <input
+                      className="input"
+                      disabled={!canEdit}
+                      placeholder="e.g. C: 120 GB, D: 500 GB"
+                      value={editingServer.diskStorageSummary}
+                      onChange={(e) => setEditingServer({ ...editingServer, diskStorageSummary: e.target.value })}
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label>Backup Method</label>
+                    <select
+                      className="select"
+                      disabled={!canEdit}
+                      value={editingServer.backupMethod}
+                      onChange={(e) =>
+                        setEditingServer({
+                          ...editingServer,
+                          backupMethod: e.target.value as MasterServer['backupMethod'],
+                        })
+                      }
+                    >
+                      <option value="Druva">Druva</option>
+                      <option value="Local">Local</option>
+                      <option value="No Backups">No Backups</option>
+                    </select>
+                  </div>
+                  <div className="form-group">
+                    <label>Backup Frequency</label>
+                    <input
+                      className="input"
+                      disabled={!canEdit}
+                      placeholder="e.g. Daily"
+                      value={editingServer.backupFrequency}
+                      onChange={(e) => setEditingServer({ ...editingServer, backupFrequency: e.target.value })}
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label>Backup Retention</label>
+                    <input
+                      className="input"
+                      disabled={!canEdit}
+                      placeholder="e.g. 30 days"
+                      value={editingServer.backupRetentionPeriod}
+                      onChange={(e) =>
+                        setEditingServer({ ...editingServer, backupRetentionPeriod: e.target.value })
+                      }
+                    />
+                  </div>
                   <div className="form-group">
                     <label>Application Version</label>
                     <input
@@ -2123,8 +2304,8 @@ export const DocumentDetailPage: React.FC = () => {
                   Cancel
                 </button>
                 {canEdit && (
-                  <button type="submit" className="btn btn-primary">
-                    Save Server
+                  <button type="submit" className="btn btn-primary" disabled={savingServer}>
+                    {savingServer ? 'Saving…' : editingServer.id ? 'Save Server' : 'Add Server'}
                   </button>
                 )}
               </div>
