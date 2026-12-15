@@ -3,7 +3,7 @@
 // and takes them off a page they can no longer see. me.raw is kept to notice that change
 function setMe(m) {
   // CAREFUL: ME.team is 'Technical' for SAM Technical (not its full name), and several places check for exactly that word. ME.home, the short key, is the safer one to check
-  Object.assign(ME, { name: m.name, home: m.home, team: m.home === 'tech' ? 'Technical' : m.home ? teamOf(m.home).n : '', areas: m.areas, admin: m.admin, view: !!m.view, console: m.console || '', id: m.id, raw: m });
+  Object.assign(ME, { name: m.name, home: m.home, team: m.home === 'tech' ? 'Technical' : m.home ? teamOf(m.home).n : '', areas: m.areas, admin: m.admin, view: !!m.view, console: m.console || '', samsync: m.samsync || '', newsSeen: m.newsSeen || '', id: m.id, raw: m });
   if ((S.view === 'team' && !m.areas.includes(S.team)) || (!m.admin && (S.view === 'people' || S.view === 'sources'))) { S.view = 'brief'; S.set = null; }
   if (S.at && !m.areas.includes(S.at)) S.at = null;
 }

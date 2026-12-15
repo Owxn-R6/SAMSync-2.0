@@ -7,6 +7,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Orbit.Core\Orbit.Core.csproj" />
     <Compile Include="..\..\src\Orbit.Desktop\WindowsKeyLocker.cs" Link="WindowsKeyLocker.cs" />
+    <Compile Include="..\..\src\Orbit.Web\PasswordRules.cs" Link="PasswordRules.cs" />
   </ItemGroup>
   <Import Project="..\..\demo\Demo.props" />
 </Project>

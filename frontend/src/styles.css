@@ -693,6 +693,199 @@ abbr[title] {
   box-shadow: 0 1px 2px rgba(20, 8, 40, 0.2), 0 12px 32px rgba(20, 8, 40, 0.28);
 }
 
+/* ---------- Platform switcher: the logo opens a list of SAMSync, ORBIT and the admin console.
+   KEEP IN STEP with ORBIT's .plat-* rules (orbit/web/northstar/styles/11-menu-and-cards.css) */
+.plat-switch {
+  position: relative;
+  min-width: 0;
+}
+
+.plat-switch-btn {
+  gap: 6px;
+  padding: 4px 6px 4px 4px;
+  margin-left: -4px;
+  border: 0;
+  background: transparent;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.plat-switch-btn:hover,
+.plat-switch-btn[aria-expanded='true'] {
+  background: var(--side-hover);
+}
+
+.plat-switch-btn:focus-visible {
+  outline: 2px solid var(--softcat-green);
+  outline-offset: 2px;
+}
+
+.plat-switch-chev {
+  color: var(--side-muted);
+  transition: transform 0.18s ease;
+}
+
+.plat-switch-btn[aria-expanded='true'] .plat-switch-chev {
+  transform: rotate(180deg);
+}
+
+.plat-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: -4px;
+  width: 248px;
+  padding: 8px;
+  background: var(--surface-solid);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+  box-shadow: var(--shadow-lg);
+  z-index: 60;
+  animation: plat-in 0.16s ease-out;
+}
+
+@keyframes plat-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+.plat-menu-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+  padding: 4px 8px 8px;
+}
+
+.plat-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  border-radius: 10px;
+  color: var(--text);
+  text-decoration: none;
+}
+
+a.plat-item:hover,
+a.plat-item:focus-visible {
+  background: var(--nav-hover);
+  outline: none;
+}
+
+.plat-item.here {
+  background: var(--accent-glow, rgba(145, 93, 163, 0.12));
+}
+
+.plat-item > svg {
+  margin-left: auto;
+  flex-shrink: 0;
+  color: var(--muted);
+}
+
+.plat-item.here > svg {
+  color: var(--accent);
+}
+
+/* Each platform's own logo, as a 32px tile */
+.plat-logo {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  display: block;
+  flex-shrink: 0;
+}
+
+/* ORBIT's mark is a round badge, so it sits on the same dark tile as SAMSync's icon */
+.plat-logo.orbit {
+  display: grid;
+  place-items: center;
+  background: #22103b;
+  box-shadow: inset 0 0 0 1px rgba(238, 228, 255, 0.16);
+}
+
+.plat-logo.orbit img {
+  width: 26px;
+  height: 26px;
+  display: block;
+}
+
+.plat-text {
+  min-width: 0;
+}
+
+.plat-text b {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.plat-text small {
+  display: block;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.plat-menu-empty {
+  font-size: 12.5px;
+  color: var(--muted);
+  padding: 4px 8px 8px;
+}
+
+/* Your name at the bottom of the menu: click it to change your password */
+.sidebar-me-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+  padding: 4px;
+  margin: -4px;
+  border: 0;
+  background: transparent;
+  border-radius: 10px;
+  text-align: left;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.sidebar-me-btn:hover:not(:disabled) {
+  background: var(--side-hover);
+}
+
+.sidebar-me-btn:focus-visible {
+  outline: 2px solid var(--softcat-green);
+  outline-offset: 2px;
+}
+
+.sidebar-me-btn:disabled {
+  cursor: default;
+}
+
+.sidebar.collapsed .sidebar-me-btn {
+  flex: 0;
+}
+
+.pw-modal {
+  max-width: 460px;
+}
+
+.pw-modal .form-hint {
+  display: block;
+  margin-top: 6px;
+}
+
+.pw-modal-note {
+  margin: 0 0 14px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
 /* Phones: the slim top bar is Softcat purple too */
 .mobile-bar {
   background: var(--shell-top);

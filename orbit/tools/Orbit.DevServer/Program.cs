@@ -17,7 +17,7 @@ static class Program
         int port = args.Length > 2 ? int.Parse(args[2]) : 8795;
         string email = args.Length > 3 ? args[3] : null;
         var engine = new OrbitEngine(engineFolder, Path.Combine(web, "data", "tech-health.json"));
-        var store = new OrbitStore(data, engine.Run, Path.Combine(engineFolder, "customers.demo.json"), new WindowsKeyLocker(), email == null ? null : args.Length > 4 ? "samsync" : "microsoft", email) { AdminSite = "https://admin.example/" };
+        var store = new OrbitStore(data, engine.Run, Path.Combine(engineFolder, "customers.demo.json"), new WindowsKeyLocker(), email == null ? null : args.Length > 4 ? "samsync" : "microsoft", email) { AdminSite = "https://admin.example/", SamSyncSite = "http://localhost:5173/" };   // SAMSync's own test server, for the switcher on the logo
         var visitor = email == null ? null : new Visitor { Id = "dev-" + email, Email = email, Name = email.Split('@')[0], Role = args.Length > 4 ? args[4] : null, Team = args.Length > 5 ? args[5] : null };
         var server = new HttpListener(); server.Prefixes.Add("http://localhost:" + port + "/"); server.Start();
         Console.WriteLine("ORBIT's pages: http://localhost:" + port + "/northstar/index.html");
@@ -34,7 +34,15 @@ static class Program
             string path = c.Request.Url.AbsolutePath; byte[] body;
             if (path == "/api" && c.Request.HttpMethod == "POST")
             {
-                using (var r = new StreamReader(c.Request.InputStream, Encoding.UTF8)) body = Encoding.UTF8.GetBytes(store.Handle(r.ReadToEnd(), visitor));
+                string ask; using (var r = new StreamReader(c.Request.InputStream, Encoding.UTF8)) ask = r.ReadToEnd();
+                var q = Json.Read(ask) as System.Collections.Generic.Dictionary<string, object>;
+                // There's no SAMSync here, so changing your password from the menu only checks the rules (PasswordRules.cs, the same file Azure uses) and saves nothing
+                if (Json.Str(q, "op") == "samsync.password")
+                {
+                    string problem = string.IsNullOrEmpty(Json.Str(q, "old")) ? "Your current password isn't right." : PasswordRules.Problem(Json.Str(q, "pass"), visitor?.Name, visitor?.Email);
+                    body = Encoding.UTF8.GetBytes(problem == null ? "{\"ok\":true}" : Json.Write(new System.Collections.Generic.Dictionary<string, object> { { "ok", false }, { "code", "pass" }, { "error", problem } }));
+                }
+                else body = Encoding.UTF8.GetBytes(store.Handle(ask, visitor));
                 c.Response.ContentType = "application/json";
             }
             // Runs the daily reading now, without waiting for 7am

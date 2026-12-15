@@ -9,6 +9,7 @@
 // Settings. The ones marked * are secrets, and belong in Azure's secrets:
 //   ORBIT_SIGNIN         samsync or microsoft
 //   ORBIT_ADMIN_SITE     for samsync: the https address of the admin console, so ORBIT's menu can open it
+//   ORBIT_SAMSYNC_SITE   for samsync: the https address of SAMSync, for the switcher on ORBIT's logo
 //   ORBIT_FIRST_ADMIN    for microsoft, needed the first time: the email that may set ORBIT up
 //   ConnectionStrings__Default *  the PostgreSQL database shared with SAMSync. Needed for samsync. Without it, ORBIT saves to a file
 //   AUTH_SIGNING_KEY *   needed for samsync: the same one SAMSync has
@@ -71,7 +72,7 @@ public static class OrbitWeb
             if (locker == null && !string.IsNullOrWhiteSpace(vault)) locker = new KeyVaultLocker(vault.Trim(), setting("IDENTITY_ENDPOINT"), setting("IDENTITY_HEADER"), setting("AZURE_CLIENT_ID"));
             if (locker == null && !string.IsNullOrWhiteSpace(lockKey)) locker = new SecretKeyLocker(lockKey);
             var engine = new OrbitEngine(engineFolder, Path.Combine(web, "data", "tech-health.json"));
-            store = new OrbitStore(work, engine.Run, Path.Combine(engineFolder, "customers.demo.json"), locker, signIn, setting("ORBIT_FIRST_ADMIN")) { AdminSite = Https(setting("ORBIT_ADMIN_SITE")) };
+            store = new OrbitStore(work, engine.Run, Path.Combine(engineFolder, "customers.demo.json"), locker, signIn, setting("ORBIT_FIRST_ADMIN")) { AdminSite = Https(setting("ORBIT_ADMIN_SITE")), SamSyncSite = Https(setting("ORBIT_SAMSYNC_SITE")) };
         }
         var app = builder.Build();
         if (shut != null) app.Logger.LogError("ORBIT is shut: {Reason}", shut);
@@ -124,6 +125,12 @@ public static class OrbitWeb
             // Out of reach of the page's own code, never sent to another site, and never over an unprotected connection (except on this PC, for testing)
             var rules = new CookieOptions { HttpOnly = true, Secure = c.Request.Host.Host != "localhost", SameSite = SameSiteMode.Strict, Path = "/", IsEssential = true };
             if (op == "signout") { c.Response.Cookies.Delete(SamSyncLogin.Cookie, rules); return "{\"ok\":true}"; }
+            // Changing your own password from the menu. It's SAMSync's password, so ORBIT's service never sees it
+            if (op == "samsync.password")
+            {
+                string why, kind; bool done = login.ChangePassword(c.Request.Cookies[SamSyncLogin.Cookie], Json.Str(q, "old"), Json.Str(q, "pass"), out why, out kind);
+                return done ? "{\"ok\":true}" : Json.Write(new Dictionary<string, object> { { "ok", false }, { "code", kind }, { "error", why } });
+            }
             if (op != "signin") return store.Handle(body, op == "status" ? null : login.Who(c.Request.Cookies[SamSyncLogin.Cookie]));
             // newPass is only sent when they're swapping a temporary password for their own (code "change" asks the page for it)
             string cookie, error, code; var who = login.SignIn(Json.Str(q, "email"), Json.Str(q, "pass"), out cookie, out error, out code, Json.Str(q, "newPass"));

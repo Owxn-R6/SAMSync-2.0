@@ -123,7 +123,7 @@ INSERT INTO orbit.configurations (config_key, value_json) VALUES ('orbit.engagem
     {
         Guid rob = Person(owner, "rob@softcat.example", "Rob Test", pw), eve = Person(owner, "eve@softcat.example", "Eve Test", pw, false, "ReadOnly", "Delivery");
         Person(owner, "new@softcat.example", "New Test", pw, true); Person(owner, "guess@softcat.example", "Guess Test", pw);
-        var s = With("ORBIT_SIGNIN", "samsync", "ConnectionStrings__Default", asOrbit, "AUTH_SIGNING_KEY", signingKey, "ORBIT_ADMIN_SITE", "https://admin.example", "ORBIT_LOCK_KEY", Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
+        var s = With("ORBIT_SIGNIN", "samsync", "ConnectionStrings__Default", asOrbit, "AUTH_SIGNING_KEY", signingKey, "ORBIT_ADMIN_SITE", "https://admin.example", "ORBIT_SAMSYNC_SITE", "https://samsync.example", "ORBIT_LOCK_KEY", Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
         Action<Action> open = run => WebTests.Open(s, null, () => { at = WebTests.Address; run(); });
         Section("Signing in with SAMSync's email and password");
         foreach (string missing in new[] { "ConnectionStrings__Default", "AUTH_SIGNING_KEY" })
@@ -164,6 +164,20 @@ INSERT INTO orbit.configurations (config_key, value_json) VALUES ('orbit.engagem
             Check("it's stored the way SAMSync stores it, so SAMSync accepts it too", ((string)One(owner, "SELECT c.password_hash FROM shared.local_credentials c JOIN shared.users u ON u.id = c.user_id WHERE u.email = 'new@softcat.example'")).StartsWith("pbkdf2-sha256$310000$"));
             Check("sending a new password again after that changes nothing", swap(mine, "Another-one-123456").Ok && SignIn("new@softcat.example", mine).Ok);
             Check("SAMSync's record shows the change, made through ORBIT", (long)One(owner, "SELECT count(*) FROM shared.audit_log l JOIN shared.users u ON u.id = l.actor_user_id WHERE l.source_app = 'orbit' AND l.action = 'PasswordChanged' AND u.email = 'new@softcat.example'") == 1);
+
+            Section("Changing your password from ORBIT's menu");
+            a = SignIn("new@softcat.example", mine); string news = cookie;
+            Check("the switcher is told where SAMSync is", a.Text("me", "samsync") == "https://samsync.example/");
+            string mine2 = "Again-" + Guid.NewGuid().ToString("N");
+            Func<string, string, string, Answer> change = (c, old, next) => Ask(c, "op", "samsync.password", "old", old, "pass", next);
+            Check("it needs you to be signed in", change(null, mine, mine2).Code == "signin" && change("rubbish", mine, mine2).Code == "signin");
+            Check("a wrong current password changes nothing", change(news, "nope", mine2).Code == "wrong" && SignIn("new@softcat.example", mine).Ok);
+            Check("the new one must pass the same rules", change(news, mine, "short-one").Code == "pass" && change(news, mine, "NoSpecialsHere123").Text("error").Contains("special character") && change(news, mine, "Brand-New-Pass-1").Text("error").Contains("name or email"));
+            Check("and be different from the current one", change(news, mine, mine).Text("error").Contains("different"));
+            Check("the right current password changes it", change(news, mine, mine2).Ok && SignIn("new@softcat.example", mine2).Ok && SignIn("new@softcat.example", mine).Code == "wrong");
+            Check("stored the way SAMSync stores it, and recorded", ((string)One(owner, "SELECT c.password_hash FROM shared.local_credentials c JOIN shared.users u ON u.id = c.user_id WHERE u.email = 'new@softcat.example'")).StartsWith("pbkdf2-sha256$310000$")
+                && (long)One(owner, "SELECT count(*) FROM shared.audit_log l JOIN shared.users u ON u.id = l.actor_user_id WHERE l.source_app = 'orbit' AND l.action = 'PasswordChanged' AND u.email = 'new@softcat.example'") == 2);
+            Check("the old password can't be used to change it again", change(news, mine, "Third-" + Guid.NewGuid().ToString("N")).Code == "wrong");
             var guesses = Enumerable.Range(0, 12).Select(i => Task.Run(() => { using (var ask = new HttpRequestMessage(HttpMethod.Post, at + "/api") { Content = new StringContent("{\"op\":\"signin\",\"email\":\"guess@softcat.example\",\"pass\":\"wrong" + i + "\"}", Encoding.UTF8, "application/json") }) using (http.Send(ask)) { } })).ToArray(); Task.WaitAll(guesses);
             Check("guessing locks the account, even 12 at once", (int)One(owner, "SELECT failed_attempts FROM shared.local_credentials c JOIN shared.users u ON u.id = c.user_id WHERE u.email = 'guess@softcat.example'") == 5 && SignIn("guess@softcat.example", pw).Text("error").Contains("15 minutes"));
             Check("SAMSync's record shows who signed in, through ORBIT", (long)One(owner, "SELECT count(*) FROM shared.audit_log WHERE source_app = 'orbit' AND action = 'LoginSuccess' AND actor_user_id = '" + rob + "'") == 1);

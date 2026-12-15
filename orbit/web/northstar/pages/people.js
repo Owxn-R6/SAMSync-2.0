@@ -44,7 +44,8 @@ function personBox(p) {
 // Shown once: ORBIT only keeps a scrambled copy, so nobody can look it up later
 const tempBox = (p, temp) => pBox(`<div class="card-h"><span class="pk ok">✓</span><h3 id="pmh" style="margin-left:10px">${E(p.name)} can sign in</h3></div><div class="pform"><div class="ptemp"><div><small>Username</small><b>${E(p.user)}</b></div><div><small>One-time password</small><code id="ptemp">${E(temp)}</code></div></div>
     <p class="phint">This is the only time you'll see this password, so copy it now. They choose their own when they first sign in. It stops working after 7 days.</p></div><div class="pfoot"><span class="grow"></span><button type="button" class="btn sm q" data-pp="copy">Copy password</button><button type="button" class="btn sm" data-pp="close">Done</button></div>`);
-const myPassBox = () => pBox(`<form id="mypass" autocomplete="off" novalidate><div class="card-h"><h3 id="pmh">Change your password</h3></div><div class="pform">${fld('Current password', '<input id="mo" type="password">')}${fld('New password', '<input id="p" type="password">', pwHint)}${fld('Type it again', '<input id="p2" type="password">')}<div id="perr" class="gerr" role="alert"></div></div>
+// Next to SAMSync it's SAMSync's password, with SAMSync's rules, and changing it here changes it there too
+const myPassBox = () => pBox(`<form id="mypass" autocomplete="off" novalidate><div class="card-h"><h3 id="pmh">Change your password</h3></div><div class="pform">${OUTSIDE === 'samsync' ? '<p class="phint">One password opens both ORBIT and SAMSync, so this changes it for both.</p>' : ''}${fld('Current password', '<input id="mo" type="password">')}${fld('New password', '<input id="p" type="password">', OUTSIDE === 'samsync' ? samHint : pwHint)}${fld('Type it again', '<input id="p2" type="password">')}<div id="perr" class="gerr" role="alert"></div></div>
     <div class="pfoot"><span class="grow"></span><button type="button" class="btn sm q" data-pp="close">Cancel</button><button class="btn sm" type="submit">Change password</button></div></form>`);
 // unlock lets the buttons be used again after an error; perr shows the error
 const unlock = () => document.querySelectorAll('#pmodal .btn').forEach((b) => (b.disabled = false)), perr = (m) => { const e = document.getElementById('perr'); if (e) e.textContent = m; unlock(); };
@@ -60,11 +61,14 @@ async function personSave(form) {
 // For your own password, in the menu. People signed out by a reset choose theirs on the sign-in page instead
 async function myPassSave(form) {
   const btn = form.querySelector('[type=submit]'); if (btn.disabled) return;
+  const sam = OUTSIDE === 'samsync';
+  if (sam && !val('mo')) return perr('Type your current password.');
+  if (sam && pwRules(val('p'))) return perr(pwRules(val('p')));
   if (twice()) return perr(twice());
   perr(''); btn.disabled = true;
-  const r = await api({ op: 'password', old: val('mo'), pass: val('p') });
-  if (!r.ok) return perr(r.error);
-  pClose(); toast('Password changed');
+  const r = await api({ op: sam ? 'samsync.password' : 'password', old: val('mo'), pass: val('p') });
+  if (!r.ok) { if (r.code === 'signin') { pClose(); leave(r.error); return; } return perr(r.error); }
+  pClose(); toast(sam ? 'Password changed. Use the new one for ORBIT and SAMSync.' : 'Password changed');
 }
 // Suggests a username from the name, until they type their own (data-own remembers that they did)
 const userFrom = (n) => { const w = n.normalize('NFD').replace(/[^\p{L}\p{N} ]/gu, '').toLowerCase().replace(/[^a-z0-9 ]/g, '').split(' ').filter(Boolean); return w.length > 1 ? w[0][0] + w[w.length - 1] : w[0] || ''; };
@@ -83,7 +87,7 @@ document.addEventListener('click', async (e) => {
   if (k === 'add') personBox(null);
   if (k === 'edit' && p) personBox(p);
   if (k === 'close') pClose();
-  if (k === 'mypass' && !OUTSIDE) myPassBox();   // in Azure, passwords belong to SAMSync or Microsoft
+  if (k === 'mypass' && OUTSIDE !== 'microsoft') myPassBox();   // with Microsoft's sign-in, Microsoft looks after the password
   if (k === 'cancelgate') { api({ op: 'logout' }); leave(''); }
   if (k === 'copy') { try { await navigator.clipboard.writeText(document.getElementById('ptemp').textContent); b.textContent = 'Copied'; } catch { getSelection().selectAllChildren(document.getElementById('ptemp')); b.textContent = 'Press Ctrl+C'; } }
   if ((k === 'reset' || k === 'off') && !b.dataset.sure) { b.dataset.sure = 1; b.textContent = k === 'reset' ? 'Click again to reset' : 'Click again to turn off'; return; }
