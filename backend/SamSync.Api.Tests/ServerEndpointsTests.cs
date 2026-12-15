@@ -115,6 +115,14 @@ public sealed class ServerEndpointsTests(WebApplicationFactory<Program> factory)
     }
 
     [Fact]
+    public void Api_clients_can_be_granted_server_write_but_not_delete()
+    {
+        var granted = SamSync.Api.Auth.ApiPermissionCatalog.NormalizePermissions(
+            new Dictionary<string, string> { ["servers"] = "admin" });
+        Assert.Equal(SamSync.Api.Auth.ApiPermissionCatalog.LevelWrite, granted["servers"]);
+    }
+
+    [Fact]
     public async Task Postgres_repository_creates_and_updates_master_servers()
     {
         var options = new DbContextOptionsBuilder<PlatformDbContext>()
