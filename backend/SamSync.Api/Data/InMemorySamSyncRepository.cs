@@ -44,6 +44,18 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         return Task.FromResult<Account?>(updated);
     }
 
+    // Without the database there's no ORBIT to read, unless a test has put rows in the store
+    public Task<OrbitIndicators?> GetOrbitIndicatorsAsync(string accountId, CancellationToken ct = default)
+    {
+        Account? account;
+        lock (store.Accounts) account = store.Accounts.FirstOrDefault(a => a.Id == accountId);
+        if (account is null) return Task.FromResult<OrbitIndicators?>(null);
+        if (store.OrbitIndicatorRows is not { } rows) return Task.FromResult<OrbitIndicators?>(new OrbitIndicators { Status = OrbitIndicatorReader.Unavailable });
+        var row = rows.FirstOrDefault(r => r.CustomerName == account.Name)
+            ?? rows.FirstOrDefault(r => string.Equals(r.CustomerName.Trim(), account.Name.Trim(), StringComparison.OrdinalIgnoreCase));
+        return Task.FromResult<OrbitIndicators?>(OrbitIndicatorReader.Map(row));
+    }
+
     public Task<IReadOnlyList<AccountFieldListItem>> GetFieldListAsync(string category, CancellationToken ct = default)
     {
         lock (store.FieldLists)

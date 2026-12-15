@@ -51,9 +51,13 @@ const ssOpen = (c) => { const h = samsyncLink(c); return h ? `<a class="btn q" h
 // The customer SAMSync's link asked for, read once when the page opens. Only an id: nothing else from the address is used
 let WANT = (/[#&]account=([0-9a-f-]{36})(?:&|$)/i.exec(location.hash) || [])[1] || '';
 // Their name, once, if they're in ORBIT. The address is tidied so a refresh doesn't open them again
+// CAREFUL: SAMSync's customers can arrive after sign-in (the service reads them 5 seconds after it wakes up), so until the first read is here
+// the request is kept, and sync() asks again when it arrives. Giving up at sign-in left people on Home instead of the customer
 function wanted() {
   if (!WANT) return '';
-  const c = allCust().find((x) => x.ss && x.ss.id.toLowerCase() === WANT.toLowerCase()); WANT = '';
+  const c = allCust().find((x) => x.ss && x.ss.id.toLowerCase() === WANT.toLowerCase());
+  if (!c && !SAMFEED) return '';
+  WANT = '';
   try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* not allowed for a local file: harmless */ }
   return c ? c.n : '';
 }
