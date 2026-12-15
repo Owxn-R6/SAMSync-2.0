@@ -38,7 +38,7 @@ function story() {
         <section class="card reveal" style="--i:3"><div class="card-h"><h3>The story</h3><small>every source, one timeline</small></div><div class="tl">${tl.map(([d, evs]) => `<div class="day">${d}</div>${evs.map((e) => `<div class="ev" style="--c:${SC[e[0]] || 'var(--purple)'}"><div class="t"><b>${E(e[1])}</b><small>${E(e[2])}</small></div>${srcTag(e[0])}<time style="margin-left:10px">${e[3]}</time></div>`).join('')}`).join('')}</div></section>
       </div>
       <div style="display:grid;gap:18px;align-content:start">
-        <section class="card reveal" style="--i:4"><div class="card-h"><h3>Contacts</h3></div>${softcatTeam(c)}<div class="facts">${c.contacts.map((p) => `<div class="person"><span class="av" style="width:30px;height:30px;font-size:11px">${p[0].split(' ').map((w) => w[0]).join('')}</span><div><b>${E(p[0])}</b><small>${E(p[1])}</small></div></div>`).join('')}</div></section>
+        <section class="card reveal" style="--i:4"><div class="card-h"><h3>Contacts</h3></div>${softcatTeam(c)}${custPeople(c)}</section>
         ${casesCard(c, 5)}
         <section class="card reveal" style="--i:6"><div class="card-h"><h3>Licences</h3><small>last read this week</small></div><div class="facts">${[['Microsoft', c.n === 'Contoso Ltd' ? 'Shortfall 120' : 'Compliant'], ['Adobe', c.rd < 60 ? 'Contracts missing' : 'Compliant'], ['Oracle', 'Surplus 4']].map((f) => `<div class="fact"><span>${f[0]}</span><b class="${/Short|missing/.test(f[1]) ? '' : ''}" style="color:${/Short|missing/.test(f[1]) ? 'var(--red)' : 'inherit'}">${f[1]}</b></div>`).join('')}</div></section>
       </div>

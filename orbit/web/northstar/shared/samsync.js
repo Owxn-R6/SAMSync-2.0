@@ -15,17 +15,22 @@ function takeSamSync(f) {
 }
 // A ServiceNow sys_id is 32 letters and numbers. Anything else is the account number (ACC…)
 const snFrom = (id, name) => (id ? { id, sys: /^[0-9a-f]{32}$/i.test(id) ? id : '', name, cases: 0 } : null);
+// A SAMSync customer's contacts as ORBIT keeps them: [name, job, main contact?, from ServiceNow?], the main contact first
+const ssPeople = (r) => (r.contacts || []).filter((p) => p[0]).map((p) => [p[0], p[1] || '', !!p[2], !!p[3]]);
 const samActive = () => (SAMFEED ? SAMFEED.customers.filter((r) => r.active && r.n) : []);
 // Builds SAMC again from the latest read. hydrate runs this too, after it has reset the other customers, so nothing is joined twice
 function joinSamSync() {
-  CUST.concat(NEWC).forEach((c) => { delete c.ss; });
+  // Back to their own contacts first (contacts0), in case they're no longer in SAMSync
+  CUST.concat(NEWC).forEach((c) => { delete c.ss; if (c.contacts0) { c.contacts = c.contacts0; delete c.contacts0; } });
   const list = [];
   samActive().forEach((r) => {
     const key = r.n.toLowerCase(), have = CUST.concat(NEWC).find((c) => c.n.toLowerCase() === key || (r.sn && c.sn && (c.sn.id === r.sn || c.sn.sys === r.sn)));
-    if (have) { have.ss = r; if (!have.sn && r.sn) have.sn = snFrom(r.sn, r.n); if (!have.am && r.am) have.am = r.am; if (!have.contacts.length) have.contacts = (r.contacts || []).map((p) => [p[0], p[1] || '']); return; }
+    if (have) { have.ss = r; if (!have.sn && r.sn) have.sn = snFrom(r.sn, r.n); if (!have.am && r.am) have.am = r.am;
+      if (ssPeople(r).length) { have.contacts0 = have.contacts; have.contacts = ssPeople(r); }   // SAMSync's list wins while it has one, so changes there show here
+      return; }
     if (list.some((c) => c.n.toLowerCase() === key)) return;   // two SAMSync accounts with one name: the first one only
     const c = newCust({ n: r.n, am: r.am, plats: r.plats || [], sn: snFrom(r.sn, r.n) });
-    c.plats = c.plats.filter((p) => PLAT[p]); c.contacts = (r.contacts || []).map((p) => [p[0], p[1] || '']); c.ss = r;
+    c.plats = c.plats.filter((p) => PLAT[p]); c.contacts = ssPeople(r); c.ss = r;
     // Changes made in ORBIT win, until somebody clears them
     const p = (SAVED.plats || {})[r.n], am = (SAVED.am || {})[r.n];
     if (Array.isArray(p)) c.plats = newNames(p).filter((x) => PLAT[x]);
@@ -47,7 +52,7 @@ function samsyncLink(c) {
   if (!c || !c.ss || !/^[0-9a-f-]{36}$/i.test(c.ss.id || '') || !ME.samsync) return '';
   try { const u = new URL('/accounts/' + c.ss.id, ME.samsync); return u.protocol === 'https:' || u.hostname === 'localhost' ? u.href : ''; } catch (e) { return ''; }
 }
-const ssOpen = (c) => { const h = samsyncLink(c); return h ? `<a class="btn q" href="${E(h)}" target="_blank" rel="noopener noreferrer" title="Opens ${E(c.n)} in SAMSync, in a new tab">Open in SAMSync ↗</a>` : ''; };
+const ssOpen = (c, cls = 'btn q') => { const h = samsyncLink(c); return h ? `<a class="${cls}" href="${E(h)}" target="_blank" rel="noopener noreferrer" title="Opens ${E(c.n)} in SAMSync, in a new tab">Open in SAMSync ↗</a>` : ''; };
 // The customer SAMSync's link asked for, read once when the page opens. Only an id: nothing else from the address is used
 let WANT = (/[#&]account=([0-9a-f-]{36})(?:&|$)/i.exec(location.hash) || [])[1] || '';
 // Their name, once, if they're in ORBIT. The address is tidied so a refresh doesn't open them again

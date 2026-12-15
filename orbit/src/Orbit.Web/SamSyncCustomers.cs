@@ -5,7 +5,7 @@
 //   shared.accounts, contacts, account_products + products, account_identifiers, account_renewals   ORBIT's database role can read these now
 //   samsync.account_profiles + lookup_catalog   the customer's type, main platform, devices and their people (Intelligence analyst, SAM support, L3, ITXM)
 //   samsync.consultancy_projects                each project and its consultant
-// The two samsync ones need a read grant for role_orbit_api from Owen (a db/015 script in SAMSync's repository). Until then they're skipped, access says
+// The two samsync ones need read access: db/017 grants it to role_orbit_api, and in Azure ORBIT currently uses SAMSync's own login. Without it they're skipped, access says
 // so, and the Data check page under Sources shows it. Once granted they fill in at the next read, with no change here.
 // Plan and field list: the "SAMSync to ORBIT data bridge" doc
 using System;
@@ -41,13 +41,14 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
             try
             {
                 using (var db = data.OpenConnection())
-                    next = Build(Rows(db, Accounts), Rows(db, Contacts), Rows(db, Products), Rows(db, Ids), Rows(db, Renewals), Maybe(db, Profiles), Maybe(db, Projects), DateTime.UtcNow);
+                    next = Build(Rows(db, Accounts), Rows(db, Contacts), Rows(db, Products), Rows(db, Ids), Rows(db, Renewals), Maybe(db, Profiles), Maybe(db, Projects), DateTime.UtcNow, Rows(db, Consultants));
             }
             catch (Exception e)
             {
                 var last = Latest;
                 next = new Dictionary<string, object> { { "at", last == null ? "" : last["at"] }, { "ok", false }, { "error", e is NpgsqlException ? "offline" : "fault" },
-                    { "access", last == null ? new Dictionary<string, object>() : last["access"] }, { "customers", last == null ? new List<object>() : last["customers"] } };
+                    { "access", last == null ? new Dictionary<string, object>() : last["access"] }, { "customers", last == null ? new List<object>() : last["customers"] },
+                    { "consultants", last != null && last.ContainsKey("consultants") ? last["consultants"] : new List<object>() } };
             }
             next["v"] = Interlocked.Increment(ref v);
             Volatile.Write(ref latest, next);
@@ -56,7 +57,10 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
     }
 
     const string Accounts = "SELECT id::text, name, servicenow_account_id, account_manager, is_active, is_lapsed FROM shared.accounts WHERE archived_at IS NULL";
-    const string Contacts = "SELECT account_id::text, full_name, job_role, is_lead_contact FROM shared.contacts WHERE archived_at IS NULL ORDER BY is_lead_contact DESC, full_name";
+    // The lead contact is the one picked as primary on SAMSync's account page. servicenow_contact_id is set on those that came from ServiceNow
+    const string Contacts = "SELECT account_id::text, full_name, job_role, is_lead_contact, servicenow_contact_id IS NOT NULL FROM shared.contacts WHERE archived_at IS NULL ORDER BY is_lead_contact DESC, full_name";
+    // Who can be an aligned consultant: SAMSync's active Consultants and Leads, with their team
+    const string Consultants = "SELECT full_name, app_role, COALESCE(team_name, '') FROM shared.users WHERE is_active AND archived_at IS NULL AND app_role IN ('Consultant', 'Lead') ORDER BY full_name";
     const string Products = "SELECT ap.account_id::text, p.product_name FROM shared.account_products ap JOIN shared.products p ON p.id = ap.product_id WHERE ap.archived_at IS NULL AND p.archived_at IS NULL ORDER BY p.product_name";
     const string Ids = "SELECT account_id::text, identifier_type FROM shared.account_identifiers WHERE archived_at IS NULL AND account_id IS NOT NULL AND mapping_status <> 'Ignored'";
     const string Renewals = "SELECT account_id::text, end_date FROM shared.account_renewals WHERE archived_at IS NULL AND NOT is_expired AND end_date IS NOT NULL";
@@ -94,7 +98,7 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
 
     // SAMSync's rows as ORBIT's customers. profiles and projects are null when ORBIT can't read them yet. Separate from the database, so the tests can check it
     public static Dictionary<string, object> Build(List<object[]> accounts, List<object[]> contacts, List<object[]> products, List<object[]> ids, List<object[]> renewals,
-        List<object[]> profiles, List<object[]> projects, DateTime now)
+        List<object[]> profiles, List<object[]> projects, DateTime now, List<object[]> consultants = null)
     {
         Func<object, string> s = o => (Convert.ToString(o, CultureInfo.InvariantCulture) ?? "").Trim();
         Func<object, bool> yes = o => o is bool && (bool)o;
@@ -108,7 +112,7 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
         {
             string key = s(a[0]);
             var c = new Dictionary<string, object> { { "id", key }, { "n", s(a[1]) }, { "sn", s(a[2]) }, { "am", s(a[3]) }, { "active", yes(a[4]) && !yes(a[5]) }, { "lapsed", yes(a[5]) } };
-            c["contacts"] = con[key].Where(r => s(r[1]) != "").Take(20).Select(r => new object[] { s(r[1]), s(r[2]), yes(r[3]) }).ToList();
+            c["contacts"] = con[key].Where(r => s(r[1]) != "").Take(20).Select(r => new object[] { s(r[1]), s(r[2]), yes(r[3]), r.Length > 4 && yes(r[4]) }).ToList();
             var products_ = prod[key].Select(r => s(r[1])).Where(x => x != "").Distinct().ToList();
             var idTypes = id[key].Select(r => s(r[1])).Distinct().OrderBy(x => x, StringComparer.Ordinal).ToList();
             c["products"] = products_; c["ids"] = idTypes;
@@ -129,7 +133,8 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
             list.Add(c);
         }
         return new Dictionary<string, object> { { "at", now.ToString("o", CultureInfo.InvariantCulture) }, { "ok", true }, { "error", "" },
-            { "access", new Dictionary<string, object> { { "profiles", profiles != null }, { "projects", projects != null } } }, { "customers", list } };
+            { "access", new Dictionary<string, object> { { "profiles", profiles != null }, { "projects", projects != null } } }, { "customers", list },
+            { "consultants", (consultants ?? new List<object[]>()).Where(r => s(r[0]) != "").Select(r => new object[] { s(r[0]), s(r[2]) }).ToList() } };
     }
 
     static readonly HashSet<string> Closed = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Completed", "Closed", "Cancelled", "Canceled", "Signed off" };
