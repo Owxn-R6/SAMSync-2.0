@@ -125,8 +125,9 @@ public static class OrbitWeb
             var rules = new CookieOptions { HttpOnly = true, Secure = c.Request.Host.Host != "localhost", SameSite = SameSiteMode.Strict, Path = "/", IsEssential = true };
             if (op == "signout") { c.Response.Cookies.Delete(SamSyncLogin.Cookie, rules); return "{\"ok\":true}"; }
             if (op != "signin") return store.Handle(body, op == "status" ? null : login.Who(c.Request.Cookies[SamSyncLogin.Cookie]));
-            string cookie, error; var who = login.SignIn(Json.Str(q, "email"), Json.Str(q, "pass"), out cookie, out error);
-            if (who == null) return Json.Write(new Dictionary<string, object> { { "ok", false }, { "code", "wrong" }, { "error", error } });
+            // newPass is only sent when they're swapping a temporary password for their own (code "change" asks the page for it)
+            string cookie, error, code; var who = login.SignIn(Json.Str(q, "email"), Json.Str(q, "pass"), out cookie, out error, out code, Json.Str(q, "newPass"));
+            if (who == null) return Json.Write(new Dictionary<string, object> { { "ok", false }, { "code", code }, { "error", error ?? "" } });
             c.Response.Cookies.Append(SamSyncLogin.Cookie, cookie, rules);
             return store.Handle("{\"op\":\"enter\"}", who);
         }
