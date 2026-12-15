@@ -1,3 +1,6 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
 namespace SamSync.Api.Models;
 
 public sealed class Account
@@ -274,6 +277,14 @@ public sealed class SamDocument
     public string CustomFieldsJson { get; set; } = "{}";
     public Guid? FrozenSnapshotId { get; set; }
     public DocumentSections Sections { get; set; } = new();
+
+    /// <summary>
+    /// Content from the document tabs (sign-off, customer overview, healthcheck advice,
+    /// currencies, SMACC/Atlas settings, contact imports, agents). The frontend sends these
+    /// as top-level fields; only the keys in <see cref="Data.DocumentContentMapper"/> are stored.
+    /// </summary>
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? Content { get; set; }
 }
 
 public sealed class ServerDrive

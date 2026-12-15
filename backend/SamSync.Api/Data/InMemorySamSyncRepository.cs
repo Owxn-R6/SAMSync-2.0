@@ -124,6 +124,8 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         document.Id = string.IsNullOrWhiteSpace(document.Id) ? $"doc-{Guid.NewGuid():N}"[..12] : document.Id;
         document.CustomFieldsJson = string.IsNullOrWhiteSpace(document.CustomFieldsJson) ? "{}" : document.CustomFieldsJson;
         document.FrozenSnapshotId = null;
+        DocumentContentMapper.NormalizeAliases(document);
+        document.Content = DocumentContentMapper.FilterAllowed(document.Content);
         if (!string.IsNullOrWhiteSpace(document.AccountId) && string.IsNullOrWhiteSpace(document.AccountName))
         {
             document.AccountName = store.Accounts.FirstOrDefault(a => a.Id == document.AccountId)?.Name ?? string.Empty;
@@ -157,6 +159,13 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
             updated.CustomFieldsJson = existing.CustomFieldsJson;
         }
         updated.FrozenSnapshotId = existing.FrozenSnapshotId;
+        DocumentContentMapper.NormalizeAliases(updated);
+        var content = new Dictionary<string, System.Text.Json.JsonElement>(existing.Content ?? [], StringComparer.Ordinal);
+        foreach (var kv in DocumentContentMapper.FilterAllowed(updated.Content) ?? [])
+        {
+            content[kv.Key] = kv.Value;
+        }
+        updated.Content = content;
         store.Documents[idx] = updated;
         return Task.FromResult(new DocumentUpdateResult(DocumentMutationStatus.Success, updated));
     }
