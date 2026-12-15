@@ -46,6 +46,9 @@ public sealed class AccountsController(ISamSyncRepository repo) : ControllerBase
     [Authorize(Policy = AuthorizationPolicies.AccountsWrite)]
     public async Task<ActionResult<Account>> Create([FromBody] Account account, CancellationToken ct)
     {
+        var errors = AccountFieldOptions.Validate(account, existing: null);
+        if (errors.Count > 0) return ValidationProblem(new ValidationProblemDetails(errors));
+
         var created = await repo.CreateAccountAsync(account, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
         return CreatedAtAction(nameof(GetAll), new { id = created.Id }, created);
     }
@@ -54,6 +57,11 @@ public sealed class AccountsController(ISamSyncRepository repo) : ControllerBase
     [Authorize(Policy = AuthorizationPolicies.AccountsWrite)]
     public async Task<ActionResult<Account>> Update(string id, [FromBody] Account updated, CancellationToken ct)
     {
+        var existing = (await repo.GetAccountsAsync(ct)).FirstOrDefault(a => a.Id == id);
+        if (existing is null) return NotFound();
+        var errors = AccountFieldOptions.Validate(updated, existing);
+        if (errors.Count > 0) return ValidationProblem(new ValidationProblemDetails(errors));
+
         var res = await repo.UpdateAccountAsync(id, updated, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
         return res is null ? NotFound() : Ok(res);
     }
@@ -77,12 +85,22 @@ public sealed class RenewalsController(ISamSyncRepository repo) : ControllerBase
     [HttpPost]
     [Authorize(Policy = AuthorizationPolicies.RenewalsWrite)]
     public async Task<ActionResult<AccountRenewal>> Create([FromBody] AccountRenewal renewal, CancellationToken ct)
-        => Ok(await repo.CreateRenewalAsync(renewal, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct));
+    {
+        var errors = AccountFieldOptions.ValidateRenewal(renewal, existing: null);
+        if (errors.Count > 0) return ValidationProblem(new ValidationProblemDetails(errors));
+
+        return Ok(await repo.CreateRenewalAsync(renewal, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct));
+    }
 
     [HttpPut("{id}")]
     [Authorize(Policy = AuthorizationPolicies.RenewalsWrite)]
     public async Task<ActionResult<AccountRenewal>> Update(string id, [FromBody] AccountRenewal updated, CancellationToken ct)
     {
+        var existing = (await repo.GetRenewalsAsync(null, ct)).FirstOrDefault(r => r.Id == id);
+        if (existing is null) return NotFound();
+        var errors = AccountFieldOptions.ValidateRenewal(updated, existing);
+        if (errors.Count > 0) return ValidationProblem(new ValidationProblemDetails(errors));
+
         var res = await repo.UpdateRenewalAsync(id, updated, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
         return res is null ? NotFound() : Ok(res);
     }
@@ -288,11 +306,17 @@ public sealed class AccountProductsController(ISamSyncRepository repo) : Control
     [Authorize(Policy = AuthorizationPolicies.AccountsRead)]
     public async Task<ActionResult<IEnumerable<AccountProduct>>> GetAll(CancellationToken ct) => Ok(await repo.GetAccountProductsAsync(ct));
 
+    /// <summary>The products offered in the Product Name dropdown.</summary>
+    [HttpGet("catalog")]
+    [Authorize(Policy = AuthorizationPolicies.AccountsRead)]
+    public ActionResult<IEnumerable<CatalogProduct>> GetCatalog() => Ok(ProductCatalog.Products);
+
     [HttpPost]
     [Authorize(Policy = AuthorizationPolicies.AccountsWrite)]
     public async Task<ActionResult<AccountProduct>> Create([FromBody] AccountProduct product, CancellationToken ct)
     {
         if (AccountItemValidation.ValidateProduct(product) is { } error) return BadRequest(new { error });
+        if (ApplyCatalog(product, existingName: null) is { } catalogError) return BadRequest(new { error = catalogError });
         var res = await repo.CreateAccountProductAsync(product, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
         return res.Status switch
         {
@@ -306,8 +330,31 @@ public sealed class AccountProductsController(ISamSyncRepository repo) : Control
     public async Task<ActionResult<AccountProduct>> Update(string id, [FromBody] AccountProduct updated, CancellationToken ct)
     {
         if (AccountItemValidation.ValidateProduct(updated) is { } error) return BadRequest(new { error });
+        var existing = (await repo.GetAccountProductsAsync(ct)).FirstOrDefault(p => p.Id == id);
+        if (existing is null) return NotFound();
+        if (ApplyCatalog(updated, existing.ProductName) is { } catalogError) return BadRequest(new { error = catalogError });
         var res = await repo.UpdateAccountProductAsync(id, updated, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
         return res.Status == AccountItemMutationStatus.NotFound ? NotFound() : Ok(res.Product);
+    }
+
+    /// <summary>
+    /// The product must come from the catalogue, which also sets its product set and vendor. A product
+    /// added before the dropdown existed can still be edited if its name is sent back unchanged.
+    /// </summary>
+    private static string? ApplyCatalog(AccountProduct product, string? existingName)
+    {
+        var name = product.ProductName.Trim();
+        if (ProductCatalog.Find(name) is { } match)
+        {
+            product.ProductName = match.ProductName;
+            product.ProductSet = match.ProductSet;
+            product.ProductVendor = match.ProductVendor;
+            return null;
+        }
+
+        return existingName is not null && name == existingName.Trim()
+            ? null
+            : "Pick a product from the product list.";
     }
 }
 

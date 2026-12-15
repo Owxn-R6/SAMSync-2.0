@@ -87,7 +87,7 @@ public sealed class AccountItemEndpointsTests(WebApplicationFactory<Program> fac
         await using var isolated = factory.WithWebHostBuilder(_ => { });
         var client = Client(isolated, "Consultant");
 
-        var created = await client.PostAsJsonAsync("/api/account-products", NewProduct("SIM Connector - Adobe"));
+        var created = await client.PostAsJsonAsync("/api/account-products", NewProduct("Adobe Creative Cloud (SIM Connector)"));
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         var product = (await created.Content.ReadFromJsonAsync<JsonObject>())!;
         Assert.Equal("Northbridge Financial Group", (string?)product["accountName"]);
@@ -97,7 +97,7 @@ public sealed class AccountItemEndpointsTests(WebApplicationFactory<Program> fac
         Assert.Equal(HttpStatusCode.OK, put.StatusCode);
 
         var all = await client.GetFromJsonAsync<JsonArray>("/api/account-products");
-        var saved = all!.Single(p => (string?)p!["productName"] == "SIM Connector - Adobe")!;
+        var saved = all!.Single(p => (string?)p!["productName"] == "Adobe Creative Cloud (SIM Connector)")!;
         Assert.True((bool)saved["passedPortalTest"]!);
         Assert.Equal("Portal test waiting on SSO change.", (string?)saved["testingNote"]);
     }

@@ -4,6 +4,7 @@ import { ArrowUpDown, Building2, Plus, Search, X } from 'lucide-react';
 import { useRole } from '../auth/RoleContext';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
+import { BILLING_SCHEDULES, PLATFORMS, locationAfterPlatformChange, locationsFor } from '../data/accountFieldOptions';
 import { Account } from '../types';
 
 type SortKey = 'name' | 'platform' | 'renewalDate';
@@ -25,8 +26,8 @@ export const AccountsPage: React.FC = () => {
 
   const [newName, setNewName] = useState('');
   const [newType, setNewType] = useState<Account['customerType']>('Platform');
-  const [newPlatform, setNewPlatform] = useState('Snow License Manager');
-  const [newLocation, setNewLocation] = useState('Softcat Hosted (UK South)');
+  const [newPlatform, setNewPlatform] = useState<string>(PLATFORMS[0]);
+  const [newLocation, setNewLocation] = useState<string>(locationsFor(PLATFORMS[0])[0] ?? '');
   const [newDevices, setNewDevices] = useState(1000);
   const [newHot, setNewHot] = useState(false);
 
@@ -78,19 +79,19 @@ export const AccountsPage: React.FC = () => {
         id,
         name: newName.trim(),
         customerType: newType,
-        platform: newPlatform.trim() || 'Snow License Manager',
-        platformLocation: newLocation.trim() || 'Softcat Hosted (UK South)',
+        platform: newPlatform,
+        platformLocation: locationAfterPlatformChange(newPlatform, newLocation),
         isManagedService: newType !== 'Consultancy only',
-        managedServiceType: newType === 'Consultancy only' ? undefined : 'SAM Tier 1',
+        managedServiceType: undefined,
         deviceCount: Math.max(0, Number(newDevices) || 0),
         isHotCustomer: newHot,
-        hotEscalationLevel: newHot ? 'Priority Escalation' : undefined,
+        hotEscalationLevel: undefined,
         samSupportOwner: currentUserName.replace(/\s*\([^)]*\)$/, ''),
         intelligenceAnalyst: 'Unassigned',
         l3Escalation: 'Unassigned',
         itxmSpecialist: 'Unassigned',
         accountManager: 'Unassigned',
-        billingSchedule: 'Annual',
+        billingSchedule: BILLING_SCHEDULES[0],
         vendors: '',
         includeAmsInReports: false,
         enableTier2Uploads: false,
@@ -338,21 +339,38 @@ export const AccountsPage: React.FC = () => {
                   </div>
                   <div className="form-group">
                     <label htmlFor="new-acc-platform">Platform</label>
-                    <input
+                    <select
                       id="new-acc-platform"
-                      className="input"
+                      className="select"
                       value={newPlatform}
-                      onChange={(e) => setNewPlatform(e.target.value)}
-                    />
+                      onChange={(e) => {
+                        setNewPlatform(e.target.value);
+                        setNewLocation(locationsFor(e.target.value)[0] ?? '');
+                      }}
+                    >
+                      {PLATFORMS.map((p) => (
+                        <option key={p} value={p}>
+                          {p}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                   <div className="form-group">
                     <label htmlFor="new-acc-location">Platform Location</label>
-                    <input
+                    <select
                       id="new-acc-location"
-                      className="input"
+                      className="select"
+                      disabled={locationsFor(newPlatform).length === 0}
                       value={newLocation}
                       onChange={(e) => setNewLocation(e.target.value)}
-                    />
+                    >
+                      {locationsFor(newPlatform).length === 0 && <option value="">Not applicable</option>}
+                      {locationsFor(newPlatform).map((l) => (
+                        <option key={l} value={l}>
+                          {l}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                   <div className="form-group">
                     <label htmlFor="new-acc-devices">Device Count</label>
