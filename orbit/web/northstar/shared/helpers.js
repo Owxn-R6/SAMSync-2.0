@@ -6,7 +6,8 @@ SC['Snow License Manager'] = '#3aa0ff'; SC['Flexera One'] = '#ff6f5e'; SC['IT Vi
 // A customer added in Sources: the same shape as the sample ones, but with no numbers yet. added: true is how pages know not to expect any
 const newCust = (o) => ({ n: o.n, am: o.am || '', plats: newNames(o.plats || []), plat: (o.plats || [])[0] || '', dev: 0, err: [], contacts: [], added: true, sn: o.sn || null });
 const NEWC = [];   // customers added in Sources: filled by hydrate()
-const allCust = () => CUST.concat(NEWC);
+const SAMC = [];   // customers that came from SAMSync and aren't in ORBIT otherwise: filled by joinSamSync() (samsync.js)
+const allCust = () => CUST.concat(NEWC, SAMC);
 // Customers are found by their exact name, and their saved work is filed under it too. Renaming one would lose its saved work, which is why names come from SAMSync and can't be typed
 const find = (n) => allCust().find((c) => c.n === n);
 // Score to colour: 75 and over green, 55 and over amber, under that red.

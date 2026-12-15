@@ -62,7 +62,7 @@ function hydrate(d) {
   Object.entries(d.plats || {}).forEach(([n, p]) => { const c = find(n); if (c && Array.isArray(p)) c.plats = plats(p); });
   Object.entries(d.am || {}).forEach(([n, am]) => { const c = find(n); if (c) c.am = am; });
   fill(CSET, { ...copy(CSET0), ...d.svc }); fill(ALIGN, d.align); fill(RULES, d.rules); fill(LOGOS, d.logos); fill(RAISED, d.raised); fill(HEALTH, d.health);
-  applyAlign(); linkTH();
+  SAVED = d; joinSamSync(); applyAlign(); linkTH();
 }
 
 // Every 10 seconds: has anybody changed anything? Never redraws under somebody who is typing: it waits until they've finished
@@ -72,13 +72,14 @@ const busy = () => { const a = document.activeElement; return !!(S.set || docume
 function quietDraw() { const m = document.querySelector('.main'), top = m ? m.scrollTop : 0; draw(true); const n = document.querySelector('.main'); if (n) n.scrollTop = top; if (document.getElementById('peek')) redrawPeek(); }
 async function sync() {
   if (!S.in || (busy() && REV)) return;
-  const r = await api({ op: 'sync', rev: REV }); if (!r.ok || !S.in) return;
+  const r = await api({ op: 'sync', rev: REV, srev: SREV }); if (!r.ok || !S.in) return;
   const me = JSON.stringify(r.me) !== JSON.stringify(ME.raw); if (me) setMe(r.me);
   if (r.data && (SAVING || (busy() && REV))) return;   // something of ours is on its way: look again next time
   if (r.data) { hydrate(r.data); REV = r.rev; }
+  if (r.samsync) { takeSamSync(r.samsync); linkTH(); }
   // The customer on screen may have just been removed by somebody else
   const pk = document.getElementById('peek'); if (pk && !find(pk.dataset.c)) { toast(`${pk.dataset.c} has been removed.`); pk.remove(); }
   if (S.cust && !find(S.cust)) { toast(`${S.cust} has been removed.`); S.cust = null; }
-  if (r.data || me) { if (busy()) return; quietDraw(); }
+  if (r.data || r.samsync || me) { if (busy()) return; quietDraw(); }
 }
 setInterval(() => { if (!document.hidden) sync(); }, 10000);

@@ -15,6 +15,7 @@ static class Program
         StoreTests.Run();
         EngineTests.Run();
         WebTests.Run();
+        SamSyncTests.Run();
         bool database = PostgresTests.Run();
         Console.WriteLine("\n" + (count - failed) + " of " + count + " passed" + (database ? "" : " (the database ones were skipped: there is no PostgreSQL to test with)"));
         return failed == 0 ? 0 : 1;

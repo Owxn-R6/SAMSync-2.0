@@ -88,6 +88,13 @@ public class OrbitStore
     bool Console { get { return outside == "samsync"; } }   // people are managed in the admin console, not here
     public string AdminSite = "";   // where that is, for admins' menu
     public string SamSyncSite = "";   // where SAMSync is, for the switcher on the logo (everybody next to SAMSync)
+    public ISamSyncFeed SamSync;   // SAMSync's customers (SamSyncFeed.cs). Null on a PC
+    // Adds SAMSync's customers to an answer, unless the page already has this read (srev is the v it last got)
+    void SamSyncTo(Dictionary<string, object> q, Dictionary<string, object> a)
+    {
+        var s = SamSync == null ? null : SamSync.Latest; object v;
+        if (s != null && s.TryGetValue("v", out v) && !(v is int && (int)v == Num(q, "srev"))) a["samsync"] = s;
+    }
     readonly List<Done> done = new List<Done>();   // log lines waiting for the next Commit, when the log is kept outside the saved file
     readonly string firstAdmin;   // the email allowed to set a new ORBIT up in Azure. Otherwise it would be whoever found the address first
     // folder: where the saved file goes. engine, samplesFile and locker can be left out in tests that don't need them
@@ -148,6 +155,7 @@ public class OrbitStore
         {
             a["me"] = Me(me); a["rev"] = Rev;
             if (Num(q, "rev") != Rev) a["data"] = db["data"];
+            SamSyncTo(q, a);
             return;
         }
         if (op == "save") { SaveEntry(me, q, a); return; }
@@ -286,7 +294,7 @@ public class OrbitStore
         string token = Hex(Random(32));
         sessions[token] = new Session { PersonId = Str(p, "id"), Until = DateTime.UtcNow + SessionFor };
         a["token"] = token; a["me"] = Me(p); a["mustChange"] = Bool(p, "mustChange");
-        if (!Bool(p, "mustChange")) { a["rev"] = Rev; a["data"] = db["data"]; }
+        if (!Bool(p, "mustChange")) { a["rev"] = Rev; a["data"] = db["data"]; SamSyncTo(new Dictionary<string, object>(), a); }
     }
 
     // Who is this? Asked on every request, so being turned off works at once
@@ -322,7 +330,7 @@ public class OrbitStore
         Log(me, "PasswordChanged", "Changed their password");
         Commit(false);
         SignOut(Str(me, "id"), token);   // any other window signed in as them
-        a["me"] = Me(me); a["rev"] = Rev; a["data"] = db["data"];
+        a["me"] = Me(me); a["rev"] = Rev; a["data"] = db["data"]; SamSyncTo(new Dictionary<string, object>(), a);
     }
 
     // ------------------------------------------------------------ people (admins only)

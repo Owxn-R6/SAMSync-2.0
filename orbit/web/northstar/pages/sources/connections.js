@@ -59,7 +59,7 @@ function connections() {
       ${isNew ? '' : `<section class="card reveal src-card" style="--i:3"><div class="card-h"><span class="tdot" style="background:#62d84e"></span><h3>ServiceNow</h3><small>cases, for every customer</small><span class="sp"><span class="pill ${sn ? 'g' : 'a'}">${sn ? 'Linked' : 'Not linked'}</span></span></div>
         <div class="form">${fld('ServiceNow ID', `<div class="inrow"><input id="snid" autocomplete="off" spellcheck="false" value="${sn ? E(sn.id) : ''}" placeholder="Account number (ACC…) or the account's sys_id"><button type="button" class="btn sm q" data-act="setfind">Find</button></div>`, 'Comes from SAMSync with the customer. ORBIT uses it to match their ServiceNow cases.')}</div>
         <div id="snout" aria-live="polite">${sn ? snFound(sn) : ''}</div></section>`}
-      ${c && c.added ? '<div class="rmrow"><button class="btn sm q" data-act="custdel">Remove this customer</button></div>' : ''}
+      ${c && c.added && !c.ss ? '<div class="rmrow"><button class="btn sm q" data-act="custdel">Remove this customer</button></div>' : ''}
     </div></div>`;
 }
 // A customer added here is saved whole, so any change to one saves all of it
@@ -79,7 +79,7 @@ async function saveConn() {
   }
   if (!plats.includes('Snow Atlas')) delete CONNS[name];
   if (isNew) { const c = newCust({ n: name, am, plats, sn: m }); NEWC.push(c); keepNew(c); S.found = null; S.sf = ''; S.sq = ''; S.srcv = 'cust'; }
-  else { const c = find(name); if (JSON.stringify(c.plats) !== JSON.stringify(plats)) { c.plats = plats; if (c.added) keepNew(c); else keep('plats', name, plats); linkTH(); } }
+  else { const c = find(name); if (JSON.stringify(c.plats) !== JSON.stringify(plats)) { c.plats = plats; if (c.added && NEWC.includes(c)) keepNew(c); else keep('plats', name, plats); linkTH(); } }
   closeSet();
   const ok = await saved(isNew ? `${name} added.${link ? ' Connecting to their Snow Atlas…' : ''}` : link ? 'Saved. Connecting to their Snow Atlas…' : 'Connections saved.');
   if (link && ok) checkNow(name);
