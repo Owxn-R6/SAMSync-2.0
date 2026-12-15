@@ -1,5 +1,5 @@
 -- =============================================================================
--- 017_orbit_reads_samsync.sql
+-- 018_orbit_reads_samsync.sql
 -- ORBIT reads SAMSync's customers every 5 minutes (orbit/src/Orbit.Web/SamSyncCustomers.cs).
 -- Besides shared.*, it reads three samsync tables, and only reads them:
 --   account_profiles      customer type, devices, and the Intelligence / SAM support / L3 / ITXM people

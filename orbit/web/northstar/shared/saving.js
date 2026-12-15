@@ -76,7 +76,8 @@ async function sync() {
   const me = JSON.stringify(r.me) !== JSON.stringify(ME.raw); if (me) setMe(r.me);
   if (r.data && (SAVING || (busy() && REV))) return;   // something of ours is on its way: look again next time
   if (r.data) { hydrate(r.data); REV = r.rev; }
-  if (r.samsync) { takeSamSync(r.samsync); linkTH(); }
+  // A customer SAMSync asked to open (#account=) whose details have only just arrived
+  if (r.samsync) { takeSamSync(r.samsync); linkTH(); const w = wanted(); if (w) S.cust = w; }
   // The customer on screen may have just been removed by somebody else
   const pk = document.getElementById('peek'); if (pk && !find(pk.dataset.c)) { toast(`${pk.dataset.c} has been removed.`); pk.remove(); }
   if (S.cust && !find(S.cust)) { toast(`${S.cust} has been removed.`); S.cust = null; }

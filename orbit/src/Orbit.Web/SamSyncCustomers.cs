@@ -5,7 +5,7 @@
 //   shared.accounts, contacts, account_products + products, account_identifiers, account_renewals   ORBIT's database role can read these now
 //   samsync.account_profiles + lookup_catalog   the customer's type, main platform, devices and their people (Intelligence analyst, SAM support, L3, ITXM)
 //   samsync.consultancy_projects                each project and its consultant
-// The two samsync ones need read access: db/017 grants it to role_orbit_api, and in Azure ORBIT currently uses SAMSync's own login. Without it they're skipped, access says
+// The two samsync ones need read access: db/018 grants it to role_orbit_api, and in Azure ORBIT currently uses SAMSync's own login. Without it they're skipped, access says
 // so, and the Data check page under Sources shows it. Once granted they fill in at the next read, with no change here.
 // Plan and field list: the "SAMSync to ORBIT data bridge" doc
 using System;

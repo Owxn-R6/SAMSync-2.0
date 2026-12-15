@@ -2268,6 +2268,43 @@ table.data-table tbody tr:focus-within {
   gap: 6px;
 }
 
+/* ORBIT's technical health and engagement on the account screen (OrbitIndicatorsCard) */
+.orbit-card { margin-bottom: 18px; }
+.orbit-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px;
+}
+.orbit-tile {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.orbit-tile-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.orbit-tile-score { display: flex; align-items: center; gap: 10px; }
+.orbit-score { font-size: 28px; line-height: 1; font-weight: 700; }
+.orbit-score.orbit-green { color: var(--green-fg); }
+.orbit-score.orbit-amber { color: var(--amber-fg); }
+.orbit-score.orbit-red { color: var(--red-fg); }
+.orbit-score.orbit-unknown { color: var(--muted); }
+.orbit-tile-note { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.orbit-trend { display: inline-flex; align-items: center; gap: 4px; }
+.orbit-fix { color: var(--muted); }
+.orbit-date { color: var(--muted); font-size: 12px; }
+.orbit-empty { margin: 0; color: var(--muted); font-size: 13px; }
+
 /* Responsive Breakpoints */
 @media (max-width: 1100px) {
   .triage-grid,

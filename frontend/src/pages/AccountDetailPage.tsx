@@ -31,6 +31,8 @@ import {
   selectOptions,
 } from '../data/accountFieldOptions';
 import { orbitAccountUrl, useOrbitSite } from '../components/orbitLink';
+import { OrbitIndicatorsCard } from '../components/OrbitIndicatorsCard';
+import { useOrbitIndicators } from '../components/orbitIndicators';
 import { Account, AccountContact, AccountProduct, AccountRenewal } from '../types';
 
 type AccountTab =
@@ -66,6 +68,8 @@ export const AccountDetailPage: React.FC = () => {
   const sourceAccount = accounts.find((a) => a.id === id);
   // The same customer in ORBIT. No button for the demo's made-up accounts, or when ORBIT's address isn't known
   const inOrbit = orbitAccountUrl(useOrbitSite(), id);
+  // ORBIT's technical health and engagement for this customer, exactly as ORBIT saved them
+  const orbitIndicators = useOrbitIndicators(sourceAccount ? id : undefined, role);
   const [draft, setDraft] = useState<Account | undefined>(sourceAccount);
   const [dirty, setDirty] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
@@ -348,6 +352,9 @@ export const AccountDetailPage: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {/* ORBIT's technical health and engagement, on every tab */}
+      <OrbitIndicatorsCard data={orbitIndicators} orbitUrl={inOrbit} />
 
       {/* Record Tabs */}
       <div className="tabs">

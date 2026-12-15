@@ -9,7 +9,9 @@ param(
     [string]$Tag = 'latest',
     [string]$GhcrOwner = 'owxn-r6',
     # People, roles and teams for ORBIT are managed here, and its menu links to it
-    [string]$AdminAppName = 'ca-admin-dev'
+    [string]$AdminAppName = 'ca-admin-dev',
+    # SAMSync's site: the switcher on ORBIT's logo and each customer's Open in SAMSync button link to it
+    [string]$SamSyncSiteAppName = 'ca-samsync-site-dev'
 )
 
 $ErrorActionPreference = 'Continue'
@@ -161,6 +163,8 @@ $apiEnvVars = @(
     'AUTH_SIGNING_KEY=secretref:auth-signing-key'
     'ORBIT_SIGNIN=samsync'
     "ORBIT_ADMIN_SITE=https://$AdminAppName.$defaultDomain"
+    # KEEP IN STEP with ORBIT_SAMSYNC_SITE in main.bicep. Without it ORBIT hides Open in SAMSync and the switcher
+    "ORBIT_SAMSYNC_SITE=https://$SamSyncSiteAppName.$defaultDomain"
     'ORBIT_LOCK_KEY=secretref:orbit-lock-key'
 )
 if (-not [string]::IsNullOrWhiteSpace($storageUrl)) { $apiEnvVars += "STORAGE_ACCOUNT_URL=$storageUrl" }

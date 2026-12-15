@@ -66,10 +66,24 @@ async function parseErrorResponse(res: Response, fallbackMessage?: string): Prom
   const msg =
     (typeof parsed?.error === 'string' && parsed.error) ||
     (typeof parsed?.message === 'string' && parsed.message) ||
+    validationMessage(parsed) ||
     (typeof parsed?.title === 'string' && parsed.title) ||
     fallbackMessage ||
     `API error ${res.status}`;
   return new ApiError(msg, res.status, parsed);
+}
+
+/**
+ * Turns an ASP.NET validation problem ({ title, errors: { Field: [messages] } }) into one readable
+ * message, so the user sees which field is wrong instead of "One or more validation errors occurred."
+ */
+export function validationMessage(parsed: Record<string, unknown> | undefined): string | undefined {
+  const errors = parsed?.errors;
+  if (!errors || typeof errors !== 'object' || Array.isArray(errors)) return undefined;
+  const messages = Object.values(errors as Record<string, unknown>)
+    .flatMap((v) => (Array.isArray(v) ? v : [v]))
+    .filter((m): m is string => typeof m === 'string' && m.trim() !== '');
+  return messages.length > 0 ? Array.from(new Set(messages)).join(' ') : undefined;
 }
 
 function extractFilenameFromDisposition(disposition: string | null): string | undefined {
