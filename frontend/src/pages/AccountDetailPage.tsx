@@ -11,10 +11,23 @@ import {
   UserPlus,
   X,
 } from 'lucide-react';
+import { fetchWithFallback } from '../api/client';
 import { useRole } from '../auth/RoleContext';
 import { CommentThread } from '../components/CommentThread';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
+import {
+  BILLING_SCHEDULES,
+  CatalogProduct,
+  HOT_LEVELS,
+  groupCatalogBySet,
+  MANAGED_SERVICE_TYPES,
+  PLATFORMS,
+  hotLevelBadgeClass,
+  locationAfterPlatformChange,
+  locationsFor,
+  selectOptions,
+} from '../data/accountFieldOptions';
 import { Account, AccountContact, AccountProduct, AccountRenewal } from '../types';
 
 type AccountTab =
@@ -29,7 +42,7 @@ type AccountTab =
 export const AccountDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { can } = useRole();
+  const { can, role } = useRole();
   const { showToast } = useToast();
   const {
     accounts,
@@ -56,6 +69,8 @@ export const AccountDetailPage: React.FC = () => {
   const [editingRenewal, setEditingRenewal] = useState<AccountRenewal | null>(null);
   const [editingContact, setEditingContact] = useState<AccountContact | null>(null);
   const [addingProduct, setAddingProduct] = useState<AccountProduct | null>(null);
+  const [productCatalog, setProductCatalog] = useState<CatalogProduct[]>([]);
+  const [catalogError, setCatalogError] = useState('');
 
   useEffect(() => {
     if (sourceAccount) {
@@ -88,6 +103,25 @@ export const AccountDetailPage: React.FC = () => {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   });
+
+  // The Product Name dropdown's choices come from the API, loaded the first time the drawer opens.
+  const needCatalog = addingProduct !== null && productCatalog.length === 0;
+  useEffect(() => {
+    if (!needCatalog) return;
+    let cancelled = false;
+    fetchWithFallback<CatalogProduct[]>('/account-products/catalog', role, [])
+      .then((res) => {
+        if (cancelled) return;
+        setProductCatalog(res.data);
+        setCatalogError(res.data.length === 0 ? 'The product list could not be loaded.' : '');
+      })
+      .catch(() => {
+        if (!cancelled) setCatalogError('The product list could not be loaded.');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [needCatalog, role]);
 
   if (!sourceAccount || !draft) {
     return (
@@ -132,7 +166,9 @@ export const AccountDetailPage: React.FC = () => {
       id: `ren-${Date.now()}`,
       accountId: sourceAccount.id,
       accountName: sourceAccount.name,
-      billingSchedule: draft.billingSchedule || 'Annual',
+      billingSchedule: (BILLING_SCHEDULES as readonly string[]).includes(draft.billingSchedule)
+        ? draft.billingSchedule
+        : BILLING_SCHEDULES[0],
       dealLength: '1 Year',
       startDate: today,
       endDate: today,
@@ -219,8 +255,8 @@ export const AccountDetailPage: React.FC = () => {
       accountId: sourceAccount.id,
       accountName: sourceAccount.name,
       productName: '',
-      productSet: 'Snow Core',
-      productVendor: 'Flexera / Snow',
+      productSet: '',
+      productVendor: '',
       orderReference: '',
       schedule: draft.billingSchedule || 'Annual',
       passedAggregationTest: true,
@@ -253,7 +289,10 @@ export const AccountDetailPage: React.FC = () => {
           <strong style={{ fontSize: 15 }}>{draft.name}</strong>
           <span className="badge badge-blue">{draft.customerType}</span>
           {draft.isHotCustomer && (
-            <span className="badge badge-red">
+            <span
+              className={`badge ${hotLevelBadgeClass(draft.hotEscalationLevel)}`}
+              title={draft.hotEscalationLevel ? `HOT escalation level: ${draft.hotEscalationLevel}` : undefined}
+            >
               <Flame size={12} /> HOT
             </span>
           )}
@@ -358,22 +397,45 @@ export const AccountDetailPage: React.FC = () => {
                   </select>
                 </div>
                 <div className="form-group">
-                  <label>Platform</label>
-                  <input
-                    className="input"
+                  <label htmlFor="acc-platform">Platform</label>
+                  <select
+                    id="acc-platform"
+                    className="select"
                     disabled={!canWrite}
                     value={draft.platform}
-                    onChange={(e) => patch({ platform: e.target.value })}
-                  />
+                    onChange={(e) =>
+                      patch({
+                        platform: e.target.value,
+                        platformLocation: locationAfterPlatformChange(e.target.value, draft.platformLocation),
+                      })
+                    }
+                  >
+                    <option value="">Select a platform</option>
+                    {selectOptions(PLATFORMS, draft.platform).map((o) => (
+                      <option key={o.value} value={o.value}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </select>
                 </div>
                 <div className="form-group">
-                  <label>Platform Location</label>
-                  <input
-                    className="input"
-                    disabled={!canWrite}
+                  <label htmlFor="acc-platform-location">Platform Location</label>
+                  <select
+                    id="acc-platform-location"
+                    className="select"
+                    disabled={!canWrite || locationsFor(draft.platform).length === 0}
                     value={draft.platformLocation}
                     onChange={(e) => patch({ platformLocation: e.target.value })}
-                  />
+                  >
+                    <option value="">
+                      {locationsFor(draft.platform).length === 0 ? 'Not applicable' : 'Select a location'}
+                    </option>
+                    {selectOptions(locationsFor(draft.platform), draft.platformLocation).map((o) => (
+                      <option key={o.value} value={o.value}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </select>
                 </div>
                 <div className="form-group">
                   <label>Account Manager</label>
@@ -777,13 +839,21 @@ export const AccountDetailPage: React.FC = () => {
                   />
                 </div>
                 <div className="form-group">
-                  <label>Managed Service Type</label>
-                  <input
-                    className="input"
+                  <label htmlFor="acc-managed-service-type">Managed Service Type</label>
+                  <select
+                    id="acc-managed-service-type"
+                    className="select"
                     disabled={!canWrite}
                     value={draft.managedServiceType ?? ''}
-                    onChange={(e) => patch({ managedServiceType: e.target.value })}
-                  />
+                    onChange={(e) => patch({ managedServiceType: e.target.value || undefined })}
+                  >
+                    <option value="">Select a type</option>
+                    {selectOptions(MANAGED_SERVICE_TYPES, draft.managedServiceType).map((o) => (
+                      <option key={o.value} value={o.value}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </select>
                 </div>
                 <div className="form-group full">
                   <label>Vendors</label>
@@ -912,13 +982,31 @@ export const AccountDetailPage: React.FC = () => {
           </div>
           <div className="card-body">
             <div className="form-group" style={{ maxWidth: 420 }}>
-              <label>HOT Escalation Level</label>
-              <input
-                className="input"
-                disabled={!canWrite}
-                value={draft.hotEscalationLevel ?? ''}
-                onChange={(e) => patch({ hotEscalationLevel: e.target.value })}
-              />
+              <label htmlFor="acc-hot-level">HOT Escalation Level</label>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <select
+                  id="acc-hot-level"
+                  className="select"
+                  disabled={!canWrite}
+                  value={draft.hotEscalationLevel ?? ''}
+                  onChange={(e) => patch({ hotEscalationLevel: e.target.value || undefined })}
+                >
+                  <option value="">Select a level</option>
+                  {selectOptions(HOT_LEVELS, draft.hotEscalationLevel).map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+                {draft.hotEscalationLevel && (
+                  <span
+                    className={`badge ${hotLevelBadgeClass(draft.hotEscalationLevel)}`}
+                    data-testid="hot-level-badge"
+                  >
+                    {draft.hotEscalationLevel}
+                  </span>
+                )}
+              </div>
             </div>
           </div>
         </div>
@@ -958,14 +1046,21 @@ export const AccountDetailPage: React.FC = () => {
                     </select>
                   </div>
                   <div className="form-group">
-                    <label>Billing Schedule</label>
-                    <input
-                      className="input"
+                    <label htmlFor="ren-billing-schedule">Billing Schedule</label>
+                    <select
+                      id="ren-billing-schedule"
+                      className="select"
                       value={editingRenewal.billingSchedule}
                       onChange={(e) =>
                         setEditingRenewal({ ...editingRenewal, billingSchedule: e.target.value })
                       }
-                    />
+                    >
+                      {selectOptions(BILLING_SCHEDULES, editingRenewal.billingSchedule).map((o) => (
+                        <option key={o.value} value={o.value}>
+                          {o.label}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                   <div className="form-group">
                     <label>Start Date</label>
@@ -1212,24 +1307,46 @@ export const AccountDetailPage: React.FC = () => {
               <div className="drawer-body">
                 <div className="form-grid">
                   <div className="form-group full">
-                    <label>Product Name *</label>
-                    <input
-                      className="input"
+                    <label htmlFor="ap-product-name">Product Name *</label>
+                    <select
+                      id="ap-product-name"
+                      className="select"
                       required
                       value={addingProduct.productName}
-                      onChange={(e) =>
-                        setAddingProduct({ ...addingProduct, productName: e.target.value })
-                      }
-                    />
+                      onChange={(e) => {
+                        const match = productCatalog.find((p) => p.productName === e.target.value);
+                        setAddingProduct({
+                          ...addingProduct,
+                          productName: e.target.value,
+                          productSet: match?.productSet ?? '',
+                          productVendor: match?.productVendor ?? '',
+                        });
+                      }}
+                    >
+                      <option value="">
+                        {productCatalog.length === 0 && !catalogError ? 'Loading products…' : 'Select a product'}
+                      </option>
+                      {groupCatalogBySet(productCatalog).map(([set, products]) => (
+                        <optgroup key={set} label={set}>
+                          {products.map((p) => (
+                            <option key={p.productName} value={p.productName}>
+                              {p.productName}
+                            </option>
+                          ))}
+                        </optgroup>
+                      ))}
+                    </select>
+                    {catalogError && <span style={{ color: 'var(--red-fg)', fontSize: 12 }}>{catalogError}</span>}
                   </div>
                   <div className="form-group">
-                    <label>Product Set</label>
+                    <label htmlFor="ap-product-set">Product Set</label>
                     <input
+                      id="ap-product-set"
                       className="input"
+                      readOnly
+                      disabled
+                      placeholder="Set by the product"
                       value={addingProduct.productSet}
-                      onChange={(e) =>
-                        setAddingProduct({ ...addingProduct, productSet: e.target.value })
-                      }
                     />
                   </div>
                   <div className="form-group">

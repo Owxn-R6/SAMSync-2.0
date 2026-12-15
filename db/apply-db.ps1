@@ -22,7 +22,8 @@ $sqlFiles = @(
     (Join-Path $scriptDir '010_samsync_calendar.sql'),
     (Join-Path $scriptDir '011_admin_console_and_shared_pages.sql'),
     (Join-Path $scriptDir '012_connector_platform.sql'),
-    (Join-Path $scriptDir '013_document_generator.sql')
+    (Join-Path $scriptDir '013_document_generator.sql'),
+    (Join-Path $scriptDir '015_account_dropdown_lookups.sql')   # 014 is a one-off, run by hand
 )
 
 $securePwd = Read-Host -AsSecureString "Enter PostgreSQL password for '$AdminUser'"

@@ -88,6 +88,8 @@ public sealed class PostgresSamSyncRepository(
         {
             AccountId = id,
             CustomerType = string.IsNullOrWhiteSpace(account.CustomerType) ? "Platform" : account.CustomerType,
+            PlatformLookupId = await ResolveLookupIdAsync(PlatformCategory, account.Platform, now, ct),
+            PlatformLocationLookupId = await ResolveLookupIdAsync(PlatformLocationCategory, account.PlatformLocation, now, ct),
             IsManagedService = account.IsManagedService,
             ManagedServiceType = account.ManagedServiceType,
             IsHotCustomer = account.IsHotCustomer,
@@ -153,6 +155,11 @@ public sealed class PostgresSamSyncRepository(
         if (profile is not null)
         {
             profile.CustomerType = string.IsNullOrWhiteSpace(updated.CustomerType) ? profile.CustomerType : updated.CustomerType;
+            profile.PlatformLookupId = await ResolveLookupIdAsync(PlatformCategory, updated.Platform, now, ct);
+            profile.PlatformLocationLookupId = await ResolveLookupIdAsync(PlatformLocationCategory, updated.PlatformLocation, now, ct);
+            profile.IntelVendorsJson = JsonSerializer.Serialize(
+                (updated.Vendors ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
+                JsonOptions);
             profile.IsManagedService = updated.IsManagedService;
             profile.ManagedServiceType = updated.ManagedServiceType;
             profile.IsHotCustomer = updated.IsHotCustomer;
@@ -166,6 +173,46 @@ public sealed class PostgresSamSyncRepository(
         await db.SaveChangesAsync(ct);
         updated.Id = id;
         return updated;
+    }
+
+    private const string PlatformCategory = "Platform";
+    private const string PlatformLocationCategory = "PlatformLocation";
+
+    /// <summary>
+    /// Platform and platform location are stored as rows of samsync.lookup_catalog. Finds the row whose
+    /// display name matches, or adds one (the controller has already checked the value is allowed).
+    /// An empty value clears the field.
+    /// </summary>
+    private async Task<Guid?> ResolveLookupIdAsync(string category, string? displayName, DateTimeOffset now, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(displayName)) return null;
+        var name = displayName.Trim();
+
+        var existing = db.LookupCatalog.Local.FirstOrDefault(l => l.Category == category && l.DisplayName == name)
+            ?? await db.LookupCatalog.FirstOrDefaultAsync(l => l.Category == category && l.DisplayName == name, ct);
+        if (existing is not null) return existing.Id;
+
+        var baseCode = new string(name.ToLowerInvariant().Select(c => char.IsLetterOrDigit(c) ? c : '_').ToArray()).Trim('_');
+        var code = baseCode;
+        for (var n = 2; await db.LookupCatalog.AnyAsync(l => l.Category == category && l.Code == code, ct)
+            || db.LookupCatalog.Local.Any(l => l.Category == category && l.Code == code); n++)
+        {
+            code = $"{baseCode}_{n}";
+        }
+
+        var item = new SamLookupItem
+        {
+            Id = Guid.NewGuid(),
+            Category = category,
+            Code = code,
+            DisplayName = name,
+            SortOrder = 100,
+            IsActive = true,
+            CreatedAt = now,
+            UpdatedAt = now
+        };
+        db.LookupCatalog.Add(item);
+        return item.Id;
     }
 
     public async Task<bool> DeleteAccountAsync(string id, string actorEmail, CancellationToken ct = default)
