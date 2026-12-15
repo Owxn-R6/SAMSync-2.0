@@ -5,6 +5,8 @@
 //   title  a few words. text: one or two plain sentences saying what changed and how to use it
 // ORBIT's service remembers each person's newest seen id (news.seen in OrbitStore.cs), so New follows them to any computer
 const NEWS = [
+  { id: '2026-12-15-06-home', title: 'Briefing is now Home', text: 'The first page in the menu, with your greeting and a door into each team, is now called Home. Nothing on it has moved.' },
+  { id: '2026-12-15-05-faster', title: 'ORBIT opens faster', text: 'ORBIT now loads in one go and your browser keeps it, so switching from SAMSync or coming back later is quicker.' },
   { id: '2026-12-15-04-switcher', title: 'Jump between ORBIT and SAMSync', text: 'Click the ORBIT logo at the top of the menu to switch to SAMSync, and the SAMSync logo to come back. One sign-in works for both.' },
   { id: '2026-12-15-03-change-password', title: 'Change your password from your name', text: 'Click your name at the bottom of the menu. It changes your password for ORBIT and SAMSync together.' },
   { id: '2026-12-15-02-password-rules', title: 'Stronger passwords', text: 'Passwords now need at least 12 characters, with a capital, a small letter, a number and a special character, and can\'t contain your name or email.' },

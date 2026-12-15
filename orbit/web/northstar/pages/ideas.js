@@ -6,12 +6,12 @@ const INBOX = 'Orbit Sync';   // the shared inbox ideas go to
 const PAIN = [['stop', 'Stops me working', 'r'], ['slow', 'Slows me down', 'a'], ['nice', 'Nice to have', '']];
 const IKIND = ['New feature', 'Change something', "Something's broken"], IOFTEN = ['Daily', 'Weekly', 'Now and then'];
 // A new team adds itself to this list. A new page has to be added by hand, and to herePage below
-const IWHERE = ['The whole app', 'Briefing', 'Customers', "A customer's page", 'Team actions', 'How ORBIT works', ...TEAMS.map((T) => T.n), 'People & access', 'Sources', 'Somewhere else'];
+const IWHERE = ['The whole app', 'Home', 'Customers', "A customer's page", 'Team actions', 'How ORBIT works', ...TEAMS.map((T) => T.n), 'People & access', 'Sources', 'Somewhere else'];
 const myTeam = () => (ME.home ? teamOf(ME.home).n : 'No team yet');
 /* ---- the form. What's typed is kept in IDRAFT, so closing it by accident loses nothing */
 let IDRAFT = null;
 // Fills in "Where in ORBIT?" with the page they were on
-const herePage = () => (S.cust ? "A customer's page" : S.set ? 'Sources' : S.view === 'team' ? teamOf(S.team).n + (S.tt ? `: ${TEAM_MENU[S.tt]}` : '') : { brief: 'Briefing', customers: 'Customers', work: 'Team actions', platform: 'How ORBIT works', people: 'People & access', sources: 'Sources' }[S.view] || 'The whole app');
+const herePage = () => (S.cust ? "A customer's page" : S.set ? 'Sources' : S.view === 'team' ? teamOf(S.team).n + (S.tt ? `: ${TEAM_MENU[S.tt]}` : '') : { brief: 'Home', customers: 'Customers', work: 'Team actions', platform: 'How ORBIT works', people: 'People & access', sources: 'Sources' }[S.view] || 'The whole app');
 function openIdea() {
   const old = document.getElementById('ideawrap'); if (old && !old.classList.contains('closing')) return; if (old) old.remove();
   IDRAFT = IDRAFT || { kind: IKIND[0], want: '', help: '', pain: '', often: '', shot: '' }; IDRAFT.where = herePage(); const D = IDRAFT;
