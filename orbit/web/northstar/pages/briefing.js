@@ -11,6 +11,7 @@ function brief() {
       <h1 class="hello display">${hello()}, ${E(ME.name.split(' ')[0])}.</h1></div>
     <div class="askbar reveal" style="--i:1"><button class="field" data-ask="">${ic('spark')}Find a customer, or ask ORBIT anything…</button></div>
     ${ME.home ? '' : `<div class="note reveal" style="--i:1">${ic('users')}<span>ORBIT doesn't know which team you're in. Ask whoever looks after the admin console to set it, and this page will lead with your team.</span></div>`}
-    <div class="doors">${order.map(door).join('')}</div></div>`;
+    <div class="doors">${order.map(door).join('')}</div>
+    ${newsCard()}</div>`;   // What's New, under the teams (shared/whats-new.js)
 }
 const hello = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'; };

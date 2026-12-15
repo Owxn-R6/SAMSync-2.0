@@ -1,0 +1,41 @@
+// What's New: the card under the team doors on the Briefing, so people know what changed since they last signed in.
+// TO ANNOUNCE AN UPDATE: add it at the TOP of NEWS in the same change that ships it. Never reuse or reorder ids.
+//   id     the date it went live, a two-digit number for that day (01, 02…), then a short name: 2026-12-15-03-switcher.
+//          Ids must sort in the order they shipped, because "seen" is simply the newest id somebody has seen
+//   title  a few words. text: one or two plain sentences saying what changed and how to use it
+// ORBIT's service remembers each person's newest seen id (news.seen in OrbitStore.cs), so New follows them to any computer
+const NEWS = [
+  { id: '2026-12-15-04-switcher', title: 'Jump between ORBIT and SAMSync', text: 'Click the ORBIT logo at the top of the menu to switch to SAMSync, and the SAMSync logo to come back. One sign-in works for both.' },
+  { id: '2026-12-15-03-change-password', title: 'Change your password from your name', text: 'Click your name at the bottom of the menu. It changes your password for ORBIT and SAMSync together.' },
+  { id: '2026-12-15-02-password-rules', title: 'Stronger passwords', text: 'Passwords now need at least 12 characters, with a capital, a small letter, a number and a special character, and can\'t contain your name or email.' },
+  { id: '2026-12-15-01-temporary-password', title: 'Choose your own password in ORBIT', text: 'Been given a temporary password? Sign in to ORBIT with it and you\'ll be asked to choose your own, with no need to visit SAMSync first.' },
+];
+const newsNew = (n) => n.id > (ME.newsSeen || '');
+const newsDate = (n) => new Date(n.id.slice(0, 10) + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+const newsRow = (n) => `<li class="wn-item ${newsNew(n) ? 'is-new' : ''}"><div class="wn-top">${newsNew(n) ? '<span class="wn-tag">New</span>' : ''}<b>${E(n.title)}</b><time datetime="${n.id.slice(0, 10)}">${newsDate(n)}</time></div><p>${E(n.text)}</p></li>`;
+
+// The card: the three latest, with New on any they haven't seen. "Got it" or "See all updates" marks them all seen
+// still: redrawn in place, so it doesn't slide in again
+function newsCard(still) {
+  if (!NEWS.length) return '';
+  const fresh = NEWS.filter(newsNew).length;
+  return `<section class="whatsnew ${still ? '' : 'reveal'}" style="--i:${2 + seen().length}" aria-labelledby="wnh">
+    <div class="wn-head"><h2 id="wnh">What's new${fresh ? ` <span class="wn-count">${fresh} new</span>` : ''}</h2>
+      <div class="wn-acts">${NEWS.length > 3 ? '<button class="btn sm q" data-news="all">See all updates</button>' : ''}${fresh ? '<button class="btn sm" data-news="seen">Got it</button>' : ''}</div></div>
+    <ul class="wn-list">${NEWS.slice(0, 3).map(newsRow).join('')}</ul></section>`;
+}
+// Marks everything seen: straight away on this page, then saved for next time. If saving fails it just shows as New again next visit
+function newsSeen() {
+  if (!NEWS.length || !NEWS.some(newsNew)) return;
+  ME.newsSeen = NEWS[0].id;
+  api({ op: 'news.seen', seen: NEWS[0].id });
+}
+const newsRedraw = () => { const c = document.querySelector('.whatsnew'); if (c) c.outerHTML = newsCard(true); };
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-news]'); if (!b) return;
+  if (b.dataset.news === 'all') {
+    // The full list shows New as it was before opening it, then they're all seen
+    pBox(`<div class="card-h"><h3 id="pmh">What's new in ORBIT</h3></div><ul class="wn-list wn-all">${NEWS.map(newsRow).join('')}</ul><div class="pfoot"><span class="grow"></span><button class="btn sm" data-pp="close">Close</button></div>`);
+  }
+  newsSeen(); newsRedraw();
+});

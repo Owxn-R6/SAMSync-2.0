@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useEffect, useState } from 'react';
-import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   BarChart3,
   Briefcase,
@@ -25,6 +25,8 @@ import {
 } from 'lucide-react';
 import { SamSyncLogo } from './SamSyncLogo';
 import { NotificationCenter } from './NotificationCenter';
+import { PlatformSwitcher } from './PlatformSwitcher';
+import { ChangePasswordDialog } from './ChangePasswordDialog';
 import { useRole } from '../auth/RoleContext';
 import { usePageContent } from '../context/PageContentContext';
 import { useTheme } from '../context/ThemeContext';
@@ -91,6 +93,11 @@ export const Layout: React.FC = () => {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [apiConnected, setApiConnected] = useState(isAuthenticatedMode);
   const [adminConsoleUrl, setAdminConsoleUrl] = useState<string | null>(null);
+  // ORBIT's address comes from the API. Running on this PC with no API (demo), it points at ORBIT's local test server instead
+  const [orbitUrl, setOrbitUrl] = useState<string | null>(
+    import.meta.env.DEV ? 'http://localhost:8797/northstar/index.html' : null
+  );
+  const [passwordOpen, setPasswordOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [stoppingImpersonation, setStoppingImpersonation] = useState(false);
@@ -115,9 +122,15 @@ export const Layout: React.FC = () => {
           if (cancelled) return;
           setApiConnected(r.ok);
           if (r.ok) {
-            const data = (await r.json().catch(() => null)) as { adminConsoleUrl?: string | null } | null;
+            const data = (await r.json().catch(() => null)) as {
+              adminConsoleUrl?: string | null;
+              orbitUrl?: string | null;
+            } | null;
             if (!cancelled && data && typeof data.adminConsoleUrl === 'string' && data.adminConsoleUrl) {
               setAdminConsoleUrl(data.adminConsoleUrl);
+            }
+            if (!cancelled && data && typeof data.orbitUrl === 'string' && data.orbitUrl) {
+              setOrbitUrl(data.orbitUrl);
             }
           }
         })
@@ -210,9 +223,8 @@ export const Layout: React.FC = () => {
       >
         {/* No top bar: everything that was in it now lives in this menu, the way ORBIT does it */}
         <div className="sidebar-brand">
-          <Link to="/" className="brand-mark" aria-label="SAMSync Home">
-            <SamSyncLogo className="brand-logo" tone="chrome" decorative />
-          </Link>
+          {/* The logo switches between SAMSync and ORBIT, which share one sign-in */}
+          <PlatformSwitcher orbitUrl={orbitUrl} />
           <div className="sidebar-brand-actions">
             {!collapsed && <NotificationCenter apiConnected={apiConnected} />}
             <button
@@ -391,11 +403,20 @@ export const Layout: React.FC = () => {
           </div>
 
           <div className="sidebar-me">
-            <span className="me-avatar" aria-hidden="true">{initials}</span>
-            <span className="me-text nav-label">
-              <b>{currentUserName}</b>
-              <small>{role}</small>
-            </span>
+            {/* Click your name to change your password (one password for SAMSync and ORBIT). Not while viewing as somebody else */}
+            <button
+              type="button"
+              className="sidebar-me-btn"
+              onClick={() => setPasswordOpen(true)}
+              disabled={isImpersonating}
+              title={isImpersonating ? currentUserName : 'Change your password'}
+            >
+              <span className="me-avatar" aria-hidden="true">{initials}</span>
+              <span className="me-text nav-label">
+                <b>{currentUserName}</b>
+                <small>{role}</small>
+              </span>
+            </button>
             {isAuthenticatedMode && (
               <button
                 type="button"
@@ -488,6 +509,7 @@ export const Layout: React.FC = () => {
           <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
         </Suspense>
       )}
+      {passwordOpen && <ChangePasswordDialog onClose={() => setPasswordOpen(false)} />}
       {helpOpen && (
         <Suspense fallback={null}>
           <HelpDrawer open={helpOpen} onClose={() => setHelpOpen(false)} />

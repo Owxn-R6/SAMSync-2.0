@@ -101,6 +101,42 @@ public sealed class SamSyncLogin
         return Person(id, email, name, role, team);
     }
 
+    // Changing your own password from ORBIT's menu, while signed in. The same checks as SAMSync's change-password:
+    // the current one must be right (wrong tries count towards the 15-minute lock), and the new one must pass PasswordRules.
+    // code: "signin" (not signed in any more), "wrong" (current password), "pass" (the new one), or "locked"
+    public bool ChangePassword(string cookie, string old, string pass, out string error, out string code)
+    {
+        error = "You've been signed out. Sign in again."; code = "signin";
+        var who = Who(cookie); Guid id;
+        if (who == null || !Guid.TryParse(who.Id.Substring("samsync:".Length), out id)) return false;
+        code = "wrong"; error = "Your current password isn't right.";
+        if (string.IsNullOrEmpty(old) || old.Length > 500) return false;
+        string hash; bool locked;
+        using (var ask = data.CreateCommand("SELECT password_hash, coalesce(locked_until > now(), false) FROM shared.local_credentials WHERE user_id = @id"))
+        {
+            ask.Parameters.AddWithValue("id", id);
+            using (var r = ask.ExecuteReader()) { if (!r.Read()) return false; hash = r.GetString(0); locked = r.GetBoolean(1); }
+        }
+        if (locked) { code = "locked"; error = "Too many wrong tries. Try again in 15 minutes."; return false; }
+        if (!Matches(hash, old))
+        {
+            using (var ask = data.CreateCommand("UPDATE shared.local_credentials SET failed_attempts = failed_attempts + 1, locked_until = CASE WHEN failed_attempts + 1 >= 5 THEN now() + interval '15 minutes' ELSE locked_until END, updated_at = now() WHERE user_id = @id"))
+            { ask.Parameters.AddWithValue("id", id); ask.ExecuteNonQuery(); }
+            Log(id, "PasswordChangeFailed"); return false;
+        }
+        code = "pass";
+        error = PasswordRules.Problem(pass, who.Name, who.Email); if (error != null) return false;
+        if (pass == old) { error = "Choose a different password from your current one."; return false; }
+        // Only if it hasn't changed meanwhile (on the other site, say), so two changes at once can't both win
+        using (var ask = data.CreateCommand("UPDATE shared.local_credentials SET password_hash = @new, must_change_password = false, failed_attempts = 0, locked_until = NULL, password_updated_at = now(), updated_at = now() WHERE user_id = @id AND password_hash = @old"))
+        {
+            ask.Parameters.AddWithValue("id", id); ask.Parameters.AddWithValue("new", Hash(pass)); ask.Parameters.AddWithValue("old", hash);
+            if (ask.ExecuteNonQuery() != 1) { code = "wrong"; error = "Your password was just changed somewhere else. Try again."; return false; }
+        }
+        Log(id, "PasswordChanged"); error = null; code = null;
+        return true;
+    }
+
     // Stored exactly as SAMSync stores it, so either site can check it
     string Hash(string pass)
     {

@@ -518,6 +518,13 @@ resource samsyncApiApp 'Microsoft.App/containerApps@2024-03-01' = {
                 name: 'ADMIN_CONSOLE_URL'
                 value: 'https://ca-admin-${environmentName}.${acaEnv.properties.defaultDomain}'
               }
+            ] : [],
+            // For the SAMSync / ORBIT switcher on the logo
+            enableOrbit ? [
+              {
+                name: 'ORBIT_SITE_URL'
+                value: 'https://ca-orbit-site-${environmentName}.${acaEnv.properties.defaultDomain}'
+              }
             ] : []
           )
         }
@@ -1068,6 +1075,11 @@ resource orbitApiApp 'Microsoft.App/containerApps@2024-03-01' = if (enableOrbit)
               {
                 name: 'ORBIT_ADMIN_SITE'
                 value: enableAdminConsole ? 'https://ca-admin-${environmentName}.${acaEnv.properties.defaultDomain}' : ''
+              }
+              {
+                // For the ORBIT / SAMSync switcher on the logo
+                name: 'ORBIT_SAMSYNC_SITE'
+                value: 'https://ca-samsync-site-${environmentName}.${acaEnv.properties.defaultDomain}'
               }
               {
                 name: 'ConnectionStrings__Default'

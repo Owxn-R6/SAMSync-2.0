@@ -87,6 +87,7 @@ public class OrbitStore
     bool Outside { get { return outside != null; } }
     bool Console { get { return outside == "samsync"; } }   // people are managed in the admin console, not here
     public string AdminSite = "";   // where that is, for admins' menu
+    public string SamSyncSite = "";   // where SAMSync is, for the switcher on the logo (everybody next to SAMSync)
     readonly List<Done> done = new List<Done>();   // log lines waiting for the next Commit, when the log is kept outside the saved file
     readonly string firstAdmin;   // the email allowed to set a new ORBIT up in Azure. Otherwise it would be whoever found the address first
     // folder: where the saved file goes. engine, samplesFile and locker can be left out in tests that don't need them
@@ -150,6 +151,15 @@ public class OrbitStore
             return;
         }
         if (op == "save") { SaveEntry(me, q, a); return; }
+        // What's New on the Briefing: the newest update this person has seen (an id from whats-new.js), so newer ones show as New on any computer.
+        // Only about themselves, so look-only accounts can do it too. Ids are a date then a short name: 2026-12-15-switcher
+        if (op == "news.seen")
+        {
+            string seen = Str(q, "seen");
+            if (!Regex.IsMatch(seen, @"\A\d{4}-\d{2}-\d{2}(-[a-z0-9]+){0,6}\z") || seen.Length > 60) throw new Refused("bad", "That request wasn't understood.");
+            if (string.CompareOrdinal(seen, Str(me, "newsSeen")) > 0) { me["newsSeen"] = seen; Commit(false); }   // never goes backwards, so an old tab can't undo it
+            a["me"] = Me(me); return;
+        }
 
         if (!Bool(me, "admin")) throw new Refused("denied", "Only an ORBIT admin can do that.");
         if (Console && (op == "people" || op == "person" || op == "active")) throw new Refused("denied", "People are managed in the admin console, for SAMSync and ORBIT together.");
@@ -796,7 +806,8 @@ public class OrbitStore
     {
         var d = new Dictionary<string, object>();
         foreach (var k in new[] { "id", "name", "user", "home", "areas", "admin" }) d[k] = p[k];
-        d["view"] = Bool(p, "view"); d["console"] = Console && Bool(p, "admin") ? AdminSite : "";
+        d["view"] = Bool(p, "view"); d["console"] = Console && Bool(p, "admin") ? AdminSite : ""; d["samsync"] = Console ? SamSyncSite : "";   // for the switcher on the logo: ORBIT and SAMSync only
+        d["newsSeen"] = Str(p, "newsSeen");   // What's New: the newest update they've seen
         return d;
     }
     Dictionary<string, object> Public(Dictionary<string, object> p)

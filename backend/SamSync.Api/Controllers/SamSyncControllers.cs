@@ -17,6 +17,9 @@ public sealed class HealthController(ISamSyncRepository repo, IConfiguration con
     {
         var (mode, dbOk) = await repo.GetHealthAsync(ct);
         var adminConsoleUrl = configuration["ADMIN_CONSOLE_URL"]?.Trim().TrimEnd('/');
+        // Where ORBIT is, for the switcher on SAMSync's logo. Only a whole https address is passed on
+        var orbitUrl = configuration["ORBIT_SITE_URL"]?.Trim().TrimEnd('/');
+        if (!Uri.TryCreate(orbitUrl, UriKind.Absolute, out var orbitUri) || orbitUri.Scheme != Uri.UriSchemeHttps) orbitUrl = null;
         return Ok(new
         {
             status = "healthy",
@@ -25,6 +28,7 @@ public sealed class HealthController(ISamSyncRepository repo, IConfiguration con
             dataMode = mode,
             dbConnected = dbOk,
             adminConsoleUrl = string.IsNullOrWhiteSpace(adminConsoleUrl) ? null : adminConsoleUrl,
+            orbitUrl,
         });
     }
 }

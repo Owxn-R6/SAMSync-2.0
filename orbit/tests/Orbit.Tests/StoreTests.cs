@@ -51,6 +51,14 @@ static class StoreTests
         eve = who("eve", "ReadOnly", "SAM Technical"); Check("and losing it", save(eve, eves, "cust", "Y Ltd", null).Code == "denied" && !ask(eve, new object[] { "op", "sync", "token", eves }).Yes("me", "admin"));
         Check("ReadOnly can look at everything and change nothing", ask(eve, new object[] { "op", "sync", "token", eves }).Yes("me", "view") && new[] { "cust", "plats", "am", "svc", "align", "rules", "logos", "raised" }.All(s => save(eve, eves, s, "X Ltd", "x").Code == "denied") && save(eve, eves, "am", "X Ltd", null).Code == "denied");
         Check("a role ORBIT doesn't know is treated the same", enter(who("odd", "Owner", "SAM Technical")).Yes("me", "view") && enter(who("odd", null, null)).Yes("me", "view") && enter(who("odd", "admin ", "")).Yes("me", "view") && !enter(who("odd", "admin", "")).Yes("me", "admin"));
+        Section("What's New on the Briefing");
+        Func<Visitor, string, string, Answer> news = (v, t, s) => ask(v, new object[] { "op", "news.seen", "token", t, "seen", s });
+        Check("somebody new has seen nothing, and the switcher knows where SAMSync is only when told", enter(rob).Text("me", "newsSeen") == "" && enter(rob).Text("me", "samsync") == "");
+        Check("marking an update seen is remembered for next time", news(rob, robs, "2026-12-15-04-switcher").Ok && enter(rob).Text("me", "newsSeen") == "2026-12-15-04-switcher");
+        Check("an older tab can't make old updates New again", news(rob, robs, "2026-12-15-01-temporary-password").Ok && enter(rob).Text("me", "newsSeen") == "2026-12-15-04-switcher");
+        Check("it's only about yourself, so look-only accounts can do it too", news(eve, eves, "2026-12-15-04-switcher").Ok && ask(eve, new object[] { "op", "sync", "token", eves }).Text("me", "newsSeen") == "2026-12-15-04-switcher");
+        Check("only an update's id is accepted", new[] { "", "latest", "2026-12-15 x", "2026-12-15-<b>", "2026-12-15-" + new string('a', 60) }.All(s => news(rob, robs, s).Code == "bad"));
+        Check("and nobody else's is changed", enter(who("sam", "Lead", "Delivery")).Text("me", "newsSeen") == "");
         Check("ORBIT's own people list is closed, even to admins", new[] { "people", "person", "active", "reset" }.All(op => ask(rob, new object[] { "op", op, "token", robs, "name", "Mal", "user", "mal@softcat.example", "home", "tech", "admin", true }).Code == "denied"));
         Check("nobody gets in without being signed in to SAMSync", enter(null).Code == "signin" && enter(new Visitor { Email = "rob@softcat.example", Role = "Admin" }).Code == "signin" && ask(eve, new object[] { "op", "sync", "token", robs }).Code == "signin");
         var moved = who("new", "Support", "Delivery"); moved.Email = "rob@softcat.example"; Check("somebody given an old email gets their own account, not the last person's", enter(moved).Ok && enter(moved).Text("me", "id") != enter(rob).Text("me", "id") && !enter(moved).Yes("me", "admin"));
