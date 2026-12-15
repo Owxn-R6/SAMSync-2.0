@@ -1,0 +1,109 @@
+/* Engagement, made to show off (eng-view.js). ORBIT's own look and theme colours only; red, amber and green glow, softer in Light.
+   The hero card reuses the Technical health card's layout (.bh in sam-technical/styles/present.css) */
+.engpage, #peek[data-kind="eng"] { --glow: 1; } [data-theme="light"] .engpage, [data-theme="light"] #peek[data-kind="eng"] { --glow: .55; }
+
+/* ---------- the hero card: renewals at risk ---------- */
+.eh-risk { display: flex; align-items: center; gap: 12px; padding: 10px 16px 10px 14px; border-radius: 12px; text-align: left; border: 1px solid color-mix(in srgb, var(--red) 38%, var(--line));
+  background: radial-gradient(130% 130% at 0 0, color-mix(in srgb, var(--red) calc(16% * var(--glow)), transparent), transparent 70%), var(--surface); transition: border-color .18s, transform .18s var(--ease); }
+.eh-risk:hover { border-color: var(--red); transform: translateY(-1px); }
+.eh-risk > b { font-size: 30px; line-height: 1; color: var(--red); text-shadow: 0 0 calc(18px * var(--glow)) color-mix(in srgb, var(--red) 60%, transparent); }
+.eh-risk > span { display: flex; flex-direction: column; font-size: 13.5px; font-weight: 600; } .eh-risk small { font-size: 12px; font-weight: 400; color: var(--muted); }
+.eh-risk.ok { border-color: var(--line); background: var(--surface); } .eh-risk.ok > b { color: var(--green); text-shadow: 0 0 calc(18px * var(--glow)) color-mix(in srgb, var(--green) 55%, transparent); }
+
+/* ---------- the renewal radar ---------- */
+.er { padding: 22px 24px 14px; margin: 0 0 22px; }
+.er-h { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
+.er-h h3 { margin: 4px 0 0; font-size: 21px; }
+.er-key { display: flex; align-items: center; gap: 12px; font-size: 12px; color: var(--muted); }
+.er-key .pill.r, .er-key .pill.g { box-shadow: 0 0 calc(12px * var(--glow)) color-mix(in srgb, currentColor 30%, transparent), inset 0 0 0 1px color-mix(in srgb, currentColor 25%, transparent); }
+.er-wrap { display: grid; grid-template-columns: 66px minmax(0, 1fr); gap: 10px; }
+.er-y { position: relative; } .er-y span { position: absolute; right: 0; transform: translateY(-50%); font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+.er-plot { position: relative; height: 340px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface-2); }
+.er.big .er-plot { height: min(54vh, 560px); }
+.er-zone { position: absolute; pointer-events: none; }
+.er-zone.danger { border-radius: 11px 0 0 0; background: linear-gradient(135deg, color-mix(in srgb, var(--red) calc(24% * var(--glow)), transparent), color-mix(in srgb, var(--red) calc(7% * var(--glow)), transparent));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--red) 32%, transparent), inset 0 0 calc(40px * var(--glow)) color-mix(in srgb, var(--red) 18%, transparent); }
+.er-zone.watch { background: color-mix(in srgb, var(--amber) calc(9% * var(--glow)), transparent); }
+.er-zone em { position: absolute; left: 10px; top: 8px; font-style: normal; font-size: 10.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--red); }
+.er-zone.watch em { color: var(--amber); }
+.er-gx, .er-gy { position: absolute; pointer-events: none; } .er-gx { top: 0; bottom: 0; border-left: 1px dashed var(--line-2); } .er-gy { left: 0; right: 0; border-top: 1px dashed var(--line-2); }
+.er-x { position: relative; height: 30px; margin-left: 76px; } .er-x span { position: absolute; top: 8px; transform: translateX(-50%); font-size: 11.5px; color: var(--muted); }
+.er-x .er-axis { left: auto; right: 0; top: 8px; transform: none; padding-left: 8px; background: var(--surface); color: var(--text-2); font-weight: 600; }
+.er-dot { position: absolute; z-index: 1; width: var(--s); height: var(--s); margin: calc(var(--s) / -2) 0 0 calc(var(--s) / -2); border-radius: 50%; background: var(--c);
+  box-shadow: 0 0 calc(16px * var(--glow)) color-mix(in srgb, var(--c) 75%, transparent), 0 0 0 2px var(--surface-2); transition: transform .2s var(--ease); animation: erin .55s var(--ease) backwards; animation-delay: calc(120ms + var(--i, 0) * 35ms); }
+.er-dot.r { --c: var(--red); } .er-dot.a { --c: var(--amber); } .er-dot.g { --c: var(--green); }
+.er-dot:hover, .er-dot:focus-visible { z-index: 4; transform: scale(1.22); outline: none; }
+.er-dot.hot::after { content: ''; position: absolute; inset: -7px; border-radius: 50%; border: 2px solid var(--c); opacity: 0; animation: erping 2.2s ease-out infinite; pointer-events: none; }
+.er-dot em { position: absolute; left: calc(100% + 7px); top: 50%; transform: translateY(calc(-50% + var(--ly, 0px))); font-style: normal; font-size: 12px; font-weight: 600; white-space: nowrap; color: var(--text); pointer-events: none; text-shadow: 0 0 4px var(--surface-2), 0 0 8px var(--surface-2); }
+.er-dot.right em { left: auto; right: calc(100% + 7px); }
+.er.big .er-dot em { font-size: 15px; }
+.er-tip { position: absolute; left: 50%; bottom: calc(100% + 10px); z-index: 5; display: flex; flex-direction: column; gap: 2px; padding: 9px 12px; border-radius: 10px; text-align: left; white-space: nowrap;
+  font-size: 12px; color: var(--text-2); background: var(--surface); border: 1px solid var(--line-2); box-shadow: var(--shadow); opacity: 0; pointer-events: none; transform: translate(-50%, 4px); transition: opacity .15s, transform .15s var(--ease); }
+.er-tip b { font-size: 13px; color: var(--text); }
+.er-dot:hover .er-tip, .er-dot:focus-visible .er-tip { opacity: 1; transform: translate(-50%, 0); }
+@keyframes erin { from { opacity: 0; transform: scale(.2); } }
+@keyframes erping { 0% { opacity: .85; transform: scale(.75); } 100% { opacity: 0; transform: scale(1.8); } }
+
+/* ---------- the biggest wins ---------- */
+.ews { margin: 0 0 18px; }
+.ews-h { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; margin: 0 0 12px; font-size: 15px; } .ews-h small { font-size: 12.5px; font-weight: 400; color: var(--muted); }
+.ews-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.ew { position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 18px 18px 16px; text-align: left;
+  border-color: color-mix(in srgb, var(--green) 26%, var(--line)); background: radial-gradient(120% 90% at 0 0, color-mix(in srgb, var(--green) calc(11% * var(--glow)), transparent), transparent 60%), var(--surface); transition: border-color .18s, transform .18s var(--ease); }
+.ew::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 2px; background: linear-gradient(90deg, transparent, var(--green), transparent); box-shadow: 0 0 calc(14px * var(--glow)) var(--green); }
+.ew:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--green) 55%, var(--line)); } .ew.on { border-color: var(--tc); box-shadow: 0 0 0 1px var(--tc), var(--shadow); }
+.ew-n { font-size: 40px; line-height: 1; color: var(--green); text-shadow: 0 0 calc(24px * var(--glow)) color-mix(in srgb, var(--green) 55%, transparent); }
+.ew small { font-size: 12px; color: var(--muted); } .ew h4 { margin: 8px 0 0; font-size: 14.5px; line-height: 1.35; } .ew-who { font-size: 12.5px; color: var(--text-2); }
+.ew .pill { margin-top: 8px; }
+
+/* ---------- each row: the parts as small bars, and the quickest win ---------- */
+.emid { flex: 1; min-width: 0; display: flex; align-items: center; gap: 18px; }
+.ebars { flex: none; display: flex; align-items: flex-end; gap: 4px; height: 26px; }
+.ebars i { position: relative; width: 7px; height: 100%; border-radius: 4px; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); }
+.ebars i::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: calc(max(.1, var(--v)) * 100%); border-radius: 4px; background: var(--c); box-shadow: 0 0 calc(8px * var(--glow)) color-mix(in srgb, var(--c) 70%, transparent); transform-origin: bottom; animation: ebar .6s var(--ease) backwards; }
+@keyframes ebar { from { transform: scaleY(0); } }
+.ewin { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; color: var(--text-2); }
+.ewin b { margin-right: 7px; color: var(--green); font-weight: 700; } .ewin.done { color: var(--green); }
+
+/* ---------- the panel ---------- */
+#peek .ep h4 { margin: 0 0 10px; font-size: 12.5px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+.ep-hero { display: grid; grid-template-columns: 160px minmax(0, 1fr); align-items: center; gap: 10px; padding: 20px 20px 8px; }
+.ep-ring { position: relative; width: 160px; aspect-ratio: 1; }
+.ep-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); } .ep-ring circle { fill: none; stroke-width: 10; }
+.ep-ring .trk { stroke: color-mix(in srgb, var(--c) 12%, var(--line-2)); }
+.ep-ring .val { stroke: var(--c); stroke-linecap: round; stroke-dasharray: var(--len); stroke-dashoffset: var(--to); filter: drop-shadow(0 0 calc(9px * var(--glow)) color-mix(in srgb, var(--c) 70%, transparent)); animation: psring 1.1s var(--ease) both; }
+.ep-ring > div { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 2px; text-align: center; }
+.ep-ring b { font-size: 44px; line-height: 1; text-shadow: 0 0 calc(22px * var(--glow)) color-mix(in srgb, var(--c) 45%, transparent); } .ep-ring small { font-size: 12px; color: var(--muted); } .ep-ring .pill { margin-top: 4px; font-size: 11px; }
+.ep-spider svg { display: block; width: 100%; max-height: 200px; overflow: visible; }
+.ep-spider .web { fill: none; stroke: var(--line-2); stroke-width: 1; }
+.ep-spider .shape { fill: color-mix(in srgb, var(--c) 24%, transparent); stroke: var(--c); stroke-width: 2; stroke-linejoin: round; filter: drop-shadow(0 0 calc(8px * var(--glow)) color-mix(in srgb, var(--c) 60%, transparent)); transform-origin: 110px 100px; animation: epgrow .8s var(--ease) both; }
+.ep-spider text { fill: var(--muted); font-size: 10px; font-weight: 600; }
+@keyframes epgrow { from { transform: scale(0); opacity: 0; } }
+.ep .engheld { margin: 8px 20px 0; }
+.ep-path { padding: 16px 20px 8px; }
+.ep-track { position: relative; height: 12px; border-radius: 99px; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); }
+.ep-track i { position: absolute; top: 0; bottom: 0; }
+.ep-now { left: 0; border-radius: 99px; background: var(--c); box-shadow: 0 0 calc(12px * var(--glow)) color-mix(in srgb, var(--c) 65%, transparent); }
+.ep-step { border-radius: 99px; background: color-mix(in srgb, var(--green) 45%, transparent); border-left: 2px solid var(--surface); animation: epstep .5s var(--ease) backwards; animation-delay: calc(400ms + var(--i) * 90ms); transform-origin: left; }
+@keyframes epstep { from { transform: scaleX(0); } }
+.ep-mark { top: -5px !important; bottom: -5px !important; width: 0; border-left: 2px dashed var(--amber); } .ep-mark.g { border-color: var(--green); }
+.ep-scale { position: relative; height: 18px; margin-bottom: 8px; } .ep-scale span { position: absolute; top: 4px; transform: translateX(-50%); font-size: 11px; color: var(--muted); white-space: nowrap; }
+.ep-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.ep-steps li { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; align-items: start; gap: 4px 12px; padding: 10px 12px; border-radius: 11px; border: 1px solid var(--line); animation: rise .35s var(--ease) backwards; animation-delay: calc(var(--i) * 40ms); }
+.ep-steps li.cross { border-color: color-mix(in srgb, var(--green) 45%, var(--line)); background: color-mix(in srgb, var(--green) calc(8% * var(--glow)), transparent); }
+.ep-num { width: 24px; height: 24px; display: grid; place-items: center; border-radius: 50%; font-size: 12px; font-weight: 700; background: var(--surface-2); border: 1px solid var(--line-2); }
+.ep-t { font-size: 13px; line-height: 1.45; color: var(--text-2); }
+.ep-pts { display: flex; flex-direction: column; align-items: flex-end; } .ep-pts b { color: var(--green); font-size: 13px; } .ep-pts small { font-size: 11px; color: var(--muted); white-space: nowrap; }
+.ep-reach { grid-column: 2 / 4; justify-self: start; box-shadow: 0 0 calc(12px * var(--glow)) color-mix(in srgb, currentColor 30%, transparent); }
+.ep .hint { margin: 8px 0 0; font-size: 12.5px; }
+.ep-parts { padding: 18px 20px 20px; } .ep-parts .thparts { padding: 0; }
+
+/* ---------- Present's Engagement slide ---------- */
+.ps-eng .ps-grid { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: clamp(28px, 5vw, 72px); align-items: center; }
+@media (max-width: 1000px) { .ps-eng .ps-grid { grid-template-columns: 1fr; } }
+.ps-risk { margin-top: 14px; align-items: flex-start; } .ps-risk > div > span { font-weight: 600; }
+.ps-riskwho { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; } .ps-riskwho .ps-mover i { font-style: normal; color: var(--muted); font-size: 12px; }
+.ps-eng .er { margin: 0; } .ps-eng .er-h h3, .ps-eng .er-h .eyebrow { display: none; } .ps-eng .er-h { justify-content: flex-end; margin-bottom: 10px; }
+
+@media (max-width: 1000px) { .ews-grid { grid-template-columns: 1fr; } .ebars { display: none; } .er-wrap { grid-template-columns: 52px minmax(0, 1fr); } .er-x { margin-left: 62px; } }
+@media (prefers-reduced-motion: reduce) { .er-dot, .er-dot.hot::after, .ebars i::after, .ep-ring .val, .ep-spider .shape, .ep-step, .ep-steps li { animation: none; } }

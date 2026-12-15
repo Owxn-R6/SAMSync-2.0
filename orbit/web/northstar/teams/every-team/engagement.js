@@ -98,13 +98,12 @@ function linkEng() { CUST.forEach((c) => { const g = engOf(c, c.plat) || Object.
 /* ---------- the page ---------- */
 // The platform you're on: the one you picked, or the team's first with scores
 const engAt = (T) => (T.eng.includes(S.ep) ? S.ep : T.eng.find((p) => ENG_HOW[p]) || T.eng[0]);
+// The hero card, renewal radar, biggest wins and the list are in eng-view.js. The list's tags are the parts where they got under half the points
 function engPage(T) {
-  const p = engAt(T), all = CUST.filter((c) => c.plats.includes(p)), rows = all.map((c) => [c, engOf(c, p)]).filter((r) => r[1]).sort((a, b) => a[1].score - b[1].score), wait = all.length - rows.length;
+  const p = engAt(T), all = CUST.filter((c) => c.plats.includes(p));
   const pick = T.eng.length > 1 ? `<div class="engp reveal" style="--i:1" role="group" aria-label="Platform">${T.eng.map((k) => `<button data-ep="${E(k)}" class="${k === p ? 'on' : ''}" aria-pressed="${k === p}" style="--pc:${ENG_COL[k]}"><span class="cdot"></span>${E(k)}${ENG_HOW[k] ? '' : '<small>Soon</small>'}</button>`).join('')}</div>` : '';
-  // The tags are the parts where they got under half the points
-  const row = ([c, g]) => ({ n: c.n, show: g.score, band: g.band, tags: g.parts.filter((x) => x.got / x.max < 0.5).map((x) => x.name), side: c.ren <= 90 ? `renews in <b class="${c.ren <= 30 ? 'low' : ''}">${c.ren} days</b>` : '', open: 'data-eng' });
-  return `<div class="teampage" style="--tc:${T.c}">${menuHead(T, 'eng', 'How well each customer uses what they pay for, out of 100')}${pick}
-    ${ENG_HOW[p] ? `<p class="engnote reveal" style="--i:1">Sample numbers until ORBIT is connected.${wait ? ` ${plural(wait, 'customer')} still being set up ${wait === 1 ? "isn't" : "aren't"} scored yet.` : ''}</p>${ranked(rows.map(row), ENG_WORDS, true)}` : engSoon(p, all)}</div>`;
+  return `<div class="teampage engpage" style="--tc:${T.c}">${menuHead(T, 'eng', 'How well each customer uses what they pay for, out of 100')}${pick}
+    ${ENG_HOW[p] ? engView(T, p) : engSoon(p, all)}</div>`;
 }
 // A platform with no score yet: says so, and lists who will get one
 function engSoon(p, all) {
@@ -112,15 +111,7 @@ function engSoon(p, all) {
     <p>There's no engagement score for ${E(p)} yet. First the teams need to agree what using it well looks like.</p>
     ${all.length ? `<h4>${all.length === 1 ? 'This customer' : `These ${all.length} customers`} will get a score here</h4><div class="engwho">${all.map((c) => `<button data-c="${E(c.n)}" data-open="1">${E(c.n)}</button>`).join('')}</div>` : ''}</section>`;
 }
-// The panel that slides in: one customer's score, the parts behind it, and what would raise it
-function engBody(c, p) {
-  const g = engOf(c, p), n = g.next;
-  return `<header>${custBadge(c)}<div><h2 class="display">${E(c.n)}</h2><p>${E(p)} engagement · renews in ${c.ren} days</p></div><span class="pill ${g.band} sc">${g.score}</span><button class="px" data-act="peekclose" aria-label="Close">${ic('x')}</button></header>
-    <div class="pscroll">${g.held ? `<p class="engheld">Held down because only ${Math.floor(g.inv * 100)}% of their devices are reporting. Fix that first.</p>` : ''}
-      <div class="thparts">${g.parts.map(thBar).join('')}</div>
-      ${g.todo.length ? `<div class="thfix"><h4>What would raise it</h4>${n && !g.held ? `<p class="engnext">${n.steps === 1 ? 'The first one gets' : `The first ${n.steps} get`} them to ${n.goal === 75 ? 'green' : 'amber'}.</p>` : ''}${g.todo.map((x) => `<div class="fx"><span class="dot ${g.band}"></span><span>${E(x.t)}</span><b>+${x.n}</b></div>`).join('')}</div>` : '<p class="hint engdone">Nothing to do. They use everything they pay for.</p>'}</div>
-    <footer><button class="btn" data-act="story" data-c="${E(c.n)}">Open full page</button></footer>`;
-}
+// The panel that slides in (engBody) is in eng-view.js
 document.addEventListener('click', (e) => {
   const ep = e.target.closest('[data-ep]'), en = e.target.closest('[data-eng]');
   if (ep) go(() => { S.ep = ep.dataset.ep; S.lf = null; S.lok = false; });
