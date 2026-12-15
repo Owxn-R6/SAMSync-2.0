@@ -1,6 +1,7 @@
 name: SAMSync - build and test
 
-# Runs SAMSync's .NET tests and the two web frontends' lint, tests and build.
+# Runs SAMSync's .NET tests, the two web frontends' lint, tests and build, a check for known-vulnerable
+# packages, and a Bicep lint and build of infra/.
 # Runs on every pull request, and build-containers.yml calls it so no image is pushed unless it passes.
 on:
   pull_request:
@@ -34,6 +35,13 @@ jobs:
         run: dotnet build SamSync.sln -c Release --no-restore
       - name: Test
         run: dotnet test SamSync.sln -c Release --no-build --logger "trx" --results-directory TestResults
+      - name: Fail on known-vulnerable NuGet packages
+        run: |
+          dotnet list SamSync.sln package --vulnerable --include-transitive 2>&1 | tee vulnerable.txt
+          if grep -q "has the following vulnerable packages" vulnerable.txt; then
+            echo "::error::A NuGet package has a known vulnerability. See the list above."
+            exit 1
+          fi
       - name: Keep the test results
         if: always()
         uses: actions/upload-artifact@v4
@@ -63,6 +71,38 @@ jobs:
           cache: npm
           cache-dependency-path: ${{ matrix.app }}/package-lock.json
       - run: npm ci
+      - name: Fail on high or critical npm advisories (runtime dependencies)
+        run: npm audit --omit=dev --audit-level=high
       - run: npm run lint
       - run: npm test
       - run: npm run build
+
+  infra:
+    name: Bicep lint and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      BICEP_VERSION: v0.49.2
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Bicep ${{ env.BICEP_VERSION }}
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/bicep" "https://github.com/Azure/bicep/releases/download/${BICEP_VERSION}/bicep-linux-x64"
+          chmod +x "$RUNNER_TEMP/bicep"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Lint main.bicep
+        run: bicep lint infra/main.bicep
+      - name: Build main.bicep
+        run: bicep build infra/main.bicep --stdout > /dev/null
+      - name: Build each parameter file
+        # The parameter files read the Postgres password from the environment. A placeholder is enough to compile them;
+        # nothing is deployed from CI.
+        env:
+          POSTGRES_ADMIN_PASSWORD: ci-placeholder-not-a-secret
+        run: |
+          for f in infra/*.bicepparam; do
+            echo "Building $f"
+            bicep build-params "$f" --stdout > /dev/null
+          done
