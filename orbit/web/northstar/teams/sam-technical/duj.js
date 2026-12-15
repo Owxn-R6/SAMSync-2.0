@@ -6,12 +6,18 @@
 const SLM = 'SLM / SPE', DAY = 864e5;
 /* The daily check: 9am UK time, every day, summer and winter. A DUJ is fine if it has started since the 9am before, so last night's run has to be there */
 // The most recent 9am in the UK. Worked out through the time zone and not a fixed hour, so it's still right when the clocks change, and on a PC set to another country
+// Making a date formatter is slow, and these run for every customer on every click (the menu counts Team actions), so each kind is made once and kept
+const UKF = {};
+const ukFmt = (o) => { const k = JSON.stringify(o); return UKF[k] || (UKF[k] = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', ...o })); };
+let NINE = { at: 0, v: 0 };   // the answer, kept for the minute it was asked in
 function ukNine(now = Date.now()) {
-  const gap = (t) => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(t).map((x) => [x.type, +x.value])); return { p, off: Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute) - Math.floor(t / 6e4) * 6e4 }; };
+  const min = Math.floor(now / 6e4); if (NINE.at === min) return NINE.v;
+  const f = ukFmt({ year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  const gap = (t) => { const p = Object.fromEntries(f.formatToParts(t).map((x) => [x.type, +x.value])); return { p, off: Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute) - Math.floor(t / 6e4) * 6e4 }; };
   const nine = (t) => { const { p } = gap(t), guess = Date.UTC(p.year, p.month - 1, p.day, 9); return guess - gap(guess).off; };
-  const today = nine(now); return today <= now ? today : nine(now - DAY);
+  const today = nine(now), v = today <= now ? today : nine(now - DAY); NINE = { at: min, v }; return v;
 }
-const ukTime = (t, o) => new Date(t).toLocaleString('en-GB', { timeZone: 'Europe/London', ...o });
+const ukTime = (t, o) => ukFmt(o).format(new Date(t));
 const checkDay = () => (ukTime(ukNine(), { dateStyle: 'short' }) === ukTime(Date.now(), { dateStyle: 'short' }) ? 'today' : 'yesterday');
 // SAMPLE: from here to DUJ_SITES. TO MAKE IT REAL: replace siteOf and DUJ_SITES with what ORBIT reads, and leave dujOf alone: its rules are the real ones
 const lastNight = (days) => new Date(ukNine() - 8 * 36e5 - days * DAY);   // sample runs start at 1am
@@ -26,9 +32,9 @@ function dujOf(c) {
   return { ...d, start, site, shared: site !== c.n, ok: !failed && recent, say: failed ? 'DUJ failed' : recent ? 'DUJ ran' : 'DUJ not run', kase: (RAISED['site:' + site] || {}).duj,
     when: ukTime(start, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) };
 }
-const dujCusts = () => CUST.filter(dujOf).map((c) => ({ c, d: dujOf(c) }));
+const dujCusts = () => CUST.map((c) => ({ c, d: dujOf(c) })).filter((x) => x.d);
 // Everyone on the same site, because one broken DUJ affects them all
-const onSite = (site) => dujCusts().filter((x) => x.d.site === site).map((x) => x.c.n);
+const onSite = (site, all = dujCusts()) => all.filter((x) => x.d.site === site).map((x) => x.c.n);
 // On the customer's page
 function dujCard(c) {
   const d = dujOf(c); if (!d) return ''; const others = onSite(d.site).length - 1;
@@ -44,8 +50,8 @@ function dujList() {
 }
 const dujSection = () => `<section class="wsec dujsec reveal" style="--i:4"><h3>SLM / SPE<small>DUJs checked ${checkDay()} at 9am · sample data</small></h3><div class="card tcard" id="dujlist">${dujList()}</div></section>`;
 // Team actions: one row per site with a problem, because one case fixes it for everyone on that site
-const dujActions = (raised) => [...new Set(dujCusts().filter((x) => !x.d.ok && !!x.d.kase === raised).map((x) => x.d.site))].map((site) => { const on = onSite(site), d = dujOf(find(on[0])), k = d.kase;
-  return { c: on[0], t: d.say, src: PLAT[SLM], s: (k ? `ServiceNow ${k.number} · ` : '') + (d.shared ? `${site} · affects ${on.length} customer${on.length === 1 ? '' : 's'}` : 'Own server'), who: k ? k.assignedTo : '', pill: [`Last started ${d.when.split(',')[0]}`, 'r'] }; });
+const dujActions = (raised) => { const all = dujCusts(); return [...new Set(all.filter((x) => !x.d.ok && !!x.d.kase === raised).map((x) => x.d.site))].map((site) => { const on = onSite(site, all), d = all.find((x) => x.c.n === on[0]).d, k = d.kase;
+  return { c: on[0], t: d.say, src: PLAT[SLM], s: (k ? `ServiceNow ${k.number} · ` : '') + (d.shared ? `${site} · affects ${on.length} customer${on.length === 1 ? '' : 's'}` : 'Own server'), who: k ? k.assignedTo : '', pill: [`Last started ${d.when.split(',')[0]}`, 'r'] }; }); };
 document.addEventListener('click', (e) => {
   if (e.target.closest('[data-dujfold]')) { S.dok = !S.dok; document.getElementById('dujlist').innerHTML = dujList(); }
   const r = e.target.closest('[data-dujraise]'); if (!r) return;

@@ -87,11 +87,11 @@ function menuNow(was) {
   const s = root.querySelector('.side'); if (!s) return; const pill = document.createElement('i'), p = pillBox(); pill.className = 'navpill'; s.prepend(pill);
   if (p) Object.assign(pill.style, pillFrame(p)); else pill.hidden = true;
   if (!was) return; s.scrollTop = was.top; if (calm()) return;
-  const t = { duration: 340, easing: EASE };
+  const t = { duration: 260, easing: EASE };
   if (p && was.pill && (p.y !== was.pill.y || p.x !== was.pill.x)) pill.animate([pillFrame(was.pill), pillFrame(p)], t);
   let i = 0;
   menuItems().forEach((b) => { const y = was.at.get(menuKey(b));
-    if (y == null) b.animate([{ opacity: 0, transform: 'translateY(-8px)' }, { opacity: 1, transform: 'none' }], { ...t, duration: 280, delay: 30 * i++, fill: 'backwards' });
+    if (y == null) b.animate([{ opacity: 0, transform: 'translateY(-6px)' }, { opacity: 1, transform: 'none' }], { ...t, duration: 200, delay: 16 * i++, fill: 'backwards' });
     else if (y !== b.offsetTop) b.animate([{ transform: `translateY(${y - b.offsetTop}px)` }, { transform: 'none' }], t); });
 }
 window.addEventListener('resize', () => { const el = root.querySelector('.navpill'), p = pillBox(); if (el && p) Object.assign(el.style, pillFrame(p)); });

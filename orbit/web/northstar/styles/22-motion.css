@@ -10,14 +10,14 @@ html[data-go="in"] { --pt: scale(1.035); --pf: scale(.96); } html[data-go="out"]
 html[data-go="down"], html[data-go="enter"] { --pt: translateY(-14px); --pf: translateY(20px); } html[data-go="up"], html[data-go="leave"] { --pt: translateY(14px); --pf: translateY(-20px); }
 html[data-go="next"] { --pt: translateX(-18px); --pf: translateX(26px); } html[data-go="prev"] { --pt: translateX(18px); --pf: translateX(-26px); }
 html[data-go]:not([data-go="theme"])::view-transition-group(page) { animation: none; }
-html[data-go]:not([data-go="theme"])::view-transition-old(page) { animation: page-out .13s ease-in both; transform-origin: var(--gx, 50%) calc(var(--gy, 0px) - var(--dy, 0px)); }
-html[data-go]:not([data-go="theme"])::view-transition-new(page) { animation: page-in .42s .07s var(--ease) both; transform-origin: var(--gx, 50%) var(--gy, 0px); }
+html[data-go]:not([data-go="theme"])::view-transition-old(page) { animation: page-out .1s ease-in both; transform-origin: var(--gx, 50%) calc(var(--gy, 0px) - var(--dy, 0px)); }
+html[data-go]:not([data-go="theme"])::view-transition-new(page) { animation: page-in .28s .04s var(--ease) both; transform-origin: var(--gx, 50%) var(--gy, 0px); }
 @keyframes page-out { from { transform: translateY(var(--dy, 0px)); } to { opacity: 0; transform: translateY(var(--dy, 0px)) var(--pt, none); } }
 @keyframes page-in { from { opacity: 0; transform: var(--pf, none); } 55% { opacity: 1; } }
 /* The menu and the page's frame hold still. The menu moves its own pieces (menuNow in motion.js) */
 html[data-stay]::view-transition-group(side), html[data-stay]::view-transition-group(canvas), html[data-stay]::view-transition-new(side), html[data-stay]::view-transition-new(canvas) { animation: none; }
 html[data-stay]::view-transition-old(side), html[data-stay]::view-transition-old(canvas) { display: none; }
-::view-transition-old(root), ::view-transition-new(root) { animation-duration: .4s; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .28s; }
 /* A customer's badge travelling between the list and their page, the panel sliding away, and the burst */
 ::view-transition-group(badge) { animation-duration: .44s; animation-timing-function: var(--ease); } ::view-transition-old(badge), ::view-transition-new(badge) { width: 100%; height: 100%; }
 ::view-transition-old(peek):only-child { animation: peek-out .24s ease-in both; } ::view-transition-old(pscrim):only-child, ::view-transition-old(ask):only-child { animation: gone .24s ease-out both; }
@@ -28,7 +28,9 @@ html[data-stay]::view-transition-old(side), html[data-stay]::view-transition-old
 @keyframes peek-out { to { opacity: 0; transform: translateX(40px); } }
 
 /* The sections of a page arrive one just after the other. --i is the order: style="--i:2" comes just after 1. Anything past 6 arrives with 6, so a long page is never slow */
-.reveal { animation: rise .38s var(--ease) both; animation-delay: calc(min(var(--i, 0), 6) * 28ms); }
+.reveal { animation: rise .3s var(--ease) both; animation-delay: calc(min(var(--i, 0), 6) * 18ms); }
+/* Moving to another page, the page itself already glides in, so its sections only add a light touch, not a second wave */
+html[data-go]:not([data-go="theme"]) .page .reveal { animation-duration: .22s; animation-delay: calc(min(var(--i, 0), 6) * 12ms); }
 .chead.reveal { animation: none; }   /* a customer's heading comes in with their badge */
 .still .reveal { animation: none; } .still .ring .fg, .still .thbar i { transition: none; }   /* ORBIT refreshing itself (quietDraw): nothing should move */
 
