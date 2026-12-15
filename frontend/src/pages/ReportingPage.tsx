@@ -4,8 +4,18 @@ import { ArrowUpDown, BarChart3, Download, Search } from 'lucide-react';
 import { useRole } from '../auth/RoleContext';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
+import { compareReportingRows, ReportingSortKey as SortKey } from '../utils/reportingSort';
 
-type SortKey = 'accountName' | 'endDate' | 'licenseCount';
+const COLUMNS: { key: SortKey; label: string }[] = [
+  { key: 'accountName', label: 'Customer Name' },
+  { key: 'productNames', label: 'Products' },
+  { key: 'startDate', label: 'Start Date' },
+  { key: 'endDate', label: 'End Date' },
+  { key: 'billingSchedule', label: 'Billing Schedule' },
+  { key: 'dealLength', label: 'Deal Length' },
+  { key: 'licenseCount', label: 'License Count' },
+  { key: 'status', label: 'Status' },
+];
 
 function escapeCsvCell(value: string | number | boolean): string {
   return `"${String(value).replace(/"/g, '""')}"`;
@@ -60,16 +70,7 @@ export const ReportingPage: React.FC = () => {
         (expiredFilter === 'Active' && !r.expired);
       return matchesText && matchesExpired;
     })
-    .sort((a, b) => {
-      if (sortKey === 'licenseCount') {
-        return sortDir === 'asc'
-          ? a.licenseCount - b.licenseCount
-          : b.licenseCount - a.licenseCount;
-      }
-      const valA = a[sortKey].toLowerCase();
-      const valB = b[sortKey].toLowerCase();
-      return sortDir === 'asc' ? valA.localeCompare(valB) : valB.localeCompare(valA);
-    });
+    .sort((a, b) => compareReportingRows(a, b, sortKey, sortDir));
 
   const toggleSort = (key: SortKey) => {
     if (sortKey === key) {
@@ -191,26 +192,16 @@ export const ReportingPage: React.FC = () => {
               <table className="data-table">
                 <thead>
                   <tr>
-                    <th aria-sort={sortKey === 'accountName' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}>
-                      <button type="button" className="sort-btn" onClick={() => toggleSort('accountName')}>
-                        Customer Name <ArrowUpDown size={12} aria-hidden="true" />
-                      </button>
-                    </th>
-                    <th>Products</th>
-                    <th>Start Date</th>
-                    <th aria-sort={sortKey === 'endDate' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}>
-                      <button type="button" className="sort-btn" onClick={() => toggleSort('endDate')}>
-                        End Date <ArrowUpDown size={12} aria-hidden="true" />
-                      </button>
-                    </th>
-                    <th>Billing Schedule</th>
-                    <th>Deal Length</th>
-                    <th aria-sort={sortKey === 'licenseCount' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}>
-                      <button type="button" className="sort-btn" onClick={() => toggleSort('licenseCount')}>
-                        License Count <ArrowUpDown size={12} aria-hidden="true" />
-                      </button>
-                    </th>
-                    <th>Status</th>
+                    {COLUMNS.map((col) => (
+                      <th
+                        key={col.key}
+                        aria-sort={sortKey === col.key ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}
+                      >
+                        <button type="button" className="sort-btn" onClick={() => toggleSort(col.key)}>
+                          {col.label} <ArrowUpDown size={12} aria-hidden="true" />
+                        </button>
+                      </th>
+                    ))}
                   </tr>
                 </thead>
                 <tbody>
