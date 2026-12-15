@@ -51,7 +51,7 @@ public sealed class SamSyncLogin
     // Checks an email and password. Gives back the person and their cookie, or the reason it was refused.
     // A temporary password from the admin console only lets them choose their own: the first try answers code "change",
     // and the page sends the same email and temporary password again with newPass. The new one then works in SAMSync too.
-    // KEEP IN STEP with SAMSync's AuthController.ChangePassword (at least 12 characters) and PasswordHashing.HashPassword (the stored form)
+    // The new one must pass PasswordRules (the same rules as SAMSync). KEEP IN STEP with SAMSync's PasswordHashing.HashPassword (the stored form)
     public Visitor SignIn(string email, string pass, out string cookie, out string error, out string code, string newPass = null)
     {
         const string wrong = "That email and password don't match.";
@@ -86,8 +86,7 @@ public sealed class SamSyncLogin
         {
             if (string.IsNullOrEmpty(newPass)) { code = "change"; error = null; return null; }
             code = "pass";
-            if (newPass.Length < 12) { error = "Your new password needs at least 12 characters."; return null; }
-            if (newPass.Length > 500) { error = "That password is too long."; return null; }
+            error = PasswordRules.Problem(newPass, name, email); if (error != null) return null;
             if (newPass == pass) { error = "Choose a different password from the temporary one."; return null; }
             using (var ask = data.CreateCommand("UPDATE shared.local_credentials SET password_hash = @hash, must_change_password = false, failed_attempts = 0, locked_until = NULL, last_login_at = now(), password_updated_at = now(), updated_at = now() WHERE user_id = @id AND must_change_password"))
             {

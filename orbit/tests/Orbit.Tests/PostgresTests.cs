@@ -155,6 +155,8 @@ INSERT INTO orbit.configurations (config_key, value_json) VALUES ('orbit.engagem
             string mine = "Mine-" + Guid.NewGuid().ToString("N"), stillTemp = "SELECT c.must_change_password FROM shared.local_credentials c JOIN shared.users u ON u.id = c.user_id WHERE u.email = 'new@softcat.example'";
             Func<string, string, Answer> swap = (temp, next) => Ask(null, "op", "signin", "email", "new@softcat.example", "pass", temp, "newPass", next);
             Check("a new password shorter than 12 characters is refused", swap(pw, "short-one").Code == "pass" && cookie == "" && (bool)One(owner, stillTemp));
+            Check("as is one without a capital, a number or a special character", swap(pw, "long-but-weak-password").Text("error").Contains("a capital letter and a number") && swap(pw, "NoSpecialsHere123").Text("error").Contains("special character") && (bool)One(owner, stillTemp));
+            Check("as is one containing their name or email", swap(pw, "Brand-New-Pass-1").Text("error").Contains("name or email") && (bool)One(owner, stillTemp));
             Check("as is keeping the temporary one", swap(pw, pw).Code == "pass" && cookie == "" && (bool)One(owner, stillTemp));
             Check("a wrong temporary password changes nothing", swap("nope", mine).Code == "wrong" && cookie == "" && (bool)One(owner, stillTemp));
             a = swap(pw, mine); Check("the right one swaps it for their own, and lets them in", a.Ok && a.Text("me", "name") == "New Test" && cookie != "" && !(bool)One(owner, stillTemp));
