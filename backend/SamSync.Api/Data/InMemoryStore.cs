@@ -36,6 +36,21 @@ public sealed class InMemoryStore
             Documents[0].TemplateId = defaultTemplate.Id;
         }
     }
+    /// <summary>People lists by samsync.lookup_catalog category.</summary>
+    public Dictionary<string, List<AccountFieldListItem>> FieldLists { get; } = new()
+    {
+        ["IntelligenceAnalyst"] =
+        [
+            new AccountFieldListItem { Id = "ia-001", Name = "Hannah Wright" },
+            new AccountFieldListItem { Id = "ia-002", Name = "Liam Turner" },
+            new AccountFieldListItem { Id = "ia-003", Name = "Samira Patel" },
+        ],
+        ["ItxmSpecialist"] =
+        [
+            new AccountFieldListItem { Id = "ix-001", Name = "Daniel Cho" },
+        ],
+    };
+
     public List<Account> Accounts { get; } =
     [
         new()

@@ -15,6 +15,7 @@ import {
 import { fetchWithFallback } from '../api/client';
 import { useRole } from '../auth/RoleContext';
 import { CommentThread } from '../components/CommentThread';
+import { PeopleListsDialog } from '../components/PeopleListsDialog';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
 import {
@@ -75,6 +76,10 @@ export const AccountDetailPage: React.FC = () => {
   const [addingProduct, setAddingProduct] = useState<AccountProduct | null>(null);
   const [productCatalog, setProductCatalog] = useState<CatalogProduct[]>([]);
   const [catalogError, setCatalogError] = useState('');
+  const [analystNames, setAnalystNames] = useState<string[]>([]);
+  const [itxmNames, setItxmNames] = useState<string[]>([]);
+  const [managingLists, setManagingLists] = useState(false);
+  const [peopleListsVersion, setPeopleListsVersion] = useState(0);
 
   useEffect(() => {
     if (sourceAccount) {
@@ -107,6 +112,27 @@ export const AccountDetailPage: React.FC = () => {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   });
+
+  // SAM Support, Analyst Aligned and L3 Escalation pick from the Intelligence Analyst list; ITXM
+  // Specialist from the ITXM Specialist list. Admins and Leads edit the lists (PeopleListsDialog).
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all([
+      fetchWithFallback<{ id: string; name: string }[]>('/account-field-lists/intelligence-analysts', role, []),
+      fetchWithFallback<{ id: string; name: string }[]>('/account-field-lists/itxm-specialists', role, []),
+    ])
+      .then(([analysts, itxm]) => {
+        if (cancelled) return;
+        setAnalystNames(analysts.data.map((i) => i.name));
+        setItxmNames(itxm.data.map((i) => i.name));
+      })
+      .catch(() => {
+        // Leave the dropdowns with just the saved values; saving still works for unchanged fields.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [role, peopleListsVersion]);
 
   // The Product Name dropdown's choices come from the API, loaded the first time the drawer opens.
   const needCatalog = addingProduct !== null && productCatalog.length === 0;
@@ -456,13 +482,21 @@ export const AccountDetailPage: React.FC = () => {
                   />
                 </div>
                 <div className="form-group">
-                  <label>ITXM Specialist</label>
-                  <input
-                    className="input"
+                  <label htmlFor="acc-itxm">ITXM Specialist</label>
+                  <select
+                    id="acc-itxm"
+                    className="select"
                     disabled={!canWrite}
                     value={draft.itxmSpecialist}
                     onChange={(e) => patch({ itxmSpecialist: e.target.value })}
-                  />
+                  >
+                    <option value="">Not assigned</option>
+                    {selectOptions(itxmNames, draft.itxmSpecialist, 'not on the list').map((o) => (
+                      <option key={o.value} value={o.value}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </select>
                 </div>
                 <div className="form-group">
                   <label>Renewal Date</label>
@@ -817,35 +851,64 @@ export const AccountDetailPage: React.FC = () => {
           <div className="card">
             <div className="card-header">
               <h3>Intelligence &amp; Managed Service Alignment</h3>
+              {can('accounts:lists') && (
+                <button type="button" className="btn btn-sm" onClick={() => setManagingLists(true)}>
+                  Manage people lists
+                </button>
+              )}
             </div>
             <div className="card-body">
               <div className="form-grid">
                 <div className="form-group">
-                  <label>Analyst Aligned</label>
-                  <input
-                    className="input"
+                  <label htmlFor="acc-analyst">Analyst Aligned</label>
+                  <select
+                    id="acc-analyst"
+                    className="select"
                     disabled={!canWrite}
                     value={draft.intelligenceAnalyst}
                     onChange={(e) => patch({ intelligenceAnalyst: e.target.value })}
-                  />
+                  >
+                    <option value="">Not assigned</option>
+                    {selectOptions(analystNames, draft.intelligenceAnalyst, 'not on the list').map((o) => (
+                      <option key={o.value} value={o.value}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </select>
                 </div>
                 <div className="form-group">
-                  <label>SAM Support</label>
-                  <input
-                    className="input"
+                  <label htmlFor="acc-sam-support">SAM Support</label>
+                  <select
+                    id="acc-sam-support"
+                    className="select"
                     disabled={!canWrite}
                     value={draft.samSupportOwner}
                     onChange={(e) => patch({ samSupportOwner: e.target.value })}
-                  />
+                  >
+                    <option value="">Not assigned</option>
+                    {selectOptions(analystNames, draft.samSupportOwner, 'not on the list').map((o) => (
+                      <option key={o.value} value={o.value}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </select>
                 </div>
                 <div className="form-group">
-                  <label>L3 Escalation</label>
-                  <input
-                    className="input"
+                  <label htmlFor="acc-l3">L3 Escalation</label>
+                  <select
+                    id="acc-l3"
+                    className="select"
                     disabled={!canWrite}
                     value={draft.l3Escalation}
                     onChange={(e) => patch({ l3Escalation: e.target.value })}
-                  />
+                  >
+                    <option value="">Not assigned</option>
+                    {selectOptions(analystNames, draft.l3Escalation, 'not on the list').map((o) => (
+                      <option key={o.value} value={o.value}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </select>
                 </div>
                 <div className="form-group">
                   <label htmlFor="acc-managed-service-type">Managed Service Type</label>
@@ -1019,6 +1082,14 @@ export const AccountDetailPage: React.FC = () => {
             </div>
           </div>
         </div>
+      )}
+
+      {managingLists && (
+        <PeopleListsDialog
+          role={role}
+          onClose={() => setManagingLists(false)}
+          onChanged={() => setPeopleListsVersion((v) => v + 1)}
+        />
       )}
 
       {/* Slide-over Drawer: Add / Edit Renewal */}

@@ -46,7 +46,8 @@ public sealed class AccountsController(ISamSyncRepository repo) : ControllerBase
     [Authorize(Policy = AuthorizationPolicies.AccountsWrite)]
     public async Task<ActionResult<Account>> Create([FromBody] Account account, CancellationToken ct)
     {
-        var errors = AccountFieldOptions.Validate(account, existing: null);
+        var errors = AccountFieldOptions.Validate(account, existing: null, await NamesAsync(AccountFieldOptions.IntelligenceAnalystCategory, ct),
+            await NamesAsync(AccountFieldOptions.ItxmSpecialistCategory, ct));
         if (errors.Count > 0) return ValidationProblem(new ValidationProblemDetails(errors));
 
         var created = await repo.CreateAccountAsync(account, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
@@ -59,7 +60,8 @@ public sealed class AccountsController(ISamSyncRepository repo) : ControllerBase
     {
         var existing = (await repo.GetAccountsAsync(ct)).FirstOrDefault(a => a.Id == id);
         if (existing is null) return NotFound();
-        var errors = AccountFieldOptions.Validate(updated, existing);
+        var errors = AccountFieldOptions.Validate(updated, existing, await NamesAsync(AccountFieldOptions.IntelligenceAnalystCategory, ct),
+            await NamesAsync(AccountFieldOptions.ItxmSpecialistCategory, ct));
         if (errors.Count > 0) return ValidationProblem(new ValidationProblemDetails(errors));
 
         var res = await repo.UpdateAccountAsync(id, updated, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
@@ -70,6 +72,49 @@ public sealed class AccountsController(ISamSyncRepository repo) : ControllerBase
     [Authorize(Policy = AuthorizationPolicies.AccountsDelete)]
     public async Task<IActionResult> Delete(string id, CancellationToken ct)
         => await repo.DeleteAccountAsync(id, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct) ? NoContent() : NotFound();
+
+    private async Task<IReadOnlyCollection<string>> NamesAsync(string category, CancellationToken ct)
+        => (await repo.GetFieldListAsync(category, ct)).Select(i => i.Name).ToList();
+}
+
+/// <summary>
+/// The account screen's people lists. SAM Support, Analyst Aligned and L3 Escalation are picked from
+/// the Intelligence Analyst list and ITXM Specialist from the ITXM Specialist list, as in SAMSync 1.x.
+/// </summary>
+[ApiController]
+[Route("api/account-field-lists")]
+[Authorize]
+public sealed class AccountFieldListsController(ISamSyncRepository repo) : ControllerBase
+{
+    public sealed record NewListItem(string? Name);
+
+    [HttpGet("{list}")]
+    [Authorize(Policy = AuthorizationPolicies.AccountsRead)]
+    public async Task<ActionResult<IEnumerable<AccountFieldListItem>>> Get(string list, CancellationToken ct)
+        => AccountFieldOptions.PeopleLists.TryGetValue(list, out var category)
+            ? Ok(await repo.GetFieldListAsync(category, ct))
+            : NotFound();
+
+    [HttpPost("{list}")]
+    [Authorize(Policy = AuthorizationPolicies.AccountListsManage)]
+    public async Task<ActionResult<AccountFieldListItem>> Add(string list, [FromBody] NewListItem body, CancellationToken ct)
+    {
+        if (!AccountFieldOptions.PeopleLists.TryGetValue(list, out var category)) return NotFound();
+        var name = body.Name?.Trim() ?? string.Empty;
+        if (name.Length == 0) return BadRequest(new { error = "Name is required." });
+        if (name.Length > AccountFieldOptions.MaxPersonNameLength)
+            return BadRequest(new { error = $"Name must be {AccountFieldOptions.MaxPersonNameLength} characters or fewer." });
+        if (name.Any(char.IsControl)) return BadRequest(new { error = "Name can't contain control characters." });
+        return Ok(await repo.AddFieldListItemAsync(category, name, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct));
+    }
+
+    [HttpDelete("{list}/{id}")]
+    [Authorize(Policy = AuthorizationPolicies.AccountListsManage)]
+    public async Task<IActionResult> Remove(string list, string id, CancellationToken ct)
+    {
+        if (!AccountFieldOptions.PeopleLists.TryGetValue(list, out var category)) return NotFound();
+        return await repo.RemoveFieldListItemAsync(category, id, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct) ? NoContent() : NotFound();
+    }
 }
 
 [ApiController]

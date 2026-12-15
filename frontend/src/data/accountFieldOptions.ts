@@ -33,10 +33,14 @@ export interface SelectOption {
  * The options for a select. A value saved before the field became a dropdown is kept as an
  * extra option, marked as no longer used, so opening the account doesn't silently change it.
  */
-export function selectOptions(options: readonly string[], current: string | undefined | null): SelectOption[] {
+export function selectOptions(
+  options: readonly string[],
+  current: string | undefined | null,
+  marker = 'no longer used'
+): SelectOption[] {
   const list = options.map((o) => ({ value: o, label: o }));
   if (current && !options.includes(current)) {
-    list.push({ value: current, label: `${current} (no longer used)` });
+    list.push({ value: current, label: `${current} (${marker})` });
   }
   return list;
 }
@@ -72,3 +76,11 @@ export function groupCatalogBySet(catalog: readonly CatalogProduct[]): [string, 
   }
   return [...groups.entries()];
 }
+
+/** The people lists behind SAM Support, Analyst Aligned, L3 Escalation and ITXM Specialist (as in SAMSync 1.x). */
+export type PeopleListKey = 'intelligence-analysts' | 'itxm-specialists';
+
+export const PEOPLE_LISTS: readonly { key: PeopleListKey; title: string; usedFor: string }[] = [
+  { key: 'intelligence-analysts', title: 'Intelligence Analyst', usedFor: 'SAM Support, Analyst Aligned and L3 Escalation' },
+  { key: 'itxm-specialists', title: 'ITXM Specialist', usedFor: 'ITXM Specialist' },
+];
