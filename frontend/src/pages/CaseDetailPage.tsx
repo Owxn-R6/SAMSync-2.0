@@ -24,6 +24,29 @@ export const CaseDetailPage: React.FC = () => {
     }
   }, [source]);
 
+  const canWrite = can('cases:write');
+
+  // Declared before the not-found return below so the hooks run in the same order on every render.
+  const handleSave = () => {
+    if (!canWrite || !draft) return;
+    const acc = accounts.find((a) => a.id === draft.accountId);
+    updateCase({ ...draft, accountName: acc?.name ?? draft.accountName });
+    setDirty(false);
+    setSavedNotice(true);
+    showToast(`Saved case ${draft.caseNumber}`);
+  };
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && dirty && canWrite) {
+        e.preventDefault();
+        handleSave();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
+
   if (!source || !draft) {
     return (
       <div className="card">
@@ -37,21 +60,10 @@ export const CaseDetailPage: React.FC = () => {
     );
   }
 
-  const canWrite = can('cases:write');
-
   const patch = (fields: Partial<SupportCase>) => {
     setDraft((prev) => (prev ? { ...prev, ...fields } : prev));
     setDirty(true);
     setSavedNotice(false);
-  };
-
-  const handleSave = () => {
-    if (!canWrite) return;
-    const acc = accounts.find((a) => a.id === draft.accountId);
-    updateCase({ ...draft, accountName: acc?.name ?? draft.accountName });
-    setDirty(false);
-    setSavedNotice(true);
-    showToast(`Saved case ${draft.caseNumber}`);
   };
 
   const handleDiscard = () => {
@@ -60,17 +72,6 @@ export const CaseDetailPage: React.FC = () => {
     setSavedNotice(false);
     showToast('Discarded unsaved case changes', 'info');
   };
-
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && dirty && canWrite) {
-        e.preventDefault();
-        handleSave();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  });
 
   return (
     <div>
