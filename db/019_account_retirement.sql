@@ -1,5 +1,5 @@
 -- =============================================================================
--- 018_account_retirement.sql
+-- 019_account_retirement.sql
 -- An account can be retired when the customer leaves the service. A retired
 -- account keeps all its data for reporting: it is marked is_active = false
 -- (which ORBIT already reads) and these columns record when, by whom and why.

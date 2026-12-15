@@ -24,7 +24,7 @@ static class SamSyncTests
         var now = new DateTime(2026, 12, 15, 9, 0, 0, DateTimeKind.Utc);
         var accounts = Rows(new object[] { "a1", "Fabrikam Ltd", "ACC0020001", "Sam Hill", true, false }, new object[] { "a2", "Alpine Ski House", "", "", true, false },
             new object[] { "a3", "Lapsed Co", "ACC0020003", "Jo Bloggs", true, true }, new object[] { "a4", "  ", "", "", true, false });
-        var contacts = Rows(new object[] { "a1", "Lee Lead", "IT Manager", true }, new object[] { "a1", "Ann Other", "Buyer", false });
+        var contacts = Rows(new object[] { "a1", "Lee Lead", "IT Manager", true, true }, new object[] { "a1", "Ann Other", "Buyer", false, false });
         var products = Rows(new object[] { "a1", "Microsoft 365 SIM Connector" }, new object[] { "a1", "Snow Atlas Core" }, new object[] { "a2", "Snow License Manager" });
         var ids = Rows(new object[] { "a1", "snow_atlas_tenant_id" }, new object[] { "a2", "flexera_customer_id" });
         var renewals = Rows(new object[] { "a1", new DateTime(2026, 1, 1) }, new object[] { "a1", new DateTime(2027, 3, 31) }, new object[] { "a1", new DateTime(2028, 3, 31) });
@@ -36,6 +36,12 @@ static class SamSyncTests
         Check("every SAMSync customer with a name comes across, lapsed ones marked as such", list.Count == 3 && !list.Any(c => Json.Str(c, "n").Trim() == "") && Json.Bool(list.First(c => Json.Str(c, "n") == "Lapsed Co"), "lapsed") && !Json.Bool(list.First(c => Json.Str(c, "n") == "Lapsed Co"), "active"));
         Check("in name order", string.Join("|", list.Select(c => Json.Str(c, "n"))) == "Alpine Ski House|Fabrikam Ltd|Lapsed Co");
         Check("with their ServiceNow ID, account manager and contacts, lead contact first", fab != null && Json.Str(fab, "sn") == "ACC0020001" && Json.Str(fab, "am") == "Sam Hill" && ((List<object[]>)fab["contacts"]).Select(p => (string)p[0]).SequenceEqual(new[] { "Lee Lead", "Ann Other" }));
+        var lead = ((List<object[]>)fab["contacts"])[0];
+        Check("the main contact is marked, and so is a contact that came from ServiceNow", (bool)lead[2] && (bool)lead[3] && !(bool)((List<object[]>)fab["contacts"])[1][3]);
+        var cons = (List<object[]>)SamSyncCustomers.Build(accounts, contacts, products, ids, renewals, null, null, now,
+            Rows(new object[] { "Carl Consultant", "Consultant", "SAM Technical" }, new object[] { "", "Lead", "" }, new object[] { "Lena Lead", "Lead", null }))["consultants"];
+        Check("SAMSync's consultants come too, with their team, and nameless ones don't", cons.Count == 2 && (string)cons[0][0] == "Carl Consultant" && (string)cons[0][1] == "SAM Technical" && (string)cons[1][1] == ""
+            && ((List<object[]>)only["consultants"]).Count == 0);
         Check("products and IDs become ORBIT's platforms, and connectors don't", string.Join(",", (List<string>)fab["plats"]) == "Snow Atlas" && string.Join(",", (List<string>)list[0]["plats"]) == "SLM / SPE,Flexera One");
         Check("their next renewal is the soonest one still to come", Json.Str(fab, "renews") == "2027-03-31");
         Check("without the profile and project grant it says so, and sends no guesses", !Json.Bool(Json.Dict(only, "access"), "profiles") && !Json.Bool(Json.Dict(only, "access"), "projects") && !fab.ContainsKey("intel") && !fab.ContainsKey("projects") && Json.Bool(only, "ok"));
