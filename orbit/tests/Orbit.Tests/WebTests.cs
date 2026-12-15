@@ -95,6 +95,20 @@ static class WebTests
             Check("the saved file, keys and code can't be fetched", new[] { "/orbit-store.json", "/../orbit-store.json", "/..%2f..%2forbit-store.json", "/engine/customers.demo.json", "/%2e%2e/engine/customers.demo.json", "/Orbit.Web.dll", "/..%5cOrbit.Web.dll", "/web/northstar/index.html" }.All(x => Get(x, rob) == 404));
             Check("pages load, and say no other site may frame or script them", Get("/northstar/index.html", rob) == 200 && last.Headers.GetValues("Content-Security-Policy").First().Contains("frame-ancestors 'none'") && last.Headers.GetValues("X-Content-Type-Options").First() == "nosniff");
             Check("the front address leads to ORBIT", Get("/", rob) == 302 && last.Headers.Location.ToString() == "/northstar/index.html");
+
+            Section("The Azure version: pages that load quickly");
+            Get("/northstar/index.html", rob); string page = raw, tag = last.Headers.ETag?.Tag ?? "";
+            var js = Regex.Match(page, "<script src=\"(orbit-[0-9a-f]{12}\\.js)\"></script>").Groups[1].Value; var css = Regex.Match(page, "<link rel=\"stylesheet\" href=\"(orbit-[0-9a-f]{12}\\.css)\">").Groups[1].Value;
+            Check("the page asks for one script and one stylesheet, not seventy", js != "" && css != "" && Regex.Matches(page, "<script ").Count == 1 && Regex.Matches(page, "rel=\"stylesheet\"").Count == 1);
+            Check("and says which sign-in to use, so it needn't ask", page.Contains("<meta name=\"orbit-signin\" content=\"microsoft\">"));
+            Check("the page itself is checked every time", last.Headers.CacheControl.NoCache && tag != "");
+            using (var again = new HttpRequestMessage(HttpMethod.Get, at + "/northstar/index.html")) { again.Headers.TryAddWithoutValidation("X-MS-CLIENT-PRINCIPAL", rob); again.Headers.TryAddWithoutValidation("If-None-Match", tag); using (var r = http.Send(again)) Check("but a browser that has it just hears it hasn't changed", (int)r.StatusCode == 304); }
+            Check("the script is every script, in index.html's order, and browsers keep it", Get("/northstar/" + js, rob) == 200 && last.Headers.CacheControl.ToString().Contains("immutable") && last.Content.Headers.ContentType.MediaType == "text/javascript"
+                && raw.IndexOf("// shared/sample-data.js", StringComparison.Ordinal) == 0 && raw.IndexOf("// shared/helpers.js", StringComparison.Ordinal) < raw.IndexOf("// start.js", StringComparison.Ordinal) && raw.Contains("function draw("));
+            Check("the stylesheet is every stylesheet, and browsers keep it", Get("/northstar/" + css, rob) == 200 && last.Headers.CacheControl.ToString().Contains("immutable") && raw.StartsWith("/* styles/01-base.css */") && raw.Contains("/* styles/22-motion.css */"));
+            Check("they still need a sign-in", Get("/northstar/" + js) == 401 && Get("/northstar/" + css) == 401);
+            Check("a made-up bundle name isn't found", Get("/northstar/orbit-000000000000.js", rob) == 404);
+            Check("the separate files still work, for anybody with the old page open", Get("/northstar/start.js", rob) == 200);
             Check("nothing says what it's built with", !last.Headers.Contains("Server") && !last.Headers.Contains("X-Powered-By"));
             bool second = false; try { using (var h = new SavedFile()) h.Take(dir, 0); } catch (InvalidOperationException) { second = true; }
             Check("a second copy can't use the same saved file", second);

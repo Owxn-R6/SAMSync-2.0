@@ -78,6 +78,9 @@ fetch('../data/tech-health.json', { cache: 'no-store' }).then((r) => (r.ok ? r.j
 // Draw once straight away (a calm blank page while S.wait), then ask the service whether ORBIT has been set up yet.
 // Next to SAMSync or Microsoft, the sign-in form only appears if they turn out not to be signed in already, so switching from SAMSync goes straight to the Briefing
 draw();
-api({ op: 'status' }).then((r) => { if (S.in) return; OUTSIDE = r.outside || ''; if (OUTSIDE) { S.gate = OUTSIDE; outsideEnter(); return; } S.wait = false; S.gate = r.ok && r.setup ? 'setup' : 'in'; S.gmsg = r.ok ? '' : r.error; draw(); setTimeout(gateFocus, 50); });
+// In Azure the page already says which sign-in ORBIT uses (PageBundle.cs adds it), so it checks whether they're signed in straight away: one request instead of two
+const SIGNIN = document.querySelector('meta[name="orbit-signin"]')?.content || '';
+if (SIGNIN === 'samsync' || SIGNIN === 'microsoft') { OUTSIDE = SIGNIN; S.gate = OUTSIDE; outsideEnter(); }
+else api({ op: 'status' }).then((r) => { if (S.in) return; OUTSIDE = r.outside || ''; if (OUTSIDE) { S.gate = OUTSIDE; outsideEnter(); return; } S.wait = false; S.gate = r.ok && r.setup ? 'setup' : 'in'; S.gmsg = r.ok ? '' : r.error; draw(); setTimeout(gateFocus, 50); });
 // Never stuck on the blank page: if the service hasn't answered in 8 seconds, show the sign-in form, which says what's wrong when they try
 setTimeout(() => { if (S.wait && !S.in) { S.wait = false; draw(); } }, 8000);
