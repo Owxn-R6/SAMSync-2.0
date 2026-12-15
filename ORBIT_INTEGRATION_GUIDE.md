@@ -141,7 +141,7 @@ SAMSync 2.0/
 
 ### 2.2 Backend Capabilities Already Implemented
 
-- **`SamSyncOrbit.SharedData` (`net8.0`, `Npgsql.EntityFrameworkCore.PostgreSQL 8.0.10`, `EFCore.NamingConventions 8.0.3`):**
+- **`SamSyncOrbit.SharedData` (`net10.0`, `Npgsql.EntityFrameworkCore.PostgreSQL 10.0.4`, `EFCore.NamingConventions 10.0.1`):**
   - Exposes `AddSharedPostgres(connectionString)` configuring `PlatformDbContext` with `UseNpgsql(...).UseSnakeCaseNamingConvention()`.
   - Provides `IMessageBus` and `PostgresOutboxMessageBus` (inserts `Pending` rows into `platform.outbox_events`).
 - **`SamSync.Api` (Dual-Mode Startup in `Program.cs`):**
@@ -356,7 +356,7 @@ Read these baseline files before writing code:
 
 ### Step 2 — Create `backend/Orbit.Api` (.NET 8 Web API)
 
-1. Scaffold `backend/Orbit.Api/Orbit.Api.csproj` targeting `net8.0` with `<ProjectReference Include="..\SamSyncOrbit.SharedData\SamSyncOrbit.SharedData.csproj" />` and add it to `SamSync.sln`:
+1. Scaffold `backend/Orbit.Api/Orbit.Api.csproj` targeting `net10.0` with `<ProjectReference Include="..\SamSyncOrbit.SharedData\SamSyncOrbit.SharedData.csproj" />` and add it to `SamSync.sln`:
    ```powershell
    dotnet sln SamSync.sln add backend/Orbit.Api/Orbit.Api.csproj
    ```
