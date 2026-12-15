@@ -861,3 +861,32 @@ export interface CalendarSyncResult {
   omittedAccountsCount: number;
   missingAnchorCount: number;
 }
+
+// ORBIT's technical health and engagement for one account (GET /api/accounts/{id}/orbit).
+// Copied from what ORBIT saved: SAMSync never scores anything itself.
+// KEEP IN STEP with OrbitIndicators in backend/SamSync.Api/Data/OrbitIndicatorReader.cs
+export type OrbitBand = 'green' | 'amber' | 'red' | 'unknown';
+
+export interface OrbitTechnicalHealth {
+  score: number | null;
+  band: OrbitBand;
+  checkedAt: string | null;
+  trend: number | null;
+  capped: boolean;
+  target: number | null;
+  reportingPct: number | null;
+  topFix: string | null;
+  ownTarget: number | null;
+}
+
+export interface OrbitEngagement {
+  score: number | null;
+  band: OrbitBand;
+  checkedAt: string | null;
+}
+
+export interface OrbitIndicators {
+  status: 'ok' | 'not-in-orbit' | 'unavailable';
+  technicalHealth: OrbitTechnicalHealth | null;
+  engagement: OrbitEngagement | null;
+}

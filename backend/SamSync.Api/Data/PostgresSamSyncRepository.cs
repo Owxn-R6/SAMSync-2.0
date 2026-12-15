@@ -229,6 +229,17 @@ public sealed class PostgresSamSyncRepository(
         }
     }
 
+    public async Task<OrbitIndicators?> GetOrbitIndicatorsAsync(string accountId, CancellationToken ct = default)
+    {
+        if (!Guid.TryParse(accountId, out var id)) return null;
+        var name = await db.Accounts.AsNoTracking()
+            .Where(a => a.Id == id && a.ArchivedAt == null)
+            .Select(a => a.Name)
+            .FirstOrDefaultAsync(ct);
+        if (name is null) return null;
+        return await OrbitIndicatorReader.ReadAsync(db.Database.GetDbConnection(), name, ct);
+    }
+
     public async Task<IReadOnlyList<AccountFieldListItem>> GetFieldListAsync(string category, CancellationToken ct = default)
         => await db.LookupCatalog.AsNoTracking()
             .Where(l => l.Category == category && l.IsActive)

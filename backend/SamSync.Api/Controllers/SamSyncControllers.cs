@@ -68,6 +68,18 @@ public sealed class AccountsController(ISamSyncRepository repo) : ControllerBase
         return res is null ? NotFound() : Ok(res);
     }
 
+    /// <summary>
+    /// ORBIT's technical health and engagement for this account, read from what ORBIT saved. SAMSync shows them
+    /// as they are and never scores anything itself (db/017_orbit_account_indicators.sql).
+    /// </summary>
+    [HttpGet("{id}/orbit")]
+    [Authorize(Policy = AuthorizationPolicies.AccountsRead)]
+    public async Task<ActionResult<OrbitIndicators>> GetOrbit(string id, CancellationToken ct)
+    {
+        var result = await repo.GetOrbitIndicatorsAsync(id, ct);
+        return result is null ? NotFound() : Ok(result);
+    }
+
     [HttpDelete("{id}")]
     [Authorize(Policy = AuthorizationPolicies.AccountsDelete)]
     public async Task<IActionResult> Delete(string id, CancellationToken ct)

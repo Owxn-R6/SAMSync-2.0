@@ -36,6 +36,9 @@ public sealed class InMemoryStore
             Documents[0].TemplateId = defaultTemplate.Id;
         }
     }
+    /// <summary>Stands in for ORBIT's orbit.account_indicators view in tests. Null means ORBIT can't be read, as with no database.</summary>
+    public List<OrbitIndicatorRow>? OrbitIndicatorRows { get; set; }
+
     /// <summary>People lists by samsync.lookup_catalog category.</summary>
     public Dictionary<string, List<AccountFieldListItem>> FieldLists { get; } = new()
     {
