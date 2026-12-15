@@ -6,8 +6,7 @@ const SVC = [['intel', 'SAM Intelligence managed service', 'Does this customer h
 // SAMPLE: who can be picked for each service. These should come from People & access
 const TEAM_PPL = { intel: ['Marcus Lee'], cjt: ['Priya Shah', 'Hannah Price'] };
 // CSET: each customer's answers. intel: true means they have it, and intelName is their contact there
-const CSET = Object.assign({ 'Contoso Ltd': { intel: true, intelName: 'Marcus Lee', cjt: true, cjtName: 'Priya Shah' }, 'Woodgrove Bank': { cjt: true, cjtName: 'Hannah Price' } });
-['Woodgrove Bank', 'Fabrikam Inc', 'Proseware', 'Litware Inc', 'Adventure Works'].forEach((n) => { CSET[n] = { intel: true, intelName: 'Marcus Lee', ...CSET[n] }; });
+const CSET = Object.assign({ 'Contoso Ltd': { intel: true, intelName: 'Marcus Lee', cjt: true, cjtName: 'Priya Shah' } });
 const CSET0 = JSON.parse(JSON.stringify(CSET));   // the sample answers, before anything saved is laid over them
 function svcBlock(c) {
   const v = (c && CSET[c.n]) || {};

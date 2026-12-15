@@ -5,7 +5,7 @@
 const PLAT = { 'Snow Atlas': '#3aa0ff', 'SLM / SPE': '#20c4b5', 'Flexera One': '#ff6f5e', 'IT Visibility': '#ffa347', 'Flexera CCO': '#f2d230', Xensam: '#F0569A' };
 // Sample: which made-up customers have the Flexera platforms and Xensam. ORBIT can't read these yet
 // SAMPLE: from here to the end of the loop
-const ALSO = { 'Contoso Ltd': ['IT Visibility', 'Flexera CCO'], 'Woodgrove Bank': ['Flexera CCO'], Proseware: ['Flexera CCO'], 'Fabrikam Inc': ['Flexera One', 'IT Visibility'], 'Tailspin Toys': ['Flexera One'] };
+const ALSO = { 'Contoso Ltd': ['SLM / SPE', 'IT Visibility', 'Flexera CCO'] };
 CUST.forEach((c, i) => {
   if (ALSO[c.n] || i < NAMED.length) { c.plats = [c.plat, ...(ALSO[c.n] || [])]; return; }
   if (i % 6 === 3) c.plat = 'Xensam';

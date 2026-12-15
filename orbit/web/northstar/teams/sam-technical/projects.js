@@ -3,24 +3,10 @@
    Sample projects until SAMSync is connected. Tasks depend on the scope of work, and the customer signs off at the end.
    done = tasks finished · wait = on hold, waiting on somebody else · ask = the customer asked for an update · log = messages each way, newest first */
 // SAMPLE: c customer, p platform, scope what was sold, who the consultant. The last task is always the customer's sign-off
-const PROJ = [
-  { c: 'Graphic Design Institute', p: 'Snow Atlas', scope: 'Full Snow Atlas install', who: 'Rob', done: 5, tasks: ['Tenant ready', 'Extender installed', 'Agents rolled out', 'Connectors set up', 'Data checked', 'Customer sign-off'],
-    log: [['SAMSync', 'Data checked, ready for the customer to sign off', 'Today 09:20'], ['ORBIT', 'Told SAMSync that devices are checking in', 'Yesterday 16:05'], ['SAMSync', 'Connectors set up', 'Yesterday 11:40']] },
-  { c: 'Trey Research', p: 'Snow Atlas', scope: 'Full Snow Atlas install', who: 'Rob', done: 2, ask: 'today', tasks: ['Tenant ready', 'Extender installed', 'Agents rolled out', 'Connectors set up', 'Data checked', 'Customer sign-off'],
-    log: [['SAMSync', 'Extender installed', 'Today 10:12'], ['ORBIT', 'Told SAMSync that the Extender has reported in', 'Today 10:05'], ['SAMSync', 'Project started', 'Monday 09:00']] },
-  { c: 'Coho Winery', p: 'IT Visibility', scope: 'IT Visibility setup', who: 'Alex Reed', done: 1, tasks: ['Access set up', 'Data collection installed', 'Inventory checked', 'Customer sign-off'],
-    log: [['SAMSync', 'Access set up', 'Yesterday 14:30'], ['SAMSync', 'Project started', 'Thursday 10:00']] },
-  { c: 'Fourth Coffee', p: 'Xensam', scope: 'Xensam setup', who: 'Alex Reed', done: 1, wait: 'Waiting for the customer to approve the rollout', ask: 'yesterday', tasks: ['Access set up', 'Agents rolled out', 'Data checked', 'Customer sign-off'],
-    log: [['SAMSync', 'On hold: waiting for the customer to approve the rollout', 'Yesterday 15:10'], ['SAMSync', 'Access set up', 'Wednesday 13:25']] },
-];
+const PROJ = [];   // none open right now: the one sample customer, Contoso, has signed off (below). Real projects come from SAMSync
 /* Dates, days and what we need from the customer. Sample until SAMSync sends them. start and due count days from today (weekends move to the Monday),
    used and sold are consultancy days, owes = [what we need, when we asked] */
-const PLANS = {
-  'Graphic Design Institute': { start: -25, due: 5, used: 8.5, sold: 10, owes: [['Sign off the project', 'asked today']] },
-  'Trey Research': { start: -5, due: 24, used: 3, sold: 10, owes: [['List of servers for the agents', 'asked yesterday']] },
-  'Coho Winery': { start: -2, due: 19, used: 1, sold: 5, owes: [] },
-  'Fourth Coffee': { start: -11, due: 10, used: 2, sold: 4, owes: [['Approve the rollout', 'asked yesterday']] },
-};
+const PLANS = {};
 PROJ.forEach((p) => Object.assign(p, PLANS[p.c]));
 // A date that many days from today, moved to the Monday if it lands on a weekend
 const workDay = (n) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + n); while (d.getDay() % 6 === 0) d.setDate(d.getDate() + 1); return d; };
@@ -44,7 +30,7 @@ const stage = (p) => `${p.done} of ${p.tasks.length} done`;
    SAMSync holds the project; this shows where each one is. When every task is ticked and the customer has signed off, the project closes
    and the customer moves across to Customer health, with a score like everyone else. */
 // Finished projects, newest first: customer, scope, consultant, the day the customer signed off. Sample until SAMSync is connected
-const CLOSED = [{ c: 'Proseware', scope: 'Full Snow Atlas install', who: 'Alex Reed', on: '4 Dec' }, { c: 'Adventure Works', scope: 'Connector setup', who: 'Rob', on: '28 Nov' }];
+const CLOSED = [{ c: 'Contoso Ltd', scope: 'Full Snow Atlas install', who: 'Alex Reed', on: '4 Dec' }];
 function implList() {
   const mine = (p) => !S.pm || p.who === ME.name, open = PROJ.filter(mine).sort((a, b) => (a.tasks.length - a.done) - (b.tasks.length - b.done)), shut = CLOSED.filter(mine);
   const row = (p) => `<button class="irow" data-c="${E(p.c)}" data-open="1"><span class="iname">${custBadge(find(p.c))}<span><b>${E(p.c)}</b><small>${E(p.scope)}</small></span></span><span class="iwho">${E(p.who)}${p.tasks ? `<small>finish ${dayMon(workDay(p.due))}</small>` : ''}</span>

@@ -17,8 +17,8 @@ const TEAM_FINOPS = { k: 'finops', n: 'FinOps', c: '#e8a33d', src: ['Flexera CCO
   areas: () => [
     ['Biggest cloud spend', 'this month', CUST.slice().sort((a, b) => cloud(b) - cloud(a)).slice(0, 5).map((c) => [c.n, 'Azure · AWS', gbp(cloud(c)) + '/mo', ''])],
     // SAMPLE: typed in by hand, like the list under it
-    ['Spend anomalies', 'jumps ORBIT spotted this week', [['Contoso Ltd', 'Azure SQL up 41% this week', '+£3.2k', 'r'], ['Proseware', 'New GPU machines in West Europe', '+£2.1k', 'a'], ['Litware Inc', 'Storage download spike', '+£860', 'a']]],
-    ['Bring your own licence', 'licences they own that could cover cloud', [['Woodgrove Bank', 'SQL Server licences could cover 18 Azure machines', '£4.1k/mo', 'g'], ['Proseware', 'Windows Server Datacenter covers AWS hosts', '£2.7k/mo', 'g'], ['Fabrikam Inc', 'Red Hat subscriptions unused in cloud', 'Review', 'a']]],
+    ['Spend anomalies', 'jumps ORBIT spotted this week', [['Contoso Ltd', 'Azure SQL up 41% this week', '+£3.2k', 'r'], ['Contoso Ltd', 'Storage download spike', '+£860', 'a']]],
+    ['Bring your own licence', 'licences they own that could cover cloud', [['Contoso Ltd', 'SQL Server licences could cover 18 Azure machines', '£4.1k/mo', 'g']]],
   ],
   cols: [['Cloud a month', (c) => gbp(cloud(c))], ['Could save', (c) => gbp(saving(c))], ['Devices', (c) => c.dev.toLocaleString('en-GB')]], sort: (a, b) => cloud(b) - cloud(a),
   // Its line on the Briefing: [number, words, sample data?]
