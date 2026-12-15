@@ -9,7 +9,8 @@
 //   Team actions:   at whose list · mine only mine · more lists opened in full
 //   Sources:        srcv which door · sf filter · sq search · plats, found, sc the form being filled in · tgt, logo unsaved settings
 //   Others:         ask, askRes the search box · ppl, pplErr the people list
-const S = { in: false, view: 'brief', cust: null, ask: null };
+// wait: ORBIT hasn't heard yet whether they're already signed in (from SAMSync, say), so it shows a calm blank page rather than flashing the sign-in form
+const S = { in: false, view: 'brief', cust: null, ask: null, wait: true };
 const root = document.getElementById('root');
 // Draws the whole page again from S. Simple and always right, but anything half typed is lost, so typing only ever redraws its own list (redrawCust, redrawTech, redrawSrc)
 // quiet: ORBIT is refreshing itself, so nothing on the page should move (quietDraw in saving.js)
@@ -30,7 +31,7 @@ function platSwitch() {
   if (!ME.samsync) return `<div class="logo">${wm()}</div>`;
   return `<details class="plat-switch"><summary class="logo" title="Switch between ORBIT and SAMSync" aria-label="ORBIT. Switch platform">${wm()}<span class="plat-chev" aria-hidden="true">${ic('chev')}</span></summary>
     <div class="plat-menu" role="menu" aria-label="Platforms"><div class="plat-menu-label">Your platforms</div>
-      <span class="plat-item here" role="menuitem" aria-current="page"><span class="plat-logo orbit" aria-hidden="true"><img src="../orbit-mark.png" alt=""></span><span class="plat-text"><b>ORBIT</b><small>You're here</small></span><span class="tick" aria-hidden="true">&#10003;</span></span>
+      <span class="plat-item here" role="menuitem" aria-current="page"><span class="plat-logo orbit" aria-hidden="true"><img src="../orbit-mark.png" alt=""></span><span class="plat-text"><b>ORBIT</b><small>You're here</small></span><span class="plat-tick" aria-hidden="true">&#10003;</span></span>
       <a class="plat-item" role="menuitem" href="${E(ME.samsync)}"><img class="plat-logo" src="../platform-samsync.svg" alt=""><span class="plat-text"><b>SAMSync</b><small>Accounts, consultancy and cases</small></span></a></div></details>`;
 }
 // Clicking anywhere else, or pressing Escape, closes the platform list
