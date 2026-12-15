@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using SamSync.Api.Data;
 using SamSync.Api.Models;
 using SamSyncOrbit.SharedData;
@@ -131,6 +132,50 @@ public sealed class AccountItemEndpointsTests(WebApplicationFactory<Program> fac
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/account-products", NewProduct(""))).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/account-products", NewProduct("X", accountId: "acc-missing"))).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await client.PutAsJsonAsync("/api/account-products/ap-missing", NewProduct("X"))).StatusCode);
+    }
+
+    [Fact]
+    public async Task New_catalogue_product_is_saved_before_the_account_product_that_uses_it()
+    {
+        // Postgres enforces account_products_product_id_fkey but the EF model has no relationship,
+        // so a new product and its account product must not go in the same SaveChanges batch.
+        var batches = new BatchRecorder();
+        var options = new DbContextOptionsBuilder<PlatformDbContext>()
+            .UseInMemoryDatabase($"account-items-order-{Guid.NewGuid():N}")
+            .AddInterceptors(batches)
+            .Options;
+        await using var db = new PlatformDbContext(options);
+        var accountId = Guid.NewGuid();
+        db.Accounts.Add(new SharedAccount { Id = accountId, Name = "Adatum Borough Council" });
+        await db.SaveChangesAsync();
+        batches.Added.Clear();
+        var repo = new PostgresSamSyncRepository(db, new StubMessageBus(), new NoOpOutboundSyncDispatcher());
+
+        var result = await repo.CreateAccountProductAsync(new AccountProduct
+        {
+            AccountId = accountId.ToString(), ProductName = "Salesforce SIM Connector", ProductSet = "Connector"
+        }, Actor);
+
+        Assert.Equal(AccountItemMutationStatus.Success, result.Status);
+        var productBatch = batches.Added.FindIndex(b => b.Contains(nameof(SharedProduct)));
+        var accountProductBatch = batches.Added.FindIndex(b => b.Contains(nameof(SharedAccountProduct)));
+        Assert.True(productBatch >= 0 && accountProductBatch > productBatch,
+            $"product saved in batch {productBatch}, account product in batch {accountProductBatch}");
+    }
+
+    private sealed class BatchRecorder : SaveChangesInterceptor
+    {
+        public List<HashSet<string>> Added { get; } = [];
+
+        public override ValueTask<InterceptionResult<int>> SavingChangesAsync(
+            DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            Added.Add(eventData.Context!.ChangeTracker.Entries()
+                .Where(e => e.State == EntityState.Added)
+                .Select(e => e.Entity.GetType().Name)
+                .ToHashSet());
+            return base.SavingChangesAsync(eventData, result, cancellationToken);
+        }
     }
 
     [Fact]
