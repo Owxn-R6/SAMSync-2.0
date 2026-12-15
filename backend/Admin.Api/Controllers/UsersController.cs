@@ -742,6 +742,10 @@ public sealed class UsersController(
             {
                 targetUser = store.Users.FirstOrDefault(u => u.Id == targetGuid && u.IsActive && u.ArchivedAt == null);
                 if (targetUser is null) return NotFound(new { error = "Active target user not found." });
+                if (string.Equals(targetUser.AppRole, "Admin", StringComparison.OrdinalIgnoreCase))
+                {
+                    return StatusCode(StatusCodes.Status403Forbidden, new { error = "Admins cannot impersonate other Admins." });
+                }
 
                 var handoffPayload = new ImpersonationHandoffPayload(
                     nonce,
@@ -791,6 +795,10 @@ public sealed class UsersController(
         if (target is null)
         {
             return NotFound(new { error = "Active target user not found." });
+        }
+        if (string.Equals(target.AppRole, "Admin", StringComparison.OrdinalIgnoreCase))
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { error = "Admins cannot impersonate other Admins." });
         }
 
         db.ImpersonationHandoffs.Add(new SharedImpersonationHandoff

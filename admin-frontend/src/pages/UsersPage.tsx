@@ -330,6 +330,8 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
                 )}
                 {!loading && filteredUsers.map((u) => {
                   const isSelf = u.id === currentUserId;
+                  // The API refuses Admin-to-Admin impersonation, so don't offer it.
+                  const cannotImpersonate = !u.isActive || isSelf || u.role === 'Admin';
                   return (
                     <tr key={u.id}>
                       <td><strong>{u.fullName}</strong></td>
@@ -346,7 +348,7 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
                           <button
                             type="button"
                             className="btn btn-sm"
-                            disabled={!u.isActive || isSelf}
+                            disabled={cannotImpersonate}
                             onClick={() => void launchImpersonation(u, 'samsync')}
                             title={isSelf ? 'Cannot impersonate self' : 'Launch SAMSync as this user'}
                           >
@@ -356,7 +358,7 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
                           <button
                             type="button"
                             className="btn btn-sm"
-                            disabled={!u.isActive || isSelf}
+                            disabled={cannotImpersonate}
                             onClick={() => void launchImpersonation(u, 'orbit')}
                             title={isSelf ? 'Cannot impersonate self' : 'Launch ORBIT as this user'}
                           >

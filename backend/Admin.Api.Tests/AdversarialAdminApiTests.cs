@@ -248,4 +248,18 @@ public sealed class AdversarialAdminApiTests(WebApplicationFactory<Program> fact
     {
         public HttpClient CreateClient(string name) => new(handler, disposeHandler: false);
     }
+
+    [Fact]
+    public async Task ImpersonationHandoff_RejectsAdminTarget()
+    {
+        // Issue #13: an Admin may not impersonate another Admin. 10000000-...-0002 is the second demo Admin.
+        var client = factory.CreateClient();
+        var res = await client.PostAsJsonAsync("/api/users/impersonate/handoff", new
+        {
+            targetUserId = "10000000-0000-0000-0000-000000000002",
+            targetApp = "samsync",
+            reason = "Adversarial test",
+        });
+        Assert.Equal(HttpStatusCode.Forbidden, res.StatusCode);
+    }
 }

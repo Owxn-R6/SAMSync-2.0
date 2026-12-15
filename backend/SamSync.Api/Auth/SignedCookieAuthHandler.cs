@@ -183,7 +183,10 @@ public sealed class SignedCookieAuthHandler(
         {
             new(ApiClientAuthService.AuthTypeClaim, ApiClientAuthService.AuthTypeUserSession),
         };
-        if (targetUser is not null && actorRole == Roles.Admin)
+        // Admin-to-Admin impersonation is never honoured (issue #13): the session falls back to the real Admin.
+        var targetIsAdmin = targetUser is not null &&
+                            string.Equals(targetUser.AppRole, Roles.Admin, StringComparison.OrdinalIgnoreCase);
+        if (targetUser is not null && actorRole == Roles.Admin && !targetIsAdmin)
         {
             effectiveUser = targetUser;
             var targetRole = Roles.All.FirstOrDefault(
