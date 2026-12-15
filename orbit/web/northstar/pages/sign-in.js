@@ -13,10 +13,13 @@ const seen = () => TEAMS.filter((T) => ME.areas.includes(T.k));
 /* ---------- signing in, setting ORBIT up the first time, and choosing your own password */
 // What S goes back to when somebody signs out. Everything else in it is thrown away, so the next person never sees the last one's searches
 const FRESH = { in: false, view: 'brief', cust: null, ask: null };
+// A SAMSync temporary password, kept in memory only while they choose their own (see gateGo). Emptied by leave()
+let TEMP = null;
 // Signed in: remember the token, take the saved data, and show the Briefing
 function enter(r) { TOKEN = r.token || TOKEN; setMe(r.me); hydrate(r.data); REV = r.rev; go(() => { S.in = true; S.gate = null; S.gmsg = ''; }); }
 // Signed out, by choice or because the service said so. Closes every open box and empties everything that was loaded
 function leave(msg) {
+  TEMP = null;
   ['raisewrap', 'pmodal', 'askwrap', 'peek', 'ideawrap'].forEach((id) => document.getElementById(id)?.remove());
   TOKEN = ''; REV = 0; LAST = []; hydrate({}); Object.keys(CONNS).forEach((k) => delete CONNS[k]);
   go(() => { Object.keys(S).forEach((k) => delete S[k]); Object.assign(S, FRESH, { gmsg: msg || '' }); });
@@ -39,6 +42,8 @@ function signin() {
     setup: ['Set up ORBIT', "You're the first person here, so you'll be its admin. You can add everyone else afterwards.", 'Create my account', `<label for="nm">Your name</label><input id="nm" value="Rob"><label for="u">Username</label><input id="u" value="rob" spellcheck="false" autocapitalize="off"><label for="p">Choose a password</label><input id="p" type="password" aria-describedby="ph"><small id="ph">${pwHint}</small><label for="p2">Type it again</label><input id="p2" type="password">`],
     change: ['Choose your password', 'The one you just used only works once. Only you will know the new one.', 'Save and open ORBIT', `<label for="p">New password</label><input id="p" type="password" aria-describedby="ph"><small id="ph">${pwHint}</small><label for="p2">Type it again</label><input id="p2" type="password">`],
     samsync: ['Sign in', 'Use the same email and password as SAMSync.', 'Sign in', `<label for="u">Email</label><input id="u" type="email" value="${E(localStorage.getItem('orbit-user') || '')}" spellcheck="false" autocapitalize="off"><label for="p">Password</label><input id="p" type="password">`],
+    // KEEP IN STEP with SamSyncLogin.SignIn and SAMSync's own rule (at least 12 characters)
+    samchange: ['Choose your password', "The one you just used was temporary. Your new one works in ORBIT and SAMSync, and only you will know it.", 'Save and open ORBIT', `<label for="p">New password</label><input id="p" type="password" aria-describedby="ph"><small id="ph">At least 12 characters. Three random words work well.</small><label for="p2">Type it again</label><input id="p2" type="password">`],
     microsoft: ['Sign in', S.gmsg ? '' : 'Opening ORBIT with your Microsoft account.', 'Sign in with Microsoft', ''],
   }[g];
   return `<div class="signin"><section class="brand">
@@ -47,7 +52,7 @@ function signin() {
     <form id="signin" autocomplete="off" novalidate><h2 class="display">${h}</h2><p>${p}</p>${body}
       <div id="gerr" class="gerr" role="alert">${E(S.gmsg || '')}</div>
       <button class="btn" type="submit">${btn} ${ic('arrow')}</button>
-      ${g === 'in' ? '<div class="fine">Forgotten your password? Ask your ORBIT admin to reset it.</div>' : ''}${g === 'samsync' ? '<div class="fine">Forgotten your password? Reset it in SAMSync.</div>' : ''}${g === 'change' ? '<button class="quit" type="button" data-pp="cancelgate">Back to sign in</button>' : ''}${IN_APP ? '<button class="quit" type="button" data-win="close">Quit ORBIT</button>' : ''}</form></div>`;
+      ${g === 'in' ? '<div class="fine">Forgotten your password? Ask your ORBIT admin to reset it.</div>' : ''}${g === 'samsync' ? '<div class="fine">Forgotten your password? Ask your admin for a temporary one, then sign in here with it.</div>' : ''}${g === 'change' || g === 'samchange' ?'<button class="quit" type="button" data-pp="cancelgate">Back to sign in</button>' : ''}${IN_APP ? '<button class="quit" type="button" data-win="close">Quit ORBIT</button>' : ''}</form></div>`;
 }
 const val = (id) => document.getElementById(id)?.value || '';
 const twice = () => (val('p') !== val('p2') ? "Those two passwords don't match." : '');
@@ -60,8 +65,14 @@ async function gateGo(form) {
   if (g === 'samsync' && (!val('u').trim() || !val('p'))) return say('Type your email and password.');
   if (g !== 'in' && g !== 'samsync' && twice()) return say(twice());
   btn.disabled = true; err.textContent = '';
-  const user = val('u').trim(), r = await api(g === 'samsync' ? { op: 'signin', email: user, pass: val('p') } : g === 'in' ? { op: 'login', user, pass: val('p') } : g === 'setup' ? { op: 'setup', name: val('nm'), user, pass: val('p') } : { op: 'password', pass: val('p') });
+  if (g === 'samchange' && val('p').length < 12) return say('Your new password needs at least 12 characters.');
+  const user = val('u').trim(), r = await api(g === 'samsync' ? { op: 'signin', email: user, pass: val('p') } : g === 'samchange' ? { op: 'signin', email: TEMP.email, pass: TEMP.pass, newPass: val('p') } : g === 'in' ? { op: 'login', user, pass: val('p') } : g === 'setup' ? { op: 'setup', name: val('nm'), user, pass: val('p') } : { op: 'password', pass: val('p') });
+  // SAMSync's temporary password was right. It's held in this page only (never saved) until they've chosen their own
+  if (!r.ok && g === 'samsync' && r.code === 'change') { TEMP = { email: user, pass: val('p') }; localStorage.setItem('orbit-user', user); go(() => { S.gate = 'samchange'; S.gmsg = ''; }); setTimeout(gateFocus, 60); return; }
+  // Back to the start if the temporary password stopped working meanwhile (changed elsewhere, or a lockout)
+  if (!r.ok && g === 'samchange' && r.code !== 'pass') { leave(r.error); return; }
   if (!r.ok) { if (r.code === 'signin') { leave(r.error); return; } say(r.error); if (g === 'in' || g === 'samsync') { const p = document.getElementById('p'); p.value = ''; p.focus(); } return; }
+  TEMP = null;
   // Only the username is remembered on this PC, never the password
   if (user) localStorage.setItem('orbit-user', user);
   // A one-time password was right, but only lets them choose their own. They aren't in ORBIT until they have

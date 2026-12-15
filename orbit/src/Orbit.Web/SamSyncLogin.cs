@@ -48,11 +48,14 @@ public sealed class SamSyncLogin
 
     static Visitor Person(Guid id, string email, string name, string role, string team) { return new Visitor { Id = "samsync:" + id, Email = email, Name = name, Role = role, Team = team }; }
 
-    // Checks an email and password. Gives back the person and their cookie, or the reason it was refused
-    public Visitor SignIn(string email, string pass, out string cookie, out string error)
+    // Checks an email and password. Gives back the person and their cookie, or the reason it was refused.
+    // A temporary password from the admin console only lets them choose their own: the first try answers code "change",
+    // and the page sends the same email and temporary password again with newPass. The new one then works in SAMSync too.
+    // KEEP IN STEP with SAMSync's AuthController.ChangePassword (at least 12 characters) and PasswordHashing.HashPassword (the stored form)
+    public Visitor SignIn(string email, string pass, out string cookie, out string error, out string code, string newPass = null)
     {
         const string wrong = "That email and password don't match.";
-        cookie = null; error = wrong; email = (email ?? "").Trim();
+        cookie = null; error = wrong; code = "wrong"; email = (email ?? "").Trim();
         if (email == "" || string.IsNullOrEmpty(pass)) { error = "Type your email and password."; return null; }
         if (email.Length > 200 || pass.Length > 500 || email.Contains('\0')) return null;
         Guid id; string name, hash, role, team; bool locked, change;
@@ -79,11 +82,33 @@ public sealed class SamSyncLogin
         {
             ask.Parameters.AddWithValue("id", id); ask.Parameters.AddWithValue("in", !change); ask.ExecuteNonQuery();
         }
-        if (change) { error = "Choose a new password in SAMSync first, then sign in here."; return null; }
+        if (change)
+        {
+            if (string.IsNullOrEmpty(newPass)) { code = "change"; error = null; return null; }
+            code = "pass";
+            if (newPass.Length < 12) { error = "Your new password needs at least 12 characters."; return null; }
+            if (newPass.Length > 500) { error = "That password is too long."; return null; }
+            if (newPass == pass) { error = "Choose a different password from the temporary one."; return null; }
+            using (var ask = data.CreateCommand("UPDATE shared.local_credentials SET password_hash = @hash, must_change_password = false, failed_attempts = 0, locked_until = NULL, last_login_at = now(), password_updated_at = now(), updated_at = now() WHERE user_id = @id AND must_change_password"))
+            {
+                ask.Parameters.AddWithValue("id", id); ask.Parameters.AddWithValue("hash", Hash(newPass));
+                if (ask.ExecuteNonQuery() != 1) { code = "wrong"; error = "That password has just been changed. Sign in again."; return null; }
+            }
+            Log(id, "PasswordChanged");
+        }
         Log(id, "LoginSuccess");
         string body = To64(Encoding.UTF8.GetBytes(Json.Write(new Dictionary<string, object> { { "UserId", id.ToString() }, { "Email", email }, { "ExpiresAtUnix", DateTimeOffset.UtcNow.Add(Lasts).ToUnixTimeSeconds() }, { "RememberMe", false }, { "ImpersonatingUserId", null }, { "ImpersonationSessionId", null } })));
         cookie = body + "." + To64(HMACSHA256.HashData(key, Encoding.UTF8.GetBytes(body))); error = null;
         return Person(id, email, name, role, team);
+    }
+
+    // Stored exactly as SAMSync stores it, so either site can check it
+    string Hash(string pass)
+    {
+        byte[] salt = RandomNumberGenerator.GetBytes(16);
+        busy.Wait();
+        try { return "pbkdf2-sha256$310000$" + Convert.ToBase64String(salt) + "$" + Convert.ToBase64String(Rfc2898DeriveBytes.Pbkdf2(pass, salt, 310000, HashAlgorithmName.SHA256, 32)); }
+        finally { busy.Release(); }
     }
 
     bool Matches(string stored, string pass)
