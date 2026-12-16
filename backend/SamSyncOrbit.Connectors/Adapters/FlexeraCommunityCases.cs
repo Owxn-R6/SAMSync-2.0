@@ -73,6 +73,8 @@ public sealed record FlexeraCase(
 /// The exact shape depends on the site's list view and isn't documented, so this looks for the two shapes Salesforce uses:
 ///   - UI API records: { "apiName": "Case", "id": "...", "fields": { "CaseNumber": { "value": "...", "displayValue": ... } } }
 ///   - flat records:   { "attributes": { "type": "Case" }, "Id": "...", "CaseNumber": "...", "Subject": "..." }
+///   - untagged Apex records, which Flexera's own case table (c:MyCaseDataTable, MyCaseFilter_Apex.getFilteredData_Apex)
+///     returns: { "Id": "500...", "CaseNumber": "...", "Status_for_Portal__c": "...", "Contact": { "Name": ... } }
 /// anywhere in the response. Every scalar field is kept in Fields so nothing is lost while the shape is learned.
 /// </summary>
 public static class FlexeraCaseExtractor
@@ -174,8 +176,18 @@ public static class FlexeraCaseExtractor
             return true;
         }
 
-        return obj["attributes"] is JsonObject attrs && Str(attrs["type"]) is "Case";
+        if (obj["attributes"] is JsonObject attrs && Str(attrs["type"]) is "Case")
+        {
+            return true;
+        }
+
+        // Records from a custom Apex method carry no type tag: a case number plus a Case record id (prefix 500) is enough.
+        return obj["CaseNumber"] is JsonValue && IsCaseId(Str(obj["Id"]));
     }
+
+    /// <summary>Salesforce record ids are 15 or 18 characters; Case ids start with the key prefix 500.</summary>
+    public static bool IsCaseId(string? id)
+        => id is { Length: 15 or 18 } && id.StartsWith("500", StringComparison.Ordinal) && id.All(char.IsAsciiLetterOrDigit);
 
     private static FlexeraCase? FromUiApiRecord(JsonObject obj)
     {
@@ -256,7 +268,8 @@ public static class FlexeraCaseExtractor
             return null;
         }
 
-        var status = Get(f, "Status.Display", "Status");
+        // Flexera's portal shows its own status ("Waiting On Customer"), which says more than Status ("Waiting On").
+        var status = Get(f, "Status_for_Portal__c", "Status.Display", "Status");
         var isClosed = Get(f, "IsClosed") is { } closedRaw && bool.TryParse(closedRaw, out var closed) ? closed : (bool?)null;
 
         return new FlexeraCase(
@@ -266,8 +279,8 @@ public static class FlexeraCaseExtractor
             Status: status,
             Priority: Get(f, "Priority.Display", "Priority"),
             Severity: Get(f, "Severity__c.Display", "Severity__c", "Severity"),
-            Product: Get(f, "Product__c.Display", "Product__c", "Product__r.Name", "Product.Name", "ProductId.Name"),
-            AccountName: Get(f, "Account.Name", "AccountId.Name", "Account_Name__c"),
+            Product: Get(f, "Product_Name__c", "Product__c.Display", "Product__c", "Product__r.Name", "Product.Name", "ProductId.Name", "Product_Group__c"),
+            AccountName: Get(f, "Account.Name", "AccountId.Name", "Account_Name__c", "End_User_Company__c"),
             ContactName: Get(f, "Contact.Name", "ContactId.Name"),
             Description: Get(f, "Description"),
             CreatedDate: Date(Get(f, "CreatedDate")),
