@@ -1,4 +1,4 @@
-FROM node:22-alpine AS frontend-build
+FROM public.ecr.aws/docker/library/node:22-alpine AS frontend-build
 WORKDIR /frontend
 COPY admin-frontend/package.json admin-frontend/package-lock.json* ./
 RUN npm ci
