@@ -229,6 +229,30 @@ public static class ConnectorDatasetCatalog
             ],
             NaturalKey: "url"),
 
+        // Flexera Community support cases, sent in every 30 minutes by the Flexera case job (backend/SamSync.FlexeraCases).
+        new ConnectorDatasetDefinition(
+            PlatformType: "FlexeraCommunity",
+            DatasetKey: "cases",
+            DisplayName: "Flexera Community Support Cases",
+            Direction: "Inbound",
+            TargetSchema: "shared",
+            TargetTable: "cases",
+            AvailableFields: ["caseNumber", "recordId", "subject", "status", "priority", "severity", "product", "accountName", "contactName", "description", "createdDate", "lastModifiedDate", "closedDate", "isClosed", "fields"],
+            DefaultSelectedFields: ["caseNumber", "recordId", "subject", "status", "priority", "severity", "product", "accountName", "contactName", "description", "createdDate", "lastModifiedDate", "closedDate", "isClosed", "fields"],
+            FixedColumnMappings:
+            [
+                new("caseNumber", "shared.cases", "vendor_case_ref", "case_source='Flexera', vendor_name='Flexera'"),
+                new("caseNumber", "shared.cases", "case_number", "Only when no other case already has that number"),
+                new("subject", "shared.cases", "short_description"),
+                new("description", "shared.cases", "description"),
+                new("status", "shared.cases", "state"),
+                new("priority", "shared.cases", "priority"),
+                new("isClosed", "shared.cases", "is_active", "Inverted; falls back to the status"),
+                new("createdDate", "shared.cases", "opened_at"),
+                new("closedDate", "shared.cases", "closed_at"),
+            ],
+            NaturalKey: "(case_source='Flexera', vendor_case_ref)"),
+
         new ConnectorDatasetDefinition(
             PlatformType: "CustomRest",
             DatasetKey: "records",

@@ -660,6 +660,15 @@ export const CONNECTOR_TABLE_MAPPINGS: ConnectorMappingRow[] = [
     upsertKey: 'url',
   },
   {
+    platformType: 'FlexeraCommunity',
+    datasetKey: 'cases',
+    direction: 'Inbound',
+    stagingTable: 'shared.connector_records',
+    canonicalTargets: "shared.cases (case_source 'Flexera')",
+    keyMapping: 'Sent in every 30 minutes by the Flexera case job (headless browser sign-in): caseNumber -> vendor_case_ref / case_number; subject -> short_description; status -> state; isClosed -> is_active',
+    upsertKey: "(case_source='Flexera', vendor_case_ref)",
+  },
+  {
     platformType: 'CustomRest',
     datasetKey: 'records',
     direction: 'Inbound',
@@ -686,6 +695,7 @@ export const DB_MIGRATIONS: MigrationRow[] = [
   { script: 'db/011_admin_console_and_shared_pages.sql', scope: 'Admin Console', summary: 'Adds shared.page_overrides, shared.custom_pages, shared.impersonation_handoffs, and expands ck_audit_log_source_app with admin.' },
   { script: 'db/012_connector_platform.sql', scope: 'Connector Control Plane', summary: 'Expands shared.platform_connections and ck_cases_source; adds shared.connection_datasets, shared.connector_records, platform.connection_secrets, platform.connector_test_logs, platform.outbound_sync_jobs.' },
   { script: 'db/021_flexera_release_notes.sql', scope: 'Connector Control Plane', summary: 'Allows platform_type FlexeraDocs and adds shared.vendor_release_notes (one row per Flexera release notes page, keyed by URL).' },
+  { script: 'db/022_flexera_community_cases.sql', scope: 'Connector Control Plane', summary: "Allows platform_type FlexeraCommunity and case_source 'Flexera', and indexes Flexera cases by case number." },
   { script: 'AdminSchemaBootstrapService.cs', scope: 'Startup Safety Net', summary: 'Idempotently verifies 011 and 012 objects + role grants on Admin.Api PostgreSQL startup.' },
 ];
 

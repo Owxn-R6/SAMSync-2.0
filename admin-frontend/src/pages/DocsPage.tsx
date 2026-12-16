@@ -58,6 +58,7 @@ const PLATFORM_FILTERS = [
   'Aternity',
   'FlexeraOne',
   'FlexeraDocs',
+  'FlexeraCommunity',
   'CustomRest',
   'MicrosoftGraph',
 ] as const;

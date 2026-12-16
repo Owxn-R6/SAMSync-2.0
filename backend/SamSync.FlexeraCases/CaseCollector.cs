@@ -1,0 +1,231 @@
+using System.Text.RegularExpressions;
+using Microsoft.Playwright;
+
+namespace SamSync.FlexeraCases;
+
+public sealed record CollectResult(bool Succeeded, string Message, IReadOnlyList<string> AuraBodies);
+
+/// <summary>
+/// Signs in to the Flexera Community with a headless Chromium and collects the JSON the case list page loads
+/// (/s/sfsites/aura responses). It reads the site's own data rather than the page's layout, which changes more often.
+/// It never types the password anywhere but an https page on one of the sign-in hosts.
+/// </summary>
+public sealed partial class CaseCollector(
+    JobSettings settings,
+    string? executablePath = null,
+    Func<IBrowserContext, Task>? configureContext = null)
+{
+    private const string RefusedMessage = "Sign-in to the Flexera Community was refused or didn't finish. Check the username and password.";
+    private const int MaxBodies = 400;
+    private const long MaxTotalChars = 50_000_000;
+
+    public async Task<CollectResult> CollectAsync(CancellationToken ct)
+    {
+        using var playwright = await Playwright.CreateAsync();
+        await using var browser = await playwright.Chromium.LaunchAsync(new() { Headless = true, ExecutablePath = executablePath });
+        await using var context = await browser.NewContextAsync(new()
+        {
+            Locale = "en-GB",
+            ViewportSize = new() { Width = 1440, Height = 1000 },
+        });
+        if (configureContext is not null)
+        {
+            await configureContext(context); // tests only: serve a fake site
+        }
+        var page = await context.NewPageAsync();
+        page.SetDefaultTimeout(60_000);
+
+        var bodies = new List<string>();
+        long total = 0;
+        var pending = new List<Task>();
+        var gate = new object();
+
+        page.Response += (_, response) =>
+        {
+            if (!settings.IsSignInHost(response.Url) || !response.Url.Contains("/sfsites/aura", StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            var read = Task.Run(async () =>
+            {
+                try
+                {
+                    var text = await response.TextAsync();
+                    lock (gate)
+                    {
+                        if (bodies.Count < MaxBodies && total + text.Length <= MaxTotalChars)
+                        {
+                            bodies.Add(text);
+                            total += text.Length;
+                        }
+                    }
+                }
+                catch (PlaywrightException)
+                {
+                    // The page moved on before the body could be read; the next response will do.
+                }
+            }, ct);
+            lock (gate) pending.Add(read);
+        };
+
+        try
+        {
+            await page.GotoAsync(settings.CasesUrl.ToString(), new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+            await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
+
+            if (IsLoginPage(page.Url))
+            {
+                var signIn = await SignInAsync(page, ct);
+                if (signIn is not null)
+                {
+                    await SaveDebugAsync(page, "sign-in");
+                    return new CollectResult(false, signIn, []);
+                }
+
+                if (!page.Url.StartsWith(settings.CasesUrl.ToString(), StringComparison.OrdinalIgnoreCase))
+                {
+                    await page.GotoAsync(settings.CasesUrl.ToString(), new() { WaitUntil = WaitUntilState.DOMContentLoaded });
+                }
+                await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
+
+                // Sign-in passes through in-between pages; only landing on the case list counts.
+                if (IsLoginPage(page.Url))
+                {
+                    await SaveDebugAsync(page, "sign-in");
+                    return new CollectResult(false, RefusedMessage, []);
+                }
+            }
+
+            await LoadMoreRowsAsync(page, () => { lock (gate) return bodies.Count; }, ct);
+
+            Task[] waits;
+            lock (gate) waits = pending.ToArray();
+            await Task.WhenAll(waits);
+
+            lock (gate)
+            {
+                return new CollectResult(true, $"Collected {bodies.Count} response(s) from the case list.", bodies.ToList());
+            }
+        }
+        catch (TimeoutException ex)
+        {
+            await SaveDebugAsync(page, "timeout");
+            return new CollectResult(false, settings.Scrub($"The Flexera Community page timed out: {ex.Message}"), []);
+        }
+        catch (PlaywrightException ex)
+        {
+            await SaveDebugAsync(page, "error");
+            return new CollectResult(false, settings.Scrub($"The browser failed: {ex.Message}"), []);
+        }
+    }
+
+    internal static bool IsLoginPage(string url)
+        => Uri.TryCreate(url, UriKind.Absolute, out var u) && LoginPathRegex().IsMatch(u.AbsolutePath);
+
+    /// <summary>Returns null when signed in, otherwise why not (with no sign-in details in it).</summary>
+    private async Task<string?> SignInAsync(IPage page, CancellationToken ct)
+    {
+        if (!settings.IsSignInHost(page.Url))
+        {
+            return $"The sign-in page is on an unexpected host ({new Uri(page.Url).Host}), so the password was not typed.";
+        }
+
+        var user = page.GetByLabel("Username", new() { Exact = false }).Or(page.Locator("input[type=email], input[name*=user i]")).First;
+        var pass = page.GetByLabel("Password", new() { Exact = false }).Or(page.Locator("input[type=password]")).First;
+        await user.FillAsync(settings.Username);
+        await pass.FillAsync(settings.Password);
+
+        // Check once more, just before the password goes out, that the page hasn't moved somewhere else.
+        if (!settings.IsSignInHost(page.Url))
+        {
+            return "The sign-in page moved to another host before submitting, so the password was not sent.";
+        }
+
+        await page.GetByRole(AriaRole.Button, new() { Name = "Sign in", Exact = false }).First.ClickAsync();
+
+        try
+        {
+            await page.WaitForURLAsync(url => !IsLoginPage(url), new() { Timeout = 60_000 });
+        }
+        catch (TimeoutException)
+        {
+            var text = await page.Locator("body").InnerTextAsync(new() { Timeout = 5_000 });
+            if (VerifyRegex().IsMatch(text))
+            {
+                return "Flexera asked for an identity verification code, which this job can't answer. Sign in once by hand, or use the bot account.";
+            }
+            return RefusedMessage;
+        }
+
+        await page.WaitForLoadStateAsync(LoadState.NetworkIdle);
+        if (IsLoginPage(page.Url))
+        {
+            return RefusedMessage;
+        }
+
+        if (!settings.IsSignInHost(page.Url))
+        {
+            return $"After sign-in the browser landed on an unexpected host ({new Uri(page.Url).Host}).";
+        }
+
+        ct.ThrowIfCancellationRequested();
+        return null;
+    }
+
+    /// <summary>The case list may load more rows as it scrolls or behind a "Load more" button. Stop once nothing new arrives.</summary>
+    private async Task LoadMoreRowsAsync(IPage page, Func<int> responseCount, CancellationToken ct)
+    {
+        var quietRounds = 0;
+        for (var i = 0; i < settings.MaxScrolls && quietRounds < 2; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            var before = responseCount();
+
+            var more = page.GetByRole(AriaRole.Button, new() { NameRegex = LoadMoreRegex() });
+            if (await more.CountAsync() > 0 && await more.First.IsVisibleAsync())
+            {
+                await more.First.ClickAsync();
+            }
+            else
+            {
+                await page.Mouse.WheelAsync(0, 6000);
+            }
+
+            await page.WaitForTimeoutAsync(2000);
+            await page.WaitForLoadStateAsync(LoadState.NetworkIdle, new() { Timeout = 15_000 });
+            quietRounds = responseCount() > before ? 0 : quietRounds + 1;
+        }
+    }
+
+    /// <summary>Only when FLEXERA_DEBUG_DIR is set (dev). The page holds case data, so never point it at shared storage.</summary>
+    private async Task SaveDebugAsync(IPage page, string label)
+    {
+        if (settings.DebugDir is null)
+        {
+            return;
+        }
+
+        try
+        {
+            Directory.CreateDirectory(settings.DebugDir);
+            var stamp = DateTimeOffset.UtcNow.ToString("yyyyMMdd-HHmmss");
+            await page.ScreenshotAsync(new() { Path = Path.Combine(settings.DebugDir, $"{stamp}-{label}.png"), FullPage = true });
+            var html = settings.Scrub(await page.ContentAsync());
+            await File.WriteAllTextAsync(Path.Combine(settings.DebugDir, $"{stamp}-{label}.html"), html);
+        }
+        catch (Exception ex) when (ex is PlaywrightException or IOException or UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine($"Couldn't save debug files: {ex.GetType().Name}");
+        }
+    }
+
+    [GeneratedRegex(@"/(s/)?login(/|$)", RegexOptions.IgnoreCase)]
+    private static partial Regex LoginPathRegex();
+
+    [GeneratedRegex(@"verify your identity|verification code", RegexOptions.IgnoreCase)]
+    private static partial Regex VerifyRegex();
+
+    [GeneratedRegex(@"^\s*(load|show|view)\s+more\b", RegexOptions.IgnoreCase)]
+    private static partial Regex LoadMoreRegex();
+}

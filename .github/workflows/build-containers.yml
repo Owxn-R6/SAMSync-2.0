@@ -19,6 +19,8 @@ jobs:
     needs: checks
     runs-on: ubuntu-latest
     strategy:
+      # One image failing to build (e.g. the Flexera case job's browser install) must not cancel the others
+      fail-fast: false
       matrix:
         include:
           - name: samsync-api
@@ -31,6 +33,9 @@ jobs:
             # The repository root, because it builds ORBIT's Snow Atlas reader from orbit/src/Orbit.Core (backend/SamSyncOrbit.SnowAtlas)
             context: .
             dockerfile: backend/SamSync.Automation/Dockerfile
+          - name: samsync-flexera-cases
+            context: backend
+            dockerfile: backend/SamSync.FlexeraCases/Dockerfile
           - name: samsync-site
             context: frontend
             dockerfile: frontend/Dockerfile
