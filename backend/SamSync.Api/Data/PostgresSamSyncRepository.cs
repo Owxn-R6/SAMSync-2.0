@@ -1488,7 +1488,13 @@ public sealed class PostgresSamSyncRepository(
             .Where(c => c.ArchivedAt == null
                      && c.IsEnabled
                      && c.PlatformType == "ServiceNow"
-                     && (c.AccountId == null || (entity.AccountId != null && c.AccountId == entity.AccountId)))
+                     && (c.AccountId == null || (entity.AccountId != null && c.AccountId == entity.AccountId))
+                     // Write-back is opt-in: only a connection whose cases dataset is switched on and set to
+                     // Bidirectional or Outbound gets SAMSync's cases. A read-only connection never writes to ServiceNow.
+                     && db.ConnectionDatasets.Any(d => d.ConnectionId == c.Id
+                                                       && d.IsEnabled
+                                                       && d.DatasetKey == "cases"
+                                                       && (d.Direction == "Bidirectional" || d.Direction == "Outbound")))
             .OrderByDescending(c => entity.AccountId != null && c.AccountId == entity.AccountId)
             .ThenBy(c => c.CreatedAt)
             .FirstOrDefaultAsync(ct);

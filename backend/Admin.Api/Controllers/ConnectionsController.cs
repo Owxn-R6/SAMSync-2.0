@@ -1789,6 +1789,15 @@ public sealed partial class ConnectionsController(IServiceProvider services) : C
         error = null;
         var def = ConnectorDatasetCatalog.Find(conn.PlatformType, datasetKey);
         var direction = def?.Direction;
+        // A two-way dataset (e.g. ServiceNow cases) is added read-only unless write-back is asked for by name,
+        // so adding it to pull data can never start writing SAMSync's records into the other system.
+        // KEEP IN STEP with readOnlyByDefault in admin-frontend/src/pages/connectionDirection.ts
+        if (string.Equals(direction, "Bidirectional", StringComparison.OrdinalIgnoreCase))
+        {
+            direction = string.Equals(payload.Direction?.Trim(), "Bidirectional", StringComparison.OrdinalIgnoreCase)
+                ? "Bidirectional"
+                : "Inbound";
+        }
         if (direction is null)
         {
             var rawDir = string.IsNullOrWhiteSpace(payload.Direction) ? "Inbound" : payload.Direction.Trim();
