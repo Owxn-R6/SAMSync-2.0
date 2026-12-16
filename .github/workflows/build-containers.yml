@@ -19,6 +19,8 @@ jobs:
     needs: checks
     runs-on: ubuntu-latest
     strategy:
+      # One image failing to build (e.g. the Flexera case job's browser install) must not cancel the others
+      fail-fast: false
       matrix:
         include:
           - name: samsync-api
