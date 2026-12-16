@@ -21,7 +21,10 @@ ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 COPY --from=build /app/publish ./
 
 # Chromium and its system libraries, from the Playwright version this job was built with (so they always match).
-RUN dotnet SamSync.FlexeraCases.dll install-browsers \
+# Playwright's bundled Node needs libatomic1, which the slim .NET runtime image doesn't have.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libatomic1 \
+    && dotnet SamSync.FlexeraCases.dll install-browsers \
     && chmod -R a+rX /ms-playwright \
     && rm -rf /var/lib/apt/lists/*
 
