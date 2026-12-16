@@ -3,7 +3,7 @@ param(
     # The image tag to run, e.g. sha-ab0aa08 (the merge commit on main). Dev apps are pinned to sha tags.
     [Parameter(Mandatory = $true)]
     [string]$ImageTag,
-    [string]$ResourceGroupName = 'rg-samsync-orbit-dev',
+    [string]$ResourceGroupName = 'rg-samsync-orbit-dev-eu',
     [string]$EnvironmentName = 'dev',
     [string]$AllowedClientIp = $env:ALLOWED_CLIENT_IP
 )
