@@ -213,6 +213,8 @@ export interface ConnectorTestResponse {
   circuitState: string;
   consecutiveFailures: number;
   testedAt: string;
+  // Step-by-step tests (Snow Atlas) say which step failed and why
+  steps?: Array<{ name: string; permission: string | null; required: boolean; state: string; text: string }> | null;
 }
 
 export interface BulkTestResponse {

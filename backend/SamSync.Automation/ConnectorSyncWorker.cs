@@ -26,7 +26,8 @@ public sealed record ConnectorTestResponse(
     bool RateLimited,
     string CircuitState,
     int ConsecutiveFailures,
-    DateTimeOffset TestedAt);
+    DateTimeOffset TestedAt,
+    IReadOnlyList<ConnectorTestStep>? Steps = null);
 
 public sealed record BulkTestResponse(
     int Total,
@@ -262,7 +263,8 @@ public sealed class ConnectorSyncWorker(
             RateLimited: false,
             CircuitState: "Closed",
             ConsecutiveFailures: 0,
-            TestedAt: now);
+            TestedAt: now,
+            Steps: ScrubSteps(result.Steps, creds));
     }
 
     public async Task<BulkTestResponse> TestAllAsync(
@@ -829,13 +831,15 @@ public sealed class ConnectorSyncWorker(
                 Succeeded: true, Status: "Succeeded", HttpStatusCode: result.HttpStatusCode,
                 LatencyMs: Math.Max(0, result.LatencyMs), Message: scrubbedMsg,
                 BlockedBySsrf: false, RateLimited: false,
-                CircuitState: conn.CircuitState, ConsecutiveFailures: conn.ConsecutiveFailures, TestedAt: now);
+                CircuitState: conn.CircuitState, ConsecutiveFailures: conn.ConsecutiveFailures, TestedAt: now,
+                Steps: ScrubSteps(result.Steps, creds));
         }
 
-        return await FinalizeTestFailureAsync(
+        var failed = await FinalizeTestFailureAsync(
             db, bus, conn, testMode, triggeredBy,
             result.HttpStatusCode, result.LatencyMs, scrubbedMsg,
             result.BlockedBySsrf, creds, now, ct);
+        return failed with { Steps = ScrubSteps(result.Steps, creds) };
     }
 
     private async Task<ConnectorTestResponse> FinalizeTestFailureAsync(
@@ -889,6 +893,10 @@ public sealed class ConnectorSyncWorker(
             BlockedBySsrf: blockedBySsrf, RateLimited: false,
             CircuitState: conn.CircuitState, ConsecutiveFailures: conn.ConsecutiveFailures, TestedAt: now);
     }
+
+    /// <summary>A step-by-step test's steps, with any credential scrubbed out of their text (the adapters never put one there, but this makes sure).</summary>
+    private IReadOnlyList<ConnectorTestStep>? ScrubSteps(IReadOnlyList<ConnectorTestStep>? steps, ConnectorCredentials? creds)
+        => steps?.Select(s => s with { Text = ScrubMessage(s.Text, creds) }).ToList();
 
     private async Task<DatasetPollResultDto> PollDatasetInternalAsync(
         PlatformDbContext db,

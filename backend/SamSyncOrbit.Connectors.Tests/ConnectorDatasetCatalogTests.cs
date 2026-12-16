@@ -8,7 +8,7 @@ public sealed class ConnectorDatasetCatalogTests
     [Fact]
     public void Catalog_ContainsAllRequiredPhase1Mappings()
     {
-        Assert.Equal(12, ConnectorDatasetCatalog.All.Count);
+        Assert.Equal(10, ConnectorDatasetCatalog.All.Count);
 
         var snowCases = ConnectorDatasetCatalog.Find("ServiceNow", "cases");
         Assert.NotNull(snowCases);
@@ -16,14 +16,13 @@ public sealed class ConnectorDatasetCatalogTests
         Assert.Equal(("shared", "cases"), ConnectorDatasetCatalog.ResolveTarget("ServiceNow", "cases"));
         Assert.Contains(snowCases.FixedColumnMappings, m => m.SourceField == "sys_id" && m.TargetColumn == "servicenow_case_id");
 
-        var atlasSummary = ConnectorDatasetCatalog.Find("SnowAtlas", "devices_summary");
-        Assert.NotNull(atlasSummary);
-        Assert.Equal(("orbit", "platform_checks"), ConnectorDatasetCatalog.ResolveTarget("SnowAtlas", "devices_summary"));
-        Assert.Contains(atlasSummary!.FixedColumnMappings, m => m.TargetTable == "orbit.account_metrics_daily" && m.TargetColumn == "total_device_count");
-
-        var atlasUsers = ConnectorDatasetCatalog.Find("SnowAtlas", "users");
-        Assert.NotNull(atlasUsers);
-        Assert.Equal(("shared", "contacts"), ConnectorDatasetCatalog.ResolveTarget("SnowAtlas", "users"));
+        // Snow Atlas reads one dataset: ORBIT's technical health reading. The old fictional tenants/devices_summary/users endpoints are gone
+        var atlasHealth = ConnectorDatasetCatalog.Find("SnowAtlas", SnowAtlasDatasets.TechnicalHealth);
+        Assert.NotNull(atlasHealth);
+        Assert.Equal(("orbit", "platform_checks"), ConnectorDatasetCatalog.ResolveTarget("SnowAtlas", "technical_health"));
+        Assert.Contains(atlasHealth!.FixedColumnMappings, m => m.TargetTable == "orbit.account_metrics_daily" && m.TargetColumn == "tech_health_score");
+        Assert.Single(ConnectorDatasetCatalog.GetForPlatform("SnowAtlas"));
+        Assert.Null(ConnectorDatasetCatalog.Find("SnowAtlas", "users"));
 
         var slmCustomers = ConnectorDatasetCatalog.Find("SnowSLM", "customers");
         Assert.NotNull(slmCustomers);
@@ -55,5 +54,32 @@ public sealed class ConnectorDatasetCatalogTests
 
         var defaults = ConnectorDatasetCatalog.ResolveSelectedFields("ServiceNow", "accounts", null);
         Assert.Contains("sys_updated_on", defaults);
+    }
+
+    [Theory]
+    [InlineData("https://uksouth.snowsoftware.io", true)]
+    [InlineData("https://westeurope.snowsoftware.io/", true)]
+    [InlineData("https://made-up-atlas.invalid", true)]
+    [InlineData("https://evil.example/uksouth.snowsoftware.io", false)]
+    [InlineData("https://uksouth.snowsoftware.io.evil.example", false)]
+    [InlineData("http://uksouth.snowsoftware.io", false)]
+    [InlineData("https://uksouth.snowsoftware.io/api", false)]
+    [InlineData("https://user:pw@uksouth.snowsoftware.io", false)]
+    [InlineData("", false)]
+    public void SnowAtlasRegions_OnlyAllowTheRegionAddresses(string baseUrl, bool allowed)
+    {
+        Assert.Equal(allowed, SnowAtlasRegions.IsAllowedBaseUrl(baseUrl));
+    }
+
+    [Theory]
+    [InlineData("t-contoso", true)]
+    [InlineData("a1.b_c-d", true)]
+    [InlineData("x", false)]
+    [InlineData("../tenants", false)]
+    [InlineData("t contoso", false)]
+    [InlineData("t%2Fcontoso", false)]
+    public void SnowAtlasRegions_TenantIdRule_MatchesOrbit(string tenant, bool valid)
+    {
+        Assert.Equal(valid, SnowAtlasRegions.IsValidTenantId(tenant));
     }
 }

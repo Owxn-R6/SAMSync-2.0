@@ -10,6 +10,7 @@ using SamSyncOrbit.Connectors.Secrets;
 using SamSyncOrbit.SharedData;
 using SamSyncOrbit.SharedData.Entities;
 using SamSyncOrbit.SharedData.Messaging;
+using SamSyncOrbit.SnowAtlasHealth;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -19,6 +20,7 @@ builder.Services.AddHttpClient("notify-wake", client =>
 });
 
 builder.Services.AddConnectorPlatform(builder.Configuration);
+builder.Services.AddSnowAtlasHealth(builder.Configuration);
 builder.Services.AddSingleton<ConnectorUpsertPipeline>();
 builder.Services.AddSingleton<ConnectorSyncWorker>();
 
