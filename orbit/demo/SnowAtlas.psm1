@@ -63,11 +63,16 @@ function Get-AtlasTechSnapshot($Cust, [int]$ReportingDays = 7, [switch]$WithAgen
     $s.total = Get-AtlasCount $Cust 'status -eq "Active"'
     # Counted for every window a customer can be set to, so changing the window never needs a new read. The score uses this customer's own
     $s.reportingDays = $ReportingDays; $s.seen = [ordered]@{}
-    foreach ($d in @(@(7, 14, 30) + $ReportingDays | Sort-Object -Unique)) { $s.seen["$d"] = Get-AtlasCount $Cust ('status -eq "Active" and lastScanDate -ge "' + (& $iso $now.AddDays(-$d)) + '"') }
+    # CAREFUL: Snow Atlas's filter syntax: "-and" between brackets, and dates unquoted (a quoted date is a string, and it answers 400)
+    foreach ($d in @(@(7, 14, 30) + $ReportingDays | Sort-Object -Unique)) { $s.seen["$d"] = Get-AtlasCount $Cust ('(status -eq "Active") -and (lastScanDate -ge ' + (& $iso $now.AddDays(-$d)) + ')') }
     $s.reporting = $s.seen["$ReportingDays"]
-    $s.old90 = Get-AtlasCount $Cust ('lastScanDate -lt "' + (& $iso $now.AddDays(-90)) + '"')
-    $n = @((Invoke-AtlasGet $Cust '/api/sam/estate/v1/computers?page_size=1&sort=lastScanDate:desc').items) | Select-Object -First 1
-    $s.newestScan = $(if ($n) { [string]$n.lastScanDate } else { $null })
+    $s.old90 = Get-AtlasCount $Cust ('lastScanDate -lt ' + (& $iso $now.AddDays(-90)))
+    # Not every field can be sorted on: if Snow Atlas refuses this sort, the newest scan stays unknown and the counts are kept
+    $s.newestScan = $null
+    try {
+      $n = @((Invoke-AtlasGet $Cust '/api/sam/estate/v1/computers?page_size=1&sort=lastScanDate:desc').items) | Select-Object -First 1
+      $s.newestScan = $(if ($n) { [string]$n.lastScanDate } else { $null })
+    } catch { }
   } catch { $s.errors.inventory = Get-AtlasError $_ }
   # 5. Agent versions (weekly): counts per major.minor from the most recently scanned active devices, up to 5,000
   if ($WithAgents) {
