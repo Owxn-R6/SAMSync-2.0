@@ -51,6 +51,30 @@ public sealed class SnowAtlasHealthTests
     }
 
     [Fact]
+    public async Task Test_ShowsAPreviewOfWhatItRead()
+    {
+        var result = await Adapter().TestConnectionAsync(DemoCtx("contoso"));
+
+        var preview = Assert.IsType<ConnectorTestPreview>(result.Preview);
+        var active = Assert.Single(preview.Figures, f => f.Label == "Active devices");
+        var count = int.Parse(active.Value.Replace(",", ""));
+        Assert.InRange(count, 1000, 2000);
+        Assert.Contains(preview.Tables, t => t.Title == "Extenders" && t.Rows.Count > 0);
+        Assert.Contains(preview.Tables, t => t.Title == "Connectors");
+        Assert.All(preview.Tables, t => Assert.True(t.Rows.Count <= 10));
+        Assert.All(preview.Tables, t => Assert.All(t.Rows, r => Assert.Equal(t.Columns.Count, r.Count)));
+    }
+
+    [Fact]
+    public async Task Test_FailedSignIn_HasNoPreview()
+    {
+        var result = await Adapter().TestConnectionAsync(Ctx("t-contoso", "demo-contoso", "wrong-secret"));
+
+        Assert.False(result.Succeeded);
+        Assert.Null(result.Preview);
+    }
+
+    [Fact]
     public async Task Test_MissingPermission_ConnectsButSaysWhichPermission()
     {
         var result = await Adapter().TestConnectionAsync(DemoCtx("penrose"));
@@ -237,6 +261,13 @@ public sealed class SnowAtlasHealthTests
         var test = await (await client.PostAsync($"/api/connectors/{connId}/test", null)).Content.ReadFromJsonAsync<JsonObject>();
         Assert.True((bool?)test!["succeeded"], (string?)test["message"]);
         Assert.Equal(6, test["steps"]!.AsArray().Count);
+        Assert.NotEmpty(test["preview"]!["figures"]!.AsArray());
+        Assert.DoesNotContain("demo-secret-harbourlane", test.ToJsonString());
+        using (var afterTest = factory.Services.CreateScope())
+        {
+            // A test only shows what it read; nothing is stored until the dataset is polled
+            Assert.Equal(0, await afterTest.ServiceProvider.GetRequiredService<PlatformDbContext>().OrbitPlatformChecks.CountAsync());
+        }
 
         var draft = await (await client.PostAsJsonAsync("/api/connectors/test-draft", new
         {
@@ -245,6 +276,7 @@ public sealed class SnowAtlasHealthTests
         })).Content.ReadFromJsonAsync<JsonObject>();
         Assert.False((bool?)draft!["succeeded"]);
         Assert.Equal("Sign in", (string?)draft["steps"]![0]!["name"]);
+        Assert.Null(draft["preview"]);
         Assert.DoesNotContain("typed-wrong-secret", draft.ToJsonString());
 
         var poll = await client.PostAsync($"/api/connectors/datasets/{datasetId}/poll", null);

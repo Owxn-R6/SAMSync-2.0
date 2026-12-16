@@ -24,6 +24,7 @@ import {
   ConnectorCredentialsInput,
   ConnectorDatasetDefinition,
   ConnectorTestLog,
+  ConnectorTestPreview,
   ConnectorTestResponse,
   DatasetPollResult,
   OutboundProcessResponse,
@@ -42,7 +43,7 @@ import {
   SNOW_ATLAS_REGIONS,
   SnowAtlasStep,
 } from './snowAtlas';
-import { StepList, TestOutcome } from './SnowAtlasParts';
+import { ReadPreviewOverlay, StepList, TestOutcome } from './SnowAtlasParts';
 
 const SNOW_ATLAS = 'SnowAtlas';
 
@@ -128,6 +129,10 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
   const [atlasRegion, setAtlasRegion] = useState<string>(SNOW_ATLAS_REGIONS[0][0]);
   const [atlasSteps, setAtlasSteps] = useState<Record<string, TestOutcome>>({});
   const [openStepsId, setOpenStepsId] = useState<string | null>(null);
+  // What a Snow Atlas test read, by connection id, and the one shown in the overlay
+  const [atlasPreviews, setAtlasPreviews] = useState<Record<string, ConnectorTestPreview>>({});
+  const [previewShown, setPreviewShown] = useState<{ title: string; preview: ConnectorTestPreview } | null>(null);
+  const closePreview = useCallback(() => setPreviewShown(null), []);
   const isAtlas = platformType === SNOW_ATLAS;
 
   // Tab 2: Polling, Datasets & Table Mapping
@@ -386,6 +391,7 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
         credentials: buildCredentialsInput(),
       });
       setDraftTestResult(res);
+      if (isAtlas && res.preview) setPreviewShown({ title: displayName.trim() || 'new connection', preview: res.preview });
       onToast(
         res.succeeded
           ? `Draft check succeeded (${res.latencyMs} ms)`
@@ -407,6 +413,11 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
       if (c.platformType === SNOW_ATLAS) {
         setAtlasSteps((t) => ({ ...t, [c.id]: { steps: (res.steps ?? []) as SnowAtlasStep[], succeeded: res.succeeded, message: res.message } }));
         setOpenStepsId(c.id);
+        const preview = res.preview;
+        if (preview) {
+          setAtlasPreviews((p) => ({ ...p, [c.id]: preview }));
+          setPreviewShown({ title: c.displayName, preview });
+        }
       }
       onToast(
         res.succeeded
@@ -840,6 +851,18 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
                             >
                               <small>{openStepsId === c.id ? 'Hide test steps' : 'Show test steps'}</small>
                             </button>
+                            {atlasPreviews[c.id] && (
+                              <>
+                                {' · '}
+                                <button
+                                  type="button"
+                                  className="link-button"
+                                  onClick={() => setPreviewShown({ title: c.displayName, preview: atlasPreviews[c.id] })}
+                                >
+                                  <small>What it read</small>
+                                </button>
+                              </>
+                            )}
                           </div>
                         )}
                       </td>
@@ -1331,6 +1354,8 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
         </div>
       )}
 
+      {previewShown && <ReadPreviewOverlay title={previewShown.title} preview={previewShown.preview} onClose={closePreview} />}
+
       {/* =================================================================== */}
       {/* MODAL 1: ADD / EDIT CONNECTION + WRITE-ONLY CREDENTIALS + DRAFT TEST */}
       {/* =================================================================== */}
@@ -1631,6 +1656,15 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
                 <StepList
                   outcome={{ steps: draftTestResult.steps as SnowAtlasStep[], succeeded: draftTestResult.succeeded, message: draftTestResult.message }}
                 />
+              )}
+              {isAtlas && draftTestResult?.preview && (
+                <button
+                  type="button"
+                  className="link-button"
+                  onClick={() => draftTestResult.preview && setPreviewShown({ title: displayName.trim() || 'new connection', preview: draftTestResult.preview })}
+                >
+                  <small>What it read</small>
+                </button>
               )}
               {draftTestResult && !(isAtlas && draftTestResult.steps && draftTestResult.steps.length > 0) && (
                 <div
