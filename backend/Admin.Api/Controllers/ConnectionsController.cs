@@ -22,7 +22,7 @@ public sealed partial class ConnectionsController(IServiceProvider services) : C
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     private static readonly string[] ValidPlatformTypes =
-        ["SnowAtlas", "SnowSLM", "Aternity", "ServiceNow", "MicrosoftGraph", "FlexeraOne", "CustomRest", "FlexeraDocs"];
+        ["SnowAtlas", "SnowSLM", "Aternity", "ServiceNow", "MicrosoftGraph", "FlexeraOne", "CustomRest", "FlexeraDocs", "FlexeraCommunity"];
 
     private static readonly string[] ValidAuthModes =
         ["OAuthClientCredentials", "BasicApiKey", "BearerToken", "ManagedIdentity", "OBO", "None"];

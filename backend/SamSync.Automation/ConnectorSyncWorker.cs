@@ -88,6 +88,23 @@ public sealed record ConnectionPollResponse(
     string Message,
     DateTimeOffset PolledAt);
 
+/// <summary>
+/// Records read by a separate scheduled job (today the Flexera case job, which needs a browser) and sent to the engine,
+/// which saves them exactly as a poll would. ConnectionId may be left out when only one connection of the platform is enabled.
+/// </summary>
+public sealed record PushedRecordsRequest(
+    string PlatformType,
+    string DatasetKey,
+    Guid? ConnectionId,
+    bool Succeeded,
+    string? Message,
+    IReadOnlyList<PushedRecord>? Records,
+    string? TriggeredBy = null);
+
+public sealed record PushedRecord(string ExternalId, string PayloadJson, DateTimeOffset? SourceUpdatedAt);
+
+public sealed record PushedRecordsResult(int StatusCode, string? Error, DatasetPollResultDto? Result);
+
 public sealed record PollDueResponse(
     DateTimeOffset CheckedAt,
     int DueDatasetCount,
@@ -128,6 +145,105 @@ public sealed class ConnectorSyncWorker(
     TimeProvider? timeProvider = null)
 {
     public const int CircuitOpenFailureThreshold = 5;
+    public const int MaxPushedRecords = 5000;
+    public const int MaxPushedPayloadChars = 256 * 1024;
+
+    /// <summary>Platforms whose data a separate job sends in (IngestPushedAsync); the poller never reads them.</summary>
+    public static readonly IReadOnlySet<string> PushOnlyPlatforms =
+        new HashSet<string>(["FlexeraCommunity"], StringComparer.OrdinalIgnoreCase);
+
+    public static bool IsPushOnlyPlatform(string? platformType)
+        => !string.IsNullOrWhiteSpace(platformType) && PushOnlyPlatforms.Contains(platformType.Trim());
+
+    /// <summary>
+    /// Saves records a push-only job read (see PushOnlyPlatforms) through the same pipeline and bookkeeping as a poll:
+    /// staging in connector_records, projection, the dataset's last status, and the connection's failure count and circuit.
+    /// A failed run (Succeeded false) is recorded as a failed poll, so the Connections tab shows it.
+    /// </summary>
+    public async Task<PushedRecordsResult> IngestPushedAsync(PushedRecordsRequest request, CancellationToken ct = default)
+    {
+        if (!IsPushOnlyPlatform(request.PlatformType))
+        {
+            return new PushedRecordsResult(400, "Only push-only platforms can send records in.", null);
+        }
+        if (string.IsNullOrWhiteSpace(request.DatasetKey))
+        {
+            return new PushedRecordsResult(400, "datasetKey is required.", null);
+        }
+
+        var records = request.Records ?? [];
+        if (records.Count > MaxPushedRecords)
+        {
+            return new PushedRecordsResult(413, $"At most {MaxPushedRecords} records can be sent at once.", null);
+        }
+        if (records.Any(r => string.IsNullOrWhiteSpace(r.ExternalId) || r.ExternalId.Length > 256 ||
+                             string.IsNullOrWhiteSpace(r.PayloadJson) || r.PayloadJson.Length > MaxPushedPayloadChars))
+        {
+            return new PushedRecordsResult(400, "Every record needs an externalId (at most 256 characters) and a payloadJson (at most 256 KB).", null);
+        }
+
+        foreach (var r in records)
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(r.PayloadJson);
+                if (doc.RootElement.ValueKind != JsonValueKind.Object)
+                {
+                    return new PushedRecordsResult(400, "Every payloadJson must be a JSON object.", null);
+                }
+            }
+            catch (JsonException)
+            {
+                return new PushedRecordsResult(400, "Every payloadJson must be a JSON object.", null);
+            }
+        }
+
+        using var scope = scopeFactory.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var bus = scope.ServiceProvider.GetService<IMessageBus>();
+
+        var platform = request.PlatformType.Trim();
+        var candidates = await db.PlatformConnections
+            .Where(c => c.PlatformType == platform && c.IsEnabled && c.ArchivedAt == null)
+            .ToListAsync(ct);
+        if (request.ConnectionId.HasValue)
+        {
+            candidates = candidates.Where(c => c.Id == request.ConnectionId.Value).ToList();
+        }
+        if (candidates.Count != 1)
+        {
+            return new PushedRecordsResult(
+                candidates.Count == 0 ? 404 : 409,
+                candidates.Count == 0
+                    ? $"No enabled {platform} connection was found."
+                    : $"{candidates.Count} enabled {platform} connections were found; send connectionId.",
+                null);
+        }
+
+        var conn = candidates[0];
+        var datasetKey = request.DatasetKey.Trim();
+        var dataset = await db.ConnectionDatasets
+            .FirstOrDefaultAsync(d => d.ConnectionId == conn.Id && d.DatasetKey == datasetKey && d.IsEnabled, ct);
+        if (dataset is null)
+        {
+            return new PushedRecordsResult(404, $"The {platform} connection has no enabled '{datasetKey}' dataset.", null);
+        }
+
+        var pollResult = new ConnectorPollResult(
+            Succeeded: request.Succeeded,
+            Records: request.Succeeded
+                ? records.Select(r => new ConnectorPolledRecord(r.ExternalId.Trim(), r.PayloadJson, r.SourceUpdatedAt)).ToList()
+                : [],
+            NextWatermark: dataset.LastWatermark,
+            HttpStatusCode: request.Succeeded ? 200 : null,
+            Message: Truncate(request.Message, 1000));
+
+        var result = await CompletePollAsync(db, bus, conn, dataset, pollResult, null, request.TriggeredBy ?? "PushedJob", _time.GetUtcNow(), ct);
+        return new PushedRecordsResult(200, null, result);
+    }
+
+    private static string? Truncate(string? value, int max)
+        => value is null || value.Length <= max ? value : value[..max];
     private const int MaxTestAllParallelism = 4;
     private const int MaxOutboundBatchSize = 25;
 
@@ -493,6 +609,7 @@ public sealed class ConnectorSyncWorker(
         foreach (var ds in datasets)
         {
             if (!connMap.TryGetValue(ds.ConnectionId, out var conn)) continue;
+            if (IsPushOnlyPlatform(conn.PlatformType)) continue;
 
             var intervalMinutes = Math.Clamp(ds.PollingIntervalMinutes, 1, 43_200);
             var isDue = !ds.LastPolledAt.HasValue || ds.LastPolledAt.Value.AddMinutes(intervalMinutes) <= now;
@@ -922,6 +1039,15 @@ public sealed class ConnectorSyncWorker(
     {
         var now = _time.GetUtcNow();
 
+        if (IsPushOnlyPlatform(conn.PlatformType))
+        {
+            return new DatasetPollResultDto(
+                dataset.Id, conn.Id, conn.PlatformType, dataset.DatasetKey,
+                false, "Blocked", null, 0, 0, 0, 0, 0, 0, 0, dataset.LastWatermark,
+                conn.CircuitState, false, false,
+                $"{conn.PlatformType} data is sent in by its own scheduled job, not read by the poller.", now);
+        }
+
         if (!TryAcquireRateLimit(conn))
         {
             var rateMsg = $"Local rate limit exceeded ({Math.Clamp(conn.RateLimitRpm, 1, 6000)} RPM).";
@@ -986,6 +1112,21 @@ public sealed class ConnectorSyncWorker(
                 Message: ScrubMessage(ex.Message, creds));
         }
 
+        return await CompletePollAsync(db, bus, conn, dataset, pollResult, creds, triggeredBy, now, ct);
+    }
+
+    /// <summary>Saves a dataset read, whether the poller made it or a push-only job sent it in (see IngestPushedAsync).</summary>
+    private async Task<DatasetPollResultDto> CompletePollAsync(
+        PlatformDbContext db,
+        IMessageBus? bus,
+        SharedPlatformConnection conn,
+        SharedConnectionDataset dataset,
+        ConnectorPollResult pollResult,
+        ConnectorCredentials? creds,
+        string? triggeredBy,
+        DateTimeOffset now,
+        CancellationToken ct)
+    {
         var scrubbedMsg = ScrubMessage(pollResult.Message, creds);
         if (!pollResult.Succeeded)
         {

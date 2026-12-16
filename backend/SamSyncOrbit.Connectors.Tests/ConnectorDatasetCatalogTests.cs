@@ -8,7 +8,7 @@ public sealed class ConnectorDatasetCatalogTests
     [Fact]
     public void Catalog_ContainsAllRequiredPhase1Mappings()
     {
-        Assert.Equal(11, ConnectorDatasetCatalog.All.Count);
+        Assert.Equal(12, ConnectorDatasetCatalog.All.Count);
 
         var snowCases = ConnectorDatasetCatalog.Find("ServiceNow", "cases");
         Assert.NotNull(snowCases);

@@ -60,6 +60,10 @@ public static class ConnectorPlatformServiceCollectionExtensions
                 sp.GetRequiredService<OutboundUrlValidator>(),
                 sp.GetRequiredService<IConnectorHttpClientFactory>()));
         services.AddSingleton<IConnectorAdapter>(sp =>
+            new FlexeraCommunityConnectorAdapter(
+                sp.GetRequiredService<OutboundUrlValidator>(),
+                sp.GetRequiredService<IConnectorHttpClientFactory>()));
+        services.AddSingleton<IConnectorAdapter>(sp =>
             new GenericRestOAuth2ConnectorAdapter(
                 sp.GetRequiredService<OutboundUrlValidator>(),
                 sp.GetRequiredService<IConnectorHttpClientFactory>(),

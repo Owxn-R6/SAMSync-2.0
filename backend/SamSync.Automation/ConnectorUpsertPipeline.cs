@@ -242,6 +242,11 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
             return await ProjectFlexeraInventoryAsync(db, connection, externalId, rawPayloadJson, root, sourceUpdatedAt, now, ct);
         }
 
+        if (string.Equals(platform, FlexeraCommunityConnectorAdapter.Platform, StringComparison.OrdinalIgnoreCase) && key == "cases")
+        {
+            return await ProjectFlexeraCaseAsync(db, connection, externalId, root, sourceUpdatedAt, now, ct);
+        }
+
         if (IsFlexeraReleaseNotes(platform, key))
         {
             return ProjectFlexeraReleaseNote(db, connection, externalId, root, now, await FindReleaseNoteAsync(db, externalId, ct));
@@ -250,6 +255,89 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
         // CustomRest or unknown datasets stay in staging shared.connector_records
         return (connection.AccountId, "shared.connector_records", stagedRecordId, false, false);
     }
+
+    private const string FlexeraCaseSource = "Flexera";
+
+    private static readonly string[] ClosedFlexeraStatuses = ["Closed", "Resolved", "Cancelled", "Canceled", "Solved"];
+
+    /// <summary>
+    /// A Flexera Community case (FlexeraCommunity / cases) into shared.cases, keyed by case_source 'Flexera' + vendor_case_ref
+    /// (the Flexera case number). case_number gets the same number unless another case already uses it (it is unique across
+    /// all sources). The case belongs to the connection's account, if the connection has one; there is no per-case account
+    /// mapping yet. Fields the read didn't include keep their previous values.
+    /// </summary>
+    private async Task<(Guid? AccountId, string? CanonicalEntityTable, Guid? CanonicalEntityId, bool Projected, bool UnmappedAccount)> ProjectFlexeraCaseAsync(
+        PlatformDbContext db,
+        SharedPlatformConnection connection,
+        string externalId,
+        JsonElement root,
+        DateTimeOffset? sourceUpdatedAt,
+        DateTimeOffset now,
+        CancellationToken ct)
+    {
+        var number = GetString(root, "caseNumber") ?? externalId;
+
+        var existing = db.Cases.Local.FirstOrDefault(c => c.CaseSource == FlexeraCaseSource && c.VendorCaseRef == number)
+            ?? await db.Cases.FirstOrDefaultAsync(c => c.CaseSource == FlexeraCaseSource && c.VendorCaseRef == number, ct);
+
+        var isNew = existing is null;
+        var entity = existing ?? new SharedCase
+        {
+            Id = Guid.NewGuid(),
+            CaseSource = FlexeraCaseSource,
+            VendorName = "Flexera",
+            VendorCaseRef = number,
+            OpenedAt = GetDateTimeOffset(root, "createdDate") ?? sourceUpdatedAt ?? now,
+            CreatedAt = now,
+        };
+
+        if (isNew)
+        {
+            var numberTaken = db.Cases.Local.Any(c => c.CaseNumber == number)
+                || await db.Cases.AnyAsync(c => c.CaseNumber == number, ct);
+            if (!numberTaken)
+            {
+                entity.CaseNumber = number;
+            }
+        }
+
+        if (connection.AccountId.HasValue && !entity.AccountId.HasValue)
+        {
+            entity.AccountId = connection.AccountId;
+        }
+
+        var status = GetString(root, "status");
+        var isClosed = GetBool(root, "isClosed")
+            ?? (status is null ? null : ClosedFlexeraStatuses.Any(s => status.Contains(s, StringComparison.OrdinalIgnoreCase)));
+
+        entity.VendorName = "Flexera";
+        entity.ShortDescription = Clip(GetString(root, "subject"), 1000) ?? entity.ShortDescription;
+        entity.Description = GetString(root, "description") ?? entity.Description;
+        entity.State = Clip(status, 200) ?? (string.IsNullOrWhiteSpace(entity.State) ? "Open" : entity.State);
+        entity.Priority = Clip(GetString(root, "priority", "severity"), 200) ?? entity.Priority;
+        if (isClosed.HasValue) entity.IsActive = !isClosed.Value;
+        entity.OpenedAt = GetDateTimeOffset(root, "createdDate") ?? entity.OpenedAt;
+        entity.ClosedAt = GetDateTimeOffset(root, "closedDate") ?? (isClosed == true ? entity.ClosedAt ?? sourceUpdatedAt ?? now : entity.ClosedAt);
+        entity.UpdatedAt = now;
+
+        if (isNew)
+        {
+            db.Cases.Add(entity);
+        }
+
+        AddAuditLog(
+            db,
+            isNew ? "CaseCreatedFromConnector" : "CaseUpdatedFromConnector",
+            "cases",
+            entity.Id,
+            new { connectionId = connection.Id, vendor = "Flexera", vendorCaseRef = number, state = entity.State },
+            now);
+
+        return (entity.AccountId, "shared.cases", entity.Id, true, false);
+    }
+
+    private static string? Clip(string? value, int max)
+        => value is null || value.Length <= max ? value : value[..max];
 
     private static bool IsFlexeraReleaseNotes(string? platformType, string? datasetKey)
         => string.Equals(platformType?.Trim(), "FlexeraDocs", StringComparison.OrdinalIgnoreCase) &&
@@ -523,8 +611,8 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
 
         if (existingCase is null && !string.IsNullOrWhiteSpace(number))
         {
-            existingCase = db.Cases.Local.FirstOrDefault(c => c.CaseNumber == number)
-                ?? await db.Cases.FirstOrDefaultAsync(c => c.CaseNumber == number, ct);
+            existingCase = db.Cases.Local.FirstOrDefault(c => c.CaseNumber == number && c.CaseSource != FlexeraCaseSource)
+                ?? await db.Cases.FirstOrDefaultAsync(c => c.CaseNumber == number && c.CaseSource != FlexeraCaseSource, ct);
         }
 
         var isNew = existingCase is null;

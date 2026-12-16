@@ -1,0 +1,29 @@
+# Flexera Community case job (an Azure Container Apps scheduled Job, every 30 minutes).
+# Build from backend/:  docker build -f SamSync.FlexeraCases/Dockerfile .
+# It needs Chromium, so it is its own image: the automation engine image stays browser-free.
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+WORKDIR /src
+
+COPY SamSyncOrbit.SharedData/SamSyncOrbit.SharedData.csproj SamSyncOrbit.SharedData/
+COPY SamSyncOrbit.Connectors/SamSyncOrbit.Connectors.csproj SamSyncOrbit.Connectors/
+COPY SamSync.FlexeraCases/SamSync.FlexeraCases.csproj SamSync.FlexeraCases/
+RUN dotnet restore SamSync.FlexeraCases/SamSync.FlexeraCases.csproj -r linux-x64
+
+COPY SamSyncOrbit.SharedData/ SamSyncOrbit.SharedData/
+COPY SamSyncOrbit.Connectors/ SamSyncOrbit.Connectors/
+COPY SamSync.FlexeraCases/ SamSync.FlexeraCases/
+RUN dotnet publish SamSync.FlexeraCases/SamSync.FlexeraCases.csproj -c Release -r linux-x64 --no-self-contained -o /app/publish /p:UseAppHost=false
+
+FROM mcr.microsoft.com/dotnet/runtime:10.0-noble AS runtime
+WORKDIR /app
+ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+
+COPY --from=build /app/publish ./
+
+# Chromium and its system libraries, from the Playwright version this job was built with (so they always match).
+RUN dotnet SamSync.FlexeraCases.dll install-browsers \
+    && chmod -R a+rX /ms-playwright \
+    && rm -rf /var/lib/apt/lists/*
+
+USER app
+ENTRYPOINT ["dotnet", "SamSync.FlexeraCases.dll"]
