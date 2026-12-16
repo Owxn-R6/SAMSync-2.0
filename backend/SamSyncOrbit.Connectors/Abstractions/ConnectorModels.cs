@@ -17,7 +17,21 @@ public sealed record ConnectorTestResult(
     int LatencyMs,
     string Message,
     bool BlockedBySsrf = false,
-    IReadOnlyList<ConnectorTestStep>? Steps = null);
+    IReadOnlyList<ConnectorTestStep>? Steps = null,
+    ConnectorTestPreview? Preview = null);
+
+/// <summary>
+/// A sample of what a test actually read, so an admin can see the connection pulls real data. Shown once, never stored.
+/// Counts and names only: never device names, users or anything else personal.
+/// </summary>
+public sealed record ConnectorTestPreview(
+    IReadOnlyList<ConnectorPreviewFigure> Figures,
+    IReadOnlyList<ConnectorPreviewTable> Tables,
+    IReadOnlyList<string> Problems);
+
+public sealed record ConnectorPreviewFigure(string Label, string Value);
+
+public sealed record ConnectorPreviewTable(string Title, IReadOnlyList<string> Columns, IReadOnlyList<IReadOnlyList<string>> Rows);
 
 /// <summary>
 /// One step of a step-by-step connection test (Snow Atlas checks each read permission in turn).

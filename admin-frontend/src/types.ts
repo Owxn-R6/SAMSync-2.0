@@ -215,6 +215,14 @@ export interface ConnectorTestResponse {
   testedAt: string;
   // Step-by-step tests (Snow Atlas) say which step failed and why
   steps?: Array<{ name: string; permission: string | null; required: boolean; state: string; text: string }> | null;
+  // A sample of what the test actually read, so you can check it's the right data. Nothing from it is stored.
+  preview?: ConnectorTestPreview | null;
+}
+
+export interface ConnectorTestPreview {
+  figures: Array<{ label: string; value: string }>;
+  tables: Array<{ title: string; columns: string[]; rows: string[][] }>;
+  problems: string[];
 }
 
 export interface BulkTestResponse {

@@ -51,6 +51,30 @@ public sealed class SnowAtlasHealthTests
     }
 
     [Fact]
+    public async Task Test_ShowsAPreviewOfWhatItRead()
+    {
+        var result = await Adapter().TestConnectionAsync(DemoCtx("contoso"));
+
+        var preview = Assert.IsType<ConnectorTestPreview>(result.Preview);
+        var active = Assert.Single(preview.Figures, f => f.Label == "Active devices");
+        var count = int.Parse(active.Value.Replace(",", ""));
+        Assert.InRange(count, 1000, 2000);
+        Assert.Contains(preview.Tables, t => t.Title == "Extenders" && t.Rows.Count > 0);
+        Assert.Contains(preview.Tables, t => t.Title == "Connectors");
+        Assert.All(preview.Tables, t => Assert.True(t.Rows.Count <= 10));
+        Assert.All(preview.Tables, t => Assert.All(t.Rows, r => Assert.Equal(t.Columns.Count, r.Count)));
+    }
+
+    [Fact]
+    public async Task Test_FailedSignIn_HasNoPreview()
+    {
+        var result = await Adapter().TestConnectionAsync(Ctx("t-contoso", "demo-contoso", "wrong-secret"));
+
+        Assert.False(result.Succeeded);
+        Assert.Null(result.Preview);
+    }
+
+    [Fact]
     public async Task Test_MissingPermission_ConnectsButSaysWhichPermission()
     {
         var result = await Adapter().TestConnectionAsync(DemoCtx("penrose"));
@@ -162,8 +186,9 @@ public sealed class SnowAtlasHealthTests
         Assert.False((await adapter.PushOutboundAsync(DemoCtx("contoso"), new(Guid.NewGuid(), "shared.cases", Guid.NewGuid(), "Create", null, "{}"))).Succeeded);
     }
 
+    // Owen 2026-12-16: the connector platform stores Snow Atlas's data; ORBIT works out the scores from it
     [Fact]
-    public async Task Pipeline_ScoresTheReading_SavesCheckMetricTrendAndSignals_ThenResolvesFixedOnes()
+    public async Task Pipeline_StoresTheRawReading_ForOrbit_WithoutScoringIt()
     {
         await using var db = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseInMemoryDatabase($"atlas-{Guid.NewGuid():N}").Options);
         var pipeline = new ConnectorUpsertPipeline(NullLogger<ConnectorUpsertPipeline>.Instance);
@@ -172,12 +197,9 @@ public sealed class SnowAtlasHealthTests
         var conn = new SharedPlatformConnection
         {
             Id = Guid.NewGuid(), AccountId = accountId, PlatformType = "SnowAtlas", ConnectionName = "Contoso Snow Atlas",
-            BaseUrl = Demo, TenantOrSiteKey = "t-contoso", AuthMode = "OAuthClientCredentials", MetadataJson = """{"targetPct":60}"""
+            BaseUrl = Demo, TenantOrSiteKey = "t-contoso", AuthMode = "OAuthClientCredentials"
         };
         db.PlatformConnections.Add(conn);
-        // A score from 6 days ago, for the trend
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
-        db.OrbitAccountMetricsDaily.Add(new OrbitAccountMetricDaily { Id = Guid.NewGuid(), AccountId = accountId, MetricDate = today.AddDays(-6), SourcePlatform = "SnowAtlas", TechHealthScore = 40 });
         await db.SaveChangesAsync();
 
         var poll = await Adapter().PollDatasetAsync(DemoCtx("contoso"), new ConnectorPollRequest(SnowAtlasDatasets.TechnicalHealth));
@@ -185,59 +207,32 @@ public sealed class SnowAtlasHealthTests
         Assert.Equal(1, summary.CanonicalProjectedCount);
 
         var check = await db.OrbitPlatformChecks.SingleAsync();
-        Assert.Equal(conn.Id, check.ConnectionId);
-        Assert.Equal(accountId, check.AccountId);
-        var health = JsonNode.Parse(check.SummaryJson)!.AsObject();
-        var score = (int)health["score"]!;
-        Assert.Equal(60, (int)health["target"]!);   // the connection's own target
-        Assert.Equal(score - 40, (int)health["trend"]!);
-        Assert.Equal(5, health["parts"]!.AsArray().Count);
-        Assert.Equal(health["band"]!.GetValue<string>() switch { "green" => "Healthy", "amber" => "Warning", "red" => "Critical", _ => "Unknown" }, check.Status);
+        Assert.Equal((conn.Id, accountId, "SnowAtlas", "Unknown"), (check.ConnectionId, check.AccountId, check.SourcePlatform, check.Status));
+        Assert.Equal(poll.Records[0].PayloadJson, check.DetailJson);   // exactly what Snow Atlas gave, for ORBIT to score
+        var counts = JsonNode.Parse(check.SummaryJson)!.AsObject();
+        var snapshot = JsonNode.Parse(poll.Records[0].PayloadJson)!.AsObject();
+        Assert.Equal((int)snapshot["total"]!, (int)counts["total"]!);
+        Assert.Equal(38, (int)counts["old90"]!);
+        Assert.Equal(38, check.StaleDeviceCount);
+        Assert.Null(counts["score"]);
+        Assert.Equal(snapshot["extenders"]!.ToJsonString(), check.ExtenderAgentsJson);
 
-        // The same score ORBIT's own code gives for the same reading, target and fleet
-        var snapshot = (Dictionary<string, object>)Json.Read(poll.Records[0].PayloadJson);
-        var life = (Dictionary<string, object>)Json.Read(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "snow-atlas", "agent-lifecycle.json")));
-        var orbit = TechHealth.Score(snapshot, 60, TechHealth.Judge([Json.Dict(snapshot, "agents")]), Json.List(snapshot, "extenders").Select(x => Json.Str(x, "release")).ToList(), life, DateTime.UtcNow);
-        Assert.Equal(Json.Int(orbit, "score"), score);
-
-        var metric = await db.OrbitAccountMetricsDaily.SingleAsync(m => m.MetricDate == today);
-        Assert.Equal(score, (int)metric.TechHealthScore!.Value);
-        Assert.Equal(Json.Int(snapshot, "total"), metric.TotalDeviceCount);
-        Assert.Equal(38, metric.StaleDeviceCount);
+        // Nothing is scored, trended or raised here
+        Assert.Empty(await db.OrbitAccountMetricsDaily.ToListAsync());
+        Assert.Empty(await db.OrbitSignals.ToListAsync());
 
         var identifier = await db.AccountIdentifiers.SingleAsync();
         Assert.Equal(("snow_atlas_tenant_id", "t-contoso", accountId), (identifier.IdentifierType, identifier.IdentifierValue, identifier.AccountId!.Value));
 
-        // Contoso's two failing connectors are red fixes, so they're open signals
-        var signals = await db.OrbitSignals.ToListAsync();
-        Assert.Contains(signals, s => s.SignalKey == "snowatlas|connector|Microsoft 365" && s.Severity == "Red" && s.Status == "Open");
-        Assert.All(signals, s => Assert.StartsWith("snowatlas|", s.SignalKey));
-
-        // A later reading where Microsoft 365 is fixed: its signal is resolved, the others stay open, and nothing is duplicated
-        var fixedReading = JsonNode.Parse(poll.Records[0].PayloadJson)!.AsObject();
-        foreach (var c in fixedReading["connectors"]!.AsArray())
-        {
-            if ((string?)c!["name"] == "Microsoft 365")
-            {
-                c["settings"] = "Verified";
-                c["sync"] = "Finished";
-                c["lastSync"] = DateTime.UtcNow.AddHours(-1).ToString("yyyy-MM-ddTHH:mm:ssZ");
-                c["message"] = null;
-            }
-        }
-
-        fixedReading["checkedAt"] = DateTime.UtcNow.AddMinutes(1).ToString("yyyy-MM-ddTHH:mm:ssZ");
-        await pipeline.UpsertAndProjectAsync(db, conn, null, SnowAtlasDatasets.TechnicalHealth, [new("t-contoso", fixedReading.ToJsonString(), DateTimeOffset.UtcNow)]);
-
-        var after = await db.OrbitSignals.ToListAsync();
-        Assert.Equal("Resolved", after.Single(s => s.SignalKey == "snowatlas|connector|Microsoft 365").Status);
-        Assert.Equal(signals.Count, after.Count);
+        // A second read is a second row, so ORBIT has the history
+        var later = JsonNode.Parse(poll.Records[0].PayloadJson)!.AsObject();
+        later["checkedAt"] = DateTime.UtcNow.AddMinutes(1).ToString("yyyy-MM-ddTHH:mm:ssZ");
+        await pipeline.UpsertAndProjectAsync(db, conn, null, SnowAtlasDatasets.TechnicalHealth, [new("t-contoso", later.ToJsonString(), DateTimeOffset.UtcNow)]);
         Assert.Equal(2, await db.OrbitPlatformChecks.CountAsync());
-        Assert.Single(await db.OrbitAccountMetricsDaily.Where(m => m.MetricDate == today).ToListAsync());
     }
 
     [Fact]
-    public async Task Endpoints_TestReturnsSteps_AndPollingTheDatasetSavesTheHealth()
+    public async Task Endpoints_TestReturnsSteps_AndPollingTheDatasetStoresTheReading()
     {
         using var factory = new AutomationTestHostFactory(_ => new HttpResponseMessage(HttpStatusCode.NotFound));
         var connId = Guid.NewGuid();
@@ -266,6 +261,13 @@ public sealed class SnowAtlasHealthTests
         var test = await (await client.PostAsync($"/api/connectors/{connId}/test", null)).Content.ReadFromJsonAsync<JsonObject>();
         Assert.True((bool?)test!["succeeded"], (string?)test["message"]);
         Assert.Equal(6, test["steps"]!.AsArray().Count);
+        Assert.NotEmpty(test["preview"]!["figures"]!.AsArray());
+        Assert.DoesNotContain("demo-secret-harbourlane", test.ToJsonString());
+        using (var afterTest = factory.Services.CreateScope())
+        {
+            // A test only shows what it read; nothing is stored until the dataset is polled
+            Assert.Equal(0, await afterTest.ServiceProvider.GetRequiredService<PlatformDbContext>().OrbitPlatformChecks.CountAsync());
+        }
 
         var draft = await (await client.PostAsJsonAsync("/api/connectors/test-draft", new
         {
@@ -274,6 +276,7 @@ public sealed class SnowAtlasHealthTests
         })).Content.ReadFromJsonAsync<JsonObject>();
         Assert.False((bool?)draft!["succeeded"]);
         Assert.Equal("Sign in", (string?)draft["steps"]![0]!["name"]);
+        Assert.Null(draft["preview"]);
         Assert.DoesNotContain("typed-wrong-secret", draft.ToJsonString());
 
         var poll = await client.PostAsync($"/api/connectors/datasets/{datasetId}/poll", null);
@@ -283,7 +286,8 @@ public sealed class SnowAtlasHealthTests
         var vdb = verify.ServiceProvider.GetRequiredService<PlatformDbContext>();
         var check = await vdb.OrbitPlatformChecks.SingleAsync();
         Assert.Equal(accountId, check.AccountId);
-        Assert.NotNull(JsonNode.Parse(check.SummaryJson)!["score"]);
+        Assert.Null(JsonNode.Parse(check.SummaryJson)!["score"]);
+        Assert.NotNull(JsonNode.Parse(check.SummaryJson)!["total"]);
         var ds = await vdb.ConnectionDatasets.SingleAsync();
         Assert.Equal("Succeeded", ds.LastPollStatus);
     }

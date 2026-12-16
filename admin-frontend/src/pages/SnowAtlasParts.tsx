@@ -1,15 +1,10 @@
-import React from 'react';
-import { HealthSummary, SnowAtlasCustomer, SnowAtlasStep, TEST_STEPS, testVerdict, trendText, bandPill, VERDICT_TEXT } from './snowAtlas';
+import React, { useEffect } from 'react';
+import { ConnectorTestPreview } from '../types';
+import { SnowAtlasStep, TEST_STEPS, testVerdict, VERDICT_TEXT } from './snowAtlas';
 
-// Pieces of ORBIT's Snow Atlas screen, used by the Connections page for SnowAtlas connections.
+// ORBIT's step-by-step Snow Atlas connection test, shown on the Connections page for SnowAtlas connections.
 
 export type TestOutcome = { steps: SnowAtlasStep[]; succeeded: boolean; message: string } | 'waiting' | null;
-
-export function when(iso: string | null | undefined): string {
-  if (!iso) return '—';
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString();
-}
 
 const stepMark: Record<string, string> = { ok: '✓', bad: '✕', skip: '–' };
 
@@ -42,123 +37,81 @@ export const StepList: React.FC<{ outcome: TestOutcome }> = ({ outcome }) => {
   );
 };
 
-export const HealthDetail: React.FC<{ summary: HealthSummary }> = ({ summary }) => (
-  <div className="atlas-health">
-    <div className="atlas-parts">
-      {(summary.parts ?? []).map((p) => (
-        <div key={p.key} className="atlas-part">
-          <div className="atlas-part-head">
-            <strong>{p.name}</strong>
-            <span className="tabular">{p.got === null ? 'not counted' : `${p.got} / ${p.max}`}</span>
-          </div>
-          <div className="atlas-bar" aria-hidden="true">
-            <span style={{ width: `${p.got === null ? 0 : Math.max(0, Math.min(100, (100 * p.got) / p.max))}%` }} />
-          </div>
-          <small>{p.note}</small>
-        </div>
-      ))}
-    </div>
-
-    {(summary.fixes ?? []).length > 0 && (
-      <div className="atlas-fixes">
-        <h4>What to fix</h4>
-        {(summary.fixes ?? []).map((f) => (
-          <div key={f.key} className="atlas-fix">
-            <span className={`pill ${f.level === 'red' ? 'pill-red' : f.level === 'amber' ? 'pill-amber' : 'pill-muted'}`}>{f.points > 0 ? `+${f.points}` : 'note'}</span>
-            <span>{f.text}</span>
+// What the test read, shown in an overlay so you can check the connection pulls the right data.
+export const ReadPreview: React.FC<{ preview: ConnectorTestPreview }> = ({ preview }) => (
+  <div className="read-preview">
+    {preview.figures.length > 0 && (
+      <dl className="read-preview-figures">
+        {preview.figures.map((f) => (
+          <div key={f.label}>
+            <dt>{f.label}</dt>
+            <dd>{f.value}</dd>
           </div>
         ))}
+      </dl>
+    )}
+    {preview.problems.length > 0 && (
+      <div className="banner banner-error" role="alert">
+        <strong>Some parts couldn't be read:</strong>
+        <ul>
+          {preview.problems.map((p) => (
+            <li key={p}>{p}</li>
+          ))}
+        </ul>
       </div>
     )}
-
-    <div className="atlas-lists">
-      {(summary.extenders ?? []).length > 0 && (
-        <div>
-          <h4>Extenders{summary.latestExtender ? ` (newest release ${summary.latestExtender})` : ''}</h4>
-          {(summary.extenders ?? []).map((x) => (
-            <div key={x.name} className="atlas-row">
-              <strong>{x.name}</strong>
-              <small>
-                {x.disabled ? 'switched off' : x.status || 'not reporting'}
-                {x.release ? ` · ${x.release}` : ''}
-                {x.lastHeartbeat ? ` · heartbeat ${when(x.lastHeartbeat)}` : ''}
-              </small>
-            </div>
-          ))}
-        </div>
-      )}
-      {(summary.connectors ?? []).length > 0 && (
-        <div>
-          <h4>Connectors</h4>
-          {(summary.connectors ?? []).map((x) => (
-            <div key={`${x.kind}-${x.name}`} className="atlas-row">
-              <strong>{x.name}</strong>
-              <small>
-                {x.kind} · {x.settings ? `${x.settings}, ` : ''}
-                {x.sync}
-                {x.lastSync ? ` · last sync ${when(x.lastSync)}` : ''}
-              </small>
-            </div>
-          ))}
-        </div>
-      )}
-      {(summary.agentVersions ?? []).length > 0 && (
-        <div>
-          <h4>Agent versions</h4>
-          {(summary.agentVersions ?? []).map((a) => (
-            <div key={a.version} className="atlas-row">
-              <strong>{a.version}</strong>
-              <small>
-                {a.devices.toLocaleString()} devices ({a.pct}%){a.current ? ` · ${a.current}` : ''} · {a.supportLabel}
-              </small>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
+    {preview.tables.map((t) => (
+      <section key={t.title} className="read-preview-table">
+        <h3>{t.title}</h3>
+        {t.rows.length === 0 ? (
+          <p className="atlas-hint">None found.</p>
+        ) : (
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  {t.columns.map((c) => (
+                    <th key={c}>{c}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {t.rows.map((r, i) => (
+                  <tr key={i}>
+                    {r.map((v, j) => (
+                      <td key={j}>{v}</td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+    ))}
   </div>
 );
 
-
-// The health reading under a SnowAtlas connection: last test steps, the score's parts, fixes, lists and history
-export const SnowAtlasHealthPanel: React.FC<{ customer: SnowAtlasCustomer | undefined; outcome: TestOutcome }> = ({ customer: c, outcome }) => {
-  const s = c?.health?.summary;
-  const scored = (c?.history ?? []).filter((h) => h.score !== null);
+export const ReadPreviewOverlay: React.FC<{ title: string; preview: ConnectorTestPreview; onClose: () => void }> = ({ title, preview, onClose }) => {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
   return (
-    <div>
-      {outcome ? <StepList outcome={outcome} /> : null}
-      {c?.dataset?.lastPollStatus && c.dataset.lastPollStatus !== 'Succeeded' && c.dataset.lastError ? (
-        <div className="banner banner-warn">Last read: {c.dataset.lastError}</div>
-      ) : null}
-      {s ? (
-        <>
-          <p className="atlas-summary">
-            {typeof s.score === 'number' ? (
-              <>
-                <span className={`pill ${bandPill(s.band)}`}>
-                  <span className="tabular">{s.score}</span>
-                </span>{' '}
-                {trendText(s.trend)} ·{' '}
-              </>
-            ) : null}
-            {typeof s.reportingPct === 'number'
-              ? `${Math.floor(s.reportingPct)}% of ${(s.devices ?? 0).toLocaleString()} active devices reported in the last ${s.days ?? c?.reportingDays} days (target ${s.target ?? c?.targetPct}%).`
-              : 'No device counts yet.'}
-            {s.old90 ? ` ${s.old90.toLocaleString()} devices haven't been seen for 90+ days.` : ''}
-            {s.capped ? ' Held under green until the target is met.' : ''}
-          </p>
-          <HealthDetail summary={s} />
-        </>
-      ) : (
-        <p className="atlas-summary">Not read yet. Choose Read now.</p>
-      )}
-      {scored.length > 1 && (
-        <div className="atlas-history" aria-label="Daily score, last 90 days">
-          {scored.map((h) => (
-            <span key={h.date} title={`${h.date}: ${h.score}`} style={{ height: `${Math.max(4, h.score as number)}%` }} />
-          ))}
+    <div className="modal-backdrop read-preview-backdrop" onClick={onClose}>
+      <div className="modal modal-wide" role="dialog" aria-modal="true" aria-label={`What ${title} read`} onClick={(e) => e.stopPropagation()}>
+        <div className="modal-header">
+          <h2>What the test read: {title}</h2>
+          <button type="button" className="btn btn-sm" onClick={onClose}>
+            Close
+          </button>
         </div>
-      )}
+        <p className="atlas-hint">A sample of the data the test pulled just now, so you can check it looks right. Nothing here is saved.</p>
+        <ReadPreview preview={preview} />
+      </div>
     </div>
   );
 };

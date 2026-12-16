@@ -12,7 +12,7 @@ RUN dotnet restore backend/SamSync.Automation/SamSync.Automation.csproj
 COPY backend/SamSyncOrbit.SharedData/ backend/SamSyncOrbit.SharedData/
 COPY backend/SamSyncOrbit.Connectors/ backend/SamSyncOrbit.Connectors/
 COPY backend/SamSyncOrbit.SnowAtlas/ backend/SamSyncOrbit.SnowAtlas/
-COPY orbit/src/Orbit.Core/Json.cs orbit/src/Orbit.Core/SnowAtlas.cs orbit/src/Orbit.Core/TechHealth.cs orbit/src/Orbit.Core/MadeUpAtlas.cs orbit/src/Orbit.Core/agent-lifecycle.json orbit/src/Orbit.Core/
+COPY orbit/src/Orbit.Core/Json.cs orbit/src/Orbit.Core/SnowAtlas.cs orbit/src/Orbit.Core/TechHealth.cs orbit/src/Orbit.Core/MadeUpAtlas.cs orbit/src/Orbit.Core/
 COPY orbit/demo/fake-atlas/scenarios.json orbit/demo/fake-atlas/
 COPY backend/SamSync.Automation/ backend/SamSync.Automation/
 RUN dotnet publish backend/SamSync.Automation/SamSync.Automation.csproj -c Release -o /app/publish /p:UseAppHost=false

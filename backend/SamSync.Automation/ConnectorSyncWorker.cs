@@ -27,7 +27,8 @@ public sealed record ConnectorTestResponse(
     string CircuitState,
     int ConsecutiveFailures,
     DateTimeOffset TestedAt,
-    IReadOnlyList<ConnectorTestStep>? Steps = null);
+    IReadOnlyList<ConnectorTestStep>? Steps = null,
+    ConnectorTestPreview? Preview = null);
 
 public sealed record BulkTestResponse(
     int Total,
@@ -264,7 +265,8 @@ public sealed class ConnectorSyncWorker(
             CircuitState: "Closed",
             ConsecutiveFailures: 0,
             TestedAt: now,
-            Steps: ScrubSteps(result.Steps, creds));
+            Steps: ScrubSteps(result.Steps, creds),
+            Preview: ScrubPreview(result.Preview, creds));
     }
 
     public async Task<BulkTestResponse> TestAllAsync(
@@ -832,7 +834,8 @@ public sealed class ConnectorSyncWorker(
                 LatencyMs: Math.Max(0, result.LatencyMs), Message: scrubbedMsg,
                 BlockedBySsrf: false, RateLimited: false,
                 CircuitState: conn.CircuitState, ConsecutiveFailures: conn.ConsecutiveFailures, TestedAt: now,
-                Steps: ScrubSteps(result.Steps, creds));
+                Steps: ScrubSteps(result.Steps, creds),
+                Preview: ScrubPreview(result.Preview, creds));
         }
 
         var failed = await FinalizeTestFailureAsync(
@@ -895,6 +898,16 @@ public sealed class ConnectorSyncWorker(
     }
 
     /// <summary>A step-by-step test's steps, with any credential scrubbed out of their text (the adapters never put one there, but this makes sure).</summary>
+    // Same scrub as messages, on every piece of text in a preview, in case a platform echoes a key back in a name
+    private ConnectorTestPreview? ScrubPreview(ConnectorTestPreview? preview, ConnectorCredentials? creds)
+        => preview is null ? null : new ConnectorTestPreview(
+            preview.Figures.Select(f => new ConnectorPreviewFigure(ScrubMessage(f.Label, creds), ScrubMessage(f.Value, creds))).ToList(),
+            preview.Tables.Select(t => new ConnectorPreviewTable(
+                ScrubMessage(t.Title, creds),
+                t.Columns.Select(c => ScrubMessage(c, creds)).ToList(),
+                t.Rows.Select(r => (IReadOnlyList<string>)r.Select(c => ScrubMessage(c, creds)).ToList()).ToList())).ToList(),
+            preview.Problems.Select(p => ScrubMessage(p, creds)).ToList());
+
     private IReadOnlyList<ConnectorTestStep>? ScrubSteps(IReadOnlyList<ConnectorTestStep>? steps, ConnectorCredentials? creds)
         => steps?.Select(s => s with { Text = ScrubMessage(s.Text, creds) }).ToList();
 

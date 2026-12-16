@@ -24,7 +24,7 @@ public sealed class SnowAtlasHealthOptions
     /// </summary>
     public bool AllowRealTenants { get; set; }
 
-    /// <summary>Folder holding agent-lifecycle.json and scenarios.json. Defaults to snow-atlas/ next to the app.</summary>
+    /// <summary>Folder holding scenarios.json (the made-up Snow Atlas). Defaults to snow-atlas/ next to the app.</summary>
     public string DataFolder { get; set; } = Path.Combine(AppContext.BaseDirectory, "snow-atlas");
 
     /// <summary>A pause after each call to a real Snow Atlas, because it rate-limits. ORBIT uses 500 ms.</summary>
@@ -85,23 +85,72 @@ public sealed class SnowAtlasHealthAdapter : IConnectorAdapter
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
         limit.CancelAfter(_options.Limit);
         using var atlas = opened.Create!(limit.Token);
-        List<Dictionary<string, object>> steps;
+        List<ConnectorTestStep> mapped;
+        Dictionary<string, object>? snapshot;
+        var days = SnowAtlasConnectionSettings.Read(ctx.MetadataJson).ReportingDays;
         try
         {
-            steps = await Task.Run(() => atlas.Test(), limit.Token);
+            (mapped, snapshot) = await Task.Run(() =>
+            {
+                var tested = atlas.Test().Select(ToStep).ToList();
+                // Once it connects, one full read (the same one the dataset stores) so the admin can see real data come back.
+                // Nothing from it is saved
+                if (tested.Any(s => s.Required && s.State != "ok")) return (tested, (Dictionary<string, object>?)null);
+                return (tested, atlas.Snapshot(ctx.TenantOrSiteKey!, ctx.TenantOrSiteKey!, days));
+            }, limit.Token);
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
             return new ConnectorTestResult(false, null, (int)watch.ElapsedMilliseconds, "Snow Atlas took too long to answer. Try again.");
         }
 
-        var mapped = steps.Select(ToStep).ToList();
         return new ConnectorTestResult(
             Succeeded: mapped.All(s => !s.Required || s.State == "ok"),
             HttpStatusCode: null,
             LatencyMs: (int)watch.ElapsedMilliseconds,
             Message: Summarise(mapped),
-            Steps: mapped);
+            Steps: mapped,
+            Preview: snapshot is null ? null : Preview(snapshot, days));
+    }
+
+    /// <summary>What the read found, in a few figures and short lists. Counts, Extender and connector names, and agent versions only.</summary>
+    internal static ConnectorTestPreview Preview(Dictionary<string, object> snapshot, int days)
+    {
+        static string Number(int? n) => n is int v ? v.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) : "not read";
+        static string When(string? iso) => DateTimeOffset.TryParse(iso, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var d)
+            ? d.UtcDateTime.ToString("d MMM yyyy HH:mm 'UTC'", System.Globalization.CultureInfo.InvariantCulture)
+            : "unknown";
+        const int MaxRows = 10;
+
+        var seen = Json.Dict(snapshot, "seen");
+        var figures = new List<ConnectorPreviewFigure>
+        {
+            new("Active devices", Number(Json.Int(snapshot, "total"))),
+            new($"Scanned in the last {days} days", Number(Json.Int(seen, days.ToString(System.Globalization.CultureInfo.InvariantCulture)))),
+            new("Scanned in the last 30 days", Number(Json.Int(seen, "30"))),
+            new("Not seen for 90+ days", Number(Json.Int(snapshot, "old90"))),
+            new("Newest scan", When(Json.Str(snapshot, "newestScan"))),
+            new("Agent versions read from", Number(Json.Int(snapshot, "agentsChecked")) + " devices"),
+            new("Newest Extender release", Json.Str(snapshot, "latestExtender") is { Length: > 0 } r ? r : "unknown"),
+        };
+
+        var tables = new List<ConnectorPreviewTable>();
+        var extenders = Json.List(snapshot, "extenders");
+        tables.Add(new("Extenders", ["Name", "Status", "Release", "Last heartbeat"], extenders.Take(MaxRows).Select(x => (IReadOnlyList<string>)
+            [Json.Str(x, "name"), Json.Bool(x, "disabled") ? "Switched off" : (Json.Str(x, "status") is { Length: > 0 } st ? st : "Not reporting"), Json.Str(x, "release"), When(Json.Str(x, "lastHeartbeat"))]).ToList()));
+        var connectors = Json.List(snapshot, "connectors");
+        tables.Add(new("Connectors", ["Name", "Kind", "Sync", "Last sync"], connectors.Take(MaxRows).Select(x => (IReadOnlyList<string>)
+            [Json.Str(x, "name"), Json.Str(x, "kind"), Json.Str(x, "sync"), When(Json.Str(x, "lastSync"))]).ToList()));
+        var agents = Json.Dict(snapshot, "agents") ?? new Dictionary<string, object>();
+        tables.Add(new("Agent versions", ["Version", "Devices"], agents
+            .Select(a => (Version: a.Key, Devices: Convert.ToInt32(a.Value, System.Globalization.CultureInfo.InvariantCulture)))
+            .OrderByDescending(a => a.Devices).Take(MaxRows)
+            .Select(a => (IReadOnlyList<string>)[a.Version, Number(a.Devices)]).ToList()));
+
+        // ORBIT's own wording for a part it couldn't read (never the address, a key or Snow Atlas's reply)
+        var errors = Json.Dict(snapshot, "errors") ?? new Dictionary<string, object>();
+        var problems = errors.Select(e => $"{e.Key}: {Convert.ToString(e.Value, System.Globalization.CultureInfo.InvariantCulture)}").ToList();
+        return new ConnectorTestPreview(figures, tables, problems);
     }
 
     public async Task<ConnectorPollResult> PollDatasetAsync(ConnectorConnectionContext ctx, ConnectorPollRequest request, CancellationToken ct = default)

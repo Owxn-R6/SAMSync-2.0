@@ -108,12 +108,12 @@ public static class ConnectorDatasetCatalog
             ],
             NaturalKey: "servicenow_case_id / case_number"),
 
-        // ORBIT's Snow Atlas reading (orbit/src/Orbit.Core/SnowAtlas.cs), scored with ORBIT's technical health score (TechHealth.cs).
+        // ORBIT's Snow Atlas reading (orbit/src/Orbit.Core/SnowAtlas.cs), stored as read. ORBIT scores it; nothing is scored here.
         // One record per connection per read. Counts, Extender/connector names and agent versions only: no device names or users.
         new ConnectorDatasetDefinition(
             PlatformType: "SnowAtlas",
             DatasetKey: SnowAtlasDatasets.TechnicalHealth,
-            DisplayName: "Snow Atlas Technical Health",
+            DisplayName: "Snow Atlas Reading (for ORBIT)",
             Direction: "Inbound",
             TargetSchema: "orbit",
             TargetTable: "platform_checks",
@@ -122,18 +122,13 @@ public static class ConnectorDatasetCatalog
             FixedColumnMappings:
             [
                 new("tenantId", "shared.account_identifiers", "identifier_value", "identifier_type='snow_atlas_tenant_id'"),
-                new("score", "orbit.platform_checks", "summary_json", "The whole scored health: score, band, parts, fixes"),
-                new("band", "orbit.platform_checks", "status", "green=Healthy, amber=Warning, red=Critical, no score=Unknown"),
+                new("snapshot", "orbit.platform_checks", "detail_json", "The whole reading as Snow Atlas returned it, for ORBIT to score"),
+                new("total / reporting / old90 / newestScan / errors", "orbit.platform_checks", "summary_json", "The raw counts, so they can be read without the whole reading"),
                 new("old90", "orbit.platform_checks", "stale_device_count"),
                 new("extenders", "orbit.platform_checks", "extender_agents_json"),
-                new("snapshot", "orbit.platform_checks", "detail_json", "The raw reading, used to judge agent versions across every customer"),
-                new("total", "orbit.account_metrics_daily", "total_device_count"),
-                new("reporting", "orbit.account_metrics_daily", "active_device_count"),
-                new("old90", "orbit.account_metrics_daily", "stale_device_count"),
-                new("score", "orbit.account_metrics_daily", "tech_health_score"),
-                new("fixes", "orbit.signals", "signal_key", "Red and amber fixes stay open until a later read no longer finds them"),
+                new("(not scored)", "orbit.platform_checks", "status", "Always Unknown: ORBIT decides the health"),
             ],
-            NaturalKey: "(account_id, metric_date, source_platform)"),
+            NaturalKey: "(account_id, checked_at, source_platform)"),
 
         new ConnectorDatasetDefinition(
             PlatformType: "SnowSLM",

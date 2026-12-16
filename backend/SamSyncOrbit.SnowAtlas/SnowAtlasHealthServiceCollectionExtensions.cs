@@ -24,7 +24,6 @@ public static class SnowAtlasHealthServiceCollectionExtensions
         };
 
         services.AddSingleton(options);
-        services.AddSingleton(_ => SnowAtlasScorer.FromOptions(options));
         services.AddSingleton<IConnectorAdapter>(sp => new SnowAtlasHealthAdapter(sp.GetRequiredService<OutboundUrlValidator>(), options));
         return services;
     }
