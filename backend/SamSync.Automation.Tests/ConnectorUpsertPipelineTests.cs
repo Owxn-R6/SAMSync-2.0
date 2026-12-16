@@ -237,4 +237,70 @@ public sealed class ConnectorUpsertPipelineTests
         Assert.Equal("Red", signal.Severity);
         Assert.Equal("boot_slow", signal.SignalKey);
     }
+
+    [Fact]
+    public async Task FlexeraReleaseNotes_UpsertByUrl_ChecksEveryReadAndMarksChangesOnlyWhenTheTextChanges()
+    {
+        await using var db = CreateInMemoryDb();
+        var pipeline = new ConnectorUpsertPipeline(NullLogger<ConnectorUpsertPipeline>.Instance);
+        var conn = new SharedPlatformConnection
+        {
+            Id = Guid.NewGuid(),
+            PlatformType = "FlexeraDocs",
+            ConnectionName = "Flexera release notes",
+            AuthMode = "None"
+        };
+        db.PlatformConnections.Add(conn);
+        await db.SaveChangesAsync();
+
+        const string url = "https://docs.flexera.com/release-notes/on-premises/snow-inventory/snow-inventory-agent-for-linux-7/";
+        static ConnectorPolledRecord Page(string text, string hash, string html) => new(
+            ExternalId: url,
+            PayloadJson: System.Text.Json.JsonSerializer.Serialize(new
+            {
+                url,
+                productSlug = "snow-inventory",
+                productName = "Snow Inventory",
+                pageSlug = "snow-inventory-agent-for-linux-7",
+                title = "Snow Inventory Agent for Linux 7",
+                contentText = text,
+                contentHtml = html,
+                contentSha256 = hash
+            }),
+            SourceUpdatedAt: null);
+
+        var first = await pipeline.UpsertAndProjectAsync(db, conn, null, "release_notes", [Page("Fix 1", "aaa", "<p>Fix 1</p>")]);
+        Assert.Equal(1, first.InsertedCount);
+        Assert.Equal(1, first.CanonicalProjectedCount);
+        var note = await db.VendorReleaseNotes.SingleAsync();
+        Assert.Equal("Flexera", note.Vendor);
+        Assert.Equal("Snow Inventory", note.ProductName);
+        Assert.Equal(conn.Id, note.ConnectionId);
+        var changedAt = note.LastChangedAt;
+        var checkedAt = note.LastCheckedAt;
+        var staged = await db.ConnectorRecords.SingleAsync();
+        Assert.Equal("shared.vendor_release_notes", staged.CanonicalEntityTable);
+        Assert.Null(staged.AccountId);
+
+        await Task.Delay(20);
+        var same = await pipeline.UpsertAndProjectAsync(db, conn, null, "release_notes", [Page("Fix 1", "aaa", "<p>Fix 1</p>")]);
+        Assert.Equal(1, same.UnchangedCount);
+        note = await db.VendorReleaseNotes.SingleAsync();
+        Assert.True(note.LastCheckedAt > checkedAt);
+        Assert.Equal(changedAt, note.LastChangedAt);
+
+        await Task.Delay(20);
+        await pipeline.UpsertAndProjectAsync(db, conn, null, "release_notes", [Page("Fix 1", "aaa", "<p class=\"new\">Fix 1</p>")]);
+        note = await db.VendorReleaseNotes.SingleAsync();
+        Assert.Equal(changedAt, note.LastChangedAt);
+        Assert.Contains("class", note.ContentHtml);
+
+        await Task.Delay(20);
+        await pipeline.UpsertAndProjectAsync(db, conn, null, "release_notes", [Page("Fix 1\nFix 2", "bbb", "<p>Fix 1</p><p>Fix 2</p>")]);
+        note = await db.VendorReleaseNotes.SingleAsync();
+        Assert.True(note.LastChangedAt > changedAt);
+        Assert.Equal("bbb", note.ContentSha256);
+        Assert.Equal(1, await db.VendorReleaseNotes.CountAsync());
+        Assert.Equal(0, await db.Cases.CountAsync());
+    }
 }

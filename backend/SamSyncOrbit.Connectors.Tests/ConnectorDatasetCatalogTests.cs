@@ -8,7 +8,7 @@ public sealed class ConnectorDatasetCatalogTests
     [Fact]
     public void Catalog_ContainsAllRequiredPhase1Mappings()
     {
-        Assert.Equal(10, ConnectorDatasetCatalog.All.Count);
+        Assert.Equal(11, ConnectorDatasetCatalog.All.Count);
 
         var snowCases = ConnectorDatasetCatalog.Find("ServiceNow", "cases");
         Assert.NotNull(snowCases);
@@ -35,6 +35,12 @@ public sealed class ConnectorDatasetCatalogTests
         var flexera = ConnectorDatasetCatalog.Find("FlexeraOne", "inventory_summary");
         Assert.NotNull(flexera);
         Assert.Equal(("orbit", "account_metrics_daily"), ConnectorDatasetCatalog.ResolveTarget("FlexeraOne", "inventory_summary"));
+
+        var releaseNotes = ConnectorDatasetCatalog.Find("FlexeraDocs", "release_notes");
+        Assert.NotNull(releaseNotes);
+        Assert.Equal("Inbound", releaseNotes!.Direction);
+        Assert.Equal(("shared", "vendor_release_notes"), ConnectorDatasetCatalog.ResolveTarget("FlexeraDocs", "release_notes"));
+        Assert.Equal("url", releaseNotes.NaturalKey);
 
         var custom = ConnectorDatasetCatalog.Find("CustomRest", "records");
         Assert.NotNull(custom);

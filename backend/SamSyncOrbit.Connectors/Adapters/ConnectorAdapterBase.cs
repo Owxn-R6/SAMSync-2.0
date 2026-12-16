@@ -250,7 +250,9 @@ public abstract class ConnectorAdapterBase(
         string url,
         string? oauthToken,
         HttpContent? content,
-        CancellationToken ct)
+        CancellationToken ct,
+        string accept = "application/json",
+        string? userAgent = null)
     {
         ValidatedUriResult validated;
         try
@@ -264,7 +266,11 @@ public abstract class ConnectorAdapterBase(
 
         using var client = _httpClientFactory.CreateClient(validated, TimeSpan.FromSeconds(30));
         using var req = new HttpRequestMessage(method, validated.Uri);
-        req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(accept));
+        if (!string.IsNullOrWhiteSpace(userAgent))
+        {
+            req.Headers.TryAddWithoutValidation("User-Agent", userAgent);
+        }
         if (content is not null)
         {
             req.Content = content;
