@@ -88,6 +88,8 @@ public interface ISamSyncRepository
     Task<Account?> SetAccountRetiredAsync(string id, bool retired, string? reason, string actorEmail, CancellationToken ct = default);
     /// <summary>ORBIT's technical health and engagement for an account, as ORBIT saved them. Null when there's no such account.</summary>
     Task<OrbitIndicators?> GetOrbitIndicatorsAsync(string accountId, CancellationToken ct = default);
+    /// <summary>The account's latest Snow Atlas reading, or null when there's no such account.</summary>
+    Task<SnowAtlasSummary?> GetSnowAtlasAsync(string accountId, CancellationToken ct = default);
 
     Task<IReadOnlyList<AccountRenewal>> GetRenewalsAsync(string? accountId, CancellationToken ct = default);
     Task<AccountRenewal> CreateRenewalAsync(AccountRenewal renewal, string actorEmail, CancellationToken ct = default);

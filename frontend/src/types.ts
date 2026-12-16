@@ -895,3 +895,46 @@ export interface OrbitIndicators {
   technicalHealth: OrbitTechnicalHealth | null;
   engagement: OrbitEngagement | null;
 }
+
+// The customer's latest Snow Atlas reading, figures only (nothing scored in SAMSync)
+// KEEP IN STEP with SnowAtlasSummary in backend/SamSync.Api/Data/SnowAtlasReader.cs
+export interface SnowAtlasExtender {
+  name: string;
+  status: string | null;
+  release: string | null;
+  lastHeartbeat: string | null;
+  disabled: boolean;
+}
+
+export interface SnowAtlasConnector {
+  name: string;
+  type: string | null;
+  kind: string | null;
+  settings: string | null;
+  sync: string | null;
+  lastSync: string | null;
+  message: string | null;
+}
+
+export interface SnowAtlasReading {
+  checkedAt: string;
+  total: number | null;
+  reporting: number | null;
+  reportingDays: number | null;
+  reportingPct: number | null;
+  targetPct: number | null;
+  old90: number | null;
+  newestScan: string | null;
+  agentsChecked: number | null;
+  agents: { version: string; devices: number }[];
+  extenders: SnowAtlasExtender[];
+  latestExtender: string | null;
+  connectors: SnowAtlasConnector[];
+  problems: string[];
+}
+
+export interface SnowAtlasSummary {
+  status: 'ok' | 'no-connection' | 'no-reading' | 'unavailable';
+  connection: { name: string; enabled: boolean; lastTestedAt: string | null; lastTestStatus: string | null } | null;
+  reading: SnowAtlasReading | null;
+}

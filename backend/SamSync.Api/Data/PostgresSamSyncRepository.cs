@@ -251,6 +251,27 @@ public sealed class PostgresSamSyncRepository(
         return await OrbitIndicatorReader.ReadAsync(db.Database.GetDbConnection(), name, ct);
     }
 
+    public async Task<SnowAtlasSummary?> GetSnowAtlasAsync(string accountId, CancellationToken ct = default)
+    {
+        if (!Guid.TryParse(accountId, out var id)) return null;
+        if (!await db.Accounts.AsNoTracking().AnyAsync(a => a.Id == id && a.ArchivedAt == null, ct)) return null;
+        try
+        {
+            var connections = await db.PlatformConnections.AsNoTracking()
+                .Where(c => c.AccountId == id && c.PlatformType == "SnowAtlas")
+                .ToListAsync(ct);
+            var latest = await db.OrbitPlatformChecks.AsNoTracking()
+                .Where(c => c.AccountId == id && c.SourcePlatform == "SnowAtlas")
+                .OrderByDescending(c => c.CheckedAt)
+                .FirstOrDefaultAsync(ct);
+            return SnowAtlasReader.Build(connections, latest);
+        }
+        catch (Exception e) when (SnowAtlasReader.NotSetUp(e))
+        {
+            return new SnowAtlasSummary { Status = SnowAtlasReader.Unavailable };
+        }
+    }
+
     public async Task<IReadOnlyList<AccountFieldListItem>> GetFieldListAsync(string category, CancellationToken ct = default)
         => await db.LookupCatalog.AsNoTracking()
             .Where(l => l.Category == category && l.IsActive)

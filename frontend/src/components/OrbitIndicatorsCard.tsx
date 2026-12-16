@@ -4,8 +4,9 @@ import { OrbitBand, OrbitIndicators } from '../types';
 import { orbitDate } from './orbitIndicators';
 
 // ORBIT's technical health and engagement for one account, on the account screen.
-// Everything shown comes from ORBIT (GET /api/accounts/{id}/orbit reads what ORBIT saved). Nothing is scored or coloured here:
-// when ORBIT has no reading, the card says so instead of showing a number.
+// Everything shown comes from ORBIT (GET /api/accounts/{id}/orbit reads what ORBIT saved). Nothing is scored or coloured here.
+// Both fields are always on the card (Owen, 2026-12-16): until ORBIT scores the customer, Technical health shows 0 and
+// Engagement stays blank, each marked Not scored.
 
 // The words ORBIT uses for each band. KEEP IN STEP with TBANDS in orbit/web/northstar/teams/sam-technical/team-page.js
 // and ENG_WORDS in orbit/web/northstar/teams/every-team/engagement.js
@@ -19,19 +20,21 @@ const Tile: React.FC<{
   band: OrbitBand | null;
   score: number | null;
   words: Record<OrbitBand, string>;
+  /** What the field shows before ORBIT has scored it. */
+  empty: string;
   children?: React.ReactNode;
-}> = ({ icon, title, band, score, words, children }) => (
+}> = ({ icon, title, band, score, words, empty, children }) => (
   <div className="orbit-tile" data-testid={`orbit-${title.toLowerCase().replace(/\s+/g, '-')}`}>
     <div className="orbit-tile-head">
       {icon}
       <span>{title}</span>
     </div>
-    {band ? (
-      <div className="orbit-tile-score">
-        <strong className={`orbit-score orbit-${band}`}>{score ?? '–'}</strong>
-        <span className={`badge ${BADGE[band]}`}>{words[band]}</span>
-      </div>
-    ) : null}
+    <div className="orbit-tile-score">
+      <strong className={`orbit-score orbit-${band ?? 'unknown'}`} data-scored={band ? 'yes' : 'no'}>
+        {band ? (score ?? '–') : empty}
+      </strong>
+      <span className={`badge ${BADGE[band ?? 'unknown']}`}>{words[band ?? 'unknown']}</span>
+    </div>
     <div className="orbit-tile-note">{children}</div>
   </div>
 );
@@ -46,22 +49,18 @@ export const OrbitIndicatorsCard: React.FC<{ data: OrbitIndicators | null; orbit
   let body: React.ReactNode;
   if (data === null) {
     body = <p className="orbit-empty">Reading ORBIT…</p>;
-  } else if (data.status === 'unavailable') {
-    body = <p className="orbit-empty">ORBIT's data can't be read here right now, so nothing is shown.</p>;
-  } else if (data.status === 'not-in-orbit') {
-    body = (
-      <p className="orbit-empty">
-        ORBIT hasn't read this customer yet. Technical health appears once ORBIT has read their Snow Atlas.
-      </p>
-    );
   } else {
-    const h = data.technicalHealth;
-    const e = data.engagement;
+    const h = data.status === 'ok' ? data.technicalHealth : null;
+    const e = data.status === 'ok' ? data.engagement : null;
+    const why =
+      data.status === 'unavailable'
+        ? "ORBIT's data can't be read here right now."
+        : "ORBIT hasn't scored this customer yet, so this stays at 0.";
     const healthDate = h ? orbitDate(h.checkedAt) : null;
     const engDate = e ? orbitDate(e.checkedAt) : null;
     body = (
       <div className="orbit-tiles">
-        <Tile icon={<Activity size={14} />} title="Technical health" band={h ? h.band : null} score={h ? h.score : null} words={HEALTH_WORDS}>
+        <Tile icon={<Activity size={14} />} title="Technical health" band={h ? h.band : null} score={h ? h.score : null} words={HEALTH_WORDS} empty="0">
           {h ? (
             <>
               {h.score === null && <div>ORBIT couldn't measure enough to give a score.</div>}
@@ -86,14 +85,14 @@ export const OrbitIndicatorsCard: React.FC<{ data: OrbitIndicators | null; orbit
               {healthDate && <div className="orbit-date">Read by ORBIT on {healthDate}</div>}
             </>
           ) : (
-            <div>No technical health reading in ORBIT yet.</div>
+            <div>{why}</div>
           )}
         </Tile>
-        <Tile icon={<Users size={14} />} title="Engagement" band={e ? e.band : null} score={e ? e.score : null} words={ENGAGEMENT_WORDS}>
+        <Tile icon={<Users size={14} />} title="Engagement" band={e ? e.band : null} score={e ? e.score : null} words={ENGAGEMENT_WORDS} empty="–">
           {e ? (
             engDate && <div className="orbit-date">Read by ORBIT on {engDate}</div>
           ) : (
-            <div>ORBIT doesn't have an engagement score for this customer yet.</div>
+            <div>Left blank until ORBIT scores engagement.</div>
           )}
         </Tile>
       </div>
