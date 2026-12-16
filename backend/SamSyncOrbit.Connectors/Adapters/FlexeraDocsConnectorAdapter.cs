@@ -15,6 +15,10 @@ namespace SamSyncOrbit.Connectors.Adapters;
 /// Reads Flexera's public release notes (docs.flexera.com, a static documentation site) once a day.
 /// No sign-in: the site's sitemap lists every page, so there is no crawling.
 ///
+/// NOTE: docs.flexera.com's firewall refuses plain HTTP clients, so FlexeraDocs is now push-only (see
+/// ConnectorSyncWorker.PushOnlyPlatforms) and the pages come from the release notes job in backend/SamSync.FlexeraCases,
+/// which reuses ParseSitemap and FlexeraReleaseNotePage.Parse from here. The poll path stays for sites that allow it.
+///
 /// The poller calls this every few minutes and each call reads one batch of pages, so a single
 /// call never runs long. The watermark remembers where the sweep is; once every page has been
 /// read, calls do nothing until <c>sweepHours</c> after the sweep began. Each record is one page,
