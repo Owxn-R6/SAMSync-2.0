@@ -204,6 +204,14 @@ public sealed class SamSyncApiTests(WebApplicationFactory<Program> factory) : IC
             AuthMode = "OAuthClientCredentials",
             IsEnabled = true
         });
+        db.ConnectionDatasets.Add(new SharedConnectionDataset
+        {
+            Id = Guid.NewGuid(),
+            ConnectionId = snConnId,
+            DatasetKey = "cases",
+            Direction = "Bidirectional",
+            IsEnabled = true
+        });
         await db.SaveChangesAsync();
 
         var repo = new PostgresSamSyncRepository(db, new StubMessageBus(), new PostgresOutboundSyncDispatcher(db));
@@ -269,6 +277,68 @@ public sealed class SamSyncApiTests(WebApplicationFactory<Program> factory) : IC
             Priority = "P3",
             State = "Open",
             ShortDescription = "Local only case",
+            IsActive = true
+        }, "consultant@softcat.com");
+
+        Assert.Equal(0, await db.OutboundSyncJobs.CountAsync());
+    }
+
+    // A ServiceNow connection used only to read data must never get SAMSync's cases written back to ServiceNow
+    [Theory]
+    [InlineData(null, false)]            // no cases dataset at all
+    [InlineData("Inbound", true)]        // cases dataset is read-only
+    [InlineData("Bidirectional", false)] // write-back dataset exists but is switched off
+    public async Task PostgresSamSyncRepository_skips_outbound_sync_when_ServiceNow_write_back_is_off(string? casesDirection, bool datasetEnabled)
+    {
+        var options = new DbContextOptionsBuilder<PlatformDbContext>()
+            .UseInMemoryDatabase($"repo-outbound-readonly-{Guid.NewGuid():N}")
+            .Options;
+        await using var db = new PlatformDbContext(options);
+
+        var snConnId = Guid.NewGuid();
+        db.PlatformConnections.Add(new SharedPlatformConnection
+        {
+            Id = snConnId,
+            PlatformType = "ServiceNow",
+            ConnectionName = "Read-only ServiceNow",
+            BaseUrl = "https://example.service-now.com",
+            AuthMode = "OAuthClientCredentials",
+            IsEnabled = true
+        });
+        db.ConnectionDatasets.Add(new SharedConnectionDataset
+        {
+            Id = Guid.NewGuid(),
+            ConnectionId = snConnId,
+            DatasetKey = "accounts",
+            Direction = "Inbound",
+            IsEnabled = true
+        });
+        if (casesDirection is not null)
+        {
+            db.ConnectionDatasets.Add(new SharedConnectionDataset
+            {
+                Id = Guid.NewGuid(),
+                ConnectionId = snConnId,
+                DatasetKey = "cases",
+                Direction = casesDirection,
+                IsEnabled = datasetEnabled
+            });
+        }
+        await db.SaveChangesAsync();
+
+        var repo = new PostgresSamSyncRepository(db, new StubMessageBus(), new PostgresOutboundSyncDispatcher(db));
+        var created = await repo.CreateCaseAsync(new SupportCase
+        {
+            Priority = "P3",
+            State = "Open",
+            ShortDescription = "Demo case that must stay in SAMSync",
+            IsActive = true
+        }, "consultant@softcat.com");
+        await repo.UpdateCaseAsync(created.Id, new SupportCase
+        {
+            Priority = "P2",
+            State = "In Progress",
+            ShortDescription = "Demo case that must stay in SAMSync",
             IsActive = true
         }, "consultant@softcat.com");
 

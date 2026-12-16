@@ -412,6 +412,39 @@ public sealed class AdminApiTests(WebApplicationFactory<Program> factory) : ICla
         Assert.Equal(HttpStatusCode.OK, delRes.StatusCode);
     }
 
+    // Adding ServiceNow cases to read them must not turn on write-back: only an explicit "Bidirectional" does
+    [Theory]
+    [InlineData(null, "Inbound")]
+    [InlineData("Inbound", "Inbound")]
+    [InlineData("Outbound", "Inbound")]
+    [InlineData("Bidirectional", "Bidirectional")]
+    public async Task Connections_two_way_dataset_is_read_only_unless_write_back_is_asked_for(string? asked, string expected)
+    {
+        var client = factory.CreateClient();
+        var createRes = await client.PostAsJsonAsync("/api/connections", new
+        {
+            platformType = "ServiceNow",
+            displayName = $"Read-only ServiceNow {Guid.NewGuid():N}",
+            baseUrl = "https://example.service-now.com",
+            authMode = "OAuthClientCredentials",
+        });
+        Assert.Equal(HttpStatusCode.Created, createRes.StatusCode);
+        var connId = (string?)(await createRes.Content.ReadFromJsonAsync<JsonObject>())!["id"];
+
+        var dsCreateRes = await client.PostAsJsonAsync($"/api/connections/{connId}/datasets", new
+        {
+            datasetKey = "cases",
+            direction = asked,
+            pollingIntervalMinutes = 60,
+            isEnabled = true,
+        });
+        Assert.Equal(HttpStatusCode.Created, dsCreateRes.StatusCode);
+        var dsObj = await dsCreateRes.Content.ReadFromJsonAsync<JsonObject>();
+        Assert.Equal(expected, (string?)dsObj!["direction"]);
+
+        await client.DeleteAsync($"/api/connections/{connId}");
+    }
+
     [Fact]
     public async Task Connections_demo_control_plane_endpoints_catalog_datasets_tests_and_outbound_retry()
     {

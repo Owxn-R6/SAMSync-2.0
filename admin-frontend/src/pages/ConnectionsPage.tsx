@@ -30,6 +30,7 @@ import {
   OutboundSyncJob,
   PlatformConnection,
 } from '../types';
+import { readOnlyByDefault } from './connectionDirection';
 
 interface ConnectionsPageProps {
   onToast: (msg: string, kind?: 'info' | 'error') => void;
@@ -456,7 +457,7 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
     setEditingDataset(null);
     setDsKey(firstDef?.datasetKey ?? 'records');
     setDsDisplayName(firstDef?.displayName ?? 'Custom Dataset');
-    setDsDirection(firstDef?.direction ?? 'Inbound');
+    setDsDirection(readOnlyByDefault(firstDef?.direction));
     setDsIntervalMinutes(60);
     setDsEnabled(true);
     setDsSelectedFields(firstDef ? [...firstDef.defaultSelectedFields] : []);
@@ -486,7 +487,7 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
     );
     if (def) {
       setDsDisplayName(def.displayName);
-      setDsDirection(def.direction);
+      setDsDirection(readOnlyByDefault(def.direction));
       setDsSelectedFields([...def.defaultSelectedFields]);
     }
   };
@@ -1585,7 +1586,14 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
                 </div>
                 <div className="field">
                   <label>Direction</label>
-                  <input type="text" disabled value={activeCatalogDef?.direction ?? dsDirection} />
+                  {activeCatalogDef?.direction === 'Bidirectional' && !editingDataset ? (
+                    <select value={dsDirection} onChange={(e) => setDsDirection(e.target.value)}>
+                      <option value="Inbound">Inbound (read only)</option>
+                      <option value="Bidirectional">Bidirectional (also writes back)</option>
+                    </select>
+                  ) : (
+                    <input type="text" disabled value={editingDataset ? dsDirection : activeCatalogDef?.direction ?? dsDirection} />
+                  )}
                 </div>
               </div>
 
