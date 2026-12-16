@@ -201,7 +201,13 @@ public sealed partial class CaseCollector(
 
         if (settings.AllCompanyCases)
         {
-            var box = page.GetByRole(AriaRole.Checkbox, new() { Name = "All Company Cases", Exact = false })
+            // Flexera's box is a label-hidden lightning-input; the words sit in the next column of the same filter row
+            // (div.slds-grid > span.labelClass > b). Find the row by its words, then its checkbox (CSS pierces shadow roots).
+            // "Escalated" is built the same way, so the row's text is what tells them apart.
+            var box = page.Locator("div.slds-grid")
+                .Filter(new() { Has = page.Locator("span.labelClass", new() { HasText = "All Company Cases" }) })
+                .Locator("input[type=checkbox]")
+                .Or(page.GetByRole(AriaRole.Checkbox, new() { Name = "All Company Cases", Exact = false }))
                 .Or(page.GetByLabel("All Company Cases", new() { Exact = false }));
             if (await box.CountAsync() > 0)
             {
