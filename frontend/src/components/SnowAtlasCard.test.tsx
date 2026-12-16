@@ -1,0 +1,112 @@
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { SnowAtlasCard } from './SnowAtlasCard';
+import { atlasTime } from './snowAtlas';
+import { SnowAtlasReading, SnowAtlasSummary } from '../types';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const reading: SnowAtlasReading = {
+  checkedAt: '2026-12-16T07:00:00Z',
+  total: 1000,
+  reporting: 905,
+  reportingDays: 14,
+  reportingPct: 90.5,
+  targetPct: 90,
+  old90: 38,
+  newestScan: '2026-12-16T06:58:00Z',
+  agentsChecked: 700,
+  agents: [{ version: '7.3', devices: 600 }],
+  extenders: [
+    { name: 'London DC', status: 'Healthy', release: '2.4.1', lastHeartbeat: '2026-12-16T06:50:00Z', disabled: false },
+    { name: 'Leeds DC', status: 'Offline', release: null, lastHeartbeat: null, disabled: false },
+  ],
+  latestExtender: '2.5.0',
+  connectors: [
+    {
+      name: 'Microsoft 365',
+      type: 'Microsoft365',
+      kind: 'SaaS / cloud',
+      settings: 'Verified',
+      sync: 'Succeeded',
+      lastSync: null,
+      message: null,
+    },
+  ],
+  problems: [],
+};
+const connection = { name: 'Contoso Snow Atlas', enabled: true, lastTestedAt: null, lastTestStatus: 'Succeeded' };
+
+describe('SnowAtlasCard', () => {
+  let container: HTMLDivElement;
+  let root: Root;
+
+  beforeEach(() => {
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  const render = (data: SnowAtlasSummary | null) => act(() => root.render(<SnowAtlasCard data={data} />));
+
+  it('shows the stored figures as they are', () => {
+    render({ status: 'ok', connection, reading });
+    const text = container.textContent!;
+    expect(text).toContain('Active devices1,000');
+    expect(text).toContain('Reporting (last 14 days)905');
+    expect(text).toContain('90.5% of active devices (target 90%)');
+    expect(text).toContain('Not seen for 90+ days38');
+    expect(container.querySelector('[data-testid="atlas-extenders"]')!.textContent).toContain('1 of 2 not reporting as healthy');
+    expect(container.querySelector('[data-testid="atlas-connectors"]')!.textContent).toContain('Microsoft 365 Succeeded');
+    expect(container.querySelector('[data-testid="atlas-agents"]')!.textContent).toContain('7.3: 600 devices');
+    expect(text).toContain('Read from Contoso Snow Atlas on 16 Dec 2026');
+    // No score here: ORBIT works that out
+    expect(container.querySelector('.orbit-score')).toBeNull();
+  });
+
+  it('shows a dash for figures Snow Atlas did not return, and names failed parts', () => {
+    render({
+      status: 'ok',
+      connection,
+      reading: { ...reading, total: null, reporting: null, reportingPct: null, agents: [], problems: ['inventory', 'agents'] },
+    });
+    expect(container.textContent).toContain('Active devices–');
+    expect(container.textContent).toContain("Snow Atlas didn't return agent versions.");
+    expect(container.textContent).toContain('Parts of the last read failed: inventory, agents.');
+  });
+
+  it('explains each state with no reading', () => {
+    render(null);
+    expect(container.textContent).toContain('Reading Snow Atlas figures');
+    render({ status: 'no-connection', connection: null, reading: null });
+    expect(container.textContent).toContain('no Snow Atlas connection');
+    render({ status: 'no-reading', connection, reading: null });
+    expect(container.textContent).toContain("Contoso Snow Atlas hasn't been read yet");
+    render({ status: 'unavailable', connection: null, reading: null });
+    expect(container.textContent).toContain("can't be read here right now");
+  });
+
+  it('never turns text from Snow Atlas into markup', () => {
+    render({
+      status: 'ok',
+      connection,
+      reading: { ...reading, connectors: [{ ...reading.connectors[0], message: '<img src=x onerror=alert(1)>' }] },
+    });
+    expect(container.querySelector('img')).toBeNull();
+    expect(container.textContent).toContain('<img src=x onerror=alert(1)>');
+  });
+});
+
+describe('atlasTime', () => {
+  it('formats times in UTC and ignores anything else', () => {
+    expect(atlasTime('2026-12-16T07:05:00Z')).toBe('16 Dec 2026, 07:05');
+    expect(atlasTime('nope')).toBeNull();
+    expect(atlasTime(null)).toBeNull();
+  });
+});

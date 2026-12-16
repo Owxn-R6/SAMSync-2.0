@@ -217,8 +217,19 @@ public sealed class SnowAtlasHealthTests
         Assert.Null(counts["score"]);
         Assert.Equal(snapshot["extenders"]!.ToJsonString(), check.ExtenderAgentsJson);
 
+        // Today's counts go to account_metrics_daily for SAMSync and reports, with the scores left for ORBIT
+        var metric = await db.OrbitAccountMetricsDaily.SingleAsync();
+        Assert.Equal((accountId, conn.Id, "SnowAtlas"), (metric.AccountId, metric.ConnectionId!.Value, metric.SourcePlatform));
+        Assert.Equal((int)snapshot["total"]!, metric.TotalDeviceCount);
+        Assert.Equal((int)snapshot["reporting"]!, metric.ActiveDeviceCount);
+        Assert.Equal(38, metric.StaleDeviceCount);
+        Assert.Null(metric.TechHealthScore);
+        Assert.Null(metric.EngagementScore);
+        var breakdown = JsonNode.Parse(metric.BreakdownJson)!.AsObject();
+        Assert.Equal(check.Id.ToString(), (string?)breakdown["platformCheckId"]);
+        Assert.Equal(snapshot["seen"]!.ToJsonString(), breakdown["seen"]!.ToJsonString());
+
         // Nothing is scored, trended or raised here
-        Assert.Empty(await db.OrbitAccountMetricsDaily.ToListAsync());
         Assert.Empty(await db.OrbitSignals.ToListAsync());
 
         var identifier = await db.AccountIdentifiers.SingleAsync();
@@ -229,6 +240,35 @@ public sealed class SnowAtlasHealthTests
         later["checkedAt"] = DateTime.UtcNow.AddMinutes(1).ToString("yyyy-MM-ddTHH:mm:ssZ");
         await pipeline.UpsertAndProjectAsync(db, conn, null, SnowAtlasDatasets.TechnicalHealth, [new("t-contoso", later.ToJsonString(), DateTimeOffset.UtcNow)]);
         Assert.Equal(2, await db.OrbitPlatformChecks.CountAsync());
+
+        // ...but one metrics row per day, and a score ORBIT wrote isn't cleared by the next read
+        metric.TechHealthScore = 72m;
+        await db.SaveChangesAsync();
+        later["total"] = 500; later["reporting"] = 450;
+        await pipeline.UpsertAndProjectAsync(db, conn, null, SnowAtlasDatasets.TechnicalHealth, [new("t-contoso", later.ToJsonString(), DateTimeOffset.UtcNow)]);
+        var updated = await db.OrbitAccountMetricsDaily.SingleAsync();
+        Assert.Equal((500, 450, 72m), (updated.TotalDeviceCount, updated.ActiveDeviceCount, updated.TechHealthScore!.Value));
+    }
+
+    [Fact]
+    public async Task Pipeline_SkipsTheDailyCounts_WhenTheInventoryCouldNotBeRead()
+    {
+        await using var db = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseInMemoryDatabase($"atlas-{Guid.NewGuid():N}").Options);
+        var pipeline = new ConnectorUpsertPipeline(NullLogger<ConnectorUpsertPipeline>.Instance);
+        var accountId = Guid.NewGuid();
+        db.Accounts.Add(new SharedAccount { Id = accountId, Name = "Contoso Ltd", IsActive = true });
+        var conn = new SharedPlatformConnection
+        {
+            Id = Guid.NewGuid(), AccountId = accountId, PlatformType = "SnowAtlas", ConnectionName = "Contoso Snow Atlas",
+            BaseUrl = Demo, TenantOrSiteKey = "t-contoso", AuthMode = "OAuthClientCredentials"
+        };
+        db.PlatformConnections.Add(conn);
+        await db.SaveChangesAsync();
+
+        await pipeline.UpsertAndProjectAsync(db, conn, null, SnowAtlasDatasets.TechnicalHealth,
+            [new("t-contoso", """{"id":"t-contoso","errors":{"inventory":"HTTP 500"},"extenders":[]}""", DateTimeOffset.UtcNow)]);
+        Assert.Single(db.OrbitPlatformChecks);
+        Assert.Empty(db.OrbitAccountMetricsDaily);
     }
 
     [Fact]

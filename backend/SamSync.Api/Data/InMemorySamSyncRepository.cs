@@ -83,6 +83,17 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         return Task.FromResult<OrbitIndicators?>(OrbitIndicatorReader.Map(row));
     }
 
+    public Task<SnowAtlasSummary?> GetSnowAtlasAsync(string accountId, CancellationToken ct = default)
+    {
+        Account? account;
+        lock (store.Accounts) account = store.Accounts.FirstOrDefault(a => a.Id == accountId);
+        if (account is null) return Task.FromResult<SnowAtlasSummary?>(null);
+        if (store.SnowAtlas is not { } all) return Task.FromResult<SnowAtlasSummary?>(new SnowAtlasSummary { Status = SnowAtlasReader.Unavailable });
+        if (!all.TryGetValue(accountId, out var mine)) return Task.FromResult<SnowAtlasSummary?>(SnowAtlasReader.Build([], null));
+        var latest = mine.Checks.Where(c => c.SourcePlatform == "SnowAtlas").OrderByDescending(c => c.CheckedAt).FirstOrDefault();
+        return Task.FromResult<SnowAtlasSummary?>(SnowAtlasReader.Build(mine.Connections, latest));
+    }
+
     public Task<IReadOnlyList<AccountFieldListItem>> GetFieldListAsync(string category, CancellationToken ct = default)
     {
         lock (store.FieldLists)

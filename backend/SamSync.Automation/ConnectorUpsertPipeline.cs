@@ -664,7 +664,8 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
     /// <summary>
     /// A Snow Atlas reading (technical_health) is stored as Snow Atlas returned it, for ORBIT to score: one orbit.platform_checks row per
     /// read with the whole reading in detail_json, the raw counts in summary_json and the Extenders in extender_agents_json, plus the tenant
-    /// ID in shared.account_identifiers. Nothing is scored, trended or raised here (Owen, 2026-12-16): ORBIT works the scores out.
+    /// ID in shared.account_identifiers, and that day's device counts in orbit.account_metrics_daily (scores left for ORBIT).
+    /// Nothing is scored, trended or raised here (Owen, 2026-12-16): ORBIT works the scores out.
     /// The connection's own account wins, because each Snow Atlas connection belongs to one customer.
     /// </summary>
     private async Task<(Guid? AccountId, string? CanonicalEntityTable, Guid? CanonicalEntityId, bool Projected, bool UnmappedAccount)> ProjectSnowAtlasTechnicalHealthAsync(
@@ -727,6 +728,33 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
             DetailJson = rawPayloadJson
         };
         db.OrbitPlatformChecks.Add(check);
+
+        // Today's device counts for the customer, so SAMSync, reports and ORBIT can read them without opening the reading.
+        // Only when the inventory part of the read worked. The scores are left for ORBIT to fill (null here, and a later
+        // reading on the same day never clears a score ORBIT has written).
+        if (Count(reading, "total") is int total)
+        {
+            var breakdown = new JsonObject
+            {
+                ["source"] = "SnowAtlas",
+                ["platformCheckId"] = check.Id.ToString(),
+                ["checkedAt"] = now.ToString("O"),
+                ["reportingDays"] = Count(reading, "reportingDays"),
+                ["seen"] = reading["seen"] is JsonObject seen ? seen.DeepClone() : null,
+                ["newestScan"] = counts["newestScan"]?.DeepClone(),
+                ["agentsChecked"] = Count(reading, "agentsChecked"),
+                ["extenders"] = reading["extenders"] is JsonArray exs ? exs.Count : null,
+                ["connectors"] = reading["connectors"] is JsonArray cons ? cons.Count : null,
+                ["errors"] = counts["errors"]?.DeepClone(),
+            };
+            await UpsertDailyMetricAsync(db, accountId.Value, connection.Id, DateOnly.FromDateTime(now.UtcDateTime), "SnowAtlas",
+                totalDevices: total,
+                activeDevices: Math.Min(Count(reading, "reporting") ?? 0, total),
+                staleDevices: Count(reading, "old90") ?? 0,
+                techHealthScore: null,
+                breakdownJson: breakdown.ToJsonString(),
+                ct);
+        }
 
         return (accountId.Value, "orbit.platform_checks", check.Id, true, false);
     }

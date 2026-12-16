@@ -37,6 +37,8 @@ import {
 import { orbitAccountUrl, useOrbitSite } from '../components/orbitLink';
 import { OrbitIndicatorsCard } from '../components/OrbitIndicatorsCard';
 import { useOrbitIndicators } from '../components/orbitIndicators';
+import { SnowAtlasCard } from '../components/SnowAtlasCard';
+import { useSnowAtlas } from '../components/snowAtlas';
 import { retiredSummary } from '../data/accountStatus';
 import { Account, AccountContact, AccountProduct, AccountRenewal } from '../types';
 
@@ -46,6 +48,7 @@ type AccountTab =
   | 'products'
   | 'consultancy'
   | 'intelligence'
+  | 'snowatlas'
   | 'documents'
   | 'hot';
 
@@ -77,6 +80,7 @@ export const AccountDetailPage: React.FC = () => {
   const inOrbit = orbitAccountUrl(useOrbitSite(), id);
   // ORBIT's technical health and engagement for this customer, exactly as ORBIT saved them
   const orbitIndicators = useOrbitIndicators(sourceAccount ? id : undefined, role);
+  const snowAtlas = useSnowAtlas(sourceAccount ? id : undefined, role);
   const [draft, setDraft] = useState<Account | undefined>(sourceAccount);
   const [dirty, setDirty] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
@@ -481,6 +485,12 @@ export const AccountDetailPage: React.FC = () => {
           onClick={() => setTab('intelligence')}
         >
           Intelligence
+        </button>
+        <button
+          className={`tab-btn ${tab === 'snowatlas' ? 'active' : ''}`}
+          onClick={() => setTab('snowatlas')}
+        >
+          Snow Atlas
         </button>
         <button
           className={`tab-btn ${tab === 'documents' ? 'active' : ''}`}
@@ -1103,6 +1113,9 @@ export const AccountDetailPage: React.FC = () => {
           </div>
         </div>
       )}
+
+      {/* Snow Atlas: the latest reading the automation engine stored */}
+      {tab === 'snowatlas' && <SnowAtlasCard data={snowAtlas} />}
 
       {/* TAB 6: Documents */}
       {tab === 'documents' && (
