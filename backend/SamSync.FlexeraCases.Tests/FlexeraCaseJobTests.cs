@@ -120,6 +120,29 @@ public sealed class FlexeraCaseJobTests
         Assert.Equal(["01000001", "01000002", "01000003"], cases.Select(c => c.CaseNumber));
     }
 
+    /// <summary>Flexera's real table: 10 rows a page behind a "Show [10/30/100] entries" box and a Next link.</summary>
+    [Fact]
+    public async Task Collector_ShowsTheMostEntries_SoEveryCaseIsRead()
+    {
+        var chromium = Environment.GetEnvironmentVariable("FLEXERA_TEST_CHROMIUM");
+        if (string.IsNullOrWhiteSpace(chromium) || !File.Exists(chromium))
+        {
+            return;
+        }
+
+        var env = Good();
+        env["FLEXERA_MAX_SCROLLS"] = "3";
+        var settings = JobSettings.FromEnvironment(Env(env)).Settings!;
+        var site = new FakeSite("bot@example.com", "pa55-word") { ApexTable = true };
+
+        var result = await new CaseCollector(settings, chromium, site.ServeAsync).CollectAsync(CancellationToken.None);
+
+        Assert.True(result.Succeeded, "collector: " + result.Message);
+        var (cases, saw) = FlexeraCaseExtractor.Extract(result.AuraBodies);
+        Assert.True(saw);
+        Assert.Equal(19, cases.Count);
+    }
+
     [Fact]
     public async Task Collector_ReportsAWrongPasswordWithoutLeakingIt()
     {
@@ -149,6 +172,12 @@ internal sealed class FakeSite(string username, string password)
     public bool SignedIn { get; private set; }
     public bool PasswordSeenOffSite { get; private set; }
     public int LoginWaitMs { get; init; }
+    public bool ApexTable { get; init; }
+
+    /// <summary>Flexera's real case table response: untagged Apex records, <paramref name="size"/> of 19 cases.</summary>
+    public static string ApexPage(int size)
+        => "{\"actions\":[{\"state\":\"SUCCESS\",\"returnValue\":[" + string.Join(",", Enumerable.Range(1, Math.Min(size, 19)).Select(i =>
+            $"{{\"Id\":\"500AA00000ABCD{i:D4}\",\"CaseNumber\":\"0510{i:D4}\",\"Subject\":\"Case {i}\",\"Status_for_Portal__c\":\"Waiting On Customer\"}}")) + "]}]}";
 
     public const string AuraPage1 = """
         while(1);
@@ -198,7 +227,7 @@ internal sealed class FakeSite(string username, string password)
                     await Redirect(route, LoginUrl);
                     return;
                 }
-                await route.FulfillAsync(new() { Status = 200, ContentType = "text/html", Body = CasesHtml });
+                await route.FulfillAsync(new() { Status = 200, ContentType = "text/html", Body = ApexTable ? ApexCasesHtml : CasesHtml });
                 return;
             }
 
@@ -225,7 +254,8 @@ internal sealed class FakeSite(string username, string password)
 
             if (url.Host == "community.flexera.com" && url.AbsolutePath == "/s/sfsites/aura")
             {
-                var body = url.Query.Contains("page=2", StringComparison.Ordinal) ? AuraPage2 : AuraPage1;
+                var size = System.Web.HttpUtility.ParseQueryString(url.Query)["size"];
+                var body = size is not null ? ApexPage(int.Parse(size)) : url.Query.Contains("page=2", StringComparison.Ordinal) ? AuraPage2 : AuraPage1;
                 await route.FulfillAsync(new() { Status = 200, ContentType = "application/json", Body = body });
                 return;
             }
@@ -245,6 +275,19 @@ internal sealed class FakeSite(string username, string password)
           <label for="p">Password</label><input id="p" name="p" type="password">
           <button type="submit">Sign in</button>
         </form></body></html>
+        """;
+
+    private const string ApexCasesHtml = """
+        <html><body><h1>My Cases</h1>
+        <label>Show <select id="size" onchange="load(this.value)"><option>10</option><option>30</option><option>100</option></select> entries</label>
+        <div id="list"></div><a href="#" class="disabled" aria-disabled="true">Next</a>
+        <script>
+          async function load(n) {
+            const r = await fetch('/s/sfsites/aura?r=1&other.MyCaseFilter_Apex.getFilteredData_Apex=1&size=' + n, { method: 'POST', body: 'message=x' });
+            document.getElementById('list').innerText = (await r.text()).length;
+          }
+          load(10);
+        </script></body></html>
         """;
 
     private const string CasesHtml = """

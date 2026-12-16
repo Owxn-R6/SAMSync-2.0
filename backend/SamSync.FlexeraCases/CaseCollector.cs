@@ -97,6 +97,7 @@ public sealed partial class CaseCollector(
                 }
             }
 
+            await ShowMostEntriesAsync(page);
             await LoadMoreRowsAsync(page, () => { lock (gate) return bodies.Count; }, ct);
 
             Task[] waits;
@@ -173,7 +174,47 @@ public sealed partial class CaseCollector(
         return null;
     }
 
-    /// <summary>The case list may load more rows as it scrolls or behind a "Load more" button. Stop once nothing new arrives.</summary>
+    /// <summary>
+    /// Flexera's case table pages 10 rows at a time behind a "Show [10] entries" box. Pick its largest size first,
+    /// so one page holds every case. Only a visible native select whose options are all numbers counts as that box.
+    /// </summary>
+    private static async Task ShowMostEntriesAsync(IPage page)
+    {
+        var selects = page.Locator("select");
+        var count = await selects.CountAsync();
+        for (var i = 0; i < count; i++)
+        {
+            var select = selects.Nth(i);
+            if (!await select.IsVisibleAsync())
+            {
+                continue;
+            }
+
+            var labels = await select.Locator("option").AllInnerTextsAsync();
+            var sizes = labels.Select(l => int.TryParse(l.Trim(), out var n) ? n : -1).ToList();
+            if (sizes.Count < 2 || sizes.Any(n => n <= 0))
+            {
+                continue;
+            }
+
+            var biggest = sizes.IndexOf(sizes.Max());
+            await select.SelectOptionAsync(new SelectOptionValue { Index = biggest });
+            await page.WaitForTimeoutAsync(2000);
+            try
+            {
+                await page.WaitForLoadStateAsync(LoadState.NetworkIdle, new() { Timeout = 15_000 });
+            }
+            catch (TimeoutException)
+            {
+                // What loaded is enough; LoadMoreRowsAsync carries on from here.
+            }
+        }
+    }
+
+    /// <summary>
+    /// The case list may load more rows as it scrolls, behind a "Load more" button, or a page at a time behind "Next".
+    /// Stop once nothing new arrives.
+    /// </summary>
     private async Task LoadMoreRowsAsync(IPage page, Func<int> responseCount, CancellationToken ct)
     {
         var quietRounds = 0;
@@ -183,9 +224,17 @@ public sealed partial class CaseCollector(
             var before = responseCount();
 
             var more = page.GetByRole(AriaRole.Button, new() { NameRegex = LoadMoreRegex() });
+            var next = page.GetByRole(AriaRole.Button, new() { Name = "Next", Exact = true })
+                .Or(page.GetByRole(AriaRole.Link, new() { Name = "Next", Exact = true }));
             if (await more.CountAsync() > 0 && await more.First.IsVisibleAsync())
             {
                 await more.First.ClickAsync();
+            }
+            else if (await next.CountAsync() > 0 && await next.First.IsVisibleAsync() && await next.First.IsEnabledAsync() &&
+                     await next.First.GetAttributeAsync("aria-disabled") != "true" &&
+                     !((await next.First.GetAttributeAsync("class")) ?? string.Empty).Contains("disabled", StringComparison.OrdinalIgnoreCase))
+            {
+                await next.First.ClickAsync();
             }
             else
             {
