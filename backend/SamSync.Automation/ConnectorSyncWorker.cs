@@ -150,7 +150,7 @@ public sealed class ConnectorSyncWorker(
 
     /// <summary>Platforms whose data a separate job sends in (IngestPushedAsync); the poller never reads them.</summary>
     public static readonly IReadOnlySet<string> PushOnlyPlatforms =
-        new HashSet<string>(["FlexeraCommunity"], StringComparer.OrdinalIgnoreCase);
+        new HashSet<string>(["FlexeraCommunity", "FlexeraDocs"], StringComparer.OrdinalIgnoreCase);
 
     public static bool IsPushOnlyPlatform(string? platformType)
         => !string.IsNullOrWhiteSpace(platformType) && PushOnlyPlatforms.Contains(platformType.Trim());

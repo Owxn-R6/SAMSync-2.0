@@ -460,7 +460,7 @@ app.MapPost("/api/connectors/poll-due", async (
     return Results.Ok(result);
 });
 
-// Records read by a push-only job (today the Flexera case job, which signs in with a headless browser).
+// Records read by a push-only job (the Flexera case and release notes jobs, which use a headless browser).
 app.MapPost("/api/connectors/ingest", async (
     PushedRecordsRequest? body,
     IServiceProvider sp,

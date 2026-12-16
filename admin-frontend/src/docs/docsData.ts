@@ -656,7 +656,7 @@ export const CONNECTOR_TABLE_MAPPINGS: ConnectorMappingRow[] = [
     direction: 'Inbound',
     stagingTable: 'shared.connector_records',
     canonicalTargets: 'shared.vendor_release_notes',
-    keyMapping: 'One row per docs.flexera.com release notes page (from the sitemap); contentSha256 of the text -> last_changed_at',
+    keyMapping: 'Sent in once a day by the release notes job (headless browser, no sign-in; the poller skips it because the site refuses plain HTTP): one row per docs.flexera.com release notes page from the sitemap; contentSha256 of the text -> last_changed_at',
     upsertKey: 'url',
   },
   {
