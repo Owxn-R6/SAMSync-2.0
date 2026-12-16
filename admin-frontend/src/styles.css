@@ -1246,7 +1246,7 @@ textarea:focus {
   cursor: pointer;
 }
 
-/* ---------- Snow Atlas page (SnowAtlasPage.tsx): ORBIT's connection test and technical health, in the admin console's own look */
+/* ---------- Snow Atlas connections (SnowAtlasParts.tsx, ConnectionsPage.tsx): ORBIT's connection test and technical health, in the admin console's own look */
 .link-button {
   background: none;
   border: 0;

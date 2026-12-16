@@ -5,6 +5,8 @@ import {
   connectionState,
   DEMO_BASE_URL,
   isValidTenantId,
+  regionFor,
+  settingsFrom,
   settingsJson,
   SnowAtlasCustomer,
   testVerdict,
@@ -70,5 +72,23 @@ describe('snowAtlas', () => {
     expect(trendText(null)).toBe('');
     expect(trendText(0)).toBe('no change this week');
     expect(trendText(-4)).toBe('▼ 4 this week');
+  });
+});
+
+describe('reading a saved Snow Atlas connection back into the form', () => {
+  it('finds the region from the saved address, and nothing for other addresses', () => {
+    expect(regionFor('https://uksouth.snowsoftware.io')).toBe('uksouth');
+    expect(regionFor('https://westeurope.snowsoftware.io/')).toBe('westeurope');
+    expect(regionFor(DEMO_BASE_URL)).toBe('demo');
+    expect(regionFor('https://eu.snowsoftware.io/api')).toBeNull();
+    expect(regionFor('https://uksouth.snowsoftware.io.evil.example')).toBeNull();
+    expect(regionFor(null)).toBeNull();
+  });
+
+  it('reads target and window from metadata, falling back to the defaults', () => {
+    expect(settingsFrom('{"targetPct":85,"reportingDays":14}')).toEqual({ targetPct: 85, reportingDays: 14 });
+    expect(settingsFrom('{"targetPct":500,"reportingDays":9}')).toEqual({ targetPct: 100, reportingDays: 7 });
+    expect(settingsFrom('not json')).toEqual({ targetPct: 70, reportingDays: 7 });
+    expect(settingsFrom(undefined)).toEqual({ targetPct: 70, reportingDays: 7 });
   });
 });

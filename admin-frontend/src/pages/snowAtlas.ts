@@ -39,6 +39,29 @@ export function baseUrlFor(region: string): string {
   return region === DEMO_REGION ? DEMO_BASE_URL : `https://${region}.snowsoftware.io`;
 }
 
+// The region a saved base URL points at, or null when it isn't one of ours (an old or hand-typed address)
+export function regionFor(baseUrl: string | null | undefined): string | null {
+  const url = (baseUrl ?? '').trim().replace(/\/+$/, '').toLowerCase();
+  if (url === DEMO_BASE_URL) return DEMO_REGION;
+  return SNOW_ATLAS_REGIONS.find(([r]) => url === `https://${r}.snowsoftware.io`)?.[0] ?? null;
+}
+
+// Target and reporting window from a connection's metadata JSON, falling back to ORBIT's defaults
+export function settingsFrom(metadataJson: string | null | undefined): { targetPct: number; reportingDays: number } {
+  let raw: { targetPct?: unknown; reportingDays?: unknown } = {};
+  try {
+    const parsed: unknown = JSON.parse(metadataJson || '{}');
+    if (parsed && typeof parsed === 'object') raw = parsed as typeof raw;
+  } catch {
+    // Not JSON: use the defaults
+  }
+  const days = Number(raw.reportingDays);
+  return {
+    targetPct: typeof raw.targetPct === 'number' ? clampTarget(raw.targetPct) : DEFAULT_TARGET_PCT,
+    reportingDays: (REPORTING_DAYS as readonly number[]).includes(days) ? days : DEFAULT_REPORTING_DAYS,
+  };
+}
+
 export function regionLabel(region: string | null | undefined): string {
   if (region === DEMO_REGION) return 'Made-up Snow Atlas';
   return SNOW_ATLAS_REGIONS.find(([r]) => r === region)?.[1] ?? 'Unknown region';
