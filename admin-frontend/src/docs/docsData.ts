@@ -651,6 +651,15 @@ export const CONNECTOR_TABLE_MAPPINGS: ConnectorMappingRow[] = [
     upsertKey: '(account_id, metric_date, FlexeraOne)',
   },
   {
+    platformType: 'FlexeraDocs',
+    datasetKey: 'release_notes',
+    direction: 'Inbound',
+    stagingTable: 'shared.connector_records',
+    canonicalTargets: 'shared.vendor_release_notes',
+    keyMapping: 'One row per docs.flexera.com release notes page (from the sitemap); contentSha256 of the text -> last_changed_at',
+    upsertKey: 'url',
+  },
+  {
     platformType: 'CustomRest',
     datasetKey: 'records',
     direction: 'Inbound',
@@ -676,6 +685,7 @@ export const DB_MIGRATIONS: MigrationRow[] = [
   { script: 'db/003_role_permissions.sql .. 010', scope: 'Permissions & ORBIT', summary: 'Hardens role grants, ORBIT read snapshots, impersonation, and reporting extensions.' },
   { script: 'db/011_admin_console_and_shared_pages.sql', scope: 'Admin Console', summary: 'Adds shared.page_overrides, shared.custom_pages, shared.impersonation_handoffs, and expands ck_audit_log_source_app with admin.' },
   { script: 'db/012_connector_platform.sql', scope: 'Connector Control Plane', summary: 'Expands shared.platform_connections and ck_cases_source; adds shared.connection_datasets, shared.connector_records, platform.connection_secrets, platform.connector_test_logs, platform.outbound_sync_jobs.' },
+  { script: 'db/021_flexera_release_notes.sql', scope: 'Connector Control Plane', summary: 'Allows platform_type FlexeraDocs and adds shared.vendor_release_notes (one row per Flexera release notes page, keyed by URL).' },
   { script: 'AdminSchemaBootstrapService.cs', scope: 'Startup Safety Net', summary: 'Idempotently verifies 011 and 012 objects + role grants on Admin.Api PostgreSQL startup.' },
 ];
 

@@ -244,6 +244,33 @@ public sealed class AdminApiTests(WebApplicationFactory<Program> factory) : ICla
     }
 
     [Fact]
+    public async Task Connections_accept_a_FlexeraDocs_connection_with_no_sign_in()
+    {
+        var client = factory.CreateClient();
+        var listed = await client.GetFromJsonAsync<JsonObject>("/api/connections");
+        Assert.Contains("FlexeraDocs", listed!["platformTypes"]!.AsArray().Select(n => (string?)n));
+        Assert.Contains("None", listed["authModes"]!.AsArray().Select(n => (string?)n));
+
+        var createRes = await client.PostAsJsonAsync("/api/connections", new
+        {
+            platformType = "FlexeraDocs",
+            displayName = "Flexera release notes",
+            baseUrl = "https://docs.flexera.com",
+            authMode = "None",
+            isEnabled = true,
+            metadataJson = "{\"batchSize\":30}",
+        });
+        Assert.Equal(HttpStatusCode.Created, createRes.StatusCode);
+        var created = await createRes.Content.ReadFromJsonAsync<JsonObject>();
+        Assert.Equal("FlexeraDocs", (string?)created!["platformType"]);
+        Assert.Equal("None", (string?)created["authMode"]);
+        Assert.False((bool?)created["hasCredentials"]);
+
+        var delRes = await client.DeleteAsync($"/api/connections/{(string?)created["id"]}");
+        Assert.Equal(HttpStatusCode.OK, delRes.StatusCode);
+    }
+
+    [Fact]
     public async Task Connections_write_only_credentials_preserve_on_metadata_put_and_never_leak_secrets()
     {
         var client = factory.CreateClient();

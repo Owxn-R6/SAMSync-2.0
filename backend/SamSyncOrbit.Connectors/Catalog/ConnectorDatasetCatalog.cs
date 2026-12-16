@@ -206,6 +206,29 @@ public static class ConnectorDatasetCatalog
             ],
             NaturalKey: "(account_id, metric_date, source_platform='FlexeraOne')"),
 
+        // Flexera's public release notes (docs.flexera.com), one row per page. See FlexeraDocsConnectorAdapter.
+        new ConnectorDatasetDefinition(
+            PlatformType: "FlexeraDocs",
+            DatasetKey: "release_notes",
+            DisplayName: "Flexera Release Notes (docs.flexera.com)",
+            Direction: "Inbound",
+            TargetSchema: "shared",
+            TargetTable: "vendor_release_notes",
+            AvailableFields: ["url", "productSlug", "productName", "pageSlug", "title", "contentText", "contentHtml", "contentSha256"],
+            DefaultSelectedFields: ["url", "productSlug", "productName", "pageSlug", "title", "contentText", "contentHtml", "contentSha256"],
+            FixedColumnMappings:
+            [
+                new("url", "shared.vendor_release_notes", "url"),
+                new("productSlug", "shared.vendor_release_notes", "product_slug"),
+                new("productName", "shared.vendor_release_notes", "product_name"),
+                new("pageSlug", "shared.vendor_release_notes", "page_slug"),
+                new("title", "shared.vendor_release_notes", "title"),
+                new("contentText", "shared.vendor_release_notes", "content_text"),
+                new("contentHtml", "shared.vendor_release_notes", "content_html", "Unsanitised page HTML; sanitise before showing it"),
+                new("contentSha256", "shared.vendor_release_notes", "content_sha256", "last_changed_at moves only when this changes"),
+            ],
+            NaturalKey: "url"),
+
         new ConnectorDatasetDefinition(
             PlatformType: "CustomRest",
             DatasetKey: "records",

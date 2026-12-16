@@ -17,6 +17,7 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
     public DbSet<SharedPlatformConnection> PlatformConnections => Set<SharedPlatformConnection>();
     public DbSet<SharedConnectionDataset> ConnectionDatasets => Set<SharedConnectionDataset>();
     public DbSet<SharedConnectorRecord> ConnectorRecords => Set<SharedConnectorRecord>();
+    public DbSet<SharedVendorReleaseNote> VendorReleaseNotes => Set<SharedVendorReleaseNote>();
     public DbSet<SharedProduct> Products => Set<SharedProduct>();
     public DbSet<SharedAccountProduct> AccountProducts => Set<SharedAccountProduct>();
     public DbSet<SharedAccountRenewal> AccountRenewals => Set<SharedAccountRenewal>();
@@ -138,6 +139,14 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
             e.HasKey(x => x.Id);
             e.Property(x => x.PayloadSha256).HasColumnName("payload_sha256");
             e.Property(x => x.PayloadJson).HasColumnType("jsonb");
+        });
+
+        modelBuilder.Entity<SharedVendorReleaseNote>(e =>
+        {
+            e.ToTable("vendor_release_notes", "shared");
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => x.Url).IsUnique();
+            e.Property(x => x.ContentSha256).HasColumnName("content_sha256");
         });
 
         modelBuilder.Entity<SharedProduct>(e =>

@@ -193,6 +193,25 @@ public sealed class SharedConnectorRecord
     public DateTimeOffset? ArchivedAt { get; set; }
 }
 
+/// <summary>One vendor release notes page (today Flexera's docs.flexera.com), kept by the FlexeraDocs connector.</summary>
+public sealed class SharedVendorReleaseNote
+{
+    public Guid Id { get; set; }
+    public Guid? ConnectionId { get; set; }
+    public string Vendor { get; set; } = "Flexera";
+    public string Url { get; set; } = string.Empty;
+    public string ProductSlug { get; set; } = string.Empty;
+    public string ProductName { get; set; } = string.Empty;
+    public string PageSlug { get; set; } = string.Empty;
+    public string Title { get; set; } = string.Empty;
+    public string ContentText { get; set; } = string.Empty;
+    public string ContentHtml { get; set; } = string.Empty;
+    public string ContentSha256 { get; set; } = string.Empty;
+    public DateTimeOffset FirstSeenAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset LastCheckedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset LastChangedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
 public sealed class SharedProduct
 {
     public Guid Id { get; set; }

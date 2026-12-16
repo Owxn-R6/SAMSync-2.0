@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using SamSyncOrbit.Connectors.Abstractions;
+using SamSyncOrbit.Connectors.Adapters;
 using SamSyncOrbit.Connectors.Catalog;
 using SamSyncOrbit.Connectors.Secrets;
 using SamSyncOrbit.SharedData;
@@ -56,6 +57,7 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
         var canonicalProjected = 0;
         var unmappedAccounts = 0;
         var skippedEcho = 0;
+        var unchangedExternalIds = new List<string>();
 
         var existingRecords = await db.ConnectorRecords
             .Where(r => r.ConnectionId == connection.Id && r.DatasetKey == datasetKey)
@@ -88,6 +90,7 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
                 string.Equals(existing.PayloadSha256, sha256, StringComparison.OrdinalIgnoreCase))
             {
                 unchanged++;
+                unchangedExternalIds.Add(externalId);
                 continue;
             }
 
@@ -168,6 +171,11 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
                 occurredAt: now);
         }
 
+        if (unchangedExternalIds.Count > 0 && IsFlexeraReleaseNotes(connection.PlatformType, datasetKey))
+        {
+            await TouchUnchangedReleaseNotesAsync(db, unchangedExternalIds, now, ct);
+        }
+
         await db.SaveChangesAsync(ct);
 
         return new UpsertPipelineSummary(
@@ -234,8 +242,80 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
             return await ProjectFlexeraInventoryAsync(db, connection, externalId, rawPayloadJson, root, sourceUpdatedAt, now, ct);
         }
 
+        if (IsFlexeraReleaseNotes(platform, key))
+        {
+            return ProjectFlexeraReleaseNote(db, connection, externalId, root, now, await FindReleaseNoteAsync(db, externalId, ct));
+        }
+
         // CustomRest or unknown datasets stay in staging shared.connector_records
         return (connection.AccountId, "shared.connector_records", stagedRecordId, false, false);
+    }
+
+    private static bool IsFlexeraReleaseNotes(string? platformType, string? datasetKey)
+        => string.Equals(platformType?.Trim(), "FlexeraDocs", StringComparison.OrdinalIgnoreCase) &&
+           string.Equals(datasetKey?.Trim(), FlexeraDatasets.ReleaseNotes, StringComparison.OrdinalIgnoreCase);
+
+    private static async Task<SharedVendorReleaseNote?> FindReleaseNoteAsync(PlatformDbContext db, string url, CancellationToken ct)
+        => db.VendorReleaseNotes.Local.FirstOrDefault(n => n.Url == url)
+           ?? await db.VendorReleaseNotes.FirstOrDefaultAsync(n => n.Url == url, ct);
+
+    /// <summary>
+    /// A Flexera release notes page (dataset release_notes) into shared.vendor_release_notes, keyed by URL.
+    /// last_checked_at moves on every read; last_changed_at only when the page's text hash changes.
+    /// Release notes belong to no customer, so the row has no account.
+    /// </summary>
+    private static (Guid? AccountId, string? CanonicalEntityTable, Guid? CanonicalEntityId, bool Projected, bool UnmappedAccount) ProjectFlexeraReleaseNote(
+        PlatformDbContext db,
+        SharedPlatformConnection connection,
+        string externalId,
+        JsonElement root,
+        DateTimeOffset now,
+        SharedVendorReleaseNote? existing)
+    {
+        var url = GetString(root, "url") ?? externalId;
+        var hash = GetString(root, "contentSha256") ?? string.Empty;
+
+        var isNew = existing is null;
+        var note = existing ?? new SharedVendorReleaseNote
+        {
+            Id = Guid.NewGuid(),
+            Vendor = "Flexera",
+            Url = url,
+            FirstSeenAt = now,
+            LastChangedAt = now,
+        };
+
+        if (!isNew && !string.Equals(note.ContentSha256, hash, StringComparison.OrdinalIgnoreCase))
+        {
+            note.LastChangedAt = now;
+        }
+
+        note.ConnectionId = connection.Id;
+        note.ProductSlug = GetString(root, "productSlug") ?? note.ProductSlug;
+        note.ProductName = GetString(root, "productName") ?? note.ProductName;
+        note.PageSlug = GetString(root, "pageSlug") ?? note.PageSlug;
+        note.Title = GetString(root, "title") ?? note.Title;
+        note.ContentText = GetString(root, "contentText") ?? string.Empty;
+        note.ContentHtml = GetString(root, "contentHtml") ?? string.Empty;
+        note.ContentSha256 = hash;
+        note.LastCheckedAt = now;
+
+        if (isNew)
+        {
+            db.VendorReleaseNotes.Add(note);
+        }
+
+        return (null, "shared.vendor_release_notes", note.Id, true, false);
+    }
+
+    /// <summary>Pages read again with nothing changed skip projection, but still count as checked.</summary>
+    private static async Task TouchUnchangedReleaseNotesAsync(PlatformDbContext db, List<string> urls, DateTimeOffset now, CancellationToken ct)
+    {
+        var notes = await db.VendorReleaseNotes.Where(n => urls.Contains(n.Url)).ToListAsync(ct);
+        foreach (var note in notes)
+        {
+            note.LastCheckedAt = now;
+        }
     }
 
     private async Task<(Guid? AccountId, string? CanonicalEntityTable, Guid? CanonicalEntityId, bool Projected, bool UnmappedAccount)> ProjectServiceNowAccountAsync(
