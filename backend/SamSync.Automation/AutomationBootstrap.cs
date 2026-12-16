@@ -9,46 +9,49 @@ public static class AutomationBootstrap
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
+    // ExecuteSqlRaw runs the text through string.Format, so a literal brace must be doubled ({{ }}).
+    public const string DdlSql = """
+        CREATE TABLE IF NOT EXISTS platform.automation_rules (
+            id                        uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+            name                      text NOT NULL,
+            description               text,
+            target_app                text NOT NULL DEFAULT 'samsync',
+            job_key                   text NOT NULL DEFAULT 'custom.rule',
+            trigger_type              text NOT NULL DEFAULT 'Schedule',
+            schedule_interval_minutes int NOT NULL DEFAULT 60,
+            trigger_event_type        text,
+            conditions_json           jsonb NOT NULL DEFAULT '{{}}'::jsonb,
+            actions_json              jsonb NOT NULL DEFAULT '[]'::jsonb,
+            is_enabled                boolean NOT NULL DEFAULT true,
+            is_built_in               boolean NOT NULL DEFAULT false,
+            last_run_at               timestamptz,
+            last_run_status           text,
+            created_by_email          text,
+            created_at                timestamptz NOT NULL DEFAULT now(),
+            updated_at                timestamptz NOT NULL DEFAULT now()
+        );
+
+        CREATE INDEX IF NOT EXISTS ix_automation_rules_enabled_trigger
+            ON platform.automation_rules (is_enabled, trigger_type, target_app);
+
+        DO $$
+        BEGIN
+            GRANT SELECT, INSERT, UPDATE, DELETE ON platform.automation_rules TO role_auto_engine, role_samsync_api;
+        EXCEPTION WHEN undefined_object THEN
+            NULL;
+        END $$;
+        """;
+
     public static async Task EnsureSchemaAndSeedAsync(
         PlatformDbContext db,
         ILogger logger,
         CancellationToken ct)
     {
-        const string ddlSql = """
-            CREATE TABLE IF NOT EXISTS platform.automation_rules (
-                id                        uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-                name                      text NOT NULL,
-                description               text,
-                target_app                text NOT NULL DEFAULT 'samsync',
-                job_key                   text NOT NULL DEFAULT 'custom.rule',
-                trigger_type              text NOT NULL DEFAULT 'Schedule',
-                schedule_interval_minutes int NOT NULL DEFAULT 60,
-                trigger_event_type        text,
-                conditions_json           jsonb NOT NULL DEFAULT '{}'::jsonb,
-                actions_json              jsonb NOT NULL DEFAULT '[]'::jsonb,
-                is_enabled                boolean NOT NULL DEFAULT true,
-                is_built_in               boolean NOT NULL DEFAULT false,
-                last_run_at               timestamptz,
-                last_run_status           text,
-                created_by_email          text,
-                created_at                timestamptz NOT NULL DEFAULT now(),
-                updated_at                timestamptz NOT NULL DEFAULT now()
-            );
 
-            CREATE INDEX IF NOT EXISTS ix_automation_rules_enabled_trigger
-                ON platform.automation_rules (is_enabled, trigger_type, target_app);
-
-            DO $$
-            BEGIN
-                GRANT SELECT, INSERT, UPDATE, DELETE ON platform.automation_rules TO role_auto_engine, role_samsync_api;
-            EXCEPTION WHEN undefined_object THEN
-                NULL;
-            END $$;
-            """;
 
         try
         {
-            await db.Database.ExecuteSqlRawAsync(ddlSql, ct);
+            await db.Database.ExecuteSqlRawAsync(DdlSql, ct);
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
