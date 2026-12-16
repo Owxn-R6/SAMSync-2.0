@@ -302,14 +302,25 @@ internal sealed class FakeSite(string username, string password)
     private const string ApexCasesHtml = """
         <html><body><h1>My Cases</h1>
         <div role="tablist"><button role="tab" onclick="tab='open'">Open Cases</button><button role="tab" onclick="tab='all'">All Cases</button></div>
-        <input type="checkbox" id="co"><label for="co">All Company Cases</label>
+        <div class="slds-grid"><div class="slds-size_4-of-12"><div><span class="labelClass"><b>Escalated</b></span></div></div>
+          <div class="slds-size_8-of-12"><fake-input id="esc"></fake-input></div></div>
+        <div class="slds-grid"><div class="slds-size_4-of-12"><div><span class="labelClass"><b>All Company Cases</b></span></div></div>
+          <div class="slds-size_8-of-12"><fake-input id="co"></fake-input></div></div>
+        <script>
+          // Like lightning-input variant="label-hidden": the checkbox is in a shadow root, visually hidden, with an empty label.
+          customElements.define('fake-input', class extends HTMLElement {
+            constructor() { super(); const r = this.attachShadow({ mode: 'open' });
+              r.innerHTML = '<input type="checkbox" style="position:absolute;opacity:0;width:1px;height:1px"><label class="slds-checkbox__label"><span></span></label>'; }
+            get checked() { return this.shadowRoot.querySelector('input').checked; }
+          });
+        </script>
         <button onclick="load(document.getElementById('size').value)">Apply Filters</button>
         <label>Show <select id="size" onchange="load(this.value)"><option>10</option><option>30</option><option>100</option></select> entries</label>
         <div id="list"></div><a href="#" class="disabled" aria-disabled="true">Next</a>
         <script>
           var tab = 'open';
           async function load(n) {
-            const all = tab === 'all' && document.getElementById('co').checked;
+            const all = tab === 'all' && document.getElementById('co').checked && !document.getElementById('esc').checked;
             const r = await fetch('/s/sfsites/aura?r=1&other.MyCaseFilter_Apex.getFilteredData_Apex=1&size=' + (all ? n : 'own'), { method: 'POST', body: 'message=x' });
             document.getElementById('list').innerText = (await r.text()).length;
           }
