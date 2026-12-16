@@ -127,7 +127,6 @@ public sealed class AdversarialSecurityAndCryptoTests
         IConnectorAdapter[] adapters =
         [
             new ServiceNowConnectorAdapter(validator, factory),
-            new SnowAtlasConnectorAdapter(validator, factory),
             new AternityConnectorAdapter(validator, factory),
             new GenericRestOAuth2ConnectorAdapter(validator, factory, "CustomRest"),
             new GenericRestOAuth2ConnectorAdapter(validator, factory, "FlexeraOne")

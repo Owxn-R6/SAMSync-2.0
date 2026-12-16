@@ -222,7 +222,7 @@ public sealed class AdminApiTests(WebApplicationFactory<Program> factory) : ICla
         {
             platformType = "SnowAtlas",
             displayName = "Test Snow Atlas",
-            baseUrl = "https://eu.snowsoftware.io/api",
+            baseUrl = "https://westeurope.snowsoftware.io",
             tenantOrSiteKey = "test-tenant",
             authMode = "OAuthClientCredentials",
             keyVaultSecretRef = "kv-test-snow-atlas",
@@ -460,7 +460,8 @@ public sealed class AdminApiTests(WebApplicationFactory<Program> factory) : ICla
         {
             platformType = "SnowAtlas",
             displayName = "Demo Control Plane Atlas",
-            baseUrl = "https://eu.snowsoftware.io/api",
+            baseUrl = "https://westeurope.snowsoftware.io",
+            tenantOrSiteKey = "t-demo",
             authMode = "OAuthClientCredentials",
         });
         Assert.Equal(HttpStatusCode.Created, createRes.StatusCode);
@@ -469,10 +470,10 @@ public sealed class AdminApiTests(WebApplicationFactory<Program> factory) : ICla
         // Create dataset for connection
         var dsCreateRes = await client.PostAsJsonAsync($"/api/connections/{connId}/datasets", new
         {
-            datasetKey = "devices_summary",
+            datasetKey = "technical_health",
             pollingIntervalMinutes = 30,
             isEnabled = true,
-            selectedFields = new[] { "tenantId", "totalDevices", "staleDevices" },
+            selectedFields = new[] { "total", "reporting", "old90" },
         });
         Assert.Equal(HttpStatusCode.Created, dsCreateRes.StatusCode);
         var dsObj = await dsCreateRes.Content.ReadFromJsonAsync<JsonObject>();
@@ -497,7 +498,8 @@ public sealed class AdminApiTests(WebApplicationFactory<Program> factory) : ICla
         {
             connectionId = connId,
             platformType = "SnowAtlas",
-            baseUrl = "https://eu.snowsoftware.io/api",
+            baseUrl = "https://westeurope.snowsoftware.io",
+            tenantOrSiteKey = "t-demo",
             authMode = "OAuthClientCredentials",
         });
         Assert.Equal(HttpStatusCode.OK, testDraftRes.StatusCode);
@@ -580,7 +582,8 @@ public sealed class AdminApiTests(WebApplicationFactory<Program> factory) : ICla
             (await client.PostAsJsonAsync("/api/connections/test-draft", new
             {
                 platformType = "SnowAtlas",
-                baseUrl = "https://eu.snowsoftware.io/api",
+                baseUrl = "https://westeurope.snowsoftware.io",
+                tenantOrSiteKey = "t-demo",
             })).StatusCode);
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable,

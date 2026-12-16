@@ -16,11 +16,12 @@ One repository for two internal web apps that share a PostgreSQL database and ar
 | `backend/SamSync.Automation` | Background worker for scheduled automation rules and connector syncs |
 | `backend/SamSync.Notifications` | Background worker that sends notifications from the outbox |
 | `backend/SamSyncOrbit.SharedData` | EF Core `PlatformDbContext` and password rules, shared by SAMSync and ORBIT |
-| `backend/SamSyncOrbit.Connectors` | Connectors for ServiceNow, Snow Atlas, Snow SLM, Aternity and generic OAuth2 REST, with secret storage and outbound URL checks |
+| `backend/SamSyncOrbit.Connectors` | Connectors for ServiceNow, Snow SLM, Aternity and generic OAuth2 REST, with secret storage and outbound URL checks |
+| `backend/SamSyncOrbit.SnowAtlas` | Snow Atlas health connector for the automation engine. It compiles ORBIT's own `Orbit.Core` Snow Atlas and health score files, so a change to those files affects both apps |
 | `backend/SamSyncOrbit.Documents` | Document generator: block schema, HTML rendering, sanitising, PDF through Gotenberg, Azure Blob storage |
 | `backend/*.Tests` | xUnit tests for each of the projects above |
 | `orbit/`, `orbit-frontend/` | ORBIT (its own solution, `orbit/Orbit.slnx`) and the nginx front door for its Azure version |
-| `db/` | Numbered PostgreSQL scripts (`001`–`014`) and `apply-db.ps1` |
+| `db/` | Numbered PostgreSQL scripts (`001`–`020`) and `apply-db.ps1` |
 | `infra/` | Azure Bicep (`main.bicep`) and the dev deploy and rollback scripts |
 | `.github/workflows/` | CI and container builds (see below) |
 
@@ -63,7 +64,7 @@ To build and test ORBIT, run `orbit/build.ps1` on Windows. See [`orbit/README.md
 
 ## Database
 
-`db/apply-db.ps1 -PostgresServerName <server>` applies scripts `001` to `013` in order to the Azure dev database. Script `014` is a one-off that you run by hand, as explained at the top of the file. Add a new script as the next number and add it to `apply-db.ps1`.
+`db/apply-db.ps1 -PostgresServerName <server>` applies the numbered scripts in order (all but `014`) to the Azure dev database. Script `014` is a one-off that you run by hand, as explained at the top of the file. Add a new script as the next number and add it to `apply-db.ps1`.
 
 ## CI and deployment
 

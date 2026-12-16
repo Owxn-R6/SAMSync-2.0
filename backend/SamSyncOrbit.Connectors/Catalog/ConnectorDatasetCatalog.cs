@@ -18,6 +18,11 @@ public sealed record ConnectorDatasetDefinition(
     IReadOnlyList<ConnectorColumnMapping> FixedColumnMappings,
     string? NaturalKey = null);
 
+public static class SnowAtlasDatasets
+{
+    public const string TechnicalHealth = "technical_health";
+}
+
 public static class ConnectorDatasetCatalog
 {
     public static IReadOnlyList<ConnectorDatasetDefinition> All { get; } =
@@ -103,66 +108,32 @@ public static class ConnectorDatasetCatalog
             ],
             NaturalKey: "servicenow_case_id / case_number"),
 
+        // ORBIT's Snow Atlas reading (orbit/src/Orbit.Core/SnowAtlas.cs), scored with ORBIT's technical health score (TechHealth.cs).
+        // One record per connection per read. Counts, Extender/connector names and agent versions only: no device names or users.
         new ConnectorDatasetDefinition(
             PlatformType: "SnowAtlas",
-            DatasetKey: "tenants",
-            DisplayName: "Snow Atlas Tenants",
-            Direction: "Inbound",
-            TargetSchema: "shared",
-            TargetTable: "account_identifiers",
-            AvailableFields: ["tenantId", "slug", "name", "status", "staleDevices", "quarantineCount", "updatedAt"],
-            DefaultSelectedFields: ["tenantId", "slug", "name", "status", "staleDevices", "quarantineCount", "updatedAt"],
-            FixedColumnMappings:
-            [
-                new("tenantId", "shared.account_identifiers", "identifier_value", "identifier_type='snow_atlas_tenant_id'"),
-                new("slug", "shared.account_identifiers", "identifier_value", "identifier_type='snow_atlas_slug'"),
-                new("name", "shared.account_identifiers", "external_name"),
-                new("status", "orbit.platform_checks", "status", "source_platform='SnowAtlas'"),
-                new("staleDevices", "orbit.platform_checks", "stale_device_count"),
-                new("quarantineCount", "orbit.platform_checks", "quarantine_count"),
-            ],
-            NaturalKey: "(identifier_type, identifier_value)"),
-
-        new ConnectorDatasetDefinition(
-            PlatformType: "SnowAtlas",
-            DatasetKey: "devices_summary",
-            DisplayName: "Snow Atlas Device Health Summary",
+            DatasetKey: SnowAtlasDatasets.TechnicalHealth,
+            DisplayName: "Snow Atlas Technical Health",
             Direction: "Inbound",
             TargetSchema: "orbit",
             TargetTable: "platform_checks",
-            AvailableFields: ["tenantId", "totalDevices", "activeDevices", "staleDevices", "quarantineCount", "extenderAgents", "summary", "updatedAt"],
-            DefaultSelectedFields: ["tenantId", "totalDevices", "activeDevices", "staleDevices", "quarantineCount", "extenderAgents", "summary", "updatedAt"],
+            AvailableFields: ["total", "reporting", "seen", "old90", "newestScan", "extenders", "connectors", "agents", "agentsChecked", "latestExtender", "errors", "steps"],
+            DefaultSelectedFields: ["total", "reporting", "seen", "old90", "newestScan", "extenders", "connectors", "agents", "agentsChecked", "latestExtender", "errors", "steps"],
             FixedColumnMappings:
             [
-                new("totalDevices", "orbit.account_metrics_daily", "total_device_count"),
-                new("activeDevices", "orbit.account_metrics_daily", "active_device_count"),
-                new("staleDevices", "orbit.platform_checks", "stale_device_count"),
-                new("staleDevices", "orbit.account_metrics_daily", "stale_device_count"),
-                new("quarantineCount", "orbit.platform_checks", "quarantine_count"),
-                new("extenderAgents", "orbit.platform_checks", "extender_agents_json"),
-                new("summary", "orbit.platform_checks", "summary_json"),
-                new("summary", "orbit.account_metrics_daily", "breakdown_json"),
+                new("tenantId", "shared.account_identifiers", "identifier_value", "identifier_type='snow_atlas_tenant_id'"),
+                new("score", "orbit.platform_checks", "summary_json", "The whole scored health: score, band, parts, fixes"),
+                new("band", "orbit.platform_checks", "status", "green=Healthy, amber=Warning, red=Critical, no score=Unknown"),
+                new("old90", "orbit.platform_checks", "stale_device_count"),
+                new("extenders", "orbit.platform_checks", "extender_agents_json"),
+                new("snapshot", "orbit.platform_checks", "detail_json", "The raw reading, used to judge agent versions across every customer"),
+                new("total", "orbit.account_metrics_daily", "total_device_count"),
+                new("reporting", "orbit.account_metrics_daily", "active_device_count"),
+                new("old90", "orbit.account_metrics_daily", "stale_device_count"),
+                new("score", "orbit.account_metrics_daily", "tech_health_score"),
+                new("fixes", "orbit.signals", "signal_key", "Red and amber fixes stay open until a later read no longer finds them"),
             ],
             NaturalKey: "(account_id, metric_date, source_platform)"),
-
-        new ConnectorDatasetDefinition(
-            PlatformType: "SnowAtlas",
-            DatasetKey: "users",
-            DisplayName: "Snow Atlas Portal Users",
-            Direction: "Inbound",
-            TargetSchema: "shared",
-            TargetTable: "contacts",
-            AvailableFields: ["id", "email", "fullName", "role", "username", "lastActiveAt", "tenantId"],
-            DefaultSelectedFields: ["id", "email", "fullName", "role", "username", "lastActiveAt", "tenantId"],
-            FixedColumnMappings:
-            [
-                new("email", "shared.contacts", "email"),
-                new("fullName", "shared.contacts", "full_name"),
-                new("role", "shared.contacts", "account_permission", "Validated against ck_contacts_permission; raw role saved to job_role"),
-                new("username", "shared.contacts", "snow_portal_username"),
-                new("lastActiveAt", "shared.contacts", "application_last_active_at"),
-            ],
-            NaturalKey: "(account_id, email) or snow_portal_username"),
 
         new ConnectorDatasetDefinition(
             PlatformType: "SnowSLM",

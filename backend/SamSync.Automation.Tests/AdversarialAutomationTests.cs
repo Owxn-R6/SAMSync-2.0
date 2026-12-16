@@ -35,7 +35,7 @@ public sealed class AdversarialAutomationTests
             {
                 return AutomationTestHostFactory.JsonResponse(new { result = new[] { new { sys_id = "u1" } } });
             }
-            if (req.RequestUri.PathAndQuery.StartsWith("/api/v1/tenants", StringComparison.Ordinal))
+            if (req.RequestUri.PathAndQuery.StartsWith("/api/health", StringComparison.Ordinal))
             {
                 return AutomationTestHostFactory.JsonResponse(new { items = Array.Empty<object>() });
             }
@@ -53,7 +53,7 @@ public sealed class AdversarialAutomationTests
                 db.PlatformConnections.Add(new SharedPlatformConnection
                 {
                     Id = id,
-                    PlatformType = i % 2 == 0 ? "SnowAtlas" : "SnowSLM",
+                    PlatformType = i % 2 == 0 ? "CustomRest" : "SnowSLM",
                     ConnectionName = $"Healthy-{i}",
                     BaseUrl = $"https://ok{i}.example.com",
                     AuthMode = "BearerToken",
@@ -80,7 +80,7 @@ public sealed class AdversarialAutomationTests
             db.PlatformConnections.Add(new SharedPlatformConnection
             {
                 Id = failConnId,
-                PlatformType = "SnowAtlas",
+                PlatformType = "CustomRest",
                 ConnectionName = "UpstreamFail",
                 BaseUrl = "https://fail.example.com",
                 AuthMode = "BearerToken",
@@ -285,12 +285,12 @@ public sealed class AdversarialAutomationTests
         Assert.Equal(4, snContacts.UnmappedAccountCount);
         Assert.Equal(0, snContacts.CanonicalProjectedCount);
 
-        // Missing/null account_id on SnowAtlas tenants, devices_summary, SnowSLM health_metrics, Aternity device_health
-        var atlasTenants = await pipeline.UpsertAndProjectAsync(db, atlasUnmapped, null, "tenants",
+        // Missing/null account_id on a Snow Atlas reading, SnowSLM health_metrics, Aternity device_health
+        var atlasHealth = await pipeline.UpsertAndProjectAsync(db, atlasUnmapped, null, "technical_health",
         [
-            new("t-unmapped", """{"tenantId":"t-unmapped","slug":"unmapped","name":"Unmapped Tenant","status":"Healthy"}""", DateTimeOffset.UtcNow)
+            new("t-unmapped", """{"id":"t-unmapped","name":"t-unmapped","platform":"Snow Atlas","total":10,"reporting":9,"reportingDays":7,"errors":{}}""", DateTimeOffset.UtcNow)
         ]);
-        Assert.Equal(1, atlasTenants.UnmappedAccountCount);
+        Assert.Equal(1, atlasHealth.UnmappedAccountCount);
 
         var slmHealth = await pipeline.UpsertAndProjectAsync(db, slmUnmapped, null, "health_metrics",
         [
@@ -307,31 +307,18 @@ public sealed class AdversarialAutomationTests
         Assert.Empty(db.OrbitPlatformChecks);
         Assert.Empty(db.Contacts);
 
-        // SnowAtlas users with unknown, null, empty, numeric, and object roles
-        var usersRes = await pipeline.UpsertAndProjectAsync(db, atlasMapped, null, "users",
+        // Hostile Snow Atlas readings for a mapped customer: wrong types everywhere, a list instead of an object, deep nesting.
+        // None may throw. Garbage numbers are simply not scored; a reading that isn't an object is kept raw and changes nothing else
+        var hostile = await pipeline.UpsertAndProjectAsync(db, atlasMapped, null, "technical_health",
         [
-            new("u-unknown", """{"id":"u-unknown","username":"u1","email":"u1@ex.com","role":"Global Root Wizard"}""", DateTimeOffset.UtcNow),
-            new("u-null", """{"id":"u-null","username":"u2","email":"u2@ex.com","role":null}""", DateTimeOffset.UtcNow),
-            new("u-empty", """{"id":"u-empty","username":"u3","email":"u3@ex.com","role":"   "}""", DateTimeOffset.UtcNow),
-            new("u-obj", """{"id":"u-obj","username":"u4","email":"u4@ex.com","role":{"name":"Viewer"}}""", DateTimeOffset.UtcNow),
-            new("u-valid-case", """{"id":"u-valid-case","username":"u5","email":"u5@ex.com","role":"licensing administrator"}""", DateTimeOffset.UtcNow)
+            new("t-types", """{"total":"lots","reporting":{"n":1},"reportingDays":"seven","old90":[1],"newestScan":12,"extenders":"none","connectors":{"a":1},"agents":[1,2],"errors":"bad"}""", DateTimeOffset.UtcNow),
+            new("t-list", """[1,2,3]""", DateTimeOffset.UtcNow),
+            new("t-deep", "{\"a\":" + string.Concat(Enumerable.Repeat("[", 50)) + string.Concat(Enumerable.Repeat("]", 50)) + "}", DateTimeOffset.UtcNow)
         ]);
-
-        Assert.Equal(5, usersRes.InsertedCount);
-        Assert.Equal(5, usersRes.CanonicalProjectedCount);
-
-        var u1 = await db.Contacts.FirstAsync(c => c.SnowPortalUsername == "u1");
-        Assert.Null(u1.AccountPermission);
-        Assert.Equal("Global Root Wizard", u1.JobRole);
-
-        var u2 = await db.Contacts.FirstAsync(c => c.SnowPortalUsername == "u2");
-        Assert.Null(u2.AccountPermission);
-
-        var u4 = await db.Contacts.FirstAsync(c => c.SnowPortalUsername == "u4");
-        Assert.Null(u4.AccountPermission);
-
-        var u5 = await db.Contacts.FirstAsync(c => c.SnowPortalUsername == "u5");
-        Assert.Equal("Licensing Administrator", u5.AccountPermission);
+        Assert.Equal(3, hostile.InsertedCount);
+        Assert.Equal(0, hostile.UnmappedAccountCount);
+        Assert.All(db.OrbitPlatformChecks, c => Assert.Equal("Unknown", c.Status));
+        Assert.Empty(db.OrbitSignals);
     }
 
     [Fact]

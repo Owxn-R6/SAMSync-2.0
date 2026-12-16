@@ -168,7 +168,7 @@ public sealed class ConnectorAdaptersTests
         Assert.True(tokenBlocked.BlockedBySsrf);
         Assert.Empty(tokenHandler.CapturedMethods);
 
-        // 2. Pagination nextLink SSRF check on SnowAtlas
+        // 2. Pagination nextLink SSRF check (generic REST adapter; Snow Atlas has its own reader now, tested in SamSync.Automation.Tests)
         var atlasHandler = new MockHttpMessageHandler(req =>
         {
             if (req.RequestUri!.AbsolutePath == "/oauth/token")
@@ -181,10 +181,10 @@ public sealed class ConnectorAdaptersTests
             });
         });
 
-        var atlasAdapter = new SnowAtlasConnectorAdapter(validator, new MockConnectorHttpClientFactory(atlasHandler));
+        var atlasAdapter = new GenericRestOAuth2ConnectorAdapter(validator, new MockConnectorHttpClientFactory(atlasHandler), "CustomRest");
         var atlasCtx = new ConnectorConnectionContext(
             Guid.NewGuid(),
-            "SnowAtlas",
+            "CustomRest",
             "https://api.snowatlas.example",
             "OAuthClientCredentials",
             null,
@@ -228,7 +228,7 @@ public sealed class ConnectorAdaptersTests
             });
         });
 
-        var crossHostAtlas = new SnowAtlasConnectorAdapter(validator, new MockConnectorHttpClientFactory(crossHostHandler));
+        var crossHostAtlas = new GenericRestOAuth2ConnectorAdapter(validator, new MockConnectorHttpClientFactory(crossHostHandler), "CustomRest");
         var crossHostPoll = await crossHostAtlas.PollDatasetAsync(atlasCtx, new ConnectorPollRequest("tenants"));
         Assert.False(crossHostPoll.Succeeded);
         Assert.True(crossHostPoll.BlockedBySsrf);
@@ -251,30 +251,9 @@ public sealed class ConnectorAdaptersTests
     }
 
     [Fact]
-    public async Task SnowAtlas_SnowSlm_Aternity_And_GenericRestAdapters_PollSuccessfully()
+    public async Task SnowSlm_Aternity_And_GenericRestAdapters_PollSuccessfully()
     {
         var validator = CreateValidator();
-
-        // SnowAtlas
-        var atlasHandler = new MockHttpMessageHandler(req =>
-        {
-            if (req.RequestUri!.AbsolutePath == "/oauth/token")
-                return JsonResponse(new { access_token = "atlas-tok" });
-            if (req.RequestUri.AbsolutePath == "/api/v1/tenants")
-                return JsonResponse(new { items = new[] { new { tenantId = "t1", slug = "contoso", name = "Contoso", status = "Healthy", staleDevices = 2, quarantineCount = 0, updatedAt = "2026-12-10T12:00:00Z" } } });
-            if (req.RequestUri.AbsolutePath == "/api/v1/devices/summary")
-                return JsonResponse(new { tenantId = "t1", totalDevices = 500, activeDevices = 490, staleDevices = 10, quarantineCount = 1, updatedAt = "2026-12-10T12:30:00Z" });
-            if (req.RequestUri.AbsolutePath == "/api/v1/users")
-                return JsonResponse(new { items = new[] { new { id = "u1", email = "a@contoso.com", fullName = "Alice", role = "Administrator", username = "alice", lastActiveAt = "2026-12-10T12:45:00Z" } } });
-            return new HttpResponseMessage(HttpStatusCode.NotFound);
-        });
-        var atlas = new SnowAtlasConnectorAdapter(validator, new MockConnectorHttpClientFactory(atlasHandler));
-        var atlasCtx = new ConnectorConnectionContext(Guid.NewGuid(), "SnowAtlas", "https://api.snowatlas.example", "OAuthClientCredentials", "t1", new ConnectorCredentials(ClientId: "c", ClientSecret: "s"));
-        Assert.True((await atlas.TestConnectionAsync(atlasCtx)).Succeeded);
-        Assert.Single((await atlas.PollDatasetAsync(atlasCtx, new("tenants"))).Records);
-        Assert.Single((await atlas.PollDatasetAsync(atlasCtx, new("devices_summary"))).Records);
-        Assert.Single((await atlas.PollDatasetAsync(atlasCtx, new("users"))).Records);
-        Assert.False((await atlas.PushOutboundAsync(atlasCtx, new(Guid.NewGuid(), "shared.cases", Guid.NewGuid(), "Create", null, "{}"))).Succeeded);
 
         // SnowSLM
         var slmHandler = new MockHttpMessageHandler(req =>

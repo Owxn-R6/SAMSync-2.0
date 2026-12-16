@@ -111,18 +111,12 @@ public sealed class ConnectorUpsertPipelineTests
         Assert.Equal(0, snContacts.CanonicalProjectedCount);
         Assert.Equal(1, snContacts.UnmappedAccountCount);
 
-        var atlasSummary = await pipeline.UpsertAndProjectAsync(db, connAtlas, null, "devices_summary",
+        var atlasHealth = await pipeline.UpsertAndProjectAsync(db, connAtlas, null, "technical_health",
         [
-            new("unmapped-tenant", """{"tenantId":"unmapped-tenant","totalDevices":50,"staleDevices":5}""", DateTimeOffset.UtcNow)
+            new("unmapped-tenant", """{"id":"unmapped-tenant","name":"unmapped-tenant","platform":"Snow Atlas","total":50,"reporting":45,"reportingDays":7,"old90":5,"errors":{}}""", DateTimeOffset.UtcNow)
         ]);
-        Assert.Equal(1, atlasSummary.UnmappedAccountCount);
-        Assert.Equal(0, atlasSummary.CanonicalProjectedCount);
-
-        var atlasUsers = await pipeline.UpsertAndProjectAsync(db, connAtlas, null, "users",
-        [
-            new("u-1", """{"id":"u-1","email":"u@example.com","role":"Administrator","tenantId":"unmapped-tenant"}""", DateTimeOffset.UtcNow)
-        ]);
-        Assert.Equal(1, atlasUsers.UnmappedAccountCount);
+        Assert.Equal(1, atlasHealth.UnmappedAccountCount);
+        Assert.Equal(0, atlasHealth.CanonicalProjectedCount);
 
         Assert.Empty(db.Contacts);
         Assert.Empty(db.OrbitPlatformChecks);
@@ -130,49 +124,12 @@ public sealed class ConnectorUpsertPipelineTests
         Assert.Empty(db.OrbitSignals);
 
         var staged = await db.ConnectorRecords.ToListAsync();
-        Assert.Equal(3, staged.Count);
+        Assert.Equal(2, staged.Count);
         Assert.All(staged, r =>
         {
             Assert.Null(r.AccountId);
             Assert.Null(r.CanonicalEntityId);
         });
-    }
-
-    [Fact]
-    public async Task UpsertAndProject_SnowAtlasUsers_MapsPermissionAllowlistSafely_PreservingRawRole()
-    {
-        await using var db = CreateInMemoryDb();
-        var pipeline = new ConnectorUpsertPipeline(NullLogger<ConnectorUpsertPipeline>.Instance);
-
-        var accountId = Guid.NewGuid();
-        db.Accounts.Add(new SharedAccount { Id = accountId, Name = "Mapped Acct", IsActive = true });
-        var conn = new SharedPlatformConnection
-        {
-            Id = Guid.NewGuid(),
-            AccountId = accountId,
-            PlatformType = "SnowAtlas",
-            ConnectionName = "Atlas",
-            AuthMode = "OAuthClientCredentials"
-        };
-        db.PlatformConnections.Add(conn);
-        await db.SaveChangesAsync();
-
-        var summary = await pipeline.UpsertAndProjectAsync(db, conn, null, "users",
-        [
-            new("u-valid", """{"id":"u-valid","email":"valid@example.com","fullName":"Valid Admin","username":"vadmin","role":"administrator"}""", DateTimeOffset.UtcNow),
-            new("u-custom", """{"id":"u-custom","email":"custom@example.com","fullName":"Custom Role","username":"cuser","role":"SAM Super Ninja"}""", DateTimeOffset.UtcNow)
-        ]);
-
-        Assert.Equal(2, summary.InsertedCount);
-        Assert.Equal(2, summary.CanonicalProjectedCount);
-
-        var valid = await db.Contacts.FirstAsync(c => c.SnowPortalUsername == "vadmin");
-        Assert.Equal("Administrator", valid.AccountPermission);
-        Assert.Equal("administrator", valid.JobRole);
-
-        var custom = await db.Contacts.FirstAsync(c => c.SnowPortalUsername == "cuser");
-        Assert.Null(custom.AccountPermission);
-        Assert.Equal("SAM Super Ninja", custom.JobRole);
     }
 
     [Fact]

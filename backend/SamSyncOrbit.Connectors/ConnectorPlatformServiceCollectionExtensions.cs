@@ -53,7 +53,6 @@ public static class ConnectorPlatformServiceCollectionExtensions
         services.TryAddSingleton<IConnectorHttpClientFactory, ValidatedSocketsHttpClientFactory>();
 
         services.AddSingleton<IConnectorAdapter, ServiceNowConnectorAdapter>();
-        services.AddSingleton<IConnectorAdapter, SnowAtlasConnectorAdapter>();
         services.AddSingleton<IConnectorAdapter, SnowSlmConnectorAdapter>();
         services.AddSingleton<IConnectorAdapter, AternityConnectorAdapter>();
         services.AddSingleton<IConnectorAdapter>(sp =>

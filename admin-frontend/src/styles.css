@@ -1245,3 +1245,162 @@ textarea:focus {
   background: var(--surface-alt);
   cursor: pointer;
 }
+
+/* ---------- Snow Atlas page (SnowAtlasPage.tsx): ORBIT's connection test and technical health, in the admin console's own look */
+.link-button {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--text);
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+}
+.link-button:hover strong {
+  text-decoration: underline;
+}
+.atlas-hint,
+.atlas-summary {
+  font-size: 13px;
+  color: var(--text-secondary);
+  margin: 0 0 12px;
+}
+.atlas-steps {
+  display: grid;
+  gap: 6px;
+  margin: 12px 0;
+}
+.atlas-step {
+  display: grid;
+  grid-template-columns: 22px 190px 1fr;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 13px;
+}
+.atlas-step small {
+  color: var(--text-secondary);
+}
+.atlas-step-mark {
+  display: inline-flex;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  font-size: 12px;
+  background: var(--surface-raised);
+}
+.atlas-step-ok .atlas-step-mark {
+  color: var(--green-fg);
+  background: var(--green-bg);
+}
+.atlas-step-bad .atlas-step-mark {
+  color: var(--red-fg);
+  background: var(--red-bg);
+}
+.atlas-verdict {
+  margin: 6px 0 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.atlas-verdict-ok {
+  color: var(--green-fg);
+}
+.atlas-verdict-part {
+  color: var(--amber-fg);
+}
+.atlas-verdict-bad {
+  color: var(--red-fg);
+}
+.atlas-detail-row > td {
+  background: var(--surface-alt);
+  padding: 16px 18px;
+}
+.atlas-health {
+  display: grid;
+  gap: 16px;
+}
+.atlas-parts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 12px;
+}
+.atlas-part small {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.atlas-part-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+}
+.atlas-bar {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--surface-raised);
+  margin: 6px 0;
+  overflow: hidden;
+}
+.atlas-bar span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+.atlas-fixes h4,
+.atlas-lists h4 {
+  margin: 0 0 8px;
+  font-size: 13px;
+}
+.atlas-fix {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  font-size: 13px;
+  margin-bottom: 6px;
+}
+.atlas-lists {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 16px;
+}
+.atlas-row {
+  display: flex;
+  flex-direction: column;
+  font-size: 13px;
+  margin-bottom: 6px;
+}
+.atlas-row small {
+  color: var(--text-secondary);
+}
+.atlas-history {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 48px;
+  margin-top: 14px;
+}
+.atlas-history span {
+  flex: 1;
+  max-width: 8px;
+  background: var(--accent);
+  opacity: 0.75;
+  border-radius: 2px 2px 0 0;
+}
+.atlas-more {
+  margin: 12px 0;
+  font-size: 13px;
+}
+.atlas-perms {
+  display: grid;
+  gap: 4px;
+  margin-top: 8px;
+}
+.atlas-perms small {
+  color: var(--text-secondary);
+}
+.atlas-demo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin: 8px 0 12px;
+}

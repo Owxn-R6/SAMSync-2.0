@@ -16,7 +16,20 @@ public sealed record ConnectorTestResult(
     int? HttpStatusCode,
     int LatencyMs,
     string Message,
-    bool BlockedBySsrf = false);
+    bool BlockedBySsrf = false,
+    IReadOnlyList<ConnectorTestStep>? Steps = null);
+
+/// <summary>
+/// One step of a step-by-step connection test (Snow Atlas checks each read permission in turn).
+/// State: ok | bad | skip (nothing there to read). Required: the connection can't be used without it.
+/// Text never holds the address, a key or the platform's own reply.
+/// </summary>
+public sealed record ConnectorTestStep(
+    string Name,
+    string? Permission,
+    bool Required,
+    string State,
+    string Text);
 
 public sealed record ConnectorPollRequest(
     string DatasetKey,

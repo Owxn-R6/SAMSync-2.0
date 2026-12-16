@@ -8,6 +8,7 @@ using SamSyncOrbit.Connectors.Catalog;
 using SamSyncOrbit.Connectors.Secrets;
 using SamSyncOrbit.SharedData;
 using SamSyncOrbit.SharedData.Entities;
+using SamSyncOrbit.SnowAtlasHealth;
 
 namespace SamSync.Automation;
 
@@ -19,20 +20,11 @@ public sealed record UpsertPipelineSummary(
     int UnmappedAccountCount,
     int SkippedEchoCount);
 
-public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> logger)
+public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> logger, SnowAtlasScorer? snowAtlasScorer = null)
 {
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+    private readonly Lazy<SnowAtlasScorer> _snowAtlasScorer = new(() => snowAtlasScorer ?? SnowAtlasScorer.FromOptions(new SnowAtlasHealthOptions()));
 
-    private static readonly Dictionary<string, string> AllowedContactPermissions =
-        new(StringComparer.OrdinalIgnoreCase)
-        {
-            ["Viewer"] = "Viewer",
-            ["Viewer with reports"] = "Viewer with reports",
-            ["User"] = "User",
-            ["Administrator"] = "Administrator",
-            ["System Administrator"] = "System Administrator",
-            ["Licensing Administrator"] = "Licensing Administrator"
-        };
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     public async Task<UpsertPipelineSummary> UpsertAndProjectAsync(
         PlatformDbContext db,
@@ -219,9 +211,7 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
         {
             return key switch
             {
-                "tenants" => await ProjectSnowAtlasTenantAsync(db, connection, externalId, rawPayloadJson, root, now, ct),
-                "devices_summary" => await ProjectSnowAtlasDevicesSummaryAsync(db, connection, externalId, rawPayloadJson, root, sourceUpdatedAt, now, ct),
-                "users" => await ProjectSnowAtlasUserAsync(db, connection, externalId, root, now, ct),
+                SnowAtlasDatasets.TechnicalHealth => await ProjectSnowAtlasTechnicalHealthAsync(db, connection, externalId, rawPayloadJson, now, ct),
                 _ => (connection.AccountId, "shared.connector_records", stagedRecordId, false, false)
             };
         }
@@ -505,241 +495,190 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
         return (entity.AccountId, "shared.cases", entity.Id, true, false);
     }
 
-    private async Task<(Guid? AccountId, string? CanonicalEntityTable, Guid? CanonicalEntityId, bool Projected, bool UnmappedAccount)> ProjectSnowAtlasTenantAsync(
+    /// <summary>
+    /// A Snow Atlas reading (technical_health): scores it with ORBIT's technical health score, then keeps it where both apps can read it:
+    /// orbit.platform_checks (the whole health, one row per read), orbit.account_metrics_daily (one row per day, for the trend),
+    /// orbit.signals (red and amber fixes, open until a later read no longer finds them) and the tenant ID in shared.account_identifiers.
+    /// The connection's own account wins, because each Snow Atlas connection belongs to one customer.
+    /// </summary>
+    private async Task<(Guid? AccountId, string? CanonicalEntityTable, Guid? CanonicalEntityId, bool Projected, bool UnmappedAccount)> ProjectSnowAtlasTechnicalHealthAsync(
         PlatformDbContext db,
         SharedPlatformConnection connection,
         string externalId,
         string rawPayloadJson,
-        JsonElement root,
         DateTimeOffset now,
         CancellationToken ct)
     {
-        var tenantId = GetString(root, "tenantId", "id") ?? externalId;
-        var slug = GetString(root, "slug");
-        var name = GetString(root, "name");
+        var tenantId = connection.TenantOrSiteKey?.Trim() is { Length: > 0 } t ? t : externalId;
+        var accountId = connection.AccountId
+            ?? await ResolveAccountIdAsync(db, connection, [("snow_atlas_tenant_id", tenantId)], ct);
 
-        var resolvedAccountId = await ResolveAccountIdAsync(
-            db,
-            connection,
-            [
-                ("snow_atlas_tenant_id", tenantId),
-                ("snow_atlas_slug", slug)
-            ],
-            ct);
+        await UpsertAccountIdentifierAsync(db, accountId, "snow_atlas_tenant_id", tenantId, connection.ConnectionName, null, isPrimary: true, now, ct);
 
-        await UpsertAccountIdentifierAsync(
-            db,
-            resolvedAccountId,
-            "snow_atlas_tenant_id",
-            tenantId,
-            name,
-            connection.TenantOrSiteKey,
-            isPrimary: true,
-            now,
-            ct);
-
-        if (!string.IsNullOrWhiteSpace(slug))
-        {
-            await UpsertAccountIdentifierAsync(
-                db,
-                resolvedAccountId,
-                "snow_atlas_slug",
-                slug,
-                name,
-                connection.TenantOrSiteKey,
-                isPrimary: false,
-                now,
-                ct);
-        }
-
-        if (!resolvedAccountId.HasValue)
+        if (!accountId.HasValue)
         {
             return (null, null, null, false, true);
         }
 
-        var check = new OrbitPlatformCheck
+        // Which agent versions and Extender releases count as current is judged across every customer, as in ORBIT
+        var since = now.AddDays(-30);
+        var others = (await db.OrbitPlatformChecks.AsNoTracking()
+                .Where(c => c.SourcePlatform == "SnowAtlas" && c.AccountId != accountId.Value && c.CheckedAt >= since)
+                .OrderByDescending(c => c.CheckedAt)
+                .Select(c => new { c.AccountId, c.DetailJson })
+                .ToListAsync(ct))
+            .GroupBy(c => c.AccountId)
+            .Select(g => g.First().DetailJson)
+            .ToList();
+
+        var settings = SnowAtlasConnectionSettings.Read(connection.MetadataJson);
+        SnowAtlasHealthResult scored;
+        try
         {
-            Id = Guid.NewGuid(),
-            AccountId = resolvedAccountId.Value,
-            ConnectionId = connection.Id,
-            SourcePlatform = "SnowAtlas",
-            Status = NormalizeCheckStatus(GetString(root, "status")),
-            CheckedAt = now,
-            StaleDeviceCount = GetInt(root, "staleDevices") ?? 0,
-            QuarantineCount = GetInt(root, "quarantineCount") ?? 0,
-            SummaryJson = rawPayloadJson
-        };
-        db.OrbitPlatformChecks.Add(check);
-
-        return (resolvedAccountId.Value, "orbit.platform_checks", check.Id, true, false);
-    }
-
-    private async Task<(Guid? AccountId, string? CanonicalEntityTable, Guid? CanonicalEntityId, bool Projected, bool UnmappedAccount)> ProjectSnowAtlasDevicesSummaryAsync(
-        PlatformDbContext db,
-        SharedPlatformConnection connection,
-        string externalId,
-        string rawPayloadJson,
-        JsonElement root,
-        DateTimeOffset? sourceUpdatedAt,
-        DateTimeOffset now,
-        CancellationToken ct)
-    {
-        var tenantId = GetString(root, "tenantId") ?? connection.TenantOrSiteKey ?? externalId;
-        var resolvedAccountId = await ResolveAccountIdAsync(
-            db,
-            connection,
-            [
-                ("snow_atlas_tenant_id", tenantId),
-                ("snow_atlas_slug", tenantId)
-            ],
-            ct);
-
-        if (!resolvedAccountId.HasValue)
-        {
-            return (null, null, null, false, true);
+            scored = _snowAtlasScorer.Value.Score(rawPayloadJson, settings.TargetPct, others, now.UtcDateTime);
         }
-
-        var totalDevices = GetInt(root, "totalDevices") ?? 0;
-        var activeDevices = GetInt(root, "activeDevices") ?? 0;
-        var staleDevices = GetInt(root, "staleDevices") ?? 0;
-        var quarantineCount = GetInt(root, "quarantineCount") ?? 0;
-        var extenderAgentsJson = GetRawJsonOrDefault(root, "extenderAgents", "[]");
-        var summaryJson = GetRawJsonOrDefault(root, "summary", rawPayloadJson);
+        catch (Exception ex) when (ex is ArgumentException or InvalidCastException or FormatException or JsonException or OverflowException or KeyNotFoundException)
+        {
+            // A reading that can't be scored is kept in connector_records, and nothing else changes: the last good score stays
+            logger.LogWarning("Snow Atlas reading for connection {ConnectionId} couldn't be scored ({Error}).", connection.Id, ex.GetType().Name);
+            return (accountId.Value, null, null, false, false);
+        }
+        var today = DateOnly.FromDateTime(now.UtcDateTime);
+        var healthJson = await AddTrendAsync(db, accountId.Value, today, scored, ct);
 
         var check = new OrbitPlatformCheck
         {
             Id = Guid.NewGuid(),
-            AccountId = resolvedAccountId.Value,
+            AccountId = accountId.Value,
             ConnectionId = connection.Id,
             SourcePlatform = "SnowAtlas",
-            Status = quarantineCount > 0 || staleDevices > 0 ? "Warning" : "Healthy",
+            Status = scored.Band switch
+            {
+                "green" => "Healthy",
+                "amber" => "Warning",
+                "red" => "Critical",
+                _ => "Unknown"
+            },
             CheckedAt = now,
-            StaleDeviceCount = staleDevices,
-            QuarantineCount = quarantineCount,
-            SummaryJson = summaryJson,
-            ExtenderAgentsJson = extenderAgentsJson,
+            StaleDeviceCount = scored.Old90 ?? 0,
+            QuarantineCount = 0,
+            SummaryJson = healthJson,
+            ExtenderAgentsJson = scored.ExtendersJson,
             DetailJson = rawPayloadJson
         };
         db.OrbitPlatformChecks.Add(check);
 
-        var metricDate = DateOnly.FromDateTime((sourceUpdatedAt ?? now).UtcDateTime);
+        var breakdown = JsonSerializer.Serialize(new { score = scored.Score, band = scored.Band, target = settings.TargetPct, days = settings.ReportingDays }, JsonOptions);
         await UpsertDailyMetricAsync(
             db,
-            resolvedAccountId.Value,
+            accountId.Value,
             connection.Id,
-            metricDate,
+            today,
             "SnowAtlas",
-            totalDevices,
-            activeDevices,
-            staleDevices,
-            techHealthScore: null,
-            breakdownJson: summaryJson,
+            scored.Devices ?? 0,
+            scored.Reporting ?? 0,
+            scored.Old90 ?? 0,
+            techHealthScore: scored.Score,
+            breakdownJson: breakdown,
             ct);
 
-        await EmitSignalsFromPayloadAsync(db, resolvedAccountId.Value, check.Id, root, now);
+        await SyncSnowAtlasSignalsAsync(db, accountId.Value, check.Id, scored.Fixes, now, ct);
 
-        return (resolvedAccountId.Value, "orbit.platform_checks", check.Id, true, false);
+        return (accountId.Value, "orbit.platform_checks", check.Id, true, false);
     }
 
-    private async Task<(Guid? AccountId, string? CanonicalEntityTable, Guid? CanonicalEntityId, bool Projected, bool UnmappedAccount)> ProjectSnowAtlasUserAsync(
+    /// <summary>
+    /// Adds ORBIT's trend (the change since about a week ago) and past scores (before this Monday, before the 1st) from the daily scores.
+    /// KEEP IN STEP: Trend in orbit/src/Orbit.Core/OrbitStore.cs. Days here are UTC days.
+    /// </summary>
+    private static async Task<string> AddTrendAsync(PlatformDbContext db, Guid accountId, DateOnly today, SnowAtlasHealthResult scored, CancellationToken ct)
+    {
+        var node = System.Text.Json.Nodes.JsonNode.Parse(scored.HealthJson)!.AsObject();
+        node["trend"] = null;
+        node["past"] = null;
+        if (scored.Score is not int score)
+        {
+            return node.ToJsonString();
+        }
+
+        var yearAgo = today.AddDays(-366);
+        var days = await db.OrbitAccountMetricsDaily.AsNoTracking()
+            .Where(m => m.AccountId == accountId && m.SourcePlatform == "SnowAtlas" && m.MetricDate < today && m.MetricDate >= yearAgo && m.TechHealthScore != null)
+            .OrderBy(m => m.MetricDate)
+            .Select(m => new { m.MetricDate, m.TechHealthScore })
+            .ToListAsync(ct);
+
+        // The last score saved on or before a day, or null if the scores start after it
+        int? At(DateOnly d)
+        {
+            var last = days.LastOrDefault(x => x.MetricDate <= d);
+            return last is null ? null : (int)Math.Round(last.TechHealthScore!.Value);
+        }
+
+        var week = At(today.AddDays(-6));
+        if (week is int w) node["trend"] = score - w;
+        var monday = today.AddDays(-(((int)today.DayOfWeek + 6) % 7) - 1);
+        var monthEnd = new DateOnly(today.Year, today.Month, 1).AddDays(-1);
+        node["past"] = new System.Text.Json.Nodes.JsonObject { ["week"] = At(monday), ["month"] = At(monthEnd) };
+        return node.ToJsonString();
+    }
+
+    /// <summary>
+    /// Keeps one open signal per red or amber fix (signal_key "snowatlas|&lt;fix key&gt;"), updated on each read.
+    /// A fix that a later read no longer finds has its signal resolved. Info-level fixes are only shown, never raised.
+    /// </summary>
+    private static async Task SyncSnowAtlasSignalsAsync(
         PlatformDbContext db,
-        SharedPlatformConnection connection,
-        string externalId,
-        JsonElement root,
+        Guid accountId,
+        Guid platformCheckId,
+        IReadOnlyList<SnowAtlasFix> fixes,
         DateTimeOffset now,
         CancellationToken ct)
     {
-        var tenantId = GetString(root, "tenantId") ?? connection.TenantOrSiteKey;
-        var resolvedAccountId = await ResolveAccountIdAsync(
-            db,
-            connection,
-            [
-                ("snow_atlas_tenant_id", tenantId),
-                ("snow_atlas_slug", tenantId)
-            ],
-            ct);
+        const string prefix = "snowatlas|";
+        var open = await db.OrbitSignals
+            .Where(s => s.AccountId == accountId && s.Status == "Open" && s.SignalKey.StartsWith(prefix))
+            .ToListAsync(ct);
+        var byKey = open.GroupBy(s => s.SignalKey, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+        var current = new HashSet<string>(StringComparer.Ordinal);
 
-        if (!resolvedAccountId.HasValue)
+        foreach (var fix in fixes.Where(f => f.Level is "red" or "amber"))
         {
-            return (null, null, null, false, true);
-        }
-
-        var email = GetString(root, "email");
-        var username = GetString(root, "username") ?? externalId;
-        var fullName = GetString(root, "fullName", "name") ?? email ?? username;
-        var rawRole = GetString(root, "role");
-        var mappedPermission = MapContactPermission(rawRole);
-        var lastActiveAt = GetDateTimeOffset(root, "lastActiveAt");
-
-        SharedContact? contact = null;
-        if (!string.IsNullOrWhiteSpace(username))
-        {
-            contact = db.Contacts.Local.FirstOrDefault(c =>
-                    c.AccountId == resolvedAccountId.Value &&
-                    string.Equals(c.SnowPortalUsername, username, StringComparison.OrdinalIgnoreCase))
-                ?? await db.Contacts.FirstOrDefaultAsync(
-                    c => c.AccountId == resolvedAccountId.Value && c.SnowPortalUsername == username,
-                    ct);
-        }
-
-        if (contact is null && !string.IsNullOrWhiteSpace(email))
-        {
-            contact = db.Contacts.Local.FirstOrDefault(c =>
-                    c.AccountId == resolvedAccountId.Value &&
-                    string.Equals(c.Email, email, StringComparison.OrdinalIgnoreCase))
-                ?? await db.Contacts.FirstOrDefaultAsync(
-                    c => c.AccountId == resolvedAccountId.Value && c.Email != null && c.Email.ToLower() == email.ToLower(),
-                    ct);
-        }
-
-        var isNew = contact is null;
-        if (contact is null)
-        {
-            contact = new SharedContact
+            var key = prefix + fix.Key;
+            if (!current.Add(key)) continue;
+            var severity = fix.Level == "red" ? "Red" : "Amber";
+            var payload = JsonSerializer.Serialize(new { source = "SnowAtlas", fix.Key, fix.Level, fix.Points }, JsonOptions);
+            if (byKey.TryGetValue(key, out var signal))
             {
-                Id = Guid.NewGuid(),
-                AccountId = resolvedAccountId.Value,
-                FullName = fullName,
-                Email = email,
-                JobRole = rawRole,
-                AccountPermission = mappedPermission,
-                SnowPortalUsername = username,
-                ApplicationLastActiveAt = lastActiveAt,
-                IsImportedUser = true,
-                CreatedAt = now,
-                UpdatedAt = now
-            };
-            db.Contacts.Add(contact);
-        }
-        else
-        {
-            contact.FullName = fullName;
-            if (!string.IsNullOrWhiteSpace(email)) contact.Email = email;
-            if (!string.IsNullOrWhiteSpace(rawRole)) contact.JobRole = rawRole;
-            contact.AccountPermission = mappedPermission;
-            contact.SnowPortalUsername = username;
-            if (lastActiveAt.HasValue) contact.ApplicationLastActiveAt = lastActiveAt;
-            contact.IsImportedUser = true;
-            contact.UpdatedAt = now;
-        }
-
-        AddAuditLog(
-            db,
-            isNew ? "ContactCreatedFromConnector" : "ContactUpdatedFromConnector",
-            "contacts",
-            contact.Id,
-            new
+                signal.PlatformCheckId = platformCheckId;
+                signal.Severity = severity;
+                signal.Title = fix.Title;
+                signal.RecommendedAction = fix.Text;
+                signal.PayloadJson = payload;
+            }
+            else
             {
-                connectionId = connection.Id,
-                accountId = contact.AccountId,
-                username,
-                email,
-                rawRole,
-                mappedPermission
-            },
-            now);
+                db.OrbitSignals.Add(new OrbitSignal
+                {
+                    Id = Guid.NewGuid(),
+                    AccountId = accountId,
+                    PlatformCheckId = platformCheckId,
+                    SignalKey = key,
+                    Severity = severity,
+                    Status = "Open",
+                    Title = fix.Title,
+                    RecommendedAction = fix.Text,
+                    PayloadJson = payload,
+                    DetectedAt = now
+                });
+            }
+        }
 
-        return (resolvedAccountId.Value, "shared.contacts", contact.Id, true, false);
+        foreach (var stale in open.Where(s => !current.Contains(s.SignalKey)))
+        {
+            stale.Status = "Resolved";
+            stale.ResolvedAt = now;
+        }
     }
 
     private async Task<(Guid? AccountId, string? CanonicalEntityTable, Guid? CanonicalEntityId, bool Projected, bool UnmappedAccount)> ProjectSnowSlmCustomerAsync(
@@ -1255,14 +1194,6 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
         return connection.AccountId;
     }
 
-    public static string? MapContactPermission(string? rawRole)
-    {
-        if (string.IsNullOrWhiteSpace(rawRole)) return null;
-        return AllowedContactPermissions.TryGetValue(rawRole.Trim(), out var canonical)
-            ? canonical
-            : null;
-    }
-
     public static string ComputeSha256Hex(string payload)
     {
         var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(payload));
@@ -1304,13 +1235,6 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
             DiffJson = diffJson,
             OccurredAt = occurredAt
         });
-    }
-
-    private static string NormalizeCheckStatus(string? raw)
-    {
-        if (string.IsNullOrWhiteSpace(raw)) return "Healthy";
-        var trimmed = raw.Trim();
-        return trimmed.Length > 40 ? trimmed[..40] : trimmed;
     }
 
     private static string NormalizeSignalSeverity(string? raw)

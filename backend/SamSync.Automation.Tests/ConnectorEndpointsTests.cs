@@ -118,7 +118,7 @@ public sealed class ConnectorEndpointsTests
     {
         using var factory = new AutomationTestHostFactory(req =>
         {
-            if (req.RequestUri!.PathAndQuery.StartsWith("/api/v1/tenants", StringComparison.Ordinal))
+            if (req.RequestUri!.PathAndQuery.StartsWith("/api/health", StringComparison.Ordinal))
             {
                 return AutomationTestHostFactory.JsonResponse(new { items = Array.Empty<object>() });
             }
@@ -130,7 +130,7 @@ public sealed class ConnectorEndpointsTests
         // SSRF blocked target (Azure IMDS)
         var ssrfRes = await client.PostAsJsonAsync("/api/connectors/test-draft", new
         {
-            platformType = "SnowAtlas",
+            platformType = "CustomRest",
             baseUrl = "https://169.254.169.254",
             authMode = "BearerToken",
             credentials = new { bearerToken = "draft-secret-xyz" }
@@ -144,7 +144,7 @@ public sealed class ConnectorEndpointsTests
         // Valid HTTPS draft succeeds without saving to platform_connections or connection_secrets
         var okRes = await client.PostAsJsonAsync("/api/connectors/test-draft", new
         {
-            platformType = "SnowAtlas",
+            platformType = "CustomRest",
             baseUrl = "https://atlas.example.com",
             authMode = "BearerToken",
             credentials = new { bearerToken = "draft-secret-xyz" }
@@ -167,7 +167,7 @@ public sealed class ConnectorEndpointsTests
         using var factory = new AutomationTestHostFactory(req =>
         {
             Interlocked.Increment(ref calls);
-            if (req.RequestUri!.PathAndQuery.StartsWith("/api/v1/tenants", StringComparison.Ordinal))
+            if (req.RequestUri!.PathAndQuery.StartsWith("/api/health", StringComparison.Ordinal))
             {
                 return AutomationTestHostFactory.JsonResponse(new { items = Array.Empty<object>() });
             }
@@ -192,7 +192,7 @@ public sealed class ConnectorEndpointsTests
                 db.PlatformConnections.Add(new SharedPlatformConnection
                 {
                     Id = id,
-                    PlatformType = i % 2 == 0 ? "SnowAtlas" : "SnowSLM",
+                    PlatformType = i % 2 == 0 ? "CustomRest" : "SnowSLM",
                     ConnectionName = $"Conn-{i}",
                     BaseUrl = $"https://conn{i}.example.com",
                     AuthMode = "BearerToken",
@@ -322,8 +322,8 @@ public sealed class ConnectorEndpointsTests
             db.PlatformConnections.Add(new SharedPlatformConnection
             {
                 Id = connId,
-                PlatformType = "SnowAtlas",
-                ConnectionName = "RateLimited Atlas",
+                PlatformType = "CustomRest",
+                ConnectionName = "RateLimited REST",
                 BaseUrl = "https://atlas.example.com",
                 AuthMode = "BearerToken",
                 RateLimitRpm = 2,
