@@ -312,10 +312,11 @@ internal sealed class FakeSite(string username, string password)
         <button onclick="load(document.getElementById('size').value)">Apply Filters</button>
         </div></template>
         <script>
-          // Like lightning-input variant="label-hidden": the checkbox is in a shadow root, visually hidden, with an empty label.
+          // Like lightning-input variant="label-hidden": the checkbox is in a shadow root, clipped out of sight, and the visible tick box
+          // is its label's span.slds-checkbox_faux, so a click aimed at the input itself lands on nothing.
           customElements.define('fake-input', class extends HTMLElement {
             constructor() { super(); const r = this.attachShadow({ mode: 'open' });
-              r.innerHTML = '<input type="checkbox" style="position:absolute;opacity:0;width:1px;height:1px"><label class="slds-checkbox__label"><span></span></label>'; }
+              r.innerHTML = '<span style="position:relative;display:inline-block"><input type="checkbox" id="cb" style="position:absolute;width:1px;height:1px;margin:-1px;border:0;padding:0;overflow:hidden;clip:rect(0 0 0 0);left:-10000px"><label class="slds-checkbox__label" for="cb"><span class="slds-checkbox_faux" style="display:inline-block;width:16px;height:16px;border:1px solid #999"></span></label></span>'; }
             get checked() { return this.shadowRoot.querySelector('input').checked; }
           });
           // Like aura:if, the filter panel isn't in the page until "Filter" is clicked.

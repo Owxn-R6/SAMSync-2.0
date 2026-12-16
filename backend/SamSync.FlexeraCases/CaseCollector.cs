@@ -223,18 +223,22 @@ public sealed partial class CaseCollector(
                 }
             }
 
-            var box = page.Locator("div.slds-grid")
-                .Filter(new() { Has = label })
-                .Locator("input[type=checkbox]")
+            var row = page.Locator("div.slds-grid").Filter(new() { Has = label });
+            var box = row.Locator("input[type=checkbox]")
                 .Or(page.GetByRole(AriaRole.Checkbox, new() { Name = "All Company Cases", Exact = false }))
                 .Or(page.GetByLabel("All Company Cases", new() { Exact = false }));
             if (await box.CountAsync() > 0)
             {
                 if (!await box.First.IsCheckedAsync())
                 {
-                    // Lightning checkboxes hide the input behind a styled label, so force the click.
-                    await box.First.CheckAsync(new() { Force = true });
-                    changed = true;
+                    if (await TickAsync(row, box.First))
+                    {
+                        changed = true;
+                    }
+                    else
+                    {
+                        Console.Error.WriteLine("Couldn't tick \"All Company Cases\"; reading the account's own cases.");
+                    }
                 }
             }
             else
@@ -252,6 +256,38 @@ public sealed partial class CaseCollector(
         {
             await SettleAsync(page);
         }
+    }
+
+    /// <summary>
+    /// Lightning checkboxes clip the real input out of sight and draw the tick box in its label
+    /// (label.slds-checkbox__label > span.slds-checkbox_faux), so a pointer click aimed at the input lands on nothing.
+    /// Click the visible label first; if that doesn't take, click the input from script, which still fires its change event.
+    /// </summary>
+    private static async Task<bool> TickAsync(ILocator row, ILocator box)
+    {
+        var faux = row.Locator("label.slds-checkbox__label");
+        try
+        {
+            if (await faux.CountAsync() > 0 && await faux.First.IsVisibleAsync())
+            {
+                await faux.First.ClickAsync(new() { Timeout = 5_000 });
+                if (await box.IsCheckedAsync())
+                {
+                    return true;
+                }
+            }
+        }
+        catch (TimeoutException)
+        {
+            // Try the script click below.
+        }
+        catch (PlaywrightException)
+        {
+            // Try the script click below.
+        }
+
+        await box.EvaluateAsync("el => el.click()");
+        return await box.IsCheckedAsync();
     }
 
     private static async Task SettleAsync(IPage page)
