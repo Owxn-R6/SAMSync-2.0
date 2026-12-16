@@ -610,9 +610,9 @@ export const CONNECTOR_TABLE_MAPPINGS: ConnectorMappingRow[] = [
     datasetKey: 'technical_health',
     direction: 'Inbound',
     stagingTable: 'shared.connector_records',
-    canonicalTargets: 'shared.account_identifiers, orbit.platform_checks, orbit.account_metrics_daily, orbit.signals',
-    keyMapping: 'tenant -> snow_atlas_tenant_id; computers + Extenders + connectors -> technical health score (TechHealth, same as ORBIT); band -> platform_checks.status; old90 -> stale_device_count; fixes -> signals (snowatlas|<fix>)',
-    upsertKey: '(account_id, metric_date, SnowAtlas) / signal_key',
+    canonicalTargets: 'shared.account_identifiers, orbit.platform_checks',
+    keyMapping: 'tenant -> snow_atlas_tenant_id; whole reading (computers, Extenders, connectors, agent versions) -> detail_json; raw counts -> summary_json; old90 -> stale_device_count; status Unknown. Not scored here: ORBIT works out the health score from it',
+    upsertKey: '(account_id, checked_at, SnowAtlas)',
   },
   {
     platformType: 'SnowSLM',

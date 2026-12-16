@@ -33,27 +33,16 @@ import {
 import { readOnlyByDefault } from './connectionDirection';
 import {
   baseUrlFor,
-  bandPill,
-  clampTarget,
-  DEFAULT_REPORTING_DAYS,
-  DEFAULT_TARGET_PCT,
   DEMO_REGION,
   DEMO_TENANTS,
   demoDetails,
   PERMISSIONS,
   regionFor,
   regionLabel,
-  REPORTING_DAYS,
-  settingsFrom,
-  settingsJson,
   SNOW_ATLAS_REGIONS,
-  SnowAtlasCustomer,
-  SnowAtlasListResponse,
   SnowAtlasStep,
-  TECHNICAL_HEALTH,
-  trendText,
 } from './snowAtlas';
-import { SnowAtlasHealthPanel, StepList, TestOutcome } from './SnowAtlasParts';
+import { StepList, TestOutcome } from './SnowAtlasParts';
 
 const SNOW_ATLAS = 'SnowAtlas';
 
@@ -134,15 +123,11 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
   const [testingDraft, setTestingDraft] = useState(false);
   const [draftTestResult, setDraftTestResult] = useState<ConnectorTestResponse | null>(null);
 
-  // Snow Atlas connections: region instead of a typed address, ORBIT's target and reporting window,
-  // the step-by-step test and the health reading under each row
+  // Snow Atlas connections: a region instead of a typed address, and the step-by-step permission test.
+  // The admin console only confirms the connection works: ORBIT scores the data the engine stores
   const [atlasRegion, setAtlasRegion] = useState<string>(SNOW_ATLAS_REGIONS[0][0]);
-  const [atlasTargetPct, setAtlasTargetPct] = useState(DEFAULT_TARGET_PCT);
-  const [atlasReportingDays, setAtlasReportingDays] = useState<number>(DEFAULT_REPORTING_DAYS);
-  const [atlasHealth, setAtlasHealth] = useState<Record<string, SnowAtlasCustomer>>({});
   const [atlasSteps, setAtlasSteps] = useState<Record<string, TestOutcome>>({});
-  const [openHealthId, setOpenHealthId] = useState<string | null>(null);
-  const [readingId, setReadingId] = useState<string | null>(null);
+  const [openStepsId, setOpenStepsId] = useState<string | null>(null);
   const isAtlas = platformType === SNOW_ATLAS;
 
   // Tab 2: Polling, Datasets & Table Mapping
@@ -186,9 +171,7 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
         }>('/api/connections'),
         adminApi.get<{ datasets: ConnectorDatasetDefinition[] }>('/api/connections/catalog'),
       ]);
-      // The health readings are extra: the connections still show if this fails
-      const atlas = await adminApi.get<SnowAtlasListResponse>('/api/snow-atlas').catch(() => null);
-      setAtlasHealth(Object.fromEntries((atlas?.customers ?? []).map((c) => [c.connectionId, c])));
+
       setConnections(connRes.connections ?? []);
       setAccounts(connRes.accounts ?? []);
       setPlatformTypes(connRes.platformTypes ?? []);
@@ -300,8 +283,6 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
     resetCredentialInputs();
     setDraftTestResult(null);
     setAtlasRegion(SNOW_ATLAS_REGIONS[0][0]);
-    setAtlasTargetPct(DEFAULT_TARGET_PCT);
-    setAtlasReportingDays(DEFAULT_REPORTING_DAYS);
     setModalOpen(true);
   };
 
@@ -320,21 +301,14 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
     setIsEnabled(c.isEnabled);
     resetCredentialInputs();
     setDraftTestResult(null);
-    const settings = settingsFrom(c.metadataJson);
     setAtlasRegion(regionFor(c.baseUrl) ?? SNOW_ATLAS_REGIONS[0][0]);
-    setAtlasTargetPct(settings.targetPct);
-    setAtlasReportingDays(settings.reportingDays);
     setModalOpen(true);
   };
 
-  // A Snow Atlas connection's address, sign-in and settings come from the region and the two settings boxes
+  // A Snow Atlas connection's address and sign-in come from the region; its metadata is kept as it was
   const effective = () =>
     isAtlas
-      ? {
-          baseUrl: baseUrlFor(atlasRegion),
-          authMode: 'OAuthClientCredentials',
-          metadataJson: settingsJson(atlasTargetPct, atlasReportingDays),
-        }
+      ? { baseUrl: baseUrlFor(atlasRegion), authMode: 'OAuthClientCredentials', metadataJson: metadataJson || '{}' }
       : { baseUrl, authMode, metadataJson };
 
   const fillDemo = (key: string) => {
@@ -344,34 +318,6 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
     setCredClientId(d.clientId);
     setCredClientSecret(d.clientSecret);
     if (!displayName.trim()) setDisplayName(`Snow Atlas (${key}, made up)`);
-  };
-
-  // Reads a Snow Atlas connection's health now, adding its daily technical_health dataset first if it has none
-  const readAtlasNow = async (connectionId: string, quiet = false) => {
-    setReadingId(connectionId);
-    try {
-      let datasetId = atlasHealth[connectionId]?.dataset?.id;
-      if (!datasetId) {
-        const ds = await adminApi.post<{ id: string }>(`/api/connections/${connectionId}/datasets`, {
-          datasetKey: TECHNICAL_HEALTH,
-          displayName: 'Technical health',
-          direction: 'Inbound',
-          pollingIntervalMinutes: 1440,
-          isEnabled: true,
-        });
-        datasetId = ds.id;
-      }
-      const r = await adminApi.post<DatasetPollResult>(`/api/connections/datasets/${datasetId}/poll`);
-      if (!quiet || !r.succeeded) {
-        onToast(r.succeeded ? 'Read their Snow Atlas and scored it.' : r.message || 'Snow Atlas could not be read.', r.succeeded ? 'info' : 'error');
-      }
-      setOpenHealthId(connectionId);
-    } catch (err) {
-      onToast(err instanceof ApiError ? err.message : 'Snow Atlas could not be read.', 'error');
-    } finally {
-      setReadingId(null);
-      await loadConnections();
-    }
   };
 
   const handleSave = async (e: React.FormEvent) => {
@@ -393,22 +339,15 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
         metadataJson: eff.metadataJson,
         credentials,
       };
-      let savedId = editing?.id;
       if (editing) {
         await adminApi.put(`/api/connections/${editing.id}`, payload);
         onToast(`Updated "${displayName}"`);
       } else {
-        const created = await adminApi.post<{ id: string }>('/api/connections', payload);
-        savedId = created.id;
+        await adminApi.post('/api/connections', payload);
         onToast(`Created "${displayName}"`);
       }
       setModalOpen(false);
-      // Saving a Snow Atlas connection reads its health straight away, as ORBIT does
-      if (isAtlas && savedId && isEnabled) {
-        await readAtlasNow(savedId, true);
-      } else {
-        await loadConnections();
-      }
+      await loadConnections();
     } catch (err) {
       onToast(err instanceof ApiError ? err.message : 'Save failed.', 'error');
     }
@@ -467,7 +406,7 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
       setLastSingleTest(res);
       if (c.platformType === SNOW_ATLAS) {
         setAtlasSteps((t) => ({ ...t, [c.id]: { steps: (res.steps ?? []) as SnowAtlasStep[], succeeded: res.succeeded, message: res.message } }));
-        setOpenHealthId(c.id);
+        setOpenStepsId(c.id);
       }
       onToast(
         res.succeeded
@@ -868,8 +807,6 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
                     </tr>
                   )}
                   {connections.map((c) => {
-                    const atlas = c.platformType === SNOW_ATLAS ? atlasHealth[c.id] : undefined;
-                    const score = atlas?.health?.summary.score;
                     return (
                     <React.Fragment key={c.id}>
                     <tr>
@@ -893,22 +830,15 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
                             ? `${regionLabel(regionFor(c.baseUrl))} · ${c.tenantOrSiteKey || 'no tenant'}`
                             : `${c.authMode} · ${c.rateLimitRpm} RPM`}
                         </div>
-                        {c.platformType === SNOW_ATLAS && (
+                        {c.platformType === SNOW_ATLAS && atlasSteps[c.id] && atlasSteps[c.id] !== 'waiting' && (
                           <div style={{ marginTop: 4 }}>
                             <button
                               type="button"
                               className="link-button"
-                              onClick={() => setOpenHealthId(openHealthId === c.id ? null : c.id)}
-                              aria-expanded={openHealthId === c.id}
+                              onClick={() => setOpenStepsId(openStepsId === c.id ? null : c.id)}
+                              aria-expanded={openStepsId === c.id}
                             >
-                              {typeof score === 'number' ? (
-                                <>
-                                  <span className={`pill ${bandPill(atlas?.health?.summary.band)}`}>Health {score}</span>{' '}
-                                  <small>{trendText(atlas?.health?.summary.trend)}</small>
-                                </>
-                              ) : (
-                                <span className="pill pill-muted">{atlas?.health ? 'Not enough to score' : 'Health: not read'}</span>
-                              )}
+                              <small>{openStepsId === c.id ? 'Hide test steps' : 'Show test steps'}</small>
                             </button>
                           </div>
                         )}
@@ -985,18 +915,6 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
                               <span>Reset Circuit</span>
                             </button>
                           )}
-                          {c.platformType === SNOW_ATLAS && (
-                            <button
-                              type="button"
-                              className="btn btn-sm"
-                              onClick={() => void readAtlasNow(c.id)}
-                              disabled={readingId === c.id || !c.hasCredentials || !c.isEnabled}
-                              title="Read their Snow Atlas health now"
-                            >
-                              <Play size={12} />
-                              <span>{readingId === c.id ? 'Reading...' : 'Read now'}</span>
-                            </button>
-                          )}
                           <button type="button" className="btn btn-sm" onClick={() => openEdit(c)} title="Edit">
                             <Pencil size={13} />
                           </button>
@@ -1014,10 +932,10 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
                         </div>
                       </td>
                     </tr>
-                    {c.platformType === SNOW_ATLAS && openHealthId === c.id && (
+                    {c.platformType === SNOW_ATLAS && openStepsId === c.id && atlasSteps[c.id] && (
                       <tr className="atlas-detail-row">
                         <td colSpan={8}>
-                          <SnowAtlasHealthPanel customer={atlas} outcome={atlasSteps[c.id] ?? null} />
+                          <StepList outcome={atlasSteps[c.id]} />
                         </td>
                       </tr>
                     )}
@@ -1487,27 +1405,6 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
                         placeholder="From Snow Atlas › Settings › Tenant"
                       />
                     </div>
-                    <div className="field">
-                      <label htmlFor="atlas-target">Check-in target (% of devices reporting)</label>
-                      <input
-                        id="atlas-target"
-                        type="number"
-                        min={1}
-                        max={100}
-                        value={atlasTargetPct}
-                        onChange={(e) => setAtlasTargetPct(clampTarget(Number(e.target.value)))}
-                      />
-                    </div>
-                    <div className="field">
-                      <label htmlFor="atlas-days">Reporting window</label>
-                      <select id="atlas-days" value={atlasReportingDays} onChange={(e) => setAtlasReportingDays(Number(e.target.value))}>
-                        {REPORTING_DAYS.map((d) => (
-                          <option key={d} value={d}>
-                            {d} days
-                          </option>
-                        ))}
-                      </select>
-                    </div>
                   </>
                 ) : (
                 <>
@@ -1576,8 +1473,9 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
                 <>
                   <p className="atlas-hint">
                     In the customer's Snow Atlas: <strong>Settings › Application registrations › New</strong>, give it the read
-                    permissions below, then put its client ID and secret in the credentials. Read only: counts and statuses are kept,
-                    never device names or users. It's read once a day, and straight away when you save.
+                    permissions below, then put its client ID and secret in the credentials. Test Draft checks each permission.
+                    Read only: once a Snow Atlas reading dataset is added, the engine stores counts and statuses (never device names or
+                    users) and ORBIT works out the health score from them.
                   </p>
                   <details className="atlas-more">
                     <summary>Read permissions it needs</summary>

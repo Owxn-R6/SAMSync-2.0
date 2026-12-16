@@ -24,7 +24,7 @@ public sealed class SnowAtlasHealthOptions
     /// </summary>
     public bool AllowRealTenants { get; set; }
 
-    /// <summary>Folder holding agent-lifecycle.json and scenarios.json. Defaults to snow-atlas/ next to the app.</summary>
+    /// <summary>Folder holding scenarios.json (the made-up Snow Atlas). Defaults to snow-atlas/ next to the app.</summary>
     public string DataFolder { get; set; } = Path.Combine(AppContext.BaseDirectory, "snow-atlas");
 
     /// <summary>A pause after each call to a real Snow Atlas, because it rate-limits. ORBIT uses 500 ms.</summary>

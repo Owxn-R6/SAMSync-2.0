@@ -20,7 +20,9 @@ public sealed class ConnectorDatasetCatalogTests
         var atlasHealth = ConnectorDatasetCatalog.Find("SnowAtlas", SnowAtlasDatasets.TechnicalHealth);
         Assert.NotNull(atlasHealth);
         Assert.Equal(("orbit", "platform_checks"), ConnectorDatasetCatalog.ResolveTarget("SnowAtlas", "technical_health"));
-        Assert.Contains(atlasHealth!.FixedColumnMappings, m => m.TargetTable == "orbit.account_metrics_daily" && m.TargetColumn == "tech_health_score");
+        // Stored as read for ORBIT to score: nothing goes to the daily score or signals from here
+        Assert.Contains(atlasHealth!.FixedColumnMappings, m => m.TargetTable == "orbit.platform_checks" && m.TargetColumn == "detail_json");
+        Assert.DoesNotContain(atlasHealth.FixedColumnMappings, m => m.TargetTable is "orbit.account_metrics_daily" or "orbit.signals");
         Assert.Single(ConnectorDatasetCatalog.GetForPlatform("SnowAtlas"));
         Assert.Null(ConnectorDatasetCatalog.Find("SnowAtlas", "users"));
 
