@@ -50,15 +50,52 @@ function Read-SignIn {
     return @($user.Trim(), $pw)
 }
 
+# az on Windows is a .cmd file, so cmd.exe re-reads its arguments: a password with & | < > ^ or % is cut short or
+# treated as a redirect ("The system cannot find the file specified"). So the sign-in never goes on az's command line:
+# it is written to a private temp file that az rest reads (@file), and the file is deleted straight away.
+function Set-SignInSecrets([string]$User, [string]$Password) {
+    $subId = az account show --query id -o tsv
+    if ($LASTEXITCODE -ne 0 -or -not $subId) { throw 'Run az login first.' }
+    $uri = "https://management.azure.com/subscriptions/$subId/resourceGroups/$ResourceGroupName/providers/Microsoft.App/jobs/${jobName}?api-version=2024-03-01"
+
+    $job = az rest --method get --uri $uri -o json | ConvertFrom-Json
+    if ($LASTEXITCODE -ne 0 -or -not $job) { throw "Couldn't read $jobName." }
+
+    # A PATCH replaces the whole secret list, so keep the job's other secrets (internal key, registry password) as they are.
+    $secrets = @()
+    $names = az containerapp job secret list -n $jobName -g $ResourceGroupName --query '[].name' -o tsv
+    foreach ($name in @($names)) {
+        if (-not $name -or $name -eq 'flexera-username' -or $name -eq 'flexera-password') { continue }
+        $value = az containerapp job secret show -n $jobName -g $ResourceGroupName --secret-name $name --query value -o tsv
+        if ($LASTEXITCODE -ne 0) { throw "Couldn't read secret '$name' from $jobName." }
+        $secrets += @{ name = $name; value = $value }
+    }
+    $secrets += @{ name = 'flexera-username'; value = $User }
+    $secrets += @{ name = 'flexera-password'; value = $Password }
+
+    $config = $job.properties.configuration
+    $config | Add-Member -NotePropertyName secrets -NotePropertyValue $secrets -Force
+    $body = @{ properties = @{ configuration = $config } } | ConvertTo-Json -Depth 30 -Compress
+
+    $file = Join-Path ([IO.Path]::GetTempPath()) ("flexera-signin-" + [Guid]::NewGuid().ToString('N') + '.json')
+    try {
+        [IO.File]::WriteAllText($file, $body, (New-Object Text.UTF8Encoding $false))
+        az rest --method patch --uri $uri --body "@$file" --headers 'Content-Type=application/json' --output none
+        if ($LASTEXITCODE -ne 0) { throw "Couldn't save the sign-in on $jobName." }
+    }
+    finally {
+        if (Test-Path $file) { Remove-Item $file -Force }
+        $body = $null; $secrets = $null
+    }
+}
+
 Write-Host "Checking $ResourceGroupName..." -ForegroundColor Cyan
 $existing = az containerapp job list -g $ResourceGroupName --query "[?name=='$jobName'].name" -o tsv
 
 if ($UpdateSignIn) {
     if (-not $existing) { throw "$jobName doesn't exist yet. Run this script without -UpdateSignIn first." }
     $signIn = Read-SignIn
-    az containerapp job secret set -n $jobName -g $ResourceGroupName --secrets "flexera-username=$($signIn[0])" "flexera-password=$($signIn[1])" --output none
-    if ($LASTEXITCODE -ne 0) { throw "Couldn't update the sign-in on $jobName." }
-    $signIn = $null
+    try { Set-SignInSecrets $signIn[0] $signIn[1] } finally { $signIn = $null }
     Write-Host "Updated. The next run (on the hour or half hour) uses the new sign-in." -ForegroundColor Green
     return
 }
@@ -83,7 +120,8 @@ if ($registry -and $registry.username -and $registry.passwordSecretRef) {
 if (-not $registryArgs) { Write-Warning "$autoApp has no ghcr.io registry sign-in. That's fine only if the images are public." }
 
 $signIn = Read-SignIn
-$secrets = @("flexera-username=$($signIn[0])", "flexera-password=$($signIn[1])")
+# Placeholders first (the env vars need the secrets to exist); the real sign-in is set below without going through cmd.exe.
+$secrets = @('flexera-username=pending', 'flexera-password=pending')
 $envVars = @(
     'FLEXERA_COMMUNITY_USERNAME=secretref:flexera-username',
     'FLEXERA_COMMUNITY_PASSWORD=secretref:flexera-password',
@@ -100,8 +138,9 @@ az containerapp job create -n $jobName -g $ResourceGroupName --environment $envI
     --replica-timeout 900 --replica-retry-limit 0 --parallelism 1 --replica-completion-count 1 `
     --image $image --cpu 1 --memory 2Gi `
     @registryArgs --secrets @secrets --env-vars @envVars --output none
-$signIn = $null; $secrets = $null
-if ($LASTEXITCODE -ne 0) { throw "Couldn't create $jobName." }
+$secrets = $null
+if ($LASTEXITCODE -ne 0) { $signIn = $null; throw "Couldn't create $jobName." }
+try { Set-SignInSecrets $signIn[0] $signIn[1] } finally { $signIn = $null }
 
 Write-Host ''
 Write-Host "$jobName created. It runs on the hour and half hour." -ForegroundColor Green
