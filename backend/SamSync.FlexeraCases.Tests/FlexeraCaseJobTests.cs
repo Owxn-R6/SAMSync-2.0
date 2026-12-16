@@ -120,7 +120,10 @@ public sealed class FlexeraCaseJobTests
         Assert.Equal(["01000001", "01000002", "01000003"], cases.Select(c => c.CaseNumber));
     }
 
-    /// <summary>Flexera's real table: 10 rows a page behind a "Show [10/30/100] entries" box and a Next link.</summary>
+    /// <summary>
+    /// Flexera's real table: opens on the user's own open cases; the team's cases need "All Cases" + "All Company Cases",
+    /// then 10 rows a page behind a "Show [10/30/100] entries" box and a Next link.
+    /// </summary>
     [Fact]
     public async Task Collector_ShowsTheMostEntries_SoEveryCaseIsRead()
     {
@@ -140,7 +143,23 @@ public sealed class FlexeraCaseJobTests
         Assert.True(result.Succeeded, "collector: " + result.Message);
         var (cases, saw) = FlexeraCaseExtractor.Extract(result.AuraBodies);
         Assert.True(saw);
-        Assert.Equal(19, cases.Count);
+        // The 19 team cases (the default view's own case is read on the way, and is a real case too).
+        Assert.Equal(19, cases.Count(c => c.CaseNumber != "05099999"));
+    }
+
+    [Fact]
+    public void Settings_ReadAllCompanyCasesOnTheAllCasesTab_ByDefault()
+    {
+        var s = JobSettings.FromEnvironment(Env(Good())).Settings!;
+        Assert.Equal("All Cases", s.CaseTab);
+        Assert.True(s.AllCompanyCases);
+
+        var own = Good();
+        own["FLEXERA_CASE_TAB"] = "none";
+        own["FLEXERA_ALL_COMPANY_CASES"] = "false";
+        var o = JobSettings.FromEnvironment(Env(own)).Settings!;
+        Assert.Null(o.CaseTab);
+        Assert.False(o.AllCompanyCases);
     }
 
     [Fact]
@@ -173,6 +192,8 @@ internal sealed class FakeSite(string username, string password)
     public bool PasswordSeenOffSite { get; private set; }
     public int LoginWaitMs { get; init; }
     public bool ApexTable { get; init; }
+
+    public const string OwnCase = """{"actions":[{"state":"SUCCESS","returnValue":[{"Id":"500AA00000ABCD9999","CaseNumber":"05099999","Status_for_Portal__c":"Waiting On Swarming"}]}]}""";
 
     /// <summary>Flexera's real case table response: untagged Apex records, <paramref name="size"/> of 19 cases.</summary>
     public static string ApexPage(int size)
@@ -255,7 +276,7 @@ internal sealed class FakeSite(string username, string password)
             if (url.Host == "community.flexera.com" && url.AbsolutePath == "/s/sfsites/aura")
             {
                 var size = System.Web.HttpUtility.ParseQueryString(url.Query)["size"];
-                var body = size is not null ? ApexPage(int.Parse(size)) : url.Query.Contains("page=2", StringComparison.Ordinal) ? AuraPage2 : AuraPage1;
+                var body = size == "own" ? OwnCase : size is not null ? ApexPage(int.Parse(size)) : url.Query.Contains("page=2", StringComparison.Ordinal) ? AuraPage2 : AuraPage1;
                 await route.FulfillAsync(new() { Status = 200, ContentType = "application/json", Body = body });
                 return;
             }
@@ -277,13 +298,19 @@ internal sealed class FakeSite(string username, string password)
         </form></body></html>
         """;
 
+    // Like the real page: opens on "Open Cases" with only the user's own case; the 19 need "All Cases" + "All Company Cases" + Apply.
     private const string ApexCasesHtml = """
         <html><body><h1>My Cases</h1>
+        <div role="tablist"><button role="tab" onclick="tab='open'">Open Cases</button><button role="tab" onclick="tab='all'">All Cases</button></div>
+        <input type="checkbox" id="co"><label for="co">All Company Cases</label>
+        <button onclick="load(document.getElementById('size').value)">Apply Filters</button>
         <label>Show <select id="size" onchange="load(this.value)"><option>10</option><option>30</option><option>100</option></select> entries</label>
         <div id="list"></div><a href="#" class="disabled" aria-disabled="true">Next</a>
         <script>
+          var tab = 'open';
           async function load(n) {
-            const r = await fetch('/s/sfsites/aura?r=1&other.MyCaseFilter_Apex.getFilteredData_Apex=1&size=' + n, { method: 'POST', body: 'message=x' });
+            const all = tab === 'all' && document.getElementById('co').checked;
+            const r = await fetch('/s/sfsites/aura?r=1&other.MyCaseFilter_Apex.getFilteredData_Apex=1&size=' + (all ? n : 'own'), { method: 'POST', body: 'message=x' });
             document.getElementById('list').innerText = (await r.text()).length;
           }
           load(10);

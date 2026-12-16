@@ -97,6 +97,7 @@ public sealed partial class CaseCollector(
                 }
             }
 
+            await ChooseViewAsync(page);
             await ShowMostEntriesAsync(page);
             await LoadMoreRowsAsync(page, () => { lock (gate) return bodies.Count; }, ct);
 
@@ -172,6 +173,73 @@ public sealed partial class CaseCollector(
 
         ct.ThrowIfCancellationRequested();
         return null;
+    }
+
+    /// <summary>
+    /// The site opens on "Open Cases" with only the signed-in user's own cases. Pick the configured tab (default "All Cases")
+    /// and tick "All Company Cases", then apply, so the job sees what the team sees. A control that isn't there is skipped.
+    /// </summary>
+    private async Task ChooseViewAsync(IPage page)
+    {
+        var changed = false;
+        if (settings.CaseTab is { } tabName)
+        {
+            var tab = page.GetByRole(AriaRole.Tab, new() { Name = tabName, Exact = true })
+                .Or(page.GetByRole(AriaRole.Link, new() { Name = tabName, Exact = true }))
+                .Or(page.GetByRole(AriaRole.Button, new() { Name = tabName, Exact = true }));
+            if (await tab.CountAsync() > 0 && await tab.First.IsVisibleAsync())
+            {
+                await tab.First.ClickAsync();
+                await SettleAsync(page);
+                changed = true;
+            }
+            else
+            {
+                Console.Error.WriteLine($"The case list has no \"{tabName}\" tab; reading the default view.");
+            }
+        }
+
+        if (settings.AllCompanyCases)
+        {
+            var box = page.GetByRole(AriaRole.Checkbox, new() { Name = "All Company Cases", Exact = false })
+                .Or(page.GetByLabel("All Company Cases", new() { Exact = false }));
+            if (await box.CountAsync() > 0)
+            {
+                if (!await box.First.IsCheckedAsync())
+                {
+                    // Lightning checkboxes hide the input behind a styled label, so force the click.
+                    await box.First.CheckAsync(new() { Force = true });
+                    changed = true;
+                }
+            }
+            else
+            {
+                Console.Error.WriteLine("The case list has no \"All Company Cases\" box; reading the account's own cases.");
+            }
+        }
+
+        var apply = page.GetByRole(AriaRole.Button, new() { Name = "Apply Filters", Exact = false });
+        if (changed && await apply.CountAsync() > 0 && await apply.First.IsVisibleAsync())
+        {
+            await apply.First.ClickAsync();
+        }
+        if (changed)
+        {
+            await SettleAsync(page);
+        }
+    }
+
+    private static async Task SettleAsync(IPage page)
+    {
+        await page.WaitForTimeoutAsync(2000);
+        try
+        {
+            await page.WaitForLoadStateAsync(LoadState.NetworkIdle, new() { Timeout = 15_000 });
+        }
+        catch (TimeoutException)
+        {
+            // What loaded is enough.
+        }
     }
 
     /// <summary>

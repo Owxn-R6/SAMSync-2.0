@@ -14,8 +14,13 @@ public sealed record JobSettings(
     Guid? ConnectionId,
     string? DebugDir,
     TimeSpan Timeout,
-    int MaxScrolls)
+    int MaxScrolls,
+    string? CaseTab = JobSettings.DefaultCaseTab,
+    bool AllCompanyCases = true)
 {
+    /// <summary>The case list's tab that holds every case, open and closed ("Open Cases" is the site's default).</summary>
+    public const string DefaultCaseTab = "All Cases";
+
     public const string DefaultCasesUrl = "https://community.flexera.com/s/case/Case/Default";
     public const string DefaultSignInHosts = "community.flexera.com,flexerasoftware.my.site.com";
 
@@ -52,6 +57,12 @@ public sealed record JobSettings(
         var timeoutMinutes = int.TryParse(env("FLEXERA_TIMEOUT_MINUTES"), out var t) ? Math.Clamp(t, 2, 25) : 10;
         var maxScrolls = int.TryParse(env("FLEXERA_MAX_SCROLLS"), out var m) ? Math.Clamp(m, 0, 100) : 20;
         var debugDir = env("FLEXERA_DEBUG_DIR")?.Trim();
+        // FLEXERA_CASE_TAB: the tab to read ("none" keeps the site's default). FLEXERA_ALL_COMPANY_CASES=false reads only the account's own cases.
+        var tabRaw = env("FLEXERA_CASE_TAB")?.Trim();
+        var caseTab = string.IsNullOrEmpty(tabRaw) ? DefaultCaseTab
+            : string.Equals(tabRaw, "none", StringComparison.OrdinalIgnoreCase) ? null
+            : tabRaw.Length > 64 ? DefaultCaseTab : tabRaw;
+        var allCompany = !string.Equals(env("FLEXERA_ALL_COMPANY_CASES")?.Trim(), "false", StringComparison.OrdinalIgnoreCase);
 
         return (new JobSettings(
             username, password!, casesUrl, hosts, engineUrl,
@@ -59,7 +70,9 @@ public sealed record JobSettings(
             connectionId,
             string.IsNullOrEmpty(debugDir) ? null : debugDir,
             TimeSpan.FromMinutes(timeoutMinutes),
-            maxScrolls), null);
+            maxScrolls,
+            caseTab,
+            allCompany), null);
     }
 
     /// <summary>True only for an https page on one of the Flexera sign-in hosts: the only place the password may be typed.</summary>
