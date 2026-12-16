@@ -10,7 +10,6 @@ import {
   LogOut,
   Menu,
   Moon,
-  Satellite,
   ShieldCheck,
   Sun,
   Users,
@@ -33,7 +32,6 @@ const NAV_ITEMS = [
   { to: '/pages', label: 'Page Studio', icon: Code2 },
   { to: '/document-studio', label: 'Document Studio', icon: FileText },
   { to: '/connections', label: 'Connections', icon: Cable },
-  { to: '/snow-atlas', label: 'Snow Atlas', icon: Satellite },
   { to: '/audit', label: 'Audit Log', icon: Activity },
   { to: '/docs', label: 'Documentation', icon: BookOpen },
 ];
