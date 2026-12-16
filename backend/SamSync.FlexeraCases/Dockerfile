@@ -22,11 +22,15 @@ COPY --from=build /app/publish ./
 
 # Chromium and its system libraries, from the Playwright version this job was built with (so they always match).
 # Playwright's bundled Node needs libatomic1, which the slim .NET runtime image doesn't have.
+# The job runs as 'app', so the driver under /app/.playwright must be executable by everyone (publish doesn't keep the bit).
 RUN apt-get update \
     && apt-get install -y --no-install-recommends libatomic1 \
     && dotnet SamSync.FlexeraCases.dll install-browsers \
     && chmod -R a+rX /ms-playwright \
+    && chmod -R a+rx /app/.playwright \
     && rm -rf /var/lib/apt/lists/*
 
 USER app
+# Fail the build, not the first scheduled run, if the app user can't start Playwright's driver.
+RUN /app/.playwright/node/linux-x64/node --version
 ENTRYPOINT ["dotnet", "SamSync.FlexeraCases.dll"]
