@@ -204,8 +204,27 @@ public sealed partial class CaseCollector(
             // Flexera's box is a label-hidden lightning-input; the words sit in the next column of the same filter row
             // (div.slds-grid > span.labelClass > b). Find the row by its words, then its checkbox (CSS pierces shadow roots).
             // "Escalated" is built the same way, so the row's text is what tells them apart.
+            var label = page.Locator("span.labelClass", new() { HasText = "All Company Cases" });
+            if (await label.CountAsync() == 0)
+            {
+                // The filter panel isn't rendered until its "Filter" link (a plain javascript:void(0) link) is clicked.
+                var filter = page.GetByRole(AriaRole.Link, new() { Name = "Filter", Exact = true });
+                if (await filter.CountAsync() > 0 && await filter.First.IsVisibleAsync())
+                {
+                    await filter.First.ClickAsync();
+                    try
+                    {
+                        await label.First.WaitForAsync(new() { Timeout = 10_000 });
+                    }
+                    catch (TimeoutException)
+                    {
+                        // Fall through: the lookups below report that the box is missing.
+                    }
+                }
+            }
+
             var box = page.Locator("div.slds-grid")
-                .Filter(new() { Has = page.Locator("span.labelClass", new() { HasText = "All Company Cases" }) })
+                .Filter(new() { Has = label })
                 .Locator("input[type=checkbox]")
                 .Or(page.GetByRole(AriaRole.Checkbox, new() { Name = "All Company Cases", Exact = false }))
                 .Or(page.GetByLabel("All Company Cases", new() { Exact = false }));
