@@ -294,6 +294,95 @@ public sealed class SnowAtlasHealthTests
     }
 
     /// <summary>ORBIT's made-up Snow Atlas, answering whatever host it's asked (it only looks at paths), standing in for the network.</summary>
+    // A real tenant answered HTTP 400 to the full read (2026-12-16): the filters used "and" and quoted dates,
+    // which Snow Atlas's filter syntax doesn't allow. The made-up Snow Atlas now refuses them the same way.
+    [Fact]
+    public async Task Poll_SendsFiltersInSnowAtlasSyntax_ToARealRegion()
+    {
+        var real = Ctx("t-contoso", "demo-contoso", "demo-secret-contoso", "https://uksouth.snowsoftware.io");
+        var recorder = new Recording(new MadeUpForAnyHost());
+        var poll = await Adapter(allowReal: true, (_, _, _) => Task.FromResult<HttpMessageHandler>(recorder))
+            .PollDatasetAsync(real, new ConnectorPollRequest(SnowAtlasDatasets.TechnicalHealth));
+
+        Assert.True(poll.Succeeded, poll.Message);
+        var filters = recorder.Filters();
+        Assert.Contains(filters, f => f.StartsWith("(status -eq \"Active\") -and (lastScanDate -ge ", StringComparison.Ordinal) && f.EndsWith("Z)", StringComparison.Ordinal));
+        Assert.Contains(filters, f => System.Text.RegularExpressions.Regex.IsMatch(f, @"^lastScanDate -lt \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$"));
+        Assert.DoesNotContain(filters, f => f.Contains(" and ", StringComparison.Ordinal));
+        Assert.DoesNotContain(filters, f => f.Contains("lastScanDate -ge \"", StringComparison.Ordinal) || f.Contains("lastScanDate -lt \"", StringComparison.Ordinal));
+        var snap = JsonNode.Parse(Assert.Single(poll.Records).PayloadJson)!.AsObject();
+        Assert.Null(snap["errors"]!["inventory"]);
+    }
+
+    [Theory]
+    [InlineData("status -eq \"Active\" and lastScanDate -ge \"2026-12-01T00:00:00Z\"")]
+    [InlineData("(status -eq \"Active\") -and (lastScanDate -ge \"2026-12-01T00:00:00Z\")")]
+    [InlineData("status -eq \"Active\" -and lastScanDate -ge 2026-12-01T00:00:00Z")]
+    [InlineData("lastScanDate -lt \"2026-09-01T00:00:00Z\"")]
+    public async Task MadeUpAtlas_RefusesFilterSyntaxTheRealOneRefuses(string filter)
+    {
+        using var client = new HttpClient(new MadeUpForAnyHost());
+        var token = await SignInAsync(client, "contoso");
+        using var ask = new HttpRequestMessage(HttpMethod.Get, Demo + "/api/sam/estate/v1/computers?page_size=1&filter=" + Uri.EscapeDataString(filter));
+        ask.Headers.Authorization = new("Bearer", token);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.SendAsync(ask)).StatusCode);
+
+        using var good = new HttpRequestMessage(HttpMethod.Get, Demo + "/api/sam/estate/v1/computers?page_size=1&filter=" + Uri.EscapeDataString("(status -eq \"Active\") -and (lastScanDate -ge 2026-12-01T00:00:00Z)"));
+        good.Headers.Authorization = new("Bearer", token);
+        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(good)).StatusCode);
+    }
+
+    // Snow Atlas says not every field can be sorted on. If it refuses the newest-scan sort, the counts still arrive
+    [Fact]
+    public async Task Poll_KeepsTheCounts_WhenSnowAtlasRefusesTheSort()
+    {
+        var real = Ctx("t-contoso", "demo-contoso", "demo-secret-contoso", "https://uksouth.snowsoftware.io");
+        var refusingSort = new Recording(new MadeUpForAnyHost(), refuse: uri => uri.Query.Contains("sort=", StringComparison.Ordinal));
+        var poll = await Adapter(allowReal: true, (_, _, _) => Task.FromResult<HttpMessageHandler>(refusingSort))
+            .PollDatasetAsync(real, new ConnectorPollRequest(SnowAtlasDatasets.TechnicalHealth));
+
+        Assert.True(poll.Succeeded, poll.Message);
+        var snap = JsonNode.Parse(Assert.Single(poll.Records).PayloadJson)!.AsObject();
+        Assert.Null(snap["errors"]!["inventory"]);
+        Assert.Null(snap["newestScan"]);
+        Assert.InRange((int)snap["total"]!, 1240, 1278);
+    }
+
+    private static async Task<string> SignInAsync(HttpClient client, string name)
+    {
+        using var form = new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["grant_type"] = "client_credentials",
+            ["client_id"] = "demo-" + name,
+            ["client_secret"] = "demo-secret-" + name,
+        });
+        var answer = await client.PostAsync(Demo + "/idp/api/connect/token", form);
+        answer.EnsureSuccessStatusCode();
+        return JsonNode.Parse(await answer.Content.ReadAsStringAsync())!["access_token"]!.GetValue<string>();
+    }
+
+    private sealed class Recording(HttpMessageHandler inner, Func<Uri, bool>? refuse = null) : DelegatingHandler(inner)
+    {
+        private readonly List<Uri> _asked = [];
+
+        public IReadOnlyList<string> Filters() => _asked
+            .Select(u => System.Web.HttpUtility.ParseQueryString(u.Query)["filter"])
+            .Where(f => f is not null)
+            .Select(f => f!)
+            .ToList();
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            lock (_asked) _asked.Add(request.RequestUri!);
+            if (refuse?.Invoke(request.RequestUri!) == true)
+            {
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new StringContent("{\"error\":\"sort not supported\"}") });
+            }
+
+            return base.SendAsync(request, cancellationToken);
+        }
+    }
+
     private sealed class MadeUpForAnyHost : DelegatingHandler
     {
         public MadeUpForAnyHost() : base(new MadeUpAtlas(Path.Combine(AppContext.BaseDirectory, "snow-atlas", "scenarios.json")))
