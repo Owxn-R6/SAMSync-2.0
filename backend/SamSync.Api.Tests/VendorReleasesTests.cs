@@ -27,7 +27,7 @@ public sealed class VendorReleasesTests(WebApplicationFactory<Program> factory) 
             <li><span>{product}</span></li><li><span>{page}</span></li></ul></nav>
           <header><h1>{page}</h1></header>
           <p>Upgrade from 6.1 or later.</p>
-          {string.Concat(releases.Select(r => $"<h2 id=\"v{r.Version}\">{r.Version}<a class=\"hash-link\" href=\"#v{r.Version}\">&#8203;</a></h2><p>Release date: {r.Date}</p><ul><li>Fixed things</li></ul>"))}
+          {string.Concat(releases.Select(r => $"<h2 id=\"v{r.Version}\">{r.Version}<a class=\"hash-link\" href=\"#v{r.Version}\">&#8203;</a></h2><p>Release date: {r.Date}</p><ul><li>Fixed things in {r.Version}</li></ul>"))}
         </article></main></body></html>
         """;
 
@@ -185,6 +185,16 @@ public sealed class VendorReleasesTests(WebApplicationFactory<Program> factory) 
         Assert.Equal("6.4.2", (string?)product["version"]);
         Assert.Equal("2026-12-03", (string?)product["releaseDate"]);
         Assert.Equal(SimUrl, (string?)product["pageUrl"]);
+
+        // The Product Releases page: every version of the product with its own notes
+        var detail = (await Client(app, "ReadOnly").GetFromJsonAsync<JsonObject>($"/api/vendor-releases/products/{(string?)product["productSlug"]}"))!;
+        Assert.Equal("Snow Integration Manager", (string?)detail["productName"]);
+        var versions = detail["versions"]!.AsArray();
+        Assert.Equal(["6.4.2", "6.4.1"], versions.Select(v => (string?)v!["version"]));
+        Assert.Equal("Fixed things in 6.4.2", (string?)versions[0]!["notes"]);
+        Assert.Equal("Fixed things in 6.4.1", (string?)versions[1]!["notes"]);
+        Assert.Equal(SimUrl, (string?)versions[1]!["pageUrl"]);
+        Assert.Equal(HttpStatusCode.NotFound, (await Client(app, "ReadOnly").GetAsync("/api/vendor-releases/products/nothing-synced")).StatusCode);
     }
 
     [Fact]

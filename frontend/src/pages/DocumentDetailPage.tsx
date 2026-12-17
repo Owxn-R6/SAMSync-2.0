@@ -17,6 +17,7 @@ import {
   Unlock,
   X,
 } from 'lucide-react';
+import { ApplicationVersionSelect } from '../components/ApplicationVersionSelect';
 import { ApiError, apiJson, fetchWithFallback, getBlob } from '../api/client';
 import { ScaledDocumentPreview } from '../components/ScaledDocumentPreview';
 import { TemplateFieldsCard } from '../components/TemplateFieldsCard';
@@ -2296,13 +2297,10 @@ export const DocumentDetailPage: React.FC = () => {
                   </div>
                   <div className="form-group">
                     <label>Application Version</label>
-                    <input
-                      className="input"
+                    <ApplicationVersionSelect
                       disabled={!canEdit}
                       value={editingServer.applicationVersion}
-                      onChange={(e) =>
-                        setEditingServer({ ...editingServer, applicationVersion: e.target.value })
-                      }
+                      onChange={(applicationVersion) => setEditingServer({ ...editingServer, applicationVersion })}
                     />
                   </div>
                   <div className="form-group">

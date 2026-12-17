@@ -7,6 +7,9 @@ namespace SamSyncOrbit.SharedData.ReleaseNotes;
 /// <summary>One release found on a release notes page: its version and release date.</summary>
 public sealed record ProductRelease(string Version, DateOnly ReleaseDate);
 
+/// <summary>One release of a product with its own release notes: the page text from its date line to the next release.</summary>
+public sealed record ProductReleaseNotes(string Version, DateOnly ReleaseDate, string Notes, string PageUrl, string PageTitle, DateTimeOffset CheckedAt);
+
 /// <summary>A product's newest release across its stored release notes pages, and every release found (newest first).</summary>
 public sealed record LatestProductRelease(
     string Vendor,
@@ -35,15 +38,18 @@ public static partial class ReleaseVersions
         "yyyy-MM-dd", "yyyy/MM/dd", "MMMM d, yyyy", "MMMM d yyyy", "d MMMM yyyy", "MMM d, yyyy", "MMM d yyyy", "d MMM yyyy",
     ];
 
-    public static IReadOnlyList<ProductRelease> Parse(string? text)
+    public static IReadOnlyList<ProductRelease> Parse(string? text) => Sections(text).Select(s => s.Release).ToList();
+
+    /// <summary>Each release on a page with its notes: the lines after its date, up to the next version heading.</summary>
+    public static IReadOnlyList<(ProductRelease Release, string Notes)> Sections(string? text)
     {
         if (string.IsNullOrWhiteSpace(text)) return [];
 
         var lines = text.Split('\n').Select(Clean).ToArray();
-        var found = new List<ProductRelease>();
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-
-        for (var i = 0; i < lines.Length && found.Count < MaxReleases; i++)
+        // Every dated version heading: (heading line, date line, version, date). A version heading only counts with
+        // its date, so a note line that ends in a version ("Supports 6.4.2") neither starts nor ends a section.
+        var dated = new List<(int Heading, int DateLine, string Version, DateOnly Released)>();
+        for (var i = 0; i < lines.Length; i++)
         {
             var version = VersionLineRegex().Match(lines[i]);
             if (!version.Success) continue;
@@ -53,12 +59,20 @@ public static partial class ReleaseVersions
                 if (VersionLineRegex().IsMatch(lines[j])) break;
                 var date = DateLineRegex().Match(lines[j]);
                 if (!date.Success) continue;
-                if (TryDate(date.Groups[1].Value, out var released) && seen.Add(version.Groups[1].Value))
-                {
-                    found.Add(new ProductRelease(version.Groups[1].Value, released));
-                }
+                if (TryDate(date.Groups[1].Value, out var released)) dated.Add((i, j, version.Groups[1].Value, released));
                 break;
             }
+        }
+
+        var found = new List<(ProductRelease Release, string Notes)>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        for (var k = 0; k < dated.Count && found.Count < MaxReleases; k++)
+        {
+            var (_, dateLine, v, released) = dated[k];
+            if (!seen.Add(v)) continue;
+            var end = k + 1 < dated.Count ? dated[k + 1].Heading : lines.Length;
+            var notes = string.Join("\n", lines[(dateLine + 1)..end].Where(l => l.Length > 0));
+            found.Add((new ProductRelease(v, released), notes));
         }
 
         return found;
@@ -102,6 +116,24 @@ public static partial class ReleaseVersions
         var isProductPage = family + 2 == segments.Length;
         var title = TrailingMajorRegex().Replace((note.Title ?? string.Empty).Trim(), string.Empty).Trim();
         return (page, isProductPage && title.Length > 0 ? title : null);
+    }
+
+    /// <summary>
+    /// Every release of one product (by the slug <see cref="Product"/> gives), newest first, each with its notes and
+    /// the page it came from. A version on two pages is kept from the page checked last.
+    /// </summary>
+    public static IReadOnlyList<ProductReleaseNotes> History(IEnumerable<SharedVendorReleaseNote> notes, string productSlug)
+    {
+        var byVersion = new Dictionary<string, ProductReleaseNotes>(StringComparer.Ordinal);
+        foreach (var note in notes.OrderBy(n => n.LastCheckedAt))
+        {
+            if (!string.Equals(Product(note).Slug, productSlug, StringComparison.OrdinalIgnoreCase)) continue;
+            foreach (var (release, text) in Sections(note.ContentText))
+            {
+                byVersion[release.Version] = new ProductReleaseNotes(release.Version, release.ReleaseDate, text, note.Url, note.Title, note.LastCheckedAt);
+            }
+        }
+        return byVersion.Values.OrderByDescending(v => v.Version, Comparer<string>.Create(Compare)).ToList();
     }
 
     /// <summary>The newest release of each product (vendor + product), across all of its pages, with every release found.</summary>

@@ -71,7 +71,9 @@ export const LatestReleasesCard: React.FC = () => {
                 {products.map((p) => (
                   <tr key={`${p.vendor}|${p.productSlug || p.productName}`}>
                     <td>
-                      {p.productName}
+                      <Link className="table-link" to={`/releases/${encodeURIComponent(p.productSlug)}`}>
+                        {p.productName}
+                      </Link>
                       <span className="triage-item-meta" style={{ marginLeft: 6 }}>
                         {p.vendor}
                       </span>

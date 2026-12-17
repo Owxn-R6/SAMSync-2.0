@@ -48,6 +48,36 @@ public sealed class VendorReleasesController(IVendorReleaseStore store, ILogger<
         return Ok(new { status = "ok", products, pages = notes.Count, pagesWithoutVersions = without });
     }
 
+    /// <summary>One product's every version, newest first, each with its release notes and the page it came from.</summary>
+    [HttpGet("products/{slug}")]
+    [Authorize(Policy = AuthorizationPolicies.ReleasesRead)]
+    public async Task<IActionResult> Product(string slug, CancellationToken ct)
+    {
+        var notes = await store.ListAsync(ct);
+        var product = notes is null ? null : ReleaseVersions.Latest(notes)
+            .FirstOrDefault(l => string.Equals(l.ProductSlug, slug, StringComparison.OrdinalIgnoreCase));
+        if (product is null)
+        {
+            return NotFound(new { error = "No synced release notes for this product." });
+        }
+
+        return Ok(new
+        {
+            vendor = product.Vendor,
+            productSlug = product.ProductSlug,
+            productName = product.ProductName,
+            versions = ReleaseVersions.History(notes!, product.ProductSlug).Select(v => new
+            {
+                version = v.Version,
+                releaseDate = v.ReleaseDate.ToString("yyyy-MM-dd"),
+                notes = v.Notes,
+                pageUrl = v.PageUrl,
+                pageTitle = v.PageTitle,
+                checkedAt = v.CheckedAt,
+            }),
+        });
+    }
+
     /// <summary>
     /// Reads a page sent by the Sync button. With save false it only shows what it found; with save true it also
     /// stores the page. Only docs.flexera.com release notes pages with at least one version are saved.
