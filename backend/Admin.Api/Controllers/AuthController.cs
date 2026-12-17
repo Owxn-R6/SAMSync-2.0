@@ -3,6 +3,7 @@ using System.Text.Json;
 using Admin.Api.Auth;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using SamSyncOrbit.SharedData;
 using SamSyncOrbit.SharedData.Auth;
@@ -37,12 +38,14 @@ public sealed class AuthController(
             email = User.FindFirstValue(ClaimTypes.Email) ?? string.Empty,
             role,
             isAdmin = string.Equals(role, "Admin", StringComparison.OrdinalIgnoreCase),
+            mustChangePassword = User.HasClaim(AdminSignedCookieAuthHandler.MustChangePasswordClaim, "true"),
             mode = isPostgres ? "postgres" : "demo",
         });
     }
 
     [HttpPost("login")]
     [AllowAnonymous]
+    [EnableRateLimiting(AuthRateLimits.Login)]
     public async Task<IActionResult> Login([FromBody] LoginRequest request, CancellationToken ct)
     {
         var db = services.GetService<PlatformDbContext>();
@@ -73,9 +76,7 @@ public sealed class AuthController(
 
         if (user is null || cred is null)
         {
-            PasswordHashing.VerifyPassword(
-                "pbkdf2-sha256$310000$AAAAAAAAAAAAAAAAAAAAAA==$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
-                request.Password);
+            PasswordHashing.VerifyAgainstNobody(request.Password);
             return Unauthorized(new { ok = false, error = BadLogin });
         }
 

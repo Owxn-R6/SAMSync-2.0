@@ -776,6 +776,8 @@ export const mockCases: SupportCase[] = [
     openedAt: '2026-12-01 09:15',
     createdOnSn: '2026-12-01 09:15',
     updatedOnSn: '2026-12-02 08:40',
+    isVendorCase: false,
+    caseSource: 'ServiceNow',
   },
   {
     id: 'cas-002',
@@ -797,6 +799,8 @@ export const mockCases: SupportCase[] = [
     openedAt: '2026-11-14 11:20',
     createdOnSn: '2026-11-14 11:20',
     updatedOnSn: '2026-11-18 16:05',
+    isVendorCase: false,
+    caseSource: 'ServiceNow',
     resolvedAt: '2026-11-18 15:30',
     closedAt: '2026-11-18 16:05',
   },

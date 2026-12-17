@@ -2299,6 +2299,7 @@ table.data-table tbody tr:focus-within {
 .orbit-score.orbit-amber { color: var(--amber-fg); }
 .orbit-score.orbit-red { color: var(--red-fg); }
 .orbit-score.orbit-unknown { color: var(--muted); }
+.orbit-tile-unscored { cursor: help; }
 .orbit-tile-note { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
 .orbit-trend { display: inline-flex; align-items: center; gap: 4px; }
 .orbit-fix { color: var(--muted); }

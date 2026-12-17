@@ -18,6 +18,7 @@ const fld = (label, inner, help) => `<label class="fld"><span>${label}</span>${i
 // Where a customer's connections stand: [colour, words, filter key]
 function connState(c) {
   if (!c.plats.length) return ['', 'Nothing connected', 'none'];
+  if (c.plats.includes('Snow Atlas') && CONNSTORED) return (HEALTH[c.n] || {}).from === 'stored' ? ['g', 'Connected', 'ok'] : ['a', 'Connect in admin console', 'todo'];
   if (c.plats.includes('Snow Atlas')) return { ok: ['g', 'Connected', 'ok'], part: ['a', 'Something missing', 'fix'], bad: ['r', "Can't connect", 'fix'], new: ['a', 'Not checked yet', 'fix'], checking: ['', 'Checking…', 'ok'] }[(CONNS[c.n] || {}).state] || ['a', 'Needs details', 'todo'];
   return ['', 'Coming', 'soon'];
 }
@@ -29,18 +30,11 @@ function redrawConn() {   // only shows and hides sections, so nothing already t
   document.getElementById('platpick').innerHTML = platPick();
   document.querySelectorAll('[data-needs]').forEach((s) => { s.hidden = !s.dataset.needs.split('|').some((p) => S.plats.includes(p)); });
 }
-// The page itself. isNew: adding a customer, otherwise changing one
-function connections() {
-  const isNew = S.set === '__new', c = isNew ? null : find(S.set), k = (c && CONNS[c.n]) || null, on = !!k, cs = c ? connState(c) : null, did = Object.fromEntries(((k && k.steps) || []).filter((s) => s.perm).map((s) => [s.perm, s.state])), sn = snOf(c), P = S.plats;
-  return `<div class="wpage"><div class="crumb"><button data-view="sources">Sources</button> / ${S.srcv === 'cust' ? '<button data-act="setback">Customer connections</button> / ' : ''}${isNew ? 'Add a customer' : E(c.n)}</div>
-    <div class="chead reveal">${isNew ? '' : custBadge(c, true)}<div><div class="eyebrow">${isNew ? 'New customer' : 'Connections'}</div><h1 class="display">${isNew ? 'Add a customer' : E(c.n)}</h1></div>
-      <div class="acts"><button class="btn q" data-act="setback">Cancel</button><button class="btn" data-act="connsave">${isNew ? 'Add customer' : 'Save changes'}</button></div></div>
-    <div class="set connset">
-      ${isNew ? `<section class="card reveal" style="--i:1"><div class="card-h"><span class="tdot" style="background:#A06BFF"></span><h3>Customer</h3><small>from SAMSync · sample until it's connected</small></div><div id="pickbox">${pickBox()}</div><div class="form">${fld('Account manager', '<input id="cam" list="ppl-am" placeholder="Who owns the account at Softcat" autocomplete="off">')}<datalist id="ppl-am">${amList().map((p) => `<option value="${E(p)}">`).join('')}</datalist></div><p class="hint last bad" id="cerr" role="alert" hidden></p></section>` : ''}
-      <section class="card reveal" style="--i:1"><div class="card-h"><h3>Platforms</h3><small>ORBIT uses these everywhere, so there's nothing else to set</small></div><div id="platpick">${platPick()}</div></section>
-
-      <section class="card reveal src-card" ${needs(ATLAS, P)} style="--i:2"><div class="card-h"><span class="tdot" style="background:#3aa0ff"></span><h3>Snow Atlas</h3><small>API connection</small><span class="sp">${k && k.checkedAt ? `<small class="cwhen">read ${dayAgo(k.checkedAt)} at ${new Date(k.checkedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</small>` : ''}<span class="pill ${on ? cs[0] : ''}" id="apill">${on ? cs[1] : 'Not connected'}</span></span></div>
-        <p class="hint">In the customer's Snow Atlas: <b>Settings › Application registrations › New</b>, give it the read permissions below, then paste its details here.</p>
+// Next to SAMSync: no form, just where the connection lives and when ORBIT last scored a stored reading
+const atlasStored = (c) => { const h = c && HEALTH[c.n]; return `<p class="hint">Snow Atlas is connected in the admin console, under <b>Connections</b>${ME.console ? ` (<a href="${E(ME.console)}" target="_blank" rel="noopener noreferrer">open it</a>)` : ''}. ORBIT scores each reading the console stores, so there's nothing to type here.</p>
+        <p class="hint last">${h && h.from === 'stored' && h.checkedAt ? `Last reading ${dayAgo(h.checkedAt)} at ${new Date(h.checkedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}.` : 'No stored reading for this customer yet.'}</p>`; };
+// The Snow Atlas form, when ORBIT connects to it itself
+const atlasForm_ = (k, on, isNew, c, did) => `<p class="hint">In the customer's Snow Atlas: <b>Settings › Application registrations › New</b>, give it the read permissions below, then paste its details here.</p>
         <div class="form twof">
           ${fld('Region', `<select id="ar">${(CONNDEMO ? [['demo', 'Made-up Snow Atlas']] : []).concat(REGIONS.map(([r, n]) => [r, `${n} · ${r}.snowsoftware.io`])).map(([r, n]) => `<option value="${r}" ${k && k.region === r ? 'selected' : ''}>${n}</option>`).join('')}</select>`)}
           ${fld('Tenant ID', `<input id="at" value="${k ? E(k.tenant) : ''}" autocomplete="off" spellcheck="false" placeholder="From Snow Atlas › Settings › Tenant">`)}
@@ -51,7 +45,19 @@ function connections() {
           <div class="pulls">${PULLS.filter((p) => p[0] === 'Snow Atlas').map((p) => `<div class="pull"><span class="tdot" style="background:#3aa0ff"></span><div><b>${p[1]}</b><small>${p[2]} · feeds <i>${p[3]}</i></small></div></div>`).join('')}<p class="fine">Read only. ORBIT keeps counts and statuses: no device names or users leave the customer's tenant.</p></div></details>
         <div id="aerr" class="gerr aerr" role="alert"></div>
         <div class="testrow"><button type="button" class="btn sm q" data-act="settest">Test connection</button>${on ? '<button type="button" class="btn sm q" data-connread="1">Read their health now</button>' : ''}<span class="muted">${on ? 'Testing changes nothing.' : 'Testing changes nothing. Saving connects them and reads their health.'}</span>${CONNDEMO && (isNew || DEMO_ACC[c.n]) ? '<button type="button" class="demolink" data-demoacc="1">Demo: use made-up details</button>' : ''}</div>
-        <div id="testout" aria-live="polite">${k && k.steps ? connResult(k) : ''}</div></section>
+        <div id="testout" aria-live="polite">${k && k.steps ? connResult(k) : ''}</div>`;
+// The page itself. isNew: adding a customer, otherwise changing one
+function connections() {
+  const isNew = S.set === '__new', c = isNew ? null : find(S.set), k = (c && CONNS[c.n]) || null, on = !!k, cs = c ? connState(c) : null, did = Object.fromEntries(((k && k.steps) || []).filter((s) => s.perm).map((s) => [s.perm, s.state])), sn = snOf(c), P = S.plats;
+  return `<div class="wpage"><div class="crumb"><button data-view="sources">Sources</button> / ${S.srcv === 'cust' ? '<button data-act="setback">Customer connections</button> / ' : ''}${isNew ? 'Add a customer' : E(c.n)}</div>
+    <div class="chead reveal">${isNew ? '' : custBadge(c, true)}<div><div class="eyebrow">${isNew ? 'New customer' : 'Connections'}</div><h1 class="display">${isNew ? 'Add a customer' : E(c.n)}</h1></div>
+      <div class="acts"><button class="btn q" data-act="setback">Cancel</button><button class="btn" data-act="connsave">${isNew ? 'Add customer' : 'Save changes'}</button></div></div>
+    <div class="set connset">
+      ${isNew ? `<section class="card reveal" style="--i:1"><div class="card-h"><span class="tdot" style="background:#A06BFF"></span><h3>Customer</h3><small>from SAMSync · sample until it's connected</small></div><div id="pickbox">${pickBox()}</div><div class="form">${fld('Account manager', '<input id="cam" list="ppl-am" placeholder="Who owns the account at Softcat" autocomplete="off">')}<datalist id="ppl-am">${amList().map((p) => `<option value="${E(p)}">`).join('')}</datalist></div><p class="hint last bad" id="cerr" role="alert" hidden></p></section>` : ''}
+      <section class="card reveal" style="--i:1"><div class="card-h"><h3>Platforms</h3><small>ORBIT uses these everywhere, so there's nothing else to set</small></div><div id="platpick">${platPick()}</div></section>
+
+      <section class="card reveal src-card" ${needs(ATLAS, P)} style="--i:2"><div class="card-h"><span class="tdot" style="background:#3aa0ff"></span><h3>Snow Atlas</h3><small>API connection</small><span class="sp">${k && k.checkedAt ? `<small class="cwhen">read ${dayAgo(k.checkedAt)} at ${new Date(k.checkedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</small>` : ''}<span class="pill ${on || (CONNSTORED && cs) ? cs[0] : ''}" id="apill">${on || (CONNSTORED && cs) ? cs[1] : 'Not connected'}</span></span></div>
+        ${CONNSTORED ? atlasStored(c) : atlasForm_(k, on, isNew, c, did)}</section>
 
       ${CONN.map(([n, list, k, ask, note]) => `<section class="card src-card" ${needs(list, P)}><div class="card-h"><span class="tdot" style="background:${k}"></span><h3>${n}</h3><small>API connection</small><span class="sp"><span class="pill">Coming</span></span></div>
         <p class="hint">ORBIT can't connect to this yet. When it can, it will ask for:</p><div class="askfor">${ask.map((a) => `<span>${a}</span>`).join('')}</div><p class="hint last">${note}</p></section>`).join('')}
@@ -70,7 +76,7 @@ async function saveConn() {
   if (isNew && !m) { er.textContent = 'Choose the customer first.'; er.hidden = false; document.getElementById('syncq').focus(); return; }
   const name = isNew ? m.name : S.set, plats = S.plats.slice(), d = atlasForm(), old = CONNS[name], am = fval('cam');
   // link: is there anything to send? Opening a connected customer and saving without touching the details sends nothing
-  const link = plats.includes('Snow Atlas') && (old ? d.secret || ['region', 'tenant', 'client'].some((f) => d[f] !== old[f]) : !!(d.tenant || d.client || d.secret));
+  const link = !CONNSTORED && plats.includes('Snow Atlas') && (old ? d.secret || ['region', 'tenant', 'client'].some((f) => d[f] !== old[f]) : !!(d.tenant || d.client || d.secret));
   atlasErr('');
   if (link) {
     btn.disabled = true; const r = await api({ op: 'conn.save', name, ...d }); btn.disabled = false;

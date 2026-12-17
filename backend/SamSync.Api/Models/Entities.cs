@@ -407,6 +407,12 @@ public sealed class SupportCase
     public string State { get; set; } = "Open";
     public string ShortDescription { get; set; } = string.Empty;
     public string OpenedAt { get; set; } = string.Empty;
+    /// <summary>A case raised with a vendor (e.g. Flexera): no ServiceNow ID, never pushed to ServiceNow.</summary>
+    public bool IsVendorCase { get; set; }
+    /// <summary>Where the case came from (ServiceNow, Flexera, Internal, ...). Read-only.</summary>
+    public string CaseSource { get; set; } = string.Empty;
+    /// <summary>When ServiceNow last updated the case (yyyy-MM-dd HH:mm, UTC), filled by the sync. Read-only.</summary>
+    public string UpdatedOnSn { get; set; } = string.Empty;
 }
 
 public sealed class ServiceNowAccountMapping
