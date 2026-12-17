@@ -10,7 +10,7 @@ const col = (key: string, label: string, value: TableColumn<SupportCase>['value'
 export const caseNumberColumn = col('caseNumber', 'Case Number', (c) => c.caseNumber);
 export const caseCreatedColumn = col('created', 'Created', (c) => c.openedAt, 'date');
 export const caseUpdatedColumn = col('updated', 'Updated', caseLastUpdated, 'date');
-export const caseCustomerRefColumn = col('customerRef', 'Customer Ref', (c) => c.customerReference ?? '');
+export const caseCustomerRefColumn = col('customerRef', 'Vendor Reference', (c) => c.customerReference ?? '');
 
 /** The Cases page. */
 export const caseListColumns: TableColumn<SupportCase>[] = [

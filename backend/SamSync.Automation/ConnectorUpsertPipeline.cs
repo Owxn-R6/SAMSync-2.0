@@ -648,7 +648,7 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
         entity.ShortDescription = GetString(root, "short_description") ?? entity.ShortDescription;
         entity.Description = GetString(root, "description") ?? entity.Description;
         entity.CloseNotes = GetString(root, "close_notes") ?? entity.CloseNotes;
-        entity.CustomerReference = GetString(root, "u_customer_reference") ?? entity.CustomerReference;
+        entity.CustomerReference = GetString(root, "u_customer_ref") ?? entity.CustomerReference;
         entity.OpenedAt = GetDateTimeOffset(root, "opened_at") ?? entity.OpenedAt;
         entity.ResolvedAt = GetDateTimeOffset(root, "resolved_at") ?? entity.ResolvedAt;
         entity.ClosedAt = GetDateTimeOffset(root, "closed_at") ?? entity.ClosedAt;
