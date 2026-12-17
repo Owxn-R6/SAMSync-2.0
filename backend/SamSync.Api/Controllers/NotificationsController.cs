@@ -149,6 +149,8 @@ public sealed class NotificationsController(
     [Authorize(Policy = AuthorizationPolicies.UsersManage)]
     public async Task<IActionResult> GetEngineStatus(CancellationToken ct)
     {
+        // Issue #29: when the engine is down, read the same figures from the database instead of answering 502
+        string? engineError = null;
         if (notifyClient.IsConfigured)
         {
             try
@@ -159,9 +161,9 @@ public sealed class NotificationsController(
                     return Content(json, "application/json");
                 }
             }
-            catch (Exception ex)
+            catch (Exception ex) when (!ct.IsCancellationRequested)
             {
-                return StatusCode(StatusCodes.Status502BadGateway, new { error = ex.Message });
+                engineError = ex.Message;
             }
         }
 
@@ -195,6 +197,8 @@ public sealed class NotificationsController(
         return Ok(new
         {
             service = "SamSync.Notifications (Direct DB Fallback)",
+            engineReachable = notifyClient.IsConfigured ? engineError is null : (bool?)null,
+            engineError,
             dbConfigured = true,
             dbConnected = await db.Database.CanConnectAsync(ct),
             outbox = new { pending, processed, deadLetter },
@@ -245,6 +249,7 @@ public sealed class NotificationsController(
             channels = payload?.Channels
         };
 
+        string? engineError = null;
         if (notifyClient.IsConfigured)
         {
             try
@@ -252,9 +257,10 @@ public sealed class NotificationsController(
                 var json = await notifyClient.SendTestNotificationJsonAsync(reqBody, ct);
                 return Content(json ?? "{}", "application/json");
             }
-            catch (Exception ex)
+            catch (Exception ex) when (!ct.IsCancellationRequested)
             {
-                return StatusCode(StatusCodes.Status502BadGateway, new { error = ex.Message });
+                // Issue #29: queue it instead; the engine picks it up from the outbox when it's back
+                engineError = ex.Message;
             }
         }
 
@@ -262,7 +268,19 @@ public sealed class NotificationsController(
         if (bus is not null)
         {
             await bus.PublishAsync("samsync", "samsync.notification.test", reqBody, ct: ct);
-            return Ok(new { queued = true, message = "Queued to platform.outbox_events (NOTIFY_ENGINE_URL not configured)." });
+            return Ok(new
+            {
+                queued = true,
+                engineError,
+                message = engineError is null
+                    ? "Queued to platform.outbox_events (NOTIFY_ENGINE_URL not configured)."
+                    : "The notification engine didn't answer, so this was queued to platform.outbox_events and goes out when it's back.",
+            });
+        }
+
+        if (engineError is not null)
+        {
+            return StatusCode(StatusCodes.Status502BadGateway, new { error = engineError });
         }
 
         return StatusCode(StatusCodes.Status503ServiceUnavailable, new
@@ -275,6 +293,7 @@ public sealed class NotificationsController(
     [Authorize(Policy = AuthorizationPolicies.UsersManage)]
     public async Task<IActionResult> RetryOutboxEvent(Guid id, CancellationToken ct)
     {
+        string? engineError = null;
         if (notifyClient.IsConfigured)
         {
             try
@@ -282,19 +301,19 @@ public sealed class NotificationsController(
                 var json = await notifyClient.RetryOutboxJsonAsync(id, ct);
                 return Content(json ?? "{}", "application/json");
             }
-            catch (Exception ex)
+            catch (Exception ex) when (!ct.IsCancellationRequested)
             {
-                return StatusCode(StatusCodes.Status502BadGateway, new { error = ex.Message });
+                // Issue #29: requeue it in the database instead; the engine retries it when it's back
+                engineError = ex.Message;
             }
         }
 
         var db = serviceProvider.GetService<PlatformDbContext>();
         if (db is null)
         {
-            return StatusCode(StatusCodes.Status503ServiceUnavailable, new
-            {
-                error = "NOTIFY_ENGINE_URL is not configured."
-            });
+            return engineError is not null
+                ? StatusCode(StatusCodes.Status502BadGateway, new { error = engineError })
+                : StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "NOTIFY_ENGINE_URL is not configured." });
         }
 
         var evt = await db.OutboxEvents.FirstOrDefaultAsync(e => e.Id == id, ct);
