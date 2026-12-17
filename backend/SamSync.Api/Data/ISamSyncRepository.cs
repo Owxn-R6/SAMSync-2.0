@@ -74,6 +74,8 @@ public interface ISamSyncRepository
     Task<IReadOnlyList<Account>> GetAccountsAsync(CancellationToken ct = default);
     Task<Account> CreateAccountAsync(Account account, string actorEmail, CancellationToken ct = default);
     Task<Account?> UpdateAccountAsync(string id, Account updated, string actorEmail, CancellationToken ct = default);
+    /// <summary>Every spell a customer was HOT, newest first (db/028).</summary>
+    Task<IReadOnlyList<HotCustomerPeriod>> GetHotHistoryAsync(CancellationToken ct = default);
     /// <summary>The active names on a people list (a samsync.lookup_catalog category), sorted by name.</summary>
     Task<IReadOnlyList<AccountFieldListItem>> GetFieldListAsync(string category, CancellationToken ct = default);
     /// <summary>Adds a name to a people list, or brings back one that was removed. A name already on the list is returned as it is.</summary>

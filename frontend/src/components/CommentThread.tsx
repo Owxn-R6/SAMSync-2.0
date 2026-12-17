@@ -5,7 +5,7 @@ import { useToast } from '../context/ToastContext';
 import { NoteAttachment, TimelineNote } from '../types';
 
 interface CommentThreadProps {
-  entityType: 'Account' | 'Project';
+  entityType: TimelineNote['entityType'];
   entityId: string;
   notes: TimelineNote[];
   onAddNote: (note: TimelineNote) => void;

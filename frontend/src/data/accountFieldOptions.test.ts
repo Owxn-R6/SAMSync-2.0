@@ -37,7 +37,7 @@ describe('account dropdown options', () => {
 
   it('colour codes the HOT level', () => {
     expect(hotLevelBadgeClass('Green')).toBe('badge-green');
-    expect(hotLevelBadgeClass('Orange')).toBe('badge-amber');
+    expect(hotLevelBadgeClass('Amber')).toBe('badge-amber');
     expect(hotLevelBadgeClass('Red')).toBe('badge-red');
     expect(hotLevelBadgeClass('Something old')).toBe('badge-red');
     expect(hotLevelBadgeClass(undefined)).toBe('badge-red');

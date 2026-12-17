@@ -32,6 +32,7 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
     {
         account.Id = string.IsNullOrWhiteSpace(account.Id) ? $"acc-{Guid.NewGuid():N}"[..12] : account.Id;
         store.Accounts.Insert(0, account);
+        ApplyHotChange(account, actorEmail);
         return Task.FromResult(account);
     }
 
@@ -46,8 +47,51 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         updated.RetiredAt = current.RetiredAt;
         updated.RetiredBy = current.RetiredBy;
         updated.RetiredReason = current.RetiredReason;
+        ApplyHotChange(updated, actorEmail);
         store.Accounts[idx] = updated;
         return Task.FromResult<Account?>(updated);
+    }
+
+    /// <summary>Same rules as PostgresSamSyncRepository.ApplyHotChangeAsync, kept in memory.</summary>
+    private void ApplyHotChange(Account account, string actorEmail)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var open = store.HotPeriods.FirstOrDefault(p => p.AccountId == account.Id && p.EndedAt is null);
+        var since = HotCustomerRules.ParseSince(account.HotSince);
+        if (account.IsHotCustomer)
+        {
+            if (open is null)
+            {
+                open = new HotCustomerPeriod
+                {
+                    Id = Guid.NewGuid().ToString(), AccountId = account.Id, AccountName = account.Name,
+                    StartedAt = HotCustomerRules.Iso(since ?? now), LevelAtStart = account.HotEscalationLevel, StartedBy = actorEmail
+                };
+                store.HotPeriods.Insert(0, open);
+            }
+            else if (HotCustomerRules.SinceChanged(HotCustomerRules.ParseSince(open.StartedAt), since))
+            {
+                open.StartedAt = HotCustomerRules.Iso(since);
+            }
+            account.HotSince = open.StartedAt;
+            return;
+        }
+        if (open is not null)
+        {
+            open.EndedAt = HotCustomerRules.Iso(now);
+            open.EndedBy = actorEmail;
+        }
+        account.HotSince = null;
+    }
+
+    public Task<IReadOnlyList<HotCustomerPeriod>> GetHotHistoryAsync(CancellationToken ct = default)
+    {
+        var now = DateTimeOffset.UtcNow;
+        foreach (var p in store.HotPeriods)
+        {
+            p.DurationDays = HotCustomerRules.DurationDays(HotCustomerRules.ParseSince(p.StartedAt), HotCustomerRules.ParseSince(p.EndedAt), now);
+        }
+        return Task.FromResult<IReadOnlyList<HotCustomerPeriod>>(store.HotPeriods.ToList());
     }
 
     public Task<Account?> SetAccountRetiredAsync(string id, bool retired, string? reason, string actorEmail, CancellationToken ct = default)

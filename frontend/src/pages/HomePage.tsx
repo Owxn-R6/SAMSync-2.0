@@ -114,7 +114,7 @@ export const HomePage: React.FC = () => {
   };
 
   const kpis = [
-    { section: 'escalations', to: '/accounts', label: 'HOT escalations', value: hotAccounts.length, sub: `Of ${accounts.length} managed accounts`, alert: 'dot-red' },
+    { section: 'escalations', to: '/hot', label: 'HOT escalations', value: hotAccounts.length, sub: `Of ${accounts.length} managed accounts`, alert: 'dot-red' },
     { section: 'renewals', to: '/reporting', label: 'Renewals to watch', value: flaggedRenewals.length, sub: 'Expired or notice served', alert: 'dot-amber' },
     { section: 'cases', to: '/cases', label: 'Open support cases', value: openCases.length, sub: `${pendingMappings.length} ServiceNow mappings pending`, alert: 'dot-amber' },
     { section: 'projects', to: '/consultancy', label: 'Active projects', value: activeProjects.length, sub: `${projects.length} projects in total`, alert: null },
@@ -219,7 +219,7 @@ export const HomePage: React.FC = () => {
         )}
 
         {shows('escalations') && (
-          <Panel title="HOT escalations" to="/accounts" linkText="All accounts" empty="No HOT customer escalations">
+          <Panel title="HOT escalations" to="/hot" linkText="HOT Customers" empty="No HOT customer escalations">
             {hotAccounts.map((acc) => (
               <Link key={acc.id} to={`/accounts/${acc.id}`} className="triage-item">
                 <div>

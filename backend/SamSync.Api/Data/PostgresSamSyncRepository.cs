@@ -39,6 +39,13 @@ public sealed class PostgresSamSyncRepository(
         var users = await db.Users.AsNoTracking()
             .ToDictionaryAsync(u => u.Id, u => u.FullName, ct);
 
+        var hotSince = (await db.HotCustomerPeriods.AsNoTracking()
+                .Where(h => h.EndedAt == null)
+                .Select(h => new { h.AccountId, h.StartedAt })
+                .ToListAsync(ct))
+            .GroupBy(h => h.AccountId)
+            .ToDictionary(g => g.Key, g => g.First().StartedAt);
+
         return accounts.Select(a =>
         {
             profiles.TryGetValue(a.Id, out var p);
@@ -56,6 +63,7 @@ public sealed class PostgresSamSyncRepository(
                 ServiceNowId = a.ServicenowAccountId,
                 IsHotCustomer = p?.IsHotCustomer ?? false,
                 HotEscalationLevel = p?.HotLevelCode,
+                HotSince = p?.IsHotCustomer == true && hotSince.TryGetValue(a.Id, out var hs) ? HotCustomerRules.Iso(hs) : null,
                 SamSupportOwner = PersonName(p?.SamSupportLookupId, p?.SamSupportUserId, lookups, users),
                 IntelligenceAnalyst = PersonName(p?.IntelAnalystLookupId, p?.IntelAnalystUserId, lookups, users),
                 L3Escalation = PersonName(p?.L3EscalationLookupId, p?.L3EscalationUserId, lookups, users),
@@ -121,6 +129,7 @@ public sealed class PostgresSamSyncRepository(
         };
 
         db.AccountProfiles.Add(profile);
+        account.HotSince = HotCustomerRules.Iso(await ApplyHotChangeAsync(id, account.IsHotCustomer, account.HotEscalationLevel, account.HotSince, actor?.Id, actorEmail, now, ct));
         db.AuditLogs.Add(new SharedAuditLog
         {
             Id = Guid.NewGuid(),
@@ -186,6 +195,7 @@ public sealed class PostgresSamSyncRepository(
             profile.ManagedServiceType = updated.ManagedServiceType;
             profile.IsHotCustomer = updated.IsHotCustomer;
             profile.HotLevelCode = updated.HotEscalationLevel;
+            updated.HotSince = HotCustomerRules.Iso(await ApplyHotChangeAsync(accountId, updated.IsHotCustomer, updated.HotEscalationLevel, updated.HotSince, actor?.Id, actorEmail, now, ct));
             profile.DeviceCount = updated.DeviceCount;
             profile.NextRenewalDate = DateOnly.TryParse(updated.RenewalDate, out var rd) ? rd : profile.NextRenewalDate;
             profile.UpdatedAt = now;
@@ -202,6 +212,70 @@ public sealed class PostgresSamSyncRepository(
             ? await db.Users.AsNoTracking().Where(u => u.Id == rb).Select(u => u.FullName).FirstOrDefaultAsync(ct)
             : null;
         return updated;
+    }
+
+    /// <summary>
+    /// Keeps the HOT history in step with the HOT flag: making a customer HOT opens a spell, removing HOT closes it, and a
+    /// changed "HOT since" moves the open spell's start. Returns the open spell's start (null when not HOT or unknown).
+    /// </summary>
+    private async Task<DateTimeOffset?> ApplyHotChangeAsync(
+        Guid accountId, bool isHot, string? level, string? hotSince, Guid? actorId, string actorEmail, DateTimeOffset now, CancellationToken ct)
+    {
+        var open = await db.HotCustomerPeriods.FirstOrDefaultAsync(h => h.AccountId == accountId && h.EndedAt == null, ct);
+        var since = HotCustomerRules.ParseSince(hotSince);
+        if (isHot)
+        {
+            if (open is null)
+            {
+                open = new SamHotCustomerPeriod
+                {
+                    Id = Guid.NewGuid(), AccountId = accountId, StartedAt = since ?? now, LevelAtStart = level,
+                    StartedByUserId = actorId, CreatedAt = now
+                };
+                db.HotCustomerPeriods.Add(open);
+                AddAuditLog(actorId, actorEmail, "HotCustomerActivated", "samsync", "hot_customer_periods", open.Id,
+                    new { accountId, level, startedAt = open.StartedAt }, now);
+            }
+            else if (HotCustomerRules.SinceChanged(open.StartedAt, since))
+            {
+                AddAuditLog(actorId, actorEmail, "HotSinceChanged", "samsync", "hot_customer_periods", open.Id,
+                    new { accountId, from = open.StartedAt, to = since }, now);
+                open.StartedAt = since;
+            }
+            return open.StartedAt;
+        }
+
+        if (open is not null)
+        {
+            open.EndedAt = now;
+            open.EndedByUserId = actorId;
+            AddAuditLog(actorId, actorEmail, "HotCustomerRemoved", "samsync", "hot_customer_periods", open.Id,
+                new { accountId, startedAt = open.StartedAt, endedAt = now, durationDays = HotCustomerRules.DurationDays(open.StartedAt, now, now) }, now);
+        }
+        return null;
+    }
+
+    public async Task<IReadOnlyList<HotCustomerPeriod>> GetHotHistoryAsync(CancellationToken ct = default)
+    {
+        var periods = await db.HotCustomerPeriods.AsNoTracking().ToListAsync(ct);
+        var accounts = await db.Accounts.AsNoTracking().ToDictionaryAsync(a => a.Id, a => a.Name, ct);
+        var users = await db.Users.AsNoTracking().ToDictionaryAsync(u => u.Id, u => u.FullName, ct);
+        var now = DateTimeOffset.UtcNow;
+        return periods
+            .OrderByDescending(h => h.StartedAt ?? h.CreatedAt)
+            .Select(h => new HotCustomerPeriod
+            {
+                Id = h.Id.ToString(),
+                AccountId = h.AccountId.ToString(),
+                AccountName = accounts.GetValueOrDefault(h.AccountId, string.Empty),
+                StartedAt = HotCustomerRules.Iso(h.StartedAt),
+                EndedAt = HotCustomerRules.Iso(h.EndedAt),
+                LevelAtStart = h.LevelAtStart,
+                StartedBy = h.StartedByUserId is Guid sb ? users.GetValueOrDefault(sb, string.Empty) : string.Empty,
+                EndedBy = h.EndedByUserId is Guid eb ? users.GetValueOrDefault(eb, string.Empty) : string.Empty,
+                DurationDays = HotCustomerRules.DurationDays(h.StartedAt, h.EndedAt, now)
+            })
+            .ToList();
     }
 
     private static string PersonName(Guid? lookupId, Guid? userId, Dictionary<Guid, string> lookups, Dictionary<Guid, string> users)

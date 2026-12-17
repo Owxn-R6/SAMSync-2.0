@@ -95,7 +95,7 @@ public sealed class AccountDropdownFieldsTests(WebApplicationFactory<Program> fa
         var res = await client.PostAsJsonAsync("/api/accounts", new Account { Name = "New Co", Platform = "SLM", PlatformLocation = "West Europe" });
         Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
 
-        var ok = await client.PostAsJsonAsync("/api/accounts", new Account { Name = "New Co", Platform = "SLM", PlatformLocation = "Dedicated", HotEscalationLevel = "Orange" });
+        var ok = await client.PostAsJsonAsync("/api/accounts", new Account { Name = "New Co", Platform = "SLM", PlatformLocation = "Dedicated", HotEscalationLevel = "Amber" });
         Assert.True(ok.IsSuccessStatusCode);
     }
 

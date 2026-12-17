@@ -34,6 +34,7 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
     // samsync.*
     public DbSet<SamLookupItem> LookupCatalog => Set<SamLookupItem>();
     public DbSet<SamAccountProfile> AccountProfiles => Set<SamAccountProfile>();
+    public DbSet<SamHotCustomerPeriod> HotCustomerPeriods => Set<SamHotCustomerPeriod>();
     public DbSet<SamConsultancyProject> ConsultancyProjects => Set<SamConsultancyProject>();
     public DbSet<SamConsultancyTask> ConsultancyTasks => Set<SamConsultancyTask>();
     public DbSet<SamDocumentEntity> Documents => Set<SamDocumentEntity>();
@@ -210,6 +211,12 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
             e.Property(x => x.L3EscalationLookupId).HasColumnName("l3_escalation_lookup_id");
             e.Property(x => x.IntelFlagsJson).HasColumnType("jsonb");
             e.Property(x => x.IntelVendorsJson).HasColumnType("jsonb");
+        });
+
+        modelBuilder.Entity<SamHotCustomerPeriod>(e =>
+        {
+            e.ToTable("hot_customer_periods", "samsync");
+            e.HasKey(x => x.Id);
         });
 
         modelBuilder.Entity<SamConsultancyProject>(e =>
