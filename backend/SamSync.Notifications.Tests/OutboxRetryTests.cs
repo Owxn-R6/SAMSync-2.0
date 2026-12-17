@@ -177,6 +177,15 @@ public sealed class OutboxRetryTests
         Assert.Equal(2 * OutboxNotificationWorker.MaxAttempts, channel.SentTo.Count);
     }
 
+    [Theory]
+    [InlineData("samsync", "samsync")]
+    [InlineData("orbit", "orbit")]
+    [InlineData("automation", "platform")]
+    [InlineData("admin", "platform")]
+    [InlineData(null, "platform")]
+    public void A_notification_only_names_an_app_its_table_allows(string? source, string stored) =>
+        Assert.Equal(stored, OutboxNotificationWorker.NotificationSourceApp(source));
+
     [Fact]
     public void The_back_off_grows_and_is_capped()
     {

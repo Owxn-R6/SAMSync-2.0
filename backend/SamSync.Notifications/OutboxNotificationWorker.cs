@@ -57,6 +57,13 @@ public sealed class OutboxNotificationWorker(
     public const string DeliveryStateKey = "_delivery";
 
     /// <summary>Wait before attempt n+1: 30s, 2m, 8m, 32m (capped at an hour).</summary>
+    /// <summary>
+    /// platform.notifications only takes samsync, orbit or platform (ck_notifications_source_app), and all of a batch
+    /// is saved at once, so one event from automation, admin or notification would stop every event in it.
+    /// </summary>
+    public static string NotificationSourceApp(string? source) =>
+        source is "samsync" or "orbit" ? source : "platform";
+
     public static TimeSpan BackoffAfter(int failedAttempts) =>
         TimeSpan.FromSeconds(Math.Min(3600, 30 * Math.Pow(4, Math.Max(0, failedAttempts - 1))));
 
@@ -142,7 +149,7 @@ public sealed class OutboxNotificationWorker(
                         {
                             Id = Guid.NewGuid(),
                             RecipientUserId = recipient.Id,
-                            SourceApp = evt.SourceApp,
+                            SourceApp = NotificationSourceApp(evt.SourceApp),
                             EventType = evt.EventType,
                             DedupeKey = dedupeKey,
                             Title = title,
