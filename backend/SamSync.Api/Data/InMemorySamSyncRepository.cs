@@ -405,6 +405,7 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         supportCase.CaseSource = CaseRules.Internal;
         supportCase.ServiceNowId = string.Empty;
         supportCase.UpdatedOnSn = string.Empty;
+        supportCase.LastUpdatedAt = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ");
         store.Cases.Insert(0, supportCase);
         return Task.FromResult(supportCase);
     }
@@ -419,6 +420,7 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         updated.CaseSource = existing.CaseSource;
         updated.ServiceNowId = existing.ServiceNowId;
         updated.UpdatedOnSn = existing.UpdatedOnSn;
+        updated.LastUpdatedAt = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ");
         if (CaseRules.VendorTickLocked(existing.CaseSource, existing.ServiceNowId))
         {
             updated.IsVendorCase = existing.IsVendorCase;

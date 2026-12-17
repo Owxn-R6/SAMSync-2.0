@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   Archive,
@@ -40,6 +40,9 @@ import { useOrbitIndicators } from '../components/orbitIndicators';
 import { SnowAtlasCard } from '../components/SnowAtlasCard';
 import { useSnowAtlas } from '../components/snowAtlas';
 import { casesForAccount } from '../data/accountCases';
+import { accountCaseColumns, caseLastUpdated } from '../data/caseColumns';
+import { SortFilterHead, useTableControls } from '../components/TableControls';
+import { formatTableDate } from '../utils/tableControls';
 import { retiredSummary } from '../data/accountStatus';
 import { Account, AccountContact, AccountProduct, AccountRenewal } from '../types';
 
@@ -175,6 +178,10 @@ export const AccountDetailPage: React.FC = () => {
     };
   }, [needCatalog, role]);
 
+  // Hooks stay above the early return below.
+  const myCases = useMemo(() => casesForAccount(cases, id ?? ''), [cases, id]);
+  const caseTable = useTableControls(myCases, accountCaseColumns);
+
   if (!sourceAccount || !draft) {
     return (
       <div className="card">
@@ -197,7 +204,6 @@ export const AccountDetailPage: React.FC = () => {
   const myRenewals = renewals.filter((r) => r.accountId === sourceAccount.id);
   const myProjects = projects.filter((p) => p.accountId === sourceAccount.id);
   const myDocs = documents.filter((d) => d.accountId === sourceAccount.id);
-  const myCases = casesForAccount(cases, sourceAccount.id);
   const myNotes = notes.filter((n) => n.entityType === 'Account' && n.entityId === sourceAccount.id);
 
   const patch = (fields: Partial<Account>) => {
@@ -1180,19 +1186,9 @@ export const AccountDetailPage: React.FC = () => {
               <p className="page-desc">No cases for this customer yet.</p>
             ) : (
               <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Case Number</th>
-                    <th>Short Description</th>
-                    <th>Contact</th>
-                    <th>Assigned User</th>
-                    <th>State</th>
-                    <th>Priority</th>
-                    <th>Opened</th>
-                  </tr>
-                </thead>
+                <SortFilterHead table={caseTable} />
                 <tbody>
-                  {myCases.map((c) => (
+                  {caseTable.rows.map((c) => (
                     <tr key={c.id} className="clickable" onClick={() => navigate(`/cases/${c.id}`)}>
                       <td style={{ fontWeight: 600, color: 'var(--accent)' }}>
                         {c.caseNumber}
@@ -1209,7 +1205,8 @@ export const AccountDetailPage: React.FC = () => {
                       <td>
                         <span className={`badge ${c.priority === 'P1' ? 'badge-red' : 'badge-amber'}`}>{c.priority}</span>
                       </td>
-                      <td>{c.openedAt ? new Date(c.openedAt).toLocaleDateString('en-GB') : ''}</td>
+                      <td>{formatTableDate(c.openedAt)}</td>
+                      <td title={caseLastUpdated(c)}>{formatTableDate(caseLastUpdated(c))}</td>
                     </tr>
                   ))}
                 </tbody>

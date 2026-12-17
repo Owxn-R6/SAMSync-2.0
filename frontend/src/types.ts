@@ -484,6 +484,8 @@ export interface SupportCase {
   openedAt: string;
   createdOnSn: string;
   updatedOnSn: string;
+  /** When the case was last actioned (ISO, UTC): ServiceNow's last update, else SAMSync's last save. Read-only. */
+  lastUpdatedAt?: string;
   /** Raised with a vendor (e.g. Flexera): no ServiceNow ID or "Updated On SN", never pushed to ServiceNow. */
   isVendorCase: boolean;
   /** Where the case came from: ServiceNow, Flexera, Internal, ... Read-only. */

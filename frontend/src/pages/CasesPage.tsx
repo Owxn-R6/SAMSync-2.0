@@ -1,7 +1,10 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Search, Ticket } from 'lucide-react';
+import { SortFilterHead, useTableControls } from '../components/TableControls';
 import { useSamSyncData } from '../context/SamSyncDataContext';
+import { caseLastUpdated, caseListColumns } from '../data/caseColumns';
+import { formatTableDate } from '../utils/tableControls';
 
 export const CasesPage: React.FC = () => {
   const { cases } = useSamSyncData();
@@ -21,6 +24,7 @@ export const CasesPage: React.FC = () => {
       c.shortDescription.toLowerCase().includes(search.toLowerCase());
     return matchesActive && matchesVendor && matchesText;
   });
+  const table = useTableControls(filtered, caseListColumns);
 
   return (
     <div>
@@ -82,7 +86,7 @@ export const CasesPage: React.FC = () => {
               )}
             </div>
             <span style={{ fontSize: 12.5, color: 'var(--muted)' }}>
-              Showing {filtered.length} of {cases.length} case(s)
+              Showing {table.rows.length} of {cases.length} case(s)
             </span>
           </div>
 
@@ -107,20 +111,9 @@ export const CasesPage: React.FC = () => {
           ) : (
             <div className="table-wrap">
               <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Case Number</th>
-                    <th>Customer</th>
-                    <th>Contact</th>
-                    <th>Short Description</th>
-                    <th>Assigned User</th>
-                    <th>State</th>
-                    <th>Priority</th>
-                    <th>Status</th>
-                  </tr>
-                </thead>
+                <SortFilterHead table={table} />
                 <tbody>
-                  {filtered.map((c) => (
+                  {table.rows.map((c) => (
                     <tr key={c.id}>
                       <td>
                         <Link to={`/cases/${c.id}`} className="table-link">
@@ -147,6 +140,8 @@ export const CasesPage: React.FC = () => {
                           {c.isActive ? 'Active' : 'Closed'}
                         </span>
                       </td>
+                      <td>{formatTableDate(c.openedAt)}</td>
+                      <td title={caseLastUpdated(c)}>{formatTableDate(caseLastUpdated(c))}</td>
                     </tr>
                   ))}
                 </tbody>
