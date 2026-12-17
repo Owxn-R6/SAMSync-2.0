@@ -275,6 +275,10 @@ public sealed class SharedCase
     public Guid? AccountId { get; set; }
     public Guid? ContactId { get; set; }
     public Guid? AssignedUserId { get; set; }
+    /// <summary>ServiceNow's assigned_to (sys_user sys_id), kept even when no SAMSync user has it yet (db/027).</summary>
+    public string? ServicenowAssignedToId { get; set; }
+    /// <summary>The assignee's name in ServiceNow.</summary>
+    public string? ServicenowAssignedToName { get; set; }
     public Guid? ParentCaseId { get; set; }
     public string CaseSource { get; set; } = "ServiceNow";
     public bool IsHotCase { get; set; }

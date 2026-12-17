@@ -109,6 +109,7 @@ public sealed class ConnectorUpsertPipelineTests
                  "assignment_group":{"value":"grp-sys-1","display_value":"Asset Intelligence: SAM Technical"},
                  "short_description":{"value":"Agents not reporting","display_value":"Agents not reporting"},
                  "u_customer_ref":{"value":"PO-4471","display_value":"PO-4471"},
+                 "assigned_to":{"value":"sn-usr-77","display_value":"Rob Higgins"},
                  "opened_at":{"value":"2026-12-10 09:00:00","display_value":"10/12/2026 09:00:00"}}
                 """, DateTimeOffset.UtcNow)
         ]);
@@ -124,6 +125,16 @@ public sealed class ConnectorUpsertPipelineTests
         Assert.Equal("PO-4471", imported.CustomerReference);
         Assert.Equal(new DateTimeOffset(2026, 12, 10, 9, 0, 0, TimeSpan.Zero), imported.OpenedAt);
         Assert.NotNull(imported.AccountId);
+
+        // ServiceNow's assignee is kept even with no SAMSync user, then linked once a user has their ServiceNow ID
+        Assert.Equal("sn-usr-77", imported.ServicenowAssignedToId);
+        Assert.Equal("Rob Higgins", imported.ServicenowAssignedToName);
+        Assert.Null(imported.AssignedUserId);
+        var rob = new SharedUser { Id = Guid.NewGuid(), FullName = "Robin Higgins", Email = "robinhi@example.com", ServicenowUserId = "sn-usr-77" };
+        db.Users.Add(rob);
+        await db.SaveChangesAsync();
+        await pipeline.UpsertAndProjectAsync(db, conn, null, "cases", []);
+        Assert.Equal(rob.Id, (await db.Cases.SingleAsync(c => c.ServicenowCaseId == "case-sys-9")).AssignedUserId);
 
         var demoAfter = await db.Cases.SingleAsync(c => c.Id == demoCase.Id);
         Assert.Equal("Demo case", demoAfter.ShortDescription);
