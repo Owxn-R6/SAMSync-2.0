@@ -17,6 +17,8 @@ public sealed class Account
     public string? ServiceNowId { get; set; }
     public bool IsHotCustomer { get; set; }
     public string? HotEscalationLevel { get; set; }
+    /// <summary>When the current HOT spell started (ISO 8601), empty when not HOT or not recorded. Editable while HOT.</summary>
+    public string? HotSince { get; set; }
     public string SamSupportOwner { get; set; } = string.Empty;
     public string IntelligenceAnalyst { get; set; } = string.Empty;
     public string L3Escalation { get; set; } = string.Empty;
@@ -556,3 +558,20 @@ public sealed record ApiClientSecretResult(
     ApiClientSummary Client,
     string ClientId,
     string ClientSecret);
+
+/// <summary>One spell a customer was HOT, for the HOT Customers page's history. Read-only.</summary>
+public sealed class HotCustomerPeriod
+{
+    public string Id { get; set; } = string.Empty;
+    public string AccountId { get; set; } = string.Empty;
+    public string AccountName { get; set; } = string.Empty;
+    /// <summary>ISO 8601; null when the start was never recorded.</summary>
+    public string? StartedAt { get; set; }
+    /// <summary>ISO 8601; null while the customer is still HOT.</summary>
+    public string? EndedAt { get; set; }
+    public string? LevelAtStart { get; set; }
+    public string StartedBy { get; set; } = string.Empty;
+    public string EndedBy { get; set; } = string.Empty;
+    /// <summary>Whole days HOT, to now while ongoing; null when the start is unknown.</summary>
+    public int? DurationDays { get; set; }
+}

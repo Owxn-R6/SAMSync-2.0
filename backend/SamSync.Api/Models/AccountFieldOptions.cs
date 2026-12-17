@@ -19,7 +19,7 @@ public static class AccountFieldOptions
 
     public static readonly IReadOnlyList<string> ManagedServiceTypes = ["QBR", "Tier 1", "Tier 2"];
 
-    public static readonly IReadOnlyList<string> HotLevels = ["Green", "Orange", "Red"];
+    public static readonly IReadOnlyList<string> HotLevels = ["Green", "Amber", "Red"];
 
     public static readonly IReadOnlyList<string> BillingSchedules = ["1 Year", "3 Years"];
 
@@ -67,6 +67,12 @@ public static class AccountFieldOptions
         Check(errors, nameof(Account.Platform), account.Platform, existing?.Platform, Platforms);
         Check(errors, nameof(Account.ManagedServiceType), account.ManagedServiceType, existing?.ManagedServiceType, ManagedServiceTypes);
         Check(errors, nameof(Account.HotEscalationLevel), account.HotEscalationLevel, existing?.HotEscalationLevel, HotLevels);
+        if (!string.IsNullOrWhiteSpace(account.HotSince))
+        {
+            var since = Data.HotCustomerRules.ParseSince(account.HotSince);
+            if (since is null) errors[nameof(Account.HotSince)] = ["HOT since must be a date."];
+            else if (since > DateTimeOffset.UtcNow.AddDays(1)) errors[nameof(Account.HotSince)] = ["HOT since can't be in the future."];
+        }
 
         var platformUnchanged = existing is not null && account.Platform == existing.Platform;
         var locationUnchanged = platformUnchanged && account.PlatformLocation == existing!.PlatformLocation;

@@ -85,6 +85,8 @@ export interface Account {
   serviceNowId?: string;
   isHotCustomer: boolean;
   hotEscalationLevel?: string;
+  /** When the current HOT spell started (ISO 8601). Empty when not HOT or not recorded. */
+  hotSince?: string;
   samSupportOwner: string;
   intelligenceAnalyst: string;
   l3Escalation: string;
@@ -555,13 +557,26 @@ export interface NoteAttachment {
 
 export interface TimelineNote {
   id: string;
-  entityType: 'Account' | 'Project';
+  entityType: 'Account' | 'Project' | 'Case';
   entityId: string;
   authorName: string;
   authorRole: RoleName;
   body: string;
   createdAt: string;
   attachments: NoteAttachment[];
+}
+
+/** One spell a customer was HOT (GET /api/accounts/hot-history). */
+export interface HotCustomerPeriod {
+  id: string;
+  accountId: string;
+  accountName: string;
+  startedAt: string | null;
+  endedAt: string | null;
+  levelAtStart: string | null;
+  startedBy: string;
+  endedBy: string;
+  durationDays: number | null;
 }
 
 export interface PageOverride {

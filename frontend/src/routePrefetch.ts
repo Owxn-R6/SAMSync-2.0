@@ -19,6 +19,7 @@ export const loadDocumentsPage = () => import('./pages/DocumentsPage');
 export const loadDocumentDetailPage = () => import('./pages/DocumentDetailPage');
 export const loadReportingPage = () => import('./pages/ReportingPage');
 export const loadCasesPage = () => import('./pages/CasesPage');
+export const loadHotCustomersPage = () => import('./pages/HotCustomersPage');
 export const loadCaseDetailPage = () => import('./pages/CaseDetailPage');
 export const loadServiceNowMappingPage = () => import('./pages/ServiceNowMappingPage');
 export const loadCalendarPage = () => import('./pages/CalendarPage');
@@ -34,6 +35,7 @@ const ROUTE_LOADERS: { prefix: string; exact?: boolean; loader: () => Promise<un
   { prefix: '/documents', loader: loadDocumentsPage },
   { prefix: '/reporting', loader: loadReportingPage },
   { prefix: '/cases', loader: loadCasesPage },
+  { prefix: '/hot', loader: loadHotCustomersPage },
   { prefix: '/mappings', loader: loadServiceNowMappingPage },
   { prefix: '/calendar-admin', loader: loadCalendarAdminPage },
   { prefix: '/calendar', loader: loadCalendarPage },

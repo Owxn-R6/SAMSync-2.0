@@ -5,6 +5,7 @@ import {
   Building2,
   Compass,
   FileText,
+  Flame,
   Search,
   Ticket,
   X,
@@ -28,6 +29,7 @@ interface PaletteEntry {
 const ROUTE_ENTRIES: PaletteEntry[] = [
   { id: 'nav-home', label: 'Home — Daily Triage Cockpit', subtitle: 'Overview & urgent exceptions', category: 'Navigate', to: '/', icon: <Compass size={15} /> },
   { id: 'nav-accounts', label: 'Accounts', subtitle: 'CRM customer records', category: 'Navigate', to: '/accounts', icon: <Building2 size={15} /> },
+  { id: 'nav-hot', label: 'HOT Customers', subtitle: 'Escalations, cases and HOT history', category: 'Navigate', to: '/hot', icon: <Flame size={15} /> },
   { id: 'nav-consultancy', label: 'Consultancy Projects', subtitle: 'Delivery & order pipeline', category: 'Navigate', to: '/consultancy', icon: <Briefcase size={15} /> },
   { id: 'nav-tasks', label: 'Consultancy Tasks', subtitle: 'Project delivery tasks', category: 'Navigate', to: '/tasks', icon: <Compass size={15} /> },
   { id: 'nav-docs', label: 'Documents', subtitle: 'Healthchecks & Buildsheets', category: 'Navigate', to: '/documents', icon: <FileText size={15} /> },

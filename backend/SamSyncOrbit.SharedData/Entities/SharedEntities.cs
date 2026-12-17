@@ -355,6 +355,19 @@ public sealed class SamLookupItem
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
 }
 
+/// <summary>One spell a customer was HOT (db/028). EndedAt is null while they still are; StartedAt is null when unknown.</summary>
+public sealed class SamHotCustomerPeriod
+{
+    public Guid Id { get; set; }
+    public Guid AccountId { get; set; }
+    public DateTimeOffset? StartedAt { get; set; }
+    public DateTimeOffset? EndedAt { get; set; }
+    public string? LevelAtStart { get; set; }
+    public Guid? StartedByUserId { get; set; }
+    public Guid? EndedByUserId { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
 public sealed class SamAccountProfile
 {
     public Guid AccountId { get; set; }

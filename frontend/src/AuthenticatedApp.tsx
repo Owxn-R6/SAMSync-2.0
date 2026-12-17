@@ -10,6 +10,7 @@ import {
   loadCalendarPage,
   loadCaseDetailPage,
   loadCasesPage,
+  loadHotCustomersPage,
   loadConsultancyDetailPage,
   loadConsultancyPage,
   loadCustomPageView,
@@ -40,6 +41,7 @@ const DocumentDetailPage = lazy(() =>
 );
 const ReportingPage = lazy(() => loadReportingPage().then((m) => ({ default: m.ReportingPage })));
 const CasesPage = lazy(() => loadCasesPage().then((m) => ({ default: m.CasesPage })));
+const HotCustomersPage = lazy(() => loadHotCustomersPage().then((m) => ({ default: m.HotCustomersPage })));
 const CaseDetailPage = lazy(() =>
   loadCaseDetailPage().then((m) => ({ default: m.CaseDetailPage }))
 );
@@ -81,6 +83,7 @@ export const AuthenticatedApp: React.FC = () => {
               <Route path="/documents" element={<DocumentsPage />} />
               <Route path="/documents/:id" element={<DocumentDetailPage />} />
               <Route path="/reporting" element={<ReportingPage />} />
+              <Route path="/hot" element={<HotCustomersPage />} />
               <Route path="/cases" element={<CasesPage />} />
               <Route path="/cases/:id" element={<CaseDetailPage />} />
               <Route path="/mappings" element={<ServiceNowMappingPage />} />

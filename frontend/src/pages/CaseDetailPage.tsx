@@ -5,13 +5,14 @@ import { useRole } from '../auth/RoleContext';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
 import { SupportCase } from '../types';
+import { CommentThread } from '../components/CommentThread';
 import { findVendorCase } from '../data/caseColumns';
 
 export const CaseDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const { can } = useRole();
   const { showToast } = useToast();
-  const { cases, accounts, updateCase } = useSamSyncData();
+  const { cases, accounts, updateCase, notes, addNote, deleteNote } = useSamSyncData();
 
   const source = cases.find((c) => c.id === id);
   const [draft, setDraft] = useState<SupportCase | undefined>(source);
@@ -286,6 +287,22 @@ export const CaseDetailPage: React.FC = () => {
               />
             </div>
           </div>
+        </div>
+      </div>
+
+      <div className="card" style={{ marginTop: 16 }}>
+        <div className="card-header">
+          <h3>Notes</h3>
+        </div>
+        <div className="card-body">
+          <CommentThread
+            entityType="Case"
+            entityId={draft.id}
+            notes={notes.filter((n) => n.entityType === 'Case' && n.entityId === draft.id)}
+            onAddNote={addNote}
+            onDeleteNote={deleteNote}
+            canWrite={canWrite}
+          />
         </div>
       </div>
     </div>

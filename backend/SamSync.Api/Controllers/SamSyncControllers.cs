@@ -72,6 +72,11 @@ public sealed class AccountsController(ISamSyncRepository repo) : ControllerBase
         return res is null ? NotFound() : Ok(res);
     }
 
+    /// <summary>Every spell a customer was HOT, newest first, for the HOT Customers page.</summary>
+    [HttpGet("hot-history")]
+    [Authorize(Policy = AuthorizationPolicies.AccountsRead)]
+    public async Task<ActionResult<IEnumerable<HotCustomerPeriod>>> GetHotHistory(CancellationToken ct) => Ok(await repo.GetHotHistoryAsync(ct));
+
     /// <summary>
     /// ORBIT's technical health and engagement for this account, read from what ORBIT saved. SAMSync shows them
     /// as they are and never scores anything itself (db/017_orbit_account_indicators.sql).

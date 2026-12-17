@@ -9,6 +9,7 @@ import {
   CheckSquare,
   FileCode2,
   FileText,
+  Flame,
   HelpCircle,
   Home,
   Link2,
@@ -53,6 +54,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { to: '/', label: 'Home', icon: Home, end: true },
       { to: '/accounts', label: 'Accounts', icon: Building2 },
+      { to: '/hot', label: 'HOT Customers', icon: Flame },
       { to: '/calendar', label: 'Calendar', icon: Calendar },
       { to: '/consultancy', label: 'Consultancy', icon: Briefcase },
       { to: '/tasks', label: 'Consultancy Tasks', icon: CheckSquare },
