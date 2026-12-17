@@ -80,21 +80,28 @@ public static partial class ReleaseVersions
 
     /// <summary>
     /// Which product a page belongs to. docs.flexera.com keeps one page per product and major version inside a
-    /// product family's folder (snow-inventory/snow-inventory-agent-for-linux-7/), so the product is the page slug
-    /// without its major version: the Windows, macOS and Linux agents stay apart, and an older major's page
-    /// (…-linux-6/) adds its history to the same product. Pages without a slug fall back to the folder.
+    /// product family's folder (snow-inventory/snow-inventory-agent-for-linux-7/), with older releases on sub pages
+    /// under it (…-linux-7/&lt;sub page&gt;/). So the product is the page right under the family folder, without its
+    /// major version: the Windows, macOS and Linux agents stay apart, and an older major's page or a sub page adds its
+    /// history to the same product. Name is the product page's title, or null for a sub page (it has its own title).
+    /// Pages without a family folder fall back to the folder or product name.
     /// </summary>
-    public static (string Slug, string Name) Product(SharedVendorReleaseNote note)
+    public static (string Slug, string? Name) Product(SharedVendorReleaseNote note)
     {
-        var page = TrailingMajorRegex().Replace(note.PageSlug ?? string.Empty, string.Empty);
-        if (string.IsNullOrWhiteSpace(note.ProductSlug) || page.Length == 0)
+        var segments = Uri.TryCreate(note.Url, UriKind.Absolute, out var uri)
+            ? uri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries)
+            : [];
+        var family = string.IsNullOrWhiteSpace(note.ProductSlug) ? -1 : Array.LastIndexOf(segments, note.ProductSlug);
+        if (family < 0 || family + 1 >= segments.Length)
         {
             var product = string.IsNullOrWhiteSpace(note.ProductSlug) ? note.ProductName : note.ProductSlug;
             return (product, string.IsNullOrWhiteSpace(note.ProductName) ? product : note.ProductName);
         }
 
-        var name = TrailingMajorRegex().Replace((note.Title ?? string.Empty).Trim(), string.Empty).Trim();
-        return (page, name.Length > 0 ? name : note.ProductName);
+        var page = TrailingMajorRegex().Replace(segments[family + 1], string.Empty);
+        var isProductPage = family + 2 == segments.Length;
+        var title = TrailingMajorRegex().Replace((note.Title ?? string.Empty).Trim(), string.Empty).Trim();
+        return (page, isProductPage && title.Length > 0 ? title : null);
     }
 
     /// <summary>The newest release of each product (vendor + product), across all of its pages, with every release found.</summary>
@@ -102,11 +109,13 @@ public static partial class ReleaseVersions
     {
         var best = new Dictionary<string, LatestProductRelease>(StringComparer.OrdinalIgnoreCase);
         var all = new Dictionary<string, Dictionary<string, ProductRelease>>(StringComparer.OrdinalIgnoreCase);
+        var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var note in notes)
         {
             var (product, productName) = Product(note);
             if (string.IsNullOrWhiteSpace(product)) continue;
             var key = $"{note.Vendor}|{product}";
+            if (productName is not null) names[key] = productName;
 
             foreach (var r in Parse(note.ContentText))
             {
@@ -122,7 +131,7 @@ public static partial class ReleaseVersions
                 best[key] = new LatestProductRelease(
                     note.Vendor,
                     product,
-                    productName,
+                    product,
                     r.Version,
                     r.ReleaseDate,
                     note.Url,
@@ -135,12 +144,17 @@ public static partial class ReleaseVersions
         return best
             .Select(b => b.Value with
             {
+                // Named by the product's own page; only a sub page synced so far: its slug in words
+                ProductName = names.TryGetValue(b.Key, out var name) ? name : Words(b.Value.ProductSlug),
                 Versions = all[b.Key].Values.OrderByDescending(v => v.Version, Comparer<string>.Create(Compare)).ToList(),
             })
             .OrderBy(l => l.Vendor, StringComparer.OrdinalIgnoreCase)
             .ThenBy(l => l.ProductName, StringComparer.OrdinalIgnoreCase)
             .ToList();
     }
+
+    private static string Words(string slug) => string.Join(' ', slug.Split('-', StringSplitOptions.RemoveEmptyEntries)
+        .Select((w, i) => i > 0 && w is "for" or "and" or "of" ? w : char.ToUpperInvariant(w[0]) + w[1..]));
 
     private static string Clean(string line) =>
         SpacesRegex().Replace(line.Replace("\u200B", string.Empty).Replace('\u00A0', ' '), " ").Trim();
