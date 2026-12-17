@@ -612,8 +612,9 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
 
         if (existingCase is null && !string.IsNullOrWhiteSpace(number))
         {
-            existingCase = db.Cases.Local.FirstOrDefault(c => c.CaseNumber == number && c.CaseSource != FlexeraCaseSource)
-                ?? await db.Cases.FirstOrDefaultAsync(c => c.CaseNumber == number && c.CaseSource != FlexeraCaseSource, ct);
+            // Never a vendor case: those can't carry a ServiceNow ID (db/024), and they aren't this ServiceNow case.
+            existingCase = db.Cases.Local.FirstOrDefault(c => c.CaseNumber == number && c.CaseSource != FlexeraCaseSource && !c.IsVendorCase)
+                ?? await db.Cases.FirstOrDefaultAsync(c => c.CaseNumber == number && c.CaseSource != FlexeraCaseSource && !c.IsVendorCase, ct);
         }
 
         var isNew = existingCase is null;

@@ -20,7 +20,16 @@ ALTER TABLE shared.cases
 UPDATE shared.cases
    SET is_vendor_case = true
  WHERE is_vendor_case = false
-   AND case_source IN ('Flexera', 'VendorEmail');
+   AND case_source IN ('Flexera', 'VendorEmail')
+   AND servicenow_case_id IS NULL;
+
+-- A vendor case never carries a ServiceNow ID. (Linking a ServiceNow case to a vendor case later uses parent_case_id.)
+ALTER TABLE shared.cases
+    DROP CONSTRAINT IF EXISTS ck_cases_vendor_not_servicenow;
+
+ALTER TABLE shared.cases
+    ADD CONSTRAINT ck_cases_vendor_not_servicenow
+    CHECK (NOT is_vendor_case OR servicenow_case_id IS NULL);
 
 CREATE INDEX IF NOT EXISTS ix_cases_is_vendor_case
     ON shared.cases (is_vendor_case)

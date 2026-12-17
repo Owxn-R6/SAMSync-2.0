@@ -1428,11 +1428,11 @@ public sealed class PostgresSamSyncRepository(
             Id = id,
             AccountId = accountId,
             AssignedUserId = assignedUserId,
-            CaseSource = supportCase.IsVendorCase || string.IsNullOrWhiteSpace(supportCase.ServiceNowId) ? "Internal" : "ServiceNow",
+            // A case raised in SAMSync. Its ServiceNow ID comes back from the ServiceNow sync, never from the request (CaseRules).
+            CaseSource = CaseRules.Internal,
             CaseNumber = caseNumber,
             IsVendorCase = supportCase.IsVendorCase,
-            // A vendor case has no ServiceNow ID; otherwise the ServiceNow sync fills it in.
-            ServicenowCaseId = supportCase.IsVendorCase || string.IsNullOrWhiteSpace(supportCase.ServiceNowId) ? null : supportCase.ServiceNowId.Trim(),
+            ServicenowCaseId = null,
             IsActive = supportCase.IsActive,
             Priority = string.IsNullOrWhiteSpace(supportCase.Priority) ? "P3" : supportCase.Priority.Trim(),
             State = state,
@@ -1484,10 +1484,16 @@ public sealed class PostgresSamSyncRepository(
         }
 
         if (!string.IsNullOrWhiteSpace(updated.CaseNumber)) entity.CaseNumber = updated.CaseNumber.Trim();
-        // Flexera cases come from the vendor, so they stay vendor cases whatever the page sends.
-        entity.IsVendorCase = entity.CaseSource == "Flexera" || updated.IsVendorCase;
-        // The ServiceNow ID belongs to the sync; a vendor case never has one.
-        if (!entity.IsVendorCase && !string.IsNullOrWhiteSpace(updated.ServiceNowId)) entity.ServicenowCaseId = updated.ServiceNowId.Trim();
+        // A synced case's source decides the tick: Flexera cases stay vendor cases, and a case from or linked to
+        // ServiceNow can't become one. The ServiceNow ID only ever comes from the ServiceNow sync (CaseRules).
+        if (!CaseRules.VendorTickLocked(entity.CaseSource, entity.ServicenowCaseId))
+        {
+            entity.IsVendorCase = updated.IsVendorCase;
+        }
+        else if (string.Equals(entity.CaseSource, "Flexera", StringComparison.OrdinalIgnoreCase))
+        {
+            entity.IsVendorCase = true;
+        }
         entity.IsActive = updated.IsActive;
         entity.Priority = string.IsNullOrWhiteSpace(updated.Priority) ? entity.Priority : updated.Priority.Trim();
         entity.State = string.IsNullOrWhiteSpace(updated.State) ? entity.State : updated.State.Trim();

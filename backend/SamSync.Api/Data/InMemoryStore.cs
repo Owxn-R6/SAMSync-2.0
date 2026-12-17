@@ -154,7 +154,8 @@ public sealed class InMemoryStore
             Id = "cas-001", CaseNumber = "CS0482910", ServiceNowId = "sn-case-8812",
             AccountName = "Northbridge Financial Group", ContactName = "David Finch",
             AssignedUser = "Samira Patel", IsActive = true, Priority = "P2", State = "Open",
-            ShortDescription = "M365 SIM connector token refresh warning in SLM", OpenedAt = "2026-12-01"
+            ShortDescription = "M365 SIM connector token refresh warning in SLM", OpenedAt = "2026-12-01",
+            CaseSource = "ServiceNow", UpdatedOnSn = "2026-12-02 08:40"
         }
     ];
 

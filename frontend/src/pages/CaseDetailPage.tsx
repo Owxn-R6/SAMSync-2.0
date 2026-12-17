@@ -25,8 +25,10 @@ export const CaseDetailPage: React.FC = () => {
   }, [source]);
 
   const canWrite = can('cases:write');
-  // A Flexera case comes from the vendor, so it is always a vendor case.
-  const vendorLocked = source?.caseSource === 'Flexera';
+  // A synced case's source decides the tick: Flexera cases are always vendor cases, and a case from or linked to
+  // ServiceNow can't be one. KEEP IN STEP with CaseRules.VendorTickLocked in backend/SamSync.Api/Data/CaseRules.cs
+  const vendorLocked =
+    source?.caseSource === 'Flexera' || source?.caseSource === 'ServiceNow' || !!source?.serviceNowId;
 
   // Declared before the not-found return below so the hooks run in the same order on every render.
   const handleSave = () => {
@@ -116,7 +118,9 @@ export const CaseDetailPage: React.FC = () => {
                 style={{ display: 'flex', alignItems: 'center', gap: 8 }}
                 title={
                   vendorLocked
-                    ? 'Flexera cases come from the vendor, so they are always vendor cases.'
+                    ? draft.isVendorCase
+                      ? 'Flexera cases come from the vendor, so they are always vendor cases.'
+                      : 'This case is in ServiceNow, so it can\'t be a vendor case.'
                     : 'A case raised with a vendor. It has no ServiceNow ID and is never sent to ServiceNow.'
                 }
               >

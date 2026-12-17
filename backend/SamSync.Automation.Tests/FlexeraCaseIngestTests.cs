@@ -234,4 +234,25 @@ public sealed class FlexeraCaseIngestTests
         var snCase = await db.Cases.SingleAsync(c => c.CaseSource == "ServiceNow");
         Assert.Equal("ServiceNow side", snCase.ShortDescription);
     }
+
+    [Fact]
+    public async Task Pipeline_ServiceNowCaseNeverAdoptsAVendorCaseRaisedInSamSync()
+    {
+        var opts = new DbContextOptionsBuilder<PlatformDbContext>().UseInMemoryDatabase($"vendor-sn-{Guid.NewGuid():N}").Options;
+        await using var db = new PlatformDbContext(opts);
+        var pipeline = new ConnectorUpsertPipeline(NullLogger<ConnectorUpsertPipeline>.Instance);
+
+        var sn = new SharedPlatformConnection { Id = Guid.NewGuid(), PlatformType = "ServiceNow", ConnectionName = "SN", AuthMode = "OAuthClientCredentials" };
+        db.PlatformConnections.Add(sn);
+        db.Cases.Add(new SharedCase { Id = Guid.NewGuid(), CaseSource = "Internal", IsVendorCase = true, CaseNumber = "CS0002", ShortDescription = "Vendor side" });
+        await db.SaveChangesAsync();
+
+        await pipeline.UpsertAndProjectAsync(db, sn, null, "cases",
+            [new ConnectorPolledRecord("sys-2", """{"sys_id":"sys-2","number":"CS0002","short_description":"ServiceNow side"}""", null)]);
+
+        var vendor = await db.Cases.SingleAsync(c => c.IsVendorCase);
+        Assert.Equal("Vendor side", vendor.ShortDescription);
+        Assert.Null(vendor.ServicenowCaseId);
+        Assert.Equal("ServiceNow side", (await db.Cases.SingleAsync(c => c.ServicenowCaseId == "sys-2")).ShortDescription);
+    }
 }
