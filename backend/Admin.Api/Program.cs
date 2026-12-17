@@ -50,6 +50,8 @@ else
 
 builder.Services.AddAuthorization(AdminPolicies.Configure);
 
+builder.Services.AddAuthRateLimits();
+
 var app = builder.Build();
 
 app.Logger.LogInformation("Platform Admin Console API starting in {Mode} mode.", usePostgres ? "PostgreSQL" : "local demo");
@@ -61,6 +63,7 @@ app.UseStaticFiles();
 app.UseAuthentication();
 app.UseMiddleware<MustChangePasswordMiddleware>();
 app.UseAuthorization();
+app.UseRateLimiter();
 
 app.MapControllers();
 
