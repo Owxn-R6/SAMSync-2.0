@@ -391,6 +391,39 @@ app.MapPost("/api/connectors/test-draft", async (
     return Results.Ok(result);
 });
 
+app.MapPost("/api/connectors/{id:guid}/oauth/exchange", async (
+    Guid id,
+    HttpRequest httpRequest,
+    IServiceProvider sp,
+    ConnectorSyncWorker connectorWorker,
+    CancellationToken ct) =>
+{
+    if (!HasPlatformDb(sp))
+    {
+        return Results.Json(new { error = "Database connection is not configured." }, statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+
+    OAuthExchangeBody? body;
+    try
+    {
+        body = await TryReadOptionalJsonAsync<OAuthExchangeBody>(httpRequest, ct);
+    }
+    catch (JsonException)
+    {
+        return Results.BadRequest(new { error = "Request body must be valid JSON." });
+    }
+
+    if (body is null || string.IsNullOrWhiteSpace(body.Code) || string.IsNullOrWhiteSpace(body.RedirectUri))
+    {
+        return Results.BadRequest(new { error = "code and redirectUri are required." });
+    }
+
+    var result = await connectorWorker.ExchangeOAuthCodeAsync(id, body.Code, body.RedirectUri, body.ActorUserId, ct);
+    return result is null
+        ? Results.NotFound(new { error = "Platform connection not found." })
+        : Results.Ok(result);
+});
+
 app.MapPost("/api/connectors/test-all", async (
     HttpRequest httpRequest,
     IServiceProvider sp,
@@ -600,6 +633,8 @@ public sealed record TestAllConnectorsRequest(
     string? TriggeredBy = null,
     bool IncludeDisabled = false,
     string? PlatformType = null);
+
+public sealed record OAuthExchangeBody(string? Code, string? RedirectUri, Guid? ActorUserId);
 
 public sealed record TestDraftConnectorBody(
     Guid? ConnectionId,

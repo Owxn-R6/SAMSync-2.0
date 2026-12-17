@@ -87,6 +87,8 @@ public abstract class ConnectorAdapterBase(
         return CombineUrl(baseUrl, trimmed);
     }
 
+    public const string AuthorizationCodeAuthMode = "OAuthAuthorizationCode";
+
     protected async Task<(string? AccessToken, ConnectorSsrfException? SsrfError, string? ErrorMessage, int? StatusCode)> ResolveAuthAsync(
         ConnectorConnectionContext ctx,
         string defaultTokenPath,
@@ -94,6 +96,44 @@ public abstract class ConnectorAdapterBase(
     {
         var creds = ctx.Credentials;
         var authMode = (ctx.AuthMode ?? string.Empty).Trim();
+
+        if (string.Equals(authMode, AuthorizationCodeAuthMode, StringComparison.OrdinalIgnoreCase))
+        {
+            if (creds is null || string.IsNullOrWhiteSpace(creds.ClientId) || string.IsNullOrWhiteSpace(creds.ClientSecret))
+            {
+                return (null, null, "OAuth sign-in needs the client ID and client secret saved on the connection.", null);
+            }
+
+            if (string.IsNullOrWhiteSpace(creds.RefreshToken))
+            {
+                return (null, null, "Not signed in yet. Use 'Sign in' on the connection to connect a user account.", null);
+            }
+
+            var refresh = await RequestTokenAsync(ctx, defaultTokenPath, new Dictionary<string, string>
+            {
+                ["grant_type"] = "refresh_token",
+                ["client_id"] = creds.ClientId.Trim(),
+                ["client_secret"] = creds.ClientSecret.Trim(),
+                ["refresh_token"] = creds.RefreshToken.Trim(),
+            }, ct);
+
+            if (refresh.ErrorMessage is not null && refresh.StatusCode is 400 or 401)
+            {
+                return (null, refresh.SsrfError,
+                    $"{refresh.ErrorMessage} The sign-in may have expired or been revoked: sign in again on the connection.",
+                    refresh.StatusCode);
+            }
+
+            if (refresh.AccessToken is not null &&
+                !string.IsNullOrWhiteSpace(refresh.RefreshToken) &&
+                !string.Equals(refresh.RefreshToken, creds.RefreshToken, StringComparison.Ordinal) &&
+                ctx.OnRefreshTokenRotated is not null)
+            {
+                await ctx.OnRefreshTokenRotated(refresh.RefreshToken, ct);
+            }
+
+            return (refresh.AccessToken, refresh.SsrfError, refresh.ErrorMessage, refresh.StatusCode);
+        }
 
         if (string.Equals(authMode, "OAuthClientCredentials", StringComparison.OrdinalIgnoreCase))
         {
@@ -108,22 +148,18 @@ public abstract class ConnectorAdapterBase(
                 return (creds.BearerToken.Trim(), null, null, null);
             }
 
-            var tokenUrl = !string.IsNullOrWhiteSpace(creds.TokenUrl)
-                ? creds.TokenUrl.Trim()
-                : CombineUrl(ctx.BaseUrl, defaultTokenPath);
-
-            ValidatedUriResult validatedTokenUri;
-            try
-            {
-                validatedTokenUri = await UrlValidator.ValidateAsync(tokenUrl, ct);
-            }
-            catch (ConnectorSsrfException ex)
-            {
-                return (null, ex, ScrubForContext(ex.Message, creds), null);
-            }
-
             if (string.IsNullOrWhiteSpace(creds.ClientId) || string.IsNullOrWhiteSpace(creds.ClientSecret))
             {
+                // Validate the token URL first so a blocked address is still reported as SSRF.
+                try
+                {
+                    await UrlValidator.ValidateAsync(ResolveTokenUrl(ctx, defaultTokenPath), ct);
+                }
+                catch (ConnectorSsrfException ex)
+                {
+                    return (null, ex, ScrubForContext(ex.Message, creds), null);
+                }
+
                 return (null, null, "OAuth2 client_credentials requires both clientId and clientSecret.", null);
             }
 
@@ -138,41 +174,125 @@ public abstract class ConnectorAdapterBase(
                 form["scope"] = creds.Scope.Trim();
             }
 
-            using var client = _httpClientFactory.CreateClient(validatedTokenUri, TimeSpan.FromSeconds(20));
-            using var tokenReq = new HttpRequestMessage(HttpMethod.Post, validatedTokenUri.Uri)
-            {
-                Content = new FormUrlEncodedContent(form)
-            };
-            tokenReq.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-
-            using var resp = await client.SendAsync(tokenReq, ct);
-            var body = await resp.Content.ReadAsStringAsync(ct);
-
-            if (!resp.IsSuccessStatusCode)
-            {
-                var statusCode = (int)resp.StatusCode;
-                return (null, null, $"OAuth2 token request failed with HTTP {statusCode}: {ScrubForContext(Truncate(body, 300), creds)}", statusCode);
-            }
-
-            try
-            {
-                using var doc = JsonDocument.Parse(body);
-                if (doc.RootElement.TryGetProperty("access_token", out var tokenProp) &&
-                    tokenProp.ValueKind == JsonValueKind.String &&
-                    !string.IsNullOrWhiteSpace(tokenProp.GetString()))
-                {
-                    return (tokenProp.GetString()!.Trim(), null, null, (int)resp.StatusCode);
-                }
-            }
-            catch (JsonException)
-            {
-                // Handled below
-            }
-
-            return (null, null, "OAuth2 token endpoint did not return an access_token.", (int)resp.StatusCode);
+            var result = await RequestTokenAsync(ctx, defaultTokenPath, form, ct);
+            return (result.AccessToken, result.SsrfError, result.ErrorMessage, result.StatusCode);
         }
 
         return (creds?.BearerToken?.Trim(), null, null, null);
+    }
+
+    /// <summary>
+    /// Swaps the one-time code from an OAuth authorization-code sign-in for tokens. The caller stores the refresh token.
+    /// The redirect URI must be the exact one sent to the authorize page.
+    /// </summary>
+    protected async Task<OAuthCodeExchangeResult> ExchangeAuthorizationCodeCoreAsync(
+        ConnectorConnectionContext ctx,
+        string defaultTokenPath,
+        string code,
+        string redirectUri,
+        CancellationToken ct)
+    {
+        var creds = ctx.Credentials;
+        if (creds is null || string.IsNullOrWhiteSpace(creds.ClientId) || string.IsNullOrWhiteSpace(creds.ClientSecret))
+        {
+            return new OAuthCodeExchangeResult(false, null, null, "Save the client ID and client secret on the connection before signing in.");
+        }
+
+        if (string.IsNullOrWhiteSpace(code))
+        {
+            return new OAuthCodeExchangeResult(false, null, null, "The sign-in did not return a code.");
+        }
+
+        var result = await RequestTokenAsync(ctx, defaultTokenPath, new Dictionary<string, string>
+        {
+            ["grant_type"] = "authorization_code",
+            ["client_id"] = creds.ClientId.Trim(),
+            ["client_secret"] = creds.ClientSecret.Trim(),
+            ["code"] = code.Trim(),
+            ["redirect_uri"] = redirectUri,
+        }, ct, extraSecrets: code);
+
+        if (result.ErrorMessage is not null)
+        {
+            return new OAuthCodeExchangeResult(false, result.StatusCode, null, result.ErrorMessage, result.SsrfError is not null);
+        }
+
+        if (string.IsNullOrWhiteSpace(result.RefreshToken))
+        {
+            return new OAuthCodeExchangeResult(false, result.StatusCode, null,
+                "The token endpoint did not return a refresh token, so SAMSync could not stay signed in. Check that the OAuth app allows refresh tokens.");
+        }
+
+        return new OAuthCodeExchangeResult(true, result.StatusCode, result.RefreshToken.Trim(), "Signed in.");
+    }
+
+    private string ResolveTokenUrl(ConnectorConnectionContext ctx, string defaultTokenPath)
+        => !string.IsNullOrWhiteSpace(ctx.Credentials?.TokenUrl)
+            ? ctx.Credentials!.TokenUrl!.Trim()
+            : CombineUrl(ctx.BaseUrl, defaultTokenPath);
+
+    private async Task<(string? AccessToken, string? RefreshToken, ConnectorSsrfException? SsrfError, string? ErrorMessage, int? StatusCode)> RequestTokenAsync(
+        ConnectorConnectionContext ctx,
+        string defaultTokenPath,
+        Dictionary<string, string> form,
+        CancellationToken ct,
+        string? extraSecrets = null)
+    {
+        var creds = ctx.Credentials;
+        var scrubCreds = extraSecrets is null || creds is null
+            ? creds
+            : creds with { BearerToken = extraSecrets };
+
+        ValidatedUriResult validatedTokenUri;
+        try
+        {
+            validatedTokenUri = await UrlValidator.ValidateAsync(ResolveTokenUrl(ctx, defaultTokenPath), ct);
+        }
+        catch (ConnectorSsrfException ex)
+        {
+            return (null, null, ex, ScrubForContext(ex.Message, scrubCreds), null);
+        }
+
+        using var client = _httpClientFactory.CreateClient(validatedTokenUri, TimeSpan.FromSeconds(20));
+        using var tokenReq = new HttpRequestMessage(HttpMethod.Post, validatedTokenUri.Uri)
+        {
+            Content = new FormUrlEncodedContent(form)
+        };
+        tokenReq.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+
+        using var resp = await client.SendAsync(tokenReq, ct);
+        var body = await resp.Content.ReadAsStringAsync(ct);
+        var statusCode = (int)resp.StatusCode;
+
+        if (!resp.IsSuccessStatusCode)
+        {
+            return (null, null, null, $"OAuth2 token request failed with HTTP {statusCode}: {ScrubForContext(Truncate(body, 300), scrubCreds)}", statusCode);
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            if (doc.RootElement.TryGetProperty("access_token", out var tokenProp) &&
+                tokenProp.ValueKind == JsonValueKind.String &&
+                !string.IsNullOrWhiteSpace(tokenProp.GetString()))
+            {
+                string? refreshToken = null;
+                if (doc.RootElement.TryGetProperty("refresh_token", out var refreshProp) &&
+                    refreshProp.ValueKind == JsonValueKind.String &&
+                    !string.IsNullOrWhiteSpace(refreshProp.GetString()))
+                {
+                    refreshToken = refreshProp.GetString()!.Trim();
+                }
+
+                return (tokenProp.GetString()!.Trim(), refreshToken, null, null, statusCode);
+            }
+        }
+        catch (JsonException)
+        {
+            // Handled below
+        }
+
+        return (null, null, null, "OAuth2 token endpoint did not return an access_token.", statusCode);
     }
 
     protected static void ApplyAuthHeaders(HttpRequestMessage request, ConnectorConnectionContext ctx, string? oauthToken)
@@ -359,7 +479,8 @@ public abstract class ConnectorAdapterBase(
             creds.ClientSecret,
             creds.ApiKey,
             creds.Password,
-            creds.BearerToken
+            creds.BearerToken,
+            creds.RefreshToken
         };
 
         if (creds.CustomHeaders is { Count: > 0 })

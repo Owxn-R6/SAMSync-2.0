@@ -9,7 +9,9 @@ public sealed record ConnectorCredentials(
     string? BearerToken = null,
     string? TokenUrl = null,
     string? Scope = null,
-    Dictionary<string, string>? CustomHeaders = null);
+    Dictionary<string, string>? CustomHeaders = null,
+    // Set only by the OAuth authorization-code sign-in (auth mode OAuthAuthorizationCode), never typed by an admin.
+    string? RefreshToken = null);
 
 public sealed record ConnectorSecretMetadata(
     bool HasCredentials,
@@ -31,6 +33,7 @@ public static class ConnectorSecretMetadataBuilder
             clientIdDisplay is not null ||
             primarySecret is not null ||
             !string.IsNullOrWhiteSpace(creds.TokenUrl) ||
+            !string.IsNullOrWhiteSpace(creds.RefreshToken) ||
             (creds.CustomHeaders is { Count: > 0 });
 
         return new ConnectorSecretMetadata(

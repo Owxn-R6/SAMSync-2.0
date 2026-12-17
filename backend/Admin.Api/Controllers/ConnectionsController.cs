@@ -25,7 +25,7 @@ public sealed partial class ConnectionsController(IServiceProvider services) : C
         ["SnowAtlas", "SnowSLM", "Aternity", "ServiceNow", "MicrosoftGraph", "FlexeraOne", "CustomRest", "FlexeraDocs", "FlexeraCommunity"];
 
     private static readonly string[] ValidAuthModes =
-        ["OAuthClientCredentials", "BasicApiKey", "BearerToken", "ManagedIdentity", "OBO", "None"];
+        ["OAuthClientCredentials", "OAuthAuthorizationCode", "BasicApiKey", "BearerToken", "ManagedIdentity", "OBO", "None"];
 
     private static readonly string[] ValidDirections =
         ["Inbound", "Outbound", "Bidirectional"];

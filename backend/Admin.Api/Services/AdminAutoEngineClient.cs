@@ -43,6 +43,9 @@ public sealed class AdminAutoEngineClient(
     public Task<string?> TestDraftConnectorJsonAsync(object payload, CancellationToken ct)
         => SendJsonRequestAsync(HttpMethod.Post, "/api/connectors/test-draft", payload, ct);
 
+    public Task<string?> ExchangeOAuthCodeJsonAsync(Guid id, string code, string redirectUri, Guid? actorUserId, CancellationToken ct)
+        => SendJsonRequestAsync(HttpMethod.Post, $"/api/connectors/{id}/oauth/exchange", new { code, redirectUri, actorUserId }, ct);
+
     public Task<string?> TestAllConnectorsJsonAsync(string? triggeredBy, bool includeDisabled, string? platformType, CancellationToken ct)
         => SendJsonRequestAsync(HttpMethod.Post, "/api/connectors/test-all", new { triggeredBy, includeDisabled, platformType }, ct, TimeSpan.FromSeconds(120));
 

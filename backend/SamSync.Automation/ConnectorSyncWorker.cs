@@ -3,6 +3,7 @@ using System.Data;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using SamSyncOrbit.Connectors.Adapters;
 using SamSyncOrbit.Connectors.Abstractions;
 using SamSyncOrbit.Connectors.Catalog;
 using SamSyncOrbit.Connectors.Secrets;
@@ -37,6 +38,8 @@ public sealed record BulkTestResponse(
     int Blocked,
     DateTimeOffset TestedAt,
     IReadOnlyList<ConnectorTestResponse> Results);
+
+public sealed record OAuthSignInResponse(Guid ConnectionId, bool Succeeded, int? HttpStatusCode, string Message);
 
 public sealed record TestDraftConnectorRequest(
     Guid? ConnectionId,
@@ -309,6 +312,24 @@ public sealed class ConnectorSyncWorker(
             if (existingConn is not null)
             {
                 logConnectionId = existingConn.Id;
+                if (creds is not null && string.IsNullOrWhiteSpace(creds.RefreshToken) && secretStore is not null &&
+                    string.Equals(request.AuthMode?.Trim(), ConnectorAdapterBase.AuthorizationCodeAuthMode, StringComparison.OrdinalIgnoreCase))
+                {
+                    // The edit form never holds the refresh token, so a draft test of a signed-in connection reuses the stored one.
+                    try
+                    {
+                        var stored = await secretStore.GetAsync(existingConn.Id, existingConn.KeyVaultSecretRef, ct);
+                        if (!string.IsNullOrWhiteSpace(stored?.RefreshToken))
+                        {
+                            creds = creds with { RefreshToken = stored.RefreshToken };
+                        }
+                    }
+                    catch (Exception ex) when (!ct.IsCancellationRequested)
+                    {
+                        logger.LogWarning(ex, "Could not load stored sign-in during draft test for {ConnectionId}.", existingConn.Id);
+                    }
+                }
+
                 if (creds is null && secretStore is not null)
                 {
                     try
@@ -1544,6 +1565,7 @@ public sealed class ConnectorSyncWorker(
             creds?.ApiKey,
             creds?.Password,
             creds?.BearerToken,
+            creds?.RefreshToken,
             _internalKey
         };
 
@@ -1559,7 +1581,70 @@ public sealed class ConnectorSyncWorker(
         return scrubbed.Length <= 2000 ? scrubbed : scrubbed[..2000] + "...";
     }
 
-    private static ConnectorConnectionContext BuildContext(
+    /// <summary>
+    /// Finishes an OAuth authorization-code sign-in for a saved connection: swaps the code for tokens and stores
+    /// only the refresh token, encrypted with the rest of the connection's credentials.
+    /// </summary>
+    public async Task<OAuthSignInResponse?> ExchangeOAuthCodeAsync(
+        Guid connectionId,
+        string code,
+        string redirectUri,
+        Guid? actorUserId,
+        CancellationToken ct = default)
+    {
+        using var scope = scopeFactory.CreateScope();
+        var db = scope.ServiceProvider.GetService<PlatformDbContext>();
+        var secretStore = scope.ServiceProvider.GetService<IConnectorSecretStore>();
+        if (db is null || secretStore is null)
+        {
+            return new OAuthSignInResponse(connectionId, false, null, "The credential store is not configured.");
+        }
+
+        var conn = await db.PlatformConnections.FirstOrDefaultAsync(c => c.Id == connectionId && c.ArchivedAt == null, ct);
+        if (conn is null) return null;
+
+        if (!string.Equals(conn.AuthMode?.Trim(), ConnectorAdapterBase.AuthorizationCodeAuthMode, StringComparison.OrdinalIgnoreCase))
+        {
+            return new OAuthSignInResponse(conn.Id, false, null, "Set the connection's auth mode to OAuthAuthorizationCode before signing in.");
+        }
+
+        if (adapterRegistry.Resolve(conn.PlatformType) is not IOAuthAuthorizationCodeAdapter oauthAdapter)
+        {
+            return new OAuthSignInResponse(conn.Id, false, null, $"Sign-in is not supported for platform '{conn.PlatformType}'.");
+        }
+
+        var creds = await secretStore.GetAsync(conn.Id, conn.KeyVaultSecretRef, ct);
+        var ctx = BuildContext(conn, creds);
+        OAuthCodeExchangeResult result;
+        try
+        {
+            result = await oauthAdapter.ExchangeAuthorizationCodeAsync(ctx, code, redirectUri, ct);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            return new OAuthSignInResponse(conn.Id, false, null, ScrubMessage($"Sign-in failed: {ex.Message}", creds));
+        }
+
+        if (!result.Succeeded || string.IsNullOrWhiteSpace(result.RefreshToken) || creds is null)
+        {
+            return new OAuthSignInResponse(conn.Id, false, result.HttpStatusCode, ScrubMessage(result.Message, creds));
+        }
+
+        var meta = await secretStore.SaveAsync(conn.Id, conn.KeyVaultSecretRef, creds with { RefreshToken = result.RefreshToken }, actorUserId, ct);
+        conn.HasCredentials = meta.HasCredentials;
+        conn.ClientIdDisplay = meta.ClientIdDisplay;
+        conn.SecretHint = meta.SecretHint;
+        conn.UpdatedAt = DateTimeOffset.UtcNow;
+        await db.SaveChangesAsync(ct);
+
+        return new OAuthSignInResponse(conn.Id, true, result.HttpStatusCode, "Signed in. Polls now run as the account that signed in.");
+    }
+
+    private ConnectorConnectionContext BuildContext(
         SharedPlatformConnection conn,
         ConnectorCredentials? creds)
         => new(
@@ -1569,7 +1654,37 @@ public sealed class ConnectorSyncWorker(
             AuthMode: conn.AuthMode,
             TenantOrSiteKey: conn.TenantOrSiteKey,
             Credentials: creds,
-            MetadataJson: conn.MetadataJson);
+            MetadataJson: conn.MetadataJson)
+        {
+            OnRefreshTokenRotated = creds is null
+                ? null
+                : (newRefreshToken, ct) => SaveRotatedRefreshTokenAsync(conn.Id, conn.KeyVaultSecretRef, creds, newRefreshToken, ct),
+        };
+
+    /// <summary>
+    /// Keeps a refresh token the platform rotated. Uses its own scope so it never saves the poll's half-done changes.
+    /// A failure is logged, not thrown: the poll itself still has a valid access token.
+    /// </summary>
+    private async Task SaveRotatedRefreshTokenAsync(
+        Guid connectionId,
+        string? keyVaultSecretRef,
+        ConnectorCredentials creds,
+        string newRefreshToken,
+        CancellationToken ct)
+    {
+        try
+        {
+            using var scope = scopeFactory.CreateScope();
+            var store = scope.ServiceProvider.GetService<IConnectorSecretStore>();
+            if (store is null) return;
+            await store.SaveAsync(connectionId, keyVaultSecretRef, creds with { RefreshToken = newRefreshToken }, null, ct);
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            logger.LogWarning("Could not store the rotated refresh token for connection {ConnectionId}: {Error}",
+                connectionId, ScrubMessage(ex.Message, creds));
+        }
+    }
 
     private static IReadOnlyList<string>? ParseSelectedFields(string? json)
     {
