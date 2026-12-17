@@ -5,6 +5,7 @@ import { Layout } from './components/Layout';
 import { ApiClientsPage } from './pages/ApiClientsPage';
 import { AuditLogPage } from './pages/AuditLogPage';
 import { AutomationPage } from './pages/AutomationPage';
+import { ChangeTemporaryPasswordPage } from './pages/ChangeTemporaryPasswordPage';
 import { ConnectionsPage } from './pages/ConnectionsPage';
 import { DocsPage } from './pages/DocsPage';
 import { DocumentStudioPage } from './pages/DocumentStudioPage';
@@ -58,7 +59,10 @@ export const App: React.FC = () => {
       } else {
         setAccessDenied(false);
         setMe(meRes);
-        await refreshAccessRequestsCount();
+        // Issue #12: the API refuses everything else until a temporary password is changed
+        if (!meRes.mustChangePassword) {
+          await refreshAccessRequestsCount();
+        }
       }
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
@@ -108,6 +112,10 @@ export const App: React.FC = () => {
 
   if (!me) {
     return <LoginPage onLoggedIn={refreshState} />;
+  }
+
+  if (me.mustChangePassword) {
+    return <ChangeTemporaryPasswordPage email={me.email} onChanged={refreshState} onLogout={handleLogout} />;
   }
 
   return (

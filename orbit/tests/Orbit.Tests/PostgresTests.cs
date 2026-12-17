@@ -69,7 +69,7 @@ INSERT INTO orbit.configurations (config_key, value_json) VALUES ('orbit.engagem
                     Do(owner, Tables);
                     // The least ORBIT can work with. Give its real login this and no more
                     Do(owner, "GRANT USAGE ON SCHEMA shared, orbit TO " + login + "; GRANT SELECT ON shared.users TO " + login + "; GRANT SELECT, UPDATE ON shared.local_credentials TO " + login + "; GRANT INSERT ON shared.audit_log TO " + login + "; GRANT SELECT, INSERT, UPDATE ON orbit.configurations TO " + login);
-                    Saving(owner, asOrbit); Everything(owner, asOrbit);
+                    Saving(owner, asOrbit); Everything(owner, asOrbit); Stored(owner, asOrbit, login);
                 }
             }
             finally { NpgsqlConnection.ClearAllPools(); Do(all, "DROP DATABASE " + name + " WITH (FORCE)"); Do(all, "DROP ROLE " + login); }
@@ -81,6 +81,32 @@ INSERT INTO orbit.configurations (config_key, value_json) VALUES ('orbit.engagem
     static void Do(NpgsqlDataSource db, string sql) { using (var c = db.CreateCommand(sql)) c.ExecuteNonQuery(); }
     static object One(NpgsqlDataSource db, string sql) { using (var c = db.CreateCommand(sql)) return c.ExecuteScalar(); }
 #pragma warning restore CA2100
+
+    // Issue #91: the Snow Atlas readings the connector platform stores. KEEP IN STEP with orbit.platform_checks and shared.accounts in db/002 (only the parts read)
+    static void Stored(NpgsqlDataSource owner, string asOrbit, string login)
+    {
+        Section("Reading the Snow Atlas readings the connector platform stored");
+        using (var orbit = NpgsqlDataSource.Create(asOrbit))
+        {
+            Check("before the table can be read, there's simply nothing", StoredReadings.Read(orbit).Count == 0);
+            Do(owner, @"CREATE TABLE shared.accounts (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), name text NOT NULL, archived_at timestamptz);
+CREATE TABLE orbit.platform_checks (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), account_id uuid NOT NULL REFERENCES shared.accounts(id), source_platform text NOT NULL, checked_at timestamptz NOT NULL DEFAULT now(), detail_json jsonb NOT NULL DEFAULT '{}'::jsonb);
+INSERT INTO shared.accounts (id, name) VALUES ('11111111-1111-1111-1111-111111111111', 'Northwind Ltd'), ('22222222-2222-2222-2222-222222222222', 'Fabrikam Ltd');
+INSERT INTO shared.accounts (id, name, archived_at) VALUES ('33333333-3333-3333-3333-333333333333', 'Gone Ltd', now());
+INSERT INTO orbit.platform_checks (account_id, source_platform, checked_at, detail_json) VALUES
+ ('11111111-1111-1111-1111-111111111111', 'SnowAtlas', '2026-12-14T07:00:00Z', '{""total"": 400, ""reporting"": 300}'),
+ ('11111111-1111-1111-1111-111111111111', 'SnowAtlas', '2026-12-15T07:00:00Z', '{""total"": 400, ""reporting"": 390}'),
+ ('11111111-1111-1111-1111-111111111111', 'SnowSLM', '2026-12-16T07:00:00Z', '{""total"": 1}'),
+ ('22222222-2222-2222-2222-222222222222', 'SnowAtlas', '2026-12-15T07:00:00Z', '[1, 2]'),
+ ('33333333-3333-3333-3333-333333333333', 'SnowAtlas', '2026-12-15T07:00:00Z', '{""total"": 5}');
+GRANT SELECT ON shared.accounts, orbit.platform_checks TO " + login);
+            var all = StoredReadings.Read(orbit);
+            var nw = all.FirstOrDefault(r => r.Name == "Northwind Ltd");
+            Check("each customer's latest Snow Atlas reading comes back, with when it was read", all.Count == 1 && nw != null && Json.Int(nw.Reading, "reporting") == 390
+                && nw.CheckedAt == new DateTime(2026, 12, 15, 7, 0, 0, DateTimeKind.Utc) && nw.CheckedAt.Kind == DateTimeKind.Utc && Guid.TryParse(nw.CheckId, out _));
+            Check("not another platform's, an archived customer's, or one that isn't a JSON object", !all.Any(r => r.Name == "Gone Ltd" || r.Name == "Fabrikam Ltd"));
+        }
+    }
 
     static Guid Person(NpgsqlDataSource db, string email, string fullName, string pass, bool mustChange = false, string role = "Admin", string team = "SAM Technical")
     {
@@ -122,7 +148,7 @@ INSERT INTO orbit.configurations (config_key, value_json) VALUES ('orbit.engagem
     static void Everything(NpgsqlDataSource owner, string asOrbit)
     {
         Guid rob = Person(owner, "rob@softcat.example", "Rob Test", pw), eve = Person(owner, "eve@softcat.example", "Eve Test", pw, false, "ReadOnly", "Delivery");
-        Person(owner, "new@softcat.example", "New Test", pw, true); Person(owner, "guess@softcat.example", "Guess Test", pw);
+        Guid newbie = Person(owner, "new@softcat.example", "New Test", pw, true); Person(owner, "guess@softcat.example", "Guess Test", pw);
         var s = With("ORBIT_SIGNIN", "samsync", "ConnectionStrings__Default", asOrbit, "AUTH_SIGNING_KEY", signingKey, "ORBIT_ADMIN_SITE", "https://admin.example", "ORBIT_SAMSYNC_SITE", "https://samsync.example", "ORBIT_LOCK_KEY", Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
         Action<Action> open = run => WebTests.Open(s, null, () => { at = WebTests.Address; run(); });
         Section("Signing in with SAMSync's email and password");
@@ -152,6 +178,7 @@ INSERT INTO orbit.configurations (config_key, value_json) VALUES ('orbit.engagem
             Check("a wrong password and an unknown email get the same answer", SignIn("rob@softcat.example", "nope").Text("error") == SignIn("nobody@softcat.example", "nope").Text("error") && raw.Contains("\"ok\":false"));
             Check("typing database code as an email does nothing", SignIn("' OR 1=1 --", pw).Code == "wrong");
             a = SignIn("new@softcat.example", pw); Check("a temporary password from the admin console asks for a new one, and doesn't let them in yet", !a.Ok && a.Code == "change" && cookie == "");
+            Check("nor does a SAMSync cookie of theirs, until they've chosen their own (issue #12)", Ask(Bake(new Theirs(newbie, "new@softcat.example", DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeSeconds()), signingKey), "op", "enter").Code == "signin");
             string mine = "Mine-" + Guid.NewGuid().ToString("N"), stillTemp = "SELECT c.must_change_password FROM shared.local_credentials c JOIN shared.users u ON u.id = c.user_id WHERE u.email = 'new@softcat.example'";
             Func<string, string, Answer> swap = (temp, next) => Ask(null, "op", "signin", "email", "new@softcat.example", "pass", temp, "newPass", next);
             Check("a new password shorter than 12 characters is refused", swap(pw, "short-one").Code == "pass" && cookie == "" && (bool)One(owner, stillTemp));
@@ -160,6 +187,7 @@ INSERT INTO orbit.configurations (config_key, value_json) VALUES ('orbit.engagem
             Check("as is keeping the temporary one", swap(pw, pw).Code == "pass" && cookie == "" && (bool)One(owner, stillTemp));
             Check("a wrong temporary password changes nothing", swap("nope", mine).Code == "wrong" && cookie == "" && (bool)One(owner, stillTemp));
             a = swap(pw, mine); Check("the right one swaps it for their own, and lets them in", a.Ok && a.Text("me", "name") == "New Test" && cookie != "" && !(bool)One(owner, stillTemp));
+            Check("and then their SAMSync cookie works here too", Ask(Bake(new Theirs(newbie, "new@softcat.example", DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeSeconds()), signingKey), "op", "enter").Ok);
             Check("their own password now works, and the temporary one doesn't", SignIn("new@softcat.example", mine).Ok && SignIn("new@softcat.example", pw).Code == "wrong");
             Check("it's stored the way SAMSync stores it, so SAMSync accepts it too", ((string)One(owner, "SELECT c.password_hash FROM shared.local_credentials c JOIN shared.users u ON u.id = c.user_id WHERE u.email = 'new@softcat.example'")).StartsWith("pbkdf2-sha256$310000$"));
             Check("sending a new password again after that changes nothing", swap(mine, "Another-one-123456").Ok && SignIn("new@softcat.example", mine).Ok);
@@ -192,16 +220,18 @@ INSERT INTO orbit.configurations (config_key, value_json) VALUES ('orbit.engagem
             Do(owner, "GRANT INSERT ON shared.audit_log TO " + new NpgsqlConnectionStringBuilder(asOrbit).Username);
             Check("work is saved in the database", Ask(robs, "op", "save", "token", token, "store", "am", "key", "X Ltd", "value", "Zoë £ 日本").Ok && ((string)One(owner, "SELECT value_json::text FROM orbit.configurations WHERE config_key = 'orbit.workspace'")).Contains("Zoë £ 日本"));
             Check("customers are connected, with their keys locked", Ask(robs, "op", "conns", "token", token).Size("conns") == 9 && !((string)One(owner, "SELECT value_json::text FROM orbit.configurations WHERE config_key = 'orbit.workspace'")).Contains("demo-secret"));
-            Check("and can be read", Ask(robs, "op", "conn.check", "token", token, "name", "Adventure Works").Text("state") == "ok");
+            Check("but next to SAMSync ORBIT doesn't read Snow Atlas itself: the admin console's connections do (issue #91)", Ask(robs, "op", "conns", "token", token).Yes("stored")
+                && new[] { "conn.check", "conn.test", "conn.save" }.All(op => Ask(robs, "op", op, "token", token, "name", "Adventure Works", "region", "demo", "tenant", "t-x", "client", "c-x", "secret", "s-x").Code == "stored")
+                && !((string)One(owner, "SELECT value_json::text FROM orbit.configurations WHERE config_key = 'orbit.workspace'")).Contains("t-x"));
             Do(owner, "UPDATE shared.users SET is_active = false WHERE email = 'eve@softcat.example'");
             Check("turned off in SAMSync means out of ORBIT at once", Ask(eves, "op", "enter").Code == "signin");
         });
         open(() =>
         {
             var a = Ask(robs, "op", "enter"); token = a.Text("token");
-            Check("after a restart the work is still there, and so is the sign-in", a.Text("data", "am", "X Ltd") == "Zoë £ 日本" && a.Number("data", "health", "Adventure Works", "score") == 99);
+            Check("after a restart the work is still there, and so is the sign-in", a.Text("data", "am", "X Ltd") == "Zoë £ 日本");
             Check("and a page left open is told to come back in, not that it worked", Ask(robs, "op", "sync", "token", "from-before").Code == "signin");
-            Check("saved keys still work", Ask(robs, "op", "conn.check", "token", token, "name", "Adventure Works").Text("state") == "ok");
+            Check("and it still leaves reading Snow Atlas to the admin console", Ask(robs, "op", "conn.check", "token", token, "name", "Adventure Works").Code == "stored");
             Ask(robs, "op", "signout"); Check("signing out clears the cookie", cookie == "" && setCookie.Contains("1970"));
         });
         // The same people later sign in with Microsoft instead

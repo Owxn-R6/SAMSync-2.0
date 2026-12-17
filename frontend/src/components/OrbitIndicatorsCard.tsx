@@ -5,8 +5,8 @@ import { orbitDate } from './orbitIndicators';
 
 // ORBIT's technical health and engagement for one account, on the account screen.
 // Everything shown comes from ORBIT (GET /api/accounts/{id}/orbit reads what ORBIT saved). Nothing is scored or coloured here.
-// Both fields are always on the card (Owen, 2026-12-16): until ORBIT scores the customer, Technical health shows 0 and
-// Engagement stays blank, each marked Not scored.
+// Both fields are always on the card (Owen, 2026-12-16). Until ORBIT scores the customer, both show "–", marked
+// Not scored, with no note underneath; hovering the field says why instead (Owen, 2026-12-17).
 
 // The words ORBIT uses for each band. KEEP IN STEP with TBANDS in orbit/web/northstar/teams/sam-technical/team-page.js
 // and ENG_WORDS in orbit/web/northstar/teams/every-team/engagement.js
@@ -20,24 +20,32 @@ const Tile: React.FC<{
   band: OrbitBand | null;
   score: number | null;
   words: Record<OrbitBand, string>;
-  /** What the field shows before ORBIT has scored it. */
-  empty: string;
+  /** Shown on hover while the field shows "–", saying why it isn't scored. */
+  unscoredHint: string;
   children?: React.ReactNode;
-}> = ({ icon, title, band, score, words, empty, children }) => (
-  <div className="orbit-tile" data-testid={`orbit-${title.toLowerCase().replace(/\s+/g, '-')}`}>
-    <div className="orbit-tile-head">
-      {icon}
-      <span>{title}</span>
+}> = ({ icon, title, band, score, words, unscoredHint, children }) => {
+  const shown = band ? (score ?? '–') : '–';
+  const hint = shown === '–' ? unscoredHint : undefined;
+  return (
+    <div
+      className={`orbit-tile${hint ? ' orbit-tile-unscored' : ''}`}
+      data-testid={`orbit-${title.toLowerCase().replace(/\s+/g, '-')}`}
+      title={hint}
+    >
+      <div className="orbit-tile-head">
+        {icon}
+        <span>{title}</span>
+      </div>
+      <div className="orbit-tile-score">
+        <strong className={`orbit-score orbit-${band ?? 'unknown'}`} data-scored={band ? 'yes' : 'no'}>
+          {shown}
+        </strong>
+        <span className={`badge ${BADGE[band ?? 'unknown']}`}>{words[band ?? 'unknown']}</span>
+      </div>
+      {children && <div className="orbit-tile-note">{children}</div>}
     </div>
-    <div className="orbit-tile-score">
-      <strong className={`orbit-score orbit-${band ?? 'unknown'}`} data-scored={band ? 'yes' : 'no'}>
-        {band ? (score ?? '–') : empty}
-      </strong>
-      <span className={`badge ${BADGE[band ?? 'unknown']}`}>{words[band ?? 'unknown']}</span>
-    </div>
-    <div className="orbit-tile-note">{children}</div>
-  </div>
-);
+  );
+};
 
 export const OrbitIndicatorsCard: React.FC<{ data: OrbitIndicators | null; orbitUrl: string | null }> = ({ data, orbitUrl }) => {
   const open = orbitUrl ? (
@@ -52,18 +60,19 @@ export const OrbitIndicatorsCard: React.FC<{ data: OrbitIndicators | null; orbit
   } else {
     const h = data.status === 'ok' ? data.technicalHealth : null;
     const e = data.status === 'ok' ? data.engagement : null;
-    const why =
+    const notYet =
       data.status === 'unavailable'
         ? "ORBIT's data can't be read here right now."
-        : "ORBIT hasn't scored this customer yet, so this stays at 0.";
+        : "ORBIT hasn't scored this customer yet.";
+    const healthHint = h ? "ORBIT couldn't measure enough to give a score." : notYet;
+    const engagementHint = e ? "ORBIT couldn't measure enough to give a score." : notYet;
     const healthDate = h ? orbitDate(h.checkedAt) : null;
     const engDate = e ? orbitDate(e.checkedAt) : null;
     body = (
       <div className="orbit-tiles">
-        <Tile icon={<Activity size={14} />} title="Technical health" band={h ? h.band : null} score={h ? h.score : null} words={HEALTH_WORDS} empty="0">
-          {h ? (
+        <Tile icon={<Activity size={14} />} title="Technical health" band={h ? h.band : null} score={h ? h.score : null} words={HEALTH_WORDS} unscoredHint={healthHint}>
+          {h && (
             <>
-              {h.score === null && <div>ORBIT couldn't measure enough to give a score.</div>}
               {h.trend !== null && h.trend !== 0 && (
                 <div className="orbit-trend">
                   {h.trend > 0 ? <TrendingUp size={12} /> : <TrendingDown size={12} />} {h.trend > 0 ? '+' : ''}
@@ -84,16 +93,10 @@ export const OrbitIndicatorsCard: React.FC<{ data: OrbitIndicators | null; orbit
               {h.topFix && <div className="orbit-fix">Biggest fix: {h.topFix}</div>}
               {healthDate && <div className="orbit-date">Read by ORBIT on {healthDate}</div>}
             </>
-          ) : (
-            <div>{why}</div>
           )}
         </Tile>
-        <Tile icon={<Users size={14} />} title="Engagement" band={e ? e.band : null} score={e ? e.score : null} words={ENGAGEMENT_WORDS} empty="–">
-          {e ? (
-            engDate && <div className="orbit-date">Read by ORBIT on {engDate}</div>
-          ) : (
-            <div>Left blank until ORBIT scores engagement.</div>
-          )}
+        <Tile icon={<Users size={14} />} title="Engagement" band={e ? e.band : null} score={e ? e.score : null} words={ENGAGEMENT_WORDS} unscoredHint={engagementHint}>
+          {engDate && <div className="orbit-date">Read by ORBIT on {engDate}</div>}
         </Tile>
       </div>
     );

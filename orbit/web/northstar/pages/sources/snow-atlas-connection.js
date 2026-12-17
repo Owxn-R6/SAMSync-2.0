@@ -5,7 +5,8 @@
 const REGIONS = [['westeurope', 'West Europe'], ['uksouth', 'UK South'], ['eastus2', 'East US 2'], ['australiasoutheast', 'Australia Southeast']];
 /* ---------- Snow Atlas connections. The details and keys live in ORBIT's service; CONNS holds what it lets a page know (never the key) */
 // CONNS: each customer's connection, by name. CONNDEMO: whether the made-up Snow Atlas is offered. MORNING: how the last daily reading went
-const CONNS = {}; let CONNDEMO = true, MORNING = {};
+// CONNSTORED: next to SAMSync, Snow Atlas is connected in the admin console and ORBIT scores the readings it stores, so ORBIT reads nothing itself
+const CONNS = {}; let CONNDEMO = true, MORNING = {}, CONNSTORED = false;
 // SAMPLE: goes with the made-up Snow Atlas, along with the data-demoacc button
 const DEMO_ACC = { 'Harbour Lane Foods': 'harbourlane', 'Oakfield University': 'oakfield', 'Penrose Legal': 'penrose', 'Quayside Logistics': 'quayside', 'Redwood Housing': 'redwood' };   // customers with an account in the made-up Snow Atlas
 // KEEP IN STEP: the names of the steps in Test() in SnowAtlas.cs. Shown while waiting, then replaced by the real answers
@@ -14,11 +15,11 @@ const CONN_STEPS = ['Sign in', 'Devices and scans', 'Extender names', 'Extenders
 async function loadConns() {
   if (!ME.admin) return;
   const r = await api({ op: 'conns' }); if (!r.ok) return;
-  Object.keys(CONNS).forEach((k) => delete CONNS[k]); Object.assign(CONNS, r.conns); CONNDEMO = r.demo; MORNING = r.morning || {};
+  Object.keys(CONNS).forEach((k) => delete CONNS[k]); Object.assign(CONNS, r.conns); CONNDEMO = r.demo; MORNING = r.morning || {}; CONNSTORED = !!r.stored;
 }
 const clock = (t) => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 // What the daily reading last did. ORBIT reads everyone at 7am UK time, or when it's next opened
-const morningLine = () => `ORBIT reads every connected customer each morning at 7.${MORNING.at ? ` Last done ${dayAgo(MORNING.at)} at ${clock(MORNING.at)}: ${MORNING.read} read${MORNING.failed ? `, <button data-sf="fix">${MORNING.failed} couldn't be</button>` : ''}.` : ''}`;
+const morningLine = () => CONNSTORED ? `Snow Atlas is connected in the admin console${ME.console ? ` (<a href="${E(ME.console)}" target="_blank" rel="noopener noreferrer">Connections</a>)` : ''}. ORBIT scores each reading it stores there.` : `ORBIT reads every connected customer each morning at 7.${MORNING.at ? ` Last done ${dayAgo(MORNING.at)} at ${clock(MORNING.at)}: ${MORNING.read} read${MORNING.failed ? `, <button data-sf="fix">${MORNING.failed} couldn't be</button>` : ''}.` : ''}`;
 // Redraws the list only, if somebody is typing in its search
 const showConns = () => { if (S.view !== 'sources' || S.set) return; if (document.activeElement && document.activeElement.id === 'sq') redrawSrc(); else quietDraw(); };
 // What's typed in a box, without spaces at the ends

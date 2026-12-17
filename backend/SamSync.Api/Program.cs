@@ -70,6 +70,8 @@ else
 
 builder.Services.AddAuthorization(AuthorizationPolicies.Configure);
 
+builder.Services.AddAuthRateLimits();
+
 var app = builder.Build();
 
 var enableSwagger = app.Environment.IsDevelopment() &&
@@ -84,7 +86,9 @@ app.UseResponseCompression();
 app.UseCors("LocalFrontend");
 app.UseMiddleware<CsrfHeaderMiddleware>();
 app.UseAuthentication();
+app.UseMiddleware<MustChangePasswordMiddleware>();
 app.UseAuthorization();
+app.UseRateLimiter();
 app.MapControllers();
 
 app.Run();

@@ -234,11 +234,12 @@ public sealed class SamSyncApiTests(WebApplicationFactory<Program> factory) : IC
         Assert.Equal(Guid.Parse(created.Id), createJob.EntityId);
         Assert.Contains("sn-acct-99", createJob.PayloadJson);
 
-        // Now simulate case linked to ServiceNow sys_id and updated
+        // Now simulate the ServiceNow write-back linking the case to its sys_id (people can't type it), then an update
+        (await db.Cases.SingleAsync(c => c.Id == Guid.Parse(created.Id))).ServicenowCaseId = "sn-sys-456";
+        await db.SaveChangesAsync();
         await repo.UpdateCaseAsync(created.Id, new SupportCase
         {
             AccountName = "Contoso Pharma",
-            ServiceNowId = "sn-sys-456",
             Priority = "P1",
             State = "In Progress",
             ShortDescription = "Agents stopped reporting - escalated",

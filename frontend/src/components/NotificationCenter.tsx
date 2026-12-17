@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { openReconnectingEventSource } from './sseReconnect';
 import { useNavigate } from 'react-router-dom';
 import {
   Bell,
@@ -261,8 +262,6 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({ apiConne
   useEffect(() => {
     if (!useLiveApi || typeof EventSource === 'undefined') return;
 
-    const es = new EventSource('/api/notifications/stream', { withCredentials: true });
-
     const handleSyncOrCreated = (isCreated: boolean) => (event: MessageEvent) => {
       try {
         const payload = JSON.parse(event.data) as { unreadCount?: number };
@@ -282,14 +281,15 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({ apiConne
 
     const onSync = handleSyncOrCreated(false);
     const onCreated = handleSyncOrCreated(true);
-    es.addEventListener('notification-sync', onSync as EventListener);
-    es.addEventListener('notification-created', onCreated as EventListener);
+    // Reopens the stream with back-off if the server answers with an error (issue #29)
+    const stream = openReconnectingEventSource('/api/notifications/stream', {
+      attach: (es) => {
+        es.addEventListener('notification-sync', onSync as EventListener);
+        es.addEventListener('notification-created', onCreated as EventListener);
+      },
+    });
 
-    return () => {
-      es.removeEventListener('notification-sync', onSync as EventListener);
-      es.removeEventListener('notification-created', onCreated as EventListener);
-      es.close();
-    };
+    return () => stream.close();
   }, [loadNotifications, showToast, useLiveApi]);
 
   // Close popover on outside click or Escape
