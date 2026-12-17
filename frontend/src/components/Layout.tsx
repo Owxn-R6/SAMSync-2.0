@@ -229,7 +229,7 @@ export const Layout: React.FC = () => {
         {/* No top bar: everything that was in it now lives in this menu, the way ORBIT does it */}
         <div className="sidebar-brand">
           {/* The logo switches between SAMSync and ORBIT, which share one sign-in */}
-          <PlatformSwitcher orbitUrl={orbitUrl} />
+          <PlatformSwitcher orbitUrl={orbitUrl} adminConsoleUrl={canManageUsers ? adminConsoleUrl : null} />
           <div className="sidebar-brand-actions">
             {!collapsed && <NotificationCenter apiConnected={apiConnected} />}
             <button

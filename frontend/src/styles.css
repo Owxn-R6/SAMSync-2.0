@@ -830,6 +830,21 @@ a.plat-item:focus-visible {
   color: var(--muted);
 }
 
+/* The admin console, below the platforms, for admins only. KEEP IN STEP with ORBIT's 11-menu-and-cards.css */
+.plat-menu-sep {
+  height: 1px;
+  margin: 6px 4px;
+  background: var(--border);
+}
+
+.plat-logo.admin {
+  display: grid;
+  place-items: center;
+  background: #1f2937;
+  color: #f3f4f6;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+
 .plat-menu-empty {
   font-size: 12.5px;
   color: var(--muted);

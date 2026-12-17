@@ -110,6 +110,7 @@ static class WebTests
                 && raw.IndexOf("// shared/sample-data.js", StringComparison.Ordinal) == 0 && raw.IndexOf("// shared/helpers.js", StringComparison.Ordinal) < raw.IndexOf("// start.js", StringComparison.Ordinal) && raw.Contains("function draw("));
             // Owen, 16 Dec 2026: a new SAMSync account with nobody set still shows on Home, under Unassigned customers
             Check("Home lists SAMSync customers nobody looks after yet", Get("/northstar/" + js, rob) == 200 && raw.Contains("function unassignedCard(") && raw.Contains("${myCard()}${unassignedCard()}") && raw.Contains("S.cp !== 'unassigned' || unassigned().includes(c)"));
+            Check("the logo's list ends with the admin console, only when ORBIT's service gives an address (admins)", raw.Contains("${ME.console ? `") && raw.Contains("<b>Admin console</b>"));
             Check("the stylesheet is every stylesheet, and browsers keep it", Get("/northstar/" + css, rob) == 200 && last.Headers.CacheControl.ToString().Contains("immutable") && raw.StartsWith("/* styles/01-base.css */") && raw.Contains("/* styles/22-motion.css */"));
             Check("they still need a sign-in", Get("/northstar/" + js) == 401 && Get("/northstar/" + css) == 401);
             Check("asking for just the headers works, and sends no body", Send(HttpMethod.Head, "/northstar/" + js, rob) == 200 && last.Headers.CacheControl.ToString().Contains("immutable") && raw == "");

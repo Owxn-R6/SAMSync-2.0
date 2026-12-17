@@ -44,6 +44,9 @@ a.plat-item:hover, a.plat-item:focus-visible { background: var(--hover); outline
 .plat-logo { width: 32px; height: 32px; border-radius: 9px; display: block; flex-shrink: 0; }
 /* ORBIT's mark is a round badge, so it sits on the same dark tile as SAMSync's icon */
 .plat-logo.orbit { display: grid; place-items: center; background: #22103b; box-shadow: inset 0 0 0 1px rgba(238,228,255,.16); } .plat-logo.orbit img { width: 26px; height: 26px; display: block; }
+/* The admin console, below the platforms, for admins only. KEEP IN STEP with SAMSync's styles.css */
+.plat-menu-sep { height: 1px; margin: 6px 4px; background: var(--line, rgba(127,127,127,.2)); }
+.plat-logo.admin { display: grid; place-items: center; background: #1f2937; color: #f3f4f6; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); } .plat-logo.admin svg { width: 17px; height: 17px; }
 .plat-text { min-width: 0; } .plat-text b { display: block; font-size: 13.5px; font-weight: 600; } .plat-text small { display: block; font-size: 11.5px; color: var(--text-2); }
 .nav { display: flex; align-items: center; gap: 11px; width: 100%; padding: 8px 10px; border-radius: 9px; color: var(--text-2); font-weight: 500; text-align: left; transition: background .15s, color .15s; }
 a.nav { text-decoration: none; } a.nav .chev { margin-left: auto; font-size: 13px; line-height: 1; }
