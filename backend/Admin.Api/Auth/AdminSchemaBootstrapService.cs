@@ -124,6 +124,14 @@ public sealed class AdminSchemaBootstrapService(
             ADD CONSTRAINT ck_cases_source
             CHECK (case_source IN ('ServiceNow', 'VendorEmail', 'HOT', 'Internal', 'Flexera'));
 
+        -- KEEP IN STEP with db/024_case_vendor_flag.sql
+        ALTER TABLE shared.cases
+            ADD COLUMN IF NOT EXISTS is_vendor_case        boolean     NOT NULL DEFAULT false,
+            ADD COLUMN IF NOT EXISTS servicenow_updated_at timestamptz;
+
+        -- Flexera cases are always vendor cases, whatever ran first (the sync also sets this on every read).
+        UPDATE shared.cases SET is_vendor_case = true WHERE case_source = 'Flexera' AND is_vendor_case = false;
+
         CREATE TABLE IF NOT EXISTS shared.connection_datasets (
             id                       uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
             connection_id            uuid        NOT NULL REFERENCES shared.platform_connections(id) ON DELETE CASCADE,

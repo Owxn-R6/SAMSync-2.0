@@ -1379,7 +1379,7 @@ public sealed class PostgresSamSyncRepository(
         {
             Id = c.Id.ToString(),
             CaseNumber = c.CaseNumber ?? c.VendorCaseRef ?? string.Empty,
-            ServiceNowId = c.ServicenowCaseId ?? string.Empty,
+            ServiceNowId = c.IsVendorCase ? string.Empty : c.ServicenowCaseId ?? string.Empty,
             AccountName = c.AccountId is Guid aid && accounts.TryGetValue(aid, out var an) ? an : string.Empty,
             ContactName = c.ContactId is Guid cid && contacts.TryGetValue(cid, out var cn) ? cn : string.Empty,
             AssignedUser = c.AssignedUserId is Guid uid && users.TryGetValue(uid, out var un) ? un : string.Empty,
@@ -1387,7 +1387,12 @@ public sealed class PostgresSamSyncRepository(
             Priority = c.Priority ?? "P3",
             State = c.State,
             ShortDescription = c.ShortDescription ?? string.Empty,
-            OpenedAt = c.OpenedAt.ToString("yyyy-MM-dd")
+            OpenedAt = c.OpenedAt.ToString("yyyy-MM-dd"),
+            IsVendorCase = c.IsVendorCase,
+            CaseSource = c.CaseSource,
+            UpdatedOnSn = c.IsVendorCase || c.ServicenowUpdatedAt is null
+                ? string.Empty
+                : c.ServicenowUpdatedAt.Value.UtcDateTime.ToString("yyyy-MM-dd HH:mm")
         }).ToList();
     }
 
@@ -1423,9 +1428,11 @@ public sealed class PostgresSamSyncRepository(
             Id = id,
             AccountId = accountId,
             AssignedUserId = assignedUserId,
-            CaseSource = string.IsNullOrWhiteSpace(supportCase.ServiceNowId) ? "Internal" : "ServiceNow",
+            // A case raised in SAMSync. Its ServiceNow ID comes back from the ServiceNow sync, never from the request (CaseRules).
+            CaseSource = CaseRules.Internal,
             CaseNumber = caseNumber,
-            ServicenowCaseId = string.IsNullOrWhiteSpace(supportCase.ServiceNowId) ? null : supportCase.ServiceNowId.Trim(),
+            IsVendorCase = supportCase.IsVendorCase,
+            ServicenowCaseId = null,
             IsActive = supportCase.IsActive,
             Priority = string.IsNullOrWhiteSpace(supportCase.Priority) ? "P3" : supportCase.Priority.Trim(),
             State = state,
@@ -1445,6 +1452,9 @@ public sealed class PostgresSamSyncRepository(
         await TryEnqueueCaseOutboundAsync(entity, supportCase.AccountName, "Create", now, ct);
 
         supportCase.Id = id.ToString();
+        supportCase.CaseSource = entity.CaseSource;
+        supportCase.ServiceNowId = entity.ServicenowCaseId ?? string.Empty;
+        supportCase.UpdatedOnSn = string.Empty;
         supportCase.CaseNumber = caseNumber;
         supportCase.OpenedAt = entity.OpenedAt.ToString("yyyy-MM-dd");
         return supportCase;
@@ -1474,7 +1484,16 @@ public sealed class PostgresSamSyncRepository(
         }
 
         if (!string.IsNullOrWhiteSpace(updated.CaseNumber)) entity.CaseNumber = updated.CaseNumber.Trim();
-        if (!string.IsNullOrWhiteSpace(updated.ServiceNowId)) entity.ServicenowCaseId = updated.ServiceNowId.Trim();
+        // A synced case's source decides the tick: Flexera cases stay vendor cases, and a case from or linked to
+        // ServiceNow can't become one. The ServiceNow ID only ever comes from the ServiceNow sync (CaseRules).
+        if (!CaseRules.VendorTickLocked(entity.CaseSource, entity.ServicenowCaseId))
+        {
+            entity.IsVendorCase = updated.IsVendorCase;
+        }
+        else if (string.Equals(entity.CaseSource, "Flexera", StringComparison.OrdinalIgnoreCase))
+        {
+            entity.IsVendorCase = true;
+        }
         entity.IsActive = updated.IsActive;
         entity.Priority = string.IsNullOrWhiteSpace(updated.Priority) ? entity.Priority : updated.Priority.Trim();
         entity.State = string.IsNullOrWhiteSpace(updated.State) ? entity.State : updated.State.Trim();
@@ -1486,13 +1505,19 @@ public sealed class PostgresSamSyncRepository(
         entity.UpdatedAt = now;
         entity.UpdatedByUserId = actor?.Id;
 
-        AddAuditLog(actor?.Id, actorEmail, "CaseUpdated", "shared", "cases", entity.Id, new { entity.CaseNumber, entity.State, entity.Priority }, now);
+        AddAuditLog(actor?.Id, actorEmail, "CaseUpdated", "shared", "cases", entity.Id, new { entity.CaseNumber, entity.State, entity.Priority, entity.IsVendorCase }, now);
         await db.SaveChangesAsync(ct);
 
         var operation = string.IsNullOrWhiteSpace(entity.ServicenowCaseId) ? "Create" : "Update";
         await TryEnqueueCaseOutboundAsync(entity, updated.AccountName, operation, now, ct);
 
         updated.Id = id;
+        updated.IsVendorCase = entity.IsVendorCase;
+        updated.CaseSource = entity.CaseSource;
+        updated.ServiceNowId = entity.IsVendorCase ? string.Empty : entity.ServicenowCaseId ?? string.Empty;
+        updated.UpdatedOnSn = entity.IsVendorCase || entity.ServicenowUpdatedAt is null
+            ? string.Empty
+            : entity.ServicenowUpdatedAt.Value.UtcDateTime.ToString("yyyy-MM-dd HH:mm");
         return updated;
     }
 
@@ -1504,6 +1529,8 @@ public sealed class PostgresSamSyncRepository(
         CancellationToken ct)
     {
         if (outboundDispatcher is null) return;
+        // A vendor case (e.g. a Flexera case) lives with the vendor, not in ServiceNow: never create or update it there.
+        if (entity.IsVendorCase) return;
 
         var snConnection = await db.PlatformConnections.AsNoTracking()
             .Where(c => c.ArchivedAt == null

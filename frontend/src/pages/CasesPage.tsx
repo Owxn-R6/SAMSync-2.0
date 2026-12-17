@@ -7,16 +7,19 @@ export const CasesPage: React.FC = () => {
   const { cases } = useSamSyncData();
   const [search, setSearch] = useState('');
   const [activeOnly, setActiveOnly] = useState(false);
+  const [vendorFilter, setVendorFilter] = useState<'all' | 'vendor' | 'ours'>('all');
 
-  const hasFilters = search.trim() !== '' || activeOnly;
+  const hasFilters = search.trim() !== '' || activeOnly || vendorFilter !== 'all';
 
   const filtered = cases.filter((c) => {
     const matchesActive = !activeOnly || c.isActive;
+    const matchesVendor =
+      vendorFilter === 'all' || (vendorFilter === 'vendor' ? c.isVendorCase : !c.isVendorCase);
     const matchesText =
       c.caseNumber.toLowerCase().includes(search.toLowerCase()) ||
       c.accountName.toLowerCase().includes(search.toLowerCase()) ||
       c.shortDescription.toLowerCase().includes(search.toLowerCase());
-    return matchesActive && matchesText;
+    return matchesActive && matchesVendor && matchesText;
   });
 
   return (
@@ -53,6 +56,17 @@ export const CasesPage: React.FC = () => {
                 />
                 Show Active Cases Only
               </label>
+              <select
+                className="select"
+                aria-label="Filter by vendor case"
+                style={{ width: 'auto' }}
+                value={vendorFilter}
+                onChange={(e) => setVendorFilter(e.target.value as 'all' | 'vendor' | 'ours')}
+              >
+                <option value="all">All cases</option>
+                <option value="ours">ServiceNow / our cases</option>
+                <option value="vendor">Vendor cases</option>
+              </select>
               {hasFilters && (
                 <button
                   type="button"
@@ -60,6 +74,7 @@ export const CasesPage: React.FC = () => {
                   onClick={() => {
                     setSearch('');
                     setActiveOnly(false);
+                    setVendorFilter('all');
                   }}
                 >
                   Clear filters
@@ -82,6 +97,7 @@ export const CasesPage: React.FC = () => {
                   onClick={() => {
                     setSearch('');
                     setActiveOnly(false);
+                    setVendorFilter('all');
                   }}
                 >
                   Clear filters
@@ -110,6 +126,11 @@ export const CasesPage: React.FC = () => {
                         <Link to={`/cases/${c.id}`} className="table-link">
                           {c.caseNumber}
                         </Link>
+                        {c.isVendorCase && (
+                          <span className="badge badge-amber" style={{ marginLeft: 6 }} title="Vendor case">
+                            Vendor
+                          </span>
+                        )}
                       </td>
                       <td>{c.accountName}</td>
                       <td>{c.contactName}</td>

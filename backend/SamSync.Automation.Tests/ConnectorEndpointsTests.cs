@@ -485,6 +485,8 @@ public sealed class ConnectorEndpointsTests
         var cases = await verifyDb.Cases.Where(c => c.ServicenowCaseId == "case-sys-101").ToListAsync();
         Assert.Single(cases);
         Assert.Equal("CS00101", cases[0].CaseNumber);
+        Assert.False(cases[0].IsVendorCase);
+        Assert.Equal(new DateTimeOffset(2026, 12, 14, 12, 0, 0, TimeSpan.Zero), cases[0].ServicenowUpdatedAt);
     }
 
     [Fact]

@@ -25,6 +25,10 @@ export const CaseDetailPage: React.FC = () => {
   }, [source]);
 
   const canWrite = can('cases:write');
+  // A synced case's source decides the tick: Flexera cases are always vendor cases, and a case from or linked to
+  // ServiceNow can't be one. KEEP IN STEP with CaseRules.VendorTickLocked in backend/SamSync.Api/Data/CaseRules.cs
+  const vendorLocked =
+    source?.caseSource === 'Flexera' || source?.caseSource === 'ServiceNow' || !!source?.serviceNowId;
 
   // Declared before the not-found return below so the hooks run in the same order on every render.
   const handleSave = () => {
@@ -85,6 +89,7 @@ export const CaseDetailPage: React.FC = () => {
           <span className={`badge ${draft.isActive ? 'badge-green' : 'badge-gray'}`}>
             {draft.isActive ? 'Active' : 'Closed'}
           </span>
+          {draft.isVendorCase && <span className="badge badge-amber">Vendor Case</span>}
           {dirty && <span className="badge badge-amber">Unsaved Changes</span>}
           {savedNotice && !dirty && <span className="badge badge-green">Saved</span>}
         </div>
@@ -108,13 +113,34 @@ export const CaseDetailPage: React.FC = () => {
               <label>Case Number</label>
               <input className="input" disabled value={draft.caseNumber} />
             </div>
+            <div className="form-group" style={{ justifyContent: 'flex-end' }}>
+              <label
+                style={{ display: 'flex', alignItems: 'center', gap: 8 }}
+                title={
+                  vendorLocked
+                    ? draft.isVendorCase
+                      ? 'Flexera cases come from the vendor, so they are always vendor cases.'
+                      : 'This case is in ServiceNow, so it can\'t be a vendor case.'
+                    : 'A case raised with a vendor. It has no ServiceNow ID and is never sent to ServiceNow.'
+                }
+              >
+                <input
+                  type="checkbox"
+                  disabled={!canWrite || vendorLocked}
+                  checked={draft.isVendorCase}
+                  onChange={(e) => patch({ isVendorCase: e.target.checked })}
+                />
+                Is Vendor Case
+              </label>
+            </div>
             <div className="form-group">
               <label>ServiceNow ID</label>
+              {/* Filled in by the ServiceNow sync; a vendor case has none. */}
               <input
                 className="input"
-                disabled={!canWrite}
-                value={draft.serviceNowId}
-                onChange={(e) => patch({ serviceNowId: e.target.value })}
+                disabled
+                value={draft.isVendorCase ? '' : draft.serviceNowId}
+                placeholder={draft.isVendorCase ? 'Not applicable: vendor case' : 'Filled in by the ServiceNow sync'}
               />
             </div>
             <div className="form-group">
@@ -158,6 +184,9 @@ export const CaseDetailPage: React.FC = () => {
                 value={draft.priority}
                 onChange={(e) => patch({ priority: e.target.value as SupportCase['priority'] })}
               >
+                {!['P1', 'P2', 'P3', 'P4'].includes(draft.priority) && (
+                  <option value={draft.priority}>{draft.priority}</option>
+                )}
                 <option value="P1">P1</option>
                 <option value="P2">P2</option>
                 <option value="P3">P3</option>
@@ -172,6 +201,9 @@ export const CaseDetailPage: React.FC = () => {
                 value={draft.state}
                 onChange={(e) => patch({ state: e.target.value as SupportCase['state'] })}
               >
+                {!['Open', 'Awaiting Customer', 'Resolved', 'Closed'].includes(draft.state) && (
+                  <option value={draft.state}>{draft.state}</option>
+                )}
                 <option value="Open">Open</option>
                 <option value="Awaiting Customer">Awaiting Customer</option>
                 <option value="Resolved">Resolved</option>
@@ -242,7 +274,12 @@ export const CaseDetailPage: React.FC = () => {
             </div>
             <div className="form-group">
               <label>Updated On SN</label>
-              <input className="input" disabled value={draft.updatedOnSn} />
+              <input
+                className="input"
+                disabled
+                value={draft.isVendorCase ? '' : draft.updatedOnSn}
+                placeholder={draft.isVendorCase ? 'Not applicable: vendor case' : 'Filled in by the ServiceNow sync'}
+              />
             </div>
           </div>
         </div>
