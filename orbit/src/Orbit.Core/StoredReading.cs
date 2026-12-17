@@ -1,0 +1,11 @@
+// One Snow Atlas reading the connector platform stored for a SAMSync customer (orbit.platform_checks), for OrbitStore.TakeStored (issue #91)
+using System;
+using System.Collections.Generic;
+
+public sealed class StoredReading
+{
+    public string CheckId;                          // orbit.platform_checks.id, so the same reading is only scored once
+    public string Name;                             // the SAMSync account's name, which is ORBIT's customer name
+    public DateTime CheckedAt;                      // when it was read, in UTC
+    public Dictionary<string, object> Reading;      // detail_json: the reading as Snow Atlas returned it (SnowAtlas.Snapshot's shape)
+}

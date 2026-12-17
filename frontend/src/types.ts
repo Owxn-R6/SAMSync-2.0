@@ -484,6 +484,10 @@ export interface SupportCase {
   openedAt: string;
   createdOnSn: string;
   updatedOnSn: string;
+  /** Raised with a vendor (e.g. Flexera): no ServiceNow ID or "Updated On SN", never pushed to ServiceNow. */
+  isVendorCase: boolean;
+  /** Where the case came from: ServiceNow, Flexera, Internal, ... Read-only. */
+  caseSource?: string;
   resolvedAt?: string;
   closedAt?: string;
 }

@@ -9,8 +9,19 @@ public static class PasswordHashing
     private const int SaltSize = 16;
     private const int KeySize = 32;
 
-    /// <summary>Checked when the email is unknown, so the answer takes as long as for a real account and nobody can fish for accounts.</summary>
-    public const string UnknownUserHash = "pbkdf2-sha256$310000$AAAAAAAAAAAAAAAAAAAAAA==$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+    /// <summary>A hash nobody's password matches, with the same cost as a real one.</summary>
+    private const string NobodyHash =
+        "pbkdf2-sha256$310000$AAAAAAAAAAAAAAAAAAAAAA==$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+
+    /// <summary>
+    /// Issue #14: spends the same time as checking a real password, for an email or client id that doesn't exist,
+    /// so the answer's timing doesn't tell a caller which ones do. Always false.
+    /// </summary>
+    public static bool VerifyAgainstNobody(string? providedPassword)
+    {
+        VerifyPassword(NobodyHash, string.IsNullOrEmpty(providedPassword) ? "x" : providedPassword);
+        return false;
+    }
 
     public static string HashPassword(string password)
     {

@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using SamSyncOrbit.SharedData;
 using SamSyncOrbit.SharedData.Entities;
@@ -48,6 +50,16 @@ public sealed class OutboxNotificationWorker(
         }
     }
 
+    /// <summary>Attempts an event gets before it is dead-lettered (issue #28).</summary>
+    public const int MaxAttempts = 5;
+
+    /// <summary>Key in the event's payload where the worker keeps which channel reached whom, between attempts.</summary>
+    public const string DeliveryStateKey = "_delivery";
+
+    /// <summary>Wait before attempt n+1: 30s, 2m, 8m, 32m (capped at an hour).</summary>
+    public static TimeSpan BackoffAfter(int failedAttempts) =>
+        TimeSpan.FromSeconds(Math.Min(3600, 30 * Math.Pow(4, Math.Max(0, failedAttempts - 1))));
+
     public async Task<int> ProcessPendingBatchAsync(CancellationToken ct)
     {
         await _processingLock.WaitAsync(ct);
@@ -55,12 +67,17 @@ public sealed class OutboxNotificationWorker(
         {
             using var scope = scopeFactory.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            var startedAt = DateTimeOffset.UtcNow;
 
-            var pending = await db.OutboxEvents
-                .Where(e => e.Status == "Pending")
-                .OrderBy(e => e.CreatedAt)
+            // Events waiting out a back-off stay Pending, so read a few more than we'll handle and skip those
+            var pending = (await db.OutboxEvents
+                    .Where(e => e.Status == "Pending")
+                    .OrderBy(e => e.CreatedAt)
+                    .Take(100)
+                    .ToListAsync(ct))
+                .Where(e => NextAttemptAt(e) is not { } next || next <= startedAt)
                 .Take(25)
-                .ToListAsync(ct);
+                .ToList();
 
             if (pending.Count == 0)
             {
@@ -81,21 +98,38 @@ public sealed class OutboxNotificationWorker(
             {
                 try
                 {
-                    using var doc = JsonDocument.Parse(evt.PayloadJson);
+                    var payload = JsonNode.Parse(evt.PayloadJson) as JsonObject ?? new JsonObject();
+                    var state = payload[DeliveryStateKey] as JsonObject ?? new JsonObject();
+                    var reached = state["recipients"] as JsonObject ?? new JsonObject();
+                    payload.Remove(DeliveryStateKey);
+
+                    using var doc = JsonDocument.Parse(payload.ToJsonString());
                     var root = doc.RootElement;
 
                     var title = ReadString(root, "title") ?? evt.EventType;
-                    var message = ReadString(root, "message") ?? evt.PayloadJson;
+                    var message = ReadString(root, "message") ?? payload.ToJsonString();
                     var deepLinkUrl = ReadString(root, "deepLinkUrl");
                     var explicitChannels = ReadStringSet(root, "channels");
 
                     var recipients = ResolveRecipients(root, activeUsers, usersById);
+                    var stillFailing = new List<string>();
+                    var gaveUp = new List<string>();
+                    var lastAttempt = evt.RetryCount + 1 >= MaxAttempts;
 
                     foreach (var recipient in recipients)
                     {
                         var dedupeKey = $"outbox-{evt.Id:N}-{recipient.Id:N}";
-                        var exists = await db.Notifications.AnyAsync(n => n.DedupeKey == dedupeKey, ct);
-                        if (exists) continue;
+                        var recipientKey = recipient.Id.ToString("N");
+                        var done = reached[recipientKey] as JsonObject;
+                        var existing = await db.Notifications.FirstOrDefaultAsync(n => n.DedupeKey == dedupeKey, ct);
+
+                        // A recipient handled before this delivery state existed, or fully handled earlier
+                        if (existing is not null && done is null)
+                        {
+                            continue;
+                        }
+
+                        done ??= new JsonObject();
 
                         userPrefsById.TryGetValue(recipient.Id, out var prefRow);
                         var prefs = NotificationChannelPreferences.Parse(prefRow?.ChannelsJson);
@@ -104,7 +138,7 @@ public sealed class OutboxNotificationWorker(
                         var storeInApp = prefs.InApp || inAppExplicit;
 
                         var now = DateTimeOffset.UtcNow;
-                        var notification = new PlatformNotification
+                        var notification = existing ?? new PlatformNotification
                         {
                             Id = Guid.NewGuid(),
                             RecipientUserId = recipient.Id,
@@ -118,22 +152,58 @@ public sealed class OutboxNotificationWorker(
                             CreatedAt = now
                         };
 
-                        var logs = new List<ChannelDeliveryLog>
-                        {
-                            new("in_app", storeInApp ? "Delivered" : "Muted", now, storeInApp ? null : "Disabled in user preferences")
-                        };
+                        var logs = existing is null
+                            ? new List<ChannelDeliveryLog>
+                            {
+                                new("in_app", storeInApp ? "Delivered" : "Muted", now, storeInApp ? null : "Disabled in user preferences")
+                            }
+                            : ReadLogs(existing.DeliveryLogsJson);
 
                         var dispatchCtx = new NotificationDispatchContext(notification, recipient, prefs, explicitChannels);
                         foreach (var channel in _channels)
                         {
-                            if (channel.IsConfigured || (explicitChannels is not null && explicitChannels.Contains(channel.ChannelName)))
+                            if (!channel.IsConfigured && !(explicitChannels is not null && explicitChannels.Contains(channel.ChannelName)))
                             {
-                                var log = await channel.SendAsync(dispatchCtx, ct);
-                                logs.Add(log);
+                                continue;
                             }
+
+                            // Only channels that haven't reached this person yet, so a retry never sends twice
+                            if (done[channel.ChannelName] is JsonValue prior && prior.GetValue<string>() != "Retrying")
+                            {
+                                continue;
+                            }
+
+                            var log = await channel.SendAsync(dispatchCtx, ct);
+                            if (log.Status == "Failed" && log.Retryable)
+                            {
+                                if (lastAttempt)
+                                {
+                                    log = log with { Detail = $"{log.Detail} (gave up after {MaxAttempts} attempts)", Retryable = false };
+                                    gaveUp.Add($"{channel.ChannelName} to {recipient.Email}: {log.Detail}");
+                                }
+                                else
+                                {
+                                    log = log with { Status = "Retrying" };
+                                }
+                            }
+
+                            if (log.Status == "Retrying")
+                            {
+                                stillFailing.Add($"{channel.ChannelName} to {recipient.Email}: {log.Detail}");
+                            }
+
+                            done[channel.ChannelName] = log.Status;
+                            logs.RemoveAll(l => l.Channel == channel.ChannelName);
+                            logs.Add(log);
                         }
 
-                        if (storeInApp)
+                        reached[recipientKey] = done;
+
+                        if (existing is not null)
+                        {
+                            existing.DeliveryLogsJson = JsonSerializer.Serialize(logs, JsonOptions);
+                        }
+                        else if (storeInApp)
                         {
                             notification.DeliveryLogsJson = JsonSerializer.Serialize(logs, JsonOptions);
                             db.Notifications.Add(notification);
@@ -141,16 +211,40 @@ public sealed class OutboxNotificationWorker(
                         }
                     }
 
-                    evt.Status = "Processed";
-                    evt.LastError = null;
-                    evt.ProcessedAt = DateTimeOffset.UtcNow;
-                    processedCount++;
+                    if (gaveUp.Count > 0)
+                    {
+                        // Issue #28: out of attempts. Kept as DeadLetter so the admin console's count shows it
+                        evt.RetryCount++;
+                        evt.Status = "DeadLetter";
+                        evt.LastError = Truncate(string.Join("; ", gaveUp), 2000);
+                        evt.ProcessedAt = DateTimeOffset.UtcNow;
+                        logger.LogError("Outbox event {EventId} dead-lettered after {RetryCount} attempts: {Error}", evt.Id, evt.RetryCount, evt.LastError);
+                    }
+                    else if (stillFailing.Count == 0)
+                    {
+                        evt.Status = "Processed";
+                        evt.LastError = null;
+                        evt.ProcessedAt = DateTimeOffset.UtcNow;
+                        processedCount++;
+                    }
+                    else
+                    {
+                        // Issue #28: a channel that may work later keeps the event Pending, with back-off
+                        evt.RetryCount++;
+                        evt.LastError = Truncate(string.Join("; ", stillFailing), 2000);
+                        state["nextAttemptAt"] = DateTimeOffset.UtcNow.Add(BackoffAfter(evt.RetryCount)).ToString("O");
+                        logger.LogWarning("Outbox event {EventId} will be retried (attempt {RetryCount}): {Error}", evt.Id, evt.RetryCount, evt.LastError);
+                    }
+
+                    state["recipients"] = reached;
+                    payload[DeliveryStateKey] = state;
+                    evt.PayloadJson = payload.ToJsonString();
                 }
                 catch (Exception ex) when (!ct.IsCancellationRequested)
                 {
                     evt.RetryCount++;
                     evt.LastError = ex.Message;
-                    evt.Status = evt.RetryCount >= 5 ? "DeadLetter" : "Pending";
+                    evt.Status = evt.RetryCount >= MaxAttempts ? "DeadLetter" : "Pending";
                     logger.LogWarning(ex, "Failed to process outbox event {EventId} (attempt {RetryCount})", evt.Id, evt.RetryCount);
                 }
             }
@@ -163,6 +257,44 @@ public sealed class OutboxNotificationWorker(
             _processingLock.Release();
         }
     }
+
+    /// <summary>When a Pending event that failed before may be tried again, or null to try it now.</summary>
+    public static DateTimeOffset? NextAttemptAt(PlatformOutboxEvent evt)
+    {
+        if (evt.RetryCount == 0 || !evt.PayloadJson.Contains(DeliveryStateKey, StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        try
+        {
+            var raw = (JsonNode.Parse(evt.PayloadJson) as JsonObject)?[DeliveryStateKey]?["nextAttemptAt"]?.GetValue<string>();
+            return DateTimeOffset.TryParse(raw, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var at) ? at : null;
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)
+        {
+            return null;
+        }
+    }
+
+    private static List<ChannelDeliveryLog> ReadLogs(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return [];
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<List<ChannelDeliveryLog>>(json, JsonOptions) ?? [];
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
+    }
+
+    private static string Truncate(string value, int max) => value.Length <= max ? value : value[..max];
 
     private static List<SharedUser> ResolveRecipients(
         JsonElement root,

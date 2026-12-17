@@ -26,6 +26,37 @@ public sealed class ApiClientAuthService(
 
     private static readonly byte[] FallbackDevKeyBytes = RandomNumberGenerator.GetBytes(32);
 
+    /// <summary>Issue #14: wrong secrets allowed per client within <see cref="SecretFailureWindow"/> before it is locked.</summary>
+    public const int MaxSecretFailures = 5;
+    public static readonly TimeSpan SecretFailureWindow = TimeSpan.FromMinutes(15);
+    public static readonly TimeSpan SecretLockoutDuration = TimeSpan.FromMinutes(15);
+
+    private sealed record SecretFailures(int Count, DateTimeOffset FirstAt, DateTimeOffset? LockedUntil);
+
+    // Per replica, in memory: only real client ids are tracked, so it can't be grown by guessing ids.
+    // With several replicas an attacker gets MaxSecretFailures per replica; the rate limiter on /api/auth/token caps the rest.
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, SecretFailures> _secretFailures = new(StringComparer.Ordinal);
+
+    public bool IsSecretLockedOut(string clientId, DateTimeOffset now) =>
+        _secretFailures.TryGetValue(clientId, out var f) && f.LockedUntil is { } until && until > now;
+
+    private void RecordWrongSecret(string clientId, DateTimeOffset now)
+    {
+        _secretFailures.AddOrUpdate(
+            clientId,
+            _ => new SecretFailures(1, now, MaxSecretFailures <= 1 ? now.Add(SecretLockoutDuration) : null),
+            (_, f) =>
+            {
+                if ((f.LockedUntil is { } until && until <= now) || now - f.FirstAt > SecretFailureWindow)
+                {
+                    f = new SecretFailures(0, now, null);
+                }
+
+                var count = f.Count + 1;
+                return new SecretFailures(count, f.FirstAt, count >= MaxSecretFailures ? now.Add(SecretLockoutDuration) : f.LockedUntil);
+            });
+    }
+
     private sealed record ApiAccessTokenPayload(
         Guid Sub,
         string Cid,
@@ -119,20 +150,27 @@ public sealed class ApiClientAuthService(
 
         var entity = await db.ApiClients
             .FirstOrDefaultAsync(c => c.ClientId == normalizedId, ct);
-        if (entity is null || !entity.IsActive)
+        if (entity is null || !entity.IsActive || (entity.ExpiresAt.HasValue && entity.ExpiresAt.Value <= now))
         {
+            // Issue #14: as slow as a real check, so the timing doesn't say which client ids exist
+            PasswordHashing.VerifyAgainstNobody(clientSecret);
             return null;
         }
 
-        if (entity.ExpiresAt.HasValue && entity.ExpiresAt.Value <= now)
+        // Issue #14: after too many wrong secrets the client is refused for a while, without spending a hash on it
+        if (IsSecretLockedOut(entity.ClientId, now))
         {
+            logger.LogWarning("API client {ClientId} is locked out after repeated wrong secrets.", entity.ClientId);
             return null;
         }
 
         if (!PasswordHashing.VerifyPassword(entity.SecretHash, clientSecret.Trim()))
         {
+            RecordWrongSecret(entity.ClientId, now);
             return null;
         }
+
+        _secretFailures.TryRemove(entity.ClientId, out _);
 
         if (entity.LastUsedAt is null || (now - entity.LastUsedAt.Value) > TimeSpan.FromSeconds(60))
         {

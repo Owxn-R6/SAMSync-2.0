@@ -89,6 +89,10 @@ public class OrbitStore
     public string AdminSite = "";   // where that is, for admins' menu
     public string SamSyncSite = "";   // where SAMSync is, for the switcher on the logo (everybody next to SAMSync)
     public ISamSyncFeed SamSync;   // SAMSync's customers (SamSyncFeed.cs). Null on a PC
+    // Issue #91 (Owen, 17 Dec 2026): next to SAMSync, Snow Atlas is connected in the admin console and the connector platform stores each reading,
+    // which ORBIT scores (TakeStored). ORBIT then doesn't read Snow Atlas itself: no saved keys, no morning reading, no Read now. False on a PC
+    public bool StoredReadingsOnly;
+    const string StoredSay = "Snow Atlas is connected in the admin console now, under Connections. ORBIT scores each reading it stores.";
     // Adds SAMSync's customers to an answer, unless the page already has this read (srev is the v it last got)
     void SamSyncTo(Dictionary<string, object> q, Dictionary<string, object> a)
     {
@@ -175,7 +179,7 @@ public class OrbitStore
         if (op == "person") { SavePerson(me, q, a); return; }
         if (op == "reset") { Reset(me, q, a); return; }
         if (op == "active") { SetActive(me, q, a); return; }
-        if (op == "conns") { Seed(); a["conns"] = Conns.ToDictionary(c => c.Key, c => (object)Shown(c.Key, (Dictionary<string, object>)c.Value)); a["demo"] = !RealConnections; a["morning"] = Bag(db, "morning"); return; }
+        if (op == "conns") { Seed(); a["conns"] = Conns.ToDictionary(c => c.Key, c => (object)Shown(c.Key, (Dictionary<string, object>)c.Value)); a["demo"] = !RealConnections; a["morning"] = Bag(db, "morning"); a["stored"] = StoredReadingsOnly; return; }
         if (op == "conn.save") { SaveConn(me, q, a); return; }
         throw new Refused("bad", "That request wasn't understood.");
     }
@@ -522,6 +526,7 @@ public class OrbitStore
 
     void SaveConn(Dictionary<string, object> me, Dictionary<string, object> q, Dictionary<string, object> a)
     {
+        if (StoredReadingsOnly) throw new Refused("stored", StoredSay);
         string name = Str(q, "name"), secret;
         if (name.Trim() == "" || name.Length > 200) throw new Refused("bad", "That request wasn't understood.");
         Seed();
@@ -546,6 +551,7 @@ public class OrbitStore
             me = Who(Str(q, "token"), visitor);
             if (Bool(me, "mustChange")) throw new Refused("change", "Choose your own password first.");
             if (!Bool(me, "admin")) throw new Refused("denied", "Only an ORBIT admin can do that.");
+            if (StoredReadingsOnly) throw new Refused("stored", StoredSay);
             if (engine == null) throw new Refused("engine", "ORBIT's engine isn't installed here.");
             Seed();
             if (test) c = Details(name, q, out secret);
@@ -639,7 +645,7 @@ public class OrbitStore
         // Who's due: nobody has tried since 7am, or it failed in a way worth trying again, an hour apart and 3 times a day at most
         lock (gate)
         {
-            if (reading || broken != null || engine == null || People.Count == 0) return 0;
+            if (StoredReadingsOnly || reading || broken != null || engine == null || People.Count == 0) return 0;
             try { Seed(); } catch (Refused) { return 0; }
             DateTime seven = LastSeven(utc);
             due = Conns.Where(x => { var c = (Dictionary<string, object>)x.Value; DateTime tried = Date(c, "triedAt");
@@ -678,6 +684,42 @@ public class OrbitStore
         }
         finally { lock (gate) reading = false; }
         return read;
+    }
+
+    // ------------------------------------------------------------ stored readings (issue #91)
+    // The connector platform reads each SAMSync customer's Snow Atlas and stores the reading in orbit.platform_checks, with no score (Owen, 16 Dec 2026).
+    // ORBIT scores them here, with its own targets, and keeps them as it keeps its own readings: data.health and its history, so the pages,
+    // the trend and SAMSync's account screen (db/017) all work as before. A customer ORBIT also reads itself keeps whichever reading is newer.
+    // readings: the latest one per customer. score: OrbitEngine.ScoreStored. Returns how many customers got a new score
+    public int TakeStored(IList<StoredReading> readings, Func<IDictionary<string, Dictionary<string, object>>, DateTime, Dictionary<string, Dictionary<string, object>>> score, DateTime utc)
+    {
+        if (readings == null || score == null) return 0;
+        // One per customer name: two SAMSync accounts with the same name would otherwise fight over one score
+        var latest = readings.Where(r => r != null && !string.IsNullOrWhiteSpace(r.Name) && r.Reading != null)
+            .GroupBy(r => r.Name.Trim(), StringComparer.Ordinal).Select(g => g.OrderByDescending(r => r.CheckedAt).First()).ToList();
+        if (latest.Count == 0) return 0;
+        lock (gate)
+        {
+            if (broken != null) return 0;
+            var taken = Bag(db, "stored");
+            var fresh = latest.Where(r => Str(taken, r.Name.Trim()) != r.CheckId).ToList();
+            if (fresh.Count == 0) return 0;
+            // Everyone's go in, not only the new ones, so agent versions are judged across the whole fleet
+            var scores = score(latest.ToDictionary(r => r.Name.Trim(), r => r.Reading, StringComparer.Ordinal), utc);
+            var health = Bag((Dictionary<string, object>)db["data"], "health");
+            int n = 0;
+            foreach (var r in fresh)
+            {
+                string name = r.Name.Trim(); taken[name] = r.CheckId;
+                Dictionary<string, object> h; object had;
+                if (scores == null || !scores.TryGetValue(name, out h) || h == null) continue;   // nothing worth scoring: the last good score stays
+                if (health.TryGetValue(name, out had) && had is Dictionary<string, object> && Date((Dictionary<string, object>)had, "checkedAt") > r.CheckedAt) continue;
+                h["checkedAt"] = r.CheckedAt.ToUniversalTime().ToString("o"); h["from"] = "stored";
+                Trend(name, h, r.CheckedAt.ToUniversalTime()); health[name] = h; n++;
+            }
+            Commit(n > 0);
+            return n;
+        }
     }
 
     // One score per customer per UK day, kept for a year (Rob, 15 Dec 2026). The trend is the change since about a week ago.

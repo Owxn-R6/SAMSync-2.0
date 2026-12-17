@@ -11,6 +11,8 @@ export const AutomationPage: React.FC<AutomationPageProps> = ({ onToast }) => {
   const [tab, setTab] = useState<'rules' | 'runs' | 'visual'>('rules');
   const [appFilter, setAppFilter] = useState<'all' | 'samsync' | 'orbit'>('all');
   const [engineConfigured, setEngineConfigured] = useState(false);
+  // Issue #29: set when the engine didn't answer and the page shows what the database has instead
+  const [engineError, setEngineError] = useState<string | null>(null);
   const [visualWorkflowUrl, setVisualWorkflowUrl] = useState<string | null>(null);
   const [rules, setRules] = useState<AutomationRule[]>([]);
   const [runs, setRuns] = useState<AutomationJobRun[]>([]);
@@ -30,12 +32,14 @@ export const AutomationPage: React.FC<AutomationPageProps> = ({ onToast }) => {
     try {
       const res = await adminApi.get<{
         engineConfigured: boolean;
+        engineError?: string | null;
         visualWorkflowUrl: string | null;
         rules: AutomationRule[];
         runs: AutomationJobRun[];
         watermarks: SyncWatermark[];
       }>('/api/automation/overview');
       setEngineConfigured(res.engineConfigured);
+      setEngineError(res.engineError ?? null);
       setVisualWorkflowUrl(res.visualWorkflowUrl);
       setRules(res.rules ?? []);
       setRuns(res.runs ?? []);
@@ -155,8 +159,16 @@ export const AutomationPage: React.FC<AutomationPageProps> = ({ onToast }) => {
                 </button>
               ))}
             </div>
-            <span className={`pill ${engineConfigured ? 'pill-green' : 'pill-amber'}`}>
-              Engine: {engineConfigured ? 'ca-auto-engine Connected' : 'Fallback / Demo'}
+            <span
+              className={`pill ${engineConfigured && !engineError ? 'pill-green' : 'pill-amber'}`}
+              title={engineError ? `ca-auto-engine didn't answer: ${engineError}` : undefined}
+            >
+              Engine:{' '}
+              {engineError
+                ? "Not answering, showing what's saved"
+                : engineConfigured
+                  ? 'ca-auto-engine Connected'
+                  : 'Fallback / Demo'}
             </span>
           </div>
           <div className="table-wrap">

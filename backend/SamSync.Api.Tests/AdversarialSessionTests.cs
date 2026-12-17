@@ -12,7 +12,7 @@ using Xunit;
 
 namespace SamSync.Api.Tests;
 
-/// <summary>A password change signs out older sessions, a temporary password only lets you choose your own, and guesses lock the account.</summary>
+/// <summary>A password change signs out older sessions, a temporary password marks the session, and guesses lock the account.</summary>
 public sealed class AdversarialSessionTests
 {
     private const string SigningKey = "test-signing-key-at-least-32-chars-0123456789";
@@ -93,15 +93,12 @@ public sealed class AdversarialSessionTests
     }
 
     [Fact]
-    public async Task A_temporary_password_only_reaches_the_sign_in_endpoints()
+    public async Task A_temporary_password_marks_the_session_for_MustChangePasswordMiddleware()
     {
         using var provider = BuildServices(out var config, mustChangePassword: true);
-        var token = Issue(provider, config);
+        var principal = await Authenticate(provider, Issue(provider, config));
 
-        Assert.Null(await Authenticate(provider, token, "/api/accounts"));
-        Assert.Null(await Authenticate(provider, token, "/api/authx"));
-        Assert.NotNull(await Authenticate(provider, token, "/api/auth/me"));
-        Assert.NotNull(await Authenticate(provider, token, "/api/auth/change-password"));
+        Assert.True(principal!.HasClaim(SignedCookieAuthHandler.MustChangePasswordClaim, "true"));
     }
 
     /// <summary>

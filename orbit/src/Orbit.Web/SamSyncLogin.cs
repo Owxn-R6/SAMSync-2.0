@@ -42,6 +42,7 @@ public sealed class SamSyncLogin
         // SAMSync's admins can view it as somebody else. ORBIT doesn't allow that: its log would name the wrong person
         if (Json.Str(d, "ImpersonatingUserId") != "" || !Guid.TryParse(Json.Str(d, "UserId"), out id)) return null;
         // 5 seconds of slack: the change is stamped with the database's clock, the cookie with this server's
+        // Issue #12: no cookie for a temporary password until it's changed. KEEP IN STEP with SamSync.Api/Auth/MustChangePasswordMiddleware.cs
         long issued = until - (long)(Json.Bool(d, "RememberMe") ? RememberedLasts : Lasts).TotalSeconds + 5;
         using (var ask = data.CreateCommand("SELECT u.email::text, u.full_name, u.app_role, u.team_name FROM shared.users u LEFT JOIN shared.local_credentials c ON c.user_id = u.id WHERE u.id = @id AND u.is_active AND u.archived_at IS NULL AND (c.user_id IS NULL OR (NOT c.must_change_password AND floor(extract(epoch FROM c.password_updated_at)) <= @issued))"))
         {

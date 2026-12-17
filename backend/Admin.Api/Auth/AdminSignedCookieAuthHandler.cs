@@ -26,6 +26,8 @@ public sealed class AdminSignedCookieAuthHandler(
     : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
 {
     public const string SchemeName = "SignedCookieAuth";
+    /// <summary>Issue #12: set while the signed-in person still has a temporary password. See MustChangePasswordMiddleware.</summary>
+    public const string MustChangePasswordClaim = "must_change_password";
     public const string CookieName = "samsync_session";
 
     private sealed record SessionTokenPayload(
@@ -146,15 +148,13 @@ public sealed class AdminSignedCookieAuthHandler(
             return AuthenticateResult.NoResult();
         }
 
-        // The same rules as SAMSync's SignedCookieAuthHandler: a password change signs out older sessions,
-        // and a temporary password only lets them choose their own.
+        // The same rules as SAMSync's SignedCookieAuthHandler: a password change or reset signs out older sessions.
         var cred = await db.LocalCredentials.AsNoTracking()
             .Where(c => c.UserId == actorUser.Id)
             .Select(c => new { c.PasswordUpdatedAt, c.MustChangePassword })
             .FirstOrDefaultAsync(Context.RequestAborted);
         if (cred is not null &&
-            (SessionCookieRules.IssuedBeforePasswordChange(payload.ExpiresAtUnix, payload.RememberMe, cred.PasswordUpdatedAt) ||
-             (cred.MustChangePassword && !Request.Path.StartsWithSegments("/api/auth"))))
+            SessionCookieRules.IssuedBeforePasswordChange(payload.ExpiresAtUnix, payload.RememberMe, cred.PasswordUpdatedAt))
         {
             return AuthenticateResult.NoResult();
         }
@@ -172,6 +172,12 @@ public sealed class AdminSignedCookieAuthHandler(
             new("app_role", actorRole),
             new("remember_me", payload.RememberMe ? "true" : "false"),
         };
+
+        // Issue #12: read on every request, so changing the password lifts the block at once without a new cookie.
+        if (cred?.MustChangePassword == true)
+        {
+            claims.Add(new Claim(MustChangePasswordClaim, "true"));
+        }
 
         var identity = new ClaimsIdentity(claims, SchemeName);
         var principal = new ClaimsPrincipal(identity);

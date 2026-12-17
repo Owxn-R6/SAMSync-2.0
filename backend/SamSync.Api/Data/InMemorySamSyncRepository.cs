@@ -401,6 +401,10 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         {
             supportCase.OpenedAt = DateTime.UtcNow.ToString("yyyy-MM-dd");
         }
+        // ServiceNow details only come from the ServiceNow sync (CaseRules).
+        supportCase.CaseSource = CaseRules.Internal;
+        supportCase.ServiceNowId = string.Empty;
+        supportCase.UpdatedOnSn = string.Empty;
         store.Cases.Insert(0, supportCase);
         return Task.FromResult(supportCase);
     }
@@ -409,7 +413,16 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
     {
         var idx = store.Cases.FindIndex(c => c.Id == id);
         if (idx < 0) return Task.FromResult<SupportCase?>(null);
+        var existing = store.Cases[idx];
         updated.Id = id;
+        // The server owns where a case came from and its ServiceNow details (CaseRules).
+        updated.CaseSource = existing.CaseSource;
+        updated.ServiceNowId = existing.ServiceNowId;
+        updated.UpdatedOnSn = existing.UpdatedOnSn;
+        if (CaseRules.VendorTickLocked(existing.CaseSource, existing.ServiceNowId))
+        {
+            updated.IsVendorCase = existing.IsVendorCase;
+        }
         store.Cases[idx] = updated;
         return Task.FromResult<SupportCase?>(updated);
     }
