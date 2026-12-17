@@ -363,6 +363,10 @@ public sealed class SamHotCustomerPeriod
     public DateTimeOffset? StartedAt { get; set; }
     public DateTimeOffset? EndedAt { get; set; }
     public string? LevelAtStart { get; set; }
+    /// <summary>Why the customer was made HOT (db/029).</summary>
+    public string? Reason { get; set; }
+    /// <summary>How it was resolved, given when HOT was removed (db/029).</summary>
+    public string? Resolution { get; set; }
     public Guid? StartedByUserId { get; set; }
     public Guid? EndedByUserId { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;

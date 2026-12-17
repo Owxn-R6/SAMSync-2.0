@@ -34,3 +34,6 @@ export function describeDuration(period: Pick<HotCustomerPeriod, 'startedAt' | '
   const length = `${days} day${days === 1 ? '' : 's'}`;
   return period.endedAt ? length : `Ongoing: ${length}`;
 }
+
+/** KEEP IN STEP with AccountFieldOptions.MaxHotTextLength in the API. */
+export const MAX_HOT_TEXT_LENGTH = 1000;

@@ -31,11 +31,14 @@ public sealed class HotCustomerHistoryTests
 
         account.IsHotCustomer = true;
         account.HotEscalationLevel = "Red";
+        account.HotReason = "Audit letter from Oracle";
         account = (await repo.UpdateAccountAsync(id, account, Actor))!;
         Assert.NotNull(account.HotSince);
+        Assert.Equal("Audit letter from Oracle", account.HotReason);
         var spell = await db.HotCustomerPeriods.SingleAsync();
         Assert.Null(spell.EndedAt);
         Assert.Equal("Red", spell.LevelAtStart);
+        Assert.Equal("Audit letter from Oracle", spell.Reason);
 
         // Saving again with the same "HOT since" (as the page round-trips it) neither moves it nor opens another spell
         var started = spell.StartedAt;
@@ -49,8 +52,11 @@ public sealed class HotCustomerHistoryTests
         Assert.Equal(tenDaysAgo.UtcDateTime.Date, (await repo.GetAccountsAsync()).Single().HotSince is string s ? DateTimeOffset.Parse(s).UtcDateTime.Date : default);
 
         account.IsHotCustomer = false;
+        account.HotResolution = "Audit closed with no findings";
         account = (await repo.UpdateAccountAsync(id, account, Actor))!;
         Assert.Null(account.HotSince);
+        Assert.Null(account.HotReason);
+        Assert.Null(account.HotResolution);
 
         var history = Assert.Single(await repo.GetHotHistoryAsync());
         Assert.NotNull(history.EndedAt);
@@ -58,14 +64,29 @@ public sealed class HotCustomerHistoryTests
         Assert.Equal("Samira Patel", history.StartedBy);
         Assert.Equal("Samira Patel", history.EndedBy);
         Assert.InRange(history.DurationDays!.Value, 9, 10);
+        Assert.Equal("Audit letter from Oracle", history.Reason);
+        Assert.Equal("Audit closed with no findings", history.Resolution);
         Assert.Equal(1, await db.AuditLogs.CountAsync(a => a.Action == "HotCustomerActivated"));
         Assert.Equal(1, await db.AuditLogs.CountAsync(a => a.Action == "HotCustomerRemoved"));
 
         // HOT again: a second spell, the first one stays in the history
         account.IsHotCustomer = true;
+        account.HotReason = "Renewal at risk";
         await repo.UpdateAccountAsync(id, account, Actor);
         Assert.Equal(2, (await repo.GetHotHistoryAsync()).Count);
+        Assert.Equal("Renewal at risk", (await repo.GetHotHistoryAsync())[0].Reason);
         Assert.Equal(1, await db.HotCustomerPeriods.CountAsync(h => h.EndedAt == null));
+    }
+
+    [Fact]
+    public void Making_a_customer_hot_needs_a_reason_but_staying_hot_does_not()
+    {
+        var hot = new Account { Name = "Contoso", IsHotCustomer = true, HotEscalationLevel = "Red" };
+        Assert.True(AccountFieldOptions.Validate(hot, existing: new Account { Name = "Contoso" }).ContainsKey(nameof(Account.HotReason)));
+        Assert.True(AccountFieldOptions.Validate(hot, existing: null).ContainsKey(nameof(Account.HotReason)));
+        Assert.False(AccountFieldOptions.Validate(hot, existing: new Account { Name = "Contoso", IsHotCustomer = true }).ContainsKey(nameof(Account.HotReason)));
+        hot.HotReason = "Escalated by the CIO";
+        Assert.False(AccountFieldOptions.Validate(hot, existing: null).ContainsKey(nameof(Account.HotReason)));
     }
 
     [Theory]
@@ -77,7 +98,7 @@ public sealed class HotCustomerHistoryTests
     public void Hot_level_is_red_amber_or_green_and_hot_since_is_a_past_date(string level, string? since, bool valid)
     {
         var errors = AccountFieldOptions.Validate(
-            new Account { Name = "Contoso", IsHotCustomer = true, HotEscalationLevel = level, HotSince = since }, existing: null, null, null);
+            new Account { Name = "Contoso", IsHotCustomer = true, HotEscalationLevel = level, HotSince = since, HotReason = "Escalated" }, existing: null, null, null);
         Assert.Equal(valid, !errors.ContainsKey(nameof(Account.HotEscalationLevel)) && !errors.ContainsKey(nameof(Account.HotSince)));
     }
 

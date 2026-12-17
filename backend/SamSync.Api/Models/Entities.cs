@@ -19,6 +19,10 @@ public sealed class Account
     public string? HotEscalationLevel { get; set; }
     /// <summary>When the current HOT spell started (ISO 8601), empty when not HOT or not recorded. Editable while HOT.</summary>
     public string? HotSince { get; set; }
+    /// <summary>Why the customer is HOT: required when making them HOT, editable while HOT.</summary>
+    public string? HotReason { get; set; }
+    /// <summary>Only sent when removing HOT: how the issue was resolved. Never returned.</summary>
+    public string? HotResolution { get; set; }
     public string SamSupportOwner { get; set; } = string.Empty;
     public string IntelligenceAnalyst { get; set; } = string.Empty;
     public string L3Escalation { get; set; } = string.Empty;
@@ -570,6 +574,8 @@ public sealed class HotCustomerPeriod
     /// <summary>ISO 8601; null while the customer is still HOT.</summary>
     public string? EndedAt { get; set; }
     public string? LevelAtStart { get; set; }
+    public string? Reason { get; set; }
+    public string? Resolution { get; set; }
     public string StartedBy { get; set; } = string.Empty;
     public string EndedBy { get; set; } = string.Empty;
     /// <summary>Whole days HOT, to now while ongoing; null when the start is unknown.</summary>

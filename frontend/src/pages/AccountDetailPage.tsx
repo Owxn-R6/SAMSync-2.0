@@ -17,7 +17,9 @@ import {
 } from 'lucide-react';
 import { fetchWithFallback } from '../api/client';
 import { useRole } from '../auth/RoleContext';
-import { DeleteAccountDialog, RetireAccountDialog } from '../components/AccountLifecycleDialogs';
+import { DeleteAccountDialog, HotChangeDialog, RetireAccountDialog } from '../components/AccountLifecycleDialogs';
+import { HotHistoryTable } from '../components/HotHistoryTable';
+import { daysBetween, MAX_HOT_TEXT_LENGTH } from '../data/hotCustomers';
 import { CommentThread } from '../components/CommentThread';
 import { PeopleListsDialog } from '../components/PeopleListsDialog';
 import { useSamSyncData } from '../context/SamSyncDataContext';
@@ -46,7 +48,7 @@ import { SortFilterHead } from '../components/TableControls';
 import { useTableControls } from '../components/useTableControls';
 import { formatTableDate } from '../utils/tableControls';
 import { retiredSummary } from '../data/accountStatus';
-import { Account, AccountContact, AccountProduct, AccountRenewal, ConsultancyProject, SamDocument } from '../types';
+import { Account, AccountContact, AccountProduct, AccountRenewal, ConsultancyProject, HotCustomerPeriod, SamDocument } from '../types';
 import { TableColumn } from '../utils/tableControls';
 
 type AccountTab =
@@ -180,10 +182,22 @@ export const AccountDetailPage: React.FC = () => {
     setDirty(false);
     setSavedNotice(true);
     showToast(`Saved account "${draft.name}"`);
-    if (!draft.isHotCustomer && tab === 'hot') {
-      setTab('summary');
-    }
   };
+
+  // This customer's HOT spells, reloaded when they go on or off HOT or their HOT details change
+  const [hotHistory, setHotHistory] = useState<HotCustomerPeriod[]>([]);
+  const [hotDialog, setHotDialog] = useState<'on' | 'off' | null>(null);
+  const hotKey = `${sourceAccount?.isHotCustomer}:${sourceAccount?.hotSince ?? ''}:${sourceAccount?.hotReason ?? ''}`;
+  useEffect(() => {
+    if (!id) return;
+    let cancelled = false;
+    void fetchWithFallback<HotCustomerPeriod[]>('/accounts/hot-history', role, [])
+      .then((res) => !cancelled && setHotHistory(res.data.filter((h) => h.accountId === id)))
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [id, role, hotKey]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -582,12 +596,12 @@ export const AccountDetailPage: React.FC = () => {
         >
           Cases ({myCases.length})
         </button>
-        {draft.isHotCustomer && (
+        {(draft.isHotCustomer || hotHistory.length > 0) && (
           <button
             className={`tab-btn ${tab === 'hot' ? 'active' : ''}`}
             onClick={() => setTab('hot')}
           >
-            HOT Customer
+            HOT
           </button>
         )}
       </div>
@@ -739,7 +753,11 @@ export const AccountDetailPage: React.FC = () => {
                       type="checkbox"
                       disabled={!canWrite}
                       checked={draft.isHotCustomer}
-                      onChange={(e) => patch({ isHotCustomer: e.target.checked })}
+                      onChange={(e) => {
+                        // Going HOT asks why; coming off HOT asks how it was resolved. Undo a change not yet saved without asking.
+                        if (e.target.checked === sourceAccount.isHotCustomer) patch({ isHotCustomer: e.target.checked, hotReason: sourceAccount.hotReason, hotResolution: undefined });
+                        else setHotDialog(e.target.checked ? 'on' : 'off');
+                      }}
                     />
                     Is HOT Customer
                   </label>
@@ -1254,42 +1272,98 @@ export const AccountDetailPage: React.FC = () => {
         </div>
       )}
 
-      {/* TAB 7: Conditional HOT Customer */}
-      {tab === 'hot' && draft.isHotCustomer && (
+      {/* TAB 7: HOT: why the customer is HOT now, and every time they have been */}
+      {tab === 'hot' && (draft.isHotCustomer || hotHistory.length > 0) && (
         <div className="card">
           <div className="card-header">
-            <h3>HOT Customer Escalation Details</h3>
+            <h3>HOT</h3>
+            <Link to="/hot" className="table-link" style={{ fontSize: 13 }}>
+              All HOT customers
+            </Link>
           </div>
           <div className="card-body">
-            <div className="form-group" style={{ maxWidth: 420 }}>
-              <label htmlFor="acc-hot-level">HOT Escalation Level</label>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <select
-                  id="acc-hot-level"
-                  className="select"
-                  disabled={!canWrite}
-                  value={draft.hotEscalationLevel ?? ''}
-                  onChange={(e) => patch({ hotEscalationLevel: e.target.value || undefined })}
-                >
-                  <option value="">Select a level</option>
-                  {selectOptions(HOT_LEVELS, draft.hotEscalationLevel).map((o) => (
-                    <option key={o.value} value={o.value}>
-                      {o.label}
-                    </option>
-                  ))}
-                </select>
-                {draft.hotEscalationLevel && (
-                  <span
-                    className={`badge ${hotLevelBadgeClass(draft.hotEscalationLevel)}`}
-                    data-testid="hot-level-badge"
-                  >
-                    {draft.hotEscalationLevel}
-                  </span>
-                )}
+            {draft.isHotCustomer ? (
+              <div className="form-grid">
+                <div className="form-group">
+                  <label htmlFor="acc-hot-level">HOT Escalation Level</label>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <select
+                      id="acc-hot-level"
+                      className="select"
+                      disabled={!canWrite}
+                      value={draft.hotEscalationLevel ?? ''}
+                      onChange={(e) => patch({ hotEscalationLevel: e.target.value || undefined })}
+                    >
+                      <option value="">Select a level</option>
+                      {selectOptions(HOT_LEVELS, draft.hotEscalationLevel).map((o) => (
+                        <option key={o.value} value={o.value}>
+                          {o.label}
+                        </option>
+                      ))}
+                    </select>
+                    {draft.hotEscalationLevel && (
+                      <span className={`badge ${hotLevelBadgeClass(draft.hotEscalationLevel)}`} data-testid="hot-level-badge">
+                        {draft.hotEscalationLevel}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <div className="form-group">
+                  <label htmlFor="acc-hot-since">HOT Since</label>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <input
+                      id="acc-hot-since"
+                      type="date"
+                      className="input"
+                      disabled={!canWrite || !sourceAccount.isHotCustomer}
+                      max={new Date().toISOString().slice(0, 10)}
+                      value={draft.hotSince?.slice(0, 10) ?? ''}
+                      onChange={(e) => e.target.value && patch({ hotSince: e.target.value })}
+                    />
+                    <span style={{ fontSize: 12.5, color: 'var(--muted)' }}>
+                      {!sourceAccount.isHotCustomer
+                        ? 'Set when saved'
+                        : daysBetween(draft.hotSince, null) === null
+                          ? 'Not recorded'
+                          : `${daysBetween(draft.hotSince, null)} days`}
+                    </span>
+                  </div>
+                </div>
+                <div className="form-group full">
+                  <label htmlFor="acc-hot-reason">Why is this customer HOT?</label>
+                  <textarea
+                    id="acc-hot-reason"
+                    className="input"
+                    rows={2}
+                    disabled={!canWrite}
+                    maxLength={MAX_HOT_TEXT_LENGTH}
+                    value={draft.hotReason ?? ''}
+                    onChange={(e) => patch({ hotReason: e.target.value })}
+                    placeholder="No reason recorded"
+                  />
+                </div>
               </div>
-            </div>
+            ) : (
+              <p className="page-desc" style={{ marginTop: 0 }}>
+                Not HOT now. Earlier HOT spells are below.
+              </p>
+            )}
+            <h4>HOT history</h4>
+            <HotHistoryTable history={hotHistory} />
           </div>
         </div>
+      )}
+
+      {hotDialog && (
+        <HotChangeDialog
+          accountName={draft.name}
+          mode={hotDialog}
+          onClose={() => setHotDialog(null)}
+          onConfirm={(text) => {
+            patch(hotDialog === 'on' ? { isHotCustomer: true, hotReason: text } : { isHotCustomer: false, hotResolution: text });
+            setHotDialog(null);
+          }}
+        />
       )}
 
       {managingLists && (

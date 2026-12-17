@@ -39,12 +39,12 @@ public sealed class PostgresSamSyncRepository(
         var users = await db.Users.AsNoTracking()
             .ToDictionaryAsync(u => u.Id, u => u.FullName, ct);
 
-        var hotSince = (await db.HotCustomerPeriods.AsNoTracking()
+        var openSpells = (await db.HotCustomerPeriods.AsNoTracking()
                 .Where(h => h.EndedAt == null)
-                .Select(h => new { h.AccountId, h.StartedAt })
+                .Select(h => new { h.AccountId, h.StartedAt, h.Reason })
                 .ToListAsync(ct))
             .GroupBy(h => h.AccountId)
-            .ToDictionary(g => g.Key, g => g.First().StartedAt);
+            .ToDictionary(g => g.Key, g => g.First());
 
         return accounts.Select(a =>
         {
@@ -63,7 +63,8 @@ public sealed class PostgresSamSyncRepository(
                 ServiceNowId = a.ServicenowAccountId,
                 IsHotCustomer = p?.IsHotCustomer ?? false,
                 HotEscalationLevel = p?.HotLevelCode,
-                HotSince = p?.IsHotCustomer == true && hotSince.TryGetValue(a.Id, out var hs) ? HotCustomerRules.Iso(hs) : null,
+                HotSince = p?.IsHotCustomer == true && openSpells.TryGetValue(a.Id, out var hs) ? HotCustomerRules.Iso(hs.StartedAt) : null,
+                HotReason = p?.IsHotCustomer == true && openSpells.TryGetValue(a.Id, out var hr) ? hr.Reason : null,
                 SamSupportOwner = PersonName(p?.SamSupportLookupId, p?.SamSupportUserId, lookups, users),
                 IntelligenceAnalyst = PersonName(p?.IntelAnalystLookupId, p?.IntelAnalystUserId, lookups, users),
                 L3Escalation = PersonName(p?.L3EscalationLookupId, p?.L3EscalationUserId, lookups, users),
@@ -129,7 +130,7 @@ public sealed class PostgresSamSyncRepository(
         };
 
         db.AccountProfiles.Add(profile);
-        account.HotSince = HotCustomerRules.Iso(await ApplyHotChangeAsync(id, account.IsHotCustomer, account.HotEscalationLevel, account.HotSince, actor?.Id, actorEmail, now, ct));
+        await ApplyHotChangeAsync(id, account, actor?.Id, actorEmail, now, ct);
         db.AuditLogs.Add(new SharedAuditLog
         {
             Id = Guid.NewGuid(),
@@ -195,7 +196,7 @@ public sealed class PostgresSamSyncRepository(
             profile.ManagedServiceType = updated.ManagedServiceType;
             profile.IsHotCustomer = updated.IsHotCustomer;
             profile.HotLevelCode = updated.HotEscalationLevel;
-            updated.HotSince = HotCustomerRules.Iso(await ApplyHotChangeAsync(accountId, updated.IsHotCustomer, updated.HotEscalationLevel, updated.HotSince, actor?.Id, actorEmail, now, ct));
+            await ApplyHotChangeAsync(accountId, updated, actor?.Id, actorEmail, now, ct);
             profile.DeviceCount = updated.DeviceCount;
             profile.NextRenewalDate = DateOnly.TryParse(updated.RenewalDate, out var rd) ? rd : profile.NextRenewalDate;
             profile.UpdatedAt = now;
@@ -216,43 +217,58 @@ public sealed class PostgresSamSyncRepository(
 
     /// <summary>
     /// Keeps the HOT history in step with the HOT flag: making a customer HOT opens a spell, removing HOT closes it, and a
-    /// changed "HOT since" moves the open spell's start. Returns the open spell's start (null when not HOT or unknown).
+    /// changed "HOT since" or reason updates the open spell. Sets the account's HotSince and HotReason to the open spell's.
     /// </summary>
-    private async Task<DateTimeOffset?> ApplyHotChangeAsync(
-        Guid accountId, bool isHot, string? level, string? hotSince, Guid? actorId, string actorEmail, DateTimeOffset now, CancellationToken ct)
+    private async Task ApplyHotChangeAsync(Guid accountId, Account account, Guid? actorId, string actorEmail, DateTimeOffset now, CancellationToken ct)
     {
         var open = await db.HotCustomerPeriods.FirstOrDefaultAsync(h => h.AccountId == accountId && h.EndedAt == null, ct);
-        var since = HotCustomerRules.ParseSince(hotSince);
-        if (isHot)
+        var since = HotCustomerRules.ParseSince(account.HotSince);
+        var reason = string.IsNullOrWhiteSpace(account.HotReason) ? null : account.HotReason.Trim();
+        var resolution = string.IsNullOrWhiteSpace(account.HotResolution) ? null : account.HotResolution.Trim();
+        account.HotResolution = null;
+        if (account.IsHotCustomer)
         {
             if (open is null)
             {
                 open = new SamHotCustomerPeriod
                 {
-                    Id = Guid.NewGuid(), AccountId = accountId, StartedAt = since ?? now, LevelAtStart = level,
-                    StartedByUserId = actorId, CreatedAt = now
+                    Id = Guid.NewGuid(), AccountId = accountId, StartedAt = since ?? now, LevelAtStart = account.HotEscalationLevel,
+                    Reason = reason, StartedByUserId = actorId, CreatedAt = now
                 };
                 db.HotCustomerPeriods.Add(open);
                 AddAuditLog(actorId, actorEmail, "HotCustomerActivated", "samsync", "hot_customer_periods", open.Id,
-                    new { accountId, level, startedAt = open.StartedAt }, now);
+                    new { accountId, level = account.HotEscalationLevel, startedAt = open.StartedAt, reason }, now);
             }
-            else if (HotCustomerRules.SinceChanged(open.StartedAt, since))
+            else
             {
-                AddAuditLog(actorId, actorEmail, "HotSinceChanged", "samsync", "hot_customer_periods", open.Id,
-                    new { accountId, from = open.StartedAt, to = since }, now);
-                open.StartedAt = since;
+                if (HotCustomerRules.SinceChanged(open.StartedAt, since))
+                {
+                    AddAuditLog(actorId, actorEmail, "HotSinceChanged", "samsync", "hot_customer_periods", open.Id,
+                        new { accountId, from = open.StartedAt, to = since }, now);
+                    open.StartedAt = since;
+                }
+                if (reason is not null && reason != open.Reason)
+                {
+                    AddAuditLog(actorId, actorEmail, "HotReasonChanged", "samsync", "hot_customer_periods", open.Id,
+                        new { accountId, from = open.Reason, to = reason }, now);
+                    open.Reason = reason;
+                }
             }
-            return open.StartedAt;
+            account.HotSince = HotCustomerRules.Iso(open.StartedAt);
+            account.HotReason = open.Reason;
+            return;
         }
 
         if (open is not null)
         {
             open.EndedAt = now;
             open.EndedByUserId = actorId;
+            open.Resolution = resolution;
             AddAuditLog(actorId, actorEmail, "HotCustomerRemoved", "samsync", "hot_customer_periods", open.Id,
-                new { accountId, startedAt = open.StartedAt, endedAt = now, durationDays = HotCustomerRules.DurationDays(open.StartedAt, now, now) }, now);
+                new { accountId, startedAt = open.StartedAt, endedAt = now, durationDays = HotCustomerRules.DurationDays(open.StartedAt, now, now), resolution }, now);
         }
-        return null;
+        account.HotSince = null;
+        account.HotReason = null;
     }
 
     public async Task<IReadOnlyList<HotCustomerPeriod>> GetHotHistoryAsync(CancellationToken ct = default)
@@ -271,6 +287,8 @@ public sealed class PostgresSamSyncRepository(
                 StartedAt = HotCustomerRules.Iso(h.StartedAt),
                 EndedAt = HotCustomerRules.Iso(h.EndedAt),
                 LevelAtStart = h.LevelAtStart,
+                Reason = h.Reason,
+                Resolution = h.Resolution,
                 StartedBy = h.StartedByUserId is Guid sb ? users.GetValueOrDefault(sb, string.Empty) : string.Empty,
                 EndedBy = h.EndedByUserId is Guid eb ? users.GetValueOrDefault(eb, string.Empty) : string.Empty,
                 DurationDays = HotCustomerRules.DurationDays(h.StartedAt, h.EndedAt, now)
