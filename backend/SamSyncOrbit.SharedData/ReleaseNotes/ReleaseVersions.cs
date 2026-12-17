@@ -7,7 +7,7 @@ namespace SamSyncOrbit.SharedData.ReleaseNotes;
 /// <summary>One release found on a release notes page: its version and release date.</summary>
 public sealed record ProductRelease(string Version, DateOnly ReleaseDate);
 
-/// <summary>A product's newest release across its stored release notes pages.</summary>
+/// <summary>A product's newest release across its stored release notes pages, and every release found (newest first).</summary>
 public sealed record LatestProductRelease(
     string Vendor,
     string ProductSlug,
@@ -16,7 +16,8 @@ public sealed record LatestProductRelease(
     DateOnly ReleaseDate,
     string PageUrl,
     string PageTitle,
-    DateTimeOffset CheckedAt);
+    DateTimeOffset CheckedAt,
+    IReadOnlyList<ProductRelease> Versions);
 
 /// <summary>
 /// Reads versions out of a release notes page's text. On docs.flexera.com each release is a heading
@@ -77,18 +78,41 @@ public static partial class ReleaseVersions
         return 0;
     }
 
-    /// <summary>The newest release of each product (vendor + product), across all of its pages.</summary>
+    /// <summary>
+    /// Which product a page belongs to. docs.flexera.com keeps one page per product and major version inside a
+    /// product family's folder (snow-inventory/snow-inventory-agent-for-linux-7/), so the product is the page slug
+    /// without its major version: the Windows, macOS and Linux agents stay apart, and an older major's page
+    /// (…-linux-6/) adds its history to the same product. Pages without a slug fall back to the folder.
+    /// </summary>
+    public static (string Slug, string Name) Product(SharedVendorReleaseNote note)
+    {
+        var page = TrailingMajorRegex().Replace(note.PageSlug ?? string.Empty, string.Empty);
+        if (string.IsNullOrWhiteSpace(note.ProductSlug) || page.Length == 0)
+        {
+            var product = string.IsNullOrWhiteSpace(note.ProductSlug) ? note.ProductName : note.ProductSlug;
+            return (product, string.IsNullOrWhiteSpace(note.ProductName) ? product : note.ProductName);
+        }
+
+        var name = TrailingMajorRegex().Replace((note.Title ?? string.Empty).Trim(), string.Empty).Trim();
+        return (page, name.Length > 0 ? name : note.ProductName);
+    }
+
+    /// <summary>The newest release of each product (vendor + product), across all of its pages, with every release found.</summary>
     public static IReadOnlyList<LatestProductRelease> Latest(IEnumerable<SharedVendorReleaseNote> notes)
     {
         var best = new Dictionary<string, LatestProductRelease>(StringComparer.OrdinalIgnoreCase);
+        var all = new Dictionary<string, Dictionary<string, ProductRelease>>(StringComparer.OrdinalIgnoreCase);
         foreach (var note in notes)
         {
-            var product = string.IsNullOrWhiteSpace(note.ProductSlug) ? note.ProductName : note.ProductSlug;
+            var (product, productName) = Product(note);
             if (string.IsNullOrWhiteSpace(product)) continue;
             var key = $"{note.Vendor}|{product}";
 
             foreach (var r in Parse(note.ContentText))
             {
+                if (!all.TryGetValue(key, out var versions)) all[key] = versions = new(StringComparer.Ordinal);
+                versions.TryAdd(r.Version, r);
+
                 if (best.TryGetValue(key, out var current))
                 {
                     var cmp = Compare(r.Version, current.Version);
@@ -97,17 +121,22 @@ public static partial class ReleaseVersions
 
                 best[key] = new LatestProductRelease(
                     note.Vendor,
-                    note.ProductSlug,
-                    string.IsNullOrWhiteSpace(note.ProductName) ? product : note.ProductName,
+                    product,
+                    productName,
                     r.Version,
                     r.ReleaseDate,
                     note.Url,
                     note.Title,
-                    note.LastCheckedAt);
+                    note.LastCheckedAt,
+                    []);
             }
         }
 
-        return best.Values
+        return best
+            .Select(b => b.Value with
+            {
+                Versions = all[b.Key].Values.OrderByDescending(v => v.Version, Comparer<string>.Create(Compare)).ToList(),
+            })
             .OrderBy(l => l.Vendor, StringComparer.OrdinalIgnoreCase)
             .ThenBy(l => l.ProductName, StringComparer.OrdinalIgnoreCase)
             .ToList();
@@ -134,6 +163,10 @@ public static partial class ReleaseVersions
 
     [GeneratedRegex(@"^Release(?:d|\s+date)\s*(?:on)?\s*:?\s*(.{6,40})$", RegexOptions.IgnoreCase, 1000)]
     private static partial Regex DateLineRegex();
+
+    // "-7" at the end of a page slug, or " 7" at the end of its title: the major version that page covers.
+    [GeneratedRegex(@"[-\s]\d{1,4}$", RegexOptions.None, 1000)]
+    private static partial Regex TrailingMajorRegex();
 
     [GeneratedRegex(@"\s+", RegexOptions.None, 1000)]
     private static partial Regex SpacesRegex();

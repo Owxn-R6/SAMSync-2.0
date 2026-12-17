@@ -6,6 +6,9 @@ import { useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
 import { LatestReleasesCard } from '../components/LatestReleasesCard';
 
+/** Open cases listed on Home before "Open all" takes over. */
+export const HOME_CASE_LIMIT = 6;
+
 export const HomePage: React.FC = () => {
   const { isAuthenticatedMode } = useRole();
   const { accounts, renewals, projects, cases, mappings, resetDemoData } =
@@ -17,6 +20,8 @@ export const HomePage: React.FC = () => {
   const flaggedRenewals = sortedRenewals.filter((r) => r.expired || r.noticeServed);
 
   const openCases = cases.filter((c) => c.isActive);
+  // Home shows the first few; the rest are a click away on the cases page
+  const shownCases = openCases.slice(0, HOME_CASE_LIMIT);
   const pendingMappings = mappings.filter((m) => m.status === 'Pending');
   const activeProjects = projects.filter((p) => p.status !== 'Completed');
 
@@ -167,7 +172,7 @@ export const HomePage: React.FC = () => {
                 </div>
               ) : (
                 <div className="triage-list">
-                  {openCases.map((c) => (
+                  {shownCases.map((c) => (
                     <Link key={c.id} to={`/cases/${c.id}`} className="triage-item">
                       <div>
                         <div className="triage-item-title">
@@ -184,6 +189,12 @@ export const HomePage: React.FC = () => {
                       </span>
                     </Link>
                   ))}
+                  {openCases.length > shownCases.length && (
+                    <Link to="/cases" className="table-link" style={{ fontSize: 12.5, display: 'inline-flex', alignItems: 'center', gap: 4, padding: '8px 12px' }}>
+                      <span>Open all {openCases.length} cases</span>
+                      <ArrowRight size={14} strokeWidth={1.5} aria-hidden="true" />
+                    </Link>
+                  )}
                   {pendingMappings.map((m) => (
                     <Link key={m.id} to="/mappings" className="triage-item">
                       <div>

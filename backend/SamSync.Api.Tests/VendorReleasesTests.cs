@@ -81,6 +81,32 @@ public sealed class VendorReleasesTests(WebApplicationFactory<Program> factory) 
         Assert.Equal(("Snow License Manager", "10.2.1"), (latest[1].ProductName, latest[1].Version));
     }
 
+    [Fact]
+    public void Keeps_each_agent_apart_and_adds_an_older_majors_page_to_its_history()
+    {
+        SharedVendorReleaseNote Page(string page, string title, string text) => new()
+        {
+            Vendor = "Flexera", ProductSlug = "snow-inventory", ProductName = "Snow Inventory", PageSlug = page, Title = title,
+            Url = $"https://docs.flexera.com/release-notes/on-premises/snow-inventory/{page}/", ContentText = text,
+        };
+
+        var latest = ReleaseVersions.Latest(
+        [
+            Page("snow-inventory-agent-for-windows-7", "Snow Inventory Agent for Windows 7", "7.6.0\nRelease date: 2026-11-01"),
+            Page("snow-inventory-agent-for-macos-7", "Snow Inventory Agent for macOS 7", "7.4.2\nRelease date: 2026-10-01"),
+            Page("snow-inventory-agent-for-linux-7", "Snow Inventory Agent for Linux 7", "7.5.1\nRelease date: 2026-09-01\n7.5.0\nRelease date: 2026-06-01"),
+            Page("snow-inventory-agent-for-linux-6", "Snow Inventory Agent for Linux 6", "6.10.0\nRelease date: 2024-02-01\n6.9.0\nRelease date: 2023-10-01"),
+        ]);
+
+        Assert.Equal(
+            ["Snow Inventory Agent for Linux", "Snow Inventory Agent for macOS", "Snow Inventory Agent for Windows"],
+            latest.Select(l => l.ProductName));
+        var linux = latest[0];
+        Assert.Equal(("snow-inventory-agent-for-linux", "7.5.1"), (linux.ProductSlug, linux.Version));
+        Assert.Equal(["7.5.1", "7.5.0", "6.10.0", "6.9.0"], linux.Versions.Select(v => v.Version));
+        Assert.Equal("7.6.0", latest[2].Version);
+    }
+
     [Theory]
     [InlineData("http://docs.flexera.com/release-notes/on-premises/a/b/")]
     [InlineData("https://docs.flexera.com.evil.example/release-notes/on-premises/a/b/")]

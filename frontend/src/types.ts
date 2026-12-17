@@ -953,6 +953,8 @@ export interface LatestProductRelease {
   pageUrl: string;
   pageTitle: string;
   checkedAt: string;
+  /** Every version found for this product across its synced pages, newest first. */
+  versions?: { version: string; releaseDate: string }[];
 }
 
 export interface LatestReleases {
