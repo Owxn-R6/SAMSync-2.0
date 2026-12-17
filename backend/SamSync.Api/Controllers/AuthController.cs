@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using SamSync.Api.Auth;
 using SamSync.Api.Data;
@@ -21,6 +22,11 @@ public sealed class AuthController(
     IConfiguration configuration) : ControllerBase
 {
     private const int MaxFailedAttempts = 5;
+
+    /// <summary>What request-access always answers (issue #14). If the email already has an account, Sign In or Forgot Password still work.</summary>
+    public const string AccessRequestReceived =
+        "Thanks. If this email doesn't already have access, SAMSync Admins have been asked to approve it. " +
+        "If you already have an account, use Sign In or Forgot password.";
     private static readonly TimeSpan LockoutDuration = TimeSpan.FromMinutes(15);
 
     public sealed record LoginRequest(string Email, string Password, bool RememberMe = false);
@@ -124,6 +130,7 @@ public sealed class AuthController(
 
     [HttpPost("login")]
     [AllowAnonymous]
+    [EnableRateLimiting(AuthRateLimits.Login)]
     public async Task<IActionResult> Login([FromBody] LoginRequest request, CancellationToken ct)
     {
         var db = services.GetService<PlatformDbContext>();
@@ -144,12 +151,15 @@ public sealed class AuthController(
 
         if (user is null || !user.IsActive || user.ArchivedAt != null)
         {
+            // Issue #14: as slow as a real check, so the timing doesn't say whether the email exists
+            PasswordHashing.VerifyAgainstNobody(request.Password);
             return Unauthorized(new { error = "Invalid email or password." });
         }
 
         var cred = await db.LocalCredentials.FirstOrDefaultAsync(c => c.UserId == user.Id, ct);
         if (cred is null)
         {
+            PasswordHashing.VerifyAgainstNobody(request.Password);
             return Unauthorized(new { error = "Invalid email or password." });
         }
 
@@ -245,6 +255,7 @@ public sealed class AuthController(
 
     [HttpPost("token")]
     [AllowAnonymous]
+    [EnableRateLimiting(AuthRateLimits.Token)]
     public async Task<IActionResult> IssueClientToken(CancellationToken ct)
     {
         string? grantType = null;
@@ -464,6 +475,7 @@ public sealed class AuthController(
 
     [HttpPost("forgot-password")]
     [AllowAnonymous]
+    [EnableRateLimiting(AuthRateLimits.Requests)]
     public async Task<IActionResult> ForgotPassword([FromBody] ForgotPasswordRequest request, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(request.Email) || !request.Email.Contains('@'))
@@ -532,6 +544,7 @@ public sealed class AuthController(
 
     [HttpPost("request-access")]
     [AllowAnonymous]
+    [EnableRateLimiting(AuthRateLimits.Requests)]
     public async Task<IActionResult> RequestAccess([FromBody] SubmitAccessRequest request, CancellationToken ct)
     {
         var db = services.GetService<PlatformDbContext>();
@@ -551,24 +564,15 @@ public sealed class AuthController(
         var email = request.Email.Trim();
         var fullName = request.FullName.Trim();
 
+        // Issue #14: the same answer whether or not the email already has an account or a pending request,
+        // so this form can't be used to find out who works here. Nothing new is stored in those cases.
         var existingActiveUser = await db.Users.AsNoTracking()
             .AnyAsync(u => u.Email == email && u.IsActive && u.ArchivedAt == null, ct);
-        if (existingActiveUser)
-        {
-            return Conflict(new
-            {
-                error = "An active SAMSync account already exists for this email. Use Sign In or Forgot Password.",
-            });
-        }
-
-        var existingPending = await db.AccessRequests.AsNoTracking()
+        var existingPending = !existingActiveUser && await db.AccessRequests.AsNoTracking()
             .AnyAsync(r => r.Email == email && r.Status == "Pending", ct);
-        if (existingPending)
+        if (existingActiveUser || existingPending)
         {
-            return Conflict(new
-            {
-                error = "An access request for this email is already pending Admin review.",
-            });
+            return Accepted(new { message = AccessRequestReceived });
         }
 
         var requestedRole = RequestableRoles.FirstOrDefault(
@@ -629,12 +633,7 @@ public sealed class AuthController(
 
         await db.SaveChangesAsync(ct);
 
-        return Created($"/api/auth/access-requests/{entity.Id}", new
-        {
-            id = entity.Id,
-            status = entity.Status,
-            message = "Your access request has been submitted. SAMSync Admins have been alerted to approve or decline it.",
-        });
+        return Accepted(new { message = AccessRequestReceived });
     }
 
     [HttpPost("impersonate/stop")]

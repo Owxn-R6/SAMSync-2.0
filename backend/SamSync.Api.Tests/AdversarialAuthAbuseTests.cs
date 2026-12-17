@@ -1,0 +1,225 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json.Nodes;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using SamSync.Api.Auth;
+using SamSync.Api.Controllers;
+using SamSyncOrbit.SharedData;
+using SamSyncOrbit.SharedData.Entities;
+using Xunit;
+
+namespace SamSync.Api.Tests;
+
+/// <summary>Issue #14: rate limits on the sign-in endpoints, API client secret lockout, and no email enumeration.</summary>
+public sealed class AdversarialAuthAbuseTests(WebApplicationFactory<Program> factory) : IClassFixture<WebApplicationFactory<Program>>
+{
+    private static int _nextAddress = 10;
+
+    /// <summary>A client that looks like it comes from its own public address, so tests don't share a limit.</summary>
+    private HttpClient ClientFromOwnAddress()
+    {
+        var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Requested-With", "SamSync");
+        client.DefaultRequestHeaders.Add("X-Forwarded-For", $"203.0.113.{Interlocked.Increment(ref _nextAddress)}");
+        return client;
+    }
+
+    [Fact]
+    public async Task Sign_in_is_limited_per_address()
+    {
+        var client = ClientFromOwnAddress();
+        for (var i = 0; i < AuthRateLimits.LoginPerMinute; i++)
+        {
+            var ok = await client.PostAsJsonAsync("/api/auth/login", new { email = "x@example.test", password = "wrong" });
+            Assert.NotEqual(HttpStatusCode.TooManyRequests, ok.StatusCode);
+        }
+
+        var res = await client.PostAsJsonAsync("/api/auth/login", new { email = "x@example.test", password = "wrong" });
+        Assert.Equal(HttpStatusCode.TooManyRequests, res.StatusCode);
+        Assert.True(res.Headers.Contains("Retry-After"));
+        var body = await res.Content.ReadFromJsonAsync<JsonObject>();
+        Assert.Equal("rate_limited", (string?)body!["code"]);
+
+        // Somebody else, from another address, is not held up
+        var other = await ClientFromOwnAddress().PostAsJsonAsync("/api/auth/login", new { email = "x@example.test", password = "wrong" });
+        Assert.NotEqual(HttpStatusCode.TooManyRequests, other.StatusCode);
+    }
+
+    [Fact]
+    public async Task Making_up_an_address_in_front_does_not_get_round_the_limit()
+    {
+        var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Requested-With", "SamSync");
+        var real = $"198.51.100.{Interlocked.Increment(ref _nextAddress)}";
+        for (var i = 0; i <= AuthRateLimits.RequestsPer10Minutes; i++)
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Post, "/api/auth/forgot-password")
+            {
+                Content = JsonContent.Create(new { email = "x@example.test" }),
+            };
+            // A different made-up address each time, then the one Azure's ingress saw, then a private hop
+            req.Headers.Add("X-Forwarded-For", $"1.1.1.{i}, {real}, 10.0.0.5");
+            var res = await client.SendAsync(req);
+            if (i < AuthRateLimits.RequestsPer10Minutes)
+            {
+                Assert.NotEqual(HttpStatusCode.TooManyRequests, res.StatusCode);
+            }
+            else
+            {
+                Assert.Equal(HttpStatusCode.TooManyRequests, res.StatusCode);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task Token_requests_are_limited()
+    {
+        var client = ClientFromOwnAddress();
+        HttpResponseMessage? last = null;
+        for (var i = 0; i <= AuthRateLimits.TokenPerMinute; i++)
+        {
+            last = await client.PostAsJsonAsync("/api/auth/token", new { client_id = "nope", client_secret = "nope" });
+        }
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, last!.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("203.0.113.9", "203.0.113.9")]
+    [InlineData("203.0.113.9, 10.1.2.3", "203.0.113.9")]
+    [InlineData("8.8.8.8, 203.0.113.9, 100.100.1.1, 172.16.0.4", "203.0.113.9")]
+    [InlineData("203.0.113.9:51234", "203.0.113.9")]
+    [InlineData("[2001:db8::1]:443, fd00::1", "2001:db8::1")]
+    [InlineData("not-an-address, 192.168.1.1", "127.0.0.1")]
+    [InlineData("", "127.0.0.1")]
+    public void The_caller_is_the_right_most_public_address(string forwarded, string expected)
+    {
+        var http = new DefaultHttpContext();
+        http.Connection.RemoteIpAddress = IPAddress.Loopback;
+        if (forwarded.Length > 0)
+        {
+            http.Request.Headers["X-Forwarded-For"] = forwarded;
+        }
+
+        Assert.Equal(expected, AuthRateLimits.CallerAddress(http));
+    }
+
+    [Fact]
+    public void Checking_against_nobody_never_matches()
+    {
+        Assert.False(PasswordHashing.VerifyAgainstNobody("anything"));
+        Assert.False(PasswordHashing.VerifyAgainstNobody(null));
+        Assert.False(PasswordHashing.VerifyAgainstNobody(""));
+    }
+
+    private static ServiceProvider BuildDb(out IConfiguration config)
+    {
+        config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["AUTH_SIGNING_KEY"] = "test-signing-key-at-least-32-chars-0123456789" })
+            .Build();
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton(config);
+        var dbName = $"auth-abuse-{Guid.NewGuid():N}";
+        services.AddDbContext<PlatformDbContext>(o => o.UseInMemoryDatabase(dbName));
+        return services.BuildServiceProvider();
+    }
+
+    [Fact]
+    public async Task An_api_client_is_locked_after_repeated_wrong_secrets_even_with_the_right_one()
+    {
+        using var provider = BuildDb(out var config);
+        const string secret = "sam_sec_right";
+        using (var scope = provider.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            db.ApiClients.Add(new SharedApiClient
+            {
+                Id = Guid.NewGuid(),
+                Name = "Test",
+                ClientId = "sam_cli_test",
+                SecretHash = PasswordHashing.HashPassword(secret),
+            });
+            await db.SaveChangesAsync();
+        }
+
+        var auth = new ApiClientAuthService(
+            provider.GetRequiredService<IServiceScopeFactory>(), config, NullLogger<ApiClientAuthService>.Instance);
+
+        Assert.NotNull(await auth.ValidateClientSecretAsync("sam_cli_test", secret, null));
+        for (var i = 0; i < ApiClientAuthService.MaxSecretFailures; i++)
+        {
+            Assert.Null(await auth.ValidateClientSecretAsync("sam_cli_test", "wrong-" + i, null));
+        }
+
+        Assert.True(auth.IsSecretLockedOut("sam_cli_test", DateTimeOffset.UtcNow));
+        Assert.Null(await auth.ValidateClientSecretAsync("sam_cli_test", secret, null));
+        Assert.False(auth.IsSecretLockedOut("sam_cli_test", DateTimeOffset.UtcNow.Add(ApiClientAuthService.SecretLockoutDuration).AddSeconds(1)));
+    }
+
+    [Fact]
+    public async Task A_right_secret_clears_earlier_wrong_ones()
+    {
+        using var provider = BuildDb(out var config);
+        using (var scope = provider.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            db.ApiClients.Add(new SharedApiClient { Id = Guid.NewGuid(), Name = "T", ClientId = "sam_cli_a", SecretHash = PasswordHashing.HashPassword("right") });
+            await db.SaveChangesAsync();
+        }
+
+        var auth = new ApiClientAuthService(
+            provider.GetRequiredService<IServiceScopeFactory>(), config, NullLogger<ApiClientAuthService>.Instance);
+        for (var i = 0; i < ApiClientAuthService.MaxSecretFailures - 1; i++)
+        {
+            await auth.ValidateClientSecretAsync("sam_cli_a", "wrong", null);
+        }
+
+        Assert.NotNull(await auth.ValidateClientSecretAsync("sam_cli_a", "right", null));
+        await auth.ValidateClientSecretAsync("sam_cli_a", "wrong", null);
+        Assert.False(auth.IsSecretLockedOut("sam_cli_a", DateTimeOffset.UtcNow));
+    }
+
+    [Fact]
+    public async Task Request_access_answers_the_same_whether_or_not_the_email_is_known()
+    {
+        using var provider = BuildDb(out var config);
+        using (var scope = provider.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            db.Users.Add(new SharedUser { Id = Guid.NewGuid(), FullName = "Known", Email = "known@example.test", AppRole = Roles.Consultant });
+            db.AccessRequests.Add(new SharedAccessRequest { Id = Guid.NewGuid(), FullName = "Pending", Email = "pending@example.test", RequestedRole = Roles.ReadOnly, Status = "Pending" });
+            await db.SaveChangesAsync();
+        }
+
+        async Task<(int Status, string Message)> Ask(string email)
+        {
+            using var scope = provider.CreateScope();
+            var controller = new AuthController(scope.ServiceProvider, config);
+            var result = await controller.RequestAccess(
+                new AuthController.SubmitAccessRequest("Some One", email, null, Roles.Consultant, null), CancellationToken.None);
+            var obj = Assert.IsAssignableFrom<ObjectResult>(result);
+            var json = System.Text.Json.JsonSerializer.SerializeToNode(obj.Value)!.AsObject();
+            return (obj.StatusCode ?? 200, (string)json["message"]!);
+        }
+
+        var known = await Ask("known@example.test");
+        var pending = await Ask("pending@example.test");
+        var fresh = await Ask("new@example.test");
+
+        Assert.Equal(StatusCodes.Status202Accepted, fresh.Status);
+        Assert.Equal(fresh, known);
+        Assert.Equal(fresh, pending);
+        Assert.Equal(AuthController.AccessRequestReceived, fresh.Message);
+
+        using var check = provider.CreateScope();
+        var rows = await check.ServiceProvider.GetRequiredService<PlatformDbContext>().AccessRequests.CountAsync();
+        Assert.Equal(2, rows); // only the new email added one
+    }
+}

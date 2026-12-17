@@ -47,6 +47,7 @@ describe('OrbitIndicatorsCard', () => {
     expect(tile.textContent).toContain('72% of devices reporting (target 70%)');
     expect(tile.textContent).toContain('Biggest fix: Extender EXT-01 is stopped');
     expect(tile.textContent).toContain('Read by ORBIT on 15 Dec 2026');
+    expect(tile.getAttribute('title')).toBeNull();
   });
 
   it('leaves engagement blank when ORBIT has none', () => {
@@ -55,7 +56,9 @@ describe('OrbitIndicatorsCard', () => {
     expect(tile.querySelector('.orbit-score')!.textContent).toBe('–');
     expect(tile.querySelector('.orbit-score')!.getAttribute('data-scored')).toBe('no');
     expect(tile.textContent).toContain('Not scored');
-    expect(tile.textContent).toContain('Left blank until ORBIT scores engagement.');
+    expect(tile.textContent).not.toContain('Left blank');
+    expect(tile.querySelector('.orbit-tile-note')).toBeNull();
+    expect(tile.getAttribute('title')).toBe("ORBIT hasn't scored this customer yet.");
   });
 
   it('shows engagement once ORBIT has saved one', () => {
@@ -64,8 +67,10 @@ describe('OrbitIndicatorsCard', () => {
     expect(tile.querySelector('.orbit-score')!.textContent).toBe('81');
     expect(tile.textContent).toContain('Engaged');
     const health0 = container.querySelector('[data-testid="orbit-technical-health"]')!;
-    expect(health0.querySelector('.orbit-score')!.textContent).toBe('0');
-    expect(health0.textContent).toContain("ORBIT hasn't scored this customer yet, so this stays at 0.");
+    expect(health0.querySelector('.orbit-score')!.textContent).toBe('–');
+    expect(health0.textContent).not.toContain("ORBIT hasn't scored");
+    expect(health0.getAttribute('title')).toBe("ORBIT hasn't scored this customer yet.");
+    expect(tile.getAttribute('title')).toBeNull();
   });
 
   it('shows a dash, not a number, when ORBIT could not score', () => {
@@ -73,6 +78,7 @@ describe('OrbitIndicatorsCard', () => {
     const tile = container.querySelector('[data-testid="orbit-technical-health"]')!;
     expect(tile.querySelector('.orbit-score')!.textContent).toBe('–');
     expect(tile.textContent).toContain('Not scored');
+    expect(tile.getAttribute('title')).toBe("ORBIT couldn't measure enough to give a score.");
   });
 
   it('says when the customer has their own target in ORBIT', () => {
@@ -80,16 +86,19 @@ describe('OrbitIndicatorsCard', () => {
     expect(container.textContent).toContain('their own 80% target');
   });
 
-  it('shows Technical health at 0 and Engagement blank until ORBIT scores the customer', () => {
+  it('shows both fields as a dash, explained on hover, until ORBIT scores the customer', () => {
     render({ status: 'not-in-orbit', technicalHealth: null, engagement: null });
     const scores = [...container.querySelectorAll('.orbit-score')].map((x) => x.textContent);
-    expect(scores).toEqual(['0', '–']);
-    expect(container.textContent).toContain("ORBIT hasn't scored this customer yet, so this stays at 0.");
+    expect(scores).toEqual(['–', '–']);
     expect(container.querySelectorAll('.badge-gray')).toHaveLength(2);
+    expect(container.querySelectorAll('.orbit-tile-note')).toHaveLength(0);
+    const hints = [...container.querySelectorAll('.orbit-tile')].map((x) => x.getAttribute('title'));
+    expect(hints).toEqual(["ORBIT hasn't scored this customer yet.", "ORBIT hasn't scored this customer yet."]);
+    expect(container.querySelectorAll('.orbit-tile-unscored')).toHaveLength(2);
 
     render({ status: 'unavailable', technicalHealth: null, engagement: null });
-    expect([...container.querySelectorAll('.orbit-score')].map((x) => x.textContent)).toEqual(['0', '–']);
-    expect(container.textContent).toContain("ORBIT's data can't be read here right now");
+    expect([...container.querySelectorAll('.orbit-score')].map((x) => x.textContent)).toEqual(['–', '–']);
+    expect(container.querySelector('.orbit-tile')!.getAttribute('title')).toBe("ORBIT's data can't be read here right now.");
 
     render(null);
     expect(container.textContent).toContain('Reading ORBIT');

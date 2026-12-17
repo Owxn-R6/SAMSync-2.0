@@ -6,6 +6,8 @@ export interface AuthMeResponse {
   email: string;
   role: RoleName;
   isAdmin: boolean;
+  /** Issue #12: the API refuses everything but change-password and sign-out until this is false. */
+  mustChangePassword?: boolean;
   mode: 'postgres' | 'demo';
 }
 

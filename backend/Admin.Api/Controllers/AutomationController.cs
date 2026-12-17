@@ -45,6 +45,8 @@ public sealed class AutomationController(
         var rawVisualUrl = configuration["VISUAL_WORKFLOW_URL"];
         var visualWorkflowUrl = string.IsNullOrWhiteSpace(rawVisualUrl) ? null : rawVisualUrl.Trim().TrimEnd('/');
 
+        // Issue #29: when the engine is down, show what the database has instead of answering 502
+        string? engineError = null;
         if (autoClient.IsConfigured)
         {
             try
@@ -71,15 +73,20 @@ public sealed class AutomationController(
                     watermarks = watermarksEl,
                 });
             }
-            catch (Exception ex)
+            catch (Exception ex) when (!ct.IsCancellationRequested)
             {
-                return StatusCode(StatusCodes.Status502BadGateway, new { error = ex.Message });
+                engineError = ex.Message;
             }
         }
 
         var db = serviceProvider.GetService<PlatformDbContext>();
         if (db is null)
         {
+            if (engineError is not null)
+            {
+                return StatusCode(StatusCodes.Status502BadGateway, new { error = engineError });
+            }
+
             var store = serviceProvider.GetRequiredService<AdminInMemoryStore>();
             lock (store.SyncRoot)
             {
@@ -108,7 +115,9 @@ public sealed class AutomationController(
 
         return Ok(new
         {
-            engineConfigured = false,
+            engineConfigured = autoClient.IsConfigured,
+            engineReachable = autoClient.IsConfigured ? false : (bool?)null,
+            engineError,
             visualWorkflowUrl,
             rules,
             runs,
