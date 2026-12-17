@@ -1,6 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowUpDown, Building2, Plus, Search, X } from 'lucide-react';
+import { Building2, Plus, Search, X } from 'lucide-react';
+import { SortFilterHead } from '../components/TableControls';
+import { useTableControls } from '../components/useTableControls';
+import { TableColumn } from '../utils/tableControls';
 import { useRole } from '../auth/RoleContext';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
@@ -8,7 +11,16 @@ import { BILLING_SCHEDULES, PLATFORMS, locationAfterPlatformChange, locationsFor
 import { ACCOUNT_STATUS_FILTERS, AccountStatusFilter, matchesStatus, retiredSummary } from '../data/accountStatus';
 import { Account } from '../types';
 
-type SortKey = 'name' | 'platform' | 'renewalDate';
+const accountColumns: TableColumn<Account>[] = [
+  { key: 'name', label: 'Account Name', value: (a) => a.name },
+  { key: 'platform', label: 'Platform', value: (a) => a.platform },
+  { key: 'location', label: 'Platform Location', value: (a) => a.platformLocation },
+  { key: 'renewalDate', label: 'Renewal Date', value: (a) => a.renewalDate, type: 'date' },
+  { key: 'itxm', label: 'ITXM Specialist', value: (a) => a.itxmSpecialist },
+  { key: 'managed', label: 'Managed Service', value: (a) => a.isManagedService },
+  { key: 'analyst', label: 'Analyst Aligned', value: (a) => a.intelligenceAnalyst },
+  { key: 'hot', label: 'HOT', value: (a) => (a.isHotCustomer ? 'HOT' : '') },
+];
 
 export const AccountsPage: React.FC = () => {
   const { can } = useRole();
@@ -20,8 +32,6 @@ export const AccountsPage: React.FC = () => {
   const [platformFilter, setPlatformFilter] = useState('All');
   // Retired customers (left the service, data kept for reporting) are hidden unless asked for.
   const [statusFilter, setStatusFilter] = useState<AccountStatusFilter>('active');
-  const [sortKey, setSortKey] = useState<SortKey>('name');
-  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
 
   const [showCreate, setShowCreate] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -61,21 +71,9 @@ export const AccountsPage: React.FC = () => {
         (a.serviceNowId ?? '').toLowerCase().includes(search.toLowerCase());
       const matchesPlatform = platformFilter === 'All' || a.platform === platformFilter;
       return matchesSearch && matchesPlatform && matchesStatus(a, statusFilter);
-    })
-    .sort((a, b) => {
-      const valA = (a[sortKey] ?? '').toLowerCase();
-      const valB = (b[sortKey] ?? '').toLowerCase();
-      return sortDir === 'asc' ? valA.localeCompare(valB) : valB.localeCompare(valA);
     });
 
-  const toggleSort = (key: SortKey) => {
-    if (sortKey === key) {
-      setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
-    } else {
-      setSortKey(key);
-      setSortDir('asc');
-    }
-  };
+  const table = useTableControls(filtered, accountColumns, { key: 'name', direction: 'asc' });
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -217,7 +215,7 @@ export const AccountsPage: React.FC = () => {
               )}
             </div>
             <span style={{ fontSize: 12.5, color: 'var(--muted)' }}>
-              Showing {filtered.length} of {accounts.length} accounts
+              Showing {table.rows.length} of {accounts.length} accounts
             </span>
           </div>
 
@@ -238,36 +236,9 @@ export const AccountsPage: React.FC = () => {
           ) : (
             <div className="table-wrap">
               <table className="data-table">
-                <thead>
-                  <tr>
-                    <th aria-sort={sortKey === 'name' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}>
-                      <button type="button" className="sort-btn" onClick={() => toggleSort('name')}>
-                        Account Name <ArrowUpDown size={12} aria-hidden="true" />
-                      </button>
-                    </th>
-                    <th aria-sort={sortKey === 'platform' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}>
-                      <button type="button" className="sort-btn" onClick={() => toggleSort('platform')}>
-                        Platform <ArrowUpDown size={12} aria-hidden="true" />
-                      </button>
-                    </th>
-                    <th>Platform Location</th>
-                    <th aria-sort={sortKey === 'renewalDate' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}>
-                      <button type="button" className="sort-btn" onClick={() => toggleSort('renewalDate')}>
-                        Renewal Date <ArrowUpDown size={12} aria-hidden="true" />
-                      </button>
-                    </th>
-                    <th>
-                      <abbr title="IT Experience Management Specialist">ITXM Specialist</abbr>
-                    </th>
-                    <th>Managed Service</th>
-                    <th>Analyst Aligned</th>
-                    <th>
-                      <abbr title="High-Priority Operational Escalation">HOT</abbr>
-                    </th>
-                  </tr>
-                </thead>
+                <SortFilterHead table={table} />
                 <tbody>
-                  {filtered.map((acc) => (
+                  {table.rows.map((acc) => (
                     <tr key={acc.id}>
                       <td>
                         <Link to={`/accounts/${acc.id}`} className="table-link">

@@ -1,11 +1,29 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Plus, RotateCcw, Save } from 'lucide-react';
 import { useRole } from '../auth/RoleContext';
 import { CommentThread } from '../components/CommentThread';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
-import { ConsultancyProject, ConsultancyTask } from '../types';
+import { ConsultancyProject, ConsultancyTask, SamDocument } from '../types';
+import { SortFilterHead } from '../components/TableControls';
+import { useTableControls } from '../components/useTableControls';
+import { TableColumn } from '../utils/tableControls';
+
+const projectTaskColumns: TableColumn<ConsultancyTask>[] = [
+  { key: 'task', label: 'Task Name', value: (t) => t.taskName },
+  { key: 'status', label: 'Status', value: (t) => t.status },
+  { key: 'booked', label: 'Booked Date', value: (t) => t.bookedDate, type: 'date' },
+  { key: 'hours', label: 'Est. Hours', value: (t) => t.estimatedHours, type: 'number' },
+  { key: 'assigned', label: 'Assigned To', value: (t) => t.assignedTo },
+];
+
+const projectDocColumns: TableColumn<SamDocument>[] = [
+  { key: 'name', label: 'Document Name', value: (d) => d.documentName },
+  { key: 'format', label: 'Format', value: (d) => d.format },
+  { key: 'status', label: 'Status', value: (d) => d.status },
+  { key: 'date', label: 'Date', value: (d) => d.documentDate, type: 'date' },
+];
 
 export const ConsultancyDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -61,6 +79,13 @@ export const ConsultancyDetailPage: React.FC = () => {
     return () => window.removeEventListener('keydown', onKeyDown);
   });
 
+  // Hooks stay above the early return below.
+  const projectId = source?.id;
+  const myTasks = useMemo(() => tasks.filter((t) => t.projectId === projectId), [tasks, projectId]);
+  const myDocs = useMemo(() => documents.filter((d) => d.projectId === projectId), [documents, projectId]);
+  const taskTable = useTableControls(myTasks, projectTaskColumns);
+  const docTable = useTableControls(myDocs, projectDocColumns);
+
   if (!source || !activeDraft) {
     return (
       <div className="card">
@@ -75,8 +100,6 @@ export const ConsultancyDetailPage: React.FC = () => {
   }
 
   const showFinance = can('consultancy:finance');
-  const myTasks = tasks.filter((t) => t.projectId === source.id);
-  const myDocs = documents.filter((d) => d.projectId === source.id);
   const myNotes = notes.filter((n) => n.entityType === 'Project' && n.entityId === source.id);
 
   const patch = (fields: Partial<ConsultancyProject>) => {
@@ -418,17 +441,9 @@ export const ConsultancyDetailPage: React.FC = () => {
               </form>
             )}
             <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Task Name</th>
-                  <th>Status</th>
-                  <th>Booked Date</th>
-                  <th>Est. Hours</th>
-                  <th>Assigned To</th>
-                </tr>
-              </thead>
+              <SortFilterHead table={taskTable} />
               <tbody>
-                {myTasks.map((t) => (
+                {taskTable.rows.map((t) => (
                   <tr key={t.id}>
                     <td style={{ fontWeight: 600 }}>{t.taskName}</td>
                     <td>
@@ -463,16 +478,9 @@ export const ConsultancyDetailPage: React.FC = () => {
           </div>
           <div className="card-body">
             <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Document Name</th>
-                  <th>Format</th>
-                  <th>Status</th>
-                  <th>Date</th>
-                </tr>
-              </thead>
+              <SortFilterHead table={docTable} />
               <tbody>
-                {myDocs.map((d) => (
+                {docTable.rows.map((d) => (
                   <tr
                     key={d.id}
                     className="clickable"

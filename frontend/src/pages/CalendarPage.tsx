@@ -26,6 +26,9 @@ import {
   RescheduleCalendarEventResult,
   UpdateCalendarEventPayload,
 } from '../types';
+import { SortFilterHead } from '../components/TableControls';
+import { useTableControls } from '../components/useTableControls';
+import { TableColumn } from '../utils/tableControls';
 
 type TimeScale = '7d' | '14d' | '1m' | '3m' | '6m';
 
@@ -138,6 +141,41 @@ function getToneClass(eventType: CalendarEventType): string {
 function getEventTypeLabel(eventType: CalendarEventType): string {
   return ALL_EVENT_TYPES.find((t) => t.key === eventType)?.label ?? eventType;
 }
+
+const eventColumns: TableColumn<CalendarEventItem>[] = [
+  { key: 'date', label: 'Date', value: (ev) => ev.scheduledDate, type: 'date' },
+  { key: 'customer', label: 'Customer', value: (ev) => ev.accountName },
+  { key: 'type', label: 'Type', value: (ev) => getEventTypeLabel(ev.eventType) },
+  { key: 'event', label: 'Event', value: (ev) => ev.title },
+  { key: 'status', label: 'Status', value: (ev) => ev.status },
+  { key: 'owner', label: 'Owner', value: (ev) => ev.ownerName ?? '' },
+];
+
+/** One month's events in the 3 and 6 month views, sortable and filterable. */
+const EventTable: React.FC<{ events: CalendarEventItem[]; onSelect: (ev: CalendarEventItem) => void }> = ({ events, onSelect }) => {
+  const table = useTableControls(events, eventColumns);
+  return (
+    <div className="table-wrap">
+      <table className="data-table">
+        <SortFilterHead table={table} />
+        <tbody>
+          {table.rows.map((ev) => (
+            <tr key={ev.id} style={{ cursor: 'pointer' }} onClick={() => onSelect(ev)}>
+              <td className="mono-id">{ev.scheduledDate}</td>
+              <td>{ev.accountName}</td>
+              <td>
+                <span className={`cal-inline-badge ${getToneClass(ev.eventType)}`}>{getEventTypeLabel(ev.eventType)}</span>
+              </td>
+              <td>{ev.title}</td>
+              <td>{ev.status}</td>
+              <td style={{ color: 'var(--muted)' }}>{ev.ownerName ?? '—'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+};
 
 export const CalendarPage: React.FC = () => {
   const { role, can, authStatus } = useRole();
@@ -890,40 +928,7 @@ export const CalendarPage: React.FC = () => {
                   No matching events in {b.label}.
                 </div>
               ) : (
-                <div className="table-wrap">
-                  <table className="data-table">
-                    <thead>
-                      <tr>
-                        <th>Date</th>
-                        <th>Customer</th>
-                        <th>Type</th>
-                        <th>Event</th>
-                        <th>Status</th>
-                        <th>Owner</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {b.events.map((ev) => (
-                        <tr
-                          key={ev.id}
-                          style={{ cursor: 'pointer' }}
-                          onClick={() => setSelectedEvent(ev)}
-                        >
-                          <td className="mono-id">{ev.scheduledDate}</td>
-                          <td>{ev.accountName}</td>
-                          <td>
-                            <span className={`cal-inline-badge ${getToneClass(ev.eventType)}`}>
-                              {getEventTypeLabel(ev.eventType)}
-                            </span>
-                          </td>
-                          <td>{ev.title}</td>
-                          <td>{ev.status}</td>
-                          <td style={{ color: 'var(--muted)' }}>{ev.ownerName ?? '—'}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                <EventTable events={b.events} onSelect={setSelectedEvent} />
               )}
             </div>
           ))}

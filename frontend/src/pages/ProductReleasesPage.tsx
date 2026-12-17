@@ -4,6 +4,9 @@ import { ArrowLeft, ArrowRight, ExternalLink } from 'lucide-react';
 import { apiJson } from '../api/client';
 import { useRole } from '../auth/RoleContext';
 import { LatestReleases, ProductReleaseDetail } from '../types';
+import { SortFilterHead } from '../components/TableControls';
+import { useTableControls } from '../components/useTableControls';
+import { TableColumn } from '../utils/tableControls';
 
 // Product Releases: every vendor product synced from docs.flexera.com release notes (GET /api/vendor-releases/latest),
 // and one product's versions with their release notes (GET /api/vendor-releases/products/{slug}).
@@ -33,9 +36,22 @@ const Empty: React.FC<{ text: string }> = ({ text }) => (
   </div>
 );
 
+type LatestProduct = LatestReleases['products'][number];
+
+const productColumns: TableColumn<LatestProduct>[] = [
+  { key: 'product', label: 'Product', value: (p) => p.productName },
+  { key: 'vendor', label: 'Vendor', value: (p) => p.vendor },
+  { key: 'version', label: 'Latest version', value: (p) => p.version },
+  { key: 'released', label: 'Released', value: (p) => p.releaseDate, type: 'date' },
+  { key: 'versions', label: 'Versions', value: (p) => p.versions?.length ?? 1, type: 'number' },
+  { key: 'synced', label: 'Synced', value: (p) => p.checkedAt, type: 'date' },
+];
+
 export const ProductReleasesPage: React.FC = () => {
   const { data, failed } = useApi<LatestReleases>('/vendor-releases/latest');
   const products = data?.products ?? [];
+
+  const table = useTableControls(products, productColumns);
 
   return (
     <div>
@@ -59,18 +75,9 @@ export const ProductReleasesPage: React.FC = () => {
           ) : (
             <div className="table-wrap">
               <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Product</th>
-                    <th>Vendor</th>
-                    <th>Latest version</th>
-                    <th>Released</th>
-                    <th>Versions</th>
-                    <th>Synced</th>
-                  </tr>
-                </thead>
+                <SortFilterHead table={table} />
                 <tbody>
-                  {products.map((p) => (
+                  {table.rows.map((p) => (
                     <tr key={`${p.vendor}|${p.productSlug}`}>
                       <td>
                         <Link className="table-link" to={`/releases/${encodeURIComponent(p.productSlug)}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>

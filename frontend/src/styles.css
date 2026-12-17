@@ -3955,10 +3955,13 @@ table.data-table tr.th-filter-row th {
   padding-top: 0;
   padding-bottom: 8px;
 }
-table.data-table .th-filter {
+table.data-table input.input.th-filter {
   width: 100%;
   min-width: 70px;
   height: 26px;
+  min-height: 0;
+  line-height: 1.2;
+  border-radius: 6px;
   padding: 2px 6px;
   font-size: 12px;
   font-weight: 400;

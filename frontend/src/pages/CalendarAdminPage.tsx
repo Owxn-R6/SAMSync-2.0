@@ -24,6 +24,9 @@ import {
   CalendarSyncResult,
   UpsertCalendarRulePayload,
 } from '../types';
+import { SortFilterHead } from '../components/TableControls';
+import { useTableControls } from '../components/useTableControls';
+import { TableColumn } from '../utils/tableControls';
 
 function formatOffsetLabel(offsetDays: number, anchorSource: CalendarAnchorSource): string {
   const anchorLabel =
@@ -36,6 +39,15 @@ function formatOffsetLabel(offsetDays: number, anchorSource: CalendarAnchorSourc
   if (offsetDays < 0) return `${Math.abs(offsetDays)} days before ${anchorLabel}`;
   return `${offsetDays} days after ${anchorLabel}`;
 }
+
+const ruleAccountColumns: TableColumn<CalendarRuleAccountSetting>[] = [
+  { key: 'customer', label: 'Customer', value: (a) => a.accountName },
+  { key: 'source', label: 'Source Anchor', value: (a) => a.sourceAnchorDate ?? null, type: 'date' },
+  { key: 'next', label: 'Next Preplanned', value: (a) => (a.isOmitted ? null : a.nextScheduledDate ?? null), type: 'date' },
+  { key: 'status', label: 'Status', value: (a) => (a.isOmitted ? 'Omitted' : a.missingAnchor ? 'Missing Anchor' : 'Active') },
+  { key: 'override', label: 'Custom Anchor Override', value: (a) => a.customAnchorDate ?? null, type: 'date' },
+  { key: 'omit', label: 'Omit', value: (a) => (a.isOmitted ? 'Omitted' : 'Included') },
+];
 
 export const CalendarAdminPage: React.FC = () => {
   const { role, can } = useRole();
@@ -278,6 +290,8 @@ export const CalendarAdminPage: React.FC = () => {
     }
   };
 
+  const ruleAccountTable = useTableControls(filteredAccounts, ruleAccountColumns);
+
   if (!canManage) {
     return (
       <div className="page-stack">
@@ -449,18 +463,9 @@ export const CalendarAdminPage: React.FC = () => {
             {selectedRuleWrap ? (
               <div className="table-wrap">
                 <table className="data-table">
-                  <thead>
-                    <tr>
-                      <th>Customer</th>
-                      <th>Source Anchor</th>
-                      <th>Next Preplanned</th>
-                      <th>Status</th>
-                      <th>Custom Anchor Override</th>
-                      <th>Omit</th>
-                    </tr>
-                  </thead>
+                  <SortFilterHead table={ruleAccountTable} />
                   <tbody>
-                    {filteredAccounts.map((acc) => {
+                    {ruleAccountTable.rows.map((acc) => {
                       const busy = savingAccountId === acc.accountId;
                       const draftVal = anchorDrafts[acc.accountId] ?? '';
                       return (

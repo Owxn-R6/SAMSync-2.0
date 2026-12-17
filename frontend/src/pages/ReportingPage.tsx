@@ -1,20 +1,36 @@
 import React, { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowUpDown, BarChart3, Download, Search } from 'lucide-react';
+import { BarChart3, Download, Search } from 'lucide-react';
+import { SortFilterHead } from '../components/TableControls';
+import { useTableControls } from '../components/useTableControls';
 import { useRole } from '../auth/RoleContext';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
-import { compareReportingRows, ReportingSortKey as SortKey } from '../utils/reportingSort';
+import { TableColumn } from '../utils/tableControls';
 
-const COLUMNS: { key: SortKey; label: string }[] = [
-  { key: 'accountName', label: 'Customer Name' },
-  { key: 'productNames', label: 'Products' },
-  { key: 'startDate', label: 'Start Date' },
-  { key: 'endDate', label: 'End Date' },
-  { key: 'billingSchedule', label: 'Billing Schedule' },
-  { key: 'dealLength', label: 'Deal Length' },
-  { key: 'licenseCount', label: 'License Count' },
-  { key: 'status', label: 'Status' },
+interface ReportRow {
+  accountId: string;
+  accountName: string;
+  platform: string;
+  productNames: string;
+  startDate: string;
+  endDate: string;
+  billingSchedule: string;
+  dealLength: string;
+  licenseCount: number;
+  renewalCount: number;
+  expired: boolean;
+}
+
+const COLUMNS: TableColumn<ReportRow>[] = [
+  { key: 'accountName', label: 'Customer Name', value: (r) => r.accountName },
+  { key: 'productNames', label: 'Products', value: (r) => r.productNames },
+  { key: 'startDate', label: 'Start Date', value: (r) => (r.startDate === '—' ? null : r.startDate), type: 'date' },
+  { key: 'endDate', label: 'End Date', value: (r) => (r.endDate === '—' ? null : r.endDate), type: 'date' },
+  { key: 'billingSchedule', label: 'Billing Schedule', value: (r) => r.billingSchedule },
+  { key: 'dealLength', label: 'Deal Length', value: (r) => r.dealLength },
+  { key: 'licenseCount', label: 'License Count', value: (r) => r.licenseCount, type: 'number' },
+  { key: 'status', label: 'Status', value: (r) => (r.expired ? 'Expired' : 'Active') },
 ];
 
 function escapeCsvCell(value: string | number | boolean): string {
@@ -28,10 +44,8 @@ export const ReportingPage: React.FC = () => {
 
   const [search, setSearch] = useState('');
   const [expiredFilter, setExpiredFilter] = useState<'All' | 'Expired' | 'Active'>('All');
-  const [sortKey, setSortKey] = useState<SortKey>('endDate');
-  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
 
-  const rows = useMemo(() => {
+  const rows = useMemo((): ReportRow[] => {
     return accounts.map((acc) => {
       const prods = accountProducts.filter((p) => p.accountId === acc.id);
       const accRenewals = renewals
@@ -69,22 +83,13 @@ export const ReportingPage: React.FC = () => {
         (expiredFilter === 'Expired' && r.expired) ||
         (expiredFilter === 'Active' && !r.expired);
       return matchesText && matchesExpired;
-    })
-    .sort((a, b) => compareReportingRows(a, b, sortKey, sortDir));
-
-  const toggleSort = (key: SortKey) => {
-    if (sortKey === key) {
-      setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
-    } else {
-      setSortKey(key);
-      setSortDir('asc');
-    }
-  };
+    });
+  const table = useTableControls(filtered, COLUMNS, { key: 'endDate', direction: 'asc' });
 
   const exportCsv = () => {
     const header =
       'Customer Name,Platform,Products,Start Date,End Date,Billing Schedule,Deal Length,License Count,Expired\n';
-    const body = filtered
+    const body = table.rows
       .map((r) =>
         [
           escapeCsvCell(r.accountName),
@@ -106,7 +111,7 @@ export const ReportingPage: React.FC = () => {
     a.download = 'samsync-reports-overview.csv';
     a.click();
     URL.revokeObjectURL(url);
-    showToast(`Exported ${filtered.length} report rows to CSV`);
+    showToast(`Exported ${table.rows.length} report rows to CSV`);
   };
 
   return (
@@ -121,7 +126,7 @@ export const ReportingPage: React.FC = () => {
         <button
           type="button"
           className="btn btn-primary"
-          disabled={!can('reporting:export') || filtered.length === 0}
+          disabled={!can('reporting:export') || table.rows.length === 0}
           onClick={exportCsv}
         >
           <Download size={15} aria-hidden="true" /> Export CSV
@@ -166,7 +171,7 @@ export const ReportingPage: React.FC = () => {
               )}
             </div>
             <span style={{ fontSize: 12.5, color: 'var(--muted)' }}>
-              Showing {filtered.length} of {rows.length} accounts
+              Showing {table.rows.length} of {rows.length} accounts
             </span>
           </div>
 
@@ -190,22 +195,9 @@ export const ReportingPage: React.FC = () => {
           ) : (
             <div className="table-wrap">
               <table className="data-table">
-                <thead>
-                  <tr>
-                    {COLUMNS.map((col) => (
-                      <th
-                        key={col.key}
-                        aria-sort={sortKey === col.key ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}
-                      >
-                        <button type="button" className="sort-btn" onClick={() => toggleSort(col.key)}>
-                          {col.label} <ArrowUpDown size={12} aria-hidden="true" />
-                        </button>
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
+                <SortFilterHead table={table} />
                 <tbody>
-                  {filtered.map((r) => (
+                  {table.rows.map((r) => (
                     <tr key={r.accountId}>
                       <td>
                         <Link to={`/accounts/${r.accountId}`} className="table-link">

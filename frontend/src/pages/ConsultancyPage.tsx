@@ -1,12 +1,26 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowUpDown, Briefcase, Plus, Search, X } from 'lucide-react';
+import { Briefcase, Plus, Search, X } from 'lucide-react';
 import { useRole } from '../auth/RoleContext';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
 import { ConsultancyProject } from '../types';
+import { SortFilterHead } from '../components/TableControls';
+import { useTableControls } from '../components/useTableControls';
+import { TableColumn } from '../utils/tableControls';
 
-type SortKey = 'projectName' | 'accountName' | 'status' | 'bookedDate';
+
+const projectColumns = (showFinance: boolean): TableColumn<ConsultancyProject>[] => [
+  { key: 'projectName', label: 'Project Name', value: (p) => p.projectName },
+  { key: 'accountName', label: 'Customer', value: (p) => p.accountName },
+  { key: 'consultant', label: 'Consultant', value: (p) => p.consultant },
+  { key: 'type', label: 'Type', value: (p) => p.workType },
+  { key: 'status', label: 'Status', value: (p) => p.status },
+  { key: 'bookedDate', label: 'Booked', value: (p) => p.bookedDate, type: 'date' },
+  { key: 'invoiced', label: 'Invoiced', value: (p) => (p.chargeable ? (p.invoiced ? 'Invoiced' : 'Pending') : 'Non-Chargeable') },
+  { key: 'oref', label: 'Order Ref (OREF)', value: (p) => p.orderReference },
+  ...(showFinance ? [{ key: 'revenue', label: 'Revenue', value: (p: ConsultancyProject) => p.revenue, type: 'number' as const }] : []),
+];
 
 export const ConsultancyPage: React.FC = () => {
   const { can, currentUserName } = useRole();
@@ -16,8 +30,6 @@ export const ConsultancyPage: React.FC = () => {
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
-  const [sortKey, setSortKey] = useState<SortKey>('bookedDate');
-  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
 
   const [showCreate, setShowCreate] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -51,21 +63,11 @@ export const ConsultancyPage: React.FC = () => {
         p.orderReference.toLowerCase().includes(search.toLowerCase());
       const matchesStatus = statusFilter === 'All' || p.status === statusFilter;
       return matchesText && matchesStatus;
-    })
-    .sort((a, b) => {
-      const valA = (a[sortKey] ?? '').toLowerCase();
-      const valB = (b[sortKey] ?? '').toLowerCase();
-      return sortDir === 'asc' ? valA.localeCompare(valB) : valB.localeCompare(valA);
     });
 
-  const toggleSort = (key: SortKey) => {
-    if (sortKey === key) {
-      setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
-    } else {
-      setSortKey(key);
-      setSortDir('asc');
-    }
-  };
+
+  const columns = useMemo(() => projectColumns(showFinance), [showFinance]);
+  const table = useTableControls(filtered, columns, { key: 'bookedDate', direction: 'desc' });
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -198,7 +200,7 @@ export const ConsultancyPage: React.FC = () => {
               )}
             </div>
             <span style={{ fontSize: 12.5, color: 'var(--muted)' }}>
-              Showing {filtered.length} of {projects.length} projects
+              Showing {table.rows.length} of {projects.length} projects
             </span>
           </div>
 
@@ -222,39 +224,9 @@ export const ConsultancyPage: React.FC = () => {
           ) : (
             <div className="table-wrap">
               <table className="data-table">
-                <thead>
-                  <tr>
-                    <th aria-sort={sortKey === 'projectName' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}>
-                      <button type="button" className="sort-btn" onClick={() => toggleSort('projectName')}>
-                        Project Name <ArrowUpDown size={12} aria-hidden="true" />
-                      </button>
-                    </th>
-                    <th aria-sort={sortKey === 'accountName' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}>
-                      <button type="button" className="sort-btn" onClick={() => toggleSort('accountName')}>
-                        Customer <ArrowUpDown size={12} aria-hidden="true" />
-                      </button>
-                    </th>
-                    <th>Consultant</th>
-                    <th>Type</th>
-                    <th aria-sort={sortKey === 'status' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}>
-                      <button type="button" className="sort-btn" onClick={() => toggleSort('status')}>
-                        Status <ArrowUpDown size={12} aria-hidden="true" />
-                      </button>
-                    </th>
-                    <th aria-sort={sortKey === 'bookedDate' ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none'}>
-                      <button type="button" className="sort-btn" onClick={() => toggleSort('bookedDate')}>
-                        Booked <ArrowUpDown size={12} aria-hidden="true" />
-                      </button>
-                    </th>
-                    <th>Invoiced</th>
-                    <th>
-                      <abbr title="Softcat Order Reference">Order Ref (OREF)</abbr>
-                    </th>
-                    {showFinance && <th>Revenue</th>}
-                  </tr>
-                </thead>
+                <SortFilterHead table={table} />
                 <tbody>
-                  {filtered.map((p) => (
+                  {table.rows.map((p) => (
                     <tr key={p.id}>
                       <td>
                         <Link to={`/consultancy/${p.id}`} className="table-link">

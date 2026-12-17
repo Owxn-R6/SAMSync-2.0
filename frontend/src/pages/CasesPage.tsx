@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Search, Ticket } from 'lucide-react';
-import { SortFilterHead, useTableControls } from '../components/TableControls';
+import { SortFilterHead } from '../components/TableControls';
+import { useTableControls } from '../components/useTableControls';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { caseLastUpdated, caseListColumns } from '../data/caseColumns';
 import { formatTableDate } from '../utils/tableControls';
