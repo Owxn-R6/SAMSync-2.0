@@ -9,12 +9,8 @@ public static class AutomationBootstrap
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
-    public static async Task EnsureSchemaAndSeedAsync(
-        PlatformDbContext db,
-        ILogger logger,
-        CancellationToken ct)
-    {
-        const string ddlSql = """
+    // Passed to ExecuteSqlRaw, which runs it through string.Format: write a literal { or } doubled ({{ }}).
+    public const string AutomationRulesDdl = """
             CREATE TABLE IF NOT EXISTS platform.automation_rules (
                 id                        uuid PRIMARY KEY DEFAULT gen_random_uuid(),
                 name                      text NOT NULL,
@@ -24,7 +20,7 @@ public static class AutomationBootstrap
                 trigger_type              text NOT NULL DEFAULT 'Schedule',
                 schedule_interval_minutes int NOT NULL DEFAULT 60,
                 trigger_event_type        text,
-                conditions_json           jsonb NOT NULL DEFAULT '{}'::jsonb,
+                conditions_json           jsonb NOT NULL DEFAULT '{{}}'::jsonb,
                 actions_json              jsonb NOT NULL DEFAULT '[]'::jsonb,
                 is_enabled                boolean NOT NULL DEFAULT true,
                 is_built_in               boolean NOT NULL DEFAULT false,
@@ -46,9 +42,15 @@ public static class AutomationBootstrap
             END $$;
             """;
 
+    public static async Task EnsureSchemaAndSeedAsync(
+        PlatformDbContext db,
+        ILogger logger,
+        CancellationToken ct)
+    {
+        // A single '{}' in the DDL used to throw a FormatException on every run, so the DDL never executed
         try
         {
-            await db.Database.ExecuteSqlRawAsync(ddlSql, ct);
+            await db.Database.ExecuteSqlRawAsync(AutomationRulesDdl, ct);
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {

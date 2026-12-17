@@ -278,6 +278,9 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
                 UpdatedAt = now
             };
             db.Accounts.Add(account);
+            // Save the account on its own first. The model has no relationships, so EF could otherwise insert its
+            // identifiers or staged record before it, and Postgres rejects that (account_identifiers_account_id_fkey).
+            await db.SaveChangesAsync(ct);
         }
         else
         {
@@ -453,10 +456,12 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
         var existingCase = db.Cases.Local.FirstOrDefault(c => c.ServicenowCaseId == sysId)
             ?? await db.Cases.FirstOrDefaultAsync(c => c.ServicenowCaseId == sysId, ct);
 
+        // Matching on the case number is only for a case SAMSync raised and that has no sys_id yet. A case that already
+        // belongs to another ServiceNow record (or is demo data with the same number) is never taken over.
         if (existingCase is null && !string.IsNullOrWhiteSpace(number))
         {
-            existingCase = db.Cases.Local.FirstOrDefault(c => c.CaseNumber == number)
-                ?? await db.Cases.FirstOrDefaultAsync(c => c.CaseNumber == number, ct);
+            existingCase = db.Cases.Local.FirstOrDefault(c => c.CaseNumber == number && c.ServicenowCaseId == null)
+                ?? await db.Cases.FirstOrDefaultAsync(c => c.CaseNumber == number && c.ServicenowCaseId == null, ct);
         }
 
         var isNew = existingCase is null;
@@ -477,10 +482,11 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
         entity.ServicenowCaseId = sysId;
         if (!string.IsNullOrWhiteSpace(number)) entity.CaseNumber = number;
         entity.ServicenowOpenedById = GetString(root, "opened_by") ?? entity.ServicenowOpenedById;
-        entity.Priority = GetString(root, "priority") ?? entity.Priority;
-        entity.State = GetString(root, "state") ?? (string.IsNullOrWhiteSpace(entity.State) ? "Open" : entity.State);
+        entity.Priority = MapServiceNowPriority(GetString(root, "priority")) ?? entity.Priority;
+        entity.State = MapServiceNowCaseState(GetDisplayString(root, "state"))
+            ?? (string.IsNullOrWhiteSpace(entity.State) ? "Open" : entity.State);
         entity.IsActive = GetBool(root, "active") ?? entity.IsActive;
-        entity.AssignmentGroup = GetString(root, "assignment_group") ?? entity.AssignmentGroup;
+        entity.AssignmentGroup = GetDisplayString(root, "assignment_group") ?? entity.AssignmentGroup;
         entity.ShortDescription = GetString(root, "short_description") ?? entity.ShortDescription;
         entity.Description = GetString(root, "description") ?? entity.Description;
         entity.CloseNotes = GetString(root, "close_notes") ?? entity.CloseNotes;
@@ -1395,6 +1401,39 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
         return null;
     }
 
+    // ServiceNow priority "1".."4" (or a label such as "2 - High") becomes SAMSync's P1..P4
+    internal static string? MapServiceNowPriority(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+        var trimmed = raw.Trim();
+        if (trimmed.Length >= 2 && (trimmed[0] == 'P' || trimmed[0] == 'p') && char.IsDigit(trimmed[1])) return "P" + trimmed[1];
+        return char.IsDigit(trimmed[0]) ? "P" + trimmed[0] : trimmed;
+    }
+
+    // ServiceNow CSM state labels become SAMSync's case states (Open, Awaiting Customer, Resolved, Closed)
+    internal static string? MapServiceNowCaseState(string? label)
+    {
+        if (string.IsNullOrWhiteSpace(label)) return null;
+        var l = label.Trim();
+        if (l.Contains("resolved", StringComparison.OrdinalIgnoreCase)) return "Resolved";
+        if (l.Contains("closed", StringComparison.OrdinalIgnoreCase) || l.Contains("cancel", StringComparison.OrdinalIgnoreCase)) return "Closed";
+        if (l.Contains("awaiting", StringComparison.OrdinalIgnoreCase)) return "Awaiting Customer";
+        if (l.Equals("new", StringComparison.OrdinalIgnoreCase) || l.Equals("open", StringComparison.OrdinalIgnoreCase)) return "Open";
+        return l;
+    }
+
+    // The label ServiceNow shows for a field (sysparm_display_value=all), falling back to its raw value
+    private static string? GetDisplayString(JsonElement obj, string name)
+    {
+        if (TryGetPropertyIgnoreCase(obj, name, out var prop) && prop.ValueKind == JsonValueKind.Object &&
+            TryGetPropertyIgnoreCase(prop, "display_value", out var disp) && disp.ValueKind == JsonValueKind.String &&
+            !string.IsNullOrWhiteSpace(disp.GetString()))
+        {
+            return disp.GetString()!.Trim();
+        }
+        return GetString(obj, name);
+    }
+
     private static bool? GetBool(JsonElement obj, params string[] names)
     {
         foreach (var name in names)
@@ -1402,9 +1441,9 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
             if (!TryGetPropertyIgnoreCase(obj, name, out var prop)) continue;
             if (prop.ValueKind == JsonValueKind.True) return true;
             if (prop.ValueKind == JsonValueKind.False) return false;
-            if (prop.ValueKind == JsonValueKind.String)
+            if (prop.ValueKind is JsonValueKind.String or JsonValueKind.Object)
             {
-                var s = prop.GetString()?.Trim();
+                var s = prop.ValueKind == JsonValueKind.String ? prop.GetString()?.Trim() : GetString(obj, name);
                 if (bool.TryParse(s, out var b)) return b;
                 if (s == "1") return true;
                 if (s == "0") return false;

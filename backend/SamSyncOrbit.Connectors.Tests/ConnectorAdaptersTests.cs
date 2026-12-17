@@ -48,6 +48,8 @@ public sealed class ConnectorAdaptersTests
                 // Non-UTC watermark "2026-12-01T11:30:00+02:00" must normalize to UTC "2026-12-01 09:30:00"
                 Assert.Contains("sys_updated_on>2026-12-01 09:30:00^ORDERBYsys_updated_on", decoded);
                 Assert.Contains("sysparm_fields=sys_id,number,short_description,sys_updated_on,u_samsync_sync_origin", decoded);
+                Assert.Contains("sysparm_display_value=all", decoded);
+                Assert.Contains("sysparm_exclude_reference_link=true", decoded);
 
                 return JsonResponse(new
                 {

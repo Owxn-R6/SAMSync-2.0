@@ -78,6 +78,56 @@ public sealed class ConnectorUpsertPipelineTests
         Assert.Equal("Bob", acct.AccountManager);
     }
 
+    // ServiceNow is polled with sysparm_display_value=all, so every field arrives as {"value","display_value"}
+    [Fact]
+    public async Task UpsertAndProject_ServiceNowCase_WithDisplayValues_MapsLabelsAndNeverTakesOverAnotherCase()
+    {
+        await using var db = CreateInMemoryDb();
+        var pipeline = new ConnectorUpsertPipeline(NullLogger<ConnectorUpsertPipeline>.Instance);
+        var conn = new SharedPlatformConnection { Id = Guid.NewGuid(), PlatformType = "ServiceNow", ConnectionName = "SN", AuthMode = "OAuthClientCredentials" };
+        db.PlatformConnections.Add(conn);
+        // A demo case that happens to carry the same case number as the incoming ServiceNow case
+        var demoCase = new SharedCase { Id = Guid.NewGuid(), CaseSource = "ServiceNow", CaseNumber = "CS0091201", ServicenowCaseId = "sn-case-001", ShortDescription = "Demo case", State = "Open" };
+        db.Cases.Add(demoCase);
+        await db.SaveChangesAsync();
+
+        await pipeline.UpsertAndProjectAsync(db, conn, null, "accounts",
+        [
+            new("acc-sys-1", """{"sys_id":{"value":"acc-sys-1","display_value":"acc-sys-1"},"number":{"value":"ACCT0000001","display_value":"ACCT0000001"},"name":{"value":"Test Co","display_value":"Test Co"}}""", DateTimeOffset.UtcNow)
+        ]);
+        await db.SaveChangesAsync();
+
+        var summary = await pipeline.UpsertAndProjectAsync(db, conn, null, "cases",
+        [
+            new("case-sys-9", """
+                {"sys_id":{"value":"case-sys-9","display_value":"case-sys-9"},
+                 "number":{"value":"CS0091201","display_value":"CS0091201"},
+                 "account":{"value":"acc-sys-1","display_value":"Test Co"},
+                 "state":{"value":"18","display_value":"Awaiting Info"},
+                 "priority":{"value":"2","display_value":"2 - High"},
+                 "active":{"value":"false","display_value":"false"},
+                 "assignment_group":{"value":"grp-sys-1","display_value":"Asset Intelligence: SAM Technical"},
+                 "short_description":{"value":"Agents not reporting","display_value":"Agents not reporting"},
+                 "opened_at":{"value":"2026-12-10 09:00:00","display_value":"10/12/2026 09:00:00"}}
+                """, DateTimeOffset.UtcNow)
+        ]);
+        await db.SaveChangesAsync();
+
+        Assert.Equal(0, summary.UnmappedAccountCount);
+        var imported = await db.Cases.SingleAsync(c => c.ServicenowCaseId == "case-sys-9");
+        Assert.NotEqual(demoCase.Id, imported.Id);
+        Assert.Equal("Awaiting Customer", imported.State);
+        Assert.Equal("P2", imported.Priority);
+        Assert.False(imported.IsActive);
+        Assert.Equal("Asset Intelligence: SAM Technical", imported.AssignmentGroup);
+        Assert.Equal(new DateTimeOffset(2026, 12, 10, 9, 0, 0, TimeSpan.Zero), imported.OpenedAt);
+        Assert.NotNull(imported.AccountId);
+
+        var demoAfter = await db.Cases.SingleAsync(c => c.Id == demoCase.Id);
+        Assert.Equal("Demo case", demoAfter.ShortDescription);
+        Assert.Equal("sn-case-001", demoAfter.ServicenowCaseId);
+    }
+
     [Fact]
     public async Task UpsertAndProject_KeepsStagedRecordWithNullAccountId_WhenAccountCannotResolve()
     {
