@@ -93,6 +93,8 @@ public sealed partial class ServiceNowConnectorAdapter(
         queryParts.Add("ORDERBYsys_updated_on");
         var sysparmQuery = string.Join("^", queryParts);
 
+        // display_value=all returns every field as {"value", "display_value"}: references keep their sys_id in "value"
+        // (so accounts and cases still link up) and choice fields such as state and priority carry their label too.
         var pageSize = Math.Clamp(request.PageSize, 1, 1000);
         var maxPages = Math.Clamp(request.MaxPages, 1, 100);
         var offset = 0;
@@ -119,7 +121,7 @@ public sealed partial class ServiceNowConnectorAdapter(
                     : string.Empty;
                 url = CombineUrl(
                     ctx.BaseUrl,
-                    $"/api/now/table/{Uri.EscapeDataString(table)}?sysparm_query={Uri.EscapeDataString(sysparmQuery)}{fieldsParam}&sysparm_limit={pageSize}&sysparm_offset={offset}");
+                    $"/api/now/table/{Uri.EscapeDataString(table)}?sysparm_query={Uri.EscapeDataString(sysparmQuery)}{fieldsParam}&sysparm_display_value=all&sysparm_exclude_reference_link=true&sysparm_limit={pageSize}&sysparm_offset={offset}");
             }
 
             var (ok, statusCode, body, headers, ssrf, err) = await SendValidatedAsync(ctx, HttpMethod.Get, url, token, null, ct);
