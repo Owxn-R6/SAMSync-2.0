@@ -34,7 +34,8 @@ $sqlFiles = @(
     (Join-Path $scriptDir '023_samsync_reads_snow_atlas.sql'),
     (Join-Path $scriptDir '024_case_vendor_flag.sql'),
     (Join-Path $scriptDir '025_samsync_saves_release_notes.sql'),
-    (Join-Path $scriptDir '026_case_customer_reference.sql')
+    (Join-Path $scriptDir '026_case_customer_reference.sql'),
+    (Join-Path $scriptDir '027_case_servicenow_assignee.sql')
 )
 
 $securePwd = Read-Host -AsSecureString "Enter PostgreSQL password for '$AdminUser'"

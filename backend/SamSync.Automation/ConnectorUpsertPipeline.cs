@@ -176,6 +176,11 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
             await TouchUnchangedReleaseNotesAsync(db, unchangedExternalIds, now, ct);
         }
 
+        if (string.Equals(connection.PlatformType, "ServiceNow", StringComparison.OrdinalIgnoreCase) && datasetKey == "cases")
+        {
+            await LinkCaseAssigneesAsync(db, ct);
+        }
+
         await db.SaveChangesAsync(ct);
 
         return new UpsertPipelineSummary(
@@ -185,6 +190,31 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
             CanonicalProjectedCount: canonicalProjected,
             UnmappedAccountCount: unmappedAccounts,
             SkippedEchoCount: skippedEcho);
+    }
+
+    /// <summary>
+    /// Links cases to the SAMSync user whose ServiceNow user ID matches the case's ServiceNow assignee. Runs on every
+    /// ServiceNow case poll, so a user given their ServiceNow ID after their cases synced is linked without a re-sync.
+    /// </summary>
+    private static async Task LinkCaseAssigneesAsync(PlatformDbContext db, CancellationToken ct)
+    {
+        var unlinked = await db.Cases
+            .Where(c => c.AssignedUserId == null && c.ServicenowAssignedToId != null && c.ArchivedAt == null)
+            .ToListAsync(ct);
+        if (unlinked.Count == 0) return;
+
+        var snIds = unlinked.Select(c => c.ServicenowAssignedToId!).Distinct().ToList();
+        var users = (await db.Users.AsNoTracking()
+                .Where(u => u.ArchivedAt == null && u.ServicenowUserId != null && snIds.Contains(u.ServicenowUserId))
+                .Select(u => new { u.Id, u.ServicenowUserId })
+                .ToListAsync(ct))
+            .GroupBy(u => u.ServicenowUserId!)
+            .ToDictionary(g => g.Key, g => g.First().Id);
+
+        foreach (var c in unlinked)
+        {
+            if (users.TryGetValue(c.ServicenowAssignedToId!, out var userId)) c.AssignedUserId = userId;
+        }
     }
 
     private async Task<(Guid? AccountId, string? CanonicalEntityTable, Guid? CanonicalEntityId, bool Projected, bool UnmappedAccount)> ProjectCanonicalAsync(
@@ -634,7 +664,14 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
 
         if (resolvedAccountId.HasValue) entity.AccountId = resolvedAccountId.Value;
         if (contactId.HasValue) entity.ContactId = contactId.Value;
-        if (assignedUserId.HasValue) entity.AssignedUserId = assignedUserId.Value;
+        // ServiceNow owns who a case is assigned to. Keep its user even when they have no SAMSync user yet, and clear a
+        // stale link when ServiceNow reassigns the case to someone we can't resolve (LinkCaseAssigneesAsync links them later).
+        if (TryGetPropertyIgnoreCase(root, "assigned_to", out _))
+        {
+            entity.ServicenowAssignedToId = assignedToRef;
+            entity.ServicenowAssignedToName = assignedToRef is null ? null : GetDisplayString(root, "assigned_to");
+            entity.AssignedUserId = assignedUserId;
+        }
 
         entity.CaseSource = "ServiceNow";
         entity.ServicenowCaseId = sysId;

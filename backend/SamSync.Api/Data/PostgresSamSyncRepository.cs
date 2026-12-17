@@ -1385,7 +1385,8 @@ public sealed class PostgresSamSyncRepository(
             CustomerReference = c.CustomerReference ?? string.Empty,
             AccountName = c.AccountId is Guid aid && accounts.TryGetValue(aid, out var an) ? an : string.Empty,
             ContactName = c.ContactId is Guid cid && contacts.TryGetValue(cid, out var cn) ? cn : string.Empty,
-            AssignedUser = c.AssignedUserId is Guid uid && users.TryGetValue(uid, out var un) ? un : string.Empty,
+            // Until ServiceNow's assignee is linked to a SAMSync user, show their ServiceNow name
+            AssignedUser = c.AssignedUserId is Guid uid && users.TryGetValue(uid, out var un) ? un : c.ServicenowAssignedToName ?? string.Empty,
             IsActive = c.IsActive,
             Priority = c.Priority ?? "P3",
             State = c.State,
