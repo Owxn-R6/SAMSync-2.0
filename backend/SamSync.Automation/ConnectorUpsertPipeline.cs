@@ -311,6 +311,7 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
             ?? (status is null ? null : ClosedFlexeraStatuses.Any(s => status.Contains(s, StringComparison.OrdinalIgnoreCase)));
 
         entity.VendorName = "Flexera";
+        entity.IsVendorCase = true;
         entity.ShortDescription = Clip(GetString(root, "subject"), 1000) ?? entity.ShortDescription;
         entity.Description = GetString(root, "description") ?? entity.Description;
         entity.State = Clip(status, 200) ?? (string.IsNullOrWhiteSpace(entity.State) ? "Open" : entity.State);
@@ -643,6 +644,9 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
         entity.OpenedAt = GetDateTimeOffset(root, "opened_at") ?? entity.OpenedAt;
         entity.ResolvedAt = GetDateTimeOffset(root, "resolved_at") ?? entity.ResolvedAt;
         entity.ClosedAt = GetDateTimeOffset(root, "closed_at") ?? entity.ClosedAt;
+        // A case that lives in ServiceNow is ours, not a vendor's: the sync owns its SN ID and "Updated On SN".
+        entity.IsVendorCase = false;
+        entity.ServicenowUpdatedAt = GetDateTimeOffset(root, "sys_updated_on") ?? sourceUpdatedAt ?? entity.ServicenowUpdatedAt;
         entity.UpdatedAt = now;
 
         if (isNew)

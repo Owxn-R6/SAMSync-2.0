@@ -284,6 +284,10 @@ public sealed class SharedCase
     public string? VendorName { get; set; }
     public string? VendorCaseRef { get; set; }
     public string? EmailMessageId { get; set; }
+    /// <summary>A case raised with a vendor (e.g. Flexera). It has no ServiceNow ID and is never pushed to ServiceNow.</summary>
+    public bool IsVendorCase { get; set; }
+    /// <summary>ServiceNow's sys_updated_on for the case, set by the ServiceNow sync ("Updated On SN").</summary>
+    public DateTimeOffset? ServicenowUpdatedAt { get; set; }
     public bool IsActive { get; set; } = true;
     public string? Priority { get; set; }
     public string State { get; set; } = "Open";

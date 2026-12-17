@@ -98,6 +98,8 @@ public sealed class FlexeraCaseIngestTests
             Assert.Equal(2, cases.Count);
             Assert.All(cases, c => Assert.Equal("Flexera", c.CaseSource));
             Assert.All(cases, c => Assert.Equal("Flexera", c.VendorName));
+            Assert.All(cases, c => Assert.True(c.IsVendorCase));
+            Assert.All(cases, c => Assert.Null(c.ServicenowCaseId));
             Assert.Equal("02900001", cases[0].CaseNumber);
             Assert.Equal("Agent crash", cases[0].ShortDescription);
             Assert.Equal("Open", cases[0].State);
