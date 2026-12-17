@@ -153,7 +153,8 @@ public static class OrbitWeb
             // Changing your own password from the menu. It's SAMSync's password, so ORBIT's service never sees it
             if (op == "samsync.password")
             {
-                string why, kind; bool done = login.ChangePassword(c.Request.Cookies[SamSyncLogin.Cookie], Json.Str(q, "old"), Json.Str(q, "pass"), out why, out kind);
+                string why, kind, fresh; bool done = login.ChangePassword(c.Request.Cookies[SamSyncLogin.Cookie], Json.Str(q, "old"), Json.Str(q, "pass"), out why, out kind, out fresh);
+                if (done) c.Response.Cookies.Append(SamSyncLogin.Cookie, fresh, rules);
                 return done ? "{\"ok\":true}" : Json.Write(new Dictionary<string, object> { { "ok", false }, { "code", kind }, { "error", why } });
             }
             if (op != "signin") return store.Handle(body, op == "status" ? null : login.Who(c.Request.Cookies[SamSyncLogin.Cookie]));

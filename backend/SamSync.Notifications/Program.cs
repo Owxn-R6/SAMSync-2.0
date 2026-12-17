@@ -29,6 +29,11 @@ if (dbConfigured)
 var app = builder.Build();
 
 var expectedInternalKey = builder.Configuration["INTERNAL_SERVICE_KEY"]?.Trim();
+// Azure Container Apps sets CONTAINER_APP_NAME. There, no key would leave every endpoint open to the rest of the environment.
+if (string.IsNullOrEmpty(expectedInternalKey) && !string.IsNullOrEmpty(builder.Configuration["CONTAINER_APP_NAME"]))
+{
+    throw new InvalidOperationException("INTERNAL_SERVICE_KEY must be set when running in Azure.");
+}
 if (!string.IsNullOrEmpty(expectedInternalKey))
 {
     var expectedKeyBytes = Encoding.UTF8.GetBytes(expectedInternalKey);

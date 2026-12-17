@@ -42,6 +42,11 @@ else
 var app = builder.Build();
 
 var expectedInternalKey = builder.Configuration["INTERNAL_SERVICE_KEY"]?.Trim();
+// Azure Container Apps sets CONTAINER_APP_NAME. There, no key would leave every endpoint open to the rest of the environment.
+if (string.IsNullOrEmpty(expectedInternalKey) && !string.IsNullOrEmpty(builder.Configuration["CONTAINER_APP_NAME"]))
+{
+    throw new InvalidOperationException("INTERNAL_SERVICE_KEY must be set when running in Azure.");
+}
 if (!string.IsNullOrEmpty(expectedInternalKey))
 {
     var expectedKeyBytes = Encoding.UTF8.GetBytes(expectedInternalKey);
@@ -456,7 +461,9 @@ app.MapPost("/api/connectors/poll-due", async (
     }
 
     var body = await TryReadOptionalJsonAsync<ConnectorTriggerRequest>(httpRequest, ct);
-    var result = await connectorWorker.PollDueAsync(body?.TriggeredBy, ct);
+    // Not the request's token: the poller's curl gives up after 120 seconds, and a read cancelled then would save nothing,
+    // so a slow dataset would be read again, first, every run and starve the rest.
+    var result = await connectorWorker.PollDueAsync(body?.TriggeredBy, app.Lifetime.ApplicationStopping);
     return Results.Ok(result);
 });
 

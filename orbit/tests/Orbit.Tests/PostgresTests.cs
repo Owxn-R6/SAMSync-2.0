@@ -10,6 +10,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 using Npgsql;
 using static Program;
@@ -143,10 +144,12 @@ INSERT INTO orbit.configurations (config_key, value_json) VALUES ('orbit.engagem
             Check("the cookie is kept from page code and other sites", setCookie.Contains("httponly", StringComparison.OrdinalIgnoreCase) && setCookie.Contains("secure", StringComparison.OrdinalIgnoreCase) && setCookie.Contains("samesite=strict", StringComparison.OrdinalIgnoreCase));
             var theirs = JsonSerializer.Deserialize<Theirs>(Convert.FromBase64String(Pad(robs.Split('.')[0])));
             Check("SAMSync can read ORBIT's cookie", theirs.UserId == rob && theirs.Email == "rob@softcat.example" && theirs.ExpiresAtUnix > DateTimeOffset.UtcNow.ToUnixTimeSeconds());
-            long later = DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeSeconds();
-            Check("and ORBIT can read SAMSync's", Ask(Bake(new Theirs(rob, "rob@softcat.example", later), signingKey), "op", "enter").Ok);
+            // A cookie SAMSync has just issued: 8 hours, or 30 days with "remember me"
+            long later = DateTimeOffset.UtcNow.AddHours(8).ToUnixTimeSeconds();
+            Check("and ORBIT can read SAMSync's", Ask(Bake(new Theirs(rob, "rob@softcat.example", later), signingKey), "op", "enter").Ok
+                && Ask(Bake(new Theirs(rob, "rob@softcat.example", DateTimeOffset.UtcNow.AddDays(30).ToUnixTimeSeconds(), true), signingKey), "op", "enter").Ok);
             Check("a forged, changed, or run-out cookie is refused", Ask(Bake(new Theirs(rob, "rob@softcat.example", later), new string('k', 40)), "op", "enter").Code == "signin" && Ask(eves.Split('.')[0] + "." + robs.Split('.')[1], "op", "enter").Code == "signin"
-                && Ask(Bake(new Theirs(rob, "rob@softcat.example", later - 7200), signingKey), "op", "enter").Code == "signin" && Ask("rubbish", "op", "enter").Code == "signin" && Ask("a.b", "op", "enter").Code == "signin");
+                && Ask(Bake(new Theirs(rob, "rob@softcat.example", DateTimeOffset.UtcNow.AddSeconds(-1).ToUnixTimeSeconds()), signingKey), "op", "enter").Code == "signin" && Ask("rubbish", "op", "enter").Code == "signin" && Ask("a.b", "op", "enter").Code == "signin");
             Check("viewing SAMSync as somebody else doesn't work here", Ask(Bake(new Theirs(eve, "eve@softcat.example", later, false, rob, Guid.NewGuid()), signingKey), "op", "enter").Code == "signin");
             Check("somebody else's cookie can't use a stolen token", Ask(eves, "op", "sync", "token", token).Code == "signin" && Ask(robs, "op", "sync", "token", token).Ok);
             Check("a wrong password and an unknown email get the same answer", SignIn("rob@softcat.example", "nope").Text("error") == SignIn("nobody@softcat.example", "nope").Text("error") && raw.Contains("\"ok\":false"));
@@ -174,7 +177,13 @@ INSERT INTO orbit.configurations (config_key, value_json) VALUES ('orbit.engagem
             Check("a wrong current password changes nothing", change(news, "nope", mine2).Code == "wrong" && SignIn("new@softcat.example", mine).Ok);
             Check("the new one must pass the same rules", change(news, mine, "short-one").Code == "pass" && change(news, mine, "NoSpecialsHere123").Text("error").Contains("special character") && change(news, mine, "Brand-New-Pass-1").Text("error").Contains("name or email"));
             Check("and be different from the current one", change(news, mine, mine).Text("error").Contains("different"));
-            Check("the right current password changes it", change(news, mine, mine2).Ok && SignIn("new@softcat.example", mine2).Ok && SignIn("new@softcat.example", mine).Code == "wrong");
+            string before = news; Thread.Sleep(6000); // past the 5 seconds of slack for clocks, so the old cookie counts as older
+            Check("the right current password changes it", change(news, mine, mine2).Ok && cookie != "" && SignIn("new@softcat.example", mine2).Ok && SignIn("new@softcat.example", mine).Code == "wrong");
+            a = SignIn("new@softcat.example", mine2); news = cookie;
+            Check("and signs out every older session, but not the new one", Ask(before, "op", "enter").Code == "signin" && Ask(news, "op", "enter").Ok);
+            Do(owner, "UPDATE shared.local_credentials c SET must_change_password = true FROM shared.users u WHERE u.id = c.user_id AND u.email = 'new@softcat.example'");
+            Check("a temporary password set meanwhile in the admin console stops the cookie", Ask(news, "op", "enter").Code == "signin");
+            Do(owner, "UPDATE shared.local_credentials c SET must_change_password = false FROM shared.users u WHERE u.id = c.user_id AND u.email = 'new@softcat.example'");
             Check("stored the way SAMSync stores it, and recorded", ((string)One(owner, "SELECT c.password_hash FROM shared.local_credentials c JOIN shared.users u ON u.id = c.user_id WHERE u.email = 'new@softcat.example'")).StartsWith("pbkdf2-sha256$310000$")
                 && (long)One(owner, "SELECT count(*) FROM shared.audit_log l JOIN shared.users u ON u.id = l.actor_user_id WHERE l.source_app = 'orbit' AND l.action = 'PasswordChanged' AND u.email = 'new@softcat.example'") == 2);
             Check("the old password can't be used to change it again", change(news, mine, "Third-" + Guid.NewGuid().ToString("N")).Code == "wrong");

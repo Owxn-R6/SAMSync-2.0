@@ -1,3 +1,4 @@
+using SamSyncOrbit.SharedData.Auth;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;

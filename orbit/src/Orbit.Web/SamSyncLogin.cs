@@ -1,6 +1,6 @@
 // Signing in with a SAMSync email and password: the same accounts, the same rules and the same signed cookie as SAMSync itself.
 // It also brings their role and team from the admin console's Users page. What those let them do in ORBIT is decided in OrbitStore (Follow).
-// KEEP IN STEP with SAMSync's repository: SamSync.Api/Auth/SignedCookieAuthHandler.cs (the cookie), PasswordHashing.cs (passwords) and AuthController.cs (5 tries, 15 minutes)
+// KEEP IN STEP with SAMSync's repository: SamSync.Api/Auth/SignedCookieAuthHandler.cs and SamSyncOrbit.SharedData/Auth/SessionCookieRules.cs (the cookie), SamSyncOrbit.SharedData/Auth/PasswordHashing.cs (passwords) and AuthController.cs (5 tries, 15 minutes)
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -12,7 +12,7 @@ using Npgsql;
 public sealed class SamSyncLogin
 {
     public const string Cookie = "samsync_session";
-    static readonly TimeSpan Lasts = TimeSpan.FromHours(8);
+    static readonly TimeSpan Lasts = TimeSpan.FromHours(8), RememberedLasts = TimeSpan.FromDays(30);
     // Checked when the email is unknown, so it takes as long as a real one and nobody can fish for accounts
     const string Nobody = "pbkdf2-sha256$310000$AAAAAAAAAAAAAAAAAAAAAA==$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
     readonly NpgsqlDataSource data;
@@ -26,7 +26,9 @@ public sealed class SamSyncLogin
         this.data = data; key = Encoding.UTF8.GetBytes(signingKey);
     }
 
-    // Who a cookie belongs to, or null. Looked up every time, so turning somebody off in SAMSync turns them off here at once
+    // Who a cookie belongs to, or null. Looked up every time, so turning somebody off in SAMSync turns them off here at once.
+    // A cookie from before their latest password change is refused, so changing or resetting it signs out every other session,
+    // and so is one for a temporary password. The cookie has no issue time, so it's worked out from its expiry
     public Visitor Who(string cookie)
     {
         if (string.IsNullOrEmpty(cookie) || cookie.Length > 4000) return null;
@@ -39,9 +41,11 @@ public sealed class SamSyncLogin
         if (!long.TryParse(Json.Str(d, "ExpiresAtUnix"), NumberStyles.None, CultureInfo.InvariantCulture, out until) || until <= DateTimeOffset.UtcNow.ToUnixTimeSeconds()) return null;
         // SAMSync's admins can view it as somebody else. ORBIT doesn't allow that: its log would name the wrong person
         if (Json.Str(d, "ImpersonatingUserId") != "" || !Guid.TryParse(Json.Str(d, "UserId"), out id)) return null;
-        using (var ask = data.CreateCommand("SELECT email::text, full_name, app_role, team_name FROM shared.users WHERE id = @id AND is_active AND archived_at IS NULL"))
+        // 5 seconds of slack: the change is stamped with the database's clock, the cookie with this server's
+        long issued = until - (long)(Json.Bool(d, "RememberMe") ? RememberedLasts : Lasts).TotalSeconds + 5;
+        using (var ask = data.CreateCommand("SELECT u.email::text, u.full_name, u.app_role, u.team_name FROM shared.users u LEFT JOIN shared.local_credentials c ON c.user_id = u.id WHERE u.id = @id AND u.is_active AND u.archived_at IS NULL AND (c.user_id IS NULL OR (NOT c.must_change_password AND floor(extract(epoch FROM c.password_updated_at)) <= @issued))"))
         {
-            ask.Parameters.AddWithValue("id", id);
+            ask.Parameters.AddWithValue("id", id); ask.Parameters.AddWithValue("issued", issued);
             using (var r = ask.ExecuteReader()) return r.Read() ? Person(id, r.GetString(0), r.GetString(1), r.GetString(2), r.IsDBNull(3) ? "" : r.GetString(3)) : null;
         }
     }
@@ -96,17 +100,23 @@ public sealed class SamSyncLogin
             Log(id, "PasswordChanged");
         }
         Log(id, "LoginSuccess");
-        string body = To64(Encoding.UTF8.GetBytes(Json.Write(new Dictionary<string, object> { { "UserId", id.ToString() }, { "Email", email }, { "ExpiresAtUnix", DateTimeOffset.UtcNow.Add(Lasts).ToUnixTimeSeconds() }, { "RememberMe", false }, { "ImpersonatingUserId", null }, { "ImpersonationSessionId", null } })));
-        cookie = body + "." + To64(HMACSHA256.HashData(key, Encoding.UTF8.GetBytes(body))); error = null;
+        cookie = Bake(id, email); error = null;
         return Person(id, email, name, role, team);
+    }
+
+    string Bake(Guid id, string email)
+    {
+        string body = To64(Encoding.UTF8.GetBytes(Json.Write(new Dictionary<string, object> { { "UserId", id.ToString() }, { "Email", email }, { "ExpiresAtUnix", DateTimeOffset.UtcNow.Add(Lasts).ToUnixTimeSeconds() }, { "RememberMe", false }, { "ImpersonatingUserId", null }, { "ImpersonationSessionId", null } })));
+        return body + "." + To64(HMACSHA256.HashData(key, Encoding.UTF8.GetBytes(body)));
     }
 
     // Changing your own password from ORBIT's menu, while signed in. The same checks as SAMSync's change-password:
     // the current one must be right (wrong tries count towards the 15-minute lock), and the new one must pass PasswordRules.
-    // code: "signin" (not signed in any more), "wrong" (current password), "pass" (the new one), or "locked"
-    public bool ChangePassword(string cookie, string old, string pass, out string error, out string code)
+    // code: "signin" (not signed in any more), "wrong" (current password), "pass" (the new one), or "locked".
+    // The change signs out every older session, this one included, so fresh is a new cookie for this one
+    public bool ChangePassword(string cookie, string old, string pass, out string error, out string code, out string fresh)
     {
-        error = "You've been signed out. Sign in again."; code = "signin";
+        error = "You've been signed out. Sign in again."; code = "signin"; fresh = null;
         var who = Who(cookie); Guid id;
         if (who == null || !Guid.TryParse(who.Id.Substring("samsync:".Length), out id)) return false;
         code = "wrong"; error = "Your current password isn't right.";
@@ -133,7 +143,7 @@ public sealed class SamSyncLogin
             ask.Parameters.AddWithValue("id", id); ask.Parameters.AddWithValue("new", Hash(pass)); ask.Parameters.AddWithValue("old", hash);
             if (ask.ExecuteNonQuery() != 1) { code = "wrong"; error = "Your password was just changed somewhere else. Try again."; return false; }
         }
-        Log(id, "PasswordChanged"); error = null; code = null;
+        Log(id, "PasswordChanged"); error = null; code = null; fresh = Bake(id, who.Email);
         return true;
     }
 

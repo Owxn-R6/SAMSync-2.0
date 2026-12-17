@@ -102,6 +102,7 @@ jobs:
         env:
           POSTGRES_ADMIN_PASSWORD: ci-placeholder-not-a-secret
           ALLOWED_CLIENT_IP: 192.0.2.1/32
+          INTERNAL_SERVICE_KEY: ci-placeholder-not-a-secret
         run: |
           for f in infra/*.bicepparam; do
             echo "Building $f"

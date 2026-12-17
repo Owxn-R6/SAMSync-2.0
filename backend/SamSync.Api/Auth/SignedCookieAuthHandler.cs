@@ -1,3 +1,4 @@
+using System.Buffers.Text;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
@@ -7,6 +8,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using SamSyncOrbit.SharedData;
+using SamSyncOrbit.SharedData.Auth;
 using SamSyncOrbit.SharedData.Entities;
 
 namespace SamSync.Api.Auth;
@@ -28,8 +30,6 @@ public sealed class SignedCookieAuthHandler(
     public const string ImpersonatedByNameClaim = "impersonated_by_name";
     public const string ImpersonatedByRoleClaim = "impersonated_by_role";
     public const string ImpersonationSessionIdClaim = "impersonation_session_id";
-    private static readonly TimeSpan DefaultSessionLifetime = TimeSpan.FromHours(8);
-    private static readonly TimeSpan RememberMeLifetime = TimeSpan.FromDays(30);
 
     private sealed record SessionTokenPayload(
         Guid UserId,
@@ -49,7 +49,7 @@ public sealed class SignedCookieAuthHandler(
         Guid? impersonationSessionId = null)
     {
         var keyBytes = GetSigningKeyBytes(config);
-        var lifetime = rememberMe ? RememberMeLifetime : DefaultSessionLifetime;
+        var lifetime = rememberMe ? SessionCookieRules.RememberMeLifetime : SessionCookieRules.DefaultLifetime;
         var expiresAt = DateTimeOffset.UtcNow.Add(lifetime);
         var payload = new SessionTokenPayload(
             userId,
@@ -59,11 +59,11 @@ public sealed class SignedCookieAuthHandler(
             impersonatingUserId,
             impersonationSessionId);
         var payloadBytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(payload));
-        var payloadB64 = Base64UrlEncode(payloadBytes);
+        var payloadB64 = Base64Url.EncodeToString(payloadBytes);
 
         using var hmac = new HMACSHA256(keyBytes);
         var sigBytes = hmac.ComputeHash(Encoding.UTF8.GetBytes(payloadB64));
-        var token = $"{payloadB64}.{Base64UrlEncode(sigBytes)}";
+        var token = $"{payloadB64}.{Base64Url.EncodeToString(sigBytes)}";
 
         httpContext.Response.Cookies.Append(
             CookieName,
@@ -111,8 +111,8 @@ public sealed class SignedCookieAuthHandler(
         byte[] payloadBytes;
         try
         {
-            payloadBytes = Base64UrlDecode(parts[0]);
-            providedSig = Base64UrlDecode(parts[1]);
+            payloadBytes = Base64Url.DecodeFromChars(parts[0]);
+            providedSig = Base64Url.DecodeFromChars(parts[1]);
         }
         catch (FormatException)
         {
@@ -170,6 +170,18 @@ public sealed class SignedCookieAuthHandler(
         }
 
         if (actorUser is null)
+        {
+            return AuthenticateResult.NoResult();
+        }
+
+        // A password change or reset signs out older sessions, and a temporary password only lets them choose their own.
+        var cred = await db.LocalCredentials.AsNoTracking()
+            .Where(c => c.UserId == actorUser.Id)
+            .Select(c => new { c.PasswordUpdatedAt, c.MustChangePassword })
+            .FirstOrDefaultAsync(Context.RequestAborted);
+        if (cred is not null &&
+            (SessionCookieRules.IssuedBeforePasswordChange(payload.ExpiresAtUnix, payload.RememberMe, cred.PasswordUpdatedAt) ||
+             (cred.MustChangePassword && !Request.Path.StartsWithSegments("/api/auth"))))
         {
             return AuthenticateResult.NoResult();
         }
@@ -253,20 +265,5 @@ public sealed class SignedCookieAuthHandler(
         }
 
         return Encoding.UTF8.GetBytes(signingKey);
-    }
-
-    private static string Base64UrlEncode(byte[] bytes) =>
-        Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
-
-    private static byte[] Base64UrlDecode(string input)
-    {
-        var s = input.Replace('-', '+').Replace('_', '/');
-        switch (s.Length % 4)
-        {
-            case 2: s += "=="; break;
-            case 3: s += "="; break;
-        }
-
-        return Convert.FromBase64String(s);
     }
 }

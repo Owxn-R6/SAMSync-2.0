@@ -88,7 +88,7 @@ param allowedClientIp string = ''
 @secure()
 param authSigningKey string = ''
 
-@description('Optional shared secret for internal service-to-service calls (X-Internal-Key)')
+@description('Shared secret for internal service-to-service calls (X-Internal-Key). The automation and notification engines refuse to start in Azure without it')
 @secure()
 param internalServiceKey string = ''
 

@@ -27,6 +27,21 @@ if ($LASTEXITCODE -ne 0 -or -not $account) {
 }
 Write-Host "Using subscription: $($account.name) ($($account.id))" -ForegroundColor Green
 
+# The engines' X-Internal-Key. Keep the live one, so the jobs added by the add-*-job-dev.ps1 scripts keep working
+if ([string]::IsNullOrWhiteSpace($env:INTERNAL_SERVICE_KEY)) {
+    $prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+    $env:INTERNAL_SERVICE_KEY = az containerapp secret show -g $ResourceGroupName -n 'ca-samsync-api-dev' --secret-name 'internal-service-key' --only-show-errors --query 'value' -o tsv 2>$null
+    $ErrorActionPreference = $prev
+}
+if ([string]::IsNullOrWhiteSpace($env:INTERNAL_SERVICE_KEY)) {
+    # Works in Windows PowerShell 5.1 as well as PowerShell 7 (RandomNumberGenerator.Fill is 7-only)
+    $bytes = New-Object byte[] 32
+    $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+    try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
+    $env:INTERNAL_SERVICE_KEY = [Convert]::ToBase64String($bytes)
+    Write-Host 'Made a new internal service key: re-run the add-*-job-dev.ps1 scripts so the jobs use it.' -ForegroundColor Yellow
+}
+
 # Detect caller public IP for temporary Dev PostgreSQL firewall access
 $clientIp = ''
 try {

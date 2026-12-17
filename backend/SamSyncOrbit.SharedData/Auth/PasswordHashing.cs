@@ -1,12 +1,16 @@
 using System.Security.Cryptography;
 
-namespace SamSync.Api.Auth;
+// KEEP IN STEP with orbit/src/Orbit.Web/SamSyncLogin.cs (Hash, Matches): both apps check the same stored hashes.
+namespace SamSyncOrbit.SharedData.Auth;
 
 public static class PasswordHashing
 {
     private const int Iterations = 310_000;
     private const int SaltSize = 16;
     private const int KeySize = 32;
+
+    /// <summary>Checked when the email is unknown, so the answer takes as long as for a real account and nobody can fish for accounts.</summary>
+    public const string UnknownUserHash = "pbkdf2-sha256$310000$AAAAAAAAAAAAAAAAAAAAAA==$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
 
     public static string HashPassword(string password)
     {

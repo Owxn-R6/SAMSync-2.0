@@ -251,6 +251,7 @@ public sealed class ConnectorSyncWorker(
 
     private readonly ConcurrentDictionary<Guid, ConnectionRateLimiter> _rateLimiters = new();
     private readonly SemaphoreSlim _outboundClaimLock = new(1, 1);
+    private readonly SemaphoreSlim _pollDueLock = new(1, 1);
     private readonly TimeProvider _time = timeProvider ?? TimeProvider.System;
     private readonly string? _notifyEngineUrl = configuration["NOTIFY_ENGINE_URL"]?.Trim().TrimEnd('/');
     private readonly string? _internalKey = configuration["INTERNAL_SERVICE_KEY"]?.Trim();
@@ -583,6 +584,25 @@ public sealed class ConnectorSyncWorker(
         string? triggeredBy = null,
         CancellationToken ct = default)
     {
+        // A run that outlasts the poller job's curl carries on, and the retry finds it still busy: one run at a time, so no
+        // dataset is read twice at once.
+        if (!await _pollDueLock.WaitAsync(0, ct))
+        {
+            return new PollDueResponse(_time.GetUtcNow(), 0, 0, 0, 0, []);
+        }
+
+        try
+        {
+            return await PollDueLockedAsync(triggeredBy, ct);
+        }
+        finally
+        {
+            _pollDueLock.Release();
+        }
+    }
+
+    private async Task<PollDueResponse> PollDueLockedAsync(string? triggeredBy, CancellationToken ct)
+    {
         using var scope = scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
         var secretStore = scope.ServiceProvider.GetRequiredService<IConnectorSecretStore>();
@@ -600,7 +620,9 @@ public sealed class ConnectorSyncWorker(
 
         var datasets = await db.ConnectionDatasets
             .Where(d => d.IsEnabled && connIds.Contains(d.ConnectionId))
-            .OrderBy(d => d.LastPolledAt)
+            // Never-read datasets first: PostgreSQL would otherwise sort their empty LastPolledAt last.
+            .OrderBy(d => d.LastPolledAt == null ? 0 : 1)
+            .ThenBy(d => d.LastPolledAt)
             .ThenBy(d => d.DatasetKey)
             .ToListAsync(ct);
 
