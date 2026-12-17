@@ -19,6 +19,7 @@ import {
   loadReportingPage,
   loadServiceNowMappingPage,
   loadTasksPage,
+  loadProductReleasesPage,
 } from './routePrefetch';
 
 const HomePage = lazy(() => loadHomePage().then((m) => ({ default: m.HomePage })));
@@ -54,6 +55,12 @@ const CalendarAdminPage = lazy(() =>
 const ReleaseCapturePage = lazy(() =>
   import('./pages/ReleaseCapturePage').then((m) => ({ default: m.ReleaseCapturePage }))
 );
+const ProductReleasesPage = lazy(() =>
+  loadProductReleasesPage().then((m) => ({ default: m.ProductReleasesPage }))
+);
+const ProductReleaseDetailPage = lazy(() =>
+  loadProductReleasesPage().then((m) => ({ default: m.ProductReleaseDetailPage }))
+);
 const CustomPageView = lazy(() =>
   loadCustomPageView().then((m) => ({ default: m.CustomPageView }))
 );
@@ -80,6 +87,8 @@ export const AuthenticatedApp: React.FC = () => {
               <Route path="/calendar" element={<CalendarPage />} />
               <Route path="/calendar-admin" element={<CalendarAdminPage />} />
               <Route path="/releases/capture" element={<ReleaseCapturePage />} />
+              <Route path="/releases" element={<ProductReleasesPage />} />
+              <Route path="/releases/:slug" element={<ProductReleaseDetailPage />} />
               <Route path="/custom/:slug" element={<CustomPageView />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Route>

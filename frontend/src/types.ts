@@ -964,6 +964,14 @@ export interface LatestReleases {
   pagesWithoutVersions: { title: string; url: string }[];
 }
 
+export interface ProductReleaseDetail {
+  vendor: string;
+  productSlug: string;
+  productName: string;
+  /** Newest first, each with the notes found under it on its release notes page. */
+  versions: { version: string; releaseDate: string; notes: string; pageUrl: string; pageTitle: string; checkedAt: string }[];
+}
+
 export interface CapturedReleasePage {
   url: string;
   title: string;

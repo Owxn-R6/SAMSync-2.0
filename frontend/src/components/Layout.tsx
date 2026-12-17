@@ -17,6 +17,7 @@ import {
   type LucideIcon,
   Menu,
   Moon,
+  Package,
   Search,
   ShieldAlert,
   ShieldCheck,
@@ -65,6 +66,7 @@ const NAV_GROUPS: NavGroup[] = [
       { to: '/documents', label: 'Documents', icon: FileText },
       { to: '/reporting', label: 'Reporting', icon: BarChart3 },
       { to: '/cases', label: 'Cases', icon: Ticket },
+      { to: '/releases', label: 'Product Releases', icon: Package },
     ],
   },
   {

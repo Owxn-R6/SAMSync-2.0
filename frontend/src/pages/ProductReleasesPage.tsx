@@ -1,0 +1,151 @@
+import React, { useEffect, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { ArrowLeft, ArrowRight, ExternalLink } from 'lucide-react';
+import { apiJson } from '../api/client';
+import { useRole } from '../auth/RoleContext';
+import { LatestReleases, ProductReleaseDetail } from '../types';
+
+// Product Releases: every vendor product synced from docs.flexera.com release notes (GET /api/vendor-releases/latest),
+// and one product's versions with their release notes (GET /api/vendor-releases/products/{slug}).
+
+function useApi<T>(path: string): { data: T | null; failed: boolean } {
+  const { role, authStatus } = useRole();
+  // Kept with the path it answers, so moving to another product shows "Loading" rather than the last one
+  const [result, setResult] = useState<{ path: string; data: T | null; failed: boolean } | null>(null);
+
+  useEffect(() => {
+    if (authStatus === 'loading') return;
+    let live = true;
+    apiJson<T>(path, role)
+      .then((data) => live && setResult({ path, data, failed: false }))
+      .catch(() => live && setResult({ path, data: null, failed: true }));
+    return () => {
+      live = false;
+    };
+  }, [path, role, authStatus]);
+
+  return result?.path === path ? { data: result.data, failed: result.failed } : { data: null, failed: false };
+}
+
+const Empty: React.FC<{ text: string }> = ({ text }) => (
+  <div className="empty-state" style={{ padding: '16px 12px' }}>
+    <p style={{ margin: 0 }}>{text}</p>
+  </div>
+);
+
+export const ProductReleasesPage: React.FC = () => {
+  const { data, failed } = useApi<LatestReleases>('/vendor-releases/latest');
+  const products = data?.products ?? [];
+
+  return (
+    <div>
+      <div className="page-header">
+        <div>
+          <h1>Product Releases</h1>
+          <p className="page-desc">Every product synced from vendor release notes. Open a product to see all its versions and what changed in each.</p>
+        </div>
+        <Link className="btn" to="/releases/capture">
+          Sync a release notes page
+        </Link>
+      </div>
+      <div className="card">
+        <div className="card-body">
+          {failed || data?.status === 'unavailable' ? (
+            <Empty text="Release versions aren't available here yet." />
+          ) : data === null ? (
+            <Empty text="Loading products…" />
+          ) : products.length === 0 ? (
+            <Empty text="No release notes synced yet. Open a product's release notes on docs.flexera.com and press Sync to SAMSync." />
+          ) : (
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Product</th>
+                    <th>Vendor</th>
+                    <th>Latest version</th>
+                    <th>Released</th>
+                    <th>Versions</th>
+                    <th>Synced</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {products.map((p) => (
+                    <tr key={`${p.vendor}|${p.productSlug}`}>
+                      <td>
+                        <Link className="table-link" to={`/releases/${encodeURIComponent(p.productSlug)}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                          {p.productName}
+                          <ArrowRight size={14} strokeWidth={1.5} aria-hidden="true" />
+                        </Link>
+                      </td>
+                      <td>{p.vendor}</td>
+                      <td className="mono-id">{p.version}</td>
+                      <td className="mono-id">{p.releaseDate}</td>
+                      <td>{p.versions?.length ?? 1}</td>
+                      <td className="mono-id">{p.checkedAt.slice(0, 10)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export const ProductReleaseDetailPage: React.FC = () => {
+  const { slug = '' } = useParams();
+  const { data, failed } = useApi<ProductReleaseDetail>(`/vendor-releases/products/${encodeURIComponent(slug)}`);
+
+  return (
+    <div>
+      <Link className="table-link" to="/releases" style={{ display: 'inline-flex', alignItems: 'center', gap: 4, marginBottom: 12 }}>
+        <ArrowLeft size={14} strokeWidth={1.5} aria-hidden="true" />
+        <span>All products</span>
+      </Link>
+      <div className="page-header">
+        <div>
+          <h1>{data?.productName ?? 'Product releases'}</h1>
+          {data && (
+            <p className="page-desc">
+              {data.vendor} &bull; {data.versions.length} version{data.versions.length === 1 ? '' : 's'}
+            </p>
+          )}
+        </div>
+      </div>
+      {failed ? (
+        <Empty text="This product has no synced release notes." />
+      ) : data === null ? (
+        <Empty text="Loading versions…" />
+      ) : (
+        data.versions.map((v, i) => (
+          <details key={v.version} className="card" open={i === 0} style={{ marginBottom: 12 }}>
+            <summary className="card-header" style={{ cursor: 'pointer' }}>
+              <h2 className="mono-id" style={{ margin: 0 }}>{v.version}</h2>
+              <span className="triage-item-meta">Released {v.releaseDate}</span>
+            </summary>
+            <div className="card-body">
+              {v.notes ? (
+                <div style={{ whiteSpace: 'pre-wrap', lineHeight: 1.5 }}>{v.notes}</div>
+              ) : (
+                <p className="triage-item-meta" style={{ margin: 0 }}>No notes were found under this version.</p>
+              )}
+              <a
+                className="table-link"
+                href={v.pageUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 4, marginTop: 12 }}
+              >
+                <span>Open {v.pageTitle} on docs.flexera.com</span>
+                <ExternalLink size={12} strokeWidth={1.5} aria-hidden="true" />
+              </a>
+            </div>
+          </details>
+        ))
+      )}
+    </div>
+  );
+};
