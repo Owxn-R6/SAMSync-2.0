@@ -108,7 +108,7 @@ public sealed class ConnectorUpsertPipelineTests
                  "active":{"value":"false","display_value":"false"},
                  "assignment_group":{"value":"grp-sys-1","display_value":"Asset Intelligence: SAM Technical"},
                  "short_description":{"value":"Agents not reporting","display_value":"Agents not reporting"},
-                 "u_customer_reference":{"value":"PO-4471","display_value":"PO-4471"},
+                 "u_customer_ref":{"value":"PO-4471","display_value":"PO-4471"},
                  "opened_at":{"value":"2026-12-10 09:00:00","display_value":"10/12/2026 09:00:00"}}
                 """, DateTimeOffset.UtcNow)
         ]);

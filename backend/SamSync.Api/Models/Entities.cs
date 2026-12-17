@@ -401,7 +401,7 @@ public sealed class SupportCase
     public string ServiceNowId { get; set; } = string.Empty;
     public string AccountId { get; set; } = string.Empty;
     public string AccountName { get; set; } = string.Empty;
-    /// <summary>The customer's own reference, from ServiceNow (u_customer_reference). Read-only.</summary>
+    /// <summary>The customer's own reference, from ServiceNow (u_customer_ref). Read-only.</summary>
     public string CustomerReference { get; set; } = string.Empty;
     public string ContactName { get; set; } = string.Empty;
     public string AssignedUser { get; set; } = string.Empty;

@@ -283,7 +283,7 @@ public sealed class SharedCase
     public string? ServicenowOpenedById { get; set; }
     public string? VendorName { get; set; }
     public string? VendorCaseRef { get; set; }
-    /// <summary>The customer's own reference: ServiceNow's u_customer_reference (db/026).</summary>
+    /// <summary>The customer's own reference: ServiceNow's u_customer_ref (db/026).</summary>
     public string? CustomerReference { get; set; }
     public string? EmailMessageId { get; set; }
     /// <summary>A case raised with a vendor (e.g. Flexera). It has no ServiceNow ID and is never pushed to ServiceNow.</summary>
