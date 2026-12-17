@@ -1,0 +1,239 @@
+using System.Net;
+using System.Net.Mail;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using SamSync.Notifications;
+using SamSyncOrbit.SharedData;
+using SamSyncOrbit.SharedData.Entities;
+using Xunit;
+
+namespace SamSync.Notifications.Tests;
+
+/// <summary>Issue #28: a delivery that fails for a while is retried with back-off, then dead-lettered; never sent twice.</summary>
+public sealed class OutboxRetryTests
+{
+    private static readonly Guid AliceId = Guid.NewGuid();
+    private static readonly Guid BobId = Guid.NewGuid();
+
+    /// <summary>A channel that answers whatever the test says, and counts what it sent to whom.</summary>
+    private sealed class FakeChannel(string name) : INotificationChannel
+    {
+        public Func<SharedUser, ChannelDeliveryLog>? Answer { get; set; }
+        public List<Guid> SentTo { get; } = [];
+        public string ChannelName => name;
+        public bool IsConfigured => true;
+
+        public Task<ChannelDeliveryLog> SendAsync(NotificationDispatchContext ctx, CancellationToken ct)
+        {
+            SentTo.Add(ctx.Recipient.Id);
+            return Task.FromResult(Answer?.Invoke(ctx.Recipient) ?? new ChannelDeliveryLog(name, "Delivered", DateTimeOffset.UtcNow));
+        }
+    }
+
+    private static (ServiceProvider Provider, OutboxNotificationWorker Worker, FakeChannel Channel, Guid EventId) Build()
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+        var dbName = $"outbox-{Guid.NewGuid():N}";
+        services.AddDbContext<PlatformDbContext>(o => o.UseInMemoryDatabase(dbName));
+        var provider = services.BuildServiceProvider();
+
+        var eventId = Guid.NewGuid();
+        using (var scope = provider.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            db.Users.AddRange(
+                new SharedUser { Id = AliceId, FullName = "Alice", Email = "alice@example.test", AppRole = "Admin" },
+                new SharedUser { Id = BobId, FullName = "Bob", Email = "bob@example.test", AppRole = "Admin" });
+            db.OutboxEvents.Add(new PlatformOutboxEvent
+            {
+                Id = eventId,
+                EventType = "CaseUpdated",
+                CorrelationId = "c1",
+                PayloadJson = """{"title":"Case updated","message":"Case 42 changed","recipientUserIds":["__A__","__B__"]}"""
+                    .Replace("__A__", AliceId.ToString()).Replace("__B__", BobId.ToString()),
+            });
+            db.SaveChanges();
+        }
+
+        var channel = new FakeChannel("webhook");
+        var worker = new OutboxNotificationWorker(
+            provider.GetRequiredService<IServiceScopeFactory>(),
+            [channel],
+            new NotificationBroadcaster(),
+            NullLogger<OutboxNotificationWorker>.Instance);
+        return (provider, worker, channel, eventId);
+    }
+
+    private static PlatformOutboxEvent Event(ServiceProvider provider, Guid id)
+    {
+        using var scope = provider.CreateScope();
+        return scope.ServiceProvider.GetRequiredService<PlatformDbContext>().OutboxEvents.AsNoTracking().Single(e => e.Id == id);
+    }
+
+    /// <summary>Pretends the back-off has passed.</summary>
+    private static void SkipBackoff(ServiceProvider provider, Guid id)
+    {
+        using var scope = provider.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var evt = db.OutboxEvents.Single(e => e.Id == id);
+        var payload = JsonNode.Parse(evt.PayloadJson)!.AsObject();
+        payload[OutboxNotificationWorker.DeliveryStateKey]!["nextAttemptAt"] = DateTimeOffset.UtcNow.AddMinutes(-1).ToString("O");
+        evt.PayloadJson = payload.ToJsonString();
+        db.SaveChanges();
+    }
+
+    private static ChannelDeliveryLog Busy() => new("webhook", "Failed", DateTimeOffset.UtcNow, "HTTP 503", Retryable: true);
+
+    [Fact]
+    public async Task A_temporary_failure_keeps_the_event_pending_with_a_back_off()
+    {
+        var (provider, worker, channel, id) = Build();
+        channel.Answer = u => u.Id == BobId ? Busy() : new ChannelDeliveryLog("webhook", "Delivered", DateTimeOffset.UtcNow);
+
+        Assert.Equal(0, await worker.ProcessPendingBatchAsync(CancellationToken.None));
+
+        var evt = Event(provider, id);
+        Assert.Equal("Pending", evt.Status);
+        Assert.Equal(1, evt.RetryCount);
+        Assert.Contains("bob@example.test", evt.LastError);
+        Assert.True(OutboxNotificationWorker.NextAttemptAt(evt) > DateTimeOffset.UtcNow);
+
+        // In-app notifications are stored once, straight away, with the webhook marked as being retried
+        using var scope = provider.CreateScope();
+        var rows = await scope.ServiceProvider.GetRequiredService<PlatformDbContext>().Notifications.ToListAsync();
+        Assert.Equal(2, rows.Count);
+        Assert.Contains("Retrying", rows.Single(r => r.RecipientUserId == BobId).DeliveryLogsJson);
+
+        // Nothing happens again until the back-off has passed
+        await worker.ProcessPendingBatchAsync(CancellationToken.None);
+        Assert.Equal(2, channel.SentTo.Count);
+    }
+
+    [Fact]
+    public async Task A_retry_only_sends_to_whoever_it_failed_for_and_never_duplicates()
+    {
+        var (provider, worker, channel, id) = Build();
+        channel.Answer = u => u.Id == BobId ? Busy() : new ChannelDeliveryLog("webhook", "Delivered", DateTimeOffset.UtcNow);
+        await worker.ProcessPendingBatchAsync(CancellationToken.None);
+
+        channel.Answer = null; // the webhook is back
+        SkipBackoff(provider, id);
+        Assert.Equal(1, await worker.ProcessPendingBatchAsync(CancellationToken.None));
+
+        Assert.Equal([AliceId, BobId, BobId], channel.SentTo);
+        var evt = Event(provider, id);
+        Assert.Equal("Processed", evt.Status);
+        Assert.Null(evt.LastError);
+
+        using var scope = provider.CreateScope();
+        var rows = await scope.ServiceProvider.GetRequiredService<PlatformDbContext>().Notifications.ToListAsync();
+        Assert.Equal(2, rows.Count);
+        var bobLogs = JsonNode.Parse(rows.Single(r => r.RecipientUserId == BobId).DeliveryLogsJson)!.AsArray();
+        Assert.Equal("Delivered", (string?)bobLogs.Single(l => (string?)l!["channel"] == "webhook")!["status"]);
+    }
+
+    [Fact]
+    public async Task A_permanent_failure_is_recorded_and_not_retried()
+    {
+        var (provider, worker, channel, id) = Build();
+        channel.Answer = _ => new ChannelDeliveryLog("webhook", "Failed", DateTimeOffset.UtcNow, "HTTP 400");
+
+        Assert.Equal(1, await worker.ProcessPendingBatchAsync(CancellationToken.None));
+        var evt = Event(provider, id);
+        Assert.Equal("Processed", evt.Status);
+        Assert.Equal(0, evt.RetryCount);
+    }
+
+    [Fact]
+    public async Task It_is_dead_lettered_after_the_last_attempt()
+    {
+        var (provider, worker, channel, id) = Build();
+        channel.Answer = _ => Busy();
+
+        for (var i = 0; i < OutboxNotificationWorker.MaxAttempts; i++)
+        {
+            await worker.ProcessPendingBatchAsync(CancellationToken.None);
+            if (i < OutboxNotificationWorker.MaxAttempts - 1)
+            {
+                Assert.Equal("Pending", Event(provider, id).Status);
+                SkipBackoff(provider, id);
+            }
+        }
+
+        var evt = Event(provider, id);
+        Assert.Equal("DeadLetter", evt.Status);
+        Assert.Equal(OutboxNotificationWorker.MaxAttempts, evt.RetryCount);
+        Assert.Contains("gave up after", evt.LastError);
+        Assert.Equal(2 * OutboxNotificationWorker.MaxAttempts, channel.SentTo.Count);
+
+        // Dead-lettered events are left alone
+        SkipBackoff(provider, id);
+        await worker.ProcessPendingBatchAsync(CancellationToken.None);
+        Assert.Equal(2 * OutboxNotificationWorker.MaxAttempts, channel.SentTo.Count);
+    }
+
+    [Fact]
+    public void The_back_off_grows_and_is_capped()
+    {
+        Assert.Equal(TimeSpan.FromSeconds(30), OutboxNotificationWorker.BackoffAfter(1));
+        Assert.Equal(TimeSpan.FromMinutes(2), OutboxNotificationWorker.BackoffAfter(2));
+        Assert.Equal(TimeSpan.FromMinutes(8), OutboxNotificationWorker.BackoffAfter(3));
+        Assert.Equal(TimeSpan.FromHours(1), OutboxNotificationWorker.BackoffAfter(20));
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.ServiceUnavailable, true)]
+    [InlineData(HttpStatusCode.InternalServerError, true)]
+    [InlineData(HttpStatusCode.TooManyRequests, true)]
+    [InlineData(HttpStatusCode.RequestTimeout, true)]
+    [InlineData(HttpStatusCode.BadRequest, false)]
+    [InlineData(HttpStatusCode.NotFound, false)]
+    [InlineData(HttpStatusCode.Unauthorized, false)]
+    public void Http_answers_worth_retrying(HttpStatusCode status, bool transient)
+        => Assert.Equal(transient, DeliveryFailures.IsTransient(status));
+
+    [Fact]
+    public void Smtp_and_network_failures_worth_retrying()
+    {
+        Assert.True(DeliveryFailures.IsTransient(new SmtpException(SmtpStatusCode.MailboxBusy)));
+        Assert.True(DeliveryFailures.IsTransient(new SmtpException(SmtpStatusCode.ServiceNotAvailable)));
+        Assert.True(DeliveryFailures.IsTransient(new HttpRequestException("connection refused")));
+        Assert.True(DeliveryFailures.IsTransient(new TaskCanceledException("timeout")));
+        Assert.False(DeliveryFailures.IsTransient(new SmtpFailedRecipientException(SmtpStatusCode.MailboxUnavailable, "nobody@example.test")));
+        Assert.False(DeliveryFailures.IsTransient(new InvalidOperationException("bad config")));
+    }
+
+    private sealed class StubHandler(HttpStatusCode status) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+            => Task.FromResult(new HttpResponseMessage(status));
+    }
+
+    private sealed class OneClient(HttpMessageHandler handler) : IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) => new(handler, disposeHandler: false);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.ServiceUnavailable, true)]
+    [InlineData(HttpStatusCode.BadRequest, false)]
+    public async Task The_webhook_channel_marks_which_failures_can_be_retried(HttpStatusCode status, bool retryable)
+    {
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["NOTIFICATION_WEBHOOK_URL"] = "https://hooks.example.test/x" })
+            .Build();
+        var channel = new WebhookNotificationChannel(new OneClient(new StubHandler(status)), config, NullLogger<WebhookNotificationChannel>.Instance);
+        var user = new SharedUser { Id = AliceId, Email = "alice@example.test", FullName = "Alice" };
+        var log = await channel.SendAsync(
+            new NotificationDispatchContext(new PlatformNotification { Title = "t", Message = "m" }, user, new NotificationChannelPreferences(Teams: true), null),
+            CancellationToken.None);
+
+        Assert.Equal("Failed", log.Status);
+        Assert.Equal(retryable, log.Retryable);
+    }
+}

@@ -53,11 +53,41 @@ public sealed record NotificationChannelPreferences(
     }
 }
 
+/// <summary>
+/// One channel's attempt for one recipient. <see cref="Retryable"/> marks a failure that may work later
+/// (timeouts, HTTP 5xx/408/429, SMTP busy): the outbox worker tries that channel again with back-off and
+/// dead-letters the event once it runs out of attempts (issue #28). Other failures are final.
+/// </summary>
 public sealed record ChannelDeliveryLog(
     string Channel,
     string Status,
     DateTimeOffset At,
-    string? Detail = null);
+    string? Detail = null,
+    bool Retryable = false);
+
+public static class DeliveryFailures
+{
+    /// <summary>HTTP answers worth trying again: the server was busy or briefly unavailable.</summary>
+    public static bool IsTransient(HttpStatusCode status) =>
+        (int)status >= 500 || status == HttpStatusCode.RequestTimeout || status == HttpStatusCode.TooManyRequests;
+
+    /// <summary>SMTP 4xx replies are temporary by definition (RFC 5321); 5xx are permanent.</summary>
+    public static bool IsTransient(SmtpStatusCode status) => (int)status >= 400 && (int)status < 500;
+
+    /// <summary>Network trouble and timeouts are worth trying again; anything else (bad address, bad config) isn't.</summary>
+    public static bool IsTransient(Exception ex) => ex switch
+    {
+        SmtpFailedRecipientException r => IsTransient(r.StatusCode),
+        SmtpException s => s.StatusCode == SmtpStatusCode.GeneralFailure || IsTransient(s.StatusCode) ||
+                           s.InnerException is IOException or System.Net.Sockets.SocketException,
+        HttpRequestException => true,
+        TaskCanceledException => true, // HttpClient timeout
+        TimeoutException => true,
+        IOException => true,
+        System.Net.Sockets.SocketException => true,
+        _ => false,
+    };
+}
 
 public sealed record NotificationDispatchContext(
     PlatformNotification Notification,
@@ -132,12 +162,14 @@ public sealed class WebhookNotificationChannel(
 
             var err = $"HTTP {(int)response.StatusCode}";
             logger.LogWarning("Webhook notification delivery returned {StatusCode} for event {EventType}", (int)response.StatusCode, ctx.Notification.EventType);
-            return new ChannelDeliveryLog(ChannelName, "Failed", DateTimeOffset.UtcNow, err);
+            return new ChannelDeliveryLog(ChannelName, "Failed", DateTimeOffset.UtcNow, err,
+                Retryable: DeliveryFailures.IsTransient(response.StatusCode));
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
             logger.LogWarning(ex, "Webhook notification delivery failed for notification {NotificationId}", ctx.Notification.Id);
-            return new ChannelDeliveryLog(ChannelName, "Failed", DateTimeOffset.UtcNow, ex.Message);
+            return new ChannelDeliveryLog(ChannelName, "Failed", DateTimeOffset.UtcNow, ex.Message,
+                Retryable: DeliveryFailures.IsTransient(ex));
         }
     }
 }
@@ -207,7 +239,8 @@ public sealed class SmtpNotificationChannel(
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
             logger.LogWarning(ex, "SMTP notification delivery failed for notification {NotificationId}", ctx.Notification.Id);
-            return new ChannelDeliveryLog(ChannelName, "Failed", DateTimeOffset.UtcNow, ex.Message);
+            return new ChannelDeliveryLog(ChannelName, "Failed", DateTimeOffset.UtcNow, ex.Message,
+                Retryable: DeliveryFailures.IsTransient(ex));
         }
     }
 }
