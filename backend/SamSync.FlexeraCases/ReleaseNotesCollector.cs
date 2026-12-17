@@ -1,3 +1,4 @@
+using SamSyncOrbit.SharedData.ReleaseNotes;
 using System.Text.Json;
 using System.Xml;
 using Microsoft.Playwright;

@@ -4,6 +4,7 @@ import { ArrowRight, RotateCcw } from 'lucide-react';
 import { useRole } from '../auth/RoleContext';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
+import { LatestReleasesCard } from '../components/LatestReleasesCard';
 
 export const HomePage: React.FC = () => {
   const { isAuthenticatedMode } = useRole();
@@ -202,6 +203,10 @@ export const HomePage: React.FC = () => {
             </div>
           </div>
         </div>
+      </div>
+
+      <div style={{ marginTop: 16 }}>
+        <LatestReleasesCard />
       </div>
     </div>
   );

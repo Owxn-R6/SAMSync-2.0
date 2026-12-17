@@ -1,0 +1,140 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+using SamSyncOrbit.SharedData.Entities;
+
+namespace SamSyncOrbit.SharedData.ReleaseNotes;
+
+/// <summary>One release found on a release notes page: its version and release date.</summary>
+public sealed record ProductRelease(string Version, DateOnly ReleaseDate);
+
+/// <summary>A product's newest release across its stored release notes pages.</summary>
+public sealed record LatestProductRelease(
+    string Vendor,
+    string ProductSlug,
+    string ProductName,
+    string Version,
+    DateOnly ReleaseDate,
+    string PageUrl,
+    string PageTitle,
+    DateTimeOffset CheckedAt);
+
+/// <summary>
+/// Reads versions out of a release notes page's text. On docs.flexera.com each release is a heading
+/// holding the version (e.g. "26.4.0") followed within a few lines by "Release date: 2026-12-03".
+/// A version only counts when its release date follows, so a version mentioned in passing is ignored.
+/// Versions compare part by part as numbers, so 26.10 is newer than 26.9.
+/// </summary>
+public static partial class ReleaseVersions
+{
+    private const int LookAheadLines = 4;
+    private const int MaxReleases = 500;
+
+    private static readonly string[] DateFormats =
+    [
+        "yyyy-MM-dd", "yyyy/MM/dd", "MMMM d, yyyy", "MMMM d yyyy", "d MMMM yyyy", "MMM d, yyyy", "MMM d yyyy", "d MMM yyyy",
+    ];
+
+    public static IReadOnlyList<ProductRelease> Parse(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return [];
+
+        var lines = text.Split('\n').Select(Clean).ToArray();
+        var found = new List<ProductRelease>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+
+        for (var i = 0; i < lines.Length && found.Count < MaxReleases; i++)
+        {
+            var version = VersionLineRegex().Match(lines[i]);
+            if (!version.Success) continue;
+
+            for (var j = i + 1; j < lines.Length && j <= i + LookAheadLines; j++)
+            {
+                if (VersionLineRegex().IsMatch(lines[j])) break;
+                var date = DateLineRegex().Match(lines[j]);
+                if (!date.Success) continue;
+                if (TryDate(date.Groups[1].Value, out var released) && seen.Add(version.Groups[1].Value))
+                {
+                    found.Add(new ProductRelease(version.Groups[1].Value, released));
+                }
+                break;
+            }
+        }
+
+        return found;
+    }
+
+    /// <summary>Compares dotted versions part by part as numbers; a missing part counts as 0.</summary>
+    public static int Compare(string a, string b)
+    {
+        var x = a.Split('.');
+        var y = b.Split('.');
+        for (var i = 0; i < Math.Max(x.Length, y.Length); i++)
+        {
+            var p = i < x.Length && long.TryParse(x[i], NumberStyles.None, CultureInfo.InvariantCulture, out var xp) ? xp : 0;
+            var q = i < y.Length && long.TryParse(y[i], NumberStyles.None, CultureInfo.InvariantCulture, out var yq) ? yq : 0;
+            if (p != q) return p.CompareTo(q);
+        }
+        return 0;
+    }
+
+    /// <summary>The newest release of each product (vendor + product), across all of its pages.</summary>
+    public static IReadOnlyList<LatestProductRelease> Latest(IEnumerable<SharedVendorReleaseNote> notes)
+    {
+        var best = new Dictionary<string, LatestProductRelease>(StringComparer.OrdinalIgnoreCase);
+        foreach (var note in notes)
+        {
+            var product = string.IsNullOrWhiteSpace(note.ProductSlug) ? note.ProductName : note.ProductSlug;
+            if (string.IsNullOrWhiteSpace(product)) continue;
+            var key = $"{note.Vendor}|{product}";
+
+            foreach (var r in Parse(note.ContentText))
+            {
+                if (best.TryGetValue(key, out var current))
+                {
+                    var cmp = Compare(r.Version, current.Version);
+                    if (cmp < 0 || (cmp == 0 && r.ReleaseDate <= current.ReleaseDate)) continue;
+                }
+
+                best[key] = new LatestProductRelease(
+                    note.Vendor,
+                    note.ProductSlug,
+                    string.IsNullOrWhiteSpace(note.ProductName) ? product : note.ProductName,
+                    r.Version,
+                    r.ReleaseDate,
+                    note.Url,
+                    note.Title,
+                    note.LastCheckedAt);
+            }
+        }
+
+        return best.Values
+            .OrderBy(l => l.Vendor, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(l => l.ProductName, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    private static string Clean(string line) =>
+        SpacesRegex().Replace(line.Replace("\u200B", string.Empty).Replace('\u00A0', ' '), " ").Trim();
+
+    private static bool TryDate(string raw, out DateOnly date)
+    {
+        var s = raw.Trim().TrimEnd('.');
+        if (DateTime.TryParseExact(s, DateFormats, CultureInfo.InvariantCulture, DateTimeStyles.None, out var dt))
+        {
+            date = DateOnly.FromDateTime(dt);
+            return true;
+        }
+        date = default;
+        return false;
+    }
+
+    // A heading that ends in a version, e.g. "26.4.0", "Version 6.4.2" or "Snow Integration Manager 6.4".
+    [GeneratedRegex(@"^(?:[A-Za-z][\w .&()/+-]{0,80}\s)?v?(\d{1,4}(?:\.\d{1,6}){1,3})$", RegexOptions.IgnoreCase, 1000)]
+    private static partial Regex VersionLineRegex();
+
+    [GeneratedRegex(@"^Release(?:d|\s+date)\s*(?:on)?\s*:?\s*(.{6,40})$", RegexOptions.IgnoreCase, 1000)]
+    private static partial Regex DateLineRegex();
+
+    [GeneratedRegex(@"\s+", RegexOptions.None, 1000)]
+    private static partial Regex SpacesRegex();
+}
