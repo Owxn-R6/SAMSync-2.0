@@ -97,7 +97,7 @@ public sealed partial class CaseCollector(
                 }
             }
 
-            await ChooseViewAsync(page);
+            var viewWarning = await ChooseViewAsync(page);
             await ShowMostEntriesAsync(page);
             await LoadMoreRowsAsync(page, () => { lock (gate) return bodies.Count; }, ct);
 
@@ -107,7 +107,7 @@ public sealed partial class CaseCollector(
 
             lock (gate)
             {
-                return new CollectResult(true, $"Collected {bodies.Count} response(s) from the case list.", bodies.ToList());
+                return new CollectResult(true, $"Collected {bodies.Count} response(s) from the case list.{viewWarning}", bodies.ToList());
             }
         }
         catch (TimeoutException ex)
@@ -177,11 +177,19 @@ public sealed partial class CaseCollector(
 
     /// <summary>
     /// The site opens on "Open Cases" with only the signed-in user's own cases. Pick the configured tab (default "All Cases")
-    /// and tick "All Company Cases", then apply, so the job sees what the team sees. A control that isn't there is skipped.
+    /// and tick "All Company Cases", then apply, so the job sees what the team sees. A control that isn't there is skipped,
+    /// and the returned warning (empty when none) goes into the run's message so a partial read doesn't look like a full one.
     /// </summary>
-    private async Task ChooseViewAsync(IPage page)
+    private async Task<string> ChooseViewAsync(IPage page)
     {
         var changed = false;
+        var warning = string.Empty;
+        void Warn(string message)
+        {
+            Console.Error.WriteLine(message);
+            warning += " " + message;
+        }
+
         if (settings.CaseTab is { } tabName)
         {
             var tab = page.GetByRole(AriaRole.Tab, new() { Name = tabName, Exact = true })
@@ -195,7 +203,7 @@ public sealed partial class CaseCollector(
             }
             else
             {
-                Console.Error.WriteLine($"The case list has no \"{tabName}\" tab; reading the default view.");
+                Warn($"The case list has no \"{tabName}\" tab; reading the default view.");
             }
         }
 
@@ -237,13 +245,13 @@ public sealed partial class CaseCollector(
                     }
                     else
                     {
-                        Console.Error.WriteLine("Couldn't tick \"All Company Cases\"; reading the account's own cases.");
+                        Warn("Couldn't tick \"All Company Cases\"; reading the account's own cases.");
                     }
                 }
             }
             else
             {
-                Console.Error.WriteLine("The case list has no \"All Company Cases\" box; reading the account's own cases.");
+                Warn("The case list has no \"All Company Cases\" box; reading the account's own cases.");
             }
         }
 
@@ -256,6 +264,7 @@ public sealed partial class CaseCollector(
         {
             await SettleAsync(page);
         }
+        return warning;
     }
 
     /// <summary>

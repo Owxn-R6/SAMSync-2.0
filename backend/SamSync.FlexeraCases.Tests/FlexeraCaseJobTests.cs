@@ -145,6 +145,35 @@ public sealed class FlexeraCaseJobTests
         Assert.True(saw);
         // The 19 team cases (the default view's own case is read on the way, and is a real case too).
         Assert.Equal(19, cases.Count(c => c.CaseNumber != "05099999"));
+        Assert.DoesNotContain("own cases", result.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// If clicking the tick box does nothing, a script click on the input still ticks it. If nothing ticks it, the run reads the
+    /// account's own cases and says so in its message, so a partial read never looks like a full one.
+    /// </summary>
+    [Theory]
+    [InlineData("script", 19)]
+    [InlineData("never", 0)]
+    public async Task Collector_TicksAllCompanyCasesByScript_OrSaysItReadOnlyItsOwn(string tickBox, int teamCases)
+    {
+        var chromium = Environment.GetEnvironmentVariable("FLEXERA_TEST_CHROMIUM");
+        if (string.IsNullOrWhiteSpace(chromium) || !File.Exists(chromium))
+        {
+            return;
+        }
+
+        var env = Good();
+        env["FLEXERA_MAX_SCROLLS"] = "3";
+        var settings = JobSettings.FromEnvironment(Env(env)).Settings!;
+        var site = new FakeSite("bot@example.com", "pa55-word") { ApexTable = true, TickBox = tickBox };
+
+        var result = await new CaseCollector(settings, chromium, site.ServeAsync).CollectAsync(CancellationToken.None);
+
+        Assert.True(result.Succeeded, "collector: " + result.Message);
+        var (cases, _) = FlexeraCaseExtractor.Extract(result.AuraBodies);
+        Assert.Equal(teamCases, cases.Count(c => c.CaseNumber != "05099999"));
+        Assert.Equal(teamCases == 0, result.Message.Contains("Couldn't tick \"All Company Cases\"", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -192,6 +221,10 @@ internal sealed class FakeSite(string username, string password)
     public bool PasswordSeenOffSite { get; private set; }
     public int LoginWaitMs { get; init; }
     public bool ApexTable { get; init; }
+
+    /// <summary>"label": clicking the tick box ticks it (like Flexera); "script": only a script click on the input does;
+    /// "never": the box can't be ticked at all.</summary>
+    public string TickBox { get; init; } = "label";
 
     public const string OwnCase = """{"actions":[{"state":"SUCCESS","returnValue":[{"Id":"500AA00000ABCD9999","CaseNumber":"05099999","Status_for_Portal__c":"Waiting On Swarming"}]}]}""";
 
@@ -248,7 +281,7 @@ internal sealed class FakeSite(string username, string password)
                     await Redirect(route, LoginUrl);
                     return;
                 }
-                await route.FulfillAsync(new() { Status = 200, ContentType = "text/html", Body = ApexTable ? ApexCasesHtml : CasesHtml });
+                await route.FulfillAsync(new() { Status = 200, ContentType = "text/html", Body = ApexTable ? TickBoxHtml() : CasesHtml });
                 return;
             }
 
@@ -284,6 +317,13 @@ internal sealed class FakeSite(string username, string password)
             await route.FulfillAsync(new() { Status = 404, Body = "not found" });
         });
     }
+
+    private string TickBoxHtml() => TickBox switch
+    {
+        "script" => ApexCasesHtml.Replace(" for=\"cb\"", string.Empty, StringComparison.Ordinal),
+        "never" => ApexCasesHtml.Replace("<input type=\"checkbox\"", "<input type=\"checkbox\" onclick=\"return false\"", StringComparison.Ordinal),
+        _ => ApexCasesHtml,
+    };
 
     // Salesforce moves between pages with script; an HTTP 302 from a routed request also trips up Chromium behind a proxy.
     private static Task Redirect(IRoute route, string to)
