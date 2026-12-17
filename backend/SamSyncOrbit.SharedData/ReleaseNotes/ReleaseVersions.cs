@@ -7,7 +7,7 @@ namespace SamSyncOrbit.SharedData.ReleaseNotes;
 /// <summary>One release found on a release notes page: its version and release date.</summary>
 public sealed record ProductRelease(string Version, DateOnly ReleaseDate);
 
-/// <summary>A product's newest release across its stored release notes pages.</summary>
+/// <summary>A product's newest release across its stored release notes pages, and every release found (newest first).</summary>
 public sealed record LatestProductRelease(
     string Vendor,
     string ProductSlug,
@@ -16,7 +16,8 @@ public sealed record LatestProductRelease(
     DateOnly ReleaseDate,
     string PageUrl,
     string PageTitle,
-    DateTimeOffset CheckedAt);
+    DateTimeOffset CheckedAt,
+    IReadOnlyList<ProductRelease> Versions);
 
 /// <summary>
 /// Reads versions out of a release notes page's text. On docs.flexera.com each release is a heading
@@ -77,18 +78,50 @@ public static partial class ReleaseVersions
         return 0;
     }
 
-    /// <summary>The newest release of each product (vendor + product), across all of its pages.</summary>
+    /// <summary>
+    /// Which product a page belongs to. docs.flexera.com keeps one page per product and major version inside a
+    /// product family's folder (snow-inventory/snow-inventory-agent-for-linux-7/), with older releases on sub pages
+    /// under it (…-linux-7/&lt;sub page&gt;/). So the product is the page right under the family folder, without its
+    /// major version: the Windows, macOS and Linux agents stay apart, and an older major's page or a sub page adds its
+    /// history to the same product. Name is the product page's title, or null for a sub page (it has its own title).
+    /// Pages without a family folder fall back to the folder or product name.
+    /// </summary>
+    public static (string Slug, string? Name) Product(SharedVendorReleaseNote note)
+    {
+        var segments = Uri.TryCreate(note.Url, UriKind.Absolute, out var uri)
+            ? uri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries)
+            : [];
+        var family = string.IsNullOrWhiteSpace(note.ProductSlug) ? -1 : Array.LastIndexOf(segments, note.ProductSlug);
+        if (family < 0 || family + 1 >= segments.Length)
+        {
+            var product = string.IsNullOrWhiteSpace(note.ProductSlug) ? note.ProductName : note.ProductSlug;
+            return (product, string.IsNullOrWhiteSpace(note.ProductName) ? product : note.ProductName);
+        }
+
+        var page = TrailingMajorRegex().Replace(segments[family + 1], string.Empty);
+        var isProductPage = family + 2 == segments.Length;
+        var title = TrailingMajorRegex().Replace((note.Title ?? string.Empty).Trim(), string.Empty).Trim();
+        return (page, isProductPage && title.Length > 0 ? title : null);
+    }
+
+    /// <summary>The newest release of each product (vendor + product), across all of its pages, with every release found.</summary>
     public static IReadOnlyList<LatestProductRelease> Latest(IEnumerable<SharedVendorReleaseNote> notes)
     {
         var best = new Dictionary<string, LatestProductRelease>(StringComparer.OrdinalIgnoreCase);
+        var all = new Dictionary<string, Dictionary<string, ProductRelease>>(StringComparer.OrdinalIgnoreCase);
+        var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var note in notes)
         {
-            var product = string.IsNullOrWhiteSpace(note.ProductSlug) ? note.ProductName : note.ProductSlug;
+            var (product, productName) = Product(note);
             if (string.IsNullOrWhiteSpace(product)) continue;
             var key = $"{note.Vendor}|{product}";
+            if (productName is not null) names[key] = productName;
 
             foreach (var r in Parse(note.ContentText))
             {
+                if (!all.TryGetValue(key, out var versions)) all[key] = versions = new(StringComparer.Ordinal);
+                versions.TryAdd(r.Version, r);
+
                 if (best.TryGetValue(key, out var current))
                 {
                     var cmp = Compare(r.Version, current.Version);
@@ -97,21 +130,31 @@ public static partial class ReleaseVersions
 
                 best[key] = new LatestProductRelease(
                     note.Vendor,
-                    note.ProductSlug,
-                    string.IsNullOrWhiteSpace(note.ProductName) ? product : note.ProductName,
+                    product,
+                    product,
                     r.Version,
                     r.ReleaseDate,
                     note.Url,
                     note.Title,
-                    note.LastCheckedAt);
+                    note.LastCheckedAt,
+                    []);
             }
         }
 
-        return best.Values
+        return best
+            .Select(b => b.Value with
+            {
+                // Named by the product's own page; only a sub page synced so far: its slug in words
+                ProductName = names.TryGetValue(b.Key, out var name) ? name : Words(b.Value.ProductSlug),
+                Versions = all[b.Key].Values.OrderByDescending(v => v.Version, Comparer<string>.Create(Compare)).ToList(),
+            })
             .OrderBy(l => l.Vendor, StringComparer.OrdinalIgnoreCase)
             .ThenBy(l => l.ProductName, StringComparer.OrdinalIgnoreCase)
             .ToList();
     }
+
+    private static string Words(string slug) => string.Join(' ', slug.Split('-', StringSplitOptions.RemoveEmptyEntries)
+        .Select((w, i) => i > 0 && w is "for" or "and" or "of" ? w : char.ToUpperInvariant(w[0]) + w[1..]));
 
     private static string Clean(string line) =>
         SpacesRegex().Replace(line.Replace("\u200B", string.Empty).Replace('\u00A0', ' '), " ").Trim();
@@ -134,6 +177,10 @@ public static partial class ReleaseVersions
 
     [GeneratedRegex(@"^Release(?:d|\s+date)\s*(?:on)?\s*:?\s*(.{6,40})$", RegexOptions.IgnoreCase, 1000)]
     private static partial Regex DateLineRegex();
+
+    // "-7" at the end of a page slug, or " 7" at the end of its title: the major version that page covers.
+    [GeneratedRegex(@"[-\s]\d{1,4}$", RegexOptions.None, 1000)]
+    private static partial Regex TrailingMajorRegex();
 
     [GeneratedRegex(@"\s+", RegexOptions.None, 1000)]
     private static partial Regex SpacesRegex();

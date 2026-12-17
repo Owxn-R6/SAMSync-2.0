@@ -37,6 +37,7 @@ public sealed class VendorReleasesController(IVendorReleaseStore store, ILogger<
             pageUrl = l.PageUrl,
             pageTitle = l.PageTitle,
             checkedAt = l.CheckedAt,
+            versions = l.Versions.Select(v => new { version = v.Version, releaseDate = v.ReleaseDate.ToString("yyyy-MM-dd") }),
         });
         var without = notes
             .Where(n => ReleaseVersions.Parse(n.ContentText).Count == 0)

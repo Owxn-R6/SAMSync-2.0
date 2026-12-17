@@ -88,6 +88,20 @@ export const LatestReleasesCard: React.FC = () => {
                         {p.version}
                         <ExternalLink size={12} strokeWidth={1.5} aria-hidden="true" />
                       </a>
+                      {(p.versions?.length ?? 0) > 1 && (
+                        <details style={{ marginTop: 4 }}>
+                          <summary className="triage-item-meta" style={{ cursor: 'pointer' }}>
+                            All {p.versions!.length} versions
+                          </summary>
+                          <ul style={{ margin: '4px 0 0', paddingLeft: 16 }}>
+                            {p.versions!.map((v) => (
+                              <li key={v.version} className="mono-id">
+                                {v.version} <span className="triage-item-meta">{v.releaseDate}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </details>
+                      )}
                     </td>
                     <td className="mono-id">{p.releaseDate}</td>
                     <td className="mono-id">{p.checkedAt.slice(0, 10)}</td>
