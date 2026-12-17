@@ -41,9 +41,10 @@ public sealed class VendorCaseTests
             Id = Guid.NewGuid(), CaseSource = "Flexera", VendorName = "Flexera", VendorCaseRef = "05067524",
             CaseNumber = "05067524", IsVendorCase = true, State = "Waiting On Customer", Priority = "Medium"
         };
+        var accountId = Guid.NewGuid();
         var fromSn = new SharedCase
         {
-            Id = Guid.NewGuid(), CaseSource = "ServiceNow", CaseNumber = "CS0001", ServicenowCaseId = "sn-sys-1",
+            Id = Guid.NewGuid(), AccountId = accountId, CaseSource = "ServiceNow", CaseNumber = "CS0001", ServicenowCaseId = "sn-sys-1",
             ServicenowUpdatedAt = new DateTimeOffset(2026, 12, 14, 12, 0, 0, TimeSpan.Zero), State = "Open", Priority = "P3"
         };
         db.Cases.AddRange(flexera, fromSn);
@@ -62,6 +63,9 @@ public sealed class VendorCaseTests
         Assert.False(snDto.IsVendorCase);
         Assert.Equal("sn-sys-1", snDto.ServiceNowId);
         Assert.Equal("2026-12-14 12:00", snDto.UpdatedOnSn);
+        // The account page's Cases tab matches on accountId
+        Assert.Equal(accountId.ToString(), snDto.AccountId);
+        Assert.Equal(string.Empty, vendorDto.AccountId);
 
         // Saving a Flexera case: it stays a vendor case even if the page unticks it, ignores a ServiceNow ID,
         // and nothing is queued for ServiceNow.

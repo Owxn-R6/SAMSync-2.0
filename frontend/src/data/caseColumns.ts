@@ -10,11 +10,13 @@ const col = (key: string, label: string, value: TableColumn<SupportCase>['value'
 export const caseNumberColumn = col('caseNumber', 'Case Number', (c) => c.caseNumber);
 export const caseCreatedColumn = col('created', 'Created', (c) => c.openedAt, 'date');
 export const caseUpdatedColumn = col('updated', 'Updated', caseLastUpdated, 'date');
+export const caseCustomerRefColumn = col('customerRef', 'Customer Ref', (c) => c.customerReference ?? '');
 
 /** The Cases page. */
 export const caseListColumns: TableColumn<SupportCase>[] = [
   caseNumberColumn,
   col('customer', 'Customer', (c) => c.accountName),
+  caseCustomerRefColumn,
   col('contact', 'Contact', (c) => c.contactName),
   col('description', 'Short Description', (c) => c.shortDescription),
   col('assigned', 'Assigned User', (c) => c.assignedUser),
@@ -28,6 +30,7 @@ export const caseListColumns: TableColumn<SupportCase>[] = [
 /** The Cases tab on an account: the customer is the account itself. */
 export const accountCaseColumns: TableColumn<SupportCase>[] = [
   caseNumberColumn,
+  caseCustomerRefColumn,
   col('description', 'Short Description', (c) => c.shortDescription),
   col('contact', 'Contact', (c) => c.contactName),
   col('assigned', 'Assigned User', (c) => c.assignedUser),

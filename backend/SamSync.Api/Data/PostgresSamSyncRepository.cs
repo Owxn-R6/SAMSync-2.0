@@ -1381,6 +1381,8 @@ public sealed class PostgresSamSyncRepository(
             Id = c.Id.ToString(),
             CaseNumber = c.CaseNumber ?? c.VendorCaseRef ?? string.Empty,
             ServiceNowId = c.IsVendorCase ? string.Empty : c.ServicenowCaseId ?? string.Empty,
+            AccountId = c.AccountId?.ToString() ?? string.Empty,
+            CustomerReference = c.CustomerReference ?? string.Empty,
             AccountName = c.AccountId is Guid aid && accounts.TryGetValue(aid, out var an) ? an : string.Empty,
             ContactName = c.ContactId is Guid cid && contacts.TryGetValue(cid, out var cn) ? cn : string.Empty,
             AssignedUser = c.AssignedUserId is Guid uid && users.TryGetValue(uid, out var un) ? un : string.Empty,
@@ -1458,6 +1460,8 @@ public sealed class PostgresSamSyncRepository(
         await TryEnqueueCaseOutboundAsync(entity, supportCase.AccountName, "Create", now, ct);
 
         supportCase.Id = id.ToString();
+        supportCase.AccountId = accountId?.ToString() ?? string.Empty;
+        supportCase.CustomerReference = string.Empty;
         supportCase.CaseSource = entity.CaseSource;
         supportCase.ServiceNowId = entity.ServicenowCaseId ?? string.Empty;
         supportCase.UpdatedOnSn = string.Empty;
@@ -1519,6 +1523,8 @@ public sealed class PostgresSamSyncRepository(
         await TryEnqueueCaseOutboundAsync(entity, updated.AccountName, operation, now, ct);
 
         updated.Id = id;
+        updated.AccountId = entity.AccountId?.ToString() ?? string.Empty;
+        updated.CustomerReference = entity.CustomerReference ?? string.Empty;
         updated.IsVendorCase = entity.IsVendorCase;
         updated.CaseSource = entity.CaseSource;
         updated.ServiceNowId = entity.IsVendorCase ? string.Empty : entity.ServicenowCaseId ?? string.Empty;

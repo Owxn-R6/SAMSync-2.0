@@ -129,6 +129,9 @@ public sealed class AdminSchemaBootstrapService(
             ADD COLUMN IF NOT EXISTS is_vendor_case        boolean     NOT NULL DEFAULT false,
             ADD COLUMN IF NOT EXISTS servicenow_updated_at timestamptz;
 
+        -- KEEP IN STEP with db/026_case_customer_reference.sql
+        ALTER TABLE shared.cases ADD COLUMN IF NOT EXISTS customer_reference text;
+
         -- Flexera cases are always vendor cases, whatever ran first (the sync also sets this on every read).
         UPDATE shared.cases SET is_vendor_case = true WHERE case_source = 'Flexera' AND is_vendor_case = false;
 

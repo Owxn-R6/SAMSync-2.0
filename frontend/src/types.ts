@@ -470,6 +470,8 @@ export interface SupportCase {
   serviceNowId: string;
   accountId: string;
   accountName: string;
+  /** The customer's own reference, from ServiceNow. Read-only. */
+  customerReference?: string;
   contactName: string;
   assignedUser: string;
   isActive: boolean;
