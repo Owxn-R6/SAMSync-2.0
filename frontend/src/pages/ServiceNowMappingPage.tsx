@@ -1,10 +1,24 @@
 import React from 'react';
 import { useRole } from '../auth/RoleContext';
 import { useSamSyncData } from '../context/SamSyncDataContext';
+import { SortFilterHead } from '../components/TableControls';
+import { useTableControls } from '../components/useTableControls';
+import { TableColumn } from '../utils/tableControls';
+import { ServiceNowAccountMapping } from '../types';
+
+const mappingColumns: TableColumn<ServiceNowAccountMapping>[] = [
+  { key: 'snName', label: 'ServiceNow Account Name', value: (m) => m.serviceNowAccountName },
+  { key: 'snId', label: 'ServiceNow ID', value: (m) => m.serviceNowId },
+  { key: 'mapped', label: 'Mapped SAMSync Account', value: (m) => m.mappedAccountName ?? '' },
+  { key: 'status', label: 'Status', value: (m) => m.status },
+  { key: 'lastSeen', label: 'Last Seen', value: (m) => m.lastSeen, type: 'date' },
+];
 
 export const ServiceNowMappingPage: React.FC = () => {
   const { can } = useRole();
   const { mappings, accounts, updateMapping } = useSamSyncData();
+
+  const table = useTableControls(mappings, mappingColumns);
 
   return (
     <div>
@@ -21,17 +35,9 @@ export const ServiceNowMappingPage: React.FC = () => {
         <div className="card-body">
           <div className="table-wrap">
             <table className="data-table">
-              <thead>
-                <tr>
-                  <th>ServiceNow Account Name</th>
-                  <th>ServiceNow ID</th>
-                  <th>Mapped SAMSync Account</th>
-                  <th>Status</th>
-                  <th>Last Seen</th>
-                </tr>
-              </thead>
+              <SortFilterHead table={table} />
               <tbody>
-                {mappings.map((m) => (
+                {table.rows.map((m) => (
                   <tr key={m.id}>
                     <td style={{ fontWeight: 600 }}>{m.serviceNowAccountName}</td>
                     <td>

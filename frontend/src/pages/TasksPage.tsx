@@ -1,6 +1,19 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useSamSyncData } from '../context/SamSyncDataContext';
+import { SortFilterHead } from '../components/TableControls';
+import { useTableControls } from '../components/useTableControls';
+import { TableColumn } from '../utils/tableControls';
+import { ConsultancyTask } from '../types';
+
+const taskColumns: TableColumn<ConsultancyTask>[] = [
+  { key: 'task', label: 'Task Name', value: (t) => t.taskName },
+  { key: 'project', label: 'Consultancy Project', value: (t) => t.projectName },
+  { key: 'assigned', label: 'Assigned To', value: (t) => t.assignedTo },
+  { key: 'booked', label: 'Booked Date', value: (t) => t.bookedDate, type: 'date' },
+  { key: 'hours', label: 'Est. Hours', value: (t) => t.estimatedHours, type: 'number' },
+  { key: 'status', label: 'Status', value: (t) => t.status },
+];
 
 export const TasksPage: React.FC = () => {
   const { tasks } = useSamSyncData();
@@ -8,6 +21,8 @@ export const TasksPage: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState('All');
 
   const filtered = tasks.filter((t) => statusFilter === 'All' || t.status === statusFilter);
+
+  const table = useTableControls(filtered, taskColumns);
 
   return (
     <div>
@@ -35,23 +50,14 @@ export const TasksPage: React.FC = () => {
                 <option value="Completed">Completed</option>
               </select>
             </div>
-            <span style={{ fontSize: 12.5, color: 'var(--muted)' }}>{filtered.length} task(s)</span>
+            <span style={{ fontSize: 12.5, color: 'var(--muted)' }}>{table.rows.length} task(s)</span>
           </div>
 
           <div className="table-wrap">
             <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Task Name</th>
-                  <th>Consultancy Project</th>
-                  <th>Assigned To</th>
-                  <th>Booked Date</th>
-                  <th>Est. Hours</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
+              <SortFilterHead table={table} />
               <tbody>
-                {filtered.map((t) => (
+                {table.rows.map((t) => (
                   <tr
                     key={t.id}
                     className="clickable"

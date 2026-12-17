@@ -133,16 +133,7 @@ export const CaseDetailPage: React.FC = () => {
                 Is Vendor Case
               </label>
             </div>
-            <div className="form-group">
-              <label>ServiceNow ID</label>
-              {/* Filled in by the ServiceNow sync; a vendor case has none. */}
-              <input
-                className="input"
-                disabled
-                value={draft.isVendorCase ? '' : draft.serviceNowId}
-                placeholder={draft.isVendorCase ? 'Not applicable: vendor case' : 'Filled in by the ServiceNow sync'}
-              />
-            </div>
+            {/* ServiceNow ID hidden for now (Owen, ServiceNow test). The sync still saves it. */}
             <div className="form-group">
               <label>Customer</label>
               <select

@@ -1393,9 +1393,14 @@ public sealed class PostgresSamSyncRepository(
             CaseSource = c.CaseSource,
             UpdatedOnSn = c.IsVendorCase || c.ServicenowUpdatedAt is null
                 ? string.Empty
-                : c.ServicenowUpdatedAt.Value.UtcDateTime.ToString("yyyy-MM-dd HH:mm")
+                : c.ServicenowUpdatedAt.Value.UtcDateTime.ToString("yyyy-MM-dd HH:mm"),
+            LastUpdatedAt = LastActioned(c)
         }).ToList();
     }
+
+    private static string LastActioned(SharedCase c)
+        => (!c.IsVendorCase && c.ServicenowUpdatedAt is { } sn ? sn : c.UpdatedAt)
+            .UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture);
 
     public async Task<SupportCase> CreateCaseAsync(SupportCase supportCase, string actorEmail, CancellationToken ct = default)
     {
@@ -1456,6 +1461,7 @@ public sealed class PostgresSamSyncRepository(
         supportCase.CaseSource = entity.CaseSource;
         supportCase.ServiceNowId = entity.ServicenowCaseId ?? string.Empty;
         supportCase.UpdatedOnSn = string.Empty;
+        supportCase.LastUpdatedAt = now.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture);
         supportCase.CaseNumber = caseNumber;
         supportCase.OpenedAt = entity.OpenedAt.ToString("yyyy-MM-dd");
         return supportCase;
@@ -1519,6 +1525,7 @@ public sealed class PostgresSamSyncRepository(
         updated.UpdatedOnSn = entity.IsVendorCase || entity.ServicenowUpdatedAt is null
             ? string.Empty
             : entity.ServicenowUpdatedAt.Value.UtcDateTime.ToString("yyyy-MM-dd HH:mm");
+        updated.LastUpdatedAt = LastActioned(entity);
         return updated;
     }
 

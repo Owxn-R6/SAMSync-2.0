@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   Archive,
@@ -39,8 +39,14 @@ import { OrbitIndicatorsCard } from '../components/OrbitIndicatorsCard';
 import { useOrbitIndicators } from '../components/orbitIndicators';
 import { SnowAtlasCard } from '../components/SnowAtlasCard';
 import { useSnowAtlas } from '../components/snowAtlas';
+import { casesForAccount } from '../data/accountCases';
+import { accountCaseColumns, caseLastUpdated } from '../data/caseColumns';
+import { SortFilterHead } from '../components/TableControls';
+import { useTableControls } from '../components/useTableControls';
+import { formatTableDate } from '../utils/tableControls';
 import { retiredSummary } from '../data/accountStatus';
-import { Account, AccountContact, AccountProduct, AccountRenewal } from '../types';
+import { Account, AccountContact, AccountProduct, AccountRenewal, ConsultancyProject, SamDocument } from '../types';
+import { TableColumn } from '../utils/tableControls';
 
 type AccountTab =
   | 'summary'
@@ -50,7 +56,63 @@ type AccountTab =
   | 'intelligence'
   | 'snowatlas'
   | 'documents'
+  | 'cases'
   | 'hot';
+
+const accountContactColumns: TableColumn<AccountContact>[] = [
+  { key: 'name', label: 'Name', value: (c) => `${c.fullName} ${c.email ?? ''}` },
+  { key: 'role', label: 'Role', value: (c) => c.accountPermission },
+  { key: 'flag', label: 'Flag', value: (c) => (c.flagOnHealthcheck ? '90d+' : 'Active') },
+];
+
+const linkedRenewal = (renewals: AccountRenewal[], p: AccountProduct) =>
+  renewals.find((r) => r.id === p.renewalId || r.applicableProductIds.includes(p.id));
+
+const accountProductColumns = (renewals: AccountRenewal[]): TableColumn<AccountProduct>[] => [
+  { key: 'product', label: 'Product', value: (p) => p.productName },
+  { key: 'set', label: 'Product Set', value: (p) => p.productSet },
+  { key: 'oref', label: 'Order Reference', value: (p) => p.orderReference },
+  {
+    key: 'renewal',
+    label: 'Covered By Renewal',
+    value: (p) => {
+      const r = linkedRenewal(renewals, p);
+      return r ? `${r.startDate} ${r.endDate} ${r.expired ? 'Expired' : 'Active'}` : 'Unlinked';
+    },
+  },
+  {
+    key: 'licenses',
+    label: 'Allocated Licenses',
+    type: 'number',
+    value: (p) => {
+      const r = linkedRenewal(renewals, p);
+      return r ? r.productAllocations.find((a) => a.productId === p.id)?.licenseCount ?? r.licenseCount : null;
+    },
+  },
+  {
+    key: 'tests',
+    label: 'Portal / Agg Test',
+    value: (p) => `Portal: ${p.passedPortalTest ? 'Yes' : 'No'} Agg: ${p.passedAggregationTest ? 'Yes' : 'No'}`,
+  },
+];
+
+const accountProjectColumns: TableColumn<ConsultancyProject>[] = [
+  { key: 'name', label: 'Project Name', value: (p) => p.projectName },
+  { key: 'type', label: 'Type', value: (p) => p.workType },
+  { key: 'consultant', label: 'Consultant', value: (p) => p.consultant },
+  { key: 'status', label: 'Status', value: (p) => p.status },
+  { key: 'booked', label: 'Booked', value: (p) => p.bookedDate, type: 'date' },
+  { key: 'chargeable', label: 'Chargeable', value: (p) => (p.chargeable ? 'Yes' : 'No') },
+];
+
+const accountDocColumns: TableColumn<SamDocument>[] = [
+  { key: 'name', label: 'Document Name', value: (d) => d.documentName },
+  { key: 'format', label: 'Format', value: (d) => d.format },
+  { key: 'project', label: 'Project', value: (d) => d.projectName },
+  { key: 'consultant', label: 'Consultant', value: (d) => d.consultant },
+  { key: 'status', label: 'Status', value: (d) => d.status },
+  { key: 'date', label: 'Date', value: (d) => d.documentDate, type: 'date' },
+];
 
 export const AccountDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -64,6 +126,7 @@ export const AccountDetailPage: React.FC = () => {
     renewals,
     projects,
     documents,
+    cases,
     notes,
     updateAccount,
     setAccountRetired,
@@ -171,6 +234,20 @@ export const AccountDetailPage: React.FC = () => {
       cancelled = true;
     };
   }, [needCatalog, role]);
+
+  // Hooks stay above the early return below.
+  const myCases = useMemo(() => casesForAccount(cases, id ?? ''), [cases, id]);
+  const caseTable = useTableControls(myCases, accountCaseColumns);
+  const tabContacts = useMemo(() => contacts.filter((c) => c.accountId === id), [contacts, id]);
+  const tabProducts = useMemo(() => accountProducts.filter((p) => p.accountId === id), [accountProducts, id]);
+  const tabRenewals = useMemo(() => renewals.filter((r) => r.accountId === id), [renewals, id]);
+  const tabProjects = useMemo(() => projects.filter((p) => p.accountId === id), [projects, id]);
+  const tabDocs = useMemo(() => documents.filter((d) => d.accountId === id), [documents, id]);
+  const productColumns = useMemo(() => accountProductColumns(tabRenewals), [tabRenewals]);
+  const contactTable = useTableControls(tabContacts, accountContactColumns);
+  const productTable = useTableControls(tabProducts, productColumns);
+  const projectTable = useTableControls(tabProjects, accountProjectColumns);
+  const docTable = useTableControls(tabDocs, accountDocColumns);
 
   if (!sourceAccount || !draft) {
     return (
@@ -498,6 +575,12 @@ export const AccountDetailPage: React.FC = () => {
         >
           Documents ({myDocs.length})
         </button>
+        <button
+          className={`tab-btn ${tab === 'cases' ? 'active' : ''}`}
+          onClick={() => setTab('cases')}
+        >
+          Cases ({myCases.length})
+        </button>
         {draft.isHotCustomer && (
           <button
             className={`tab-btn ${tab === 'hot' ? 'active' : ''}`}
@@ -717,15 +800,9 @@ export const AccountDetailPage: React.FC = () => {
               </div>
               <div className="card-body" style={{ padding: 0 }}>
                 <table className="data-table">
-                  <thead>
-                    <tr>
-                      <th>Name</th>
-                      <th>Role</th>
-                      <th>Flag</th>
-                    </tr>
-                  </thead>
+                  <SortFilterHead table={contactTable} />
                   <tbody>
-                    {accountContacts.map((c) => (
+                    {contactTable.rows.map((c) => (
                       <tr
                         key={c.id}
                         className="clickable"
@@ -863,18 +940,9 @@ export const AccountDetailPage: React.FC = () => {
           </div>
           <div className="card-body">
             <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Product</th>
-                  <th>Product Set</th>
-                  <th>Order Reference</th>
-                  <th>Covered By Renewal</th>
-                  <th>Allocated Licenses</th>
-                  <th>Portal / Agg Test</th>
-                </tr>
-              </thead>
+              <SortFilterHead table={productTable} />
               <tbody>
-                {myProducts.map((p) => {
+                {productTable.rows.map((p) => {
                   const linked = myRenewals.find(
                     (r) => r.id === p.renewalId || r.applicableProductIds.includes(p.id)
                   );
@@ -923,18 +991,9 @@ export const AccountDetailPage: React.FC = () => {
           </div>
           <div className="card-body">
             <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Project Name</th>
-                  <th>Type</th>
-                  <th>Consultant</th>
-                  <th>Status</th>
-                  <th>Booked</th>
-                  <th>Chargeable</th>
-                </tr>
-              </thead>
+              <SortFilterHead table={projectTable} />
               <tbody>
-                {myProjects.map((p) => (
+                {projectTable.rows.map((p) => (
                   <tr
                     key={p.id}
                     className="clickable"
@@ -1125,18 +1184,9 @@ export const AccountDetailPage: React.FC = () => {
           </div>
           <div className="card-body">
             <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Document Name</th>
-                  <th>Format</th>
-                  <th>Project</th>
-                  <th>Consultant</th>
-                  <th>Status</th>
-                  <th>Date</th>
-                </tr>
-              </thead>
+              <SortFilterHead table={docTable} />
               <tbody>
-                {myDocs.map((d) => (
+                {docTable.rows.map((d) => (
                   <tr
                     key={d.id}
                     className="clickable"
@@ -1156,6 +1206,46 @@ export const AccountDetailPage: React.FC = () => {
                 ))}
               </tbody>
             </table>
+          </div>
+        </div>
+      )}
+
+      {tab === 'cases' && (
+        <div className="card">
+          <div className="card-header">
+            <h3>Cases</h3>
+          </div>
+          <div className="card-body">
+            {myCases.length === 0 ? (
+              <p className="page-desc">No cases for this customer yet.</p>
+            ) : (
+              <table className="data-table">
+                <SortFilterHead table={caseTable} />
+                <tbody>
+                  {caseTable.rows.map((c) => (
+                    <tr key={c.id} className="clickable" onClick={() => navigate(`/cases/${c.id}`)}>
+                      <td style={{ fontWeight: 600, color: 'var(--accent)' }}>
+                        {c.caseNumber}
+                        {c.isVendorCase && (
+                          <span className="badge badge-amber" style={{ marginLeft: 6 }} title="Vendor case">
+                            Vendor
+                          </span>
+                        )}
+                      </td>
+                      <td>{c.shortDescription}</td>
+                      <td>{c.contactName}</td>
+                      <td>{c.assignedUser}</td>
+                      <td>{c.state}</td>
+                      <td>
+                        <span className={`badge ${c.priority === 'P1' ? 'badge-red' : 'badge-amber'}`}>{c.priority}</span>
+                      </td>
+                      <td>{formatTableDate(c.openedAt)}</td>
+                      <td title={caseLastUpdated(c)}>{formatTableDate(caseLastUpdated(c))}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
           </div>
         </div>
       )}

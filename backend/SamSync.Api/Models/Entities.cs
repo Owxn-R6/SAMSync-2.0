@@ -413,6 +413,11 @@ public sealed class SupportCase
     public string CaseSource { get; set; } = string.Empty;
     /// <summary>When ServiceNow last updated the case (yyyy-MM-dd HH:mm, UTC), filled by the sync. Read-only.</summary>
     public string UpdatedOnSn { get; set; } = string.Empty;
+    /// <summary>
+    /// When the case was last actioned (ISO 8601, UTC): ServiceNow's last update for a ServiceNow case, otherwise
+    /// when SAMSync last saved it. Read-only; shown as "Updated" in the case tables.
+    /// </summary>
+    public string LastUpdatedAt { get; set; } = string.Empty;
 }
 
 public sealed class ServiceNowAccountMapping

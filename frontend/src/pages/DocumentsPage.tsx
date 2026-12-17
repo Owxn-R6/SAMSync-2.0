@@ -6,6 +6,9 @@ import { useRole } from '../auth/RoleContext';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
 import { PublishedTemplateSummary, SamDocument } from '../types';
+import { SortFilterHead } from '../components/TableControls';
+import { useTableControls } from '../components/useTableControls';
+import { TableColumn } from '../utils/tableControls';
 
 const FALLBACK_TEMPLATES: PublishedTemplateSummary[] = [
   {
@@ -165,6 +168,16 @@ function buildDefaultDocument(params: {
   };
 }
 
+const documentColumns: TableColumn<SamDocument>[] = [
+  { key: 'name', label: 'Document Name', value: (d) => d.documentName },
+  { key: 'date', label: 'Document Date', value: (d) => d.documentDate, type: 'date' },
+  { key: 'customer', label: 'Customer', value: (d) => d.accountName },
+  { key: 'project', label: 'Project', value: (d) => d.projectName },
+  { key: 'consultant', label: 'Consultant', value: (d) => d.consultant },
+  { key: 'format', label: 'Format', value: (d) => d.format },
+  { key: 'status', label: 'Status', value: (d) => (d.frozenSnapshotId ? `${d.status} Frozen` : d.status) },
+];
+
 export const DocumentsPage: React.FC = () => {
   const navigate = useNavigate();
   const { role, can, user } = useRole();
@@ -210,6 +223,8 @@ export const DocumentsPage: React.FC = () => {
     const matchesStatus = statusFilter === 'All' || doc.status === statusFilter;
     return matchesText && matchesStatus;
   });
+
+  const table = useTableControls(filtered, documentColumns);
 
   const openCreateModal = () => {
     const defaultAccount = accounts[0];
@@ -334,7 +349,7 @@ export const DocumentsPage: React.FC = () => {
               )}
             </div>
             <span style={{ fontSize: 12.5, color: 'var(--muted)' }}>
-              Showing {filtered.length} of {documents.length} documents
+              Showing {table.rows.length} of {documents.length} documents
             </span>
           </div>
 
@@ -358,19 +373,9 @@ export const DocumentsPage: React.FC = () => {
           ) : (
             <div className="table-wrap">
               <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Document Name</th>
-                    <th>Document Date</th>
-                    <th>Customer</th>
-                    <th>Project</th>
-                    <th>Consultant</th>
-                    <th>Format</th>
-                    <th>Status</th>
-                  </tr>
-                </thead>
+                <SortFilterHead table={table} />
                 <tbody>
-                  {filtered.map((doc) => (
+                  {table.rows.map((doc) => (
                     <tr key={doc.id}>
                       <td>
                         <Link to={`/documents/${doc.id}`} className="table-link">
