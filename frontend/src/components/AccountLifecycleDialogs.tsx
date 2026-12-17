@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { MAX_RETIRE_REASON_LENGTH } from '../data/accountStatus';
+import { MAX_HOT_TEXT_LENGTH } from '../data/hotCustomers';
 
 function useEscape(onClose: () => void) {
   useEffect(() => {
@@ -163,6 +164,80 @@ export const DeleteAccountDialog: React.FC<DeleteProps> = ({ accountName, onConf
             </button>
             <button type="submit" className="btn btn-danger" disabled={!matches || busy}>
               {busy ? 'Deleting...' : 'Delete account'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};
+
+interface HotChangeProps {
+  accountName: string;
+  /** 'on' asks why the customer is being made HOT (required); 'off' asks how it was resolved (optional). */
+  mode: 'on' | 'off';
+  onConfirm: (text: string) => void | Promise<void>;
+  onClose: () => void;
+}
+
+/** Asks for the reason when making a customer HOT, or the resolution when taking them off HOT. */
+export const HotChangeDialog: React.FC<HotChangeProps> = ({ accountName, mode, onConfirm, onClose }) => {
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  useEscape(onClose);
+  const on = mode === 'on';
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (on && !text.trim()) return;
+    setBusy(true);
+    setError('');
+    try {
+      await onConfirm(text.trim());
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to save.');
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="overlay-center" onClick={onClose}>
+      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="hot-change-title" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-header">
+          <h3 id="hot-change-title">{on ? `Make ${accountName} HOT` : `Take ${accountName} off HOT`}</h3>
+          <button type="button" className="btn-icon" aria-label="Close" onClick={onClose}>
+            <X size={18} />
+          </button>
+        </div>
+        <form onSubmit={submit}>
+          <div className="modal-body">
+            {error && (
+              <div className="alert-error" role="alert">
+                {error}
+              </div>
+            )}
+            <div className="form-group full">
+              <label htmlFor="hot-change-text">{on ? 'Why is this customer HOT?' : 'How was it resolved? (optional)'}</label>
+              <textarea
+                id="hot-change-text"
+                className="input"
+                rows={3}
+                autoFocus
+                required={on}
+                maxLength={MAX_HOT_TEXT_LENGTH}
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                placeholder={on ? 'e.g. Vendor audit letter received, renewal at risk' : 'e.g. Audit closed with no findings'}
+              />
+            </div>
+          </div>
+          <div className="modal-footer">
+            <button type="button" className="btn" onClick={onClose}>
+              Cancel
+            </button>
+            <button type="submit" className="btn btn-primary" disabled={busy || (on && !text.trim())}>
+              {on ? 'Make HOT' : 'Remove HOT'}
             </button>
           </div>
         </form>

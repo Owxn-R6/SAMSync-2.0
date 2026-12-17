@@ -21,6 +21,9 @@ public static class AccountFieldOptions
 
     public static readonly IReadOnlyList<string> HotLevels = ["Green", "Amber", "Red"];
 
+    /// <summary>KEEP IN STEP with MAX_HOT_TEXT_LENGTH in frontend/src/data/hotCustomers.ts.</summary>
+    public const int MaxHotTextLength = 1000;
+
     public static readonly IReadOnlyList<string> BillingSchedules = ["1 Year", "3 Years"];
 
     /// <summary>samsync.lookup_catalog category for SAM Support, Analyst Aligned and L3 Escalation.</summary>
@@ -67,6 +70,12 @@ public static class AccountFieldOptions
         Check(errors, nameof(Account.Platform), account.Platform, existing?.Platform, Platforms);
         Check(errors, nameof(Account.ManagedServiceType), account.ManagedServiceType, existing?.ManagedServiceType, ManagedServiceTypes);
         Check(errors, nameof(Account.HotEscalationLevel), account.HotEscalationLevel, existing?.HotEscalationLevel, HotLevels);
+        if (account.IsHotCustomer && existing?.IsHotCustomer != true && string.IsNullOrWhiteSpace(account.HotReason))
+        {
+            errors[nameof(Account.HotReason)] = ["Say why the customer is being made HOT."];
+        }
+        if (account.HotReason is { Length: > MaxHotTextLength }) errors[nameof(Account.HotReason)] = [$"The reason must be {MaxHotTextLength} characters or fewer."];
+        if (account.HotResolution is { Length: > MaxHotTextLength }) errors[nameof(Account.HotResolution)] = [$"The resolution must be {MaxHotTextLength} characters or fewer."];
         if (!string.IsNullOrWhiteSpace(account.HotSince))
         {
             var since = Data.HotCustomerRules.ParseSince(account.HotSince);

@@ -6,6 +6,7 @@ import { useTableControls } from '../components/useTableControls';
 import { TableColumn } from '../utils/tableControls';
 import { useRole } from '../auth/RoleContext';
 import { useSamSyncData } from '../context/SamSyncDataContext';
+import { MAX_HOT_TEXT_LENGTH } from '../data/hotCustomers';
 import { useToast } from '../context/ToastContext';
 import { BILLING_SCHEDULES, PLATFORMS, locationAfterPlatformChange, locationsFor } from '../data/accountFieldOptions';
 import { ACCOUNT_STATUS_FILTERS, AccountStatusFilter, matchesStatus, retiredSummary } from '../data/accountStatus';
@@ -43,6 +44,7 @@ export const AccountsPage: React.FC = () => {
   const [newLocation, setNewLocation] = useState<string>(locationsFor(PLATFORMS[0])[0] ?? '');
   const [newDevices, setNewDevices] = useState(1000);
   const [newHot, setNewHot] = useState(false);
+  const [newHotReason, setNewHotReason] = useState('');
 
   useEffect(() => {
     if (!showCreate) return;
@@ -77,7 +79,7 @@ export const AccountsPage: React.FC = () => {
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newName.trim() || submitting) return;
+    if (!newName.trim() || submitting || (newHot && !newHotReason.trim())) return;
 
     setSubmitting(true);
     setSubmitError('');
@@ -93,6 +95,7 @@ export const AccountsPage: React.FC = () => {
         managedServiceType: undefined,
         deviceCount: Math.max(0, Number(newDevices) || 0),
         isHotCustomer: newHot,
+        hotReason: newHot ? newHotReason.trim() : undefined,
         hotEscalationLevel: undefined,
         // The people fields must be picked from the Intelligence Analyst and ITXM Specialist lists,
         // so a new account starts with them empty and they're set on the account's Intelligence tab.
@@ -112,6 +115,7 @@ export const AccountsPage: React.FC = () => {
       const created = await addAccount(payload);
       setNewName('');
       setNewHot(false);
+      setNewHotReason('');
       setShowCreate(false);
       showToast(`Created account "${created.name}"`);
       navigate(`/accounts/${created.id}`);
@@ -249,9 +253,6 @@ export const AccountsPage: React.FC = () => {
                             Retired
                           </span>
                         )}
-                        <div className="mono-id" style={{ marginTop: 2 }}>
-                          {acc.serviceNowId ?? 'Unmapped'}
-                        </div>
                       </td>
                       <td>{acc.platform}</td>
                       <td>{acc.platformLocation}</td>
@@ -389,6 +390,20 @@ export const AccountsPage: React.FC = () => {
                       Flag as HOT Customer
                     </label>
                   </div>
+                  {newHot && (
+                    <div className="form-group full">
+                      <label htmlFor="new-acc-hot-reason">Why is this customer HOT?</label>
+                      <textarea
+                        id="new-acc-hot-reason"
+                        className="input"
+                        rows={2}
+                        required
+                        maxLength={MAX_HOT_TEXT_LENGTH}
+                        value={newHotReason}
+                        onChange={(e) => setNewHotReason(e.target.value)}
+                      />
+                    </div>
+                  )}
                 </div>
               </div>
               <div className="modal-footer">

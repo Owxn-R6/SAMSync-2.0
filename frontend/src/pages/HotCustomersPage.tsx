@@ -1,18 +1,21 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronDown, ChevronRight, Flame, History, MessageSquare } from 'lucide-react';
+import { Flame, History, MessageSquare } from 'lucide-react';
 import { fetchWithFallback } from '../api/client';
 import { useRole } from '../auth/RoleContext';
+import { HotChangeDialog } from '../components/AccountLifecycleDialogs';
 import { CommentThread } from '../components/CommentThread';
+import { HotHistoryTable } from '../components/HotHistoryTable';
 import { VendorRef } from '../components/VendorRef';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { casesForAccount } from '../data/accountCases';
 import { HOT_LEVELS, hotLevelBadgeClass } from '../data/accountFieldOptions';
-import { daysBetween, describeDuration, ragColour, sortHotAccounts } from '../data/hotCustomers';
-import { formatTableDate } from '../utils/tableControls';
+import { daysBetween, ragColour, sortHotAccounts } from '../data/hotCustomers';
 import { Account, HotCustomerPeriod, SupportCase, TimelineNote } from '../types';
 
 const today = () => new Date().toISOString().slice(0, 10);
+const muted = { fontSize: 12, color: 'var(--muted)' } as const;
+const compactBtn = { padding: '2px 8px', fontSize: 12 } as const;
 
 export const HotCustomersPage: React.FC = () => {
   const { role, can } = useRole();
@@ -22,7 +25,7 @@ export const HotCustomersPage: React.FC = () => {
   const [history, setHistory] = useState<HotCustomerPeriod[]>([]);
 
   // Reload the log whenever a customer goes on or off HOT, or their HOT since changes
-  const hotKey = hot.map((a) => `${a.id}:${a.hotSince ?? ''}`).join('|');
+  const hotKey = hot.map((a) => `${a.id}:${a.hotSince ?? ''}:${a.hotReason ?? ''}`).join('|');
   const hotCount = accounts.filter((a) => a.isHotCustomer).length;
   useEffect(() => {
     let cancelled = false;
@@ -43,18 +46,16 @@ export const HotCustomersPage: React.FC = () => {
         <div>
           <h1>HOT Customers</h1>
           <p className="page-desc">
-            Customers on HOT escalation, most urgent first, with their open cases and the vendor case raised for each.
+            Most urgent first. Each open ServiceNow case is shown with the Flexera case raised for it.
           </p>
         </div>
-      </div>
-
-      <div className="kpi-grid">
-        {(['red', 'amber', 'green'] as const).map((c) => (
-          <div key={c} className="kpi-card" style={{ borderLeft: `4px solid var(--${c}-fg)` }}>
-            <div className="kpi-label">{c === 'red' ? 'Red' : c === 'amber' ? 'Amber' : 'Green'}</div>
-            <div className="kpi-value">{counts[c]}</div>
-          </div>
-        ))}
+        <div style={{ display: 'flex', gap: 8 }}>
+          {(['red', 'amber', 'green'] as const).map((c) => (
+            <span key={c} className={`badge badge-${c}`} style={{ fontSize: 13 }}>
+              {c === 'red' ? 'Red' : c === 'amber' ? 'Amber' : 'Green'}: {counts[c]}
+            </span>
+          ))}
+        </div>
       </div>
 
       {hot.length === 0 ? (
@@ -107,204 +108,183 @@ const HotCustomerCard: React.FC<CardProps> = ({
   onDeleteNote,
   onSave,
 }) => {
-  const [showHistory, setShowHistory] = useState(false);
-  const [openNotes, setOpenNotes] = useState<string | null>(null);
+  const [panel, setPanel] = useState<'notes' | 'history' | null>(null);
+  const [openCaseNotes, setOpenCaseNotes] = useState<string | null>(null);
+  const [removing, setRemoving] = useState(false);
   const colour = ragColour(account.hotEscalationLevel);
   const days = daysBetween(account.hotSince, null);
   const openCases = casesForAccount(cases, account.id).filter((c) => c.isActive && !c.isVendorCase);
   const accountNotes = notes.filter((n) => n.entityType === 'Account' && n.entityId === account.id);
   const notesFor = (caseId: string) => notes.filter((n) => n.entityType === 'Case' && n.entityId === caseId);
-
-  const removeHot = () => {
-    if (window.confirm(`Take ${account.name} off HOT? The spell is closed and kept in its HOT history.`)) {
-      void onSave({ ...account, isHotCustomer: false, hotSince: undefined });
-    }
-  };
+  const toggle = (p: 'notes' | 'history') => setPanel(panel === p ? null : p);
 
   return (
-    <div className="card" style={{ borderLeft: `6px solid var(--${colour}-fg)`, marginBottom: 16 }}>
-      <div className="card-header" style={{ flexWrap: 'wrap', gap: 12 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <span className={`badge ${hotLevelBadgeClass(account.hotEscalationLevel)}`}>
-            <Flame size={12} aria-hidden="true" /> {account.hotEscalationLevel || 'Red'}
-          </span>
-          <h3 style={{ margin: 0 }}>
-            <Link to={`/accounts/${account.id}`} className="table-link">
-              {account.name}
-            </Link>
-          </h3>
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-          <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5 }}>
-            HOT since
-            <input
-              type="date"
-              className="input"
-              style={{ width: 'auto' }}
-              disabled={!canWrite}
-              max={today()}
-              value={account.hotSince?.slice(0, 10) ?? ''}
-              onChange={(e) => e.target.value && void onSave({ ...account, hotSince: e.target.value })}
-            />
-          </label>
-          <span style={{ fontSize: 12.5, color: 'var(--muted)' }}>
-            {days === null ? 'Start not recorded' : `HOT for ${days} day${days === 1 ? '' : 's'}`}
-          </span>
-          <select
-            className="select"
-            aria-label={`HOT level for ${account.name}`}
-            style={{ width: 'auto' }}
-            disabled={!canWrite}
-            value={account.hotEscalationLevel ?? ''}
-            onChange={(e) => void onSave({ ...account, hotEscalationLevel: e.target.value || undefined })}
-          >
-            {!HOT_LEVELS.includes(account.hotEscalationLevel as (typeof HOT_LEVELS)[number]) && (
-              <option value={account.hotEscalationLevel ?? ''}>{account.hotEscalationLevel || 'No level'}</option>
-            )}
-            {['Red', 'Amber', 'Green'].map((l) => (
-              <option key={l} value={l}>
-                {l}
-              </option>
-            ))}
-          </select>
-          {canWrite && (
-            <button type="button" className="btn" onClick={removeHot}>
-              Remove HOT
-            </button>
+    <div className="card" style={{ borderLeft: `5px solid var(--${colour}-fg)`, marginBottom: 10 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '8px 12px' }}>
+        <span className={`badge ${hotLevelBadgeClass(account.hotEscalationLevel)}`}>
+          <Flame size={12} aria-hidden="true" /> {account.hotEscalationLevel || 'Red'}
+        </span>
+        <Link to={`/accounts/${account.id}`} className="table-link" style={{ fontWeight: 700, fontSize: 14 }}>
+          {account.name}
+        </Link>
+        <span style={muted}>
+          {days === null ? 'HOT since not recorded' : `HOT ${days} day${days === 1 ? '' : 's'}`}
+        </span>
+        <span
+          style={{ ...muted, flex: '1 1 200px', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+          title={account.hotReason}
+        >
+          {account.hotReason ? `Why: ${account.hotReason}` : 'No reason recorded'}
+        </span>
+        <input
+          type="date"
+          className="input"
+          aria-label={`HOT since for ${account.name}`}
+          title="HOT since"
+          style={{ width: 'auto', padding: '2px 6px', fontSize: 12 }}
+          disabled={!canWrite}
+          max={today()}
+          value={account.hotSince?.slice(0, 10) ?? ''}
+          onChange={(e) => e.target.value && void onSave({ ...account, hotSince: e.target.value })}
+        />
+        <select
+          className="select"
+          aria-label={`HOT level for ${account.name}`}
+          style={{ width: 'auto', padding: '2px 6px', fontSize: 12 }}
+          disabled={!canWrite}
+          value={account.hotEscalationLevel ?? ''}
+          onChange={(e) => void onSave({ ...account, hotEscalationLevel: e.target.value || undefined })}
+        >
+          {!HOT_LEVELS.includes(account.hotEscalationLevel as (typeof HOT_LEVELS)[number]) && (
+            <option value={account.hotEscalationLevel ?? ''}>{account.hotEscalationLevel || 'No level'}</option>
           )}
-        </div>
+          {['Red', 'Amber', 'Green'].map((l) => (
+            <option key={l} value={l}>
+              {l}
+            </option>
+          ))}
+        </select>
+        <button type="button" className="btn" style={compactBtn} aria-expanded={panel === 'notes'} onClick={() => toggle('notes')}>
+          <MessageSquare size={12} aria-hidden="true" /> Notes ({accountNotes.length})
+        </button>
+        <button type="button" className="btn" style={compactBtn} aria-expanded={panel === 'history'} onClick={() => toggle('history')}>
+          <History size={12} aria-hidden="true" /> History ({history.length})
+        </button>
+        {canWrite && (
+          <button type="button" className="btn" style={compactBtn} onClick={() => setRemoving(true)}>
+            Remove HOT
+          </button>
+        )}
       </div>
 
-      <div className="card-body" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 2fr) minmax(0, 1fr)', gap: 20 }}>
-        <div>
-          <h4 style={{ marginTop: 0 }}>Open cases ({openCases.length})</h4>
-          {openCases.length === 0 ? (
-            <p className="page-desc">No open cases.</p>
-          ) : (
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>ServiceNow case</th>
-                  <th>Flexera case</th>
-                  <th>State</th>
-                  <th>Priority</th>
-                  <th>Assigned</th>
-                  <th>Notes</th>
-                </tr>
-              </thead>
-              <tbody>
-                {openCases.map((c) => {
-                  const caseNotes = notesFor(c.id);
-                  const open = openNotes === c.id;
-                  return (
-                    <React.Fragment key={c.id}>
+      <div style={{ padding: '0 12px 8px' }}>
+        {openCases.length === 0 ? (
+          <span style={muted}>No open cases</span>
+        ) : (
+          <table className="data-table" style={{ fontSize: 13 }}>
+            <thead>
+              <tr>
+                <th>ServiceNow case</th>
+                <th>Flexera case</th>
+                <th>Description</th>
+                <th>State</th>
+                <th>Priority</th>
+                <th>Assigned</th>
+                <th>Notes</th>
+              </tr>
+            </thead>
+            <tbody>
+              {openCases.map((c) => {
+                const caseNotes = notesFor(c.id);
+                const open = openCaseNotes === c.id;
+                return (
+                  <React.Fragment key={c.id}>
+                    <tr>
+                      <td>
+                        <Link to={`/cases/${c.id}`} className="table-link">
+                          {c.caseNumber}
+                        </Link>
+                      </td>
+                      <td>
+                        <VendorRef supportCase={c} cases={cases} />
+                      </td>
+                      <td style={{ maxWidth: 320, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={c.shortDescription}>
+                        {c.shortDescription}
+                      </td>
+                      <td>{c.state}</td>
+                      <td>
+                        <span className={`badge ${c.priority === 'P1' ? 'badge-red' : 'badge-amber'}`}>{c.priority}</span>
+                      </td>
+                      <td>{c.assignedUser}</td>
+                      <td style={{ maxWidth: 240, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        <button
+                          type="button"
+                          className="btn"
+                          style={compactBtn}
+                          aria-expanded={open}
+                          aria-label={`Notes for ${c.caseNumber}`}
+                          onClick={() => setOpenCaseNotes(open ? null : c.id)}
+                        >
+                          <MessageSquare size={12} aria-hidden="true" /> {caseNotes.length}
+                        </button>{' '}
+                        {caseNotes[0] && (
+                          <span style={muted} title={caseNotes[0].body}>
+                            {caseNotes[0].body}
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                    {open && (
                       <tr>
-                        <td>
-                          <Link to={`/cases/${c.id}`} className="table-link">
-                            {c.caseNumber}
-                          </Link>
-                          <div style={{ fontSize: 12, color: 'var(--muted)' }}>{c.shortDescription}</div>
-                        </td>
-                        <td>
-                          <VendorRef supportCase={c} cases={cases} />
-                        </td>
-                        <td>{c.state}</td>
-                        <td>
-                          <span className={`badge ${c.priority === 'P1' ? 'badge-red' : 'badge-amber'}`}>{c.priority}</span>
-                        </td>
-                        <td>{c.assignedUser}</td>
-                        <td style={{ maxWidth: 260 }}>
-                          <button
-                            type="button"
-                            className="btn"
-                            aria-expanded={open}
-                            onClick={() => setOpenNotes(open ? null : c.id)}
-                          >
-                            <MessageSquare size={13} aria-hidden="true" /> {caseNotes.length}
-                          </button>
-                          {caseNotes[0] && (
-                            <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 4 }} title={caseNotes[0].body}>
-                              {caseNotes[0].body.length > 80 ? `${caseNotes[0].body.slice(0, 80)}…` : caseNotes[0].body}
-                            </div>
-                          )}
+                        <td colSpan={7}>
+                          <CommentThread
+                            entityType="Case"
+                            entityId={c.id}
+                            notes={caseNotes}
+                            onAddNote={onAddNote}
+                            onDeleteNote={onDeleteNote}
+                            canWrite={canWriteCases}
+                          />
                         </td>
                       </tr>
-                      {open && (
-                        <tr>
-                          <td colSpan={6}>
-                            <CommentThread
-                              entityType="Case"
-                              entityId={c.id}
-                              notes={caseNotes}
-                              onAddNote={onAddNote}
-                              onDeleteNote={onDeleteNote}
-                              canWrite={canWriteCases}
-                            />
-                          </td>
-                        </tr>
-                      )}
-                    </React.Fragment>
-                  );
-                })}
-              </tbody>
-            </table>
-          )}
+                    )}
+                  </React.Fragment>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
 
-          <button
-            type="button"
-            className="btn"
-            style={{ marginTop: 16 }}
-            aria-expanded={showHistory}
-            onClick={() => setShowHistory(!showHistory)}
-          >
-            {showHistory ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-            <History size={14} aria-hidden="true" /> HOT history ({history.length})
-          </button>
-          {showHistory &&
-            (history.length === 0 ? (
-              <p className="page-desc">No HOT history recorded yet.</p>
-            ) : (
-              <table className="data-table" style={{ marginTop: 8 }}>
-                <thead>
-                  <tr>
-                    <th>Made HOT</th>
-                    <th>Level</th>
-                    <th>Taken off HOT</th>
-                    <th>Length</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {history.map((h) => (
-                    <tr key={h.id}>
-                      <td>
-                        {h.startedAt ? formatTableDate(h.startedAt) : 'Not recorded'}
-                        {h.startedBy && <div style={{ fontSize: 12, color: 'var(--muted)' }}>by {h.startedBy}</div>}
-                      </td>
-                      <td>{h.levelAtStart ?? ''}</td>
-                      <td>
-                        {h.endedAt ? formatTableDate(h.endedAt) : 'Still HOT'}
-                        {h.endedBy && <div style={{ fontSize: 12, color: 'var(--muted)' }}>by {h.endedBy}</div>}
-                      </td>
-                      <td>{describeDuration(h)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            ))}
-        </div>
-
-        <div>
-          <h4 style={{ marginTop: 0 }}>Customer notes ({accountNotes.length})</h4>
-          <CommentThread
-            entityType="Account"
-            entityId={account.id}
-            notes={accountNotes}
-            onAddNote={onAddNote}
-            onDeleteNote={onDeleteNote}
-            canWrite={canWrite}
-          />
-        </div>
+        {panel === 'notes' && (
+          <div style={{ marginTop: 8 }}>
+            <CommentThread
+              entityType="Account"
+              entityId={account.id}
+              notes={accountNotes}
+              onAddNote={onAddNote}
+              onDeleteNote={onDeleteNote}
+              canWrite={canWrite}
+            />
+          </div>
+        )}
+        {panel === 'history' && (
+          <div style={{ marginTop: 8 }}>
+            <HotHistoryTable history={history} />
+          </div>
+        )}
       </div>
+
+      {removing && (
+        <HotChangeDialog
+          accountName={account.name}
+          mode="off"
+          onClose={() => setRemoving(false)}
+          onConfirm={async (resolution) => {
+            await onSave({ ...account, isHotCustomer: false, hotSince: undefined, hotResolution: resolution });
+            setRemoving(false);
+          }}
+        />
+      )}
     </div>
   );
 };

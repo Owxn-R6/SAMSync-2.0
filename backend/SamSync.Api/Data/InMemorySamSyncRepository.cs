@@ -58,30 +58,37 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         var now = DateTimeOffset.UtcNow;
         var open = store.HotPeriods.FirstOrDefault(p => p.AccountId == account.Id && p.EndedAt is null);
         var since = HotCustomerRules.ParseSince(account.HotSince);
+        var reason = string.IsNullOrWhiteSpace(account.HotReason) ? null : account.HotReason.Trim();
+        var resolution = string.IsNullOrWhiteSpace(account.HotResolution) ? null : account.HotResolution.Trim();
+        account.HotResolution = null;
         if (account.IsHotCustomer)
         {
             if (open is null)
             {
                 open = new HotCustomerPeriod
                 {
-                    Id = Guid.NewGuid().ToString(), AccountId = account.Id, AccountName = account.Name,
+                    Id = Guid.NewGuid().ToString(), AccountId = account.Id, AccountName = account.Name, Reason = reason,
                     StartedAt = HotCustomerRules.Iso(since ?? now), LevelAtStart = account.HotEscalationLevel, StartedBy = actorEmail
                 };
                 store.HotPeriods.Insert(0, open);
             }
-            else if (HotCustomerRules.SinceChanged(HotCustomerRules.ParseSince(open.StartedAt), since))
+            else
             {
-                open.StartedAt = HotCustomerRules.Iso(since);
+                if (HotCustomerRules.SinceChanged(HotCustomerRules.ParseSince(open.StartedAt), since)) open.StartedAt = HotCustomerRules.Iso(since);
+                if (reason is not null) open.Reason = reason;
             }
             account.HotSince = open.StartedAt;
+            account.HotReason = open.Reason;
             return;
         }
         if (open is not null)
         {
             open.EndedAt = HotCustomerRules.Iso(now);
             open.EndedBy = actorEmail;
+            open.Resolution = resolution;
         }
         account.HotSince = null;
+        account.HotReason = null;
     }
 
     public Task<IReadOnlyList<HotCustomerPeriod>> GetHotHistoryAsync(CancellationToken ct = default)

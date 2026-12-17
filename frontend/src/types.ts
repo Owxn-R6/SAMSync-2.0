@@ -87,6 +87,10 @@ export interface Account {
   hotEscalationLevel?: string;
   /** When the current HOT spell started (ISO 8601). Empty when not HOT or not recorded. */
   hotSince?: string;
+  /** Why the customer is HOT: required when making them HOT. */
+  hotReason?: string;
+  /** Only sent when removing HOT: how it was resolved. */
+  hotResolution?: string;
   samSupportOwner: string;
   intelligenceAnalyst: string;
   l3Escalation: string;
@@ -574,6 +578,8 @@ export interface HotCustomerPeriod {
   startedAt: string | null;
   endedAt: string | null;
   levelAtStart: string | null;
+  reason: string | null;
+  resolution: string | null;
   startedBy: string;
   endedBy: string;
   durationDays: number | null;
