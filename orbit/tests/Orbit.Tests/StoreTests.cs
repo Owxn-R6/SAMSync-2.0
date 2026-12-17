@@ -20,7 +20,7 @@ static class StoreTests
     static string[] List(params string[] l) { return l; }
     static string FiveWrong(string user) { return string.Join(",", Enumerable.Range(0, 5).Select(i => Ask("op", "login", "user", user, "pass", "wrong wrong").Code)); }
 
-    public static void Run() { People(); Console(); Connections(); Morning(); }
+    public static void Run() { People(); Console(); Connections(); Morning(); Stored(); }
 
     // Stands in for the shared database: keeps the work in memory, and the log lines that came with it
     class Shared : ISavedWork
@@ -29,6 +29,45 @@ static class StoreTests
         public bool KeepsLog { get { return true; } }
         public List<string> Read() { return Kept == null ? new List<string>() : new List<string> { Kept }; }
         public void Write(string json, IList<Done> done = null) { if (Fail) throw new IOException(); Kept = json; Lines.AddRange(done); }
+    }
+
+    // Issue #91: the connector platform stores each customer's Snow Atlas reading, and ORBIT scores it
+    static void Stored()
+    {
+        Section("Scoring the readings the connector platform stored");
+        var work = new Shared(); var s = new OrbitStore(work, null, null, null, "samsync");
+        var engine = new OrbitEngine(engineFolder, fleet);
+        Func<int, int, Dictionary<string, object>> reading = (total, reporting) => With("total", total, "reporting", reporting, "reportingDays", 7, "errors", With(),
+            "agents", With("26.1", reporting), "checkedAt", "2026-12-16T07:00:00Z");
+        DateTime monday = new DateTime(2026, 12, 14, 7, 0, 0, DateTimeKind.Utc), tuesday = monday.AddDays(1);
+        Func<string, string, DateTime, Dictionary<string, object>, StoredReading> one = (id, name, at, r) => new StoredReading { CheckId = id, Name = name, CheckedAt = at, Reading = r };
+        Func<Dictionary<string, object>> health = () => Json.Dict(Json.Dict((Dictionary<string, object>)Json.Read(work.Kept), "data"), "health");
+
+        int n = s.TakeStored(new List<StoredReading> { one("c1", "Northwind Ltd", monday, reading(400, 380)), one("c2", "Fabrikam Ltd", monday, reading(200, 60)) }, engine.ScoreStored, tuesday);
+        var h = health();
+        Check("each customer's stored reading gets ORBIT's score", n == 2 && Json.Int(Json.Dict(h, "Northwind Ltd"), "score") > Json.Int(Json.Dict(h, "Fabrikam Ltd"), "score"));
+        Check("with ORBIT's standard target, and the time it was read", Json.Int(Json.Dict(h, "Northwind Ltd"), "target") == 70 && Json.Str(Json.Dict(h, "Northwind Ltd"), "checkedAt").StartsWith("2026-12-14T07:00:00") && Json.Str(Json.Dict(h, "Northwind Ltd"), "from") == "stored");
+        Check("the same reading isn't scored twice", s.TakeStored(new List<StoredReading> { one("c1", "Northwind Ltd", monday, reading(400, 380)) }, engine.ScoreStored, tuesday) == 0);
+
+        n = s.TakeStored(new List<StoredReading> { one("c3", "Northwind Ltd", tuesday, reading(400, 200)) }, engine.ScoreStored, tuesday);
+        h = health();
+        Check("a newer reading replaces it, and keeps its history", n == 1 && Json.Str(Json.Dict(h, "Northwind Ltd"), "checkedAt").StartsWith("2026-12-15T07:00:00")
+            && Json.List(Json.Dict((Dictionary<string, object>)Json.Read(work.Kept), "history"), "Northwind Ltd").Count == 2);
+        Check("an older one doesn't", s.TakeStored(new List<StoredReading> { one("c0", "Northwind Ltd", monday.AddDays(-3), reading(400, 400)) }, engine.ScoreStored, tuesday) == 0
+            && Json.Str(Json.Dict(health(), "Northwind Ltd"), "checkedAt").StartsWith("2026-12-15T07:00:00"));
+
+        var broken = reading(0, 0); broken["errors"] = With("inventory", "HTTP 500"); broken.Remove("total");
+        Check("a reading whose inventory part failed leaves the last good score", s.TakeStored(new List<StoredReading> { one("c4", "Fabrikam Ltd", tuesday, broken) }, engine.ScoreStored, tuesday) == 0
+            && Json.Int(Json.Dict(health(), "Fabrikam Ltd"), "score") != null);
+        Check("odd entries are skipped, not a failure", s.TakeStored(new List<StoredReading> { null, one("c5", " ", tuesday, reading(1, 1)), one("c6", "X Ltd", tuesday, null) }, engine.ScoreStored, tuesday) == 0
+            && s.TakeStored(null, engine.ScoreStored, tuesday) == 0);
+        Check("two accounts with one name give one score, from the newer reading", s.TakeStored(new List<StoredReading> { one("d1", "Twin Ltd", monday, reading(100, 100)), one("d2", "Twin Ltd", tuesday, reading(100, 10)) }, engine.ScoreStored, tuesday) == 1
+            && Json.Str(Json.Dict(health(), "Twin Ltd"), "checkedAt").StartsWith("2026-12-15"));
+        work.Fail = true;
+        bool refused = false; try { s.TakeStored(new List<StoredReading> { one("e1", "Late Ltd", tuesday, reading(10, 10)) }, engine.ScoreStored, tuesday); } catch (Exception) { refused = true; }
+        work.Fail = false;
+        Check("if it can't be saved, nothing is kept, so it's tried again", refused && s.TakeStored(new List<StoredReading> { one("e1", "Late Ltd", tuesday, reading(10, 10)) }, engine.ScoreStored, tuesday) == 1);
+        Check("a stored reading isn't trusted as JSON unless it is an object", StoredReadings.Parse("[1,2]") == null && StoredReadings.Parse("not json") == null && StoredReadings.Parse("") == null && StoredReadings.Parse("{\"total\":1}") != null);
     }
 
     static void Console()

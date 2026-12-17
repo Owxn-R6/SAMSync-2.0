@@ -680,6 +680,42 @@ public class OrbitStore
         return read;
     }
 
+    // ------------------------------------------------------------ stored readings (issue #91)
+    // The connector platform reads each SAMSync customer's Snow Atlas and stores the reading in orbit.platform_checks, with no score (Owen, 16 Dec 2026).
+    // ORBIT scores them here, with its own targets, and keeps them as it keeps its own readings: data.health and its history, so the pages,
+    // the trend and SAMSync's account screen (db/017) all work as before. A customer ORBIT also reads itself keeps whichever reading is newer.
+    // readings: the latest one per customer. score: OrbitEngine.ScoreStored. Returns how many customers got a new score
+    public int TakeStored(IList<StoredReading> readings, Func<IDictionary<string, Dictionary<string, object>>, DateTime, Dictionary<string, Dictionary<string, object>>> score, DateTime utc)
+    {
+        if (readings == null || score == null) return 0;
+        // One per customer name: two SAMSync accounts with the same name would otherwise fight over one score
+        var latest = readings.Where(r => r != null && !string.IsNullOrWhiteSpace(r.Name) && r.Reading != null)
+            .GroupBy(r => r.Name.Trim(), StringComparer.Ordinal).Select(g => g.OrderByDescending(r => r.CheckedAt).First()).ToList();
+        if (latest.Count == 0) return 0;
+        lock (gate)
+        {
+            if (broken != null) return 0;
+            var taken = Bag(db, "stored");
+            var fresh = latest.Where(r => Str(taken, r.Name.Trim()) != r.CheckId).ToList();
+            if (fresh.Count == 0) return 0;
+            // Everyone's go in, not only the new ones, so agent versions are judged across the whole fleet
+            var scores = score(latest.ToDictionary(r => r.Name.Trim(), r => r.Reading, StringComparer.Ordinal), utc);
+            var health = Bag((Dictionary<string, object>)db["data"], "health");
+            int n = 0;
+            foreach (var r in fresh)
+            {
+                string name = r.Name.Trim(); taken[name] = r.CheckId;
+                Dictionary<string, object> h; object had;
+                if (scores == null || !scores.TryGetValue(name, out h) || h == null) continue;   // nothing worth scoring: the last good score stays
+                if (health.TryGetValue(name, out had) && had is Dictionary<string, object> && Date((Dictionary<string, object>)had, "checkedAt") > r.CheckedAt) continue;
+                h["checkedAt"] = r.CheckedAt.ToUniversalTime().ToString("o"); h["from"] = "stored";
+                Trend(name, h, r.CheckedAt.ToUniversalTime()); health[name] = h; n++;
+            }
+            Commit(n > 0);
+            return n;
+        }
+    }
+
     // One score per customer per UK day, kept for a year (Rob, 15 Dec 2026). The trend is the change since about a week ago.
     // past.week and past.month are the scores just before this Monday and before the 1st, for SAM Technical's health card and Present (null until history goes back that far)
     public const int HistoryDays = 366;

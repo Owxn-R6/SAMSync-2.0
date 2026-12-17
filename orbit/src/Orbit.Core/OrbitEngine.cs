@@ -1,4 +1,5 @@
 // ORBIT's engine: tests one customer's connection, or reads their technical health (moved from PowerShell to C# on 13 Dec 2026).
+// It also scores the Snow Atlas readings the connector platform stores for SAMSync's customers (ScoreStored, issue #91).
 // It runs inside ORBIT itself, so a customer's key is never written to a file, a log, or another program's command line.
 //   In:  { mode: test | check, name, baseUrl, tenantId, clientId, secret, demo }
 //   Out: { ok, steps } for a test, { ok, steps, health } for a check, as JSON text. Null means it couldn't finish
@@ -58,6 +59,34 @@ public class OrbitEngine
         var credit = TechHealth.Judge(everyone.Select(c => Json.Dict(c, "agents")));
         var seen = everyone.SelectMany(c => Json.List(c, "extenders")).Select(x => Json.Str(x, "release")).ToList();
         return TechHealth.Score(snap, target, credit, seen, ReadFile(Path.Combine(folder, "agent-lifecycle.json")), DateTime.UtcNow);
+    }
+
+    // Issue #91: scores the readings the connector platform stored (orbit.platform_checks), instead of reading Snow Atlas from here.
+    // readings: each customer's latest stored reading, as Snow Atlas returned it, by ORBIT's customer name. Gives back a health for
+    // each one worth scoring, the same as Health does; a reading whose inventory part failed is left out, so the last good score stays
+    public Dictionary<string, Dictionary<string, object>> ScoreStored(IDictionary<string, Dictionary<string, object>> readings, DateTime now)
+    {
+        var fleet = File.Exists(fleetFile) ? Json.List(ReadFile(fleetFile), "customers") : new List<Dictionary<string, object>>();
+        var snaps = readings.Where(r => r.Value != null).Select(r =>
+        {
+            var snap = new Dictionary<string, object>(r.Value); snap["id"] = r.Key; snap["name"] = r.Key;
+            return snap;
+        }).ToList();
+        // Which agent versions and Extender releases count as current is judged across everyone, the same as Health
+        var everyone = fleet.Where(c => !readings.ContainsKey(Json.Str(c, "name"))).Concat(snaps).ToList();
+        var credit = TechHealth.Judge(everyone.Select(c => Json.Dict(c, "agents")));
+        var seen = everyone.SelectMany(c => Json.List(c, "extenders")).Select(x => Json.Str(x, "release")).ToList();
+        var life = ReadFile(Path.Combine(folder, "agent-lifecycle.json"));
+        var scored = new Dictionary<string, Dictionary<string, object>>();
+        foreach (var snap in snaps)
+        {
+            var errors = Json.Dict(snap, "errors");
+            if ((errors != null && errors.ContainsKey("inventory")) || Json.Int(snap, "total") == null) continue;
+            // A customer with their own check-in target keeps it. Everyone else gets the standard 70%. KEEP IN STEP with Health
+            var own = fleet.FirstOrDefault(c => Json.Str(c, "name") == Json.Str(snap, "name"));
+            scored[Json.Str(snap, "name")] = TechHealth.Score(snap, Json.Int(own, "target") ?? 70, credit, seen, life, now);
+        }
+        return scored;
     }
 
     static Dictionary<string, object> ReadFile(string path) { return (Dictionary<string, object>)Json.Read(File.ReadAllText(path, Encoding.UTF8)); }

@@ -82,6 +82,13 @@ public static class OrbitWeb
             // The 7am reading. MorningRead decides whether anybody is due. Turn on Always On in Azure, or the app may be asleep at 7
             var morning = new Timer(_ => { try { store.MorningRead(DateTime.UtcNow); } catch (Exception) { } }, null, TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(5));
             app.Lifetime.ApplicationStopping.Register(() => morning.Dispose());
+            // Issue #91: scores the Snow Atlas readings the connector platform stored, every 15 minutes. Only once per reading
+            if (open != null)
+            {
+                var scorer = new OrbitEngine(engineFolder, Path.Combine(web, "data", "tech-health.json"));
+                var stored = new Timer(_ => { try { store.TakeStored(StoredReadings.Read(open), scorer.ScoreStored, DateTime.UtcNow); } catch (Exception) { } }, null, TimeSpan.FromMinutes(2), StoredReadings.Every);
+                app.Lifetime.ApplicationStopping.Register(() => stored.Dispose());
+            }
             if (feed != null) app.Lifetime.ApplicationStopping.Register(feed.Dispose);
             if (open != null) app.Lifetime.ApplicationStopped.Register(open.Dispose);
         }
