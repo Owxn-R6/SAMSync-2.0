@@ -190,7 +190,8 @@ GRANT SELECT ON shared.accounts, orbit.platform_checks TO " + login);
             Check("as is keeping the temporary one", swap(pw, pw).Code == "pass" && cookie == "" && (bool)One(owner, stillTemp));
             Check("a wrong temporary password changes nothing", swap("nope", mine).Code == "wrong" && cookie == "" && (bool)One(owner, stillTemp));
             a = swap(pw, mine); Check("the right one swaps it for their own, and lets them in", a.Ok && a.Text("me", "name") == "New Test" && cookie != "" && !(bool)One(owner, stillTemp));
-            Check("and then their SAMSync cookie works here too", Ask(Bake(new Theirs(newbie, "new@softcat.example", DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeSeconds()), signingKey), "op", "enter").Ok);
+            // One SAMSync issues after the change (8 hours); an older one is signed out by the change
+            Check("and then their SAMSync cookie works here too", Ask(Bake(new Theirs(newbie, "new@softcat.example", DateTimeOffset.UtcNow.AddHours(8).ToUnixTimeSeconds()), signingKey), "op", "enter").Ok);
             Check("their own password now works, and the temporary one doesn't", SignIn("new@softcat.example", mine).Ok && SignIn("new@softcat.example", pw).Code == "wrong");
             Check("it's stored the way SAMSync stores it, so SAMSync accepts it too", ((string)One(owner, "SELECT c.password_hash FROM shared.local_credentials c JOIN shared.users u ON u.id = c.user_id WHERE u.email = 'new@softcat.example'")).StartsWith("pbkdf2-sha256$310000$"));
             Check("sending a new password again after that changes nothing", swap(mine, "Another-one-123456").Ok && SignIn("new@softcat.example", mine).Ok);
