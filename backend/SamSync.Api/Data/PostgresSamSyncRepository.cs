@@ -176,32 +176,35 @@ public sealed class PostgresSamSyncRepository(
         entity.UpdatedByUserId = actor?.Id;
 
         var profile = await db.AccountProfiles.FirstOrDefaultAsync(p => p.AccountId == accountId, ct);
-        if (profile is not null)
+        if (profile is null)
         {
-            profile.CustomerType = string.IsNullOrWhiteSpace(updated.CustomerType) ? profile.CustomerType : updated.CustomerType;
-            profile.PlatformLookupId = await ResolveLookupIdAsync(PlatformCategory, updated.Platform, now, ct);
-            profile.PlatformLocationLookupId = await ResolveLookupIdAsync(PlatformLocationCategory, updated.PlatformLocation, now, ct);
-            await ApplyPersonAsync(AccountFieldOptions.IntelligenceAnalystCategory, updated.SamSupportOwner,
-                id => profile.SamSupportLookupId = id, () => profile.SamSupportUserId = null, ct);
-            await ApplyPersonAsync(AccountFieldOptions.IntelligenceAnalystCategory, updated.IntelligenceAnalyst,
-                id => profile.IntelAnalystLookupId = id, () => profile.IntelAnalystUserId = null, ct);
-            await ApplyPersonAsync(AccountFieldOptions.IntelligenceAnalystCategory, updated.L3Escalation,
-                id => profile.L3EscalationLookupId = id, () => profile.L3EscalationUserId = null, ct);
-            await ApplyPersonAsync(AccountFieldOptions.ItxmSpecialistCategory, updated.ItxmSpecialist,
-                id => profile.ItxmSpecialistLookupId = id, () => profile.ItxmSpecialistUserId = null, ct);
-            profile.IntelVendorsJson = JsonSerializer.Serialize(
-                (updated.Vendors ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
-                JsonOptions);
-            profile.IsManagedService = updated.IsManagedService;
-            profile.ManagedServiceType = updated.ManagedServiceType;
-            profile.IsHotCustomer = updated.IsHotCustomer;
-            profile.HotLevelCode = updated.HotEscalationLevel;
-            await ApplyHotChangeAsync(accountId, updated, actor?.Id, actorEmail, now, ct);
-            profile.DeviceCount = updated.DeviceCount;
-            profile.NextRenewalDate = DateOnly.TryParse(updated.RenewalDate, out var rd) ? rd : profile.NextRenewalDate;
-            profile.UpdatedAt = now;
-            profile.UpdatedByUserId = actor?.Id;
+            // Accounts the ServiceNow sync creates have no profile yet; without one every profile field (HOT included) was dropped
+            profile = new SamAccountProfile { AccountId = accountId, CreatedAt = now, CreatedByUserId = actor?.Id };
+            db.AccountProfiles.Add(profile);
         }
+        profile.CustomerType = string.IsNullOrWhiteSpace(updated.CustomerType) ? profile.CustomerType : updated.CustomerType;
+        profile.PlatformLookupId = await ResolveLookupIdAsync(PlatformCategory, updated.Platform, now, ct);
+        profile.PlatformLocationLookupId = await ResolveLookupIdAsync(PlatformLocationCategory, updated.PlatformLocation, now, ct);
+        await ApplyPersonAsync(AccountFieldOptions.IntelligenceAnalystCategory, updated.SamSupportOwner,
+            id => profile.SamSupportLookupId = id, () => profile.SamSupportUserId = null, ct);
+        await ApplyPersonAsync(AccountFieldOptions.IntelligenceAnalystCategory, updated.IntelligenceAnalyst,
+            id => profile.IntelAnalystLookupId = id, () => profile.IntelAnalystUserId = null, ct);
+        await ApplyPersonAsync(AccountFieldOptions.IntelligenceAnalystCategory, updated.L3Escalation,
+            id => profile.L3EscalationLookupId = id, () => profile.L3EscalationUserId = null, ct);
+        await ApplyPersonAsync(AccountFieldOptions.ItxmSpecialistCategory, updated.ItxmSpecialist,
+            id => profile.ItxmSpecialistLookupId = id, () => profile.ItxmSpecialistUserId = null, ct);
+        profile.IntelVendorsJson = JsonSerializer.Serialize(
+            (updated.Vendors ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
+            JsonOptions);
+        profile.IsManagedService = updated.IsManagedService;
+        profile.ManagedServiceType = updated.ManagedServiceType;
+        profile.IsHotCustomer = updated.IsHotCustomer;
+        profile.HotLevelCode = updated.HotEscalationLevel;
+        await ApplyHotChangeAsync(accountId, updated, actor?.Id, actorEmail, now, ct);
+        profile.DeviceCount = updated.DeviceCount;
+        profile.NextRenewalDate = DateOnly.TryParse(updated.RenewalDate, out var rd) ? rd : profile.NextRenewalDate;
+        profile.UpdatedAt = now;
+        profile.UpdatedByUserId = actor?.Id;
 
         await db.SaveChangesAsync(ct);
         updated.Id = id;

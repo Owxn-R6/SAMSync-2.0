@@ -79,6 +79,29 @@ public sealed class HotCustomerHistoryTests
     }
 
     [Fact]
+    public async Task An_account_from_the_servicenow_sync_with_no_profile_can_still_be_made_hot()
+    {
+        var options = new DbContextOptionsBuilder<PlatformDbContext>().UseInMemoryDatabase($"hot-np-{Guid.NewGuid():N}").Options;
+        await using var db = new PlatformDbContext(options);
+        var accountId = Guid.NewGuid();
+        db.Accounts.Add(new SharedAccount { Id = accountId, Name = "Jaguar Land Rover Ltd", IsActive = true });
+        await db.SaveChangesAsync();
+        var repo = new PostgresSamSyncRepository(db, new StubMessageBus(), new NoOpOutboundSyncDispatcher());
+
+        var account = (await repo.GetAccountsAsync()).Single();
+        account.IsHotCustomer = true;
+        account.HotEscalationLevel = "Red";
+        account.HotReason = "Licence shortfall";
+        await repo.UpdateAccountAsync(account.Id, account, Actor);
+
+        var saved = (await repo.GetAccountsAsync()).Single();
+        Assert.True(saved.IsHotCustomer);
+        Assert.Equal("Red", saved.HotEscalationLevel);
+        Assert.Equal("Licence shortfall", saved.HotReason);
+        Assert.Single(await db.AccountProfiles.ToListAsync());
+    }
+
+    [Fact]
     public void Making_a_customer_hot_needs_a_reason_but_staying_hot_does_not()
     {
         var hot = new Account { Name = "Contoso", IsHotCustomer = true, HotEscalationLevel = "Red" };
