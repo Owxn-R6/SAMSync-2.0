@@ -7,7 +7,6 @@ import {
   Calendar,
   CalendarCog,
   CheckSquare,
-  ExternalLink,
   FileCode2,
   FileText,
   HelpCircle,
@@ -20,7 +19,6 @@ import {
   Package,
   Search,
   ShieldAlert,
-  ShieldCheck,
   Sun,
   Ticket,
 } from 'lucide-react';
@@ -306,34 +304,19 @@ export const Layout: React.FC = () => {
             </>
           )}
 
-          {(canManageCalendar || (canManageUsers && adminConsoleUrl)) && (
+          {canManageCalendar && (
             <>
               <div className="sidebar-group-label">Administration</div>
-              {canManageCalendar && (
-                <NavLink
-                  to="/calendar-admin"
-                  className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
-                  title="Calendar Preplanning"
-                  onMouseEnter={() => prefetchRoute('/calendar-admin')}
-                  onFocus={() => prefetchRoute('/calendar-admin')}
-                >
-                  <CalendarCog size={16} strokeWidth={1.5} aria-hidden="true" />
-                  <span className="nav-label">Calendar Preplanning</span>
-                </NavLink>
-              )}
-              {canManageUsers && adminConsoleUrl && (
-                <a
-                  href={adminConsoleUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="nav-item"
-                  title="Open Unified Platform Admin Console"
-                >
-                  <ShieldCheck size={16} strokeWidth={1.5} aria-hidden="true" />
-                  <span className="nav-label">Admin Console</span>
-                  <ExternalLink size={13} strokeWidth={1.5} style={{ marginLeft: 'auto', opacity: 0.7 }} aria-hidden="true" />
-                </a>
-              )}
+              <NavLink
+                to="/calendar-admin"
+                className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
+                title="Calendar Preplanning"
+                onMouseEnter={() => prefetchRoute('/calendar-admin')}
+                onFocus={() => prefetchRoute('/calendar-admin')}
+              >
+                <CalendarCog size={16} strokeWidth={1.5} aria-hidden="true" />
+                <span className="nav-label">Calendar Preplanning</span>
+              </NavLink>
             </>
           )}
         </nav>
