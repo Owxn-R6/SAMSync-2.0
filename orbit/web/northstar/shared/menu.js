@@ -25,14 +25,15 @@ function draw(quiet) {
 function toast(m) { document.querySelector('.toast')?.remove(); const t = document.createElement('div'); t.className = 'toast'; t.textContent = m; document.body.appendChild(t); setTimeout(() => t.classList.add('closing'), 2800); setTimeout(() => t.remove(), 3000); }
 
 // The logo at the top of the menu. Next to SAMSync it opens a list of the two platforms that share this sign-in: ORBIT (here) and SAMSync, each with its own logo.
-// Only those two: the admin console stays under Admin. A <details> opens and closes itself, so nothing about it is kept in S.
+// Admins also get the admin console at the bottom (ME.console is only filled in for them). A <details> opens and closes itself, so nothing about it is kept in S.
 // KEEP IN STEP with SAMSync's frontend/src/components/PlatformSwitcher.tsx
 function platSwitch() {
   if (!ME.samsync) return `<div class="logo">${wm()}</div>`;
   return `<details class="plat-switch"><summary class="logo" title="Switch between ORBIT and SAMSync" aria-label="ORBIT. Switch platform">${wm()}<span class="plat-chev" aria-hidden="true">${ic('chev')}</span></summary>
     <div class="plat-menu" role="menu" aria-label="Platforms"><div class="plat-menu-label">Your platforms</div>
       <span class="plat-item here" role="menuitem" aria-current="page"><span class="plat-logo orbit" aria-hidden="true"><img src="../orbit-mark.png" alt=""></span><span class="plat-text"><b>ORBIT</b><small>You're here</small></span><span class="plat-tick" aria-hidden="true">&#10003;</span></span>
-      <a class="plat-item" role="menuitem" href="${E(ME.samsync)}"><img class="plat-logo" src="../platform-samsync.svg" alt=""><span class="plat-text"><b>SAMSync</b><small>Accounts, consultancy and cases</small></span></a></div></details>`;
+      <a class="plat-item" role="menuitem" href="${E(ME.samsync)}"><img class="plat-logo" src="../platform-samsync.svg" alt=""><span class="plat-text"><b>SAMSync</b><small>Accounts, consultancy and cases</small></span></a>${ME.console ? `
+      <div class="plat-menu-sep" role="separator"></div><a class="plat-item" role="menuitem" href="${E(ME.console)}" target="_blank" rel="noopener noreferrer"><span class="plat-logo admin" aria-hidden="true">${ic('shield')}</span><span class="plat-text"><b>Admin console</b><small>People, connections and settings</small></span></a>` : ''}</div></details>`;
 }
 // Clicking anywhere else, or pressing Escape, closes the platform list
 document.addEventListener('click', (e) => { document.querySelectorAll('details.plat-switch[open]').forEach((d) => { if (!d.contains(e.target)) d.open = false; }); });

@@ -110,6 +110,7 @@ static class WebTests
                 && raw.IndexOf("// shared/sample-data.js", StringComparison.Ordinal) == 0 && raw.IndexOf("// shared/helpers.js", StringComparison.Ordinal) < raw.IndexOf("// start.js", StringComparison.Ordinal) && raw.Contains("function draw("));
             // Owen, 16 Dec 2026: a new SAMSync account with nobody set still shows on Home, under Unassigned customers
             Check("Home lists SAMSync customers nobody looks after yet", Get("/northstar/" + js, rob) == 200 && raw.Contains("function unassignedCard(") && raw.Contains("${myCard()}${unassignedCard()}") && raw.Contains("S.cp !== 'unassigned' || unassigned().includes(c)"));
+            Check("the logo's list ends with the admin console, only when ORBIT's service gives an address (admins)", raw.Contains("${ME.console ? `") && raw.Contains("<b>Admin console</b>"));
             Check("next to SAMSync there's no People & access or Sources: the admin console and SAMSync do those jobs", raw.Contains("const adminPages = () => ME.admin && OUTSIDE !== 'samsync';")
                 && raw.Contains("${adminPages() ? `<div class=\"grp\">Admin</div>${nav('people', 'shield', 'People & access')}${nav('sources', 'plug', 'Sources')}` : ''}")
                 && raw.Contains("!adminPages() && (S.view === 'people' || S.view === 'sources')") && raw.Contains("if (adminPages()) S.view = 'sources';"));
