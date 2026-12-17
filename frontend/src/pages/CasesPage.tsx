@@ -5,6 +5,7 @@ import { SortFilterHead } from '../components/TableControls';
 import { useTableControls } from '../components/useTableControls';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { caseLastUpdated, caseListColumns } from '../data/caseColumns';
+import { VendorRef } from '../components/VendorRef';
 import { formatTableDate } from '../utils/tableControls';
 
 export const CasesPage: React.FC = () => {
@@ -127,6 +128,9 @@ export const CasesPage: React.FC = () => {
                         )}
                       </td>
                       <td>{c.accountName}</td>
+                      <td>
+                        <VendorRef supportCase={c} cases={cases} />
+                      </td>
                       <td>{c.contactName}</td>
                       <td>{c.shortDescription}</td>
                       <td>{c.assignedUser}</td>

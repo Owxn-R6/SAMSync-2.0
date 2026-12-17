@@ -5,6 +5,7 @@ import { useRole } from '../auth/RoleContext';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
 import { SupportCase } from '../types';
+import { findVendorCase } from '../data/caseColumns';
 
 export const CaseDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -261,7 +262,15 @@ export const CaseDetailPage: React.FC = () => {
             </div>
             <div className="form-group">
               <label>Vendor Reference</label>
-              <input className="input" disabled value={draft.customerReference ?? ''} placeholder="Filled in by the ServiceNow sync" />
+              <input className="input" disabled value={draft.customerReference ?? ''} placeholder="Not raised with a vendor" />
+              {(() => {
+                const vendorCase = findVendorCase(cases, draft.customerReference ?? '');
+                return vendorCase ? (
+                  <Link to={`/cases/${vendorCase.id}`} className="table-link" style={{ fontSize: 12.5 }}>
+                    Open vendor case {vendorCase.caseNumber}
+                  </Link>
+                ) : null;
+              })()}
             </div>
             <div className="form-group">
               <label>Opened At</label>

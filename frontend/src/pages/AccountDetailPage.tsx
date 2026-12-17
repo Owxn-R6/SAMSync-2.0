@@ -40,6 +40,7 @@ import { useOrbitIndicators } from '../components/orbitIndicators';
 import { SnowAtlasCard } from '../components/SnowAtlasCard';
 import { useSnowAtlas } from '../components/snowAtlas';
 import { casesForAccount } from '../data/accountCases';
+import { VendorRef } from '../components/VendorRef';
 import { accountCaseColumns, caseLastUpdated } from '../data/caseColumns';
 import { SortFilterHead } from '../components/TableControls';
 import { useTableControls } from '../components/useTableControls';
@@ -1231,6 +1232,9 @@ export const AccountDetailPage: React.FC = () => {
                             Vendor
                           </span>
                         )}
+                      </td>
+                      <td>
+                        <VendorRef supportCase={c} cases={cases} />
                       </td>
                       <td>{c.shortDescription}</td>
                       <td>{c.contactName}</td>
