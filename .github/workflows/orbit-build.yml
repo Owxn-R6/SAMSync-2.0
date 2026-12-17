@@ -84,6 +84,12 @@ jobs:
         env:
           ORBIT_TEST_PG: Host=localhost;Port=5433;Username=postgres
         run: ./orbit/build.ps1
+      # SAMSync's and the admin console's sign-in lockout is one SQL statement, so it's tested here, where there's a database
+      - name: Test the shared sign-in lockout
+        shell: powershell
+        env:
+          SAMSYNC_TEST_PG: Host=localhost;Port=5433;Username=postgres
+        run: dotnet test backend/SamSync.Api.Tests -c Release --filter "FullyQualifiedName~AdversarialSessionTests"
 
   images:
     name: Publish ${{ matrix.name }}

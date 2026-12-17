@@ -1,3 +1,5 @@
+using System.Buffers.Text;
+using SamSyncOrbit.SharedData.Auth;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
@@ -100,11 +102,11 @@ public sealed class ApiClientAuthService(
             Typ: "api_client_access");
 
         var payloadBytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(payload));
-        var payloadB64 = Base64UrlEncode(payloadBytes);
+        var payloadB64 = Base64Url.EncodeToString(payloadBytes);
 
         using var hmac = new HMACSHA256(GetSigningKeyBytes());
         var sigBytes = hmac.ComputeHash(Encoding.UTF8.GetBytes(payloadB64));
-        return $"v1.{payloadB64}.{Base64UrlEncode(sigBytes)}";
+        return $"v1.{payloadB64}.{Base64Url.EncodeToString(sigBytes)}";
     }
 
     public async Task<SharedApiClient?> ValidateClientSecretAsync(
@@ -200,8 +202,8 @@ public sealed class ApiClientAuthService(
         byte[] providedSig;
         try
         {
-            payloadBytes = Base64UrlDecode(parts[1]);
-            providedSig = Base64UrlDecode(parts[2]);
+            payloadBytes = Base64Url.DecodeFromChars(parts[1]);
+            providedSig = Base64Url.DecodeFromChars(parts[2]);
         }
         catch (FormatException)
         {
@@ -378,20 +380,5 @@ public sealed class ApiClientAuthService(
         }
 
         return FallbackDevKeyBytes;
-    }
-
-    private static string Base64UrlEncode(byte[] bytes)
-        => Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
-
-    private static byte[] Base64UrlDecode(string input)
-    {
-        var s = input.Replace('-', '+').Replace('_', '/');
-        switch (s.Length % 4)
-        {
-            case 2: s += "=="; break;
-            case 3: s += "="; break;
-        }
-
-        return Convert.FromBase64String(s);
     }
 }

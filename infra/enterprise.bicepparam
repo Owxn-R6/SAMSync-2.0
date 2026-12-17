@@ -6,6 +6,8 @@ param location = 'uksouth'
 param namePrefix = 'samsyncorbit'
 param postgresAdminLogin = 'pgadmin'
 param postgresAdminPassword = readEnvironmentVariable('POSTGRES_ADMIN_PASSWORD')
+// Required: the automation and notification engines refuse to start in Azure without it
+param internalServiceKey = readEnvironmentVariable('INTERNAL_SERVICE_KEY')
 param postgresSkuName = 'Standard_D2ds_v4'
 param postgresStorageSizeGb = 128
 param minReplicas = 1

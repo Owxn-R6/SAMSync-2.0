@@ -1,3 +1,4 @@
+using SamSyncOrbit.SharedData.Auth;
 using Microsoft.EntityFrameworkCore;
 using SamSyncOrbit.SharedData;
 using SamSyncOrbit.SharedData.Entities;

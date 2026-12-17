@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 
-namespace Admin.Api.Auth;
+// KEEP IN STEP with orbit/src/Orbit.Web/SamSyncLogin.cs (Hash, Matches): both apps check the same stored hashes.
+namespace SamSyncOrbit.SharedData.Auth;
 
 public static class PasswordHashing
 {

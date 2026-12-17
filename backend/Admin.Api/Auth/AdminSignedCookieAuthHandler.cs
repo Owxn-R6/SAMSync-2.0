@@ -1,3 +1,4 @@
+using System.Buffers.Text;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
@@ -7,6 +8,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using SamSyncOrbit.SharedData;
+using SamSyncOrbit.SharedData.Auth;
 
 namespace Admin.Api.Auth;
 
@@ -27,8 +29,6 @@ public sealed class AdminSignedCookieAuthHandler(
     /// <summary>Issue #12: set while the signed-in person still has a temporary password. See MustChangePasswordMiddleware.</summary>
     public const string MustChangePasswordClaim = "must_change_password";
     public const string CookieName = "samsync_session";
-    private static readonly TimeSpan DefaultSessionLifetime = TimeSpan.FromHours(8);
-    private static readonly TimeSpan RememberMeLifetime = TimeSpan.FromDays(30);
 
     private sealed record SessionTokenPayload(
         Guid UserId,
@@ -46,7 +46,7 @@ public sealed class AdminSignedCookieAuthHandler(
         bool rememberMe = false)
     {
         var keyBytes = GetSigningKeyBytes(config);
-        var lifetime = rememberMe ? RememberMeLifetime : DefaultSessionLifetime;
+        var lifetime = rememberMe ? SessionCookieRules.RememberMeLifetime : SessionCookieRules.DefaultLifetime;
         var expiresAt = DateTimeOffset.UtcNow.Add(lifetime);
         var payload = new SessionTokenPayload(
             userId,
@@ -54,11 +54,11 @@ public sealed class AdminSignedCookieAuthHandler(
             expiresAt.ToUnixTimeSeconds(),
             rememberMe);
         var payloadBytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(payload));
-        var payloadB64 = Base64UrlEncode(payloadBytes);
+        var payloadB64 = Base64Url.EncodeToString(payloadBytes);
 
         using var hmac = new HMACSHA256(keyBytes);
         var sigBytes = hmac.ComputeHash(Encoding.UTF8.GetBytes(payloadB64));
-        var token = $"{payloadB64}.{Base64UrlEncode(sigBytes)}";
+        var token = $"{payloadB64}.{Base64Url.EncodeToString(sigBytes)}";
 
         httpContext.Response.Cookies.Append(
             CookieName,
@@ -101,8 +101,8 @@ public sealed class AdminSignedCookieAuthHandler(
         byte[] providedSig;
         try
         {
-            payloadBytes = Base64UrlDecode(parts[0]);
-            providedSig = Base64UrlDecode(parts[1]);
+            payloadBytes = Base64Url.DecodeFromChars(parts[0]);
+            providedSig = Base64Url.DecodeFromChars(parts[1]);
         }
         catch (FormatException)
         {
@@ -148,6 +148,17 @@ public sealed class AdminSignedCookieAuthHandler(
             return AuthenticateResult.NoResult();
         }
 
+        // The same rules as SAMSync's SignedCookieAuthHandler: a password change or reset signs out older sessions.
+        var cred = await db.LocalCredentials.AsNoTracking()
+            .Where(c => c.UserId == actorUser.Id)
+            .Select(c => new { c.PasswordUpdatedAt, c.MustChangePassword })
+            .FirstOrDefaultAsync(Context.RequestAborted);
+        if (cred is not null &&
+            SessionCookieRules.IssuedBeforePasswordChange(payload.ExpiresAtUnix, payload.RememberMe, cred.PasswordUpdatedAt))
+        {
+            return AuthenticateResult.NoResult();
+        }
+
         var actorRole = AdminPolicies.AllRoles.FirstOrDefault(
                             r => string.Equals(r, actorUser.AppRole, StringComparison.OrdinalIgnoreCase))
                         ?? "ReadOnly";
@@ -163,11 +174,7 @@ public sealed class AdminSignedCookieAuthHandler(
         };
 
         // Issue #12: read on every request, so changing the password lifts the block at once without a new cookie.
-        var mustChangePassword = await db.LocalCredentials.AsNoTracking()
-            .Where(c => c.UserId == actorUser.Id)
-            .Select(c => c.MustChangePassword)
-            .FirstOrDefaultAsync(Context.RequestAborted);
-        if (mustChangePassword)
+        if (cred?.MustChangePassword == true)
         {
             claims.Add(new Claim(MustChangePasswordClaim, "true"));
         }
@@ -205,20 +212,5 @@ public sealed class AdminSignedCookieAuthHandler(
         }
 
         return Encoding.UTF8.GetBytes(signingKey);
-    }
-
-    private static string Base64UrlEncode(byte[] bytes)
-        => Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
-
-    private static byte[] Base64UrlDecode(string input)
-    {
-        var s = input.Replace('-', '+').Replace('_', '/');
-        switch (s.Length % 4)
-        {
-            case 2: s += "=="; break;
-            case 3: s += "="; break;
-        }
-
-        return Convert.FromBase64String(s);
     }
 }

@@ -21,14 +21,10 @@ public sealed class AuthController(
     IServiceProvider services,
     IConfiguration configuration) : ControllerBase
 {
-    private const int MaxFailedAttempts = 5;
-
     /// <summary>What request-access always answers (issue #14). If the email already has an account, Sign In or Forgot Password still work.</summary>
     public const string AccessRequestReceived =
         "Thanks. If this email doesn't already have access, SAMSync Admins have been asked to approve it. " +
         "If you already have an account, use Sign In or Forgot password.";
-    private static readonly TimeSpan LockoutDuration = TimeSpan.FromMinutes(15);
-
     public sealed record LoginRequest(string Email, string Password, bool RememberMe = false);
     public sealed record ClientTokenRequest(string? GrantType, string? ClientId, string? ClientSecret);
     public sealed record ChangePasswordRequest(string CurrentPassword, string NewPassword);
@@ -164,8 +160,10 @@ public sealed class AuthController(
         }
 
         var now = DateTimeOffset.UtcNow;
-        if (cred.LockedUntil.HasValue && cred.LockedUntil.Value > now)
+        if ((cred.LockedUntil.HasValue && cred.LockedUntil.Value > now) ||
+            !await LoginLockout.TryCountAttemptAsync(db, user.Id, now, ct))
         {
+            await db.Entry(cred).ReloadAsync(ct);
             db.AuditLogs.Add(new SharedAuditLog
             {
                 Id = Guid.NewGuid(),
@@ -184,15 +182,10 @@ public sealed class AuthController(
                 new { error = "Account temporarily locked after failed attempts. Try again later." });
         }
 
+        // Reload what the count just wrote, so the reset below is seen as a change.
+        await db.Entry(cred).ReloadAsync(ct);
         if (!PasswordHashing.VerifyPassword(cred.PasswordHash, request.Password))
         {
-            cred.FailedAttempts += 1;
-            cred.UpdatedAt = now;
-            if (cred.FailedAttempts >= MaxFailedAttempts)
-            {
-                cred.LockedUntil = now.Add(LockoutDuration);
-            }
-
             db.AuditLogs.Add(new SharedAuditLog
             {
                 Id = Guid.NewGuid(),
@@ -492,7 +485,11 @@ public sealed class AuthController(
             var user = await db.Users.AsNoTracking()
                 .FirstOrDefaultAsync(u => u.Email == email && u.IsActive && u.ArchivedAt == null, ct);
 
-            if (user is not null)
+            // Once per person per 15 minutes, so nobody can flood the Admins' notifications. The answer is the same either way.
+            var alreadyAsked = user is not null && await db.AuditLogs.AnyAsync(
+                l => l.Action == "PasswordResetRequested" && l.EntityId == user.Id && l.OccurredAt > now.AddMinutes(-15), ct);
+
+            if (user is not null && !alreadyAsked)
             {
                 var adminIds = await db.Users.AsNoTracking()
                     .Where(u => u.AppRole == Roles.Admin && u.IsActive && u.ArchivedAt == null)

@@ -17,8 +17,6 @@ public sealed class AuthController(
     IServiceProvider services,
     IConfiguration configuration) : ControllerBase
 {
-    private const int MaxFailedAttempts = 5;
-    private static readonly TimeSpan LockoutDuration = TimeSpan.FromMinutes(15);
     private const string BadLogin = "Invalid email or password.";
 
     public sealed record LoginRequest(string? Email, string? Password, bool RememberMe = false);
@@ -81,25 +79,28 @@ public sealed class AuthController(
         }
 
         var now = DateTimeOffset.UtcNow;
-        if (cred.LockedUntil is { } locked && locked > now)
+        if ((cred.LockedUntil is { } locked && locked > now) ||
+            !await LoginLockout.TryCountAttemptAsync(db, user.Id, now, ct))
         {
-            await WriteAuditAsync(db, user.Id, "AdminLoginLocked", new { lockedUntil = locked }, ct);
+            await db.Entry(cred).ReloadAsync(ct);
+            await WriteAuditAsync(db, user.Id, "AdminLoginLocked", new { lockedUntil = cred.LockedUntil }, ct);
             return StatusCode(StatusCodes.Status423Locked,
                 new { ok = false, error = "Too many failed attempts. Account locked for 15 minutes." });
         }
 
+        // Reload what the count just wrote, so the reset below is seen as a change.
+        await db.Entry(cred).ReloadAsync(ct);
         if (!PasswordHashing.VerifyPassword(cred.PasswordHash, request.Password))
         {
-            cred.FailedAttempts += 1;
-            if (cred.FailedAttempts >= MaxFailedAttempts)
-            {
-                cred.LockedUntil = now.Add(LockoutDuration);
-            }
-            cred.UpdatedAt = now;
-            await db.SaveChangesAsync(ct);
             await WriteAuditAsync(db, user.Id, "AdminLoginFailed", new { failedAttempts = cred.FailedAttempts }, ct);
             return Unauthorized(new { ok = false, error = BadLogin });
         }
+
+        // The right password resets the count, even for somebody who isn't an Admin, so trying here can't lock them out of SAMSync.
+        cred.FailedAttempts = 0;
+        cred.LockedUntil = null;
+        cred.UpdatedAt = now;
+        await db.SaveChangesAsync(ct);
 
         if (!string.Equals(user.AppRole, "Admin", StringComparison.OrdinalIgnoreCase))
         {
@@ -108,10 +109,7 @@ public sealed class AuthController(
                 new { ok = false, error = "Admin role is required to access the Platform Admin Console." });
         }
 
-        cred.FailedAttempts = 0;
-        cred.LockedUntil = null;
         cred.LastLoginAt = now;
-        cred.UpdatedAt = now;
         await db.SaveChangesAsync(ct);
 
         await WriteAuditAsync(db, user.Id, "AdminLoginSucceeded", new { rememberMe = request.RememberMe }, ct);
@@ -196,6 +194,10 @@ public sealed class AuthController(
         await db.SaveChangesAsync(ct);
 
         await WriteAuditAsync(db, userId, "AdminPasswordChanged", new { }, ct);
+
+        // The change signs out every older session, this one included, so give this one a fresh cookie.
+        var rememberMe = string.Equals(User.FindFirstValue("remember_me"), "true", StringComparison.OrdinalIgnoreCase);
+        AdminSignedCookieAuthHandler.IssueSessionCookie(HttpContext, configuration, userId, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, rememberMe);
         return Ok(new { ok = true });
     }
 

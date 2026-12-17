@@ -1,3 +1,4 @@
+using System.Buffers.Text;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -22,11 +23,11 @@ public static class ImpersonationHandoffTokens
     {
         var keyBytes = GetSigningKeyBytes(signingKey);
         var payloadBytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(payload));
-        var payloadB64 = Base64UrlEncode(payloadBytes);
+        var payloadB64 = Base64Url.EncodeToString(payloadBytes);
 
         using var hmac = new HMACSHA256(keyBytes);
         var sigBytes = hmac.ComputeHash(Encoding.UTF8.GetBytes(payloadB64));
-        return $"{payloadB64}.{Base64UrlEncode(sigBytes)}";
+        return $"{payloadB64}.{Base64Url.EncodeToString(sigBytes)}";
     }
 
     public static bool TryValidateToken(
@@ -51,8 +52,8 @@ public static class ImpersonationHandoffTokens
         byte[] providedSig;
         try
         {
-            payloadBytes = Base64UrlDecode(parts[0]);
-            providedSig = Base64UrlDecode(parts[1]);
+            payloadBytes = Base64Url.DecodeFromChars(parts[0]);
+            providedSig = Base64Url.DecodeFromChars(parts[1]);
         }
         catch (FormatException)
         {
@@ -100,20 +101,5 @@ public static class ImpersonationHandoffTokens
         }
 
         return Encoding.UTF8.GetBytes(signingKey);
-    }
-
-    private static string Base64UrlEncode(byte[] bytes)
-        => Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
-
-    private static byte[] Base64UrlDecode(string input)
-    {
-        var s = input.Replace('-', '+').Replace('_', '/');
-        switch (s.Length % 4)
-        {
-            case 2: s += "=="; break;
-            case 3: s += "="; break;
-        }
-
-        return Convert.FromBase64String(s);
     }
 }

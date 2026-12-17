@@ -10,6 +10,8 @@ param devClientIp = readEnvironmentVariable('DEV_CLIENT_IP', '')
 // No default on purpose: an empty value would leave the apps open to the internet. deploy-dev.ps1 sets it.
 param allowedClientIp = readEnvironmentVariable('ALLOWED_CLIENT_IP')
 param authSigningKey = readEnvironmentVariable('AUTH_SIGNING_KEY', '')
+// No default on purpose: without it the engines' endpoints would be open to the rest of the environment. deploy-dev.ps1 sets it.
+param internalServiceKey = readEnvironmentVariable('INTERNAL_SERVICE_KEY')
 param postgresSkuName = 'Standard_B1ms'
 param postgresStorageSizeGb = 32
 param minReplicas = 0
