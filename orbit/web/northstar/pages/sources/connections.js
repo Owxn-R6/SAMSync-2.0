@@ -49,7 +49,7 @@ const atlasForm_ = (k, on, isNew, c, did) => `<p class="hint">In the customer's 
 // The page itself. isNew: adding a customer, otherwise changing one
 function connections() {
   const isNew = S.set === '__new', c = isNew ? null : find(S.set), k = (c && CONNS[c.n]) || null, on = !!k, cs = c ? connState(c) : null, did = Object.fromEntries(((k && k.steps) || []).filter((s) => s.perm).map((s) => [s.perm, s.state])), sn = snOf(c), P = S.plats;
-  return `<div class="wpage"><div class="crumb"><button data-view="sources">Sources</button> / ${S.srcv === 'cust' ? '<button data-act="setback">Customer connections</button> / ' : ''}${isNew ? 'Add a customer' : E(c.n)}</div>
+  return `<div class="wpage"><div class="crumb">${adminPages() ? '<button data-view="sources">Sources</button>' : '<button data-view="customers">Customers</button>'} / ${S.srcv === 'cust' && adminPages() ? '<button data-act="setback">Customer connections</button> / ' : ''}${isNew ? 'Add a customer' : E(c.n)}</div>
     <div class="chead reveal">${isNew ? '' : custBadge(c, true)}<div><div class="eyebrow">${isNew ? 'New customer' : 'Connections'}</div><h1 class="display">${isNew ? 'Add a customer' : E(c.n)}</h1></div>
       <div class="acts"><button class="btn q" data-act="setback">Cancel</button><button class="btn" data-act="connsave">${isNew ? 'Add customer' : 'Save changes'}</button></div></div>
     <div class="set connset">
@@ -92,7 +92,7 @@ async function saveConn() {
 }
 // Leaves settings or connections and goes back to the page underneath
 const closeSet = () => go(() => { S.set = null; S.tgt = null; S.mode = null; });
-async function openConn(name) { await loadConns(); const c = name && find(name); go(() => { if (S.view !== 'sources') S.srcv = null; if (c) S.srcv = 'cust'; S.view = 'sources'; S.cust = null; S.set = c ? c.n : '__new'; S.mode = 'conn'; S.plats = c ? c.plats.slice() : []; S.found = null; S.sc = ''; S.logo = undefined; }); }
+async function openConn(name) { await loadConns(); const c = name && find(name); go(() => { if (S.view !== 'sources') S.srcv = null; if (c) S.srcv = 'cust'; if (adminPages()) S.view = 'sources'; S.cust = null; S.set = c ? c.n : '__new'; S.mode = 'conn'; S.plats = c ? c.plats.slice() : []; S.found = null; S.sc = ''; S.logo = undefined; }); }
 // Only customers added in ORBIT can be removed. The service takes everything saved about them too, including their key
 function removeCust(btn) {
   if (!btn.dataset.sure) { btn.dataset.sure = 1; btn.textContent = 'Click again to remove'; return; }

@@ -6,7 +6,7 @@ const INBOX = 'Orbit Sync';   // the shared inbox ideas go to
 const PAIN = [['stop', 'Stops me working', 'r'], ['slow', 'Slows me down', 'a'], ['nice', 'Nice to have', '']];
 const IKIND = ['New feature', 'Change something', "Something's broken"], IOFTEN = ['Daily', 'Weekly', 'Now and then'];
 // A new team adds itself to this list. A new page has to be added by hand, and to herePage below
-const IWHERE = ['The whole app', 'Home', 'Customers', "A customer's page", 'Team actions', 'How ORBIT works', ...TEAMS.map((T) => T.n), 'People & access', 'Sources', 'Somewhere else'];
+const IWHERE = () => ['The whole app', 'Home', 'Customers', "A customer's page", 'Team actions', 'How ORBIT works', ...TEAMS.map((T) => T.n), ...(OUTSIDE === 'samsync' ? [] : ['People & access', 'Sources']), 'Somewhere else'];
 const myTeam = () => (ME.home ? teamOf(ME.home).n : 'No team yet');
 /* ---- the form. What's typed is kept in IDRAFT, so closing it by accident loses nothing */
 let IDRAFT = null;
@@ -21,7 +21,7 @@ function openIdea() {
     <div class="card-h"><h3>Suggest an idea</h3><small>from ${E(ME.name)}, ${E(myTeam())}</small></div>
     <div class="iform">
       <div class="fld"><span>What is it?</span>${pick('kind', same(IKIND))}</div>
-      <label class="fld"><span>Where in ORBIT?</span><select data-if="where">${IWHERE.map((w) => `<option ${w === D.where ? 'selected' : ''}>${E(w)}</option>`).join('')}</select></label>
+      <label class="fld"><span>Where in ORBIT?</span><select data-if="where">${IWHERE().map((w) => `<option ${w === D.where ? 'selected' : ''}>${E(w)}</option>`).join('')}</select></label>
       <label class="fld"><span>What would you like?<b class="req">needed</b></span><textarea data-if="want" id="iwant" rows="3" placeholder="As much detail as you can">${E(D.want)}</textarea></label>
       <label class="fld"><span>How would it help your work?</span><textarea data-if="help" rows="2" placeholder="What takes too long today, or what it would save">${E(D.help)}</textarea></label>
       <div class="fld"><span>How much does it matter?<b class="req">needed</b></span>${pick('pain', PAIN)}</div>
