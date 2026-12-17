@@ -74,6 +74,8 @@ public static class OrbitWeb
             var engine = new OrbitEngine(engineFolder, Path.Combine(web, "data", "tech-health.json"));
             store = new OrbitStore(work, engine.Run, Path.Combine(engineFolder, "customers.demo.json"), locker, signIn, setting("ORBIT_FIRST_ADMIN")) { AdminSite = Https(setting("ORBIT_ADMIN_SITE")), SamSyncSite = Https(setting("ORBIT_SAMSYNC_SITE")) };
             if (open != null) store.SamSync = feed = new SamSyncCustomers(open);   // SAMSync's customers, read every 5 minutes. Only reads
+            // Issue #91: next to SAMSync's database, Snow Atlas readings come from the connector platform (StoredReadings), not from ORBIT itself
+            if (open != null) store.StoredReadingsOnly = true;
         }
         var app = builder.Build();
         if (shut != null) app.Logger.LogError("ORBIT is shut: {Reason}", shut);

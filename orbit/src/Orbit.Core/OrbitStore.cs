@@ -89,6 +89,10 @@ public class OrbitStore
     public string AdminSite = "";   // where that is, for admins' menu
     public string SamSyncSite = "";   // where SAMSync is, for the switcher on the logo (everybody next to SAMSync)
     public ISamSyncFeed SamSync;   // SAMSync's customers (SamSyncFeed.cs). Null on a PC
+    // Issue #91 (Owen, 17 Dec 2026): next to SAMSync, Snow Atlas is connected in the admin console and the connector platform stores each reading,
+    // which ORBIT scores (TakeStored). ORBIT then doesn't read Snow Atlas itself: no saved keys, no morning reading, no Read now. False on a PC
+    public bool StoredReadingsOnly;
+    const string StoredSay = "Snow Atlas is connected in the admin console now, under Connections. ORBIT scores each reading it stores.";
     // Adds SAMSync's customers to an answer, unless the page already has this read (srev is the v it last got)
     void SamSyncTo(Dictionary<string, object> q, Dictionary<string, object> a)
     {
@@ -175,7 +179,7 @@ public class OrbitStore
         if (op == "person") { SavePerson(me, q, a); return; }
         if (op == "reset") { Reset(me, q, a); return; }
         if (op == "active") { SetActive(me, q, a); return; }
-        if (op == "conns") { Seed(); a["conns"] = Conns.ToDictionary(c => c.Key, c => (object)Shown(c.Key, (Dictionary<string, object>)c.Value)); a["demo"] = !RealConnections; a["morning"] = Bag(db, "morning"); return; }
+        if (op == "conns") { Seed(); a["conns"] = Conns.ToDictionary(c => c.Key, c => (object)Shown(c.Key, (Dictionary<string, object>)c.Value)); a["demo"] = !RealConnections; a["morning"] = Bag(db, "morning"); a["stored"] = StoredReadingsOnly; return; }
         if (op == "conn.save") { SaveConn(me, q, a); return; }
         throw new Refused("bad", "That request wasn't understood.");
     }
@@ -522,6 +526,7 @@ public class OrbitStore
 
     void SaveConn(Dictionary<string, object> me, Dictionary<string, object> q, Dictionary<string, object> a)
     {
+        if (StoredReadingsOnly) throw new Refused("stored", StoredSay);
         string name = Str(q, "name"), secret;
         if (name.Trim() == "" || name.Length > 200) throw new Refused("bad", "That request wasn't understood.");
         Seed();
@@ -546,6 +551,7 @@ public class OrbitStore
             me = Who(Str(q, "token"), visitor);
             if (Bool(me, "mustChange")) throw new Refused("change", "Choose your own password first.");
             if (!Bool(me, "admin")) throw new Refused("denied", "Only an ORBIT admin can do that.");
+            if (StoredReadingsOnly) throw new Refused("stored", StoredSay);
             if (engine == null) throw new Refused("engine", "ORBIT's engine isn't installed here.");
             Seed();
             if (test) c = Details(name, q, out secret);
@@ -639,7 +645,7 @@ public class OrbitStore
         // Who's due: nobody has tried since 7am, or it failed in a way worth trying again, an hour apart and 3 times a day at most
         lock (gate)
         {
-            if (reading || broken != null || engine == null || People.Count == 0) return 0;
+            if (StoredReadingsOnly || reading || broken != null || engine == null || People.Count == 0) return 0;
             try { Seed(); } catch (Refused) { return 0; }
             DateTime seven = LastSeven(utc);
             due = Conns.Where(x => { var c = (Dictionary<string, object>)x.Value; DateTime tried = Date(c, "triedAt");

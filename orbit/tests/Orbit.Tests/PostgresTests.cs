@@ -220,16 +220,18 @@ GRANT SELECT ON shared.accounts, orbit.platform_checks TO " + login);
             Do(owner, "GRANT INSERT ON shared.audit_log TO " + new NpgsqlConnectionStringBuilder(asOrbit).Username);
             Check("work is saved in the database", Ask(robs, "op", "save", "token", token, "store", "am", "key", "X Ltd", "value", "Zoë £ 日本").Ok && ((string)One(owner, "SELECT value_json::text FROM orbit.configurations WHERE config_key = 'orbit.workspace'")).Contains("Zoë £ 日本"));
             Check("customers are connected, with their keys locked", Ask(robs, "op", "conns", "token", token).Size("conns") == 9 && !((string)One(owner, "SELECT value_json::text FROM orbit.configurations WHERE config_key = 'orbit.workspace'")).Contains("demo-secret"));
-            Check("and can be read", Ask(robs, "op", "conn.check", "token", token, "name", "Adventure Works").Text("state") == "ok");
+            Check("but next to SAMSync ORBIT doesn't read Snow Atlas itself: the admin console's connections do (issue #91)", Ask(robs, "op", "conns", "token", token).Yes("stored")
+                && new[] { "conn.check", "conn.test", "conn.save" }.All(op => Ask(robs, "op", op, "token", token, "name", "Adventure Works", "region", "demo", "tenant", "t-x", "client", "c-x", "secret", "s-x").Code == "stored")
+                && !((string)One(owner, "SELECT value_json::text FROM orbit.configurations WHERE config_key = 'orbit.workspace'")).Contains("t-x"));
             Do(owner, "UPDATE shared.users SET is_active = false WHERE email = 'eve@softcat.example'");
             Check("turned off in SAMSync means out of ORBIT at once", Ask(eves, "op", "enter").Code == "signin");
         });
         open(() =>
         {
             var a = Ask(robs, "op", "enter"); token = a.Text("token");
-            Check("after a restart the work is still there, and so is the sign-in", a.Text("data", "am", "X Ltd") == "Zoë £ 日本" && a.Number("data", "health", "Adventure Works", "score") == 99);
+            Check("after a restart the work is still there, and so is the sign-in", a.Text("data", "am", "X Ltd") == "Zoë £ 日本");
             Check("and a page left open is told to come back in, not that it worked", Ask(robs, "op", "sync", "token", "from-before").Code == "signin");
-            Check("saved keys still work", Ask(robs, "op", "conn.check", "token", token, "name", "Adventure Works").Text("state") == "ok");
+            Check("and it still leaves reading Snow Atlas to the admin console", Ask(robs, "op", "conn.check", "token", token, "name", "Adventure Works").Code == "stored");
             Ask(robs, "op", "signout"); Check("signing out clears the cookie", cookie == "" && setCookie.Contains("1970"));
         });
         // The same people later sign in with Microsoft instead
