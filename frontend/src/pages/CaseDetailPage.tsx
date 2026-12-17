@@ -260,6 +260,10 @@ export const CaseDetailPage: React.FC = () => {
               />
             </div>
             <div className="form-group">
+              <label>Customer Ref</label>
+              <input className="input" disabled value={draft.customerReference ?? ''} placeholder="Filled in by the ServiceNow sync" />
+            </div>
+            <div className="form-group">
               <label>Opened At</label>
               <input className="input" disabled value={draft.openedAt} />
             </div>

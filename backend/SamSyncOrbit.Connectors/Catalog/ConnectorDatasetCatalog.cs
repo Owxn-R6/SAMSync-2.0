@@ -78,14 +78,14 @@ public static class ConnectorDatasetCatalog
                 "sys_id", "number", "account", "contact", "assigned_to", "priority", "state", "active",
                 "assignment_group", "short_description", "description", "close_notes",
                 "opened_at", "resolved_at", "closed_at", "opened_by", "sys_updated_on",
-                "correlation_id", "u_samsync_sync_origin"
+                "correlation_id", "u_samsync_sync_origin", "u_customer_reference"
             ],
             DefaultSelectedFields:
             [
                 "sys_id", "number", "account", "contact", "assigned_to", "priority", "state", "active",
                 "assignment_group", "short_description", "description", "close_notes",
                 "opened_at", "resolved_at", "closed_at", "opened_by", "sys_updated_on",
-                "correlation_id", "u_samsync_sync_origin"
+                "correlation_id", "u_samsync_sync_origin", "u_customer_reference"
             ],
             FixedColumnMappings:
             [
@@ -101,6 +101,7 @@ public static class ConnectorDatasetCatalog
                 new("short_description", "shared.cases", "short_description"),
                 new("description", "shared.cases", "description"),
                 new("close_notes", "shared.cases", "close_notes"),
+                new("u_customer_reference", "shared.cases", "customer_reference"),
                 new("opened_at", "shared.cases", "opened_at"),
                 new("resolved_at", "shared.cases", "resolved_at"),
                 new("closed_at", "shared.cases", "closed_at"),

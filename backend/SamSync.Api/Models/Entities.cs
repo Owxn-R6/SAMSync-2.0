@@ -399,7 +399,10 @@ public sealed class SupportCase
     public string Id { get; set; } = string.Empty;
     public string CaseNumber { get; set; } = string.Empty;
     public string ServiceNowId { get; set; } = string.Empty;
+    public string AccountId { get; set; } = string.Empty;
     public string AccountName { get; set; } = string.Empty;
+    /// <summary>The customer's own reference, from ServiceNow (u_customer_reference). Read-only.</summary>
+    public string CustomerReference { get; set; } = string.Empty;
     public string ContactName { get; set; } = string.Empty;
     public string AssignedUser { get; set; } = string.Empty;
     public bool IsActive { get; set; }

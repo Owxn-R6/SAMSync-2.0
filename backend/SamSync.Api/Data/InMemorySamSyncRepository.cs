@@ -420,6 +420,7 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         updated.CaseSource = existing.CaseSource;
         updated.ServiceNowId = existing.ServiceNowId;
         updated.UpdatedOnSn = existing.UpdatedOnSn;
+        updated.CustomerReference = existing.CustomerReference;
         updated.LastUpdatedAt = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ");
         if (CaseRules.VendorTickLocked(existing.CaseSource, existing.ServiceNowId))
         {
