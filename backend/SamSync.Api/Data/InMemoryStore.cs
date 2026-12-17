@@ -147,6 +147,9 @@ public sealed class InMemoryStore
         }
     ];
 
+    /// <summary>Release notes pages synced with the docs.flexera.com Sync button (shared.vendor_release_notes in Postgres).</summary>
+    public List<SharedVendorReleaseNote> VendorReleaseNotes { get; } = [];
+
     public List<SupportCase> Cases { get; } =
     [
         new()

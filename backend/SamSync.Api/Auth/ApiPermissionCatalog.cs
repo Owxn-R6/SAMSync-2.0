@@ -39,6 +39,7 @@ public static class ApiPermissionCatalog
         new("notes", "Timeline Notes", "Entity activity notes & timeline items"),
         new("automation", "Automation Engine", "Automation rules, job triggers, and run logs", SupportsWrite: true, SupportsDelete: false),
         new("notifications", "Notifications", "Dispatch in-app/platform notifications", SupportsWrite: true, SupportsDelete: false),
+        new("releases", "Vendor Releases", "Vendor product versions synced from release notes pages", SupportsWrite: true, SupportsDelete: false),
     ];
 
     private static readonly Dictionary<string, ApiResourceDescriptor> ResourceLookup =

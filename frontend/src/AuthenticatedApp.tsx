@@ -51,6 +51,9 @@ const CalendarPage = lazy(() =>
 const CalendarAdminPage = lazy(() =>
   loadCalendarAdminPage().then((m) => ({ default: m.CalendarAdminPage }))
 );
+const ReleaseCapturePage = lazy(() =>
+  import('./pages/ReleaseCapturePage').then((m) => ({ default: m.ReleaseCapturePage }))
+);
 const CustomPageView = lazy(() =>
   loadCustomPageView().then((m) => ({ default: m.CustomPageView }))
 );
@@ -76,6 +79,7 @@ export const AuthenticatedApp: React.FC = () => {
               <Route path="/mappings" element={<ServiceNowMappingPage />} />
               <Route path="/calendar" element={<CalendarPage />} />
               <Route path="/calendar-admin" element={<CalendarAdminPage />} />
+              <Route path="/releases/capture" element={<ReleaseCapturePage />} />
               <Route path="/custom/:slug" element={<CustomPageView />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Route>

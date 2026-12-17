@@ -60,6 +60,9 @@ public static class AuthorizationPolicies
     public const string AutomationManage = "AutomationManage";
     public const string NotificationsSend = "NotificationsSend";
 
+    public const string ReleasesRead = "ReleasesRead";
+    public const string ReleasesWrite = "ReleasesWrite";
+
     private static void RequireRoleOrScope(
         AuthorizationOptions options,
         string policyName,
@@ -150,5 +153,10 @@ public static class AuthorizationPolicies
 
         RequireRoleOrScope(options, AutomationManage, [Roles.Admin, Roles.Lead], "automation:write");
         RequireRoleOrScope(options, NotificationsSend, [Roles.Admin], "notifications:write");
+
+        // Vendor product versions (Home page). Anyone signed in reads them; the roles that work with customers' estates
+        // can sync a page from docs.flexera.com.
+        RequireRoleOrScope(options, ReleasesRead, Roles.All, "releases:read");
+        RequireRoleOrScope(options, ReleasesWrite, [Roles.Admin, Roles.Lead, Roles.Consultant, Roles.Support], "releases:write");
     }
 }

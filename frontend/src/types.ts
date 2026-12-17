@@ -942,3 +942,31 @@ export interface SnowAtlasSummary {
   connection: { name: string; enabled: boolean; lastTestedAt: string | null; lastTestStatus: string | null } | null;
   reading: SnowAtlasReading | null;
 }
+
+// KEEP IN STEP with VendorReleasesController in backend/SamSync.Api/Controllers/VendorReleasesController.cs
+export interface LatestProductRelease {
+  vendor: string;
+  productSlug: string;
+  productName: string;
+  version: string;
+  releaseDate: string;
+  pageUrl: string;
+  pageTitle: string;
+  checkedAt: string;
+}
+
+export interface LatestReleases {
+  status: 'ok' | 'unavailable';
+  products: LatestProductRelease[];
+  pages: number;
+  pagesWithoutVersions: { title: string; url: string }[];
+}
+
+export interface CapturedReleasePage {
+  url: string;
+  title: string;
+  productName: string;
+  productSlug: string;
+  releases: { version: string; releaseDate: string }[];
+  saved: boolean;
+}

@@ -51,6 +51,7 @@ if (usePostgres)
     builder.Services.AddScoped<IMessageBus, NotifyingOutboxMessageBus>();
     builder.Services.AddScoped<IOutboundSyncDispatcher, PostgresOutboundSyncDispatcher>();
     builder.Services.AddScoped<ISamSyncRepository, PostgresSamSyncRepository>();
+    builder.Services.AddScoped<IVendorReleaseStore, PostgresVendorReleaseStore>();
     builder.Services.AddScoped<ICalendarService, PostgresCalendarService>();
     builder.Services.AddHostedService<SchemaBootstrapService>();
     builder.Services.AddHostedService<CredentialBootstrapService>();
@@ -61,6 +62,7 @@ else
 {
     builder.Services.AddScoped<IOutboundSyncDispatcher, NoOpOutboundSyncDispatcher>();
     builder.Services.AddScoped<ISamSyncRepository, InMemorySamSyncRepository>();
+    builder.Services.AddScoped<IVendorReleaseStore, InMemoryVendorReleaseStore>();
     builder.Services.AddSingleton<ICalendarService, InMemoryCalendarService>();
     builder.Services.AddAuthentication(DevAuthHandler.SchemeName)
         .AddScheme<AuthenticationSchemeOptions, DevAuthHandler>(DevAuthHandler.SchemeName, _ => { });
