@@ -39,7 +39,9 @@ public sealed class SamSyncLogin
         if (!long.TryParse(Json.Str(d, "ExpiresAtUnix"), NumberStyles.None, CultureInfo.InvariantCulture, out until) || until <= DateTimeOffset.UtcNow.ToUnixTimeSeconds()) return null;
         // SAMSync's admins can view it as somebody else. ORBIT doesn't allow that: its log would name the wrong person
         if (Json.Str(d, "ImpersonatingUserId") != "" || !Guid.TryParse(Json.Str(d, "UserId"), out id)) return null;
-        using (var ask = data.CreateCommand("SELECT email::text, full_name, app_role, team_name FROM shared.users WHERE id = @id AND is_active AND archived_at IS NULL"))
+        // Issue #12: SAMSync gives somebody with a temporary password a cookie, but only so they can change it there.
+        // ORBIT doesn't take it until they have. KEEP IN STEP with SamSync.Api/Auth/MustChangePasswordMiddleware.cs
+        using (var ask = data.CreateCommand("SELECT u.email::text, u.full_name, u.app_role, u.team_name FROM shared.users u WHERE u.id = @id AND u.is_active AND u.archived_at IS NULL AND NOT EXISTS (SELECT 1 FROM shared.local_credentials c WHERE c.user_id = u.id AND c.must_change_password)"))
         {
             ask.Parameters.AddWithValue("id", id);
             using (var r = ask.ExecuteReader()) return r.Read() ? Person(id, r.GetString(0), r.GetString(1), r.GetString(2), r.IsDBNull(3) ? "" : r.GetString(3)) : null;

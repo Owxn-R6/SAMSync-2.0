@@ -37,6 +37,7 @@ public sealed class AuthController(
             email = User.FindFirstValue(ClaimTypes.Email) ?? string.Empty,
             role,
             isAdmin = string.Equals(role, "Admin", StringComparison.OrdinalIgnoreCase),
+            mustChangePassword = User.HasClaim(AdminSignedCookieAuthHandler.MustChangePasswordClaim, "true"),
             mode = isPostgres ? "postgres" : "demo",
         });
     }

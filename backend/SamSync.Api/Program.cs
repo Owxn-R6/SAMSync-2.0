@@ -82,6 +82,7 @@ app.UseResponseCompression();
 app.UseCors("LocalFrontend");
 app.UseMiddleware<CsrfHeaderMiddleware>();
 app.UseAuthentication();
+app.UseMiddleware<MustChangePasswordMiddleware>();
 app.UseAuthorization();
 app.MapControllers();
 

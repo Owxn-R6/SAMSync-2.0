@@ -28,6 +28,8 @@ public sealed class SignedCookieAuthHandler(
     public const string ImpersonatedByNameClaim = "impersonated_by_name";
     public const string ImpersonatedByRoleClaim = "impersonated_by_role";
     public const string ImpersonationSessionIdClaim = "impersonation_session_id";
+    /// <summary>Issue #12: set while the signed-in person still has a temporary password. See MustChangePasswordMiddleware.</summary>
+    public const string MustChangePasswordClaim = "must_change_password";
     private static readonly TimeSpan DefaultSessionLifetime = TimeSpan.FromHours(8);
     private static readonly TimeSpan RememberMeLifetime = TimeSpan.FromDays(30);
 
@@ -217,6 +219,17 @@ public sealed class SignedCookieAuthHandler(
             claims.Add(new Claim(ClaimTypes.Role, actorRole));
             claims.Add(new Claim("app_role", actorRole));
             claims.Add(new Claim("remember_me", payload.RememberMe ? "true" : "false"));
+        }
+
+        // Issue #12: read on every request, so changing the password lifts the block at once without a new cookie.
+        // It is the real person's credential that counts, also while an Admin is viewing as somebody else.
+        var mustChangePassword = await db.LocalCredentials.AsNoTracking()
+            .Where(c => c.UserId == actorUser.Id)
+            .Select(c => c.MustChangePassword)
+            .FirstOrDefaultAsync(Context.RequestAborted);
+        if (mustChangePassword)
+        {
+            claims.Add(new Claim(MustChangePasswordClaim, "true"));
         }
 
         Context.Items[AuthenticatedUserItemKey] = effectiveUser;

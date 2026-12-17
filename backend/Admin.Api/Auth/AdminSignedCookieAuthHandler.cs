@@ -24,6 +24,8 @@ public sealed class AdminSignedCookieAuthHandler(
     : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
 {
     public const string SchemeName = "SignedCookieAuth";
+    /// <summary>Issue #12: set while the signed-in person still has a temporary password. See MustChangePasswordMiddleware.</summary>
+    public const string MustChangePasswordClaim = "must_change_password";
     public const string CookieName = "samsync_session";
     private static readonly TimeSpan DefaultSessionLifetime = TimeSpan.FromHours(8);
     private static readonly TimeSpan RememberMeLifetime = TimeSpan.FromDays(30);
@@ -159,6 +161,16 @@ public sealed class AdminSignedCookieAuthHandler(
             new("app_role", actorRole),
             new("remember_me", payload.RememberMe ? "true" : "false"),
         };
+
+        // Issue #12: read on every request, so changing the password lifts the block at once without a new cookie.
+        var mustChangePassword = await db.LocalCredentials.AsNoTracking()
+            .Where(c => c.UserId == actorUser.Id)
+            .Select(c => c.MustChangePassword)
+            .FirstOrDefaultAsync(Context.RequestAborted);
+        if (mustChangePassword)
+        {
+            claims.Add(new Claim(MustChangePasswordClaim, "true"));
+        }
 
         var identity = new ClaimsIdentity(claims, SchemeName);
         var principal = new ClaimsPrincipal(identity);

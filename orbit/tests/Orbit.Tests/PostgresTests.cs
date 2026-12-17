@@ -122,7 +122,7 @@ INSERT INTO orbit.configurations (config_key, value_json) VALUES ('orbit.engagem
     static void Everything(NpgsqlDataSource owner, string asOrbit)
     {
         Guid rob = Person(owner, "rob@softcat.example", "Rob Test", pw), eve = Person(owner, "eve@softcat.example", "Eve Test", pw, false, "ReadOnly", "Delivery");
-        Person(owner, "new@softcat.example", "New Test", pw, true); Person(owner, "guess@softcat.example", "Guess Test", pw);
+        Guid newbie = Person(owner, "new@softcat.example", "New Test", pw, true); Person(owner, "guess@softcat.example", "Guess Test", pw);
         var s = With("ORBIT_SIGNIN", "samsync", "ConnectionStrings__Default", asOrbit, "AUTH_SIGNING_KEY", signingKey, "ORBIT_ADMIN_SITE", "https://admin.example", "ORBIT_SAMSYNC_SITE", "https://samsync.example", "ORBIT_LOCK_KEY", Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
         Action<Action> open = run => WebTests.Open(s, null, () => { at = WebTests.Address; run(); });
         Section("Signing in with SAMSync's email and password");
@@ -152,6 +152,7 @@ INSERT INTO orbit.configurations (config_key, value_json) VALUES ('orbit.engagem
             Check("a wrong password and an unknown email get the same answer", SignIn("rob@softcat.example", "nope").Text("error") == SignIn("nobody@softcat.example", "nope").Text("error") && raw.Contains("\"ok\":false"));
             Check("typing database code as an email does nothing", SignIn("' OR 1=1 --", pw).Code == "wrong");
             a = SignIn("new@softcat.example", pw); Check("a temporary password from the admin console asks for a new one, and doesn't let them in yet", !a.Ok && a.Code == "change" && cookie == "");
+            Check("nor does a SAMSync cookie of theirs, until they've chosen their own (issue #12)", Ask(Bake(new Theirs(newbie, "new@softcat.example", DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeSeconds()), signingKey), "op", "enter").Code == "signin");
             string mine = "Mine-" + Guid.NewGuid().ToString("N"), stillTemp = "SELECT c.must_change_password FROM shared.local_credentials c JOIN shared.users u ON u.id = c.user_id WHERE u.email = 'new@softcat.example'";
             Func<string, string, Answer> swap = (temp, next) => Ask(null, "op", "signin", "email", "new@softcat.example", "pass", temp, "newPass", next);
             Check("a new password shorter than 12 characters is refused", swap(pw, "short-one").Code == "pass" && cookie == "" && (bool)One(owner, stillTemp));
@@ -160,6 +161,7 @@ INSERT INTO orbit.configurations (config_key, value_json) VALUES ('orbit.engagem
             Check("as is keeping the temporary one", swap(pw, pw).Code == "pass" && cookie == "" && (bool)One(owner, stillTemp));
             Check("a wrong temporary password changes nothing", swap("nope", mine).Code == "wrong" && cookie == "" && (bool)One(owner, stillTemp));
             a = swap(pw, mine); Check("the right one swaps it for their own, and lets them in", a.Ok && a.Text("me", "name") == "New Test" && cookie != "" && !(bool)One(owner, stillTemp));
+            Check("and then their SAMSync cookie works here too", Ask(Bake(new Theirs(newbie, "new@softcat.example", DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeSeconds()), signingKey), "op", "enter").Ok);
             Check("their own password now works, and the temporary one doesn't", SignIn("new@softcat.example", mine).Ok && SignIn("new@softcat.example", pw).Code == "wrong");
             Check("it's stored the way SAMSync stores it, so SAMSync accepts it too", ((string)One(owner, "SELECT c.password_hash FROM shared.local_credentials c JOIN shared.users u ON u.id = c.user_id WHERE u.email = 'new@softcat.example'")).StartsWith("pbkdf2-sha256$310000$"));
             Check("sending a new password again after that changes nothing", swap(mine, "Another-one-123456").Ok && SignIn("new@softcat.example", mine).Ok);
