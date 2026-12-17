@@ -13,10 +13,19 @@ namespace SamSyncOrbit.Connectors.Adapters;
 public sealed partial class ServiceNowConnectorAdapter(
     OutboundUrlValidator urlValidator,
     IConnectorHttpClientFactory? httpClientFactory = null)
-    : ConnectorAdapterBase(urlValidator, httpClientFactory)
+    : ConnectorAdapterBase(urlValidator, httpClientFactory), IOAuthAuthorizationCodeAdapter
 {
     public const string SyncOriginTag = "SAMSyncOrbit";
     private const string DefaultTokenPath = "/oauth_token.do";
+
+    public string AuthorizePath => "/oauth_auth.do";
+
+    public Task<OAuthCodeExchangeResult> ExchangeAuthorizationCodeAsync(
+        ConnectorConnectionContext ctx,
+        string code,
+        string redirectUri,
+        CancellationToken ct = default)
+        => ExchangeAuthorizationCodeCoreAsync(ctx, DefaultTokenPath, code, redirectUri, ct);
 
     public override string PlatformType => "ServiceNow";
 

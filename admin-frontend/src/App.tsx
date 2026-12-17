@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { adminApi, ApiError } from './api/adminApi';
+import { ConnectionSignInReturn } from './components/ConnectionSignInReturn';
 import { Layout } from './components/Layout';
 import { ApiClientsPage } from './pages/ApiClientsPage';
 import { AuditLogPage } from './pages/AuditLogPage';
@@ -120,6 +121,7 @@ export const App: React.FC = () => {
 
   return (
     <BrowserRouter>
+      <ConnectionSignInReturn onToast={pushToast} />
       <Routes>
         <Route element={<Layout me={me} health={health} pendingRequests={pendingRequests} onLogout={handleLogout} />}>
           <Route path="/" element={<OverviewPage health={health} onRefreshGlobal={refreshState} />} />

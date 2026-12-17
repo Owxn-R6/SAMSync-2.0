@@ -9,7 +9,14 @@ public sealed record ConnectorConnectionContext(
     string AuthMode,
     string? TenantOrSiteKey,
     ConnectorCredentials? Credentials,
-    string? MetadataJson = null);
+    string? MetadataJson = null)
+{
+    /// <summary>
+    /// Called when the platform hands back a new refresh token (OAuthAuthorizationCode), so the caller can store it.
+    /// Without it a rotated refresh token would be lost and the next poll would need a new sign-in.
+    /// </summary>
+    public Func<string, CancellationToken, Task>? OnRefreshTokenRotated { get; init; }
+}
 
 public sealed record ConnectorTestResult(
     bool Succeeded,
@@ -84,4 +91,12 @@ public sealed record ConnectorOutboundResult(
     int? HttpStatusCode,
     string? ResponseJson,
     string? Message = null,
+    bool BlockedBySsrf = false);
+
+/// <summary>Outcome of swapping a sign-in code for tokens. Only the refresh token is kept; the message never holds a token.</summary>
+public sealed record OAuthCodeExchangeResult(
+    bool Succeeded,
+    int? HttpStatusCode,
+    string? RefreshToken,
+    string Message,
     bool BlockedBySsrf = false);

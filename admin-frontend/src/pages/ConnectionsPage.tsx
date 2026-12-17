@@ -16,6 +16,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { adminApi, ApiError } from '../api/adminApi';
+import { AUTHORIZATION_CODE_AUTH_MODE, SIGN_IN_STORAGE_KEY } from '../utils/oauthSignIn';
 import {
   AccountOption,
   BulkTestResponse,
@@ -402,6 +403,16 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
       onToast(err instanceof ApiError ? err.message : 'Draft test failed.', 'error');
     } finally {
       setTestingDraft(false);
+    }
+  };
+
+  const handleSignIn = async (c: PlatformConnection) => {
+    try {
+      const res = await adminApi.post<{ authorizeUrl: string; state: string }>(`/api/connections/${c.id}/oauth/start`);
+      sessionStorage.setItem(SIGN_IN_STORAGE_KEY, JSON.stringify({ connectionId: c.id, state: res.state }));
+      window.location.assign(res.authorizeUrl);
+    } catch (err) {
+      onToast(err instanceof ApiError ? err.message : 'Could not start the sign-in.', 'error');
     }
   };
 
@@ -917,6 +928,16 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
                       </td>
                       <td>
                         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                          {c.authMode === AUTHORIZATION_CODE_AUTH_MODE && (
+                            <button
+                              type="button"
+                              className="btn btn-sm"
+                              onClick={() => void handleSignIn(c)}
+                              title="Sign in to the platform as a user. Polls then run as that account."
+                            >
+                              <span>Sign in</span>
+                            </button>
+                          )}
                           <button
                             type="button"
                             className="btn btn-sm"
@@ -1442,6 +1463,12 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
                       </option>
                     ))}
                   </select>
+                  {authMode === AUTHORIZATION_CODE_AUTH_MODE && (
+                    <small className="muted">
+                      Save the client ID and secret, then use Sign in on the connection. The platform&apos;s OAuth app must
+                      list this console&apos;s address ({window.location.origin}/) as its redirect URL.
+                    </small>
+                  )}
                 </div>
                 <div className="field" style={{ gridColumn: '1 / -1' }}>
                   <label>Base URL (HTTPS required for live calls)</label>
