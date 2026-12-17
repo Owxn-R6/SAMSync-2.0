@@ -39,6 +39,7 @@ import { OrbitIndicatorsCard } from '../components/OrbitIndicatorsCard';
 import { useOrbitIndicators } from '../components/orbitIndicators';
 import { SnowAtlasCard } from '../components/SnowAtlasCard';
 import { useSnowAtlas } from '../components/snowAtlas';
+import { casesForAccount } from '../data/accountCases';
 import { retiredSummary } from '../data/accountStatus';
 import { Account, AccountContact, AccountProduct, AccountRenewal } from '../types';
 
@@ -50,6 +51,7 @@ type AccountTab =
   | 'intelligence'
   | 'snowatlas'
   | 'documents'
+  | 'cases'
   | 'hot';
 
 export const AccountDetailPage: React.FC = () => {
@@ -64,6 +66,7 @@ export const AccountDetailPage: React.FC = () => {
     renewals,
     projects,
     documents,
+    cases,
     notes,
     updateAccount,
     setAccountRetired,
@@ -194,6 +197,7 @@ export const AccountDetailPage: React.FC = () => {
   const myRenewals = renewals.filter((r) => r.accountId === sourceAccount.id);
   const myProjects = projects.filter((p) => p.accountId === sourceAccount.id);
   const myDocs = documents.filter((d) => d.accountId === sourceAccount.id);
+  const myCases = casesForAccount(cases, sourceAccount.id);
   const myNotes = notes.filter((n) => n.entityType === 'Account' && n.entityId === sourceAccount.id);
 
   const patch = (fields: Partial<Account>) => {
@@ -497,6 +501,12 @@ export const AccountDetailPage: React.FC = () => {
           onClick={() => setTab('documents')}
         >
           Documents ({myDocs.length})
+        </button>
+        <button
+          className={`tab-btn ${tab === 'cases' ? 'active' : ''}`}
+          onClick={() => setTab('cases')}
+        >
+          Cases ({myCases.length})
         </button>
         {draft.isHotCustomer && (
           <button
@@ -1156,6 +1166,55 @@ export const AccountDetailPage: React.FC = () => {
                 ))}
               </tbody>
             </table>
+          </div>
+        </div>
+      )}
+
+      {tab === 'cases' && (
+        <div className="card">
+          <div className="card-header">
+            <h3>Cases</h3>
+          </div>
+          <div className="card-body">
+            {myCases.length === 0 ? (
+              <p className="page-desc">No cases for this customer yet.</p>
+            ) : (
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Case Number</th>
+                    <th>Short Description</th>
+                    <th>Contact</th>
+                    <th>Assigned User</th>
+                    <th>State</th>
+                    <th>Priority</th>
+                    <th>Opened</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {myCases.map((c) => (
+                    <tr key={c.id} className="clickable" onClick={() => navigate(`/cases/${c.id}`)}>
+                      <td style={{ fontWeight: 600, color: 'var(--accent)' }}>
+                        {c.caseNumber}
+                        {c.isVendorCase && (
+                          <span className="badge badge-amber" style={{ marginLeft: 6 }} title="Vendor case">
+                            Vendor
+                          </span>
+                        )}
+                      </td>
+                      <td>{c.shortDescription}</td>
+                      <td>{c.contactName}</td>
+                      <td>{c.assignedUser}</td>
+                      <td>{c.state}</td>
+                      <td>
+                        <span className={`badge ${c.priority === 'P1' ? 'badge-red' : 'badge-amber'}`}>{c.priority}</span>
+                      </td>
+                      <td>{c.openedAt ? new Date(c.openedAt).toLocaleDateString('en-GB') : ''}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
           </div>
         </div>
       )}
