@@ -2,8 +2,10 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using SamSyncOrbit.Connectors.Abstractions;
+using SamSyncOrbit.Connectors.Adapters;
 using SamSyncOrbit.Connectors.Catalog;
 using SamSyncOrbit.Connectors.Secrets;
 using SamSyncOrbit.SharedData;
@@ -22,17 +24,6 @@ public sealed record UpsertPipelineSummary(
 public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> logger)
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
-
-    private static readonly Dictionary<string, string> AllowedContactPermissions =
-        new(StringComparer.OrdinalIgnoreCase)
-        {
-            ["Viewer"] = "Viewer",
-            ["Viewer with reports"] = "Viewer with reports",
-            ["User"] = "User",
-            ["Administrator"] = "Administrator",
-            ["System Administrator"] = "System Administrator",
-            ["Licensing Administrator"] = "Licensing Administrator"
-        };
 
     public async Task<UpsertPipelineSummary> UpsertAndProjectAsync(
         PlatformDbContext db,
@@ -66,6 +57,7 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
         var canonicalProjected = 0;
         var unmappedAccounts = 0;
         var skippedEcho = 0;
+        var unchangedExternalIds = new List<string>();
 
         var existingRecords = await db.ConnectorRecords
             .Where(r => r.ConnectionId == connection.Id && r.DatasetKey == datasetKey)
@@ -98,6 +90,7 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
                 string.Equals(existing.PayloadSha256, sha256, StringComparison.OrdinalIgnoreCase))
             {
                 unchanged++;
+                unchangedExternalIds.Add(externalId);
                 continue;
             }
 
@@ -178,6 +171,11 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
                 occurredAt: now);
         }
 
+        if (unchangedExternalIds.Count > 0 && IsFlexeraReleaseNotes(connection.PlatformType, datasetKey))
+        {
+            await TouchUnchangedReleaseNotesAsync(db, unchangedExternalIds, now, ct);
+        }
+
         await db.SaveChangesAsync(ct);
 
         return new UpsertPipelineSummary(
@@ -219,9 +217,7 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
         {
             return key switch
             {
-                "tenants" => await ProjectSnowAtlasTenantAsync(db, connection, externalId, rawPayloadJson, root, now, ct),
-                "devices_summary" => await ProjectSnowAtlasDevicesSummaryAsync(db, connection, externalId, rawPayloadJson, root, sourceUpdatedAt, now, ct),
-                "users" => await ProjectSnowAtlasUserAsync(db, connection, externalId, root, now, ct),
+                SnowAtlasDatasets.TechnicalHealth => await ProjectSnowAtlasTechnicalHealthAsync(db, connection, externalId, rawPayloadJson, now, ct),
                 _ => (connection.AccountId, "shared.connector_records", stagedRecordId, false, false)
             };
         }
@@ -246,8 +242,168 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
             return await ProjectFlexeraInventoryAsync(db, connection, externalId, rawPayloadJson, root, sourceUpdatedAt, now, ct);
         }
 
+        if (string.Equals(platform, FlexeraCommunityConnectorAdapter.Platform, StringComparison.OrdinalIgnoreCase) && key == "cases")
+        {
+            return await ProjectFlexeraCaseAsync(db, connection, externalId, root, sourceUpdatedAt, now, ct);
+        }
+
+        if (IsFlexeraReleaseNotes(platform, key))
+        {
+            return ProjectFlexeraReleaseNote(db, connection, externalId, root, now, await FindReleaseNoteAsync(db, externalId, ct));
+        }
+
         // CustomRest or unknown datasets stay in staging shared.connector_records
         return (connection.AccountId, "shared.connector_records", stagedRecordId, false, false);
+    }
+
+    private const string FlexeraCaseSource = "Flexera";
+
+    private static readonly string[] ClosedFlexeraStatuses = ["Closed", "Resolved", "Cancelled", "Canceled", "Solved"];
+
+    /// <summary>
+    /// A Flexera Community case (FlexeraCommunity / cases) into shared.cases, keyed by case_source 'Flexera' + vendor_case_ref
+    /// (the Flexera case number). case_number gets the same number unless another case already uses it (it is unique across
+    /// all sources). The case belongs to the connection's account, if the connection has one; there is no per-case account
+    /// mapping yet. Fields the read didn't include keep their previous values.
+    /// </summary>
+    private async Task<(Guid? AccountId, string? CanonicalEntityTable, Guid? CanonicalEntityId, bool Projected, bool UnmappedAccount)> ProjectFlexeraCaseAsync(
+        PlatformDbContext db,
+        SharedPlatformConnection connection,
+        string externalId,
+        JsonElement root,
+        DateTimeOffset? sourceUpdatedAt,
+        DateTimeOffset now,
+        CancellationToken ct)
+    {
+        var number = GetString(root, "caseNumber") ?? externalId;
+
+        var existing = db.Cases.Local.FirstOrDefault(c => c.CaseSource == FlexeraCaseSource && c.VendorCaseRef == number)
+            ?? await db.Cases.FirstOrDefaultAsync(c => c.CaseSource == FlexeraCaseSource && c.VendorCaseRef == number, ct);
+
+        var isNew = existing is null;
+        var entity = existing ?? new SharedCase
+        {
+            Id = Guid.NewGuid(),
+            CaseSource = FlexeraCaseSource,
+            VendorName = "Flexera",
+            VendorCaseRef = number,
+            OpenedAt = GetDateTimeOffset(root, "createdDate") ?? sourceUpdatedAt ?? now,
+            CreatedAt = now,
+        };
+
+        if (isNew)
+        {
+            var numberTaken = db.Cases.Local.Any(c => c.CaseNumber == number)
+                || await db.Cases.AnyAsync(c => c.CaseNumber == number, ct);
+            if (!numberTaken)
+            {
+                entity.CaseNumber = number;
+            }
+        }
+
+        if (connection.AccountId.HasValue && !entity.AccountId.HasValue)
+        {
+            entity.AccountId = connection.AccountId;
+        }
+
+        var status = GetString(root, "status");
+        var isClosed = GetBool(root, "isClosed")
+            ?? (status is null ? null : ClosedFlexeraStatuses.Any(s => status.Contains(s, StringComparison.OrdinalIgnoreCase)));
+
+        entity.VendorName = "Flexera";
+        entity.ShortDescription = Clip(GetString(root, "subject"), 1000) ?? entity.ShortDescription;
+        entity.Description = GetString(root, "description") ?? entity.Description;
+        entity.State = Clip(status, 200) ?? (string.IsNullOrWhiteSpace(entity.State) ? "Open" : entity.State);
+        entity.Priority = Clip(GetString(root, "priority", "severity"), 200) ?? entity.Priority;
+        if (isClosed.HasValue) entity.IsActive = !isClosed.Value;
+        entity.OpenedAt = GetDateTimeOffset(root, "createdDate") ?? entity.OpenedAt;
+        entity.ClosedAt = GetDateTimeOffset(root, "closedDate") ?? (isClosed == true ? entity.ClosedAt ?? sourceUpdatedAt ?? now : entity.ClosedAt);
+        entity.UpdatedAt = now;
+
+        if (isNew)
+        {
+            db.Cases.Add(entity);
+        }
+
+        AddAuditLog(
+            db,
+            isNew ? "CaseCreatedFromConnector" : "CaseUpdatedFromConnector",
+            "cases",
+            entity.Id,
+            new { connectionId = connection.Id, vendor = "Flexera", vendorCaseRef = number, state = entity.State },
+            now);
+
+        return (entity.AccountId, "shared.cases", entity.Id, true, false);
+    }
+
+    private static string? Clip(string? value, int max)
+        => value is null || value.Length <= max ? value : value[..max];
+
+    private static bool IsFlexeraReleaseNotes(string? platformType, string? datasetKey)
+        => string.Equals(platformType?.Trim(), "FlexeraDocs", StringComparison.OrdinalIgnoreCase) &&
+           string.Equals(datasetKey?.Trim(), FlexeraDatasets.ReleaseNotes, StringComparison.OrdinalIgnoreCase);
+
+    private static async Task<SharedVendorReleaseNote?> FindReleaseNoteAsync(PlatformDbContext db, string url, CancellationToken ct)
+        => db.VendorReleaseNotes.Local.FirstOrDefault(n => n.Url == url)
+           ?? await db.VendorReleaseNotes.FirstOrDefaultAsync(n => n.Url == url, ct);
+
+    /// <summary>
+    /// A Flexera release notes page (dataset release_notes) into shared.vendor_release_notes, keyed by URL.
+    /// last_checked_at moves on every read; last_changed_at only when the page's text hash changes.
+    /// Release notes belong to no customer, so the row has no account.
+    /// </summary>
+    private static (Guid? AccountId, string? CanonicalEntityTable, Guid? CanonicalEntityId, bool Projected, bool UnmappedAccount) ProjectFlexeraReleaseNote(
+        PlatformDbContext db,
+        SharedPlatformConnection connection,
+        string externalId,
+        JsonElement root,
+        DateTimeOffset now,
+        SharedVendorReleaseNote? existing)
+    {
+        var url = GetString(root, "url") ?? externalId;
+        var hash = GetString(root, "contentSha256") ?? string.Empty;
+
+        var isNew = existing is null;
+        var note = existing ?? new SharedVendorReleaseNote
+        {
+            Id = Guid.NewGuid(),
+            Vendor = "Flexera",
+            Url = url,
+            FirstSeenAt = now,
+            LastChangedAt = now,
+        };
+
+        if (!isNew && !string.Equals(note.ContentSha256, hash, StringComparison.OrdinalIgnoreCase))
+        {
+            note.LastChangedAt = now;
+        }
+
+        note.ConnectionId = connection.Id;
+        note.ProductSlug = GetString(root, "productSlug") ?? note.ProductSlug;
+        note.ProductName = GetString(root, "productName") ?? note.ProductName;
+        note.PageSlug = GetString(root, "pageSlug") ?? note.PageSlug;
+        note.Title = GetString(root, "title") ?? note.Title;
+        note.ContentText = GetString(root, "contentText") ?? string.Empty;
+        note.ContentHtml = GetString(root, "contentHtml") ?? string.Empty;
+        note.ContentSha256 = hash;
+        note.LastCheckedAt = now;
+
+        if (isNew)
+        {
+            db.VendorReleaseNotes.Add(note);
+        }
+
+        return (null, "shared.vendor_release_notes", note.Id, true, false);
+    }
+
+    /// <summary>Pages read again with nothing changed skip projection, but still count as checked.</summary>
+    private static async Task TouchUnchangedReleaseNotesAsync(PlatformDbContext db, List<string> urls, DateTimeOffset now, CancellationToken ct)
+    {
+        var notes = await db.VendorReleaseNotes.Where(n => urls.Contains(n.Url)).ToListAsync(ct);
+        foreach (var note in notes)
+        {
+            note.LastCheckedAt = now;
+        }
     }
 
     private async Task<(Guid? AccountId, string? CanonicalEntityTable, Guid? CanonicalEntityId, bool Projected, bool UnmappedAccount)> ProjectServiceNowAccountAsync(
@@ -460,8 +616,8 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
         // belongs to another ServiceNow record (or is demo data with the same number) is never taken over.
         if (existingCase is null && !string.IsNullOrWhiteSpace(number))
         {
-            existingCase = db.Cases.Local.FirstOrDefault(c => c.CaseNumber == number && c.ServicenowCaseId == null)
-                ?? await db.Cases.FirstOrDefaultAsync(c => c.CaseNumber == number && c.ServicenowCaseId == null, ct);
+            existingCase = db.Cases.Local.FirstOrDefault(c => c.CaseNumber == number && c.ServicenowCaseId == null && c.CaseSource != FlexeraCaseSource)
+                ?? await db.Cases.FirstOrDefaultAsync(c => c.CaseNumber == number && c.ServicenowCaseId == null && c.CaseSource != FlexeraCaseSource, ct);
         }
 
         var isNew = existingCase is null;
@@ -511,241 +667,102 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
         return (entity.AccountId, "shared.cases", entity.Id, true, false);
     }
 
-    private async Task<(Guid? AccountId, string? CanonicalEntityTable, Guid? CanonicalEntityId, bool Projected, bool UnmappedAccount)> ProjectSnowAtlasTenantAsync(
+    /// <summary>
+    /// A Snow Atlas reading (technical_health) is stored as Snow Atlas returned it, for ORBIT to score: one orbit.platform_checks row per
+    /// read with the whole reading in detail_json, the raw counts in summary_json and the Extenders in extender_agents_json, plus the tenant
+    /// ID in shared.account_identifiers, and that day's device counts in orbit.account_metrics_daily (scores left for ORBIT).
+    /// Nothing is scored, trended or raised here (Owen, 2026-12-16): ORBIT works the scores out.
+    /// The connection's own account wins, because each Snow Atlas connection belongs to one customer.
+    /// </summary>
+    private async Task<(Guid? AccountId, string? CanonicalEntityTable, Guid? CanonicalEntityId, bool Projected, bool UnmappedAccount)> ProjectSnowAtlasTechnicalHealthAsync(
         PlatformDbContext db,
         SharedPlatformConnection connection,
         string externalId,
         string rawPayloadJson,
-        JsonElement root,
         DateTimeOffset now,
         CancellationToken ct)
     {
-        var tenantId = GetString(root, "tenantId", "id") ?? externalId;
-        var slug = GetString(root, "slug");
-        var name = GetString(root, "name");
+        var tenantId = connection.TenantOrSiteKey?.Trim() is { Length: > 0 } t ? t : externalId;
+        var accountId = connection.AccountId
+            ?? await ResolveAccountIdAsync(db, connection, [("snow_atlas_tenant_id", tenantId)], ct);
 
-        var resolvedAccountId = await ResolveAccountIdAsync(
-            db,
-            connection,
-            [
-                ("snow_atlas_tenant_id", tenantId),
-                ("snow_atlas_slug", slug)
-            ],
-            ct);
+        await UpsertAccountIdentifierAsync(db, accountId, "snow_atlas_tenant_id", tenantId, connection.ConnectionName, null, isPrimary: true, now, ct);
 
-        await UpsertAccountIdentifierAsync(
-            db,
-            resolvedAccountId,
-            "snow_atlas_tenant_id",
-            tenantId,
-            name,
-            connection.TenantOrSiteKey,
-            isPrimary: true,
-            now,
-            ct);
-
-        if (!string.IsNullOrWhiteSpace(slug))
-        {
-            await UpsertAccountIdentifierAsync(
-                db,
-                resolvedAccountId,
-                "snow_atlas_slug",
-                slug,
-                name,
-                connection.TenantOrSiteKey,
-                isPrimary: false,
-                now,
-                ct);
-        }
-
-        if (!resolvedAccountId.HasValue)
+        if (!accountId.HasValue)
         {
             return (null, null, null, false, true);
         }
 
-        var check = new OrbitPlatformCheck
+        JsonObject reading;
+        try
         {
-            Id = Guid.NewGuid(),
-            AccountId = resolvedAccountId.Value,
-            ConnectionId = connection.Id,
-            SourcePlatform = "SnowAtlas",
-            Status = NormalizeCheckStatus(GetString(root, "status")),
-            CheckedAt = now,
-            StaleDeviceCount = GetInt(root, "staleDevices") ?? 0,
-            QuarantineCount = GetInt(root, "quarantineCount") ?? 0,
-            SummaryJson = rawPayloadJson
+            reading = JsonNode.Parse(rawPayloadJson) as JsonObject ?? throw new JsonException("Not an object");
+        }
+        catch (JsonException)
+        {
+            // Kept in connector_records only; nothing else changes
+            logger.LogWarning("Snow Atlas reading for connection {ConnectionId} isn't a JSON object, so it was only staged.", connection.Id);
+            return (accountId.Value, null, null, false, false);
+        }
+
+        static int? Count(JsonObject o, string key) =>
+            o[key] is JsonValue v && v.TryGetValue<int>(out var n) && n >= 0 ? n : null;
+
+        // The counts ORBIT and reports need most, pulled out so they can be read without opening the whole reading
+        var counts = new JsonObject
+        {
+            ["total"] = Count(reading, "total"),
+            ["reporting"] = Count(reading, "reporting"),
+            ["reportingDays"] = Count(reading, "reportingDays"),
+            ["old90"] = Count(reading, "old90"),
+            ["newestScan"] = reading["newestScan"] is JsonValue ns && ns.TryGetValue<string>(out var scan) ? scan : null,
+            ["errors"] = reading["errors"] is JsonObject e ? new JsonArray(e.Select(x => (JsonNode?)JsonValue.Create(x.Key)).ToArray()) : new JsonArray(),
         };
-        db.OrbitPlatformChecks.Add(check);
-
-        return (resolvedAccountId.Value, "orbit.platform_checks", check.Id, true, false);
-    }
-
-    private async Task<(Guid? AccountId, string? CanonicalEntityTable, Guid? CanonicalEntityId, bool Projected, bool UnmappedAccount)> ProjectSnowAtlasDevicesSummaryAsync(
-        PlatformDbContext db,
-        SharedPlatformConnection connection,
-        string externalId,
-        string rawPayloadJson,
-        JsonElement root,
-        DateTimeOffset? sourceUpdatedAt,
-        DateTimeOffset now,
-        CancellationToken ct)
-    {
-        var tenantId = GetString(root, "tenantId") ?? connection.TenantOrSiteKey ?? externalId;
-        var resolvedAccountId = await ResolveAccountIdAsync(
-            db,
-            connection,
-            [
-                ("snow_atlas_tenant_id", tenantId),
-                ("snow_atlas_slug", tenantId)
-            ],
-            ct);
-
-        if (!resolvedAccountId.HasValue)
-        {
-            return (null, null, null, false, true);
-        }
-
-        var totalDevices = GetInt(root, "totalDevices") ?? 0;
-        var activeDevices = GetInt(root, "activeDevices") ?? 0;
-        var staleDevices = GetInt(root, "staleDevices") ?? 0;
-        var quarantineCount = GetInt(root, "quarantineCount") ?? 0;
-        var extenderAgentsJson = GetRawJsonOrDefault(root, "extenderAgents", "[]");
-        var summaryJson = GetRawJsonOrDefault(root, "summary", rawPayloadJson);
 
         var check = new OrbitPlatformCheck
         {
             Id = Guid.NewGuid(),
-            AccountId = resolvedAccountId.Value,
+            AccountId = accountId.Value,
             ConnectionId = connection.Id,
             SourcePlatform = "SnowAtlas",
-            Status = quarantineCount > 0 || staleDevices > 0 ? "Warning" : "Healthy",
+            Status = "Unknown",   // not scored here: ORBIT decides the health
             CheckedAt = now,
-            StaleDeviceCount = staleDevices,
-            QuarantineCount = quarantineCount,
-            SummaryJson = summaryJson,
-            ExtenderAgentsJson = extenderAgentsJson,
+            StaleDeviceCount = Count(reading, "old90") ?? 0,
+            QuarantineCount = 0,
+            SummaryJson = counts.ToJsonString(),
+            ExtenderAgentsJson = reading["extenders"] is JsonArray ex ? ex.ToJsonString() : "[]",
             DetailJson = rawPayloadJson
         };
         db.OrbitPlatformChecks.Add(check);
 
-        var metricDate = DateOnly.FromDateTime((sourceUpdatedAt ?? now).UtcDateTime);
-        await UpsertDailyMetricAsync(
-            db,
-            resolvedAccountId.Value,
-            connection.Id,
-            metricDate,
-            "SnowAtlas",
-            totalDevices,
-            activeDevices,
-            staleDevices,
-            techHealthScore: null,
-            breakdownJson: summaryJson,
-            ct);
-
-        await EmitSignalsFromPayloadAsync(db, resolvedAccountId.Value, check.Id, root, now);
-
-        return (resolvedAccountId.Value, "orbit.platform_checks", check.Id, true, false);
-    }
-
-    private async Task<(Guid? AccountId, string? CanonicalEntityTable, Guid? CanonicalEntityId, bool Projected, bool UnmappedAccount)> ProjectSnowAtlasUserAsync(
-        PlatformDbContext db,
-        SharedPlatformConnection connection,
-        string externalId,
-        JsonElement root,
-        DateTimeOffset now,
-        CancellationToken ct)
-    {
-        var tenantId = GetString(root, "tenantId") ?? connection.TenantOrSiteKey;
-        var resolvedAccountId = await ResolveAccountIdAsync(
-            db,
-            connection,
-            [
-                ("snow_atlas_tenant_id", tenantId),
-                ("snow_atlas_slug", tenantId)
-            ],
-            ct);
-
-        if (!resolvedAccountId.HasValue)
+        // Today's device counts for the customer, so SAMSync, reports and ORBIT can read them without opening the reading.
+        // Only when the inventory part of the read worked. The scores are left for ORBIT to fill (null here, and a later
+        // reading on the same day never clears a score ORBIT has written).
+        if (Count(reading, "total") is int total)
         {
-            return (null, null, null, false, true);
-        }
-
-        var email = GetString(root, "email");
-        var username = GetString(root, "username") ?? externalId;
-        var fullName = GetString(root, "fullName", "name") ?? email ?? username;
-        var rawRole = GetString(root, "role");
-        var mappedPermission = MapContactPermission(rawRole);
-        var lastActiveAt = GetDateTimeOffset(root, "lastActiveAt");
-
-        SharedContact? contact = null;
-        if (!string.IsNullOrWhiteSpace(username))
-        {
-            contact = db.Contacts.Local.FirstOrDefault(c =>
-                    c.AccountId == resolvedAccountId.Value &&
-                    string.Equals(c.SnowPortalUsername, username, StringComparison.OrdinalIgnoreCase))
-                ?? await db.Contacts.FirstOrDefaultAsync(
-                    c => c.AccountId == resolvedAccountId.Value && c.SnowPortalUsername == username,
-                    ct);
-        }
-
-        if (contact is null && !string.IsNullOrWhiteSpace(email))
-        {
-            contact = db.Contacts.Local.FirstOrDefault(c =>
-                    c.AccountId == resolvedAccountId.Value &&
-                    string.Equals(c.Email, email, StringComparison.OrdinalIgnoreCase))
-                ?? await db.Contacts.FirstOrDefaultAsync(
-                    c => c.AccountId == resolvedAccountId.Value && c.Email != null && c.Email.ToLower() == email.ToLower(),
-                    ct);
-        }
-
-        var isNew = contact is null;
-        if (contact is null)
-        {
-            contact = new SharedContact
+            var breakdown = new JsonObject
             {
-                Id = Guid.NewGuid(),
-                AccountId = resolvedAccountId.Value,
-                FullName = fullName,
-                Email = email,
-                JobRole = rawRole,
-                AccountPermission = mappedPermission,
-                SnowPortalUsername = username,
-                ApplicationLastActiveAt = lastActiveAt,
-                IsImportedUser = true,
-                CreatedAt = now,
-                UpdatedAt = now
+                ["source"] = "SnowAtlas",
+                ["platformCheckId"] = check.Id.ToString(),
+                ["checkedAt"] = now.ToString("O"),
+                ["reportingDays"] = Count(reading, "reportingDays"),
+                ["seen"] = reading["seen"] is JsonObject seen ? seen.DeepClone() : null,
+                ["newestScan"] = counts["newestScan"]?.DeepClone(),
+                ["agentsChecked"] = Count(reading, "agentsChecked"),
+                ["extenders"] = reading["extenders"] is JsonArray exs ? exs.Count : null,
+                ["connectors"] = reading["connectors"] is JsonArray cons ? cons.Count : null,
+                ["errors"] = counts["errors"]?.DeepClone(),
             };
-            db.Contacts.Add(contact);
-        }
-        else
-        {
-            contact.FullName = fullName;
-            if (!string.IsNullOrWhiteSpace(email)) contact.Email = email;
-            if (!string.IsNullOrWhiteSpace(rawRole)) contact.JobRole = rawRole;
-            contact.AccountPermission = mappedPermission;
-            contact.SnowPortalUsername = username;
-            if (lastActiveAt.HasValue) contact.ApplicationLastActiveAt = lastActiveAt;
-            contact.IsImportedUser = true;
-            contact.UpdatedAt = now;
+            await UpsertDailyMetricAsync(db, accountId.Value, connection.Id, DateOnly.FromDateTime(now.UtcDateTime), "SnowAtlas",
+                totalDevices: total,
+                activeDevices: Math.Min(Count(reading, "reporting") ?? 0, total),
+                staleDevices: Count(reading, "old90") ?? 0,
+                techHealthScore: null,
+                breakdownJson: breakdown.ToJsonString(),
+                ct);
         }
 
-        AddAuditLog(
-            db,
-            isNew ? "ContactCreatedFromConnector" : "ContactUpdatedFromConnector",
-            "contacts",
-            contact.Id,
-            new
-            {
-                connectionId = connection.Id,
-                accountId = contact.AccountId,
-                username,
-                email,
-                rawRole,
-                mappedPermission
-            },
-            now);
-
-        return (resolvedAccountId.Value, "shared.contacts", contact.Id, true, false);
+        return (accountId.Value, "orbit.platform_checks", check.Id, true, false);
     }
 
     private async Task<(Guid? AccountId, string? CanonicalEntityTable, Guid? CanonicalEntityId, bool Projected, bool UnmappedAccount)> ProjectSnowSlmCustomerAsync(
@@ -1261,14 +1278,6 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
         return connection.AccountId;
     }
 
-    public static string? MapContactPermission(string? rawRole)
-    {
-        if (string.IsNullOrWhiteSpace(rawRole)) return null;
-        return AllowedContactPermissions.TryGetValue(rawRole.Trim(), out var canonical)
-            ? canonical
-            : null;
-    }
-
     public static string ComputeSha256Hex(string payload)
     {
         var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(payload));
@@ -1310,13 +1319,6 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
             DiffJson = diffJson,
             OccurredAt = occurredAt
         });
-    }
-
-    private static string NormalizeCheckStatus(string? raw)
-    {
-        if (string.IsNullOrWhiteSpace(raw)) return "Healthy";
-        var trimmed = raw.Trim();
-        return trimmed.Length > 40 ? trimmed[..40] : trimmed;
     }
 
     private static string NormalizeSignalSeverity(string? raw)

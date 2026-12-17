@@ -1,4 +1,4 @@
-FROM node:22-alpine AS build
+FROM public.ecr.aws/docker/library/node:22-alpine AS build
 WORKDIR /app
 
 COPY package*.json ./
@@ -7,7 +7,7 @@ RUN npm ci
 COPY . ./
 RUN npm run build
 
-FROM nginx:1.27-alpine AS runtime
+FROM public.ecr.aws/docker/library/nginx:1.27-alpine AS runtime
 ENV API_UPSTREAM_URL=http://localhost:5000
 
 COPY nginx.conf.template /etc/nginx/templates/default.conf.template

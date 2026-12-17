@@ -80,6 +80,7 @@ public sealed class AdminSchemaBootstrapService(
             CHECK (source_app IN ('samsync', 'orbit', 'admin', 'automation', 'notification'));
         """;
 
+    // KEEP IN STEP: the platform_type and case_source lists with the newest db/ script that sets them (022).
     private const string ConnectorSchemaBootstrapSql = """
         ALTER TABLE shared.platform_connections
             DROP CONSTRAINT IF EXISTS ck_platform_connections_type;
@@ -93,7 +94,9 @@ public sealed class AdminSchemaBootstrapService(
                 'ServiceNow',
                 'MicrosoftGraph',
                 'FlexeraOne',
-                'CustomRest'
+                'CustomRest',
+                'FlexeraDocs',
+                'FlexeraCommunity'
             ));
 
         ALTER TABLE shared.platform_connections
@@ -119,7 +122,7 @@ public sealed class AdminSchemaBootstrapService(
 
         ALTER TABLE shared.cases
             ADD CONSTRAINT ck_cases_source
-            CHECK (case_source IN ('ServiceNow', 'VendorEmail', 'HOT', 'Internal'));
+            CHECK (case_source IN ('ServiceNow', 'VendorEmail', 'HOT', 'Internal', 'Flexera'));
 
         CREATE TABLE IF NOT EXISTS shared.connection_datasets (
             id                       uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -174,6 +177,31 @@ public sealed class AdminSchemaBootstrapService(
 
         CREATE INDEX IF NOT EXISTS ix_connector_records_payload_gin
             ON shared.connector_records USING gin (payload_json);
+
+        -- KEEP IN STEP with db/021_flexera_release_notes.sql
+        CREATE TABLE IF NOT EXISTS shared.vendor_release_notes (
+            id              uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+            connection_id   uuid        REFERENCES shared.platform_connections(id) ON DELETE SET NULL,
+            vendor          text        NOT NULL DEFAULT 'Flexera',
+            url             text        NOT NULL,
+            product_slug    text        NOT NULL DEFAULT '',
+            product_name    text        NOT NULL DEFAULT '',
+            page_slug       text        NOT NULL DEFAULT '',
+            title           text        NOT NULL DEFAULT '',
+            content_text    text        NOT NULL DEFAULT '',
+            content_html    text        NOT NULL DEFAULT '',
+            content_sha256  text        NOT NULL DEFAULT '',
+            first_seen_at   timestamptz NOT NULL DEFAULT now(),
+            last_checked_at timestamptz NOT NULL DEFAULT now(),
+            last_changed_at timestamptz NOT NULL DEFAULT now(),
+            CONSTRAINT uq_vendor_release_notes_url UNIQUE (url)
+        );
+
+        CREATE INDEX IF NOT EXISTS ix_vendor_release_notes_product
+            ON shared.vendor_release_notes (vendor, product_slug);
+
+        CREATE INDEX IF NOT EXISTS ix_vendor_release_notes_changed
+            ON shared.vendor_release_notes (last_changed_at DESC);
 
         CREATE TABLE IF NOT EXISTS platform.connection_secrets (
             connection_id      uuid        PRIMARY KEY REFERENCES shared.platform_connections(id) ON DELETE CASCADE,
@@ -241,6 +269,11 @@ public sealed class AdminSchemaBootstrapService(
                 GRANT SELECT, INSERT, UPDATE, DELETE ON platform.connection_secrets TO role_admin_api;
                 GRANT SELECT ON platform.connector_test_logs TO role_admin_api;
                 GRANT SELECT, INSERT, UPDATE ON platform.outbound_sync_jobs TO role_admin_api;
+                GRANT SELECT ON shared.vendor_release_notes TO role_admin_api;
+            END IF;
+
+            IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'role_auto_engine') THEN
+                GRANT SELECT, INSERT, UPDATE ON shared.vendor_release_notes TO role_auto_engine;
             END IF;
 
             IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'role_auto_engine') THEN

@@ -22,10 +22,10 @@ public sealed partial class ConnectionsController(IServiceProvider services) : C
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     private static readonly string[] ValidPlatformTypes =
-        ["SnowAtlas", "SnowSLM", "Aternity", "ServiceNow", "MicrosoftGraph", "FlexeraOne", "CustomRest"];
+        ["SnowAtlas", "SnowSLM", "Aternity", "ServiceNow", "MicrosoftGraph", "FlexeraOne", "CustomRest", "FlexeraDocs", "FlexeraCommunity"];
 
     private static readonly string[] ValidAuthModes =
-        ["OAuthClientCredentials", "BasicApiKey", "BearerToken", "ManagedIdentity", "OBO"];
+        ["OAuthClientCredentials", "BasicApiKey", "BearerToken", "ManagedIdentity", "OBO", "None"];
 
     private static readonly string[] ValidDirections =
         ["Inbound", "Outbound", "Bidirectional"];
@@ -743,6 +743,11 @@ public sealed partial class ConnectionsController(IServiceProvider services) : C
             (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp))
         {
             return BadRequest(new { error = "Base URL must be a valid HTTP or HTTPS URL." });
+        }
+
+        if (!TryValidateSnowAtlas(matchedPlatform, payload.BaseUrl, payload.TenantOrSiteKey, out var atlasError))
+        {
+            return BadRequest(new { error = atlasError });
         }
 
         var hasNewCreds = TryBuildCredentials(payload.Credentials, out var creds);
@@ -1832,6 +1837,30 @@ public sealed partial class ConnectionsController(IServiceProvider services) : C
         };
     }
 
+    /// <summary>
+    /// A Snow Atlas connection names a region (never a free-typed address) and a tenant ID, the same rules ORBIT uses,
+    /// so a customer's key can only be sent to Snow Atlas itself. See SnowAtlasRegions.
+    /// </summary>
+    private static bool TryValidateSnowAtlas(string platformType, string? baseUrl, string? tenant, out string? error)
+    {
+        error = null;
+        if (!string.Equals(platformType, "SnowAtlas", StringComparison.Ordinal)) return true;
+        if (!SnowAtlasRegions.IsAllowedBaseUrl(baseUrl))
+        {
+            error = "Snow Atlas connections must use a Snow Atlas region address (https://<region>.snowsoftware.io for " +
+                    string.Join(", ", SnowAtlasRegions.Regions) + ", or the made-up Snow Atlas).";
+            return false;
+        }
+
+        if (!SnowAtlasRegions.IsValidTenantId(tenant?.Trim()))
+        {
+            error = "Fill in the Snow Atlas tenant ID: 2 to 100 letters, digits, dots, dashes or underscores.";
+            return false;
+        }
+
+        return true;
+    }
+
     private static bool TryValidate(
         SaveConnectionPayload payload,
         out string platformType,
@@ -1870,6 +1899,11 @@ public sealed partial class ConnectionsController(IServiceProvider services) : C
             return false;
         }
         platformType = matchedPlatform;
+
+        if (!TryValidateSnowAtlas(matchedPlatform, payload.BaseUrl, payload.TenantOrSiteKey, out error))
+        {
+            return false;
+        }
 
         var normalizedAuth = NormalizeAuthMode(payload.AuthMode);
         var matchedAuth = ValidAuthModes.FirstOrDefault(

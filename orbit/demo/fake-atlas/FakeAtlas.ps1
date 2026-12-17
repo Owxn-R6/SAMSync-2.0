@@ -48,13 +48,19 @@ function Get-TenantFromToken($Ctx) {
     $c = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($p)) | ConvertFrom-Json
     if ([long]$c.exp -lt [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()) { return $null }; $estate[[string]$c.tenant] } catch { $null }
 }
-# Snow Atlas filters look like: lastScanDate -ge "2026-12-04T10:00:00Z" and status -eq "Active"
+# Snow Atlas filters look like: (status -eq "Active") -and (lastScanDate -ge 2026-12-04T10:00:00Z)
+# Like the real one it refuses bad syntax: brackets are needed once there's -and, and a date in quotes is a string
 function Test-Filter($Item, [string]$Filter) {
   if (-not $Filter) { return $true }
-  foreach ($clause in ($Filter -split '\s+and\s+')) {
-    if ($clause -notmatch '^\s*(\w+)\s+-(eq|ne|ge|gt|le|lt|contains)\s+"?([^"]*)"?\s*$') { throw "BAD_FILTER" }
-    $f = $Matches[1]; $op = $Matches[2]; $val = $Matches[3]; $x = $Item.$f
-    if ($x -is [datetime]) { $y = [datetime]::Parse($val, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AdjustToUniversal -bor [Globalization.DateTimeStyles]::AssumeUniversal) } else { $x = [string]$x; $y = $val }
+  $clauses = @($Filter -split '\s+-and\s+')
+  foreach ($clause in $clauses) {
+    $pattern = if ($clauses.Count -gt 1) { '^\s*\(\s*(\w+)\s+-(eq|ne|ge|gt|le|lt|contains)\s+("[^"]*"|[^\s"()]+)\s*\)\s*$' } else { '^\s*(\w+)\s+-(eq|ne|ge|gt|le|lt|contains)\s+("[^"]*"|[^\s"()]+)\s*$' }
+    if ($clause -notmatch $pattern) { throw "BAD_FILTER" }
+    $f = $Matches[1]; $op = $Matches[2]; $raw = $Matches[3]; $quoted = $raw.StartsWith('"'); $val = $raw.Trim('"'); $x = $Item.$f
+    if ($x -is [datetime]) {
+      if ($quoted) { throw "BAD_FILTER" }
+      $y = [datetime]::Parse($val, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AdjustToUniversal -bor [Globalization.DateTimeStyles]::AssumeUniversal)
+    } else { $x = [string]$x; $y = $val }
     $ok = switch ($op) { 'eq' { $x -eq $y } 'ne' { $x -ne $y } 'ge' { $x -ge $y } 'gt' { $x -gt $y } 'le' { $x -le $y } 'lt' { $x -lt $y } 'contains' { ([string]$x) -like "*$y*" } }
     if (-not $ok) { return $false }
   }

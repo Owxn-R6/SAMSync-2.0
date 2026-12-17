@@ -10,6 +10,7 @@ using SamSyncOrbit.Connectors.Secrets;
 using SamSyncOrbit.SharedData;
 using SamSyncOrbit.SharedData.Entities;
 using SamSyncOrbit.SharedData.Messaging;
+using SamSyncOrbit.SnowAtlasHealth;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -19,6 +20,7 @@ builder.Services.AddHttpClient("notify-wake", client =>
 });
 
 builder.Services.AddConnectorPlatform(builder.Configuration);
+builder.Services.AddSnowAtlasHealth(builder.Configuration);
 builder.Services.AddSingleton<ConnectorUpsertPipeline>();
 builder.Services.AddSingleton<ConnectorSyncWorker>();
 
@@ -456,6 +458,28 @@ app.MapPost("/api/connectors/poll-due", async (
     var body = await TryReadOptionalJsonAsync<ConnectorTriggerRequest>(httpRequest, ct);
     var result = await connectorWorker.PollDueAsync(body?.TriggeredBy, ct);
     return Results.Ok(result);
+});
+
+// Records read by a push-only job (the Flexera case and release notes jobs, which use a headless browser).
+app.MapPost("/api/connectors/ingest", async (
+    PushedRecordsRequest? body,
+    IServiceProvider sp,
+    ConnectorSyncWorker connectorWorker,
+    CancellationToken ct) =>
+{
+    if (!HasPlatformDb(sp))
+    {
+        return Results.Json(new { error = "Database connection is not configured." }, statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+    if (body is null)
+    {
+        return Results.BadRequest(new { error = "A JSON body is required." });
+    }
+
+    var res = await connectorWorker.IngestPushedAsync(body, ct);
+    return res.StatusCode == StatusCodes.Status200OK
+        ? Results.Ok(res.Result)
+        : Results.Json(new { error = res.Error }, statusCode: res.StatusCode);
 });
 
 app.MapPost("/api/connectors/outbound/process", async (

@@ -11,7 +11,7 @@ This copy uses made-up data only. Real Snow Atlas addresses are refused (`RealCo
 
 | Folder | What it is |
 |---|---|
-| `src/Orbit.Core` | The service: accounts, access, saving, the Snow Atlas connector and the health score. Nothing in it depends on Windows, so it can move to Azure |
+| `src/Orbit.Core` | The service: accounts, access, saving, the Snow Atlas connector and the health score. Nothing in it depends on Windows, so it can move to Azure `Json.cs`, `SnowAtlas.cs`, `TechHealth.cs`, `MadeUpAtlas.cs` and `agent-lifecycle.json` are also compiled into `backend/SamSyncOrbit.SnowAtlas` for the Admin console, so run `dotnet build SamSync.sln` and its tests when you change them |
 | `src/Orbit.Desktop` | The window people open. Shows the pages and locks customer keys with Windows |
 | `src/Orbit.Web` | The Azure version: the same pages and rules in a browser, with SAMSync's sign-in and database |
 | `web` | The pages. Each team has its own folder in `web/northstar/teams` |

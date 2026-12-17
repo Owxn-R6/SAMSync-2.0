@@ -1,15 +1,21 @@
+# Build from the repository root (docker build -f backend/SamSync.Automation/Dockerfile .),
+# because SamSyncOrbit.SnowAtlas compiles ORBIT's Snow Atlas reader straight from orbit/src/Orbit.Core.
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 
-COPY SamSyncOrbit.SharedData/SamSyncOrbit.SharedData.csproj SamSyncOrbit.SharedData/
-COPY SamSyncOrbit.Connectors/SamSyncOrbit.Connectors.csproj SamSyncOrbit.Connectors/
-COPY SamSync.Automation/SamSync.Automation.csproj SamSync.Automation/
-RUN dotnet restore SamSync.Automation/SamSync.Automation.csproj
+COPY backend/SamSyncOrbit.SharedData/SamSyncOrbit.SharedData.csproj backend/SamSyncOrbit.SharedData/
+COPY backend/SamSyncOrbit.Connectors/SamSyncOrbit.Connectors.csproj backend/SamSyncOrbit.Connectors/
+COPY backend/SamSyncOrbit.SnowAtlas/SamSyncOrbit.SnowAtlas.csproj backend/SamSyncOrbit.SnowAtlas/
+COPY backend/SamSync.Automation/SamSync.Automation.csproj backend/SamSync.Automation/
+RUN dotnet restore backend/SamSync.Automation/SamSync.Automation.csproj
 
-COPY SamSyncOrbit.SharedData/ SamSyncOrbit.SharedData/
-COPY SamSyncOrbit.Connectors/ SamSyncOrbit.Connectors/
-COPY SamSync.Automation/ SamSync.Automation/
-RUN dotnet publish SamSync.Automation/SamSync.Automation.csproj -c Release -o /app/publish /p:UseAppHost=false
+COPY backend/SamSyncOrbit.SharedData/ backend/SamSyncOrbit.SharedData/
+COPY backend/SamSyncOrbit.Connectors/ backend/SamSyncOrbit.Connectors/
+COPY backend/SamSyncOrbit.SnowAtlas/ backend/SamSyncOrbit.SnowAtlas/
+COPY orbit/src/Orbit.Core/Json.cs orbit/src/Orbit.Core/SnowAtlas.cs orbit/src/Orbit.Core/TechHealth.cs orbit/src/Orbit.Core/MadeUpAtlas.cs orbit/src/Orbit.Core/
+COPY orbit/demo/fake-atlas/scenarios.json orbit/demo/fake-atlas/
+COPY backend/SamSync.Automation/ backend/SamSync.Automation/
+RUN dotnet publish backend/SamSync.Automation/SamSync.Automation.csproj -c Release -o /app/publish /p:UseAppHost=false
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app

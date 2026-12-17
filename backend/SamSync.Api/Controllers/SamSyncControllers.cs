@@ -84,6 +84,17 @@ public sealed class AccountsController(ISamSyncRepository repo) : ControllerBase
         return result is null ? NotFound() : Ok(result);
     }
 
+    /// <summary>
+    /// The account's latest Snow Atlas reading, as the automation engine stored it (figures only, nothing scored here).
+    /// </summary>
+    [HttpGet("{id}/snow-atlas")]
+    [Authorize(Policy = AuthorizationPolicies.AccountsRead)]
+    public async Task<ActionResult<SnowAtlasSummary>> GetSnowAtlas(string id, CancellationToken ct)
+    {
+        var result = await repo.GetSnowAtlasAsync(id, ct);
+        return result is null ? NotFound() : Ok(result);
+    }
+
     /// <summary>Deletes the account (Admins only). It disappears from SAMSync and ORBIT; the rows stay archived in the database.</summary>
     [HttpDelete("{id}")]
     [Authorize(Policy = AuthorizationPolicies.AccountsDelete)]

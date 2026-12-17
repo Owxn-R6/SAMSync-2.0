@@ -124,6 +124,7 @@ export const App: React.FC = () => {
           <Route path="/pages" element={<PageStudioPage onToast={pushToast} />} />
           <Route path="/document-studio" element={<DocumentStudioPage onToast={pushToast} />} />
           <Route path="/connections" element={<ConnectionsPage onToast={pushToast} />} />
+          <Route path="/snow-atlas" element={<Navigate to="/connections" replace />} />
           <Route path="/audit" element={<AuditLogPage onToast={pushToast} />} />
           <Route path="/docs" element={<DocsPage health={health} onToast={pushToast} />} />
           <Route path="*" element={<Navigate to="/" replace />} />

@@ -53,9 +53,16 @@ public static class ConnectorPlatformServiceCollectionExtensions
         services.TryAddSingleton<IConnectorHttpClientFactory, ValidatedSocketsHttpClientFactory>();
 
         services.AddSingleton<IConnectorAdapter, ServiceNowConnectorAdapter>();
-        services.AddSingleton<IConnectorAdapter, SnowAtlasConnectorAdapter>();
         services.AddSingleton<IConnectorAdapter, SnowSlmConnectorAdapter>();
         services.AddSingleton<IConnectorAdapter, AternityConnectorAdapter>();
+        services.AddSingleton<IConnectorAdapter>(sp =>
+            new FlexeraDocsConnectorAdapter(
+                sp.GetRequiredService<OutboundUrlValidator>(),
+                sp.GetRequiredService<IConnectorHttpClientFactory>()));
+        services.AddSingleton<IConnectorAdapter>(sp =>
+            new FlexeraCommunityConnectorAdapter(
+                sp.GetRequiredService<OutboundUrlValidator>(),
+                sp.GetRequiredService<IConnectorHttpClientFactory>()));
         services.AddSingleton<IConnectorAdapter>(sp =>
             new GenericRestOAuth2ConnectorAdapter(
                 sp.GetRequiredService<OutboundUrlValidator>(),

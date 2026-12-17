@@ -5,12 +5,14 @@ namespace SamSync.Automation.Tests;
 
 public class AutomationBootstrapTests
 {
-    // ExecuteSqlRaw formats the SQL with string.Format. A lone '{}' threw a FormatException once a minute on dev.
+    // ExecuteSqlRaw formats the SQL with string.Format, so an undoubled brace threw
+    // "Failure to parse near offset 550" on every start and the DDL never ran.
     [Fact]
-    public void AutomationRulesDdl_survives_string_format_and_keeps_the_jsonb_default()
+    public void BootstrapDdl_SurvivesExecuteSqlRawFormatting()
     {
-        var formatted = string.Format(System.Globalization.CultureInfo.InvariantCulture, AutomationBootstrap.AutomationRulesDdl);
-        Assert.Contains("DEFAULT '{}'::jsonb", formatted);
-        Assert.Contains("CREATE TABLE IF NOT EXISTS platform.automation_rules", formatted);
+        var sql = string.Format(AutomationBootstrap.DdlSql, Array.Empty<object>());
+
+        Assert.Contains("DEFAULT '{}'::jsonb", sql);
+        Assert.DoesNotContain("{{", sql);
     }
 }

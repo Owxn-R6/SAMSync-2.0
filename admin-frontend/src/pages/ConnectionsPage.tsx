@@ -24,6 +24,7 @@ import {
   ConnectorCredentialsInput,
   ConnectorDatasetDefinition,
   ConnectorTestLog,
+  ConnectorTestPreview,
   ConnectorTestResponse,
   DatasetPollResult,
   OutboundProcessResponse,
@@ -31,6 +32,20 @@ import {
   PlatformConnection,
 } from '../types';
 import { readOnlyByDefault } from './connectionDirection';
+import {
+  baseUrlFor,
+  DEMO_REGION,
+  DEMO_TENANTS,
+  demoDetails,
+  PERMISSIONS,
+  regionFor,
+  regionLabel,
+  SNOW_ATLAS_REGIONS,
+  SnowAtlasStep,
+} from './snowAtlas';
+import { ReadPreviewOverlay, StepList, TestOutcome } from './SnowAtlasParts';
+
+const SNOW_ATLAS = 'SnowAtlas';
 
 interface ConnectionsPageProps {
   onToast: (msg: string, kind?: 'info' | 'error') => void;
@@ -109,6 +124,17 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
   const [testingDraft, setTestingDraft] = useState(false);
   const [draftTestResult, setDraftTestResult] = useState<ConnectorTestResponse | null>(null);
 
+  // Snow Atlas connections: a region instead of a typed address, and the step-by-step permission test.
+  // The admin console only confirms the connection works: ORBIT scores the data the engine stores
+  const [atlasRegion, setAtlasRegion] = useState<string>(SNOW_ATLAS_REGIONS[0][0]);
+  const [atlasSteps, setAtlasSteps] = useState<Record<string, TestOutcome>>({});
+  const [openStepsId, setOpenStepsId] = useState<string | null>(null);
+  // What a Snow Atlas test read, by connection id, and the one shown in the overlay
+  const [atlasPreviews, setAtlasPreviews] = useState<Record<string, ConnectorTestPreview>>({});
+  const [previewShown, setPreviewShown] = useState<{ title: string; preview: ConnectorTestPreview } | null>(null);
+  const closePreview = useCallback(() => setPreviewShown(null), []);
+  const isAtlas = platformType === SNOW_ATLAS;
+
   // Tab 2: Polling, Datasets & Table Mapping
   const [selectedConnectionId, setSelectedConnectionId] = useState('');
   const [datasets, setDatasets] = useState<ConnectionDataset[]>([]);
@@ -150,6 +176,7 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
         }>('/api/connections'),
         adminApi.get<{ datasets: ConnectorDatasetDefinition[] }>('/api/connections/catalog'),
       ]);
+
       setConnections(connRes.connections ?? []);
       setAccounts(connRes.accounts ?? []);
       setPlatformTypes(connRes.platformTypes ?? []);
@@ -260,6 +287,7 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
     setIsEnabled(true);
     resetCredentialInputs();
     setDraftTestResult(null);
+    setAtlasRegion(SNOW_ATLAS_REGIONS[0][0]);
     setModalOpen(true);
   };
 
@@ -278,25 +306,42 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
     setIsEnabled(c.isEnabled);
     resetCredentialInputs();
     setDraftTestResult(null);
+    setAtlasRegion(regionFor(c.baseUrl) ?? SNOW_ATLAS_REGIONS[0][0]);
     setModalOpen(true);
+  };
+
+  // A Snow Atlas connection's address and sign-in come from the region; its metadata is kept as it was
+  const effective = () =>
+    isAtlas
+      ? { baseUrl: baseUrlFor(atlasRegion), authMode: 'OAuthClientCredentials', metadataJson: metadataJson || '{}' }
+      : { baseUrl, authMode, metadataJson };
+
+  const fillDemo = (key: string) => {
+    const d = demoDetails(key);
+    setAtlasRegion(DEMO_REGION);
+    setTenantOrSiteKey(d.tenantId);
+    setCredClientId(d.clientId);
+    setCredClientSecret(d.clientSecret);
+    if (!displayName.trim()) setDisplayName(`Snow Atlas (${key}, made up)`);
   };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
       const credentials = buildCredentialsInput();
+      const eff = effective();
       const payload = {
         accountId: accountId || null,
         platformType,
         displayName,
-        baseUrl,
-        tenantOrSiteKey,
-        authMode,
+        baseUrl: eff.baseUrl,
+        tenantOrSiteKey: tenantOrSiteKey.trim(),
+        authMode: eff.authMode,
         keyVaultSecretRef,
         isSpeShared,
         isEnabled,
         rateLimitRpm: Number(rateLimitRpm) || 60,
-        metadataJson,
+        metadataJson: eff.metadataJson,
         credentials,
       };
       if (editing) {
@@ -328,23 +373,25 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
   };
 
   const handleTestDraft = async () => {
-    if (!baseUrl.trim()) {
+    if (!isAtlas && !baseUrl.trim()) {
       onToast('Enter a Base URL before running Test Draft.', 'error');
       return;
     }
     setTestingDraft(true);
     setDraftTestResult(null);
     try {
+      const eff = effective();
       const res = await adminApi.post<ConnectorTestResponse>('/api/connections/test-draft', {
         connectionId: editing?.id ?? null,
         platformType,
-        baseUrl,
-        authMode,
-        tenantOrSiteKey,
-        metadataJson,
+        baseUrl: eff.baseUrl,
+        authMode: eff.authMode,
+        tenantOrSiteKey: tenantOrSiteKey.trim(),
+        metadataJson: eff.metadataJson,
         credentials: buildCredentialsInput(),
       });
       setDraftTestResult(res);
+      if (isAtlas && res.preview) setPreviewShown({ title: displayName.trim() || 'new connection', preview: res.preview });
       onToast(
         res.succeeded
           ? `Draft check succeeded (${res.latencyMs} ms)`
@@ -363,6 +410,15 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
     try {
       const res = await adminApi.post<ConnectorTestResponse>(`/api/connections/${c.id}/test`);
       setLastSingleTest(res);
+      if (c.platformType === SNOW_ATLAS) {
+        setAtlasSteps((t) => ({ ...t, [c.id]: { steps: (res.steps ?? []) as SnowAtlasStep[], succeeded: res.succeeded, message: res.message } }));
+        setOpenStepsId(c.id);
+        const preview = res.preview;
+        if (preview) {
+          setAtlasPreviews((p) => ({ ...p, [c.id]: preview }));
+          setPreviewShown({ title: c.displayName, preview });
+        }
+      }
       onToast(
         res.succeeded
           ? `Force Test succeeded for "${c.displayName}" (${res.latencyMs} ms)`
@@ -761,8 +817,10 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
                       </td>
                     </tr>
                   )}
-                  {connections.map((c) => (
-                    <tr key={c.id}>
+                  {connections.map((c) => {
+                    return (
+                    <React.Fragment key={c.id}>
+                    <tr>
                       <td>
                         <div>
                           <strong>{c.displayName}</strong>
@@ -779,8 +837,34 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
                       <td>
                         <span className="pill pill-muted">{c.platformType}</span>
                         <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 3 }}>
-                          {c.authMode} · {c.rateLimitRpm} RPM
+                          {c.platformType === SNOW_ATLAS
+                            ? `${regionLabel(regionFor(c.baseUrl))} · ${c.tenantOrSiteKey || 'no tenant'}`
+                            : `${c.authMode} · ${c.rateLimitRpm} RPM`}
                         </div>
+                        {c.platformType === SNOW_ATLAS && atlasSteps[c.id] && atlasSteps[c.id] !== 'waiting' && (
+                          <div style={{ marginTop: 4 }}>
+                            <button
+                              type="button"
+                              className="link-button"
+                              onClick={() => setOpenStepsId(openStepsId === c.id ? null : c.id)}
+                              aria-expanded={openStepsId === c.id}
+                            >
+                              <small>{openStepsId === c.id ? 'Hide test steps' : 'Show test steps'}</small>
+                            </button>
+                            {atlasPreviews[c.id] && (
+                              <>
+                                {' · '}
+                                <button
+                                  type="button"
+                                  className="link-button"
+                                  onClick={() => setPreviewShown({ title: c.displayName, preview: atlasPreviews[c.id] })}
+                                >
+                                  <small>What it read</small>
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        )}
                       </td>
                       <td>{c.accountName || 'Global / Shared'}</td>
                       <td>
@@ -871,7 +955,16 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
                         </div>
                       </td>
                     </tr>
-                  ))}
+                    {c.platformType === SNOW_ATLAS && openStepsId === c.id && atlasSteps[c.id] && (
+                      <tr className="atlas-detail-row">
+                        <td colSpan={8}>
+                          <StepList outcome={atlasSteps[c.id]} />
+                        </td>
+                      </tr>
+                    )}
+                    </React.Fragment>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -1261,6 +1354,8 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
         </div>
       )}
 
+      {previewShown && <ReadPreviewOverlay title={previewShown.title} preview={previewShown.preview} onClose={closePreview} />}
+
       {/* =================================================================== */}
       {/* MODAL 1: ADD / EDIT CONNECTION + WRITE-ONLY CREDENTIALS + DRAFT TEST */}
       {/* =================================================================== */}
@@ -1309,6 +1404,35 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
                     ))}
                   </select>
                 </div>
+                {isAtlas ? (
+                  <>
+                    <div className="field">
+                      <label htmlFor="atlas-region">Snow Atlas region</label>
+                      <select id="atlas-region" value={atlasRegion} onChange={(e) => setAtlasRegion(e.target.value)}>
+                        {SNOW_ATLAS_REGIONS.map(([r, n]) => (
+                          <option key={r} value={r}>
+                            {n} · {r}.snowsoftware.io
+                          </option>
+                        ))}
+                        <option value={DEMO_REGION}>Made-up Snow Atlas (demo data)</option>
+                      </select>
+                    </div>
+                    <div className="field">
+                      <label htmlFor="atlas-tenant">Tenant ID</label>
+                      <input
+                        id="atlas-tenant"
+                        type="text"
+                        required
+                        autoComplete="off"
+                        spellCheck={false}
+                        value={tenantOrSiteKey}
+                        onChange={(e) => setTenantOrSiteKey(e.target.value)}
+                        placeholder="From Snow Atlas › Settings › Tenant"
+                      />
+                    </div>
+                  </>
+                ) : (
+                <>
                 <div className="field">
                   <label>Auth Mode</label>
                   <select value={authMode} onChange={(e) => setAuthMode(e.target.value)}>
@@ -1366,13 +1490,48 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
                     placeholder="{}"
                   />
                 </div>
+                </>
+                )}
               </div>
 
+              {isAtlas && (
+                <>
+                  <p className="atlas-hint">
+                    In the customer's Snow Atlas: <strong>Settings › Application registrations › New</strong>, give it the read
+                    permissions below, then put its client ID and secret in the credentials. Test Draft checks each permission.
+                    Read only: once a Snow Atlas reading dataset is added, the engine stores counts and statuses (never device names or
+                    users) and ORBIT works out the health score from them.
+                  </p>
+                  <details className="atlas-more">
+                    <summary>Read permissions it needs</summary>
+                    <div className="atlas-perms">
+                      {PERMISSIONS.map(([perm, what]) => (
+                        <div key={perm}>
+                          <code>{perm}</code> <small>{what}</small>
+                        </div>
+                      ))}
+                    </div>
+                  </details>
+                  {atlasRegion === DEMO_REGION && (
+                    <div className="atlas-demo">
+                      <small>Fill in a made-up customer:</small>
+                      {DEMO_TENANTS.map((k) => (
+                        <button key={k} type="button" className="btn btn-sm" onClick={() => fillDemo(k)}>
+                          {k}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </>
+              )}
+
               <div style={{ display: 'flex', gap: 18, marginTop: 12 }}>
-                <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
-                  <input type="checkbox" checked={isSpeShared} onChange={(e) => setIsSpeShared(e.target.checked)} />
-                  SPE Shared Tenant
-                </label>
+                {!isAtlas && (
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
+                    <input type="checkbox" checked={isSpeShared} onChange={(e) => setIsSpeShared(e.target.checked)} />
+                    SPE Shared Tenant
+                  </label>
+                )}
                 <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
                   <input type="checkbox" checked={isEnabled} onChange={(e) => setIsEnabled(e.target.checked)} />
                   Enabled
@@ -1428,6 +1587,8 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
                       placeholder={editing?.hasCredentials ? '•••• (leave blank to keep)' : 'OAuth2 Client Secret'}
                     />
                   </div>
+                  {!isAtlas && (
+                  <>
                   <div className="field">
                     <label>API Key</label>
                     <input
@@ -1486,10 +1647,26 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
                       placeholder="read:devices write:cases"
                     />
                   </div>
+                  </>
+                  )}
                 </div>
               </div>
 
-              {draftTestResult && (
+              {isAtlas && draftTestResult?.steps && draftTestResult.steps.length > 0 && (
+                <StepList
+                  outcome={{ steps: draftTestResult.steps as SnowAtlasStep[], succeeded: draftTestResult.succeeded, message: draftTestResult.message }}
+                />
+              )}
+              {isAtlas && draftTestResult?.preview && (
+                <button
+                  type="button"
+                  className="link-button"
+                  onClick={() => draftTestResult.preview && setPreviewShown({ title: displayName.trim() || 'new connection', preview: draftTestResult.preview })}
+                >
+                  <small>What it read</small>
+                </button>
+              )}
+              {draftTestResult && !(isAtlas && draftTestResult.steps && draftTestResult.steps.length > 0) && (
                 <div
                   className={`banner ${draftTestResult.succeeded ? 'banner-info' : 'banner-error'}`}
                   style={{ marginTop: 14, marginBottom: 0 }}

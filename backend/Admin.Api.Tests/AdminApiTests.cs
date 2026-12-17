@@ -222,7 +222,7 @@ public sealed class AdminApiTests(WebApplicationFactory<Program> factory) : ICla
         {
             platformType = "SnowAtlas",
             displayName = "Test Snow Atlas",
-            baseUrl = "https://eu.snowsoftware.io/api",
+            baseUrl = "https://westeurope.snowsoftware.io",
             tenantOrSiteKey = "test-tenant",
             authMode = "OAuthClientCredentials",
             keyVaultSecretRef = "kv-test-snow-atlas",
@@ -240,6 +240,33 @@ public sealed class AdminApiTests(WebApplicationFactory<Program> factory) : ICla
         Assert.True((int?)auditRes!["total"] >= 1);
 
         var delRes = await client.DeleteAsync($"/api/connections/{connId}");
+        Assert.Equal(HttpStatusCode.OK, delRes.StatusCode);
+    }
+
+    [Fact]
+    public async Task Connections_accept_a_FlexeraDocs_connection_with_no_sign_in()
+    {
+        var client = factory.CreateClient();
+        var listed = await client.GetFromJsonAsync<JsonObject>("/api/connections");
+        Assert.Contains("FlexeraDocs", listed!["platformTypes"]!.AsArray().Select(n => (string?)n));
+        Assert.Contains("None", listed["authModes"]!.AsArray().Select(n => (string?)n));
+
+        var createRes = await client.PostAsJsonAsync("/api/connections", new
+        {
+            platformType = "FlexeraDocs",
+            displayName = "Flexera release notes",
+            baseUrl = "https://docs.flexera.com",
+            authMode = "None",
+            isEnabled = true,
+            metadataJson = "{\"batchSize\":30}",
+        });
+        Assert.Equal(HttpStatusCode.Created, createRes.StatusCode);
+        var created = await createRes.Content.ReadFromJsonAsync<JsonObject>();
+        Assert.Equal("FlexeraDocs", (string?)created!["platformType"]);
+        Assert.Equal("None", (string?)created["authMode"]);
+        Assert.False((bool?)created["hasCredentials"]);
+
+        var delRes = await client.DeleteAsync($"/api/connections/{(string?)created["id"]}");
         Assert.Equal(HttpStatusCode.OK, delRes.StatusCode);
     }
 
@@ -460,7 +487,8 @@ public sealed class AdminApiTests(WebApplicationFactory<Program> factory) : ICla
         {
             platformType = "SnowAtlas",
             displayName = "Demo Control Plane Atlas",
-            baseUrl = "https://eu.snowsoftware.io/api",
+            baseUrl = "https://westeurope.snowsoftware.io",
+            tenantOrSiteKey = "t-demo",
             authMode = "OAuthClientCredentials",
         });
         Assert.Equal(HttpStatusCode.Created, createRes.StatusCode);
@@ -469,10 +497,10 @@ public sealed class AdminApiTests(WebApplicationFactory<Program> factory) : ICla
         // Create dataset for connection
         var dsCreateRes = await client.PostAsJsonAsync($"/api/connections/{connId}/datasets", new
         {
-            datasetKey = "devices_summary",
+            datasetKey = "technical_health",
             pollingIntervalMinutes = 30,
             isEnabled = true,
-            selectedFields = new[] { "tenantId", "totalDevices", "staleDevices" },
+            selectedFields = new[] { "total", "reporting", "old90" },
         });
         Assert.Equal(HttpStatusCode.Created, dsCreateRes.StatusCode);
         var dsObj = await dsCreateRes.Content.ReadFromJsonAsync<JsonObject>();
@@ -497,7 +525,8 @@ public sealed class AdminApiTests(WebApplicationFactory<Program> factory) : ICla
         {
             connectionId = connId,
             platformType = "SnowAtlas",
-            baseUrl = "https://eu.snowsoftware.io/api",
+            baseUrl = "https://westeurope.snowsoftware.io",
+            tenantOrSiteKey = "t-demo",
             authMode = "OAuthClientCredentials",
         });
         Assert.Equal(HttpStatusCode.OK, testDraftRes.StatusCode);
@@ -580,7 +609,8 @@ public sealed class AdminApiTests(WebApplicationFactory<Program> factory) : ICla
             (await client.PostAsJsonAsync("/api/connections/test-draft", new
             {
                 platformType = "SnowAtlas",
-                baseUrl = "https://eu.snowsoftware.io/api",
+                baseUrl = "https://westeurope.snowsoftware.io",
+                tenantOrSiteKey = "t-demo",
             })).StatusCode);
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable,

@@ -9,6 +9,7 @@
   <ItemGroup>
     <ProjectReference Include="..\SamSyncOrbit.SharedData\SamSyncOrbit.SharedData.csproj" />
     <ProjectReference Include="..\SamSyncOrbit.Connectors\SamSyncOrbit.Connectors.csproj" />
+    <ProjectReference Include="..\SamSyncOrbit.SnowAtlas\SamSyncOrbit.SnowAtlas.csproj" />
   </ItemGroup>
 
 </Project>

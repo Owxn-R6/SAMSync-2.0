@@ -27,7 +27,11 @@ $sqlFiles = @(
     (Join-Path $scriptDir '016_account_people_lists.sql'),
     (Join-Path $scriptDir '017_orbit_account_indicators.sql'),
     (Join-Path $scriptDir '018_orbit_reads_samsync.sql'),
-    (Join-Path $scriptDir '019_account_retirement.sql')
+    (Join-Path $scriptDir '019_account_retirement.sql'),
+    (Join-Path $scriptDir '020_admin_reads_snow_atlas_health.sql'),
+    (Join-Path $scriptDir '021_flexera_release_notes.sql'),
+    (Join-Path $scriptDir '022_flexera_community_cases.sql'),
+    (Join-Path $scriptDir '023_samsync_reads_snow_atlas.sql')
 )
 
 $securePwd = Read-Host -AsSecureString "Enter PostgreSQL password for '$AdminUser'"

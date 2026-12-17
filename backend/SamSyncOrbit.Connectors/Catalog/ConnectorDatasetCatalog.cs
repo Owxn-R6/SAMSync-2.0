@@ -18,6 +18,11 @@ public sealed record ConnectorDatasetDefinition(
     IReadOnlyList<ConnectorColumnMapping> FixedColumnMappings,
     string? NaturalKey = null);
 
+public static class SnowAtlasDatasets
+{
+    public const string TechnicalHealth = "technical_health";
+}
+
 public static class ConnectorDatasetCatalog
 {
     public static IReadOnlyList<ConnectorDatasetDefinition> All { get; } =
@@ -103,66 +108,27 @@ public static class ConnectorDatasetCatalog
             ],
             NaturalKey: "servicenow_case_id / case_number"),
 
+        // ORBIT's Snow Atlas reading (orbit/src/Orbit.Core/SnowAtlas.cs), stored as read. ORBIT scores it; nothing is scored here.
+        // One record per connection per read. Counts, Extender/connector names and agent versions only: no device names or users.
         new ConnectorDatasetDefinition(
             PlatformType: "SnowAtlas",
-            DatasetKey: "tenants",
-            DisplayName: "Snow Atlas Tenants",
-            Direction: "Inbound",
-            TargetSchema: "shared",
-            TargetTable: "account_identifiers",
-            AvailableFields: ["tenantId", "slug", "name", "status", "staleDevices", "quarantineCount", "updatedAt"],
-            DefaultSelectedFields: ["tenantId", "slug", "name", "status", "staleDevices", "quarantineCount", "updatedAt"],
-            FixedColumnMappings:
-            [
-                new("tenantId", "shared.account_identifiers", "identifier_value", "identifier_type='snow_atlas_tenant_id'"),
-                new("slug", "shared.account_identifiers", "identifier_value", "identifier_type='snow_atlas_slug'"),
-                new("name", "shared.account_identifiers", "external_name"),
-                new("status", "orbit.platform_checks", "status", "source_platform='SnowAtlas'"),
-                new("staleDevices", "orbit.platform_checks", "stale_device_count"),
-                new("quarantineCount", "orbit.platform_checks", "quarantine_count"),
-            ],
-            NaturalKey: "(identifier_type, identifier_value)"),
-
-        new ConnectorDatasetDefinition(
-            PlatformType: "SnowAtlas",
-            DatasetKey: "devices_summary",
-            DisplayName: "Snow Atlas Device Health Summary",
+            DatasetKey: SnowAtlasDatasets.TechnicalHealth,
+            DisplayName: "Snow Atlas Reading (for ORBIT)",
             Direction: "Inbound",
             TargetSchema: "orbit",
             TargetTable: "platform_checks",
-            AvailableFields: ["tenantId", "totalDevices", "activeDevices", "staleDevices", "quarantineCount", "extenderAgents", "summary", "updatedAt"],
-            DefaultSelectedFields: ["tenantId", "totalDevices", "activeDevices", "staleDevices", "quarantineCount", "extenderAgents", "summary", "updatedAt"],
+            AvailableFields: ["total", "reporting", "seen", "old90", "newestScan", "extenders", "connectors", "agents", "agentsChecked", "latestExtender", "errors", "steps"],
+            DefaultSelectedFields: ["total", "reporting", "seen", "old90", "newestScan", "extenders", "connectors", "agents", "agentsChecked", "latestExtender", "errors", "steps"],
             FixedColumnMappings:
             [
-                new("totalDevices", "orbit.account_metrics_daily", "total_device_count"),
-                new("activeDevices", "orbit.account_metrics_daily", "active_device_count"),
-                new("staleDevices", "orbit.platform_checks", "stale_device_count"),
-                new("staleDevices", "orbit.account_metrics_daily", "stale_device_count"),
-                new("quarantineCount", "orbit.platform_checks", "quarantine_count"),
-                new("extenderAgents", "orbit.platform_checks", "extender_agents_json"),
-                new("summary", "orbit.platform_checks", "summary_json"),
-                new("summary", "orbit.account_metrics_daily", "breakdown_json"),
+                new("tenantId", "shared.account_identifiers", "identifier_value", "identifier_type='snow_atlas_tenant_id'"),
+                new("snapshot", "orbit.platform_checks", "detail_json", "The whole reading as Snow Atlas returned it, for ORBIT to score"),
+                new("total / reporting / old90 / newestScan / errors", "orbit.platform_checks", "summary_json", "The raw counts, so they can be read without the whole reading"),
+                new("old90", "orbit.platform_checks", "stale_device_count"),
+                new("extenders", "orbit.platform_checks", "extender_agents_json"),
+                new("(not scored)", "orbit.platform_checks", "status", "Always Unknown: ORBIT decides the health"),
             ],
-            NaturalKey: "(account_id, metric_date, source_platform)"),
-
-        new ConnectorDatasetDefinition(
-            PlatformType: "SnowAtlas",
-            DatasetKey: "users",
-            DisplayName: "Snow Atlas Portal Users",
-            Direction: "Inbound",
-            TargetSchema: "shared",
-            TargetTable: "contacts",
-            AvailableFields: ["id", "email", "fullName", "role", "username", "lastActiveAt", "tenantId"],
-            DefaultSelectedFields: ["id", "email", "fullName", "role", "username", "lastActiveAt", "tenantId"],
-            FixedColumnMappings:
-            [
-                new("email", "shared.contacts", "email"),
-                new("fullName", "shared.contacts", "full_name"),
-                new("role", "shared.contacts", "account_permission", "Validated against ck_contacts_permission; raw role saved to job_role"),
-                new("username", "shared.contacts", "snow_portal_username"),
-                new("lastActiveAt", "shared.contacts", "application_last_active_at"),
-            ],
-            NaturalKey: "(account_id, email) or snow_portal_username"),
+            NaturalKey: "(account_id, checked_at, source_platform)"),
 
         new ConnectorDatasetDefinition(
             PlatformType: "SnowSLM",
@@ -239,6 +205,53 @@ public static class ConnectorDatasetCatalog
                 new("summary", "orbit.account_metrics_daily", "breakdown_json"),
             ],
             NaturalKey: "(account_id, metric_date, source_platform='FlexeraOne')"),
+
+        // Flexera's public release notes (docs.flexera.com), one row per page. See FlexeraDocsConnectorAdapter.
+        new ConnectorDatasetDefinition(
+            PlatformType: "FlexeraDocs",
+            DatasetKey: "release_notes",
+            DisplayName: "Flexera Release Notes (docs.flexera.com)",
+            Direction: "Inbound",
+            TargetSchema: "shared",
+            TargetTable: "vendor_release_notes",
+            AvailableFields: ["url", "productSlug", "productName", "pageSlug", "title", "contentText", "contentHtml", "contentSha256"],
+            DefaultSelectedFields: ["url", "productSlug", "productName", "pageSlug", "title", "contentText", "contentHtml", "contentSha256"],
+            FixedColumnMappings:
+            [
+                new("url", "shared.vendor_release_notes", "url"),
+                new("productSlug", "shared.vendor_release_notes", "product_slug"),
+                new("productName", "shared.vendor_release_notes", "product_name"),
+                new("pageSlug", "shared.vendor_release_notes", "page_slug"),
+                new("title", "shared.vendor_release_notes", "title"),
+                new("contentText", "shared.vendor_release_notes", "content_text"),
+                new("contentHtml", "shared.vendor_release_notes", "content_html", "Unsanitised page HTML; sanitise before showing it"),
+                new("contentSha256", "shared.vendor_release_notes", "content_sha256", "last_changed_at moves only when this changes"),
+            ],
+            NaturalKey: "url"),
+
+        // Flexera Community support cases, sent in every 30 minutes by the Flexera case job (backend/SamSync.FlexeraCases).
+        new ConnectorDatasetDefinition(
+            PlatformType: "FlexeraCommunity",
+            DatasetKey: "cases",
+            DisplayName: "Flexera Community Support Cases",
+            Direction: "Inbound",
+            TargetSchema: "shared",
+            TargetTable: "cases",
+            AvailableFields: ["caseNumber", "recordId", "subject", "status", "priority", "severity", "product", "accountName", "contactName", "description", "createdDate", "lastModifiedDate", "closedDate", "isClosed", "fields"],
+            DefaultSelectedFields: ["caseNumber", "recordId", "subject", "status", "priority", "severity", "product", "accountName", "contactName", "description", "createdDate", "lastModifiedDate", "closedDate", "isClosed", "fields"],
+            FixedColumnMappings:
+            [
+                new("caseNumber", "shared.cases", "vendor_case_ref", "case_source='Flexera', vendor_name='Flexera'"),
+                new("caseNumber", "shared.cases", "case_number", "Only when no other case already has that number"),
+                new("subject", "shared.cases", "short_description"),
+                new("description", "shared.cases", "description"),
+                new("status", "shared.cases", "state"),
+                new("priority", "shared.cases", "priority"),
+                new("isClosed", "shared.cases", "is_active", "Inverted; falls back to the status"),
+                new("createdDate", "shared.cases", "opened_at"),
+                new("closedDate", "shared.cases", "closed_at"),
+            ],
+            NaturalKey: "(case_source='Flexera', vendor_case_ref)"),
 
         new ConnectorDatasetDefinition(
             PlatformType: "CustomRest",

@@ -235,11 +235,18 @@ public class SnowAtlas : IDisposable
             // Counted for every window a customer can be set to, so changing the window never needs a new read
             // KEEP IN STEP: WINDOWS in technical-health.js, the choices people get
             var seen = new Dictionary<string, object>(); s["reportingDays"] = days; s["seen"] = seen;
-            foreach (int d in new[] { 7, 14, 30, days }.Distinct().OrderBy(d => d)) seen[d.ToString()] = Count("status -eq \"Active\" and lastScanDate -ge \"" + Iso(now.AddDays(-d)) + "\"");
+            // CAREFUL: Snow Atlas's filter syntax: "-and" between brackets, and dates unquoted (a quoted date is a string, and it answers 400)
+            foreach (int d in new[] { 7, 14, 30, days }.Distinct().OrderBy(d => d)) seen[d.ToString()] = Count("(status -eq \"Active\") -and (lastScanDate -ge " + Iso(now.AddDays(-d)) + ")");
             s["reporting"] = seen[days.ToString()];
-            s["old90"] = Count("lastScanDate -lt \"" + Iso(now.AddDays(-90)) + "\"");
-            var newest = Items(Get("/api/sam/estate/v1/computers?page_size=1&sort=lastScanDate:desc")).FirstOrDefault();
-            s["newestScan"] = newest == null ? null : Json.Str(newest, "lastScanDate");
+            s["old90"] = Count("lastScanDate -lt " + Iso(now.AddDays(-90)));
+            // Not every field can be sorted on. If Snow Atlas refuses this sort, the newest scan is left unknown rather than losing the counts
+            s["newestScan"] = null;
+            try
+            {
+                var newest = Items(Get("/api/sam/estate/v1/computers?page_size=1&sort=lastScanDate:desc")).FirstOrDefault();
+                s["newestScan"] = newest == null ? null : Json.Str(newest, "lastScanDate");
+            }
+            catch (AtlasException e) when (e.Status == 400) { }
         });
 
         // 5. Agent versions: counts per major.minor from the most recently scanned active devices, up to 5,000

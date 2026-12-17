@@ -122,21 +122,31 @@ public class MadeUpAtlas : HttpMessageHandler
         if (!int.TryParse(q["page_number"], out page)) page = 1;
         size = Math.Clamp(size, 1, 1000); page = Math.Max(1, page);
         IEnumerable<Device> found = c.Devices;
-        foreach (string clause in Regex.Split(q["filter"] ?? "", @"\s+and\s+").Where(x => x != "")) { var keep = Filter(clause, now); found = found.Where(keep); }
+        var clauses = Regex.Split(q["filter"] ?? "", @"\s+-and\s+").Where(x => x != "").ToList();
+        foreach (string clause in clauses) { var keep = Filter(clause, now, clauses.Count > 1); found = found.Where(keep); }
         if (q["sort"] == "lastScanDate:desc") found = found.OrderBy(d => d.Hours);
         var all = found.ToList();
         return Make("items", all.Skip((page - 1) * size).Take(size).Select(d => Make("status", d.Status, "lastScanDate", ago(d.Hours), "clientVersion", d.Version, "operatingSystem", d.System)).ToList(),
             "pagination", Make("page_number", page, "page_size", size, "total_items", all.Count, "total_pages", (all.Count + size - 1) / size));
     }
 
-    // Snow Atlas filters look like: lastScanDate -ge "2026-12-04T10:00:00Z" and status -eq "Active"
-    static Func<Device, bool> Filter(string clause, DateTime now)
+    // Snow Atlas filters look like: (status -eq "Active") -and (lastScanDate -ge 2026-12-04T10:00:00Z)
+    // Like the real one it answers 400 when the syntax is off: brackets are needed once there's -and, and a date in quotes is a string
+    static Func<Device, bool> Filter(string clause, DateTime now, bool bracketed)
     {
-        var m = Regex.Match(clause, "^\\s*(\\w+)\\s+-(eq|ne|ge|gt|le|lt)\\s+\"?([^\"]*)\"?\\s*$");
+        var m = Regex.Match(clause, bracketed
+            ? "^\\s*\\(\\s*(\\w+)\\s+-(eq|ne|ge|gt|le|lt)\\s+(\"[^\"]*\"|[^\\s\"()]+)\\s*\\)\\s*$"
+            : "^\\s*(\\w+)\\s+-(eq|ne|ge|gt|le|lt)\\s+(\"[^\"]*\"|[^\\s\"()]+)\\s*$");
         if (!m.Success) throw new FormatException();
-        string field = m.Groups[1].Value, op = m.Groups[2].Value, value = m.Groups[3].Value;
+        string field = m.Groups[1].Value, op = m.Groups[2].Value, raw = m.Groups[3].Value;
+        bool quoted = raw.StartsWith("\"");
+        string value = quoted ? raw.Substring(1, raw.Length - 2) : raw;
         Func<Device, int> compare;
-        if (field == "lastScanDate") { var when = DateTime.Parse(value, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal); compare = d => now.AddHours(-d.Hours).CompareTo(when); }
+        if (field == "lastScanDate")
+        {
+            if (quoted) throw new FormatException();
+            var when = DateTime.Parse(value, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal); compare = d => now.AddHours(-d.Hours).CompareTo(when);
+        }
         else if (field == "status") compare = d => string.Compare(d.Status, value, StringComparison.OrdinalIgnoreCase);
         else throw new FormatException();
         return d => { int x = compare(d); return op == "eq" ? x == 0 : op == "ne" ? x != 0 : op == "ge" ? x >= 0 : op == "gt" ? x > 0 : op == "le" ? x <= 0 : x < 0; };

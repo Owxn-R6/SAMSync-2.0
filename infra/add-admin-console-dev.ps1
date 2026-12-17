@@ -56,8 +56,10 @@ if (-not $signingKey) { throw "$apiApp has no auth-signing-key secret, so Admin 
 
 if (-not $encKey) {
     Write-Host "$autoApp has no CONNECTOR_ENCRYPTION_KEY yet. Making one..." -ForegroundColor Yellow
+    # Works in Windows PowerShell 5.1 as well as PowerShell 7 (RandomNumberGenerator.Fill is 7-only)
     $bytes = New-Object byte[] 32
-    [System.Security.Cryptography.RandomNumberGenerator]::Fill($bytes)
+    $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+    try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
     $encKey = [Convert]::ToBase64String($bytes)
     az containerapp secret set -n $autoApp -g $ResourceGroupName --secrets "connector-encryption-key=$encKey" --output none
     if ($LASTEXITCODE -ne 0) { throw "Couldn't save the key on $autoApp." }
@@ -85,11 +87,22 @@ if ($internalKey) {
     $envVars += 'INTERNAL_SERVICE_KEY=secretref:internal-service-key'
 }
 
+# The GHCR images are private: reuse the registry sign-in the automation app already pulls with
+$registryArgs = @()
+$registry = az containerapp registry list -n $autoApp -g $ResourceGroupName --query "[?server=='ghcr.io'] | [0]" -o json | ConvertFrom-Json
+if ($registry -and $registry.username -and $registry.passwordSecretRef) {
+    $registryPassword = Get-AppSecret $autoApp $registry.passwordSecretRef
+    if ($registryPassword) {
+        $registryArgs = @('--registry-server', 'ghcr.io', '--registry-username', $registry.username, '--registry-password', $registryPassword)
+    }
+}
+if (-not $registryArgs) { Write-Warning "$autoApp has no ghcr.io registry sign-in. That's fine only if the images are public." }
+
 Write-Host "Creating $adminApp from $image (internal only for now)..." -ForegroundColor Cyan
 az containerapp create -n $adminApp -g $ResourceGroupName --environment $envId `
     --image $image --target-port 8080 --ingress internal `
     --cpu 0.25 --memory 0.5Gi --min-replicas 0 --max-replicas 1 `
-    --secrets @secrets --env-vars @envVars --output none
+    @registryArgs --secrets @secrets --env-vars @envVars --output none
 if ($LASTEXITCODE -ne 0) { throw "Couldn't create $adminApp." }
 
 Write-Host "Allowing only $AllowedClientIp..." -ForegroundColor Cyan
