@@ -12,7 +12,7 @@
 These are the same two the old ORBIT used, so the address hasn't changed. The old one is in GitHub's history.
 
 - **Sign-in:** ORBIT's own sign-in page, with the same email and password as SAMSync.
-- **People:** managed in the admin console, for SAMSync and ORBIT together. ORBIT has no list of its own here: **People & access** in its menu opens the console. Changes there work in ORBIT straight away.
+- **People:** managed in the admin console, for SAMSync and ORBIT together. ORBIT has no list of its own here, and its menu has no People & access or Sources (customers come from SAMSync). Changes in the console work in ORBIT straight away.
 
 | In the admin console | In ORBIT |
 |---|---|
@@ -43,7 +43,7 @@ It copies the database connection and sign-in key from SAMSync's own app without
 
 1. On the VPN, the address opens ORBIT's sign-in page. Off the VPN, it doesn't open.
 2. Anybody active in the admin console signs in with their SAMSync password. Make sure at least one Admin there can get in.
-3. As an Admin, **People & access** in the menu opens the admin console. Change something in ORBIT, and it shows on the console's audit page.
+3. As an Admin, open the admin console from SAMSync. Change something in ORBIT, and it shows on the console's audit page.
 
 If it says "ORBIT isn't ready yet", the reason is in `ca-orbit-api-dev`'s log. The first page can take up to a minute: Azure puts ORBIT to sleep when nobody is using it.
 
