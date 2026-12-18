@@ -129,6 +129,8 @@ export interface AccountContact {
   flagOnHealthcheck: boolean;
   isLeadContact: boolean;
   serviceNowId?: string;
+  /** Read-only, from the API: 'Main' (ServiceNow's primary contact, else the lead), 'Backup' (the most recently changed of the rest) or ''. */
+  contactRole?: 'Main' | 'Backup' | '';
 }
 
 export interface AccountProduct {

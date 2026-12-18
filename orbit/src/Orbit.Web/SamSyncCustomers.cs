@@ -146,6 +146,7 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
             var c = new Dictionary<string, object> { { "id", key }, { "n", s(a[1]) }, { "sn", s(a[2]) }, { "am", s(a[3]) }, { "active", yes(a[4]) && !yes(a[5]) }, { "lapsed", yes(a[5]) } };
             // Main contact: ServiceNow's primary contact for the account, otherwise the one SAMSync has as lead. Backup: the most recently changed of the rest,
             // so there's someone else to try. Then everyone else, as SAMSync lists them. Each is [name, job, main?, from ServiceNow?, backup?]
+            // KEEP IN STEP with backend/SamSync.Api/Data/ContactRoles.cs, which picks the same two for SAMSync's account page
             var people = con[key].Where(r => s(r[1]) != "").ToList();
             string primary; primaryOf.TryGetValue(key, out primary);
             var main = !string.IsNullOrEmpty(primary) ? people.FirstOrDefault(r => r.Length > 5 && s(r[5]) == primary) : null;

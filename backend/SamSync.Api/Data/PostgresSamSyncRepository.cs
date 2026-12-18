@@ -1255,7 +1255,43 @@ public sealed class PostgresSamSyncRepository(
             .OrderBy(c => c.FullName)
             .ToListAsync(ct);
         var now = DateTimeOffset.UtcNow;
-        return contacts.Select(c => ToContactDto(c, now)).ToList();
+        var dtos = contacts.Select(c => ToContactDto(c, now)).ToList();
+        await MarkMainAndBackupAsync(contacts, dtos, ct);
+        return dtos;
+    }
+
+    /// <summary>Sets each contact's ContactRole (Main or Backup, see ContactRoles), from what the admin console's ServiceNow sync keeps
+    /// in shared.connector_records: each account's primary contact, and when ServiceNow last changed each contact.</summary>
+    private async Task MarkMainAndBackupAsync(List<SharedContact> contacts, List<AccountContact> dtos, CancellationToken ct)
+    {
+        if (contacts.Count == 0) return;
+        var accountIds = contacts.Select(c => (Guid?)c.AccountId).Distinct().ToList();
+        var primaries = (await db.ConnectorRecords.AsNoTracking()
+                .Where(r => r.PlatformType == "ServiceNow" && r.DatasetKey == "accounts" && r.ArchivedAt == null && accountIds.Contains(r.CanonicalEntityId))
+                .Select(r => new { r.CanonicalEntityId, r.PayloadJson, r.SyncedAt })
+                .ToListAsync(ct))
+            .GroupBy(r => r.CanonicalEntityId!.Value)
+            .ToDictionary(g => g.Key, g => ContactRoles.PrimaryFromPayload(g.OrderByDescending(r => r.SyncedAt).First().PayloadJson));
+        var snIds = contacts.Where(c => !string.IsNullOrWhiteSpace(c.ServicenowContactId)).Select(c => c.ServicenowContactId!).Distinct().ToList();
+        var changed = snIds.Count == 0
+            ? new Dictionary<string, DateTimeOffset>()
+            : (await db.ConnectorRecords.AsNoTracking()
+                    .Where(r => r.PlatformType == "ServiceNow" && r.DatasetKey == "contacts" && r.ArchivedAt == null && r.SourceUpdatedAt != null && snIds.Contains(r.ExternalId))
+                    .Select(r => new { r.ExternalId, r.SourceUpdatedAt })
+                    .ToListAsync(ct))
+                .GroupBy(r => r.ExternalId)
+                .ToDictionary(g => g.Key, g => g.Max(r => r.SourceUpdatedAt!.Value));
+
+        var byId = dtos.ToDictionary(d => d.Id);
+        foreach (var account in contacts.GroupBy(c => c.AccountId))
+        {
+            var people = account.Select(c => new ContactRoles.Person(c.Id.ToString(), c.FullName, c.IsLeadContact, c.ServicenowContactId,
+                !string.IsNullOrWhiteSpace(c.ServicenowContactId) && changed.TryGetValue(c.ServicenowContactId!, out var t) ? t : c.UpdatedAt)).ToList();
+            primaries.TryGetValue(account.Key, out var primary);
+            var (main, backup) = ContactRoles.Pick(people, primary);
+            if (main is not null) byId[main].ContactRole = ContactRoles.Main;
+            if (backup is not null) byId[backup].ContactRole = ContactRoles.Backup;
+        }
     }
 
     public async Task<ContactMutationResult> CreateContactAsync(AccountContact contact, string actorEmail, CancellationToken ct = default)

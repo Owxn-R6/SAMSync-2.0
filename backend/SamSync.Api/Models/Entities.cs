@@ -83,6 +83,8 @@ public sealed class AccountContact
     public bool FlagOnHealthcheck { get; set; }
     public bool IsLeadContact { get; set; }
     public string? ServiceNowId { get; set; }
+    /// <summary>Read-only: "Main", "Backup" or "" (see ContactRoles). Worked out when contacts are read; never saved.</summary>
+    public string ContactRole { get; set; } = string.Empty;
 }
 
 public sealed class AccountRenewal

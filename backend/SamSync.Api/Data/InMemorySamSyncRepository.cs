@@ -377,6 +377,13 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         foreach (var c in store.Contacts)
         {
             c.FlagOnHealthcheck = AccountItemValidation.IsFlagged(AccountItemValidation.ParseDate(c.LastActivityDate), now);
+            c.ContactRole = string.Empty;
+        }
+        // Main and Backup by the same rule as the database version. There's no ServiceNow sync here, so the lead is Main
+        foreach (var account in store.Contacts.GroupBy(c => c.AccountId))
+        {
+            var (main, backup) = ContactRoles.Pick(account.Select(c => new ContactRoles.Person(c.Id, c.FullName, c.IsLeadContact, c.ServiceNowId, null)).ToList(), null);
+            foreach (var c in account) c.ContactRole = c.Id == main ? ContactRoles.Main : c.Id == backup ? ContactRoles.Backup : string.Empty;
         }
         return Task.FromResult<IReadOnlyList<AccountContact>>(store.Contacts);
     }
