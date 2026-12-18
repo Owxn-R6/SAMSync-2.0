@@ -98,7 +98,7 @@ async function gateGo(form) {
 // Anything saved on this PC before ORBIT had accounts moves into the shared store once, when the first admin sets ORBIT up
 // Can go once nobody has work saved from before 12 Dec 2026
 async function bringOver() {
-  const read = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null') || {}; } catch { return {}; } }, old = { cust: {}, plats: read('orbit-plats'), am: read('orbit-am'), svc: read('orbit-cust-svc'), align: read('orbit-align'), rules: read('orbit-rules'), logos: read('orbit-logos'), raised: read('orbit-raised') };
+  const read = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null') || {}; } catch { return {}; } }, old = { cust: {}, plats: read('orbit-plats'), am: read('orbit-am'), svc: read('orbit-cust-svc'), align: read('orbit-align'), rules: read('orbit-rules'), logos: read('orbit-logos') };
   const list = read('orbit-new-cust'); if (Array.isArray(list)) list.forEach((c) => { old.cust[c.n] = { am: c.am || '', plats: c.plats || [], sn: c.sn || null }; });
   const jobs = Object.entries(old).flatMap(([s, o]) => Object.entries(o).map(([k, v]) => [s, k, v])); if (!jobs.length) return;
   for (const [s, k, v] of jobs) keep(s, k, v);

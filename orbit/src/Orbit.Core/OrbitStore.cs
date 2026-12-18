@@ -57,7 +57,7 @@ public class OrbitStore
     // What can be saved, each filed by customer name. WHO MAY SAVE EACH ONE is decided in SaveEntry below.
     //   cust   customers added in ORBIT (admins)           plats  a sample customer's platforms (admins)     am     account manager (anyone)
     //   svc    their Softcat services and contacts (anyone) align  their aligned consultant (SAM Technical)   rules  their own health target (SAM Technical)
-    //   logos  their logo (anyone)                          raised cases raised, one per problem (SAM Technical)
+    //   logos  their logo (anyone)                          raised cases raised in ServiceNow, one per problem (SAM Technical, and only through case.raise: see RaiseCase)
     // TO ADD ONE: put its name here, its rules in SaveEntry, a fill(...) in hydrate in shared/saving.js, and a test in StoreTests.cs
     static readonly string[] Stores = { "cust", "plats", "am", "svc", "align", "rules", "logos", "raised" };
     // Rounds: how slow checking a password is, on purpose, so stolen hashes take too long to guess. It can go up: it's saved with each password, so old ones still work.
@@ -88,6 +88,7 @@ public class OrbitStore
     bool Outside { get { return outside != null; } }
     bool Console { get { return outside == "samsync"; } }   // people are managed in the admin console, not here
     public string AdminSite = "";   // where that is, for admins' menu
+    public ServiceNow Cases;   // where cases are raised (ServiceNow.cs). Null when ORBIT has nowhere to raise them, and the pages then hide the buttons
     public string SamSyncSite = "";   // where SAMSync is, for the switcher on the logo (everybody next to SAMSync)
     public ISamSyncFeed SamSync;   // SAMSync's customers (SamSyncFeed.cs). Null on a PC
     // Issue #91 (Owen, 17 Dec 2026): next to SAMSync, Snow Atlas is connected in the admin console and the connector platform stores each reading,
@@ -129,6 +130,7 @@ public class OrbitStore
             if (q == null) throw new Refused("bad", "That request wasn't understood.");
             string op = Str(q, "op");
             if (op == "conn.test" || op == "conn.check") Check(op == "conn.test", q, answer, visitor);   // slow, so it mustn't hold everybody else up
+            else if (op == "case.raise") RaiseCase(q, answer, visitor);   // waits for ServiceNow, so the same
             else lock (gate) { Run(op, q, answer, visitor); }
             answer["ok"] = true;
         }
@@ -437,32 +439,21 @@ public class OrbitStore
         bool admin = Bool(me, "admin"), tech = Str(me, "home") == "tech";
         if ((store == "cust" || store == "plats") && !admin) throw new Refused("denied", "Only an ORBIT admin can change customers and their connections.");
         if ((store == "align" || store == "rules") && !admin && !tech) throw new Refused("denied", "Only SAM Technical can change that.");
-        if (store == "raised" && !tech) throw new Refused("denied", "Only SAM Technical can raise cases.");
+        // A page can never say a case exists: only ServiceNow's own answer is kept (RaiseCase)
+        if (store == "raised") throw new Refused("denied", "Cases are raised in ServiceNow, so they can't be changed here.");
         // Is what they sent the right kind of thing? Pages can be tampered with, so never trust that they checked
         if (value != null)
         {
             if (Json.Write(value).Length > MaxValue) throw new Refused("big", "That's too big to save.");
             if (store == "logos" && !(value is string && ((string)value == "" || Regex.IsMatch((string)value, @"\Adata:image/png;base64,[A-Za-z0-9+/=]+\z")))) throw new Refused("bad", "That logo isn't a picture ORBIT can use.");
             if ((store == "am" || store == "align") && !(value is string && ((string)value).Length <= 80)) throw new Refused("bad", "That name is too long.");
-            if ((store == "cust" || store == "svc" || store == "rules" || store == "raised") && !(value is Dictionary<string, object>)) throw new Refused("bad", "That request wasn't understood.");
+            if ((store == "cust" || store == "svc" || store == "rules") && !(value is Dictionary<string, object>)) throw new Refused("bad", "That request wasn't understood.");
             if (store == "plats" && !(value is IList)) throw new Refused("bad", "That request wasn't understood.");
         }
         int before = Rev;
         var data = (Dictionary<string, object>)db["data"];
         if (store == "cust" && value == null) { foreach (var s in Stores) Bag(data, s).Remove(key); Bag(data, "packs").Remove(key); Bag(db, "packs").Remove(key); }   // removing a customer takes everything saved about them too
         else if (value == null) Bag(data, store).Remove(key);
-        else if (store == "raised")
-        {
-            // One case per problem: the page sends the new case, and a problem that already has one is refused
-            object had; Bag(data, store).TryGetValue(key, out had);
-            var cases = had is Dictionary<string, object> ? new Dictionary<string, object>((Dictionary<string, object>)had) : new Dictionary<string, object>();
-            foreach (var c in (Dictionary<string, object>)value)
-            {
-                if (cases.ContainsKey(c.Key)) throw new Refused("taken", "Somebody has already raised that one.");
-                cases[c.Key] = c.Value;
-            }
-            Bag(data, store)[key] = cases;
-        }
         else Bag(data, store)[key] = value;
         // Snow Atlas taken off a customer, or the customer removed: their key and health go too
         object plats = store == "plats" ? value : store == "cust" && value != null ? (((Dictionary<string, object>)value).ContainsKey("plats") ? ((Dictionary<string, object>)value)["plats"] : null) : null;
@@ -472,12 +463,163 @@ public class OrbitStore
             Bag(data, "health").Remove(key); Bag(db, "history").Remove(key);
         }
         string[] said = Said[store];
-        if (store == "raised" && value != null) Log(me, "CaseRaised", "Raised a case for " + key, key);
-        else if (store == "cust" && value == null) Log(me, "CustomerRemoved", "Removed " + key + " and everything saved about them", key);
+        if (store == "cust" && value == null) Log(me, "CustomerRemoved", "Removed " + key + " and everything saved about them", key);
         else Log(me, said[0] + (value == null ? "Cleared" : "Saved"), (value == null ? "Cleared" : "Saved") + " the " + said[1] + " for " + key, key);
         Commit(true);
         // The version before and after, so the page can tell whether somebody else saved in between
         a["before"] = before; a["rev"] = Rev;
+    }
+
+    // ------------------------------------------------------------ cases (ServiceNow.cs)
+    // One open case per problem. ORBIT raises it, follows it until it closes, then uses the next reading to see whether the problem has really gone (Rob, 18 Dec 2026).
+    // data.raised[customer][problem key]: number, id (ServiceNow's), title, state, priority, assignedTo, contact, group, raisedAt, by, updatedAt, url, closedAt ("" while it's open),
+    //   check  once it's closed: waiting (no reading since), fixed, or still (the problem is still there). "" for our own servers' cases, which have no reading
+    //   gone   true while it's open but the problem isn't there any more, so somebody can close it
+    //   before the numbers of earlier cases for the same problem
+    // A shared server's case is filed under site:<name>, problem duj, on Softcat's own account
+    // KEEP IN STEP: GROUPS and the priorities in openRaise, and raisedHolds, all in raise-case.js
+    static readonly string[] CaseGroups = { "SAM Technical", "SAM Intelligence" }, Priorities = { "1 - Critical", "2 - High", "3 - Moderate", "4 - Low" };
+    static readonly TimeSpan WaitForReading = TimeSpan.FromDays(2);   // after this long with no reading, the problem can be raised again anyway
+    readonly HashSet<string> raising = new HashSet<string>();
+    bool following;
+
+    // Does this case stop another being raised for the same problem? Ones with no ID were made up by the prototype, before ORBIT could raise any
+    static bool Holds(Dictionary<string, object> c, DateTime utc) { return Str(c, "id") != "" && (Str(c, "closedAt") == "" || (Str(c, "check") == "waiting" && Date(c, "closedAt") > utc - WaitForReading)); }
+
+    void RaiseCase(Dictionary<string, object> q, Dictionary<string, object> a, Visitor visitor)
+    {
+        string key = Str(q, "key"), issue = Str(q, "issue"), mine = key + "\n" + issue; bool site = key.StartsWith("site:", StringComparison.Ordinal);
+        NewCase n; Dictionary<string, object> me;
+        lock (gate)
+        {
+            // The same checks as Run, because this doesn't go through it. KEEP IN STEP with Run
+            if (broken != null) throw new Refused("broken", broken);
+            me = Who(Str(q, "token"), visitor);
+            if (Bool(me, "mustChange")) throw new Refused("change", "Choose your own password first.");
+            if (Bool(me, "view")) throw new Refused("denied", "Your account can look but not change anything.");
+            if (Str(me, "home") != "tech") throw new Refused("denied", "Only SAM Technical can raise cases.");
+            if (Cases == null) throw new Refused("denied", "ORBIT can't raise ServiceNow cases yet. Softcat has to let it first.");
+            if (key.Trim() == "" || key.Length > 200 || issue.Length > 200 || issue.Any(char.IsControl) || (site ? issue != "duj" : !Regex.IsMatch(issue, @"\A(extender|extender-release|connector|agents|coverage|arriving|housekeeping)\|\S"))) throw new Refused("bad", "That request wasn't understood.");
+            n = new NewCase { Issue = issue, Title = Words(q, "title", 160, false), Priority = Str(q, "priority"), Category = Words(q, "kind", 80, false), Group = Str(q, "group"), AssignedTo = Words(q, "assign", 80, false), Contact = Words(q, "contact", 120, false), Message = Words(q, "msg", 4000, true), Notes = Words(q, "notes", 8000, true) };
+            if (n.Title == "") throw new Refused("bad", "Give the case a subject.");
+            if (n.Message == "" && !site) throw new Refused("bad", "Write a message to the customer.");
+            if (!Priorities.Contains(n.Priority) || !CaseGroups.Contains(n.Group)) throw new Refused("bad", "That request wasn't understood.");
+            var had = Json.Dict(Json.Dict(Bag(Data, "raised"), key), issue);
+            if (had != null && Holds(had, DateTime.UtcNow)) throw new Refused("taken", Str(had, "closedAt") == "" ? "Somebody has already raised that one." : Str(had, "number") + " has just closed. ORBIT checks whether it worked at the next reading.");
+            var health = Json.Dict(Bag(Data, "health"), key);
+            if (!site && health != null && Problem(health, Json.Dict(Bag(Data, "rules"), key), issue) == false) throw new Refused("gone", "That problem has gone since you opened this. Refresh the page.");
+            // The account comes from what's saved, never from the page
+            string account = Str(Json.Dict(Json.Dict(Bag(Data, "cust"), key), "sn") ?? new Dictionary<string, object>(), "sys");
+            if (Cases.IsPractice != null && account == "") account = site ? Cases.IsPractice.OurAccount : Cases.IsPractice.AccountFor(key);
+            if (account == "") throw new Refused("account", "ORBIT doesn't know this customer's ServiceNow account. Add it in Sources first.");
+            n.Account = account;
+            if (!raising.Add(mine)) throw new Refused("taken", "Somebody is raising that one right now.");
+        }
+        try
+        {
+            SnCase got; bool linked;
+            // Looks first. If an earlier try got through but its answer was lost, or somebody raised it by hand, that case is used instead of making another
+            try { got = Cases.Find(n.Account, issue); linked = got != null; if (!linked) got = Cases.Raise(n); }
+            catch (ServiceNowException e) { throw new Refused("servicenow", e.Message); }
+            lock (gate)
+            {
+                int before = Rev; var raised = Bag(Data, "raised"); var old = Json.Dict(Json.Dict(raised, key), issue);
+                var c = new Dictionary<string, object> { { "number", got.Number }, { "id", got.Id }, { "title", n.Title }, { "priority", n.Priority }, { "contact", n.Contact }, { "group", n.Group }, { "issue", issue }, { "raisedAt", Now() }, { "by", Str(me, "name") }, { "closedAt", "" }, { "check", "" } };
+                Copy(got, c);
+                if (old != null && Str(old, "id") != "" && Str(old, "id") != got.Id) c["before"] = List(old, "before").Concat(new[] { Str(old, "number") }).Reverse().Take(5).Reverse().ToList();
+                Bag(raised, key)[issue] = c;
+                Log(me, "CaseRaised", (linked ? "Linked " : "Raised ") + got.Number + " for " + key, key);
+                Commit(true);
+                a["before"] = before; a["rev"] = Rev; a["case"] = c; a["linked"] = linked; a["practice"] = Cases.IsPractice != null;
+            }
+        }
+        finally { lock (gate) raising.Remove(mine); }
+    }
+    Dictionary<string, object> Data { get { return (Dictionary<string, object>)db["data"]; } }
+    static void Copy(SnCase from, Dictionary<string, object> c) { c["state"] = from.State; c["assignedTo"] = from.AssignedTo; c["updatedAt"] = from.Updated; c["url"] = from.Url; }
+    // What somebody typed, tidied and cut to a sensible length. lines: it may have more than one
+    static string Words(Dictionary<string, object> q, string k, int max, bool lines)
+    {
+        string s = lines ? Regex.Replace(Str(q, k).Replace("\r\n", "\n"), @"[\p{Cc}-[\n\t]]", "").Trim() : Regex.Replace(Str(q, k), @"[\s\p{Cc}]+", " ").Trim();
+        return s.Length > max ? s.Substring(0, max) : s;
+    }
+
+    // Is the problem in their latest reading? Null when that part couldn't be read, because then nobody knows.
+    // KEEP IN STEP: rescore() in technical-health.js. Devices reporting depends on the customer's own target, which a reading doesn't know about. The parts are fixPart() in present-customer.js
+    static bool? Problem(Dictionary<string, object> health, Dictionary<string, object> rule, string issue)
+    {
+        string kind = issue.Split('|')[0], part = kind == "connector" ? "connectors" : kind == "agents" ? "agents" : kind.StartsWith("extender", StringComparison.Ordinal) ? "extenders" : kind == "arriving" ? "arriving" : "coverage";
+        var p = Json.List(health, "parts").FirstOrDefault(x => Str(x, "key") == part);
+        if (p == null || Json.Str(p, "got") == "") return null;
+        if (kind == "coverage")
+        {
+            int days = Json.Int(rule, "days") ?? Json.Int(health, "days") ?? 7, target = Json.Int(rule, "target") ?? Json.Int(health, "target") ?? 70;
+            int? all = Json.Int(health, "devices"), seen = Json.Int(Json.Dict(health, "seen"), days.ToString(System.Globalization.CultureInfo.InvariantCulture)) ?? (days == (Json.Int(health, "days") ?? 7) ? Json.Int(health, "reporting") : null);
+            if (all == null || all == 0 || seen == null) return null;
+            bool low = 100.0 * seen.Value / all.Value < target;
+            return issue == "coverage|unscanned" ? !low && seen < all : low;
+        }
+        return Json.List(health, "fixes").Any(f => Str(f, "key") == issue);
+    }
+
+    // Asks ServiceNow how the open cases are, then checks the closed ones against the latest reading. Runs every 5 minutes. Returns how many cases changed
+    public int FollowCases(DateTime utc)
+    {
+        List<string> ids;
+        lock (gate)
+        {
+            if (broken != null || Cases == null || following) return 0;
+            ids = Raised().Where(x => Str(x.Value, "closedAt") == "").Select(x => Str(x.Value, "id")).ToList();
+            following = true;
+        }
+        try
+        {
+            List<SnCase> now = null;
+            if (ids.Count > 0) try { now = Cases.Read(ids); } catch (ServiceNowException) { }   // no answer: the cases stay as they were, and it tries again in 5 minutes
+            lock (gate)
+            {
+                int n = 0; var health = Bag(Data, "health"); var rules = Bag(Data, "rules"); var orbit = new Dictionary<string, object> { { "name", "ORBIT" } };
+                foreach (var x in Raised())
+                {
+                    string who = x.Key; var c = x.Value; string was = Json.Write(c); bool site = who.StartsWith("site:", StringComparison.Ordinal);
+                    if (now != null && Str(c, "closedAt") == "" && ids.Contains(Str(c, "id")))
+                    {
+                        var got = now.FirstOrDefault(s => s.Id == Str(c, "id")); DateTime? ended = null;
+                        if (got != null) { Copy(got, c); c.Remove("missed"); if (!got.Open) ended = got.Ended ?? utc; }
+                        // Not there three times running: deleted, or ORBIT isn't allowed to see it. Either way, waiting for it would go on for ever
+                        else { c["missed"] = Num(c, "missed") + 1; if (Num(c, "missed") >= 3) { c["state"] = "Not in ServiceNow"; ended = utc; } }
+                        if (ended != null)
+                        {
+                            c["closedAt"] = (ended > utc ? utc : ended.Value).ToString("o"); c["check"] = site ? "" : "waiting"; c.Remove("gone");
+                            Log(orbit, "CaseClosed", Str(c, "number") + " for " + who + " has closed", who);
+                        }
+                    }
+                    var h = site ? null : Json.Dict(health, who);
+                    if (h != null)
+                    {
+                        bool open = Str(c, "closedAt") == ""; string check = Str(c, "check");
+                        // Only a reading taken since counts. One from before can't say whether it worked
+                        bool? there = Date(h, "checkedAt") > Date(c, open ? "raisedAt" : "closedAt") ? Problem(h, Json.Dict(rules, who), Str(c, "issue")) : null;
+                        if (open && there != null) { if (there.Value) c.Remove("gone"); else c["gone"] = true; }
+                        // Once it's fixed that's that: if the problem comes back, it's a new one and gets a new case
+                        if (!open && there != null && check != "fixed")
+                        {
+                            string result = there.Value ? "still" : "fixed";
+                            if (result != check) { c["check"] = result; c["checkedAt"] = Str(h, "checkedAt"); Log(orbit, "CaseChecked", Str(c, "number") + " for " + who + (there.Value ? " closed, but the problem is still there" : " worked: the problem has gone"), who); }
+                        }
+                    }
+                    if (Json.Write(c) != was) n++;
+                }
+                if (n > 0) try { Commit(true); } catch (Refused) { return 0; }   // couldn't be saved, so it's forgotten and done again next time
+                return n;
+            }
+        }
+        finally { lock (gate) following = false; }
+    }
+    // Every case ORBIT really raised, with the customer it's for
+    List<KeyValuePair<string, Dictionary<string, object>>> Raised()
+    {
+        return Bag(Data, "raised").Where(w => w.Value is Dictionary<string, object>).SelectMany(w => ((Dictionary<string, object>)w.Value).Values.OfType<Dictionary<string, object>>().Where(c => Str(c, "id") != "").Select(c => new KeyValuePair<string, Dictionary<string, object>>(w.Key, c))).ToList();
     }
 
     // ------------------------------------------------------------ review packs (ReviewPack.cs)
@@ -895,6 +1037,7 @@ public class OrbitStore
         var d = new Dictionary<string, object>();
         foreach (var k in new[] { "id", "name", "user", "home", "areas", "admin" }) d[k] = p[k];
         d["view"] = Bool(p, "view"); d["console"] = Console && Bool(p, "admin") ? AdminSite : ""; d["samsync"] = Console ? SamSyncSite : "";   // for the switcher on the logo: ORBIT and SAMSync, and the admin console for admins
+        d["raise"] = Cases != null;   // can cases be raised here at all?
         d["newsSeen"] = Str(p, "newsSeen");   // What's New: the newest update they've seen
         return d;
     }

@@ -20,7 +20,7 @@ static class StoreTests
     static string[] List(params string[] l) { return l; }
     static string FiveWrong(string user) { return string.Join(",", Enumerable.Range(0, 5).Select(i => Ask("op", "login", "user", user, "pass", "wrong wrong").Code)); }
 
-    public static void Run() { People(); Console(); Connections(); Morning(); Stored(); Packs(); }
+    public static void Run() { People(); Console(); Connections(); Morning(); Stored(); Packs(); Cases(); }
 
     // Stands in for the shared database: keeps the work in memory, and the log lines that came with it
     class Shared : ISavedWork
@@ -29,6 +29,83 @@ static class StoreTests
         public bool KeepsLog { get { return true; } }
         public List<string> Read() { return Kept == null ? new List<string>() : new List<string> { Kept }; }
         public void Write(string json, IList<Done> done = null) { if (Fail) throw new IOException(); Kept = json; Lines.AddRange(done); }
+    }
+
+    // Cases raised in ServiceNow and followed to the end (RaiseCase and FollowCases in OrbitStore.cs), against the practice one
+    static void Cases()
+    {
+        Section("Raising cases, and following them until the problem has gone");
+        string file = Path.Combine(engineFolder, "fake-servicenow", "cases.json"); DateTime at = DateTime.UtcNow;
+        var work = new Shared(); MadeUpServiceNow sn = null; OrbitStore s = null; string eves = "", olis = "", anns = "";
+        Func<string, string, string, Visitor> who = (n, role, team) => new Visitor { Id = "samsync:" + n, Email = n + "@x.example", Name = n, Role = role, Team = team };
+        Visitor eve = who("eve", "Consultant", "SAM Technical"), oli = who("oli", "Admin", "Delivery"), ann = who("ann", "ReadOnly", "SAM Technical");
+        Func<Visitor, object[], Answer> ask = (v, q) => { raw = s.Handle(Json.Write(With(q)), v); return new Answer(raw); };
+        // Opens ORBIT again on the same saved work, with a ServiceNow that remembers nothing, as after a restart
+        Action open = () => { var desk = ServiceNow.Practice(engineFolder); sn = desk.IsPractice; sn.Clock = () => at; s = new OrbitStore(work, null, null, null, "samsync") { Cases = desk };
+            eves = ask(eve, new object[] { "op", "enter" }).Text("token"); olis = ask(oli, new object[] { "op", "enter" }).Text("token"); anns = ask(ann, new object[] { "op", "enter" }).Text("token"); };
+        open();
+        Func<string, string, Dictionary<string, object>> form = (name, issue) => With("op", "case.raise", "token", eves, "key", name, "issue", issue, "title", "It broke", "kind", "Snow Atlas", "priority", "2 - High", "group", "SAM Technical", "assign", "eve", "contact", "Sarah Jones", "msg", "Hi Sarah,\n\nIt broke.", "notes", "Details");
+        Func<Dictionary<string, object>, Visitor, Answer> send = (q, v) => { raw = s.Handle(Json.Write(q), v); return new Answer(raw); };
+        Func<string, string, Answer> raise = (name, issue) => send(form(name, issue), eve);
+        Func<string, string, Dictionary<string, object>> kept = (name, issue) => Json.Dict(Json.Dict(Json.Dict(Json.Dict((Dictionary<string, object>)Json.Read(work.Kept), "data"), "raised"), name), issue);
+        // Puts a reading in the saved work, as the 7am one would. connectors: null when that part couldn't be read
+        Action<string, DateTime, object, int, string[]> reading = (name, when, connectors, reporting, keys) => { var db = (Dictionary<string, object>)Json.Read(work.Kept); var data = Json.Dict(db, "data"); if (!data.ContainsKey("health")) data["health"] = With();
+            Json.Dict(data, "health")[name] = With("checkedAt", when.ToString("o"), "devices", 100, "reporting", reporting, "days", 7, "target", 70, "seen", With("7", reporting, "14", 90), "parts", new[] { With("key", "connectors", "got", connectors), With("key", "coverage", "got", 30) }, "fixes", keys.Select(k => With("key", k)).ToArray());
+            work.Kept = Json.Write(db); open(); };
+        const string crm = "connector|CRM";
+
+        var bad = form("Contoso Ltd", crm); bad["token"] = olis; var look = form("Contoso Ltd", crm); look["token"] = anns;
+        Check("only SAM Technical can raise one, not even another team's admin or somebody who can only look", send(bad, oli).Code == "denied" && send(look, ann).Code == "denied" && send(form("Contoso Ltd", crm), oli).Code == "signin" && sn.Made == 0);
+        Func<string, object, bool> refused = (k, v) => { var q = form("Contoso Ltd", crm); q[k] = v; return send(q, eve).Code == "bad"; };
+        Check("a form that isn't right is refused before anything is sent", refused("priority", "9 - Whatever") && refused("group", "Everyone") && refused("title", "  ") && refused("msg", "") && refused("issue", "<script>") && refused("issue", "connector|") && refused("key", "") && sn.Made == 0);
+        Check("a customer ORBIT has no ServiceNow account for is refused", raise("Nobody Ltd", crm).Code == "account" && sn.Made == 0);
+        var a = raise("Contoso Ltd", crm); string first = a.Text("case", "number");
+        Check("a case is raised and kept with ServiceNow's own number", a.Ok && Regex.IsMatch(first, "^CS[0-9]{7}$") && a.Text("case", "state") == "New" && a.Yes("practice") && !a.Yes("linked") && Json.Str(kept("Contoso Ltd", crm), "by") == "eve" && sn.Made == 1);
+        Check("and logged, with the customer", work.Lines.Any(l => l.Action == "CaseRaised" && l.Customer == "Contoso Ltd" && l.Who == "samsync:eve" && l.What.Contains(first)));
+        Check("the same problem can't be raised twice", raise("Contoso Ltd", crm).Code == "taken" && sn.Made == 1);
+        Check("another of their problems can", raise("Contoso Ltd", "agents|6.x").Ok && Json.Str(kept("Contoso Ltd", crm), "number") == first);
+        sn.LoseAnswer = true; a = raise("Litware Inc", "connector|A^active=false^^B"); sn.LoseAnswer = false; int made = sn.Made;
+        Check("if ServiceNow's answer is lost, nothing is kept", a.Code == "servicenow" && kept("Litware Inc", "connector|A^active=false^^B") == null && made == 3);
+        a = raise("Litware Inc", "connector|A^active=false^^B"); Check("and trying again finds that case instead of making a second", a.Ok && a.Yes("linked") && sn.Made == made);
+        a = raise("Contoso Ltd", "connector|Azure (Production)"); Check("one somebody raised by hand is linked too", a.Yes("linked") && a.Text("case", "number") == "CS0019252" && sn.Made == made);
+        foreach (int code in new[] { 401, 403, 429, 500 }) { sn.Broken = code; a = raise("Fabrikam Inc", crm); Check("ServiceNow saying " + code + " is explained, and nothing is kept", a.Code == "servicenow" && a.Text("error").StartsWith("ServiceNow") && kept("Fabrikam Inc", crm) == null); }
+        Check("when ServiceNow can't be asked, the cases stay as they were", s.FollowCases(at) == 0 && Json.Str(kept("Contoso Ltd", crm), "state") == "New"); sn.Broken = 0;
+
+        at = at.AddHours(2); int n = s.FollowCases(at);
+        Check("ORBIT follows how each one is getting on", n == 3 && Json.Str(kept("Contoso Ltd", crm), "state") == "Work in Progress" && s.FollowCases(at) == 0);
+        open(); at = at.AddDays(3); n = s.FollowCases(at);
+        Check("still followed after ORBIT restarts, until it closes", n == 3 && Json.Str(kept("Contoso Ltd", crm), "state") == "Closed" && Json.Str(kept("Contoso Ltd", crm), "check") == "waiting" && work.Lines.Any(l => l.Action == "CaseClosed" && l.Customer == "Contoso Ltd"));
+        Check("a closed case waits for a reading before it can be raised again", raise("Contoso Ltd", crm).Code == "taken");
+        reading("Contoso Ltd", at.AddDays(-2.5), 5, 80, new[] { crm }); s.FollowCases(at);
+        Check("a reading from before it closed says nothing", Json.Str(kept("Contoso Ltd", crm), "check") == "waiting");
+        reading("Contoso Ltd", at.AddHours(1), null, 80, new string[0]); s.FollowCases(at);
+        Check("nor does one that couldn't read that part", Json.Str(kept("Contoso Ltd", crm), "check") == "waiting");
+        reading("Contoso Ltd", at.AddHours(2), 5, 80, new[] { crm }); s.FollowCases(at);
+        Check("closed with the problem still there is called out", Json.Str(kept("Contoso Ltd", crm), "check") == "still" && work.Lines.Any(l => l.Action == "CaseChecked" && l.What.Contains("still there")));
+        at = DateTime.UtcNow.AddMinutes(1); a = raise("Contoso Ltd", crm);
+        Check("and can be raised again, keeping the first one's number", a.Ok && a.Text("case", "number") != first && a.Joined("case", "before") == first && Json.Str(kept("Contoso Ltd", crm), "closedAt") == "");
+        reading("Contoso Ltd", at.AddHours(1), 15, 80, new string[0]); s.FollowCases(at.AddHours(1));
+        Check("a problem that goes while its case is open is pointed out", Json.Bool(kept("Contoso Ltd", crm), "gone"));
+        Check("and nobody can raise a problem that isn't there", raise("Contoso Ltd", "connector|Gone").Code == "gone");
+        at = at.AddDays(3); reading("Contoso Ltd", at.AddHours(1), 15, 80, new string[0]); s.FollowCases(at); s.FollowCases(at);
+        Check("closed and the problem gone means it's fixed", Json.Str(kept("Contoso Ltd", crm), "check") == "fixed" && !kept("Contoso Ltd", crm).ContainsKey("gone"));
+        reading("Contoso Ltd", at.AddDays(1), 5, 80, new[] { crm }); n = s.FollowCases(at);
+        Check("if it comes back later that's a new problem, with a new case", n == 0 && Json.Str(kept("Contoso Ltd", crm), "check") == "fixed" && raise("Contoso Ltd", crm).Ok);
+
+        // Their own target decides whether too few devices are reporting, whatever the reading thought
+        reading("Contoso Ltd", at.AddDays(1), 5, 80, new string[0]); Check("80% reporting is fine against 70%", raise("Contoso Ltd", "coverage|inventory").Code == "gone");
+        ask(eve, new object[] { "op", "save", "token", eves, "store", "rules", "key", "Contoso Ltd", "value", With("target", 85, "days", 7) }); Check("but not for a customer whose own target is 85%", raise("Contoso Ltd", "coverage|inventory").Ok);
+
+        var missing = (Dictionary<string, object>)Json.Read(work.Kept); Json.Dict(Json.Dict(Json.Dict(Json.Dict(missing, "data"), "raised"), "Contoso Ltd"), "coverage|inventory")["id"] = new string('1', 32); work.Kept = Json.Write(missing); open();
+        s.FollowCases(at); s.FollowCases(at); bool patient = Json.Str(kept("Contoso Ltd", "coverage|inventory"), "closedAt") == ""; s.FollowCases(at);
+        Check("a case that disappears from ServiceNow is let go after three looks, not one", patient && Json.Str(kept("Contoso Ltd", "coverage|inventory"), "state") == "Not in ServiceNow");
+
+        var duj = form("site:SPE site 2", "duj"); duj["msg"] = ""; a = send(duj, eve);
+        Check("a shared server's case is ours, with no message to a customer", a.Ok && sn.OurAccount != "" && send(form("site:SPE site 2", crm), eve).Code == "bad");
+        work.Fail = true; a = raise("Adventure Works", crm); work.Fail = false; made = sn.Made; Check("a case that couldn't be saved here is found again next time", a.Code == "disk" && raise("Adventure Works", crm).Yes("linked") && sn.Made == made);
+        s.Cases = null; Check("with nowhere to raise them, the pages are told and the service says no", !ask(eve, new object[] { "op", "sync", "token", eves }).Yes("me", "raise") && raise("Tailspin Toys", crm).Code == "denied" && s.FollowCases(at) == 0);
+        Func<string, MadeUpServiceNow, bool> no = (where, practice) => { try { new ServiceNow(where, () => "x", practice); return false; } catch (InvalidOperationException) { return true; } catch (ArgumentException) { return true; } };
+        Check("ORBIT can't be pointed at a real ServiceNow yet, nor the practice one at anywhere else", no("https://softcat.service-now.com", null) && no("https://evil.example", null) && no("https://softcat.service-now.com", new MadeUpServiceNow(file)));
     }
 
     // Review packs (ReviewPack.cs)
@@ -126,7 +203,7 @@ static class StoreTests
         Check("a team ORBIT doesn't know gives nobody SAM Technical's rights", new[] { "", null, "SAM Technicall", "Not SAM Technical", "SAM Technical, Delivery" }.All(x => enter(who("t", "Support", x)).Text("me", "home") == ""));
         var eve = who("eve", "Consultant", "Delivery"); string eves = enter(eve).Text("token");
         Check("everyday roles can do everyday work, and no more", !enter(eve).Yes("me", "view") && save(eve, eves, "am", "X Ltd", "Zoe").Ok && save(eve, eves, "cust", "X Ltd", With()).Code == "denied" && save(eve, eves, "rules", "X Ltd", With()).Code == "denied" && save(eve, eves, "raised", "X Ltd", With("k", "1")).Code == "denied");
-        eve = who("eve", "Consultant", "SAM Technical"); Check("a new team there works here straight away, without signing in again", save(eve, eves, "raised", "X Ltd", With("k", "1")).Ok);
+        eve = who("eve", "Consultant", "SAM Technical"); Check("a new team there works here straight away, without signing in again", save(eve, eves, "align", "X Ltd", "Eve").Ok);
         eve = who("eve", "Admin", "SAM Technical"); Check("so does becoming an admin", ask(eve, new object[] { "op", "sync", "token", eves }).Yes("me", "admin") && save(eve, eves, "cust", "Y Ltd", With("plats", new string[0])).Ok);
         eve = who("eve", "ReadOnly", "SAM Technical"); Check("and losing it", save(eve, eves, "cust", "Y Ltd", null).Code == "denied" && !ask(eve, new object[] { "op", "sync", "token", eves }).Yes("me", "admin"));
         Check("ReadOnly can look at everything and change nothing", ask(eve, new object[] { "op", "sync", "token", eves }).Yes("me", "view") && new[] { "cust", "plats", "am", "svc", "align", "rules", "logos", "raised" }.All(s => save(eve, eves, s, "X Ltd", "x").Code == "denied") && save(eve, eves, "am", "X Ltd", null).Code == "denied");
@@ -144,7 +221,7 @@ static class StoreTests
         var moved = who("new", "Support", "Delivery"); moved.Email = "rob@softcat.example"; Check("somebody given an old email gets their own account, not the last person's", enter(moved).Ok && enter(moved).Text("me", "id") != enter(rob).Text("me", "id") && !enter(moved).Yes("me", "admin"));
 
         Section("The shared log");
-        Check("what people do is logged under their name, with the customer", work.Lines.Any(l => l.Who == "samsync:eve" && l.Action == "AccountManagerSaved" && l.Customer == "X Ltd") && work.Lines.Any(l => l.Action == "CaseRaised") && work.Lines.Any(l => l.Action == "CustomerSaved") && work.Lines.Count(l => l.Who == "samsync:rob" && l.Action == "OrbitFirstOpened") == 1);
+        Check("what people do is logged under their name, with the customer", work.Lines.Any(l => l.Who == "samsync:eve" && l.Action == "AccountManagerSaved" && l.Customer == "X Ltd") && work.Lines.Any(l => l.Action == "ConsultantSaved") && work.Lines.Any(l => l.Action == "CustomerSaved") && work.Lines.Count(l => l.Who == "samsync:rob" && l.Action == "OrbitFirstOpened") == 1);
         Check("and isn't kept twice", !work.Kept.Contains("AccountManagerSaved") && !work.Kept.Contains("account manager for"));
         int before = work.Lines.Count; Check("a refusal logs nothing as done", save(eve, eves, "am", "X Ltd", "No").Code == "denied" && work.Lines.Count == before);
         robs = enter(rob).Text("token"); work.Fail = true; Check("a save that fails is never logged later", save(rob, robs, "am", "X Ltd", "Lost").Code == "disk"); work.Fail = false;
@@ -206,10 +283,7 @@ static class StoreTests
         Check("and nobody else's", r.Text("data", "am", "Y Ltd") == "Sam");
         Ask("op", "person", "token", rob, "id", id, "name", "Priya Shah", "user", "pshah", "home", "tech", "areas", List("tech"), "admin", false);
         Check("new access works without signing in again", Save(pri, "rules", "Y Ltd", With("target", 80, "days", 14)).Ok);
-        Save(rob, "raised", "Y Ltd", With("p1", With("number", "CS1")));
-        Check("the same problem cannot be raised twice", Save(pri, "raised", "Y Ltd", With("p1", With("number", "CS2"))).Code == "taken");
-        Save(pri, "raised", "Y Ltd", With("p2", With("number", "CS3"))); r = Sync(rob);
-        Check("a second problem keeps the first", r.Text("data", "raised", "Y Ltd", "p1", "number") == "CS1" && r.Text("data", "raised", "Y Ltd", "p2", "number") == "CS3");
+        Check("a page can't say a case exists, not even SAM Technical's admin", Save(rob, "raised", "Y Ltd", With("p1", With("number", "CS1"))).Code == "denied" && Save(rob, "raised", "Y Ltd", null).Code == "denied");
         store = new OrbitStore(dir);
         Check("closing ORBIT signs everybody out", Sync(rob).Code == "signin");
         var b = Ask("op", "login", "user", "ROB", "pass", pw); rob = b.Text("token");

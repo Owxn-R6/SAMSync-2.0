@@ -6,7 +6,7 @@
 // SAMPLE: case number and how long ago they replied
 const REPLIED = { CS0019252: '2h' };
 // Every open ServiceNow case, including ones just raised in ORBIT. Use this, not CASES, when a list needs the real case details
-const snCases = () => (TH ? TH.customers : []).flatMap((x) => Object.values(RAISED[x.name] || {}).concat(x.cases || []).map((k) => ({ ...k, cust: x.name })));
+const snCases = () => (TH ? TH.customers : []).flatMap((x) => openRaised(x.name, x.cases).concat(x.cases || []).map((k) => ({ ...k, cust: x.name })));
 // A case turned into a row for this page
 const caseRow = (k) => ({ c: k.cust, t: k.title, src: '#62d84e', s: `ServiceNow ${k.number}`, when: ago(k.updatedAt), who: k.assignedTo || '' });
 // A team page's list as rows, so both pages always agree: [customer or title, detail, pill, colour, customer]

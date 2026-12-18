@@ -76,13 +76,15 @@ public static class OrbitWeb
             if (open != null) store.SamSync = feed = new SamSyncCustomers(open);   // SAMSync's customers, read every 5 minutes. Only reads
             // Issue #91: next to SAMSync's database, Snow Atlas readings come from the connector platform (StoredReadings), not from ORBIT itself
             if (open != null) store.StoredReadingsOnly = true;
+            // CAREFUL: practice cases are never raised next to SAMSync's real customers. Until Softcat lets ORBIT write to the real ServiceNow, there's nowhere to raise them there
+            else store.Cases = ServiceNow.Practice(engineFolder);
         }
         var app = builder.Build();
         if (shut != null) app.Logger.LogError("ORBIT is shut: {Reason}", shut);
         else
         {
-            // The 7am reading. MorningRead decides whether anybody is due. Turn on Always On in Azure, or the app may be asleep at 7
-            var morning = new Timer(_ => { try { store.MorningRead(DateTime.UtcNow); } catch (Exception) { } }, null, TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(5));
+            // The 7am reading, and how the cases ORBIT raised are getting on. MorningRead decides whether anybody is due. Turn on Always On in Azure, or the app may be asleep at 7
+            var morning = new Timer(_ => { try { store.MorningRead(DateTime.UtcNow); } catch (Exception) { } try { store.FollowCases(DateTime.UtcNow); } catch (Exception) { } }, null, TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(5));
             app.Lifetime.ApplicationStopping.Register(() => morning.Dispose());
             // Issue #91: scores the Snow Atlas readings the connector platform stored, every 15 minutes. Only once per reading
             if (open != null)

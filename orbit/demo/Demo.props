@@ -1,8 +1,9 @@
 <Project>
-  <!-- The made-up Snow Atlas and its customers. Left out of a real build with -p:Demo=false -->
+  <!-- The made-up Snow Atlas and ServiceNow, and their customers. Left out of a real build with -p:Demo=false -->
   <PropertyGroup><Demo Condition="'$(Demo)' == ''">true</Demo></PropertyGroup>
   <ItemGroup Condition="'$(Demo)' == 'true'">
     <None Include="$(MSBuildThisFileDirectory)customers.demo.json" Link="engine\customers.demo.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="$(MSBuildThisFileDirectory)fake-atlas\scenarios.json" LinkBase="engine\fake-atlas" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="$(MSBuildThisFileDirectory)fake-servicenow\cases.json" LinkBase="engine\fake-servicenow" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

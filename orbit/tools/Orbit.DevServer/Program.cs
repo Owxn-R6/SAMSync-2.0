@@ -10,7 +10,7 @@ using System.Text;
 
 static class Program
 {
-    static PageBundle pages;
+    static PageBundle pages; static int ahead;
     static void Main(string[] args)
     {
         // The same service as the real app, so accounts and rules behave exactly the same. Only the window is missing
@@ -18,7 +18,7 @@ static class Program
         int port = args.Length > 2 ? int.Parse(args[2]) : 8795;
         string email = args.Length > 3 ? args[3] : null;
         var engine = new OrbitEngine(engineFolder, Path.Combine(web, "data", "tech-health.json"));
-        var store = new OrbitStore(data, engine.Run, Path.Combine(engineFolder, "customers.demo.json"), new WindowsKeyLocker(), email == null ? null : args.Length > 4 ? "samsync" : "microsoft", email) { AdminSite = "https://admin.example/", SamSyncSite = "http://localhost:5173/" };   // SAMSync's own test server, for the switcher on the logo
+        var store = new OrbitStore(data, engine.Run, Path.Combine(engineFolder, "customers.demo.json"), new WindowsKeyLocker(), email == null ? null : args.Length > 4 ? "samsync" : "microsoft", email) { AdminSite = "https://admin.example/", SamSyncSite = "http://localhost:5173/", Cases = ServiceNow.Practice(engineFolder) };   // SAMSync's own test server, for the switcher on the logo
         var visitor = email == null ? null : new Visitor { Id = "dev-" + email, Email = email, Name = email.Split('@')[0], Role = args.Length > 4 ? args[4] : null, Team = args.Length > 5 ? args[5] : null };
         // ORBIT_BUNDLE=1 serves the pages bundled, the way Azure does (PageBundle.cs). Off by default, so edits show without restarting
         if (Environment.GetEnvironmentVariable("ORBIT_BUNDLE") == "1") pages = PageBundle.Make(Path.Combine(web, "northstar"), email == null ? "" : args.Length > 4 ? "samsync" : "microsoft");
@@ -48,6 +48,8 @@ static class Program
                 else body = Encoding.UTF8.GetBytes(store.Handle(ask, visitor));
                 c.Response.ContentType = "application/json";
             }
+            // Moves the practice ServiceNow on by three days, so its cases close, then looks at them. /follow only looks
+            else if (path == "/later" || path == "/follow") { if (path == "/later") { ahead += 3; store.Cases.IsPractice.Clock = () => DateTime.UtcNow.AddDays(ahead); } body = Encoding.UTF8.GetBytes(store.FollowCases(DateTime.UtcNow).ToString()); }
             // Runs the daily reading now, without waiting for 7am
             else if (pages != null && (path == "/northstar/index.html" || path == "/northstar/" + pages.ScriptName || path == "/northstar/" + pages.StyleName))
             {

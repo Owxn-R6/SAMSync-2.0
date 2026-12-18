@@ -2,14 +2,30 @@
 /* ============================================================ RAISING CASES: one ServiceNow case per problem.
    Each problem has a key from the engine (e.g. "connector|Microsoft 365"). ORBIT writes "ORBIT|<key>" into the case's
    correlation_id, so every case is tied to exactly one problem, a problem never gets two open cases, and audits can trace it. */
-// Cases raised in ORBIT: customer, then problem key, then the case. ServiceNow's own cases are in c.th.cases. DUJ cases are filed under 'site:<name>'
+// Cases ORBIT raised: customer, then problem key, then the case. What's in each is in OrbitStore.cs (RaiseCase), which also follows them: closedAt, check and gone come from there.
+// ServiceNow's own cases are in c.th.cases. DUJ cases are filed under 'site:<name>'
 const RAISED = {};
 // Finds the case for a problem, if there is one, so nobody raises it twice
 function caseFor(c, key) {
   if (!key) return null; const x = c.th || {};
   const sn = (x.cases || []).find((k) => k.issue === key); if (sn) return sn;
-  const r = (RAISED[c.n] || {})[key]; return r ? { ...r, local: true } : null;
+  const r = (RAISED[c.n] || {})[key]; return r && r.id ? { ...r, local: true } : null;   // no id: made up by the prototype, before ORBIT could raise any
 }
+// Does this case stop another being raised? Open ones do, and ones that have just closed, until a reading says whether it worked. KEEP IN STEP: Holds in OrbitStore.cs
+const raisedHolds = (k) => !!k && (!k.local || !k.closedAt || (k.check === 'waiting' && Date.now() - new Date(k.closedAt) < 2 * 864e5));
+const mayRaise = (c, key) => !raisedHolds(caseFor(c, key));
+// The cases ORBIT raised for a customer. Open ones leave out any that ServiceNow's own list already has. Closed ones go from the page a month after they're known to be fixed
+const raisedFor = (n) => Object.values(RAISED[n] || {}).filter((k) => k && k.id);
+const openRaised = (n, has = []) => raisedFor(n).filter((k) => !k.closedAt && !has.some((h) => h.number === k.number));
+const doneRaised = (n) => raisedFor(n).filter((k) => k.closedAt && (k.check !== 'fixed' || Date.now() - new Date(k.checkedAt) < 30 * 864e5)).sort((a, b) => b.closedAt.localeCompare(a.closedAt));
+const CHECKED = { fixed: ['g', 'Fixed'], still: ['r', 'Still there'], waiting: ['', 'Not checked yet'] };
+// One line about a problem's case, for the What to fix list
+function caseLine(k) {
+  if (!k.closedAt) return [`${k.number} · ${k.state || 'New'}${k.local ? ' · raised from ORBIT' : ''}`, ''];
+  return k.check === 'still' ? [`${k.number} closed, but the problem is still there`, 'bad'] : k.check === 'fixed' ? [`${k.number} fixed this before, and it's back`, 'bad'] : [`${k.number} closed. ORBIT checks whether it worked at the next reading`, ''];
+}
+// Closed cases on the customer's page, and whether each one really worked
+const doneCases = (c) => { const d = doneRaised(c.n); return d.length ? `<h4 class="casesub">Closed, raised from ORBIT</h4><div class="cases">${d.map((k) => { const [cl, w] = CHECKED[k.check] || CHECKED.waiting; return `<div class="case"><div class="t"><b>${E(k.number)}</b> ${E(k.title)}<small>closed ${ago(k.closedAt)} · <span class="pill ${cl}">${w}</span></small></div></div>`; }).join('')}</div>` : ''; };
 // The category each kind of problem gets in ServiceNow. The first half of the problem's key chooses it. These need checking against Softcat's real categories
 const KIND = { extender: 'Snow Atlas · Extender', 'extender-release': 'Snow Atlas · Extender upgrade', connector: 'Snow Atlas · Connector', agents: 'Snow Atlas · Agent upgrade', coverage: 'Snow Atlas · Inventory coverage', arriving: 'Snow Atlas · Data arriving', housekeeping: 'Snow Atlas · Housekeeping' };
 // Fills in the case from what ORBIT knows. f is the problem: text, title, level, key
@@ -40,19 +56,20 @@ function caseDraft(c, f) {
   return { short: `${f.title || f.text} – ${c.n}`, kind: KIND[kind] || 'Snow Atlas', priority: f.level === 'red' ? '2 - High' : f.level === 'amber' ? '3 - Moderate' : '4 - Low', msg,
     desc: `${f.text}\n\n${facts.map(([a, b]) => `${a}: ${b}`).join('\n')}\n\nTechnical health ${x.score}/100 (${x.band}) · ${x.platform}\nRaised from ORBIT by ${ME.name} (SAM Technical) on ${when}.`, corr: `ORBIT|${f.key}` };
 }
-// SAMPLE: the ServiceNow groups. The real ones will need their IDs, not only their names
+// SAMPLE: the ServiceNow groups. The real ones will need their IDs, not only their names. KEEP IN STEP: CaseGroups in OrbitStore.cs
 const GROUPS = ['SAM Technical', 'SAM Intelligence'];
 // Opens the form. A customer with no ServiceNow ID can be looked at, but not raised
 function openRaise(cn, key) {
-  const c = find(cn), f = (c.th.fixes || []).find((v) => v.key === key); if (!f) return; const d = caseDraft(c, f), x = c.th, ok = !!x.serviceNowSysId;
+  const c = find(cn), f = (c.th.fixes || []).find((v) => v.key === key); if (!f || !mayRaise(c, key)) return; const d = caseDraft(c, f), last = caseFor(c, key), x = c.th, ok = !!x.serviceNowSysId;
   closeRaise(true); const el = document.createElement('div'); el.id = 'raisewrap';
   el.innerHTML = `<div class="scrim" data-act="raiseclose"></div><div class="rmodal" role="dialog" aria-label="Raise a ServiceNow case">
     <div class="card-h"><span class="tdot" style="background:#62d84e"></span><h3>Raise a ServiceNow case</h3><small>one problem, one case</small>
       <span class="sp"><span class="seg mini"><button class="on" data-act="raiseedit">Edit</button><button data-act="raiseprev">Preview</button></span></span></div>
     <div class="set redit"><div class="form">
+      ${last ? `<p class="fine">${E(caseLine(last)[0])}. This raises a new one.</p>` : ''}
       <div class="row2"><label class="fld"><span>Company (account)</span><div class="ro">${ok ? `${E(x.serviceNowName)} · ${E(x.serviceNowId)}` : '<span style="color:var(--amber)">No ServiceNow ID: add it in Sources first</span>'}</div></label>
         <label class="fld"><span>Customer contact</span><select id="r-contact">${c.contacts.map((p, i) => `<option value="${i}">${E(p[0])} · ${E(p[1])}</option>`).join('')}</select></label></div>
-      <label class="fld"><span>Subject (short description)</span><input id="r-short" value="${E(d.short)}"></label>
+      <label class="fld"><span>Subject (short description)</span><input id="r-short" maxlength="160" value="${E(d.short)}"></label>
       <div class="row2"><label class="fld"><span>Category</span><div class="ro">${E(d.kind)}</div></label>
         <label class="fld"><span>Priority</span><select id="r-pri">${['1 - Critical', '2 - High', '3 - Moderate', '4 - Low'].map((p) => `<option ${p === d.priority ? 'selected' : ''}>${p}</option>`).join('')}</select></label></div>
       <div class="row2"><label class="fld"><span>Assignment group</span><select id="r-group">${GROUPS.map((g) => `<option>${g}</option>`).join('')}</select></label>
@@ -89,12 +106,22 @@ function showPreview(on) {
     <p class="fine" style="padding:0 20px">This is how the case will look in ServiceNow. The customer gets the comment above by email, from ServiceNow.</p>`;
 }
 function closeRaise(now) { shut('raisewrap', now); }
-// SAMPLE: makes up a case number and sends nothing to ServiceNow. TO MAKE IT REAL: the service should raise the case, with the key on its side, and give back the real number.
-// What ORBIT saves here is already right: one case per problem, and the service refuses a second
+// The service raises the case (RaiseCase in OrbitStore.cs): it looks for one first, so pressing this again after a failure can't make two. For now it goes to the practice ServiceNow
+let RAISING = false;
 function doRaise(cn, key) {
-  const r = raiseVals(), num = 'CS00' + (19400 + Math.floor(Math.random() * 500));
-  const k = { number: num, title: r.short, state: 'New', priority: r.pri, assignedTo: r.assign, contact: r.contact[0], group: r.group, updatedAt: new Date().toISOString().slice(0, 19).replace('T', ' '), issue: key };
-  keep('raised', cn, { [key]: k }).then((ok) => { closeRaise(); if (!ok) return; (RAISED[cn] = RAISED[cn] || {})[key] = k; quietDraw(); toast(`${num} raised in ServiceNow for ${cn} (demo: nothing was sent)`); });
+  if (RAISING) return; const r = raiseVals(), b = document.querySelector('#raisewrap [data-act="raisego"]'); b.disabled = true; b.textContent = 'Raising…';
+  // If it didn't work the form stays as it was, so nothing typed is lost
+  sendCase(cn, key, { title: r.short, kind: r.kind, priority: r.pri, group: r.group, assign: r.assign, contact: r.contact[0], msg: r.msg, notes: r.desc }).then((k) => {
+    if (k) { closeRaise(); quietDraw(); return; } if (b.isConnected) { b.disabled = false; b.textContent = 'Raise in ServiceNow'; } });
+}
+// Raises one case, and gives back the case, or null if it didn't happen (having said why)
+async function sendCase(cn, issue, v) {
+  RAISING = true; const r = await api({ op: 'case.raise', key: cn, issue, ...v }).finally(() => { RAISING = false; });
+  if (!r.ok) { if (r.code !== 'signin') toast(r.error); if (r.code === 'taken' || r.code === 'gone') { closeRaise(); REV = 0; sync(); } return null; }
+  if (r.before === REV) REV = r.rev;   // as keep() does in saving.js
+  (RAISED[cn] = RAISED[cn] || {})[issue] = r.case;
+  toast(r.linked ? `${r.case.number} was already open for this, so ORBIT linked it` : `${r.case.number} raised${r.practice ? ' in the practice ServiceNow. Nothing was sent to the customer' : ` in ServiceNow for ${cn}`}`);
+  return r.case;
 }
 
 // Picking a different customer contact on a case updates the greeting in the customer message
