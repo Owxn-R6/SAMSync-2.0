@@ -15,8 +15,18 @@ function takeSamSync(f) {
 }
 // A ServiceNow sys_id is 32 letters and numbers. Anything else is the account number (ACC…)
 const snFrom = (id, name) => (id ? { id, sys: /^[0-9a-f]{32}$/i.test(id) ? id : '', name, cases: 0 } : null);
-// A SAMSync customer's contacts as ORBIT keeps them: [name, job, main contact?, from ServiceNow?], the main contact first
-const ssPeople = (r) => (r.contacts || []).filter((p) => p[0]).map((p) => [p[0], p[1] || '', !!p[2], !!p[3]]);
+// A SAMSync customer's contacts as ORBIT keeps them: [name, job, main contact?, from ServiceNow?, backup contact?], the main contact first, then the backup
+const ssPeople = (r) => (r.contacts || []).filter((p) => p[0]).map((p) => [p[0], p[1] || '', !!p[2], !!p[3], !!p[4]]);
+/* HOT: a customer SAMSync has made HOT, with its level, since when and why (SamSyncCustomers.cs). Made and ended in SAMSync only; ORBIT just shows it.
+   KEEP IN STEP with ragColour in frontend/src/data/hotCustomers.ts: Green and Amber as they are, anything else (or no level) is Red */
+const hotOf = (c) => (c && c.ss && c.ss.hot) || null;
+const hotRag = (h) => (h.level === 'Green' ? 'g' : h.level === 'Amber' ? 'a' : 'r');
+const hotSays = (h) => `HOT in SAMSync${h.level ? ` (${h.level})` : ''}${h.since ? ` since ${new Date(h.since).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}${h.why ? `: ${h.why}` : ''}`;
+// The small HOT mark next to a customer's name in lists, and the bigger one on their page with how long it's been
+const hotTag = (c) => { const h = hotOf(c); return h ? `<span class="hottag ${hotRag(h)}" title="${E(hotSays(h))}">HOT</span>` : ''; };
+const FLAME = '<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="#ffd36b" d="M8 .6c.5 2.3 2.3 3.6 3.4 5.3 1.4 2.1 1.4 4.6-.1 6.4A4.6 4.6 0 0 1 3.4 11c-.6-1.9.1-3.6 1.4-4.8-.1 1.3.4 2.3 1.3 2.8C5.5 6.3 6.6 3.4 8 .6Z"/><path class="core" fill="#fff6d8" d="M8.3 7.6c1.6 1.4 2.2 3 1.4 4.4a2.1 2.1 0 0 1-3.6-.3c-.3-.9.1-1.7.7-2.3.1.6.4 1 .9 1.2-.2-1.1.1-2.1.6-3Z"/></svg>';
+const hotPill = (c) => { const h = hotOf(c); return h ? `<span class="hotbadge ${hotRag(h)}" title="${E(hotSays(h))}">${FLAME}HOT${h.since ? `<small>${ago(h.since).replace(' ago', '')}</small>` : ''}</span>` : ''; };
+const hotCust = () => allCust().filter(hotOf);
 const samActive = () => (SAMFEED ? SAMFEED.customers.filter((r) => r.active && r.n) : []);
 // Builds SAMC again from the latest read. hydrate runs this too, after it has reset the other customers, so nothing is joined twice
 function joinSamSync() {

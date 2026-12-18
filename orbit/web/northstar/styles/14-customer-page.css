@@ -32,6 +32,50 @@
 .person { display: flex; align-items: center; gap: 11px; padding: 9px 0; }
 .person small { display: block; color: var(--muted); }
 
-/* Tags on a customer's people (custPeople in services-and-people.js) */
-.ptag { display: inline-block; margin: 3px 0 0 6px; padding: 1px 7px; border-radius: 99px; font-style: normal; font-size: 10.5px; font-weight: 600; color: var(--muted); border: 1px solid var(--line); vertical-align: 1px; white-space: nowrap; }
-.ptag.main { color: var(--accent-text); border-color: color-mix(in srgb, var(--pink) 45%, transparent); background: rgba(var(--pink-rgb), .1); }
+/* A customer's people (custPeople in services-and-people.js). Main and backup are a call order: two numbered cards joined by a thin line,
+   the main one in the accent pink, the backup quieter. Everyone else is a plain row under "Others" */
+.callorder { position: relative; display: grid; gap: 8px; margin: 4px 0 6px; }
+.callorder::before { content: ''; position: absolute; left: 29px; top: 34px; bottom: 34px; width: 2px; border-radius: 2px; background: linear-gradient(var(--pink), color-mix(in srgb, var(--muted) 40%, transparent)); opacity: .45; }
+.kperson { position: relative; display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: color-mix(in srgb, var(--muted) 6%, transparent); }
+.kperson.main { border-color: color-mix(in srgb, var(--pink) 38%, transparent); background: linear-gradient(100deg, rgba(var(--pink-rgb), .13), rgba(var(--pink-rgb), .03) 70%); }
+.kav { position: relative; flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; font-size: 12px; font-weight: 700; color: #fff; background: color-mix(in srgb, var(--muted) 70%, #000); z-index: 1; }
+.kperson.main .kav { background: linear-gradient(135deg, var(--pink), var(--purple)); box-shadow: 0 0 0 3px rgba(var(--pink-rgb), .18), 0 0 14px rgba(var(--pink-rgb), .35); }
+.kav i { position: absolute; right: -4px; bottom: -4px; display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; font-style: normal; font-size: 9.5px; font-weight: 800; color: var(--muted); background: var(--surface); border: 1px solid var(--line); }
+.kperson.main .kav i { color: var(--accent-text); border-color: color-mix(in srgb, var(--pink) 55%, transparent); }
+.kwho { flex: 1; min-width: 0; } .kwho b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .kwho small { display: block; color: var(--muted); }
+.krole { flex: none; text-align: right; line-height: 1.15; }
+.krole b { display: block; font-size: 10.5px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.krole small { font-size: 11px; color: var(--muted); opacity: .8; }
+.kperson.main .krole b { color: var(--accent-text); }
+.psn { white-space: nowrap; }
+.pothers { margin: 12px 0 0; font-size: 10.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+/* HOT customers, from SAMSync. The colour is SAMSync's level (red, amber or green), and red glows gently */
+.hottag { display: inline-block; margin-left: 7px; padding: 1px 6px; border-radius: 99px; font-family: inherit; font-size: 9.5px; font-weight: 800; letter-spacing: .06em; vertical-align: 2px; color: #fff; background: var(--red); }
+.hottag.a { background: var(--amber); } .hottag.g { background: var(--green); }
+.hottag.r { box-shadow: 0 0 0 1px rgba(229,72,77,.35), 0 0 12px rgba(229,72,77,.35); }
+.door.hotdoor { border-color: color-mix(in srgb, var(--red) 40%, var(--line)); }
+@media (prefers-reduced-motion: no-preference) { .hottag.r { animation: hotglow 2.4s ease-in-out infinite; } }
+@keyframes hotglow { 50% { box-shadow: 0 0 0 1px rgba(229,72,77,.5), 0 0 16px rgba(229,72,77,.55); } }
+/* The HOT badge on a customer's page: a flickering flame on a moving fire gradient, with heat glowing round it.
+   Red is a full blaze, Amber burns lower and orange, Green is embers cooling down. Still when the person has asked for less motion */
+.hotbadge { position: relative; display: inline-flex; align-items: center; gap: 6px; padding: 5px 13px 5px 9px; border-radius: 99px; color: #fff; font-size: 13px; font-weight: 800; letter-spacing: .1em; isolation: isolate; overflow: visible;
+  background: linear-gradient(100deg, #b3121b, #e5484d 25%, #ff7a1a 50%, #ffb02e 62%, #e5484d 80%, #b3121b); background-size: 250% 100%;
+  box-shadow: 0 0 0 1px rgba(255,140,60,.5), 0 0 14px rgba(229,72,77,.55), 0 0 30px rgba(255,122,26,.3), inset 0 1px 0 rgba(255,255,255,.3); text-shadow: 0 1px 2px rgba(120,0,0,.55); }
+.hotbadge small { font-size: 11px; font-weight: 700; letter-spacing: .02em; opacity: .9; padding-left: 6px; border-left: 1px solid rgba(255,255,255,.35); }
+.hotbadge svg { width: 17px; height: 17px; overflow: visible; filter: drop-shadow(0 0 4px rgba(255,200,80,.9)); transform-origin: 50% 90%; }
+.hotbadge::after { content: ''; position: absolute; inset: -4px; z-index: -1; border-radius: inherit; background: radial-gradient(closest-side, rgba(255,120,30,.55), transparent); filter: blur(6px); opacity: .7; }
+.hotbadge.a { background-image: linear-gradient(100deg, #c2560c, #ff7a1a 30%, #ffb02e 55%, #ff7a1a 80%, #c2560c); box-shadow: 0 0 0 1px rgba(255,176,46,.5), 0 0 12px rgba(255,122,26,.45), inset 0 1px 0 rgba(255,255,255,.3); }
+.hotbadge.g { background-image: linear-gradient(100deg, #1d6b47, #2fa36b 40%, #e8a33d 70%, #2fa36b); box-shadow: 0 0 0 1px rgba(47,163,107,.45), 0 0 10px rgba(47,163,107,.35), inset 0 1px 0 rgba(255,255,255,.25); }
+.hotbadge.g::after { opacity: .25; }
+@media (prefers-reduced-motion: no-preference) {
+  .hotbadge { animation: hotflow 3.2s linear infinite, hotheat 1.8s ease-in-out infinite alternate; }
+  .hotbadge svg { animation: flicker .9s ease-in-out infinite alternate; }
+  .hotbadge svg .core { animation: corepulse .6s ease-in-out infinite alternate; }
+  .hotbadge::after { animation: heathaze 1.4s ease-in-out infinite alternate; }
+  .hotbadge.a { animation-duration: 4.5s, 2.4s; } .hotbadge.g, .hotbadge.g svg, .hotbadge.g::after { animation-duration: 7s, 3.5s; }
+}
+@keyframes hotflow { to { background-position: -250% 0; } }
+@keyframes hotheat { to { box-shadow: 0 0 0 1px rgba(255,170,80,.7), 0 0 20px rgba(229,72,77,.7), 0 0 42px rgba(255,122,26,.45), inset 0 1px 0 rgba(255,255,255,.35); } }
+@keyframes flicker { 0% { transform: scale(1, 1) rotate(-3deg); } 40% { transform: scale(.95, 1.08) rotate(2deg); } 70% { transform: scale(1.04, .95) rotate(-1deg); } 100% { transform: scale(.97, 1.12) rotate(3deg); } }
+@keyframes corepulse { to { opacity: .55; transform: translateY(-1px) scale(.9); } }
+@keyframes heathaze { to { opacity: 1; transform: scale(1.12, 1.25) translateY(-2px); } }

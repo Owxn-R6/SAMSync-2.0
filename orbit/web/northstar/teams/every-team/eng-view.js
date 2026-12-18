@@ -148,7 +148,7 @@ function engBody(c, p) {
   const goal = g.score < 50 ? 50 : 75, cross = g.score < 75 ? path.findIndex((s) => s.to >= goal) : -1;
   let from = g.score;
   const segs = steps.map((s, i) => { const w = s.to - from, l = from; from = s.to; return w > 0 ? `<i class="ep-step" style="left:${l}%;width:${w}%;--i:${i}" title="Step ${i + 1}: +${w}"></i>` : ''; }).join('');
-  return `<header>${custBadge(c)}<div><h2 class="display">${E(c.n)}</h2><p>${E(p)} engagement · renews in ${c.ren} days</p></div><span class="pill ${g.band} sc">${g.score}</span><button class="px" data-act="peekclose" aria-label="Close">${ic('x')}</button></header>
+  return `<header>${custBadge(c)}<div><h2 class="display">${E(c.n)}${hotTag(c)}</h2><p>${E(p)} engagement · renews in ${c.ren} days</p></div><span class="pill ${g.band} sc">${g.score}</span><button class="px" data-act="peekclose" aria-label="Close">${ic('x')}</button></header>
     <div class="pscroll ep" style="--c:${col(g.band)}">
       <div class="ep-hero">
         <div class="ep-ring"><svg viewBox="0 0 140 140" aria-hidden="true"><circle cx="70" cy="70" r="${r}" class="trk"/><circle cx="70" cy="70" r="${r}" class="val" style="--len:${len};--to:${len * (1 - g.score / 100)}"/></svg>

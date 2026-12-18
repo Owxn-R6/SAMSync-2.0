@@ -55,10 +55,17 @@ function softcatTeam(c) {
   const v = CSET[c.n] || {}, con = alignedTo(c), edit = canAlign() ? `<button class="plink" data-align="${E(c.n)}" aria-label="${con ? 'Change' : 'Choose'} the aligned consultant">${con ? 'Change' : 'Choose'}</button>` : '', rows = (hasJob(c) ? [['Aligned consultant, SAM Technical', con || 'Not aligned yet', '#3aa0ff', edit]] : []).concat([['Account manager', c.am || NOAM, '#7d8499', `${ME.view ? '' : `<button class="plink" data-align="${E(c.n)}" data-field="acctmgr" aria-label="Change the account manager">Change</button>`}`]], SVC.filter(([k]) => v[k]).map(([k, , , , team, col]) => [team, v[k + 'Name'] || 'No contact set', col]));
   return `<div class="steam"><h4>At Softcat</h4>${rows.map(([r, n, col, more]) => `<div class="person"><span class="av" style="width:30px;height:30px;font-size:11px;background:${col}">${E(n).split(' ').map((w) => w[0]).join('').slice(0, 2)}</span><div><b>${E(n)}</b><small>${r}</small></div>${more || ''}</div>`).join('')}<h4>At ${E(c.n)}</h4></div>`;
 }
-// The customer's own people, under "At <customer>". From SAMSync they come as [name, job, main contact?, from ServiceNow?], the main contact first
+// The customer's own people, under "At <customer>". From SAMSync they come as [name, job, main contact?, from ServiceNow?, backup?]: the main contact
+// (ServiceNow's primary contact for the account, or SAMSync's lead), then the backup to try if they can't be reached, then everyone else
 function custPeople(c) {
   if (!c.contacts.length) return `<div class="facts"><p class="hint">${fromSamSync(c) ? 'No contacts in SAMSync yet. Add them on the account there, or bring them in from ServiceNow in the admin console.' : 'No contacts yet.'}</p></div>`;
-  return `<div class="facts">${c.contacts.map((p) => `<div class="person"><span class="av" style="width:30px;height:30px;font-size:11px">${E(p[0]).split(' ').map((w) => w[0]).join('').slice(0, 2)}</span><div><b>${E(p[0])}</b><small>${E(p[1] || '')}${p[2] ? '<i class="ptag main">Main contact</i>' : ''}${p[3] ? '<i class="ptag">ServiceNow</i>' : ''}</small></div></div>`).join('')}</div>`;
+  // Main and backup sit together: a numbered card each, joined by a line. Everyone else is listed under them
+  const ini = (n) => E(n).split(' ').map((w) => w[0]).join('').slice(0, 2);
+  const job = (p) => `${E(p[1] || '')}${p[3] ? `${p[1] ? ' · ' : ''}<span class="psn" title="Comes from ServiceNow">ServiceNow</span>` : ''}`;
+  const key = (p, n, cls, role) => `<div class="kperson ${cls}"><span class="kav">${ini(p[0])}<i>${n}</i></span><div class="kwho"><b>${E(p[0])}</b><small>${job(p)}</small></div><span class="krole"><b>${role}</b></span></div>`;
+  const main = c.contacts.find((p) => p[2]), backup = c.contacts.find((p) => p[4]), rest = c.contacts.filter((p) => p !== main && p !== backup);
+  const order = main ? `<div class="callorder">${key(main, 1, 'main', 'Main')}${backup ? key(backup, 2, 'backup', 'Backup') : ''}</div>` : '';
+  return `<div class="facts">${order}${order && rest.length ? '<div class="pothers">Others</div>' : ''}${rest.map((p) => `<div class="person"><span class="av" style="width:30px;height:30px;font-size:11px">${ini(p[0])}</span><div><b>${E(p[0])}</b><small>${job(p)}</small></div></div>`).join('')}</div>`;
 }
 document.addEventListener('change', (e) => { const k = e.target.dataset && e.target.dataset.svc; if (!k) return; const row = document.querySelector(`[data-svcrow="${k}"]`); row.classList.toggle('open', e.target.checked); if (e.target.checked) setTimeout(() => document.getElementById('svc-' + k)?.focus(), 200); });
 

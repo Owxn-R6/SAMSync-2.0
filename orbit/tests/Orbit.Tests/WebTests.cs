@@ -108,8 +108,11 @@ static class WebTests
             Check("an older page's tag gets the new page", having("W/\"000000000000-microsoft-00000000\"") == 200);
             Check("the script is every script, in index.html's order, and browsers keep it", Get("/northstar/" + js, rob) == 200 && last.Headers.CacheControl.ToString().Contains("immutable") && last.Content.Headers.ContentType.MediaType == "text/javascript"
                 && raw.IndexOf("// shared/sample-data.js", StringComparison.Ordinal) == 0 && raw.IndexOf("// shared/helpers.js", StringComparison.Ordinal) < raw.IndexOf("// start.js", StringComparison.Ordinal) && raw.Contains("function draw("));
-            // Owen, 16 Dec 2026: a new SAMSync account with nobody set still shows on Home, under Unassigned customers
-            Check("Home lists SAMSync customers nobody looks after yet", Get("/northstar/" + js, rob) == 200 && raw.Contains("function unassignedCard(") && raw.Contains("${myCard()}${unassignedCard()}") && raw.Contains("S.cp !== 'unassigned' || unassigned().includes(c)"));
+            // Owen, 16 Dec 2026: a new SAMSync account with nobody set still shows, in Customers' Unassigned door. Rob, 18 Dec 2026: not on Home
+            // Rob, 18 Dec 2026: HOT customers from SAMSync are marked wherever they're listed and have a door in Customers; the backup contact is labelled
+            Check("HOT customers are marked in lists and on their page, and have their own door", raw.Contains("${hotTag(c)}") && raw.Contains("<div class=\"meta\">${hotPill(c)}") && raw.Contains("door('hot', 'HOT customers'") && raw.Contains("(S.cp !== 'hot' || hotOf(c))"));
+            Check("the backup contact is labelled, for when the main contact can't be reached", raw.Contains("key(backup, 2, 'backup', 'Backup')") &&raw.Contains("!!p[2], !!p[3], !!p[4]]"));
+            Check("SAMSync customers nobody looks after yet are under Customers, not on Home", Get("/northstar/" + js, rob) == 200 && !raw.Contains("unassignedCard(") && raw.Contains("${myCard()}${newsCard()}") && raw.Contains("S.cp !== 'unassigned' || unassigned().includes(c)"));
             Check("the logo's list ends with the admin console, only when ORBIT's service gives an address (admins)", raw.Contains("${ME.console ? `") && raw.Contains("<b>Admin console</b>"));
             Check("next to SAMSync there's no People & access or Sources: the admin console and SAMSync do those jobs", raw.Contains("const adminPages = () => ME.admin && OUTSIDE !== 'samsync';")
                 && raw.Contains("${adminPages() ? `<div class=\"grp\">Admin</div>${nav('people', 'shield', 'People & access')}${nav('sources', 'plug', 'Sources')}` : ''}")

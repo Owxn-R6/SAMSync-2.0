@@ -68,6 +68,40 @@ static class SamSyncTests
         Check("with no renewal row, the date on their profile is used", Json.Str(alp, "renews") == "2027-06-01");
         var pj = Json.List(alp, "projects");
         Check("projects come with their consultant, and finished ones are marked closed", pj.Count == 2 && Json.Str(pj[0], "who") == "Carl Consultant" && Json.Bool(pj[0], "open") && !Json.Bool(pj[1], "open"));
+        // Main and backup contacts (Rob, 18 Dec 2026): ServiceNow's primary contact is the main one, the most recently changed of the rest is the backup
+        var older = new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc); var newer = new DateTime(2026, 12, 10, 0, 0, 0, DateTimeKind.Utc);
+        var snContacts = Rows(new object[] { "a1", "Lee Lead", "IT Manager", true, true, "sn-lee", older }, new object[] { "a1", "Pat Primary", "Head of IT", false, true, "sn-pat", older },
+            new object[] { "a1", "Bea Recent", "SAM Lead", false, true, "sn-bea", older }, new object[] { "a1", "Al Old", "Buyer", false, false, "", older });
+        Func<List<object[]>, List<object[]>, List<object[]>> people = (prim, times) => (List<object[]>)Customers(SamSyncCustomers.Build(accounts, snContacts, products, ids, renewals, null, null, now, null, null, prim, times))
+            .First(c => Json.Str(c, "n") == "Fabrikam Ltd")["contacts"];
+        var pp = people(Rows(new object[] { "a1", "sn-pat" }), Rows(new object[] { "sn-bea", newer }, new object[] { "sn-lee", older }));
+        Check("ServiceNow's primary contact for the account is the main contact, ahead of SAMSync's lead",
+            (string)pp[0][0] == "Pat Primary" && (bool)pp[0][2] && !(bool)pp[0][4] && pp.Count(p => (bool)p[2]) == 1);
+        Check("the backup is the contact ServiceNow changed most recently after the main one, and there's only one",
+            (string)pp[1][0] == "Bea Recent" && (bool)pp[1][4] && !(bool)pp[1][2] && pp.Count(p => (bool)p[4]) == 1 && pp.Count == 4);
+        var noPrim = people(null, null);
+        Check("with no primary from ServiceNow, SAMSync's lead is the main contact and someone else is the backup",
+            (string)noPrim[0][0] == "Lee Lead" && (bool)noPrim[0][2] && (bool)noPrim[1][4] && (string)noPrim[1][0] != "Lee Lead");
+        var gone = people(Rows(new object[] { "a1", "sn-somebody-not-here" }), null);
+        Check("a primary contact SAMSync doesn't have falls back to the lead", (string)gone[0][0] == "Lee Lead" && (bool)gone[0][2]);
+        var one = (List<object[]>)Customers(SamSyncCustomers.Build(accounts, Rows(new object[] { "a1", "Solo Person", "CIO", false, true, "sn-solo", older }), products, ids, renewals, null, null, now, null, null, Rows(new object[] { "a1", "sn-solo" }), null))
+            .First(c => Json.Str(c, "n") == "Fabrikam Ltd")["contacts"];
+        Check("with only one contact, they're the main one and there's no backup", one.Count == 1 && (bool)one[0][2] && !(bool)one[0][4]);
+        var noLead = (List<object[]>)Customers(SamSyncCustomers.Build(accounts, Rows(new object[] { "a1", "Al Old", "Buyer", false, false, "", older }, new object[] { "a1", "Bo Other", "Buyer", false, false, "", newer }), products, ids, renewals, null, null, now))
+            .First(c => Json.Str(c, "n") == "Fabrikam Ltd")["contacts"];
+        Check("with no primary and no lead nobody is called main or backup", !noLead.Any(p => (bool)p[2] || (bool)p[4]));
+
+        // HOT customers, as SAMSync has them (Rob, 18 Dec 2026)
+        var hotStart = new DateTime(2026, 12, 1, 8, 0, 0, DateTimeKind.Utc);
+        var hotProfiles = Rows(new object[] { "a2", "Intelligence", "Xensam", 1200, new DateTime(2027, 6, 1), true, "Ivy Analyst", "Sue Support", null, null, true, "Amber" },
+            new object[] { "a1", "Platform", null, 0, null, false, null, null, null, null, true, null }, new object[] { "a3", "Platform", null, 0, null, false, null, null, null, null, false, "Red" });
+        var hotList = Customers(SamSyncCustomers.Build(accounts, contacts, products, ids, renewals, hotProfiles, null, now, null, null, null, null, Rows(new object[] { "a2", hotStart, "Renewal at risk" })));
+        Func<string, Dictionary<string, object>> hotOf = n => { var c = hotList.First(x => Json.Str(x, "n") == n); return c.ContainsKey("hot") ? (Dictionary<string, object>)c["hot"] : null; };
+        Check("a customer SAMSync has made HOT comes across HOT, with its level, since when and why",
+            hotOf("Alpine Ski House") != null && (string)hotOf("Alpine Ski House")["level"] == "Amber" && (string)hotOf("Alpine Ski House")["since"] == "2026-12-01T08:00:00Z" && (string)hotOf("Alpine Ski House")["why"] == "Renewal at risk");
+        Check("HOT with no level counts as Red, as SAMSync shows it, and a level on a customer that isn't HOT doesn't make them HOT",
+            (string)hotOf("Fabrikam Ltd")["level"] == "Red" && (string)hotOf("Fabrikam Ltd")["since"] == "" && hotOf("Lapsed Co") == null);
+        Check("without SAMSync's HOT columns nobody is HOT", !full.Any(c => c.ContainsKey("hot")));
         Check("a table or column SAMSync hasn't added or shared yet only skips that part; anything else fails the read",
             SamSyncCustomers.NotYet("42501") && SamSyncCustomers.NotYet("42P01") && SamSyncCustomers.NotYet("42703") && !SamSyncCustomers.NotYet("08006") && !SamSyncCustomers.NotYet("42601") && !SamSyncCustomers.NotYet(null));
         Check("SAMSync's platform words map to ORBIT's, and others to none", SamSyncCustomers.Platform("snow_slm") == "SLM / SPE" && SamSyncCustomers.Platform("Snow Atlas") == "Snow Atlas" && SamSyncCustomers.Platform("Flexera One Cloud Cost Optimization") == "Flexera CCO"

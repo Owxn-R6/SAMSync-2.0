@@ -41,7 +41,7 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
             try
             {
                 using (var db = data.OpenConnection())
-                    next = Build(Rows(db, Accounts), Rows(db, Contacts), Rows(db, Products), Rows(db, Ids), Rows(db, Renewals), Maybe(db, Profiles), Maybe(db, Projects), DateTime.UtcNow, Rows(db, Consultants), Maybe(db, Cases));
+                    next = Build(Rows(db, Accounts), Rows(db, Contacts), Rows(db, Products), Rows(db, Ids), Rows(db, Renewals), Maybe(db, Profiles), Maybe(db, Projects), DateTime.UtcNow, Rows(db, Consultants), Maybe(db, Cases), Maybe(db, Primaries), Maybe(db, ContactTimes), Maybe(db, Hot));
             }
             catch (Exception e)
             {
@@ -58,7 +58,18 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
 
     const string Accounts = "SELECT id::text, name, servicenow_account_id, account_manager, is_active, is_lapsed FROM shared.accounts WHERE archived_at IS NULL";
     // The lead contact is the one picked as primary on SAMSync's account page. servicenow_contact_id is set on those that came from ServiceNow
-    const string Contacts = "SELECT account_id::text, full_name, job_role, is_lead_contact, servicenow_contact_id IS NOT NULL FROM shared.contacts WHERE archived_at IS NULL ORDER BY is_lead_contact DESC, full_name";
+    const string Contacts = "SELECT account_id::text, full_name, job_role, is_lead_contact, servicenow_contact_id IS NOT NULL, COALESCE(servicenow_contact_id, ''), updated_at"
+        + " FROM shared.contacts WHERE archived_at IS NULL ORDER BY is_lead_contact DESC, full_name";
+    // Main and backup contacts, from what the admin console's ServiceNow sync keeps of each record (shared.connector_records, read-only for ORBIT since db/012).
+    // Primaries: each account's primary contact (customer_account.primary_contact, a contact's sys_id; with sysparm_display_value=all it's {value, display_value}).
+    // ContactTimes: when ServiceNow last changed each contact, for the backup: the most recently changed contact after the main one
+    const string Primaries = "SELECT canonical_entity_id::text, CASE jsonb_typeof(payload_json -> 'primary_contact') WHEN 'object' THEN payload_json -> 'primary_contact' ->> 'value'"
+        + " ELSE payload_json ->> 'primary_contact' END FROM shared.connector_records"
+        + " WHERE platform_type = 'ServiceNow' AND dataset_key = 'accounts' AND archived_at IS NULL AND canonical_entity_id IS NOT NULL";
+    const string ContactTimes = "SELECT external_id, source_updated_at FROM shared.connector_records"
+        + " WHERE platform_type = 'ServiceNow' AND dataset_key = 'contacts' AND archived_at IS NULL AND source_updated_at IS NOT NULL";
+    // Customers SAMSync has made HOT: since when and why (samsync.hot_customer_periods, db/028 and 029; the open spell has no end yet)
+    const string Hot = "SELECT account_id::text, started_at, reason FROM samsync.hot_customer_periods WHERE ended_at IS NULL ORDER BY started_at DESC NULLS LAST";
     // Open cases, the same ones SAMSync's Cases page shows as Active: ServiceNow's (from the admin console's ServiceNow sync) and Flexera's vendor cases
     // (from the Flexera case job). A vendor case may have no account: it then belongs to whoever's ServiceNow case gives its number as the customer reference.
     // The newer columns come from db/024, 026 and 027. Before those have run, cases are skipped (NotYet) and the rest still comes across
@@ -74,7 +85,7 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
     const string Renewals = "SELECT account_id::text, end_date FROM shared.account_renewals WHERE archived_at IS NULL AND NOT is_expired AND end_date IS NOT NULL";
     // The four people come from SAMSync's people lists (lookup_catalog, db/016) and fall back to the older user links.
     const string Profiles = "SELECT p.account_id::text, p.customer_type, pl.display_name, p.device_count, p.next_renewal_date, p.is_managed_service,"
-        + " COALESCE(ial.display_name, ia.full_name), COALESCE(ssl.display_name, ss.full_name), COALESCE(l3l.display_name, l3.full_name), COALESCE(itl.display_name, it.full_name)"
+        + " COALESCE(ial.display_name, ia.full_name), COALESCE(ssl.display_name, ss.full_name), COALESCE(l3l.display_name, l3.full_name), COALESCE(itl.display_name, it.full_name), p.is_hot_customer, p.hot_level_code"
         + " FROM samsync.account_profiles p LEFT JOIN samsync.lookup_catalog pl ON pl.id = p.platform_lookup_id"
         + " LEFT JOIN shared.users ia ON ia.id = p.intel_analyst_user_id LEFT JOIN shared.users ss ON ss.id = p.sam_support_user_id"
         + " LEFT JOIN shared.users l3 ON l3.id = p.l3_escalation_user_id LEFT JOIN shared.users it ON it.id = p.itxm_specialist_user_id"
@@ -106,7 +117,8 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
 
     // SAMSync's rows as ORBIT's customers. profiles and projects are null when ORBIT can't read them yet. Separate from the database, so the tests can check it
     public static Dictionary<string, object> Build(List<object[]> accounts, List<object[]> contacts, List<object[]> products, List<object[]> ids, List<object[]> renewals,
-        List<object[]> profiles, List<object[]> projects, DateTime now, List<object[]> consultants = null, List<object[]> cases = null)
+        List<object[]> profiles, List<object[]> projects, DateTime now, List<object[]> consultants = null, List<object[]> cases = null,
+        List<object[]> primaries = null, List<object[]> contactTimes = null, List<object[]> hot = null)
     {
         Func<object, string> s = o => (Convert.ToString(o, CultureInfo.InvariantCulture) ?? "").Trim();
         Func<object, bool> yes = o => o is bool && (bool)o;
@@ -121,13 +133,26 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
         var open = (cases ?? new List<object[]>()).Where(r => s(r[2]) != "").ToList();
         var vendorByNumber = open.Where(r => yes(r[9])).GroupBy(r => s(r[2]), StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
         var caseBy = open.Where(r => s(r[0]) != "").ToLookup(r => s(r[0]));
+        var primaryOf = (primaries ?? new List<object[]>()).Where(r => s(r[1]) != "").GroupBy(r => s(r[0])).ToDictionary(g => g.Key, g => s(g.First()[1]));
+        var snChanged = (contactTimes ?? new List<object[]>()).Where(r => s(r[0]) != "" && r[1] is DateTime).GroupBy(r => s(r[0])).ToDictionary(g => g.Key, g => (DateTime)g.First()[1]);
+        var hotBy = by(hot);
+        // When a contact last changed: ServiceNow's time when the sync has it, otherwise when SAMSync last saved them
+        Func<object[], DateTime> changed = r => { DateTime t; return r.Length > 5 && snChanged.TryGetValue(s(r[5]), out t) ? t : r.Length > 6 && r[6] is DateTime ? (DateTime)r[6] : DateTime.MinValue; };
 
         var list = new List<object>();
         foreach (var a in accounts.Where(r => s(r[1]) != "").OrderBy(r => s(r[1]), StringComparer.OrdinalIgnoreCase))
         {
             string key = s(a[0]);
             var c = new Dictionary<string, object> { { "id", key }, { "n", s(a[1]) }, { "sn", s(a[2]) }, { "am", s(a[3]) }, { "active", yes(a[4]) && !yes(a[5]) }, { "lapsed", yes(a[5]) } };
-            c["contacts"] = con[key].Where(r => s(r[1]) != "").Take(20).Select(r => new object[] { s(r[1]), s(r[2]), yes(r[3]), r.Length > 4 && yes(r[4]) }).ToList();
+            // Main contact: ServiceNow's primary contact for the account, otherwise the one SAMSync has as lead. Backup: the most recently changed of the rest,
+            // so there's someone else to try. Then everyone else, as SAMSync lists them. Each is [name, job, main?, from ServiceNow?, backup?]
+            var people = con[key].Where(r => s(r[1]) != "").ToList();
+            string primary; primaryOf.TryGetValue(key, out primary);
+            var main = !string.IsNullOrEmpty(primary) ? people.FirstOrDefault(r => r.Length > 5 && s(r[5]) == primary) : null;
+            if (main == null) main = people.FirstOrDefault(r => yes(r[3]));
+            var backup = main == null ? null : people.Where(r => r != main).OrderByDescending(changed).ThenBy(r => s(r[1]), StringComparer.OrdinalIgnoreCase).FirstOrDefault();
+            var ordered = new[] { main, backup }.Where(r => r != null).Concat(people.Where(r => r != main && r != backup));
+            c["contacts"] = ordered.Take(20).Select(r => new object[] { s(r[1]), s(r[2]), r == main, r.Length > 4 && yes(r[4]), r == backup }).ToList();
             var products_ = prod[key].Select(r => s(r[1])).Where(x => x != "").Distinct().ToList();
             var idTypes = id[key].Select(r => s(r[1])).Distinct().OrderBy(x => x, StringComparer.Ordinal).ToList();
             c["products"] = products_; c["ids"] = idTypes;
@@ -142,6 +167,12 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
             {
                 c["type"] = s(p[1]); c["devices"] = p[3] is int ? (int)p[3] : 0; c["managed"] = yes(p[5]);
                 c["intel"] = s(p[6]); c["support"] = s(p[7]); c["l3"] = s(p[8]); c["itxm"] = s(p[9]);
+                // HOT, as SAMSync has it: its level (Red, Amber or Green; none counts as Red, as SAMSync shows it), since when and why
+                if (p.Length > 11 && yes(p[10]))
+                {
+                    var spell = hotBy[key].FirstOrDefault();
+                    c["hot"] = new Dictionary<string, object> { { "level", s(p[11]) == "" ? "Red" : s(p[11]) }, { "since", spell == null ? "" : when(spell[1]) }, { "why", spell == null ? "" : s(spell[2]) } };
+                }
             }
             if (projects != null)
                 c["projects"] = proj[key].Take(10).Select(r => new Dictionary<string, object> { { "name", s(r[1]) }, { "status", s(r[2]) }, { "work", s(r[3]) }, { "who", s(r[4]) }, { "open", !Closed.Contains(s(r[2])) } }).ToList();
