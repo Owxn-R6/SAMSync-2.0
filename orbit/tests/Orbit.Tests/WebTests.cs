@@ -111,7 +111,7 @@ static class WebTests
             // Owen, 16 Dec 2026: a new SAMSync account with nobody set still shows, in Customers' Unassigned door. Rob, 18 Dec 2026: not on Home
             // Rob, 18 Dec 2026: HOT customers from SAMSync are marked wherever they're listed and have a door in Customers; the backup contact is labelled
             Check("HOT customers are marked in lists and on their page, and have their own door", raw.Contains("${hotTag(c)}") && raw.Contains("<div class=\"meta\">${hotPill(c)}") && raw.Contains("door('hot', 'HOT customers'") && raw.Contains("(S.cp !== 'hot' || hotOf(c))"));
-            Check("the backup contact is labelled, for when the main contact can't be reached", raw.Contains("Backup contact</i>") && raw.Contains("!!p[2], !!p[3], !!p[4]]"));
+            Check("the backup contact is labelled, for when the main contact can't be reached", raw.Contains("key(backup, 2, 'backup', 'Backup', 'If no answer')") &&raw.Contains("!!p[2], !!p[3], !!p[4]]"));
             Check("SAMSync customers nobody looks after yet are under Customers, not on Home", Get("/northstar/" + js, rob) == 200 && !raw.Contains("unassignedCard(") && raw.Contains("${myCard()}${newsCard()}") && raw.Contains("S.cp !== 'unassigned' || unassigned().includes(c)"));
             Check("the logo's list ends with the admin console, only when ORBIT's service gives an address (admins)", raw.Contains("${ME.console ? `") && raw.Contains("<b>Admin console</b>"));
             Check("next to SAMSync there's no People & access or Sources: the admin console and SAMSync do those jobs", raw.Contains("const adminPages = () => ME.admin && OUTSIDE !== 'samsync';")
