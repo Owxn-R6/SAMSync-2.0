@@ -5,7 +5,7 @@ name: ORBIT - build, test and publish containers
 # It has no way into Azure. Going live is always somebody running infra/deploy-orbit-dev.ps1
 on:
   schedule:
-    - cron: '0 8,16 * * *'
+    - cron: '0 8,12,16 * * *'
   pull_request:
     branches:
       - main

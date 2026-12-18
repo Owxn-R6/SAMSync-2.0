@@ -2,7 +2,7 @@ name: Build and Push SAMSync 2.0 Containers to GHCR
 
 on:
   schedule:
-    - cron: '0 8,16 * * *'
+    - cron: '0 8,12,16 * * *'
   workflow_dispatch:
 
 permissions:
