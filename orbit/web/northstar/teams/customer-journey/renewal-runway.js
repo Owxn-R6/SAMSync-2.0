@@ -18,6 +18,6 @@ function runway() {
   el.innerHTML = s + '</svg><div class="tip" hidden></div>';
   requestAnimationFrame(() => setTimeout(() => el.querySelectorAll('circle.b').forEach((b) => b.setAttribute('r', b.dataset.r)), 30));
   const tip = el.querySelector('.tip');
-  el.addEventListener('mousemove', (e) => { const b = e.target.closest('circle.b'); if (!b) { tip.hidden = true; return; } const c = find(b.dataset.c), box = el.getBoundingClientRect(), bb = b.getBoundingClientRect(); tip.hidden = false; tip.style.left = bb.left + bb.width / 2 - box.left + 'px'; tip.style.top = bb.top - box.top + 'px'; tip.innerHTML = `<b>${E(c.n)}</b><br>Renews in ${c.ren} days · ${gbp(c.val)}<br>Technical ${c.t} · ${c.dev.toLocaleString('en-GB')} devices${c.err.length ? `<br>⚠ ${E(c.err[0])}` : ''}`; });
+  el.addEventListener('mousemove', (e) => { const b = e.target.closest('circle.b'); if (!b) { tip.hidden = true; return; } const c = find(b.dataset.c), box = el.getBoundingClientRect(), bb = b.getBoundingClientRect(); tip.hidden = false; tip.style.left = bb.left + bb.width / 2 - box.left + 'px'; tip.style.top = bb.top - box.top + 'px'; tip.innerHTML = `<b>${E(c.n)}</b><br>Renews in ${plural(c.ren, 'day')} · ${gbp(c.val)}<br>Technical ${c.t} · ${c.dev.toLocaleString('en-GB')} devices${c.err.length ? `<br>⚠ ${E(c.err[0])}` : ''}`; });
   el.addEventListener('mouseleave', () => (tip.hidden = true));
 }

@@ -45,3 +45,12 @@ html[data-go]:not([data-go="theme"]) .page .reveal { animation-duration: .22s; a
 @media (prefers-reduced-motion: reduce) { .door:hover, .door:active, .btn:active, .trow:active, .crow[data-open]:active { transform: none; } }
 /* The glow at the top of a page stays inside the page's frame. KEEP IN STEP: these match the padding of .canvas (11-menu-and-cards.css) */
 .teampage::before, .cpage::before { left: -44px; right: -44px; top: -38px; border-radius: 17px 17px 0 0; }
+/* Customers and Sources are narrower than the frame on a wide screen, so their glow is measured from .page, which fills it. Measured from .cpage it was cut off with a hard edge */
+.page { position: relative; } .wpage.cpage { position: static; }
+
+/* Signing in: the sign-in page's rings fly outwards and settle round Home, and the logo flies to its place in the menu (launch in motion.js). Everything here is thrown away when it's done */
+.launch { position: fixed; inset: 0; z-index: 40; overflow: hidden; pointer-events: none; }
+.launch i { position: absolute; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--pink) 60%, var(--purple)); box-shadow: 0 0 22px rgba(var(--pink-rgb), .35), inset 0 0 22px rgba(var(--pink-rgb), .2); }
+.launch i::after { content: ''; position: absolute; left: 50%; top: -6px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: #fff; box-shadow: 0 0 14px #fff, 0 0 28px rgba(var(--pink-rgb), .9); } .launch i:first-of-type::after { display: none; }
+.launch .lback { position: absolute; background: #1b0d2e radial-gradient(ellipse 130% 115% at 50% 42%, #5a2275 0%, #34144f 45%, #1b0d2e 100%); }
+.launch .wm { position: absolute; transform-origin: 0 0; color: #fff; }

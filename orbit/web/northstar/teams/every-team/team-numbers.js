@@ -9,5 +9,5 @@ const saving = (c) => Math.round((cloud(c) * waste(c)) / 100);                  
 // A small bar with its number, green, amber or red by lvl() in helpers.js. For technical health use bar(c.t, healthLvl)
 const bar = (v, level = lvl) => `<span class="hbar"><i style="width:${v}%;background:${col(level(v))}"></i></span>${v}`;
 // Days to renewal: 30 or under red, 60 or under amber
-const renPill = (c) => `<span class="pill ${c.ren <= 30 ? 'r' : c.ren <= 60 ? 'a' : ''}">${c.ren} days</span>`;
+const renPill = (c) => `<span class="pill ${c.ren <= 30 ? 'r' : c.ren <= 60 ? 'a' : ''}">${plural(c.ren, 'day')}</span>`;
 const hasCase = (c) => CASES.some((k) => k.cust === c.n);

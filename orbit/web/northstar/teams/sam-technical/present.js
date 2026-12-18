@@ -44,7 +44,7 @@ function psToday() {
   return `${psHead(new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }), 'Technical health today')}
     <div class="ps-grid">
       <div class="ps-gauge"><svg class="ps-ring" viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="${r}" class="trk"/><circle cx="100" cy="100" r="${r}" class="val" style="--len:${len};--to:${len * (1 - v / 100)};--rc:${col(healthLvl(v))}"/></svg>
-        <div><b class="display" data-count="${v}">0</b><span>average across ${b.all.length} customers</span>${deltaChip(b.week)}</div></div>
+        <div><b class="display" data-count="${v}">0</b><span>average across ${plural(b.all.length, 'customer')}</span>${deltaChip(b.week)}</div></div>
       <div><div class="ps-bands">${TBANDS.map(tile).join('')}</div>
         <div class="ps-movers"><div class="card"><h4><span class="up">▲</span> Moved up a band</h4>${who(b.up) || '<p class="ps-none">Nobody this week</p>'}</div><div class="card"><h4><span class="down">▼</span> Moved down a band</h4>${who(b.down) || '<p class="ps-none">Nobody this week</p>'}</div></div></div>
     </div>`;
@@ -118,8 +118,8 @@ function psEng(step) {
       <div class="ps-gauge"><svg class="ps-ring" viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="${r}" class="trk"/><circle cx="100" cy="100" r="${r}" class="val" style="--len:${len};--to:${len * (1 - v / 100)};--rc:${col(healthLvl(v))}"/></svg>
         <div><b class="display" data-count="${v}">0</b><span>average across ${plural(b.rows.length, 'customer')}</span>${deltaChip(b.week)}</div></div>
       <div><div class="ps-bands">${RBANDS.map(tile).join('')}</div>
-        <div class="card ps-eos ps-risk"><b class="display" data-count="${risk.length}">0</b><div><span>${risk.length === 1 ? 'renewal' : 'renewals'} at risk: renewing in 90 days, not yet engaged</span>
-          ${risk.length ? `<div class="ps-riskwho">${risk.slice(0, 5).map((x) => `<span class="ps-mover">${prWho(x.c.n)}${pill(x.g.score)}<i>${x.c.ren} days</i></span>`).join('')}</div>` : '<small>Nobody right now</small>'}</div></div></div>
+        <div class="card ps-eos ps-risk"><b class="display" data-count="${risk.length}">0</b><div><span>${risk.length === 1 ? 'renewal' : 'renewals'} ${engRiskWord(b)}: renewing in 90 days, not yet engaged</span>
+          ${risk.length ? `<div class="ps-riskwho">${risk.slice(0, 5).map((x) => `<span class="ps-mover">${prWho(x.c.n)}${pill(x.g.score)}<i>${plural(x.c.ren, 'day')}</i></span>`).join('')}</div>` : '<small>Nobody right now</small>'}</div></div></div>
     </div>`;
 }
 

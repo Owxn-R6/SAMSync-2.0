@@ -6,7 +6,7 @@ const techContacts = (c) => `<section class="card reveal" style="--i:3"><div cla
 function setupPage(c) {
   // p is their project in SAMSync, or nothing if they were only just added in Sources
   const p = projOf(c), n = p ? p.tasks.length : 0;
-  return `<div class="crumb"><button data-act="back">${backTo()}</button> / ${E(c.n)}</div>
+  return `${emberTop(c)}<div class="crumb"><button data-act="back">${backTo()}</button> / ${E(c.n)}</div>
     <div class="chead reveal">${custBadge(c, true)}<div><h1 class="display">${E(c.n)}</h1><div class="meta">${hotPill(c)}${platPills(c)}<span class="pill setup">In setup</span></div></div>
       <div class="acts">${ssOpen(c)}<button class="btn q" data-act="settings" data-c="${E(c.n)}">${ic('gear')}Settings</button></div></div>
     <div class="two"><div style="display:grid;gap:18px;align-content:start">

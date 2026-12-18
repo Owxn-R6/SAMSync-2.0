@@ -15,6 +15,8 @@ const engRows = (p) => CUST.filter((c) => c.plats.includes(p)).map((c) => { cons
 const engMove = (r) => Math.sign(BANDRANK[r.g.band] - BANDRANK[healthLvl(r.past.week)]);
 // At risk: renewing within 90 days and not yet Engaged. In the danger zone: that, and in the red
 const engRisk = (r) => r.c.ren <= 90 && r.g.band !== 'g', engDanger = (r) => r.c.ren <= 90 && r.g.band === 'r';
+// What to call the renewals at risk. "At risk" only when somebody is in the radar's danger zone. If they're all in its Watch zone, they're "to watch", so the two never disagree
+const engRiskWord = (b) => (b.risk.length && !b.danger.length ? 'to watch' : 'at risk');
 // The sums for the hero card and Present's Engagement slide
 function engSums(rows) {
   const n = (b) => rows.filter((r) => r.g.band === b).length;
@@ -49,7 +51,7 @@ function engHero(T, p, b) {
     </div>
     <div class="bh-side">
       <div class="bh-moves">${move(b.up, true)}${move(b.down, false) || (b.up.length ? '' : '<span>Nobody changed band this week</span>')}</div>
-      <button class="eh-risk ${b.risk.length ? '' : 'ok'}" data-engradar="1"><b class="display">${b.risk.length}</b><span>${b.risk.length === 1 ? 'renewal' : 'renewals'} at risk<small>renewing in 90 days, not yet engaged</small></span></button>
+      <button class="eh-risk ${b.danger.length ? '' : b.risk.length ? 'watch' : 'ok'}" data-engradar="1"><b class="display">${b.risk.length}</b><span>${b.risk.length === 1 ? 'renewal' : 'renewals'} ${engRiskWord(b)}<small>renewing in 90 days, not yet engaged</small></span></button>
       ${T.k === 'tech' ? `<button class="btn" data-present="eng">${ic('play')}Present</button>` : ''}
     </div>
   </section>`;
@@ -73,13 +75,13 @@ function engRadar(rows, who = E, big = false) {
     put.push(box(fit)); spot.set(r, fit);
   });
   const dot = (r, i) => { const d = r.c.ren, s = size(r), name = who(r.c.n), at = spot.get(r);
-    return `<button class="er-dot ${r.g.band}${engDanger(r) ? ' hot' : ''}${at && at[0] < 0 ? ' right' : ''}" ${big ? '' : `data-eng="${E(r.c.n)}"`} style="left:${r.g.score}%;top:${y(d)}%;--s:${s}px;--i:${i}${at ? `;--ly:${at[1]}px` : ''}" aria-label="${name}: engagement ${r.g.score}, renews in ${d} days">
-      <span class="er-tip"><b>${name}</b><span>Engagement ${r.g.score} · ${bandWord(r.g.band)}</span><span>Renews in ${d} days${r.c.val ? ` · £${Math.round(r.c.val / 1000)}k contract` : ''}</span></span>${engRisk(r) ? `<em>${name}</em>` : ''}</button>`; };
+    return `<button class="er-dot ${r.g.band}${engDanger(r) ? ' hot' : ''}${at && at[0] < 0 ? ' right' : ''}" ${big ? '' : `data-eng="${E(r.c.n)}"`} style="left:${r.g.score}%;top:${y(d)}%;--s:${s}px;--i:${i}${at ? `;--ly:${at[1]}px` : ''}" aria-label="${name}: engagement ${r.g.score}, renews in ${plural(d, 'day')}">
+      <span class="er-tip"><b>${name}</b><span>Engagement ${r.g.score} · ${bandWord(r.g.band)}</span><span>Renews in ${plural(d, 'day')}${r.c.val ? ` · £${Math.round(r.c.val / 1000)}k contract` : ''}</span></span>${engRisk(r) ? `<em>${name}</em>` : ''}</button>`; };
   const gy = [[30, '30 days'], [90, '90 days'], [182, '6 months']];
-  const danger = rows.filter(engDanger).length;
+  const danger = rows.filter(engDanger).length, watch = rows.filter(engRisk).length - danger;
   return `<section class="card er reveal${big ? ' big' : ''}" style="--i:2" id="engradar">
     <div class="er-h"><div><div class="eyebrow tc">Renewal radar</div><h3 class="display">Who to call before they renew</h3></div>
-      <div class="er-key">${danger ? `<span class="pill r">${plural(danger, 'customer')} in the danger zone</span>` : '<span class="pill g">Nobody in the danger zone</span>'}<span>Bigger dot, bigger contract</span></div></div>
+      <div class="er-key">${danger ? `<span class="pill r">${plural(danger, 'customer')} in the danger zone</span>` : ''}${watch ? `<span class="pill a">${plural(watch, 'customer')} to watch</span>` : ''}${danger || watch ? '' : '<span class="pill g">Nobody to worry about</span>'}<span>Bigger dot, bigger contract</span></div></div>
     <div class="er-wrap"><div class="er-y"><span style="top:0">Now</span>${gy.map(([d, l]) => `<span style="top:${y(d)}%">${l}</span>`).join('')}<span style="top:100%">A year+</span></div>
       <div class="er-plot">
         <div class="er-zone danger" style="left:0;width:50%;top:0;height:${y(90)}%"><em>Danger zone</em></div>
@@ -127,7 +129,7 @@ function engView(T, p) {
   const all = CUST.filter((c) => c.plats.includes(p)), rows = engRows(p).sort((a, b) => a.g.score - b.g.score), wait = all.length - rows.length, b = engSums(rows), wins = engWinList(rows);
   if (S.lf && S.lf.startsWith('win:') && !wins.some((w) => w.key === S.lf)) S.lf = null;   // a win from another platform
   const row = (r) => ({ n: r.c.n, show: r.g.score, band: r.g.band, tags: r.g.parts.filter((x) => x.got / x.max < 0.5).map((x) => x.name), mid: engMid(r.g), also: wins.filter((w) => w.names.includes(r.c.n)).map((w) => w.key),
-    side: r.c.ren <= 90 ? `renews in <b class="${r.c.ren <= 30 ? 'low' : ''}">${r.c.ren} days</b>` : '', open: 'data-eng' });
+    side: r.c.ren <= 90 ? `renews in <b class="${r.c.ren <= 30 ? 'low' : ''}">${plural(r.c.ren, 'day')}</b>` : '', open: 'data-eng' });
   return `${engHero(T, p, b)}${rows.length ? engRadar(rows) : ''}${engWins(wins)}
     <p class="engnote reveal" style="--i:4">Sample numbers until ORBIT is connected.${wait ? ` ${plural(wait, 'customer')} still being set up ${wait === 1 ? "isn't" : "aren't"} scored yet.` : ''}</p>
     ${ranked(rows.map(row), ENG_WORDS, true, true)}`;
@@ -148,7 +150,7 @@ function engBody(c, p) {
   const goal = g.score < 50 ? 50 : 75, cross = g.score < 75 ? path.findIndex((s) => s.to >= goal) : -1;
   let from = g.score;
   const segs = steps.map((s, i) => { const w = s.to - from, l = from; from = s.to; return w > 0 ? `<i class="ep-step" style="left:${l}%;width:${w}%;--i:${i}" title="Step ${i + 1}: +${w}"></i>` : ''; }).join('');
-  return `<header>${custBadge(c)}<div><h2 class="display">${E(c.n)}${hotTag(c)}</h2><p>${E(p)} engagement · renews in ${c.ren} days</p></div><span class="pill ${g.band} sc">${g.score}</span><button class="px" data-act="peekclose" aria-label="Close">${ic('x')}</button></header>
+  return `<header>${custBadge(c)}<div><h2 class="display">${E(c.n)}${hotTag(c)}</h2><p>${E(p)} engagement · renews in ${plural(c.ren, 'day')}</p></div><span class="pill ${g.band} sc">${g.score}</span><button class="px" data-act="peekclose" aria-label="Close">${ic('x')}</button></header>
     <div class="pscroll ep" style="--c:${col(g.band)}">
       <div class="ep-hero">
         <div class="ep-ring"><svg viewBox="0 0 140 140" aria-hidden="true"><circle cx="70" cy="70" r="${r}" class="trk"/><circle cx="70" cy="70" r="${r}" class="val" style="--len:${len};--to:${len * (1 - g.score / 100)}"/></svg>

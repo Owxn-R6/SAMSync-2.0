@@ -12,7 +12,7 @@ function techTeam(T) {
   const a = (k) => TH.customers.filter((x) => tAreas(x).some((t) => t[0] === k)).length;
   const when = new Date(TH.generatedAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   const f = S.tf || 'all';
-  return `<div class="teampage" style="--tc:${T.c}">${menuHead(T, 'health', `${TH.customers.length} Snow Atlas customers · checked ${when}${TH.demo ? ' · demo data' : ''}`)}
+  return `<div class="teampage" style="--tc:${T.c}">${menuHead(T, 'health', `${plural(TH.customers.length, 'Snow Atlas customer')} · checked ${when}${TH.demo ? ' · demo data' : ''}`)}
     ${dujStrip()}
     ${bookHealth()}
     <div class="tbar reveal" style="--i:2"><div class="chips"><button data-tf="all" class="${f === 'all' ? 'on' : ''}" aria-pressed="${f === 'all'}">All customers</button>${TAREAS.filter(([k]) => a(k)).map(([k, l]) => `<button data-tf="${k}" class="${f === k ? 'on' : ''}" aria-pressed="${f === k}">${l}<small>${a(k)}</small></button>`).join('')}</div>

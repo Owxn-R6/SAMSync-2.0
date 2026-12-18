@@ -74,6 +74,32 @@ document.addEventListener('click', (e) => {
 // The soft glow that opens out from where you clicked, in the colour of what you opened
 function burst(hit) { document.querySelector('.burst')?.remove(); const b = document.createElement('div'); setTimeout(() => b.remove(), 600); b.className = 'burst'; b.innerHTML = '<i></i>'; b.style.cssText = `left:${hit.x}px;top:${hit.y}px;--bc:${hit.col};--cut:${Math.max(0, 360 - (hit.x - (document.querySelector('.canvas')?.getBoundingClientRect().left || 0)))}px`; document.body.appendChild(b); }
 
+/* ---------- signing in: the launch ---------- */
+// Where the sign-in page's rings and logo are, just before it goes. Nothing when the sign-in page isn't showing (already signed in through SAMSync), or with less movement
+function launchFrom() {
+  const hero = document.querySelector('.signin .hero-logo'), brand = document.querySelector('.signin .brand'); if (!hero || calm()) return null;
+  const box = (el) => { const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; }, wm = hero.querySelector('.wm');
+  return { em: parseFloat(getComputedStyle(hero).fontSize), hero: box(hero), brand: box(brand), wm: box(wm), logo: wm.outerHTML };
+}
+// Straight after Home is drawn. The rings start exactly where they were, grow past the edges of the page round your greeting, and fade into it.
+// SPEED: only position, size and see-through-ness move, on five things, for about a second. Nothing waits for it: Home can be clicked straight away
+function launch(from) {
+  const to = document.querySelector('.main'), side = document.querySelector('.side .logo .wm'); if (!from || !to) return;
+  const el = document.createElement('div'), m = to.getBoundingClientRect(), cx = from.hero.x + from.hero.w / 2, cy = from.hero.y + from.hero.h / 2, ex = m.left + m.width / 2, ey = m.top + Math.min(260, m.height * .3);
+  el.className = 'launch'; el.setAttribute('aria-hidden', 'true'); el.innerHTML = `<div class="lback"></div><i></i><i></i><i></i>${from.logo}`; document.body.appendChild(el);
+  const back = el.querySelector('.lback'); Object.assign(back.style, { left: `${from.brand.x}px`, top: `${from.brand.y}px`, width: `${from.brand.w}px`, height: `${from.brand.h}px` });
+  back.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 420, easing: 'ease-out', fill: 'both' });
+  // [how big it starts, in the logo's em (KEEP IN STEP with .ring a, b and c in 02-sign-in.css), how big it ends as a share of the page's width, how long it waits, how far it turns]
+  [[4.2, .62, 0, 0], [6.6, .98, 60, 120], [9.4, 1.4, 120, -90]].forEach(([em, end, delay, turn], n) => {
+    const i = el.querySelectorAll('i')[n], size = m.width * end, s = (from.em * em) / size;
+    Object.assign(i.style, { width: `${size}px`, height: `${size}px`, left: `${ex - size / 2}px`, top: `${ey - size / 2}px` });
+    i.animate([{ opacity: .9, transform: `translate(${cx - ex}px, ${cy - ey}px) scale(${s})` }, { opacity: .5, offset: .55 }, { opacity: 0, transform: `rotate(${turn}deg)` }], { duration: 1150, delay, easing: 'cubic-bezier(.22,.7,.2,1)', fill: 'both' });
+  });
+  const wm = el.querySelector('.wm'), b = side && side.getBoundingClientRect(); Object.assign(wm.style, { left: `${from.wm.x}px`, top: `${from.wm.y}px`, fontSize: `${from.em}px` });
+  wm.animate(b && b.width ? [{ transform: 'none', opacity: 1 }, { opacity: 1, offset: .8 }, { transform: `translate(${b.left - from.wm.x}px, ${b.top - from.wm.y}px) scale(${b.height / from.wm.h})`, opacity: 0 }] : [{ opacity: 1 }, { opacity: 0 }], { duration: 720, easing: 'cubic-bezier(.5,0,.15,1)', fill: 'both' });
+  setTimeout(() => el.remove(), 1400);
+}
+
 /* ---------- the menu: the highlight slides to its new place, and a team's choices drop down, instead of everything jumping ---------- */
 const menuKey = (b) => b.dataset.view || (b.dataset.teamGo ? `${b.dataset.teamGo}:${b.dataset.tt || ''}` : b.textContent);
 const menuItems = () => [...root.querySelectorAll('.side .nav, .side .subnav button, .side .grp')];
