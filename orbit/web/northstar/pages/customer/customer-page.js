@@ -4,32 +4,32 @@ function story() {
   const c = find(S.cust), cs = CASES.filter((k) => k.cust === c.n);
   if (inSetup(c)) return setupPage(c);
   if ((S.view === 'team' && S.team === 'tech') || techView()) return c.th ? techStory(c) : techUnread(c);
-  if (c.added) return `<div class="crumb"><button data-act="back">${backTo()}</button> / ${E(c.n)}</div>
-    <div class="chead reveal">${custBadge(c, true)}<div><h1 class="display">${E(c.n)}</h1><div class="meta">${hotPill(c)}${platPills(c)}<span class="pill">${(c.th.devices || 0).toLocaleString('en-GB')} active devices</span><span class="pill">Account manager: ${E(c.am || NOAM)}</span></div></div>
-      <div class="acts">${ssOpen(c)}<button class="btn q" data-act="settings" data-c="${E(c.n)}">${ic('gear')}Settings</button></div></div>
+  if (c.added) return `${emberTop(c)}<div class="crumb"><button data-act="back">${backTo()}</button> / ${E(c.n)}</div>
+    <div class="chead reveal">${headBadge(c, thBand(c.th))}<div><h1 class="display">${E(c.n)}</h1><div class="meta">${hotPill(c)}${platPills(c)}<span class="pill">${(c.th.devices || 0).toLocaleString('en-GB')} active devices</span><span class="pill">Account manager: ${E(c.am || NOAM)}</span></div></div>
+      <div class="acts">${presentBtn(c)}${ssOpen(c)}<button class="btn q" data-act="settings" data-c="${E(c.n)}">${ic('gear')}Settings</button></div></div>
     <div class="two"><div style="display:grid;gap:18px">${thCard(c)}</div><div style="display:grid;gap:18px;align-content:start">${techContacts(c)}${casesCard(c, 4)}</div></div>`;
   // SAMPLE: the story. Contoso has its own, and the rest are built from their numbers. Each line is [source, what happened, detail, when]
   const tl = c.n === 'Contoso Ltd' ? [
     ['Today', [['ServiceNow', 'Customer replied on INC0019252', '"We restarted the service but the connector still isn\'t reporting."', '09:47'], ['Flexera', 'Flexera case #03518455 updated', 'Renewal keys request · waiting on our reply', '05:12']]],
     ['Monday', [['Snow Atlas', 'Two connectors stopped reporting', 'Last data received 08:02 from CON-01 and CON-03', '08:02'], ['ServiceNow', 'Case INC0019252 raised', 'P2 · Connector sync failing · raised by Rob in ORBIT', '10:15']]],
     ['Last week', [['Snow Atlas', 'Licence position read', 'Microsoft, Adobe and Oracle · report readiness 74/100', 'Thu'], ['Engagement', 'Health check call', 'Sarah Jones · wants a view on Microsoft true-up before renewal', 'Tue']]],
-    ['November', [['Renewals', 'Renewal date confirmed', `Renews in ${c.ren} days · ${gbp(c.val)}`, '18 Nov']]],
+    ['November', [['Renewals', 'Renewal date confirmed', `Renews in ${plural(c.ren, 'day')} · ${gbp(c.val)}`, '18 Nov']]],
   ] : [
     ['Today', c.err.map((e) => ['Snow Atlas', e, c.plat, '08:00']).concat(cs.map((k) => [k.src, `${k.src === 'Flexera' ? 'Flexera #' : ''}${k.id}: ${k.state}`, k.title, k.age]))],
-    ['This month', [['Snow Atlas', 'Licence position read', `Report readiness ${c.rd}/100`, '2 Dec'], ['Renewals', 'Renewal date confirmed', `Renews in ${c.ren} days · ${gbp(c.val)}`, '1 Dec']]],
+    ['This month', [['Snow Atlas', 'Licence position read', `Report readiness ${c.rd}/100`, '2 Dec'], ['Renewals', 'Renewal date confirmed', `Renews in ${plural(c.ren, 'day')} · ${gbp(c.val)}`, '1 Dec']]],
   ];
   // What to do next, worked out from their numbers. Each step only appears when it's true, so a healthy customer gets "Nothing urgent".
   // TO ADD ONE: copy a line. [what to do, why, button words, what the button does]
   const steps = [];
   if (c.err.length) steps.push(['Fix: ' + c.err[0], cs.length ? `Case ${cs[0].id} is open: ${cs[0].state.toLowerCase()}` : 'No case raised yet', cs.length ? 'Reply' : '', cs.length ? 'reply' : '']);
   if (c.rd < 70) steps.push([`Unblock the licence report (${c.rd}/100)`, 'Needs fresh inventory before the next read', 'Re-read', 'elp']);
-  if (c.ren <= 60) steps.push([`Prepare the renewal pack: ${c.ren} days to go`, `${gbp(c.val)} renewal · account manager ${c.am}`, 'Make pack', 'pack']);
-  if (!steps.length) steps.push(['Nothing urgent. Everything ORBIT can see is healthy', `Next renewal in ${c.ren} days`, 'Make QBR pack', 'pack']);
+  if (c.ren <= 60) steps.push([`Prepare the renewal pack: ${plural(c.ren, 'day')} to go`, `${gbp(c.val)} renewal · account manager ${c.am}`, 'Make pack', 'pack']);
+  if (!steps.length) steps.push(['Nothing urgent. Everything ORBIT can see is healthy', `Next renewal in ${plural(c.ren, 'day')}`, 'Make QBR pack', 'pack']);
   // A score as a ring. C is the distance round the circle; after() in start.js fills it in
-  const ring = (v, label, k) => { const C = 2 * Math.PI * 27; return `<div class="card ring"><svg viewBox="0 0 64 64"><circle class="bg" cx="32" cy="32" r="27"/><circle class="fg" cx="32" cy="32" r="27" stroke="${col(k)}" stroke-dasharray="${C}" stroke-dashoffset="${C}" data-off="${C * (1 - v / 100)}"/></svg><div><b class="display">${v}</b><span>${label}</span></div></div>`; };
-  return `<div class="crumb"><button data-act="back">${backTo()}</button> / ${E(c.n)}</div>
-    <div class="chead reveal">${custBadge(c, true)}<div><h1 class="display">${E(c.n)}</h1><div class="meta">${hotPill(c)}${platPills(c)}<span class="pill">${c.dev.toLocaleString('en-GB')} devices</span><span class="pill ${c.ren <= 30 ? 'r' : c.ren <= 60 ? 'a' : ''}">Renews in ${c.ren} days · ${gbp(c.val)}</span><span class="pill">Account manager: ${E(c.am || NOAM)}</span></div></div>
-      <div class="acts">${ssOpen(c)}<button class="btn q" data-act="settings" data-c="${E(c.n)}">${ic('gear')}Settings</button><button class="btn q" data-act="pack" data-c="${E(c.n)}">Make renewal pack</button></div></div>
+  const ring = (v, label, k) => { const C = 2 * Math.PI * 27; return `<div class="card ring"><svg viewBox="0 0 64 64"><circle class="bg" cx="32" cy="32" r="27"/>${arc(32, 27, k, 'fg', `stroke-dasharray="${C}" stroke-dashoffset="${C}" data-off="${C * (1 - v / 100)}"`)}</svg><div><b class="display">${v}</b><span>${label}</span></div></div>`; };
+  return `${emberTop(c)}<div class="crumb"><button data-act="back">${backTo()}</button> / ${E(c.n)}</div>
+    <div class="chead reveal">${headBadge(c, healthLvl(c.t))}<div><h1 class="display">${E(c.n)}</h1><div class="meta">${hotPill(c)}${platPills(c)}<span class="pill">${c.dev.toLocaleString('en-GB')} devices</span><span class="pill ${c.ren <= 30 ? 'r' : c.ren <= 60 ? 'a' : ''}">Renews in ${plural(c.ren, 'day')} · ${gbp(c.val)}</span><span class="pill">Account manager: ${E(c.am || NOAM)}</span></div></div>
+      <div class="acts">${presentBtn(c)}${ssOpen(c)}<button class="btn q" data-act="settings" data-c="${E(c.n)}">${ic('gear')}Settings</button><button class="btn q" data-act="pack" data-c="${E(c.n)}">Make renewal pack</button></div></div>
     <div class="rings">${ring(c.t, 'Technical health', healthLvl(c.t))}${ring(c.e, 'Engagement', healthLvl(c.e))}${ring(c.rd, 'Report readiness', lvl(c.rd))}<div class="card ring"><div><b class="display grad-text">${gbp(c.save)}</b><span>could come off at renewal</span></div></div></div>
     <div class="two">
       <div style="display:grid;gap:18px">

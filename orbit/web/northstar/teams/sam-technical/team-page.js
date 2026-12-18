@@ -12,7 +12,7 @@ function techTeam(T) {
   const a = (k) => TH.customers.filter((x) => tAreas(x).some((t) => t[0] === k)).length;
   const when = new Date(TH.generatedAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   const f = S.tf || 'all';
-  return `<div class="teampage" style="--tc:${T.c}">${menuHead(T, 'health', `${TH.customers.length} Snow Atlas customers · checked ${when}${TH.demo ? ' · demo data' : ''}`)}
+  return `<div class="teampage" style="--tc:${T.c}">${menuHead(T, 'health', `${plural(TH.customers.length, 'Snow Atlas customer')} · checked ${when}${TH.demo ? ' · demo data' : ''}`)}
     ${dujStrip()}
     ${bookHealth()}
     <div class="tbar reveal" style="--i:2"><div class="chips"><button data-tf="all" class="${f === 'all' ? 'on' : ''}" aria-pressed="${f === 'all'}">All customers</button>${TAREAS.filter(([k]) => a(k)).map(([k, l]) => `<button data-tf="${k}" class="${f === k ? 'on' : ''}" aria-pressed="${f === k}">${l}<small>${a(k)}</small></button>`).join('')}</div>
@@ -63,7 +63,7 @@ function closePeek(now) {
 function redrawPeek() { const el = document.getElementById('peek'); if (el && el.dataset.kind === 'tech') el.querySelector('aside').innerHTML = peekBody(find(el.dataset.c)); }
 document.addEventListener('input', (e) => { if (e.target.id === 'tq') { S.tq = e.target.value; redrawTech(); } });
 // One part of the score as a bar, and one customer's fixes: used by the panel and the full customer page
-const thBar = (p) => `<div class="thp ${p.got == null ? 'na' : ''}"><div class="thl"><b>${p.name}</b><span>${p.got == null ? 'not counted' : `${p.got} / ${p.max}`}</span></div><div class="thbar"><i style="width:${p.got == null ? 0 : (100 * p.got) / p.max}%;background:${p.got == null ? 'transparent' : col(lvl((100 * p.got) / p.max))}"></i></div><small>${E(p.note || '')}</small></div>`;
+const thBar = (p) => `<div class="thp ${p.got == null ? 'na' : ''}"><div class="thl"><b>${p.name}</b><span>${p.got == null ? 'not counted' : `${p.got} / ${p.max}`}</span></div><div class="thbar">${p.got == null ? '' : `<i class="fill ${lvl((100 * p.got) / p.max)}" style="width:${(100 * p.got) / p.max}%"></i>`}</div><small>${E(p.note || '')}</small></div>`;
 // What to fix, most points first. Each problem shows its case, or a button to raise one. Problems marked info can't be raised
 function fixList(c) {
   const fx = c.th.fixes || []; if (!fx.length) return '';

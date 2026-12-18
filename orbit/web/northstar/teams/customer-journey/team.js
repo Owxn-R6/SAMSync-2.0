@@ -11,11 +11,11 @@ const TEAM_JOURNEY = { k: 'cjt', n: 'Customer Journey', c: '#F06BC8', src: ['Sno
   // SAMPLE: engagement. How it's scored is in every-team/engagement.js, but what each customer did is made up until ORBIT reads it
   // The choices under its name in the menu (every-team/team-menu.js), and the platforms its Engagement page shows, in order (every-team/engagement.js)
   menu: ['eng'], eng: ['Snow Atlas', 'SLM / SPE', 'IT Visibility', 'Flexera CCO', 'Xensam', 'Aternity'],
-  kpis: () => [['Average engagement', Math.round(avg(CUST.map((c) => c.e))), '', 'out of 100'], ['Renewing in 90 days', CUST.filter((c) => c.ren <= 90).reduce((s, c) => s + c.val, 0), 'gbp', `${CUST.filter((c) => c.ren <= 90).length} customers`], ['QBR packs due', CUST.filter((c) => c.ren > 60 && c.ren <= 150).length, '', 'in the next 90 days'], ['Going quiet', CUST.filter((c) => c.e < 50).length, '', 'engagement under 50', 'up']],
+  kpis: () => [['Average engagement', Math.round(avg(CUST.map((c) => c.e))), '', 'out of 100'], ['Renewing in 90 days', CUST.filter((c) => c.ren <= 90).reduce((s, c) => s + c.val, 0), 'gbp', `${plural(CUST.filter((c) => c.ren <= 90).length, 'customer')}`], ['QBR packs due', CUST.filter((c) => c.ren > 60 && c.ren <= 150).length, '', 'in the next 90 days'], ['Going quiet', CUST.filter((c) => c.e < 50).length, '', 'engagement under 50', 'up']],
   areas: () => [
-    ['Renewing soon', 'the next 60 days', CUST.filter((c) => c.ren <= 60).sort((a, b) => a.ren - b.ren).slice(0, 5).map((c) => [c.n, `${gbp(c.val)} · ${c.am}`, `${c.ren} days`, c.ren <= 30 ? 'r' : 'a'])],
+    ['Renewing soon', 'the next 60 days', CUST.filter((c) => c.ren <= 60).sort((a, b) => a.ren - b.ren).slice(0, 5).map((c) => [c.n, `${gbp(c.val)} · ${c.am}`, `${plural(c.ren, 'day')}`, c.ren <= 30 ? 'r' : 'a'])],
     ['Going quiet', 'lowest engagement: worth a call', CUST.slice().sort((a, b) => a.e - b.e).slice(0, 5).map((c) => [c.n, `engagement ${c.e} · ${c.am}`, 'Call', 'r'])],
-    ['QBR packs due', 'ORBIT builds them from every source', CUST.filter((c) => c.ren > 60 && c.ren <= 150).sort((a, b) => a.ren - b.ren).slice(0, 5).map((c) => [c.n, `renews in ${c.ren} days`, 'Make pack', ''])],
+    ['QBR packs due', 'ORBIT builds them from every source', CUST.filter((c) => c.ren > 60 && c.ren <= 150).sort((a, b) => a.ren - b.ren).slice(0, 5).map((c) => [c.n, `renews in ${plural(c.ren, 'day')}`, 'Make pack', ''])],
   ],
   cols: [['Engagement', (c) => bar(c.e, healthLvl)], ['Renews in', renPill], ['Value', (c) => gbp(c.val)]], sort: (a, b) => a.ren - b.ren,
   // Its line on the Briefing: [number, words, sample data?]

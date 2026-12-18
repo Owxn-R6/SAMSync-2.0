@@ -52,6 +52,10 @@
 .thfix .fx .dot { margin-top: 5px; flex: none; } .thfix .fx span:nth-child(2) { flex: 1; } .thfix .fx b { color: var(--accent-text); font-size: 12px; white-space: nowrap; }
 
 /* SAMSync's cases on a customer (ssCasesCard in pages/customer/cases.js) */
+/* The whole case can be clicked, not just its number: the number's link is stretched over it. The Flexera case beside it keeps its own link on top */
+.case { position: relative; } .case .t > b :is(a, button)::after { content: ''; position: absolute; inset: 0 -10px; border-radius: 9px; transition: background .18s; } .case .t > b :is(a, button):hover::after { background: rgba(var(--pink-rgb), .07); }
+.case .t > b :is(a, button):focus-visible { outline: none; } .case .t > b :is(a, button):focus-visible::after { outline: 2px solid var(--pink); } .cref { position: relative; z-index: 1; }
+.case .t > b button { font: inherit; padding: 0; border: 0; background: none; cursor: pointer; border-bottom: 1px dashed color-mix(in srgb, var(--pink) 55%, transparent); } .case .t > b button:hover { color: var(--accent-text); }
 .case .t > b a { color: inherit; text-decoration: none; border-bottom: 1px dashed color-mix(in srgb, var(--pink) 55%, transparent); }
 .case .t > b a:hover { color: var(--accent-text); border-bottom-style: solid; }
 .cref { white-space: nowrap; } .cref a { color: var(--accent-text); text-decoration: none; } .cref a:hover { text-decoration: underline; }

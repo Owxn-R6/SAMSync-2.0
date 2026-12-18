@@ -44,7 +44,7 @@ body.pr-open { overflow: hidden; } body.pr-open .mockflag { display: none; }
 .ps h4 .up, .ps-amt.up b { color: var(--green); } .ps h4 .down, .ps-amt.down b { color: var(--red); }
 
 /* 1. Today */
-.ps-today .ps-grid { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: clamp(28px, 5vw, 72px); align-items: center; }
+.ps-today .ps-grid, .ps-cnow .ps-grid, .ps-cnext .ps-grid { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: clamp(28px, 5vw, 72px); align-items: center; }
 .ps-gauge { position: relative; width: clamp(220px, 24vw, 320px); aspect-ratio: 1; }
 .ps-ring { width: 100%; height: 100%; transform: rotate(-90deg); } .ps-ring circle { fill: none; stroke-width: 10; } .ps-ring .trk { stroke: var(--line-2); }
 .ps-ring .val { stroke-linecap: round; stroke-dasharray: var(--len); stroke-dashoffset: var(--to); animation: psring 1.2s var(--ease) both; }
@@ -87,6 +87,19 @@ body.pr-open { overflow: hidden; } body.pr-open .mockflag { display: none; }
 .ps-eos { display: flex; align-items: center; gap: 18px; margin-top: 14px; padding: 18px 22px; border-left: 3px solid var(--red); }
 .ps-eos > b { font-size: clamp(34px, 3.5vw, 48px); line-height: 1; color: var(--red); } .ps-eos span { display: block; font-weight: 600; } .ps-eos small { display: block; margin-top: 2px; color: var(--muted); font-size: 13px; }
 
+/* One customer's slides (present-customer.js): now, the plan, and where it gets them */
+.pc-parts { display: grid; gap: 20px; padding: 24px 26px; } .pc-parts.slim { gap: 13px; margin-top: 14px; padding: 20px 24px; }
+.pc-part > div:first-child { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; margin-bottom: 8px; } .pc-part b { font-size: 15px; font-weight: 600; } .pc-part small { color: var(--muted); font-size: 13px; text-align: right; }
+.pc-part .thbar { position: relative; } .pc-part .fill { transform-origin: left; animation: bhgrow .9s var(--ease) both; animation-delay: calc(var(--i) * 90ms); }
+.pc-part em, .pc-key em { width: 3px; height: 14px; border-radius: 2px; background: var(--text); box-shadow: 0 0 0 2px var(--surface); } .pc-part em { position: absolute; top: 50%; margin: -7px 0 0 -1px; z-index: 1; } .pc-key { display: flex; align-items: center; gap: 9px; font-size: 12.5px; }
+.ps-cnext .ps-ring .val { animation-name: pcring; } @keyframes pcring { from { stroke-dashoffset: var(--from); } }
+.pc-plan li { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; align-items: center; gap: 16px; padding: 11px 2px; border-top: 1px solid var(--line); animation-delay: calc(var(--i) * 110ms); } .pc-plan li:first-child { border-top: 0; }
+.pc-plan li b { display: block; font-size: clamp(14.5px, 1.3vw, 18px); font-weight: 600; } .pc-plan li small { display: block; margin-top: 2px; color: var(--muted); font-size: 13px; } .pc-plan .pill.sc { min-width: 42px; font-size: 15px; padding: 5px 10px; }
+.pc-n { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; font-size: 13px; font-weight: 600; color: var(--tc); background: color-mix(in srgb, var(--tc) 14%, transparent); } .pc-start .pc-n { background: none; border: 2px solid var(--line-2); } .pc-start b { color: var(--muted); }
+.pc-facts { display: flex; flex-wrap: wrap; gap: 14px; } .pc-fact { flex: 1 1 200px; padding: 16px 20px; animation: psrow .45s var(--ease) both; animation-delay: calc(var(--i) * 90ms); } .pc-fact > span { color: var(--text-2); font-size: 14px; font-weight: 600; }
+.pc-fact > div { display: flex; align-items: baseline; gap: 10px; margin-top: 8px; } .pc-fact s { color: var(--muted); font-size: 18px; text-decoration: none; } .pc-fact i { color: var(--muted); font-style: normal; } .pc-fact b { font-size: clamp(28px, 3vw, 42px); line-height: 1; } .pc-fact.won b { color: var(--green); text-shadow: 0 0 calc(28px * var(--glow)) color-mix(in srgb, var(--green) 55%, transparent); }
+.pc-how { margin: 18px 0 0; color: var(--muted); font-size: 13px; }
+
 /* ---------- the glow (Rob, 15 Dec 2026: "make all the red/amber/green look fancy and glowing").
    Built from ORBIT's own --red, --amber and --green, so it follows the theme; --glow is softer in Light ---------- */
 .bh, .pr { --glow: 1; } [data-theme="light"] .bh, [data-theme="light"] .pr { --glow: .55; }
@@ -110,5 +123,5 @@ body.pr-open { overflow: hidden; } body.pr-open .mockflag { display: none; }
 @media (prefers-reduced-motion: no-preference) { .ps-band::before { animation: glowpulse 3.2s ease-in-out infinite; } }
 @keyframes glowpulse { 50% { opacity: .45; } }
 
-@media (max-width: 1000px) { .ps-today .ps-grid, .ps-two { grid-template-columns: 1fr; } .ps-gauge { margin: 0 auto; } .ps-cases li { grid-template-columns: 90px minmax(0, 1fr) auto; } .ps-cases .ps-ttl { display: none; } .pr-hint { display: none; } }
-@media (prefers-reduced-motion: reduce) { .pr, .ps, .ps li, .ps-ring .val, .ps-amt i, .bh-bar i { animation: none !important; } }
+@media (max-width: 1000px) { .ps-today .ps-grid, .ps-cnow .ps-grid, .ps-cnext .ps-grid, .ps-two { grid-template-columns: 1fr; } .ps-gauge { margin: 0 auto; } .ps-cases li { grid-template-columns: 90px minmax(0, 1fr) auto; } .ps-cases .ps-ttl { display: none; } .pr-hint { display: none; } }
+@media (prefers-reduced-motion: reduce) { .pr, .ps, .ps li, .ps-ring .val, .ps-amt i, .bh-bar i, .pc-part .fill, .pc-fact { animation: none !important; } }

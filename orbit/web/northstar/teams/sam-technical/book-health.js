@@ -26,7 +26,7 @@ const deltaChip = (d, when = 'this week') => (d == null ? `<span class="pill">Hi
 function bookHealth() {
   if (!TH) return '';
   const b = bookSums(), f = S.tf || 'all';
-  const seg = (k, v) => (v ? `<i class="${k}" style="flex:${v}" title="${v} ${k === 'r' ? 'critical' : k === 'a' ? 'need attention' : 'healthy'}"></i>` : '');
+  const seg = (k, v) => (v ? `<i class="fill ${k}" style="flex:${v}" title="${v} ${k === 'r' ? 'critical' : k === 'a' ? 'need attention' : 'healthy'}"></i>` : '');
   const move = (list, up) => (list.length ? `<span class="${up ? 'up' : 'down'}">${up ? '▲' : '▼'} <b>${list.length}</b> moved ${up ? 'up' : 'down'} a band</span>` : '');
   return `<section class="card bh reveal" style="--i:1">
     <div class="bh-main">
