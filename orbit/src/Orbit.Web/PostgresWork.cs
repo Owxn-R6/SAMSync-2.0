@@ -43,21 +43,46 @@ public sealed class PostgresWork : ISavedWork
                 if (seen != 0) ask.Parameters.AddWithValue("seen", seen);
                 if (ask.ExecuteNonQuery() != 1) throw new SavedElsewhere();
             }
-            foreach (var d in done ?? new Done[0]) Log(db, both, d);
+            foreach (var d in done ?? new Done[0]) { Log(db, both, d); if (d.Paper != null) File(db, both, d); }
             both.Commit(); seen++;
         }
     }
 
+    // Only somebody from SAMSync's list of people can be linked to
+    static object Person(Done d) { Guid id; return Guid.TryParse((d.Who ?? "").StartsWith("samsync:", StringComparison.Ordinal) ? d.Who.Substring(8) : "", out id) ? (object)id : DBNull.Value; }
+
+    // Files a finished document in shared.document_snapshots (db/013), linked to its customer, where SAMSync's document pages can find it. Only when exactly one
+    // customer there has that name. CAREFUL: if it can't be filed, everything else still saves. That's what the savepoint is for: without it one failure undoes the lot
+    const string FilePaper = "INSERT INTO shared.document_snapshots (source_app, document_id, account_id, version_number, title, status, is_frozen, data_snapshot_json, rendered_html, rendered_html_sha256, created_by_user_id)"
+        + " SELECT 'orbit', @id, a.id, @version, @title, 'Final', true, @data, @html, @sha, @who FROM shared.accounts a WHERE a.name = @customer AND a.archived_at IS NULL"
+        + " AND (SELECT count(*) FROM shared.accounts b WHERE b.name = @customer AND b.archived_at IS NULL) = 1";
+    static void File(NpgsqlConnection db, NpgsqlTransaction both, Done d)
+    {
+        both.Save("paper");
+        try
+        {
+            using (var ask = new NpgsqlCommand(FilePaper, db, both))
+            {
+                var p = d.Paper; string sha = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(p.Html))).ToLowerInvariant();
+                ask.Parameters.AddWithValue("id", p.Id); ask.Parameters.AddWithValue("version", p.Version); ask.Parameters.AddWithValue("title", p.Title); ask.Parameters.AddWithValue("data", NpgsqlDbType.Jsonb, p.Data);
+                ask.Parameters.AddWithValue("html", p.Html); ask.Parameters.AddWithValue("sha", sha); ask.Parameters.AddWithValue("who", NpgsqlDbType.Uuid, Person(d)); ask.Parameters.AddWithValue("customer", d.Customer ?? "");
+                p.Filed = ask.ExecuteNonQuery() == 1;
+            }
+            both.Release("paper");
+        }
+        catch (PostgresException) { d.Paper.Filed = false; both.Rollback("paper"); }
+    }
+
     static void Log(NpgsqlConnection db, NpgsqlTransaction both, Done d)
     {
-        // Only somebody from SAMSync's list of people can be linked to. Anybody else is named in the details
-        Guid id; bool known = Guid.TryParse((d.Who ?? "").StartsWith("samsync:", StringComparison.Ordinal) ? d.Who.Substring(8) : "", out id);
+        // Anybody SAMSync doesn't know is named in the details
+        object who = Person(d); bool known = who is Guid;
         var more = new Dictionary<string, object> { { "what", d.What } };
         if (!string.IsNullOrEmpty(d.Customer)) more["customer"] = d.Customer;
         if (!known) more["by"] = d.Name;
         using (var ask = new NpgsqlCommand("INSERT INTO shared.audit_log (actor_user_id, source_app, action, entity_schema, entity_table, diff_json) VALUES (@who, 'orbit', @action, 'orbit', 'configurations', @more)", db, both))
         {
-            ask.Parameters.AddWithValue("who", NpgsqlDbType.Uuid, known ? (object)id : DBNull.Value); ask.Parameters.AddWithValue("action", d.Action); ask.Parameters.AddWithValue("more", NpgsqlDbType.Jsonb, Json.Write(more));
+            ask.Parameters.AddWithValue("who", NpgsqlDbType.Uuid, who); ask.Parameters.AddWithValue("action", d.Action); ask.Parameters.AddWithValue("more", NpgsqlDbType.Jsonb, Json.Write(more));
             ask.ExecuteNonQuery();
         }
     }

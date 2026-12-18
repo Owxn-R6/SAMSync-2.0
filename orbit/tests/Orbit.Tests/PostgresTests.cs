@@ -70,7 +70,7 @@ INSERT INTO orbit.configurations (config_key, value_json) VALUES ('orbit.engagem
                     Do(owner, Tables);
                     // The least ORBIT can work with. Give its real login this and no more
                     Do(owner, "GRANT USAGE ON SCHEMA shared, orbit TO " + login + "; GRANT SELECT ON shared.users TO " + login + "; GRANT SELECT, UPDATE ON shared.local_credentials TO " + login + "; GRANT INSERT ON shared.audit_log TO " + login + "; GRANT SELECT, INSERT, UPDATE ON orbit.configurations TO " + login);
-                    Saving(owner, asOrbit); Everything(owner, asOrbit); Stored(owner, asOrbit, login);
+                    Saving(owner, asOrbit); Everything(owner, asOrbit); Stored(owner, asOrbit, login); Papers(owner, asOrbit, login);
                 }
             }
             finally { NpgsqlConnection.ClearAllPools(); Do(all, "DROP DATABASE " + name + " WITH (FORCE)"); Do(all, "DROP ROLE " + login); }
@@ -82,6 +82,28 @@ INSERT INTO orbit.configurations (config_key, value_json) VALUES ('orbit.engagem
     static void Do(NpgsqlDataSource db, string sql) { using (var c = db.CreateCommand(sql)) c.ExecuteNonQuery(); }
     static object One(NpgsqlDataSource db, string sql) { using (var c = db.CreateCommand(sql)) return c.ExecuteScalar(); }
 #pragma warning restore CA2100
+
+    // Review packs filed next to SAMSync's documents. KEEP IN STEP with shared.document_snapshots in db/013 (only the parts ORBIT fills in). Runs after Stored, which makes shared.accounts
+    static void Papers(NpgsqlDataSource owner, string asOrbit, string login)
+    {
+        Section("Filing review packs in the shared documents");
+        Do(owner, "DELETE FROM orbit.configurations WHERE config_key = 'orbit.workspace'");
+        using (var db = PostgresWork.Open(asOrbit))
+        {
+            var work = new PostgresWork(db); work.Read();
+            Func<string, int, Done> line = (customer, version) => new Done { Who = "samsync:nobody", Name = "Rob", Action = "PackSaved", What = "Saved a review pack", Customer = customer, Paper = new Paper { Id = new Guid("44444444-4444-4444-4444-444444444444"), Version = version, Title = "T", Html = "<p>hi</p>", Data = "{\"score\": 72}" } };
+            var d = line("Northwind Ltd", 1); work.Write("{\"n\": 1}", new[] { d });
+            Check("before there's anywhere to file it, everything else still saves", !d.Paper.Filed && work.Read()[0].Contains("1") && (long)One(owner, "SELECT count(*) FROM shared.audit_log WHERE action = 'PackSaved'") == 1);
+            Do(owner, @"CREATE TABLE shared.document_snapshots (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), source_app text NOT NULL DEFAULT 'samsync' CHECK (source_app IN ('samsync', 'orbit', 'admin')), document_id uuid, account_id uuid REFERENCES shared.accounts(id) ON DELETE SET NULL, version_number int NOT NULL DEFAULT 1,
+title text NOT NULL, status text NOT NULL DEFAULT 'Draft' CHECK (status IN ('Draft', 'Final')), is_frozen boolean NOT NULL DEFAULT false, data_snapshot_json jsonb NOT NULL DEFAULT '{}'::jsonb, rendered_html text NOT NULL, rendered_html_sha256 text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), created_by_user_id uuid REFERENCES shared.users(id), UNIQUE (source_app, document_id, version_number));
+GRANT SELECT, INSERT, UPDATE ON shared.document_snapshots TO " + login);
+            d = line("Northwind Ltd", 1); work.Write("{\"n\": 2}", new[] { d });
+            Check("then it's filed against the right customer, finished and locked", d.Paper.Filed && (string)One(owner, "SELECT a.name || s.status || s.is_frozen || (s.data_snapshot_json->>'score') FROM shared.document_snapshots s JOIN shared.accounts a ON a.id = s.account_id WHERE s.source_app = 'orbit'") == "Northwind LtdFinaltrue72");
+            var again = line("Northwind Ltd", 1); work.Write("{\"n\": 3}", new[] { again }); var two = line("Northwind Ltd", 2); work.Write("{\"n\": 4}", new[] { two });
+            Check("a version is never written over, and the next one is added", !again.Paper.Filed && two.Paper.Filed && (long)One(owner, "SELECT count(*) FROM shared.document_snapshots") == 2);
+            var gone = line("Gone Ltd", 5); work.Write("{\"n\": 5}", new[] { gone }); Check("an archived customer, or one SAMSync doesn't have, isn't filed", !gone.Paper.Filed && work.Read()[0].Contains("5"));
+        }
+    }
 
     // Issue #91: the Snow Atlas readings the connector platform stores. KEEP IN STEP with orbit.platform_checks and shared.accounts in db/002 (only the parts read)
     static void Stored(NpgsqlDataSource owner, string asOrbit, string login)

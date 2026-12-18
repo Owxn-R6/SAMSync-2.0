@@ -6,7 +6,7 @@ function techUnread(c) {
     <div class="chead reveal">${custBadge(c, true)}<div><h1 class="display">${E(c.n)}</h1><div class="meta">${hotPill(c)}${platPills(c)}<span class="pill">Not measured yet</span></div></div>
       <div class="acts">${presentBtn(c)}${ssOpen(c)}<button class="btn q" data-act="settings" data-c="${E(c.n)}">${ic('gear')}Settings</button></div></div>
     <div class="two"><div style="display:grid;gap:18px;align-content:start">${dujCard(c)}<section class="card reveal unread ${dujOf(c) ? 'short' : ''}" style="--i:2">${ic('plug')}<h3>${dujOf(c) ? 'No health score yet' : 'No technical health yet'}</h3><p>${dujOf(c) ? "ORBIT isn't reading this customer's inventory or agents yet." : "ORBIT isn't reading this customer's check-ins, connectors, Extenders or agents."} ${c.plats.includes('Snow Atlas') ? 'Add their Snow Atlas details in Sources' : 'Add their connections in Sources'} and their score appears here.</p>${ME.admin ? `<button class="btn" data-act="conn" data-c="${E(c.n)}">Open in Sources</button>` : ''}</section></div>
-      <div style="display:grid;gap:18px;align-content:start">${techContacts(c)}${casesCard(c, 4)}</div></div>`;
+      <div style="display:grid;gap:18px;align-content:start">${techContacts(c)}${casesCard(c, 4)}${packsCard(c)}</div></div>`;
 }
 /* The customer page as SAM Technical sees it: only technical health, its fixes, contacts and cases. No licences or renewals. */
 function techStory(c) {
@@ -28,7 +28,7 @@ function techStory(c) {
       <div style="display:grid;gap:18px">${thCard(c)}</div>
       <div style="display:grid;gap:18px;align-content:start">
         ${techContacts(c)}
-        ${casesCard(c, 4)}
+        ${casesCard(c, 4)}${packsCard(c)}
       </div>
     </div>`;
 }

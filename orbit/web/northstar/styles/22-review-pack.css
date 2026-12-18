@@ -1,0 +1,12 @@
+/* A customer's review pack (pages/customer/review-pack.js): the saved ones on their page, and the document over the top. The document's own look is in ReviewPack.cs */
+.packrow { display: flex; align-items: center; gap: 8px; width: 100%; padding: 10px 20px; border: 0; border-top: 1px solid var(--line); background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; transition: background .18s; }
+.packrow:last-child { border-radius: 0 0 14px 14px; } .packrow:hover { background: rgba(var(--pink-rgb), .07); } .packrow:focus-visible { outline: 2px solid var(--pink); outline-offset: -2px; }
+.packrow > span:first-child { flex: 1; min-width: 0; } .packrow small { display: block; color: var(--muted); } .packrow i { color: var(--muted); font-style: normal; }
+#packview { position: fixed; inset: 0; z-index: 310; overflow: auto; background: var(--bg); animation: prin .25s var(--ease); }
+.pv-bar { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 12px; padding: 14px 24px; border-bottom: 1px solid var(--line); background: var(--surface); } .pv-bar small { margin-right: auto; color: var(--muted); }
+.pv-page { width: fit-content; max-width: calc(100% - 32px); margin: 28px auto; border-radius: 14px; overflow: hidden; box-shadow: 0 18px 60px rgba(0, 0, 0, .35); }
+body.pack-open { overflow: hidden; } body.pack-open .mockflag { display: none; }
+@media (prefers-reduced-motion: reduce) { #packview { animation: none; } }
+/* On paper: only the document. The page size has to be here, as browsers ignore it inside the document itself */
+@page { size: A4; margin: 12mm; }
+@media print { html:has(body.pack-open) { color-scheme: light !important; background: #fff !important; } body.pack-open { height: auto; overflow: visible; background: #fff; } body.pack-open > :not(#packview), .pv-bar { display: none !important; } #packview { position: static; overflow: visible; background: none; animation: none; } .pv-page { width: auto; max-width: none; margin: 0; border-radius: 0; box-shadow: none; } }

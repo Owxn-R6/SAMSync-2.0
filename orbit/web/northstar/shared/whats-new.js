@@ -5,6 +5,7 @@
 //   title  a few words. text: one or two plain sentences saying what changed and how to use it
 // ORBIT's service remembers each person's newest seen id (news.seen in OrbitStore.cs), so New follows them to any computer
 const NEWS = [
+  { id: '2026-12-18-07-review-pack', title: 'Turn Present into a review pack', text: 'Press Save review pack while presenting a customer and ORBIT writes it up as a document: where they are now, the plan, and where they could be. Print it or save it as a PDF. Next time, it shows which of the agreed jobs got done.' },
   { id: '2026-12-18-06-other-contacts', title: 'Just the contacts you need', text: 'A customer\'s page now shows their Main and Backup contacts. Everyone else is behind an Others button, with how many there are, so long lists stay out of the way until you want them.' },
   { id: '2026-12-18-05-present-customer', title: 'Present a customer', text: 'Every customer\'s page has a Present button. Three full-screen slides show where they are now, everything to do with Softcat\'s help and the score after each step, and where they could be. The future score comes from their own reading with every fix put right, so it\'s never a guess.' },
   { id: '2026-12-18-04-open-cases', title: 'Open a case in ServiceNow', text: 'On a customer\'s page, click anywhere on a ServiceNow case to open it in ServiceNow, in a new tab. The account and record ID that sat above the cases are gone, so it\'s just the cases.' },

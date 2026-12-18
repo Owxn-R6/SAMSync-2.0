@@ -18,8 +18,8 @@ function reachOf(x) {
   return { score, band: healthLvl(score), parts, low, raw: (100 * parts.reduce((s, p) => s + p.got, 0)) / max };
 }
 // A fix in words a customer would follow. Names of their own servers stay hidden while names are
-function reachStep(f, x) {
-  const [k, rest = ''] = String(f.key || '').split('|'), num = (v) => v.toLocaleString('en-GB'), their = rest && !PR.anon ? ` ${rest}` : '';
+function reachStep(f, x, named = !PR.anon) {
+  const [k, rest = ''] = String(f.key || '').split('|'), num = (v) => v.toLocaleString('en-GB'), their = rest && named ? ` ${rest}` : '';
   if (k === 'coverage') return [`Get ${plural(Math.max(1, Math.ceil((x.devices * x.target) / 100) - x.reporting), 'more device').replace(/^\d+/, (n) => num(+n))} scanning`, `Reaches the ${x.target}% reporting target`];
   if (k === 'arriving') return ['Get new inventory arriving again', 'Every report depends on fresh scans'];
   if (k === 'extender') return [`Get the Extender${their} running properly`, 'It passes their scans to Snow Atlas'];
@@ -30,12 +30,12 @@ function reachStep(f, x) {
   return [f.title || f.text, 'Worth putting right'];
 }
 // The plan, every job in it, biggest gain first, with the score after each step. Devices beyond the target are left out, as reachOf doesn't count them
-function reachPlan(x, r) {
+function reachPlan(x, r, named) {
   const todo = (x.fixes || []).filter((f) => f.key !== 'coverage|unscanned').sort((a, b) => (b.points || 0) - (a.points || 0));
   let sum = r.raw, low = r.low;
   return todo.map((f, i) => { sum += f.points || 0; if (fixPart(f) === 'coverage') low = false;
     // Under their target a customer is held at amber, so the score can wait at 74 until that step is done
-    const at = i === todo.length - 1 ? r.score : Math.max(x.score, Math.min(r.score, Math.round(sum), low ? 74 : 100)); return { t: reachStep(f, x), at }; });
+    const at = i === todo.length - 1 ? r.score : Math.max(x.score, Math.min(r.score, Math.round(sum), low ? 74 : 100)); return { t: reachStep(f, x, named), at, key: f.key || '', part: fixPart(f) || '' }; });
 }
 
 // A big score ring. was: where it starts from, for the last slide
@@ -55,6 +55,7 @@ function customerDeck(n) {
   const x = () => (find(n) || {}).th, sc = () => reachOf(x());
   return [
     { k: 'cnow', t: 'Now', steps: 1, html: () => (sc() ? pcNow(n, x(), sc()) : pcStart(n)) },
+    ...(sc() && packLast(n) ? [{ k: 'csince', t: 'Since last time', steps: 1, html: () => pcSince(n, x()) }] : []),
     { k: 'cplan', t: PC_HELP, steps: 1, html: () => (sc() ? pcPlan(n, x(), sc()) : pcSetup(n)) },
     { k: 'cnext', t: "What's possible", steps: 1, html: () => (sc() ? pcNext(n, x(), sc()) : pcAim(n)) }];
 }
@@ -64,25 +65,35 @@ function pcNow(n, x, r) {
   const bars = r.parts.map((p, i) => `<div class="pc-part" style="--i:${i}"><div><b>${E(p.name)}</b><small>${E(p.note || '')}</small></div><div class="thbar"><i class="fill ${lvl((100 * p.got) / p.max)}" style="width:${(100 * p.got) / p.max}%"></i></div></div>`).join('');
   return `${pcHead(`Where ${prWho(n)} are now`)}<div class="ps-grid">${pcGauge(x.score, 'technical health today', pcBand(x.score))}<div class="card pc-parts">${bars}</div></div>`;
 }
+// Since the last review pack (review-pack.js): the score then and now, and what happened to each job that was agreed
+function pcSince(n, x) {
+  const s = packSince(n, x), say = { done: ['g', 'Done'], open: ['a', 'Still to do'], unknown: ['', 'Couldn\'t check'] }, done = s.items.filter((i) => i.state === 'done').length;
+  return `${pcHead(`${prWho(n)} since last time`)}<div class="card ps-list pc-plan"><h3>${packDay(s.at)} ${pill(s.was)} → today ${pill(x.score)}${s.items.length ? ` · ${done} of ${plural(s.items.length, 'job')} done` : ''}</h3>${s.items.length ? `<ol>${s.items.map((i, k) => `<li style="--i:${k}"><span class="pc-n">${i.state === 'done' ? '✓' : k + 1}</span><div><b>${PR.anon && /Extender/.test(i.what) ? 'An Extender job' : E(i.what)}</b></div><span class="pill ${say[i.state][0]}">${say[i.state][1]}</span></li>`).join('')}</ol>` : '<p class="ps-none">Nothing needed fixing last time.</p>'}</div>`;
+}
 // 2. The plan: each job, and the score once it's done
 function pcPlan(n, x, r) {
   const rows = reachPlan(x, r);
   return `${pcHead(PC_HELP)}<div class="card ps-list pc-plan">${rows.length ? `<ol><li class="pc-start" style="--i:0"><span class="pc-n"></span><div><b>Today</b></div>${pill(x.score)}</li>${rows.map((s, i) => `<li style="--i:${i + 1}"><span class="pc-n">${i + 1}</span><div><b>${E(s.t[0])}</b><small>${E(s.t[1])}</small></div>${pill(s.at)}</li>`).join('')}</ol>` : '<p class="ps-none">Nothing needs fixing. We keep watching, and tell them the moment something slips.</p>'}</div>`;
 }
-// 3. Where that gets them: the new score, and what changes across their estate
-function pcNext(n, x, r) {
+// What changes across their estate: [what, now, then]. The review pack uses these too
+function pcFacts(x, r) {
   const num = (v) => Number(v).toLocaleString('en-GB'), s = x.agentSupport || {}, end = (s.ending || 0) + (s.unsupported || 0), ag = r.parts.find((p) => p.key === 'agents'), pct = (p, v) => Math.floor((100 * v) / p.max);
-  const bad = (k) => (x.fixes || []).filter((f) => fixPart(f) === k && f.level !== 'info').length, up = r.score - x.score;
+  const bad = (k) => (x.fixes || []).filter((f) => fixPart(f) === k && f.level !== 'info').length;
   const facts = [];
   if (x.reporting != null && x.devices) facts.push(['Devices reporting', num(x.reporting), num(r.low ? Math.ceil((x.devices * x.target) / 100) : x.reporting)]);
   if (ag) facts.push(['On a current agent', pct(ag, ag.got) + '%', pct(ag, ag.to) + '%']);
   if (end) facts.push(['Devices losing agent support', num(end), '0']);
   if (bad('connectors')) facts.push(['Connectors to fix', num(bad('connectors')), '0']);
   if (bad('extenders')) facts.push(['Extender problems', num(bad('extenders')), '0']);
+  return facts.slice(0, 4);
+}
+// 3. Where that gets them: the new score, and what changes across their estate
+function pcNext(n, x, r) {
+  const up = r.score - x.score;
   const card = ([l, a, b], i) => `<div class="card pc-fact ${a === b ? '' : 'won'}" style="--i:${i}"><span>${l}</span><div>${a === b ? '' : `<s>${a}</s><i>→</i>`}<b class="display">${b}</b></div></div>`;
   const bars = r.parts.map((p, i) => `<div class="pc-part" style="--i:${i}"><div><b>${E(p.name)}</b></div><div class="thbar"><i class="fill ${lvl((100 * p.to) / p.max)}" style="width:${(100 * p.to) / p.max}%"></i>${p.to - p.got > 0.5 ? `<em style="left:${(100 * p.got) / p.max}%" title="Where they are today"></em>` : ''}</div></div>`).join('');
   return `${pcHead(up ? `Where ${prWho(n)} could be` : `${prWho(n)} are already there`)}<div class="ps-grid">${pcGauge(r.score, up ? 'technical health, with all of it done' : 'technical health', up ? `<span class="pill g">▲ ${up} from today</span>` : pcBand(r.score), up ? x.score : 0)}
-    <div><div class="pc-facts">${facts.slice(0, 4).map(card).join('')}</div><div class="card pc-parts slim">${bars}${r.parts.some((p) => p.to - p.got > 0.5) ? '<p class="ps-none pc-key"><em></em>Where they are today</p>' : ''}</div></div></div>
+    <div><div class="pc-facts">${pcFacts(x, r).map(card).join('')}</div><div class="card pc-parts slim">${bars}${r.parts.some((p) => p.to - p.got > 0.5) ? '<p class="ps-none pc-key"><em></em>Where they are today</p>' : ''}</div></div></div>
     <p class="pc-how">${up ? `From today's reading, with every fix ORBIT has found put right${r.low ? ` and reporting at their ${x.target}% target` : ''}.` : "From today's reading."}</p>`;
 }
 

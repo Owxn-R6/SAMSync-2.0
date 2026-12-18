@@ -20,7 +20,7 @@ static class StoreTests
     static string[] List(params string[] l) { return l; }
     static string FiveWrong(string user) { return string.Join(",", Enumerable.Range(0, 5).Select(i => Ask("op", "login", "user", user, "pass", "wrong wrong").Code)); }
 
-    public static void Run() { People(); Console(); Connections(); Morning(); Stored(); }
+    public static void Run() { People(); Console(); Connections(); Morning(); Stored(); Packs(); }
 
     // Stands in for the shared database: keeps the work in memory, and the log lines that came with it
     class Shared : ISavedWork
@@ -29,6 +29,47 @@ static class StoreTests
         public bool KeepsLog { get { return true; } }
         public List<string> Read() { return Kept == null ? new List<string>() : new List<string> { Kept }; }
         public void Write(string json, IList<Done> done = null) { if (Fail) throw new IOException(); Kept = json; Lines.AddRange(done); }
+    }
+
+    // Review packs (ReviewPack.cs)
+    static void Packs()
+    {
+        Section("Review packs");
+        var work = new Shared(); var s = new OrbitStore(work, null, null, null, "samsync");
+        Func<string, string, Visitor> who = (n, role) => new Visitor { Id = "samsync:" + n, Email = n + "@x.example", Name = n, Role = role, Team = "Delivery" };
+        Visitor ann = who("ann", "Consultant"), eve = who("eve", "ReadOnly");
+        Func<Visitor, object[], Answer> ask = (v, q) => { raw = s.Handle(Json.Write(With(q)), v); return new Answer(raw); };
+        string anns = ask(ann, new object[] { "op", "enter" }).Text("token"), eves = ask(eve, new object[] { "op", "enter" }).Text("token");
+        Func<Dictionary<string, object>> good = () => With("score", 72, "to", 90, "target", 70, "parts", new[] { With("name", "Connectors", "note", "2 of 3 not working fully", "now", 33, "then", 100) },
+            "plan", new[] { With("key", "connector|A", "part", "connectors", "what", "Fix the <b>A</b> connector", "why", "Brings its data back", "at", 83) }, "facts", new[] { With("label", "Connectors to fix", "now", "2", "then", "0") }, "by", "Somebody Else", "at", "2001-01-01");
+        Func<Visitor, string, object, Answer> save = (v, t, p) => ask(v, new object[] { "op", "pack.save", "token", t, "key", "X <i>Ltd", "pack", p });
+        Func<List<Dictionary<string, object>>> kept = () => Json.List(Json.Dict((Dictionary<string, object>)Json.Read(work.Kept), "packs"), "X <i>Ltd");
+
+        Check("somebody who can only look can't make one", save(eve, eves, good()).Code == "denied" && save(ann, "x", good()).Code == "signin");
+        var a = save(ann, anns, good()); string html = a.Text("html");
+        Check("a pack is kept, and says who really made it and when", a.Ok && kept().Count == 1 && Json.Str(kept()[0], "by") == "ann" && !Json.Str(kept()[0], "at").StartsWith("2001"));
+        Check("nothing typed can run in the document", html.Contains("X &lt;i&gt;Ltd") && html.Contains("Fix the &lt;b&gt;A&lt;/b&gt; connector") && !html.Contains("<b>A</b>") && !html.Contains("<script"));
+        Check("it has where they are, the plan, and where they could be", html.Contains("are now</h2>") && html.Contains("With Softcat's help") && html.Contains("could be</h2>") && !html.Contains("Since the last review"));
+        var paper = work.Lines.Last(x => x.Action == "PackSaved").Paper;
+        Check("a copy goes with it for SAMSync's documents", paper != null && paper.Version == 1 && paper.Html.StartsWith("<!DOCTYPE html>") && paper.Id.ToString() == Json.Str(kept()[0], "id") && !a.Yes("filed"));
+        string first = Json.Str(kept()[0], "id"); save(ann, anns, good());
+        Check("another the same day is a new version, not a second pack", kept().Count == 1 && Json.Str(kept()[0], "id") == first && work.Lines.Last(x => x.Paper != null).Paper.Version == 2);
+        Check("anyone signed in can open it, as it was", ask(eve, new object[] { "op", "pack.open", "token", eves, "key", "X <i>Ltd", "id", first }).Text("html").Contains("With Softcat's help") && ask(eve, new object[] { "op", "pack.open", "token", eves, "key", "X <i>Ltd", "id", "nope" }).Code == "gone");
+        Check("the pages get the short version", ask(eve, new object[] { "op", "sync", "token", eves, "rev", 0 }).Ok && raw.Contains("\"packs\"") && !raw.Contains("2 of 3 not working fully"));
+
+        var since = good(); since["since"] = With("at", "2026-09-01T09:00:00Z", "was", 61, "items", new[] { With("what", "Job one", "state", "done"), With("what", "Job two", "state", "open"), With("what", "Job three", "state", "unknown") });
+        html = save(ann, anns, since).Text("html");
+        Check("the next review says what got done, and never claims what it couldn't check", html.Contains("On 1 September 2026 the score was <b>61</b>") && html.Contains("1 of 3</b> agreed jobs done") && html.Contains("Still to do") && html.Contains("Couldn't check this time"));
+
+        Func<string, object, bool> refused = (k, v) => { var p = good(); p[k] = v; return save(ann, anns, p).Code == "bad"; };
+        Check("anything that isn't a pack is refused", refused("score", 101) && refused("score", "72<x>") && refused("to", 10) && refused("parts", new object[0]) && refused("plan", Enumerable.Repeat(With("what", "x", "at", 80), 41).ToArray())
+            && refused("plan", new[] { With("what", "", "at", 80) }) && refused("since", With("at", "never", "was", 60)) && refused("since", With("at", "2026-09-01", "was", 60, "items", new[] { With("what", "x", "state", "\"><script>") })) && save(ann, anns, "x").Code == "bad");
+        Check("it can't be saved round the side", ask(ann, new object[] { "op", "save", "token", anns, "store", "packs", "key", "X Ltd", "value", With() }).Code == "bad");
+        int had = kept().Count; work.Fail = true; bool no = save(ann, anns, good()).Code == "disk"; work.Fail = false; Check("a pack that couldn't be saved says so, and changes nothing", no && kept().Count == had);
+        // Reviews on other days: only the latest few are kept
+        var db = (Dictionary<string, object>)Json.Read(work.Kept); Json.Dict(db, "packs")["X <i>Ltd"] = Enumerable.Range(1, 4).Select(i => { var p = new Dictionary<string, object>(kept()[0]); p["id"] = Guid.NewGuid().ToString(); p["at"] = "2026-0" + (9 - i) + "-01T09:00:00Z"; return p; }).ToList();
+        work.Kept = Json.Write(db); s = new OrbitStore(work, null, null, null, "samsync"); anns = ask(ann, new object[] { "op", "enter" }).Text("token"); save(ann, anns, good());
+        Check("only the latest four are kept, newest first", kept().Count == 4 && !Json.Str(kept()[0], "at").StartsWith("2026-08") && Json.Str(kept()[1], "at").StartsWith("2026-08") && Json.Str(kept()[3], "at").StartsWith("2026-06"));
     }
 
     // Issue #91: the connector platform stores each customer's Snow Atlas reading, and ORBIT scores it
