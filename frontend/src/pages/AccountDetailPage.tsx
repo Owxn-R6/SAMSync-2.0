@@ -278,10 +278,11 @@ export const AccountDetailPage: React.FC = () => {
   }
 
   const accountContacts = contacts.filter((c) => c.accountId === sourceAccount.id);
-  const primaryContact =
-    accountContacts.find((c) => c.id === draft.primaryContactId) ??
-    accountContacts.find((c) => c.isLeadContact) ??
-    accountContacts[0];
+  // Main and Backup come from the API (ContactRoles.cs, the same rule ORBIT uses). Sample data without them falls back to the lead
+  const mainContact =
+    accountContacts.find((c) => c.contactRole === 'Main') ??
+    (accountContacts.some((c) => c.contactRole) ? undefined : accountContacts.find((c) => c.id === draft.primaryContactId) ?? accountContacts.find((c) => c.isLeadContact));
+  const backupContact = accountContacts.find((c) => c.contactRole === 'Backup');
   const myProducts = accountProducts.filter((p) => p.accountId === sourceAccount.id);
   const myRenewals = renewals.filter((r) => r.accountId === sourceAccount.id);
   const myProjects = projects.filter((p) => p.accountId === sourceAccount.id);
@@ -787,19 +788,34 @@ export const AccountDetailPage: React.FC = () => {
           <div>
             <div className="card">
               <div className="card-header">
-                <h3>Primary Contact</h3>
+                <h3>Main and backup contacts</h3>
               </div>
               <div className="card-body">
-                {primaryContact ? (
-                  <div>
-                    <div style={{ fontWeight: 700, fontSize: 15 }}>{primaryContact.fullName}</div>
-                    <div style={{ fontSize: 12.5, color: 'var(--muted)', marginBottom: 6 }}>
-                      {primaryContact.email}
+                {mainContact ? (
+                  <div style={{ display: 'grid', gap: 12 }}>
+                    {[
+                      { c: mainContact, label: 'Main', badge: 'badge-blue' },
+                      ...(backupContact ? [{ c: backupContact, label: 'Backup', badge: 'badge-gray' }] : []),
+                    ].map(({ c, label, badge }) => (
+                      <div key={c.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
+                        <span className={`badge ${badge}`} style={{ minWidth: 58, textAlign: 'center' }}>
+                          {label}
+                        </span>
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontWeight: 700, fontSize: 15 }}>{c.fullName}</div>
+                          <div style={{ fontSize: 12.5, color: 'var(--muted)' }}>
+                            {[c.applicationRole, c.email].filter(Boolean).join(' · ')}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                    <div style={{ fontSize: 11.5, color: 'var(--muted)' }}>
+                      Main is ServiceNow&apos;s primary contact, or the lead contact if ServiceNow has none. Backup is the
+                      contact updated most recently after them.
                     </div>
-                    <span className="badge badge-blue">{primaryContact.accountPermission}</span>
                   </div>
                 ) : (
-                  <span style={{ color: 'var(--muted)' }}>No primary contact assigned.</span>
+                  <span style={{ color: 'var(--muted)' }}>No main contact yet. Tick a lead contact, or bring contacts in from ServiceNow.</span>
                 )}
               </div>
             </div>
@@ -828,7 +844,14 @@ export const AccountDetailPage: React.FC = () => {
                         onClick={() => setEditingContact({ ...c })}
                       >
                         <td>
-                          <div style={{ fontWeight: 600 }}>{c.fullName}</div>
+                          <div style={{ fontWeight: 600 }}>
+                            {c.fullName}
+                            {c.contactRole && (
+                              <span className={`badge ${c.contactRole === 'Main' ? 'badge-blue' : 'badge-gray'}`} style={{ marginLeft: 6 }}>
+                                {c.contactRole}
+                              </span>
+                            )}
+                          </div>
                           <div style={{ fontSize: 11.5, color: 'var(--muted)' }}>{c.email}</div>
                         </td>
                         <td>{c.accountPermission}</td>
@@ -1635,7 +1658,7 @@ export const AccountDetailPage: React.FC = () => {
                           setEditingContact({ ...editingContact, isLeadContact: e.target.checked })
                         }
                       />
-                      Primary / Lead Contact
+                      Lead contact (Main when ServiceNow has no primary contact)
                     </label>
                   </div>
                 </div>

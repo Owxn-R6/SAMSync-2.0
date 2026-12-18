@@ -378,6 +378,10 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
           : list,
       };
     });
+    // Main and Backup are worked out by the API from every contact on the account, so read them again after a change
+    void fetchWithFallback<AccountContact[]>('/contacts', role, []).then((r) => {
+      if (r.fromApi) setData((prev) => ({ ...prev, contacts: r.data }));
+    });
     return saved;
   };
 
