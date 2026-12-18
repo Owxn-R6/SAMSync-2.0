@@ -11,7 +11,7 @@ function setupPage(c) {
       <div class="acts">${ssOpen(c)}<button class="btn q" data-act="settings" data-c="${E(c.n)}">${ic('gear')}Settings</button></div></div>
     <div class="two"><div style="display:grid;gap:18px;align-content:start">
       ${p ? `<section class="card reveal" style="--i:1"><div class="card-h"><h3>${E(p.scope)}</h3><small>with ${E(p.who)}</small><span class="sp"><span class="pill">${stage(p)}</span></span></div>
-        <div class="sbar"><i style="width:${Math.round((100 * p.done) / n)}%"></i></div>${projFacts(p)}
+        <div class="sbar"><i class="fill p" style="width:${Math.round((100 * p.done) / n)}%"></i></div>${projFacts(p)}
         <ol class="stasks">${p.tasks.map((k, i) => `<li class="${i < p.done ? 'done' : i === p.done ? (p.wait ? 'now hold' : 'now') : ''}"><span class="pk">${i < p.done ? '✓' : ''}</span><b>${E(k)}</b><small>${i < p.done ? 'Done' : i === p.done ? E(p.wait || 'Next') : ''}</small></li>`).join('')}</ol>
         <div class="testrow">${ssOpen(c, 'btn sm q')}<span class="muted">Consultants work on the project there. ORBIT only shows it.</span>${p.done === n - 1 ? `<button class="demolink" data-signoff="${E(c.n)}">Demo: customer signs off ›</button>` : ''}</div></section>
       ${owesCard(p)}<section class="card reveal" style="--i:3"><div class="card-h"><h3>Between ORBIT and SAMSync</h3><small>sample until SAMSync is connected</small></div><div class="tl">${p.log.map((m) => `<div class="ev" style="--c:${m[0] === 'ORBIT' ? 'var(--pink)' : '#A06BFF'}"><div class="t"><b>${E(m[1])}</b><small>from ${m[0]}</small></div><time>${m[2]}</time></div>`).join('')}</div></section>`

@@ -86,7 +86,7 @@
   .page .agt tr { --n: 5; } .page .agt tr:nth-child(2) { --n: 6; } .page .agt tr:nth-child(3) { --n: 7; } .page .agt tr:nth-child(n+4) { --n: 8; }
   .still .th .thbar i, .still .th .thbar i::after, .still .hring::before { animation: none; }   /* ORBIT refreshing itself: the bars are already full */
 }
-@keyframes barfill { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes barfill { from { clip-path: inset(-24px 100% -24px -24px); } to { clip-path: inset(-24px -24px -24px -24px); } }
 @keyframes glint { to { transform: translateX(100%); } }
 @keyframes ringon { from { opacity: 0; transform: scale(1.35); } }
 @keyframes ringout { 0% { opacity: .75; transform: scale(1); } 80%, 100% { opacity: 0; transform: scale(var(--far)); } }

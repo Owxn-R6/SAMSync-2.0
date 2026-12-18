@@ -117,6 +117,7 @@ static class WebTests
             Check("signing in launches from the sign-in page only, and never with less movement", raw.Contains("from = launchFrom(); go(") && raw.Contains("if (!hero || calm()) return null;"));
             Check("one customer is never '1 customers' or 'All 1 DUJs'", raw.Contains("sites.length === 1 ? 'The DUJ ran'") && raw.Contains("plural(TH.customers.length, 'Snow Atlas customer')") && !Regex.IsMatch(raw, @"\$\{(r\.|x\.)?c\.ren\} days"));
             Check("Engagement's hero card and radar agree: at risk only when somebody is in the danger zone", raw.Contains("b.risk.length && !b.danger.length ? 'to watch' : 'at risk'") && raw.Contains("${plural(watch, 'customer')} to watch") && !raw.Contains("Nobody in the danger zone"));
+            Check("every coloured bar uses the one glowing style, never its own colour", raw.Contains("<i class=\"fill ${level(v)}\"") && raw.Contains("<i class=\"ep-now fill ${g.band}\"") && raw.Contains("<i class=\"fill p\"") && !Regex.IsMatch(raw, "<i style=\"width:[^\"]*background:"));
             Check("the backup contact is labelled, for when the main contact can't be reached", raw.Contains("key(backup, 2, 'backup', 'Backup')") &&raw.Contains("!!p[2], !!p[3], !!p[4]]"));
             Check("SAMSync customers nobody looks after yet are under Customers, not on Home", Get("/northstar/" + js, rob) == 200 && !raw.Contains("unassignedCard(") && raw.Contains("${myCard()}${newsCard()}") && raw.Contains("S.cp !== 'unassigned' || unassigned().includes(c)"));
             Check("the logo's list ends with the admin console, only when ORBIT's service gives an address (admins)", raw.Contains("${ME.console ? `") && raw.Contains("<b>Admin console</b>"));
@@ -125,6 +126,7 @@ static class WebTests
                 && raw.Contains("!adminPages() && (S.view === 'people' || S.view === 'sources')") && raw.Contains("if (adminPages()) S.view = 'sources';"));
             Check("the stylesheet is every stylesheet, and browsers keep it", Get("/northstar/" + css, rob) == 200 && last.Headers.CacheControl.ToString().Contains("immutable") && raw.StartsWith("/* styles/01-base.css */") && raw.Contains("/* styles/22-motion.css */"));
             Check("the glow on Customers reaches both edges of the page's frame", raw.Contains(".page { position: relative; } .wpage.cpage { position: static; }"));
+            Check("the glowing bars come after every other stylesheet, so nothing undoes them", raw.LastIndexOf("/* styles/", StringComparison.Ordinal) == raw.IndexOf("/* styles/23-glowing-bars.css */", StringComparison.Ordinal));
             Check("they still need a sign-in", Get("/northstar/" + js) == 401 && Get("/northstar/" + css) == 401);
             Check("asking for just the headers works, and sends no body", Send(HttpMethod.Head, "/northstar/" + js, rob) == 200 && last.Headers.CacheControl.ToString().Contains("immutable") && raw == "");
             Check("a made-up bundle name isn't found", Get("/northstar/orbit-000000000000.js", rob) == 404);

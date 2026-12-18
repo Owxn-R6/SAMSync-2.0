@@ -40,7 +40,7 @@ function engPath(g) {
 /* ---------- the hero card: the platform's average, its week, the bands (they filter the list), who moved, and renewals at risk ---------- */
 function engHero(T, p, b) {
   const f = S.lf || 'all';
-  const seg = (k, v) => (v ? `<i class="${k}" style="flex:${v}" title="${v} ${bandWord(k).toLowerCase()}"></i>` : '');
+  const seg = (k, v) => (v ? `<i class="fill ${k}" style="flex:${v}" title="${v} ${bandWord(k).toLowerCase()}"></i>` : '');
   const move = (list, up) => (list.length ? `<span class="${up ? 'up' : 'down'}">${up ? '▲' : '▼'} <b>${list.length}</b> moved ${up ? 'up' : 'down'} a band</span>` : '');
   return `<section class="card bh eh reveal" style="--i:1">
     <div class="bh-main">
@@ -120,7 +120,7 @@ function engWins(top) {
 }
 
 /* ---------- each row in the list: the parts as small bars, and their quickest win ---------- */
-const engBars = (g) => `<span class="ebars" aria-hidden="true">${g.parts.map((p) => { const v = p.got / p.max; return `<i style="--v:${v.toFixed(2)};--c:${col(lvl(100 * v))}" title="${E(p.name)}: ${p.got} of ${p.max}"></i>`; }).join('')}</span>`;
+const engBars = (g) => `<span class="ebars" aria-hidden="true">${g.parts.map((p) => { const v = p.got / p.max; return `<i class="${lvl(100 * v)}" style="--v:${v.toFixed(2)}" title="${E(p.name)}: ${p.got} of ${p.max}"></i>`; }).join('')}</span>`;
 const engWinText = (t) => { const s = t.t.split(': ').pop(); return s.charAt(0).toUpperCase() + s.slice(1); };
 const engMid = (g) => `<span class="emid">${engBars(g)}${g.todo.length ? `<span class="ewin"><b>+${g.todo[0].n}</b>${E(engWinText(g.todo[0]))}</span>` : '<span class="ewin done">Using everything they pay for</span>'}</span>`;
 
@@ -159,7 +159,7 @@ function engBody(c, p) {
       </div>
       ${g.held ? `<p class="engheld">Held down because only ${Math.floor(g.inv * 100)}% of their devices are reporting. Fix that first.</p>` : ''}
       ${steps.length ? `<div class="ep-path"><h4>The path to ${goal === 75 ? 'Engaged' : 'amber'}</h4>
-        <div class="ep-track"><i class="ep-now" style="width:${g.score}%"></i>${segs}<i class="ep-mark" style="left:50%"></i><i class="ep-mark g" style="left:75%"></i></div>
+        <div class="ep-track"><i class="ep-now fill ${g.band}" style="width:${g.score}%"></i>${segs}<i class="ep-mark" style="left:50%"></i><i class="ep-mark g" style="left:75%"></i></div>
         <div class="ep-scale"><span style="left:50%">50</span><span style="left:75%">75 Engaged</span></div>
         <ol class="ep-steps">${steps.map((s, i) => `<li class="${i === cross ? 'cross' : ''}" style="--i:${i}"><span class="ep-num">${i + 1}</span><span class="ep-t">${E(s.t)}</span><span class="ep-pts"><b>+${s.n}</b><small>→ ${s.to}</small></span>${i === cross ? `<span class="pill ${goal === 75 ? 'g' : 'a'} ep-reach">Reaches ${goal === 75 ? 'Engaged' : 'amber'}</span>` : ''}</li>`).join('')}</ol>
         ${path.length > steps.length ? `<p class="hint">and ${plural(path.length - steps.length, 'smaller step')} after that</p>` : ''}</div>` : '<p class="hint engdone">Nothing to do. They use everything they pay for.</p>'}

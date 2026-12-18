@@ -55,7 +55,7 @@ function psImproved(step) {
   const month = step === 1, d = month ? sinceMonth : sinceWeek, was = (x) => (month ? x.past.month : x.past.week), rows = TH.customers.filter((x) => d(x) != null);
   const up = rows.filter((x) => d(x) > 0).sort((a, b) => d(b) - d(a)).slice(0, 5), down = rows.filter((x) => d(x) < 0).sort((a, b) => d(a) - d(b)).slice(0, 5);
   const max = Math.max(1, ...up.concat(down).map((x) => Math.abs(d(x))));
-  const row = (x, i) => `<li style="--i:${i}"><span class="ps-rank">${i + 1}</span><b>${prWho(x.name)}</b><span class="ps-from">${pill(was(x))}<i>→</i>${pill(x.score)}</span><span class="ps-amt ${d(x) > 0 ? 'up' : 'down'}"><i style="--w:${Math.abs(d(x)) / max}"></i><b>${d(x) > 0 ? '+' : '−'}${Math.abs(d(x))}</b></span></li>`;
+  const row = (x, i) => `<li style="--i:${i}"><span class="ps-rank">${i + 1}</span><b>${prWho(x.name)}</b><span class="ps-from">${pill(was(x))}<i>→</i>${pill(x.score)}</span><span class="ps-amt ${d(x) > 0 ? 'up' : 'down'}"><i class="fill ${d(x) > 0 ? 'g' : 'r'}" style="--w:${Math.abs(d(x)) / max}"></i><b>${d(x) > 0 ? '+' : '−'}${Math.abs(d(x))}</b></span></li>`;
   const list = (h, l, cls, none) => `<div class="card ps-col ${cls}"><h3>${h}</h3>${l.length ? `<ol>${l.map(row).join('')}</ol>` : `<p class="ps-none">${none}</p>`}</div>`;
   const when = month ? 'this month' : 'this week';
   return `${psHead('Technical health', 'Most improved', psSeg(['This week', 'This month'], step) + `<span class="ps-since">${prSince(month)}${rows.length ? '' : ' · ORBIT starts comparing once it has scores from before then'}</span>`)}
