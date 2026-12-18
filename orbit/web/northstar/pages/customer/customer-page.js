@@ -6,7 +6,7 @@ function story() {
   if ((S.view === 'team' && S.team === 'tech') || techView()) return c.th ? techStory(c) : techUnread(c);
   if (c.added) return `${emberTop(c)}<div class="crumb"><button data-act="back">${backTo()}</button> / ${E(c.n)}</div>
     <div class="chead reveal">${headBadge(c, thBand(c.th))}<div><h1 class="display">${E(c.n)}</h1><div class="meta">${hotPill(c)}${platPills(c)}<span class="pill">${(c.th.devices || 0).toLocaleString('en-GB')} active devices</span><span class="pill">Account manager: ${E(c.am || NOAM)}</span></div></div>
-      <div class="acts">${ssOpen(c)}<button class="btn q" data-act="settings" data-c="${E(c.n)}">${ic('gear')}Settings</button></div></div>
+      <div class="acts">${presentBtn(c)}${ssOpen(c)}<button class="btn q" data-act="settings" data-c="${E(c.n)}">${ic('gear')}Settings</button></div></div>
     <div class="two"><div style="display:grid;gap:18px">${thCard(c)}</div><div style="display:grid;gap:18px;align-content:start">${techContacts(c)}${casesCard(c, 4)}</div></div>`;
   // SAMPLE: the story. Contoso has its own, and the rest are built from their numbers. Each line is [source, what happened, detail, when]
   const tl = c.n === 'Contoso Ltd' ? [
@@ -29,7 +29,7 @@ function story() {
   const ring = (v, label, k) => { const C = 2 * Math.PI * 27; return `<div class="card ring"><svg viewBox="0 0 64 64"><circle class="bg" cx="32" cy="32" r="27"/>${arc(32, 27, k, 'fg', `stroke-dasharray="${C}" stroke-dashoffset="${C}" data-off="${C * (1 - v / 100)}"`)}</svg><div><b class="display">${v}</b><span>${label}</span></div></div>`; };
   return `${emberTop(c)}<div class="crumb"><button data-act="back">${backTo()}</button> / ${E(c.n)}</div>
     <div class="chead reveal">${headBadge(c, healthLvl(c.t))}<div><h1 class="display">${E(c.n)}</h1><div class="meta">${hotPill(c)}${platPills(c)}<span class="pill">${c.dev.toLocaleString('en-GB')} devices</span><span class="pill ${c.ren <= 30 ? 'r' : c.ren <= 60 ? 'a' : ''}">Renews in ${plural(c.ren, 'day')} · ${gbp(c.val)}</span><span class="pill">Account manager: ${E(c.am || NOAM)}</span></div></div>
-      <div class="acts">${ssOpen(c)}<button class="btn q" data-act="settings" data-c="${E(c.n)}">${ic('gear')}Settings</button><button class="btn q" data-act="pack" data-c="${E(c.n)}">Make renewal pack</button></div></div>
+      <div class="acts">${presentBtn(c)}${ssOpen(c)}<button class="btn q" data-act="settings" data-c="${E(c.n)}">${ic('gear')}Settings</button><button class="btn q" data-act="pack" data-c="${E(c.n)}">Make renewal pack</button></div></div>
     <div class="rings">${ring(c.t, 'Technical health', healthLvl(c.t))}${ring(c.e, 'Engagement', healthLvl(c.e))}${ring(c.rd, 'Report readiness', lvl(c.rd))}<div class="card ring"><div><b class="display grad-text">${gbp(c.save)}</b><span>could come off at renewal</span></div></div></div>
     <div class="two">
       <div style="display:grid;gap:18px">

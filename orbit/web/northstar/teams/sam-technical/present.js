@@ -3,7 +3,8 @@
    Today (the book's score and who changed band), Most improved (this week, then this month), ServiceNow cases (this month, then this week)
    One fix, many customers, and Engagement (today, then the renewal radar). → or a click moves on, ← goes back, A hides names (Customer A, B, C), Esc leaves. */
 
-const PR = { open: false, i: 0, step: 0, anon: false, full: false, back: null };
+// deck: the slides being shown, the team's (PR_SLIDES) or one customer's (present-customer.js)
+const PR = { deck: [], open: false, i: 0, step: 0, anon: false, full: false, back: null };
 // Each slide: k (its look), t (its name in the footer), steps (→ goes through these first), html(step)
 const PR_SLIDES = [
   { k: 'today', t: 'Today', steps: 1, html: () => psToday() },
@@ -16,7 +17,7 @@ const PR_SLIDES = [
 function prWho(n) {
   if (!PR.anon) return E(n);
   // Everyone Present can show: the scored customers, and the ones on the Engagement slide
-  let k = [...new Set(TH.customers.map((x) => x.name).concat(CUST.map((c) => c.n)))].sort((a, b) => a.localeCompare(b)).indexOf(n) + 1, s = '';
+  let k = [...new Set((TH ? TH.customers : []).map((x) => x.name).concat(CUST.map((c) => c.n)))].sort((a, b) => a.localeCompare(b)).indexOf(n) + 1, s = '';
   if (k < 1) return 'A customer';
   while (k > 0) { k--; s = String.fromCharCode(65 + (k % 26)) + s; k = Math.floor(k / 26); }
   return 'Customer ' + s;
@@ -127,34 +128,35 @@ function psEng(step) {
 function prCount(root) {
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   root.querySelectorAll('[data-count]').forEach((el) => {
-    const to = Number(el.dataset.count) || 0; if (still || !to) { el.textContent = to.toLocaleString('en-GB'); return; }
-    const t0 = performance.now(), f = (now) => { const k = Math.min(1, (now - t0) / 1100); el.textContent = Math.round(to * (1 - Math.pow(1 - k, 4))).toLocaleString('en-GB'); if (k < 1 && el.isConnected) requestAnimationFrame(f); };
+    const to = Number(el.dataset.count) || 0, from = Number(el.dataset.from) || 0; if (still || !to) { el.textContent = to.toLocaleString('en-GB'); return; }
+    const t0 = performance.now(), f = (now) => { const k = Math.min(1, (now - t0) / 1100); el.textContent = Math.round(from + (to - from) * (1 - Math.pow(1 - k, 4))).toLocaleString('en-GB'); if (k < 1 && el.isConnected) requestAnimationFrame(f); };
     requestAnimationFrame(f);
   });
 }
 function prDraw(dir = 1) {
-  const st = document.getElementById('prstage'); if (!st || !TH) return;
-  const s = PR_SLIDES[PR.i];
+  const st = document.getElementById('prstage'); if (!st) return;
+  const s = PR.deck[PR.i];
   st.innerHTML = `<div class="ps ps-${s.k}" style="--dir:${dir}">${s.html(PR.step)}</div>`;
   document.querySelectorAll('[data-prgo]').forEach((b) => b.classList.toggle('on', +b.dataset.prgo === PR.i));
-  document.getElementById('prn').textContent = `${PR.i + 1} / ${PR_SLIDES.length}`;
+  document.getElementById('prn').textContent = `${PR.i + 1} / ${PR.deck.length}`;
   prCount(st);
 }
-function prNext() { const s = PR_SLIDES[PR.i]; if (PR.step < s.steps - 1) PR.step++; else if (PR.i < PR_SLIDES.length - 1) { PR.i++; PR.step = 0; } else return; prDraw(1); }
-function prPrev() { if (PR.step > 0) PR.step--; else if (PR.i > 0) { PR.i--; PR.step = PR_SLIDES[PR.i].steps - 1; } else return; prDraw(-1); }
+function prNext() { const s = PR.deck[PR.i]; if (PR.step < s.steps - 1) PR.step++; else if (PR.i < PR.deck.length - 1) { PR.i++; PR.step = 0; } else return; prDraw(1); }
+function prPrev() { if (PR.step > 0) PR.step--; else if (PR.i > 0) { PR.i--; PR.step = PR.deck[PR.i].steps - 1; } else return; prDraw(-1); }
 function prAnon() { PR.anon = !PR.anon; const b = document.querySelector('[data-pranon]'); if (b) b.setAttribute('aria-pressed', PR.anon); prDraw(0); }
 
-// from: the slide to start on ('eng' from the Engagement page)
-function openPresent(from) {
-  if (!TH || PR.open) return;
-  Object.assign(PR, { open: true, i: Math.max(0, PR_SLIDES.findIndex((s) => s.k === from)), step: 0, back: document.activeElement });
+// from: the slide to start on ('eng' from the Engagement page). who: a customer's name, to show their own slides instead of the team's
+function openPresent(from, who) {
+  if (PR.open || (who ? !find(who) : !TH)) return;
+  PR.deck = who ? customerDeck(who) : PR_SLIDES;
+  Object.assign(PR, { open: true, i: Math.max(0, PR.deck.findIndex((s) => s.k === from)), step: 0, back: document.activeElement });
   const w = document.createElement('div');
-  w.id = 'present'; w.className = 'pr'; w.setAttribute('role', 'dialog'); w.setAttribute('aria-modal', 'true'); w.setAttribute('aria-label', 'Present: SAM Technical');
+  w.id = 'present'; w.className = 'pr'; w.setAttribute('role', 'dialog'); w.setAttribute('aria-modal', 'true'); w.setAttribute('aria-label', who ? 'Present: ' + who : 'Present: SAM Technical');
   const T = TEAMS.find((t) => t.k === 'tech'); if (T) w.style.setProperty('--tc', T.c);
-  w.innerHTML = `<header class="pr-top">${wm()}<span class="pr-t">SAM Technical<small>Technical health and engagement${TH.demo ? ' · sample data' : ''}</small></span>
+  w.innerHTML = `<header class="pr-top">${wm()}<span class="pr-t">SAM Technical<small>Technical health${who ? '' : ' and engagement'}${TH && TH.demo ? ' · sample data' : ''}</small></span>
       <button class="btn q sm pr-anon" data-pranon="1" aria-pressed="${PR.anon}">Hide names<kbd>A</kbd></button><button class="btn q sm pr-x" data-prclose="1" aria-label="Leave Present">${ic('x')}</button></header>
     <main class="pr-stage" id="prstage" aria-live="polite"></main>
-    <footer class="pr-foot"><nav class="seg" aria-label="Slides">${PR_SLIDES.map((s, i) => `<button data-prgo="${i}">${s.t}</button>`).join('')}</nav><span class="pr-hint">← → to move · A hides names · Esc to leave</span><span class="pr-n" id="prn"></span></footer>`;
+    <footer class="pr-foot"><nav class="seg" aria-label="Slides">${PR.deck.map((s, i) => `<button data-prgo="${i}">${s.t}</button>`).join('')}</nav><span class="pr-hint">← → to move · A hides names · Esc to leave</span><span class="pr-n" id="prn"></span></footer>`;
   document.body.appendChild(w); document.body.classList.add('pr-open');
   if (w.requestFullscreen) w.requestFullscreen().then(() => { PR.full = true; }).catch(() => {});
   prDraw(); w.querySelector('.pr-x').focus();
@@ -168,7 +170,7 @@ function closePresent() {
 
 document.addEventListener('click', (e) => {
   const t = e.target;
-  const pres = t.closest('[data-present]'); if (pres) { openPresent(pres.dataset.present); return; }
+  const pres = t.closest('[data-present]'); if (pres) { openPresent(pres.dataset.present, pres.dataset.c); return; }
   if (!PR.open || !t.closest('#present')) return;
   const go = t.closest('[data-prgo]'); if (go) { const to = +go.dataset.prgo; const dir = to >= PR.i ? 1 : -1; PR.i = to; PR.step = 0; prDraw(dir); return; }
   const st = t.closest('[data-prstep]'); if (st) { const to = +st.dataset.prstep; const dir = to >= PR.step ? 1 : -1; PR.step = to; prDraw(dir); return; }
