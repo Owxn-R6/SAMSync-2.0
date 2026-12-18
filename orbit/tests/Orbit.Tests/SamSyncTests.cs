@@ -40,6 +40,22 @@ static class SamSyncTests
         Check("the main contact is marked, and so is a contact that came from ServiceNow", (bool)lead[2] && (bool)lead[3] && !(bool)((List<object[]>)fab["contacts"])[1][3]);
         var cons = (List<object[]>)SamSyncCustomers.Build(accounts, contacts, products, ids, renewals, null, null, now,
             Rows(new object[] { "Carl Consultant", "Consultant", "SAM Technical" }, new object[] { "", "Lead", "" }, new object[] { "Lena Lead", "Lead", null }))["consultants"];
+        // Open cases: Fabrikam's own ServiceNow case pointing at a Flexera case with no account, a vendor case on Alpine's account, and one with no number
+        var t1 = new DateTime(2026, 12, 14, 10, 0, 0, DateTimeKind.Utc);
+        var cases = Rows(
+            new object[] { "a1", "c1", "CS0010001", "Agents not reporting", "In Progress", "2 - High", t1, t1, "Sue Support", false, null, "02912345", "ServiceNow", false },
+            new object[] { null, "v1", "02912345", "Inventory gap", "Open", null, t1, t1, null, true, "Flexera", null, "Flexera", false },
+            new object[] { "a2", "v2", "02999999", "Licence question", "Open", null, t1, t1, null, true, "Flexera", null, "Flexera", false },
+            new object[] { "a1", "c2", null, "No number", "Open", null, t1, t1, null, false, null, null, "ServiceNow", false });
+        var withCases = Customers(new Dictionary<string, object> { { "customers", SamSyncCustomers.Build(accounts, contacts, products, ids, renewals, null, null, now, null, cases)["customers"] } });
+        var fc = withCases.First(c => Json.Str(c, "n") == "Fabrikam Ltd"); var ac = withCases.First(c => Json.Str(c, "n") == "Alpine Ski House");
+        var fsn = (List<Dictionary<string, object>>)fc["cases"]; var fv = (List<Dictionary<string, object>>)fc["vcases"]; var av = (List<Dictionary<string, object>>)ac["vcases"];
+        Check("a customer's open ServiceNow cases come across, with their assignee and when they were updated; one with no number doesn't",
+            fsn.Count == 1 && (string)fsn[0]["number"] == "CS0010001" && (string)fsn[0]["who"] == "Sue Support" && (string)fsn[0]["updated"] == "2026-12-14T10:00:00Z");
+        Check("a Flexera case with no account belongs to the customer whose ServiceNow case gives its number, and is linked from it",
+            fv.Count == 1 && (string)fv[0]["id"] == "v1" && (string)fsn[0]["refId"] == "v1" && av.Count == 1 && (string)av[0]["id"] == "v2" && ((List<Dictionary<string, object>>)ac["cases"]).Count == 0);
+        Check("without the case table (not shared yet) customers still come, with no cases and access saying so",
+            !Customers(only).Any(c => c.ContainsKey("cases")) && !(bool)((Dictionary<string, object>)only["access"])["cases"]);
         Check("SAMSync's consultants come too, with their team, and nameless ones don't", cons.Count == 2 && (string)cons[0][0] == "Carl Consultant" && (string)cons[0][1] == "SAM Technical" && (string)cons[1][1] == ""
             && ((List<object[]>)only["consultants"]).Count == 0);
         Check("products and IDs become ORBIT's platforms, and connectors don't", string.Join(",", (List<string>)fab["plats"]) == "Snow Atlas" && string.Join(",", (List<string>)list[0]["plats"]) == "SLM / SPE,Flexera One");

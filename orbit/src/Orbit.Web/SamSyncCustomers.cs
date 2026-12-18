@@ -41,7 +41,7 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
             try
             {
                 using (var db = data.OpenConnection())
-                    next = Build(Rows(db, Accounts), Rows(db, Contacts), Rows(db, Products), Rows(db, Ids), Rows(db, Renewals), Maybe(db, Profiles), Maybe(db, Projects), DateTime.UtcNow, Rows(db, Consultants));
+                    next = Build(Rows(db, Accounts), Rows(db, Contacts), Rows(db, Products), Rows(db, Ids), Rows(db, Renewals), Maybe(db, Profiles), Maybe(db, Projects), DateTime.UtcNow, Rows(db, Consultants), Maybe(db, Cases));
             }
             catch (Exception e)
             {
@@ -59,6 +59,14 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
     const string Accounts = "SELECT id::text, name, servicenow_account_id, account_manager, is_active, is_lapsed FROM shared.accounts WHERE archived_at IS NULL";
     // The lead contact is the one picked as primary on SAMSync's account page. servicenow_contact_id is set on those that came from ServiceNow
     const string Contacts = "SELECT account_id::text, full_name, job_role, is_lead_contact, servicenow_contact_id IS NOT NULL FROM shared.contacts WHERE archived_at IS NULL ORDER BY is_lead_contact DESC, full_name";
+    // Open cases, the same ones SAMSync's Cases page shows as Active: ServiceNow's (from the admin console's ServiceNow sync) and Flexera's vendor cases
+    // (from the Flexera case job). A vendor case may have no account: it then belongs to whoever's ServiceNow case gives its number as the customer reference.
+    // The newer columns come from db/024, 026 and 027. Before those have run, cases are skipped (NotYet) and the rest still comes across
+    const string Cases = "SELECT c.account_id::text, c.id::text, c.case_number, c.short_description, c.state, c.priority, c.opened_at,"
+        + " COALESCE(c.servicenow_updated_at, c.updated_at), COALESCE(NULLIF(c.servicenow_assigned_to_name, ''), u.full_name), c.is_vendor_case, c.vendor_name,"
+        + " c.customer_reference, c.case_source, c.is_hot_case FROM shared.cases c LEFT JOIN shared.users u ON u.id = c.assigned_user_id"
+        + " WHERE c.archived_at IS NULL AND c.is_active AND (c.account_id IS NOT NULL OR c.is_vendor_case)"
+        + " ORDER BY COALESCE(c.servicenow_updated_at, c.updated_at) DESC";
     // Who can be an aligned consultant: SAMSync's active Consultants and Leads, with their team
     const string Consultants = "SELECT full_name, app_role, COALESCE(team_name, '') FROM shared.users WHERE is_active AND archived_at IS NULL AND app_role IN ('Consultant', 'Lead') ORDER BY full_name";
     const string Products = "SELECT ap.account_id::text, p.product_name FROM shared.account_products ap JOIN shared.products p ON p.id = ap.product_id WHERE ap.archived_at IS NULL AND p.archived_at IS NULL ORDER BY p.product_name";
@@ -98,7 +106,7 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
 
     // SAMSync's rows as ORBIT's customers. profiles and projects are null when ORBIT can't read them yet. Separate from the database, so the tests can check it
     public static Dictionary<string, object> Build(List<object[]> accounts, List<object[]> contacts, List<object[]> products, List<object[]> ids, List<object[]> renewals,
-        List<object[]> profiles, List<object[]> projects, DateTime now, List<object[]> consultants = null)
+        List<object[]> profiles, List<object[]> projects, DateTime now, List<object[]> consultants = null, List<object[]> cases = null)
     {
         Func<object, string> s = o => (Convert.ToString(o, CultureInfo.InvariantCulture) ?? "").Trim();
         Func<object, bool> yes = o => o is bool && (bool)o;
@@ -106,6 +114,13 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
         Func<List<object[]>, ILookup<string, object[]>> by = rows => (rows ?? new List<object[]>()).ToLookup(r => s(r[0]));
         var con = by(contacts); var prod = by(products); var id = by(ids); var ren = by(renewals); var prof = by(profiles); var proj = by(projects);
         string today = now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        Func<object, string> when = o => o is DateTime ? ((DateTime)o).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture) : o is DateTimeOffset ? ((DateTimeOffset)o).UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture) : "";
+        // Each open case as ORBIT shows it. Vendor cases are found by their number, which is what a ServiceNow case gives as its customer reference
+        Func<object[], Dictionary<string, object>> kase = r => new Dictionary<string, object> { { "id", s(r[1]) }, { "number", s(r[2]) }, { "title", s(r[3]) }, { "state", s(r[4]) },
+            { "priority", s(r[5]) }, { "opened", when(r[6]) }, { "updated", when(r[7]) }, { "who", s(r[8]) }, { "vendor", yes(r[9]) }, { "vname", s(r[10]) }, { "ref", s(r[11]) }, { "src", s(r[12]) }, { "hot", yes(r[13]) } };
+        var open = (cases ?? new List<object[]>()).Where(r => s(r[2]) != "").ToList();
+        var vendorByNumber = open.Where(r => yes(r[9])).GroupBy(r => s(r[2]), StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+        var caseBy = open.Where(r => s(r[0]) != "").ToLookup(r => s(r[0]));
 
         var list = new List<object>();
         foreach (var a in accounts.Where(r => s(r[1]) != "").OrderBy(r => s(r[1]), StringComparer.OrdinalIgnoreCase))
@@ -130,10 +145,20 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
             }
             if (projects != null)
                 c["projects"] = proj[key].Take(10).Select(r => new Dictionary<string, object> { { "name", s(r[1]) }, { "status", s(r[2]) }, { "work", s(r[3]) }, { "who", s(r[4]) }, { "open", !Closed.Contains(s(r[2])) } }).ToList();
+            if (cases != null)
+            {
+                var mine = caseBy[key].Take(60).ToList();
+                var sn = mine.Where(r => !yes(r[9])).Select(kase).ToList();
+                // Their vendor cases: those on their account, and those their ServiceNow cases point to
+                var vendor = mine.Where(r => yes(r[9])).Concat(sn.Select(k => (string)k["ref"]).Where(x => x != "" && vendorByNumber.ContainsKey(x)).Select(x => vendorByNumber[x]))
+                    .GroupBy(r => s(r[1])).Select(g => kase(g.First())).ToList();
+                foreach (var k in sn) { object[] v; k["refId"] = (string)k["ref"] != "" && vendorByNumber.TryGetValue((string)k["ref"], out v) ? s(v[1]) : ""; }
+                c["cases"] = sn; c["vcases"] = vendor;
+            }
             list.Add(c);
         }
         return new Dictionary<string, object> { { "at", now.ToString("o", CultureInfo.InvariantCulture) }, { "ok", true }, { "error", "" },
-            { "access", new Dictionary<string, object> { { "profiles", profiles != null }, { "projects", projects != null } } }, { "customers", list },
+            { "access", new Dictionary<string, object> { { "profiles", profiles != null }, { "projects", projects != null }, { "cases", cases != null } } }, { "customers", list },
             { "consultants", (consultants ?? new List<object[]>()).Where(r => s(r[0]) != "").Select(r => new object[] { s(r[0]), s(r[2]) }).ToList() } };
     }
 
