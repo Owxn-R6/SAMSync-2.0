@@ -16,6 +16,11 @@ const lvl = (s) => (s >= 75 ? 'g' : s >= 55 ? 'a' : 'r');
 // Technical health to colour: amber starts at 50. KEEP IN STEP: the bands in TechHealth.cs and technical-health.js
 const healthLvl = (s) => (s >= 75 ? 'g' : s >= 50 ? 'a' : 'r');
 const col = (k) => ({ g: 'var(--green)', a: 'var(--amber)', r: 'var(--red)' }[k]);
+// The coloured part of a score ring, with its colour flowing round it (the look is in styles/23-glowing-bars.css). mid: the middle of the picture, r: the ring's radius,
+// k: g, a or r, cls and more: what the page already uses to fill it. The same arc is drawn twice: once to glow, and once as a window onto a turning circle of colour
+let ARCS = 0;
+const arc = (mid, r, k, cls, more) => { const id = 'arc' + ++ARCS, c = (x) => `<circle cx="${mid}" cy="${mid}" r="${r}" ${x}/>`;
+  return `<g class="arc ${k}">${c(`class="${cls}" ${more}`)}<defs><linearGradient id="${id}c"><stop offset="0" class="lo"/><stop offset=".5" class="md"/><stop offset="1" class="hi"/></linearGradient><mask id="${id}m">${c(`class="${cls} win" ${more}`)}</mask></defs><g mask="url(#${id}m)">${c(`class="flow" stroke="url(#${id}c)"`)}</g></g>`; };
 // Money, shortened: £950, £18k, £1.25m
 const gbp = (n) => (n >= 1e6 ? '£' + (n / 1e6).toFixed(2) + 'm' : n >= 1000 ? '£' + Math.round(n / 1000) + 'k' : '£' + n);
 // Makes text safe to put in a page. ALWAYS wrap anything a person typed or a source sent, e.g. ${E(c.n)}, or it could break the page or run as code.

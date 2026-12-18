@@ -41,7 +41,7 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
             try
             {
                 using (var db = data.OpenConnection())
-                    next = Build(Rows(db, Accounts), Rows(db, Contacts), Rows(db, Products), Rows(db, Ids), Rows(db, Renewals), Maybe(db, Profiles), Maybe(db, Projects), DateTime.UtcNow, Rows(db, Consultants), Maybe(db, Cases), Maybe(db, Primaries), Maybe(db, ContactTimes), Maybe(db, Hot));
+                    next = Build(Rows(db, Accounts), Rows(db, Contacts), Rows(db, Products), Rows(db, Ids), Rows(db, Renewals), Maybe(db, Profiles), Maybe(db, Projects), DateTime.UtcNow, Rows(db, Consultants), Maybe(db, Cases), Maybe(db, Primaries), Maybe(db, ContactTimes), Maybe(db, Hot), Maybe(db, CaseSites));
             }
             catch (Exception e)
             {
@@ -75,9 +75,11 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
     // The newer columns come from db/024, 026 and 027. Before those have run, cases are skipped (NotYet) and the rest still comes across
     const string Cases = "SELECT c.account_id::text, c.id::text, c.case_number, c.short_description, c.state, c.priority, c.opened_at,"
         + " COALESCE(c.servicenow_updated_at, c.updated_at), COALESCE(NULLIF(c.servicenow_assigned_to_name, ''), u.full_name), c.is_vendor_case, c.vendor_name,"
-        + " c.customer_reference, c.case_source, c.is_hot_case FROM shared.cases c LEFT JOIN shared.users u ON u.id = c.assigned_user_id"
+        + " c.customer_reference, c.case_source, c.is_hot_case, c.servicenow_case_id FROM shared.cases c LEFT JOIN shared.users u ON u.id = c.assigned_user_id"
         + " WHERE c.archived_at IS NULL AND c.is_active AND (c.account_id IS NOT NULL OR c.is_vendor_case)"
         + " ORDER BY COALESCE(c.servicenow_updated_at, c.updated_at) DESC";
+    // ServiceNow's web address, from its connection in the admin console, so each case can open there. Only the address: ORBIT never reads the connection's keys
+    const string CaseSites = "SELECT DISTINCT base_url FROM shared.platform_connections WHERE platform_type = 'ServiceNow' AND is_enabled AND archived_at IS NULL AND base_url IS NOT NULL";
     // Who can be an aligned consultant: SAMSync's active Consultants and Leads, with their team
     const string Consultants = "SELECT full_name, app_role, COALESCE(team_name, '') FROM shared.users WHERE is_active AND archived_at IS NULL AND app_role IN ('Consultant', 'Lead') ORDER BY full_name";
     const string Products = "SELECT ap.account_id::text, p.product_name FROM shared.account_products ap JOIN shared.products p ON p.id = ap.product_id WHERE ap.archived_at IS NULL AND p.archived_at IS NULL ORDER BY p.product_name";
@@ -94,6 +96,14 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
         + " WHERE p.archived_at IS NULL";
     const string Projects = "SELECT cp.account_id::text, cp.project_name, cp.status_code, cp.work_type_code, u.full_name FROM samsync.consultancy_projects cp"
         + " LEFT JOIN shared.users u ON u.id = cp.consultant_user_id WHERE cp.archived_at IS NULL ORDER BY cp.created_at DESC";
+
+    // A case's own page in ServiceNow, or "" when ORBIT can't be sure of it: the address has to be https and the case's ServiceNow id the usual 32 letters and numbers.
+    // With more than one ServiceNow connected there's no telling which one a case is in, so none is given and the page opens it in SAMSync instead
+    public static string CaseUrl(List<object[]> sites, string id)
+    {
+        var hosts = (sites ?? new List<object[]>()).Select(r => { Uri u; return r[0] is string && Uri.TryCreate((string)r[0], UriKind.Absolute, out u) && u.Scheme == "https" ? u.GetLeftPart(UriPartial.Authority) : null; }).Where(h => h != null).Distinct().ToList();
+        return hosts.Count == 1 && System.Text.RegularExpressions.Regex.IsMatch(id ?? "", "^[0-9a-fA-F]{32}\\z") ? hosts[0] + "/nav_to.do?uri=sn_customerservice_case.do%3Fsys_id%3D" + id : "";
+    }
 
     // sql is only ever one of the fixed queries above, with nothing from outside in it
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA2100", Justification = "Only the constant queries in this file")]
@@ -118,7 +128,7 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
     // SAMSync's rows as ORBIT's customers. profiles and projects are null when ORBIT can't read them yet. Separate from the database, so the tests can check it
     public static Dictionary<string, object> Build(List<object[]> accounts, List<object[]> contacts, List<object[]> products, List<object[]> ids, List<object[]> renewals,
         List<object[]> profiles, List<object[]> projects, DateTime now, List<object[]> consultants = null, List<object[]> cases = null,
-        List<object[]> primaries = null, List<object[]> contactTimes = null, List<object[]> hot = null)
+        List<object[]> primaries = null, List<object[]> contactTimes = null, List<object[]> hot = null, List<object[]> caseSites = null)
     {
         Func<object, string> s = o => (Convert.ToString(o, CultureInfo.InvariantCulture) ?? "").Trim();
         Func<object, bool> yes = o => o is bool && (bool)o;
@@ -129,7 +139,8 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
         Func<object, string> when = o => o is DateTime ? ((DateTime)o).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture) : o is DateTimeOffset ? ((DateTimeOffset)o).UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture) : "";
         // Each open case as ORBIT shows it. Vendor cases are found by their number, which is what a ServiceNow case gives as its customer reference
         Func<object[], Dictionary<string, object>> kase = r => new Dictionary<string, object> { { "id", s(r[1]) }, { "number", s(r[2]) }, { "title", s(r[3]) }, { "state", s(r[4]) },
-            { "priority", s(r[5]) }, { "opened", when(r[6]) }, { "updated", when(r[7]) }, { "who", s(r[8]) }, { "vendor", yes(r[9]) }, { "vname", s(r[10]) }, { "ref", s(r[11]) }, { "src", s(r[12]) }, { "hot", yes(r[13]) } };
+            { "priority", s(r[5]) }, { "opened", when(r[6]) }, { "updated", when(r[7]) }, { "who", s(r[8]) }, { "vendor", yes(r[9]) }, { "vname", s(r[10]) }, { "ref", s(r[11]) }, { "src", s(r[12]) }, { "hot", yes(r[13]) },
+            { "url", yes(r[9]) || r.Length < 15 ? "" : CaseUrl(caseSites, s(r[14])) } };
         var open = (cases ?? new List<object[]>()).Where(r => s(r[2]) != "").ToList();
         var vendorByNumber = open.Where(r => yes(r[9])).GroupBy(r => s(r[2]), StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
         var caseBy = open.Where(r => s(r[0]) != "").ToLookup(r => s(r[0]));

@@ -4,7 +4,7 @@
 :root { --glow: 1; } [data-theme="light"] { --glow: .55; }   /* Light has a softer glow, so it doesn't look smudged */
 /* Red brightens to pink and amber deepens to gold, never orange, so the two can't be mistaken for each other */
 .r { --lo: #c01f45; --hi: #ff8f9c; } .a { --lo: #e08a1a; --hi: #ffe074; } .g { --lo: #12875f; --hi: #74f7b0; }
-.fill.r, .ring .fg.r, .ebars .r { --c: var(--red); } .fill.a, .ring .fg.a, .ebars .a { --c: var(--amber); } .fill.g, .ring .fg.g, .ebars .g { --c: var(--green); }
+.fill.r, .arc.r, .ebars .r { --c: var(--red); } .fill.a, .arc.a, .ebars .a { --c: var(--amber); } .fill.g, .arc.g, .ebars .g { --c: var(--green); }
 .fill.p { --lo: var(--purple); --c: var(--pink); --hi: #ffb3ec; }
 
 /* The bar itself: deep at the start, bright at the tip, a glossy top edge, and light spilling out round it */
@@ -24,6 +24,11 @@
 @media (prefers-reduced-motion: no-preference) { :is(.thbar, .bh-bar, .ep-track, .ps-amt) .fill::before { animation: colourflow 5s linear infinite; } :is(.thbar, .bh-bar, .ep-track, .ps-amt) .fill.r::before { animation-duration: 3s; } }
 @keyframes colourflow { from { transform: translateX(-50%); } to { transform: none; } }
 
-/* The rings on a customer's page, and the little upright bars in Engagement's list */
-.ring svg { overflow: visible; } .ring .fg { filter: drop-shadow(0 0 calc(5px * var(--glow)) color-mix(in srgb, var(--c) 80%, transparent)); }
+/* The rings: on a customer's page, in Engagement's panel and in Present (arc in shared/helpers.js). The colour turns slowly behind the ring, so it flows round it */
+.ring svg { width: 74px; height: 74px; } .ring svg, .ep-ring svg, svg.ps-ring { overflow: visible; }
+.ring .bg { stroke: color-mix(in srgb, var(--text) 8%, transparent); } .arc .fg { stroke: var(--c); filter: drop-shadow(0 0 calc(4px * var(--glow)) var(--c)) drop-shadow(0 0 calc(11px * var(--glow)) color-mix(in srgb, var(--c) 55%, transparent)); }
+.arc .win.win { stroke: #fff; filter: none; } .arc .lo { stop-color: var(--lo); } .arc .md { stop-color: var(--c); } .arc .hi { stop-color: var(--hi); }
+.arc .flow { transform-box: fill-box; transform-origin: center; } @media (prefers-reduced-motion: no-preference) { .arc .flow { animation: arcflow 5s linear infinite; } .arc.r .flow { animation-duration: 3s; } }
+@keyframes arcflow { to { transform: rotate(360deg); } }
+/* The little upright bars in Engagement's list */
 .ebars i::after { background: linear-gradient(0deg, var(--lo, var(--c)), var(--c) 45%, var(--hi, var(--c))); box-shadow: 0 0 calc(10px * var(--glow)) color-mix(in srgb, var(--c) 80%, transparent); }

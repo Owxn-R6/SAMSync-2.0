@@ -62,7 +62,17 @@ static class SamSyncTests
         Check("their next renewal is the soonest one still to come", Json.Str(fab, "renews") == "2027-03-31");
         Check("without the profile and project grant it says so, and sends no guesses", !Json.Bool(Json.Dict(only, "access"), "profiles") && !Json.Bool(Json.Dict(only, "access"), "projects") && !fab.ContainsKey("intel") && !fab.ContainsKey("projects") && Json.Bool(only, "ok"));
 
-        var full = Customers(SamSyncCustomers.Build(accounts, contacts, products, ids, renewals, profiles, projects, now)); var alp = full[0];
+        // Rob, 18 Dec 2026: each ServiceNow case opens in ServiceNow. Never a guess: https only, a real ServiceNow id, and only when there's one ServiceNow
+            string caseId = "0123456789abcdef0123456789abcdef", caseAt = "https://example.service-now.com/nav_to.do?uri=sn_customerservice_case.do%3Fsys_id%3D" + caseId;
+            Func<string[], string, string> caseUrl = (at, id) => SamSyncCustomers.CaseUrl(at == null ? null : at.Select(x => new object[] { x }).ToList(), id);
+            Check("a ServiceNow case has its own address in ServiceNow", caseUrl(new[] { "https://example.service-now.com" }, caseId) == caseAt && caseUrl(new[] { "https://example.service-now.com/", "https://example.service-now.com/api" }, caseId) == caseAt);
+            Check("and none when ORBIT can't be sure: no connection, two of them, not https, or an odd id", caseUrl(null, caseId) == "" && caseUrl(new[] { "https://one.service-now.com", "https://two.service-now.com" }, caseId) == ""
+                && caseUrl(new[] { "http://example.service-now.com" }, caseId) == "" && caseUrl(new[] { "javascript:alert(1)" }, caseId) == "" && caseUrl(new[] { "https://example.service-now.com" }, "x&sysparm=1") == "" && caseUrl(new[] { "https://example.service-now.com" }, null) == "");
+            var linked = Customers(SamSyncCustomers.Build(accounts, contacts, products, ids, renewals, null, null, now, null, Rows(
+                new object[] { "a1", "c9", "CS9", "Open me", "Open", "", null, null, "", false, "", "", "ServiceNow", false, caseId }, new object[] { "a1", "v9", "F9", "Vendor", "Open", "", null, null, "", true, "Flexera", "", "Flexera", false, caseId }), null, null, null, Rows(new object[] { "https://example.service-now.com" })))
+                .Single(c => ((List<Dictionary<string, object>>)c["cases"]).Count == 1);
+            Check("the page gets it with the case, and a Flexera case never has one", (string)((List<Dictionary<string, object>>)linked["cases"])[0]["url"] == caseAt && (string)((List<Dictionary<string, object>>)linked["vcases"])[0]["url"] == "");
+            var full = Customers(SamSyncCustomers.Build(accounts, contacts, products, ids, renewals, profiles, projects, now)); var alp = full[0];
         Check("with it, their type, devices and people come too", Json.Str(alp, "type") == "Intelligence" && (int)alp["devices"] == 1200 && Json.Str(alp, "intel") == "Ivy Analyst" && Json.Str(alp, "support") == "Sue Support" && Json.Str(alp, "l3") == "");
         Check("their main platform from SAMSync joins the rest", string.Join(",", (List<string>)alp["plats"]) == "SLM / SPE,Flexera One,Xensam");
         Check("with no renewal row, the date on their profile is used", Json.Str(alp, "renews") == "2027-06-01");

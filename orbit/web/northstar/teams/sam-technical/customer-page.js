@@ -13,7 +13,7 @@ function techStory(c) {
   // x is their reading: parts is the five scores, fixes what to do. got is null when a part couldn't be measured
   const x = c.th, cov = x.parts.find((p) => p.key === 'coverage') || {}, ag = x.parts.find((p) => p.key === 'agents') || {};
   const s = x.agentSupport || {}, end = (s.ending || 0) + (s.unsupported || 0), todo = (x.fixes || []).filter((f) => f.level !== 'info');
-  const ring = (v, label, k, sub) => { const C = 2 * Math.PI * 27; return `<div class="card ring"><svg viewBox="0 0 64 64"><circle class="bg" cx="32" cy="32" r="27"/><circle class="fg ${k}" cx="32" cy="32" r="27" stroke="${col(k)}" stroke-dasharray="${C}" stroke-dashoffset="${C}" data-off="${C * (1 - Math.max(0, Math.min(100, v)) / 100)}"/></svg><div><b class="display">${v}${sub || ''}</b><span>${label}</span></div></div>`; };
+  const ring = (v, label, k, sub) => { const C = 2 * Math.PI * 27; return `<div class="card ring"><svg viewBox="0 0 64 64"><circle class="bg" cx="32" cy="32" r="27"/>${arc(32, 27, k, 'fg', `stroke-dasharray="${C}" stroke-dashoffset="${C}" data-off="${C * (1 - Math.max(0, Math.min(100, v)) / 100)}"`)}</svg><div><b class="display">${v}${sub || ''}</b><span>${label}</span></div></div>`; };
   // How much of the agent points they got, as a percentage
   const pctAg = ag.got == null ? null : Math.floor((100 * ag.got) / ag.max);
   return `${emberTop(c)}<div class="crumb"><button data-act="back">${backTo()}</button> / ${E(c.n)}</div>

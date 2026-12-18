@@ -43,7 +43,7 @@ function psToday() {
   const who = (list) => (list.length ? list.map((x) => `<span class="ps-mover">${prWho(x.name)}${pill(x.past.week)}<i>→</i>${pill(x.score)}</span>`).join('') : '');
   return `${psHead(new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }), 'Technical health today')}
     <div class="ps-grid">
-      <div class="ps-gauge"><svg class="ps-ring" viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="${r}" class="trk"/><circle cx="100" cy="100" r="${r}" class="val" style="--len:${len};--to:${len * (1 - v / 100)};--rc:${col(healthLvl(v))}"/></svg>
+      <div class="ps-gauge"><svg class="ps-ring" viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="${r}" class="trk"/>${arc(100, r, healthLvl(v), 'val', `style="--len:${len};--to:${len * (1 - v / 100)};--rc:${col(healthLvl(v))}"`)}</svg>
         <div><b class="display" data-count="${v}">0</b><span>average across ${plural(b.all.length, 'customer')}</span>${deltaChip(b.week)}</div></div>
       <div><div class="ps-bands">${TBANDS.map(tile).join('')}</div>
         <div class="ps-movers"><div class="card"><h4><span class="up">▲</span> Moved up a band</h4>${who(b.up) || '<p class="ps-none">Nobody this week</p>'}</div><div class="card"><h4><span class="down">▼</span> Moved down a band</h4>${who(b.down) || '<p class="ps-none">Nobody this week</p>'}</div></div></div>
@@ -115,7 +115,7 @@ function psEng(step) {
   const risk = b.risk.slice().sort((x, y) => x.c.ren - y.c.ren);
   return `${head}
     <div class="ps-grid">
-      <div class="ps-gauge"><svg class="ps-ring" viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="${r}" class="trk"/><circle cx="100" cy="100" r="${r}" class="val" style="--len:${len};--to:${len * (1 - v / 100)};--rc:${col(healthLvl(v))}"/></svg>
+      <div class="ps-gauge"><svg class="ps-ring" viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="${r}" class="trk"/>${arc(100, r, healthLvl(v), 'val', `style="--len:${len};--to:${len * (1 - v / 100)};--rc:${col(healthLvl(v))}"`)}</svg>
         <div><b class="display" data-count="${v}">0</b><span>average across ${plural(b.rows.length, 'customer')}</span>${deltaChip(b.week)}</div></div>
       <div><div class="ps-bands">${RBANDS.map(tile).join('')}</div>
         <div class="card ps-eos ps-risk"><b class="display" data-count="${risk.length}">0</b><div><span>${risk.length === 1 ? 'renewal' : 'renewals'} ${engRiskWord(b)}: renewing in 90 days, not yet engaged</span>

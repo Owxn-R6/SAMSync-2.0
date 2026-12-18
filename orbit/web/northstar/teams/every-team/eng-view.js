@@ -153,7 +153,7 @@ function engBody(c, p) {
   return `<header>${custBadge(c)}<div><h2 class="display">${E(c.n)}${hotTag(c)}</h2><p>${E(p)} engagement · renews in ${plural(c.ren, 'day')}</p></div><span class="pill ${g.band} sc">${g.score}</span><button class="px" data-act="peekclose" aria-label="Close">${ic('x')}</button></header>
     <div class="pscroll ep" style="--c:${col(g.band)}">
       <div class="ep-hero">
-        <div class="ep-ring"><svg viewBox="0 0 140 140" aria-hidden="true"><circle cx="70" cy="70" r="${r}" class="trk"/><circle cx="70" cy="70" r="${r}" class="val" style="--len:${len};--to:${len * (1 - g.score / 100)}"/></svg>
+        <div class="ep-ring"><svg viewBox="0 0 140 140" aria-hidden="true"><circle cx="70" cy="70" r="${r}" class="trk"/>${arc(70, r, g.band, 'val', `style="--len:${len};--to:${len * (1 - g.score / 100)}"`)}</svg>
           <div><b class="display">${g.score}</b><small>${bandWord(g.band)}</small>${deltaChip(g.score - past.week)}</div></div>
         <div class="ep-spider">${engSpider(g)}</div>
       </div>
