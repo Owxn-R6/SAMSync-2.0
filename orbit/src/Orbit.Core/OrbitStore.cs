@@ -16,6 +16,7 @@
 //    version, rev    the file's layout, and a number that goes up with every change to the shared work, so pages know when to fetch it
 //    people          everyone who can sign in, with their scrambled password
 //    data            the shared work, one list for each name in Stores below, plus health. Everyone signed in gets all of it, so nothing secret goes here
+//    packs           each customer's review packs, the latest few, in full. data.packs has the short version for the pages (ReviewPack.Short)
 //    conns           each customer's Snow Atlas connection, with its key locked. Admins see these, without the key
 //    history         each customer's daily score, for the trend
 //    log             who changed what, the latest 2,000 lines. In the shared database the log is shared.audit_log instead
@@ -163,6 +164,8 @@ public class OrbitStore
             return;
         }
         if (op == "save") { SaveEntry(me, q, a); return; }
+        if (op == "pack.save") { SavePack(me, q, a); return; }
+        if (op == "pack.open") { OpenPack(q, a); return; }
         // What's New on the Briefing: the newest update this person has seen (an id from whats-new.js), so newer ones show as New on any computer.
         // Only about themselves, so look-only accounts can do it too. Ids are a date then a short name: 2026-12-15-switcher
         if (op == "news.seen")
@@ -446,7 +449,7 @@ public class OrbitStore
         }
         int before = Rev;
         var data = (Dictionary<string, object>)db["data"];
-        if (store == "cust" && value == null) { foreach (var s in Stores) Bag(data, s).Remove(key); }   // removing a customer takes everything saved about them too
+        if (store == "cust" && value == null) { foreach (var s in Stores) Bag(data, s).Remove(key); Bag(data, "packs").Remove(key); Bag(db, "packs").Remove(key); }   // removing a customer takes everything saved about them too
         else if (value == null) Bag(data, store).Remove(key);
         else if (store == "raised")
         {
@@ -475,6 +478,36 @@ public class OrbitStore
         Commit(true);
         // The version before and after, so the page can tell whether somebody else saved in between
         a["before"] = before; a["rev"] = Rev;
+    }
+
+    // ------------------------------------------------------------ review packs (ReviewPack.cs)
+    const int KeepPacks = 4;   // for each customer, in full. A year of quarterly reviews. Next to SAMSync, every one stays in the shared documents too
+    // Keeps a customer's review pack. Anyone who can change things may make one. One a day: another the same day is a new version of it, not a second document
+    void SavePack(Dictionary<string, object> me, Dictionary<string, object> q, Dictionary<string, object> a)
+    {
+        string key = Str(q, "key");
+        if (Bool(me, "view")) throw new Refused("denied", "Your account can look but not change anything.");
+        var pack = key.Trim() == "" || key.Length > 200 ? null : ReviewPack.Clean(Json.Dict(q, "pack"));
+        if (pack == null) throw new Refused("bad", "That request wasn't understood.");
+        var all = Json.List(Bag(db, "packs"), key); string now = Now();
+        var today = all.FirstOrDefault(p => string.CompareOrdinal(Str(p, "at"), 0, now, 0, 10) == 0);
+        // Who made it and when are ORBIT's to say, never the page's
+        pack["id"] = today == null ? Guid.NewGuid().ToString() : Str(today, "id"); pack["version"] = today == null ? 1 : Num(today, "version") + 1; pack["at"] = now; pack["by"] = Str(me, "name");
+        all.Remove(today); all.Insert(0, pack); all = all.Take(KeepPacks).ToList();
+        int before = Rev; var brief = all.Select(ReviewPack.Short).ToList();
+        Bag(db, "packs")[key] = all; Bag((Dictionary<string, object>)db["data"], "packs")[key] = brief;
+        Log(me, "PackSaved", "Saved a review pack for " + key, key);
+        Paper paper = null;
+        if (work.KeepsLog) done[done.Count - 1].Paper = paper = new Paper { Id = Guid.Parse(Str(pack, "id")), Version = Num(pack, "version"), Title = key + ": technical health review", Html = ReviewPack.Page(key, pack), Data = Json.Write(pack) };
+        Commit(true);
+        a["before"] = before; a["rev"] = Rev; a["packs"] = brief; a["filed"] = paper != null && paper.Filed; a["html"] = ReviewPack.Inside(key, pack);
+    }
+    // One saved pack, as it was. Anyone signed in may look
+    void OpenPack(Dictionary<string, object> q, Dictionary<string, object> a)
+    {
+        string key = Str(q, "key"); var pack = Json.List(Bag(db, "packs"), key).FirstOrDefault(p => Str(p, "id") == Str(q, "id"));
+        if (pack == null) throw new Refused("gone", "That review pack isn't here any more.");
+        a["html"] = ReviewPack.Inside(key, pack);
     }
 
     // ------------------------------------------------------------ customer connections (admins only)

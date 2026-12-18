@@ -7,7 +7,7 @@ function story() {
   if (c.added) return `${emberTop(c)}<div class="crumb"><button data-act="back">${backTo()}</button> / ${E(c.n)}</div>
     <div class="chead reveal">${headBadge(c, thBand(c.th))}<div><h1 class="display">${E(c.n)}</h1><div class="meta">${hotPill(c)}${platPills(c)}<span class="pill">${(c.th.devices || 0).toLocaleString('en-GB')} active devices</span><span class="pill">Account manager: ${E(c.am || NOAM)}</span></div></div>
       <div class="acts">${presentBtn(c)}${ssOpen(c)}<button class="btn q" data-act="settings" data-c="${E(c.n)}">${ic('gear')}Settings</button></div></div>
-    <div class="two"><div style="display:grid;gap:18px">${thCard(c)}</div><div style="display:grid;gap:18px;align-content:start">${techContacts(c)}${casesCard(c, 4)}</div></div>`;
+    <div class="two"><div style="display:grid;gap:18px">${thCard(c)}</div><div style="display:grid;gap:18px;align-content:start">${techContacts(c)}${casesCard(c, 4)}${packsCard(c)}</div></div>`;
   // SAMPLE: the story. Contoso has its own, and the rest are built from their numbers. Each line is [source, what happened, detail, when]
   const tl = c.n === 'Contoso Ltd' ? [
     ['Today', [['ServiceNow', 'Customer replied on INC0019252', '"We restarted the service but the connector still isn\'t reporting."', '09:47'], ['Flexera', 'Flexera case #03518455 updated', 'Renewal keys request · waiting on our reply', '05:12']]],
@@ -23,13 +23,13 @@ function story() {
   const steps = [];
   if (c.err.length) steps.push(['Fix: ' + c.err[0], cs.length ? `Case ${cs[0].id} is open: ${cs[0].state.toLowerCase()}` : 'No case raised yet', cs.length ? 'Reply' : '', cs.length ? 'reply' : '']);
   if (c.rd < 70) steps.push([`Unblock the licence report (${c.rd}/100)`, 'Needs fresh inventory before the next read', 'Re-read', 'elp']);
-  if (c.ren <= 60) steps.push([`Prepare the renewal pack: ${plural(c.ren, 'day')} to go`, `${gbp(c.val)} renewal · account manager ${c.am}`, 'Make pack', 'pack']);
-  if (!steps.length) steps.push(['Nothing urgent. Everything ORBIT can see is healthy', `Next renewal in ${plural(c.ren, 'day')}`, 'Make QBR pack', 'pack']);
+  if (c.ren <= 60) steps.push([`Prepare their review pack: ${plural(c.ren, 'day')} to go`, `${gbp(c.val)} renewal · account manager ${c.am}`, 'Make pack', 'pack']);
+  if (!steps.length) steps.push(['Nothing urgent. Everything ORBIT can see is healthy', `Next renewal in ${plural(c.ren, 'day')}`, 'Make pack', 'pack']);
   // A score as a ring. C is the distance round the circle; after() in start.js fills it in
   const ring = (v, label, k) => { const C = 2 * Math.PI * 27; return `<div class="card ring"><svg viewBox="0 0 64 64"><circle class="bg" cx="32" cy="32" r="27"/>${arc(32, 27, k, 'fg', `stroke-dasharray="${C}" stroke-dashoffset="${C}" data-off="${C * (1 - v / 100)}"`)}</svg><div><b class="display">${v}</b><span>${label}</span></div></div>`; };
   return `${emberTop(c)}<div class="crumb"><button data-act="back">${backTo()}</button> / ${E(c.n)}</div>
     <div class="chead reveal">${headBadge(c, healthLvl(c.t))}<div><h1 class="display">${E(c.n)}</h1><div class="meta">${hotPill(c)}${platPills(c)}<span class="pill">${c.dev.toLocaleString('en-GB')} devices</span><span class="pill ${c.ren <= 30 ? 'r' : c.ren <= 60 ? 'a' : ''}">Renews in ${plural(c.ren, 'day')} · ${gbp(c.val)}</span><span class="pill">Account manager: ${E(c.am || NOAM)}</span></div></div>
-      <div class="acts">${presentBtn(c)}${ssOpen(c)}<button class="btn q" data-act="settings" data-c="${E(c.n)}">${ic('gear')}Settings</button><button class="btn q" data-act="pack" data-c="${E(c.n)}">Make renewal pack</button></div></div>
+      <div class="acts">${presentBtn(c)}${ssOpen(c)}<button class="btn q" data-act="settings" data-c="${E(c.n)}">${ic('gear')}Settings</button>${packBtn(c)}</div></div>
     <div class="rings">${ring(c.t, 'Technical health', healthLvl(c.t))}${ring(c.e, 'Engagement', healthLvl(c.e))}${ring(c.rd, 'Report readiness', lvl(c.rd))}<div class="card ring"><div><b class="display grad-text">${gbp(c.save)}</b><span>could come off at renewal</span></div></div></div>
     <div class="two">
       <div style="display:grid;gap:18px">
@@ -39,7 +39,7 @@ function story() {
       </div>
       <div style="display:grid;gap:18px;align-content:start">
         <section class="card reveal" style="--i:4"><div class="card-h"><h3>Contacts</h3></div>${softcatTeam(c)}${custPeople(c)}</section>
-        ${casesCard(c, 5)}
+        ${casesCard(c, 5)}${packsCard(c)}
         <section class="card reveal" style="--i:6"><div class="card-h"><h3>Licences</h3><small>last read this week</small></div><div class="facts">${[['Microsoft', c.n === 'Contoso Ltd' ? 'Shortfall 120' : 'Compliant'], ['Adobe', c.rd < 60 ? 'Contracts missing' : 'Compliant'], ['Oracle', 'Surplus 4']].map((f) => `<div class="fact"><span>${f[0]}</span><b class="${/Short|missing/.test(f[1]) ? '' : ''}" style="color:${/Short|missing/.test(f[1]) ? 'var(--red)' : 'inherit'}">${f[1]}</b></div>`).join('')}</div></section>
       </div>
     </div>`;

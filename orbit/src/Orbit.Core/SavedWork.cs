@@ -17,7 +17,10 @@ public interface ISavedWork
 }
 
 // One line for the log. Who: the person's ID in SAMSync or Microsoft, if they have one. CAREFUL: never put a key, a password or what was typed in here
-public class Done { public string Who, Name, Action, What, Customer; }
+public class Done { public string Who, Name, Action, What, Customer; public Paper Paper; }
+
+// A finished document to file next to SAMSync's (a review pack), saved with the log line it belongs to. Filed: set by Write once it's there, so the page can say so honestly
+public class Paper { public Guid Id; public int Version; public string Title, Html, Data; public bool Filed; }
 
 // Another copy of ORBIT saved something first, so this save was stopped rather than undoing theirs
 public class SavedElsewhere : Exception { }
