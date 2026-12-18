@@ -132,6 +132,7 @@ static class WebTests
                 && raw.Contains("!adminPages() && (S.view === 'people' || S.view === 'sources')") && raw.Contains("if (adminPages()) S.view = 'sources';"));
             Check("the stylesheet is every stylesheet, and browsers keep it", Get("/northstar/" + css, rob) == 200 && last.Headers.CacheControl.ToString().Contains("immutable") && raw.StartsWith("/* styles/01-base.css */") && raw.Contains("/* styles/22-motion.css */"));
             Check("the glow on Customers reaches both edges of the page's frame", raw.Contains(".page { position: relative; } .wpage.cpage { position: static; }"));
+            Check("a printed review pack is white A4, even when ORBIT is dark", raw.Contains("@page { size: A4;") && raw.Contains("html:has(body.pack-open) { color-scheme: light !important; background: #fff !important; }"));
             Check("the glowing bars come after every other stylesheet, so nothing undoes them", raw.LastIndexOf("/* styles/", StringComparison.Ordinal) == raw.IndexOf("/* styles/23-glowing-bars.css */", StringComparison.Ordinal));
             Check("they still need a sign-in", Get("/northstar/" + js) == 401 && Get("/northstar/" + css) == 401);
             Check("asking for just the headers works, and sends no body", Send(HttpMethod.Head, "/northstar/" + js, rob) == 200 && last.Headers.CacheControl.ToString().Contains("immutable") && raw == "");

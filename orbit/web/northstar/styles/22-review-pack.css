@@ -7,5 +7,6 @@
 .pv-page { width: fit-content; max-width: calc(100% - 32px); margin: 28px auto; border-radius: 14px; overflow: hidden; box-shadow: 0 18px 60px rgba(0, 0, 0, .35); }
 body.pack-open { overflow: hidden; } body.pack-open .mockflag { display: none; }
 @media (prefers-reduced-motion: reduce) { #packview { animation: none; } }
-/* On paper: only the document */
-@media print { body.pack-open { height: auto; overflow: visible; background: #fff; } body.pack-open > :not(#packview), .pv-bar { display: none !important; } #packview { position: static; overflow: visible; background: none; animation: none; } .pv-page { width: auto; max-width: none; margin: 0; border-radius: 0; box-shadow: none; } }
+/* On paper: only the document. The page size has to be here, as browsers ignore it inside the document itself */
+@page { size: A4; margin: 12mm; }
+@media print { html:has(body.pack-open) { color-scheme: light !important; background: #fff !important; } body.pack-open { height: auto; overflow: visible; background: #fff; } body.pack-open > :not(#packview), .pv-bar { display: none !important; } #packview { position: static; overflow: visible; background: none; animation: none; } .pv-page { width: auto; max-width: none; margin: 0; border-radius: 0; box-shadow: none; } }

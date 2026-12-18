@@ -68,7 +68,7 @@ function pcNow(n, x, r) {
 // Since the last review pack (review-pack.js): the score then and now, and what happened to each job that was agreed
 function pcSince(n, x) {
   const s = packSince(n, x), say = { done: ['g', 'Done'], open: ['a', 'Still to do'], unknown: ['', 'Couldn\'t check'] }, done = s.items.filter((i) => i.state === 'done').length;
-  return `${pcHead(`What ${prWho(n)} have done so far`)}<div class="card ps-list pc-plan"><h3>${packDay(s.at)} ${pill(s.was)} → today ${pill(x.score)}${s.items.length ? ` · ${done} of ${plural(s.items.length, 'job')} done` : ''}</h3>${s.items.length ? `<ol>${s.items.map((i, k) => `<li style="--i:${k}"><span class="pc-n">${i.state === 'done' ? '✓' : k + 1}</span><div><b>${PR.anon && /Extender/.test(i.what) ? 'An Extender job' : E(i.what)}</b></div><span class="pill ${say[i.state][0]}">${say[i.state][1]}</span></li>`).join('')}</ol>` : '<p class="ps-none">Nothing needed fixing last time.</p>'}</div>`;
+  return `${pcHead(`${prWho(n)} since last time`)}<div class="card ps-list pc-plan"><h3>${packDay(s.at)} ${pill(s.was)} → today ${pill(x.score)}${s.items.length ? ` · ${done} of ${plural(s.items.length, 'job')} done` : ''}</h3>${s.items.length ? `<ol>${s.items.map((i, k) => `<li style="--i:${k}"><span class="pc-n">${i.state === 'done' ? '✓' : k + 1}</span><div><b>${PR.anon && /Extender/.test(i.what) ? 'An Extender job' : E(i.what)}</b></div><span class="pill ${say[i.state][0]}">${say[i.state][1]}</span></li>`).join('')}</ol>` : '<p class="ps-none">Nothing needed fixing last time.</p>'}</div>`;
 }
 // 2. The plan: each job, and the score once it's done
 function pcPlan(n, x, r) {
