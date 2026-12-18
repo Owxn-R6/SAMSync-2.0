@@ -59,12 +59,12 @@ function softcatTeam(c) {
 // (ServiceNow's primary contact for the account, or SAMSync's lead), then the backup to try if they can't be reached, then everyone else
 function custPeople(c) {
   if (!c.contacts.length) return `<div class="facts"><p class="hint">${fromSamSync(c) ? 'No contacts in SAMSync yet. Add them on the account there, or bring them in from ServiceNow in the admin console.' : 'No contacts yet.'}</p></div>`;
-  // Main and backup sit together as a call order: a numbered card each, "Call first" then "If no answer". Everyone else is listed under them
+  // Main and backup sit together: a numbered card each, joined by a line. Everyone else is listed under them
   const ini = (n) => E(n).split(' ').map((w) => w[0]).join('').slice(0, 2);
   const job = (p) => `${E(p[1] || '')}${p[3] ? `${p[1] ? ' · ' : ''}<span class="psn" title="Comes from ServiceNow">ServiceNow</span>` : ''}`;
-  const key = (p, n, cls, role, when) => `<div class="kperson ${cls}"><span class="kav">${ini(p[0])}<i>${n}</i></span><div class="kwho"><b>${E(p[0])}</b><small>${job(p)}</small></div><span class="krole"><b>${role}</b><small>${when}</small></span></div>`;
+  const key = (p, n, cls, role) => `<div class="kperson ${cls}"><span class="kav">${ini(p[0])}<i>${n}</i></span><div class="kwho"><b>${E(p[0])}</b><small>${job(p)}</small></div><span class="krole"><b>${role}</b></span></div>`;
   const main = c.contacts.find((p) => p[2]), backup = c.contacts.find((p) => p[4]), rest = c.contacts.filter((p) => p !== main && p !== backup);
-  const order = main ? `<div class="callorder">${key(main, 1, 'main', 'Main', 'Call first')}${backup ? key(backup, 2, 'backup', 'Backup', 'If no answer') : ''}</div>` : '';
+  const order = main ? `<div class="callorder">${key(main, 1, 'main', 'Main')}${backup ? key(backup, 2, 'backup', 'Backup') : ''}</div>` : '';
   return `<div class="facts">${order}${order && rest.length ? '<div class="pothers">Others</div>' : ''}${rest.map((p) => `<div class="person"><span class="av" style="width:30px;height:30px;font-size:11px">${ini(p[0])}</span><div><b>${E(p[0])}</b><small>${job(p)}</small></div></div>`).join('')}</div>`;
 }
 document.addEventListener('change', (e) => { const k = e.target.dataset && e.target.dataset.svc; if (!k) return; const row = document.querySelector(`[data-svcrow="${k}"]`); row.classList.toggle('open', e.target.checked); if (e.target.checked) setTimeout(() => document.getElementById('svc-' + k)?.focus(), 200); });
