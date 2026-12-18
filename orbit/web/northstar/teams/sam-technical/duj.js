@@ -29,7 +29,7 @@ function dujOf(c) {
   if (c.added || !c.plats.includes(SLM)) return null;
   const site = siteOf(c), d = DUJ_SITES[site] || { state: 'Finished', days: 0, took: `1h ${10 + (site.length % 5) * 7}m` };
   const start = lastNight(d.days), recent = start > ukNine() - DAY, failed = /fail|abort|cancel/i.test(d.state);
-  return { ...d, start, site, shared: site !== c.n, ok: !failed && recent, say: failed ? 'DUJ failed' : recent ? 'DUJ ran' : 'DUJ not run', kase: (RAISED['site:' + site] || {}).duj,
+  return { ...d, start, site, shared: site !== c.n, ok: !failed && recent, say: failed ? 'DUJ failed' : recent ? 'DUJ ran' : 'DUJ not run', kase: openRaised('site:' + site)[0],
     when: ukTime(start, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) };
 }
 const dujCusts = () => CUST.map((c) => ({ c, d: dujOf(c) })).filter((x) => x.d);
@@ -56,9 +56,8 @@ document.addEventListener('click', (e) => {
   if (e.target.closest('[data-dujfold]')) { S.dok = !S.dok; document.getElementById('dujlist').innerHTML = dujList(); }
   const r = e.target.closest('[data-dujraise]'); if (!r) return;
   // Same rule as today's ORBIT: a DUJ problem is an internal case for the team, one per site, with no customer on it
-  const site = r.dataset.dujraise, num = 'CS00' + (19400 + Math.floor(Math.random() * 500));
-  const duj = { number: num, state: 'New', assignedTo: ME.name }; r.disabled = true;
-  keep('raised', 'site:' + site, { duj }).then((ok) => { if (!ok) return; RAISED['site:' + site] = { duj }; quietDraw(); toast(`${num} raised for ${site} (demo: nothing was sent)`); });
+  const site = r.dataset.dujraise, d = dujCusts().find((x) => x.d.site === site).d; r.disabled = true;
+  sendCase('site:' + site, 'duj', { title: `${d.say} – ${site}`, kind: 'SLM / SPE · Data Update Job', priority: '2 - High', group: 'SAM Technical', assign: ME.name, notes: `${d.say}. Last started ${d.when}, took ${d.took}, result ${d.state}.\nRaised from ORBIT by ${ME.name} (SAM Technical).` }).then((k) => { if (k) quietDraw(); else r.disabled = false; });
 });
 /* Telling SAM Technical: a line at the top of their team page. Not on the Briefing, and no Windows notifications (Rob, 12 Dec 2026) */
 // Counted by site, not by customer, so a shared site isn't counted several times

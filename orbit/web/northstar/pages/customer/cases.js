@@ -5,7 +5,7 @@ function casesCard(c, i) {
   if (c.ss && SAMFEED) return ssCasesCard(c, i);
   // x has the real case details when their health has been read. Without it, the sample cases are shown
   const x = c.th, fx = CASES.filter((k) => k.cust === c.n && k.src === 'Flexera');
-  const sn = x && x.cases ? Object.values(RAISED[c.n] || {}).concat(x.cases) : CASES.filter((k) => k.cust === c.n && k.src !== 'Flexera').map((k) => ({ number: k.id, title: k.title, state: k.state }));
+  const sn = x && x.cases ? openRaised(c.n, x.cases).concat(x.cases) : CASES.filter((k) => k.cust === c.n && k.src !== 'Flexera').map((k) => ({ number: k.id, title: k.title, state: k.state }));
   // Priority colour: 1 is red, 2 is amber
   const pr = (p) => (/^1/.test(p || '') ? 'r' : /^2/.test(p || '') ? 'a' : '');
   // Just the cases (Rob, 18 Dec 2026). The account they're matched to is only mentioned when something looks wrong with it
@@ -14,7 +14,7 @@ function casesCard(c, i) {
   const open = (k) => (TH && TH.demo ? `<button type="button" data-act="samplecase">${E(k.number)}</button>` : /^https:/.test(k.url || '') ? `<a href="${E(k.url)}" target="_blank" rel="noopener noreferrer" title="Opens this case in ServiceNow, in a new tab">${E(k.number)}</a>` : E(k.number));
   return `<section class="card reveal" style="--i:${i}"><div class="card-h"><span class="tdot" style="background:#62d84e"></span><h3>ServiceNow cases</h3><small>${sn.length} open</small></div>
     ${odd ? `<p class="snid warn">ServiceNow calls this account “${E(x.serviceNowName)}”: check it's the right one.</p>` : x && !x.serviceNowId ? `<p class="snid warn">${E((x.casesError || 'No ServiceNow ID mapped to this customer yet.').replace(/\.$/, ''))}. Add it in Sources to see its cases.</p>` : ''}
-    <div class="cases">${sn.map((k) => `<div class="case"><div class="t"><b>${open(k)}</b> ${E(k.title || '')}<small>${E(k.state || '')}${k.priority ? ` · <span class="pill ${pr(k.priority)}">${E(k.priority.replace(/^\d - /, ''))}</span>` : ''}${k.assignedTo ? ` · ${E(k.assignedTo)}` : ' · unassigned'}${k.updatedAt ? ` · updated ${ago(k.updatedAt)}` : ''}</small></div></div>`).join('') || '<div class="case"><small>No open cases</small></div>'}</div></section>
+    <div class="cases">${sn.map((k) => `<div class="case"><div class="t"><b>${open(k)}</b> ${E(k.title || '')}<small>${E(k.state || '')}${k.priority ? ` · <span class="pill ${pr(k.priority)}">${E(k.priority.replace(/^\d - /, ''))}</span>` : ''}${k.assignedTo ? ` · ${E(k.assignedTo)}` : ' · unassigned'}${k.updatedAt ? ` · updated ${ago(k.updatedAt)}` : ''}${k.gone ? ' · <span class="pill g">Problem gone: ready to close</span>' : ''}</small></div></div>`).join('') || '<div class="case"><small>No open cases</small></div>'}</div>${doneCases(c)}</section>
     <section class="card reveal" style="--i:${i + 1}"><div class="card-h"><span class="tdot" style="background:#ff8a3d"></span><h3>Flexera cases</h3><small>${fx.length} open</small></div><div class="cases">${fx.map((k) => `<div class="case"><div class="t"><b>Flexera #${k.id}</b> ${E(k.title)}<small>${E(k.state)} · ${k.age}</small></div></div>`).join('') || '<div class="case"><small>No open Flexera cases</small></div>'}</div></section>`;
 }
 
@@ -32,11 +32,12 @@ function ssCaseRow(k, vendor) {
 }
 function ssCasesCard(c, i) {
   const shared = SAMFEED.access && SAMFEED.access.cases;
-  const sn = (c.ss.cases || []).slice().sort((a, b) => casePri(a.priority) - casePri(b.priority) || (b.updated || '').localeCompare(a.updated || ''));
+  // A case ORBIT has just raised shows straight away, until SAMSync has read it from ServiceNow too
+  const sn = (c.ss.cases || []).concat(openRaised(c.n, c.ss.cases).map((k) => ({ ...k, id: '', who: k.assignedTo, updated: k.updatedAt }))).sort((a, b) => casePri(a.priority) - casePri(b.priority) || (b.updated || '').localeCompare(a.updated || ''));
   const fx = c.ss.vcases || [], read = SAMFEED.at ? ` · read ${ago(SAMFEED.at)}` : '';
   const none = (what) => `<div class="case"><small>${shared ? `No open ${what} cases in SAMSync` : "SAMSync's cases aren't shared with ORBIT yet"}</small></div>`;
   return `<section class="card reveal" style="--i:${i}"><div class="card-h"><span class="tdot" style="background:#62d84e"></span><h3>ServiceNow cases</h3><small>${shared ? `${sn.length} open${read}` : 'not shared yet'}</small></div>
-    <div class="cases">${sn.map((k) => ssCaseRow(k, false)).join('') || none('ServiceNow')}</div></section>
+    <div class="cases">${sn.map((k) => ssCaseRow(k, false)).join('') || none('ServiceNow')}</div>${doneCases(c)}</section>
     <section class="card reveal" style="--i:${i + 1}"><div class="card-h"><span class="tdot" style="background:#ff8a3d"></span><h3>Flexera cases</h3><small>${shared ? `${fx.length} open` : 'not shared yet'}</small></div>
     <div class="cases">${fx.map((k) => ssCaseRow(k, true)).join('') || none('Flexera')}</div></section>`;
 }

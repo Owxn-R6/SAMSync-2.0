@@ -2,6 +2,7 @@
   "_about": "DEMO ServiceNow: fictional customer accounts and cases for ORBIT's practice ServiceNow (FakeServiceNow.ps1). Nothing here is real. 'issue' is what ORBIT writes into the case's correlation_id (ORBIT|<problem key>), so each case is tied to exactly one problem.",
   "user": "orbit.demo",
   "accounts": [
+    { "number": "ACC0010000", "name": "Softcat (internal)",   "cases": [] },
     { "number": "ACC0010001", "name": "Contoso Ltd",          "cases": [
       { "number": "CS0019252", "short": "Snow Atlas connector Azure (Production): sync failing", "state": "Awaiting Info", "priority": "2 - High", "assigned": "Rob", "openedDays": 3, "updatedHours": 2, "issue": "connector|Azure (Production)" },
       { "number": "CS0019107", "short": "Request: raise inventory target to 80% for FY27", "state": "Work in Progress", "priority": "4 - Low", "assigned": "Priya Shah", "openedDays": 12, "updatedHours": 70 } ] },

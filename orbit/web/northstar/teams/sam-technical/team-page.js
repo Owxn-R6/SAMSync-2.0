@@ -39,7 +39,7 @@ function redrawTech() {
 }
 // The panel: this customer only. Score, the five parts, its own fixes (each with its own case), and the way to the full page.
 function peekBody(c) {
-  const x = c.th, cs = (x.cases || []).length + Object.keys(RAISED[c.n] || {}).length;
+  const x = c.th, cs = (x.cases || []).length + openRaised(c.n, x.cases).length;
   return `<header>${custBadge(c)}<div><h2 class="display">${E(c.n)}${hotTag(c)}</h2><p>${(x.devices || 0).toLocaleString('en-GB')} devices · ${cs} open ServiceNow case${cs === 1 ? '' : 's'}</p></div>${thScore(x)}<button class="px" data-act="peekclose" aria-label="Close">${ic('x')}</button></header>
     <div class="pscroll"><div class="thparts">${x.parts.map(thBar).join('')}</div>${fixList(c)}</div>
     <footer><button class="btn q" data-act="settings" data-c="${E(c.n)}">${ic('gear')}Settings</button><button class="btn" data-act="story" data-c="${E(c.n)}">Open full page</button></footer>`;
@@ -67,6 +67,6 @@ const thBar = (p) => `<div class="thp ${p.got == null ? 'na' : ''}"><div class="
 // What to fix, most points first. Each problem shows its case, or a button to raise one. Problems marked info can't be raised
 function fixList(c) {
   const fx = c.th.fixes || []; if (!fx.length) return '';
-  return `<div class="thfix"><h4>What to fix${canRaise() ? ' · one case per problem' : ''}</h4>${fx.map((f) => { const k = caseFor(c, f.key);
-    return `<div class="fx ${f.level}"><span class="dot ${f.level === 'red' ? 'r' : f.level === 'amber' ? 'a' : 'p'}"></span><span>${E(f.text)}${k ? `<small class="fxcase">${E(k.number)} · ${E(k.state || 'New')}${k.local ? ' · raised from ORBIT' : ''}</small>` : ''}</span>${f.points ? `<b>+${f.points}</b>` : ''}${canRaise() && f.key && !k ? `<button class="btn sm q fxraise" data-act="raisefix" data-c="${E(c.n)}" data-k="${E(f.key)}">Raise case</button>` : ''}</div>`; }).join('')}</div>`;
+  return `<div class="thfix"><h4>What to fix${canRaise() ? ' · one case per problem' : ''}</h4>${fx.map((f) => { const k = caseFor(c, f.key), say = k && caseLine(k);
+    return `<div class="fx ${f.level}"><span class="dot ${f.level === 'red' ? 'r' : f.level === 'amber' ? 'a' : 'p'}"></span><span>${E(f.text)}${say ? `<small class="fxcase ${say[1]}">${E(say[0])}</small>` : ''}</span>${f.points ? `<b>+${f.points}</b>` : ''}${canRaise() && f.key && mayRaise(c, f.key) ? `<button class="btn sm q fxraise" data-act="raisefix" data-c="${E(c.n)}" data-k="${E(f.key)}">${k ? 'Raise again' : 'Raise case'}</button>` : ''}</div>`; }).join('')}</div>`;
 }
