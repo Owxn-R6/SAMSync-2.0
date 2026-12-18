@@ -52,6 +52,11 @@ function samsyncLink(c) {
   if (!c || !c.ss || !/^[0-9a-f-]{36}$/i.test(c.ss.id || '') || !ME.samsync) return '';
   try { const u = new URL('/accounts/' + c.ss.id, ME.samsync); return u.protocol === 'https:' || u.hostname === 'localhost' ? u.href : ''; } catch (e) { return ''; }
 }
+// A case's page in SAMSync (/cases/<id>), the same way: only an id, only https or this PC
+function samsyncCase(id) {
+  if (!/^[0-9a-f-]{36}$/i.test(id || '') || !ME.samsync) return '';
+  try { const u = new URL('/cases/' + id, ME.samsync); return u.protocol === 'https:' || u.hostname === 'localhost' ? u.href : ''; } catch (e) { return ''; }
+}
 const ssOpen = (c, cls = 'btn q') => { const h = samsyncLink(c); return h ? `<a class="${cls}" href="${E(h)}" target="_blank" rel="noopener noreferrer" title="Opens ${E(c.n)} in SAMSync, in a new tab">Open in SAMSync ↗</a>` : ''; };
 // The customer SAMSync's link asked for, read once when the page opens. Only an id: nothing else from the address is used
 let WANT = (/[#&]account=([0-9a-f-]{36})(?:&|$)/i.exec(location.hash) || [])[1] || '';

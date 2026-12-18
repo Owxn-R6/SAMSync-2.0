@@ -50,3 +50,9 @@
 .agt td:nth-child(2), .agt td:nth-child(4) { color: var(--muted); text-align: right; white-space: nowrap; } .agt td:nth-child(3) { width: 30%; }
 .agt td:last-child small { display: block; margin-top: 3px; color: var(--muted); font-size: 11.5px; }
 .thfix .fx .dot { margin-top: 5px; flex: none; } .thfix .fx span:nth-child(2) { flex: 1; } .thfix .fx b { color: var(--accent-text); font-size: 12px; white-space: nowrap; }
+
+/* SAMSync's cases on a customer (ssCasesCard in pages/customer/cases.js) */
+.case .t > b a { color: inherit; text-decoration: none; border-bottom: 1px dashed color-mix(in srgb, var(--pink) 55%, transparent); }
+.case .t > b a:hover { color: var(--accent-text); border-bottom-style: solid; }
+.case.p1 { box-shadow: inset 3px 0 0 var(--red); padding-left: 10px; }
+.cref { white-space: nowrap; } .cref a { color: var(--accent-text); text-decoration: none; } .cref a:hover { text-decoration: underline; }

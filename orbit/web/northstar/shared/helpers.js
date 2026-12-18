@@ -27,5 +27,6 @@ const I = { bulb: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.3 1.1 2.2h
 // The ORBIT wordmark. onDark = always use the white-ring logo (e.g. on the purple sign-in panel).
 const wm = (onDark) => `<span class="wm ${onDark ? 'on-dark' : ''}" aria-label="ORBIT"><img class="glow" src="../orbit-mark.png" alt=""><img class="ink" src="../orbit-mark-ink.png" alt=""><span>RBIT</span></span>`;
 const ic = (k) => `<svg class="i" viewBox="0 0 24 24"><path d="${I[k]}"/></svg>`;
-// How long ago, from a ServiceNow time. ServiceNow writes "2026-12-14 09:30:00" in UTC, so this adds the missing T and Z
-const ago = (s) => { if (!s) return ''; const h = (Date.now() - new Date(s.replace(' ', 'T') + 'Z')) / 36e5; return h < 1 ? 'just now' : h < 48 ? `${Math.floor(h)}h ago` : `${Math.floor(h / 24)}d ago`; };
+// How long ago, from a ServiceNow time. ServiceNow writes "2026-12-14 09:30:00" in UTC, so this adds the missing T and Z.
+// A time that already has its zone (…Z or +01:00, as SAMSync's do) is read as it is
+const ago = (s) => { if (!s) return ''; const t = s.replace(' ', 'T'), h = (Date.now() - new Date(/(Z|[+-]\d\d:?\d\d)$/i.test(t) ? t : t + 'Z')) / 36e5; return h < 1 ? 'just now' : h < 48 ? `${Math.floor(h)}h ago` : `${Math.floor(h / 24)}d ago`; };
