@@ -3,7 +3,7 @@
 // c.th is empty here, so this page must not use it
 function techUnread(c) {
   return `<div class="crumb"><button data-act="back">${backTo()}</button> / ${E(c.n)}</div>
-    <div class="chead reveal">${custBadge(c, true)}<div><h1 class="display">${E(c.n)}</h1><div class="meta">${platPills(c)}<span class="pill">Not measured yet</span></div></div>
+    <div class="chead reveal">${custBadge(c, true)}<div><h1 class="display">${E(c.n)}</h1><div class="meta">${hotPill(c)}${platPills(c)}<span class="pill">Not measured yet</span></div></div>
       <div class="acts">${ssOpen(c)}<button class="btn q" data-act="settings" data-c="${E(c.n)}">${ic('gear')}Settings</button></div></div>
     <div class="two"><div style="display:grid;gap:18px;align-content:start">${dujCard(c)}<section class="card reveal unread ${dujOf(c) ? 'short' : ''}" style="--i:2">${ic('plug')}<h3>${dujOf(c) ? 'No health score yet' : 'No technical health yet'}</h3><p>${dujOf(c) ? "ORBIT isn't reading this customer's inventory or agents yet." : "ORBIT isn't reading this customer's check-ins, connectors, Extenders or agents."} ${c.plats.includes('Snow Atlas') ? 'Add their Snow Atlas details in Sources' : 'Add their connections in Sources'} and their score appears here.</p>${ME.admin ? `<button class="btn" data-act="conn" data-c="${E(c.n)}">Open in Sources</button>` : ''}</section></div>
       <div style="display:grid;gap:18px;align-content:start">${techContacts(c)}${casesCard(c, 4)}</div></div>`;
@@ -17,7 +17,7 @@ function techStory(c) {
   // How much of the agent points they got, as a percentage
   const pctAg = ag.got == null ? null : Math.floor((100 * ag.got) / ag.max);
   return `<div class="crumb"><button data-act="back">${backTo()}</button> / ${E(c.n)}</div>
-    <div class="chead reveal">${custBadge(c, true)}<div><h1 class="display">${E(c.n)}</h1><div class="meta">${platPills(c)}<span class="pill">${(x.devices || 0).toLocaleString('en-GB')} active devices</span><span class="pill">Check-in target ${x.target}% in ${x.days || 7} days</span>${x.serviceNowId ? `<span class="pill">ServiceNow ${E(x.serviceNowId)}</span>` : ''}</div></div>
+    <div class="chead reveal">${custBadge(c, true)}<div><h1 class="display">${E(c.n)}</h1><div class="meta">${hotPill(c)}${platPills(c)}<span class="pill">${(x.devices || 0).toLocaleString('en-GB')} active devices</span><span class="pill">Check-in target ${x.target}% in ${x.days || 7} days</span>${x.serviceNowId ? `<span class="pill">ServiceNow ${E(x.serviceNowId)}</span>` : ''}</div></div>
       <div class="acts">${ssOpen(c)}<button class="btn q" data-act="settings" data-c="${E(c.n)}">${ic('gear')}Settings</button></div></div>
     ${signedNote(c)}
     <div class="rings">${ring(x.score == null ? 0 : x.score, 'Technical health', x.band === 'green' ? 'g' : x.band === 'amber' ? 'a' : 'r')}

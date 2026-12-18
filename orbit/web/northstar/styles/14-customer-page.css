@@ -35,3 +35,13 @@
 /* Tags on a customer's people (custPeople in services-and-people.js) */
 .ptag { display: inline-block; margin: 3px 0 0 6px; padding: 1px 7px; border-radius: 99px; font-style: normal; font-size: 10.5px; font-weight: 600; color: var(--muted); border: 1px solid var(--line); vertical-align: 1px; white-space: nowrap; }
 .ptag.main { color: var(--accent-text); border-color: color-mix(in srgb, var(--pink) 45%, transparent); background: rgba(var(--pink-rgb), .1); }
+/* Backup contact: who to try if the main contact can't be reached */
+.ptag.backup { color: var(--ink, inherit); border-color: color-mix(in srgb, var(--muted) 55%, transparent); }
+/* HOT customers, from SAMSync. The colour is SAMSync's level (red, amber or green), and red glows gently */
+.hottag { display: inline-block; margin-left: 7px; padding: 1px 6px; border-radius: 99px; font-family: inherit; font-size: 9.5px; font-weight: 800; letter-spacing: .06em; vertical-align: 2px; color: #fff; background: var(--red); }
+.hottag.a { background: var(--amber); } .hottag.g { background: var(--green); }
+.hottag.r, .hotpill.r { box-shadow: 0 0 0 1px rgba(229,72,77,.35), 0 0 12px rgba(229,72,77,.35); }
+.hotpill { font-weight: 800; letter-spacing: .04em; }
+.door.hotdoor { border-color: color-mix(in srgb, var(--red) 40%, var(--line)); }
+@media (prefers-reduced-motion: no-preference) { .hottag.r { animation: hotglow 2.4s ease-in-out infinite; } }
+@keyframes hotglow { 50% { box-shadow: 0 0 0 1px rgba(229,72,77,.5), 0 0 16px rgba(229,72,77,.55); } }

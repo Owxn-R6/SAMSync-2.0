@@ -34,8 +34,10 @@ public static class ConnectorDatasetCatalog
             Direction: "Inbound",
             TargetSchema: "shared",
             TargetTable: "accounts",
-            AvailableFields: ["sys_id", "number", "name", "u_account_manager", "sys_updated_on", "u_softcat_code", "city", "country"],
-            DefaultSelectedFields: ["sys_id", "number", "name", "u_account_manager", "sys_updated_on"],
+            // primary_contact: the account's main contact (a customer_contact sys_id). It stays in the staged record, where ORBIT reads it
+            // to show that contact first on the customer's page (orbit/src/Orbit.Web/SamSyncCustomers.cs)
+            AvailableFields: ["sys_id", "number", "name", "u_account_manager", "sys_updated_on", "u_softcat_code", "city", "country", "primary_contact"],
+            DefaultSelectedFields: ["sys_id", "number", "name", "u_account_manager", "sys_updated_on", "primary_contact"],
             FixedColumnMappings:
             [
                 new("sys_id", "shared.accounts", "servicenow_account_id"),
