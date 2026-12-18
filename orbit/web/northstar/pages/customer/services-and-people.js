@@ -59,14 +59,20 @@ function softcatTeam(c) {
 // (ServiceNow's primary contact for the account, or SAMSync's lead), then the backup to try if they can't be reached, then everyone else
 function custPeople(c) {
   if (!c.contacts.length) return `<div class="facts"><p class="hint">${fromSamSync(c) ? 'No contacts in SAMSync yet. Add them on the account there, or bring them in from ServiceNow in the admin console.' : 'No contacts yet.'}</p></div>`;
-  // Main and backup sit together: a numbered card each, joined by a line. Everyone else is listed under them
+  // Main and backup sit together: a numbered card each, joined by a line. Everyone else waits behind the Others button (Rob, 18 Dec 2026).
+  // With no main contact there's nobody to lead with, so the first three show and the rest wait
   const ini = (n) => E(n).split(' ').map((w) => w[0]).join('').slice(0, 2);
   const job = (p) => `${E(p[1] || '')}${p[3] ? `${p[1] ? ' · ' : ''}<span class="psn" title="Comes from ServiceNow">ServiceNow</span>` : ''}`;
   const key = (p, n, cls, role) => `<div class="kperson ${cls}"><span class="kav">${ini(p[0])}<i>${n}</i></span><div class="kwho"><b>${E(p[0])}</b><small>${job(p)}</small></div><span class="krole"><b>${role}</b></span></div>`;
   const main = c.contacts.find((p) => p[2]), backup = c.contacts.find((p) => p[4]), rest = c.contacts.filter((p) => p !== main && p !== backup);
   const order = main ? `<div class="callorder">${key(main, 1, 'main', 'Main')}${backup ? key(backup, 2, 'backup', 'Backup') : ''}</div>` : '';
-  return `<div class="facts">${order}${order && rest.length ? '<div class="pothers">Others</div>' : ''}${rest.map((p) => `<div class="person"><span class="av" style="width:30px;height:30px;font-size:11px">${ini(p[0])}</span><div><b>${E(p[0])}</b><small>${job(p)}</small></div></div>`).join('')}</div>`;
+  const row = (p) => `<div class="person"><span class="av" style="width:30px;height:30px;font-size:11px">${ini(p[0])}</span><div><b>${E(p[0])}</b><small>${job(p)}</small></div></div>`;
+  const shown = order ? [] : rest.slice(0, 3), others = rest.slice(shown.length), open = S.others === c.n;
+  return `<div class="facts">${order}${shown.map(row).join('')}${others.length ? `<button type="button" class="pothers" data-others="${E(c.n)}" aria-expanded="${open}" aria-controls="pothers">Others <span>${others.length}</span></button><div id="pothers" ${open ? '' : 'hidden'}>${others.map(row).join('')}</div>` : ''}</div>`;
 }
+// Opens and closes Others where it is, so the page doesn't jump. S.others remembers whose is open, so ORBIT refreshing itself doesn't close it
+document.addEventListener('click', (e) => { const b = e.target.closest('[data-others]'); if (!b) return;
+  const open = S.others !== b.dataset.others; S.others = open ? b.dataset.others : null; b.setAttribute('aria-expanded', open); document.getElementById('pothers').hidden = !open; });
 document.addEventListener('change', (e) => { const k = e.target.dataset && e.target.dataset.svc; if (!k) return; const row = document.querySelector(`[data-svcrow="${k}"]`); row.classList.toggle('open', e.target.checked); if (e.target.checked) setTimeout(() => document.getElementById('svc-' + k)?.focus(), 200); });
 
 // Managed customers are the ones SAM Intelligence reports on

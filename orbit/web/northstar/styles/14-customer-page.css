@@ -33,7 +33,7 @@
 .person small { display: block; color: var(--muted); }
 
 /* A customer's people (custPeople in services-and-people.js). Main and backup are a call order: two numbered cards joined by a thin line,
-   the main one in the accent pink, the backup quieter. Everyone else is a plain row under "Others" */
+   the main one in the accent pink, the backup quieter. Everyone else is a plain row behind the "Others" button */
 .callorder { position: relative; display: grid; gap: 8px; margin: 4px 0 6px; }
 .callorder::before { content: ''; position: absolute; left: 29px; top: 34px; bottom: 34px; width: 2px; border-radius: 2px; background: linear-gradient(var(--pink), color-mix(in srgb, var(--muted) 40%, transparent)); opacity: .45; }
 .kperson { position: relative; display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: color-mix(in srgb, var(--muted) 6%, transparent); }
@@ -48,7 +48,11 @@
 .krole small { font-size: 11px; color: var(--muted); opacity: .8; }
 .kperson.main .krole b { color: var(--accent-text); }
 .psn { white-space: nowrap; }
-.pothers { margin: 12px 0 0; font-size: 10.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.pothers { display: flex; align-items: center; gap: 8px; width: 100%; margin: 10px 0 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: none; font: inherit; font-size: 12.5px; font-weight: 600; color: var(--muted); cursor: pointer; transition: color .18s, background .18s; }
+.pothers:hover { color: var(--text); background: color-mix(in srgb, var(--muted) 8%, transparent); } .pothers:focus-visible { outline: 2px solid var(--pink); outline-offset: 2px; }
+.pothers span { padding: 0 7px; border-radius: 99px; font-size: 11px; background: color-mix(in srgb, var(--muted) 16%, transparent); }
+.pothers::after { content: ''; width: 6px; height: 6px; margin: -3px 3px 0 auto; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); transition: transform .2s var(--ease); } .pothers[aria-expanded="true"]::after { margin-top: 3px; transform: rotate(225deg); }
+#pothers { padding: 4px 12px 0; animation: othersin .22s var(--ease); } .still #pothers { animation: none; } @keyframes othersin { from { opacity: 0; transform: translateY(-5px); } } @media (prefers-reduced-motion: reduce) { #pothers, .pothers::after { animation: none; transition: none; } }
 /* HOT customers, from SAMSync. The colour is SAMSync's level (red, amber or green), and red glows gently */
 .hottag { display: inline-block; margin-left: 7px; padding: 1px 6px; border-radius: 99px; font-family: inherit; font-size: 9.5px; font-weight: 800; letter-spacing: .06em; vertical-align: 2px; color: #fff; background: var(--red); }
 .hottag.a { background: var(--amber); } .hottag.g { background: var(--green); }

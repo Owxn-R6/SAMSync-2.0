@@ -8,6 +8,7 @@
 //   Under a team:   tt the choice in its drop-down (every-team/team-menu.js) · lf filter · lq search · lok green ones unfolded · ep the Engagement platform
 //   Team actions:   at whose list · mine only mine · more lists opened in full
 //   Sources:        srcv which door · sf filter · sq search · plats, found, sc the form being filled in · tgt, logo unsaved settings
+//   A customer:     others whose other contacts are opened
 //   Others:         ask, askRes the search box · ppl, pplErr the people list
 // wait: ORBIT hasn't heard yet whether they're already signed in (from SAMSync, say), so it shows a calm blank page rather than flashing the sign-in form
 const S = { in: false, view: 'brief', cust: null, ask: null, wait: true };
