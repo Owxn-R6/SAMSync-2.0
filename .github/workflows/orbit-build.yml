@@ -4,18 +4,8 @@ name: ORBIT - build, test and publish containers
 # Only main publishes :latest. Other branches publish their own name, and all of them :sha-<short>.
 # It has no way into Azure. Going live is always somebody running infra/deploy-orbit-dev.ps1
 on:
-  push:
-    branches:
-      - main
-      - 'orbit/**'
-    paths:
-      - 'orbit/**'
-      - 'orbit-frontend/**'
-      - 'backend/**'
-      - 'infra/**'
-      - 'admin-frontend/**'
-      - 'SamSync.sln'
-      - '.github/workflows/orbit-build.yml'
+  schedule:
+    - cron: '0 8,12,16 * * *'
   pull_request:
     branches:
       - main
