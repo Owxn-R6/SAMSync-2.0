@@ -1,4 +1,4 @@
-name: Publish Azure container images (scheduled)
+name: Publish Azure images for SAMSync and admin console (scheduled)
 
 on:
   schedule:
