@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SupportCase } from '../types';
-import { findVendorCase } from './caseColumns';
+import { findVendorCase, vendorRefParts, vendorRefsIn } from './caseColumns';
 
 const c = (id: string, caseNumber: string, isVendorCase: boolean) => ({ id, caseNumber, isVendorCase }) as SupportCase;
 
@@ -14,5 +14,32 @@ describe('findVendorCase', () => {
   it('finds nothing for an unknown or empty reference', () => {
     expect(findVendorCase(cases, '99999999')).toBeUndefined();
     expect(findVendorCase(cases, '')).toBeUndefined();
+  });
+});
+
+describe('vendorRefsIn', () => {
+  it('finds every reference, however the second one was added (real examples)', () => {
+    expect(vendorRefsIn('03004995 / 03041804')).toEqual(['03004995', '03041804']);
+    expect(vendorRefsIn('05032140/05037927')).toEqual(['05032140', '05037927']);
+    expect(vendorRefsIn('04337124/ New one- 04970041')).toEqual(['04337124', '04970041']);
+    expect(vendorRefsIn('04797663 - NEW 02971515')).toEqual(['04797663', '02971515']);
+    expect(vendorRefsIn('03050610 Same as NBS issue SCCS0024413')).toEqual(['03050610', 'SCCS0024413']);
+    expect(vendorRefsIn('05137938, 05137938')).toEqual(['05137938']);
+  });
+
+  it('finds nothing in an empty field or plain text', () => {
+    expect(vendorRefsIn('')).toEqual([]);
+    expect(vendorRefsIn(undefined)).toEqual([]);
+    expect(vendorRefsIn('Raised by phone')).toEqual([]);
+  });
+});
+
+describe('vendorRefParts', () => {
+  it('keeps the text around the references', () => {
+    expect(vendorRefParts('04337124/ New one- 04970041')).toEqual([
+      { text: '04337124', isRef: true },
+      { text: '/ New one- ', isRef: false },
+      { text: '04970041', isRef: true },
+    ]);
   });
 });

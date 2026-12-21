@@ -16,6 +16,32 @@ export const caseUpdatedColumn = col('updated', 'Updated', caseLastUpdated, 'dat
  */
 export const isUnmappedServiceNowCase = (c: SupportCase): boolean => c.caseSource === 'ServiceNow' && !c.accountId;
 
+/**
+ * A case number inside a Vendor Reference field. People add a second reference after the first, often with a note:
+ * "05137938 / 05140127", "04337124/ New one- 04970041", "04797663 - NEW 02971515". So the references are the numbers
+ * in the text (5+ digits, optionally prefixed with letters, such as SCCS0024413), not whatever sits between slashes.
+ */
+const VENDOR_REF = /[A-Za-z]*\d{5,}/g;
+
+/** The field split into plain text and references, in order, so each reference can be linked where it stands. */
+export const vendorRefParts = (text: string | undefined | null): { text: string; isRef: boolean }[] => {
+  const value = text ?? '';
+  const parts: { text: string; isRef: boolean }[] = [];
+  let last = 0;
+  for (const match of value.matchAll(VENDOR_REF)) {
+    if (match.index > last) parts.push({ text: value.slice(last, match.index), isRef: false });
+    parts.push({ text: match[0], isRef: true });
+    last = match.index + match[0].length;
+  }
+  if (last < value.length) parts.push({ text: value.slice(last), isRef: false });
+  return parts;
+};
+
+/** The distinct references in a Vendor Reference field. */
+export const vendorRefsIn = (text: string | undefined | null): string[] => [
+  ...new Set(vendorRefParts(text).filter((p) => p.isRef).map((p) => p.text)),
+];
+
 /** The vendor case (e.g. a Flexera case) whose number is this reference, if SAMSync has it. */
 export const findVendorCase = (cases: SupportCase[], ref: string): SupportCase | undefined =>
   ref ? cases.find((c) => c.isVendorCase && c.caseNumber === ref) : undefined;
