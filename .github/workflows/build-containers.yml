@@ -1,4 +1,4 @@
-name: Build and Push SAMSync 2.0 Containers to GHCR
+name: Publish Azure images for SAMSync and admin console (scheduled)
 
 on:
   schedule:

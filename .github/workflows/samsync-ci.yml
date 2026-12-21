@@ -1,4 +1,4 @@
-name: SAMSync - build and test
+name: Check SAMSync and admin console (pull requests)
 
 # Runs SAMSync's .NET tests, the two web frontends' lint, tests and build, a check for known-vulnerable
 # packages, and a Bicep lint and build of infra/.
