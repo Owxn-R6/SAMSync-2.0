@@ -17,7 +17,14 @@ const supportCase = (id: string, isActive: boolean) => ({
   isActive,
   openedAt: '2026-12-01T00:00:00Z',
 });
-const data = { cases: [supportCase('CS-OPEN', true), supportCase('CS-CLOSED', false)] };
+const data = {
+  cases: [
+    { ...supportCase('CS-OPEN', true), caseSource: 'ServiceNow', accountId: 'a1' },
+    supportCase('CS-CLOSED', false),
+    // A ServiceNow case whose customer isn't mapped yet
+    { ...supportCase('CS-UNMAPPED', true), caseSource: 'ServiceNow', accountId: '', accountName: '' },
+  ],
+};
 vi.mock('../context/SamSyncDataContext', () => ({ useSamSyncData: () => data }));
 vi.mock('../auth/RoleContext', () => ({ useRole: () => ({ user: { id: 'u1' } }) }));
 
@@ -45,11 +52,19 @@ describe('CasesPage', () => {
     container.remove();
   });
 
-  const shown = () => [...container.querySelectorAll('tbody a')].map((a) => a.textContent);
+  // The main table is the first; the Not mapped section has its own
+  const shown = () => [...container.querySelector('.data-table')!.querySelectorAll('tbody a')].map((a) => a.textContent);
+  const notMapped = () => [...container.querySelectorAll('.not-mapped-cases tbody a')].map((a) => a.textContent);
 
   it('hides closed cases until Show closed cases is ticked', () => {
     expect(shown()).toEqual(['CS-OPEN']);
     act(() => (container.querySelector('#show-closed-cases') as HTMLInputElement).click());
     expect(shown()).toEqual(expect.arrayContaining(['CS-OPEN', 'CS-CLOSED']));
+  });
+
+  it('files ServiceNow cases with no mapped customer under Not mapped', () => {
+    expect(shown()).not.toContain('CS-UNMAPPED');
+    expect(notMapped()).toEqual(['CS-UNMAPPED']);
+    expect(container.querySelector('.not-mapped-cases summary')?.textContent).toContain('Not mapped (1)');
   });
 });

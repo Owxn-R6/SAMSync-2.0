@@ -15,6 +15,7 @@ import { useRole } from '../auth/RoleContext';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
 import { RoleName } from '../types';
+import { isUnmappedServiceNowCase } from '../data/caseColumns';
 
 /** Open cases listed on Home before "Open all" takes over. */
 export const HOME_CASE_LIMIT = 6;
@@ -93,7 +94,7 @@ export const HomePage: React.FC = () => {
     .filter((r) => !r.expired && r.endDate >= today)
     .sort((a, b) => a.endDate.localeCompare(b.endDate))
     .slice(0, 4);
-  const openCases = cases.filter((c) => c.isActive);
+  const openCases = cases.filter((c) => c.isActive && !isUnmappedServiceNowCase(c));
   const shownCases = openCases.slice(0, HOME_CASE_LIMIT);
   const pendingMappings = mappings.filter((m) => m.status === 'Pending');
   const activeProjects = projects.filter((p) => p.status !== 'Completed');

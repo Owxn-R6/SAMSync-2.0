@@ -4,11 +4,11 @@ import { useSamSyncData } from '../context/SamSyncDataContext';
 import { SortFilterHead } from '../components/TableControls';
 import { useTableControls } from '../components/useTableControls';
 import { TableColumn } from '../utils/tableControls';
-import { ServiceNowAccountMapping } from '../types';
+import { NEW_ACCOUNT_FROM_MAPPING, ServiceNowAccountMapping } from '../types';
 
 const mappingColumns: TableColumn<ServiceNowAccountMapping>[] = [
   { key: 'snName', label: 'ServiceNow Account Name', value: (m) => m.serviceNowAccountName },
-  { key: 'snId', label: 'ServiceNow ID', value: (m) => m.serviceNowId },
+  { key: 'snId', label: 'ServiceNow Account Number', value: (m) => m.serviceNowId },
   { key: 'mapped', label: 'Mapped SAMSync Account', value: (m) => m.mappedAccountName ?? '' },
   { key: 'status', label: 'Status', value: (m) => m.status },
   { key: 'lastSeen', label: 'Last Seen', value: (m) => m.lastSeen, type: 'date' },
@@ -26,7 +26,7 @@ export const ServiceNowMappingPage: React.FC = () => {
         <div>
           <h1>ServiceNow account mappings</h1>
           <p className="page-desc">
-            Reconcile incoming ServiceNow customer identifiers to SAMSync accounts
+            ServiceNow never creates customers. Map each new ServiceNow account to an existing customer, or create a new one from it.
           </p>
         </div>
       </div>
@@ -46,11 +46,24 @@ export const ServiceNowMappingPage: React.FC = () => {
                     <td>
                       <select
                         className="select"
+                        aria-label={`SAMSync customer for ${m.serviceNowAccountName}`}
                         disabled={!can('mappings:write')}
                         value={m.mappedAccountId ?? ''}
-                        onChange={(e) => updateMapping(m.id, e.target.value)}
+                        onChange={(e) => {
+                          const value = e.target.value;
+                          if (
+                            value === NEW_ACCOUNT_FROM_MAPPING &&
+                            !window.confirm(`Create a new SAMSync customer called "${m.serviceNowAccountName}"?`)
+                          ) {
+                            return;
+                          }
+                          updateMapping(m.id, value);
+                        }}
                       >
                         <option value="">-- Select Account --</option>
+                        {!m.mappedAccountId && (
+                          <option value={NEW_ACCOUNT_FROM_MAPPING}>+ Create new customer from ServiceNow</option>
+                        )}
                         {accounts.map((a) => (
                           <option key={a.id} value={a.id}>
                             {a.name}

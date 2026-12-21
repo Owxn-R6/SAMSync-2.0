@@ -449,6 +449,8 @@ public sealed class ServiceNowAccountMapping
     public string Status { get; set; } = "Pending";
     public string FirstSeen { get; set; } = string.Empty;
     public string LastSeen { get; set; } = string.Empty;
+    /// <summary>Request only: create a new SAMSync customer from this ServiceNow account and map it.</summary>
+    public bool CreateAccount { get; set; }
 }
 
 public sealed class AppUser
