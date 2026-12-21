@@ -478,7 +478,9 @@ public sealed class ConnectorEndpointsTests
         var connPollRes = await client.PostAsync($"/api/connectors/{dueConnId}/poll", null);
         Assert.Equal(HttpStatusCode.OK, connPollRes.StatusCode);
         var connBody = await connPollRes.Content.ReadFromJsonAsync<JsonObject>();
-        Assert.False((bool?)connBody!["succeeded"]); // /accounts hits 404 in mock, /cases succeeds
+        // Accounts are read from the cases out (ServiceNowCaseScope): this case names no account, so nothing is asked of
+        // ServiceNow (the mock's /accounts 404 is never hit) and the whole connection poll succeeds.
+        Assert.True((bool?)connBody!["succeeded"]);
 
         using var verifyScope = factory.Services.CreateScope();
         var verifyDb = verifyScope.ServiceProvider.GetRequiredService<PlatformDbContext>();
