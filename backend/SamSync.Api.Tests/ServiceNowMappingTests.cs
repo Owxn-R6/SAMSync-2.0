@@ -66,7 +66,9 @@ public sealed class ServiceNowMappingTests
         var sysIdRow = new SharedAccountIdentifier { Id = Guid.NewGuid(), AccountId = oldCustomer.Id, IdentifierType = "servicenow_account_id", IdentifierValue = "9647d67a", ExternalName = "Jaguar Land Rover Ltd", MappingStatus = "Mapped" };
         db.AccountIdentifiers.AddRange(
             sysIdRow,
-            new SharedAccountIdentifier { Id = Guid.NewGuid(), AccountId = oldCustomer.Id, IdentifierType = "servicenow_acct_number", IdentifierValue = "ACCT0082272", ExternalName = "Jaguar Land Rover Ltd", MappingStatus = "Mapped" });
+            new SharedAccountIdentifier { Id = Guid.NewGuid(), AccountId = oldCustomer.Id, IdentifierType = "servicenow_acct_number", IdentifierValue = "ACCT0082272", ExternalName = "Jaguar Land Rover Ltd", MappingStatus = "Mapped" },
+            // Another platform's ID for another customer: never on the ServiceNow page
+            new SharedAccountIdentifier { Id = Guid.NewGuid(), AccountId = newCustomer.Id, IdentifierType = "snow_atlas_tenant_id", IdentifierValue = "8b671476", ExternalName = "Eco-Online", MappingStatus = "Mapped" });
         await db.SaveChangesAsync();
         var repo = new PostgresSamSyncRepository(db, new StubMessageBus(), new NoOpOutboundSyncDispatcher());
 
@@ -78,7 +80,7 @@ public sealed class ServiceNowMappingTests
         var saved = (await repo.UpdateMappingAsync(row.Id, row, Actor))!;
         Assert.Equal("ACCT0082272", saved.ServiceNowId);
         db.ChangeTracker.Clear();
-        var ids = await db.AccountIdentifiers.AsNoTracking().ToListAsync();
+        var ids = await db.AccountIdentifiers.AsNoTracking().Where(i => i.IdentifierType.StartsWith("servicenow_")).ToListAsync();
         Assert.Equal("9647d67a", ids.Single(i => i.Id == sysIdRow.Id).IdentifierValue);
         Assert.All(ids, i => Assert.Equal(newCustomer.Id, i.AccountId));
     }

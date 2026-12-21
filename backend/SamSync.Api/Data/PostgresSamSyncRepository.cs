@@ -1763,20 +1763,21 @@ public sealed class PostgresSamSyncRepository(
 
     public async Task<IReadOnlyList<ServiceNowAccountMapping>> GetMappingsAsync(CancellationToken ct = default)
     {
-        // One row per ServiceNow account: the sync also keeps the account number (servicenow_acct_number) as a second
-        // identifier, so hide those and show the number on the sys_id row instead, as that's what people can check.
+        // Only ServiceNow accounts: the table also holds other platforms' IDs (such as Snow Atlas tenants), which they need
+        // to link their data. One row per account: the sync also keeps the account number (servicenow_acct_number) as a
+        // second identifier, so that's hidden and the number shown on the sys_id row instead, as that's what people can check.
         var mappings = await db.AccountIdentifiers.AsNoTracking()
-            .Where(m => m.ArchivedAt == null && m.IdentifierType != ServiceNowAcctNumberType)
+            .Where(m => m.ArchivedAt == null && m.IdentifierType == ServiceNowAccountIdType)
             .ToListAsync(ct);
         var accounts = await db.Accounts.AsNoTracking().ToDictionaryAsync(a => a.Id, a => a.Name, ct);
         var numbers = await GetServiceNowAccountNumbersAsync(
-            mappings.Where(m => m.IdentifierType == ServiceNowAccountIdType).Select(m => m.IdentifierValue).ToList(), ct);
+            mappings.Select(m => m.IdentifierValue).ToList(), ct);
 
         return mappings.Select(m => new ServiceNowAccountMapping
         {
             Id = m.Id.ToString(),
             ServiceNowAccountName = m.ExternalName ?? m.IdentifierValue,
-            ServiceNowId = numbers.TryGetValue(m.IdentifierValue, out var number) ? number : m.IdentifierValue,
+            ServiceNowId = numbers.GetValueOrDefault(m.IdentifierValue, m.IdentifierValue),
             MappedAccountId = m.AccountId?.ToString(),
             MappedAccountName = m.AccountId is Guid aid && accounts.TryGetValue(aid, out var an) ? an : null,
             Status = m.MappingStatus,
