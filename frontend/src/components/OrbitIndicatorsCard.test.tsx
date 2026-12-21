@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { OrbitIndicatorsCard } from './OrbitIndicatorsCard';
 import { orbitDate } from './orbitIndicators';
+import { ScoreRing } from './ScoreRing';
 import { OrbitIndicators } from '../types';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -113,6 +114,19 @@ describe('OrbitIndicatorsCard', () => {
 
     render({ status: 'not-in-orbit', technicalHealth: null, engagement: null }, null);
     expect(container.querySelector('a')).toBeNull();
+  });
+
+  it('draws a ring with a lit tip for a score, and an empty ring without one', () => {
+    act(() => root.render(<ScoreRing score={25} band="red">25</ScoreRing>));
+    const tip = container.querySelector('.score-ring-tip')!;
+    expect(container.querySelector('.score-ring')!.className).toContain('ring-red');
+    // A quarter of the way round
+    expect(Number(tip.getAttribute('cx'))).toBeCloseTo(40);
+    expect(Number(tip.getAttribute('cy'))).toBeCloseTo(74);
+
+    act(() => root.render(<ScoreRing score={null} band="unknown">–</ScoreRing>));
+    expect(container.querySelector('.score-ring-tip')).toBeNull();
+    expect(container.querySelector('.score-ring-groove')).not.toBeNull();
   });
 });
 
