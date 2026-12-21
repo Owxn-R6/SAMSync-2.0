@@ -90,6 +90,34 @@ public sealed class AdminApiTests(WebApplicationFactory<Program> factory) : ICla
     }
 
     [Fact]
+    public async Task Automation_rule_create_defaults_actions_to_array_and_rejects_wrong_shapes()
+    {
+        var client = factory.CreateClient();
+
+        var created = await client.PostAsJsonAsync("/api/automation/rules", new { name = "Default form rule", conditionsJson = "{}", actionsJson = "[]", scheduleIntervalMinutes = 60, isEnabled = true });
+        Assert.Equal(HttpStatusCode.OK, created.StatusCode);
+        var createdBody = (await created.Content.ReadFromJsonAsync<JsonObject>())!;
+        Assert.Equal("[]", (string?)createdBody["actionsJson"]);
+
+        var omitted = await client.PostAsJsonAsync("/api/automation/rules", new { name = "No actions", scheduleIntervalMinutes = 60 });
+        Assert.Equal(HttpStatusCode.OK, omitted.StatusCode);
+        Assert.Equal("[]", (string?)(await omitted.Content.ReadFromJsonAsync<JsonObject>())!["actionsJson"]);
+
+        foreach (var bad in new[] { "{}", "[1,", "\"text\"" })
+        {
+            var res = await client.PostAsJsonAsync("/api/automation/rules", new { name = "Bad", actionsJson = bad });
+            Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
+        }
+
+        var badConditions = await client.PostAsJsonAsync("/api/automation/rules", new { name = "Bad", conditionsJson = "[]" });
+        Assert.Equal(HttpStatusCode.BadRequest, badConditions.StatusCode);
+
+        var id = (string?)createdBody["id"];
+        var badUpdate = await client.PutAsJsonAsync($"/api/automation/rules/{id}", new { name = "Default form rule", actionsJson = "{}" });
+        Assert.Equal(HttpStatusCode.BadRequest, badUpdate.StatusCode);
+    }
+
+    [Fact]
     public async Task Users_crud_and_impersonation_handoff_round_trip()
     {
         var client = factory.CreateClient();
