@@ -1136,10 +1136,17 @@ public sealed class ConnectorSyncWorker(
             Watermark: dataset.LastWatermark,
             FilterConfigJson: dataset.FilterConfigJson);
 
+        // ServiceNow accounts and contacts are read from the cases out: exactly the records the cases point at (ServiceNowCaseScope).
+        var scopedIds = string.Equals(conn.PlatformType, "ServiceNow", StringComparison.OrdinalIgnoreCase)
+            ? await ServiceNowCaseScope.SysIdsAsync(db, conn.Id, dataset.DatasetKey, now, ct)
+            : null;
+
         ConnectorPollResult pollResult;
         try
         {
-            pollResult = await adapter.PollDatasetAsync(ctx, pollRequest, ct);
+            pollResult = scopedIds is null
+                ? await adapter.PollDatasetAsync(ctx, pollRequest, ct)
+                : await PollBySysIdsAsync(adapter, ctx, pollRequest, scopedIds, ct);
         }
         catch (OperationCanceledException)
         {
@@ -1156,6 +1163,27 @@ public sealed class ConnectorSyncWorker(
         }
 
         return await CompletePollAsync(db, bus, conn, dataset, pollResult, creds, triggeredBy, now, ct);
+    }
+
+    /// <summary>
+    /// Reads the given sys_ids in batches, with no watermark: a record a case has only just started pointing at may not
+    /// have changed in ServiceNow for years. Unchanged records cost nothing past the read (the upsert skips them).
+    /// </summary>
+    private static async Task<ConnectorPollResult> PollBySysIdsAsync(
+        IConnectorAdapter adapter, ConnectorConnectionContext ctx, ConnectorPollRequest request, IReadOnlyList<string> sysIds, CancellationToken ct)
+    {
+        var records = new List<ConnectorPolledRecord>();
+        var skippedEcho = 0;
+        foreach (var batch in sysIds.Chunk(ServiceNowCaseScope.BatchSize))
+        {
+            var result = await adapter.PollDatasetAsync(
+                ctx, request with { Watermark = null, FilterConfigJson = ServiceNowCaseScope.FilterFor(request.FilterConfigJson, batch) }, ct);
+            if (!result.Succeeded) return result with { NextWatermark = request.Watermark };
+            records.AddRange(result.Records);
+            skippedEcho += result.SkippedEchoCount;
+        }
+
+        return new ConnectorPollResult(true, records, request.Watermark, 200, SkippedEchoCount: skippedEcho);
     }
 
     /// <summary>Saves a dataset read, whether the poller made it or a push-only job sent it in (see IngestPushedAsync).</summary>
