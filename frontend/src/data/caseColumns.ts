@@ -10,6 +10,12 @@ const col = (key: string, label: string, value: TableColumn<SupportCase>['value'
 export const caseNumberColumn = col('caseNumber', 'Case Number', (c) => c.caseNumber);
 export const caseCreatedColumn = col('created', 'Created', (c) => c.openedAt, 'date');
 export const caseUpdatedColumn = col('updated', 'Updated', caseLastUpdated, 'date');
+/**
+ * A ServiceNow case whose customer isn't mapped on the ServiceNow account mappings page yet. These stay out of the
+ * main case lists until the account is mapped. Flexera cases have no per-customer mapping, so they always show.
+ */
+export const isUnmappedServiceNowCase = (c: SupportCase): boolean => c.caseSource === 'ServiceNow' && !c.accountId;
+
 /** The vendor case (e.g. a Flexera case) whose number is this reference, if SAMSync has it. */
 export const findVendorCase = (cases: SupportCase[], ref: string): SupportCase | undefined =>
   ref ? cases.find((c) => c.isVendorCase && c.caseNumber === ref) : undefined;

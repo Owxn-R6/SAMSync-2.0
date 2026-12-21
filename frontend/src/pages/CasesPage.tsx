@@ -4,10 +4,11 @@ import { Search, Ticket } from 'lucide-react';
 import { SortFilterHead } from '../components/TableControls';
 import { useTableControls } from '../components/useTableControls';
 import { useSamSyncData } from '../context/SamSyncDataContext';
-import { caseLastUpdated, caseListColumns } from '../data/caseColumns';
+import { caseLastUpdated, caseListColumns, isUnmappedServiceNowCase } from '../data/caseColumns';
 import { VendorRef } from '../components/VendorRef';
 import { formatTableDate } from '../utils/tableControls';
 import { SavedViews } from '../components/SavedViews';
+import { SupportCase } from '../types';
 
 export const CasesPage: React.FC = () => {
   const { cases } = useSamSyncData();
@@ -27,7 +28,42 @@ export const CasesPage: React.FC = () => {
       c.shortDescription.toLowerCase().includes(search.toLowerCase());
     return matchesActive && matchesVendor && matchesText;
   });
-  const table = useTableControls(filtered, caseListColumns);
+  const mapped = filtered.filter((c) => !isUnmappedServiceNowCase(c));
+  const notMapped = filtered.filter(isUnmappedServiceNowCase);
+  const table = useTableControls(mapped, caseListColumns);
+  const notMappedTable = useTableControls(notMapped, caseListColumns);
+  const mappedTotal = cases.filter((c) => !isUnmappedServiceNowCase(c)).length;
+
+  const caseRow = (c: SupportCase) => (
+    <tr key={c.id}>
+      <td>
+        <Link to={`/cases/${c.id}`} className="table-link">
+          {c.caseNumber}
+        </Link>
+        {c.isVendorCase && (
+          <span className="badge badge-amber" style={{ marginLeft: 6 }} title="Vendor case">
+            Vendor
+          </span>
+        )}
+      </td>
+      <td>{isUnmappedServiceNowCase(c) ? <span style={{ color: 'var(--muted)' }}>Not mapped</span> : c.accountName}</td>
+      <td>
+        <VendorRef supportCase={c} cases={cases} />
+      </td>
+      <td>{c.contactName}</td>
+      <td>{c.shortDescription}</td>
+      <td>{c.assignedUser}</td>
+      <td>{c.state}</td>
+      <td>
+        <span className={`badge ${c.priority === 'P1' ? 'badge-red' : 'badge-amber'}`}>{c.priority}</span>
+      </td>
+      <td>
+        <span className={`badge ${c.isActive ? 'badge-green' : 'badge-gray'}`}>{c.isActive ? 'Active' : 'Closed'}</span>
+      </td>
+      <td>{formatTableDate(c.openedAt)}</td>
+      <td title={caseLastUpdated(c)}>{formatTableDate(caseLastUpdated(c))}</td>
+    </tr>
+  );
 
   return (
     <div>
@@ -99,11 +135,11 @@ export const CasesPage: React.FC = () => {
               )}
             </div>
             <span style={{ fontSize: 12.5, color: 'var(--muted)' }}>
-              Showing {table.rows.length} of {cases.length} case(s)
+              Showing {table.rows.length} of {mappedTotal} case(s)
             </span>
           </div>
 
-          {filtered.length === 0 ? (
+          {mapped.length === 0 ? (
             <div className="empty-state">
               <Ticket size={28} style={{ opacity: 0.45 }} aria-hidden="true" />
               <p>No support cases match your current filter.</p>
@@ -125,44 +161,27 @@ export const CasesPage: React.FC = () => {
             <div className="table-wrap">
               <table className="data-table">
                 <SortFilterHead table={table} />
-                <tbody>
-                  {table.rows.map((c) => (
-                    <tr key={c.id}>
-                      <td>
-                        <Link to={`/cases/${c.id}`} className="table-link">
-                          {c.caseNumber}
-                        </Link>
-                        {c.isVendorCase && (
-                          <span className="badge badge-amber" style={{ marginLeft: 6 }} title="Vendor case">
-                            Vendor
-                          </span>
-                        )}
-                      </td>
-                      <td>{c.accountName}</td>
-                      <td>
-                        <VendorRef supportCase={c} cases={cases} />
-                      </td>
-                      <td>{c.contactName}</td>
-                      <td>{c.shortDescription}</td>
-                      <td>{c.assignedUser}</td>
-                      <td>{c.state}</td>
-                      <td>
-                        <span className={`badge ${c.priority === 'P1' ? 'badge-red' : 'badge-amber'}`}>
-                          {c.priority}
-                        </span>
-                      </td>
-                      <td>
-                        <span className={`badge ${c.isActive ? 'badge-green' : 'badge-gray'}`}>
-                          {c.isActive ? 'Active' : 'Closed'}
-                        </span>
-                      </td>
-                      <td>{formatTableDate(c.openedAt)}</td>
-                      <td title={caseLastUpdated(c)}>{formatTableDate(caseLastUpdated(c))}</td>
-                    </tr>
-                  ))}
-                </tbody>
+                <tbody>{table.rows.map(caseRow)}</tbody>
               </table>
             </div>
+          )}
+
+          {notMapped.length > 0 && (
+            <details className="not-mapped-cases" style={{ marginTop: 20 }}>
+              <summary style={{ cursor: 'pointer', fontWeight: 600 }}>
+                Not mapped ({notMapped.length}): ServiceNow cases whose customer isn't mapped yet
+              </summary>
+              <p className="page-desc" style={{ margin: '8px 0' }}>
+                Map the ServiceNow account on <Link to="/mappings">ServiceNow account mappings</Link> and its cases move
+                into the list above.
+              </p>
+              <div className="table-wrap">
+                <table className="data-table">
+                  <SortFilterHead table={notMappedTable} />
+                  <tbody>{notMappedTable.rows.map(caseRow)}</tbody>
+                </table>
+              </div>
+            </details>
           )}
         </div>
       </div>
