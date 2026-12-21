@@ -30,6 +30,7 @@ export interface AdminUser {
   email: string;
   role: RoleName;
   teamName: string;
+  subRole: string;
   specialties: string;
   serviceNowId: string;
   isActive: boolean;

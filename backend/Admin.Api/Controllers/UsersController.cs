@@ -30,7 +30,26 @@ public sealed class UsersController(
         string? ServiceNowUserId,
         bool IsActive = true,
         string? TemporaryPassword = null,
-        bool MustChangePassword = true);
+        bool MustChangePassword = true,
+        string? SubRole = null);
+
+    // Sub-roles describe a user's function within a team and grant no permissions.
+    // KEEP IN STEP with TEAM_SUB_ROLES in admin-frontend/src/pages/UsersPage.tsx
+    private static readonly Dictionary<string, string[]> TeamSubRoles = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["SAM Technical"] = ["Consultant", "Support Analyst"],
+    };
+
+    /// <summary>The sub-role as saved (canonical case, or null), or an error when it doesn't belong to the team.</summary>
+    private static (string? SubRole, string? Error) ResolveSubRole(string? teamName, string? subRole)
+    {
+        if (string.IsNullOrWhiteSpace(subRole)) return (null, null);
+        var allowed = TeamSubRoles.TryGetValue(teamName?.Trim() ?? string.Empty, out var list) ? list : [];
+        var match = allowed.FirstOrDefault(r => string.Equals(r, subRole.Trim(), StringComparison.OrdinalIgnoreCase));
+        return match is null
+            ? (null, $"'{subRole.Trim()}' isn't a sub-role of {(string.IsNullOrWhiteSpace(teamName) ? "no team" : teamName.Trim())}.")
+            : (match, null);
+    }
 
     public sealed record ResetPasswordPayload(string? TemporaryPassword = null, bool MustChangePassword = true);
     public sealed record ApproveAccessPayload(string? AssignedRole = null, string? ReviewNote = null);
@@ -87,6 +106,9 @@ public sealed class UsersController(
             return BadRequest(new { error = "Invalid role. Expected Admin, Lead, Consultant, Support, CJT, or ReadOnly." });
         }
 
+        var (subRole, subRoleError) = ResolveSubRole(payload.TeamName, payload.SubRole);
+        if (subRoleError is not null) return BadRequest(new { error = subRoleError });
+
         var email = payload.Email.Trim();
         var tempPassword = string.IsNullOrWhiteSpace(payload.TemporaryPassword)
             ? AdminInMemoryStore.GenerateTemporaryPassword()
@@ -114,6 +136,7 @@ public sealed class UsersController(
                     Email = email,
                     AppRole = normalizedRole,
                     TeamName = NullIfBlank(payload.TeamName),
+                    SubRole = subRole,
                     Specialties = NullIfBlank(payload.Specialties),
                     ServicenowUserId = NullIfBlank(payload.ServiceNowUserId),
                     IsActive = payload.IsActive,
@@ -154,6 +177,7 @@ public sealed class UsersController(
             Email = email,
             AppRole = normalizedRole,
             TeamName = NullIfBlank(payload.TeamName),
+            SubRole = subRole,
             Specialties = NullIfBlank(payload.Specialties),
             ServicenowUserId = NullIfBlank(payload.ServiceNowUserId),
             IsActive = payload.IsActive,
@@ -215,6 +239,9 @@ public sealed class UsersController(
             return BadRequest(new { error = "Invalid role." });
         }
 
+        var (subRole, subRoleError) = ResolveSubRole(payload.TeamName, payload.SubRole);
+        if (subRoleError is not null) return BadRequest(new { error = subRoleError });
+
         var now = DateTimeOffset.UtcNow;
         var email = payload.Email.Trim();
 
@@ -231,6 +258,7 @@ public sealed class UsersController(
                 mem.Email = email;
                 mem.AppRole = normalizedRole;
                 mem.TeamName = NullIfBlank(payload.TeamName);
+                mem.SubRole = subRole;
                 mem.Specialties = NullIfBlank(payload.Specialties);
                 mem.ServicenowUserId = NullIfBlank(payload.ServiceNowUserId);
                 mem.IsActive = payload.IsActive;
@@ -263,6 +291,7 @@ public sealed class UsersController(
         entity.Email = email;
         entity.AppRole = normalizedRole;
         entity.TeamName = NullIfBlank(payload.TeamName);
+        entity.SubRole = subRole;
         entity.Specialties = NullIfBlank(payload.Specialties);
         entity.ServicenowUserId = NullIfBlank(payload.ServiceNowUserId);
         entity.IsActive = payload.IsActive;
@@ -573,7 +602,11 @@ public sealed class UsersController(
         {
             existingUser.FullName = accessRequest.FullName;
             existingUser.AppRole = finalRole;
-            if (!string.IsNullOrWhiteSpace(accessRequest.TeamName)) existingUser.TeamName = accessRequest.TeamName;
+            if (!string.IsNullOrWhiteSpace(accessRequest.TeamName))
+            {
+                if (ResolveSubRole(accessRequest.TeamName, existingUser.SubRole).Error is not null) existingUser.SubRole = null; // the old team's sub-role
+                existingUser.TeamName = accessRequest.TeamName;
+            }
             existingUser.IsActive = true;
             existingUser.ArchivedAt = null;
             existingUser.UpdatedAt = now;
@@ -909,6 +942,7 @@ public sealed class UsersController(
             email = u.Email,
             role = u.AppRole,
             teamName = u.TeamName ?? string.Empty,
+            subRole = u.SubRole ?? string.Empty,
             specialties = u.Specialties ?? string.Empty,
             serviceNowId = u.ServicenowUserId ?? string.Empty,
             isActive = u.IsActive,

@@ -118,6 +118,35 @@ public sealed class AdminApiTests(WebApplicationFactory<Program> factory) : ICla
     }
 
     [Fact]
+    public async Task User_sub_role_must_belong_to_the_team_and_round_trips()
+    {
+        var client = factory.CreateClient();
+        object User(string email, string? team, string? subRole, string role = "Support") =>
+            new { fullName = "Sub Role Test", email, role, teamName = team, subRole, isActive = true };
+
+        var created = await client.PostAsJsonAsync("/api/users", User("subrole.ok@example.com", "SAM Technical", "support analyst"));
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var user = (await created.Content.ReadFromJsonAsync<JsonObject>())!["user"]!;
+        Assert.Equal("Support Analyst", (string?)user["subRole"]);
+        Assert.Equal("Support", (string?)user["role"]); // a sub-role doesn't change the permission role
+        var id = (string?)user["id"];
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/users", User("subrole.bad1@example.com", "Delivery", "Consultant"))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/users", User("subrole.bad2@example.com", null, "Consultant"))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/users", User("subrole.bad3@example.com", "SAM Technical", "Architect"))).StatusCode);
+
+        var updated = await client.PutAsJsonAsync($"/api/users/{id}", User("subrole.ok@example.com", "SAM Technical", "Consultant"));
+        Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
+        Assert.Equal("Consultant", (string?)(await updated.Content.ReadFromJsonAsync<JsonObject>())!["subRole"]);
+
+        var cleared = await client.PutAsJsonAsync($"/api/users/{id}", User("subrole.ok@example.com", "SAM Technical", null));
+        Assert.Equal("", (string?)(await cleared.Content.ReadFromJsonAsync<JsonObject>())!["subRole"]);
+
+        var listed = (await client.GetFromJsonAsync<JsonArray>("/api/users"))!.First(u => (string?)u!["id"] == id)!;
+        Assert.Equal("", (string?)listed["subRole"]);
+    }
+
+    [Fact]
     public async Task Users_crud_and_impersonation_handoff_round_trip()
     {
         var client = factory.CreateClient();
