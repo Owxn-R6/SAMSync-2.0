@@ -1,4 +1,4 @@
-name: SAMSync images (scheduled) - checks, then publish to GHCR
+name: Publish Azure container images (scheduled)
 
 on:
   schedule:
