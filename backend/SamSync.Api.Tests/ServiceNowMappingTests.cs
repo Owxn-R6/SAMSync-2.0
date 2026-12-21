@@ -46,6 +46,43 @@ public sealed class ServiceNowMappingTests
         Assert.Single(await db.Accounts.AsNoTracking().ToListAsync());
     }
 
+    [Fact]
+    public async Task Mappings_show_one_row_per_ServiceNow_account_by_its_account_number()
+    {
+        var options = new DbContextOptionsBuilder<PlatformDbContext>()
+            .UseInMemoryDatabase($"sn-mapping-rows-{Guid.NewGuid():N}")
+            .Options;
+        await using var db = new PlatformDbContext(options);
+        var sn = new SharedPlatformConnection { Id = Guid.NewGuid(), PlatformType = "ServiceNow", ConnectionName = "SN", AuthMode = "OAuthClientCredentials" };
+        db.PlatformConnections.Add(sn);
+        db.ConnectorRecords.Add(new SharedConnectorRecord
+        {
+            Id = Guid.NewGuid(), ConnectionId = sn.Id, PlatformType = "ServiceNow", DatasetKey = "accounts", ExternalId = "9647d67a",
+            PayloadJson = """{"sys_id":{"value":"9647d67a","display_value":"9647d67a"},"number":{"value":"ACCT0082272","display_value":"ACCT0082272"}}"""
+        });
+        var oldCustomer = new SharedAccount { Id = Guid.NewGuid(), Name = "JLR (old)", IsActive = true };
+        var newCustomer = new SharedAccount { Id = Guid.NewGuid(), Name = "Jaguar Land Rover", IsActive = true };
+        db.Accounts.AddRange(oldCustomer, newCustomer);
+        var sysIdRow = new SharedAccountIdentifier { Id = Guid.NewGuid(), AccountId = oldCustomer.Id, IdentifierType = "servicenow_account_id", IdentifierValue = "9647d67a", ExternalName = "Jaguar Land Rover Ltd", MappingStatus = "Mapped" };
+        db.AccountIdentifiers.AddRange(
+            sysIdRow,
+            new SharedAccountIdentifier { Id = Guid.NewGuid(), AccountId = oldCustomer.Id, IdentifierType = "servicenow_acct_number", IdentifierValue = "ACCT0082272", ExternalName = "Jaguar Land Rover Ltd", MappingStatus = "Mapped" });
+        await db.SaveChangesAsync();
+        var repo = new PostgresSamSyncRepository(db, new StubMessageBus(), new NoOpOutboundSyncDispatcher());
+
+        var row = Assert.Single(await repo.GetMappingsAsync());
+        Assert.Equal(("ACCT0082272", "Jaguar Land Rover Ltd"), (row.ServiceNowId, row.ServiceNowAccountName));
+
+        // The page sends back the number it shows: the row stays keyed on the sys_id, and the hidden number follows the mapping
+        row.MappedAccountId = newCustomer.Id.ToString();
+        var saved = (await repo.UpdateMappingAsync(row.Id, row, Actor))!;
+        Assert.Equal("ACCT0082272", saved.ServiceNowId);
+        db.ChangeTracker.Clear();
+        var ids = await db.AccountIdentifiers.AsNoTracking().ToListAsync();
+        Assert.Equal("9647d67a", ids.Single(i => i.Id == sysIdRow.Id).IdentifierValue);
+        Assert.All(ids, i => Assert.Equal(newCustomer.Id, i.AccountId));
+    }
+
     private sealed class StubMessageBus : IMessageBus
     {
         public Task PublishAsync(string sourceApp, string eventType, object payload, string? correlationId = null, CancellationToken ct = default)

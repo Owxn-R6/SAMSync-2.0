@@ -1763,22 +1763,49 @@ public sealed class PostgresSamSyncRepository(
 
     public async Task<IReadOnlyList<ServiceNowAccountMapping>> GetMappingsAsync(CancellationToken ct = default)
     {
+        // One row per ServiceNow account: the sync also keeps the account number (servicenow_acct_number) as a second
+        // identifier, so hide those and show the number on the sys_id row instead, as that's what people can check.
         var mappings = await db.AccountIdentifiers.AsNoTracking()
-            .Where(m => m.ArchivedAt == null)
+            .Where(m => m.ArchivedAt == null && m.IdentifierType != ServiceNowAcctNumberType)
             .ToListAsync(ct);
         var accounts = await db.Accounts.AsNoTracking().ToDictionaryAsync(a => a.Id, a => a.Name, ct);
+        var numbers = await GetServiceNowAccountNumbersAsync(
+            mappings.Where(m => m.IdentifierType == ServiceNowAccountIdType).Select(m => m.IdentifierValue).ToList(), ct);
 
         return mappings.Select(m => new ServiceNowAccountMapping
         {
             Id = m.Id.ToString(),
             ServiceNowAccountName = m.ExternalName ?? m.IdentifierValue,
-            ServiceNowId = m.IdentifierValue,
+            ServiceNowId = numbers.TryGetValue(m.IdentifierValue, out var number) ? number : m.IdentifierValue,
             MappedAccountId = m.AccountId?.ToString(),
             MappedAccountName = m.AccountId is Guid aid && accounts.TryGetValue(aid, out var an) ? an : null,
             Status = m.MappingStatus,
             FirstSeen = m.FirstSeenAt.ToString("yyyy-MM-dd"),
             LastSeen = m.LastSeenAt.ToString("yyyy-MM-dd")
         }).ToList();
+    }
+
+    private const string ServiceNowAccountIdType = "servicenow_account_id";
+    private const string ServiceNowAcctNumberType = "servicenow_acct_number";
+
+    /// <summary>ServiceNow account numbers (ACCT...) by sys_id, from the stored ServiceNow account records.</summary>
+    private async Task<Dictionary<string, string>> GetServiceNowAccountNumbersAsync(IReadOnlyCollection<string> sysIds, CancellationToken ct)
+    {
+        var numbers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (sysIds.Count == 0) return numbers;
+        var records = await (from r in db.ConnectorRecords.AsNoTracking()
+                             join c in db.PlatformConnections.AsNoTracking() on r.ConnectionId equals c.Id
+                             where c.PlatformType == "ServiceNow" && r.DatasetKey == "accounts" && sysIds.Contains(r.ExternalId)
+                             select new { r.ExternalId, r.PayloadJson }).ToListAsync(ct);
+        foreach (var r in records)
+        {
+            using var doc = JsonDocument.Parse(r.PayloadJson);
+            // Polled with sysparm_display_value=all, so a field may be {"value","display_value"}.
+            if (!doc.RootElement.TryGetProperty("number", out var n)) continue;
+            if (n.ValueKind == JsonValueKind.Object && n.TryGetProperty("value", out var v)) n = v;
+            if (n.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(n.GetString())) numbers[r.ExternalId] = n.GetString()!.Trim();
+        }
+        return numbers;
     }
 
     public async Task<ServiceNowAccountMapping> CreateMappingAsync(ServiceNowAccountMapping mapping, string actorEmail, CancellationToken ct = default)
@@ -1841,10 +1868,9 @@ public sealed class PostgresSamSyncRepository(
         var actor = await FindUserByEmailAsync(actorEmail, ct);
         var now = DateTimeOffset.UtcNow;
 
+        // ServiceNowId is only displayed (for ServiceNow it's the account number, not the sys_id this row is keyed on), so it's never saved.
         if (!string.IsNullOrWhiteSpace(updated.ServiceNowAccountName))
             entity.ExternalName = updated.ServiceNowAccountName.Trim();
-        if (!string.IsNullOrWhiteSpace(updated.ServiceNowId))
-            entity.IdentifierValue = updated.ServiceNowId.Trim();
 
         SharedAccount? account = null;
         if (updated.CreateAccount && entity.AccountId is null)
@@ -1853,7 +1879,7 @@ public sealed class PostgresSamSyncRepository(
             {
                 Id = Guid.NewGuid(),
                 Name = entity.ExternalName ?? entity.IdentifierValue,
-                ServicenowAccountId = entity.IdentifierType == "servicenow_account_id" ? entity.IdentifierValue : null,
+                ServicenowAccountId = entity.IdentifierType == ServiceNowAccountIdType ? entity.IdentifierValue : null,
                 IsActive = true,
                 CreatedAt = now,
                 CreatedByUserId = actor?.Id,
@@ -1896,6 +1922,26 @@ public sealed class PostgresSamSyncRepository(
         entity.UpdatedAt = now;
         entity.UpdatedByUserId = actor?.Id;
 
+        string? acctNumber = null;
+        if (entity.IdentifierType == ServiceNowAccountIdType)
+        {
+            // The hidden account-number identifier follows this row, so the two never point at different customers.
+            (await GetServiceNowAccountNumbersAsync([entity.IdentifierValue], ct)).TryGetValue(entity.IdentifierValue, out acctNumber);
+            if (acctNumber is not null)
+            {
+                var aliases = await db.AccountIdentifiers
+                    .Where(i => i.IdentifierType == ServiceNowAcctNumberType && i.IdentifierValue == acctNumber && i.ArchivedAt == null)
+                    .ToListAsync(ct);
+                foreach (var alias in aliases)
+                {
+                    alias.AccountId = entity.AccountId;
+                    alias.MappingStatus = entity.MappingStatus;
+                    alias.UpdatedAt = now;
+                    alias.UpdatedByUserId = actor?.Id;
+                }
+            }
+        }
+
         AddAuditLog(actor?.Id, actorEmail, "MappingUpdated", "shared", "account_identifiers", entity.Id, new { entity.IdentifierValue, entity.MappingStatus, entity.AccountId }, now);
         if (account is not null && entity.IdentifierType.StartsWith("servicenow_", StringComparison.Ordinal))
         {
@@ -1912,7 +1958,7 @@ public sealed class PostgresSamSyncRepository(
         {
             Id = entity.Id.ToString(),
             ServiceNowAccountName = entity.ExternalName ?? entity.IdentifierValue,
-            ServiceNowId = entity.IdentifierValue,
+            ServiceNowId = acctNumber ?? entity.IdentifierValue,
             MappedAccountId = entity.AccountId?.ToString(),
             MappedAccountName = account?.Name,
             Status = entity.MappingStatus,

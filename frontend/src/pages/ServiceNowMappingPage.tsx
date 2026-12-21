@@ -8,7 +8,7 @@ import { NEW_ACCOUNT_FROM_MAPPING, ServiceNowAccountMapping } from '../types';
 
 const mappingColumns: TableColumn<ServiceNowAccountMapping>[] = [
   { key: 'snName', label: 'ServiceNow Account Name', value: (m) => m.serviceNowAccountName },
-  { key: 'snId', label: 'ServiceNow ID', value: (m) => m.serviceNowId },
+  { key: 'snId', label: 'ServiceNow Account Number', value: (m) => m.serviceNowId },
   { key: 'mapped', label: 'Mapped SAMSync Account', value: (m) => m.mappedAccountName ?? '' },
   { key: 'status', label: 'Status', value: (m) => m.status },
   { key: 'lastSeen', label: 'Last Seen', value: (m) => m.lastSeen, type: 'date' },
