@@ -55,6 +55,8 @@ public static class ConnectorPlatformServiceCollectionExtensions
         services.AddSingleton<IConnectorAdapter, ServiceNowConnectorAdapter>();
         services.AddSingleton<IConnectorAdapter, SnowSlmConnectorAdapter>();
         services.AddSingleton<IConnectorAdapter, AternityConnectorAdapter>();
+        services.AddSingleton<IConnectorAdapter, FlexeraCcoConnectorAdapter>();
+        services.AddSingleton<IConnectorAdapter, XensamConnectorAdapter>();
         services.AddSingleton<IConnectorAdapter>(sp =>
             new FlexeraDocsConnectorAdapter(
                 sp.GetRequiredService<OutboundUrlValidator>(),

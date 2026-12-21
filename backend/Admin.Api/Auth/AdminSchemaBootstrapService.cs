@@ -80,7 +80,7 @@ public sealed class AdminSchemaBootstrapService(
             CHECK (source_app IN ('samsync', 'orbit', 'admin', 'automation', 'notification'));
         """;
 
-    // KEEP IN STEP: the platform_type and case_source lists with the newest db/ script that sets them (022).
+    // KEEP IN STEP: the platform_type list with db/033 and the case_source list with db/022, the newest scripts that set them.
     private const string ConnectorSchemaBootstrapSql = """
         ALTER TABLE shared.platform_connections
             DROP CONSTRAINT IF EXISTS ck_platform_connections_type;
@@ -96,7 +96,9 @@ public sealed class AdminSchemaBootstrapService(
                 'FlexeraOne',
                 'CustomRest',
                 'FlexeraDocs',
-                'FlexeraCommunity'
+                'FlexeraCommunity',
+                'FlexeraCCO',
+                'Xensam'
             ));
 
         ALTER TABLE shared.platform_connections
