@@ -7,6 +7,7 @@ import { useSamSyncData } from '../context/SamSyncDataContext';
 import { caseLastUpdated, caseListColumns } from '../data/caseColumns';
 import { VendorRef } from '../components/VendorRef';
 import { formatTableDate } from '../utils/tableControls';
+import { SavedViews } from '../components/SavedViews';
 
 export const CasesPage: React.FC = () => {
   const { cases } = useSamSyncData();
@@ -73,6 +74,16 @@ export const CasesPage: React.FC = () => {
                 <option value="ours">ServiceNow / our cases</option>
                 <option value="vendor">Vendor cases</option>
               </select>
+              <SavedViews
+                page="cases"
+                current={{ search, activeOnly, vendorFilter, columns: table.filters, sort: table.sort }}
+                onApply={(v) => {
+                  setSearch(v.search);
+                  setActiveOnly(v.activeOnly);
+                  setVendorFilter(v.vendorFilter);
+                  table.restore(v.columns, v.sort);
+                }}
+              />
               {hasFilters && (
                 <button
                   type="button"
