@@ -11,13 +11,13 @@ import { formatTableDate } from '../utils/tableControls';
 export const CasesPage: React.FC = () => {
   const { cases } = useSamSyncData();
   const [search, setSearch] = useState('');
-  const [activeOnly, setActiveOnly] = useState(false);
+  const [showClosed, setShowClosed] = useState(false);
   const [vendorFilter, setVendorFilter] = useState<'all' | 'vendor' | 'ours'>('all');
 
-  const hasFilters = search.trim() !== '' || activeOnly || vendorFilter !== 'all';
+  const hasFilters = search.trim() !== '' || showClosed || vendorFilter !== 'all';
 
   const filtered = cases.filter((c) => {
-    const matchesActive = !activeOnly || c.isActive;
+    const matchesActive = showClosed || c.isActive;
     const matchesVendor =
       vendorFilter === 'all' || (vendorFilter === 'vendor' ? c.isVendorCase : !c.isVendorCase);
     const matchesText =
@@ -53,14 +53,14 @@ export const CasesPage: React.FC = () => {
                   onChange={(e) => setSearch(e.target.value)}
                 />
               </div>
-              <label htmlFor="active-cases-only" style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 600 }}>
+              <label htmlFor="show-closed-cases" style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 600 }}>
                 <input
-                  id="active-cases-only"
+                  id="show-closed-cases"
                   type="checkbox"
-                  checked={activeOnly}
-                  onChange={(e) => setActiveOnly(e.target.checked)}
+                  checked={showClosed}
+                  onChange={(e) => setShowClosed(e.target.checked)}
                 />
-                Show Active Cases Only
+                Show closed cases
               </label>
               <select
                 className="select"
@@ -79,7 +79,7 @@ export const CasesPage: React.FC = () => {
                   className="btn"
                   onClick={() => {
                     setSearch('');
-                    setActiveOnly(false);
+                    setShowClosed(false);
                     setVendorFilter('all');
                   }}
                 >
@@ -102,7 +102,7 @@ export const CasesPage: React.FC = () => {
                   className="btn"
                   onClick={() => {
                     setSearch('');
-                    setActiveOnly(false);
+                    setShowClosed(false);
                     setVendorFilter('all');
                   }}
                 >
