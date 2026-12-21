@@ -44,6 +44,7 @@ import { useSnowAtlas } from '../components/snowAtlas';
 import { casesForAccount } from '../data/accountCases';
 import { VendorRef } from '../components/VendorRef';
 import { accountCaseColumns, caseLastUpdated } from '../data/caseColumns';
+import { ClosedCasesRow } from '../components/ClosedCasesRow';
 import { SortFilterHead } from '../components/TableControls';
 import { useTableControls } from '../components/useTableControls';
 import { formatTableDate } from '../utils/tableControls';
@@ -252,7 +253,9 @@ export const AccountDetailPage: React.FC = () => {
 
   // Hooks stay above the early return below.
   const myCases = useMemo(() => casesForAccount(cases, id ?? ''), [cases, id]);
-  const caseTable = useTableControls(myCases, accountCaseColumns);
+  const [showClosedCases, setShowClosedCases] = useState(false);
+  const shownCases = useMemo(() => (showClosedCases ? myCases : myCases.filter((c) => c.isActive)), [myCases, showClosedCases]);
+  const caseTable = useTableControls(shownCases, accountCaseColumns);
   const tabContacts = useMemo(() => contacts.filter((c) => c.accountId === id), [contacts, id]);
   const tabProducts = useMemo(() => accountProducts.filter((p) => p.accountId === id), [accountProducts, id]);
   const tabRenewals = useMemo(() => renewals.filter((r) => r.accountId === id), [renewals, id]);
@@ -1256,6 +1259,11 @@ export const AccountDetailPage: React.FC = () => {
         <div className="card">
           <div className="card-header">
             <h3>Cases</h3>
+            {showClosedCases && myCases.some((c) => !c.isActive) && (
+              <button type="button" className="btn" onClick={() => setShowClosedCases(false)}>
+                Hide closed cases
+              </button>
+            )}
           </div>
           <div className="card-body">
             {myCases.length === 0 ? (
@@ -1288,6 +1296,11 @@ export const AccountDetailPage: React.FC = () => {
                       <td title={caseLastUpdated(c)}>{formatTableDate(caseLastUpdated(c))}</td>
                     </tr>
                   ))}
+                  <ClosedCasesRow
+                    count={showClosedCases ? 0 : myCases.length - shownCases.length}
+                    colSpan={accountCaseColumns.length}
+                    onShow={() => setShowClosedCases(true)}
+                  />
                 </tbody>
               </table>
             )}
