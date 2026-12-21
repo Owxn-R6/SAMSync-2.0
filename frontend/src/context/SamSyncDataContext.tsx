@@ -70,6 +70,7 @@ function ensureDocumentShape(doc: SamDocument): SamDocument {
     agents: doc.agents ?? [],
     templateFields: doc.templateFields ?? {},
     sections: {
+      includeCoverLogo: rawSections.includeCoverLogo ?? true,
       includeSignOff: rawSections.includeSignOff ?? false,
       includeCustomerOverview: rawSections.includeCustomerOverview ?? rawSections.includePlatformOverview ?? false,
       includeSnowServers: rawSections.includeSnowServers ?? rawSections.includeServerSpecs ?? false,

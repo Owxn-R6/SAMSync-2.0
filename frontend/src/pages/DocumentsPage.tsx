@@ -109,6 +109,7 @@ function buildDefaultDocument(params: {
     overviewRenewalDate: '',
     overviewSupportCases12M: 0,
     sections: {
+      includeCoverLogo: true,
       includeSignOff: true,
       includeCustomerOverview: true,
       includeSnowServers: !isAtlas,

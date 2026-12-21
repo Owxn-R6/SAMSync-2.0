@@ -406,6 +406,7 @@ export const mockDocuments: SamDocument[] = [
     overviewRenewalDate: '2026-06-30',
     overviewSupportCases12M: 7,
     sections: {
+      includeCoverLogo: true,
       includeSignOff: true,
       includeCustomerOverview: true,
       includeSnowServers: true,
@@ -548,6 +549,7 @@ export const mockDocuments: SamDocument[] = [
     overviewRenewalDate: '2026-09-01',
     overviewSupportCases12M: 3,
     sections: {
+      includeCoverLogo: true,
       includeSignOff: true,
       includeCustomerOverview: true,
       includeSnowServers: false,

@@ -161,6 +161,14 @@ public sealed class DocumentSections
     private bool? _includeAtlasPlatformSettings;
     private bool? _includeCurrencyManagement;
     private bool? _includeUsers;
+    private bool? _includeCoverLogo;
+
+    // Defaults to true so documents saved before the option keep their logo.
+    public bool IncludeCoverLogo
+    {
+        get => _includeCoverLogo ?? true;
+        set => _includeCoverLogo = value;
+    }
 
     public bool IncludeSignOff
     {

@@ -1101,6 +1101,7 @@ public sealed partial class DocumentGenerationController(
         var flags = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase)
         {
             ["includeSignOff"] = s.IncludeSignOff,
+            ["includeCoverLogo"] = s.IncludeCoverLogo,
             ["includeCustomerOverview"] = s.IncludeCustomerOverview,
             ["includePlatformOverview"] = s.IncludePlatformOverview,
             ["includeSnowServers"] = s.IncludeSnowServers,

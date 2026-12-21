@@ -156,6 +156,36 @@ public class DocumentHtmlRendererTests
         Assert.Single(rendered.TocEntries);
     }
 
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public void Render_CoverLogoFollowsIncludeCoverLogoFlag(bool? flag, bool expectLogo)
+    {
+        var ctx = _resolver.ResolveFromModel(DocumentDataResolver.CreateSampleModelInput());
+        if (flag is { } value) ctx.Flags["includeCoverLogo"] = value;
+        var schema = new DocumentTemplateSchema
+        {
+            Sections =
+            [
+                new DocumentSectionInstance
+                {
+                    SectionKey = "cover",
+                    ModuleKey = "Cover",
+                    Title = "Cover",
+                    IncludeInToc = false,
+                    Blocks = [new DocumentBlock { Type = DocumentBlockType.CoverPage, LogoAssetKey = "softcat-logo" }]
+                }
+            ]
+        };
+
+        var rendered = _renderer.Render(schema, DefaultPowerAppsTemplateSeeder.BuildDefaultSeedData().DefaultTheme, ctx);
+
+        Assert.Equal(expectLogo, rendered.IndexHtml.Contains("class=\"cover-logo-wrap\""));
+        Assert.Contains("class=\"cover-title\"", rendered.IndexHtml);
+        Assert.Contains("class=\"logo-header\"", rendered.HeaderHtml); // the page header keeps its logo either way
+    }
+
     [Fact]
     public void Render_HtmlEncodesScalarInjectionAttempts()
     {
