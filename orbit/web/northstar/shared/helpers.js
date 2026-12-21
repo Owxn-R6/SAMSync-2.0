@@ -16,11 +16,14 @@ const lvl = (s) => (s >= 75 ? 'g' : s >= 55 ? 'a' : 'r');
 // Technical health to colour: amber starts at 50. KEEP IN STEP: the bands in TechHealth.cs and technical-health.js
 const healthLvl = (s) => (s >= 75 ? 'g' : s >= 50 ? 'a' : 'r');
 const col = (k) => ({ g: 'var(--green)', a: 'var(--amber)', r: 'var(--red)' }[k]);
-// The coloured part of a score ring, with its colour flowing round it (the look is in styles/23-glowing-bars.css). mid: the middle of the picture, r: the ring's radius,
-// k: g, a or r, cls and more: what the page already uses to fill it. The same arc is drawn twice: once to glow, and once as a window onto a turning circle of colour
+// The coloured part of a score ring: deep colour building to a lit tip where the score ends (the look is in styles/23-glowing-bars.css). mid: the middle of the picture, r: the ring's radius,
+// k: g, a or r, v: the score out of 100, cls and more: what the page already uses to fill it. The colour is short pieces, each a little brighter, and the page's own arc is the window they show through
+// KEEP IN STEP: ScoreRing.tsx in SAMSync (frontend/src/components)
 let ARCS = 0;
-const arc = (mid, r, k, cls, more) => { const id = 'arc' + ++ARCS, c = (x) => `<circle cx="${mid}" cy="${mid}" r="${r}" ${x}/>`;
-  return `<g class="arc ${k}">${c(`class="${cls}" ${more}`)}<defs><linearGradient id="${id}c"><stop offset="0" class="lo"/><stop offset=".5" class="md"/><stop offset="1" class="hi"/></linearGradient><mask id="${id}m">${c(`class="${cls} win" ${more}`)}</mask></defs><g mask="url(#${id}m)">${c(`class="flow" stroke="url(#${id}c)"`)}</g></g>`; };
+const arc = (mid, r, k, v, cls, more) => { const id = 'arc' + ++ARCS, n = 40, C = 2 * Math.PI * r, end = C * Math.max(0, Math.min(100, v)) / 100, cap = 6, piece = (end + 2 * cap) / n, at = (2 * Math.PI * end) / C;
+  const shade = (f) => (f < 0.7 ? `color-mix(in srgb, var(--c) ${Math.round((f / 0.7) * 100)}%, var(--lo))` : `color-mix(in srgb, var(--hi) ${Math.round(((f - 0.7) / 0.3) * 100)}%, var(--c))`);
+  const c = (x) => `<circle cx="${mid}" cy="${mid}" r="${r}" ${x}/>`;
+  return `<g class="arc ${k}"><mask id="${id}">${c(`class="${cls} win" ${more}`)}</mask><g mask="url(#${id})">${Array.from({ length: n }, (_, i) => c(`stroke-dasharray="${(piece + 0.4).toFixed(2)} ${(C - piece - 0.4).toFixed(2)}" stroke-dashoffset="${(cap - i * piece).toFixed(2)}" style="stroke:${shade(i / (n - 1))}"`)).join('')}</g>${end > 0 ? `<circle class="litdot" cx="${(mid + r * Math.cos(at)).toFixed(2)}" cy="${(mid + r * Math.sin(at)).toFixed(2)}" r="${r > 30 ? 4.7 : 3.3}"/>` : ''}</g>`; };
 // Money, shortened: £950, £18k, £1.25m
 const gbp = (n) => (n >= 1e6 ? '£' + (n / 1e6).toFixed(2) + 'm' : n >= 1000 ? '£' + Math.round(n / 1000) + 'k' : '£' + n);
 // Makes text safe to put in a page. ALWAYS wrap anything a person typed or a source sent, e.g. ${E(c.n)}, or it could break the page or run as code.
