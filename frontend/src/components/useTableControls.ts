@@ -10,6 +10,7 @@ export interface TableControls<T> {
   setFilter: (key: string, value: string) => void;
   toggleSort: (key: string) => void;
   clear: () => void;
+  restore: (filters: Record<string, string>, sort: SortState | null) => void;
   isFiltered: boolean;
 }
 
@@ -31,6 +32,10 @@ export function useTableControls<T>(rows: T[], columns: TableColumn<T>[], initia
     clear: () => {
       setFilters({});
       setSort(initialSort);
+    },
+    restore: (nextFilters, nextSort) => {
+      setFilters(nextFilters);
+      setSort(nextSort);
     },
     isFiltered: Object.values(filters).some((v) => v.trim() !== ''),
   };

@@ -11,6 +11,7 @@ import { useToast } from '../context/ToastContext';
 import { BILLING_SCHEDULES, PLATFORMS, locationAfterPlatformChange, locationsFor } from '../data/accountFieldOptions';
 import { ACCOUNT_STATUS_FILTERS, AccountStatusFilter, matchesStatus, retiredSummary } from '../data/accountStatus';
 import { Account } from '../types';
+import { SavedViews } from '../components/SavedViews';
 
 const accountColumns: TableColumn<Account>[] = [
   { key: 'name', label: 'Account Name', value: (a) => a.name },
@@ -208,6 +209,16 @@ export const AccountsPage: React.FC = () => {
                   </option>
                 ))}
               </select>
+              <SavedViews
+                page="accounts"
+                current={{ search, platformFilter, statusFilter, columns: table.filters, sort: table.sort }}
+                onApply={(v) => {
+                  setSearch(v.search);
+                  setPlatformFilter(v.platformFilter);
+                  setStatusFilter(v.statusFilter);
+                  table.restore(v.columns, v.sort);
+                }}
+              />
               {hasFilters && (
                 <button
                   type="button"
