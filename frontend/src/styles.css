@@ -3966,3 +3966,16 @@ table.data-table input.input.th-filter {
   font-size: 12px;
   font-weight: 400;
 }
+
+/* Issue #140: shown while the admin console has SAMSync on the demo database */
+.demo-data-banner {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  padding: 6px 16px;
+  background: #b45309;
+  color: #fff;
+  font-weight: 600;
+  font-size: 13px;
+  text-align: center;
+}

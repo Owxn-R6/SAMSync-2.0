@@ -15,7 +15,20 @@ if (IN_APP) window.chrome.webview.addEventListener('message', (e) => { const m =
 function send(q, ms = 20000) {
   if (IN_APP) return new Promise((done) => { const id = ++SENT; WAITING[id] = done; win(`api:${id}:${JSON.stringify(q)}`); setTimeout(() => { if (WAITING[id]) { delete WAITING[id]; done(OFFLINE); } }, ms); });
   if (location.protocol === 'file:') return Promise.resolve(OFFLINE);
-  return fetch('/api', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(q) }).then((r) => (r.status === 401 ? { ok: false, code: 'signin', error: 'Your Microsoft sign-in has run out. Refresh this page to sign in again.' } : r.json()));
+  return fetch('/api', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(q) }).then((r) => { showDataMode(r.headers.get('X-Orbit-Data-Mode')); return r.status === 401 ? { ok: false, code: 'signin', error: 'Your Microsoft sign-in has run out. Refresh this page to sign in again.' } : r.json(); });
+}
+// Issue #140: a banner on every page while the admin console has ORBIT showing the demo database (OrbitWeb.cs sends the header)
+let DATA_MODE = null;
+function showDataMode(mode) {
+  // What's on screen came from the other database: start again rather than mix live and demo customers
+  if (mode && DATA_MODE && mode !== DATA_MODE && mode !== 'unknown') { location.reload(); return; }
+  if (mode && mode !== 'unknown') DATA_MODE = mode;
+  let b = document.getElementById('demo-banner');
+  if (mode !== 'demo') { if (b) b.remove(); return; }
+  if (b) return;
+  b = document.createElement('div'); b.id = 'demo-banner'; b.setAttribute('role', 'status');
+  b.textContent = 'Demo data: every customer here is made up. Nothing you see or change is live.';
+  document.body.prepend(b);
 }
 // Sends a request as whoever is signed in, and goes back to the sign-in page if they no longer are.
 // Azure puts ORBIT to sleep when nobody is using it, and it wakes up having forgotten who was in. Their SAMSync or Microsoft sign-in is still good, so it asks to come

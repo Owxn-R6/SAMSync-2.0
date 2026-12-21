@@ -23,3 +23,13 @@ psql "<dev connection string>" -c "SET sn_cleanup.commit = 'on'" -f db/ops/servi
 4. When you are done, run the cleanup script.
 
 SAMSync only writes cases back to ServiceNow when the connection is enabled and its `cases` dataset is enabled and set to Bidirectional or Outbound.
+
+## `remove-made-up-data-from-live.sql`
+
+Issue #140. Made-up customers now live only in the separate demo database. This removes the ones that the old `apply-db.ps1` put into the live dev database: the 21 sample customers from `003` and `007` (and everything hanging off them), 003's sample products and notification. The six sample staff (`@dev.example`) are archived rather than deleted. It refuses to run against a database whose name contains `demo`, and stops if any targeted account looks real.
+
+It does a dry run by default. To remove for real:
+
+```powershell
+psql "<live connection string>" -c "SET demo_cleanup.commit = 'on'" -f db/ops/remove-made-up-data-from-live.sql
+```
