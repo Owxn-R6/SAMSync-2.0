@@ -1,4 +1,4 @@
-name: ORBIT - build, test and publish containers
+name: ORBIT - checks on PRs, scheduled publish to GHCR
 
 # Separate from build-containers.yml so SAMSync's own images and triggers are untouched.
 # Only main publishes :latest. Other branches publish their own name, and all of them :sha-<short>.
