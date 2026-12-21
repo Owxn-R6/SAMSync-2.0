@@ -37,6 +37,7 @@ import {
   MasterServer,
   SamDocument,
   ServiceNowAccountMapping,
+  NEW_ACCOUNT_FROM_MAPPING,
   SupportCase,
   TimelineNote,
 } from '../types';
@@ -681,6 +682,7 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
   const updateMapping = (mappingId: string, accountId: string) => {
     const existing = data.mappings.find((m) => m.id === mappingId);
+    const createAccount = accountId === NEW_ACCOUNT_FROM_MAPPING;
     const acc = data.accounts.find((a) => a.id === accountId);
     const optimistic: ServiceNowAccountMapping = {
       ...(existing ?? {
@@ -691,8 +693,8 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
         lastSeen: '',
       }),
       mappedAccountId: acc?.id,
-      mappedAccountName: acc?.name,
-      status: acc ? 'Mapped' : 'Pending',
+      mappedAccountName: createAccount ? existing?.serviceNowAccountName : acc?.name,
+      status: acc || createAccount ? 'Mapped' : 'Pending',
     };
 
     setData((prev) => ({
@@ -703,13 +705,16 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
     void putWithFallback<ServiceNowAccountMapping, ServiceNowAccountMapping>(
       `/mappings/${encodeURIComponent(mappingId)}`,
       role,
-      optimistic,
+      { ...optimistic, createAccount },
       () => optimistic
     )
-      .then((res) => {
+      .then(async (res) => {
         if (!res.fromApi) return;
+        // A customer created from the mapping has to appear in the accounts list too.
+        const accounts = createAccount ? await fetchWithFallback<Account[]>('/accounts', role, data.accounts) : null;
         setData((prev) => ({
           ...prev,
+          accounts: accounts?.fromApi ? accounts.data : prev.accounts,
           mappings: prev.mappings.map((m) => (m.id === mappingId ? res.data : m)),
         }));
       })

@@ -1847,7 +1847,25 @@ public sealed class PostgresSamSyncRepository(
             entity.IdentifierValue = updated.ServiceNowId.Trim();
 
         SharedAccount? account = null;
-        if (Guid.TryParse(updated.MappedAccountId, out var aid))
+        if (updated.CreateAccount && entity.AccountId is null)
+        {
+            account = new SharedAccount
+            {
+                Id = Guid.NewGuid(),
+                Name = entity.ExternalName ?? entity.IdentifierValue,
+                ServicenowAccountId = entity.IdentifierType == "servicenow_account_id" ? entity.IdentifierValue : null,
+                IsActive = true,
+                CreatedAt = now,
+                CreatedByUserId = actor?.Id,
+                UpdatedAt = now,
+                UpdatedByUserId = actor?.Id
+            };
+            db.Accounts.Add(account);
+            AddAuditLog(actor?.Id, actorEmail, "AccountCreatedFromMapping", "shared", "accounts", account.Id, new { account.Name, entity.IdentifierValue }, now);
+            // Save the customer first: the model has no relationships, so EF could otherwise write the mapping before it.
+            await db.SaveChangesAsync(ct);
+        }
+        else if (Guid.TryParse(updated.MappedAccountId, out var aid))
         {
             account = await db.Accounts.FirstOrDefaultAsync(a => a.Id == aid && a.ArchivedAt == null, ct);
         }
@@ -1879,6 +1897,15 @@ public sealed class PostgresSamSyncRepository(
         entity.UpdatedByUserId = actor?.Id;
 
         AddAuditLog(actor?.Id, actorEmail, "MappingUpdated", "shared", "account_identifiers", entity.Id, new { entity.IdentifierValue, entity.MappingStatus, entity.AccountId }, now);
+        if (account is not null && entity.IdentifierType.StartsWith("servicenow_", StringComparison.Ordinal))
+        {
+            // Make the ServiceNow sync due now, so this customer's cases and contacts link up within minutes, not the hour.
+            var datasets = await (from d in db.ConnectionDatasets
+                                  join c in db.PlatformConnections on d.ConnectionId equals c.Id
+                                  where c.PlatformType == "ServiceNow"
+                                  select d).ToListAsync(ct);
+            foreach (var d in datasets) d.LastPolledAt = null;
+        }
         await db.SaveChangesAsync(ct);
 
         return new ServiceNowAccountMapping

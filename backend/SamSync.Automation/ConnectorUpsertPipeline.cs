@@ -176,6 +176,12 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
             await TouchUnchangedReleaseNotesAsync(db, unchangedExternalIds, now, ct);
         }
 
+        if (string.Equals(connection.PlatformType, "ServiceNow", StringComparison.OrdinalIgnoreCase) &&
+            datasetKey is "accounts" or "cases" or "contacts")
+        {
+            canonicalProjected += await ProjectNewlyMappedAsync(db, connection, datasetKey, existingRecords, now, ct);
+        }
+
         if (string.Equals(connection.PlatformType, "ServiceNow", StringComparison.OrdinalIgnoreCase) && datasetKey == "cases")
         {
             await LinkCaseAssigneesAsync(db, ct);
@@ -190,6 +196,49 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
             CanonicalProjectedCount: canonicalProjected,
             UnmappedAccountCount: unmappedAccounts,
             SkippedEchoCount: skippedEcho);
+    }
+
+    /// <summary>
+    /// Stored ServiceNow records that were waiting for their account, and whose account has since been mapped on the
+    /// mappings page, are projected again. Their customer, cases and contacts then link up without ServiceNow changing them.
+    /// </summary>
+    private async Task<int> ProjectNewlyMappedAsync(
+        PlatformDbContext db,
+        SharedPlatformConnection connection,
+        string datasetKey,
+        IReadOnlyList<SharedConnectorRecord> stored,
+        DateTimeOffset now,
+        CancellationToken ct)
+    {
+        // Records projected in this run that resolved already have an account, so only the unchanged waiting ones remain.
+        var waiting = stored.Where(r => r.AccountId == null && r.ArchivedAt == null).ToList();
+        if (waiting.Count == 0) return 0;
+
+        var mapped = (await db.AccountIdentifiers.AsNoTracking()
+                .Where(i => i.AccountId != null && i.ArchivedAt == null &&
+                            (i.IdentifierType == "servicenow_account_id" || i.IdentifierType == "servicenow_acct_number"))
+                .Select(i => i.IdentifierValue)
+                .ToListAsync(ct))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (mapped.Count == 0) return 0;
+
+        var projected = 0;
+        foreach (var record in waiting)
+        {
+            using var doc = JsonDocument.Parse(record.PayloadJson);
+            var root = doc.RootElement;
+            var accountRef = datasetKey == "accounts" ? GetString(root, "sys_id") ?? record.ExternalId : GetString(root, "account");
+            if (string.IsNullOrWhiteSpace(accountRef) || !mapped.Contains(accountRef.Trim())) continue;
+
+            var projection = await ProjectCanonicalAsync(
+                db, connection, datasetKey, record.ExternalId, record.PayloadJson, root, record.SourceUpdatedAt, record.Id, now, ct);
+            record.AccountId = projection.AccountId;
+            record.CanonicalEntityTable = projection.CanonicalEntityTable;
+            record.CanonicalEntityId = projection.CanonicalEntityId;
+            if (projection.Projected) projected++;
+        }
+
+        return projected;
     }
 
     /// <summary>
@@ -450,39 +499,38 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
         var name = GetString(root, "name") ?? number ?? sysId;
         var accountManager = GetString(root, "u_account_manager");
 
-        var account = await FindAccountAsync(db, sysId, connection.AccountId, ct);
-        var isNew = account is null;
+        var accountId = await ResolveAccountIdAsync(
+                db,
+                connection,
+                [
+                    ("servicenow_account_id", sysId),
+                    ("servicenow_acct_number", number)
+                ],
+                ct)
+            ?? connection.AccountId;
+        var account = accountId is Guid aid
+            ? db.Accounts.Local.FirstOrDefault(a => a.Id == aid) ?? await db.Accounts.FirstOrDefaultAsync(a => a.Id == aid, ct)
+            : null;
+
         if (account is null)
         {
-            account = new SharedAccount
-            {
-                Id = Guid.NewGuid(),
-                Name = name,
-                ServicenowAccountId = sysId,
-                AccountManager = accountManager,
-                IsActive = true,
-                CreatedAt = now,
-                UpdatedAt = now
-            };
-            db.Accounts.Add(account);
-            // Save the account on its own first. The model has no relationships, so EF could otherwise insert its
-            // identifiers or staged record before it, and Postgres rejects that (account_identifiers_account_id_fkey).
-            await db.SaveChangesAsync(ct);
+            // ServiceNow never creates SAMSync customers (Owen, 2026-12-21). The account waits on the ServiceNow account
+            // mappings page, where someone maps it to an existing customer or creates one from it.
+            await UpsertAccountIdentifierAsync(db, null, "servicenow_account_id", sysId, name, connection.TenantOrSiteKey, isPrimary: true, now, ct);
+            return (null, null, null, false, true);
         }
-        else
+
+        // The customer's name is SAMSync's, not ServiceNow's: it may have been mapped to a customer with a different name.
+        account.ServicenowAccountId ??= sysId;
+        if (!string.IsNullOrWhiteSpace(accountManager))
         {
-            account.Name = name;
-            account.ServicenowAccountId ??= sysId;
-            if (!string.IsNullOrWhiteSpace(accountManager))
-            {
-                account.AccountManager = accountManager;
-            }
-            account.UpdatedAt = now;
+            account.AccountManager = accountManager;
         }
+        account.UpdatedAt = now;
 
         AddAuditLog(
             db,
-            isNew ? "AccountCreatedFromConnector" : "AccountUpdatedFromConnector",
+            "AccountUpdatedFromConnector",
             "accounts",
             account.Id,
             new { connectionId = connection.Id, servicenowAccountId = sysId, name = account.Name, number },
@@ -1238,26 +1286,6 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
             now);
 
         return entity;
-    }
-
-    private static async Task<SharedAccount?> FindAccountAsync(
-        PlatformDbContext db,
-        string servicenowAccountId,
-        Guid? fallbackAccountId,
-        CancellationToken ct)
-    {
-        var acct = db.Accounts.Local.FirstOrDefault(a => a.ServicenowAccountId == servicenowAccountId)
-            ?? await db.Accounts.FirstOrDefaultAsync(a => a.ServicenowAccountId == servicenowAccountId, ct);
-
-        if (acct is not null) return acct;
-
-        if (fallbackAccountId.HasValue)
-        {
-            return db.Accounts.Local.FirstOrDefault(a => a.Id == fallbackAccountId.Value)
-                ?? await db.Accounts.FirstOrDefaultAsync(a => a.Id == fallbackAccountId.Value, ct);
-        }
-
-        return null;
     }
 
     private static async Task<Guid?> ResolveAccountIdAsync(

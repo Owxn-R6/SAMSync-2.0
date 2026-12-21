@@ -18,7 +18,7 @@ public sealed class ConnectorUpsertPipelineTests
     }
 
     [Fact]
-    public async Task UpsertAndProject_IsIdempotentOnUnchangedSha256_AndReprojectsOnChange()
+    public async Task UpsertAndProject_ServiceNowAccount_WaitsForMapping_ThenLinksWithoutRenaming()
     {
         await using var db = CreateInMemoryDb();
         var pipeline = new ConnectorUpsertPipeline(NullLogger<ConnectorUpsertPipeline>.Instance);
@@ -41,41 +41,52 @@ public sealed class ConnectorUpsertPipelineTests
                 SourceUpdatedAt: DateTimeOffset.UtcNow)
         };
 
+        // ServiceNow never creates a customer: the account waits on the mappings page.
         var first = await pipeline.UpsertAndProjectAsync(db, conn, null, "accounts", recordsV1);
         Assert.Equal(1, first.InsertedCount);
-        Assert.Equal(0, first.UpdatedCount);
-        Assert.Equal(0, first.UnchangedCount);
-        Assert.Equal(1, first.CanonicalProjectedCount);
-
-        var auditCountAfterFirst = await db.AuditLogs.CountAsync();
-        Assert.True(auditCountAfterFirst >= 3); // connector_records + accounts + account_identifiers
+        Assert.Equal(0, first.CanonicalProjectedCount);
+        Assert.Equal(1, first.UnmappedAccountCount);
+        Assert.Empty(await db.Accounts.ToListAsync());
+        var pending = await db.AccountIdentifiers.SingleAsync();
+        Assert.Equal(("servicenow_account_id", "sn-acct-1", "Acme Corp", "Pending"), (pending.IdentifierType, pending.IdentifierValue, pending.ExternalName, pending.MappingStatus));
+        Assert.Null(pending.AccountId);
         Assert.All(await db.AuditLogs.ToListAsync(), a => Assert.Equal("automation", a.SourceApp));
 
-        // Second poll with identical payload -> skipped canonical projection & zero new audit logs
+        // A case for the unmapped account still syncs, with no customer yet
+        await pipeline.UpsertAndProjectAsync(db, conn, null, "cases",
+            [new("case-1", """{"sys_id":"case-1","number":"CS001","account":"sn-acct-1","short_description":"Agents down"}""", DateTimeOffset.UtcNow)]);
+        Assert.Null((await db.Cases.SingleAsync()).AccountId);
+
+        // Unchanged and still unmapped: nothing is projected, nothing is audited
+        var auditCount = await db.AuditLogs.CountAsync();
         var second = await pipeline.UpsertAndProjectAsync(db, conn, null, "accounts", recordsV1);
-        Assert.Equal(0, second.InsertedCount);
-        Assert.Equal(0, second.UpdatedCount);
         Assert.Equal(1, second.UnchangedCount);
         Assert.Equal(0, second.CanonicalProjectedCount);
-        Assert.Equal(auditCountAfterFirst, await db.AuditLogs.CountAsync());
+        Assert.Equal(auditCount, await db.AuditLogs.CountAsync());
 
-        // Third poll with changed payload -> updates staging + canonical account
-        var recordsV2 = new List<ConnectorPolledRecord>
-        {
-            new(
-                ExternalId: "sn-acct-1",
-                PayloadJson: """{"sys_id":"sn-acct-1","number":"ACCT001","name":"Acme Corporation","u_account_manager":"Bob"}""",
-                SourceUpdatedAt: DateTimeOffset.UtcNow)
-        };
+        // Someone maps it to an existing customer with its own name
+        var acct = new SharedAccount { Id = Guid.NewGuid(), Name = "Acme (SAMSync)", IsActive = true };
+        db.Accounts.Add(acct);
+        pending.AccountId = acct.Id;
+        pending.MappingStatus = "Mapped";
+        await db.SaveChangesAsync();
 
-        var third = await pipeline.UpsertAndProjectAsync(db, conn, null, "accounts", recordsV2);
-        Assert.Equal(0, third.InsertedCount);
-        Assert.Equal(1, third.UpdatedCount);
+        // The next polls link the waiting account record and its case, though ServiceNow changed neither
+        var third = await pipeline.UpsertAndProjectAsync(db, conn, null, "accounts", []);
         Assert.Equal(1, third.CanonicalProjectedCount);
+        Assert.Equal(acct.Id, (await db.ConnectorRecords.SingleAsync(r => r.ExternalId == "sn-acct-1")).AccountId);
+        Assert.Equal("sn-acct-1", (await db.Accounts.SingleAsync()).ServicenowAccountId);
+        Assert.True(await db.AccountIdentifiers.AnyAsync(i => i.IdentifierType == "servicenow_acct_number" && i.AccountId == acct.Id));
+        await pipeline.UpsertAndProjectAsync(db, conn, null, "cases", []);
+        Assert.Equal(acct.Id, (await db.Cases.SingleAsync()).AccountId);
 
-        var acct = await db.Accounts.SingleAsync();
-        Assert.Equal("Acme Corporation", acct.Name);
-        Assert.Equal("Bob", acct.AccountManager);
+        // A later change in ServiceNow updates the account manager but never renames the customer
+        var fourth = await pipeline.UpsertAndProjectAsync(db, conn, null, "accounts",
+            [new("sn-acct-1", """{"sys_id":"sn-acct-1","number":"ACCT001","name":"Acme Corporation","u_account_manager":"Bob"}""", DateTimeOffset.UtcNow)]);
+        Assert.Equal(1, fourth.UpdatedCount);
+        var after = await db.Accounts.SingleAsync();
+        Assert.Equal("Acme (SAMSync)", after.Name);
+        Assert.Equal("Bob", after.AccountManager);
     }
 
     // ServiceNow is polled with sysparm_display_value=all, so every field arrives as {"value","display_value"}
@@ -95,6 +106,12 @@ public sealed class ConnectorUpsertPipelineTests
         [
             new("acc-sys-1", """{"sys_id":{"value":"acc-sys-1","display_value":"acc-sys-1"},"number":{"value":"ACCT0000001","display_value":"ACCT0000001"},"name":{"value":"Test Co","display_value":"Test Co"}}""", DateTimeOffset.UtcNow)
         ]);
+        await db.SaveChangesAsync();
+        var identifier = await db.AccountIdentifiers.SingleAsync(i => i.IdentifierValue == "acc-sys-1");
+        var testCo = new SharedAccount { Id = Guid.NewGuid(), Name = "Test Co", IsActive = true };
+        db.Accounts.Add(testCo);
+        identifier.AccountId = testCo.Id;
+        identifier.MappingStatus = "Mapped";
         await db.SaveChangesAsync();
 
         var summary = await pipeline.UpsertAndProjectAsync(db, conn, null, "cases",

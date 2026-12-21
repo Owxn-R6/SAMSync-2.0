@@ -505,6 +505,9 @@ export interface SupportCase {
   closedAt?: string;
 }
 
+/** The mapping page's select value for "create a new customer from this ServiceNow account". */
+export const NEW_ACCOUNT_FROM_MAPPING = '__new__';
+
 export interface ServiceNowAccountMapping {
   id: string;
   serviceNowAccountName: string;
@@ -514,6 +517,8 @@ export interface ServiceNowAccountMapping {
   status: 'Pending' | 'Mapped' | 'Ignored';
   firstSeen: string;
   lastSeen: string;
+  /** Request only: create a new SAMSync customer from this ServiceNow account and map it. */
+  createAccount?: boolean;
 }
 
 export interface AppUser {
