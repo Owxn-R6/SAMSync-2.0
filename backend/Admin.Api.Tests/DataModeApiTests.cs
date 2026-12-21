@@ -1,0 +1,123 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Security.Claims;
+using System.Text.Encodings.Web;
+using System.Text.Json.Nodes;
+using Admin.Api.Auth;
+using Admin.Api.Controllers;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using SamSyncOrbit.SharedData;
+using SamSyncOrbit.SharedData.Entities;
+using Xunit;
+
+namespace Admin.Api.Tests;
+
+/// <summary>Issue #140: only admins flip the live/demo switch, every change is audited, and demo needs a ready demo database.</summary>
+public sealed class DataModeApiTests(WebApplicationFactory<Program> factory) : IClassFixture<WebApplicationFactory<Program>>
+{
+    private static string _role = "Admin";
+    private readonly string _liveName = $"dm-live-{Guid.NewGuid():N}";
+    private readonly string _demoName = $"dm-demo-{Guid.NewGuid():N}";
+
+    private PlatformDbContext Db(string name) => new(new DbContextOptionsBuilder<PlatformDbContext>().UseInMemoryDatabase(name).Options);
+
+    private HttpClient Client(bool withDemo, string role = "Admin")
+    {
+        _role = role;
+        var liveName = _liveName;
+        var demoName = _demoName;
+        return factory.WithWebHostBuilder(builder =>
+        {
+            builder.UseSetting("ConnectionStrings:Default", "Host=127.0.0.1;Port=5432;Database=fake_db;Username=fake;Password=fake");
+            builder.UseSetting("AUTH_SIGNING_KEY", "test-signing-key-at-least-32-chars-0123456789");
+            builder.ConfigureTestServices(services =>
+            {
+                foreach (var d in services.Where(d => d.ServiceType == typeof(IHostedService) || d.ServiceType == typeof(PlatformDbContext)
+                             || d.ServiceType == typeof(DemoDatabase)
+                             || (d.ServiceType.IsGenericType && d.ServiceType.GenericTypeArguments.Contains(typeof(PlatformDbContext)))).ToList())
+                    services.Remove(d);
+                services.AddDbContext<PlatformDbContext>(o => o.UseInMemoryDatabase(liveName));
+                if (withDemo) services.AddSingleton(new DemoDatabase(() => Db(demoName)));
+                services.AddTransient<RoleAuthHandler>();
+                services.PostConfigure<AuthenticationOptions>(o =>
+                {
+                    if (o.SchemeMap.TryGetValue(AdminSignedCookieAuthHandler.SchemeName, out var scheme)) scheme.HandlerType = typeof(RoleAuthHandler);
+                });
+            });
+        }).CreateClient();
+    }
+
+    [Fact]
+    public async Task Only_admins_can_read_or_change_the_switch()
+    {
+        var client = Client(withDemo: true, role: "Lead");
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/data-mode")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PutAsJsonAsync("/api/data-mode", new { mode = "demo" })).StatusCode);
+    }
+
+    [Fact]
+    public async Task Demo_is_refused_until_a_demo_database_with_customers_exists()
+    {
+        Assert.Equal(HttpStatusCode.BadRequest, (await Client(true).PutAsJsonAsync("/api/data-mode", new { mode = "staging" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await Client(false).PutAsJsonAsync("/api/data-mode", new { mode = "demo" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await Client(true).PutAsJsonAsync("/api/data-mode", new { mode = "demo" })).StatusCode);
+        await using var live = Db(_liveName);
+        Assert.Empty(live.AppSettings);
+    }
+
+    [Fact]
+    public async Task Switching_records_the_mode_audits_it_and_copies_staff_into_demo()
+    {
+        await using (var live = Db(_liveName))
+        {
+            live.Users.Add(new SharedUser { Id = AdminDemoAuthHandler.DemoAdminId, FullName = "Test Admin", Email = "admin@corp.example", AppRole = "Admin" });
+            live.AppSettings.Add(new SharedAppSetting { Key = DataModes.SettingKey, Value = DataModes.Live });
+            await live.SaveChangesAsync();
+        }
+        await using (var demo = Db(_demoName))
+        {
+            demo.Accounts.Add(new SharedAccount { Id = Guid.NewGuid(), Name = "Contoso Pharma" });
+            await demo.SaveChangesAsync();
+        }
+
+        var client = Client(withDemo: true);
+        Assert.Equal(HttpStatusCode.OK, (await client.PutAsJsonAsync("/api/data-mode", new { mode = "DEMO" })).StatusCode);
+        var state = await client.GetFromJsonAsync<JsonObject>("/api/data-mode");
+        Assert.Equal("demo", (string?)state!["mode"]);
+        Assert.Equal("Test Admin", (string?)state["updatedBy"]);
+
+        Assert.Equal(HttpStatusCode.OK, (await client.PutAsJsonAsync("/api/data-mode", new { mode = "live" })).StatusCode);
+
+        await using var liveCheck = Db(_liveName);
+        Assert.Equal(DataModes.Live, (await liveCheck.AppSettings.SingleAsync()).Value);
+        var audits = await liveCheck.AuditLogs.Where(a => a.Action == "DataModeChanged").OrderBy(a => a.OccurredAt).ToListAsync();
+        Assert.Equal(2, audits.Count);
+        Assert.All(audits, a => Assert.Equal(AdminDemoAuthHandler.DemoAdminId, a.ActorUserId));
+        Assert.Contains("\"to\":\"demo\"", audits[0].DiffJson);
+        await using var demoCheck = Db(_demoName);
+        Assert.True(await demoCheck.Users.AnyAsync(u => u.Id == AdminDemoAuthHandler.DemoAdminId));
+        Assert.Empty(demoCheck.AppSettings);
+    }
+
+    private sealed class RoleAuthHandler(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder)
+        : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
+    {
+        protected override Task<AuthenticateResult> HandleAuthenticateAsync()
+        {
+            var identity = new ClaimsIdentity(
+            [
+                new Claim(ClaimTypes.NameIdentifier, AdminDemoAuthHandler.DemoAdminId.ToString()),
+                new Claim(ClaimTypes.Name, "Test Admin"),
+                new Claim(ClaimTypes.Role, _role),
+            ], AdminSignedCookieAuthHandler.SchemeName);
+            return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), AdminSignedCookieAuthHandler.SchemeName)));
+        }
+    }
+}

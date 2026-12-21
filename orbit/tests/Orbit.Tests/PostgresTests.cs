@@ -17,13 +17,15 @@ using static Program;
 
 static class PostgresTests
 {
-    // KEEP IN STEP with db/001, 002 and 004 in SAMSync's repository. Only the parts ORBIT uses
+    // KEEP IN STEP with db/001, 002, 004 and 032 in SAMSync's repository. Only the parts ORBIT uses
     const string Tables = @"CREATE EXTENSION IF NOT EXISTS citext; CREATE SCHEMA shared; CREATE SCHEMA orbit;
 CREATE TABLE shared.users (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), entra_oid uuid UNIQUE, full_name text NOT NULL, email citext NOT NULL UNIQUE, app_role text NOT NULL DEFAULT 'ReadOnly', team_name text, is_active boolean NOT NULL DEFAULT true, updated_at timestamptz NOT NULL DEFAULT now(), archived_at timestamptz);
 CREATE TABLE shared.local_credentials (user_id uuid PRIMARY KEY REFERENCES shared.users(id) ON DELETE CASCADE, password_hash text NOT NULL, must_change_password boolean NOT NULL DEFAULT true, failed_attempts integer NOT NULL DEFAULT 0, locked_until timestamptz, last_login_at timestamptz, password_updated_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now());
 CREATE TABLE shared.audit_log (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), actor_user_id uuid REFERENCES shared.users(id), source_app text NOT NULL CHECK (source_app IN ('samsync', 'orbit', 'automation', 'notification')), action text NOT NULL, entity_schema text NOT NULL, entity_table text NOT NULL, entity_id uuid, diff_json jsonb NOT NULL DEFAULT '{}'::jsonb, occurred_at timestamptz NOT NULL DEFAULT now());
 CREATE TABLE orbit.configurations (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), config_key text NOT NULL, environment_stage text NOT NULL DEFAULT 'Production' CHECK (environment_stage IN ('Staging', 'Production')), is_active boolean NOT NULL DEFAULT true, value_json jsonb NOT NULL DEFAULT '{}'::jsonb, updated_by_user_id uuid REFERENCES shared.users(id), updated_at timestamptz NOT NULL DEFAULT now(), UNIQUE (config_key, environment_stage));
-INSERT INTO orbit.configurations (config_key, value_json) VALUES ('orbit.engagement', '{""old"": ""orbit""}');";
+INSERT INTO orbit.configurations (config_key, value_json) VALUES ('orbit.engagement', '{""old"": ""orbit""}');
+CREATE TABLE shared.app_settings (key text PRIMARY KEY, value text NOT NULL, updated_at timestamptz NOT NULL DEFAULT now(), updated_by_user_id uuid REFERENCES shared.users(id));
+INSERT INTO shared.app_settings (key, value) VALUES ('data_mode', 'live');";
 
     // What SAMSync puts in its cookie (SessionTokenPayload), so both are checked against the real shape
     sealed record Theirs(Guid UserId, string Email, long ExpiresAtUnix, bool RememberMe = false, Guid? ImpersonatingUserId = null, Guid? ImpersonationSessionId = null);
@@ -69,13 +71,39 @@ INSERT INTO orbit.configurations (config_key, value_json) VALUES ('orbit.engagem
                 {
                     Do(owner, Tables);
                     // The least ORBIT can work with. Give its real login this and no more
-                    Do(owner, "GRANT USAGE ON SCHEMA shared, orbit TO " + login + "; GRANT SELECT ON shared.users TO " + login + "; GRANT SELECT, UPDATE ON shared.local_credentials TO " + login + "; GRANT INSERT ON shared.audit_log TO " + login + "; GRANT SELECT, INSERT, UPDATE ON orbit.configurations TO " + login);
+                    Do(owner, "GRANT USAGE ON SCHEMA shared, orbit TO " + login + "; GRANT SELECT ON shared.users TO " + login + "; GRANT SELECT, UPDATE ON shared.local_credentials TO " + login + "; GRANT INSERT ON shared.audit_log TO " + login + "; GRANT SELECT, INSERT, UPDATE ON orbit.configurations TO " + login + "; GRANT SELECT ON shared.app_settings TO " + login);
+                    Modes(owner, asOrbit);
                     Saving(owner, asOrbit); Everything(owner, asOrbit); Stored(owner, asOrbit, login); Papers(owner, asOrbit, login);
                 }
             }
             finally { NpgsqlConnection.ClearAllPools(); Do(all, "DROP DATABASE " + name + " WITH (FORCE)"); Do(all, "DROP ROLE " + login); }
         }
         return true;
+    }
+
+    // Issue #140: the admin console's live/demo switch. Unreadable, unknown, or demo with no demo database: ORBIT shows nothing
+    static void Modes(NpgsqlDataSource owner, string asOrbit)
+    {
+        Section("The live / demo data switch");
+        using (var orbit = NpgsqlDataSource.Create(asOrbit))
+        {
+            var mode = new DataMode(orbit, TimeSpan.Zero);
+            Check("it reads live from the live database", mode.Now() == DataMode.Live);
+            Do(owner, "UPDATE shared.app_settings SET value = 'demo'"); Check("and demo when the admin console says so", mode.Now() == DataMode.Demo);
+            Do(owner, "UPDATE shared.app_settings SET value = 'staging'"); Check("anything else counts as not knowing", mode.Now() == null);
+            Do(owner, "DELETE FROM shared.app_settings"); Check("as does no setting at all", mode.Now() == null);
+            Do(owner, "INSERT INTO shared.app_settings (key, value) VALUES ('data_mode', 'demo')");
+        }
+        var s = With("ORBIT_SIGNIN", "samsync", "ConnectionStrings__Default", asOrbit, "AUTH_SIGNING_KEY", signingKey);
+        WebTests.Open(s, null, () =>
+        {
+            using (var r = http.Send(new HttpRequestMessage(HttpMethod.Post, WebTests.Address + "/api") { Content = new StringContent("{\"op\":\"status\"}", Encoding.UTF8, "application/json") }))
+            {
+                string body = r.Content.ReadAsStringAsync().Result;
+                Check("demo with no demo database shows nothing, and never falls back to live", body.Contains("showing neither") && r.Headers.TryGetValues(OrbitWeb.DataModeHeader, out var said) && said.Single() == "demo");
+            }
+        });
+        Do(owner, "UPDATE shared.app_settings SET value = 'live'");
     }
 
 #pragma warning disable CA2100 // only names made above, never anything typed

@@ -70,7 +70,7 @@ public sealed class AuthController(
     [Authorize]
     public async Task<IActionResult> Me(CancellationToken ct)
     {
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetLivePlatformDb();
         if (db is null)
         {
             return Ok(new
@@ -129,7 +129,7 @@ public sealed class AuthController(
     [EnableRateLimiting(AuthRateLimits.Login)]
     public async Task<IActionResult> Login([FromBody] LoginRequest request, CancellationToken ct)
     {
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetLivePlatformDb();
         if (db is null)
         {
             return StatusCode(StatusCodes.Status503ServiceUnavailable,
@@ -353,7 +353,7 @@ public sealed class AuthController(
         var adminUserIdRaw = User.FindFirstValue(SignedCookieAuthHandler.ImpersonatedByUserIdClaim);
         if (!string.IsNullOrWhiteSpace(adminUserIdRaw))
         {
-            var db = services.GetService<PlatformDbContext>();
+            var db = services.GetLivePlatformDb();
             if (db is not null && Guid.TryParse(adminUserIdRaw, out var adminUserId))
             {
                 Guid? targetUserId = Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var parsedTarget)
@@ -402,7 +402,7 @@ public sealed class AuthController(
                 new { error = "Password cannot be changed while impersonating another user." });
         }
 
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetLivePlatformDb();
         if (db is null)
         {
             return StatusCode(StatusCodes.Status503ServiceUnavailable,
@@ -476,7 +476,7 @@ public sealed class AuthController(
             return BadRequest(new { error = "Please enter a valid work email address." });
         }
 
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetLivePlatformDb();
         var email = request.Email.Trim();
 
         if (db is not null)
@@ -544,7 +544,7 @@ public sealed class AuthController(
     [EnableRateLimiting(AuthRateLimits.Requests)]
     public async Task<IActionResult> RequestAccess([FromBody] SubmitAccessRequest request, CancellationToken ct)
     {
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetLivePlatformDb();
         if (db is null)
         {
             return StatusCode(StatusCodes.Status503ServiceUnavailable,
@@ -640,7 +640,7 @@ public sealed class AuthController(
         CancellationToken ct)
     {
         var now = DateTimeOffset.UtcNow;
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetLivePlatformDb();
 
         if (db is null)
         {
@@ -739,7 +739,7 @@ public sealed class AuthController(
     [AllowAnonymous]
     public async Task<IActionResult> ConsumeImpersonationHandoff([FromQuery] string? token, CancellationToken ct)
     {
-        var db = services.GetService<PlatformDbContext>();
+        var db = services.GetLivePlatformDb();
         if (db is null)
         {
             return Redirect("/");

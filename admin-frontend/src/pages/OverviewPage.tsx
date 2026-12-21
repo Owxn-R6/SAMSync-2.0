@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ExternalLink, RefreshCw } from 'lucide-react';
 import { adminApi } from '../api/adminApi';
+import { DataModeCard } from '../components/DataModeCard';
 import {
   AccessRequest,
   AdminUser,
@@ -107,6 +108,8 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ health, onRefreshGlo
           )}
         </div>
       </div>
+
+      <DataModeCard />
 
       <div className="kpi-grid">
         <Link to="/users" className="kpi-card" style={{ textDecoration: 'none', color: 'inherit' }}>

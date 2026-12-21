@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using Admin.Api.Auth;
 using Admin.Api.Data;
 using Admin.Api.Services;
@@ -37,6 +38,11 @@ builder.Services.AddCors(options =>
 if (usePostgres)
 {
     builder.Services.AddSharedPostgres(pgConnection!);
+    // Issue #140: the demo database, only opened to check it and copy staff into it when switching to demo.
+    var demoConnection = builder.Configuration.GetConnectionString("Demo");
+    if (!string.IsNullOrWhiteSpace(demoConnection))
+        builder.Services.AddSingleton(new Admin.Api.Controllers.DemoDatabase(() => new PlatformDbContext(
+            new DbContextOptionsBuilder<PlatformDbContext>().UseNpgsql(demoConnection).UseSnakeCaseNamingConvention().Options)));
     builder.Services.AddHostedService<AdminSchemaBootstrapService>();
     builder.Services.AddHostedService<DocumentStudioSeederHostedService>();
     builder.Services.AddAuthentication(AdminSignedCookieAuthHandler.SchemeName)

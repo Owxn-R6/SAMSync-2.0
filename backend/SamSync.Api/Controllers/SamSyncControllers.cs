@@ -1,3 +1,4 @@
+using SamSyncOrbit.SharedData;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -26,6 +27,8 @@ public sealed class HealthController(ISamSyncRepository repo, IConfiguration con
             service = "SamSync.Api",
             version = "2.0.0",
             dataMode = mode,
+            // Issue #140: which data the pages are showing, for SAMSync's demo banner.
+            dataSource = HttpContext.RequestServices.GetService<ActiveDataMode>() is { IsResolved: true } active ? active.Current : DataModes.Live,
             dbConnected = dbOk,
             adminConsoleUrl = string.IsNullOrWhiteSpace(adminConsoleUrl) ? null : adminConsoleUrl,
             orbitUrl,

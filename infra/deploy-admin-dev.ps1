@@ -136,6 +136,8 @@ $pgConn = az containerapp secret show -g $ResourceGroup -n $SamSyncApiAppName --
 if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($pgConn)) {
     throw "Could not read 'pg-conn' secret from '$SamSyncApiAppName'."
 }
+# Issue #140: the same server's separate demo database (made-up customers only), for the admin console's live/demo switch
+$pgDemoConn = $pgConn -replace 'Database=[^;]+', 'Database=samsync_orbit_demo'
 $signingKey = az containerapp secret show -g $ResourceGroup -n $SamSyncApiAppName --secret-name 'auth-signing-key' --only-show-errors --query "value" -o tsv 2>$null
 if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($signingKey)) {
     throw "Could not read 'auth-signing-key' secret from '$SamSyncApiAppName'."
@@ -166,6 +168,7 @@ $envVars = @(
     "AUTO_ENGINE_URL=$autoUrl"
     "SAMSYNC_SITE_URL=$samsyncSiteUrl"
     'ConnectionStrings__Default=secretref:pg-conn'
+    'ConnectionStrings__Demo=secretref:pg-demo-conn'
     'AUTH_SIGNING_KEY=secretref:auth-signing-key'
 )
 if ($orbitExists) { $envVars += "ORBIT_SITE_URL=$orbitSiteUrl" }
@@ -175,6 +178,7 @@ if ($miInfo -and $miInfo.clientId) { $envVars += "AZURE_CLIENT_ID=$($miInfo.clie
 
 $secretsPayload = @(
     @{ name = 'pg-conn'; value = $pgConn }
+    @{ name = 'pg-demo-conn'; value = $pgDemoConn }
     @{ name = 'auth-signing-key'; value = $signingKey }
 )
 if (-not [string]::IsNullOrWhiteSpace($internalKey)) {
@@ -185,7 +189,7 @@ if (-not [string]::IsNullOrWhiteSpace($ghcrPat)) {
 }
 
 if ([string]::IsNullOrWhiteSpace($adminExists)) {
-    $initialSecrets = @('pg-conn=pending-sync', 'auth-signing-key=pending-sync')
+    $initialSecrets = @('pg-conn=pending-sync', 'pg-demo-conn=pending-sync', 'auth-signing-key=pending-sync')
     if (-not [string]::IsNullOrWhiteSpace($internalKey)) {
         $initialSecrets += 'internal-service-key=pending-sync'
     }
@@ -220,6 +224,7 @@ if ([string]::IsNullOrWhiteSpace($adminExists)) {
     $actualRegSecretRef = az containerapp show -g $ResourceGroup -n $AdminAppName --only-show-errors --query "properties.configuration.registries[0].passwordSecretRef" -o tsv 2>$null
     $finalSecretsPayload = @(
         @{ name = 'pg-conn'; value = $pgConn }
+        @{ name = 'pg-demo-conn'; value = $pgDemoConn }
         @{ name = 'auth-signing-key'; value = $signingKey }
     )
     if (-not [string]::IsNullOrWhiteSpace($internalKey)) {
@@ -241,6 +246,7 @@ if ([string]::IsNullOrWhiteSpace($adminExists)) {
     $actualRegSecretRef = az containerapp show -g $ResourceGroup -n $AdminAppName --only-show-errors --query "properties.configuration.registries[0].passwordSecretRef" -o tsv 2>$null
     $finalSecretsPayload = @(
         @{ name = 'pg-conn'; value = $pgConn }
+        @{ name = 'pg-demo-conn'; value = $pgDemoConn }
         @{ name = 'auth-signing-key'; value = $signingKey }
     )
     if (-not [string]::IsNullOrWhiteSpace($internalKey)) {

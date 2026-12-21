@@ -111,6 +111,8 @@ $pgConn = az containerapp secret show -g $ResourceGroup -n $SamSyncApiAppName --
 if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($pgConn)) {
     throw "Could not read 'pg-conn' secret from '$SamSyncApiAppName'."
 }
+# Issue #140: the same server's separate demo database (made-up customers only), for the admin console's live/demo switch
+$pgDemoConn = $pgConn -replace 'Database=[^;]+', 'Database=samsync_orbit_demo'
 $signingKey = az containerapp secret show -g $ResourceGroup -n $SamSyncApiAppName --secret-name 'auth-signing-key' --only-show-errors --query "value" -o tsv 2>$null
 if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($signingKey)) {
     throw "Could not read 'auth-signing-key' secret from '$SamSyncApiAppName'."
@@ -132,7 +134,7 @@ $oldApp = az containerapp show -g $ResourceGroup -n $ApiAppName --only-show-erro
 if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($oldApp)) {
     $old = $oldApp | ConvertFrom-Json
     # Azure replaces the whole list of secrets at once, so any this script doesn't know about are carried over
-    foreach ($n in @($old.secrets | Where-Object { $_ -and $_ -notin 'pg-conn', 'auth-signing-key', 'orbit-lock-key', $ghcrSecretName })) {
+    foreach ($n in @($old.secrets | Where-Object { $_ -and $_ -notin 'pg-conn', 'pg-demo-conn', 'auth-signing-key', 'orbit-lock-key', $ghcrSecretName })) {
         $v = az containerapp secret show -g $ResourceGroup -n $ApiAppName --secret-name $n --only-show-errors --query "value" -o tsv 2>$null
         if ($LASTEXITCODE -ne 0) { throw "Could not read ORBIT's secret '$n', so nothing has been changed. Try again." }
         $others += @{ name = $n; value = [string]$v }
@@ -160,6 +162,7 @@ $apiEnvVars = @(
     "AUTO_ENGINE_URL=$autoUrl"
     "SAMSYNC_API_URL=https://$SamSyncApiAppName.internal.$defaultDomain"
     'ConnectionStrings__Default=secretref:pg-conn'
+    'ConnectionStrings__Demo=secretref:pg-demo-conn'
     'AUTH_SIGNING_KEY=secretref:auth-signing-key'
     'ORBIT_SIGNIN=samsync'
     "ORBIT_ADMIN_SITE=https://$AdminAppName.$defaultDomain"
@@ -172,6 +175,7 @@ if ($miInfo -and $miInfo.clientId) { $apiEnvVars += "AZURE_CLIENT_ID=$($miInfo.c
 
 $apiSecretsPayload = @(
     @{ name = 'pg-conn'; value = $pgConn }
+    @{ name = 'pg-demo-conn'; value = $pgDemoConn }
     @{ name = 'auth-signing-key'; value = $signingKey }
     @{ name = 'orbit-lock-key'; value = $lockKey }
 ) + $others
@@ -194,7 +198,7 @@ if ([string]::IsNullOrWhiteSpace($apiExists)) {
         '--min-replicas', '0',
         '--max-replicas', '1',
         '--only-show-errors',
-        '--secrets', 'pg-conn=pending-sync', 'auth-signing-key=pending-sync', 'orbit-lock-key=pending-sync'
+        '--secrets', 'pg-conn=pending-sync', 'pg-demo-conn=pending-sync', 'auth-signing-key=pending-sync', 'orbit-lock-key=pending-sync'
     )
     if ($miInfo -and $miInfo.id) {
         $createApiArgs += @('--user-assigned', $miInfo.id)

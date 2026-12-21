@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   BarChart3,
@@ -96,6 +96,9 @@ export const Layout: React.FC = () => {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [apiConnected, setApiConnected] = useState(isAuthenticatedMode);
   const [adminConsoleUrl, setAdminConsoleUrl] = useState<string | null>(null);
+  // Issue #140: 'demo' while the admin console has SAMSync on the demo database
+  const [dataSource, setDataSource] = useState<string | null>(null);
+  const lastDataSource = useRef<string | null>(null);
   // ORBIT's address comes from the API. Running on this PC with no API (demo), it points at ORBIT's local test server instead
   const [orbitUrl, setOrbitUrl] = useState<string | null>(
     import.meta.env.DEV ? 'http://localhost:8797/northstar/index.html' : null
@@ -130,7 +133,14 @@ export const Layout: React.FC = () => {
             const data = (await r.json().catch(() => null)) as {
               adminConsoleUrl?: string | null;
               orbitUrl?: string | null;
+              dataSource?: string;
             } | null;
+            if (!cancelled && data?.dataSource) {
+              // Loaded data belongs to the old database: reload rather than mix live and demo records on screen.
+              if (lastDataSource.current && lastDataSource.current !== data.dataSource) window.location.reload();
+              lastDataSource.current = data.dataSource;
+              setDataSource(data.dataSource);
+            }
             if (!cancelled && data && typeof data.adminConsoleUrl === 'string' && data.adminConsoleUrl) {
               setAdminConsoleUrl(data.adminConsoleUrl);
             }
@@ -465,6 +475,12 @@ export const Layout: React.FC = () => {
               >
                 {stoppingImpersonation ? 'Stopping...' : 'Stop impersonation'}
               </button>
+            </div>
+          )}
+
+          {dataSource === 'demo' && (
+            <div className="demo-data-banner" role="status">
+              Demo data: every customer here is made up. Nothing you see or change is live.
             </div>
           )}
 

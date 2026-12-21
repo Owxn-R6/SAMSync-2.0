@@ -148,6 +148,9 @@ var storageAccountName = take('${cleanPrefix}${environmentName}${uniqueSuffix}',
 var acrName = take('${cleanPrefix}acr${environmentName}${uniqueSuffix}', 50)
 var pgServerName = '${namePrefix}-pg-${environmentName}-${uniqueSuffix}'
 var pgDbName = 'samsync_orbit_${environmentName}'
+// Issue #140: the separate demo database (made-up customers only), shown when the admin console switches to demo data.
+// Only SAMSync's API, ORBIT and the admin console get its connection; connectors and engines only ever see live.
+var pgDemoDbName = 'samsync_orbit_demo'
 var acaEnvName = 'cae-${namePrefix}-${environmentName}'
 // Scale rules for the user-facing apps. Defining any rule replaces Container Apps'
 // implicit HTTP rule, so the HTTP rule is listed explicitly and a request still wakes
@@ -339,6 +342,15 @@ resource postgresDb 'Microsoft.DBforPostgreSQL/flexibleServers/databases@2023-06
   }
 }
 
+resource postgresDemoDb 'Microsoft.DBforPostgreSQL/flexibleServers/databases@2023-06-01-preview' = {
+  parent: postgresServer
+  name: pgDemoDbName
+  properties: {
+    charset: 'UTF8'
+    collation: 'en_US.utf8'
+  }
+}
+
 resource n8nDb 'Microsoft.DBforPostgreSQL/flexibleServers/databases@2023-06-01-preview' = if (enableVisualWorkflow) {
   parent: postgresServer
   name: 'n8n_${environmentName}'
@@ -473,6 +485,10 @@ resource samsyncApiApp 'Microsoft.App/containerApps@2024-03-01' = {
             name: 'pg-conn'
             value: 'Host=${postgresServer.properties.fullyQualifiedDomainName};Database=${pgDbName};Username=${postgresAdminLogin};Password=${postgresAdminPassword};Ssl Mode=Require;'
           }
+          {
+            name: 'pg-demo-conn'
+            value: 'Host=${postgresServer.properties.fullyQualifiedDomainName};Database=${pgDemoDbName};Username=${postgresAdminLogin};Password=${postgresAdminPassword};Ssl Mode=Require;'
+          }
         ],
         empty(authSigningKey) ? [] : [
           {
@@ -530,6 +546,10 @@ resource samsyncApiApp 'Microsoft.App/containerApps@2024-03-01' = {
               {
                 name: 'ConnectionStrings__Default'
                 secretRef: 'pg-conn'
+              }
+              {
+                name: 'ConnectionStrings__Demo'
+                secretRef: 'pg-demo-conn'
               }
             ],
             empty(authSigningKey) ? [] : [
@@ -1026,6 +1046,10 @@ resource orbitApiApp 'Microsoft.App/containerApps@2024-03-01' = if (enableOrbit)
             name: 'pg-conn'
             value: 'Host=${postgresServer.properties.fullyQualifiedDomainName};Database=${pgDbName};Username=${postgresAdminLogin};Password=${postgresAdminPassword};Ssl Mode=Require;'
           }
+          {
+            name: 'pg-demo-conn'
+            value: 'Host=${postgresServer.properties.fullyQualifiedDomainName};Database=${pgDemoDbName};Username=${postgresAdminLogin};Password=${postgresAdminPassword};Ssl Mode=Require;'
+          }
         ],
         !empty(ghcrPassword) ? [
           {
@@ -1123,6 +1147,10 @@ resource orbitApiApp 'Microsoft.App/containerApps@2024-03-01' = if (enableOrbit)
               {
                 name: 'ConnectionStrings__Default'
                 secretRef: 'pg-conn'
+              }
+              {
+                name: 'ConnectionStrings__Demo'
+                secretRef: 'pg-demo-conn'
               }
             ],
             empty(authSigningKey) ? [] : [
@@ -1421,6 +1449,10 @@ resource adminApp 'Microsoft.App/containerApps@2024-03-01' = if (enableAdminCons
             name: 'pg-conn'
             value: 'Host=${postgresServer.properties.fullyQualifiedDomainName};Database=${pgDbName};Username=${postgresAdminLogin};Password=${postgresAdminPassword};Ssl Mode=Require;'
           }
+          {
+            name: 'pg-demo-conn'
+            value: 'Host=${postgresServer.properties.fullyQualifiedDomainName};Database=${pgDemoDbName};Username=${postgresAdminLogin};Password=${postgresAdminPassword};Ssl Mode=Require;'
+          }
         ],
         !empty(ghcrPassword) ? [
           {
@@ -1505,6 +1537,10 @@ resource adminApp 'Microsoft.App/containerApps@2024-03-01' = if (enableAdminCons
               {
                 name: 'ConnectionStrings__Default'
                 secretRef: 'pg-conn'
+              }
+              {
+                name: 'ConnectionStrings__Demo'
+                secretRef: 'pg-demo-conn'
               }
             ],
             enableKeyVault ? [
