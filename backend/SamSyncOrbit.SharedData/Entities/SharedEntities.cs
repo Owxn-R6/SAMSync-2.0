@@ -12,6 +12,7 @@ public sealed class SharedUser
     public string Email { get; set; } = string.Empty;
     public string AppRole { get; set; } = "ReadOnly";
     public string? TeamName { get; set; }
+    public string? SubRole { get; set; }
     public string? Specialties { get; set; }
     public string? ServicenowUserId { get; set; }
     public string? SignatureBlobUri { get; set; }

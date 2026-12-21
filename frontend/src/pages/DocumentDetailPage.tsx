@@ -81,6 +81,7 @@ const AGENT_TEXT_FIELDS: [keyof DocumentAgent, string][] = [
 ];
 
 const MODULE_TOGGLES: { key: keyof DocumentSections; label: string; tabId?: DocTab }[] = [
+  { key: 'includeCoverLogo', label: 'Include Cover Logo' },
   { key: 'includeSignOff', label: 'Include Sign Off', tabId: 'signoff' },
   { key: 'includeCustomerOverview', label: 'Include Customer Overview', tabId: 'overview' },
   { key: 'includeSnowServers', label: 'Include Snow Servers', tabId: 'servers' },

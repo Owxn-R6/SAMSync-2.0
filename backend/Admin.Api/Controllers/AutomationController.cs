@@ -128,6 +128,7 @@ public sealed class AutomationController(
     [HttpPost("rules")]
     public async Task<IActionResult> CreateRule([FromBody] SaveAutomationRulePayload payload, CancellationToken ct)
     {
+        if (ValidateRulePayload(payload) is { } invalid) return BadRequest(new { error = invalid });
         if (!autoClient.IsConfigured)
         {
             var db = serviceProvider.GetService<PlatformDbContext>();
@@ -146,7 +147,7 @@ public sealed class AutomationController(
                     ScheduleIntervalMinutes = Math.Max(5, payload.ScheduleIntervalMinutes),
                     TriggerEventType = payload.TriggerEventType?.Trim(),
                     ConditionsJson = string.IsNullOrWhiteSpace(payload.ConditionsJson) ? "{}" : payload.ConditionsJson,
-                    ActionsJson = string.IsNullOrWhiteSpace(payload.ActionsJson) ? "{}" : payload.ActionsJson,
+                    ActionsJson = string.IsNullOrWhiteSpace(payload.ActionsJson) ? "[]" : payload.ActionsJson,
                     IsEnabled = payload.IsEnabled,
                     IsBuiltIn = false,
                     CreatedByEmail = CurrentEmail(),
@@ -195,6 +196,7 @@ public sealed class AutomationController(
     [HttpPut("rules/{id:guid}")]
     public async Task<IActionResult> UpdateRule(Guid id, [FromBody] SaveAutomationRulePayload payload, CancellationToken ct)
     {
+        if (ValidateRulePayload(payload) is { } invalid) return BadRequest(new { error = invalid });
         if (!autoClient.IsConfigured)
         {
             var db = serviceProvider.GetService<PlatformDbContext>();
@@ -213,7 +215,7 @@ public sealed class AutomationController(
                     rule.ScheduleIntervalMinutes = Math.Max(5, payload.ScheduleIntervalMinutes);
                     rule.TriggerEventType = payload.TriggerEventType?.Trim();
                     rule.ConditionsJson = string.IsNullOrWhiteSpace(payload.ConditionsJson) ? "{}" : payload.ConditionsJson;
-                    rule.ActionsJson = string.IsNullOrWhiteSpace(payload.ActionsJson) ? "{}" : payload.ActionsJson;
+                    rule.ActionsJson = string.IsNullOrWhiteSpace(payload.ActionsJson) ? "[]" : payload.ActionsJson;
                     rule.IsEnabled = payload.IsEnabled;
                     rule.UpdatedAt = DateTimeOffset.UtcNow;
                     return Ok(rule);
@@ -435,6 +437,32 @@ public sealed class AutomationController(
             OccurredAt = DateTimeOffset.UtcNow,
         });
         await db.SaveChangesAsync(ct);
+    }
+
+    // KEEP IN STEP: SamSync.Automation/Program.cs ValidateRuleRequest, so demo mode answers like the engine.
+    private static string? ValidateRulePayload(SaveAutomationRulePayload payload)
+    {
+        if (string.IsNullOrWhiteSpace(payload.Name) || payload.Name.Trim().Length > 120)
+            return "Rule name is required and must be 120 characters or fewer.";
+        if (!IsJsonOfKind(payload.ConditionsJson, JsonValueKind.Object))
+            return "ConditionsJson must be a valid JSON object.";
+        if (!IsJsonOfKind(payload.ActionsJson, JsonValueKind.Array))
+            return "ActionsJson must be a valid JSON array.";
+        return null;
+    }
+
+    private static bool IsJsonOfKind(string? raw, JsonValueKind kind)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return true;
+        try
+        {
+            using var doc = JsonDocument.Parse(raw);
+            return doc.RootElement.ValueKind == kind;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
     }
 
     private static object TryParseErrorBody(string body)

@@ -193,6 +193,7 @@ public sealed class DocumentGenerationTests(WebApplicationFactory<Program> facto
         Assert.True((bool?)created["sections"]!["includeSnowServers"]);
         Assert.False((bool?)created["sections"]!["includeSmaccSettings"]);
         Assert.True((bool?)created["sections"]!["includeAtlasPlatformSettings"]);
+        Assert.True((bool?)created["sections"]!["includeCoverLogo"]); // not sent, so the logo stays
 
         var listRes = await client.GetFromJsonAsync<JsonArray>("/api/documents");
         var fetched = listRes!.First(d => (string?)d!["id"] == docId)!.AsObject();
@@ -222,6 +223,7 @@ public sealed class DocumentGenerationTests(WebApplicationFactory<Program> facto
             format = "Classic Snow Healthcheck",
             sections = new
             {
+                includeCoverLogo = false,
                 includeSignOff = false,
                 includeCustomerOverview = true,
                 includeSnowServers = false,
@@ -251,5 +253,9 @@ public sealed class DocumentGenerationTests(WebApplicationFactory<Program> facto
         Assert.True((bool?)updated["sections"]!["includeSimConnectors"]);
         Assert.False((bool?)updated["sections"]!["includeAdditionalModules"]);
         Assert.True((bool?)updated["sections"]!["includeHealthcheckAdvice"]);
+        Assert.False((bool?)updated["sections"]!["includeCoverLogo"]);
+
+        var refetched = (await client.GetFromJsonAsync<JsonArray>("/api/documents"))!.First(d => (string?)d!["id"] == docId)!.AsObject();
+        Assert.False((bool?)refetched["sections"]!["includeCoverLogo"]);
     }
 }

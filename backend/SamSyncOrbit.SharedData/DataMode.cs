@@ -109,7 +109,7 @@ public static class DemoUserMirror
                 }
                 demo.Users.Add(d = new SharedUser { Id = u.Id });
             }
-            else if (d.FullName == u.FullName && d.Email == u.Email && d.AppRole == u.AppRole && d.TeamName == u.TeamName
+            else if (d.FullName == u.FullName && d.Email == u.Email && d.AppRole == u.AppRole && d.TeamName == u.TeamName && d.SubRole == u.SubRole
                      && d.IsActive == u.IsActive && d.ArchivedAt == u.ArchivedAt)
             {
                 continue;
@@ -118,6 +118,7 @@ public static class DemoUserMirror
             d.Email = u.Email;
             d.AppRole = u.AppRole;
             d.TeamName = u.TeamName;
+            d.SubRole = u.SubRole;
             d.Specialties = u.Specialties;
             d.IsActive = u.IsActive;
             d.ArchivedAt = u.ArchivedAt;

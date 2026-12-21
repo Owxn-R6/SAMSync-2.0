@@ -90,6 +90,63 @@ public sealed class AdminApiTests(WebApplicationFactory<Program> factory) : ICla
     }
 
     [Fact]
+    public async Task Automation_rule_create_defaults_actions_to_array_and_rejects_wrong_shapes()
+    {
+        var client = factory.CreateClient();
+
+        var created = await client.PostAsJsonAsync("/api/automation/rules", new { name = "Default form rule", conditionsJson = "{}", actionsJson = "[]", scheduleIntervalMinutes = 60, isEnabled = true });
+        Assert.Equal(HttpStatusCode.OK, created.StatusCode);
+        var createdBody = (await created.Content.ReadFromJsonAsync<JsonObject>())!;
+        Assert.Equal("[]", (string?)createdBody["actionsJson"]);
+
+        var omitted = await client.PostAsJsonAsync("/api/automation/rules", new { name = "No actions", scheduleIntervalMinutes = 60 });
+        Assert.Equal(HttpStatusCode.OK, omitted.StatusCode);
+        Assert.Equal("[]", (string?)(await omitted.Content.ReadFromJsonAsync<JsonObject>())!["actionsJson"]);
+
+        foreach (var bad in new[] { "{}", "[1,", "\"text\"" })
+        {
+            var res = await client.PostAsJsonAsync("/api/automation/rules", new { name = "Bad", actionsJson = bad });
+            Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
+        }
+
+        var badConditions = await client.PostAsJsonAsync("/api/automation/rules", new { name = "Bad", conditionsJson = "[]" });
+        Assert.Equal(HttpStatusCode.BadRequest, badConditions.StatusCode);
+
+        var id = (string?)createdBody["id"];
+        var badUpdate = await client.PutAsJsonAsync($"/api/automation/rules/{id}", new { name = "Default form rule", actionsJson = "{}" });
+        Assert.Equal(HttpStatusCode.BadRequest, badUpdate.StatusCode);
+    }
+
+    [Fact]
+    public async Task User_sub_role_must_belong_to_the_team_and_round_trips()
+    {
+        var client = factory.CreateClient();
+        object User(string email, string? team, string? subRole, string role = "Support") =>
+            new { fullName = "Sub Role Test", email, role, teamName = team, subRole, isActive = true };
+
+        var created = await client.PostAsJsonAsync("/api/users", User("subrole.ok@example.com", "SAM Technical", "support analyst"));
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var user = (await created.Content.ReadFromJsonAsync<JsonObject>())!["user"]!;
+        Assert.Equal("Support Analyst", (string?)user["subRole"]);
+        Assert.Equal("Support", (string?)user["role"]); // a sub-role doesn't change the permission role
+        var id = (string?)user["id"];
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/users", User("subrole.bad1@example.com", "Delivery", "Consultant"))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/users", User("subrole.bad2@example.com", null, "Consultant"))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/users", User("subrole.bad3@example.com", "SAM Technical", "Architect"))).StatusCode);
+
+        var updated = await client.PutAsJsonAsync($"/api/users/{id}", User("subrole.ok@example.com", "SAM Technical", "Consultant"));
+        Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
+        Assert.Equal("Consultant", (string?)(await updated.Content.ReadFromJsonAsync<JsonObject>())!["subRole"]);
+
+        var cleared = await client.PutAsJsonAsync($"/api/users/{id}", User("subrole.ok@example.com", "SAM Technical", null));
+        Assert.Equal("", (string?)(await cleared.Content.ReadFromJsonAsync<JsonObject>())!["subRole"]);
+
+        var listed = (await client.GetFromJsonAsync<JsonArray>("/api/users"))!.First(u => (string?)u!["id"] == id)!;
+        Assert.Equal("", (string?)listed["subRole"]);
+    }
+
+    [Fact]
     public async Task Users_crud_and_impersonation_handoff_round_trip()
     {
         var client = factory.CreateClient();

@@ -249,7 +249,7 @@ public sealed partial class DocumentHtmlRenderer
         }
         metaSb.Append("</tbody></table>");
 
-        var logoHtml = logoAsset is not null && HtmlSanitizer.IsSafeRasterDataUri(logoAsset.DataUri)
+        var logoHtml = ctx.GetFlag("includeCoverLogo", defaultValue: true) && logoAsset is not null && HtmlSanitizer.IsSafeRasterDataUri(logoAsset.DataUri)
             ? $"<div class=\"cover-logo-wrap\"><img src=\"{logoAsset.DataUri}\" alt=\"Brand Logo\" class=\"cover-logo\" /></div>"
             : string.Empty;
 

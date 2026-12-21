@@ -202,6 +202,7 @@ export interface ConsultancyTask {
 }
 
 export interface DocumentSections {
+  includeCoverLogo: boolean;
   includeSignOff: boolean;
   includeCustomerOverview: boolean;
   includeSnowServers: boolean;

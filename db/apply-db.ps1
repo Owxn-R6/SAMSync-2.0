@@ -44,6 +44,7 @@ $sqlFiles = @(
     (Join-Path $scriptDir '028_hot_customer_history.sql'),
     (Join-Path $scriptDir '029_hot_customer_reasons.sql'),
     (Join-Path $scriptDir '030_orbit_reads_hot_customers.sql'),
+    (Join-Path $scriptDir '031_user_sub_role.sql'),
     (Join-Path $scriptDir '032_app_data_mode.sql')
 )
 

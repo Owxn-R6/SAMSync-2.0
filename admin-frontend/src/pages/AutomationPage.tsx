@@ -98,7 +98,7 @@ export const AutomationPage: React.FC<AutomationPageProps> = ({ onToast }) => {
         scheduleIntervalMinutes: intervalMinutes,
         triggerEventType: null,
         conditionsJson: '{}',
-        actionsJson: '{}',
+        actionsJson: '[]',
         isEnabled: true,
       });
       setModalOpen(false);

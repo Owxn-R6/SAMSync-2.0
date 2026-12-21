@@ -6,6 +6,8 @@ import { AccessRequest, AdminUser, ImpersonationLogEntry, RoleName } from '../ty
 const ROLES: RoleName[] = ['Admin', 'Lead', 'Consultant', 'Support', 'CJT', 'ReadOnly'];
 // ORBIT's teams. Keep in step with TeamNames in orbit/src/Orbit.Core/OrbitStore.cs, which turns these names into a home team.
 const TEAMS = ['SAM Technical', 'SAM Intelligence', 'Delivery', 'Aternity DEX', 'Customer Journey', 'FinOps'];
+// Sub-roles describe a user's function and grant no permissions. KEEP IN STEP with TeamSubRoles in backend/Admin.Api/Controllers/UsersController.cs
+export const TEAM_SUB_ROLES: Record<string, string[]> = { 'SAM Technical': ['Consultant', 'Support Analyst'] };
 
 interface UsersPageProps {
   currentUserId: string;
@@ -34,6 +36,7 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<RoleName>('Consultant');
   const [teamName, setTeamName] = useState('');
+  const [subRole, setSubRole] = useState('');
   const [specialties, setSpecialties] = useState('');
   const [serviceNowId, setServiceNowId] = useState('');
   const [isActive, setIsActive] = useState(true);
@@ -80,6 +83,7 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
     setEmail('');
     setRole('Consultant');
     setTeamName('');
+    setSubRole('');
     setSpecialties('');
     setServiceNowId('');
     setIsActive(true);
@@ -92,6 +96,7 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
     setEmail(u.email);
     setRole(u.role);
     setTeamName(u.teamName);
+    setSubRole(u.subRole ?? '');
     setSpecialties(u.specialties);
     setServiceNowId(u.serviceNowId);
     setIsActive(u.isActive);
@@ -107,6 +112,7 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
           email,
           role,
           teamName,
+          subRole,
           specialties,
           serviceNowUserId: serviceNowId,
           isActive,
@@ -118,6 +124,7 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
           email,
           role,
           teamName,
+          subRole,
           specialties,
           serviceNowUserId: serviceNowId,
           isActive,
@@ -337,7 +344,7 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
                       <td><strong>{u.fullName}</strong></td>
                       <td className="mono">{u.email}</td>
                       <td><span className={`pill ${u.role === 'Admin' ? 'pill-info' : 'pill-muted'}`}>{u.role}</span></td>
-                      <td>{u.teamName || '—'}</td>
+                      <td>{u.teamName || '—'}{u.subRole ? ` · ${u.subRole}` : ''}</td>
                       <td>
                         <span className={`pill ${u.isActive ? 'pill-green' : 'pill-red'}`}>
                           {u.isActive ? 'Active' : 'Disabled'}
@@ -541,11 +548,27 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
                 </div>
                 <div className="field">
                   <label htmlFor="user-team">Team</label>
-                  <select id="user-team" value={teamName} onChange={(e) => setTeamName(e.target.value)}>
+                  <select
+                    id="user-team"
+                    value={teamName}
+                    onChange={(e) => {
+                      setTeamName(e.target.value);
+                      setSubRole(''); // a sub-role belongs to one team
+                    }}
+                  >
                     <option value="">No team</option>
                     {teamChoices.map((t) => <option key={t} value={t}>{t}</option>)}
                   </select>
                 </div>
+                {TEAM_SUB_ROLES[teamName] && (
+                  <div className="field">
+                    <label htmlFor="user-sub-role">Sub-role</label>
+                    <select id="user-sub-role" value={subRole} onChange={(e) => setSubRole(e.target.value)}>
+                      <option value="">Unassigned</option>
+                      {TEAM_SUB_ROLES[teamName].map((r) => <option key={r} value={r}>{r}</option>)}
+                    </select>
+                  </div>
+                )}
                 <div className="field">
                   <label>Specialties</label>
                   <input type="text" value={specialties} onChange={(e) => setSpecialties(e.target.value)} />

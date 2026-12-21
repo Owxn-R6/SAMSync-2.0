@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, RotateCcw, Save } from 'lucide-react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { ArrowLeft, RotateCcw, Save, Trash2 } from 'lucide-react';
 import { useRole } from '../auth/RoleContext';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
@@ -12,7 +12,8 @@ export const CaseDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const { can } = useRole();
   const { showToast } = useToast();
-  const { cases, accounts, updateCase, notes, addNote, deleteNote } = useSamSyncData();
+  const navigate = useNavigate();
+  const { cases, accounts, updateCase, deleteCase, notes, addNote, deleteNote } = useSamSyncData();
 
   const source = cases.find((c) => c.id === id);
   const [draft, setDraft] = useState<SupportCase | undefined>(source);
@@ -27,6 +28,7 @@ export const CaseDetailPage: React.FC = () => {
   }, [source]);
 
   const canWrite = can('cases:write');
+  const canDelete = can('cases:delete');
   // A synced case's source decides the tick: Flexera cases are always vendor cases, and a case from or linked to
   // ServiceNow can't be one. KEEP IN STEP with CaseRules.VendorTickLocked in backend/SamSync.Api/Data/CaseRules.cs
   const vendorLocked =
@@ -72,6 +74,18 @@ export const CaseDetailPage: React.FC = () => {
     setSavedNotice(false);
   };
 
+  const handleDelete = async () => {
+    // A synced case stays deleted: the sync updates the archived row instead of bringing it back.
+    if (!window.confirm(`Delete case ${source.caseNumber}? It will no longer show in SAMSync.`)) return;
+    try {
+      await deleteCase(source.id);
+      showToast(`Deleted case ${source.caseNumber}`);
+      navigate('/cases');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Unable to delete the case.', 'error');
+    }
+  };
+
   const handleDiscard = () => {
     setDraft({ ...source });
     setDirty(false);
@@ -96,6 +110,11 @@ export const CaseDetailPage: React.FC = () => {
           {savedNotice && !dirty && <span className="badge badge-green">Saved</span>}
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
+          {canDelete && (
+            <button className="btn btn-danger" onClick={handleDelete} title="Delete this case. Admins and Leads only.">
+              <Trash2 size={14} /> Delete
+            </button>
+          )}
           <button className="btn" disabled={!dirty} onClick={handleDiscard}>
             <RotateCcw size={14} /> Discard
           </button>

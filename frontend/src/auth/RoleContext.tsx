@@ -11,6 +11,7 @@ export type PermissionAction =
   | 'consultancy:finance'
   | 'documents:write'
   | 'cases:write'
+  | 'cases:delete'
   | 'mappings:write'
   | 'bugs:write'
   | 'users:manage'
@@ -33,6 +34,7 @@ const ROLE_PERMISSIONS: Record<RoleName, PermissionAction[]> = {
     'consultancy:finance',
     'documents:write',
     'cases:write',
+    'cases:delete',
     'mappings:write',
     'bugs:write',
     'users:manage',
@@ -51,6 +53,7 @@ const ROLE_PERMISSIONS: Record<RoleName, PermissionAction[]> = {
     'consultancy:finance',
     'documents:write',
     'cases:write',
+    'cases:delete',
     'mappings:write',
     'bugs:write',
     'reporting:export',
