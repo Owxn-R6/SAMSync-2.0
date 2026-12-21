@@ -7,6 +7,7 @@ export const PLATFORMS = ['Snow Atlas', 'SPE', 'SLM', 'Flexera One', 'Xensam'] a
 export const PLATFORM_LOCATIONS: Readonly<Record<string, readonly string[]>> = {
   'Snow Atlas': ['UK South', 'West Europe'],
   SLM: ['Local', 'Dedicated'],
+  SPE: ['2', '3', '4', '5'],
 };
 
 export const MANAGED_SERVICE_TYPES = ['QBR', 'Tier 1', 'Tier 2'] as const;

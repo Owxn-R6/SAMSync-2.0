@@ -37,6 +37,8 @@ public sealed class AccountDropdownFieldsTests(WebApplicationFactory<Program> fa
     [InlineData("SLM", "Local")]
     [InlineData("SLM", "Dedicated")]
     [InlineData("SPE", "")]
+    [InlineData("SPE", "2")]
+    [InlineData("SPE", "5")]
     [InlineData("Flexera One", "")]
     [InlineData("Xensam", "")]
     public void Allowed_platform_and_location_pairs_pass(string platform, string location)
@@ -50,6 +52,7 @@ public sealed class AccountDropdownFieldsTests(WebApplicationFactory<Program> fa
     [InlineData("SLM", "UK South")]            // Atlas location on SLM
     [InlineData("Xensam", "UK South")]         // platform with no location
     [InlineData("SPE", "Dedicated")]
+    [InlineData("SPE", "1")]
     [InlineData("", "UK South")]               // no platform
     [InlineData("Snow Atlas", "uk south")]     // wrong case
     public void Location_that_does_not_fit_the_platform_is_rejected(string platform, string location)

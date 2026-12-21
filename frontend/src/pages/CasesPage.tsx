@@ -8,6 +8,7 @@ import { caseLastUpdated, caseListColumns, isUnmappedServiceNowCase } from '../d
 import { VendorRef } from '../components/VendorRef';
 import { formatTableDate } from '../utils/tableControls';
 import { SavedViews } from '../components/SavedViews';
+import { ClosedCasesRow } from '../components/ClosedCasesRow';
 import { SupportCase } from '../types';
 
 export const CasesPage: React.FC = () => {
@@ -18,16 +19,22 @@ export const CasesPage: React.FC = () => {
 
   const hasFilters = search.trim() !== '' || showClosed || vendorFilter !== 'all';
 
-  const filtered = cases.filter((c) => {
-    const matchesActive = showClosed || c.isActive;
+  // Every case the other filters let through, closed or not, so hidden closed cases can be counted.
+  const matching = cases.filter((c) => {
     const matchesVendor =
       vendorFilter === 'all' || (vendorFilter === 'vendor' ? c.isVendorCase : !c.isVendorCase);
     const matchesText =
       c.caseNumber.toLowerCase().includes(search.toLowerCase()) ||
       c.accountName.toLowerCase().includes(search.toLowerCase()) ||
       c.shortDescription.toLowerCase().includes(search.toLowerCase());
-    return matchesActive && matchesVendor && matchesText;
+    return matchesVendor && matchesText;
   });
+  const filtered = matching.filter((c) => showClosed || c.isActive);
+  const closedHidden = (unmapped: boolean) =>
+    showClosed ? 0 : matching.filter((c) => !c.isActive && isUnmappedServiceNowCase(c) === unmapped).length;
+  const showClosedRow = (unmapped: boolean) => (
+    <ClosedCasesRow count={closedHidden(unmapped)} colSpan={caseListColumns.length} onShow={() => setShowClosed(true)} />
+  );
   const mapped = filtered.filter((c) => !isUnmappedServiceNowCase(c));
   const notMapped = filtered.filter(isUnmappedServiceNowCase);
   const table = useTableControls(mapped, caseListColumns);
@@ -139,7 +146,7 @@ export const CasesPage: React.FC = () => {
             </span>
           </div>
 
-          {mapped.length === 0 ? (
+          {mapped.length === 0 && closedHidden(false) === 0 ? (
             <div className="empty-state">
               <Ticket size={28} style={{ opacity: 0.45 }} aria-hidden="true" />
               <p>No support cases match your current filter.</p>
@@ -161,15 +168,18 @@ export const CasesPage: React.FC = () => {
             <div className="table-wrap">
               <table className="data-table">
                 <SortFilterHead table={table} />
-                <tbody>{table.rows.map(caseRow)}</tbody>
+                <tbody>
+                  {table.rows.map(caseRow)}
+                  {showClosedRow(false)}
+                </tbody>
               </table>
             </div>
           )}
 
-          {notMapped.length > 0 && (
+          {notMapped.length + closedHidden(true) > 0 && (
             <details className="not-mapped-cases" style={{ marginTop: 20 }}>
               <summary style={{ cursor: 'pointer', fontWeight: 600 }}>
-                Not mapped ({notMapped.length}): ServiceNow cases whose customer isn't mapped yet
+                Not mapped ({notMapped.length + closedHidden(true)}): ServiceNow cases whose customer isn't mapped yet
               </summary>
               <p className="page-desc" style={{ margin: '8px 0' }}>
                 Map the ServiceNow account on <Link to="/mappings">ServiceNow account mappings</Link> and its cases move
@@ -178,7 +188,10 @@ export const CasesPage: React.FC = () => {
               <div className="table-wrap">
                 <table className="data-table">
                   <SortFilterHead table={notMappedTable} />
-                  <tbody>{notMappedTable.rows.map(caseRow)}</tbody>
+                  <tbody>
+                    {notMappedTable.rows.map(caseRow)}
+                    {showClosedRow(true)}
+                  </tbody>
                 </table>
               </div>
             </details>

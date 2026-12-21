@@ -6,7 +6,7 @@ import { useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
 import { SupportCase } from '../types';
 import { CommentThread } from '../components/CommentThread';
-import { findVendorCase } from '../data/caseColumns';
+import { findVendorCase, vendorRefsIn } from '../data/caseColumns';
 
 export const CaseDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -283,14 +283,19 @@ export const CaseDetailPage: React.FC = () => {
             <div className="form-group">
               <label>Vendor Reference</label>
               <input className="input" disabled value={draft.customerReference ?? ''} placeholder="Not raised with a vendor" />
-              {(() => {
-                const vendorCase = findVendorCase(cases, draft.customerReference ?? '');
-                return vendorCase ? (
-                  <Link to={`/cases/${vendorCase.id}`} className="table-link" style={{ fontSize: 12.5 }}>
+              {vendorRefsIn(draft.customerReference)
+                .map((ref) => findVendorCase(cases, ref))
+                .filter((vendorCase) => vendorCase !== undefined)
+                .map((vendorCase) => (
+                  <Link
+                    key={vendorCase.id}
+                    to={`/cases/${vendorCase.id}`}
+                    className="table-link"
+                    style={{ fontSize: 12.5, display: 'block' }}
+                  >
                     Open vendor case {vendorCase.caseNumber}
                   </Link>
-                ) : null;
-              })()}
+                ))}
             </div>
             <div className="form-group">
               <label>Opened At</label>

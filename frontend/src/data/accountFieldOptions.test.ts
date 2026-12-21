@@ -8,10 +8,10 @@ import {
 } from './accountFieldOptions';
 
 describe('account dropdown options', () => {
-  it('gives Snow Atlas and SLM their own locations and nothing for other platforms', () => {
+  it('gives Snow Atlas, SLM and SPE their own locations and nothing for other platforms', () => {
     expect(locationsFor('Snow Atlas')).toEqual(['UK South', 'West Europe']);
     expect(locationsFor('SLM')).toEqual(['Local', 'Dedicated']);
-    expect(locationsFor('SPE')).toEqual([]);
+    expect(locationsFor('SPE')).toEqual(['2', '3', '4', '5']);
     expect(locationsFor('Flexera One')).toEqual([]);
     expect(locationsFor('Xensam')).toEqual([]);
     expect(locationsFor('')).toEqual([]);

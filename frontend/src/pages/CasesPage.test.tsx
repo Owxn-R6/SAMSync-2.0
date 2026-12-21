@@ -67,4 +67,12 @@ describe('CasesPage', () => {
     expect(notMapped()).toEqual(['CS-UNMAPPED']);
     expect(container.querySelector('.not-mapped-cases summary')?.textContent).toContain('Not mapped (1)');
   });
+
+  it('sums hidden closed cases into one row that shows them when clicked', () => {
+    const row = container.querySelector('.data-table .closed-cases-row button') as HTMLButtonElement;
+    expect(row.textContent).toBe('1 closed case: click to show');
+    act(() => row.click());
+    expect(shown()).toEqual(expect.arrayContaining(['CS-OPEN', 'CS-CLOSED']));
+    expect(container.querySelector('.data-table .closed-cases-row')).toBeNull();
+  });
 });

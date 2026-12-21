@@ -15,6 +15,7 @@ public static class AccountFieldOptions
         {
             ["Snow Atlas"] = ["UK South", "West Europe"],
             ["SLM"] = ["Local", "Dedicated"],
+            ["SPE"] = ["2", "3", "4", "5"],
         };
 
     public static readonly IReadOnlyList<string> ManagedServiceTypes = ["QBR", "Tier 1", "Tier 2"];

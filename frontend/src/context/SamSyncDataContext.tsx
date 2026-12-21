@@ -223,6 +223,8 @@ interface SamSyncDataContextValue extends DataState {
   resetDemoData: () => void;
 }
 
+const BACKGROUND_REFRESH_MS = 2 * 60 * 1000;
+
 const SamSyncDataContext = createContext<SamSyncDataContextValue | undefined>(undefined);
 
 export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -237,49 +239,62 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
     }
 
     let cancelled = false;
-    void Promise.all([
-      fetchWithFallback<Account[]>('/accounts', role, data.accounts),
-      fetchWithFallback<AccountRenewal[]>('/renewals', role, data.renewals),
-      fetchWithFallback<AccountContact[]>('/contacts', role, data.contacts),
-      fetchWithFallback<AccountProduct[]>('/account-products', role, data.accountProducts),
-      fetchWithFallback<ConsultancyProject[]>('/consultancy', role, data.projects),
-      fetchWithFallback<ConsultancyTask[]>('/tasks', role, data.tasks),
-      fetchWithFallback<SamDocument[]>('/documents', role, data.documents),
-      fetchWithFallback<MasterServer[]>('/servers', role, data.servers),
-      fetchWithFallback<SupportCase[]>('/cases', role, data.cases),
-      fetchWithFallback<ServiceNowAccountMapping[]>('/mappings', role, data.mappings),
-      fetchWithFallback<BugReport[]>('/bugs', role, data.bugs),
-      fetchWithFallback<FeatureRequest[]>('/features', role, data.features),
-      fetchWithFallback<AppUser[]>('/users', role, data.users),
-      fetchWithFallback<TimelineNote[]>('/notes', role, data.notes),
-    ])
-      .then((results) => {
-        if (cancelled) return;
-        const [acc, ren, con, apr, prj, tsk, doc, srv, cas, map, bug, ftr, usr, nte] = results;
-        setData((prev) => ({
-          ...prev,
-          accounts: acc.fromApi ? acc.data : prev.accounts,
-          renewals: ren.fromApi ? ren.data : prev.renewals,
-          contacts: con.fromApi ? con.data : prev.contacts,
-          accountProducts: apr.fromApi ? apr.data : prev.accountProducts,
-          projects: prj.fromApi ? prj.data : prev.projects,
-          tasks: tsk.fromApi ? tsk.data : prev.tasks,
-          documents: doc.fromApi ? doc.data.map(ensureDocumentShape) : prev.documents,
-          servers: srv.fromApi ? srv.data : prev.servers,
-          cases: cas.fromApi ? cas.data : prev.cases,
-          mappings: map.fromApi ? map.data : prev.mappings,
-          bugs: bug.fromApi ? bug.data : prev.bugs,
-          features: ftr.fromApi ? ftr.data : prev.features,
-          users: usr.fromApi ? usr.data : prev.users,
-          notes: nte.fromApi ? nte.data : prev.notes,
-        }));
-      })
-      .catch(() => {
-        // Keep cached/mock state in local offline dev mode
-      });
+    // background: a refresh while the app is open. Documents are left alone then, so it can't overwrite unsaved editor changes.
+    const load = (background: boolean) =>
+      void Promise.all([
+        fetchWithFallback<Account[]>('/accounts', role, data.accounts),
+        fetchWithFallback<AccountRenewal[]>('/renewals', role, data.renewals),
+        fetchWithFallback<AccountContact[]>('/contacts', role, data.contacts),
+        fetchWithFallback<AccountProduct[]>('/account-products', role, data.accountProducts),
+        fetchWithFallback<ConsultancyProject[]>('/consultancy', role, data.projects),
+        fetchWithFallback<ConsultancyTask[]>('/tasks', role, data.tasks),
+        fetchWithFallback<SamDocument[]>('/documents', role, data.documents),
+        fetchWithFallback<MasterServer[]>('/servers', role, data.servers),
+        fetchWithFallback<SupportCase[]>('/cases', role, data.cases),
+        fetchWithFallback<ServiceNowAccountMapping[]>('/mappings', role, data.mappings),
+        fetchWithFallback<BugReport[]>('/bugs', role, data.bugs),
+        fetchWithFallback<FeatureRequest[]>('/features', role, data.features),
+        fetchWithFallback<AppUser[]>('/users', role, data.users),
+        fetchWithFallback<TimelineNote[]>('/notes', role, data.notes),
+      ])
+        .then((results) => {
+          if (cancelled) return;
+          const [acc, ren, con, apr, prj, tsk, doc, srv, cas, map, bug, ftr, usr, nte] = results;
+          setData((prev) => ({
+            ...prev,
+            accounts: acc.fromApi ? acc.data : prev.accounts,
+            renewals: ren.fromApi ? ren.data : prev.renewals,
+            contacts: con.fromApi ? con.data : prev.contacts,
+            accountProducts: apr.fromApi ? apr.data : prev.accountProducts,
+            projects: prj.fromApi ? prj.data : prev.projects,
+            tasks: tsk.fromApi ? tsk.data : prev.tasks,
+            documents: doc.fromApi && !background ? doc.data.map(ensureDocumentShape) : prev.documents,
+            servers: srv.fromApi ? srv.data : prev.servers,
+            cases: cas.fromApi ? cas.data : prev.cases,
+            mappings: map.fromApi ? map.data : prev.mappings,
+            bugs: bug.fromApi ? bug.data : prev.bugs,
+            features: ftr.fromApi ? ftr.data : prev.features,
+            users: usr.fromApi ? usr.data : prev.users,
+            notes: nte.fromApi ? nte.data : prev.notes,
+          }));
+        })
+        .catch(() => {
+          // Keep cached/mock state in local offline dev mode
+        });
+
+    load(false);
+    // Pick up changes made elsewhere (the ServiceNow sync, other users) without a hard refresh: when the tab comes back
+    // into view, and every couple of minutes while it's showing.
+    const refreshIfShowing = () => {
+      if (document.visibilityState === 'visible') load(true);
+    };
+    document.addEventListener('visibilitychange', refreshIfShowing);
+    const timer = window.setInterval(refreshIfShowing, BACKGROUND_REFRESH_MS);
 
     return () => {
       cancelled = true;
+      document.removeEventListener('visibilitychange', refreshIfShowing);
+      window.clearInterval(timer);
     };
   }, [role, authStatus]);
 
