@@ -12,6 +12,7 @@
 //   ORBIT_SAMSYNC_SITE   for samsync: the https address of SAMSync, for the switcher on ORBIT's logo
 //   ORBIT_FIRST_ADMIN    for microsoft, needed the first time: the email that may set ORBIT up
 //   ConnectionStrings__Default *  the PostgreSQL database shared with SAMSync. Needed for samsync. Without it, ORBIT saves to a file
+//   ConnectionStrings__Demo *     the separate demo database (made-up customers only). The admin console's live/demo switch picks which one ORBIT shows (DataMode.cs)
 //   AUTH_SIGNING_KEY *   needed for samsync: the same one SAMSync has
 //   ORBIT_LOCK_KEY *     locks customers' keys during development (SecretKeyLocker.cs). Made-up customers only
 //   ORBIT_VAULT_KEY      https://<vault>.vault.azure.net/keys/<name>. Locks them properly, and is used instead of ORBIT_LOCK_KEY when both are there
@@ -37,6 +38,9 @@ public static class OrbitWeb
 {
     // The biggest request: one save (600 KB) with room to spare
     const int MaxRequest = 1024 * 1024;
+    // Issue #140: tells the pages which data they're showing, for the demo banner (shared/saving.js)
+    public const string DataModeHeader = "X-Orbit-Data-Mode";
+    const string DataModeUnavailable = "{\"ok\":false,\"code\":\"offline\",\"error\":\"ORBIT can't tell whether to show live or demo data, so it's showing neither. Try again in a minute, or ask an admin.\"}";
 
     public static void Main() { using (var held = new SavedFile()) Make(Environment.GetEnvironmentVariable, held).Run(); }
 
@@ -47,7 +51,7 @@ public static class OrbitWeb
         string home = setting("HOME"), data = setting("ORBIT_DATA");
         if (string.IsNullOrWhiteSpace(data)) data = string.IsNullOrWhiteSpace(home) ? null : Path.Combine(home, "data", "orbit");
         string tenant = (setting("ORBIT_TENANT") ?? "").Trim(), vault = setting("ORBIT_VAULT_KEY"), lockKey = setting("ORBIT_LOCK_KEY"), signIn = (setting("ORBIT_SIGNIN") ?? "").Trim().ToLowerInvariant();
-        string database = setting("ConnectionStrings__Default"), signingKey = setting("AUTH_SIGNING_KEY"); bool samsync = signIn == "samsync", saved = !string.IsNullOrWhiteSpace(database);
+        string database = setting("ConnectionStrings__Default"), demoDatabase = setting("ConnectionStrings__Demo"), signingKey = setting("AUTH_SIGNING_KEY"); bool samsync = signIn == "samsync", saved = !string.IsNullOrWhiteSpace(database);
 
         // Anything here means ORBIT stays shut. The reason goes in Azure's log, not on the page
         string shut = !samsync && signIn != "microsoft" ? "ORBIT_SIGNIN should be samsync or microsoft"
@@ -63,7 +67,8 @@ public static class OrbitWeb
         builder.WebHost.UseIIS();   // Azure's Windows plans. Does nothing on Linux or a PC
         builder.Logging.AddFilter("Microsoft", LogLevel.Warning);
 
-        OrbitStore store = null; SamSyncLogin login = null; Npgsql.NpgsqlDataSource open = null; SamSyncCustomers feed = null;
+        OrbitStore store = null, demoStore = null; SamSyncLogin login = null; Npgsql.NpgsqlDataSource open = null, demoOpen = null; DataMode modes = null;
+        var feeds = new List<SamSyncCustomers>();
         if (shut == null)
         {
             ISavedWork work;
@@ -72,29 +77,43 @@ public static class OrbitWeb
             if (locker == null && !string.IsNullOrWhiteSpace(vault)) locker = new KeyVaultLocker(vault.Trim(), setting("IDENTITY_ENDPOINT"), setting("IDENTITY_HEADER"), setting("AZURE_CLIENT_ID"));
             if (locker == null && !string.IsNullOrWhiteSpace(lockKey)) locker = new SecretKeyLocker(lockKey);
             var engine = new OrbitEngine(engineFolder, Path.Combine(web, "data", "tech-health.json"));
-            store = new OrbitStore(work, engine.Run, Path.Combine(engineFolder, "customers.demo.json"), locker, signIn, setting("ORBIT_FIRST_ADMIN")) { AdminSite = Https(setting("ORBIT_ADMIN_SITE")), SamSyncSite = Https(setting("ORBIT_SAMSYNC_SITE")) };
-            if (open != null) store.SamSync = feed = new SamSyncCustomers(open);   // SAMSync's customers, read every 5 minutes. Only reads
-            // Issue #91: next to SAMSync's database, Snow Atlas readings come from the connector platform (StoredReadings), not from ORBIT itself
-            if (open != null) store.StoredReadingsOnly = true;
-            // CAREFUL: practice cases are never raised next to SAMSync's real customers. Until Softcat lets ORBIT write to the real ServiceNow, there's nowhere to raise them there
-            else store.Cases = ServiceNow.Practice(engineFolder);
+            Func<ISavedWork, Npgsql.NpgsqlDataSource, OrbitStore> make = (saving, from) =>
+            {
+                var made = new OrbitStore(saving, engine.Run, Path.Combine(engineFolder, "customers.demo.json"), locker, signIn, setting("ORBIT_FIRST_ADMIN")) { AdminSite = Https(setting("ORBIT_ADMIN_SITE")), SamSyncSite = Https(setting("ORBIT_SAMSYNC_SITE")) };
+                if (from != null) { var feed = new SamSyncCustomers(from); feeds.Add(feed); made.SamSync = feed; }   // SAMSync's customers, read every 5 minutes. Only reads
+                // Issue #91: next to SAMSync's database, Snow Atlas readings come from the connector platform (StoredReadings), not from ORBIT itself
+                if (from != null) made.StoredReadingsOnly = true;
+                // CAREFUL: practice cases are never raised next to SAMSync's real customers. Until Softcat lets ORBIT write to the real ServiceNow, there's nowhere to raise them there
+                else made.Cases = ServiceNow.Practice(engineFolder);
+                return made;
+            };
+            store = make(work, open);
+            // Issue #140: a second ORBIT over the demo database. Each keeps its own saved work, so nothing made up reaches live
+            if (open != null) modes = new DataMode(open);
+            if (open != null && !string.IsNullOrWhiteSpace(demoDatabase)) { demoOpen = PostgresWork.Open(demoDatabase); demoStore = make(new PostgresWork(demoOpen), demoOpen); }
         }
         var app = builder.Build();
         if (shut != null) app.Logger.LogError("ORBIT is shut: {Reason}", shut);
         else
         {
             // The 7am reading, and how the cases ORBIT raised are getting on. MorningRead decides whether anybody is due. Turn on Always On in Azure, or the app may be asleep at 7
-            var morning = new Timer(_ => { try { store.MorningRead(DateTime.UtcNow); } catch (Exception) { } try { store.FollowCases(DateTime.UtcNow); } catch (Exception) { } }, null, TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(5));
+            var stores = demoStore == null ? new[] { store } : new[] { store, demoStore };
+            var morning = new Timer(_ => { foreach (var one in stores) { try { one.MorningRead(DateTime.UtcNow); } catch (Exception) { } try { one.FollowCases(DateTime.UtcNow); } catch (Exception) { } } }, null, TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(5));
             app.Lifetime.ApplicationStopping.Register(() => morning.Dispose());
             // Issue #91: scores the Snow Atlas readings the connector platform stored, every 15 minutes. Only once per reading
             if (open != null)
             {
                 var scorer = new OrbitEngine(engineFolder, Path.Combine(web, "data", "tech-health.json"));
-                var stored = new Timer(_ => { try { store.TakeStored(StoredReadings.Read(open), scorer.ScoreStored, DateTime.UtcNow); } catch (Exception) { } }, null, TimeSpan.FromMinutes(2), StoredReadings.Every);
+                var stored = new Timer(_ =>
+                {
+                    try { store.TakeStored(StoredReadings.Read(open), scorer.ScoreStored, DateTime.UtcNow); } catch (Exception) { }
+                    if (demoStore != null) try { demoStore.TakeStored(StoredReadings.Read(demoOpen), scorer.ScoreStored, DateTime.UtcNow); } catch (Exception) { }
+                }, null, TimeSpan.FromMinutes(2), StoredReadings.Every);
                 app.Lifetime.ApplicationStopping.Register(() => stored.Dispose());
             }
-            if (feed != null) app.Lifetime.ApplicationStopping.Register(feed.Dispose);
+            foreach (var feed in feeds) app.Lifetime.ApplicationStopping.Register(feed.Dispose);
             if (open != null) app.Lifetime.ApplicationStopped.Register(open.Dispose);
+            if (demoOpen != null) app.Lifetime.ApplicationStopped.Register(demoOpen.Dispose);
         }
 
         // Runs for every request, before anything else. The order is the protection
@@ -144,7 +163,12 @@ public static class OrbitWeb
             // Only ORBIT's own pages can send this kind of request. Another website's page is stopped by the browser
             if (!(c.Request.ContentType ?? "").StartsWith("application/json", StringComparison.OrdinalIgnoreCase)) { await Say(c, 415, "That request wasn't understood."); return; }
             string body = await Body(c); if (body == null) { await Say(c, 413, "That's too big to save."); return; }
-            string answer = await Task.Run(() => samsync ? WithSamSync(c, body, store, login) : store.Handle(body, (Visitor)c.Items["visitor"]));
+            // Issue #140: live or demo, as the admin console says. Not knowing, or demo without a demo database, shows neither
+            var mode = modes == null ? DataMode.Live : modes.Now();
+            var chosen = mode == DataMode.Live ? store : mode == DataMode.Demo ? demoStore : null;
+            if (modes != null) c.Response.Headers[DataModeHeader] = mode ?? "unknown";
+            string answer = chosen == null ? DataModeUnavailable
+                : await Task.Run(() => samsync ? WithSamSync(c, body, chosen, login) : chosen.Handle(body, (Visitor)c.Items["visitor"]));
             c.Response.ContentType = "application/json; charset=utf-8"; await c.Response.WriteAsync(answer);
         });
         app.UseStaticFiles(new StaticFileOptions { FileProvider = new PhysicalFileProvider(web) });

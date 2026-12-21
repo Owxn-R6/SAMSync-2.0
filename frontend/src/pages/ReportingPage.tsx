@@ -7,6 +7,8 @@ import { useRole } from '../auth/RoleContext';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
 import { TableColumn } from '../utils/tableControls';
+import { SavedViews } from '../components/SavedViews';
+import { escapeCsvCell } from '../utils/csv';
 
 interface ReportRow {
   accountId: string;
@@ -32,10 +34,6 @@ const COLUMNS: TableColumn<ReportRow>[] = [
   { key: 'licenseCount', label: 'License Count', value: (r) => r.licenseCount, type: 'number' },
   { key: 'status', label: 'Status', value: (r) => (r.expired ? 'Expired' : 'Active') },
 ];
-
-function escapeCsvCell(value: string | number | boolean): string {
-  return `"${String(value).replace(/"/g, '""')}"`;
-}
 
 export const ReportingPage: React.FC = () => {
   const { can } = useRole();
@@ -157,6 +155,15 @@ export const ReportingPage: React.FC = () => {
                 <option value="Active">Active</option>
                 <option value="Expired">Expired</option>
               </select>
+              <SavedViews
+                page="reports"
+                current={{ search, expiredFilter, columns: table.filters, sort: table.sort }}
+                onApply={(v) => {
+                  setSearch(v.search);
+                  setExpiredFilter(v.expiredFilter);
+                  table.restore(v.columns, v.sort);
+                }}
+              />
               {hasFilters && (
                 <button
                   type="button"

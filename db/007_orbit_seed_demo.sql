@@ -8,6 +8,14 @@
 -- =============================================================================
 BEGIN;
 
+DO $$
+BEGIN
+    -- Issue #140: made-up data belongs only in the demo database (apply-db.ps1 -Demo).
+    IF current_database() NOT LIKE '%demo%' THEN
+        RAISE EXCEPTION '007_orbit_seed_demo.sql only runs against a demo database, not %', current_database();
+    END IF;
+END $$;
+
 INSERT INTO shared.accounts (id, name, softcat_acct_code, primary_snow_id, is_lapsed, is_active)
 VALUES
     ('0bb17000-0000-4000-8000-000000000001', 'Contoso Pharma', 'DEMO-ORBIT-01', NULL, false, true),

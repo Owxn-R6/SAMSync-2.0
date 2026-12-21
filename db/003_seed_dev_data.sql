@@ -4,6 +4,16 @@
 -- Zero real customer PII or secrets.
 -- =============================================================================
 
+BEGIN;
+
+DO $$
+BEGIN
+    -- Issue #140: made-up data belongs only in the demo database (apply-db.ps1 -Demo).
+    IF current_database() NOT LIKE '%demo%' THEN
+        RAISE EXCEPTION '003_seed_dev_data.sql only runs against a demo database, not %', current_database();
+    END IF;
+END $$;
+
 -- 1. Six Dev Users covering all 6 Unified RBAC roles
 INSERT INTO shared.users (id, full_name, email, app_role, team_name, specialties, servicenow_user_id)
 VALUES
@@ -143,3 +153,5 @@ VALUES
     ('b2b2b2b2-b2b2-b2b2-b2b2-b2b2b2b2b101', 'servicenow.cases', 'Idle', 0, 0),
     ('b2b2b2b2-b2b2-b2b2-b2b2-b2b2b2b2b102', 'orbit.snow_atlas.poll', 'Idle', 0, 0)
 ON CONFLICT (integration_name) DO NOTHING;
+
+COMMIT;

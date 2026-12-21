@@ -326,6 +326,15 @@ public sealed class SharedTimelineNote
     public DateTimeOffset? ArchivedAt { get; set; }
 }
 
+/// <summary>Issue #140: platform-wide settings in the live database, such as the live/demo data switch.</summary>
+public sealed class SharedAppSetting
+{
+    public string Key { get; set; } = string.Empty;
+    public string Value { get; set; } = string.Empty;
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public Guid? UpdatedByUserId { get; set; }
+}
+
 public sealed class SharedAuditLog
 {
     public Guid Id { get; set; }

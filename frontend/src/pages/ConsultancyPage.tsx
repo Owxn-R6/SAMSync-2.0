@@ -8,6 +8,7 @@ import { ConsultancyProject } from '../types';
 import { SortFilterHead } from '../components/TableControls';
 import { useTableControls } from '../components/useTableControls';
 import { TableColumn } from '../utils/tableControls';
+import { SavedViews } from '../components/SavedViews';
 
 
 const projectColumns = (showFinance: boolean): TableColumn<ConsultancyProject>[] => [
@@ -186,6 +187,15 @@ export const ConsultancyPage: React.FC = () => {
                 <option value="Awaiting Sign-Off">Awaiting Sign-Off</option>
                 <option value="Completed">Completed</option>
               </select>
+              <SavedViews
+                page="consultancy"
+                current={{ search, statusFilter, columns: table.filters, sort: table.sort }}
+                onApply={(v) => {
+                  setSearch(v.search);
+                  setStatusFilter(v.statusFilter);
+                  table.restore(v.columns, v.sort);
+                }}
+              />
               {hasFilters && (
                 <button
                   type="button"

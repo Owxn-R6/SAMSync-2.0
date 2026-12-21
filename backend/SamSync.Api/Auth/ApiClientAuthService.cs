@@ -124,7 +124,7 @@ public sealed class ApiClientAuthService(
         var now = DateTimeOffset.UtcNow;
 
         using var scope = scopeFactory.CreateScope();
-        var db = scope.ServiceProvider.GetService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetLivePlatformDb();
         if (db is null)
         {
             var store = scope.ServiceProvider.GetService<InMemoryStore>();
@@ -237,7 +237,7 @@ public sealed class ApiClientAuthService(
         }
 
         using var scope = scopeFactory.CreateScope();
-        var db = scope.ServiceProvider.GetService<PlatformDbContext>();
+        var db = scope.ServiceProvider.GetLivePlatformDb();
         if (db is null)
         {
             var store = scope.ServiceProvider.GetService<InMemoryStore>();

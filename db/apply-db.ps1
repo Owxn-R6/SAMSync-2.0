@@ -3,16 +3,21 @@ param(
     [Parameter(Mandatory = $true)]
     [string]$PostgresServerName,
     [string]$ResourceGroupName = 'rg-samsync-orbit-dev',
-    [string]$DatabaseName = 'samsync_orbit_dev',
-    [string]$AdminUser = 'pgadmin'
+    [string]$DatabaseName,
+    [string]$AdminUser = 'pgadmin',
+    # Issue #140: build the separate demo database instead. Only the demo database gets made-up seed data.
+    [switch]$Demo
 )
 
 $ErrorActionPreference = 'Stop'
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+if (-not $DatabaseName) { $DatabaseName = if ($Demo) { 'samsync_orbit_demo' } else { 'samsync_orbit_dev' } }
+if ($Demo -and $DatabaseName -notlike '*demo*') { throw "With -Demo the database name must contain 'demo', so made-up data never lands in a live database." }
+if (-not $Demo -and $DatabaseName -like '*demo*') { throw "'$DatabaseName' looks like the demo database. Add -Demo." }
 $sqlFiles = @(
     (Join-Path $scriptDir '001_schemas_and_roles.sql'),
     (Join-Path $scriptDir '002_init_40_tables.sql'),
-    (Join-Path $scriptDir '003_seed_dev_data.sql'),
+    (Join-Path $scriptDir '003_seed_dev_data.sql'),   # made-up data: demo database only (filtered below)
     (Join-Path $scriptDir '004_auth_credentials.sql'),
     (Join-Path $scriptDir '005_access_requests.sql'),
     (Join-Path $scriptDir '006_automation_rules.sql'),
@@ -39,8 +44,17 @@ $sqlFiles = @(
     (Join-Path $scriptDir '028_hot_customer_history.sql'),
     (Join-Path $scriptDir '029_hot_customer_reasons.sql'),
     (Join-Path $scriptDir '030_orbit_reads_hot_customers.sql'),
-    (Join-Path $scriptDir '031_user_sub_role.sql')
+    (Join-Path $scriptDir '031_user_sub_role.sql'),
+    (Join-Path $scriptDir '032_app_data_mode.sql')
 )
+
+# Made-up customers, cases, renewals and projects go only into the demo database (issue #140).
+$seedFiles = @('003_seed_dev_data.sql', '007_orbit_seed_demo.sql')
+if ($Demo) {
+    $sqlFiles += (Join-Path $scriptDir 'demo\demo_seed.sql')
+} else {
+    $sqlFiles = $sqlFiles | Where-Object { $seedFiles -notcontains (Split-Path -Leaf $_) }
+}
 
 $securePwd = Read-Host -AsSecureString "Enter PostgreSQL password for '$AdminUser'"
 $bstr = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($securePwd)
@@ -67,6 +81,12 @@ if ($hasAz) {
         --value 'citext,pgcrypto' `
         --output none
     if ($LASTEXITCODE -ne 0) { throw 'Failed to allowlist azure.extensions parameter.' }
+}
+
+if ($Demo -and $hasAz) {
+    Write-Host "Making sure database '$DatabaseName' exists on '$shortServer'..." -ForegroundColor Cyan
+    az postgres flexible-server db create --resource-group $ResourceGroupName --server-name $shortServer --database-name $DatabaseName --output none
+    if ($LASTEXITCODE -ne 0) { throw "Failed to create database '$DatabaseName'." }
 }
 
 if (-not $usePsql) {

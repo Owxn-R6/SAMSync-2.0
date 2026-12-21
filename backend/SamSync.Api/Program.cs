@@ -47,7 +47,9 @@ builder.Services.AddCors(options =>
 
 if (usePostgres)
 {
-    builder.Services.AddSharedPostgres(pgConnection!);
+    // Issue #140: customer data follows the admin console's live/demo switch; sign-in always uses live.
+    builder.Services.AddSharedPostgresWithDemoMode(pgConnection!, builder.Configuration.GetConnectionString("Demo"),
+        (sp, options) => options.AddInterceptors(sp.GetRequiredService<ImpersonationAuditInterceptor>()));
     builder.Services.AddScoped<IMessageBus, NotifyingOutboxMessageBus>();
     builder.Services.AddScoped<IOutboundSyncDispatcher, PostgresOutboundSyncDispatcher>();
     builder.Services.AddScoped<ISamSyncRepository, PostgresSamSyncRepository>();
@@ -86,6 +88,7 @@ app.UseResponseCompression();
 app.UseCors("LocalFrontend");
 app.UseMiddleware<CsrfHeaderMiddleware>();
 app.UseAuthentication();
+app.UseMiddleware<DataModeMiddleware>();
 app.UseMiddleware<MustChangePasswordMiddleware>();
 app.UseAuthorization();
 app.UseRateLimiter();

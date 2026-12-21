@@ -200,7 +200,7 @@ public sealed class SchemaBootstrapService(
         try
         {
             await using var scope = scopeFactory.CreateAsyncScope();
-            var db = scope.ServiceProvider.GetService<PlatformDbContext>();
+            var db = scope.ServiceProvider.GetLivePlatformDb();
             if (db is null)
             {
                 return;

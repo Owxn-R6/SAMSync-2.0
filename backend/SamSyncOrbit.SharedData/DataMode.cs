@@ -1,0 +1,163 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
+using SamSyncOrbit.SharedData.Entities;
+
+namespace SamSyncOrbit.SharedData;
+
+// Issue #140: one switch, kept in the LIVE database (shared.app_settings), picks which database every customer-data
+// read and write uses: the live one, or a separate demo database that only ever holds made-up data.
+// Sign-in, users and credentials always stay on the live database. Background jobs (connectors, Flexera, automation,
+// notifications) only know the live connection, so real data can never reach the demo database.
+// KEEP IN STEP: orbit/src/Orbit.Web/DataMode.cs reads the same row.
+public static class DataModes
+{
+    public const string Live = "live";
+    public const string Demo = "demo";
+    public const string SettingKey = "data_mode";
+    /// <summary>The DI key of a PlatformDbContext that always points at the live database.</summary>
+    public const string LiveDbKey = "live";
+
+    public static bool IsKnown(string? mode) => mode is Live or Demo;
+}
+
+/// <summary>Thrown when the data mode can't be read or the demo database isn't set up. Fail closed: never fall back to live.</summary>
+public sealed class DataModeUnavailableException(string message) : Exception(message);
+
+/// <summary>Reads the data mode from the live database, cached for a few seconds so a switch reaches every replica quickly.</summary>
+public sealed class DataModeReader(Func<CancellationToken, Task<string?>> read, TimeSpan? cacheFor = null)
+{
+    private readonly TimeSpan _cacheFor = cacheFor ?? TimeSpan.FromSeconds(5);
+    private readonly SemaphoreSlim _gate = new(1, 1);
+    private string? _mode;
+    private DateTimeOffset _readAt;
+
+    public static DataModeReader ForPostgres(string liveConnection) => new(async ct =>
+    {
+        await using var conn = new NpgsqlConnection(liveConnection);
+        await conn.OpenAsync(ct);
+        await using var cmd = new NpgsqlCommand("SELECT value FROM shared.app_settings WHERE key = @k", conn);
+        cmd.Parameters.AddWithValue("k", DataModes.SettingKey);
+        return await cmd.ExecuteScalarAsync(ct) as string;
+    });
+
+    public async Task<string> GetAsync(CancellationToken ct = default)
+    {
+        if (_mode is not null && DateTimeOffset.UtcNow - _readAt < _cacheFor) return _mode;
+        await _gate.WaitAsync(ct);
+        try
+        {
+            if (_mode is not null && DateTimeOffset.UtcNow - _readAt < _cacheFor) return _mode;
+            _mode = null;
+            string? value;
+            try
+            {
+                value = await read(ct);
+            }
+            catch (Exception ex) when (ex is NpgsqlException or InvalidOperationException or TimeoutException or System.Net.Sockets.SocketException)
+            {
+                throw new DataModeUnavailableException("The data mode could not be read from the live database.");
+            }
+            if (!DataModes.IsKnown(value))
+                throw new DataModeUnavailableException("shared.app_settings has no valid data_mode row (run db/032).");
+            _mode = value;
+            _readAt = DateTimeOffset.UtcNow;
+            return value!;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+}
+
+/// <summary>The mode this request uses. Set once by the request's middleware; anything that asks before then fails closed.</summary>
+public sealed class ActiveDataMode
+{
+    private string? _mode;
+
+    public bool IsResolved => _mode is not null;
+    public bool IsDemo => Current == DataModes.Demo;
+
+    public string Current => _mode ?? throw new DataModeUnavailableException("This request's data mode was not resolved.");
+
+    public void Set(string mode)
+    {
+        if (!DataModes.IsKnown(mode)) throw new DataModeUnavailableException($"Unknown data mode '{mode}'.");
+        _mode = mode;
+    }
+}
+
+/// <summary>Copies the staff directory (never credentials) from live to demo, so demo rows can name and reference real staff.</summary>
+public static class DemoUserMirror
+{
+    public static async Task<int> SyncAsync(PlatformDbContext live, PlatformDbContext demo, CancellationToken ct = default)
+    {
+        var liveUsers = await live.Users.AsNoTracking().ToListAsync(ct);
+        var demoUsers = await demo.Users.ToDictionaryAsync(u => u.Id, ct);
+        var changed = 0;
+        foreach (var u in liveUsers)
+        {
+            if (!demoUsers.TryGetValue(u.Id, out var d))
+            {
+                // A live user may share an email with a made-up demo user; the live one wins.
+                var clash = await demo.Users.FirstOrDefaultAsync(x => x.Email == u.Email, ct);
+                if (clash is not null)
+                {
+                    clash.Email = $"{clash.Id:N}@demo.invalid";
+                    await demo.SaveChangesAsync(ct);   // before the insert, or the unique email index rejects it
+                }
+                demo.Users.Add(d = new SharedUser { Id = u.Id });
+            }
+            else if (d.FullName == u.FullName && d.Email == u.Email && d.AppRole == u.AppRole && d.TeamName == u.TeamName && d.SubRole == u.SubRole
+                     && d.IsActive == u.IsActive && d.ArchivedAt == u.ArchivedAt)
+            {
+                continue;
+            }
+            d.FullName = u.FullName;
+            d.Email = u.Email;
+            d.AppRole = u.AppRole;
+            d.TeamName = u.TeamName;
+            d.SubRole = u.SubRole;
+            d.Specialties = u.Specialties;
+            d.IsActive = u.IsActive;
+            d.ArchivedAt = u.ArchivedAt;
+            d.UpdatedAt = DateTimeOffset.UtcNow;
+            changed++;
+        }
+        if (changed > 0) await demo.SaveChangesAsync(ct);
+        return changed;
+    }
+}
+
+public static class DataModeServiceCollectionExtensions
+{
+    /// <summary>
+    /// PlatformDbContext follows the request's data mode; the keyed "live" one always uses the live database.
+    /// Without a demo connection, demo mode fails closed (503) instead of showing live data.
+    /// </summary>
+    public static IServiceCollection AddSharedPostgresWithDemoMode(this IServiceCollection services, string liveConnection, string? demoConnection,
+        Action<IServiceProvider, DbContextOptionsBuilder>? configureLive = null)
+    {
+        services.AddSingleton(DataModeReader.ForPostgres(liveConnection));
+        services.AddScoped<ActiveDataMode>();
+        services.AddDbContext<PlatformDbContext>((sp, options) =>
+        {
+            var demo = sp.GetRequiredService<ActiveDataMode>().IsDemo;
+            if (demo && string.IsNullOrWhiteSpace(demoConnection))
+                throw new DataModeUnavailableException("Demo mode is on but ConnectionStrings__Demo is not set.");
+            options.UseNpgsql(demo ? demoConnection : liveConnection).UseSnakeCaseNamingConvention();
+        });
+        services.AddKeyedScoped(DataModes.LiveDbKey, (sp, _) =>
+        {
+            var builder = new DbContextOptionsBuilder<PlatformDbContext>().UseNpgsql(liveConnection).UseSnakeCaseNamingConvention();
+            configureLive?.Invoke(sp, builder);
+            return new PlatformDbContext(builder.Options);
+        });
+        return services;
+    }
+
+    /// <summary>The live-database context: the keyed one when demo mode is wired up, otherwise the only one there is.</summary>
+    public static PlatformDbContext? GetLivePlatformDb(this IServiceProvider services)
+        => services.GetKeyedService<PlatformDbContext>(DataModes.LiveDbKey) ?? services.GetService<PlatformDbContext>();
+}

@@ -19,6 +19,7 @@ const supportCase = (id: string, isActive: boolean) => ({
 });
 const data = { cases: [supportCase('CS-OPEN', true), supportCase('CS-CLOSED', false)] };
 vi.mock('../context/SamSyncDataContext', () => ({ useSamSyncData: () => data }));
+vi.mock('../auth/RoleContext', () => ({ useRole: () => ({ user: { id: 'u1' } }) }));
 
 const { CasesPage } = await import('./CasesPage');
 

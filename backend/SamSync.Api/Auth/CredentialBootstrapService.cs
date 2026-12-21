@@ -30,7 +30,7 @@ public sealed class CredentialBootstrapService(
         try
         {
             using var scope = scopeFactory.CreateScope();
-            var db = scope.ServiceProvider.GetService<PlatformDbContext>();
+            var db = scope.ServiceProvider.GetLivePlatformDb();
             if (db is null)
             {
                 return;
