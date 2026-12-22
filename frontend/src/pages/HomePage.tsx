@@ -14,7 +14,7 @@ import {
 import { useRole } from '../auth/RoleContext';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
-import { RoleName } from '../types';
+import { RoleName, renewalNeedsFollowUp } from '../types';
 import { casePriorityRank, casePriorityTone, isUnmappedServiceNowCase } from '../data/caseColumns';
 
 /** Open cases listed on Home before "Open all" takes over. */
@@ -94,6 +94,11 @@ export const HomePage: React.FC = () => {
     .filter((r) => !r.expired && r.endDate >= today)
     .sort((a, b) => a.endDate.localeCompare(b.endDate))
     .slice(0, 4);
+  // Issue #136: renewal follow-ups due in the next 14 days or overdue, most overdue first
+  const soon = new Date(now.getTime() + 14 * 86_400_000).toISOString().slice(0, 10);
+  const renewalActions = renewals
+    .filter((r) => renewalNeedsFollowUp(r) && r.nextActionDue! <= soon)
+    .sort((a, b) => a.nextActionDue!.localeCompare(b.nextActionDue!));
   // Most urgent first, then the longest open
   const openCases = cases
     .filter((c) => c.isActive && !isUnmappedServiceNowCase(c))
@@ -235,6 +240,24 @@ export const HomePage: React.FC = () => {
                 <span className="status-inline">
                   <span className="status-dot dot-red" aria-hidden="true" />
                   <span>HOT</span>
+                </span>
+              </Link>
+            ))}
+          </Panel>
+        )}
+
+        {shows('renewals') && (
+          <Panel title="Renewal follow-ups" to="/reporting" linkText="Full report" empty="No renewal follow-ups due">
+            {renewalActions.slice(0, 5).map((ren) => (
+              <Link key={ren.id} to={`/accounts/${ren.accountId}`} className="triage-item">
+                <div>
+                  <div className="triage-item-title">{ren.accountName}</div>
+                  <div className="triage-item-meta">
+                    {ren.nextAction || 'Follow up'} &bull; {ren.ownerName || 'No owner'}
+                  </div>
+                </div>
+                <span className={`badge ${ren.nextActionDue! < today ? 'badge-red' : 'badge-amber'}`}>
+                  {ren.nextActionDue! < today ? 'Overdue' : 'Due'} {ren.nextActionDue}
                 </span>
               </Link>
             ))}

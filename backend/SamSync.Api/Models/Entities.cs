@@ -101,6 +101,15 @@ public sealed class AccountRenewal
     public bool NoticeServed { get; set; }
     public string Note { get; set; } = string.Empty;
     public List<string> ApplicableProductIds { get; set; } = [];
+    /// <summary>Issue #136: the accountable SAMSync user (their id), or empty.</summary>
+    public string OwnerUserId { get; set; } = string.Empty;
+    /// <summary>The owner's name. Read-only.</summary>
+    public string OwnerName { get; set; } = string.Empty;
+    public string NextAction { get; set; } = string.Empty;
+    /// <summary>yyyy-MM-dd, or empty.</summary>
+    public string NextActionDue { get; set; } = string.Empty;
+    /// <summary>Open, Renewed, At risk, Lost or Deferred.</summary>
+    public string Outcome { get; set; } = "Open";
 }
 
 public sealed class ConsultancyProject

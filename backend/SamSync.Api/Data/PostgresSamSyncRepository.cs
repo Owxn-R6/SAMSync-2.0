@@ -546,6 +546,7 @@ public sealed class PostgresSamSyncRepository(
         var renewals = await query.OrderBy(r => r.EndDate).ToListAsync(ct);
         var accountNames = await db.Accounts.AsNoTracking().ToDictionaryAsync(a => a.Id, a => a.Name, ct);
         var renewalProducts = await db.RenewalProducts.AsNoTracking().ToListAsync(ct);
+        var userNames = await db.Users.AsNoTracking().ToDictionaryAsync(u => u.Id, u => u.FullName, ct);
 
         return renewals.Select(r => new AccountRenewal
         {
@@ -560,7 +561,12 @@ public sealed class PostgresSamSyncRepository(
             Expired = r.IsExpired,
             NoticeServed = r.IsNoticeServed,
             Note = r.Note ?? string.Empty,
-            ApplicableProductIds = renewalProducts.Where(rp => rp.RenewalId == r.Id).Select(rp => rp.AccountProductId.ToString()).ToList()
+            ApplicableProductIds = renewalProducts.Where(rp => rp.RenewalId == r.Id).Select(rp => rp.AccountProductId.ToString()).ToList(),
+            OwnerUserId = r.OwnerUserId?.ToString() ?? string.Empty,
+            OwnerName = r.OwnerUserId is Guid o && userNames.TryGetValue(o, out var on) ? on : string.Empty,
+            NextAction = r.NextAction ?? string.Empty,
+            NextActionDue = r.NextActionDue?.ToString("yyyy-MM-dd") ?? string.Empty,
+            Outcome = r.Outcome,
         }).ToList();
     }
 
@@ -585,6 +591,10 @@ public sealed class PostgresSamSyncRepository(
             IsExpired = renewal.Expired,
             IsNoticeServed = renewal.NoticeServed,
             Note = renewal.Note,
+            OwnerUserId = Guid.TryParse(renewal.OwnerUserId, out var owner) ? owner : null,
+            NextAction = string.IsNullOrWhiteSpace(renewal.NextAction) ? null : renewal.NextAction.Trim(),
+            NextActionDue = DateOnly.TryParseExact(renewal.NextActionDue, "yyyy-MM-dd", out var due) ? due : null,
+            Outcome = string.IsNullOrEmpty(renewal.Outcome) ? "Open" : renewal.Outcome,
             CreatedAt = now,
             CreatedByUserId = actor?.Id,
             UpdatedAt = now,
@@ -613,11 +623,27 @@ public sealed class PostgresSamSyncRepository(
         entity.IsExpired = updated.Expired;
         entity.IsNoticeServed = updated.NoticeServed;
         entity.Note = updated.Note;
-        entity.UpdatedAt = DateTimeOffset.UtcNow;
+        var now = DateTimeOffset.UtcNow;
+        var before = new { entity.OwnerUserId, entity.NextAction, entity.NextActionDue, entity.Outcome };
+        entity.OwnerUserId = Guid.TryParse(updated.OwnerUserId, out var owner) ? owner : null;
+        entity.NextAction = string.IsNullOrWhiteSpace(updated.NextAction) ? null : updated.NextAction.Trim();
+        entity.NextActionDue = DateOnly.TryParseExact(updated.NextActionDue, "yyyy-MM-dd", out var due) ? due : null;
+        var outcome = string.IsNullOrEmpty(updated.Outcome) ? entity.Outcome : updated.Outcome;
+        if (outcome != entity.Outcome) entity.OutcomeAt = now;
+        entity.Outcome = outcome;
+        entity.UpdatedAt = now;
         entity.UpdatedByUserId = actor?.Id;
+        var after = new { entity.OwnerUserId, entity.NextAction, entity.NextActionDue, entity.Outcome };
+        // Issue #136: ownership, follow-up and outcome changes are audited.
+        if (!before.Equals(after))
+            AddAuditLog(actor?.Id, actorEmail, "RenewalFollowUpChanged", "shared", "account_renewals", entity.Id, new { from = before, to = after }, now);
 
         await db.SaveChangesAsync(ct);
         updated.Id = id;
+        updated.Outcome = entity.Outcome;
+        updated.OwnerName = entity.OwnerUserId is Guid o
+            ? await db.Users.AsNoTracking().Where(u => u.Id == o).Select(u => u.FullName).FirstOrDefaultAsync(ct) ?? string.Empty
+            : string.Empty;
         return updated;
     }
 
