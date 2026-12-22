@@ -115,6 +115,8 @@ Overlap rule to settle first: for each entity, is the source of truth Power Plat
 
 ## 5. Connections onboarding (#283)
 
+Per-platform checklist: [connections-onboarding.md](connections-onboarding.md).
+
 For every platform: business owner, service account (not a person's), least-privilege scope, vendor terms checked, credentials entered in the Admin console only, read-only test on a narrow filter, mapping and counts checked, then enable polling. Write-back is a separate approval.
 
 | Platform | Validate | Note |
@@ -147,6 +149,8 @@ Each connection has an owner for expiry and rotation, and a disable step in the 
 - Monthly: cost, patching of base images, access review, secret expiry.
 
 ## 8. Compliance: questions for the owner and privacy team (#282)
+
+Draft inventory and fuller question list: [compliance/dpia-data-inventory-draft.md](compliance/dpia-data-inventory-draft.md).
 
 - Is a DPIA required (contact data, case text, AI summaries)? Who approves it?
 - Retention and deletion periods for contacts, cases, documents, attachments, audit logs, application logs and migration extracts?

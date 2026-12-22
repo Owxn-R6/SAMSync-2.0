@@ -1,0 +1,3 @@
+# Only the nginx settings are copied in
+*
+!nginx.conf.template

@@ -7,7 +7,7 @@ public static class RuleValidation
 {
     private static readonly string[] Roles = ["Admin", "Lead", "Consultant", "Support", "CJT", "ReadOnly"];
 
-    public static string? Validate(string? name, string? conditionsJson, string? actionsJson, string? scheduleCron, bool isBuiltInEscalation = false)
+    public static string? Validate(string? name, string? conditionsJson, string? actionsJson, string? scheduleCron, bool isBuiltInEscalation = false, bool isInbound = false)
     {
         if (string.IsNullOrWhiteSpace(name) || name.Trim().Length > 120)
             return "Rule name is required and must be 120 characters or fewer.";
@@ -22,8 +22,11 @@ public static class RuleValidation
 
         var recordFields = new List<IReadOnlyDictionary<string, RuleFilter.Kind>>();
         if (isBuiltInEscalation) recordFields.Add(RuleFilter.Escalation);
+        if (isInbound) recordFields.Add(InboundPayload.Fields(InboundPayload.Sample(conditionsJson)));
         foreach (var action in actions.RootElement.EnumerateArray())
         {
+            if (isInbound && (action.ValueKind != JsonValueKind.Object || Text(action, "type")?.ToLowerInvariant() != "notify"))
+                return "A rule started by an API call can only send notifications.";
             if (action.ValueKind != JsonValueKind.Object) return "Each action must be an object.";
             switch (Text(action, "type")?.ToLowerInvariant())
             {
@@ -49,6 +52,9 @@ public static class RuleValidation
             var value = prop.Value;
             var valid = prop.Name.ToLowerInvariant() switch
             {
+                "sample" => isInbound && prop.Name == "sample" && value.ValueKind == JsonValueKind.Object && value.GetRawText().Length <= 20_000,
+                "includeaccountrollup" or "onlychargeable" or "onlymissingtasks" or "worktype" or "casestaledays" or "hotnotedays"
+                    or "escalateafterdays" or "renewaldays" when isInbound => false,
                 "includeaccountrollup" or "onlychargeable" or "onlymissingtasks" => value.ValueKind is JsonValueKind.True or JsonValueKind.False,
                 "worktype" => value.ValueKind == JsonValueKind.String,
                 "casestaledays" or "hotnotedays" or "escalateafterdays" =>

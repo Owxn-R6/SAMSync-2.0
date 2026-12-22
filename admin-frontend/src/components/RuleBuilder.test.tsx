@@ -22,4 +22,17 @@ describe('RuleBuilder', () => {
     expect(render(rule)).toContain('actions are fixed');
     expect(render({ ...rule, conditionsJson: 'not json' })).toContain('Conditions (JSON)');
   });
+
+  it('offers payload fields and only notifications for an API call rule', () => {
+    const rule = {
+      id: 'r2', name: 'Orders', jobKey: 'custom.rule', isBuiltIn: false, targetApp: 'samsync', triggerType: 'Api',
+      scheduleIntervalMinutes: 60, conditionsJson: '{"sample":{"order":{"seats":1}},"filter":{"op":"and","items":[{"field":"payload.order.seats","operator":"gt","value":1}]}}',
+      actionsJson: '[]',
+    } as AutomationRule;
+    const html = render(rule);
+    expect(html).toContain('/hooks/automation/r2');
+    expect(html).toContain('payload.order.seats');
+    expect(html).toContain('Send a notification');
+    expect(html).not.toContain('Mark past-due renewals');
+  });
 });

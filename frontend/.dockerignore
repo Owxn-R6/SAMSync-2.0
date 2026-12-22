@@ -1,0 +1,7 @@
+# COPY . must never bring a local node_modules or build into the image
+node_modules
+dist
+coverage
+**/*.env*
+**/*.pfx
+**/*.key

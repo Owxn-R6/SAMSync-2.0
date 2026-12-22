@@ -112,6 +112,7 @@ export function fromCron(cron: string | null | undefined, minutes: number): Sche
 }
 
 export function describeSchedule(rule: AutomationRule): string {
+  if (rule.triggerType === 'Api') return 'API call';
   if (rule.triggerType !== 'Schedule') return rule.triggerType;
   const s = fromCron(rule.scheduleCron, rule.scheduleIntervalMinutes);
   if (s.mode === 'interval') return `Every ${s.minutes}m`;
@@ -184,15 +185,37 @@ export const toPayload = (form: RuleForm) => ({
   jobKey: form.jobKey,
   triggerType: form.triggerType,
   scheduleIntervalMinutes: form.schedule.minutes,
-  scheduleCron: toCron(form.schedule),
+  scheduleCron: form.triggerType === 'Schedule' ? toCron(form.schedule) : null,
   triggerEventType: null,
   conditionsJson: JSON.stringify(conditionsOf(form)),
   actionsJson: JSON.stringify(form.actions),
   isEnabled: form.isEnabled,
 });
 
+// KEEP IN STEP: backend/SamSyncOrbit.SharedData/Automation/InboundPayload.cs
+/** The single values of a sample payload, as "payload.a.b" fields; lists and nulls are left out. */
+export function payloadFields(sample: unknown, prefix = 'payload'): FieldDef[] {
+  if (!sample || typeof sample !== 'object' || Array.isArray(sample)) return [];
+  return Object.entries(sample).flatMap(([name, value]): FieldDef[] => {
+    const key = `${prefix}.${name}`;
+    if (typeof value === 'string') return [{ key, label: key, kind: 'text' }];
+    if (typeof value === 'number') return [{ key, label: key, kind: 'number' }];
+    if (typeof value === 'boolean') return [{ key, label: key, kind: 'bool' }];
+    return payloadFields(value, key);
+  });
+}
+
+/** The pasted sample as an object, undefined when the box is empty; throws when it is not a JSON object. */
+export function parseSample(text: string): Record<string, unknown> | undefined {
+  if (!text.trim()) return undefined;
+  const value: unknown = JSON.parse(text);
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('not an object');
+  return value as Record<string, unknown>;
+}
+
 /** The fields every record-based action of the rule understands; none means the rule cannot be filtered. */
 export function filterFields(form: RuleForm, isBuiltIn: boolean): FieldDef[] {
+  if (form.triggerType === 'Api') return payloadFields(form.options.sample);
   if (isBuiltIn && form.jobKey === 'escalations.check') return ESCALATION_FIELDS;
   const sets = form.actions.flatMap((a) => {
     const fields = ACTIONS[a.type]?.fields;

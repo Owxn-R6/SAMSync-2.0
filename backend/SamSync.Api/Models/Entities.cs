@@ -482,8 +482,8 @@ public sealed class SupportCase
     public CaseAiSummary? AiSummary { get; set; }
 }
 
-/// <summary>Issue #21: what would go to ServiceNow. It is stored, not sent. Missing: fields SAMSync had no value for.</summary>
-public sealed record ServiceNowPreview(string Status, string Operation, IReadOnlyDictionary<string, string> Payload, IReadOnlyList<string> Missing, IReadOnlyList<string> Unmapped);
+/// <summary>Issue #21: what would go to ServiceNow. It is stored, not sent. Missing: fields SAMSync had no value for. GroupNote: where a defaulted assignment_group came from, or that none is configured.</summary>
+public sealed record ServiceNowPreview(string Status, string Operation, IReadOnlyDictionary<string, string> Payload, IReadOnlyList<string> Missing, IReadOnlyList<string> Unmapped, string? GroupNote = null);
 
 public sealed record ServiceNowPreviewResult(int StatusCode, string? Error = null, ServiceNowPreview? Preview = null);
 
