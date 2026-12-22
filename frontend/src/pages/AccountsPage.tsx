@@ -17,6 +17,7 @@ import { NO_TOUCH_DAYS, noTouchSince } from '../data/activities';
 import { MineToggle } from '../components/MineToggle';
 import { isMyAccount, useMe } from '../data/mine';
 import { HEALTH_DOT, healthSummary, useAccountHealth } from '../components/accountHealth';
+import { LitBar } from '../components/LitBar';
 
 /** Open cases per account id: active, not vendor cases (those are counted under our own case). */
 export const openCaseCounts = (cases: SupportCase[]): Map<string, number> => {
@@ -206,10 +207,14 @@ export const AccountsPage: React.FC = () => {
         <div className="kpi-card">
           <div className="kpi-label">Managed Service</div>
           <div className="kpi-value">{activeAccounts.filter((a) => a.isManagedService).length}</div>
+          <LitBar value={activeAccounts.filter((a) => a.isManagedService).length} total={activeAccounts.length} />
+          <div className="kpi-sub">Of {activeAccounts.length} active</div>
         </div>
         <div className="kpi-card">
           <div className="kpi-label">HOT Customers</div>
           <div className="kpi-value">{activeAccounts.filter((a) => a.isHotCustomer).length}</div>
+          <LitBar value={activeAccounts.filter((a) => a.isHotCustomer).length} total={activeAccounts.length} />
+          <div className="kpi-sub">Of {activeAccounts.length} active</div>
         </div>
         <div className="kpi-card">
           <div className="kpi-label">Tracked Renewals</div>

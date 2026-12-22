@@ -11,6 +11,7 @@ import { TableColumn } from '../utils/tableControls';
 import { SavedViews } from '../components/SavedViews';
 import { MineToggle } from '../components/MineToggle';
 import { isMyProject, useMe } from '../data/mine';
+import { LitBar } from '../components/LitBar';
 
 
 const projectColumns = (showFinance: boolean): TableColumn<ConsultancyProject>[] => [
@@ -58,6 +59,8 @@ export const ConsultancyPage: React.FC = () => {
   }, [showCreate]);
 
   const showFinance = can('consultancy:finance');
+  const chargeableProjects = projects.filter((p) => p.chargeable);
+  const pendingInvoice = chargeableProjects.filter((p) => !p.invoiced);
   const hasFilters = search.trim() !== '' || statusFilter !== 'All' || mineOnly;
 
   const filtered = projects
@@ -148,13 +151,15 @@ export const ConsultancyPage: React.FC = () => {
         </div>
         <div className="kpi-card">
           <div className="kpi-label">Chargeable</div>
-          <div className="kpi-value">{projects.filter((p) => p.chargeable).length}</div>
+          <div className="kpi-value">{chargeableProjects.length}</div>
+          <LitBar value={chargeableProjects.length} total={projects.length} />
+          <div className="kpi-sub">Of {projects.length} projects</div>
         </div>
         <div className="kpi-card">
           <div className="kpi-label">Pending Invoice</div>
-          <div className="kpi-value">
-            {projects.filter((p) => p.chargeable && !p.invoiced).length}
-          </div>
+          <div className="kpi-value">{pendingInvoice.length}</div>
+          <LitBar value={pendingInvoice.length} total={chargeableProjects.length} />
+          <div className="kpi-sub">Of {chargeableProjects.length} chargeable</div>
         </div>
         {showFinance && (
           <div className="kpi-card">

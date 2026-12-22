@@ -20,6 +20,7 @@ import { DataQualityReport, RoleName, renewalNeedsFollowUp } from '../types';
 import { casePriorityRank, casePriorityTone, isUnmappedServiceNowCase } from '../data/caseColumns';
 import { defaultHomeScope, HomeScope, isMyAccount, isMyCase, isMyProject, useMe } from '../data/mine';
 import { HEALTH_DOT, firedSignals, useAccountHealth } from '../components/accountHealth';
+import { LitBar } from '../components/LitBar';
 
 /** Open cases listed on Home before "Open all" takes over. */
 export const HOME_CASE_LIMIT = 6;
@@ -173,10 +174,10 @@ export const HomePage: React.FC = () => {
   };
 
   const kpis = [
-    { section: 'escalations', to: '/hot', label: 'HOT escalations', value: hotAccounts.length, sub: `Of ${accounts.length} ${mine ? 'of your' : 'managed'} accounts`, alert: 'dot-red' },
+    { section: 'escalations', to: '/hot', label: 'HOT escalations', value: hotAccounts.length, total: accounts.length, sub: `Of ${accounts.length} ${mine ? 'of your' : 'managed'} accounts`, alert: 'dot-red' },
     { section: 'renewals', to: '/reporting', label: 'Renewals to watch', value: flaggedRenewals.length, sub: 'Expired or notice served', alert: 'dot-amber' },
     { section: 'cases', to: '/cases', label: 'Open support cases', value: openCases.length, sub: `${pendingMappings.length} ServiceNow mappings pending`, alert: 'dot-amber' },
-    { section: 'projects', to: '/consultancy', label: 'Active projects', value: activeProjects.length, sub: `${projects.length} projects in total`, alert: null },
+    { section: 'projects', to: '/consultancy', label: 'Active projects', value: activeProjects.length, total: projects.length, sub: `${projects.length} projects in total`, alert: null },
   ].filter((k) => shows(k.section as Section));
 
   return (
@@ -229,6 +230,7 @@ export const HomePage: React.FC = () => {
               {k.alert && <span className={`status-dot ${k.value > 0 ? k.alert : 'dot-green'}`} aria-hidden="true" />}
             </div>
             <div className="kpi-value">{k.value}</div>
+            {k.total !== undefined && <LitBar value={k.value} total={k.total} />}
             <div className="kpi-sub">{k.sub}</div>
           </Link>
         ))}
