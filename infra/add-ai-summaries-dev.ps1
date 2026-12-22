@@ -8,10 +8,11 @@ param(
     # Globally unique: it becomes https://<name>.openai.azure.com
     [string]$AccountName = 'oai-samsyncorbit-dev-oym2b2',
     # Sweden Central with a regional (Standard) deployment keeps case text in Sweden. The Free Trial subscription has
-    # no North Europe or EU Data Zone quota (checked 2026-12-21). Production will likely move to a UK region.
+    # no North Europe or EU Data Zone quota (checked 2026-12-21), and gpt-4o-mini can no longer be deployed regionally
+    # (retired for new deployments 2026-03-31), so dev uses gpt-4o. Production will likely move to a UK region.
     [string]$Location = 'swedencentral',
-    [string]$Model = 'gpt-4o-mini',
-    [string]$ModelVersion = '2024-07-18',
+    [string]$Model = 'gpt-4o',
+    [string]$ModelVersion = '2024-11-20',
     [string]$DeploymentSku = 'Standard',
     # Thousands of tokens a minute. 10 is plenty for one case at a time.
     [int]$Capacity = 10,
@@ -39,16 +40,19 @@ $autoApp = "ca-auto-engine-$EnvironmentName"
 $identity = "mi-auto-engine-$EnvironmentName"
 
 Write-Host "1/4 Azure OpenAI account $AccountName in $Location" -ForegroundColor Cyan
-$accountId = az cognitiveservices account show -n $AccountName -g $ResourceGroupName --query id -o tsv 2>$null
+# A list, not "show": in Windows PowerShell 5.1 az's "not found" on stderr stops the script.
+$accountId = az cognitiveservices account list -g $ResourceGroupName --query "[?name=='$AccountName'].id | [0]" -o tsv
 if (-not $accountId) {
-    $accountId = az cognitiveservices account create -n $AccountName -g $ResourceGroupName -l $Location `
-        --kind OpenAI --sku S0 --custom-domain $AccountName --yes --query id -o tsv
+    az cognitiveservices account create -n $AccountName -g $ResourceGroupName -l $Location `
+        --kind OpenAI --sku S0 --custom-domain $AccountName --yes --only-show-errors -o none
     if ($LASTEXITCODE -ne 0) { throw "Couldn't create the Azure OpenAI account." }
+    $accountId = az cognitiveservices account list -g $ResourceGroupName --query "[?name=='$AccountName'].id | [0]" -o tsv
 }
+if (-not $accountId) { throw "Azure OpenAI account $AccountName wasn't found after creating it." }
 # Entra sign-in only: the account's keys stop working.
 az resource update --ids $accountId --set properties.disableLocalAuth=true --only-show-errors -o none
 if ($LASTEXITCODE -ne 0) { throw "Couldn't turn off key sign-in on $AccountName." }
-$endpoint = (az cognitiveservices account show --ids $accountId --query properties.endpoint -o tsv).TrimEnd('/')
+$endpoint = (az cognitiveservices account show -n $AccountName -g $ResourceGroupName --query properties.endpoint -o tsv).TrimEnd('/')
 
 $existing = az cognitiveservices account deployment list -n $AccountName -g $ResourceGroupName --query "[?name=='$Model'].name" -o tsv
 if (-not $existing) {
