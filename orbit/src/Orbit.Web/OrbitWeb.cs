@@ -184,7 +184,7 @@ public static class OrbitWeb
             string op = Json.Str(q, "op");
             // Out of reach of the page's own code, never sent to another site, and never over an unprotected connection (except on this PC, for testing)
             var rules = new CookieOptions { HttpOnly = true, Secure = c.Request.Host.Host != "localhost", SameSite = SameSiteMode.Strict, Path = "/", IsEssential = true };
-            if (op == "signout") { c.Response.Cookies.Delete(SamSyncLogin.Cookie, rules); return "{\"ok\":true}"; }
+            if (op == "signout") { c.Response.Cookies.Delete(SamSyncLogin.Cookie, rules); login.SignOut(c.Request.Cookies[SamSyncLogin.Cookie]); return "{\"ok\":true}"; }
             // Changing your own password from the menu. It's SAMSync's password, so ORBIT's service never sees it
             if (op == "samsync.password")
             {

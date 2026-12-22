@@ -2442,6 +2442,7 @@ public sealed class PostgresSamSyncRepository(
 
             existing.FullName = fullName;
             existing.Email = email;
+            existing.SessionVersion++; // brought back with a new role: nothing from before counts
             existing.AppRole = normalizedRole;
             existing.TeamName = teamName;
             existing.Specialties = specialties;
@@ -2583,6 +2584,7 @@ public sealed class PostgresSamSyncRepository(
         };
 
         var now = DateTimeOffset.UtcNow;
+        if (user.AppRole != normalizedRole || (user.IsActive && !payload.IsActive)) user.SessionVersion++;
         user.FullName = payload.FullName.Trim();
         user.Email = email;
         user.AppRole = normalizedRole;
@@ -2653,6 +2655,7 @@ public sealed class PostgresSamSyncRepository(
 
         var now = DateTimeOffset.UtcNow;
         user.IsActive = false;
+        user.SessionVersion++;
         user.ArchivedAt = now;
         user.UpdatedAt = now;
 

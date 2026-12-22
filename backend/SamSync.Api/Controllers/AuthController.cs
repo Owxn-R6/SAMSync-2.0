@@ -231,7 +231,8 @@ public sealed class AuthController(
             configuration,
             user.Id,
             user.Email,
-            request.RememberMe);
+            request.RememberMe,
+            sessionVersion: user.SessionVersion);
 
         return Ok(new
         {
@@ -388,6 +389,16 @@ public sealed class AuthController(
             }
         }
 
+        // Ends every session of the person signed in (the Admin, when viewing as somebody else), so a copied cookie stops working.
+        var sessionOwner = adminUserIdRaw ?? User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (User.FindFirstValue(ApiClientAuthService.AuthTypeClaim) == ApiClientAuthService.AuthTypeUserSession &&
+            services.GetLivePlatformDb() is { } sessions && Guid.TryParse(sessionOwner, out var ownerId) &&
+            await sessions.Users.FirstOrDefaultAsync(u => u.Id == ownerId, ct) is { } owner)
+        {
+            owner.SessionVersion++;
+            await sessions.SaveChangesAsync(ct);
+        }
+
         SignedCookieAuthHandler.ClearSessionCookie(HttpContext);
         return Ok(new { loggedOut = true });
     }
@@ -414,7 +425,7 @@ public sealed class AuthController(
             return Unauthorized();
         }
 
-        var user = await db.Users.AsNoTracking()
+        var user = await db.Users
             .FirstOrDefaultAsync(u => u.Id == userId && u.IsActive && u.ArchivedAt == null, ct);
         if (user is null)
         {
@@ -446,6 +457,7 @@ public sealed class AuthController(
         cred.LockedUntil = null;
         cred.PasswordUpdatedAt = now;
         cred.UpdatedAt = now;
+        user.SessionVersion++;
 
         db.AuditLogs.Add(new SharedAuditLog
         {
@@ -462,7 +474,7 @@ public sealed class AuthController(
         await db.SaveChangesAsync(ct);
 
         var rememberMe = string.Equals(User.FindFirstValue("remember_me"), "true", StringComparison.OrdinalIgnoreCase);
-        SignedCookieAuthHandler.IssueSessionCookie(HttpContext, configuration, user.Id, user.Email, rememberMe);
+        SignedCookieAuthHandler.IssueSessionCookie(HttpContext, configuration, user.Id, user.Email, rememberMe, sessionVersion: user.SessionVersion);
         return Ok(new { mustChangePassword = false });
     }
 
@@ -672,7 +684,7 @@ public sealed class AuthController(
             return BadRequest(new { error = "Not currently impersonating a user." });
         }
 
-        var adminUser = await db.Users.AsNoTracking()
+        var adminUser = await db.Users
             .FirstOrDefaultAsync(u => u.Id == adminGuid && u.IsActive && u.ArchivedAt == null, ct);
         if (adminUser is null)
         {
@@ -709,6 +721,7 @@ public sealed class AuthController(
             }),
             OccurredAt = now,
         });
+        adminUser.SessionVersion++; // the impersonation cookie must not outlive the impersonation
         await db.SaveChangesAsync(ct);
 
         var rememberMe = string.Equals(User.FindFirstValue("remember_me"), "true", StringComparison.OrdinalIgnoreCase);
@@ -717,7 +730,8 @@ public sealed class AuthController(
             configuration,
             adminUser.Id,
             adminUser.Email,
-            rememberMe);
+            rememberMe,
+            sessionVersion: adminUser.SessionVersion);
 
         var cred = await db.LocalCredentials.AsNoTracking()
             .FirstOrDefaultAsync(c => c.UserId == adminUser.Id, ct);
@@ -817,7 +831,8 @@ public sealed class AuthController(
             adminUser.Email,
             rememberMe: false,
             targetUser.Id,
-            payload.ImpersonationSessionId);
+            payload.ImpersonationSessionId,
+            adminUser.SessionVersion);
 
         return Redirect("/");
     }
