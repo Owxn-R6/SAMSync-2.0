@@ -75,6 +75,7 @@ public sealed class DocumentGenerationTests(WebApplicationFactory<Program> facto
         var v1 = await draftPdfRes.Content.ReadFromJsonAsync<JsonObject>();
         var v1Id = (string?)v1!["snapshotId"];
         Assert.Equal(1, (int?)v1["versionNumber"]);
+        Assert.Equal("1.0", (string?)v1["versionLabel"]);
         Assert.Equal("Draft", (string?)v1["status"]);
         Assert.False((bool?)v1["isFrozen"]);
 
@@ -88,6 +89,7 @@ public sealed class DocumentGenerationTests(WebApplicationFactory<Program> facto
         var v2 = await finalPdfRes.Content.ReadFromJsonAsync<JsonObject>();
         var v2Id = (string?)v2!["snapshotId"];
         Assert.Equal(2, (int?)v2["versionNumber"]);
+        Assert.Equal("1.1", (string?)v2["versionLabel"]); // minor by default; a Final keeps its draft's number
         Assert.Equal("Final", (string?)v2["status"]);
         Assert.True((bool?)v2["isFrozen"]);
 
@@ -124,25 +126,31 @@ public sealed class DocumentGenerationTests(WebApplicationFactory<Program> facto
         Assert.StartsWith("%PDF-1.4", Encoding.ASCII.GetString(pdfBytes, 0, Math.Min(8, pdfBytes.Length)));
 
         // 6. Unfreeze revision -> transitions back to Draft and allows generating v3 while preserving v1 and v2
-        var unfreezeRes = await client.PostAsync("/api/documents/doc-001/unfreeze-revision", null);
+        // A new version after a Final needs a reason
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsync("/api/documents/doc-001/unfreeze-revision", null)).StatusCode);
+        var unfreezeRes = await client.PostAsJsonAsync("/api/documents/doc-001/unfreeze-revision", new { reason = "Customer asked for revised figures" });
         Assert.Equal(HttpStatusCode.OK, unfreezeRes.StatusCode);
         var unfrozen = await unfreezeRes.Content.ReadFromJsonAsync<JsonObject>();
         Assert.Equal("Draft", (string?)unfrozen!["status"]);
         Assert.Null(unfrozen["frozenSnapshotId"]);
 
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/documents/doc-001/generate-pdf", new { status = "Draft", change = "huge" })).StatusCode);
         var v3Res = await client.PostAsJsonAsync("/api/documents/doc-001/generate-pdf", new
         {
-            status = "Draft"
+            status = "Draft",
+            change = "major"
         });
         Assert.Equal(HttpStatusCode.OK, v3Res.StatusCode);
         var v3 = await v3Res.Content.ReadFromJsonAsync<JsonObject>();
         Assert.Equal(3, (int?)v3!["versionNumber"]);
+        Assert.Equal("2.0", (string?)v3["versionLabel"]);
         Assert.Equal("Draft", (string?)v3["status"]);
 
         var allSnaps = await client.GetFromJsonAsync<JsonArray>("/api/documents/doc-001/snapshots");
         Assert.Equal(3, allSnaps!.Count);
         var versions = allSnaps.Select(s => (int?)s!["versionNumber"]).ToList();
         Assert.Equal([3, 2, 1], versions);
+        Assert.Equal(["2.0", "1.1", "1.0"], allSnaps.Select(s => (string?)s!["versionLabel"]).ToList());
 
         // v1 PDF still downloadable
         var v1Download = await client.GetAsync($"/api/documents/doc-001/snapshots/{v1Id}/pdf");

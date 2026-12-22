@@ -82,3 +82,40 @@ public sealed class DocumentReviewTests
         Assert.Empty(SnapshotDiff.ChangedPaths("not json", "not json", 10));
     }
 }
+
+/// <summary>Major/minor version numbers, and documents with a Final version being kept.</summary>
+public sealed class DocumentVersioningTests
+{
+    [Fact]
+    public void Next_version_starts_at_1_0_and_steps_minor_or_major()
+    {
+        Assert.Equal((1, 0), DocumentVersioning.Next(null, major: true));
+        var v12 = new DocumentSnapshot { VersionMajor = 1, VersionMinor = 2 };
+        Assert.Equal((1, 3), DocumentVersioning.Next(v12, major: false));
+        Assert.Equal((2, 0), DocumentVersioning.Next(v12, major: true));
+        Assert.Equal("1.2", v12.VersionLabel);
+    }
+
+    [Fact]
+    public async Task A_document_that_has_had_a_Final_version_cant_be_deleted()
+    {
+        await using var db = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>()
+            .UseInMemoryDatabase($"doc-issued-{Guid.NewGuid():N}").Options);
+        var issued = new SamDocumentEntity { Id = Guid.NewGuid(), DocumentName = "Issued" };
+        var draftOnly = new SamDocumentEntity { Id = Guid.NewGuid(), DocumentName = "Draft only" };
+        db.Documents.AddRange(issued, draftOnly);
+        db.DocumentSnapshots.AddRange(
+            new DocumentSnapshot { Id = Guid.NewGuid(), DocumentId = issued.Id, IsFrozen = true, Status = "Final" },
+            new DocumentSnapshot { Id = Guid.NewGuid(), DocumentId = draftOnly.Id });
+        await db.SaveChangesAsync();
+        var repo = new SamSync.Api.Data.PostgresSamSyncRepository(db, new NullBus(), null!);
+
+        Assert.Equal(SamSync.Api.Data.DocumentMutationStatus.Issued, await repo.DeleteDocumentAsync(issued.Id.ToString(), "a@example.test"));
+        Assert.Equal(SamSync.Api.Data.DocumentMutationStatus.Success, await repo.DeleteDocumentAsync(draftOnly.Id.ToString(), "a@example.test"));
+    }
+
+    private sealed class NullBus : SamSyncOrbit.SharedData.Messaging.IMessageBus
+    {
+        public Task PublishAsync(string sourceApp, string eventType, object payload, string? correlationId = null, CancellationToken ct = default) => Task.CompletedTask;
+    }
+}

@@ -515,6 +515,8 @@ public sealed class SamDocumentEntity
     public DateTimeOffset? ReviewedAt { get; set; }
     public Guid? ReviewedByUserId { get; set; }
     public string? ReviewNote { get; set; }
+    /// <summary>db/037: why a new version was started after a Final, until the next version is generated.</summary>
+    public string? RevisionReason { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public Guid? CreatedByUserId { get; set; }
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;

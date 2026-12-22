@@ -226,6 +226,7 @@ public sealed partial class DocumentHtmlRenderer
                 new CoverMetadataPair { Label = "Author", ValueTemplate = "{{consultant_name}}" },
                 new CoverMetadataPair { Label = "Date", ValueTemplate = "{{document_date}}" },
                 new CoverMetadataPair { Label = "Document Status", ValueTemplate = "{{document_status}}" },
+                new CoverMetadataPair { Label = "Version", ValueTemplate = "{{document_version}}" },
                 new CoverMetadataPair { Label = "Sensitivity", ValueTemplate = "{{document_sensitivity}}" }
             ];
 
@@ -790,7 +791,8 @@ public sealed partial class DocumentHtmlRenderer
 
         var sensitivity = InterpolateEncoded("{{Customer_Name}} — {{document_sensitivity}}", ctx);
         var status = InterpolateEncoded("{{document_status}}", ctx);
-        return $"<div class=\"ftr-row\"><span>{sensitivity}</span><span>Status: {status}</span></div>";
+        var version = ctx.Scalars.TryGetValue("document_version", out var v) && !string.IsNullOrWhiteSpace(v) ? $" · Version {InterpolateEncoded("{{document_version}}", ctx)}" : string.Empty;
+        return $"<div class=\"ftr-row\"><span>{sensitivity}</span><span>Status: {status}{version}</span></div>";
     }
 
     private static DocumentAssetData? ResolveThemeLogo(DocumentTheme? theme, DocumentRenderContext ctx)

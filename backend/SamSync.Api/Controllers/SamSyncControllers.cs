@@ -335,6 +335,7 @@ public sealed class DocumentsController(ISamSyncRepository repo) : ControllerBas
             {
                 error = "Document is frozen at a Final snapshot and cannot be deleted. Create a new revision first."
             }),
+            DocumentMutationStatus.Issued => Conflict(new { error = "This document has been issued as a Final version, so it's kept as the record of what was sent and can't be deleted." }),
             _ => NoContent()
         };
     }

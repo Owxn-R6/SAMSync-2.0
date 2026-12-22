@@ -475,6 +475,7 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
             e.HasKey(x => x.Id);
             e.Property(x => x.DataSnapshotJson).HasColumnType("jsonb");
             e.Property(x => x.RenderedHtmlSha256).HasColumnName("rendered_html_sha256");
+            e.Ignore(x => x.VersionLabel);
         });
     }
 }
