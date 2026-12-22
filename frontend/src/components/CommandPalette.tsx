@@ -13,7 +13,6 @@ import {
 import { useSamSyncData } from '../context/SamSyncDataContext';
 
 interface CommandPaletteProps {
-  open: boolean;
   onClose: () => void;
 }
 
@@ -38,12 +37,12 @@ const ROUTE_ENTRIES: PaletteEntry[] = [
   { id: 'nav-mappings', label: 'ServiceNow Mappings', subtitle: 'Account ID reconciliation', category: 'Navigate', to: '/mappings', icon: <Compass size={15} /> },
 ];
 
-export const CommandPalette: React.FC<CommandPaletteProps> = ({ open, onClose }) => {
+export const CommandPalette: React.FC<CommandPaletteProps> = ({ onClose }) => {
   const { accounts, projects, documents, cases, loadClosedCases, allCasesLoaded } = useSamSyncData();
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
-  const searching = open && query.trim() !== '';
+  const searching = query.trim() !== '';
 
   // Search covers old closed cases too, which the regular load leaves out.
   useEffect(() => {
@@ -101,19 +100,6 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ open, onClose })
       .slice(0, 12);
   }, [allEntries, query]);
 
-  useEffect(() => {
-    if (open) {
-      setQuery('');
-      setActiveIndex(0);
-    }
-  }, [open]);
-
-  useEffect(() => {
-    setActiveIndex(0);
-  }, [query]);
-
-  if (!open) return null;
-
   const choose = (entry: PaletteEntry) => {
     navigate(entry.to);
     onClose();
@@ -154,7 +140,10 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ open, onClose })
             aria-label="Jump to account, project, document, case, or page"
             placeholder="Jump to account, project, case, or page"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setActiveIndex(0);
+            }}
             onKeyDown={handleKeyDown}
           />
           <span className="kbd">Esc</span>

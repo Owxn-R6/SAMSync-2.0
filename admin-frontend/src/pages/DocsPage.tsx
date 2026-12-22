@@ -25,7 +25,6 @@ import {
 import {
   CONNECTOR_TABLE_MAPPINGS,
   CONTAINER_INVENTORY,
-  DB_MIGRATIONS,
   DB_SCHEMAS,
   DEV_VS_ENTERPRISE,
   DOC_SECTIONS,
@@ -39,7 +38,13 @@ import {
   RUNBOOK_COMMANDS,
   TOPOLOGY_NODES,
 } from '../docs/docsData';
+import DB_SCRIPTS from 'virtual:db-scripts';
 import { HealthResponse } from '../types';
+
+const STARTUP_SAFETY_NET = {
+  file: 'AdminSchemaBootstrapService.cs',
+  summary: 'Idempotently verifies 011 and 012 objects + role grants on Admin.Api PostgreSQL startup.',
+};
 
 interface DocsPageProps {
   health: HealthResponse | null;
@@ -533,22 +538,20 @@ export const DocsPage: React.FC<DocsPageProps> = ({ health, onToast }) => {
 
                   <div className="card">
                     <div className="card-header">
-                      <h3 className="card-title">Migration Ledger (`db/001` -&gt; `db/041`)</h3>
+                      <h3 className="card-title">Migration Ledger (`db/*.sql`)</h3>
                     </div>
                     <div className="table-wrap">
                       <table>
                         <thead>
                           <tr>
                             <th>Script / Component</th>
-                            <th>Scope</th>
-                            <th>Details</th>
+                            <th>Details (from the script's header comment)</th>
                           </tr>
                         </thead>
                         <tbody>
-                          {DB_MIGRATIONS.map((m) => (
-                            <tr key={m.script}>
-                              <td className="mono">{m.script}</td>
-                              <td><span className="pill pill-info">{m.scope}</span></td>
+                          {[...DB_SCRIPTS, STARTUP_SAFETY_NET].map((m) => (
+                            <tr key={m.file}>
+                              <td className="mono">{m.file}</td>
                               <td style={{ color: 'var(--text-secondary)' }}>{m.summary}</td>
                             </tr>
                           ))}

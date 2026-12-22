@@ -1,0 +1,53 @@
+import { createContext, useContext } from 'react';
+import type { AuthUser, ImpersonationInfo, RoleName } from '../types';
+
+export type PermissionAction =
+  | 'accounts:write'
+  | 'accounts:lists'
+  | 'accounts:retire'
+  | 'accounts:delete'
+  | 'consultancy:write'
+  | 'consultancy:finance'
+  | 'tasks:write'
+  | 'documents:write'
+  | 'cases:write'
+  | 'cases:delete'
+  | 'mappings:write'
+  | 'users:manage'
+  | 'dataquality:read'
+  | 'escalations:read'
+  | 'reporting:export'
+  | 'pages:edit'
+  | 'automation:manage'
+  | 'calendar:write'
+  | 'calendar:manage'
+  | 'releases:write';
+
+export type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated' | 'local_demo' | 'unreachable';
+
+export interface RoleContextValue {
+  role: RoleName;
+  setRole: (role: RoleName) => void;
+  currentUserName: string;
+  can: (action: PermissionAction) => boolean;
+  roleMatrix: Record<RoleName, PermissionAction[]>;
+  authStatus: AuthStatus;
+  /** True when the sign-in screen is showing because the session ran out. */
+  sessionExpired: boolean;
+  user: AuthUser | null;
+  isAuthenticatedMode: boolean;
+  impersonation: ImpersonationInfo | null;
+  isImpersonating: boolean;
+  stopImpersonation: () => Promise<void>;
+  login: (email: string, password: string, rememberMe?: boolean) => Promise<AuthUser>;
+  logout: () => Promise<void>;
+  changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
+}
+
+export const RoleContext = createContext<RoleContextValue | undefined>(undefined);
+
+export function useRole(): RoleContextValue {
+  const ctx = useContext(RoleContext);
+  if (!ctx) throw new Error('useRole must be used within RoleProvider');
+  return ctx;
+}

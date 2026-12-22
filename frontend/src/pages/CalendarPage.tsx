@@ -15,6 +15,7 @@ import {
 import { apiJson, isLocalDevHost } from '../api/client';
 import { useReconnectCount } from '../api/connection';
 import { useRole } from '../auth/RoleContext';
+import { useOnChange } from '../components/useOnChange';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
 import {
@@ -330,32 +331,40 @@ export const CalendarPage: React.FC = () => {
     return items.sort((a, b) => a.scheduledDate.localeCompare(b.scheduledDate));
   }, [accounts, renewals, projects, tasks, fromIso, toIso]);
 
-  const loadEvents = useCallback(async () => {
-    setLoading(true);
-    setLoadError('');
-    try {
-      const qs = new URLSearchParams({ from: fromIso, to: toIso });
-      const data = await apiJson<CalendarEventItem[]>(`/calendar/events?${qs.toString()}`, role);
-      setEvents(data);
-      setUsingLocalFallback(false);
-    } catch (err) {
-      if (isLocalDevHost() && authStatus === 'local_demo') {
-        setEvents(buildLocalFallbackEvents());
-        setUsingLocalFallback(true);
-      } else {
-        setLoadError(err instanceof Error ? err.message : 'Failed to load calendar events.');
-      }
-    } finally {
-      setLoading(false);
-    }
+  const fetchEvents = useCallback(() => {
+    const qs = new URLSearchParams({ from: fromIso, to: toIso });
+    return apiJson<CalendarEventItem[]>(`/calendar/events?${qs.toString()}`, role)
+      .then((data) => {
+        setEvents(data);
+        setUsingLocalFallback(false);
+      })
+      .catch((err) => {
+        if (isLocalDevHost() && authStatus === 'local_demo') {
+          setEvents(buildLocalFallbackEvents());
+          setUsingLocalFallback(true);
+        } else {
+          setLoadError(err instanceof Error ? err.message : 'Failed to load calendar events.');
+        }
+      })
+      .finally(() => setLoading(false));
   }, [fromIso, toIso, role, authStatus, buildLocalFallbackEvents]);
 
+  const startLoading = () => {
+    setLoading(true);
+    setLoadError('');
+  };
+  const loadEvents = () => {
+    startLoading();
+    return fetchEvents();
+  };
+  useOnChange(fetchEvents, startLoading);
   const reconnects = useReconnectCount();
-  useEffect(() => {
-    void loadEvents();
-  }, [loadEvents, reconnects]);
 
   useEffect(() => {
+    void fetchEvents();
+  }, [fetchEvents, reconnects]);
+
+  useOnChange(selectedEvent, () => {
     if (!selectedEvent) return;
     setEditDate(selectedEvent.scheduledDate);
     setEditTitle(selectedEvent.title);
@@ -365,13 +374,11 @@ export const CalendarPage: React.FC = () => {
     );
     setEditNotes(selectedEvent.notes ?? '');
     setCascadeFuture(selectedEvent.cascadeSupported);
-  }, [selectedEvent]);
+  });
 
-  useEffect(() => {
-    if (!newAccountId && accounts.length > 0) {
-      setNewAccountId(accounts[0].id);
-    }
-  }, [accounts, newAccountId]);
+  if (!newAccountId && accounts.length > 0 && accounts[0].id) {
+    setNewAccountId(accounts[0].id);
+  }
 
   const toggleType = (type: CalendarEventType) => {
     setActiveTypes((prev) => {

@@ -1,31 +1,8 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { CSRF_HEADER, fetchWithTimeout, isLocalDevHost } from '../api/client';
 import { AppUser, AuthUser, ImpersonationInfo, RoleName } from '../types';
 import { clearCustomerData } from './clearCustomerData';
-
-export type PermissionAction =
-  | 'accounts:write'
-  | 'accounts:lists'
-  | 'accounts:retire'
-  | 'accounts:delete'
-  | 'consultancy:write'
-  | 'consultancy:finance'
-  | 'tasks:write'
-  | 'documents:write'
-  | 'cases:write'
-  | 'cases:delete'
-  | 'mappings:write'
-  | 'users:manage'
-  | 'dataquality:read'
-  | 'escalations:read'
-  | 'reporting:export'
-  | 'pages:edit'
-  | 'automation:manage'
-  | 'calendar:write'
-  | 'calendar:manage'
-  | 'releases:write';
-
-export type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated' | 'local_demo' | 'unreachable';
+import { RoleContext, type PermissionAction, type AuthStatus } from './RoleContext';
 
 const ROLE_PERMISSIONS: Record<RoleName, PermissionAction[]> = {
   Admin: [
@@ -114,25 +91,6 @@ function normalizeRole(value: string | undefined): RoleName {
   return 'ReadOnly';
 }
 
-interface RoleContextValue {
-  role: RoleName;
-  setRole: (role: RoleName) => void;
-  currentUserName: string;
-  can: (action: PermissionAction) => boolean;
-  roleMatrix: Record<RoleName, PermissionAction[]>;
-  authStatus: AuthStatus;
-  /** True when the sign-in screen is showing because the session ran out. */
-  sessionExpired: boolean;
-  user: AuthUser | null;
-  isAuthenticatedMode: boolean;
-  impersonation: ImpersonationInfo | null;
-  isImpersonating: boolean;
-  stopImpersonation: () => Promise<void>;
-  login: (email: string, password: string, rememberMe?: boolean) => Promise<AuthUser>;
-  logout: () => Promise<void>;
-  changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
-}
-
 const SESSION_HINT_KEY = 'samsync_had_session';
 
 interface InitialAuthResult {
@@ -200,8 +158,6 @@ function getInitialAuthCheck(): Promise<InitialAuthResult> {
   }
   return initialAuthCheckPromise;
 }
-
-const RoleContext = createContext<RoleContextValue | undefined>(undefined);
 
 function normalizeImpersonation(raw: AuthUser['impersonation']): ImpersonationInfo | null {
   if (!raw || !raw.impersonatedByUserId) return null;
@@ -416,9 +372,3 @@ export const RoleProvider: React.FC<{ children: React.ReactNode }> = ({ children
     </RoleContext.Provider>
   );
 };
-
-export function useRole(): RoleContextValue {
-  const ctx = useContext(RoleContext);
-  if (!ctx) throw new Error('useRole must be used within RoleProvider');
-  return ctx;
-}

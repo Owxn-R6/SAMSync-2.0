@@ -16,8 +16,8 @@
 -- DRY RUN by default: it prints what it would delete and then rolls everything back.
 -- To delete for real, run this first in the same session:
 --     SET sn_cleanup.commit = 'on';
--- psql example (PowerShell):
---     psql "<connection string>" -c "SET sn_cleanup.commit = 'on'" -f db/ops/servicenow-test-cleanup.sql
+-- psql example (PowerShell). Leave the password out of the connection string: psql asks for it.
+--     psql "host=<server>.postgres.database.azure.com dbname=samsync_orbit_dev user=pgadmin sslmode=require" -c "SET sn_cleanup.commit = 'on'" -f db/ops/servicenow-test-cleanup.sql
 -- =============================================================================
 
 DO $$

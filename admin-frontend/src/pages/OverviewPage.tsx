@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { ExternalLink, RefreshCw } from 'lucide-react';
 import { adminApi } from '../api/adminApi';
@@ -30,32 +30,36 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ health, onRefreshGlo
   const [connectionsCount, setConnectionsCount] = useState(0);
   const [recentAudit, setRecentAudit] = useState<AuditLogItem[]>([]);
 
-  const load = async () => {
-    setLoading(true);
-    try {
-      const [users, reqs, clientsRes, autoRes, connRes, auditRes] = await Promise.all([
+  const fetchCounts = useCallback(
+    () =>
+      Promise.all([
         adminApi.get<AdminUser[]>('/api/users'),
         adminApi.get<{ pendingCount: number; requests: AccessRequest[] }>('/api/users/access-requests'),
         adminApi.get<{ clients: ApiClientSummary[] }>('/api/api-clients'),
         adminApi.get<{ rules: AutomationRule[] }>('/api/automation/overview'),
         adminApi.get<{ connections: PlatformConnection[] }>('/api/connections'),
         adminApi.get<{ items: AuditLogItem[] }>('/api/audit?limit=8'),
-      ]);
-      setUsersCount(users.filter((u) => u.isActive).length);
-      setPendingCount(reqs.pendingCount ?? 0);
-      setClientsCount(clientsRes.clients.filter((c) => c.isActive).length);
-      setRulesCount(autoRes.rules.filter((r) => r.isEnabled).length);
-      setConnectionsCount(connRes.connections.filter((c) => c.isEnabled).length);
-      setRecentAudit(auditRes.items);
-    } finally {
-      setLoading(false);
-    }
+      ])
+        .then(([users, reqs, clientsRes, autoRes, connRes, auditRes]) => {
+          setUsersCount(users.filter((u) => u.isActive).length);
+          setPendingCount(reqs.pendingCount ?? 0);
+          setClientsCount(clientsRes.clients.filter((c) => c.isActive).length);
+          setRulesCount(autoRes.rules.filter((r) => r.isEnabled).length);
+          setConnectionsCount(connRes.connections.filter((c) => c.isEnabled).length);
+          setRecentAudit(auditRes.items);
+        })
+        .finally(() => setLoading(false)),
+    []
+  );
+  const load = () => {
+    setLoading(true);
+    return fetchCounts();
   };
 
   const reconnects = useReconnectCount();
   useEffect(() => {
-    void load();
-  }, [reconnects]);
+    void fetchCounts();
+  }, [fetchCounts, reconnects]);
 
   return (
     <div>

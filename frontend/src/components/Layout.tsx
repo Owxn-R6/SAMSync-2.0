@@ -30,6 +30,7 @@ import { PlatformSwitcher } from './PlatformSwitcher';
 import { setOrbitSite } from './orbitLink';
 import { ChangePasswordDialog } from './ChangePasswordDialog';
 import { useRole } from '../auth/RoleContext';
+import { useOnChange } from './useOnChange';
 import { usePageContent } from '../context/PageContentContext';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { LoadErrorBanner } from './LoadErrorBanner';
@@ -138,9 +139,10 @@ export const Layout: React.FC = () => {
   const canManageUsers = can('users:manage');
   const canManageCalendar = can('calendar:manage');
 
-  useEffect(() => {
-    setMobileNavOpen(false);
-  }, [location.pathname]);
+  useOnChange(location.pathname, () => setMobileNavOpen(false));
+  useOnChange(isAuthenticatedMode, () => {
+    if (isAuthenticatedMode) setApiConnected(true);
+  });
 
   // A new page starts at the top. Back and forward (POP) are left to the browser's own scroll restoration
   useEffect(() => {
@@ -181,9 +183,6 @@ export const Layout: React.FC = () => {
         });
     };
 
-    if (isAuthenticatedMode) {
-      setApiConnected(true);
-    }
     checkHealth();
 
     const intervalId = window.setInterval(checkHealth, 60_000);
@@ -544,7 +543,7 @@ export const Layout: React.FC = () => {
 
       {paletteOpen && (
         <Suspense fallback={null}>
-          <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
+          <CommandPalette onClose={() => setPaletteOpen(false)} />
         </Suspense>
       )}
       {passwordOpen && <ChangePasswordDialog onClose={() => setPasswordOpen(false)} />}

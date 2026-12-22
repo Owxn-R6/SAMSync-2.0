@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { Code2, Plus, RotateCcw, Save, Trash2 } from 'lucide-react';
 import { adminApi, ApiError } from '../api/adminApi';
 import { BuiltInRouteMeta, CustomPageItem, PageOverrideItem } from '../types';
@@ -25,43 +25,45 @@ export const PageStudioPage: React.FC<PageStudioPageProps> = ({ onToast }) => {
   const [customHtmlContent, setCustomHtmlContent] = useState('');
   const [selectedCustomSlug, setSelectedCustomSlug] = useState<string | null>(null);
 
-  const loadApp = async (targetApp: 'samsync' | 'orbit', keepRoute?: string) => {
-    try {
-      const res = await adminApi.get<{
-        appKey: 'samsync' | 'orbit';
-        builtInRoutes: BuiltInRouteMeta[];
-        overrides: Record<string, PageOverrideItem>;
-        customPages: CustomPageItem[];
-      }>(`/api/pages?app=${targetApp}`);
-      setRoutes(res.builtInRoutes);
-      setOverrides(res.overrides);
-      setCustomPages(res.customPages);
+  const showRoute = useCallback(
+    (routePath: string, routeList: BuiltInRouteMeta[], overrideMap: Record<string, PageOverrideItem>) => {
+      setSelectedRoute(routePath);
+      const meta = routeList.find((r) => r.routePath === routePath);
+      const ov = overrideMap[routePath];
+      setTitle(ov?.title || meta?.defaultTitle || '');
+      setDescription(ov?.description || meta?.defaultDescription || '');
+      setCustomHtml(ov?.customHtml || '');
+    },
+    []
+  );
+  const selectRoute = (routePath: string) => showRoute(routePath, routes, overrides);
 
-      const routeToSelect = keepRoute && res.builtInRoutes.some((r) => r.routePath === keepRoute)
-        ? keepRoute
-        : (res.builtInRoutes[0]?.routePath ?? '/');
-      selectRoute(routeToSelect, res.builtInRoutes, res.overrides);
-    } catch (err) {
-      onToast(err instanceof ApiError ? err.message : 'Failed to load pages.', 'error');
-    }
-  };
+  const loadApp = useCallback(
+    (targetApp: 'samsync' | 'orbit', keepRoute?: string) =>
+      adminApi
+        .get<{
+          appKey: 'samsync' | 'orbit';
+          builtInRoutes: BuiltInRouteMeta[];
+          overrides: Record<string, PageOverrideItem>;
+          customPages: CustomPageItem[];
+        }>(`/api/pages?app=${targetApp}`)
+        .then((res) => {
+          setRoutes(res.builtInRoutes);
+          setOverrides(res.overrides);
+          setCustomPages(res.customPages);
 
-  const selectRoute = (
-    routePath: string,
-    routeList: BuiltInRouteMeta[] = routes,
-    overrideMap: Record<string, PageOverrideItem> = overrides
-  ) => {
-    setSelectedRoute(routePath);
-    const meta = routeList.find((r) => r.routePath === routePath);
-    const ov = overrideMap[routePath];
-    setTitle(ov?.title || meta?.defaultTitle || '');
-    setDescription(ov?.description || meta?.defaultDescription || '');
-    setCustomHtml(ov?.customHtml || '');
-  };
+          const routeToSelect = keepRoute && res.builtInRoutes.some((r) => r.routePath === keepRoute)
+            ? keepRoute
+            : (res.builtInRoutes[0]?.routePath ?? '/');
+          showRoute(routeToSelect, res.builtInRoutes, res.overrides);
+        })
+        .catch((err) => onToast(err instanceof ApiError ? err.message : 'Failed to load pages.', 'error')),
+    [onToast, showRoute]
+  );
 
   useEffect(() => {
     void loadApp(appKey);
-  }, [appKey]);
+  }, [appKey, loadApp]);
 
   const handleSaveOverride = async (e: React.FormEvent) => {
     e.preventDefault();

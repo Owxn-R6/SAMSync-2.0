@@ -14,6 +14,7 @@ import {
 import { apiJson } from '../api/client';
 import { useReconnectCount } from '../api/connection';
 import { useRole } from '../auth/RoleContext';
+import { useOnChange } from '../components/useOnChange';
 import { useToast } from '../context/ToastContext';
 import {
   CalendarAnchorSource,
@@ -56,7 +57,8 @@ export const CalendarAdminPage: React.FC = () => {
 
   const [rules, setRules] = useState<CalendarRuleWithAccounts[]>([]);
   const [selectedRuleId, setSelectedRuleId] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [fetching, setLoading] = useState(true);
+  const loading = canManage && fetching;
   const [error, setError] = useState('');
   const [syncingId, setSyncingId] = useState<string | null>(null);
   const [savingAccountId, setSavingAccountId] = useState<string | null>(null);
@@ -79,44 +81,47 @@ export const CalendarAdminPage: React.FC = () => {
   const [formDescription, setFormDescription] = useState('');
   const [formIsActive, setFormIsActive] = useState(true);
 
-  const loadRules = useCallback(async () => {
-    if (!canManage) {
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    setError('');
-    try {
-      const data = await apiJson<CalendarRuleWithAccounts[]>('/calendar/rules', role);
-      setRules(data);
-      setSelectedRuleId((prev) =>
-        prev && data.some((r) => r.rule.id === prev) ? prev : data[0]?.rule.id ?? null
-      );
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load preplanning rules.');
-    } finally {
-      setLoading(false);
-    }
+  const fetchRules = useCallback(() => {
+    if (!canManage) return Promise.resolve();
+    return apiJson<CalendarRuleWithAccounts[]>('/calendar/rules', role)
+      .then((data) => {
+        setRules(data);
+        setSelectedRuleId((prev) =>
+          prev && data.some((r) => r.rule.id === prev) ? prev : data[0]?.rule.id ?? null
+        );
+      })
+      .catch((err) => setError(err instanceof Error ? err.message : 'Failed to load preplanning rules.'))
+      .finally(() => setLoading(false));
   }, [canManage, role]);
 
   const reconnects = useReconnectCount();
+  const startLoading = () => {
+    setLoading(true);
+    setError('');
+  };
+  const loadRules = () => {
+    startLoading();
+    return fetchRules();
+  };
+  useOnChange(fetchRules, startLoading);
+
   useEffect(() => {
-    void loadRules();
-  }, [loadRules, reconnects]);
+    void fetchRules();
+  }, [fetchRules, reconnects]);
 
   const selectedRuleWrap = useMemo(
     () => rules.find((r) => r.rule.id === selectedRuleId) ?? null,
     [rules, selectedRuleId]
   );
 
-  useEffect(() => {
+  useOnChange(selectedRuleWrap, () => {
     if (!selectedRuleWrap) return;
     const nextDrafts: Record<string, string> = {};
     for (const acc of selectedRuleWrap.accounts) {
       nextDrafts[acc.accountId] = acc.customAnchorDate ?? '';
     }
     setAnchorDrafts(nextDrafts);
-  }, [selectedRuleWrap]);
+  });
 
   const filteredAccounts = useMemo(() => {
     if (!selectedRuleWrap) return [];

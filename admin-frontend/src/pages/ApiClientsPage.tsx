@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { copyText } from '../utils/copyText';
 import { Copy, KeyRound, Pencil, Plus, RefreshCw, Trash2, X } from 'lucide-react';
 import { adminApi, ApiError } from '../api/adminApi';
@@ -23,23 +23,26 @@ export const ApiClientsPage: React.FC<ApiClientsPageProps> = ({ onToast }) => {
   const [expiresAt, setExpiresAt] = useState('');
   const [permissions, setPermissions] = useState<Record<string, string>>({});
 
-  const load = async () => {
+  const fetchClients = useCallback(
+    () =>
+      adminApi.get<{ clients: ApiClientSummary[]; resources: ApiResourceDescriptor[] }>('/api/api-clients')
+        .then((res) => {
+            setClients(res.clients);
+            setResources(res.resources);
+        })
+        .catch((err) => onToast(err instanceof ApiError ? err.message : 'Failed to load API clients.', 'error'))
+        .finally(() => setLoading(false)),
+    [onToast]
+  );
+  const load = () => {
     setLoading(true);
-    try {
-      const res = await adminApi.get<{ clients: ApiClientSummary[]; resources: ApiResourceDescriptor[] }>('/api/api-clients');
-      setClients(res.clients);
-      setResources(res.resources);
-    } catch (err) {
-      onToast(err instanceof ApiError ? err.message : 'Failed to load API clients.', 'error');
-    } finally {
-      setLoading(false);
-    }
+    return fetchClients();
   };
 
   const reconnects = useReconnectCount();
   useEffect(() => {
-    void load();
-  }, [reconnects]);
+    void fetchClients();
+  }, [fetchClients, reconnects]);
 
   const openCreate = () => {
     setEditing(null);

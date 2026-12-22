@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ApiError,
   deleteWithFallback,
@@ -39,6 +39,7 @@ import {
   SupportCase,
   TimelineNote,
 } from '../types';
+import { SamSyncDataContext, type DataState } from './SamSyncDataContext';
 
 const STORAGE_KEY = 'samsync_workspace_data_v2';
 
@@ -133,21 +134,6 @@ function ensureDocumentShape(doc: SamDocument): SamDocument {
   };
 }
 
-interface DataState {
-  accounts: Account[];
-  contacts: AccountContact[];
-  accountProducts: AccountProduct[];
-  renewals: AccountRenewal[];
-  projects: ConsultancyProject[];
-  tasks: ConsultancyTask[];
-  documents: SamDocument[];
-  servers: MasterServer[];
-  cases: SupportCase[];
-  mappings: ServiceNowAccountMapping[];
-  users: AppUser[];
-  notes: TimelineNote[];
-}
-
 function loadInitialData(): DataState {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
@@ -205,54 +191,7 @@ const emptyData = (): DataState => ({
   notes: [],
 });
 
-interface SamSyncDataContextValue extends DataState {
-  /** True until the first load from the API has finished. Never true in Local Demo Mode. */
-  loading: boolean;
-  /** 'load': live data never arrived. 'refresh': it did, but the latest update failed. */
-  loadError: 'load' | 'refresh' | null;
-  retryLoad: () => void;
-  addAccount: (account: Account) => Promise<Account>;
-  updateAccount: (account: Account) => Promise<void>;
-  /** Retire (customer left, data kept for reporting) or reinstate an account. Admin, Lead and CJT. */
-  setAccountRetired: (accountId: string, retired: boolean, reason?: string) => Promise<Account>;
-  /** Delete an account and its contacts, products and renewals. Admins only. */
-  deleteAccount: (accountId: string) => Promise<void>;
-  upsertContact: (contact: AccountContact) => Promise<AccountContact>;
-  addAccountProduct: (product: AccountProduct) => Promise<AccountProduct>;
-  upsertRenewal: (renewal: AccountRenewal) => Promise<void>;
-  addProject: (project: ConsultancyProject) => Promise<ConsultancyProject>;
-  updateProject: (project: ConsultancyProject) => Promise<void>;
-  upsertTask: (task: ConsultancyTask) => Promise<void>;
-  deleteTask: (taskId: string) => Promise<void>;
-  addDocument: (doc: SamDocument) => Promise<SamDocument>;
-  updateDocument: (doc: SamDocument) => Promise<SamDocument>;
-  deleteDocument: (docId: string) => Promise<void>;
-  refreshDocuments: () => Promise<void>;
-  patchLocalDocument: (docId: string, fields: Partial<SamDocument>) => void;
-  documentError: string | null;
-  clearDocumentError: () => void;
-  /** Servers are only shown on a document's Snow Servers tab, so they're fetched when it opens. */
-  loadServers: () => Promise<void>;
-  addServer: (server: MasterServer) => Promise<MasterServer>;
-  updateServer: (server: MasterServer) => Promise<MasterServer>;
-  /** Fetch closed cases older than the regular load: one customer's, or everyone's when no account is given. */
-  loadClosedCases: (accountId?: string) => Promise<void>;
-  /** True once everyone's closed cases have been fetched. */
-  allCasesLoaded: boolean;
-  addCase: (supportCase: SupportCase) => Promise<SupportCase>;
-  updateCase: (supportCase: SupportCase) => Promise<void>;
-  deleteCase: (caseId: string) => Promise<void>;
-  addMapping: (mapping: ServiceNowAccountMapping) => Promise<ServiceNowAccountMapping>;
-  updateMapping: (mappingId: string, accountId: string) => Promise<void>;
-  deleteMapping: (mappingId: string) => Promise<void>;
-  addNote: (note: TimelineNote) => Promise<void>;
-  deleteNote: (noteId: string) => Promise<void>;
-  resetDemoData: () => void;
-}
-
 const BACKGROUND_REFRESH_MS = 2 * 60 * 1000;
-
-const SamSyncDataContext = createContext<SamSyncDataContextValue | undefined>(undefined);
 
 export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { role, authStatus } = useRole();
@@ -276,23 +215,24 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
     let cancelled = false;
     // Lives as long as this sign-in: another user or role starts with nothing
     const etags: EtagCache = new Map();
+    // Fallbacks are empty: only answers from the API are taken below
     // background: a refresh while the app is open. Documents are left alone then, so it can't overwrite unsaved editor changes.
     const load = (background: boolean) =>
       void Promise.allSettled([
-        fetchWithFallback<Account[]>('/accounts', role, data.accounts, etags),
-        fetchWithFallback<AccountRenewal[]>('/renewals', role, data.renewals, etags),
-        fetchWithFallback<AccountContact[]>('/contacts', role, data.contacts, etags),
-        fetchWithFallback<AccountProduct[]>('/account-products', role, data.accountProducts, etags),
-        fetchWithFallback<ConsultancyProject[]>('/consultancy', role, data.projects, etags),
-        fetchWithFallback<ConsultancyTask[]>('/tasks', role, data.tasks, etags),
+        fetchWithFallback<Account[]>('/accounts', role, [], etags),
+        fetchWithFallback<AccountRenewal[]>('/renewals', role, [], etags),
+        fetchWithFallback<AccountContact[]>('/contacts', role, [], etags),
+        fetchWithFallback<AccountProduct[]>('/account-products', role, [], etags),
+        fetchWithFallback<ConsultancyProject[]>('/consultancy', role, [], etags),
+        fetchWithFallback<ConsultancyTask[]>('/tasks', role, [], etags),
         // Ignored by a background refresh once they've arrived, so not downloaded then
         background && hasDocuments.current
-          ? Promise.resolve({ data: data.documents, fromApi: true })
-          : fetchWithFallback<SamDocument[]>('/documents', role, data.documents, etags),
-        fetchWithFallback<SupportCase[]>(`/cases?closedSinceDays=${RECENT_CLOSED_DAYS}`, role, data.cases, etags),
-        fetchWithFallback<ServiceNowAccountMapping[]>('/mappings', role, data.mappings, etags),
-        fetchWithFallback<AppUser[]>('/users', role, data.users, etags),
-        fetchWithFallback<TimelineNote[]>('/notes', role, data.notes, etags),
+          ? Promise.resolve({ data: [] as SamDocument[], fromApi: true })
+          : fetchWithFallback<SamDocument[]>('/documents', role, [], etags),
+        fetchWithFallback<SupportCase[]>(`/cases?closedSinceDays=${RECENT_CLOSED_DAYS}`, role, [], etags),
+        fetchWithFallback<ServiceNowAccountMapping[]>('/mappings', role, [], etags),
+        fetchWithFallback<AppUser[]>('/users', role, [], etags),
+        fetchWithFallback<TimelineNote[]>('/notes', role, [], etags),
       ])
         .then((settled) => {
           if (cancelled) return;
@@ -344,7 +284,7 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
       document.removeEventListener('visibilitychange', refreshIfShowing);
       window.clearInterval(timer);
     };
-  }, [role, authStatus]);
+  }, [role, authStatus, isDemo]);
 
   const reconnects = useReconnectCount();
   useEffect(() => {
@@ -874,9 +814,3 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
     </SamSyncDataContext.Provider>
   );
 };
-
-export function useSamSyncData(): SamSyncDataContextValue {
-  const ctx = useContext(SamSyncDataContext);
-  if (!ctx) throw new Error('useSamSyncData must be used within SamSyncDataProvider');
-  return ctx;
-}

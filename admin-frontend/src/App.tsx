@@ -51,37 +51,39 @@ export const App: React.FC = () => {
     }
   }, []);
 
-  const refreshState = useCallback(async () => {
-    try {
-      const [meRes, healthRes] = await Promise.all([
+  const refreshState = useCallback(
+    () =>
+      Promise.all([
         adminApi.get<AuthMeResponse>('/api/auth/me'),
         adminApi.get<HealthResponse>('/api/health').catch(() => null),
-      ]);
-      setUnreachable(false);
-      setSessionExpired(false);
-      setHealth(healthRes);
-      if (!meRes.isAdmin) {
-        setMe(null);
-        setAccessDenied(true);
-      } else {
-        setAccessDenied(false);
-        setMe(meRes);
-        // Issue #12: the API refuses everything else until a temporary password is changed
-        if (!meRes.mustChangePassword) {
-          await refreshAccessRequestsCount();
-        }
-      }
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 401) {
-        setUnreachable(false);
-        setMe(null);
-      } else {
-        setUnreachable(true);
-      }
-    } finally {
-      setAuthChecked(true);
-    }
-  }, [refreshAccessRequestsCount]);
+      ])
+        .then(async ([meRes, healthRes]) => {
+          setUnreachable(false);
+          setSessionExpired(false);
+          setHealth(healthRes);
+          if (!meRes.isAdmin) {
+            setMe(null);
+            setAccessDenied(true);
+          } else {
+            setAccessDenied(false);
+            setMe(meRes);
+            // Issue #12: the API refuses everything else until a temporary password is changed
+            if (!meRes.mustChangePassword) {
+              await refreshAccessRequestsCount();
+            }
+          }
+        })
+        .catch((err) => {
+          if (err instanceof ApiError && err.status === 401) {
+            setUnreachable(false);
+            setMe(null);
+          } else {
+            setUnreachable(true);
+          }
+        })
+        .finally(() => setAuthChecked(true)),
+    [refreshAccessRequestsCount]
+  );
 
   useEffect(() => {
     void refreshState();

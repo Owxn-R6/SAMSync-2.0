@@ -2,6 +2,8 @@
 
 Run these by hand. They are not migrations and are not part of `apply-db.ps1`.
 
+Leave the password out of the connection string, so it doesn't end up in your shell history or the process list. `psql` asks for it (or reads `$env:PGPASSWORD`).
+
 ## `servicenow-test-cleanup.sql`
 
 This script removes everything that a ServiceNow test connection brought into the dev database. That includes the accounts, contacts and cases it created, the ServiceNow identifiers, the audit rows, the raw connector records, the encrypted secret and the connection itself. Rows that existed before the test and were only updated are counted, not deleted.
@@ -9,7 +11,7 @@ This script removes everything that a ServiceNow test connection brought into th
 It does a dry run by default. To delete for real:
 
 ```powershell
-psql "<dev connection string>" -c "SET sn_cleanup.commit = 'on'" -f db/ops/servicenow-test-cleanup.sql
+psql "host=<server>.postgres.database.azure.com dbname=samsync_orbit_dev user=pgadmin sslmode=require" -c "SET sn_cleanup.commit = 'on'" -f db/ops/servicenow-test-cleanup.sql
 ```
 
 ### Safe read-only test against a production ServiceNow
@@ -31,5 +33,5 @@ Issue #140. Made-up customers now live only in the separate demo database. This 
 It does a dry run by default. To remove for real:
 
 ```powershell
-psql "<live connection string>" -c "SET demo_cleanup.commit = 'on'" -f db/ops/remove-made-up-data-from-live.sql
+psql "host=<server>.postgres.database.azure.com dbname=samsync_orbit_dev user=pgadmin sslmode=require" -c "SET demo_cleanup.commit = 'on'" -f db/ops/remove-made-up-data-from-live.sql
 ```

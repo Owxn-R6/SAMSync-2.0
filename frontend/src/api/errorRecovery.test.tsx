@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ApiError, apiJson } from './client';
 import { checkConnection, useApiDown, useReconnectCount } from './connection';
-import { ToastProvider } from '../context/ToastContext';
+import { ToastProvider } from '../context/ToastProvider';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 afterEach(() => vi.unstubAllGlobals());

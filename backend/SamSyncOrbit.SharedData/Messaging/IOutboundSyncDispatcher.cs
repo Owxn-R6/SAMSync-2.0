@@ -16,7 +16,8 @@ public sealed record OutboundSyncJobRequest(
     string Operation,
     string? ExternalId,
     string IdempotencyKey,
-    object Payload);
+    object Payload,
+    string Status = "Pending");
 
 public interface IOutboundSyncDispatcher
 {
@@ -98,7 +99,7 @@ public sealed class PostgresOutboundSyncDispatcher : IOutboundSyncDispatcher
             ExternalId = string.IsNullOrWhiteSpace(request.ExternalId) ? null : request.ExternalId.Trim(),
             IdempotencyKey = idempotencyKey,
             PayloadJson = SerializePayload(request.Payload),
-            Status = "Pending",
+            Status = request.Status,
             RetryCount = 0,
             MaxRetries = 5,
             NextAttemptAt = now,
@@ -129,7 +130,7 @@ public sealed class PostgresOutboundSyncDispatcher : IOutboundSyncDispatcher
             throw;
         }
 
-        NudgeAutoEngineFireAndForget();
+        if (job.Status == "Pending") NudgeAutoEngineFireAndForget();
         return job.Id;
     }
 

@@ -1,27 +1,11 @@
-import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { fetchWithFallback, isLocalDevHost } from '../api/client';
 import { useReconnectCount } from '../api/connection';
 import { useRole } from '../auth/RoleContext';
 import { CustomPage, PageOverride } from '../types';
+import { PageContentContext } from './PageContentContext';
 
 const STORAGE_KEY = 'samsync_page_studio_v1';
-
-export interface BuiltInPageMeta {
-  routePath: string;
-  defaultTitle: string;
-  defaultDescription: string;
-}
-
-export const BUILT_IN_PAGES: BuiltInPageMeta[] = [
-  { routePath: '/', defaultTitle: 'Home', defaultDescription: 'SAM workspace overview and onboarding guide.' },
-  { routePath: '/accounts', defaultTitle: 'Accounts', defaultDescription: 'Customer CRM records, managed service tiers, and HOT customer flags.' },
-  { routePath: '/consultancy', defaultTitle: 'Consultancy', defaultDescription: 'Consultancy projects, order references, and delivery status.' },
-  { routePath: '/tasks', defaultTitle: 'Consultancy Tasks', defaultDescription: 'Task-level tracking for active consultancy projects.' },
-  { routePath: '/documents', defaultTitle: 'Documents', defaultDescription: 'Healthcheck and Buildsheet section configuration.' },
-  { routePath: '/reporting', defaultTitle: 'Reporting', defaultDescription: 'Joined Account, Product, and Renewal reporting view.' },
-  { routePath: '/cases', defaultTitle: 'Cases', defaultDescription: 'Support cases and priority tracking.' },
-  { routePath: '/mappings', defaultTitle: 'ServiceNow Mappings', defaultDescription: 'ServiceNow account reconciliation queue.' },
-];
 
 interface StoredStudioState {
   overrides: Record<string, PageOverride>;
@@ -51,14 +35,6 @@ const DEFAULT_CUSTOM_PAGES: CustomPage[] = [
     updatedAt: '2026-12-02',
   },
 ];
-
-interface PageContentContextValue {
-  overrides: Record<string, PageOverride>;
-  customPages: CustomPage[];
-  getOverride: (routePath: string) => PageOverride | undefined;
-}
-
-const PageContentContext = createContext<PageContentContextValue | undefined>(undefined);
 
 function loadInitialState(): StoredStudioState {
   try {
@@ -136,9 +112,3 @@ export const PageContentProvider: React.FC<{ children: React.ReactNode }> = ({ c
     </PageContentContext.Provider>
   );
 };
-
-export function usePageContent(): PageContentContextValue {
-  const ctx = useContext(PageContentContext);
-  if (!ctx) throw new Error('usePageContent must be used within PageContentProvider');
-  return ctx;
-}

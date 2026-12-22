@@ -10,7 +10,7 @@ import { MAX_HOT_TEXT_LENGTH } from '../data/hotCustomers';
 import { useToast } from '../context/ToastContext';
 import { BILLING_SCHEDULES, PLATFORMS, locationAfterPlatformChange, locationsFor } from '../data/accountFieldOptions';
 import { ACCOUNT_STATUS_FILTERS, AccountStatusFilter, matchesStatus, retiredSummary } from '../data/accountStatus';
-import { Account, SupportCase } from '../types';
+import { Account } from '../types';
 import { SavedViews } from '../components/SavedViews';
 import { apiJson } from '../api/client';
 import { useReconnectCount } from '../api/connection';
@@ -20,13 +20,7 @@ import { isMyAccount, useMe } from '../data/mine';
 import { HealthDot } from '../components/HealthDot';
 import { useAccountHealth } from '../components/accountHealth';
 import { LitBar } from '../components/LitBar';
-
-/** Open cases per account id: active, not vendor cases (those are counted under our own case). */
-export const openCaseCounts = (cases: SupportCase[]): Map<string, number> => {
-  const counts = new Map<string, number>();
-  for (const c of cases) if (c.isActive && !c.isVendorCase && c.accountId) counts.set(c.accountId, (counts.get(c.accountId) ?? 0) + 1);
-  return counts;
-};
+import { openCaseCounts } from '../data/openCaseCounts';
 
 const accountColumns = (openCases: Map<string, number>): TableColumn<Account>[] => [
   { key: 'name', label: 'Account Name', value: (a) => a.name },

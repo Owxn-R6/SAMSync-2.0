@@ -1731,7 +1731,6 @@ public sealed class PostgresSamSyncRepository(
         db.Cases.Add(entity);
         AddAuditLog(actor?.Id, actorEmail, "CaseCreated", "shared", "cases", id, new { caseNumber, state }, now);
         await db.SaveChangesAsync(ct);
-        await TryEnqueueCaseOutboundAsync(entity, supportCase.AccountName, "Create", now, ct);
 
         supportCase.Id = id.ToString();
         supportCase.IsActive = entity.IsActive;
@@ -1756,6 +1755,7 @@ public sealed class PostgresSamSyncRepository(
 
         var actor = await FindUserByEmailAsync(actorEmail, ct);
         var now = DateTimeOffset.UtcNow;
+        var before = await ServiceNowFieldsAsync(entity, ct);
 
         if (!string.IsNullOrWhiteSpace(updated.AccountName))
         {
@@ -1804,8 +1804,12 @@ public sealed class PostgresSamSyncRepository(
         AddAuditLog(actor?.Id, actorEmail, "CaseUpdated", "shared", "cases", entity.Id, new { entity.CaseNumber, entity.State, entity.Priority, entity.IsVendorCase }, now);
         await db.SaveChangesAsync(ct);
 
-        var operation = string.IsNullOrWhiteSpace(entity.ServicenowCaseId) ? "Create" : "Update";
-        await TryEnqueueCaseOutboundAsync(entity, updated.AccountName, operation, now, ct);
+        if (IsInServiceNow(entity))
+        {
+            var changed = (await ServiceNowFieldsAsync(entity, ct)).Where(f => before[f.Key] != f.Value).ToDictionary();
+            if (changed.Count > 0)
+                await RecordServiceNowAsync(entity, "Update", $"samsync:case:{entity.Id:N}:update:{now.UtcTicks}", changed, ct);
+        }
 
         updated.Id = id;
         updated.AccountId = entity.AccountId?.ToString() ?? string.Empty;
@@ -1825,81 +1829,73 @@ public sealed class PostgresSamSyncRepository(
         return updated;
     }
 
-    private async Task TryEnqueueCaseOutboundAsync(
-        SharedCase entity,
-        string? accountName,
-        string operation,
-        DateTimeOffset timestamp,
-        CancellationToken ct)
+    // A vendor case (e.g. a Flexera case) lives with the vendor, not in ServiceNow
+    private static bool IsInServiceNow(SharedCase c) => !c.IsVendorCase && !string.IsNullOrWhiteSpace(c.ServicenowCaseId);
+
+    private async Task<Dictionary<string, string>> ServiceNowFieldsAsync(SharedCase c, CancellationToken ct)
     {
-        if (outboundDispatcher is null) return;
-        // A vendor case (e.g. a Flexera case) lives with the vendor, not in ServiceNow: never create or update it there.
-        if (entity.IsVendorCase) return;
+        var account = await db.Accounts.AsNoTracking().Where(a => a.Id == c.AccountId).Select(a => a.ServicenowAccountId).FirstOrDefaultAsync(ct);
+        var contact = await db.Contacts.AsNoTracking().Where(x => x.Id == c.ContactId).Select(x => x.ServicenowContactId).FirstOrDefaultAsync(ct);
+        var user = await db.Users.AsNoTracking().Where(u => u.Id == c.AssignedUserId).Select(u => new { u.ServicenowUserId, u.FullName }).FirstOrDefaultAsync(ct);
+        return ServiceNowCaseFields.From(c, account, contact, user is null ? c.ServicenowAssignedToId : user.ServicenowUserId ?? user.FullName);
+    }
 
-        var snConnection = await db.PlatformConnections.AsNoTracking()
-            .Where(c => c.ArchivedAt == null
-                     && c.IsEnabled
-                     && c.PlatformType == "ServiceNow"
-                     && (c.AccountId == null || (entity.AccountId != null && c.AccountId == entity.AccountId))
-                     // Write-back is opt-in: only a connection whose cases dataset is switched on and set to
-                     // Bidirectional or Outbound gets SAMSync's cases. A read-only connection never writes to ServiceNow.
-                     && db.ConnectionDatasets.Any(d => d.ConnectionId == c.Id
-                                                       && d.IsEnabled
-                                                       && d.DatasetKey == "cases"
-                                                       && (d.Direction == "Bidirectional" || d.Direction == "Outbound")))
+    /// <summary>
+    /// Keeps a ServiceNow request for review as "NotSent" (issue #21): the engine never picks that status up. It needs a ServiceNow
+    /// connection from the Admin console (the customer's own first), but not write-back, as nothing is written. Null when there is none.
+    /// </summary>
+    private async Task<Guid?> RecordServiceNowAsync(SharedCase entity, string operation, string key, Dictionary<string, string> fields, CancellationToken ct)
+    {
+        if (outboundDispatcher is null) return null;
+        var connectionId = await db.PlatformConnections.AsNoTracking()
+            .Where(c => c.ArchivedAt == null && c.PlatformType == "ServiceNow"
+                        && (c.AccountId == null || (entity.AccountId != null && c.AccountId == entity.AccountId)))
             .OrderByDescending(c => entity.AccountId != null && c.AccountId == entity.AccountId)
+            .ThenByDescending(c => c.IsEnabled)
             .ThenBy(c => c.CreatedAt)
+            .Select(c => (Guid?)c.Id)
             .FirstOrDefaultAsync(ct);
+        if (connectionId is null) return null;
 
-        if (snConnection is null) return;
-
-        string? servicenowAccountId = null;
-        var resolvedAccountName = accountName;
-        if (entity.AccountId.HasValue)
-        {
-            var account = await db.Accounts.AsNoTracking()
-                .Where(a => a.Id == entity.AccountId.Value)
-                .Select(a => new { a.Name, a.ServicenowAccountId })
-                .FirstOrDefaultAsync(ct);
-            if (account is not null)
-            {
-                servicenowAccountId = account.ServicenowAccountId;
-                if (string.IsNullOrWhiteSpace(resolvedAccountName))
-                {
-                    resolvedAccountName = account.Name;
-                }
-            }
-        }
-
-        var idempotencyKey = string.Equals(operation, "Create", StringComparison.Ordinal)
-            ? $"samsync:case:{entity.Id:N}:create"
-            : $"samsync:case:{entity.Id:N}:update:{timestamp.UtcTicks}";
-
-        var payload = new
-        {
-            caseId = entity.Id,
-            caseNumber = entity.CaseNumber,
-            accountId = entity.AccountId,
-            accountName = resolvedAccountName,
-            servicenowAccountId,
-            short_description = entity.ShortDescription ?? string.Empty,
-            description = entity.Description ?? entity.ShortDescription ?? string.Empty,
-            priority = entity.Priority ?? "P3",
-            state = entity.State,
-            isActive = entity.IsActive,
-            assignment_group = entity.AssignmentGroup,
-            servicenow_case_id = entity.ServicenowCaseId
-        };
-
-        await outboundDispatcher.EnqueueAsync(new OutboundSyncJobRequest(
-            ConnectionId: snConnection.Id,
+        return await outboundDispatcher.EnqueueAsync(new OutboundSyncJobRequest(
+            ConnectionId: connectionId.Value,
             SourceApp: "samsync",
             EntityTable: "shared.cases",
             EntityId: entity.Id,
             Operation: operation,
             ExternalId: entity.ServicenowCaseId,
-            IdempotencyKey: idempotencyKey,
-            Payload: payload), ct);
+            IdempotencyKey: key,
+            Payload: fields,
+            Status: "NotSent"), ct);
+    }
+
+    public async Task<ServiceNowPreviewResult> RaiseCaseInServiceNowAsync(string id, CancellationToken ct = default)
+    {
+        var entity = Guid.TryParse(id, out var caseId)
+            ? await db.Cases.FirstOrDefaultAsync(c => c.Id == caseId && c.ArchivedAt == null, ct)
+            : null;
+        if (entity is null) return new(404);
+        if (entity.IsVendorCase) return new(400, "Vendor cases are not raised in ServiceNow.");
+        if (IsInServiceNow(entity) || entity.CaseSource == "ServiceNow") return new(400, "This case is already in ServiceNow.");
+
+        var all = await ServiceNowFieldsAsync(entity, ct);
+        // A new case takes its state from ServiceNow, and has nothing to close
+        all.Remove("state");
+        all.Remove("close_notes");
+        var fields = all.Where(f => f.Value != "").ToDictionary();
+
+        var jobId = await RecordServiceNowAsync(entity, "Create", $"samsync:case:{entity.Id:N}:create", fields, ct);
+        if (jobId is null) return new(409, "Add a ServiceNow connection in the Admin console first.");
+
+        // Raising again shows the case as it is now, not as it was the first time
+        var job = await db.OutboundSyncJobs.FirstAsync(j => j.Id == jobId, ct);
+        job.PayloadJson = JsonSerializer.Serialize(fields, JsonOptions);
+        job.Status = "NotSent";
+        await db.SaveChangesAsync(ct);
+
+        // u_customer_ref is the customer's to give, so it isn't reported as missing
+        var missing = all.Where(f => f.Value == "" && f.Key != "u_customer_ref").Select(f => f.Key).ToList();
+        return new(200, Preview: new ServiceNowPreview("NotSent", "Create", fields, missing));
     }
 
     public async Task<bool> DeleteCaseAsync(string id, string actorEmail, CancellationToken ct = default)
@@ -2663,6 +2659,16 @@ public sealed class PostgresSamSyncRepository(
         });
 
         await db.SaveChangesAsync(ct);
+
+        if (string.Equals(note.EntityType, "Case", StringComparison.OrdinalIgnoreCase)
+            && await db.Cases.AsNoTracking().FirstOrDefaultAsync(c => c.Id == entityId && c.ArchivedAt == null, ct) is { } linked
+            && IsInServiceNow(linked))
+        {
+            // work_notes, never comments: ServiceNow shows comments to the customer
+            await RecordServiceNowAsync(linked, "Update", $"samsync:case:{linked.Id:N}:note:{id:N}",
+                new() { ["work_notes"] = $"{actor?.FullName ?? "SAMSync user"} (SAMSync): {note.Body}" }, ct);
+        }
+
         note.Id = id.ToString();
         note.CreatedAt = NoteTime(now);
         // Same author as GetNotesAsync will show on reload.

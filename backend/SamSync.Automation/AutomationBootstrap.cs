@@ -169,26 +169,6 @@ public static class AutomationBootstrap
                 CreatedByEmail = "system@samsync",
                 CreatedAt = now,
                 UpdatedAt = now
-            },
-            new PlatformAutomationRule
-            {
-                Id = Guid.NewGuid(),
-                Name = "ServiceNow Case Sync (Dev Watermark)",
-                Description = "Updates ServiceNow integration watermark in Dev sandbox mode until org ServiceNow OAuth2 credentials are connected in Phase 3.",
-                TargetApp = "samsync",
-                JobKey = "servicenow.cases",
-                TriggerType = "Schedule",
-                ScheduleIntervalMinutes = 15,
-                ConditionsJson = JsonSerializer.Serialize(new { devSandboxMode = true }, JsonOptions),
-                ActionsJson = JsonSerializer.Serialize(new object[]
-                {
-                    new { type = "sync_watermark", integrationName = "servicenow.cases", label = "Advance Dev sync watermark" }
-                }, JsonOptions),
-                IsEnabled = true,
-                IsBuiltIn = true,
-                CreatedByEmail = "system@samsync",
-                CreatedAt = now,
-                UpdatedAt = now
             }
         };
 
