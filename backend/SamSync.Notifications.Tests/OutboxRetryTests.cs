@@ -161,15 +161,64 @@ public sealed class OutboxRetryTests
     }
 
     [Fact]
-    public async Task A_permanent_failure_is_recorded_and_not_retried()
+    public async Task A_permanent_failure_is_dead_lettered_and_a_manual_retry_resends_only_that()
     {
         var (provider, worker, channel, id) = Build();
-        channel.Answer = _ => new ChannelDeliveryLog("webhook", "Failed", DateTimeOffset.UtcNow, "HTTP 400");
+        channel.Answer = u => u.Id == BobId
+            ? new ChannelDeliveryLog("webhook", "Failed", DateTimeOffset.UtcNow, "HTTP 400")
+            : new ChannelDeliveryLog("webhook", "Delivered", DateTimeOffset.UtcNow);
 
-        Assert.Equal(1, await worker.ProcessPendingBatchAsync(CancellationToken.None));
+        Assert.Equal(0, await worker.ProcessPendingBatchAsync(CancellationToken.None));
         var evt = Event(provider, id);
-        Assert.Equal("Processed", evt.Status);
-        Assert.Equal(0, evt.RetryCount);
+        Assert.Equal("DeadLetter", evt.Status);
+        Assert.Contains("bob@example.test: HTTP 400", evt.LastError);
+
+        Requeue(provider, id);
+        channel.Answer = null;
+        Assert.Equal(1, await worker.ProcessPendingBatchAsync(CancellationToken.None));
+        Assert.Equal([AliceId, BobId, BobId], channel.SentTo);
+    }
+
+    [Fact]
+    public async Task A_permanent_failure_is_not_forgotten_while_another_channel_is_retried()
+    {
+        var (provider, worker, channel, id) = Build();
+        channel.Answer = u => u.Id == BobId ? new ChannelDeliveryLog("webhook", "Failed", DateTimeOffset.UtcNow, "HTTP 400") : Busy();
+        await worker.ProcessPendingBatchAsync(CancellationToken.None);
+        Assert.Equal("Pending", Event(provider, id).Status);
+
+        channel.Answer = null;
+        SkipBackoff(provider, id);
+        await worker.ProcessPendingBatchAsync(CancellationToken.None);
+
+        var evt = Event(provider, id);
+        Assert.Equal("DeadLetter", evt.Status);
+        Assert.Contains("HTTP 400", evt.LastError);
+        Assert.Equal([AliceId, BobId, AliceId], channel.SentTo);
+    }
+
+    [Fact]
+    public async Task An_error_part_way_through_keeps_what_was_sent_and_backs_off()
+    {
+        var (provider, worker, channel, id) = Build();
+        channel.Answer = u => u.Id == BobId ? throw new InvalidOperationException("boom") : new ChannelDeliveryLog("webhook", "Delivered", DateTimeOffset.UtcNow);
+        await worker.ProcessPendingBatchAsync(CancellationToken.None);
+        Assert.True(OutboxNotificationWorker.NextAttemptAt(Event(provider, id)) > DateTimeOffset.UtcNow);
+
+        channel.Answer = null;
+        SkipBackoff(provider, id);
+        Assert.Equal(1, await worker.ProcessPendingBatchAsync(CancellationToken.None));
+        Assert.Equal([AliceId, BobId, BobId], channel.SentTo); // Bob still gets it; Alice not twice
+    }
+
+    /// <summary>What the console's Retry button does.</summary>
+    private static void Requeue(ServiceProvider provider, Guid id)
+    {
+        using var scope = provider.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var evt = db.OutboxEvents.Single(e => e.Id == id);
+        (evt.Status, evt.RetryCount, evt.LastError, evt.ProcessedAt) = ("Pending", 0, null, null);
+        db.SaveChanges();
     }
 
     [Fact]

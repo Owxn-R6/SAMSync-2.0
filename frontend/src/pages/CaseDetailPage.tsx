@@ -136,7 +136,7 @@ export const CaseDetailPage: React.FC = () => {
             <ArrowLeft size={15} /> Cases
           </Link>
           <span style={{ color: 'var(--muted)' }}>/</span>
-          <strong style={{ fontSize: 15 }}>{draft.caseNumber}</strong>
+          <h1 className="record-title">{draft.caseNumber}</h1>
           <CopyButton value={draft.caseNumber} label="Copy case number" />
           {/* State is the status. A synced case can be closed while its State says otherwise, so only that is flagged. */}
           {!draft.isActive && !isClosedState(draft.state) && <span className="badge badge-gray">Closed</span>}

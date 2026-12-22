@@ -162,7 +162,7 @@ export const PageStudioPage: React.FC<PageStudioPageProps> = ({ onToast }) => {
           <form onSubmit={(e) => void handleSaveOverride(e)} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <div className="field">
               <label>Target Route</label>
-              <select value={selectedRoute} onChange={(e) => selectRoute(e.target.value)}>
+              <select aria-label="Target Route" value={selectedRoute} onChange={(e) => selectRoute(e.target.value)}>
                 {routes.map((r) => (
                   <option key={r.routePath} value={r.routePath}>
                     {r.routePath} — {r.defaultTitle} {overrides[r.routePath] ? '(Customized)' : ''}
@@ -172,15 +172,15 @@ export const PageStudioPage: React.FC<PageStudioPageProps> = ({ onToast }) => {
             </div>
             <div className="field">
               <label>Page Title</label>
-              <input type="text" value={title} onChange={(e) => setTitle(e.target.value)} />
+              <input aria-label="Page Title" type="text" value={title} onChange={(e) => setTitle(e.target.value)} />
             </div>
             <div className="field">
               <label>Page Description</label>
-              <input type="text" value={description} onChange={(e) => setDescription(e.target.value)} />
+              <input aria-label="Page Description" type="text" value={description} onChange={(e) => setDescription(e.target.value)} />
             </div>
             <div className="field">
               <label>Custom Banner HTML (sanitized before save)</label>
-              <textarea
+              <textarea aria-label="Custom Banner HTML (sanitized before save)"
                 rows={5}
                 className="mono"
                 value={customHtml}
@@ -277,7 +277,7 @@ export const PageStudioPage: React.FC<PageStudioPageProps> = ({ onToast }) => {
             <div className="form-grid">
               <div className="field">
                 <label>Slug</label>
-                <input
+                <input aria-label="Slug"
                   type="text"
                   required
                   value={customSlug}
@@ -288,16 +288,16 @@ export const PageStudioPage: React.FC<PageStudioPageProps> = ({ onToast }) => {
               </div>
               <div className="field">
                 <label>Title</label>
-                <input type="text" required value={customTitle} onChange={(e) => setCustomTitle(e.target.value)} />
+                <input aria-label="Title" type="text" required value={customTitle} onChange={(e) => setCustomTitle(e.target.value)} />
               </div>
             </div>
             <div className="field">
               <label>Description</label>
-              <input type="text" value={customDesc} onChange={(e) => setCustomDesc(e.target.value)} />
+              <input aria-label="Description" type="text" value={customDesc} onChange={(e) => setCustomDesc(e.target.value)} />
             </div>
             <div className="field">
               <label>HTML Content</label>
-              <textarea rows={5} className="mono" value={customHtmlContent} onChange={(e) => setCustomHtmlContent(e.target.value)} />
+              <textarea aria-label="HTML Content" rows={5} className="mono" value={customHtmlContent} onChange={(e) => setCustomHtmlContent(e.target.value)} />
             </div>
             <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
               <button type="submit" className="btn btn-primary">

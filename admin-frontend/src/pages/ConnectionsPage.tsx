@@ -592,7 +592,7 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
                   {lastSingleTest.httpStatusCode !== null && <span className="mono">HTTP {lastSingleTest.httpStatusCode}</span>}{' '}
                   <span className="mono">({lastSingleTest.latencyMs} ms)</span>: {lastSingleTest.message}
                 </div>
-                <button type="button" className="btn btn-sm" onClick={() => setLastSingleTest(null)}>
+                <button aria-label="Close" type="button" className="btn btn-sm" onClick={() => setLastSingleTest(null)}>
                   <X size={12} />
                 </button>
               </div>
@@ -613,7 +613,7 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
                     {bulkTestResult.blocked} blocked
                   </span>
                 </div>
-                <button type="button" className="btn btn-sm" onClick={() => setBulkTestResult(null)}>
+                <button aria-label="Close" type="button" className="btn btn-sm" onClick={() => setBulkTestResult(null)}>
                   <X size={12} />
                 </button>
               </div>
@@ -853,7 +853,7 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
             <div className="banner banner-info">
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
                 <span>{lastPollBanner}</span>
-                <button type="button" className="btn btn-sm" onClick={() => setLastPollBanner(null)}>
+                <button aria-label="Close" type="button" className="btn btn-sm" onClick={() => setLastPollBanner(null)}>
                   <X size={12} />
                 </button>
               </div>
@@ -1216,7 +1216,7 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
                   ? `Edit Dataset: ${editingDataset.datasetKey}`
                   : `Add Dataset (${selectedConnection.displayName})`}
               </h2>
-              <button type="button" className="btn btn-sm" onClick={() => setDatasetModalOpen(false)}>
+              <button aria-label="Close" type="button" className="btn btn-sm" onClick={() => setDatasetModalOpen(false)}>
                 <X size={14} />
               </button>
             </div>
@@ -1225,9 +1225,9 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
                 <div className="field">
                   <label>Dataset Key</label>
                   {editingDataset ? (
-                    <input type="text" disabled value={dsKey} />
+                    <input aria-label="Dataset Key" type="text" disabled value={dsKey} />
                   ) : platformCatalogEntries.length > 0 ? (
-                    <select value={dsKey} onChange={(e) => handleSelectCatalogKey(e.target.value)}>
+                    <select aria-label="Dataset Key" value={dsKey} onChange={(e) => handleSelectCatalogKey(e.target.value)}>
                       {platformCatalogEntries.map((d) => (
                         <option key={d.datasetKey} value={d.datasetKey}>
                           {d.datasetKey} — {d.displayName}
@@ -1235,12 +1235,12 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
                       ))}
                     </select>
                   ) : (
-                    <input type="text" required value={dsKey} onChange={(e) => setDsKey(e.target.value)} />
+                    <input aria-label="Dataset Key" type="text" required value={dsKey} onChange={(e) => setDsKey(e.target.value)} />
                   )}
                 </div>
                 <div className="field">
                   <label>Display Name</label>
-                  <input
+                  <input aria-label="Display Name"
                     type="text"
                     required
                     value={dsDisplayName}
@@ -1249,7 +1249,7 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
                 </div>
                 <div className="field">
                   <label>Polling Interval (Minutes, 1–43200)</label>
-                  <input
+                  <input aria-label="Polling Interval (Minutes, 1–43200)"
                     type="number"
                     min={1}
                     max={43200}
@@ -1261,12 +1261,12 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
                 <div className="field">
                   <label>Direction</label>
                   {activeCatalogDef?.direction === 'Bidirectional' && !editingDataset ? (
-                    <select value={dsDirection} onChange={(e) => setDsDirection(e.target.value)}>
+                    <select aria-label="Direction" value={dsDirection} onChange={(e) => setDsDirection(e.target.value)}>
                       <option value="Inbound">Inbound (read only)</option>
                       <option value="Bidirectional">Bidirectional (also writes back)</option>
                     </select>
                   ) : (
-                    <input type="text" disabled value={editingDataset ? dsDirection : activeCatalogDef?.direction ?? dsDirection} />
+                    <input aria-label="Direction" type="text" disabled value={editingDataset ? dsDirection : activeCatalogDef?.direction ?? dsDirection} />
                   )}
                 </div>
               </div>
@@ -1316,7 +1316,7 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
                 ) : (
                   <div className="field">
                     <label>Comma-separated fields</label>
-                    <input
+                    <input aria-label="Comma-separated fields"
                       type="text"
                       className="mono"
                       value={dsSelectedFields.join(', ')}
@@ -1336,7 +1336,7 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
               <div className="modal-section">
                 <div className="field">
                   <label>Filter / Endpoint Config JSON</label>
-                  <textarea
+                  <textarea aria-label="Filter / Endpoint Config JSON"
                     rows={2}
                     className="mono"
                     value={dsFilterConfigJson}

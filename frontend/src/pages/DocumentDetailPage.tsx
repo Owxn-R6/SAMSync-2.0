@@ -1275,7 +1275,7 @@ export const DocumentDetailPage: React.FC = () => {
             <div className="card-body">
               {canEdit && (
                 <form onSubmit={handleAddProjectTask} style={{ display: 'flex', gap: 10, marginBottom: 12 }}>
-                  <input
+                  <input aria-label="New document task"
                     className="input"
                     style={{ maxWidth: 340 }}
                     placeholder="Add document project task..."
@@ -1301,7 +1301,7 @@ export const DocumentDetailPage: React.FC = () => {
                       <td style={{ fontWeight: 600 }}>{pt.taskName}</td>
                       <td>{pt.version}</td>
                       <td>
-                        <select
+                        <select aria-label="Task status"
                           className="select"
                           disabled={!canEdit}
                           value={pt.taskStatus}
@@ -2111,7 +2111,7 @@ export const DocumentDetailPage: React.FC = () => {
           <div className="drawer" onClick={(e) => e.stopPropagation()}>
             <div className="drawer-header">
               <h3>Healthcheck Recommendation</h3>
-              <button className="btn-icon" onClick={() => setEditingRec(null)}>
+              <button className="btn-icon" aria-label="Close" onClick={() => setEditingRec(null)}>
                 <X size={18} />
               </button>
             </div>
@@ -2164,7 +2164,7 @@ export const DocumentDetailPage: React.FC = () => {
           <div className="drawer" onClick={(e) => e.stopPropagation()}>
             <div className="drawer-header">
               <h3>Currency Management</h3>
-              <button className="btn-icon" onClick={() => setEditingCurrency(null)}>
+              <button className="btn-icon" aria-label="Close" onClick={() => setEditingCurrency(null)}>
                 <X size={18} />
               </button>
             </div>
@@ -2256,7 +2256,7 @@ export const DocumentDetailPage: React.FC = () => {
           <div className="drawer" onClick={(e) => e.stopPropagation()}>
             <div className="drawer-header">
               <h3>{editingServer.id ? editingServer.serverName : 'Add Server'}</h3>
-              <button className="btn-icon" onClick={() => setEditingServer(null)}>
+              <button className="btn-icon" aria-label="Close" onClick={() => setEditingServer(null)}>
                 <X size={18} />
               </button>
             </div>
@@ -2482,7 +2482,7 @@ export const DocumentDetailPage: React.FC = () => {
           <div className="drawer" onClick={(e) => e.stopPropagation()}>
             <div className="drawer-header">
               <h3>{draft.agents.some((a) => a.id === addingAgent.id) ? 'Edit Snow Agent' : 'New Snow Agent'}</h3>
-              <button className="btn-icon" onClick={() => setAddingAgent(null)}>
+              <button className="btn-icon" aria-label="Close" onClick={() => setAddingAgent(null)}>
                 <X size={18} />
               </button>
             </div>
