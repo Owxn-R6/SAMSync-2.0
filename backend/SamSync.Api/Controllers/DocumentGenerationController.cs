@@ -1151,7 +1151,9 @@ public sealed partial class DocumentGenerationController(
 
         foreach (var section in schema.Sections)
         {
-            foreach (var block in section.Blocks)
+            // Hidden blocks don't print, so their tokens can't be missing.
+            if (!ShowWhenRule.Matches(section.ShowWhen, ctx.Answers)) continue;
+            foreach (var block in section.Blocks.Where(b => ShowWhenRule.Matches(b.ShowWhen, ctx.Answers)))
             {
                 CheckTokens(block.Title, ctx, missing);
                 CheckTokens(block.Subtitle, ctx, missing);

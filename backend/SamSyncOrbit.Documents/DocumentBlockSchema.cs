@@ -97,6 +97,8 @@ public sealed class DocumentSectionInstance
     public string Title { get; set; } = string.Empty;
     public string? LegacyTag { get; set; }
     public VisibilityRule VisibilityRule { get; set; } = new();
+    /// <summary>Answer-based rule; null means the section always shows.</summary>
+    public ShowWhenRule? ShowWhen { get; set; }
     public bool PageBreakBefore { get; set; }
     public bool IncludeInToc { get; set; } = true;
     public List<DocumentBlock> Blocks { get; set; } = [];
@@ -125,6 +127,8 @@ public sealed class DocumentBlock
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
     public DocumentBlockType Type { get; set; }
     public string? Title { get; set; }
+    /// <summary>Answer-based rule; null means the block always shows.</summary>
+    public ShowWhenRule? ShowWhen { get; set; }
     public string? Subtitle { get; set; }
 
     // CustomHtml
@@ -154,6 +158,9 @@ public sealed class DocumentBlock
     public List<RepeatingTableColumn>? NestedColumns { get; set; }
     public string? NestedTitleTemplate { get; set; }
     public string? RowFooterTemplate { get; set; }
+    /// <summary>Column field to add up into a total row (for example days of effort). Non-numbers count as 0.</summary>
+    public string? TotalField { get; set; }
+    public string? TotalLabel { get; set; }
 
     // KpiGrid
     public List<KpiGridItem>? Items { get; set; }

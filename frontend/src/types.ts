@@ -359,6 +359,8 @@ export interface SamDocument {
   atlasSettings: AtlasSettings;
   /** Template fields with no other home, keyed by template tag. See data/templateFieldGroups.ts. */
   templateFields: Record<string, string>;
+  /** Guided-question answers (#202) that switch template blocks on/off and fill {{answers.key}}. No editor yet. */
+  answers?: Record<string, string | string[]>;
 }
 
 export interface CustomFieldDefinition {

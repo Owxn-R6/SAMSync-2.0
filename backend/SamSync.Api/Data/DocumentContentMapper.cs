@@ -47,7 +47,8 @@ public static class DocumentContentMapper
         SmaccSettingsKey,
         "atlasSettings",
         "contactImports",
-        DocumentTabContentProjector.TemplateFieldsKey
+        DocumentTabContentProjector.TemplateFieldsKey,
+        DocumentTabContentProjector.AnswersKey
     ];
 
     private static readonly HashSet<string> AllowedKeys = new(
@@ -77,6 +78,13 @@ public static class DocumentContentMapper
             fields.ValueKind != JsonValueKind.Null)
         {
             var error = DocumentTabContentProjector.ValidateTemplateFields(fields);
+            if (error is not null) return error;
+        }
+
+        if (doc.Content.TryGetValue(DocumentTabContentProjector.AnswersKey, out var answers) &&
+            answers.ValueKind != JsonValueKind.Null)
+        {
+            var error = DocumentTabContentProjector.ValidateAnswers(answers);
             if (error is not null) return error;
         }
 

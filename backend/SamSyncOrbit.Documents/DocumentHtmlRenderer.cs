@@ -26,7 +26,7 @@ public sealed partial class DocumentHtmlRenderer
         var page = schema.PageSettings ?? new PageSettings();
 
         // 1. Evaluate section visibility BEFORE building Auto-TOC
-        var visibleSections = new List<(DocumentSectionInstance Section, string AnchorId, string ResolvedTitle)>();
+        var visibleSections = new List<(DocumentSectionInstance Section, List<DocumentBlock> Blocks, string AnchorId, string ResolvedTitle)>();
         var tocEntries = new List<TocEntry>();
         var tocIndex = 1;
 
@@ -37,12 +37,19 @@ public sealed partial class DocumentHtmlRenderer
                 continue;
             }
 
+            // A section whose blocks are all hidden by their rules is left out, TOC entry included.
+            var blocks = section.Blocks.Where(b => ShowWhenRule.Matches(b.ShowWhen, context.Answers)).ToList();
+            if (section.Blocks.Count > 0 && blocks.Count == 0)
+            {
+                continue;
+            }
+
             var resolvedTitle = InterpolatePlain(section.Title, context);
             var anchorId = $"sec-{visibleSections.Count + 1}-{Slugify(string.IsNullOrWhiteSpace(section.SectionKey) ? resolvedTitle : section.SectionKey)}";
-            visibleSections.Add((section, anchorId, resolvedTitle));
+            visibleSections.Add((section, blocks, anchorId, resolvedTitle));
 
-            var isCoverOrTocOnly = section.Blocks.Count > 0 &&
-                                   section.Blocks.All(b => b.Type is DocumentBlockType.CoverPage or DocumentBlockType.AutoToc or DocumentBlockType.PageBreak);
+            var isCoverOrTocOnly = blocks.Count > 0 &&
+                                   blocks.All(b => b.Type is DocumentBlockType.CoverPage or DocumentBlockType.AutoToc or DocumentBlockType.PageBreak);
 
             if (section.IncludeInToc && !isCoverOrTocOnly && !string.IsNullOrWhiteSpace(resolvedTitle))
             {
@@ -50,18 +57,18 @@ public sealed partial class DocumentHtmlRenderer
             }
         }
 
-        var hasCoverPage = visibleSections.Any(s => s.Section.Blocks.Any(b => b.Type == DocumentBlockType.CoverPage));
+        var hasCoverPage = visibleSections.Any(s => s.Blocks.Any(b => b.Type == DocumentBlockType.CoverPage));
 
         // 2. Render cover blocks vs body blocks separately so cover page can remain full-bleed in both Gotenberg and CombinedPreviewHtml
         var coverSb = new StringBuilder();
         var bodySb = new StringBuilder();
 
-        foreach (var (section, anchorId, _) in visibleSections)
+        foreach (var (section, blocks, anchorId, _) in visibleSections)
         {
-            var sectionHasCover = section.Blocks.Any(b => b.Type == DocumentBlockType.CoverPage);
+            var sectionHasCover = blocks.Any(b => b.Type == DocumentBlockType.CoverPage);
             if (sectionHasCover)
             {
-                foreach (var block in section.Blocks)
+                foreach (var block in blocks)
                 {
                     if (block.Type == DocumentBlockType.CoverPage)
                     {
@@ -81,7 +88,7 @@ public sealed partial class DocumentHtmlRenderer
             }
 
             bodySb.Append($"<section id=\"{WebUtility.HtmlEncode(anchorId)}\" class=\"doc-section\" data-section-key=\"{WebUtility.HtmlEncode(section.SectionKey)}\">");
-            foreach (var block in section.Blocks)
+            foreach (var block in blocks)
             {
                 bodySb.Append(RenderBlock(block, context, palette, tocEntries));
             }
@@ -156,6 +163,11 @@ public sealed partial class DocumentHtmlRenderer
 
     private static bool IsSectionVisible(DocumentSectionInstance section, DocumentRenderContext ctx)
     {
+        if (!ShowWhenRule.Matches(section.ShowWhen, ctx.Answers))
+        {
+            return false;
+        }
+
         var rule = section.VisibilityRule;
         if (rule is null)
         {
@@ -446,6 +458,24 @@ public sealed partial class DocumentHtmlRenderer
             {
                 sb.Append($"<tr class=\"row-footer\"><td colspan=\"{columns.Count}\">{InterpolateEncoded(block.RowFooterTemplate, ctx, row)}</td></tr>");
             }
+        }
+
+        var totalIdx = string.IsNullOrWhiteSpace(block.TotalField)
+            ? -1
+            : columns.FindIndex(c => string.Equals(c.Field, block.TotalField, StringComparison.OrdinalIgnoreCase));
+        if (totalIdx >= 0)
+        {
+            var total = rows.Sum(r => decimal.TryParse(r.Get(block.TotalField!), NumberStyles.Number, CultureInfo.InvariantCulture, out var d) ? d : 0m);
+            var label = string.IsNullOrWhiteSpace(block.TotalLabel) ? "Total" : block.TotalLabel;
+            sb.Append("<tr class=\"total-row\">");
+            for (var i = 0; i < columns.Count; i++)
+            {
+                var cell = i == totalIdx
+                    ? total.ToString("0.##", CultureInfo.InvariantCulture)
+                    : i == 0 ? WebUtility.HtmlEncode(label) : string.Empty;
+                sb.Append($"<td><strong>{cell}</strong></td>");
+            }
+            sb.Append("</tr>");
         }
 
         sb.Append("</tbody></table>");
