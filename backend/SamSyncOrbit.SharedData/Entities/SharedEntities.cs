@@ -326,6 +326,21 @@ public sealed class SharedTimelineNote
     public DateTimeOffset? ArchivedAt { get; set; }
 }
 
+/// <summary>Issue #141: the latest AI summary of a case (db/033). The notes sent to the model are never stored.</summary>
+public sealed class SharedCaseSummary
+{
+    public Guid CaseId { get; set; }
+    public string Status { get; set; } = "Pending";
+    public string? SummaryJson { get; set; }
+    public string? HistoryHash { get; set; }
+    public string? Model { get; set; }
+    public DateTimeOffset? GeneratedAt { get; set; }
+    public DateTimeOffset? AttemptedAt { get; set; }
+    public DateTimeOffset? RequestedAt { get; set; }
+    public Guid? RequestedByUserId { get; set; }
+    public string? Error { get; set; }
+}
+
 /// <summary>Issue #140: platform-wide settings in the live database, such as the live/demo data switch.</summary>
 public sealed class SharedAppSetting
 {

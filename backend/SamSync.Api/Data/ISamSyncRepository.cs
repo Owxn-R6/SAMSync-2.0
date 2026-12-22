@@ -129,6 +129,8 @@ public interface ISamSyncRepository
     Task<SupportCase> CreateCaseAsync(SupportCase supportCase, string actorEmail, CancellationToken ct = default);
     Task<SupportCase?> UpdateCaseAsync(string id, SupportCase updated, string actorEmail, CancellationToken ct = default);
     Task<bool> DeleteCaseAsync(string id, string actorEmail, CancellationToken ct = default);
+    /// <summary>Issue #141: queues a new AI summary of a ServiceNow case.</summary>
+    Task<SummaryRequestResult> RequestCaseSummaryAsync(string id, string actorEmail, CancellationToken ct = default);
 
     Task<IReadOnlyList<ServiceNowAccountMapping>> GetMappingsAsync(CancellationToken ct = default);
     Task<ServiceNowAccountMapping> CreateMappingAsync(ServiceNowAccountMapping mapping, string actorEmail, CancellationToken ct = default);

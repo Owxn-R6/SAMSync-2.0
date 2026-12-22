@@ -1672,6 +1672,37 @@ public sealed class ConnectorSyncWorker(
         return new OAuthSignInResponse(conn.Id, true, result.HttpStatusCode, "Signed in. Polls now run as the account that signed in.");
     }
 
+    /// <summary>
+    /// Issue #141: reads one ServiceNow case's "comments and work notes" for its AI summary, through the connection
+    /// that synced the case. The text is returned, never stored. Null if ServiceNow couldn't be read.
+    /// </summary>
+    public async Task<string?> ReadServiceNowCaseNotesAsync(PlatformDbContext db, string caseSysId, CancellationToken ct)
+    {
+        var connectionId = await db.ConnectorRecords.AsNoTracking()
+            .Where(r => r.PlatformType == "ServiceNow" && r.DatasetKey == "cases" && r.ExternalId == caseSysId)
+            .Select(r => (Guid?)r.ConnectionId)
+            .FirstOrDefaultAsync(ct);
+        var conn = connectionId is null ? null : await db.PlatformConnections.AsNoTracking().FirstOrDefaultAsync(c => c.Id == connectionId, ct);
+        if (conn is null || adapterRegistry.Resolve(conn.PlatformType) is not { } adapter) return null;
+
+        using var scope = scopeFactory.CreateScope();
+        var creds = await scope.ServiceProvider.GetRequiredService<IConnectorSecretStore>().GetAsync(conn.Id, conn.KeyVaultSecretRef, ct);
+        // "case_notes" isn't a catalog dataset, so the adapter asks for exactly these fields.
+        var result = await adapter.PollDatasetAsync(BuildContext(conn, creds), new ConnectorPollRequest(
+            DatasetKey: "case_notes",
+            SelectedFields: ["sys_id", "comments_and_work_notes"],
+            FilterConfigJson: JsonSerializer.Serialize(new { table = "sn_customerservice_case", query = $"sys_id={caseSysId}" }),
+            PageSize: 1,
+            MaxPages: 1), ct);
+        if (!result.Succeeded || result.Records.Count == 0) return null;
+
+        using var doc = JsonDocument.Parse(result.Records[0].PayloadJson);
+        // With display_value=all the journal text is only in display_value; value is empty.
+        return doc.RootElement.TryGetProperty("comments_and_work_notes", out var f)
+            ? f.ValueKind == JsonValueKind.Object && f.TryGetProperty("display_value", out var dv) ? dv.GetString() ?? "" : f.ToString()
+            : "";
+    }
+
     private ConnectorConnectionContext BuildContext(
         SharedPlatformConnection conn,
         ConnectorCredentials? creds)

@@ -1506,6 +1506,7 @@ public sealed class PostgresSamSyncRepository(
         var accounts = await db.Accounts.AsNoTracking().ToDictionaryAsync(a => a.Id, a => a.Name, ct);
         var contacts = await db.Contacts.AsNoTracking().ToDictionaryAsync(c => c.Id, c => c.FullName, ct);
         var users = await db.Users.AsNoTracking().ToDictionaryAsync(u => u.Id, u => u.FullName, ct);
+        var summaries = await db.CaseSummaries.AsNoTracking().ToDictionaryAsync(s => s.CaseId, ct);
 
         return cases.Select(c => new SupportCase
         {
@@ -1528,8 +1529,40 @@ public sealed class PostgresSamSyncRepository(
             UpdatedOnSn = c.IsVendorCase || c.ServicenowUpdatedAt is null
                 ? string.Empty
                 : c.ServicenowUpdatedAt.Value.UtcDateTime.ToString("yyyy-MM-dd HH:mm"),
-            LastUpdatedAt = LastActioned(c)
+            LastUpdatedAt = LastActioned(c),
+            AiSummary = summaries.TryGetValue(c.Id, out var s) ? ToAiSummary(c, s) : null
         }).ToList();
+    }
+
+    private static CaseAiSummary ToAiSummary(SharedCase c, SharedCaseSummary s) => new()
+    {
+        Status = s.Status,
+        GeneratedAt = s.GeneratedAt?.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture),
+        Stale = s.GeneratedAt is { } g && c.ServicenowUpdatedAt > g,
+        Queued = s.RequestedAt is { } r && (s.AttemptedAt is null || r > s.AttemptedAt),
+        Error = s.Error,
+        Summary = s.SummaryJson is null ? null : JsonDocument.Parse(s.SummaryJson).RootElement.Clone(),
+    };
+
+    public async Task<SummaryRequestResult> RequestCaseSummaryAsync(string id, string actorEmail, CancellationToken ct = default)
+    {
+        if (!Guid.TryParse(id, out var caseId)) return new(404);
+        var c = await db.Cases.AsNoTracking().FirstOrDefaultAsync(x => x.Id == caseId && x.ArchivedAt == null, ct);
+        if (c is null) return new(404);
+        if (c.CaseSource != "ServiceNow" || c.ServicenowCaseId is null) return new(400, "Only ServiceNow cases can be summarised for now.");
+        var mode = await db.AppSettings.AsNoTracking().Where(x => x.Key == AiSummaries.ModeKey).Select(x => x.Value).FirstOrDefaultAsync(ct);
+        if (mode is null or "off") return new(409, "AI summaries are switched off.");
+
+        var now = DateTimeOffset.UtcNow;
+        var summary = await db.CaseSummaries.FirstOrDefaultAsync(x => x.CaseId == caseId, ct);
+        // One request per case every 5 minutes caps what a busy page can spend.
+        if (summary?.RequestedAt is { } last && now - last < TimeSpan.FromMinutes(5))
+            return new(429, "This case was asked for a summary in the last 5 minutes.");
+        if (summary is null) db.CaseSummaries.Add(summary = new SharedCaseSummary { CaseId = caseId });
+        summary.RequestedAt = now;
+        summary.RequestedByUserId = (await FindUserByEmailAsync(actorEmail, ct))?.Id;
+        await db.SaveChangesAsync(ct);
+        return new(202);
     }
 
     private static string LastActioned(SharedCase c)

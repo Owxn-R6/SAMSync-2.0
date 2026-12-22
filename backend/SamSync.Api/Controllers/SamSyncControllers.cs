@@ -496,6 +496,22 @@ public sealed class CasesController(ISamSyncRepository repo) : ControllerBase
         return res is null ? NotFound() : Ok(res);
     }
 
+    /// <summary>Issue #141: queue a new AI summary. Anyone who can see the case may ask; demo data is never summarised.</summary>
+    [HttpPost("{id}/summary/refresh")]
+    [Authorize(Policy = AuthorizationPolicies.CasesRead)]
+    public async Task<IActionResult> RefreshSummary(string id, CancellationToken ct)
+    {
+        if (HttpContext.RequestServices.GetService<ActiveDataMode>() is { IsResolved: true, IsDemo: true })
+            return Conflict(new { error = "AI summaries only run on live data." });
+        var res = await repo.RequestCaseSummaryAsync(id, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
+        return res.StatusCode switch
+        {
+            202 => Accepted(),
+            404 => NotFound(),
+            _ => StatusCode(res.StatusCode, new { error = res.Error }),
+        };
+    }
+
     [HttpDelete("{id}")]
     [Authorize(Policy = AuthorizationPolicies.CasesDelete)]
     public async Task<IActionResult> Delete(string id, CancellationToken ct)

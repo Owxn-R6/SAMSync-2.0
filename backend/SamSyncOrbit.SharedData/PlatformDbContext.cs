@@ -26,6 +26,7 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
     public DbSet<SharedTimelineNote> TimelineNotes => Set<SharedTimelineNote>();
     public DbSet<SharedAuditLog> AuditLogs => Set<SharedAuditLog>();
     public DbSet<SharedAppSetting> AppSettings => Set<SharedAppSetting>();
+    public DbSet<SharedCaseSummary> CaseSummaries => Set<SharedCaseSummary>();
     public DbSet<DocumentAsset> DocumentAssets => Set<DocumentAsset>();
     public DbSet<DocumentTheme> DocumentThemes => Set<DocumentTheme>();
     public DbSet<DocumentSectionBlock> DocumentSectionBlocks => Set<DocumentSectionBlock>();
@@ -193,6 +194,13 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
         {
             e.ToTable("app_settings", "shared");
             e.HasKey(x => x.Key);
+        });
+
+        modelBuilder.Entity<SharedCaseSummary>(e =>
+        {
+            e.ToTable("case_summaries", "shared");
+            e.HasKey(x => x.CaseId);
+            e.Property(x => x.SummaryJson).HasColumnType("jsonb");
         });
 
         modelBuilder.Entity<SharedAuditLog>(e =>
