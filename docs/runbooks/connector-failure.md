@@ -27,7 +27,7 @@ az containerapp job execution list -g $rg -n job-flexera-release-notes-dev -o ta
 | Address blocked | Outbound addresses are validated. Correct the URL on the connection; do not bypass the check |
 | Keeps failing and harming data or quota | Switch the connection off while you investigate |
 
-Then **Reset Circuit** and **Poll Now**. For the scheduled jobs: `az containerapp job start -g $rg -n <job-name>`.
+Then **Try again** (shown after failures) and **Poll Now**. For the scheduled jobs: `az containerapp job start -g $rg -n <job-name>`.
 
 ## Verify
 
