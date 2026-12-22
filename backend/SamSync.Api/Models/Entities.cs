@@ -478,6 +478,11 @@ public sealed class SupportCase
     public CaseAiSummary? AiSummary { get; set; }
 }
 
+/// <summary>Issue #21: what would go to ServiceNow. It is stored, not sent. Missing: fields SAMSync had no value for.</summary>
+public sealed record ServiceNowPreview(string Status, string Operation, IReadOnlyDictionary<string, string> Payload, IReadOnlyList<string> Missing);
+
+public sealed record ServiceNowPreviewResult(int StatusCode, string? Error = null, ServiceNowPreview? Preview = null);
+
 /// <summary>Issue #141: an AI summary of a ServiceNow case. Advisory only.</summary>
 public sealed class CaseAiSummary
 {

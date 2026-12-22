@@ -111,7 +111,7 @@ SAMSync 2.0/
 │   │   ├── Dockerfile                           # Context: backend/ | Exposes 8080 | USER app
 │   │   └── Program.cs                           # /health, /api/engine/status, /api/notifications/*, /api/notifications/stream (SSE)
 │   └── SamSync.Automation/                      # Shared Automation Engine (v2.1.0)
-│       ├── AutomationBootstrap.cs               # Auto-creates platform.automation_rules & seeds 5 built-in rules
+│       ├── AutomationBootstrap.cs               # Auto-creates platform.automation_rules & seeds 4 built-in rules
 │       ├── ScheduledAutomationWorker.cs         # 60s scheduler loop + rule/job execution + notification wake
 │       ├── Dockerfile                           # Context: backend/ | Exposes 8080 | USER app
 │       └── Program.cs                           # /health, /api/jobs/runs, /api/jobs/trigger/{jobName}, /api/rules/*
@@ -163,7 +163,7 @@ SAMSync 2.0/
   - Pluggable outbound channels (`WebhookNotificationChannel` via `NOTIFICATION_WEBHOOK_URL`, `SmtpNotificationChannel`) logged into `platform.notifications.delivery_logs_json`.
   - Protected on all non-`/health` endpoints by `X-Internal-Key` matching `INTERNAL_SERVICE_KEY`.
 - **`SamSync.Automation` (v2.1.0):**
-  - `AutomationBootstrap` idempotently ensures `platform.automation_rules` exists and seeds 5 built-in rules (`renewals.expiry_check`, `consultancy.task_spawner`, `consultancy.project_chaser`, `consultancy.project_closer`, `servicenow.cases`).
+  - `AutomationBootstrap` idempotently ensures `platform.automation_rules` exists and seeds 4 built-in rules (`renewals.expiry_check`, `consultancy.task_spawner`, `consultancy.project_chaser`, `consultancy.project_closer`).
   - `ScheduledAutomationWorker` checks enabled `Schedule` rules every 60 seconds, executes handlers, writes `platform.automation_job_runs` and `platform.sync_watermarks`, emits notifications via `IMessageBus`, and nudges `NOTIFY_ENGINE_URL`.
   - Already routes `orbit.*` job names to `target_app = "orbit"` (`ScheduledAutomationWorker.cs` line 95).
   - Protected on all non-`/health` endpoints by `X-Internal-Key` matching `INTERNAL_SERVICE_KEY`.

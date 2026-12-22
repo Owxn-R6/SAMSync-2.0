@@ -12,7 +12,8 @@ namespace SamSyncOrbit.Connectors.Adapters;
 
 public sealed partial class ServiceNowConnectorAdapter(
     OutboundUrlValidator urlValidator,
-    IConnectorHttpClientFactory? httpClientFactory = null)
+    IConnectorHttpClientFactory? httpClientFactory = null,
+    bool sendingEnabled = false)
     : ConnectorAdapterBase(urlValidator, httpClientFactory), IOAuthAuthorizationCodeAdapter
 {
     public const string SyncOriginTag = "SAMSyncOrbit";
@@ -218,6 +219,14 @@ public sealed partial class ServiceNowConnectorAdapter(
         ConnectorOutboundRequest request,
         CancellationToken ct = default)
     {
+        // Issue #21: NOTHING is written to ServiceNow. The app registers this adapter without sendingEnabled and no
+        // setting or connection can turn it on; only a code change can, once Softcat has said yes.
+        if (!sendingEnabled)
+        {
+            return new ConnectorOutboundResult(false, request.ExternalId, null, null, null,
+                "Not sent: sending to ServiceNow is disabled.", SendingDisabled: true);
+        }
+
         try
         {
             await UrlValidator.ValidateAsync(ctx.BaseUrl, ct);

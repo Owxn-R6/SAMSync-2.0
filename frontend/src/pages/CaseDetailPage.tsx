@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useUnsavedWarning } from '../hooks/useUnsavedWarning';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, RotateCcw, Save, Trash2 } from 'lucide-react';
+import { ArrowLeft, RotateCcw, Save, Send, Trash2 } from 'lucide-react';
 import { useRole } from '../auth/RoleContext';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
@@ -33,6 +33,7 @@ export const CaseDetailPage: React.FC = () => {
   useUnsavedWarning(dirty);
   const [savedNotice, setSavedNotice] = useState(false);
   const [lookedUp, setLookedUp] = useState(false);
+  const [preview, setPreview] = useState<{ caseId: string; payload: Record<string, string>; missing: string[] }>();
 
   // A case closed long ago isn't in the regular load, so look through the older ones before saying it doesn't exist.
   const missing = !source;
@@ -110,6 +111,16 @@ export const CaseDetailPage: React.FC = () => {
     }
   };
 
+  const handleRaise = async () => {
+    try {
+      const res = await apiJson<{ payload: Record<string, string>; missing: string[] }>(
+        `/cases/${encodeURIComponent(source.id)}/servicenow/raise`, role, { method: 'POST' });
+      setPreview({ ...res, caseId: source.id });
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Unable to prepare the ServiceNow case.', 'error');
+    }
+  };
+
   const handleDiscard = () => {
     setDraft({ ...source });
     setDirty(false);
@@ -139,6 +150,11 @@ export const CaseDetailPage: React.FC = () => {
           {savedNotice && !dirty && <span className="badge badge-green">Saved</span>}
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
+          {canWrite && !source.isVendorCase && !source.serviceNowId && source.caseSource !== 'ServiceNow' && (
+            <button className="btn" disabled={dirty} onClick={handleRaise} title={dirty ? 'Save the case first.' : 'Preview the ServiceNow case. Nothing is sent.'}>
+              <Send size={14} /> Raise in ServiceNow
+            </button>
+          )}
           {canDelete && (
             <button className="btn btn-danger" onClick={handleDelete} title="Delete this case. Admins and Leads only.">
               <Trash2 size={14} /> Delete
@@ -152,6 +168,26 @@ export const CaseDetailPage: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {preview?.caseId === source.id && (
+        <div className="card" style={{ marginBottom: 16 }} role="status">
+          <div className="card-header">
+            <h3>ServiceNow case preview</h3>
+            <span className="badge badge-amber">Not sent: sending disabled</span>
+          </div>
+          <div className="card-body">
+            {preview.missing.length > 0 && <p>No value for: {preview.missing.join(', ')}</p>}
+            <dl>
+              {Object.entries(preview.payload).map(([field, value]) => (
+                <React.Fragment key={field}>
+                  <dt className="mono" style={{ color: 'var(--muted)' }}>{field}</dt>
+                  <dd style={{ margin: '0 0 8px', whiteSpace: 'pre-wrap' }}>{value}</dd>
+                </React.Fragment>
+              ))}
+            </dl>
+          </div>
+        </div>
+      )}
 
       <div className="card">
         <div className="card-header">

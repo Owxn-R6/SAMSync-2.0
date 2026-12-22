@@ -594,6 +594,16 @@ public sealed class CasesController(ISamSyncRepository repo) : ControllerBase
         return res is null ? NotFound() : Ok(res);
     }
 
+    /// <summary>Issue #21: build the "raise in ServiceNow" request and keep it for review. Nothing is sent.</summary>
+    [HttpPost("{id}/servicenow/raise")]
+    [Authorize(Policy = AuthorizationPolicies.CasesWrite)]
+    public async Task<IActionResult> RaiseInServiceNow(string id, CancellationToken ct)
+    {
+        var res = await repo.RaiseCaseInServiceNowAsync(id, ct);
+        return res.Preview is { } preview ? Ok(preview)
+            : res.StatusCode == 404 ? NotFound() : StatusCode(res.StatusCode, new { error = res.Error });
+    }
+
     /// <summary>Issue #141: queue a new AI summary. Anyone who can see the case may ask; demo data is never summarised.</summary>
     [HttpPost("{id}/summary/refresh")]
     [Authorize(Policy = AuthorizationPolicies.CasesRead)]
