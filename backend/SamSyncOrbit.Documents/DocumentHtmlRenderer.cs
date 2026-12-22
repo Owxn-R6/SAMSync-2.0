@@ -1013,9 +1013,9 @@ public sealed partial class DocumentHtmlRenderer(SupplierDetails? supplier = nul
             .cover-meta-table td { padding: 10px 14px; width: 50%; border: 1px solid rgba(255,255,255,0.22); vertical-align: top; }
             .cover-meta-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; color: #e9d5ff; }
             .cover-meta-val { font-size: 13px; font-weight: 600; color: #ffffff; margin-top: 3px; }
-            h1 { font-size: 18px; color: {{palette.Primary}}; margin: 16px 0 8px 0; border-bottom: 2px solid {{palette.Primary}}; padding-bottom: 4px; page-break-after: avoid; break-after: avoid; }
-            h2 { font-size: 14px; color: {{palette.Secondary}}; margin: 14px 0 6px 0; page-break-after: avoid; break-after: avoid; }
-            h3 { font-size: 13px; color: {{palette.Text}}; margin: 10px 0 6px 0; }
+            h1 { font-size: 18px; color: {{palette.Primary}}; margin: 16px 0 8px 0; border-bottom: 2px solid {{palette.Primary}}; padding-bottom: 4px; page-break-after: avoid; break-after: avoid; break-inside: avoid; }
+            h2 { font-size: 14px; color: {{palette.Secondary}}; margin: 14px 0 6px 0; page-break-after: avoid; break-after: avoid; break-inside: avoid; }
+            h3 { font-size: 13px; color: {{palette.Text}}; margin: 10px 0 6px 0; page-break-after: avoid; break-after: avoid; break-inside: avoid; }
             p { margin: 0 0 8px 0; }
             .subtitle { color: {{palette.Muted}}; font-size: 12px; margin-bottom: 8px; }
             .muted { color: {{palette.Muted}}; }

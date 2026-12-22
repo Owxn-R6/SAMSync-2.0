@@ -122,6 +122,8 @@ public sealed class DocumentModelInput
     public string DocumentTitle { get; set; } = "SAMSync Technical Document";
     public string DocumentDate { get; set; } = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     public string DocumentStatus { get; set; } = "Draft";
+    /// <summary>major.minor; a new draft is 1.0. Generation overrides it with the snapshot's next version.</summary>
+    public string DocumentVersion { get; set; } = "1.0";
     public string DocumentFormat { get; set; } = "Classic Snow Healthcheck";
     public string Sensitivity { get; set; } = "External";
     public string IntroductionText { get; set; } = "This document summarises the current configuration, technical findings, and recommended next steps.";
@@ -891,6 +893,7 @@ public sealed class DocumentDataResolver
         SetScalar(ctx, input.DocumentTitle, "document_title", "document.title", "Document_Header");
         SetScalar(ctx, input.DocumentDate, "document_date", "document.date", "Document_ConsultantDate");
         SetScalar(ctx, input.DocumentStatus, "document_status", "document.status");
+        SetScalar(ctx, input.DocumentVersion, "document_version", "document.version");
         SetScalar(ctx, input.DocumentFormat, "document.format", "document.type");
         SetScalar(ctx, input.Sensitivity, "document_sensitivity", "document.sensitivity");
         SetScalar(ctx, input.IntroductionText, "Document_Introduction", "introduction_text", "document.introduction");

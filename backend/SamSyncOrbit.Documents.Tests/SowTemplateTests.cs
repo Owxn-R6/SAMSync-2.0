@@ -46,6 +46,17 @@ public class SowTemplateTests
     }
 
     [Fact]
+    public void Short_sections_share_pages_and_the_version_prints()
+    {
+        Assert.DoesNotContain(Schema.Sections, s => s.PageBreakBefore);
+        var html = Render([]).IndexHtml;
+        // The only forced break is the one after the table of contents.
+        Assert.Single(Regex.Matches(html, "class=\"page-break\""));
+        Assert.Contains("<div class=\"cover-meta-label\">Version</div><div class=\"cover-meta-val\">1.0</div>", html);
+        Assert.Contains("<td class=\"kv-label\">Version</td><td>1.0</td>", html);
+    }
+
+    [Fact]
     public void Days_table_shows_out_of_hours_only_when_selected()
     {
         var answers = new Dictionary<string, List<string>>

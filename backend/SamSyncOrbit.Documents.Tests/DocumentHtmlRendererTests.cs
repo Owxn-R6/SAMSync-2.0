@@ -477,6 +477,9 @@ public class DocumentHtmlRendererTests
         Assert.Contains("border-right: 1px solid #1f2937;", html);
         Assert.Contains(".page-break { page-break-before: always; break-before: page; height: 0; }", html);
         Assert.Contains("counter(page)", html);
+        // Headings stay with what follows them; table rows never split.
+        Assert.Matches(@"h3 \{[^}]*break-after: avoid; break-inside: avoid; \}", html);
+        Assert.Contains(".doc-table tr { page-break-inside: avoid; break-inside: avoid; }", html);
         Assert.DoesNotContain("@page :first", html); // no cover: the first page keeps its header and footer
     }
 
