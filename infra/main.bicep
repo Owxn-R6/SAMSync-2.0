@@ -914,6 +914,10 @@ resource autoEngineApp 'Microsoft.App/containerApps@2024-03-01' = {
                 value: 'https://${notifyEngineApp.properties.configuration.ingress.fqdn}'
               }
               {
+                name: 'SAMSYNC_SITE_URL'
+                value: 'https://${samsyncSiteApp.properties.configuration.ingress.fqdn}'
+              }
+              {
                 name: 'ConnectionStrings__Default'
                 secretRef: 'pg-conn'
               }

@@ -29,6 +29,15 @@ public static class RulePreview
             return steps;
         }
 
+        if (rule.IsBuiltIn && rule.JobKey == WeeklyDigest.JobKey)
+        {
+            var digests = await WeeklyDigest.BuildForRuleAsync(db, rule.ConditionsJson, DateTimeOffset.UtcNow, ct);
+            var people = await db.Users.AsNoTracking().ToDictionaryAsync(u => u.Id, u => u.FullName, ct);
+            Add("digest", $"Would send a digest to {digests.Count} owner(s).",
+                digests.Select(d => $"{people[d.UserId]}: {WeeklyDigest.Summary(d)}").Order());
+            return steps;
+        }
+
         using var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(rule.ActionsJson) ? "[]" : rule.ActionsJson);
         foreach (var action in doc.RootElement.EnumerateArray())
         {

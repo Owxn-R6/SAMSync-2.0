@@ -214,6 +214,35 @@ public sealed class ScheduledAutomationWorker(
         }
     }
 
+    /// <summary>Issue #176: one digest per owner, in the app and by email where the person has email alerts on.</summary>
+    private async Task<(object Summary, bool PublishedNotification)> RunWeeklyDigestAsync(
+        string conditionsJson,
+        PlatformDbContext db,
+        IMessageBus bus,
+        CancellationToken ct)
+    {
+        var digests = await WeeklyDigest.BuildForRuleAsync(db, conditionsJson, DateTimeOffset.UtcNow, ct);
+
+        var siteUrl = configuration["SAMSYNC_SITE_URL"];
+        foreach (var digest in digests)
+        {
+            var (text, html) = WeeklyDigest.Render(digest, siteUrl);
+            await bus.PublishAsync("samsync", "samsync.digest.weekly", new
+            {
+                recipientUserId = digest.UserId,
+                title = "Your weekly digest",
+                message = WeeklyDigest.Summary(digest),
+                deepLinkUrl = "/",
+                channels = new[] { "in_app" },
+                emailText = text,
+                emailHtml = html
+            }, ct: ct);
+        }
+
+        await db.SaveChangesAsync(ct);
+        return (new { digests = digests.Count }, digests.Count > 0);
+    }
+
     private async Task<(object Summary, bool PublishedNotification)> ExecuteBuiltInHandlerAsync(
         string jobKey,
         Guid runId,
@@ -229,6 +258,7 @@ public sealed class ScheduledAutomationWorker(
             "consultancy.project_chaser" => await RunConsultancyChaserAsync(conditionsJson, db, bus, ct),
             "consultancy.project_closer" => await RunConsultancyCloserAsync(conditionsJson, db, ct),
             Escalations.JobKey => await RunEscalationCheckAsync(conditionsJson, db, bus, ct),
+            WeeklyDigest.JobKey => await RunWeeklyDigestAsync(conditionsJson, db, bus, ct),
             _ => await RunSyncWatermarkAsync(jobKey, runId, db, ct)
         };
     }

@@ -53,6 +53,7 @@ public static class RuleValidation
                 "worktype" => value.ValueKind == JsonValueKind.String,
                 "casestaledays" or "hotnotedays" or "escalateafterdays" =>
                     value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var days) && days is >= 1 and <= 3650,
+                "renewaldays" => value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var window) && window is >= 1 and <= 730,
                 "filter" => true,
                 _ => false
             };

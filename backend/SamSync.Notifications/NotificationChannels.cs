@@ -97,7 +97,9 @@ public sealed record NotificationDispatchContext(
     PlatformNotification Notification,
     SharedUser Recipient,
     NotificationChannelPreferences Preferences,
-    IReadOnlySet<string>? ExplicitChannels);
+    IReadOnlySet<string>? ExplicitChannels,
+    string? EmailText = null,
+    string? EmailHtml = null);
 
 public interface INotificationChannel
 {
@@ -344,11 +346,15 @@ public sealed class SmtpNotificationChannel(
             using var mail = new MailMessage(smtp.From, ctx.Recipient.Email)
             {
                 Subject = $"[SAMSync] {ctx.Notification.Title}",
-                Body = string.IsNullOrWhiteSpace(ctx.Notification.DeepLinkUrl)
+                Body = ctx.EmailText ?? (string.IsNullOrWhiteSpace(ctx.Notification.DeepLinkUrl)
                     ? ctx.Notification.Message
-                    : $"{ctx.Notification.Message}\n\nLink: {ctx.Notification.DeepLinkUrl}",
+                    : $"{ctx.Notification.Message}\n\nLink: {ctx.Notification.DeepLinkUrl}"),
                 IsBodyHtml = false
             };
+            if (ctx.EmailHtml is not null)
+            {
+                mail.AlternateViews.Add(AlternateView.CreateAlternateViewFromString(ctx.EmailHtml, null, "text/html"));
+            }
 
             await client.SendMailAsync(mail, ct);
             return new ChannelDeliveryLog(ChannelName, "Delivered", DateTimeOffset.UtcNow, $"Sent to {ctx.Recipient.Email}");

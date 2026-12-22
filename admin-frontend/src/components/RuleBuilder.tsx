@@ -238,6 +238,12 @@ export const RuleBuilder: React.FC<Props> = ({ rule, onClose, onSaved, onToast }
                     ))}
                   </div>
                 )}
+                {isBuiltIn && form.jobKey === 'digest.weekly' && (
+                  <div className="field" style={{ marginBottom: 10 }}>
+                    <label htmlFor="rb-renewalDays">List renewals ending within (days)</label>
+                    <input id="rb-renewalDays" type="number" required min={1} max={730} value={Number(form.options.renewalDays ?? 90)} onChange={(e) => option('renewalDays', Number(e.target.value))} />
+                  </div>
+                )}
                 {!fields.length ? (
                   <p style={{ color: 'var(--muted)' }}>These actions don't work on records, so there is nothing to filter. The rule always runs.</p>
                 ) : form.filter ? (
