@@ -28,7 +28,10 @@ const data = {
   resetDemoData: () => undefined,
 };
 let role = 'Admin';
-vi.mock('../auth/RoleContext', () => ({ useRole: () => ({ isAuthenticatedMode: true, currentUserName: 'Owen Example', role }) }));
+vi.mock('../auth/RoleContext', () => ({
+  useRole: () => ({ isAuthenticatedMode: true, currentUserName: 'Owen Example', role, can: () => role === 'Admin' || role === 'Lead' }),
+}));
+vi.mock('../api/client', () => ({ apiJson: () => Promise.resolve({ total: 3, checks: [] }) }));
 vi.mock('../context/SamSyncDataContext', () => ({ useSamSyncData: () => data }));
 vi.mock('../context/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined }) }));
 
@@ -71,6 +74,13 @@ describe('HomePage', () => {
     expect(container.textContent).toContain('Soon Co');
     expect(container.textContent).not.toContain('Old Co');
     expect(container.textContent).not.toContain('Latest product releases');
+  });
+
+  it('shows the data quality count to Admin only when the role may see it', async () => {
+    await act(async () => void show('Admin'));
+    expect(container.querySelector('a[href="/data-quality"]')!.textContent).toBe('Data quality: 3 issues');
+    await act(async () => void show('Support'));
+    expect(container.querySelector('a[href="/data-quality"]')).toBeNull();
   });
 
   it('shows each role its own view', () => {

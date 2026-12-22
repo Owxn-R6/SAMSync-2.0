@@ -24,6 +24,7 @@ export const loadCaseDetailPage = () => import('./pages/CaseDetailPage');
 export const loadServiceNowMappingPage = () => import('./pages/ServiceNowMappingPage');
 export const loadCalendarPage = () => import('./pages/CalendarPage');
 export const loadCalendarAdminPage = () => import('./pages/CalendarAdminPage');
+export const loadDataQualityPage = () => import('./pages/DataQualityPage');
 export const loadCustomPageView = () => import('./pages/CustomPageView');
 export const loadProductReleasesPage = () => import('./pages/ProductReleasesPage');
 
@@ -37,6 +38,7 @@ const ROUTE_LOADERS: { prefix: string; exact?: boolean; loader: () => Promise<un
   { prefix: '/cases', loader: loadCasesPage },
   { prefix: '/hot', loader: loadHotCustomersPage },
   { prefix: '/mappings', loader: loadServiceNowMappingPage },
+  { prefix: '/data-quality', loader: loadDataQualityPage },
   { prefix: '/calendar-admin', loader: loadCalendarAdminPage },
   { prefix: '/calendar', loader: loadCalendarPage },
   { prefix: '/custom/', loader: loadCustomPageView },

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
@@ -14,7 +14,8 @@ import {
 import { useRole } from '../auth/RoleContext';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
-import { RoleName } from '../types';
+import { apiJson } from '../api/client';
+import { DataQualityReport, RoleName } from '../types';
 import { isUnmappedServiceNowCase } from '../data/caseColumns';
 
 /** Open cases listed on Home before "Open all" takes over. */
@@ -79,9 +80,22 @@ const Panel: React.FC<{ title: string; to: string; linkText: string; empty: stri
 );
 
 export const HomePage: React.FC = () => {
-  const { isAuthenticatedMode, currentUserName, role } = useRole();
+  const { isAuthenticatedMode, currentUserName, role, can } = useRole();
   const { accounts, renewals, projects, cases, mappings, resetDemoData } = useSamSyncData();
   const { showToast } = useToast();
+  const seesDataQuality = can('dataquality:read');
+  const [dataIssues, setDataIssues] = useState<number | null>(null);
+  useEffect(() => {
+    if (!seesDataQuality) return;
+    let cancelled = false;
+    // No API (local demo) or a failed load just leaves the line off Home.
+    apiJson<DataQualityReport>('/data-quality', role)
+      .then((r) => !cancelled && setDataIssues(r.total))
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [seesDataQuality, role]);
 
   const now = new Date();
   const today = now.toISOString().slice(0, 10);
@@ -132,6 +146,13 @@ export const HomePage: React.FC = () => {
             {now.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })} &bull;{' '}
             {attention === 0 ? 'Nothing needs your attention right now.' : `${attention} item${attention === 1 ? '' : 's'} need attention across ${attentionAreas}.`}
           </p>
+          {seesDataQuality && dataIssues !== null && (
+            <p className="page-desc">
+              <Link className="table-link" to="/data-quality">
+                Data quality: {dataIssues} issue{dataIssues === 1 ? '' : 's'}
+              </Link>
+            </p>
+          )}
         </div>
         {!isAuthenticatedMode && (
           <button type="button" className="btn" onClick={handleReset} title="Reset local browser edits back to initial sample data">

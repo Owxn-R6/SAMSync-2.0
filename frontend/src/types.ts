@@ -169,6 +169,11 @@ export interface AccountRenewal {
   productAllocations: RenewalProductAllocation[];
 }
 
+export interface DataQualityReport {
+  total: number;
+  checks: { key: string; label: string; count: number; items: { id: string; name: string; link: string }[] }[];
+}
+
 export interface ConsultancyProject {
   id: string;
   projectName: string;

@@ -150,6 +150,15 @@ public sealed class AccountsController(ISamSyncRepository repo) : ControllerBase
 /// the Intelligence Analyst list and ITXM Specialist from the ITXM Specialist list, as in SAMSync 1.x.
 /// </summary>
 [ApiController]
+[Route("api/data-quality")]
+[Authorize(Policy = AuthorizationPolicies.DataQualityRead)]
+public sealed class DataQualityController(ISamSyncRepository repo) : ControllerBase
+{
+    [HttpGet]
+    public async Task<ActionResult<DataQualityReport>> Get(CancellationToken ct) => Ok(await DataQuality.ReadAsync(repo, ct));
+}
+
+[ApiController]
 [Route("api/account-field-lists")]
 [Authorize]
 public sealed class AccountFieldListsController(ISamSyncRepository repo) : ControllerBase

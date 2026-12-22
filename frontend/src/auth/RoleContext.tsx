@@ -15,6 +15,7 @@ export type PermissionAction =
   | 'mappings:write'
   | 'bugs:write'
   | 'users:manage'
+  | 'dataquality:read'
   | 'reporting:export'
   | 'pages:edit'
   | 'automation:manage'
@@ -27,6 +28,7 @@ export type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated' | 'loca
 const ROLE_PERMISSIONS: Record<RoleName, PermissionAction[]> = {
   Admin: [
     'accounts:write',
+    'dataquality:read',
     'accounts:lists',
     'accounts:retire',
     'accounts:delete',
@@ -47,6 +49,7 @@ const ROLE_PERMISSIONS: Record<RoleName, PermissionAction[]> = {
   ],
   Lead: [
     'accounts:write',
+    'dataquality:read',
     'accounts:lists',
     'accounts:retire',
     'consultancy:write',

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   Archive,
   ArchiveRestore,
@@ -151,7 +151,9 @@ export const AccountDetailPage: React.FC = () => {
   const [draft, setDraft] = useState<Account | undefined>(sourceAccount);
   const [dirty, setDirty] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
-  const [tab, setTab] = useState<AccountTab>('summary');
+  // ?tab=renewals is how the data quality page links straight to a renewal
+  const [searchParams] = useSearchParams();
+  const [tab, setTab] = useState<AccountTab>(searchParams.get('tab') === 'renewals' ? 'renewals' : 'summary');
   // Retire (Admin, Lead, CJT) and delete (Admin) ask first in a dialog.
   const [lifecycleDialog, setLifecycleDialog] = useState<'retire' | 'delete' | null>(null);
 

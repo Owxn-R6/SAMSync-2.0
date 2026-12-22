@@ -57,6 +57,7 @@ public static class AuthorizationPolicies
     public const string CalendarManage = "CalendarManage";
 
     public const string UsersManage = "UsersManage";
+    public const string DataQualityRead = "DataQualityRead";
     public const string AutomationManage = "AutomationManage";
     public const string NotificationsSend = "NotificationsSend";
 
@@ -100,6 +101,11 @@ public static class AuthorizationPolicies
                 ApiClientAuthService.AuthTypeApiClient);
             return !isApiClient && ctx.User.IsInRole(Roles.Admin);
         }));
+
+        // Issue #177: people only, no API clients.
+        options.AddPolicy(DataQualityRead, p => p.RequireAssertion(ctx =>
+            !ctx.User.HasClaim(ApiClientAuthService.AuthTypeClaim, ApiClientAuthService.AuthTypeApiClient)
+            && (ctx.User.IsInRole(Roles.Admin) || ctx.User.IsInRole(Roles.Lead))));
 
         RequireRoleOrScope(options, AccountsRead, Roles.All, "accounts:read");
         RequireRoleOrScope(options, AccountsWrite, [Roles.Admin, Roles.Lead, Roles.Consultant, Roles.Support], "accounts:write");
