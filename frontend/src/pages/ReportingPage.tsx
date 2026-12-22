@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { BarChart3, Download, Search } from 'lucide-react';
-import { SortFilterHead } from '../components/TableControls';
+import { FiltersToggle, SortFilterHead } from '../components/TableControls';
 import { useTableControls } from '../components/useTableControls';
 import { useRole } from '../auth/RoleContext';
 import { useSamSyncData } from '../context/SamSyncDataContext';
@@ -89,7 +89,7 @@ export const ReportingPage: React.FC = () => {
         (expiredFilter === 'Active' && !r.expired);
       return matchesText && matchesExpired;
     });
-  const table = useTableControls(filtered, COLUMNS, { key: 'endDate', direction: 'asc' });
+  const table = useTableControls(filtered, COLUMNS, { key: 'endDate', direction: 'asc' }, 'reporting');
 
   const exportCsv = () => {
     const header =
@@ -174,6 +174,7 @@ export const ReportingPage: React.FC = () => {
                 <option value="Active">Active</option>
                 <option value="Expired">Expired</option>
               </select>
+              <FiltersToggle table={table} />
               <SavedViews
                 page="reports"
                 current={{ search, expiredFilter, columns: table.filters, sort: table.sort }}

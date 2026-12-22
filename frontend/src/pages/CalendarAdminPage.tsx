@@ -23,7 +23,7 @@ import {
   CalendarSyncResult,
   UpsertCalendarRulePayload,
 } from '../types';
-import { SortFilterHead } from '../components/TableControls';
+import { FiltersToggle, SortFilterHead } from '../components/TableControls';
 import { useTableControls } from '../components/useTableControls';
 import { TableColumn } from '../utils/tableControls';
 
@@ -289,7 +289,7 @@ export const CalendarAdminPage: React.FC = () => {
     }
   };
 
-  const ruleAccountTable = useTableControls(filteredAccounts, ruleAccountColumns);
+  const ruleAccountTable = useTableControls(filteredAccounts, ruleAccountColumns, null, 'preplanning');
 
   if (!canManage) {
     return (
@@ -444,6 +444,7 @@ export const CalendarAdminPage: React.FC = () => {
                   </p>
                 )}
               </div>
+              <FiltersToggle table={ruleAccountTable} />
               <div className="search-input-wrap" style={{ minWidth: 220 }}>
                 <Search size={14} aria-hidden="true" />
                 <input

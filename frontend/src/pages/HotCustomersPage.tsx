@@ -144,45 +144,47 @@ const HotCustomerCard: React.FC<CardProps> = ({
         >
           {account.hotReason ? `Why: ${account.hotReason}` : 'No reason recorded'}
         </span>
-        <input
-          type="date"
-          className="input"
-          aria-label={`HOT since for ${account.name}`}
-          title="HOT since"
-          style={{ width: 'auto', padding: '2px 6px', fontSize: 12 }}
-          disabled={!canWrite}
-          max={localDate()}
-          value={account.hotSince?.slice(0, 10) ?? ''}
-          onChange={(e) => e.target.value && saveInline({ ...account, hotSince: e.target.value })}
-        />
-        <select
-          className="select"
-          aria-label={`HOT level for ${account.name}`}
-          style={{ width: 'auto', padding: '2px 6px', fontSize: 12 }}
-          disabled={!canWrite}
-          value={account.hotEscalationLevel ?? ''}
-          onChange={(e) => saveInline({ ...account, hotEscalationLevel: e.target.value || undefined })}
-        >
-          {!HOT_LEVELS.includes(account.hotEscalationLevel as (typeof HOT_LEVELS)[number]) && (
-            <option value={account.hotEscalationLevel ?? ''}>{account.hotEscalationLevel || 'No level'}</option>
-          )}
-          {['Red', 'Amber', 'Green'].map((l) => (
-            <option key={l} value={l}>
-              {l}
-            </option>
-          ))}
-        </select>
-        <button type="button" className="btn" style={compactBtn} aria-expanded={panel === 'notes'} onClick={() => toggle('notes')}>
-          <MessageSquare size={12} aria-hidden="true" /> Notes ({accountNotes.length})
-        </button>
-        <button type="button" className="btn" style={compactBtn} aria-expanded={panel === 'history'} onClick={() => toggle('history')}>
-          <History size={12} aria-hidden="true" /> History ({history.length})
-        </button>
-        {canWrite && (
-          <button type="button" className="btn" style={compactBtn} onClick={() => setRemoving(true)}>
-            Remove HOT
+        <div className="hot-actions">
+          <input
+            type="date"
+            className="input"
+            aria-label={`HOT since for ${account.name}`}
+            title="HOT since"
+            style={{ width: 'auto', padding: '2px 6px', fontSize: 12 }}
+            disabled={!canWrite}
+            max={localDate()}
+            value={account.hotSince?.slice(0, 10) ?? ''}
+            onChange={(e) => e.target.value && saveInline({ ...account, hotSince: e.target.value })}
+          />
+          <select
+            className="select"
+            aria-label={`HOT level for ${account.name}`}
+            style={{ width: 'auto', padding: '2px 6px', fontSize: 12 }}
+            disabled={!canWrite}
+            value={account.hotEscalationLevel ?? ''}
+            onChange={(e) => saveInline({ ...account, hotEscalationLevel: e.target.value || undefined })}
+          >
+            {!HOT_LEVELS.includes(account.hotEscalationLevel as (typeof HOT_LEVELS)[number]) && (
+              <option value={account.hotEscalationLevel ?? ''}>{account.hotEscalationLevel || 'No level'}</option>
+            )}
+            {['Red', 'Amber', 'Green'].map((l) => (
+              <option key={l} value={l}>
+                {l}
+              </option>
+            ))}
+          </select>
+          <button type="button" className="btn" style={compactBtn} aria-expanded={panel === 'notes'} onClick={() => toggle('notes')}>
+            <MessageSquare size={12} aria-hidden="true" /> Notes ({accountNotes.length})
           </button>
-        )}
+          <button type="button" className="btn" style={compactBtn} aria-expanded={panel === 'history'} onClick={() => toggle('history')}>
+            <History size={12} aria-hidden="true" /> History ({history.length})
+          </button>
+          {canWrite && (
+            <button type="button" className="btn" style={compactBtn} onClick={() => setRemoving(true)}>
+              Remove HOT
+            </button>
+          )}
+        </div>
       </div>
 
       <div style={{ padding: '0 12px 8px' }}>

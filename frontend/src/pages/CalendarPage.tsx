@@ -639,7 +639,7 @@ export const CalendarPage: React.FC = () => {
       </div>
 
       {/* KPI Strip */}
-      <div className="kpi-grid">
+      <div className="kpi-grid kpi-compact">
         <div className="kpi-card">
           <span className="kpi-label">Events in Window</span>
           <span className="kpi-value mono-id">{stats.total}</span>
@@ -714,8 +714,8 @@ export const CalendarPage: React.FC = () => {
             </button>
           </div>
 
-          <div className="cal-toolbar-row">
-            <div className="search-input-wrap" style={{ minWidth: 220, flex: '1 1 220px' }}>
+          <div className="cal-toolbar-row cal-search-row">
+            <div className="search-box">
               <Search size={14} aria-hidden="true" />
               <input
                 className="input"
@@ -730,7 +730,6 @@ export const CalendarPage: React.FC = () => {
               aria-label="Filter by customer"
               value={selectedAccountId}
               onChange={(e) => setSelectedAccountId(e.target.value)}
-              style={{ minWidth: 220 }}
             >
               <option value="All">All Customers ({accounts.length})</option>
               {accounts.map((acc) => (
@@ -797,6 +796,7 @@ export const CalendarPage: React.FC = () => {
                         key={ev.id}
                         type="button"
                         className={`cal-event-card ${getToneClass(ev.eventType)}`}
+                        title={`${ev.accountName}: ${ev.title}`}
                         onClick={() => setSelectedEvent(ev)}
                       >
                         <span className="cal-event-tag">{getEventTypeLabel(ev.eventType)}</span>
@@ -843,7 +843,7 @@ export const CalendarPage: React.FC = () => {
                         type="button"
                         className={`cal-chip ${getToneClass(ev.eventType)}`}
                         onClick={() => setSelectedEvent(ev)}
-                        title={`${ev.accountName}: ${ev.title}`}
+                        title={`${ev.accountName} · ${getEventTypeLabel(ev.eventType)}: ${ev.title}`}
                       >
                         <span className="cal-dot" aria-hidden="true" />
                         <span className="cal-chip-text">
