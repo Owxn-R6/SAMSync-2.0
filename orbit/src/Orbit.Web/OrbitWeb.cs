@@ -156,6 +156,8 @@ public static class OrbitWeb
             c.Response.ContentType = kind; if (HttpMethods.IsGet(c.Request.Method)) await c.Response.WriteAsync(body);   // HEAD: the headers only
         });
 
+        var tries = SignInLimit.Make();
+        app.Lifetime.ApplicationStopped.Register(tries.Dispose);
         app.MapGet("/", () => Results.Redirect("/northstar/index.html"));
         app.MapPost("/api", async (HttpContext c) =>
         {
@@ -163,6 +165,16 @@ public static class OrbitWeb
             // Only ORBIT's own pages can send this kind of request. Another website's page is stopped by the browser
             if (!(c.Request.ContentType ?? "").StartsWith("application/json", StringComparison.OrdinalIgnoreCase)) { await Say(c, 415, "That request wasn't understood."); return; }
             string body = await Body(c); if (body == null) { await Say(c, 413, "That's too big to save."); return; }
+            // Before anything that costs a slow password check
+            if (samsync && IsPasswordTry(body))
+            {
+                using (var lease = tries.AttemptAcquire(SignInLimit.CallerAddress(c)))
+                    if (!lease.IsAcquired)
+                    {
+                        c.Response.StatusCode = 429; c.Response.Headers.RetryAfter = "60"; c.Response.ContentType = "application/json; charset=utf-8";
+                        await c.Response.WriteAsync("{\"ok\":false,\"code\":\"rate_limited\",\"error\":\"Too many attempts from here. Wait a minute and try again.\"}"); return;
+                    }
+            }
             // Issue #140: live or demo, as the admin console says. Not knowing, or demo without a demo database, shows neither
             var mode = modes == null ? DataMode.Live : modes.Now();
             var chosen = mode == DataMode.Live ? store : mode == DataMode.Demo ? demoStore : null;
@@ -173,6 +185,12 @@ public static class OrbitWeb
         });
         app.UseStaticFiles(new StaticFileOptions { FileProvider = new PhysicalFileProvider(web) });
         return app;
+    }
+
+    static bool IsPasswordTry(string body)
+    {
+        try { string op = Json.Str(Json.Read(body) as Dictionary<string, object>, "op"); return op == "signin" || op == "samsync.password"; }
+        catch (Exception) { return false; }
     }
 
     // The same requests, with who's asking taken from SAMSync's cookie. Signing in and out are the two it handles itself
