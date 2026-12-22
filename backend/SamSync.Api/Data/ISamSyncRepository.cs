@@ -160,6 +160,16 @@ public interface ISamSyncRepository
     Task<TimelineNote> CreateNoteAsync(TimelineNote note, string actorEmail, CancellationToken ct = default);
     Task<NoteDeleteResult> DeleteNoteAsync(string id, string actorEmail, bool canDeleteAny, CancellationToken ct = default);
 
+    /// <summary>Newest first. followUpDueBy (yyyy-MM-dd) keeps only open follow-ups due on or before that day.</summary>
+    Task<IReadOnlyList<AccountActivity>> GetActivitiesAsync(string? accountId, string? followUpDueBy, CancellationToken ct = default);
+    /// <summary>Account id to the date of its latest activity.</summary>
+    Task<IReadOnlyDictionary<string, string>> GetLastTouchAsync(CancellationToken ct = default);
+    /// <summary>Null when the account doesn't exist.</summary>
+    Task<AccountActivity?> CreateActivityAsync(AccountActivity activity, string actorEmail, CancellationToken ct = default);
+    Task<AccountActivity?> UpdateActivityAsync(string id, AccountActivity activity, string actorEmail, CancellationToken ct = default);
+    Task<AccountActivity?> GetActivityAsync(string id, CancellationToken ct = default);
+    Task<bool> DeleteActivityAsync(string id, string actorEmail, CancellationToken ct = default);
+
     Task<IReadOnlyList<NotificationDto>> GetNotificationsAsync(Guid? recipientUserId, bool unreadOnly = false, CancellationToken ct = default);
     Task<NotificationSummaryDto> GetNotificationSummaryAsync(Guid? recipientUserId, CancellationToken ct = default);
     Task<bool> MarkNotificationReadAsync(string id, Guid? recipientUserId, CancellationToken ct = default);

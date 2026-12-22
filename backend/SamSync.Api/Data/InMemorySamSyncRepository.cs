@@ -691,6 +691,52 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         return Task.FromResult(NoteDeleteResult.Deleted);
     }
 
+    public Task<IReadOnlyList<AccountActivity>> GetActivitiesAsync(string? accountId, string? followUpDueBy, CancellationToken ct = default)
+    {
+        var accounts = store.Accounts.Select(a => a.Id).ToHashSet();
+        IEnumerable<AccountActivity> query = store.Activities.Where(a => accounts.Contains(a.AccountId));
+        if (!string.IsNullOrWhiteSpace(accountId)) query = query.Where(a => a.AccountId == accountId);
+        if (!string.IsNullOrWhiteSpace(followUpDueBy))
+            query = query.Where(a => !a.FollowUpDone && !string.IsNullOrEmpty(a.FollowUpDate)
+                && string.CompareOrdinal(a.FollowUpDate, followUpDueBy) <= 0);
+        return Task.FromResult<IReadOnlyList<AccountActivity>>(query.OrderByDescending(a => a.Date, StringComparer.Ordinal).ToList());
+    }
+
+    public Task<IReadOnlyDictionary<string, string>> GetLastTouchAsync(CancellationToken ct = default)
+        => Task.FromResult<IReadOnlyDictionary<string, string>>(store.Activities
+            .GroupBy(a => a.AccountId)
+            .ToDictionary(g => g.Key, g => g.Max(a => a.Date)!));
+
+    public Task<AccountActivity?> CreateActivityAsync(AccountActivity activity, string actorEmail, CancellationToken ct = default)
+    {
+        if (store.Accounts.All(a => a.Id != activity.AccountId)) return Task.FromResult<AccountActivity?>(null);
+        activity.Id = $"activity-{Guid.NewGuid():N}";
+        activity.AuthorEmail = actorEmail;
+        activity.AuthorName = store.Users.FirstOrDefault(u => u.Email.Equals(actorEmail, StringComparison.OrdinalIgnoreCase))?.FullName
+            ?? actorEmail;
+        store.Activities.Add(activity);
+        return Task.FromResult<AccountActivity?>(activity);
+    }
+
+    public Task<AccountActivity?> GetActivityAsync(string id, CancellationToken ct = default)
+        => Task.FromResult(store.Activities.FirstOrDefault(a => a.Id == id));
+
+    public Task<AccountActivity?> UpdateActivityAsync(string id, AccountActivity activity, string actorEmail, CancellationToken ct = default)
+    {
+        var idx = store.Activities.FindIndex(a => a.Id == id);
+        if (idx < 0) return Task.FromResult<AccountActivity?>(null);
+        var current = store.Activities[idx];
+        activity.Id = id;
+        activity.AccountId = current.AccountId;
+        activity.AuthorEmail = current.AuthorEmail;
+        activity.AuthorName = current.AuthorName;
+        store.Activities[idx] = activity;
+        return Task.FromResult<AccountActivity?>(activity);
+    }
+
+    public Task<bool> DeleteActivityAsync(string id, string actorEmail, CancellationToken ct = default)
+        => Task.FromResult(store.Activities.RemoveAll(a => a.Id == id) > 0);
+
     public Task<IReadOnlyList<NotificationDto>> GetNotificationsAsync(
         Guid? recipientUserId,
         bool unreadOnly = false,

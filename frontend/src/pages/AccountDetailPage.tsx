@@ -21,6 +21,7 @@ import { DeleteAccountDialog, HotChangeDialog, RetireAccountDialog } from '../co
 import { HotHistoryTable } from '../components/HotHistoryTable';
 import { daysBetween, MAX_HOT_TEXT_LENGTH } from '../data/hotCustomers';
 import { CommentThread } from '../components/CommentThread';
+import { ActivitiesCard } from '../components/ActivitiesCard';
 import { PeopleListsDialog } from '../components/PeopleListsDialog';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
@@ -793,7 +794,9 @@ export const AccountDetailPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Column 2: Timeline & Attachments */}
+          {/* Column 2: Activities, then Timeline & Attachments */}
+          <div>
+          <ActivitiesCard key={sourceAccount.id} accountId={sourceAccount.id} canWrite={canWrite} />
           <div className="card">
             <div className="card-header">
               <h3>Timeline ({myNotes.length})</h3>
@@ -808,6 +811,7 @@ export const AccountDetailPage: React.FC = () => {
                 canWrite={canWrite}
               />
             </div>
+          </div>
           </div>
 
           {/* Column 3: Primary Contact + Contacts Subgrid */}

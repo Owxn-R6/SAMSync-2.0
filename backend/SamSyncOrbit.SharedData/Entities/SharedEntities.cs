@@ -324,6 +324,25 @@ public sealed class SharedCase
     public DateTimeOffset? ArchivedAt { get; set; }
 }
 
+public sealed class SamAccountActivity
+{
+    public Guid Id { get; set; }
+    public Guid AccountId { get; set; }
+    public string ActivityType { get; set; } = "Call";
+    public DateOnly ActivityDate { get; set; }
+    public string Attendees { get; set; } = string.Empty;
+    public string Summary { get; set; } = string.Empty;
+    public string Outcome { get; set; } = string.Empty;
+    public DateOnly? FollowUpDate { get; set; }
+    public string? FollowUpOwner { get; set; }
+    public bool FollowUpDone { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public Guid? CreatedByUserId { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
+    public Guid? UpdatedByUserId { get; set; }
+    public DateTimeOffset? ArchivedAt { get; set; }
+}
+
 public sealed class SharedTimelineNote
 {
     public Guid Id { get; set; }
