@@ -78,7 +78,7 @@ public sealed class AdminApiTests(WebApplicationFactory<Program> factory) : ICla
     [Fact]
     public async Task Health_returns_200_in_demo_mode()
     {
-        var client = factory.CreateClient();
+        var client = factory.CreateBrowserClient();
         var res = await client.GetAsync("/api/health");
         Assert.Equal(HttpStatusCode.OK, res.StatusCode);
 
@@ -95,7 +95,7 @@ public sealed class AdminApiTests(WebApplicationFactory<Program> factory) : ICla
     [InlineData("/api/audit")]
     public async Task NonAdmin_role_receives_403_across_admin_endpoints(string path)
     {
-        var client = factory.CreateClient();
+        var client = factory.CreateBrowserClient();
         client.DefaultRequestHeaders.Add("X-Demo-Role", "Consultant");
 
         var res = await client.GetAsync(path);
@@ -105,7 +105,7 @@ public sealed class AdminApiTests(WebApplicationFactory<Program> factory) : ICla
     [Fact]
     public async Task Automation_rule_create_defaults_actions_to_array_and_rejects_wrong_shapes()
     {
-        var client = factory.CreateClient();
+        var client = factory.CreateBrowserClient();
 
         var created = await client.PostAsJsonAsync("/api/automation/rules", new { name = "Default form rule", conditionsJson = "{}", actionsJson = "[]", scheduleIntervalMinutes = 60, isEnabled = true });
         Assert.Equal(HttpStatusCode.OK, created.StatusCode);
@@ -133,7 +133,7 @@ public sealed class AdminApiTests(WebApplicationFactory<Program> factory) : ICla
     [Fact]
     public async Task User_sub_role_must_belong_to_the_team_and_round_trips()
     {
-        var client = factory.CreateClient();
+        var client = factory.CreateBrowserClient();
         object User(string email, string? team, string? subRole, string role = "Support") =>
             new { fullName = "Sub Role Test", email, role, teamName = team, subRole, isActive = true };
 
@@ -162,7 +162,7 @@ public sealed class AdminApiTests(WebApplicationFactory<Program> factory) : ICla
     [Fact]
     public async Task Users_crud_and_impersonation_handoff_round_trip()
     {
-        var client = factory.CreateClient();
+        var client = factory.CreateBrowserClient();
 
         // Create user
         var createRes = await client.PostAsJsonAsync("/api/users", new
@@ -201,7 +201,7 @@ public sealed class AdminApiTests(WebApplicationFactory<Program> factory) : ICla
     [Fact]
     public async Task ApiClients_crud_and_rotate_with_orbit_scopes()
     {
-        var client = factory.CreateClient();
+        var client = factory.CreateBrowserClient();
 
         var createRes = await client.PostAsJsonAsync("/api/api-clients", new
         {
@@ -240,7 +240,7 @@ public sealed class AdminApiTests(WebApplicationFactory<Program> factory) : ICla
     [Fact]
     public async Task PageStudio_supports_both_samsync_and_orbit()
     {
-        var client = factory.CreateClient();
+        var client = factory.CreateBrowserClient();
 
         foreach (var appKey in new[] { "samsync", "orbit" })
         {
@@ -275,7 +275,7 @@ public sealed class AdminApiTests(WebApplicationFactory<Program> factory) : ICla
     [Fact]
     public async Task Connections_and_Audit_round_trip()
     {
-        var client = factory.CreateClient();
+        var client = factory.CreateBrowserClient();
 
         // Reject secret ref containing spaces
         var badRes = await client.PostAsJsonAsync("/api/connections", new
@@ -316,7 +316,7 @@ public sealed class AdminApiTests(WebApplicationFactory<Program> factory) : ICla
     [Fact]
     public async Task Connections_accept_a_FlexeraDocs_connection_with_no_sign_in()
     {
-        var client = factory.CreateClient();
+        var client = factory.CreateBrowserClient();
         var listed = await client.GetFromJsonAsync<JsonObject>("/api/connections");
         Assert.Contains("FlexeraDocs", listed!["platformTypes"]!.AsArray().Select(n => (string?)n));
         Assert.Contains("None", listed["authModes"]!.AsArray().Select(n => (string?)n));
@@ -343,7 +343,7 @@ public sealed class AdminApiTests(WebApplicationFactory<Program> factory) : ICla
     [Fact]
     public async Task Connections_write_only_credentials_preserve_on_metadata_put_and_never_leak_secrets()
     {
-        var client = factory.CreateClient();
+        var client = factory.CreateBrowserClient();
         const string rawBearer = "super-secret-flexera-token-9876";
         const string rotatedSecret = "rotated-secret-value-new9";
 
@@ -453,7 +453,7 @@ public sealed class AdminApiTests(WebApplicationFactory<Program> factory) : ICla
     [Fact]
     public async Task Connections_supports_CustomRest_legacy_Basic_and_keyVaultSecretRef_validation()
     {
-        var client = factory.CreateClient();
+        var client = factory.CreateBrowserClient();
 
         // Invalid keyVaultSecretRef containing underscore or invalid chars rejected
         var invalidRefRes = await client.PostAsJsonAsync("/api/connections", new
@@ -517,7 +517,7 @@ public sealed class AdminApiTests(WebApplicationFactory<Program> factory) : ICla
     [InlineData("Bidirectional", "Bidirectional")]
     public async Task Connections_two_way_dataset_is_read_only_unless_write_back_is_asked_for(string? asked, string expected)
     {
-        var client = factory.CreateClient();
+        var client = factory.CreateBrowserClient();
         var createRes = await client.PostAsJsonAsync("/api/connections", new
         {
             platformType = "ServiceNow",
@@ -545,7 +545,7 @@ public sealed class AdminApiTests(WebApplicationFactory<Program> factory) : ICla
     [Fact]
     public async Task Connections_demo_control_plane_endpoints_catalog_datasets_tests_and_outbound_retry()
     {
-        var client = factory.CreateClient();
+        var client = factory.CreateBrowserClient();
 
         // Catalog returns fixed mappings
         var catalogRes = await client.GetFromJsonAsync<JsonObject>("/api/connections/catalog?platformType=ServiceNow");
@@ -669,7 +669,7 @@ public sealed class AdminApiTests(WebApplicationFactory<Program> factory) : ICla
             });
         });
 
-        var client = pgFactory.CreateClient();
+        var client = pgFactory.CreateBrowserClient();
         var dummyId = Guid.NewGuid();
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable,
@@ -760,7 +760,7 @@ public sealed class AdminApiTests(WebApplicationFactory<Program> factory) : ICla
             });
         });
 
-        var client = proxyFactory.CreateClient();
+        var client = proxyFactory.CreateBrowserClient();
         var targetId = Guid.Parse("50000000-0000-0000-0000-000000000002");
 
         var testRes = await client.PostAsync($"/api/connections/{targetId}/test", null);

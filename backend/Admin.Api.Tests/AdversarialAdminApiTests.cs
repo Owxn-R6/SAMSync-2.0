@@ -58,7 +58,7 @@ public sealed class AdversarialAdminApiTests(WebApplicationFactory<Program> fact
     [Fact]
     public async Task PutConnection_MetadataOnly_PreservesStoredSecretInSecretStore_AndHint()
     {
-        var client = factory.CreateClient();
+        var client = factory.CreateBrowserClient();
         const string initialSecret = "prod-client-secret-7788";
 
         var createRes = await client.PostAsJsonAsync("/api/connections", new
@@ -154,7 +154,7 @@ public sealed class AdversarialAdminApiTests(WebApplicationFactory<Program> fact
             });
         });
 
-        var client = proxyFactory.CreateClient();
+        var client = proxyFactory.CreateBrowserClient();
 
         // 1. Upstream HTTP error response must scrub all secret substrings
         var res1 = await client.PostAsJsonAsync("/api/connections/test-draft", new
@@ -230,7 +230,7 @@ public sealed class AdversarialAdminApiTests(WebApplicationFactory<Program> fact
             });
         });
 
-        var client = pgFactory.CreateClient();
+        var client = pgFactory.CreateBrowserClient();
         var dummyId = Guid.NewGuid();
 
         foreach (var path in new[]
@@ -284,7 +284,7 @@ public sealed class AdversarialAdminApiTests(WebApplicationFactory<Program> fact
     public async Task ImpersonationHandoff_RejectsAdminTarget()
     {
         // Issue #13: an Admin may not impersonate another Admin. 10000000-...-0002 is the second demo Admin.
-        var client = factory.CreateClient();
+        var client = factory.CreateBrowserClient();
         var res = await client.PostAsJsonAsync("/api/users/impersonate/handoff", new
         {
             targetUserId = "10000000-0000-0000-0000-000000000002",

@@ -101,6 +101,7 @@ app.UseResponseCompression();
 app.UseCors("LocalAdminFrontend");
 app.UseDefaultFiles();
 app.UseStaticFiles();
+app.UseMiddleware<CsrfHeaderMiddleware>();
 app.UseAuthentication();
 app.UseMiddleware<MustChangePasswordMiddleware>();
 app.UseAuthorization();

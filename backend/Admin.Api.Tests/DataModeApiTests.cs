@@ -51,7 +51,7 @@ public sealed class DataModeApiTests(WebApplicationFactory<Program> factory) : I
                     if (o.SchemeMap.TryGetValue(AdminSignedCookieAuthHandler.SchemeName, out var scheme)) scheme.HandlerType = typeof(RoleAuthHandler);
                 });
             });
-        }).CreateClient();
+        }).CreateBrowserClient();
     }
 
     [Fact]
