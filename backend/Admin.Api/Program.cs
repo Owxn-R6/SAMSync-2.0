@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Http.Resilience;
 using Microsoft.EntityFrameworkCore;
 using Admin.Api.Auth;
 using Admin.Api.Data;
@@ -9,11 +10,19 @@ using SamSyncOrbit.SharedData;
 
 var builder = WebApplication.CreateBuilder(args);
 
+builder.WebHost.ConfigureKestrel(o => o.AddServerHeader = false);
 builder.Services.AddControllers();
+builder.Services.AddProblemDetails();
 builder.Services.AddResponseCompression(o => o.EnableForHttps = true);
 builder.Services.AddHttpClient(AdminAutoEngineClient.HttpClientName, client =>
 {
     client.Timeout = TimeSpan.FromSeconds(150);
+}).AddStandardResilienceHandler(o =>
+{
+    o.Retry.DisableForUnsafeHttpMethods(); // a repeated POST could run a job twice
+    // Connector polls run for minutes; each call sets its own shorter deadline
+    o.AttemptTimeout.Timeout = o.TotalRequestTimeout.Timeout = TimeSpan.FromSeconds(150);
+    o.CircuitBreaker.SamplingDuration = TimeSpan.FromSeconds(300);
 });
 builder.Services.AddSingleton<AdminAutoEngineClient>();
 builder.Services.AddSingleton<AdminInMemoryStore>();
@@ -22,6 +31,10 @@ builder.Services.AddDocumentGenerator(builder.Configuration);
 
 var pgConnection = builder.Configuration.GetConnectionString("Default");
 var usePostgres = !string.IsNullOrWhiteSpace(pgConnection);
+// Without a database, sign-in is only the local stand-in, so never start that way outside a developer's machine.
+// Azure Container Apps sets CONTAINER_APP_NAME; the dev environment there also runs as Development.
+if (!usePostgres && (!builder.Environment.IsDevelopment() || !string.IsNullOrEmpty(builder.Configuration["CONTAINER_APP_NAME"])))
+    throw new InvalidOperationException("ConnectionStrings:Default must be set. Running without a database is only allowed in local Development.");
 
 var corsOrigins = (builder.Configuration["CORS_ORIGINS"] ?? "http://localhost:5175")
     .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
@@ -42,7 +55,7 @@ if (usePostgres)
     var demoConnection = builder.Configuration.GetConnectionString("Demo");
     if (!string.IsNullOrWhiteSpace(demoConnection))
         builder.Services.AddSingleton(new Admin.Api.Controllers.DemoDatabase(() => new PlatformDbContext(
-            new DbContextOptionsBuilder<PlatformDbContext>().UseNpgsql(demoConnection).UseSnakeCaseNamingConvention().Options)));
+            new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(demoConnection).Options)));
     builder.Services.AddHostedService<AdminSchemaBootstrapService>();
     builder.Services.AddHostedService<DocumentStudioSeederHostedService>();
     builder.Services.AddAuthentication(AdminSignedCookieAuthHandler.SchemeName)
@@ -60,12 +73,35 @@ builder.Services.AddAuthRateLimits();
 
 var app = builder.Build();
 
+// Fail at startup, not at the first sign-in. KEEP IN STEP with SamSync.Api/Program.cs.
+if (usePostgres && (!app.Environment.IsDevelopment() || !string.IsNullOrWhiteSpace(app.Configuration["CONTAINER_APP_NAME"])) &&
+    (app.Configuration["AUTH_SIGNING_KEY"]?.Length ?? 0) < 32)
+{
+    throw new InvalidOperationException("AUTH_SIGNING_KEY must be set and at least 32 characters.");
+}
+// Issue #29: an unhandled error answers with RFC 7807 ProblemDetails, never the exception text
+app.UseExceptionHandler();
+
 app.Logger.LogInformation("Platform Admin Console API starting in {Mode} mode.", usePostgres ? "PostgreSQL" : "local demo");
+
+// Browser security headers for the SPA and the API. The CSP only reports for now. KEEP IN STEP with frontend/security-headers.conf
+app.Use((ctx, next) =>
+{
+    var headers = ctx.Response.Headers;
+    headers["X-Content-Type-Options"] = "nosniff";
+    headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
+    headers["X-Frame-Options"] = "DENY";
+    headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), payment=(), usb=()";
+    headers["Strict-Transport-Security"] = "max-age=31536000";
+    headers["Content-Security-Policy-Report-Only"] = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'";
+    return next(ctx);
+});
 
 app.UseResponseCompression();
 app.UseCors("LocalAdminFrontend");
 app.UseDefaultFiles();
 app.UseStaticFiles();
+app.UseMiddleware<CsrfHeaderMiddleware>();
 app.UseAuthentication();
 app.UseMiddleware<MustChangePasswordMiddleware>();
 app.UseAuthorization();

@@ -455,6 +455,8 @@ public class OrbitStore
         if (store == "cust" && value == null) { foreach (var s in Stores) Bag(data, s).Remove(key); Bag(data, "packs").Remove(key); Bag(db, "packs").Remove(key); }   // removing a customer takes everything saved about them too
         else if (value == null) Bag(data, store).Remove(key);
         else Bag(data, store)[key] = value;
+        // Their own target or window changed: their score changes with it, here and in SAMSync
+        if (store == "rules") { var h = Json.Dict(Bag(data, "health"), key); if (h != null) Bag(data, "health")[key] = TechHealth.Rescore(h, Json.Dict(Bag(data, "rules"), key)); }
         // Snow Atlas taken off a customer, or the customer removed: their key and health go too
         object plats = store == "plats" ? value : store == "cust" && value != null ? (((Dictionary<string, object>)value).ContainsKey("plats") ? ((Dictionary<string, object>)value)["plats"] : null) : null;
         if ((store == "cust" || store == "plats") && !(plats is IList && ((IList)plats).OfType<string>().Contains("Snow Atlas")) && !(store == "plats" && value == null))
@@ -767,7 +769,7 @@ public class OrbitStore
             c["state"] = state; c["msg"] = msg; c["steps"] = steps; c["checkedAt"] = Now();
             object health;
             bool got = r != null && r.TryGetValue("health", out health) && health is Dictionary<string, object>;
-            if (got) { Trend(name, (Dictionary<string, object>)r["health"], when); Bag((Dictionary<string, object>)db["data"], "health")[name] = r["health"]; }   // a failed read keeps the last good one
+            if (got) Keep(name, (Dictionary<string, object>)r["health"], when);   // a failed read keeps the last good one
             if (me != null) Log(me, "ConnectionRead", "Read " + name + "'s Snow Atlas" + (got ? "" : ", but it didn't work"), name);
             Commit(got);
             a["conn"] = Shown(name, c); a["health"] = got;
@@ -890,11 +892,19 @@ public class OrbitStore
                 if (scores == null || !scores.TryGetValue(name, out h) || h == null) continue;   // nothing worth scoring: the last good score stays
                 if (health.TryGetValue(name, out had) && had is Dictionary<string, object> && Date((Dictionary<string, object>)had, "checkedAt") > r.CheckedAt) continue;
                 h["checkedAt"] = r.CheckedAt.ToUniversalTime().ToString("o"); h["from"] = "stored";
-                Trend(name, h, r.CheckedAt.ToUniversalTime()); health[name] = h; n++;
+                Keep(name, h, r.CheckedAt.ToUniversalTime()); n++;
             }
             Commit(n > 0);
             return n;
         }
+    }
+
+    // The only place a new reading's health is saved. The history keeps the reading's own score, so a changed target never looks like a change at the customer.
+    // What's shown is scored with the customer's own rules (TechHealth.Rescore)
+    void Keep(string name, Dictionary<string, object> health, DateTime when)
+    {
+        var data = (Dictionary<string, object>)db["data"];
+        Trend(name, health, when); Bag(data, "health")[name] = TechHealth.Rescore(health, Json.Dict(Bag(data, "rules"), name));
     }
 
     // One score per customer per UK day, kept for a year (Rob, 15 Dec 2026). The trend is the change since about a week ago.

@@ -1,6 +1,7 @@
 import React from 'react';
 import { useRole } from '../auth/RoleContext';
 import { useSamSyncData } from '../context/SamSyncDataContext';
+import { useToast } from '../context/ToastContext';
 import { SortFilterHead } from '../components/TableControls';
 import { useTableControls } from '../components/useTableControls';
 import { TableColumn } from '../utils/tableControls';
@@ -17,6 +18,7 @@ const mappingColumns: TableColumn<ServiceNowAccountMapping>[] = [
 export const ServiceNowMappingPage: React.FC = () => {
   const { can } = useRole();
   const { mappings, accounts, updateMapping } = useSamSyncData();
+  const { showToast } = useToast();
 
   const table = useTableControls(mappings, mappingColumns);
 
@@ -57,7 +59,9 @@ export const ServiceNowMappingPage: React.FC = () => {
                           ) {
                             return;
                           }
-                          updateMapping(m.id, value);
+                          updateMapping(m.id, value).catch((err) =>
+                            showToast(err instanceof Error ? err.message : 'Failed to save mapping.', 'error')
+                          );
                         }}
                       >
                         <option value="">-- Select Account --</option>

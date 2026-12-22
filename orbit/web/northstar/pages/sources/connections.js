@@ -2,12 +2,13 @@
 /* ============================================================ CONNECTIONS. Customers and their platforms are added in one place: Sources.
    ORBIT never asks which platforms a customer has. It knows from what is connected here, and everything else (the Customers list, filters,
    customer pages) reads c.plats. Saved: names and platforms only, never anything typed into a connection. */
-const PLAT_WHAT = { 'Snow Atlas': 'Snow in the cloud', 'SLM / SPE': 'Snow License Manager', 'Flexera One': 'The wider Flexera platform', 'IT Visibility': 'Hardware and software inventory', 'Flexera CCO': 'Cloud costs', Xensam: 'Software and licences' };
+const PLAT_WHAT = { 'Snow Atlas': 'Snow in the cloud', 'SLM / SPE': 'Snow License Manager', 'Flexera One': 'The wider Flexera platform', 'IT Visibility': 'Hardware and software inventory', 'Flexera CCO': 'Cloud costs', Xensam: 'Software and licences', Aternity: 'How devices and apps feel to use' };
 // Platforms ORBIT can't connect to yet, grouped by how they sign in: [section, platforms it covers, colour, what ORBIT will ask for, note]
 const CONN = [
-  ['Snow License Manager', ['SLM / SPE'], '#20c4b5', ['Server address', 'API user name', 'API password'], 'Next in line after Snow Atlas.'],
+  ['Snow License Manager', ['SLM / SPE'], PLAT['SLM / SPE'], ['Server address', 'API user name', 'API password'], 'Next in line after Snow Atlas.'],
   ['Flexera One', ['Flexera One', 'IT Visibility', 'Flexera CCO'], '#ffa347', ['Region', 'Organisation ID', 'Client ID', 'Client secret'], 'One sign-in covers Flexera One, IT Visibility and CCO.'],
   ['Xensam', ['Xensam'], '#F0569A', ['Web address', 'API account email', 'API password', 'API key'], 'Each customer has their own Xensam address.'],
+  ['Riverbed Aternity', ['Aternity'], '#20c4b5', ['Web address', 'API account email', 'API password'], 'Each customer has their own Aternity address.'],
 ];
 // ATLAS: the one platform ORBIT can really connect to so far. When another is built, take it out of CONN and give it its own form, the way Snow Atlas has one below
 const ATLAS = ['Snow Atlas'];

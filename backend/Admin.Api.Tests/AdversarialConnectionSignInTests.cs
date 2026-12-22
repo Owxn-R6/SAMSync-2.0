@@ -20,7 +20,7 @@ public sealed class AdversarialConnectionSignInTests(WebApplicationFactory<Progr
     [InlineData("eyJ9.AAAA")]
     public async Task Callback_RefusesMissingOrMalformedState(string state)
     {
-        var client = factory.CreateClient();
+        var client = factory.CreateBrowserClient();
         var res = await client.PostAsJsonAsync("/api/connections/oauth/callback", new { code = "abc", state });
         Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
     }
@@ -28,7 +28,7 @@ public sealed class AdversarialConnectionSignInTests(WebApplicationFactory<Progr
     [Fact]
     public async Task Callback_RefusesAForgedState_EvenWithAPlausiblePayload()
     {
-        var client = factory.CreateClient();
+        var client = factory.CreateBrowserClient();
         var payload = JsonSerializer.Serialize(new
         {
             C = Guid.NewGuid(),
@@ -49,7 +49,7 @@ public sealed class AdversarialConnectionSignInTests(WebApplicationFactory<Progr
     [Fact]
     public async Task Start_WithoutADatabase_IsRefused()
     {
-        var client = factory.CreateClient();
+        var client = factory.CreateBrowserClient();
         var res = await client.PostAsync($"/api/connections/{Guid.NewGuid()}/oauth/start", null);
         Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
     }
@@ -57,7 +57,7 @@ public sealed class AdversarialConnectionSignInTests(WebApplicationFactory<Progr
     [Fact]
     public async Task AuthorizationCodeMode_IsOffered()
     {
-        var client = factory.CreateClient();
+        var client = factory.CreateBrowserClient();
         var json = await client.GetStringAsync("/api/connections");
         Assert.Contains("OAuthAuthorizationCode", json);
     }

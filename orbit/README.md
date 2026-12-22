@@ -1,7 +1,6 @@
 # ORBIT
 
 Softcat's internal platform for customer health, cases and projects across the SAM teams.
-**Owner:** Rob Higgins. **Co-owner:** Owen Harrison.
 
 This copy uses made-up data only. Real Snow Atlas addresses are refused (`RealConnections` in `OrbitStore.cs`) until the security sign-off.
 
@@ -44,5 +43,6 @@ To run ORBIT, a PC needs the .NET 10 Desktop Runtime (included in the SDK) and M
 - Every fix or new rule gets a test.
 - A team's code goes in that team's folder. A new file also goes in the list in `web/northstar/index.html`: the order matters, and `start.js` stays last.
 - The health score is worked out in both `TechHealth.cs` and SAM Technical's `technical-health.js`. Change both.
+- There's only one health score. ORBIT works it out, with the customer's own target, and saves it. SAMSync shows that saved score and never works out its own.
 - Never edit the `app` folder: every build replaces it.
 - Comments use the same words throughout, so you can search for them: `SAMPLE:` is still made up, `TO ADD` and `TO CHANGE` say how, `KEEP IN STEP` means something elsewhere has to match, `CAREFUL` is easy to get wrong.

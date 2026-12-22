@@ -23,8 +23,11 @@ public sealed class EngineOutageFallbackTests(WebApplicationFactory<Program> fac
         var app = factory.WithWebHostBuilder(b =>
         {
             b.UseSetting("NOTIFY_ENGINE_URL", "http://notify-engine.invalid");
-            b.ConfigureTestServices(s => s.AddHttpClient(NotifyEngineClient.HttpClientName)
-                .ConfigurePrimaryHttpMessageHandler(() => new DownHandler()));
+            b.ConfigureTestServices(s =>
+            {
+                s.AddHttpClient(NotifyEngineClient.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => new DownHandler());
+                s.AddHttpClient(NotifyEngineClient.SseHttpClientName).ConfigurePrimaryHttpMessageHandler(() => new DownHandler());
+            });
         });
         var client = app.CreateClient();
         client.DefaultRequestHeaders.Add("X-Dev-Role", "Admin");

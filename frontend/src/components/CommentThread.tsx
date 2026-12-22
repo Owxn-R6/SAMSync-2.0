@@ -1,19 +1,19 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Download, MessageSquare, Paperclip, Send, Trash2, X } from 'lucide-react';
 import { useRole } from '../auth/RoleContext';
 import { useToast } from '../context/ToastContext';
 import { NoteAttachment, TimelineNote } from '../types';
+import { ATTACHMENT_ACCEPT, attachmentType, isSafeAttachmentUrl, MAX_ATTACHMENT_BYTES, toAttachmentUrl } from '../utils/attachments';
+import { formatNoteTime } from '../utils/noteTime';
 
 interface CommentThreadProps {
   entityType: TimelineNote['entityType'];
   entityId: string;
   notes: TimelineNote[];
-  onAddNote: (note: TimelineNote) => void;
-  onDeleteNote: (noteId: string) => void;
+  onAddNote: (note: TimelineNote) => Promise<void>;
+  onDeleteNote: (noteId: string) => Promise<void>;
   canWrite: boolean;
 }
-
-const MAX_FILE_BYTES = 5 * 1024 * 1024;
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -43,6 +43,8 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
   const [body, setBody] = useState('');
   const [pendingAttachments, setPendingAttachments] = useState<NoteAttachment[]>([]);
   const [uploadError, setUploadError] = useState('');
+  const [posting, setPosting] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
 
   const handleFilePick = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
@@ -51,16 +53,21 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
 
     const loaded: NoteAttachment[] = [];
     for (const file of files) {
-      if (file.size > MAX_FILE_BYTES) {
-        setUploadError(`Skipped "${file.name}" (exceeds 5 MB local preview limit).`);
+      const contentType = attachmentType(file.name);
+      if (!contentType) {
+        setUploadError(`Skipped "${file.name}" (only images, PDF, Office, CSV and text files with a plain name).`);
         continue;
       }
-      const dataUrl = await readFileAsDataUrl(file);
+      if (file.size === 0 || file.size > MAX_ATTACHMENT_BYTES) {
+        setUploadError(`Skipped "${file.name}" (empty or over 5 MB).`);
+        continue;
+      }
+      const dataUrl = toAttachmentUrl(contentType, await readFileAsDataUrl(file));
       loaded.push({
         id: `att-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         fileName: file.name,
         fileSizeBytes: file.size,
-        contentType: file.type || 'application/octet-stream',
+        contentType,
         dataUrl,
       });
     }
@@ -69,45 +76,59 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
     e.target.value = '';
   };
 
-  const postComment = () => {
-    if (!body.trim() && pendingAttachments.length === 0) return;
+  const postComment = async () => {
+    if (posting || (!body.trim() && pendingAttachments.length === 0)) return;
 
-    const now = new Date();
-    const stamp = `${now.toISOString().slice(0, 10)} ${now.toTimeString().slice(0, 5)}`;
-
-    onAddNote({
+    const sentBody = body;
+    const sentAttachments = pendingAttachments;
+    const note: TimelineNote = {
       id: `note-${Date.now()}`,
       entityType,
       entityId,
       authorName: currentUserName,
       authorRole: role,
       body: body.trim() || '(Attached file)',
-      createdAt: stamp,
+      createdAt: new Date().toISOString(),
       attachments: pendingAttachments,
-    });
+    };
 
-    setBody('');
-    setPendingAttachments([]);
+    setPosting(true);
+    try {
+      await onAddNote(note);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to post comment.', 'error');
+      return;
+    } finally {
+      setPosting(false);
+    }
+
+    // Keep anything typed or attached while it was posting
+    setBody((now) => (now === sentBody ? '' : now));
+    setPendingAttachments((now) => now.filter((a) => !sentAttachments.includes(a)));
     setUploadError('');
     showToast('Comment posted');
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    postComment();
+    void postComment();
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
       e.preventDefault();
-      postComment();
+      void postComment();
     }
   };
 
-  const handleDelete = (noteId: string) => {
+  const handleDelete = async (noteId: string) => {
     if (!window.confirm('Delete this comment and its attachments?')) return;
-    onDeleteNote(noteId);
-    showToast('Comment deleted', 'info');
+    try {
+      await onDeleteNote(noteId);
+      showToast('Comment deleted', 'info');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to delete comment.', 'error');
+    }
   };
 
   return (
@@ -170,10 +191,10 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
             )}
 
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
-              <label className="btn" style={{ cursor: 'pointer' }}>
+              <button type="button" className="btn" onClick={() => fileInput.current?.click()}>
                 <Paperclip size={14} /> Attach Files
-                <input type="file" multiple hidden onChange={handleFilePick} />
-              </label>
+              </button>
+              <input ref={fileInput} type="file" multiple hidden accept={ATTACHMENT_ACCEPT} onChange={handleFilePick} />
 
               <button
                 type="submit"
@@ -199,7 +220,7 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           {notes.map((note) => {
-            const canDelete = role === 'Admin' || note.authorName === currentUserName;
+            const canDelete = role === 'Admin' || role === 'Lead' || note.authorName === currentUserName;
             return (
               <div
                 key={note.id}
@@ -222,7 +243,7 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                     <strong style={{ color: 'var(--text)' }}>{note.authorName}</strong>
                     <span className="badge badge-gray">{note.authorRole}</span>
-                    <span style={{ fontSize: 12, color: 'var(--muted)' }}>{note.createdAt}</span>
+                    <span style={{ fontSize: 12, color: 'var(--muted)' }}>{formatNoteTime(note.createdAt)}</span>
                   </div>
                   {canDelete && (
                     <button
@@ -242,18 +263,30 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
 
                 {note.attachments.length > 0 && (
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
-                    {note.attachments.map((att) => (
-                      <a
-                        key={att.id}
-                        href={att.dataUrl}
-                        download={att.fileName}
-                        className="badge badge-blue"
-                        style={{ textDecoration: 'none', padding: '4px 9px' }}
-                      >
-                        <Download size={12} aria-hidden="true" />
-                        {att.fileName} ({formatBytes(att.fileSizeBytes)})
-                      </a>
-                    ))}
+                    {note.attachments.map((att) => {
+                      const label = (
+                        <>
+                          <Download size={12} aria-hidden="true" />
+                          {att.fileName} ({formatBytes(att.fileSizeBytes)})
+                        </>
+                      );
+                      return isSafeAttachmentUrl(att.dataUrl) ? (
+                        <a
+                          key={att.id}
+                          href={att.dataUrl}
+                          download={att.fileName}
+                          rel="noopener noreferrer"
+                          className="badge badge-blue"
+                          style={{ textDecoration: 'none', padding: '4px 9px' }}
+                        >
+                          {label}
+                        </a>
+                      ) : (
+                        <span key={att.id} className="badge badge-gray" title="Download not available" style={{ padding: '4px 9px' }}>
+                          {label}
+                        </span>
+                      );
+                    })}
                   </div>
                 )}
               </div>

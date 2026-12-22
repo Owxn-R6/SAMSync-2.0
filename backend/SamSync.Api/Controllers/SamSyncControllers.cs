@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 using SamSync.Api.Auth;
 using SamSync.Api.Data;
 using SamSync.Api.Models;
+using SamSync.Api.Services;
 
 namespace SamSync.Api.Controllers;
 
@@ -80,6 +81,25 @@ public sealed class AccountsController(ISamSyncRepository repo) : ControllerBase
     [Authorize(Policy = AuthorizationPolicies.AccountsRead)]
     public async Task<ActionResult<IEnumerable<HotCustomerPeriod>>> GetHotHistory(CancellationToken ct) => Ok(await repo.GetHotHistoryAsync(ct));
 
+    /// <summary>Every account's health: ORBIT's score as ORBIT saved it, and SAMSync's warning signs (issue #172). Everyone can read it.</summary>
+    [HttpGet("health")]
+    [Authorize(Policy = AuthorizationPolicies.AccountsRead)]
+    public async Task<ActionResult<IEnumerable<AccountHealth>>> GetHealth(CancellationToken ct) => Ok(await ComputeHealthAsync(null, ct));
+
+    [HttpGet("{id}/health")]
+    [Authorize(Policy = AuthorizationPolicies.AccountsRead)]
+    public async Task<ActionResult<AccountHealth>> GetAccountHealth(string id, CancellationToken ct)
+        => (await ComputeHealthAsync(id, ct)).FirstOrDefault() is { } health ? Ok(health) : NotFound();
+
+    private async Task<IReadOnlyList<AccountHealth>> ComputeHealthAsync(string? accountId, CancellationToken ct)
+    {
+        var accounts = (await repo.GetAccountsAsync(ct)).Where(a => accountId is null || a.Id == accountId).ToList();
+        if (accounts.Count == 0) return [];
+        var settings = HealthScoreSettings.Parse(await repo.GetAppSettingAsync(HealthScoreSettings.Key, ct));
+        return AccountHealthRules.Compute(accounts, await repo.GetCasesAsync(ct: ct), await repo.GetRenewalsAsync(accountId, ct),
+            await repo.GetContactsAsync(ct), await repo.GetHotHistoryAsync(ct), await repo.GetOrbitIndicatorRowsAsync(ct), settings, DateTimeOffset.UtcNow);
+    }
+
     /// <summary>
     /// ORBIT's technical health and engagement for this account, read from what ORBIT saved. SAMSync shows them
     /// as they are and never scores anything itself (db/017_orbit_account_indicators.sql).
@@ -150,6 +170,15 @@ public sealed class AccountsController(ISamSyncRepository repo) : ControllerBase
 /// the Intelligence Analyst list and ITXM Specialist from the ITXM Specialist list, as in SAMSync 1.x.
 /// </summary>
 [ApiController]
+[Route("api/data-quality")]
+[Authorize(Policy = AuthorizationPolicies.DataQualityRead)]
+public sealed class DataQualityController(ISamSyncRepository repo) : ControllerBase
+{
+    [HttpGet]
+    public async Task<ActionResult<DataQualityReport>> Get(CancellationToken ct) => Ok(await DataQuality.ReadAsync(repo, ct));
+}
+
+[ApiController]
 [Route("api/account-field-lists")]
 [Authorize]
 public sealed class AccountFieldListsController(ISamSyncRepository repo) : ControllerBase
@@ -190,6 +219,14 @@ public sealed class AccountFieldListsController(ISamSyncRepository repo) : Contr
 [Authorize]
 public sealed class RenewalsController(ISamSyncRepository repo) : ControllerBase
 {
+    /// <summary>Issue #136: the owner must be a SAMSync user.</summary>
+    private async Task CheckOwnerAsync(Dictionary<string, string[]> errors, string? ownerUserId, CancellationToken ct)
+    {
+        if (string.IsNullOrEmpty(ownerUserId)) return;
+        if (!(await repo.GetUsersAsync(ct)).Any(u => u.Id == ownerUserId))
+            errors[nameof(AccountRenewal.OwnerUserId)] = ["OwnerUserId must be a SAMSync user."];
+    }
+
     [HttpGet]
     [Authorize(Policy = AuthorizationPolicies.RenewalsRead)]
     public async Task<ActionResult<IEnumerable<AccountRenewal>>> GetAll([FromQuery] string? accountId, CancellationToken ct)
@@ -200,6 +237,8 @@ public sealed class RenewalsController(ISamSyncRepository repo) : ControllerBase
     public async Task<ActionResult<AccountRenewal>> Create([FromBody] AccountRenewal renewal, CancellationToken ct)
     {
         var errors = AccountFieldOptions.ValidateRenewal(renewal, existing: null);
+        await CheckOwnerAsync(errors, renewal.OwnerUserId, ct);
+        await CheckProducts(errors, renewal, renewal.AccountId, [], ct);
         if (errors.Count > 0) return ValidationProblem(new ValidationProblemDetails(errors));
 
         return Ok(await repo.CreateRenewalAsync(renewal, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct));
@@ -211,11 +250,23 @@ public sealed class RenewalsController(ISamSyncRepository repo) : ControllerBase
     {
         var existing = (await repo.GetRenewalsAsync(null, ct)).FirstOrDefault(r => r.Id == id);
         if (existing is null) return NotFound();
+        updated.KeepOmittedProducts(existing);
         var errors = AccountFieldOptions.ValidateRenewal(updated, existing);
+        await CheckOwnerAsync(errors, updated.OwnerUserId, ct);
+        await CheckProducts(errors, updated, existing.AccountId, existing.ApplicableProductIds, ct);
         if (errors.Count > 0) return ValidationProblem(new ValidationProblemDetails(errors));
 
         var res = await repo.UpdateRenewalAsync(id, updated, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
         return res is null ? NotFound() : Ok(res);
+    }
+
+    private async Task CheckProducts(Dictionary<string, string[]> errors, AccountRenewal renewal, string accountId,
+        IEnumerable<string> alreadyLinked, CancellationToken ct)
+    {
+        var allowed = (await repo.GetAccountProductsAsync(ct)).Where(p => p.AccountId == accountId).Select(p => p.Id)
+            .Concat(alreadyLinked).ToHashSet();
+        var error = AccountItemValidation.ValidateRenewalProducts(renewal, allowed);
+        if (error is not null) errors[nameof(AccountRenewal.ProductAllocations)] = [error];
     }
 
     [HttpDelete("{id}")]
@@ -229,24 +280,55 @@ public sealed class RenewalsController(ISamSyncRepository repo) : ControllerBase
 [Authorize]
 public sealed class ConsultancyController(ISamSyncRepository repo) : ControllerBase
 {
+    // Revenue and gross profit are for Admin, Lead and CJT (and API clients with consultancy:finance), matching the
+    // site's consultancy:finance permission. Other roles get them as 0 and can't change them.
+    private bool CanSeeFinance =>
+        User.HasClaim(ApiClientAuthService.AuthTypeClaim, ApiClientAuthService.AuthTypeApiClient)
+            ? User.HasClaim(ApiClientAuthService.ScopeClaim, "consultancy:finance")
+            : User.IsInRole(Roles.Admin) || User.IsInRole(Roles.Lead) || User.IsInRole(Roles.Cjt);
+
+    // A copy, so the in-memory store's own objects are never changed.
+    private ConsultancyProject Shown(ConsultancyProject p) => CanSeeFinance ? p : new ConsultancyProject
+    {
+        Id = p.Id, ProjectName = p.ProjectName, AccountId = p.AccountId, AccountName = p.AccountName,
+        Consultant = p.Consultant, Status = p.Status, WorkType = p.WorkType, EstimatedHours = p.EstimatedHours,
+        Chargeable = p.Chargeable, Invoiced = p.Invoiced, OrderReference = p.OrderReference,
+        PurchaseOrderReference = p.PurchaseOrderReference, StatementOfWorkName = p.StatementOfWorkName,
+        BookedDate = p.BookedDate, Description = p.Description,
+    };
+
     [HttpGet]
     [Authorize(Policy = AuthorizationPolicies.ConsultancyRead)]
-    public async Task<ActionResult<IEnumerable<ConsultancyProject>>> GetAll(CancellationToken ct) => Ok(await repo.GetProjectsAsync(ct));
+    public async Task<ActionResult<IEnumerable<ConsultancyProject>>> GetAll(CancellationToken ct)
+        => Ok((await repo.GetProjectsAsync(ct)).Select(Shown).ToList());
 
     [HttpPost]
     [Authorize(Policy = AuthorizationPolicies.ConsultancyWrite)]
     public async Task<ActionResult<ConsultancyProject>> Create([FromBody] ConsultancyProject project, CancellationToken ct)
     {
+        if (!CanSeeFinance)
+        {
+            project.Revenue = 0;
+            project.GrossProfit = 0;
+        }
         var created = await repo.CreateProjectAsync(project, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
-        return CreatedAtAction(nameof(GetAll), new { id = created.Id }, created);
+        return CreatedAtAction(nameof(GetAll), new { id = created.Id }, Shown(created));
     }
 
     [HttpPut("{id}")]
     [Authorize(Policy = AuthorizationPolicies.ConsultancyWrite)]
     public async Task<ActionResult<ConsultancyProject>> Update(string id, [FromBody] ConsultancyProject updated, CancellationToken ct)
     {
+        if (!CanSeeFinance)
+        {
+            // Keep the saved figures: this user was sent 0s and must not overwrite them.
+            var existing = (await repo.GetProjectsAsync(ct)).FirstOrDefault(p => p.Id == id);
+            if (existing is null) return NotFound();
+            updated.Revenue = existing.Revenue;
+            updated.GrossProfit = existing.GrossProfit;
+        }
         var res = await repo.UpdateProjectAsync(id, updated, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
-        return res is null ? NotFound() : Ok(res);
+        return res is null ? NotFound() : Ok(Shown(res));
     }
 
     [HttpDelete("{id}")]
@@ -318,6 +400,7 @@ public sealed class DocumentsController(ISamSyncRepository repo) : ControllerBas
                 error = "Document is frozen at a Final snapshot. Create a new revision before editing.",
                 frozenSnapshotId = res.FrozenSnapshotId
             }),
+            DocumentMutationStatus.InReview => Conflict(new { error = "The document is with a reviewer. It can be edited again once it's approved or returned." }),
             _ => Ok(res.Document)
         };
     }
@@ -334,6 +417,7 @@ public sealed class DocumentsController(ISamSyncRepository repo) : ControllerBas
             {
                 error = "Document is frozen at a Final snapshot and cannot be deleted. Create a new revision first."
             }),
+            DocumentMutationStatus.Issued => Conflict(new { error = "This document has been issued as a Final version, so it's kept as the record of what was sent and can't be deleted." }),
             _ => NoContent()
         };
     }
@@ -478,7 +562,12 @@ public sealed class CasesController(ISamSyncRepository repo) : ControllerBase
 {
     [HttpGet]
     [Authorize(Policy = AuthorizationPolicies.CasesRead)]
-    public async Task<ActionResult<IEnumerable<SupportCase>>> GetAll(CancellationToken ct) => Ok(await repo.GetCasesAsync(ct));
+    public async Task<ActionResult<IEnumerable<SupportCase>>> GetAll(
+        CancellationToken ct,
+        // Open cases plus those closed in this many days; every case when left out
+        [FromQuery, System.ComponentModel.DataAnnotations.Range(0, 36500)] int? closedSinceDays = null,
+        [FromQuery] string? accountId = null)
+        => Ok(await repo.GetCasesAsync(closedSinceDays, accountId, ct));
 
     [HttpPost]
     [Authorize(Policy = AuthorizationPolicies.CasesWrite)]
@@ -488,18 +577,73 @@ public sealed class CasesController(ISamSyncRepository repo) : ControllerBase
         return CreatedAtAction(nameof(GetAll), new { id = created.Id }, created);
     }
 
+    /// <summary>Issue #141: the fixed list of support categories.</summary>
+    [HttpGet("categories")]
+    [Authorize(Policy = AuthorizationPolicies.CasesRead)]
+    public IActionResult Categories()
+        => Ok(CaseCategories.All.Select(c => new { category = c.Category, subcategories = c.Subcategories }));
+
     [HttpPut("{id}")]
     [Authorize(Policy = AuthorizationPolicies.CasesWrite)]
     public async Task<ActionResult<SupportCase>> Update(string id, [FromBody] SupportCase updated, CancellationToken ct)
     {
+        if (updated.Category is not null && !CaseCategories.IsValid(updated.Category, updated.Subcategory))
+            return BadRequest(new { error = "Pick a category and subcategory from the list." });
         var res = await repo.UpdateCaseAsync(id, updated, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
         return res is null ? NotFound() : Ok(res);
+    }
+
+    /// <summary>Issue #141: queue a new AI summary. Anyone who can see the case may ask; demo data is never summarised.</summary>
+    [HttpPost("{id}/summary/refresh")]
+    [Authorize(Policy = AuthorizationPolicies.CasesRead)]
+    public async Task<IActionResult> RefreshSummary(string id, CancellationToken ct)
+    {
+        if (HttpContext.RequestServices.GetService<ActiveDataMode>() is { IsResolved: true, IsDemo: true })
+            return Conflict(new { error = "AI summaries only run on live data." });
+        var res = await repo.RequestCaseSummaryAsync(id, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
+        return res.StatusCode switch
+        {
+            // A body, because the site reads every reply as JSON.
+            202 => Accepted(new { queued = true }),
+            404 => NotFound(),
+            _ => StatusCode(res.StatusCode, new { error = res.Error }),
+        };
     }
 
     [HttpDelete("{id}")]
     [Authorize(Policy = AuthorizationPolicies.CasesDelete)]
     public async Task<IActionResult> Delete(string id, CancellationToken ct)
         => await repo.DeleteCaseAsync(id, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct) ? NoContent() : NotFound();
+}
+
+/// <summary>Issue #174: case analytics for the Reports page. Anyone who can read cases can read the figures.</summary>
+[ApiController]
+[Route("api/reports")]
+[Authorize]
+public sealed class ReportsController(ISamSyncRepository repo) : ControllerBase
+{
+    private const int MaxRangeDays = 366 * 5;
+
+    [HttpGet("case-analytics")]
+    [Authorize(Policy = AuthorizationPolicies.CasesRead)]
+    public async Task<IActionResult> CaseAnalytics(
+        [FromQuery] string? from, [FromQuery] string? to, [FromQuery] string? accountId,
+        [FromQuery] string? owner, [FromQuery] string? source, [FromQuery] string? category, CancellationToken ct)
+    {
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        // Default: the last 12 calendar months, this one included
+        var end = today;
+        var start = new DateOnly(today.Year, today.Month, 1).AddMonths(-11);
+        if (!string.IsNullOrWhiteSpace(to) && !DateOnly.TryParseExact(to, "yyyy-MM-dd", out end))
+            return BadRequest(new { error = "Give 'to' as yyyy-MM-dd." });
+        if (!string.IsNullOrWhiteSpace(from) && !DateOnly.TryParseExact(from, "yyyy-MM-dd", out start))
+            return BadRequest(new { error = "Give 'from' as yyyy-MM-dd." });
+        if (start > end) return BadRequest(new { error = "'from' must be on or before 'to'." });
+        if (end.DayNumber - start.DayNumber > MaxRangeDays) return BadRequest(new { error = "Pick a range of five years or less." });
+
+        var cases = await repo.GetCasesAsync(ct: ct);
+        return Ok(Data.CaseAnalytics.Compute(cases, new Data.CaseAnalytics.Filters(start, end, accountId, owner, source, category), today));
+    }
 }
 
 [ApiController]
@@ -531,62 +675,6 @@ public sealed class MappingsController(ISamSyncRepository repo) : ControllerBase
     [Authorize(Policy = AuthorizationPolicies.MappingsDelete)]
     public async Task<IActionResult> Delete(string id, CancellationToken ct)
         => await repo.DeleteMappingAsync(id, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct) ? NoContent() : NotFound();
-}
-
-[ApiController]
-[Route("api/bugs")]
-[Authorize]
-public sealed class BugsController(ISamSyncRepository repo) : ControllerBase
-{
-    [HttpGet]
-    [Authorize(Policy = AuthorizationPolicies.BugsRead)]
-    public async Task<ActionResult<IEnumerable<BugReport>>> GetAll(CancellationToken ct) => Ok(await repo.GetBugsAsync(ct));
-
-    [HttpPost]
-    [Authorize(Policy = AuthorizationPolicies.BugsWrite)]
-    public async Task<ActionResult<BugReport>> Create([FromBody] BugReport bug, CancellationToken ct)
-        => Ok(await repo.CreateBugAsync(bug, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct));
-
-    [HttpPut("{id}")]
-    [Authorize(Policy = AuthorizationPolicies.BugsWrite)]
-    public async Task<ActionResult<BugReport>> Update(string id, [FromBody] BugReport updated, CancellationToken ct)
-    {
-        var res = await repo.UpdateBugAsync(id, updated, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
-        return res is null ? NotFound() : Ok(res);
-    }
-
-    [HttpDelete("{id}")]
-    [Authorize(Policy = AuthorizationPolicies.BugsDelete)]
-    public async Task<IActionResult> Delete(string id, CancellationToken ct)
-        => await repo.DeleteBugAsync(id, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct) ? NoContent() : NotFound();
-}
-
-[ApiController]
-[Route("api/features")]
-[Authorize]
-public sealed class FeaturesController(ISamSyncRepository repo) : ControllerBase
-{
-    [HttpGet]
-    [Authorize(Policy = AuthorizationPolicies.BugsRead)]
-    public async Task<ActionResult<IEnumerable<FeatureRequest>>> GetAll(CancellationToken ct) => Ok(await repo.GetFeaturesAsync(ct));
-
-    [HttpPost]
-    [Authorize(Policy = AuthorizationPolicies.BugsWrite)]
-    public async Task<ActionResult<FeatureRequest>> Create([FromBody] FeatureRequest feature, CancellationToken ct)
-        => Ok(await repo.CreateFeatureAsync(feature, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct));
-
-    [HttpPut("{id}")]
-    [Authorize(Policy = AuthorizationPolicies.BugsWrite)]
-    public async Task<ActionResult<FeatureRequest>> Update(string id, [FromBody] FeatureRequest updated, CancellationToken ct)
-    {
-        var res = await repo.UpdateFeatureAsync(id, updated, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
-        return res is null ? NotFound() : Ok(res);
-    }
-
-    [HttpDelete("{id}")]
-    [Authorize(Policy = AuthorizationPolicies.BugsDelete)]
-    public async Task<IActionResult> Delete(string id, CancellationToken ct)
-        => await repo.DeleteFeatureAsync(id, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct) ? NoContent() : NotFound();
 }
 
 [ApiController]
@@ -625,10 +713,25 @@ public sealed class NotesController(ISamSyncRepository repo) : ControllerBase
     [HttpPost]
     [Authorize(Policy = AuthorizationPolicies.NotesWrite)]
     public async Task<ActionResult<TimelineNote>> Create([FromBody] TimelineNote note, CancellationToken ct)
-        => Ok(await repo.CreateNoteAsync(note, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct));
+    {
+        // The author is whoever is signed in, never what the body says.
+        note.AuthorName = User.FindFirstValue(ClaimTypes.Name) ?? string.Empty;
+        note.AuthorRole = User.FindFirstValue(ClaimTypes.Role) ?? Roles.ReadOnly;
+        note.Attachments ??= [];
+        if (NoteAttachmentRules.Check(note.Attachments) is { } error) return BadRequest(new { error });
+        return Ok(await repo.CreateNoteAsync(note, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct));
+    }
 
     [HttpDelete("{id}")]
     [Authorize(Policy = AuthorizationPolicies.NotesDelete)]
     public async Task<IActionResult> Delete(string id, CancellationToken ct)
-        => await repo.DeleteNoteAsync(id, ct) ? NoContent() : NotFound();
+    {
+        var canDeleteAny = User.IsInRole(Roles.Admin) || User.IsInRole(Roles.Lead);
+        return await repo.DeleteNoteAsync(id, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, canDeleteAny, ct) switch
+        {
+            NoteDeleteResult.Deleted => NoContent(),
+            NoteDeleteResult.NotAllowed => Forbid(),
+            _ => NotFound()
+        };
+    }
 }

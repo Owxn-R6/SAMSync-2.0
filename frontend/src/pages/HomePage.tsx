@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
@@ -14,25 +14,35 @@ import {
 import { useRole } from '../auth/RoleContext';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
-import { RoleName } from '../types';
-import { isUnmappedServiceNowCase } from '../data/caseColumns';
+import { MyFollowUps } from '../components/MyFollowUps';
+import { apiJson } from '../api/client';
+import { DataQualityReport, RoleName, renewalNeedsFollowUp } from '../types';
+import { casePriorityRank, casePriorityTone, isUnmappedServiceNowCase } from '../data/caseColumns';
+import { defaultHomeScope, HomeScope, isMyAccount, isMyCase, isMyProject, useMe } from '../data/mine';
+import { HealthDot } from '../components/HealthDot';
+import { byRisk, firedSignals, isAtRisk, useAccountHealth } from '../components/accountHealth';
+import { LitBar } from '../components/LitBar';
+import { localDate } from '../utils/localDate';
 
 /** Open cases listed on Home before "Open all" takes over. */
 export const HOME_CASE_LIMIT = 6;
 
+/** At-risk accounts listed on Home. */
+export const HOME_RISK_LIMIT = 6;
+
 /** Open projects listed on Home. */
 export const HOME_PROJECT_LIMIT = 6;
 
-type Section = 'escalations' | 'renewals' | 'cases' | 'projects';
+type Section = 'risk' | 'escalations' | 'renewals' | 'cases' | 'projects';
 
-/** What each role's Home shows. Lead and ReadOnly weren't asked for, so they see everything, like Admin. */
+/** What each role's Home shows. Lead and ReadOnly weren't asked for, so they see everything, like Admin. Everyone sees health (#172). */
 const HOME_SECTIONS: Record<RoleName, Section[]> = {
-  Admin: ['escalations', 'renewals', 'cases', 'projects'],
-  Lead: ['escalations', 'renewals', 'cases', 'projects'],
-  ReadOnly: ['escalations', 'renewals', 'cases', 'projects'],
-  Support: ['cases', 'escalations'],
-  Consultant: ['cases', 'projects'],
-  CJT: ['projects', 'renewals'],
+  Admin: ['escalations', 'renewals', 'cases', 'projects', 'risk'],
+  Lead: ['escalations', 'renewals', 'cases', 'projects', 'risk'],
+  ReadOnly: ['escalations', 'renewals', 'cases', 'projects', 'risk'],
+  Support: ['cases', 'escalations', 'risk'],
+  Consultant: ['cases', 'projects', 'risk'],
+  CJT: ['projects', 'renewals', 'risk'],
 };
 
 const SHORTCUTS: { to: string; label: string; icon: LucideIcon }[] = [
@@ -79,12 +89,50 @@ const Panel: React.FC<{ title: string; to: string; linkText: string; empty: stri
 );
 
 export const HomePage: React.FC = () => {
-  const { isAuthenticatedMode, currentUserName, role } = useRole();
-  const { accounts, renewals, projects, cases, mappings, resetDemoData } = useSamSyncData();
+  const { isAuthenticatedMode, currentUserName, role, user, can } = useRole();
+  const data = useSamSyncData();
+  const { mappings, resetDemoData } = data;
   const { showToast } = useToast();
+  const me = useMe();
+  const seesDataQuality = can('dataquality:read');
+  const [dataIssues, setDataIssues] = useState<number | null>(null);
+  useEffect(() => {
+    if (!seesDataQuality) return;
+    let cancelled = false;
+    // No API (local demo) or a failed load just leaves the line off Home.
+    apiJson<DataQualityReport>('/data-quality', role)
+      .then((r) => !cancelled && setDataIssues(r.total))
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [seesDataQuality, role]);
+
+  // The Mine / Team choice is kept per user in this browser.
+  const scopeKey = `samsync_home_scope:${user?.id ?? 'local'}`;
+  const [picked, setPicked] = useState<HomeScope | null>(null);
+  const stored = window.localStorage.getItem(scopeKey);
+  const scope = picked ?? (stored === 'mine' || stored === 'team' ? stored : defaultHomeScope(role));
+  const pickScope = (next: HomeScope) => {
+    setPicked(next);
+    try {
+      window.localStorage.setItem(scopeKey, next);
+    } catch {
+      // Storage blocked: the choice still applies until the page is left.
+    }
+  };
+
+  // Everything below reads these lists, so filtering here makes the whole page follow the switch.
+  const mine = scope === 'mine';
+  const accounts = mine ? data.accounts.filter((a) => isMyAccount(me, a)) : data.accounts;
+  const myAccountIds = new Set(accounts.map((a) => a.id));
+  const renewals = mine ? data.renewals.filter((r) => myAccountIds.has(r.accountId)) : data.renewals;
+  const cases = mine ? data.cases.filter((c) => isMyCase(me, c)) : data.cases;
+  const projects = mine ? data.projects.filter((p) => isMyProject(me, p)) : data.projects;
+  const health = useAccountHealth(role);
 
   const now = new Date();
-  const today = now.toISOString().slice(0, 10);
+  const today = localDate(now);
   const firstName = currentUserName.split(' ')[0];
 
   const hotAccounts = accounts.filter((a) => a.isHotCustomer);
@@ -94,10 +142,23 @@ export const HomePage: React.FC = () => {
     .filter((r) => !r.expired && r.endDate >= today)
     .sort((a, b) => a.endDate.localeCompare(b.endDate))
     .slice(0, 4);
-  const openCases = cases.filter((c) => c.isActive && !isUnmappedServiceNowCase(c));
+  // Issue #136: renewal follow-ups due in the next 14 days or overdue, most overdue first
+  const soon = localDate(new Date(now.getTime() + 14 * 86_400_000));
+  const renewalActions = renewals
+    .filter((r) => renewalNeedsFollowUp(r) && r.nextActionDue! <= soon)
+    .sort((a, b) => a.nextActionDue!.localeCompare(b.nextActionDue!));
+  // Most urgent first, then the longest open
+  const openCases = cases
+    .filter((c) => c.isActive && !isUnmappedServiceNowCase(c))
+    .sort((a, b) => casePriorityRank(a.priority) - casePriorityRank(b.priority) || (a.openedAt ?? '').localeCompare(b.openedAt ?? ''));
   const shownCases = openCases.slice(0, HOME_CASE_LIMIT);
   const pendingMappings = mappings.filter((m) => m.status === 'Pending');
   const activeProjects = projects.filter((p) => p.status !== 'Completed');
+  // ORBIT's Red and Amber customers, lowest score first, then unscored ones with warning signs. Retired customers are left out
+  const atRisk = accounts
+    .filter((a) => !a.isRetired && health[a.id] && isAtRisk(health[a.id]))
+    .map((a) => ({ account: a, health: health[a.id] }))
+    .sort((x, y) => byRisk(x.health, y.health));
   const sections = HOME_SECTIONS[role] ?? HOME_SECTIONS.ReadOnly;
   const shows = (section: Section) => sections.includes(section);
   const attention =
@@ -115,10 +176,10 @@ export const HomePage: React.FC = () => {
   };
 
   const kpis = [
-    { section: 'escalations', to: '/hot', label: 'HOT escalations', value: hotAccounts.length, sub: `Of ${accounts.length} managed accounts`, alert: 'dot-red' },
+    { section: 'escalations', to: '/hot', label: 'HOT escalations', value: hotAccounts.length, total: accounts.length, sub: `Of ${accounts.length} ${mine ? 'of your' : 'managed'} accounts`, alert: 'dot-red' },
     { section: 'renewals', to: '/reporting', label: 'Renewals to watch', value: flaggedRenewals.length, sub: 'Expired or notice served', alert: 'dot-amber' },
     { section: 'cases', to: '/cases', label: 'Open support cases', value: openCases.length, sub: `${pendingMappings.length} ServiceNow mappings pending`, alert: 'dot-amber' },
-    { section: 'projects', to: '/consultancy', label: 'Active projects', value: activeProjects.length, sub: `${projects.length} projects in total`, alert: null },
+    { section: 'projects', to: '/consultancy', label: 'Active projects', value: activeProjects.length, total: projects.length, sub: `${projects.length} projects in total`, alert: null },
   ].filter((k) => shows(k.section as Section));
 
   return (
@@ -132,13 +193,35 @@ export const HomePage: React.FC = () => {
             {now.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })} &bull;{' '}
             {attention === 0 ? 'Nothing needs your attention right now.' : `${attention} item${attention === 1 ? '' : 's'} need attention across ${attentionAreas}.`}
           </p>
+          {seesDataQuality && dataIssues !== null && (
+            <p className="page-desc">
+              <Link className="table-link" to="/data-quality">
+                Data quality: {dataIssues} issue{dataIssues === 1 ? '' : 's'}
+              </Link>
+            </p>
+          )}
         </div>
-        {!isAuthenticatedMode && (
-          <button type="button" className="btn" onClick={handleReset} title="Reset local browser edits back to initial sample data">
-            <RotateCcw size={16} strokeWidth={1.5} aria-hidden="true" />
-            <span>Reset demo data</span>
-          </button>
-        )}
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+          <div role="group" aria-label="Whose work to show" style={{ display: 'flex', gap: 4 }}>
+            {(['mine', 'team'] as const).map((s) => (
+              <button
+                key={s}
+                type="button"
+                className={`btn${scope === s ? ' btn-primary' : ''}`}
+                aria-pressed={scope === s}
+                onClick={() => pickScope(s)}
+              >
+                {s === 'mine' ? 'Mine' : 'Team'}
+              </button>
+            ))}
+          </div>
+          {!isAuthenticatedMode && (
+            <button type="button" className="btn" onClick={handleReset} title="Reset local browser edits back to initial sample data">
+              <RotateCcw size={16} strokeWidth={1.5} aria-hidden="true" />
+              <span>Reset demo data</span>
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="kpi-grid">
@@ -149,12 +232,27 @@ export const HomePage: React.FC = () => {
               {k.alert && <span className={`status-dot ${k.value > 0 ? k.alert : 'dot-green'}`} aria-hidden="true" />}
             </div>
             <div className="kpi-value">{k.value}</div>
+            {k.total !== undefined && <LitBar value={k.value} total={k.total} />}
             <div className="kpi-sub">{k.sub}</div>
           </Link>
         ))}
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 380px), 1fr))', gap: 20, alignItems: 'start' }}>
+        {shows('risk') && (
+          <Panel title="At risk" to="/accounts" linkText="All accounts" empty="No accounts at risk">
+            {atRisk.slice(0, HOME_RISK_LIMIT).map(({ account, health: h }) => (
+              <Link key={account.id} to={`/accounts/${account.id}`} className="triage-item">
+                <div>
+                  <div className="triage-item-title">{account.name}</div>
+                  <div className="triage-item-meta">{firedSignals(h).map((x) => x.label).join(' \u2022 ') || 'Low health score in ORBIT'}</div>
+                </div>
+                <HealthDot health={h} />
+              </Link>
+            ))}
+          </Panel>
+        )}
+
         {shows('cases') && (
           <Panel title="Open support cases" to="/cases" linkText="All cases" empty="No open support cases">
             {shownCases.map((c) => (
@@ -169,7 +267,7 @@ export const HomePage: React.FC = () => {
                   </div>
                 </div>
                 <span className="status-inline">
-                  <span className={`status-dot ${c.priority === 'P1' ? 'dot-red' : 'dot-amber'}`} aria-hidden="true" />
+                  <span className={`status-dot ${casePriorityTone(c.priority) === 'gray' ? 'dot-muted' : `dot-${casePriorityTone(c.priority)}`}`} aria-hidden="true" />
                   <span className="mono-id">{c.priority}</span>
                 </span>
               </Link>
@@ -239,6 +337,24 @@ export const HomePage: React.FC = () => {
         )}
 
         {shows('renewals') && (
+          <Panel title="Renewal follow-ups" to="/reporting" linkText="Full report" empty="No renewal follow-ups due">
+            {renewalActions.slice(0, 5).map((ren) => (
+              <Link key={ren.id} to={`/accounts/${ren.accountId}`} className="triage-item">
+                <div>
+                  <div className="triage-item-title">{ren.accountName}</div>
+                  <div className="triage-item-meta">
+                    {ren.nextAction || 'Follow up'} &bull; {ren.ownerName || 'No owner'}
+                  </div>
+                </div>
+                <span className={`badge ${ren.nextActionDue! < today ? 'badge-red' : 'badge-amber'}`}>
+                  {ren.nextActionDue! < today ? 'Overdue' : 'Due'} {ren.nextActionDue}
+                </span>
+              </Link>
+            ))}
+          </Panel>
+        )}
+
+        {shows('renewals') && (
           <Panel title="Upcoming renewals" to="/reporting" linkText="Full report" empty="No renewals coming up">
             {upcomingRenewals.map((ren) => (
               <Link key={ren.id} to={`/accounts/${ren.accountId}`} className="triage-item">
@@ -254,6 +370,8 @@ export const HomePage: React.FC = () => {
           </Panel>
         )}
       </div>
+
+      <MyFollowUps />
 
       <h2 style={{ fontSize: 15, fontWeight: 650, margin: '8px 0 12px' }}>Go to</h2>
       <div className="kpi-grid">

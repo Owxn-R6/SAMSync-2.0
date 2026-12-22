@@ -20,6 +20,8 @@ public sealed class SharedUser
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? ArchivedAt { get; set; }
+    /// <summary>Carried in the session cookie. Add one to sign the person out everywhere (db/040).</summary>
+    public int SessionVersion { get; set; }
 }
 
 public sealed class SharedLocalCredential
@@ -257,6 +259,12 @@ public sealed class SharedAccountRenewal
     public bool IsNoticeServed { get; set; }
     public string? Note { get; set; }
     public string RenewalKeysJson { get; set; } = "[]";
+    /// <summary>Issue #136 (db/035): who is accountable, the next follow-up, and the outcome.</summary>
+    public Guid? OwnerUserId { get; set; }
+    public string? NextAction { get; set; }
+    public DateOnly? NextActionDue { get; set; }
+    public string Outcome { get; set; } = "Open";
+    public DateTimeOffset? OutcomeAt { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public Guid? CreatedByUserId { get; set; }
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
@@ -268,6 +276,7 @@ public sealed class SharedRenewalProduct
 {
     public Guid RenewalId { get; set; }
     public Guid AccountProductId { get; set; }
+    public int? LicenseCount { get; set; }
 }
 
 public sealed class SharedCase
@@ -302,12 +311,36 @@ public sealed class SharedCase
     public string? ShortDescription { get; set; }
     public string? Description { get; set; }
     public string? CloseNotes { get; set; }
+    /// <summary>Issue #141: support category from <see cref="CaseCategories"/> (db/034).</summary>
+    public string? Category { get; set; }
+    public string? Subcategory { get; set; }
+    /// <summary>AI or User. The AI never overwrites a user's choice.</summary>
+    public string? CategorySetBy { get; set; }
     public DateTimeOffset OpenedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? ResolvedAt { get; set; }
     public DateTimeOffset? ClosedAt { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public Guid? CreatedByUserId { get; set; }
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public Guid? UpdatedByUserId { get; set; }
+    public DateTimeOffset? ArchivedAt { get; set; }
+}
+
+public sealed class SamAccountActivity
+{
+    public Guid Id { get; set; }
+    public Guid AccountId { get; set; }
+    public string ActivityType { get; set; } = "Call";
+    public DateOnly ActivityDate { get; set; }
+    public string Attendees { get; set; } = string.Empty;
+    public string Summary { get; set; } = string.Empty;
+    public string Outcome { get; set; } = string.Empty;
+    public DateOnly? FollowUpDate { get; set; }
+    public string? FollowUpOwner { get; set; }
+    public bool FollowUpDone { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public Guid? CreatedByUserId { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
     public Guid? UpdatedByUserId { get; set; }
     public DateTimeOffset? ArchivedAt { get; set; }
 }
@@ -324,6 +357,21 @@ public sealed class SharedTimelineNote
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? ArchivedAt { get; set; }
+}
+
+/// <summary>Issue #141: the latest AI summary of a case (db/033). The notes sent to the model are never stored.</summary>
+public sealed class SharedCaseSummary
+{
+    public Guid CaseId { get; set; }
+    public string Status { get; set; } = "Pending";
+    public string? SummaryJson { get; set; }
+    public string? HistoryHash { get; set; }
+    public string? Model { get; set; }
+    public DateTimeOffset? GeneratedAt { get; set; }
+    public DateTimeOffset? AttemptedAt { get; set; }
+    public DateTimeOffset? RequestedAt { get; set; }
+    public Guid? RequestedByUserId { get; set; }
+    public string? Error { get; set; }
 }
 
 /// <summary>Issue #140: platform-wide settings in the live database, such as the live/demo data switch.</summary>
@@ -487,6 +535,16 @@ public sealed class SamDocumentEntity
     public Guid? TemplateId { get; set; }
     public string CustomFieldsJson { get; set; } = "{}";
     public Guid? FrozenSnapshotId { get; set; }
+    /// <summary>Issue #137 (db/036): null when the document isn't in the review workflow.</summary>
+    public string? ReviewStatus { get; set; }
+    public Guid? ReviewSnapshotId { get; set; }
+    public DateTimeOffset? ReviewSubmittedAt { get; set; }
+    public Guid? ReviewSubmittedByUserId { get; set; }
+    public DateTimeOffset? ReviewedAt { get; set; }
+    public Guid? ReviewedByUserId { get; set; }
+    public string? ReviewNote { get; set; }
+    /// <summary>db/037: why a new version was started after a Final, until the next version is generated.</summary>
+    public string? RevisionReason { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public Guid? CreatedByUserId { get; set; }
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
@@ -551,20 +609,6 @@ public sealed class SamServerPerformanceLog
     public DateTimeOffset CheckedInAt { get; set; } = DateTimeOffset.UtcNow;
     public decimal CpuUsagePct { get; set; }
     public decimal RamUsageGb { get; set; }
-}
-
-public sealed class SamFeedbackItem
-{
-    public Guid Id { get; set; }
-    public string ItemType { get; set; } = "Bug";
-    public string Title { get; set; } = string.Empty;
-    public string Description { get; set; } = string.Empty;
-    public bool IsRepeatable { get; set; }
-    public string SeverityOrPriority { get; set; } = "Medium";
-    public Guid? CreatedByUserId { get; set; }
-    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
-    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
-    public DateTimeOffset? ArchivedAt { get; set; }
 }
 
 // =============================================================================

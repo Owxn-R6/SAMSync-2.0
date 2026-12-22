@@ -1,14 +1,17 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useUnsavedWarning } from '../hooks/useUnsavedWarning';
+import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, Plus, RotateCcw, Save } from 'lucide-react';
 import { useRole } from '../auth/RoleContext';
 import { CommentThread } from '../components/CommentThread';
+import { useRecordDraft } from '../components/useRecordDraft';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
 import { ConsultancyProject, ConsultancyTask, SamDocument } from '../types';
 import { SortFilterHead } from '../components/TableControls';
 import { useTableControls } from '../components/useTableControls';
 import { TableColumn } from '../utils/tableControls';
+import { localDate } from '../utils/localDate';
 
 const projectTaskColumns: TableColumn<ConsultancyTask>[] = [
   { key: 'task', label: 'Task Name', value: (t) => t.taskName },
@@ -27,7 +30,6 @@ const projectDocColumns: TableColumn<SamDocument>[] = [
 
 export const ConsultancyDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
-  const navigate = useNavigate();
   const { can } = useRole();
   const { showToast } = useToast();
   const {
@@ -43,27 +45,28 @@ export const ConsultancyDetailPage: React.FC = () => {
   } = useSamSyncData();
 
   const source = projects.find((p) => p.id === id);
-  const [draft, setDraft] = useState<ConsultancyProject | undefined>(source);
-  const [dirty, setDirty] = useState(false);
+  const { draft, setDraft, dirty, setDirty, markSaved, changedElsewhere } = useRecordDraft(source);
+  useUnsavedWarning(dirty);
   const [savedNotice, setSavedNotice] = useState(false);
   const [tab, setTab] = useState<'general' | 'tasks' | 'documents'>('general');
   const [newTaskName, setNewTaskName] = useState('');
 
-  useEffect(() => {
-    if (source) {
-      setDraft({ ...source });
-      setDirty(false);
-    }
-  }, [source]);
 
   const activeDraft = draft && source && draft.id === source.id ? draft : source;
   const canWrite = can('consultancy:write');
+  // The API's TasksWrite policy is narrower than ConsultancyWrite (no CJT)
+  const canWriteTasks = can('tasks:write');
 
   const handleSave = async () => {
     if (!canWrite || !activeDraft) return;
     const acc = accounts.find((a) => a.id === activeDraft.accountId);
-    await updateProject({ ...activeDraft, accountName: acc?.name ?? activeDraft.accountName });
-    setDirty(false);
+    try {
+      await updateProject({ ...activeDraft, accountName: acc?.name ?? activeDraft.accountName });
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to save project.', 'error');
+      return;
+    }
+    markSaved(activeDraft);
     setSavedNotice(true);
     showToast(`Saved project "${activeDraft.projectName}"`);
   };
@@ -118,9 +121,19 @@ export const ConsultancyDetailPage: React.FC = () => {
     showToast('Discarded unsaved project changes', 'info');
   };
 
-  const handleAddTask = (e: React.FormEvent) => {
+  const saveTask = async (task: ConsultancyTask): Promise<boolean> => {
+    try {
+      await upsertTask(task);
+      return true;
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to save task.', 'error');
+      return false;
+    }
+  };
+
+  const handleAddTask = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newTaskName.trim() || !canWrite) return;
+    if (!newTaskName.trim() || !canWriteTasks) return;
     const task: ConsultancyTask = {
       id: `tsk-${Date.now()}`,
       projectId: source.id,
@@ -128,11 +141,11 @@ export const ConsultancyDetailPage: React.FC = () => {
       taskName: newTaskName.trim(),
       status: 'New',
       estimatedHours: 4,
-      bookedDate: new Date().toISOString().slice(0, 10),
+      bookedDate: localDate(),
       assignedTo: activeDraft.consultant,
     };
-    upsertTask(task);
-    setNewTaskName('');
+    const sent = newTaskName;
+    if (await saveTask(task)) setNewTaskName((now) => (now === sent ? '' : now));
   };
 
   return (
@@ -146,6 +159,11 @@ export const ConsultancyDetailPage: React.FC = () => {
           <strong style={{ fontSize: 15 }}>{activeDraft.projectName}</strong>
           <span className="badge badge-blue">{activeDraft.status}</span>
           {dirty && <span className="badge badge-amber">Unsaved Changes</span>}
+          {changedElsewhere && (
+            <span className="badge badge-red" role="status" title="Someone else or a sync updated this record. Saving will overwrite their change; Discard shows it.">
+              Changed elsewhere
+            </span>
+          )}
           {savedNotice && !dirty && <span className="badge badge-green">Saved</span>}
         </div>
 
@@ -426,7 +444,7 @@ export const ConsultancyDetailPage: React.FC = () => {
             <h3>Consultancy Tasks</h3>
           </div>
           <div className="card-body">
-            {canWrite && (
+            {canWriteTasks && (
               <form onSubmit={handleAddTask} style={{ display: 'flex', gap: 10, marginBottom: 14 }}>
                 <input
                   className="input"
@@ -449,10 +467,10 @@ export const ConsultancyDetailPage: React.FC = () => {
                     <td>
                       <select
                         className="select"
-                        disabled={!canWrite}
+                        disabled={!canWriteTasks}
                         value={t.status}
                         onChange={(e) =>
-                          upsertTask({ ...t, status: e.target.value as ConsultancyTask['status'] })
+                          void saveTask({ ...t, status: e.target.value as ConsultancyTask['status'] })
                         }
                       >
                         <option value="New">New</option>
@@ -481,12 +499,12 @@ export const ConsultancyDetailPage: React.FC = () => {
               <SortFilterHead table={docTable} />
               <tbody>
                 {docTable.rows.map((d) => (
-                  <tr
-                    key={d.id}
-                    className="clickable"
-                    onClick={() => navigate(`/documents/${d.id}`)}
-                  >
-                    <td style={{ fontWeight: 600, color: 'var(--accent)' }}>{d.documentName}</td>
+                  <tr key={d.id}>
+                    <td style={{ fontWeight: 600, color: 'var(--accent)' }}>
+                      <Link to={`/documents/${d.id}`} className="table-link">
+                        {d.documentName}
+                      </Link>
+                    </td>
                     <td>{d.format}</td>
                     <td>
                       <span className={`badge ${d.status === 'Final' ? 'badge-green' : 'badge-amber'}`}>

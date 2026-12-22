@@ -53,8 +53,8 @@ public sealed class AuthController(
             {
                 ok = true,
                 mode = "demo",
-                fullName = "Owen Harrison",
-                email = "OwenHa@softcat.com",
+                fullName = "Sam Taylor",
+                email = "sam.taylor@example.com",
                 role = "Admin",
             });
         }
@@ -113,7 +113,7 @@ public sealed class AuthController(
         await db.SaveChangesAsync(ct);
 
         await WriteAuditAsync(db, user.Id, "AdminLoginSucceeded", new { rememberMe = request.RememberMe }, ct);
-        AdminSignedCookieAuthHandler.IssueSessionCookie(HttpContext, configuration, user.Id, user.Email, request.RememberMe);
+        AdminSignedCookieAuthHandler.IssueSessionCookie(HttpContext, configuration, user.Id, user.Email, request.RememberMe, user.SessionVersion);
 
         return Ok(new
         {
@@ -134,6 +134,8 @@ public sealed class AuthController(
         var db = services.GetService<PlatformDbContext>();
         if (db is not null && Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
         {
+            // Ends every session of theirs, so a copied cookie stops working. Saved with the audit entry.
+            if (await db.Users.FirstOrDefaultAsync(u => u.Id == userId, ct) is { } me) me.SessionVersion++;
             await WriteAuditAsync(db, userId, "AdminLogout", new { }, ct);
         }
 
@@ -174,8 +176,12 @@ public sealed class AuthController(
             return BadRequest(new { error = "Current password is incorrect." });
         }
 
-        var me = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId, ct);
-        var personal = PasswordRules.Problem(request.NewPassword, me?.FullName, me?.Email);
+        var me = await db.Users.FirstOrDefaultAsync(u => u.Id == userId, ct);
+        if (me is null)
+        {
+            return Unauthorized();
+        }
+        var personal = PasswordRules.Problem(request.NewPassword, me.FullName, me.Email);
         if (personal is not null)
         {
             return BadRequest(new { error = personal });
@@ -191,13 +197,14 @@ public sealed class AuthController(
         cred.MustChangePassword = false;
         cred.PasswordUpdatedAt = now;
         cred.UpdatedAt = now;
+        me.SessionVersion++;
         await db.SaveChangesAsync(ct);
 
         await WriteAuditAsync(db, userId, "AdminPasswordChanged", new { }, ct);
 
         // The change signs out every older session, this one included, so give this one a fresh cookie.
         var rememberMe = string.Equals(User.FindFirstValue("remember_me"), "true", StringComparison.OrdinalIgnoreCase);
-        AdminSignedCookieAuthHandler.IssueSessionCookie(HttpContext, configuration, userId, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, rememberMe);
+        AdminSignedCookieAuthHandler.IssueSessionCookie(HttpContext, configuration, userId, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, rememberMe, me.SessionVersion);
         return Ok(new { ok = true });
     }
 

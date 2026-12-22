@@ -1,6 +1,8 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using SamSync.Api.Controllers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -90,6 +92,40 @@ public sealed class AdversarialSessionTests
         // The cookie change-password hands back still works, even if the change was stamped by a clock a little ahead.
         await SetPasswordUpdatedAt(provider, DateTimeOffset.UtcNow.AddSeconds(SessionCookieRules.ClockSkewSeconds - 1));
         Assert.NotNull(await Authenticate(provider, Issue(provider, config, rememberMe)));
+    }
+
+    [Fact]
+    public async Task Signing_out_refuses_a_copy_of_the_cookie()
+    {
+        using var provider = BuildServices(out var config);
+        var copied = Issue(provider, config);   // no version set, like a cookie issued before this existed
+        Assert.NotNull(await Authenticate(provider, copied));
+
+        await Act(provider, config, copied, c => c.Logout(default));
+
+        Assert.Null(await Authenticate(provider, copied));
+    }
+
+    [Fact]
+    public async Task Changing_the_password_refuses_the_old_cookie_at_once_and_hands_back_a_working_one()
+    {
+        using var provider = BuildServices(out var config);
+        var old = Issue(provider, config);
+
+        var response = await Act(provider, config, old, c => c.ChangePassword(new("Old-Password-123!", "Brand-New-Secret-456!"), default));
+
+        Assert.Null(await Authenticate(provider, old));
+        Assert.NotNull(await Authenticate(provider, response.Headers.SetCookie.ToString().Split(';')[0].Split('=', 2)[1]));
+    }
+
+    /// <summary>Calls AuthController as the person the cookie belongs to.</summary>
+    private static async Task<HttpResponse> Act(ServiceProvider provider, IConfiguration config, string token, Func<AuthController, Task<IActionResult>> call)
+    {
+        using var scope = provider.CreateScope();
+        var http = new DefaultHttpContext { RequestServices = scope.ServiceProvider, User = (await Authenticate(provider, token))! };
+        var controller = new AuthController(scope.ServiceProvider, config) { ControllerContext = new() { HttpContext = http } };
+        Assert.IsType<OkObjectResult>(await call(controller));
+        return http.Response;
     }
 
     [Fact]

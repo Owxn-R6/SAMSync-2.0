@@ -72,13 +72,11 @@ a.nav { text-decoration: none; } a.nav .chev { margin-left: auto; font-size: 13p
 .me button:hover { color: var(--text); }
 .main { overflow: auto; padding: 14px 14px 14px 0; }
 .canvas { min-height: 100%; border-radius: 18px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow); padding: 38px 44px 60px; }
-[data-theme="light"] .canvas { background: #fdfcfe; }
 /* Page headings and cards, used on every page. card is the box, card-h its heading line, sp pushes what follows to the right */
 .eyebrow { font-size: 12.5px; font-weight: 600; color: var(--muted); letter-spacing: .02em; }
 h1.hello { margin: 6px 0 8px; font-size: 38px; font-weight: 650; line-height: 1.1; }
 .lede { margin: 0; color: var(--text-2); font-size: 15.5px; }
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); }
-[data-theme="light"] .card { background: #fff; }
 .card-h { display: flex; align-items: center; gap: 10px; padding: 18px 20px 0; }
 .card-h h3 { margin: 0; font-size: 15px; font-weight: 650; }
 .card-h small { color: var(--muted); }

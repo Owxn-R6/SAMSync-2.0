@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { copyText } from '../utils/copyText';
+import { useUnsavedWarning } from '../hooks/useUnsavedWarning';
 import {
   ArrowDown,
   ArrowUp,
@@ -54,6 +56,7 @@ const DOCUMENT_TYPES = [
   'Atlas Healthcheck',
   'Atlas Buildsheet',
   'Standard Consultancy',
+  'Statement of Work',
   'ORBIT QBR Pack',
   'Custom',
 ];
@@ -234,6 +237,7 @@ export const DocumentStudioPage: React.FC<DocumentStudioPageProps> = ({ onToast 
     customFields: [],
   });
   const [dirty, setDirty] = useState(false);
+  useUnsavedWarning(dirty);
   const [savingTemplate, setSavingTemplate] = useState(false);
 
   const [selectedSectionIdx, setSelectedSectionIdx] = useState<number>(0);
@@ -611,10 +615,7 @@ export const DocumentStudioPage: React.FC<DocumentStudioPageProps> = ({ onToast 
       }
     }
 
-    if (navigator.clipboard?.writeText) {
-      void navigator.clipboard.writeText(token);
-      onToast(`Copied ${token} to clipboard`);
-    }
+    void copyText(token, onToast, `Copied ${token} to clipboard`);
   };
 
   // Template actions

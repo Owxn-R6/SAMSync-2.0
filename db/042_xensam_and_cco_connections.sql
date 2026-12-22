@@ -1,5 +1,5 @@
 -- =============================================================================
--- 033_xensam_and_cco_connections.sql
+-- 042_xensam_and_cco_connections.sql
 -- Allows platform_type 'FlexeraCCO' (Flexera Cloud Cost Optimization) and 'Xensam' on
 -- shared.platform_connections, so the admin console can hold their sign-ins.
 -- KEEP IN STEP: the list also lives in backend/Admin.Api/Auth/AdminSchemaBootstrapService.cs.

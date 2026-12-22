@@ -18,6 +18,8 @@ const supportCase = (id: string, isActive: boolean) => ({
   openedAt: '2026-12-01T00:00:00Z',
 });
 const data = {
+  loadClosedCases: vi.fn(async () => {}),
+  allCasesLoaded: false,
   cases: [
     { ...supportCase('CS-OPEN', true), caseSource: 'ServiceNow', accountId: 'a1' },
     supportCase('CS-CLOSED', false),
@@ -35,6 +37,7 @@ describe('CasesPage', () => {
   let root: Root;
 
   beforeEach(() => {
+    data.loadClosedCases.mockClear();
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
@@ -62,9 +65,23 @@ describe('CasesPage', () => {
     expect(shown()).toEqual(expect.arrayContaining(['CS-OPEN', 'CS-CLOSED']));
   });
 
+  it('fetches the older closed cases only once Show closed cases is ticked', () => {
+    expect(data.loadClosedCases).not.toHaveBeenCalled();
+    act(() => (container.querySelector('#show-closed-cases') as HTMLInputElement).click());
+    expect(data.loadClosedCases).toHaveBeenCalledTimes(1);
+  });
+
   it('files ServiceNow cases with no mapped customer under Not mapped', () => {
     expect(shown()).not.toContain('CS-UNMAPPED');
     expect(notMapped()).toEqual(['CS-UNMAPPED']);
     expect(container.querySelector('.not-mapped-cases summary')?.textContent).toContain('Not mapped (1)');
+  });
+
+  it('sums hidden closed cases into one row that shows them when clicked', () => {
+    const row = container.querySelector('.data-table .closed-cases-row button') as HTMLButtonElement;
+    expect(row.textContent).toBe('1 recently closed case: click to show all closed');
+    act(() => row.click());
+    expect(shown()).toEqual(expect.arrayContaining(['CS-OPEN', 'CS-CLOSED']));
+    expect(container.querySelector('.data-table .closed-cases-row')).toBeNull();
   });
 });

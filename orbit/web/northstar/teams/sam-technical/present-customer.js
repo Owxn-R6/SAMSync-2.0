@@ -41,7 +41,7 @@ function reachPlan(x, r, named) {
 // A big score ring. was: where it starts from, for the last slide
 function pcGauge(v, label, under, was = 0) {
   const r = 88, len = 2 * Math.PI * r, k = healthLvl(v), at = (s) => len * (1 - s / 100);
-  return `<div class="ps-gauge"><svg class="ps-ring" viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="${r}" class="trk"/>${arc(100, r, k, 'val', `style="--len:${len};--from:${at(was)};--to:${at(v)};--rc:${col(k)}"`)}</svg>
+  return `<div class="ps-gauge"><svg class="ps-ring" viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="${r}" class="trk"/>${arc(100, r, k, v, 'val', `style="--len:${len};--from:${at(was)};--to:${at(v)};--rc:${col(k)}"`)}</svg>
     <div><b class="display" data-count="${v}" data-from="${was}">${was}</b><span>${label}</span>${under}</div></div>`;
 }
 const BAND_WORD = { g: 'Healthy', a: 'Needs attention', r: 'Critical' };

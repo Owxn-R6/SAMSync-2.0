@@ -10,15 +10,20 @@ public sealed class CredentialBootstrapService(
     IConfiguration configuration,
     ILogger<CredentialBootstrapService> logger) : BackgroundService
 {
-    private static readonly string[] BootstrapEmails =
-    [
-        "OwenHa@softcat.com",
-        "RobinHi@softcat.com",
-    ];
-
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         await Task.Yield();
+
+        // Who gets a first sign-in is per deployment, never kept in the repo. Comma-separated; env var Bootstrap__AdminEmails.
+        var adminEmails = (configuration["Bootstrap:AdminEmails"] ?? "")
+            .Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        if (adminEmails.Length == 0)
+        {
+            logger.LogInformation("Bootstrap:AdminEmails not configured; skipping local credential bootstrap.");
+            return;
+        }
 
         var bootstrapPassword = configuration["AUTH_BOOTSTRAP_PASSWORD"];
         if (string.IsNullOrWhiteSpace(bootstrapPassword))
@@ -39,16 +44,20 @@ public sealed class CredentialBootstrapService(
             var createdCount = 0;
             var now = DateTimeOffset.UtcNow;
 
-            foreach (var email in BootstrapEmails)
+            foreach (var email in adminEmails)
             {
                 var user = await db.Users.AsNoTracking()
-                    .FirstOrDefaultAsync(
-                        u => u.Email == email && u.IsActive && u.ArchivedAt == null,
-                        stoppingToken);
+                    .FirstOrDefaultAsync(u => u.Email == email, stoppingToken);
 
                 if (user is null)
                 {
-                    logger.LogWarning("Bootstrap user {Email} not found in shared.users.", email);
+                    // A new database has nobody in it yet
+                    user = new SharedUser { Id = Guid.NewGuid(), FullName = email.Split('@')[0], Email = email, AppRole = Roles.Admin };
+                    db.Users.Add(user);
+                }
+                else if (!user.IsActive || user.ArchivedAt != null)
+                {
+                    logger.LogWarning("Bootstrap user {UserId} is inactive or archived; skipping.", user.Id);
                     continue;
                 }
 

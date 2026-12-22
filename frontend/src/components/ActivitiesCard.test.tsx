@@ -1,0 +1,26 @@
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { describe, expect, it, vi } from 'vitest';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const row = { id: 'x1', accountId: 'a1', type: 'QBR', date: '2026-05-01', attendees: 'Jo', summary: 'Quarterly review', outcome: '', followUpDone: false, authorName: 'Sam', canEdit: false };
+vi.mock('../api/client', () => ({ apiJson: vi.fn(async () => [row, { ...row, id: 'x2', type: 'Call', canEdit: true }]) }));
+vi.mock('../auth/RoleContext', () => ({ useRole: () => ({ currentUserName: 'Sam', role: 'Consultant' }) }));
+vi.mock('../context/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined }) }));
+
+const { ActivitiesCard } = await import('./ActivitiesCard');
+
+describe('ActivitiesCard', () => {
+  it('lists activities, with edit and delete only where allowed', async () => {
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    await act(async () => root.render(<ActivitiesCard accountId="a1" canWrite />));
+
+    expect(container.textContent).toContain('Quarterly review');
+    expect(container.textContent).toContain('Log activity');
+    expect(container.querySelector('[aria-label="Edit QBR on 2026-05-01"]')).toBeNull();
+    expect(container.querySelector('[aria-label="Edit Call on 2026-05-01"]')).not.toBeNull();
+    act(() => root.unmount());
+  });
+});

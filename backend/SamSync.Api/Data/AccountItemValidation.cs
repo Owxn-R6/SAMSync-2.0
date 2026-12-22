@@ -44,6 +44,39 @@ public static class AccountItemValidation
         return null;
     }
 
+    /// <summary>A renewal's product links and allocations. <paramref name="allowedProductIds"/> is the account's products
+    /// plus any already linked to the renewal.</summary>
+    public static string? ValidateRenewalProducts(AccountRenewal renewal, IReadOnlySet<string> allowedProductIds)
+    {
+        var ids = renewal.ApplicableProductIds;
+        if (!ids.All(allowedProductIds.Contains)) return "Applicable products must be products on this account.";
+        var allocations = renewal.ProductAllocations;
+        if (allocations.Any(a => a is null || !ids.Contains(a.ProductId))) return "Allocations must be for applicable products.";
+        if (allocations.DistinctBy(a => a.ProductId).Count() != allocations.Count) return "Each product can only have one allocation.";
+        if (allocations.Any(a => a.LicenseCount < 0)) return "Allocated licences can't be negative.";
+        return null;
+    }
+
+    /// <summary>KEEP IN STEP with ACTIVITY_TYPES in frontend/src/data/activities.ts and the check in db/039.</summary>
+    public static readonly IReadOnlyList<string> ActivityTypes =
+        ["Call", "Meeting", "Email", "QBR", "Workshop", "Site visit", "Other"];
+
+    public static string? ValidateActivity(AccountActivity activity, DateTimeOffset now)
+    {
+        if (string.IsNullOrWhiteSpace(activity.AccountId)) return "Account is required.";
+        if (!ActivityTypes.Contains(activity.Type)) return $"Type must be one of: {string.Join(", ", ActivityTypes)}.";
+        var date = ParseDate(activity.Date);
+        if (date is null) return "Date must be a date (yyyy-MM-dd).";
+        // A day's grace for people ahead of UTC. A future date would count as a touch that hasn't happened.
+        if (date > now.AddDays(1)) return "Date can't be in the future. Use the follow-up date for what comes next.";
+        if (string.IsNullOrWhiteSpace(activity.Summary)) return "Summary is required.";
+        if (activity.Summary.Length > MaxTextLength || (activity.Outcome?.Length ?? 0) > MaxTextLength
+            || (activity.Attendees?.Length ?? 0) > MaxTextLength) return $"Text must be {MaxTextLength} characters or fewer.";
+        if (!IsBlankOrDate(activity.FollowUpDate)) return "Follow-up date must be a date (yyyy-MM-dd).";
+        if ((activity.FollowUpOwner?.Length ?? 0) > MaxNameLength) return $"Follow-up owner must be {MaxNameLength} characters or fewer.";
+        return null;
+    }
+
     public static DateTimeOffset? ParseDate(string? value)
         => DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d)
             ? new DateTimeOffset(d.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero)

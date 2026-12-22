@@ -6,7 +6,7 @@ using SamSyncOrbit.SharedData.Entities;
 
 namespace SamSyncOrbit.Documents;
 
-public sealed record TocEntry(int Index, string Id, string Title, string ModuleKey);
+public sealed record TocEntry(int Index, string Id, string Title, string ModuleKey, int Level = 0);
 
 public sealed record RenderedDocumentBundle(
     string IndexHtml,
@@ -15,8 +15,10 @@ public sealed record RenderedDocumentBundle(
     IReadOnlyList<TocEntry> TocEntries,
     string CombinedPreviewHtml);
 
-public sealed partial class DocumentHtmlRenderer
+public sealed partial class DocumentHtmlRenderer(SupplierDetails? supplier = null)
 {
+    private readonly SupplierDetails _supplier = supplier ?? new SupplierDetails();
+
     public RenderedDocumentBundle Render(
         DocumentTemplateSchema schema,
         DocumentTheme? theme,
@@ -25,10 +27,21 @@ public sealed partial class DocumentHtmlRenderer
         var palette = ResolvePalette(theme);
         var page = schema.PageSettings ?? new PageSettings();
 
+        _supplier.ApplyTo(context);
+
+        // Unanswered questions with a default print and match as that default.
+        foreach (var question in schema.CustomFields.Where(f => f.Answer && !string.IsNullOrWhiteSpace(f.DefaultValue)))
+        {
+            if (context.Answers.TryGetValue(question.Key, out var given) && given.Count > 0) continue;
+            context.Answers[question.Key] = [question.DefaultValue!];
+            context.Scalars[$"answers.{question.Key}"] = question.DefaultValue!;
+        }
+
         // 1. Evaluate section visibility BEFORE building Auto-TOC
-        var visibleSections = new List<(DocumentSectionInstance Section, string AnchorId, string ResolvedTitle)>();
+        var visibleSections = new List<(DocumentSectionInstance Section, List<DocumentBlock> Blocks, string AnchorId, string ResolvedTitle)>();
         var tocEntries = new List<TocEntry>();
         var tocIndex = 1;
+        var numbers = new int[3];
 
         foreach (var section in schema.Sections)
         {
@@ -37,31 +50,46 @@ public sealed partial class DocumentHtmlRenderer
                 continue;
             }
 
-            var resolvedTitle = InterpolatePlain(section.Title, context);
-            var anchorId = $"sec-{visibleSections.Count + 1}-{Slugify(string.IsNullOrWhiteSpace(section.SectionKey) ? resolvedTitle : section.SectionKey)}";
-            visibleSections.Add((section, anchorId, resolvedTitle));
+            // A section whose blocks are all hidden by their rules is left out, TOC entry included.
+            var blocks = section.Blocks.Where(b => b.IsShown(context.Answers)).ToList();
+            if (section.Blocks.Count > 0 && blocks.Count == 0)
+            {
+                continue;
+            }
 
-            var isCoverOrTocOnly = section.Blocks.Count > 0 &&
-                                   section.Blocks.All(b => b.Type is DocumentBlockType.CoverPage or DocumentBlockType.AutoToc or DocumentBlockType.PageBreak);
+            var resolvedTitle = InterpolatePlain(section.Title, context);
+            // Numbered after filtering, so hidden sections leave no gaps.
+            var level = Math.Clamp(section.Level, 0, numbers.Length);
+            if (level > 0)
+            {
+                numbers[level - 1]++;
+                Array.Clear(numbers, level, numbers.Length - level);
+                resolvedTitle = $"{string.Join('.', numbers.Take(level))} {resolvedTitle}";
+            }
+            var anchorId = $"sec-{visibleSections.Count + 1}-{Slugify(string.IsNullOrWhiteSpace(section.SectionKey) ? resolvedTitle : section.SectionKey)}";
+            visibleSections.Add((section, blocks, anchorId, resolvedTitle));
+
+            var isCoverOrTocOnly = blocks.Count > 0 &&
+                                   blocks.All(b => b.Type is DocumentBlockType.CoverPage or DocumentBlockType.AutoToc or DocumentBlockType.PageBreak);
 
             if (section.IncludeInToc && !isCoverOrTocOnly && !string.IsNullOrWhiteSpace(resolvedTitle))
             {
-                tocEntries.Add(new TocEntry(tocIndex++, anchorId, resolvedTitle, section.ModuleKey));
+                tocEntries.Add(new TocEntry(tocIndex++, anchorId, resolvedTitle, section.ModuleKey, level));
             }
         }
 
-        var hasCoverPage = visibleSections.Any(s => s.Section.Blocks.Any(b => b.Type == DocumentBlockType.CoverPage));
+        var hasCoverPage = visibleSections.Any(s => s.Blocks.Any(b => b.Type == DocumentBlockType.CoverPage));
 
         // 2. Render cover blocks vs body blocks separately so cover page can remain full-bleed in both Gotenberg and CombinedPreviewHtml
         var coverSb = new StringBuilder();
         var bodySb = new StringBuilder();
 
-        foreach (var (section, anchorId, _) in visibleSections)
+        foreach (var (section, blocks, anchorId, title) in visibleSections)
         {
-            var sectionHasCover = section.Blocks.Any(b => b.Type == DocumentBlockType.CoverPage);
+            var sectionHasCover = blocks.Any(b => b.Type == DocumentBlockType.CoverPage);
             if (sectionHasCover)
             {
-                foreach (var block in section.Blocks)
+                foreach (var block in blocks)
                 {
                     if (block.Type == DocumentBlockType.CoverPage)
                     {
@@ -81,7 +109,12 @@ public sealed partial class DocumentHtmlRenderer
             }
 
             bodySb.Append($"<section id=\"{WebUtility.HtmlEncode(anchorId)}\" class=\"doc-section\" data-section-key=\"{WebUtility.HtmlEncode(section.SectionKey)}\">");
-            foreach (var block in section.Blocks)
+            var heading = Math.Clamp(section.Level, 0, numbers.Length);
+            if (heading > 0)
+            {
+                bodySb.Append($"<h{heading}>{WebUtility.HtmlEncode(title)}</h{heading}>");
+            }
+            foreach (var block in blocks)
             {
                 bodySb.Append(RenderBlock(block, context, palette, tocEntries));
             }
@@ -156,6 +189,11 @@ public sealed partial class DocumentHtmlRenderer
 
     private static bool IsSectionVisible(DocumentSectionInstance section, DocumentRenderContext ctx)
     {
+        if (!ShowWhenRule.Matches(section.ShowWhen, ctx.Answers))
+        {
+            return false;
+        }
+
         var rule = section.VisibilityRule;
         if (rule is null)
         {
@@ -226,6 +264,7 @@ public sealed partial class DocumentHtmlRenderer
                 new CoverMetadataPair { Label = "Author", ValueTemplate = "{{consultant_name}}" },
                 new CoverMetadataPair { Label = "Date", ValueTemplate = "{{document_date}}" },
                 new CoverMetadataPair { Label = "Document Status", ValueTemplate = "{{document_status}}" },
+                new CoverMetadataPair { Label = "Version", ValueTemplate = "{{document_version}}" },
                 new CoverMetadataPair { Label = "Sensitivity", ValueTemplate = "{{document_sensitivity}}" }
             ];
 
@@ -275,6 +314,16 @@ public sealed partial class DocumentHtmlRenderer
         if (tocEntries.Count == 0)
         {
             sb.Append("<p class=\"muted\">No active sections in this document.</p>");
+        }
+        else if (tocEntries.Any(e => e.Level > 0))
+        {
+            // Numbered documents: indented, linked headings, no page numbers or module column.
+            sb.Append("<ul class=\"toc-list\">");
+            foreach (var entry in tocEntries)
+            {
+                sb.Append($"<li class=\"toc-level-{entry.Level}\"><a href=\"#{WebUtility.HtmlEncode(entry.Id)}\" class=\"toc-link\">{WebUtility.HtmlEncode(entry.Title)}</a></li>");
+            }
+            sb.Append("</ul>");
         }
         else
         {
@@ -373,6 +422,13 @@ public sealed partial class DocumentHtmlRenderer
             sb.Append($"<h2>{InterpolateEncoded(block.Title, ctx)}</h2>");
         }
 
+        // Columns with a failing rule are dropped from the header, cells and totals alike.
+        var columns = (block.Columns ?? []).Where(c => ShowWhenRule.Matches(c.ShowWhen, ctx.Answers)).ToList();
+        if (block.StaticRows is { Count: > 0 })
+        {
+            return sb.Append(RenderTemplateRows(block, columns, ctx)).ToString();
+        }
+
         var rows = ctx.GetCollection(block.CollectionPath);
         if (rows.Count == 0)
         {
@@ -381,7 +437,6 @@ public sealed partial class DocumentHtmlRenderer
             return sb.ToString();
         }
 
-        var columns = block.Columns ?? [];
         if (columns.Count == 0)
         {
             return sb.ToString();
@@ -391,16 +446,7 @@ public sealed partial class DocumentHtmlRenderer
         var nestedPath = block.NestedCollectionPath;
         var nestedCols = block.NestedColumns;
 
-        sb.Append("<table class=\"doc-table repeating-table\"><thead><tr>");
-        foreach (var col in columns)
-        {
-            var trimmedWidth = col.Width?.Trim();
-            var styleAttr = !string.IsNullOrEmpty(trimmedWidth) && SafeColumnWidthRegex().IsMatch(trimmedWidth)
-                ? $" style=\"width:{trimmedWidth};\""
-                : string.Empty;
-            sb.Append($"<th{styleAttr}>{WebUtility.HtmlEncode(col.Header)}</th>");
-        }
-        sb.Append("</tr></thead><tbody>");
+        AppendTableHead(sb, columns);
 
         foreach (var row in rows)
         {
@@ -446,6 +492,88 @@ public sealed partial class DocumentHtmlRenderer
             {
                 sb.Append($"<tr class=\"row-footer\"><td colspan=\"{columns.Count}\">{InterpolateEncoded(block.RowFooterTemplate, ctx, row)}</td></tr>");
             }
+        }
+
+        var totalIdx = string.IsNullOrWhiteSpace(block.TotalField)
+            ? -1
+            : columns.FindIndex(c => string.Equals(c.Field, block.TotalField, StringComparison.OrdinalIgnoreCase));
+        if (totalIdx >= 0)
+        {
+            var total = rows.Sum(r => decimal.TryParse(r.Get(block.TotalField!), NumberStyles.Number, CultureInfo.InvariantCulture, out var d) ? d : 0m);
+            var label = string.IsNullOrWhiteSpace(block.TotalLabel) ? "Total" : block.TotalLabel;
+            sb.Append("<tr class=\"total-row\">");
+            for (var i = 0; i < columns.Count; i++)
+            {
+                var cell = i == totalIdx
+                    ? total.ToString("0.##", CultureInfo.InvariantCulture)
+                    : i == 0 ? WebUtility.HtmlEncode(label) : string.Empty;
+                sb.Append($"<td><strong>{cell}</strong></td>");
+            }
+            sb.Append("</tr>");
+        }
+
+        sb.Append("</tbody></table>");
+        return sb.ToString();
+    }
+
+    private static void AppendTableHead(StringBuilder sb, IReadOnlyList<RepeatingTableColumn> columns)
+    {
+        sb.Append("<table class=\"doc-table repeating-table\"><thead><tr>");
+        foreach (var col in columns)
+        {
+            var trimmedWidth = col.Width?.Trim();
+            var styleAttr = !string.IsNullOrEmpty(trimmedWidth) && SafeColumnWidthRegex().IsMatch(trimmedWidth)
+                ? $" style=\"width:{trimmedWidth};\""
+                : string.Empty;
+            sb.Append($"<th{styleAttr}>{WebUtility.HtmlEncode(col.Header)}</th>");
+        }
+        sb.Append("</tr></thead><tbody>");
+    }
+
+    private string RenderTemplateRows(DocumentBlock block, IReadOnlyList<RepeatingTableColumn> columns, DocumentRenderContext ctx)
+    {
+        if (columns.Count == 0) return string.Empty;
+
+        var sb = new StringBuilder();
+        AppendTableHead(sb, columns);
+        var totals = new decimal[columns.Count];
+        var number = 0;
+
+        foreach (var row in block.StaticRows!.Where(r => r is not null && ShowWhenRule.Matches(r.ShowWhen, ctx.Answers)))
+        {
+            if (row.Band is not null)
+            {
+                sb.Append($"<tr class=\"band-row\"><td colspan=\"{columns.Count}\"><strong>{InterpolateEncoded(row.Band, ctx)}</strong></td></tr>");
+                continue;
+            }
+
+            number++;
+            sb.Append("<tr>");
+            for (var i = 0; i < columns.Count; i++)
+            {
+                var field = columns[i].Field;
+                var value = !string.IsNullOrWhiteSpace(block.RefPrefix) && field == "ref"
+                    ? $"{block.RefPrefix}{number:000}"
+                    : InterpolatePlain(row.Cells?.GetValueOrDefault(field), ctx);
+                if (decimal.TryParse(value, NumberStyles.Number, CultureInfo.InvariantCulture, out var d)) totals[i] += d;
+                sb.Append($"<td>{WebUtility.HtmlEncode(value).Replace("\n", "<br />")}</td>");
+            }
+            sb.Append("</tr>");
+        }
+
+        bool IsTotalled(RepeatingTableColumn c) => c.Total || string.Equals(c.Field, block.TotalField, StringComparison.OrdinalIgnoreCase);
+        if (columns.Any(IsTotalled))
+        {
+            var label = string.IsNullOrWhiteSpace(block.TotalLabel) ? "Total" : block.TotalLabel;
+            sb.Append("<tr class=\"total-row\">");
+            for (var i = 0; i < columns.Count; i++)
+            {
+                var cell = IsTotalled(columns[i])
+                    ? totals[i].ToString("0.##", CultureInfo.InvariantCulture)
+                    : i == 0 ? WebUtility.HtmlEncode(label) : string.Empty;
+                sb.Append($"<td><strong>{cell}</strong></td>");
+            }
+            sb.Append("</tr>");
         }
 
         sb.Append("</tbody></table>");
@@ -790,7 +918,8 @@ public sealed partial class DocumentHtmlRenderer
 
         var sensitivity = InterpolateEncoded("{{Customer_Name}} — {{document_sensitivity}}", ctx);
         var status = InterpolateEncoded("{{document_status}}", ctx);
-        return $"<div class=\"ftr-row\"><span>{sensitivity}</span><span>Status: {status}</span></div>";
+        var version = ctx.Scalars.TryGetValue("document_version", out var v) && !string.IsNullOrWhiteSpace(v) ? $" · Version {InterpolateEncoded("{{document_version}}", ctx)}" : string.Empty;
+        return $"<div class=\"ftr-row\"><span>{sensitivity}</span><span>Status: {status}{version}</span></div>";
     }
 
     private static DocumentAssetData? ResolveThemeLogo(DocumentTheme? theme, DocumentRenderContext ctx)
@@ -937,6 +1066,7 @@ public sealed partial class DocumentHtmlRenderer
             .nested-subtable { margin: 4px 0 0 0; font-size: 10.5px; }
             .nested-subtable th { background-color: {{palette.Secondary}}; }
             .nested-title { font-weight: 600; color: {{palette.Primary}}; margin-bottom: 4px; font-size: 11px; }
+            .band-row td { background-color: #f3f4f6; }
             .row-footer td { background-color: #f8fafc; font-size: 11px; color: {{palette.Muted}}; }
             .kpi-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
             .kpi-card { border: 1px solid #d1d5db; border-top: 3px solid {{palette.Primary}}; padding: 8px 10px; background: #f9fafb; page-break-inside: avoid; break-inside: avoid; }
@@ -951,6 +1081,11 @@ public sealed partial class DocumentHtmlRenderer
             .rag-green { background-color: #00cc00; color: #111827; }
             .rag-neutral { background-color: #e5e7eb; color: #374151; }
             .toc-link { color: {{palette.Primary}}; text-decoration: none; font-weight: 500; }
+            .toc-list { list-style: none; margin: 0; padding: 0; }
+            .toc-list li { margin: 3px 0; }
+            .toc-level-1 { font-weight: 700; margin-top: 8px !important; }
+            .toc-level-2 { padding-left: 18px; }
+            .toc-level-3 { padding-left: 36px; }
             .page-break { page-break-after: always; break-after: page; height: 0; }
             .doc-divider { border: 0; border-top: 1.5px solid {{palette.Accent}}; margin: 14px 0; }
             .signoff-block { page-break-inside: avoid; break-inside: avoid; }

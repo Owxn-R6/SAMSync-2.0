@@ -6,30 +6,56 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const data = {
-  accounts: [{ id: 'a1', name: 'Contoso', isHotCustomer: true, samSupportOwner: 'Sam' }],
+  accounts: [
+    { id: 'a1', name: 'Contoso', isHotCustomer: true, samSupportOwner: 'Owen Example' },
+    { id: 'a2', name: 'Fabrikam', isHotCustomer: false },
+    { id: 'a3', name: 'Quiet Co', isHotCustomer: false },
+    { id: 'a4', name: 'Gone Co', isHotCustomer: false, isRetired: true },
+  ],
   renewals: [
     { id: 'r1', accountId: 'a1', accountName: 'Old Co', endDate: '2020-01-01', expired: true, noticeServed: false, licenseCount: 10 },
     { id: 'r2', accountId: 'a1', accountName: 'Soon Co', endDate: '2099-01-01', expired: false, noticeServed: true, licenseCount: 20 },
+    // Issue #136: one overdue follow-up, and one on a renewal that's settled
+    { id: 'r3', accountId: 'a1', accountName: 'Chase Co', endDate: '2099-01-01', licenseCount: 5, nextAction: 'Send quote', nextActionDue: '2020-06-01', ownerName: 'Rita', outcome: 'At risk' },
+    { id: 'r4', accountId: 'a1', accountName: 'Done Co', endDate: '2099-01-01', licenseCount: 5, nextAction: 'Nothing to do', nextActionDue: '2020-06-01', outcome: 'Renewed' },
   ],
   projects: [
-    { id: 'p1', projectName: 'Upgrade project', accountName: 'Contoso', workType: 'Upgrade', consultant: 'Sam', status: 'In Progress' },
-    { id: 'p2', projectName: 'Finished project', accountName: 'Contoso', workType: 'Scoping', consultant: 'Sam', status: 'Completed' },
+    { id: 'p1', projectName: 'Upgrade project', accountName: 'Contoso', workType: 'Upgrade', consultant: 'Owen Example', status: 'In Progress' },
+    { id: 'p2', projectName: 'Finished project', accountName: 'Contoso', workType: 'Scoping', consultant: 'Owen Example', status: 'Completed' },
   ],
   cases: Array.from({ length: 8 }, (_, i) => ({
     id: `c${i}`,
     caseNumber: `CS00${i}`,
     shortDescription: `Case ${i}`,
     accountName: 'Contoso',
-    assignedUser: 'Sam',
-    priority: 'P2',
+    assignedUser: i === 0 ? 'Someone Else' : 'Owen Example',
+    priority: i === 7 ? '1 - Critical' : 'P2',
     isActive: true,
+    openedAt: `2026-12-0${i + 1}`,
   })),
   mappings: [],
   resetDemoData: () => undefined,
 };
 let role = 'Admin';
-vi.mock('../auth/RoleContext', () => ({ useRole: () => ({ isAuthenticatedMode: true, currentUserName: 'Owen Example', role }) }));
+vi.mock('../auth/RoleContext', () => ({
+  useRole: () => ({ isAuthenticatedMode: true, currentUserName: 'Owen Example', role, can: () => role === 'Admin' || role === 'Lead' }),
+}));
+// Data quality (#192) reads a report; follow-ups (#204) read a list
+vi.mock('../api/client', () => ({
+  apiJson: (path: string) => Promise.resolve(path === '/data-quality' ? { total: 3, checks: [] } : []),
+}));
 vi.mock('../context/SamSyncDataContext', () => ({ useSamSyncData: () => data }));
+const sig = (label: string, fired = true) => ({ key: label, label, fired, value: '' });
+const health = {
+  a1: { accountId: 'a1', score: 40, rag: 'Red', checkedAt: null, signals: [sig('Currently HOT'), sig('Open P1/P2 cases', false)] },
+  a2: { accountId: 'a2', score: 70, rag: 'Amber', checkedAt: null, signals: [sig('Renewal due, no notice served')] },
+  a3: { accountId: 'a3', score: 100, rag: 'Green', checkedAt: null, signals: [sig('Main contact inactive')] },
+  a4: { accountId: 'a4', score: 10, rag: 'Red', checkedAt: null, signals: [sig('Currently HOT')] },
+};
+vi.mock('../components/accountHealth', async (original) => ({
+  ...(await original<typeof import('../components/accountHealth')>()),
+  useAccountHealth: () => health,
+}));
 vi.mock('../context/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined }) }));
 
 const { HomePage, HOME_CASE_LIMIT } = await import('./HomePage');
@@ -51,6 +77,7 @@ describe('HomePage', () => {
   }
 
   beforeEach(() => {
+    window.localStorage.clear();
     container = document.createElement('div');
     root = createRoot(container);
   });
@@ -66,6 +93,12 @@ describe('HomePage', () => {
     expect(container.textContent).toContain('Open all 8 cases');
   });
 
+  it('lists the most urgent open case first, then the longest open', () => {
+    show('Admin');
+    const ids = [...container.querySelectorAll('a[href^="/cases/"]')].map((a) => a.getAttribute('href'));
+    expect(ids.slice(0, 3)).toEqual(['/cases/c7', '/cases/c0', '/cases/c1']);
+  });
+
   it('shows renewals still to come, not expired ones, and no release notes card', () => {
     show('Admin');
     expect(container.textContent).toContain('Soon Co');
@@ -73,15 +106,57 @@ describe('HomePage', () => {
     expect(container.textContent).not.toContain('Latest product releases');
   });
 
+  it('lists overdue renewal follow-ups, but not settled renewals', () => {
+    show('Admin');
+    expect(container.textContent).toContain('Send quote');
+    expect(container.textContent).toContain('Overdue 2020-06-01');
+    expect(container.textContent).not.toContain('Nothing to do');
+  });
+
+  it('shows the data quality count to Admin only when the role may see it', async () => {
+    await act(async () => void show('Admin'));
+    expect(container.querySelector('a[href="/data-quality"]')!.textContent).toBe('Data quality: 3 issues');
+    await act(async () => void show('Support'));
+    expect(container.querySelector('a[href="/data-quality"]')).toBeNull();
+  });
+
+  it('lists Red then Amber accounts at risk with the signals that fired, leaving out Green and retired ones', () => {
+    show('Admin'); // Team view: a Consultant's Home defaults to Mine (#175), which hides Fabrikam
+    const risk = [...container.querySelectorAll('.card')].find((c) => c.querySelector('h2')?.textContent === 'At risk')!;
+    const rows = [...risk.querySelectorAll('.triage-item')].map((r) => r.textContent);
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toContain('Contoso');
+    expect(rows[0]).toContain('Currently HOT');
+    expect(rows[0]).not.toContain('Open P1/P2');
+    expect(rows[1]).toContain('Fabrikam');
+    expect(risk.textContent).not.toContain('Quiet Co');
+    expect(risk.textContent).not.toContain('Gone Co');
+  });
+
   it('shows each role its own view', () => {
-    const everything = ['Open support cases', 'Open projects', 'HOT escalations', 'Upcoming renewals'];
+    const everything = ['At risk', 'Open support cases', 'Open projects', 'HOT escalations', 'Renewal follow-ups', 'Upcoming renewals'];
     expect(show('Admin')).toEqual(everything);
     expect(show('Lead')).toEqual(everything);
-    expect(show('Support')).toEqual(['Open support cases', 'HOT escalations']);
-    expect(show('Consultant')).toEqual(['Open support cases', 'Open projects']);
-    expect(show('CJT')).toEqual(['Open projects', 'Upcoming renewals']);
+    expect(show('Support')).toEqual(['At risk', 'Open support cases', 'HOT escalations']);
+    expect(show('Consultant')).toEqual(['At risk', 'Open support cases', 'Open projects']);
+    expect(show('CJT')).toEqual(['At risk', 'Open projects', 'Renewal follow-ups', 'Upcoming renewals']);
     expect(container.textContent).toContain('Upgrade project');
     expect(container.textContent).not.toContain('Finished project');
     expect(container.textContent).not.toContain('Open support cases');
+  });
+
+  it('switches between my work and the team, and remembers the choice', () => {
+    const button = (name: string) => [...container.querySelectorAll('button')].find((b) => b.textContent === name)!;
+    show('Support');
+    expect(button('Mine').getAttribute('aria-pressed')).toBe('true');
+    expect(container.textContent).toContain('Open all 7 cases');
+
+    act(() => button('Team').click());
+    expect(container.textContent).toContain('Open all 8 cases');
+
+    act(() => root.unmount());
+    root = createRoot(container);
+    show('Support');
+    expect(button('Team').getAttribute('aria-pressed')).toBe('true');
   });
 });

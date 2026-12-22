@@ -1,6 +1,6 @@
 // The page every team has. What's on it comes from each team's team.js
-// One of the numbers at the top. fmt: '' plain, 'pct' adds %, 'gbp' is money. cls: good green, up red, blank grey
-const kpi = (i, l, v, fmt, sub, cls) => `<div class="card kpi reveal" style="--i:${2 + i}"><span>${l}</span><b class="display" data-count="${v}" data-fmt="${fmt}">0</b><em class="${cls || ''}">${sub}</em></div>`;
+// One of the numbers at the top. fmt: '' plain, 'pct' adds %, 'gbp' is money. cls: good green, up red, blank grey. who: the customers behind it, and then it can be clicked (open-numbers.js)
+const kpi = (i, l, v, fmt, sub, cls, who) => { const on = who && who.rows.length, tag = on ? 'button' : 'div'; return `<${tag} class="card kpi reveal" style="--i:${2 + i}"${on ? ` data-num="${i}" title="See which customers"` : ''}><span>${l}</span>${on ? ic('chev') : ''}<b class="display" data-count="${v}" data-fmt="${fmt}">0</b><em class="${cls || ''}">${sub}</em></${tag}>`; };
 // Counts each number up from 0 when the page opens
 function countUp(quiet) {
   document.querySelectorAll('[data-count]').forEach((el) => { const to = +el.dataset.count, fmt = el.dataset.fmt, t0 = performance.now() - (quiet ? 1e4 : 0), d = 800;
@@ -16,7 +16,7 @@ function team() {
   const cols = T.cols, rows = CUST.slice().sort(T.sort).slice(0, 12);
   // A list row. It can be clicked when it names a real customer, as the fifth thing in the row or else the first
   const row = (r) => { const c = r[4] || r[0], link = !!find(c); return `<div class="li ${link ? '' : 'static'}" ${link ? `data-c="${E(c)}" data-open="1"` : ''}><div class="t"><b>${E(r[0])}</b><small>${E(r[1])}</small></div><span class="pill ${r[3] || ''}">${E(r[2])}</span></div>`; };
-  return `<div class="teampage" style="--tc:${T.c}"><div class="ph reveal"><div><div class="eyebrow tc">Team${T.k === ME.home ? ' · yours' : ''}</div><h1 class="display">${T.n}</h1><p>${T.job}</p></div><div class="fedby sp"><small>Fed by</small>${T.src.map(srcTag).join('')}</div></div>
+  return `<div class="teampage" style="--tc:${T.c}"><div class="ph reveal"><div><div class="eyebrow tc">Team${T.k === ME.home ? ' · yours' : ''}</div><h1 class="display">${T.n}</h1><p>${T.job}</p></div></div>
     ${T.note ? `<div class="note reveal" style="--i:1">${ic('plug')}<span>${T.note}</span></div>` : ''}
     <div class="kpis">${T.kpis().map((k, i) => kpi(i, ...k)).join('')}</div>
     ${T.extra ? T.extra() : ''}

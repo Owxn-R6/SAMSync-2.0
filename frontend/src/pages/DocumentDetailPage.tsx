@@ -1,4 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { useUnsavedWarning } from '../hooks/useUnsavedWarning';
+import { DocumentReviewPanel } from '../components/DocumentReviewPanel';
+import { nextVersionLabel } from '../data/documentVersions';
 import { Link, useParams } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -17,10 +20,12 @@ import {
   Unlock,
   X,
 } from 'lucide-react';
+import { useRecordDraft } from '../components/useRecordDraft';
 import { ApplicationVersionSelect } from '../components/ApplicationVersionSelect';
 import { ApiError, apiJson, fetchWithFallback, getBlob } from '../api/client';
 import { ScaledDocumentPreview } from '../components/ScaledDocumentPreview';
 import { TemplateFieldsCard } from '../components/TemplateFieldsCard';
+import { TemplateQuestionsCard } from '../components/TemplateQuestionsCard';
 import {
   APPLICATIONS_LICENSES_GROUP,
   ATLAS_EXTRA_GROUP,
@@ -105,6 +110,11 @@ const SERVER_PURPOSES: MasterServer['purpose'][] = [
   'Snow Extender',
 ];
 
+const lockedLabel = (snapshots: DocumentSnapshotSummary[], frozenId?: string | null): string => {
+  const snap = snapshots.find((s) => s.id === frozenId);
+  return snap?.versionLabel ? ` v${snap.versionLabel}` : '';
+};
+
 export const DocumentDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const { can, role } = useRole();
@@ -112,6 +122,7 @@ export const DocumentDetailPage: React.FC = () => {
   const {
     documents,
     servers,
+    loadServers,
     accountProducts,
     contacts,
     updateDocument,
@@ -124,8 +135,8 @@ export const DocumentDetailPage: React.FC = () => {
   } = useSamSyncData();
 
   const source = documents.find((d) => d.id === id);
-  const [draft, setDraft] = useState<SamDocument | undefined>(source);
-  const [dirty, setDirty] = useState(false);
+  const { draft, setDraft, dirty, setDirty, markSaved, changedElsewhere } = useRecordDraft(source);
+  useUnsavedWarning(dirty);
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -136,6 +147,9 @@ export const DocumentDetailPage: React.FC = () => {
   const [previewLoading, setPreviewLoading] = useState(false);
   const [generatingPdf, setGeneratingPdf] = useState<'Draft' | 'Final' | null>(null);
   const [unfreezing, setUnfreezing] = useState(false);
+  // Each generated version is a minor (1.2 -> 1.3) or major (1.2 -> 2.0) change
+  const [change, setChange] = useState<'minor' | 'major'>('minor');
+  const [revisionReason, setRevisionReason] = useState<string | null>(null);
   const [snapshots, setSnapshots] = useState<DocumentSnapshotSummary[]>([]);
   const [snapshotsLoading, setSnapshotsLoading] = useState(false);
   const [downloadingSnapshotId, setDownloadingSnapshotId] = useState<string | null>(null);
@@ -147,12 +161,6 @@ export const DocumentDetailPage: React.FC = () => {
   const [addingAgent, setAddingAgent] = useState<DocumentAgent | null>(null);
   const [newTaskName, setNewTaskName] = useState('');
 
-  useEffect(() => {
-    if (source) {
-      setDraft({ ...source });
-      setDirty(false);
-    }
-  }, [source]);
 
   useEffect(() => {
     let cancelled = false;
@@ -188,6 +196,11 @@ export const DocumentDetailPage: React.FC = () => {
   useEffect(() => {
     void loadSnapshots();
   }, [loadSnapshots]);
+
+  useEffect(() => {
+    if (tab === 'servers') void loadServers().catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per visit to the tab, not on every context change
+  }, [tab]);
 
   const loadPreview = useCallback(
     async (overrideTemplateId?: string | null) => {
@@ -231,8 +244,7 @@ export const DocumentDetailPage: React.FC = () => {
     clearDocumentError();
     try {
       const saved = await updateDocument(draft);
-      setDraft({ ...saved });
-      setDirty(false);
+      markSaved(draft);
       setSavedNotice(true);
       showToast(`Saved document "${saved.documentName}"`);
     } catch (err) {
@@ -247,7 +259,7 @@ export const DocumentDetailPage: React.FC = () => {
     } finally {
       setSaving(false);
     }
-  }, [canWrite, clearDocumentError, draft, saving, showToast, updateDocument]);
+  }, [canWrite, clearDocumentError, draft, markSaved, saving, showToast, updateDocument]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -278,6 +290,8 @@ export const DocumentDetailPage: React.FC = () => {
   const linkedContacts = contacts.filter((c) => c.accountId === draft.accountId);
 
   const selectedTemplate = templates.find((t) => t.id === draft.templateId);
+  const questions = selectedTemplate?.customFields.filter((f) => f.answer) ?? [];
+  const plainFields = selectedTemplate?.customFields.filter((f) => !f.answer) ?? [];
   let customFieldsMap: Record<string, string> = {};
   try {
     const parsed = JSON.parse(draft.customFieldsJson || '{}') as unknown;
@@ -342,6 +356,7 @@ export const DocumentDetailPage: React.FC = () => {
           body: {
             templateId: draft.templateId ?? undefined,
             status,
+            change,
             customFieldsJson: draft.customFieldsJson ?? '{}',
             sectionFlags: draft.sections,
           },
@@ -359,12 +374,14 @@ export const DocumentDetailPage: React.FC = () => {
       setDraft((prev) => (prev ? { ...prev, ...updatedFields } : prev));
       patchLocalDocument(draft.id, updatedFields);
       await refreshDocuments().catch(() => {});
+      // A frozen document can't be edited or saved, so show what was frozen
+      if (res.isFrozen) setDirty(false);
       await loadSnapshots();
       setTab('history');
       showToast(
         res.isFrozen
-          ? `Generated Final frozen snapshot v${res.versionNumber}`
-          : `Generated Draft PDF snapshot v${res.versionNumber}`
+          ? `Issued and locked Final v${res.versionLabel ?? res.versionNumber}`
+          : `Generated Draft v${res.versionLabel ?? res.versionNumber}`
       );
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to generate PDF.';
@@ -376,7 +393,7 @@ export const DocumentDetailPage: React.FC = () => {
   };
 
   const handleUnfreezeRevision = async () => {
-    if (!canWrite || unfreezing) return;
+    if (!canWrite || unfreezing || !revisionReason?.trim()) return;
     setUnfreezing(true);
     setActionError(null);
     clearDocumentError();
@@ -384,8 +401,9 @@ export const DocumentDetailPage: React.FC = () => {
       await apiJson<{ id: string; status: string; frozenSnapshotId: string | null }>(
         `/documents/${encodeURIComponent(draft.id)}/unfreeze-revision`,
         role,
-        { method: 'POST' }
+        { method: 'POST', body: { reason: revisionReason.trim() } }
       );
+      setRevisionReason(null);
       const updatedFields: Partial<SamDocument> = {
         frozenSnapshotId: null,
         status: 'Draft',
@@ -394,7 +412,7 @@ export const DocumentDetailPage: React.FC = () => {
       patchLocalDocument(draft.id, updatedFields);
       await refreshDocuments().catch(() => {});
       await loadSnapshots();
-      showToast('New Draft revision unlocked. Historical snapshots remain immutable.');
+      showToast('New version started. The issued Final stays locked in Version History.');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to unfreeze revision.';
       setActionError(msg);
@@ -415,7 +433,7 @@ export const DocumentDetailPage: React.FC = () => {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = filename || `${draft.documentName}-v${snap.versionNumber}.pdf`;
+      a.download = filename || `${draft.documentName}-v${snap.versionLabel ?? snap.versionNumber}.pdf`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -561,9 +579,28 @@ export const DocumentDetailPage: React.FC = () => {
             </span>
           )}
           {dirty && <span className="badge badge-amber">Unsaved Changes</span>}
+          {changedElsewhere && (
+            <span className="badge badge-red" role="status" title="Someone else or a sync updated this record. Saving will overwrite their change; Discard shows it.">
+              Changed elsewhere
+            </span>
+          )}
           {savedNotice && !dirty && <span className="badge badge-green">Saved</span>}
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <label className="sr-only" htmlFor="version-change">
+            Version change
+          </label>
+          <select
+            id="version-change"
+            className="input"
+            style={{ width: 'auto' }}
+            value={change}
+            disabled={!canEdit || generatingPdf !== null}
+            onChange={(e) => setChange(e.target.value as 'minor' | 'major')}
+          >
+            <option value="minor">Minor change{nextVersionLabel(snapshots[0], false)}</option>
+            <option value="major">Major change{nextVersionLabel(snapshots[0], true)}</option>
+          </select>
           <button type="button" className="btn" onClick={handleOpenPreview}>
             <Eye size={14} /> Preview A4
           </button>
@@ -612,18 +649,38 @@ export const DocumentDetailPage: React.FC = () => {
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <Lock size={16} aria-hidden="true" />
             <span>
-              <strong>Final Frozen Snapshot:</strong> This document is locked against edits and overwrites. All historical PDFs remain immutable in Version History.
+              <strong>Issued Final{lockedLabel(snapshots, draft.frozenSnapshotId)}:</strong> locked as the record of what was sent. Changes go into a new version; every issued PDF stays in Version History.
             </span>
           </div>
-          {canWrite && (
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={unfreezing}
-              onClick={() => void handleUnfreezeRevision()}
-            >
-              <Unlock size={14} /> {unfreezing ? 'Unlocking...' : 'Create New Revision'}
+          {canWrite && revisionReason === null && (
+            <button type="button" className="btn btn-primary" onClick={() => setRevisionReason('')}>
+              <Unlock size={14} /> Start New Version
             </button>
+          )}
+          {canWrite && revisionReason !== null && (
+            <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', flexWrap: 'wrap', width: '100%' }}>
+              <div className="form-group" style={{ flex: 1, minWidth: 240 }}>
+                <label htmlFor="revision-reason">Why is a new version needed?</label>
+                <input
+                  id="revision-reason"
+                  className="input"
+                  maxLength={1000}
+                  value={revisionReason}
+                  onChange={(e) => setRevisionReason(e.target.value)}
+                />
+              </div>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={unfreezing || !revisionReason.trim()}
+                onClick={() => void handleUnfreezeRevision()}
+              >
+                {unfreezing ? 'Starting...' : 'Start New Version'}
+              </button>
+              <button type="button" className="btn" onClick={() => setRevisionReason(null)}>
+                Cancel
+              </button>
+            </div>
           )}
         </div>
       )}
@@ -658,6 +715,17 @@ export const DocumentDetailPage: React.FC = () => {
       )}
 
       {/* Dynamic Tab Bar Driven by Document Modules + Preview & History */}
+      <DocumentReviewPanel
+        documentId={draft.id}
+        review={draft.review}
+        frozen={!!draft.frozenSnapshotId}
+        canWrite={canWrite}
+        onChanged={async () => {
+          await refreshDocuments().catch(() => {});
+          await loadSnapshots();
+        }}
+      />
+
       <div className="tabs">
         <button className={`tab-btn ${tab === 'details' ? 'active' : ''}`} onClick={() => setTab('details')}>
           Document Details
@@ -830,6 +898,7 @@ export const DocumentDetailPage: React.FC = () => {
                     <option value="Atlas Buildsheet">Atlas Buildsheet</option>
                     <option value="Atlas Healthcheck">Atlas Healthcheck</option>
                     <option value="Standard Consultancy">Standard Consultancy</option>
+                    <option value="Statement of Work">Statement of Work</option>
                     <option value="ORBIT QBR Pack">ORBIT QBR Pack</option>
                     <option value="Custom">Custom</option>
                   </select>
@@ -847,14 +916,23 @@ export const DocumentDetailPage: React.FC = () => {
             </div>
           </div>
 
-          {selectedTemplate && selectedTemplate.customFields.length > 0 && (
+          {questions.length > 0 && (
+            <TemplateQuestionsCard
+              questions={questions}
+              values={draft.answers}
+              disabled={!canEdit}
+              onChange={(answers) => patch({ answers })}
+            />
+          )}
+
+          {selectedTemplate && plainFields.length > 0 && (
             <div className="card">
               <div className="card-header">
                 <h3>Template Custom Fields ({selectedTemplate.name})</h3>
               </div>
               <div className="card-body">
                 <div className="form-grid">
-                  {selectedTemplate.customFields.map((cf) => (
+                  {plainFields.map((cf) => (
                     <div key={cf.key} className="form-group">
                       <label>
                         {cf.label || cf.key}
@@ -984,7 +1062,7 @@ export const DocumentDetailPage: React.FC = () => {
               )}
 
               {preview ? (
-                <div style={{ display: 'grid', gridTemplateColumns: '240px 1fr', gap: 16, alignItems: 'start' }}>
+                <div className="doc-preview-grid">
                   <div className="card" style={{ margin: 0 }}>
                     <div className="card-header">
                       <h3 style={{ fontSize: 13.5 }}>Table of Contents ({preview.tocEntries.length})</h3>
@@ -1053,6 +1131,7 @@ export const DocumentDetailPage: React.FC = () => {
                     <tr>
                       <th>Version</th>
                       <th>Status</th>
+                      <th>Reason for new version</th>
                       <th>Immutability</th>
                       <th>Generated At</th>
                       <th>Generated By</th>
@@ -1063,7 +1142,7 @@ export const DocumentDetailPage: React.FC = () => {
                   <tbody>
                     {snapshots.map((snap) => (
                       <tr key={snap.id}>
-                        <td style={{ fontWeight: 600 }}>v{snap.versionNumber}</td>
+                        <td style={{ fontWeight: 600 }}>v{snap.versionLabel ?? snap.versionNumber}</td>
                         <td>
                           <span
                             className={`badge ${snap.status === 'Final' ? 'badge-green' : 'badge-amber'}`}
@@ -1071,6 +1150,7 @@ export const DocumentDetailPage: React.FC = () => {
                             {snap.status}
                           </span>
                         </td>
+                        <td>{snap.changeReason || '—'}</td>
                         <td>
                           {snap.isFrozen ? (
                             <span className="badge badge-blue">

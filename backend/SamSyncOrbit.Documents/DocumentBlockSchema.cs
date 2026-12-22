@@ -97,8 +97,12 @@ public sealed class DocumentSectionInstance
     public string Title { get; set; } = string.Empty;
     public string? LegacyTag { get; set; }
     public VisibilityRule VisibilityRule { get; set; } = new();
+    /// <summary>Answer-based rule; null means the section always shows.</summary>
+    public ShowWhenRule? ShowWhen { get; set; }
     public bool PageBreakBefore { get; set; }
     public bool IncludeInToc { get; set; } = true;
+    /// <summary>1 to 3 numbers the heading (1, 2.1, 3.4.1) and the renderer prints it; 0 leaves headings to the blocks.</summary>
+    public int Level { get; set; }
     public List<DocumentBlock> Blocks { get; set; } = [];
 }
 
@@ -118,6 +122,10 @@ public sealed class CustomFieldDefinition
     public string? DefaultValue { get; set; }
     public bool Required { get; set; }
     public List<string>? Options { get; set; }
+    /// <summary>A guided question: its value is saved in the document's answers, not its custom fields.</summary>
+    public bool Answer { get; set; }
+    /// <summary>The questions form only asks when this matches; null means always.</summary>
+    public ShowWhenRule? ShowWhen { get; set; }
 }
 
 public sealed class DocumentBlock
@@ -125,6 +133,8 @@ public sealed class DocumentBlock
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
     public DocumentBlockType Type { get; set; }
     public string? Title { get; set; }
+    /// <summary>Answer-based rule; null means the block always shows.</summary>
+    public ShowWhenRule? ShowWhen { get; set; }
     public string? Subtitle { get; set; }
 
     // CustomHtml
@@ -154,6 +164,13 @@ public sealed class DocumentBlock
     public List<RepeatingTableColumn>? NestedColumns { get; set; }
     public string? NestedTitleTemplate { get; set; }
     public string? RowFooterTemplate { get; set; }
+    /// <summary>Column field to add up into a total row (for example days of effort). Non-numbers count as 0.</summary>
+    public string? TotalField { get; set; }
+    public string? TotalLabel { get; set; }
+    /// <summary>Rows written into the template itself, each with its own rule. Used instead of CollectionPath.</summary>
+    public List<TemplateTableRow>? StaticRows { get; set; }
+    /// <summary>With StaticRows: the "ref" column is numbered prefix001, prefix002... over the rows that show.</summary>
+    public string? RefPrefix { get; set; }
 
     // KpiGrid
     public List<KpiGridItem>? Items { get; set; }
@@ -169,6 +186,21 @@ public sealed class DocumentBlock
     public string? ProjectedDaysTemplate { get; set; }
     public string? ActualDatesTemplate { get; set; }
     public string? CommentsTemplate { get; set; }
+
+    /// <summary>False when the block's rule fails, or it has template rows and none of them show.</summary>
+    public bool IsShown(IReadOnlyDictionary<string, List<string>> answers)
+        => ShowWhenRule.Matches(ShowWhen, answers) &&
+           (StaticRows is not { Count: > 0 } ||
+            StaticRows.Any(r => r is { Band: null } && ShowWhenRule.Matches(r.ShowWhen, answers)));
+}
+
+public sealed class TemplateTableRow
+{
+    /// <summary>Column field to text; {{...}} tokens are filled.</summary>
+    public Dictionary<string, string> Cells { get; set; } = [];
+    /// <summary>When set, the row is an unnumbered sub-heading across the table.</summary>
+    public string? Band { get; set; }
+    public ShowWhenRule? ShowWhen { get; set; }
 }
 
 public sealed class CoverMetadataPair
@@ -195,6 +227,10 @@ public sealed class RepeatingTableColumn
     public string? NestedCollectionPath { get; set; }
     public List<RepeatingTableColumn>? NestedColumns { get; set; }
     public string? Format { get; set; }
+    /// <summary>Answer-based rule; null means the column always shows.</summary>
+    public ShowWhenRule? ShowWhen { get; set; }
+    /// <summary>Add this column up in the total row (template rows only).</summary>
+    public bool Total { get; set; }
 }
 
 public sealed class KpiGridItem

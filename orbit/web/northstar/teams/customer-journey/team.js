@@ -1,17 +1,17 @@
 // Customer Journey: everything this team's page, its door on the Briefing and its Team actions show
-// n: name, c: colour, src: what feeds it, job: the line under the title, kpis: the four numbers, areas: the three lists,
+// n: name, c: colour, c2: the second colour in the light behind its pages (shared/light.js), job: the line under the title, kpis: the four numbers, areas: the three lists,
 // cols: the columns in the customer table, sort: its order. A list row is [title, detail, pill, pill colour, customer it opens]
-// A number in kpis is [words, number, how to show it ('' plain, 'pct', 'gbp'), small words, colour (good green, up red)]. Pill colours: r red, a amber, g green, '' grey
+// A number in kpis is [words, number, how to show it ('' plain, 'pct', 'gbp'), small words, colour (good green, up red), who makes it up (every-team/open-numbers.js)]. Pill colours: r red, a amber, g green, '' grey
 // A row in actions has c customer, t what to do, s small line, src colour of the dot, when or pill on the right, who it's with, act: 1 for a Reply button
 // Uses: e (engagement), ren (days to renewal) and val (contract value) from the customer, PROJ and stage from sam-technical/projects.js, snCases from pages/team-actions.js
-const TEAM_JOURNEY = { k: 'cjt', n: 'Customer Journey', c: '#F06BC8', src: ['Snow Atlas', 'Aternity', 'ServiceNow', 'SAMSync'],
+const TEAM_JOURNEY = { k: 'cjt', n: 'Customer Journey', c: '#F06BC8', c2: '#ff7a59',
   job: 'Owns the relationship: engagement, renewals, QBR and health packs, and the people at each customer.',
   // Its boxes on How ORBIT works: its line, the sources that feed it, and what it does with them
   how: { line: 'Engagement, renewals, QBRs, and what stage each project is at', feeds: ['atlas', 'aternity', 'snow', 'samsync'], does: ['Update the customer', 'and take the report to the QBR'] },
   // SAMPLE: engagement. How it's scored is in every-team/engagement.js, but what each customer did is made up until ORBIT reads it
   // The choices under its name in the menu (every-team/team-menu.js), and the platforms its Engagement page shows, in order (every-team/engagement.js)
   menu: ['eng'], eng: ['Snow Atlas', 'SLM / SPE', 'IT Visibility', 'Flexera CCO', 'Xensam', 'Aternity'],
-  kpis: () => [['Average engagement', Math.round(avg(CUST.map((c) => c.e))), '', 'out of 100'], ['Renewing in 90 days', CUST.filter((c) => c.ren <= 90).reduce((s, c) => s + c.val, 0), 'gbp', `${plural(CUST.filter((c) => c.ren <= 90).length, 'customer')}`], ['QBR packs due', CUST.filter((c) => c.ren > 60 && c.ren <= 150).length, '', 'in the next 90 days'], ['Going quiet', CUST.filter((c) => c.e < 50).length, '', 'engagement under 50', 'up']],
+  kpis: () => { const eng = averages(CUST, (c) => c.e), ren = adds(CUST.filter((c) => c.ren <= 90), (c) => c.val), qbr = counts(CUST.filter((c) => c.ren > 60 && c.ren <= 150), (c) => c.ren, 'days'), quiet = counts(CUST.filter((c) => c.e < 50), (c) => c.e); return [['Average engagement', total(eng), '', 'out of 100', '', eng], ['Renewing in 90 days', total(ren), 'gbp', plural(ren.rows.length, 'customer'), '', ren], ['QBR packs due', total(qbr), '', 'in the next 90 days', '', qbr], ['Going quiet', total(quiet), '', 'engagement under 50', 'up', quiet]]; },
   areas: () => [
     ['Renewing soon', 'the next 60 days', CUST.filter((c) => c.ren <= 60).sort((a, b) => a.ren - b.ren).slice(0, 5).map((c) => [c.n, `${gbp(c.val)} · ${c.am}`, `${plural(c.ren, 'day')}`, c.ren <= 30 ? 'r' : 'a'])],
     ['Going quiet', 'lowest engagement: worth a call', CUST.slice().sort((a, b) => a.e - b.e).slice(0, 5).map((c) => [c.n, `engagement ${c.e} · ${c.am}`, 'Call', 'r'])],

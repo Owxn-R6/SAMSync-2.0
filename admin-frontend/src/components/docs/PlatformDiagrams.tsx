@@ -44,7 +44,7 @@ export const TopologyDiagram: React.FC<TopologyDiagramProps> = ({
   const nodes: NodePos[] = [
     // Zone 1: External HTTPS Ingress (x=22)
     { id: 'ca-admin', title: 'ca-admin-dev', subtitle: 'Admin UI + API (:8080)', x: 24, y: 54, w: 196, h: 66, statusColor: adminColor },
-    { id: 'ca-samsync-site', title: 'ca-samsync-site', subtitle: 'SAMSync Web Proxy (:80)', x: 24, y: 138, w: 196, h: 66, statusColor: health?.samsyncSiteUrl ? 'var(--green-fg)' : 'var(--muted)' },
+    { id: 'ca-samsync-site', title: 'ca-samsync-site', subtitle: 'SAMSync Web Proxy (:8080)', x: 24, y: 138, w: 196, h: 66, statusColor: health?.samsyncSiteUrl ? 'var(--green-fg)' : 'var(--muted)' },
     { id: 'ca-orbit-site', title: 'ca-orbit-site', subtitle: 'ORBIT Web Proxy (:8080)', x: 24, y: 222, w: 196, h: 66, statusColor: health?.orbitSiteUrl ? 'var(--green-fg)' : 'var(--muted)' },
     { id: 'ca-n8n', title: 'ca-n8n-dev', subtitle: 'Visual Workflows (:5678)', x: 24, y: 306, w: 196, h: 66, statusColor: health?.visualWorkflowUrl ? 'var(--amber-fg)' : 'var(--muted)' },
 
@@ -288,9 +288,9 @@ export const DatabaseSchemaDiagram: React.FC<DatabaseSchemaDiagramProps> = ({
           NO DIRECT CROSS-SCHEMA FKs
         </text>
 
-        {schemaCard('shared', 'shared.* (21 tables + 1 view)', 'accounts · contacts · cases · connector_records', 270, 22, 340, 86, 'var(--green-fg)')}
-        {schemaCard('samsync', 'samsync.* (18 tables)', 'master_servers · documents · tasks · calendar', 28, 142, 276, 80, 'var(--info-fg)')}
-        {schemaCard('orbit', 'orbit.* (10 tables)', 'platform_checks · signals · metrics_daily · qbr', 576, 142, 276, 80, 'var(--amber-fg)')}
+        {schemaCard('shared', 'shared.* (30 tables + views)', 'accounts · cases · renewals · document versions', 270, 22, 340, 86, 'var(--green-fg)')}
+        {schemaCard('samsync', 'samsync.* (20 tables)', 'documents · tasks · calendar · activities', 28, 142, 276, 80, 'var(--info-fg)')}
+        {schemaCard('orbit', 'orbit.* (11 tables)', 'platform_checks · signals · metrics_daily · qbr', 576, 142, 276, 80, 'var(--amber-fg)')}
         {schemaCard('platform', 'platform.* (9 tables)', 'connection_secrets (isolated) · outbound_sync_jobs · test_logs', 250, 230, 380, 72, 'var(--accent)')}
       </svg>
     </div>

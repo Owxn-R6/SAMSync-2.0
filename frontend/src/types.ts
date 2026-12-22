@@ -167,6 +167,26 @@ export interface AccountRenewal {
   note: string;
   applicableProductIds: string[];
   productAllocations: RenewalProductAllocation[];
+  /** Issue #136: the accountable SAMSync user's id, or empty. */
+  ownerUserId?: string;
+  /** The owner's name. Read-only. */
+  ownerName?: string;
+  nextAction?: string;
+  /** yyyy-MM-dd, or empty. */
+  nextActionDue?: string;
+  outcome?: RenewalOutcome;
+}
+
+/** Issue #136: how a renewal ended up, or Open while it's being worked. */
+export const RENEWAL_OUTCOMES = ['Open', 'Renewed', 'At risk', 'Lost', 'Deferred'] as const;
+export type RenewalOutcome = (typeof RENEWAL_OUTCOMES)[number];
+
+/** A renewal whose follow-up still matters: it has a due next action and isn't settled. */
+export const renewalNeedsFollowUp = (r: AccountRenewal): boolean =>
+  !!r.nextActionDue && (r.outcome ?? 'Open') !== 'Renewed' && r.outcome !== 'Lost';
+export interface DataQualityReport {
+  total: number;
+  checks: { key: string; label: string; count: number; items: { id: string; name: string; link: string }[] }[];
 }
 
 export interface ConsultancyProject {
@@ -316,6 +336,18 @@ export interface AtlasSettings {
   historicSoftwareUsageMeteringMonths: number;
 }
 
+/** Issue #137: a document's review state and sign-off. */
+export interface DocumentReview {
+  status: 'In review' | 'Changes requested' | 'Approved';
+  submittedBy?: string | null;
+  submittedByUserId?: string | null;
+  submittedAt?: string | null;
+  reviewedBy?: string | null;
+  reviewedAt?: string | null;
+  note?: string | null;
+  snapshotId?: string | null;
+}
+
 export interface SamDocument {
   id: string;
   documentName: string;
@@ -332,11 +364,14 @@ export interface SamDocument {
     | 'Atlas Buildsheet'
     | 'Atlas Healthcheck'
     | 'Standard Consultancy'
+    | 'Statement of Work'
     | 'ORBIT QBR Pack'
     | 'Custom';
   templateId?: string | null;
   customFieldsJson?: string;
   frozenSnapshotId?: string | null;
+  /** Issue #137: review state and sign-off. Read-only; changed through the review endpoints. */
+  review?: DocumentReview | null;
   generatedFileName: string;
   orderReference: string;
   purchaseOrderNumber: string;
@@ -359,6 +394,8 @@ export interface SamDocument {
   atlasSettings: AtlasSettings;
   /** Template fields with no other home, keyed by template tag. See data/templateFieldGroups.ts. */
   templateFields: Record<string, string>;
+  /** Guided-question answers (#202) that switch template blocks on/off and fill {{answers.key}}. */
+  answers?: Record<string, string | string[]>;
 }
 
 export interface CustomFieldDefinition {
@@ -368,6 +405,20 @@ export interface CustomFieldDefinition {
   defaultValue?: string | null;
   required: boolean;
   options?: string[] | null;
+  /** A guided question: saved in SamDocument.answers, not in customFieldsJson. */
+  answer?: boolean;
+  /** The questions form only asks when this matches. */
+  showWhen?: ShowWhenRule | null;
+}
+
+/** Matches backend ShowWhenRule. */
+export interface ShowWhenRule {
+  field?: string | null;
+  op?: string | null;
+  value?: string | null;
+  values?: string[] | null;
+  all?: ShowWhenRule[] | null;
+  any?: ShowWhenRule[] | null;
 }
 
 export interface PublishedTemplateSummary {
@@ -402,6 +453,10 @@ export interface DocumentPreviewResponse {
 export interface DocumentSnapshotSummary {
   id: string;
   versionNumber: number;
+  /** major.minor, e.g. "1.2". */
+  versionLabel?: string;
+  /** Why a new version was started after a Final. */
+  changeReason?: string | null;
   status: 'Draft' | 'Final';
   isFrozen: boolean;
   createdAt: string;
@@ -415,6 +470,7 @@ export interface GeneratePdfResponse {
   snapshotId: string;
   documentId: string;
   versionNumber: number;
+  versionLabel?: string;
   status: 'Draft' | 'Final';
   isFrozen: boolean;
   templateId?: string | null;
@@ -454,23 +510,24 @@ export interface MasterServer {
   }[];
 }
 
-export interface BugReport {
-  id: string;
-  title: string;
-  description: string;
-  repeatable: boolean;
-  severity: 'Low' | 'Medium' | 'High';
-  createdBy: string;
-  createdOn: string;
-}
-
-export interface FeatureRequest {
-  id: string;
-  title: string;
-  description: string;
-  priority: 'Low' | 'Medium' | 'High';
-  requestedBy: string;
-  createdOn: string;
+/** Issue #141: an AI summary of a ServiceNow case. Advisory only. */
+export interface CaseAiSummary {
+  status: 'Pending' | 'Ready' | 'Failed';
+  generatedAt?: string | null;
+  /** ServiceNow updated the case after the summary was made. */
+  stale: boolean;
+  /** Someone asked for a new summary and it hasn't run yet. */
+  queued: boolean;
+  error?: string | null;
+  summary?: {
+    what_has_been_done: string[];
+    next_actions: { action: string; priority: 'High' | 'Medium' | 'Low' }[];
+    waiting_on: 'Us' | 'Customer' | 'Vendor' | 'Unknown';
+    risk: { level: 'Low' | 'Medium' | 'High'; reason: string };
+    key_facts: string[];
+    /** "Category > Subcategory" from the fixed list. Missing on summaries made before categories. */
+    category?: string;
+  } | null;
 }
 
 export interface SupportCase {
@@ -483,11 +540,16 @@ export interface SupportCase {
   customerReference?: string;
   contactName: string;
   assignedUser: string;
+  /** The linked SAMSync user, when the assignee is one. Read-only. */
+  assignedUserId?: string | null;
   isActive: boolean;
   priority: 'P1' | 'P2' | 'P3' | 'P4';
   state: 'Open' | 'Awaiting Customer' | 'Resolved' | 'Closed';
+  /** Issue #141: support category from GET /cases/categories, set by the AI summary or a user. */
   category: string;
   subcategory: string;
+  /** Who set the category: the AI summary or a user (whose choice the AI never changes). */
+  categorySetBy?: 'AI' | 'User' | null;
   shortDescription: string;
   description: string;
   closeNotes: string;
@@ -499,6 +561,8 @@ export interface SupportCase {
   lastUpdatedAt?: string;
   /** Raised with a vendor (e.g. Flexera): no ServiceNow ID or "Updated On SN", never pushed to ServiceNow. */
   isVendorCase: boolean;
+  /** Issue #141: the latest AI summary, if any. Read-only. */
+  aiSummary?: CaseAiSummary | null;
   /** Where the case came from: ServiceNow, Flexera, Internal, ... Read-only. */
   caseSource?: string;
   resolvedAt?: string;
@@ -567,9 +631,25 @@ export interface NoteAttachment {
   dataUrl: string;
 }
 
+export interface AccountActivity {
+  id: string;
+  accountId: string;
+  type: string;
+  /** yyyy-MM-dd */
+  date: string;
+  attendees: string;
+  summary: string;
+  outcome: string;
+  followUpDate?: string | null;
+  followUpOwner?: string | null;
+  followUpDone: boolean;
+  authorName: string;
+  canEdit: boolean;
+}
+
 export interface TimelineNote {
   id: string;
-  entityType: 'Account' | 'Project' | 'Case';
+  entityType: 'Account' | 'Project' | 'Case' | 'Renewal';
   entityId: string;
   authorName: string;
   authorRole: RoleName;
@@ -1012,4 +1092,23 @@ export interface CapturedReleasePage {
   productSlug: string;
   releases: { version: string; releaseDate: string }[];
   saved: boolean;
+}
+
+/** Issue #172: one warning sign on an account, from SAMSync's own data (GET /api/accounts/health). It never changes the score. */
+export interface HealthSignal {
+  key: string;
+  label: string;
+  fired: boolean;
+  value: string;
+}
+
+export type HealthRag = 'Green' | 'Amber' | 'Red';
+
+/** The score, its colour and when it was read are ORBIT's, as ORBIT saved them, and null until ORBIT has scored the customer. */
+export interface AccountHealth {
+  accountId: string;
+  score: number | null;
+  rag: HealthRag | null;
+  checkedAt: string | null;
+  signals: HealthSignal[];
 }

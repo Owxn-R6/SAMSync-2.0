@@ -1,10 +1,10 @@
 // Aternity DEX: everything this team's page, its door on the Briefing and its Team actions show
-// n: name, c: colour, src: what feeds it, job: the line under the title, kpis: the four numbers, areas: the three lists,
+// n: name, c: colour, c2: the second colour in the light behind its pages (shared/light.js), job: the line under the title, kpis: the four numbers, areas: the three lists,
 // cols: the columns in the customer table, sort: its order. A list row is [title, detail, pill, pill colour, customer it opens]
-// A number in kpis is [words, number, how to show it ('' plain, 'pct', 'gbp'), small words, colour (good green, up red)]. Pill colours: r red, a amber, g green, '' grey
+// A number in kpis is [words, number, how to show it ('' plain, 'pct', 'gbp'), small words, colour (good green, up red), who makes it up (every-team/open-numbers.js)]. Pill colours: r red, a amber, g green, '' grey
 // A row in actions has c customer, t what to do, s small line, src colour of the dot, when or pill on the right, who it's with, act: 1 for a Reply button
 // SAMPLE: every number on this page. The DEX score is dx() in every-team/team-numbers.js, so when Aternity is connected, that's the one place to change
-const TEAM_DEX = { k: 'dex', n: 'Aternity DEX', c: '#20c4b5', src: ['Aternity', 'ServiceNow'], note: "Riverbed Aternity isn't connected yet, so this page shows sample numbers.",
+const TEAM_DEX = { k: 'dex', n: 'Aternity DEX', c: '#20c4b5', c2: '#2b7bff', note: "Riverbed Aternity isn't connected yet, so this page shows sample numbers.",
   job: "Part of Delivery, with its own goals: monitors each customer's platform, and takes the reports, bugs and fixes they raise to Nuavis.",
   // Its boxes on How ORBIT works: its line, the sources that feed it, and what it does with them
   how: { line: 'Monitors device health, apps and DEX score', feeds: ['aternity', 'snow'], does: ['Take customer issues', 'to Nuavis and follow up'] },
@@ -12,8 +12,8 @@ const TEAM_DEX = { k: 'dex', n: 'Aternity DEX', c: '#20c4b5', src: ['Aternity', 
   menu: ['health', 'eng'], eng: ['Aternity'],
   // What Customer health means to this team. Each setting is explained in every-team/customer-health.js. Devices in poor health are worked out the same way as the number at the top of the main page
   health: { line: 'Device experience (DEX) score out of 100, lowest first', words: ['Poor experience', 'Need attention', 'Good experience'], score: dx, band: (c) => lvl(dx(c)),
-    tags: (c) => areaRows('dex', 2).filter((r) => r[0] === c.n).map((r) => r[1]), side: (c) => `<b>${Math.round(c.dev * (dx(c) < 55 ? 0.18 : 0.03)).toLocaleString('en-GB')}</b> devices in poor health` },
-  kpis: () => [['Average DEX score', Math.round(avg(CUST.map(dx))), '', 'out of 100'], ['Devices in poor health', Math.round(CUST.reduce((s, c) => s + (dx(c) < 55 ? c.dev * 0.18 : c.dev * 0.03), 0)), '', 'slow, crashing or full', 'up'], ['App crashes this week', 1284, '', '−9% on last week', 'good'], ['Issues with Nuavis', 3, '', 'raised by customers']],
+    tags: (c) => areaRows('dex', 2).filter((r) => r[0] === c.n).map((r) => r[1]), side: (c) => `<b>${poorDev(c).toLocaleString('en-GB')}</b> devices in poor health` },
+  kpis: () => { const all = averages(CUST, dx), poor = adds(CUST, poorDev); return [['Average DEX score', total(all), '', 'out of 100', '', all], ['Devices in poor health', total(poor), '', 'slow, crashing or full', 'up', poor], ['App crashes this week', 1284, '', '−9% on last week', 'good'], ['Issues with Nuavis', 3, '', 'raised by customers']]; },
   areas: () => [
     ['Lowest DEX score', 'where people struggle most', CUST.slice().sort((a, b) => dx(a) - dx(b)).slice(0, 5).map((c) => [c.n, `${c.dev.toLocaleString('en-GB')} devices`, dx(c) + '/100', dx(c) < 55 ? 'r' : 'a'])],
     // SAMPLE: typed in by hand, like the list under it

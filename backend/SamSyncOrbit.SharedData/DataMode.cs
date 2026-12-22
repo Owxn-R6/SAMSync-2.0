@@ -146,11 +146,11 @@ public static class DataModeServiceCollectionExtensions
             var demo = sp.GetRequiredService<ActiveDataMode>().IsDemo;
             if (demo && string.IsNullOrWhiteSpace(demoConnection))
                 throw new DataModeUnavailableException("Demo mode is on but ConnectionStrings__Demo is not set.");
-            options.UseNpgsql(demo ? demoConnection : liveConnection).UseSnakeCaseNamingConvention();
+            options.UseSharedPostgres((demo ? demoConnection : liveConnection)!);
         });
         services.AddKeyedScoped(DataModes.LiveDbKey, (sp, _) =>
         {
-            var builder = new DbContextOptionsBuilder<PlatformDbContext>().UseNpgsql(liveConnection).UseSnakeCaseNamingConvention();
+            var builder = new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(liveConnection);
             configureLive?.Invoke(sp, builder);
             return new PlatformDbContext(builder.Options);
         });
@@ -160,4 +160,13 @@ public static class DataModeServiceCollectionExtensions
     /// <summary>The live-database context: the keyed one when demo mode is wired up, otherwise the only one there is.</summary>
     public static PlatformDbContext? GetLivePlatformDb(this IServiceProvider services)
         => services.GetKeyedService<PlatformDbContext>(DataModes.LiveDbKey) ?? services.GetService<PlatformDbContext>();
+}
+
+/// <summary>Issue #141: AI case summary settings, shared by the summary worker, SAMSync's API and the admin console.</summary>
+public static class AiSummaries
+{
+    public const string ModeKey = "ai_summaries_mode";
+    public const string DailyLimitKey = "ai_summaries_daily_limit";
+    public const string AuditAction = "CaseSummaryGenerated";
+    public static readonly string[] Modes = ["off", "manual", "automatic"];
 }

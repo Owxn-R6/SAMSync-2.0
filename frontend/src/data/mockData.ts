@@ -4,10 +4,8 @@ import {
   AccountProduct,
   AccountRenewal,
   AppUser,
-  BugReport,
   ConsultancyProject,
   ConsultancyTask,
-  FeatureRequest,
   MasterServer,
   SamDocument,
   ServiceNowAccountMapping,
@@ -88,7 +86,7 @@ export const mockAccounts: Account[] = [
     hotEscalationLevel: 'Priority Escalation (Level 1)',
     samSupportOwner: 'Samira Patel',
     intelligenceAnalyst: 'Hannah Wright',
-    l3Escalation: 'Owen Harrison',
+    l3Escalation: 'Sam Taylor',
     itxmSpecialist: 'Daniel Cho',
     accountManager: 'Claire Bennett',
     primaryContactId: 'cnt-001',
@@ -136,9 +134,9 @@ export const mockAccounts: Account[] = [
     serviceNowId: 'SN-ACC-3315',
     isHotCustomer: true,
     hotEscalationLevel: 'Executive Watch',
-    samSupportOwner: 'Owen Harrison',
+    samSupportOwner: 'Sam Taylor',
     intelligenceAnalyst: 'Hannah Wright',
-    l3Escalation: 'Owen Harrison',
+    l3Escalation: 'Sam Taylor',
     itxmSpecialist: 'Priya Nair',
     accountManager: 'Claire Bennett',
     billingSchedule: 'Milestone',
@@ -162,7 +160,7 @@ export const mockAccounts: Account[] = [
     isHotCustomer: false,
     samSupportOwner: 'Samira Patel',
     intelligenceAnalyst: 'Liam Turner',
-    l3Escalation: 'Owen Harrison',
+    l3Escalation: 'Sam Taylor',
     itxmSpecialist: 'Priya Nair',
     accountManager: 'Oliver Grant',
     primaryContactId: 'cnt-004',
@@ -292,7 +290,7 @@ export const mockProjects: ConsultancyProject[] = [
     accountId: 'acc-001',
     accountName: 'Northbridge Financial Group',
     consultant: 'Alex Mercer',
-    ownerName: 'Owen Harrison',
+    ownerName: 'Sam Taylor',
     status: 'In Progress',
     workType: 'Healthcheck',
     estimatedHours: 24,
@@ -311,8 +309,8 @@ export const mockProjects: ConsultancyProject[] = [
     projectName: 'Caledonia Snow Atlas Migration',
     accountId: 'acc-003',
     accountName: 'Caledonia Energy Partners',
-    consultant: 'Owen Harrison',
-    ownerName: 'Owen Harrison',
+    consultant: 'Sam Taylor',
+    ownerName: 'Sam Taylor',
     status: 'Awaiting Sign-Off',
     workType: 'Migration',
     estimatedHours: 40,
@@ -377,7 +375,7 @@ export const mockTasks: ConsultancyTask[] = [
     status: 'New',
     estimatedHours: 4,
     bookedDate: '2026-12-03',
-    assignedTo: 'Owen Harrison',
+    assignedTo: 'Sam Taylor',
   },
 ];
 
@@ -532,7 +530,7 @@ export const mockDocuments: SamDocument[] = [
     accountName: 'Caledonia Energy Partners',
     projectId: 'prj-002',
     projectName: 'Caledonia Snow Atlas Migration',
-    consultant: 'Owen Harrison',
+    consultant: 'Sam Taylor',
     documentDate: '2026-11-12',
     status: 'Final',
     format: 'Atlas Buildsheet',
@@ -708,55 +706,6 @@ export const mockServers: MasterServer[] = [
   },
 ];
 
-export const mockBugs: BugReport[] = [
-  {
-    id: 'bug-001',
-    title: 'Server Overview marked Success automations as Critical Red in legacy app',
-    description: 'Resolved in SAMSync 2.0: Success now displays Green and Failed displays Red.',
-    repeatable: true,
-    severity: 'Medium',
-    createdBy: 'Samira Patel',
-    createdOn: '2026-11-20',
-  },
-  {
-    id: 'bug-002',
-    title: 'Contact import staging skipped rows with hyphenated domains',
-    description: 'Needs strict email validator check before promotion.',
-    repeatable: true,
-    severity: 'High',
-    createdBy: 'Owen Harrison',
-    createdOn: '2026-11-29',
-  },
-  {
-    id: 'bug-003',
-    title: 'Project Tasks status defaulted to blank during auto-create',
-    description: 'Fixed by enforcing default status in SAMSync 2.0.',
-    repeatable: false,
-    severity: 'Low',
-    createdBy: 'Alex Mercer',
-    createdOn: '2026-11-25',
-  },
-];
-
-export const mockFeatures: FeatureRequest[] = [
-  {
-    id: 'ftr-001',
-    title: 'Unified login with internal colleague web app',
-    description: 'Share Entra ID OIDC SSO and customer crosswalk across both portals.',
-    priority: 'High',
-    requestedBy: 'Owen Harrison',
-    createdOn: '2026-11-15',
-  },
-  {
-    id: 'ftr-002',
-    title: 'In-browser HTML preview before PDF export',
-    description: 'Allow consultants to review rendered Healthcheck sections before generating PDF.',
-    priority: 'Medium',
-    requestedBy: 'Alex Mercer',
-    createdOn: '2026-11-26',
-  },
-];
-
 export const mockCases: SupportCase[] = [
   {
     id: 'cas-001',
@@ -830,7 +779,7 @@ export const mockMappings: ServiceNowAccountMapping[] = [
 ];
 
 export const mockUsers: AppUser[] = [
-  { id: 'usr-001', fullName: 'Owen Harrison', email: 'owenha@softcat.com', role: 'Admin', teamName: 'SAM Technical', specialties: 'Snow SLM, Atlas, Architecture', serviceNowId: 'sn-usr-101', isActive: true },
+  { id: 'usr-001', fullName: 'Sam Taylor', email: 'sam.taylor@example.com', role: 'Admin', teamName: 'SAM Technical', specialties: 'Snow SLM, Atlas, Architecture', serviceNowId: 'sn-usr-101', isActive: true },
   { id: 'usr-002', fullName: 'Alex Mercer', email: 'alexme@softcat.com', role: 'Consultant', teamName: 'SAM Consultancy', specialties: 'Snow Healthcheck, Flexera', serviceNowId: 'sn-usr-102', isActive: true },
   { id: 'usr-003', fullName: 'Samira Patel', email: 'samirapa@softcat.com', role: 'Support', teamName: 'SAM Support', specialties: 'SIM Connectors, ServiceNow', serviceNowId: 'sn-usr-103', isActive: true },
   { id: 'usr-004', fullName: 'Jordan Blake', email: 'jordanbl@softcat.com', role: 'CJT', teamName: 'CJT Operations', specialties: 'SOW, Invoicing', isActive: true },

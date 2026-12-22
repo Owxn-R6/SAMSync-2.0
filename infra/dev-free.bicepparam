@@ -17,7 +17,8 @@ param postgresStorageSizeGb = 32
 param minReplicas = 0
 // One warm replica of each user-facing app, 7am to 7pm UK time, Monday to Friday
 param keepWarmDuringWorkHours = true
-param logDailyCapGb = '0.15'
+param logDailyCapGb = '0.5'
+param alertEmail = readEnvironmentVariable('ALERT_EMAIL', '')
 
 // Enterprise features disabled in $0 Dev
 param enableAcr = false

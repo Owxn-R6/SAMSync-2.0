@@ -10,10 +10,12 @@ public sealed class ScheduledAutomationWorker(
     IServiceScopeFactory scopeFactory,
     IHttpClientFactory httpClientFactory,
     IConfiguration configuration,
-    ILogger<ScheduledAutomationWorker> logger) : BackgroundService
+    ILogger<ScheduledAutomationWorker> logger,
+    IJobLock jobLock) : BackgroundService
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
-    private readonly SemaphoreSlim _runLock = new(1, 1);
+    // Every rule run holds this, on whichever replica: rules share handlers, so two must not overlap
+    private const string RunLock = "automation:rules";
     private readonly string? _notifyEngineUrl = configuration["NOTIFY_ENGINE_URL"]?.Trim().TrimEnd('/');
     private readonly string? _internalKey = configuration["INTERNAL_SERVICE_KEY"]?.Trim();
 
@@ -47,14 +49,18 @@ public sealed class ScheduledAutomationWorker(
     {
         using var scope = scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
-        await AutomationBootstrap.EnsureSchemaAndSeedAsync(db, logger, ct);
+        await AutomationBootstrap.EnsureSchemaAndSeedAsync(db, logger, ct, jobLock);
     }
 
-    private async Task RunDueScheduledRulesAsync(CancellationToken ct)
+    public async Task RunDueScheduledRulesAsync(CancellationToken ct)
     {
+        // Another replica is already running rules: skip, and look again in a minute
+        await using var turn = await jobLock.AcquireAsync(RunLock, wait: false, ct);
+        if (turn is null) return;
+
         using var scope = scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
-        await AutomationBootstrap.EnsureSchemaAndSeedAsync(db, logger, ct);
+        await AutomationBootstrap.EnsureSchemaAndSeedAsync(db, logger, ct, jobLock);
 
         var now = DateTimeOffset.UtcNow;
         var scheduledRules = await db.AutomationRules.AsNoTracking()
@@ -69,7 +75,7 @@ public sealed class ScheduledAutomationWorker(
             var isDue = !rule.LastRunAt.HasValue || (now - rule.LastRunAt.Value).TotalMinutes >= intervalMinutes;
             if (isDue)
             {
-                await RunRuleAsync(rule.Id, "Schedule", ct);
+                await RunRuleLockedAsync(rule.Id, "Schedule", ct);
             }
         }
     }
@@ -78,7 +84,7 @@ public sealed class ScheduledAutomationWorker(
     {
         using var scope = scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
-        await AutomationBootstrap.EnsureSchemaAndSeedAsync(db, logger, ct);
+        await AutomationBootstrap.EnsureSchemaAndSeedAsync(db, logger, ct, jobLock);
 
         var matchingRule = await db.AutomationRules.AsNoTracking()
             .FirstOrDefaultAsync(r => r.JobKey == jobName, ct);
@@ -88,127 +94,118 @@ public sealed class ScheduledAutomationWorker(
             return await RunRuleAsync(matchingRule.Id, triggerSource, ct);
         }
 
-        await _runLock.WaitAsync(ct);
+        await using var turn = await jobLock.AcquireAsync(RunLock, wait: true, ct);
+        var bus = scope.ServiceProvider.GetRequiredService<IMessageBus>();
+        var targetApp = jobName.StartsWith("orbit.", StringComparison.OrdinalIgnoreCase) ? "orbit" : "samsync";
+        var run = new PlatformAutomationJobRun
+        {
+            Id = Guid.NewGuid(),
+            JobName = jobName,
+            TargetApp = targetApp,
+            TriggerSource = triggerSource,
+            Status = "Running",
+            StartedAt = DateTimeOffset.UtcNow
+        };
+        db.AutomationJobRuns.Add(run);
+        await db.SaveChangesAsync(ct);
+
         try
         {
-            var bus = scope.ServiceProvider.GetRequiredService<IMessageBus>();
-            var targetApp = jobName.StartsWith("orbit.", StringComparison.OrdinalIgnoreCase) ? "orbit" : "samsync";
-            var run = new PlatformAutomationJobRun
-            {
-                Id = Guid.NewGuid(),
-                JobName = jobName,
-                TargetApp = targetApp,
-                TriggerSource = triggerSource,
-                Status = "Running",
-                StartedAt = DateTimeOffset.UtcNow
-            };
-            db.AutomationJobRuns.Add(run);
+            var (summary, publishedNotification) = await ExecuteBuiltInHandlerAsync(
+                jobName,
+                run.Id,
+                "{}",
+                db,
+                bus,
+                ct);
+            run.Status = "Succeeded";
+            run.FinishedAt = DateTimeOffset.UtcNow;
+            run.SummaryJson = JsonSerializer.Serialize(summary, JsonOptions);
             await db.SaveChangesAsync(ct);
 
-            try
+            if (publishedNotification)
             {
-                var (summary, publishedNotification) = await ExecuteBuiltInHandlerAsync(
-                    jobName,
-                    run.Id,
-                    "{}",
-                    db,
-                    bus,
-                    ct);
-                run.Status = "Succeeded";
-                run.FinishedAt = DateTimeOffset.UtcNow;
-                run.SummaryJson = JsonSerializer.Serialize(summary, JsonOptions);
-                await db.SaveChangesAsync(ct);
-
-                if (publishedNotification)
-                {
-                    WakeNotifyEngineFireAndForget();
-                }
-
-                return run;
+                WakeNotifyEngineFireAndForget();
             }
-            catch (Exception ex) when (!ct.IsCancellationRequested)
-            {
-                run.Status = "Failed";
-                run.FinishedAt = DateTimeOffset.UtcNow;
-                run.SummaryJson = JsonSerializer.Serialize(new { error = ex.Message }, JsonOptions);
-                await db.SaveChangesAsync(ct);
-                return run;
-            }
+
+            return run;
         }
-        finally
+        catch (Exception ex) when (!ct.IsCancellationRequested)
         {
-            _runLock.Release();
+            run.Status = "Failed";
+            run.FinishedAt = DateTimeOffset.UtcNow;
+            run.SummaryJson = JsonSerializer.Serialize(new { error = ex.Message }, JsonOptions);
+            await db.SaveChangesAsync(ct);
+            return run;
         }
     }
 
     public async Task<PlatformAutomationJobRun> RunRuleAsync(Guid ruleId, string triggerSource, CancellationToken ct)
     {
-        await _runLock.WaitAsync(ct);
+        await using var turn = await jobLock.AcquireAsync(RunLock, wait: true, ct);
+        return await RunRuleLockedAsync(ruleId, triggerSource, ct);
+    }
+
+    private async Task<PlatformAutomationJobRun> RunRuleLockedAsync(Guid ruleId, string triggerSource, CancellationToken ct)
+    {
+        using var scope = scopeFactory.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var bus = scope.ServiceProvider.GetRequiredService<IMessageBus>();
+
+        await AutomationBootstrap.EnsureSchemaAndSeedAsync(db, logger, ct, jobLock);
+
+        var rule = await db.AutomationRules.FirstOrDefaultAsync(r => r.Id == ruleId, ct)
+            ?? throw new KeyNotFoundException($"Automation rule '{ruleId}' was not found.");
+
+        var run = new PlatformAutomationJobRun
+        {
+            Id = Guid.NewGuid(),
+            JobName = rule.IsBuiltIn ? rule.JobKey : $"rule:{rule.Name}",
+            TargetApp = rule.TargetApp,
+            TriggerSource = triggerSource,
+            Status = "Running",
+            StartedAt = DateTimeOffset.UtcNow
+        };
+        db.AutomationJobRuns.Add(run);
+        await db.SaveChangesAsync(ct);
+
         try
         {
-            using var scope = scopeFactory.CreateScope();
-            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
-            var bus = scope.ServiceProvider.GetRequiredService<IMessageBus>();
+            var (summary, publishedNotification) = rule.IsBuiltIn
+                ? await ExecuteBuiltInHandlerAsync(rule.JobKey, run.Id, rule.ConditionsJson, db, bus, ct)
+                : await ExecuteCustomActionsAsync(rule, run.Id, db, bus, ct);
 
-            await AutomationBootstrap.EnsureSchemaAndSeedAsync(db, logger, ct);
+            var now = DateTimeOffset.UtcNow;
+            run.Status = "Succeeded";
+            run.FinishedAt = now;
+            run.SummaryJson = JsonSerializer.Serialize(summary, JsonOptions);
 
-            var rule = await db.AutomationRules.FirstOrDefaultAsync(r => r.Id == ruleId, ct)
-                ?? throw new KeyNotFoundException($"Automation rule '{ruleId}' was not found.");
+            rule.LastRunAt = now;
+            rule.LastRunStatus = "Succeeded";
+            rule.UpdatedAt = now;
 
-            var run = new PlatformAutomationJobRun
-            {
-                Id = Guid.NewGuid(),
-                JobName = rule.IsBuiltIn ? rule.JobKey : $"rule:{rule.Name}",
-                TargetApp = rule.TargetApp,
-                TriggerSource = triggerSource,
-                Status = "Running",
-                StartedAt = DateTimeOffset.UtcNow
-            };
-            db.AutomationJobRuns.Add(run);
             await db.SaveChangesAsync(ct);
 
-            try
+            if (publishedNotification)
             {
-                var (summary, publishedNotification) = rule.IsBuiltIn
-                    ? await ExecuteBuiltInHandlerAsync(rule.JobKey, run.Id, rule.ConditionsJson, db, bus, ct)
-                    : await ExecuteCustomActionsAsync(rule, run.Id, db, bus, ct);
-
-                var now = DateTimeOffset.UtcNow;
-                run.Status = "Succeeded";
-                run.FinishedAt = now;
-                run.SummaryJson = JsonSerializer.Serialize(summary, JsonOptions);
-
-                rule.LastRunAt = now;
-                rule.LastRunStatus = "Succeeded";
-                rule.UpdatedAt = now;
-
-                await db.SaveChangesAsync(ct);
-
-                if (publishedNotification)
-                {
-                    WakeNotifyEngineFireAndForget();
-                }
-
-                return run;
+                WakeNotifyEngineFireAndForget();
             }
-            catch (Exception ex) when (!ct.IsCancellationRequested)
-            {
-                var now = DateTimeOffset.UtcNow;
-                run.Status = "Failed";
-                run.FinishedAt = now;
-                run.SummaryJson = JsonSerializer.Serialize(new { error = ex.Message }, JsonOptions);
 
-                rule.LastRunAt = now;
-                rule.LastRunStatus = "Failed";
-                rule.UpdatedAt = now;
-
-                await db.SaveChangesAsync(ct);
-                return run;
-            }
+            return run;
         }
-        finally
+        catch (Exception ex) when (!ct.IsCancellationRequested)
         {
-            _runLock.Release();
+            var now = DateTimeOffset.UtcNow;
+            run.Status = "Failed";
+            run.FinishedAt = now;
+            run.SummaryJson = JsonSerializer.Serialize(new { error = ex.Message }, JsonOptions);
+
+            rule.LastRunAt = now;
+            rule.LastRunStatus = "Failed";
+            rule.UpdatedAt = now;
+
+            await db.SaveChangesAsync(ct);
+            return run;
         }
     }
 
@@ -247,6 +244,21 @@ public sealed class ScheduledAutomationWorker(
         {
             renewal.IsExpired = true;
             renewal.UpdatedAt = now;
+        }
+
+        // Issue #28: publishing saves, so the expiry and its notification are written together
+        var notified = false;
+        if (due.Count > 0)
+        {
+            await bus.PublishAsync("samsync", "samsync.renewal.expired", new
+            {
+                expiredCount = due.Count,
+                recipientRoles = new[] { "Admin", "Lead" },
+                title = "Expired Renewals Marked",
+                message = $"{due.Count} customer renewal(s) passed their end date and were marked expired.",
+                deepLinkUrl = "/accounts"
+            }, ct: ct);
+            notified = true;
         }
 
         await db.SaveChangesAsync(ct);
@@ -290,20 +302,6 @@ public sealed class ScheduledAutomationWorker(
             {
                 await db.SaveChangesAsync(ct);
             }
-        }
-
-        var notified = false;
-        if (due.Count > 0)
-        {
-            await bus.PublishAsync("samsync", "samsync.renewal.expired", new
-            {
-                expiredCount = due.Count,
-                recipientRoles = new[] { "Admin", "Lead" },
-                title = "Expired Renewals Marked",
-                message = $"{due.Count} customer renewal(s) passed their end date and were marked expired.",
-                deepLinkUrl = "/accounts"
-            }, ct: ct);
-            notified = true;
         }
 
         return (new
@@ -371,7 +369,6 @@ public sealed class ScheduledAutomationWorker(
 
         if (spawnedTasks > 0)
         {
-            await db.SaveChangesAsync(ct);
             await bus.PublishAsync("samsync", "samsync.consultancy.tasks_spawned", new
             {
                 projectsSeeded = touchedProjects,
@@ -381,6 +378,7 @@ public sealed class ScheduledAutomationWorker(
                 message = $"Automation created {spawnedTasks} checklist task(s) across {touchedProjects} project(s).",
                 deepLinkUrl = "/tasks"
             }, ct: ct);
+            await db.SaveChangesAsync(ct);
         }
 
         return (new

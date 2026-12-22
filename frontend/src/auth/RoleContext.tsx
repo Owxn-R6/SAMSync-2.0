@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { CSRF_HEADER, isLocalDevHost } from '../api/client';
 import { AppUser, AuthUser, ImpersonationInfo, RoleName } from '../types';
+import { clearCustomerData } from './clearCustomerData';
 
 export type PermissionAction =
   | 'accounts:write'
@@ -9,12 +10,13 @@ export type PermissionAction =
   | 'accounts:delete'
   | 'consultancy:write'
   | 'consultancy:finance'
+  | 'tasks:write'
   | 'documents:write'
   | 'cases:write'
   | 'cases:delete'
   | 'mappings:write'
-  | 'bugs:write'
   | 'users:manage'
+  | 'dataquality:read'
   | 'reporting:export'
   | 'pages:edit'
   | 'automation:manage'
@@ -27,16 +29,17 @@ export type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated' | 'loca
 const ROLE_PERMISSIONS: Record<RoleName, PermissionAction[]> = {
   Admin: [
     'accounts:write',
+    'dataquality:read',
     'accounts:lists',
     'accounts:retire',
     'accounts:delete',
     'consultancy:write',
     'consultancy:finance',
+    'tasks:write',
     'documents:write',
     'cases:write',
     'cases:delete',
     'mappings:write',
-    'bugs:write',
     'users:manage',
     'reporting:export',
     'pages:edit',
@@ -47,15 +50,16 @@ const ROLE_PERMISSIONS: Record<RoleName, PermissionAction[]> = {
   ],
   Lead: [
     'accounts:write',
+    'dataquality:read',
     'accounts:lists',
     'accounts:retire',
     'consultancy:write',
     'consultancy:finance',
+    'tasks:write',
     'documents:write',
     'cases:write',
     'cases:delete',
     'mappings:write',
-    'bugs:write',
     'reporting:export',
     'pages:edit',
     'automation:manage',
@@ -66,8 +70,8 @@ const ROLE_PERMISSIONS: Record<RoleName, PermissionAction[]> = {
   Consultant: [
     'accounts:write',
     'consultancy:write',
+    'tasks:write',
     'documents:write',
-    'bugs:write',
     'reporting:export',
     'calendar:write',
     'releases:write',
@@ -76,7 +80,6 @@ const ROLE_PERMISSIONS: Record<RoleName, PermissionAction[]> = {
     'accounts:write',
     'cases:write',
     'mappings:write',
-    'bugs:write',
     'reporting:export',
     'calendar:write',
     'releases:write',
@@ -216,11 +219,14 @@ export const RoleProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     void getInitialAuthCheck().then((result) => {
       if (!active) return;
+      // Covers a session that expired while the app was closed, and copies left by earlier versions
+      if (result.status !== 'local_demo') clearCustomerData();
       setUser(result.user);
       setAuthStatus(result.status);
     });
 
     const onUnauthorized = () => {
+      clearCustomerData();
       setUser(null);
       setDemoImpersonation(null);
       setDemoImpersonatedUser(null);
@@ -268,6 +274,7 @@ export const RoleProvider: React.FC<{ children: React.ReactNode }> = ({ children
         headers: { ...CSRF_HEADER },
       });
     } finally {
+      clearCustomerData();
       setUser(null);
       setDemoImpersonation(null);
       setDemoImpersonatedUser(null);

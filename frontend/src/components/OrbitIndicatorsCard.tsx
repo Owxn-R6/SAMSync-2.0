@@ -2,6 +2,7 @@ import React from 'react';
 import { Activity, ExternalLink, TrendingDown, TrendingUp, Users } from 'lucide-react';
 import { OrbitBand, OrbitIndicators } from '../types';
 import { orbitDate } from './orbitIndicators';
+import { ScoreRing } from './ScoreRing';
 
 // ORBIT's technical health and engagement for one account, on the account screen.
 // Everything shown comes from ORBIT (GET /api/accounts/{id}/orbit reads what ORBIT saved). Nothing is scored or coloured here.
@@ -37,9 +38,11 @@ const Tile: React.FC<{
         <span>{title}</span>
       </div>
       <div className="orbit-tile-score">
-        <strong className={`orbit-score orbit-${band ?? 'unknown'}`} data-scored={band ? 'yes' : 'no'}>
-          {shown}
-        </strong>
+        <ScoreRing score={band ? score : null} band={band ?? 'unknown'}>
+          <strong className={`orbit-score orbit-${band ?? 'unknown'}`} data-scored={band ? 'yes' : 'no'}>
+            {shown}
+          </strong>
+        </ScoreRing>
         <span className={`badge ${BADGE[band ?? 'unknown']}`}>{words[band ?? 'unknown']}</span>
       </div>
       {children && <div className="orbit-tile-note">{children}</div>}

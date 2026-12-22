@@ -26,6 +26,7 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
     public DbSet<SharedTimelineNote> TimelineNotes => Set<SharedTimelineNote>();
     public DbSet<SharedAuditLog> AuditLogs => Set<SharedAuditLog>();
     public DbSet<SharedAppSetting> AppSettings => Set<SharedAppSetting>();
+    public DbSet<SharedCaseSummary> CaseSummaries => Set<SharedCaseSummary>();
     public DbSet<DocumentAsset> DocumentAssets => Set<DocumentAsset>();
     public DbSet<DocumentTheme> DocumentThemes => Set<DocumentTheme>();
     public DbSet<DocumentSectionBlock> DocumentSectionBlocks => Set<DocumentSectionBlock>();
@@ -33,6 +34,7 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
     public DbSet<DocumentSnapshot> DocumentSnapshots => Set<DocumentSnapshot>();
 
     // samsync.*
+    public DbSet<SamAccountActivity> AccountActivities => Set<SamAccountActivity>();
     public DbSet<SamLookupItem> LookupCatalog => Set<SamLookupItem>();
     public DbSet<SamAccountProfile> AccountProfiles => Set<SamAccountProfile>();
     public DbSet<SamHotCustomerPeriod> HotCustomerPeriods => Set<SamHotCustomerPeriod>();
@@ -42,7 +44,6 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
     public DbSet<SamDocumentRecommendation> DocumentRecommendations => Set<SamDocumentRecommendation>();
     public DbSet<SamMasterServer> MasterServers => Set<SamMasterServer>();
     public DbSet<SamServerPerformanceLog> ServerPerformanceLogs => Set<SamServerPerformanceLog>();
-    public DbSet<SamFeedbackItem> FeedbackItems => Set<SamFeedbackItem>();
 
     // orbit.*
     public DbSet<OrbitAccountSetting> OrbitAccountSettings => Set<OrbitAccountSetting>();
@@ -189,10 +190,23 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
             e.Property(x => x.AttachmentsJson).HasColumnType("jsonb");
         });
 
+        modelBuilder.Entity<SamAccountActivity>(e =>
+        {
+            e.ToTable("account_activities", "samsync");
+            e.HasKey(x => x.Id);
+        });
+
         modelBuilder.Entity<SharedAppSetting>(e =>
         {
             e.ToTable("app_settings", "shared");
             e.HasKey(x => x.Key);
+        });
+
+        modelBuilder.Entity<SharedCaseSummary>(e =>
+        {
+            e.ToTable("case_summaries", "shared");
+            e.HasKey(x => x.CaseId);
+            e.Property(x => x.SummaryJson).HasColumnType("jsonb");
         });
 
         modelBuilder.Entity<SharedAuditLog>(e =>
@@ -272,12 +286,6 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
         modelBuilder.Entity<SamServerPerformanceLog>(e =>
         {
             e.ToTable("server_performance_logs", "samsync");
-            e.HasKey(x => x.Id);
-        });
-
-        modelBuilder.Entity<SamFeedbackItem>(e =>
-        {
-            e.ToTable("feedback_items", "samsync");
             e.HasKey(x => x.Id);
         });
 
@@ -467,6 +475,7 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
             e.HasKey(x => x.Id);
             e.Property(x => x.DataSnapshotJson).HasColumnType("jsonb");
             e.Property(x => x.RenderedHtmlSha256).HasColumnName("rendered_html_sha256");
+            e.Ignore(x => x.VersionLabel);
         });
     }
 }
@@ -476,8 +485,19 @@ public static class SharedDataServiceCollectionExtensions
     public static IServiceCollection AddSharedPostgres(this IServiceCollection services, string connectionString)
     {
         services.AddDbContextPool<PlatformDbContext>(options =>
-            options.UseNpgsql(connectionString)
-                   .UseSnakeCaseNamingConvention());
+            options.UseSharedPostgres(connectionString));
         return services;
     }
+
+    /// <summary>Every PlatformDbContext connects this way, so a dropped or busy database is retried (issue #29).
+    /// A transaction you open yourself must run inside <c>Database.CreateExecutionStrategy().ExecuteAsync</c>.</summary>
+    public static DbContextOptionsBuilder<PlatformDbContext> UseSharedPostgres(this DbContextOptionsBuilder<PlatformDbContext> options, string connectionString)
+    {
+        UseSharedPostgres((DbContextOptionsBuilder)options, connectionString);
+        return options;
+    }
+
+    public static DbContextOptionsBuilder UseSharedPostgres(this DbContextOptionsBuilder options, string connectionString)
+        => options.UseNpgsql(connectionString, npgsql => npgsql.EnableRetryOnFailure(3, TimeSpan.FromSeconds(5), null))
+                  .UseSnakeCaseNamingConvention();
 }

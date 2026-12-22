@@ -1,34 +1,40 @@
-/* Every coloured bar in ORBIT: health, engagement, agent versions, Present and project progress (Rob, 18 Dec 2026: "make the colors pop").
+/* Every coloured bar and ring in ORBIT: health, engagement, agent versions, Present and project progress.
+   The lit tip (Rob, 21 Dec 2026): deep colour builds to a bright point exactly where the score ends, so the light means something. Red's light slowly breathes.
    TO ADD A BAR: give its coloured part class="fill g", "fill a", "fill r" or "fill p" (pink, for progress), and this file does the rest.
-   Each colour has three shades, and the bar runs between them: --lo deep, --c ORBIT's own colour, --hi bright. TO CHANGE HOW A COLOUR LOOKS: change it here, once */
-:root { --glow: 1; } [data-theme="light"] { --glow: .55; }   /* Light has a softer glow, so it doesn't look smudged */
-/* Red brightens to pink and amber deepens to gold, never orange, so the two can't be mistaken for each other */
-.r { --lo: #c01f45; --hi: #ff8f9c; } .a { --lo: #e08a1a; --hi: #ffe074; } .g { --lo: #12875f; --hi: #74f7b0; }
-.fill.r, .arc.r, .ebars .r { --c: var(--red); } .fill.a, .arc.a, .ebars .a { --c: var(--amber); } .fill.g, .arc.g, .ebars .g { --c: var(--green); }
-.fill.p { --lo: var(--purple); --c: var(--pink); --hi: #ffb3ec; }
+   Each colour has three shades: --lo deep, --mid the colour itself, --hi bright. TO CHANGE HOW A COLOUR LOOKS: change it here, once.
+   KEEP IN STEP: the shades and the ring with ScoreRing.tsx and .score-ring in SAMSync (frontend/src/components and styles.css) */
+:root { --glow: 1; --white: 88%; --off: 3px; } [data-theme="light"] { --glow: .55; --white: 20%; --off: 0px; }   /* Light has a softer glow and hardly any white at the tip, or it would look like a hole */
+/* Red deepens to crimson and amber to gold, never orange, so the two can't be mistaken for each other */
+.r { --lo: #95112b; --mid: #f4434f; --hi: #ff9aa2; } .a { --lo: #a8690a; --mid: #f7a823; --hi: #ffd978; } .g { --lo: #0c7f4f; --mid: #2fd07f; --hi: #86ffc4; }
+[data-theme="light"] .r { --lo: #98152c; --mid: #dc2f3d; --hi: #ff6671; } [data-theme="light"] .a { --lo: #ad6f00; --mid: #e59100; --hi: #ffbe3d; } [data-theme="light"] .g { --lo: #0a7345; --mid: #15a864; --hi: #35d98a; }
+.fill.p { --lo: var(--purple); --mid: var(--pink); --hi: #ffb3ec; }
+.fill.fill, .arc.arc, .ebars.ebars i { --c: var(--mid); --tip: color-mix(in srgb, #fff var(--white), var(--hi)); --halo: var(--c); }
+[data-theme="light"] .fill.fill { --halo: var(--hi); }   /* On white, a halo darker than the tip would leave a dark edge round it */
 
-/* The bar itself: deep at the start, bright at the tip, a glossy top edge, and light spilling out round it */
-.fill, .bh-bar i.fill, .ps-amt i.fill { display: block; position: relative; overflow: hidden; border-radius: 99px;
-  background: linear-gradient(180deg, rgba(255,255,255,.32), transparent 55%), linear-gradient(90deg, var(--lo), var(--c) 45%, var(--hi)) !important;
-  box-shadow: 0 0 calc(9px * var(--glow)) color-mix(in srgb, var(--c) 75%, transparent), 0 0 calc(24px * var(--glow)) color-mix(in srgb, var(--c) 38%, transparent); }
+/* The bar: deep at the start, bright at the end */
+.fill, .bh-bar i.fill, .ps-amt i.fill { display: block; position: relative; border-radius: 99px; background: linear-gradient(90deg, var(--lo), var(--c) 70%, var(--hi)) !important; box-shadow: none; }
 .ep-track i.fill, .ps-amt i.fill { position: absolute; }
-/* The grooves they run in. Not cut off any more, or the glow would be */
-.thbar, .hbar, .sbar { overflow: visible; background: color-mix(in srgb, var(--text) 8%, transparent); box-shadow: inset 0 1px 2px rgba(0,0,0,.25); }
-[data-theme="light"] :is(.thbar, .hbar, .sbar) { box-shadow: inset 0 1px 2px rgba(0,0,0,.08); }
+/* The light at its tip. Long lists (hbar) have a smaller one */
+.fill::after { content: ''; position: absolute; right: 0; top: 0; bottom: 0; width: min(20px, 100%); border-radius: 99px; background: linear-gradient(90deg, transparent, var(--tip) 85%);
+  box-shadow: var(--off) 0 calc(8px * var(--glow)) var(--halo), calc(var(--off) + 2px) 0 calc(20px * var(--glow)) var(--halo); }
+.hbar .fill::after { width: min(10px, 100%); box-shadow: 1px 0 calc(7px * var(--glow)) var(--halo); }
+/* How many customers are red, amber and green is a split, not a score, so it has no tip */
+.bh-bar i.fill { background: linear-gradient(90deg, var(--lo), var(--c) 60%) !important; } .bh-bar .fill::after { content: none; }
+/* The grooves they run in. Not cut off, or the glow would be */
+.thbar, .hbar, .sbar { overflow: visible; background: color-mix(in srgb, var(--text) 8%, transparent); }
 .thbar { height: 9px; border-radius: 99px; } .hbar { height: 7px; border-radius: 99px; } .bh-bar { height: 12px; gap: 5px; } .ps-amt i.fill { height: 9px; margin-top: -4.5px; }
 
-/* The colour flows along the big bars: a strip twice as wide slides sideways, so green fades to light green and back.
-   SPEED: the strip only changes position, which costs a laptop nothing. Long lists and tables (hbar, ebars) keep still, so nothing there distracts or slows down */
-:is(.thbar, .bh-bar, .ep-track, .ps-amt) .fill::before { content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 200%;
-  background: linear-gradient(180deg, rgba(255,255,255,.34), transparent 55%), linear-gradient(90deg, var(--lo), var(--c) 12.5%, var(--hi) 25%, var(--c) 37.5%, var(--lo) 50%, var(--c) 62.5%, var(--hi) 75%, var(--c) 87.5%, var(--lo)); }
-@media (prefers-reduced-motion: no-preference) { :is(.thbar, .bh-bar, .ep-track, .ps-amt) .fill::before { animation: colourflow 5s linear infinite; } :is(.thbar, .bh-bar, .ep-track, .ps-amt) .fill.r::before { animation-duration: 3s; } }
-@keyframes colourflow { from { transform: translateX(-50%); } to { transform: none; } }
-
-/* The rings: on a customer's page, in Engagement's panel and in Present (arc in shared/helpers.js). The colour turns slowly behind the ring, so it flows round it */
+/* The rings: on a customer's page, in Engagement's panel and in Present (arc in shared/helpers.js) */
 .ring svg { width: 74px; height: 74px; } .ring svg, .ep-ring svg, svg.ps-ring { overflow: visible; }
-.ring .bg { stroke: color-mix(in srgb, var(--text) 8%, transparent); } .arc .fg { stroke: var(--c); filter: drop-shadow(0 0 calc(4px * var(--glow)) var(--c)) drop-shadow(0 0 calc(11px * var(--glow)) color-mix(in srgb, var(--c) 55%, transparent)); }
-.arc .win.win { stroke: #fff; filter: none; } .arc .lo { stop-color: var(--lo); } .arc .md { stop-color: var(--c); } .arc .hi { stop-color: var(--hi); }
-.arc .flow { transform-box: fill-box; transform-origin: center; } @media (prefers-reduced-motion: no-preference) { .arc .flow { animation: arcflow 5s linear infinite; } .arc.r .flow { animation-duration: 3s; } }
-@keyframes arcflow { to { transform: rotate(360deg); } }
+.ring .bg { stroke: color-mix(in srgb, var(--text) 8%, transparent); } .arc .win.win { stroke: #fff; filter: none; }
+.arc .litdot { fill: var(--tip); stroke: none; filter: drop-shadow(0 0 calc(4px * var(--glow)) var(--c)) drop-shadow(0 0 calc(9px * var(--glow)) var(--c)); }
+
+/* The ring fills, then its light comes on. Red's light breathes on the rings and big bars. Lists and tables keep still, so nothing there distracts */
+@media (prefers-reduced-motion: no-preference) {
+  .arc .litdot { animation: tipon .4s ease-out 1s backwards; } .arc.r .litdot { animation: tipon .4s ease-out 1s backwards, breathe 2.6s ease-in-out 1.4s infinite; }
+  :is(.thbar, .ep-track) .fill.r::after { animation: breathe 2.6s ease-in-out infinite; }
+  .still .arc .litdot { animation: none; } .still .arc.r .litdot { animation: breathe 2.6s ease-in-out infinite; }   /* ORBIT refreshing itself: the rings are already full */
+}
+@keyframes tipon { from { opacity: 0; } } @keyframes breathe { 50% { opacity: .3; } }
 /* The little upright bars in Engagement's list */
-.ebars i::after { background: linear-gradient(0deg, var(--lo, var(--c)), var(--c) 45%, var(--hi, var(--c))); box-shadow: 0 0 calc(10px * var(--glow)) color-mix(in srgb, var(--c) 80%, transparent); }
+.ebars i::after { background: linear-gradient(0deg, var(--lo), var(--c) 60%, var(--hi) 88%, var(--tip)); box-shadow: 0 -1px calc(7px * var(--glow)) color-mix(in srgb, var(--c) 70%, transparent); }

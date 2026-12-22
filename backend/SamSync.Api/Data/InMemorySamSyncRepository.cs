@@ -129,10 +129,14 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         lock (store.Accounts) account = store.Accounts.FirstOrDefault(a => a.Id == accountId);
         if (account is null) return Task.FromResult<OrbitIndicators?>(null);
         if (store.OrbitIndicatorRows is not { } rows) return Task.FromResult<OrbitIndicators?>(new OrbitIndicators { Status = OrbitIndicatorReader.Unavailable });
-        var row = rows.FirstOrDefault(r => r.CustomerName == account.Name)
-            ?? rows.FirstOrDefault(r => string.Equals(r.CustomerName.Trim(), account.Name.Trim(), StringComparison.OrdinalIgnoreCase));
-        return Task.FromResult<OrbitIndicators?>(OrbitIndicatorReader.Map(row));
+        return Task.FromResult<OrbitIndicators?>(OrbitIndicatorReader.Map(OrbitIndicatorReader.ByName(rows)(account.Name)));
     }
+
+    public Task<IReadOnlyList<OrbitIndicatorRow>> GetOrbitIndicatorRowsAsync(CancellationToken ct = default)
+        => Task.FromResult<IReadOnlyList<OrbitIndicatorRow>>(store.OrbitIndicatorRows ?? []);
+
+    // No settings table without the database, so callers use their defaults.
+    public Task<string?> GetAppSettingAsync(string key, CancellationToken ct = default) => Task.FromResult<string?>(null);
 
     public Task<SnowAtlasSummary?> GetSnowAtlasAsync(string accountId, CancellationToken ct = default)
     {
@@ -445,8 +449,19 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         return Task.FromResult(new AccountProductMutationResult(AccountItemMutationStatus.Success, updated));
     }
 
-    public Task<IReadOnlyList<SupportCase>> GetCasesAsync(CancellationToken ct = default)
-        => Task.FromResult<IReadOnlyList<SupportCase>>(store.Cases);
+    public Task<IReadOnlyList<SupportCase>> GetCasesAsync(int? closedSinceDays = null, string? accountId = null, CancellationToken ct = default)
+    {
+        // Demo data has no closed date, so the last update (or the opened date) stands in for it. Both are ISO, so they sort as text.
+        var cutoff = closedSinceDays is { } days ? DateTime.UtcNow.AddDays(-days).ToString("yyyy-MM-dd") : null;
+        return Task.FromResult<IReadOnlyList<SupportCase>>(store.Cases
+            .Where(c => string.IsNullOrEmpty(accountId) || c.AccountId == accountId)
+            .Where(c => cutoff is null || c.IsActive
+                || string.CompareOrdinal(string.IsNullOrEmpty(c.LastUpdatedAt) ? c.OpenedAt : c.LastUpdatedAt, cutoff) >= 0)
+            .ToList());
+    }
+
+    public Task<SummaryRequestResult> RequestCaseSummaryAsync(string id, string actorEmail, CancellationToken ct = default)
+        => Task.FromResult(new SummaryRequestResult(409, "AI summaries need the database."));
 
     public Task<SupportCase> CreateCaseAsync(SupportCase supportCase, string actorEmail, CancellationToken ct = default)
     {
@@ -479,6 +494,9 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         updated.ServiceNowId = existing.ServiceNowId;
         updated.UpdatedOnSn = existing.UpdatedOnSn;
         updated.CustomerReference = existing.CustomerReference;
+        updated.ClosedAt = updated.State is "Closed" or "Resolved"
+            ? (string.IsNullOrEmpty(existing.ClosedAt) ? DateTime.UtcNow.ToString("yyyy-MM-dd") : existing.ClosedAt)
+            : existing.ClosedAt;
         updated.LastUpdatedAt = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ");
         if (CaseRules.VendorTickLocked(existing.CaseSource, existing.ServiceNowId))
         {
@@ -521,50 +539,6 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
 
     public Task<bool> DeleteMappingAsync(string id, string actorEmail, CancellationToken ct = default)
         => Task.FromResult(store.Mappings.RemoveAll(m => m.Id == id) > 0);
-
-    public Task<IReadOnlyList<BugReport>> GetBugsAsync(CancellationToken ct = default)
-        => Task.FromResult<IReadOnlyList<BugReport>>(store.Bugs);
-
-    public Task<BugReport> CreateBugAsync(BugReport bug, string actorEmail, CancellationToken ct = default)
-    {
-        bug.Id = string.IsNullOrWhiteSpace(bug.Id) ? $"bug-{Guid.NewGuid():N}"[..12] : bug.Id;
-        store.Bugs.Insert(0, bug);
-        return Task.FromResult(bug);
-    }
-
-    public Task<BugReport?> UpdateBugAsync(string id, BugReport updated, string actorEmail, CancellationToken ct = default)
-    {
-        var idx = store.Bugs.FindIndex(b => b.Id == id);
-        if (idx < 0) return Task.FromResult<BugReport?>(null);
-        updated.Id = id;
-        store.Bugs[idx] = updated;
-        return Task.FromResult<BugReport?>(updated);
-    }
-
-    public Task<bool> DeleteBugAsync(string id, string actorEmail, CancellationToken ct = default)
-        => Task.FromResult(store.Bugs.RemoveAll(b => b.Id == id) > 0);
-
-    public Task<IReadOnlyList<FeatureRequest>> GetFeaturesAsync(CancellationToken ct = default)
-        => Task.FromResult<IReadOnlyList<FeatureRequest>>(store.Features);
-
-    public Task<FeatureRequest> CreateFeatureAsync(FeatureRequest feature, string actorEmail, CancellationToken ct = default)
-    {
-        feature.Id = string.IsNullOrWhiteSpace(feature.Id) ? $"ftr-{Guid.NewGuid():N}"[..12] : feature.Id;
-        store.Features.Insert(0, feature);
-        return Task.FromResult(feature);
-    }
-
-    public Task<FeatureRequest?> UpdateFeatureAsync(string id, FeatureRequest updated, string actorEmail, CancellationToken ct = default)
-    {
-        var idx = store.Features.FindIndex(f => f.Id == id);
-        if (idx < 0) return Task.FromResult<FeatureRequest?>(null);
-        updated.Id = id;
-        store.Features[idx] = updated;
-        return Task.FromResult<FeatureRequest?>(updated);
-    }
-
-    public Task<bool> DeleteFeatureAsync(string id, string actorEmail, CancellationToken ct = default)
-        => Task.FromResult(store.Features.RemoveAll(f => f.Id == id) > 0);
 
     public Task<PageStudioStateDto> GetPageStudioAsync(CancellationToken ct = default)
         => Task.FromResult(new PageStudioStateDto(
@@ -716,12 +690,67 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
     public Task<TimelineNote> CreateNoteAsync(TimelineNote note, string actorEmail, CancellationToken ct = default)
     {
         note.Id = string.IsNullOrWhiteSpace(note.Id) ? $"note-{Guid.NewGuid():N}"[..12] : note.Id;
+        note.AuthorEmail = actorEmail;
         store.Notes.Insert(0, note);
         return Task.FromResult(note);
     }
 
-    public Task<bool> DeleteNoteAsync(string id, CancellationToken ct = default)
-        => Task.FromResult(store.Notes.RemoveAll(n => n.Id == id) > 0);
+    public Task<NoteDeleteResult> DeleteNoteAsync(string id, string actorEmail, bool canDeleteAny, CancellationToken ct = default)
+    {
+        var note = store.Notes.FirstOrDefault(n => n.Id == id);
+        if (note is null) return Task.FromResult(NoteDeleteResult.NotFound);
+        if (!canDeleteAny && !string.Equals(note.AuthorEmail, actorEmail, StringComparison.OrdinalIgnoreCase))
+            return Task.FromResult(NoteDeleteResult.NotAllowed);
+        // Only this note: the browser picks ids here, so another note could share one.
+        store.Notes.Remove(note);
+        return Task.FromResult(NoteDeleteResult.Deleted);
+    }
+
+    public Task<IReadOnlyList<AccountActivity>> GetActivitiesAsync(string? accountId, string? followUpDueBy, CancellationToken ct = default)
+    {
+        var accounts = store.Accounts.Select(a => a.Id).ToHashSet();
+        IEnumerable<AccountActivity> query = store.Activities.Where(a => accounts.Contains(a.AccountId));
+        if (!string.IsNullOrWhiteSpace(accountId)) query = query.Where(a => a.AccountId == accountId);
+        if (!string.IsNullOrWhiteSpace(followUpDueBy))
+            query = query.Where(a => !a.FollowUpDone && !string.IsNullOrEmpty(a.FollowUpDate)
+                && string.CompareOrdinal(a.FollowUpDate, followUpDueBy) <= 0);
+        return Task.FromResult<IReadOnlyList<AccountActivity>>(query.OrderByDescending(a => a.Date, StringComparer.Ordinal).ToList());
+    }
+
+    public Task<IReadOnlyDictionary<string, string>> GetLastTouchAsync(CancellationToken ct = default)
+        => Task.FromResult<IReadOnlyDictionary<string, string>>(store.Activities
+            .GroupBy(a => a.AccountId)
+            .ToDictionary(g => g.Key, g => g.Max(a => a.Date)!));
+
+    public Task<AccountActivity?> CreateActivityAsync(AccountActivity activity, string actorEmail, CancellationToken ct = default)
+    {
+        if (store.Accounts.All(a => a.Id != activity.AccountId)) return Task.FromResult<AccountActivity?>(null);
+        activity.Id = $"activity-{Guid.NewGuid():N}";
+        activity.AuthorEmail = actorEmail;
+        activity.AuthorName = store.Users.FirstOrDefault(u => u.Email.Equals(actorEmail, StringComparison.OrdinalIgnoreCase))?.FullName
+            ?? actorEmail;
+        store.Activities.Add(activity);
+        return Task.FromResult<AccountActivity?>(activity);
+    }
+
+    public Task<AccountActivity?> GetActivityAsync(string id, CancellationToken ct = default)
+        => Task.FromResult(store.Activities.FirstOrDefault(a => a.Id == id));
+
+    public Task<AccountActivity?> UpdateActivityAsync(string id, AccountActivity activity, string actorEmail, CancellationToken ct = default)
+    {
+        var idx = store.Activities.FindIndex(a => a.Id == id);
+        if (idx < 0) return Task.FromResult<AccountActivity?>(null);
+        var current = store.Activities[idx];
+        activity.Id = id;
+        activity.AccountId = current.AccountId;
+        activity.AuthorEmail = current.AuthorEmail;
+        activity.AuthorName = current.AuthorName;
+        store.Activities[idx] = activity;
+        return Task.FromResult<AccountActivity?>(activity);
+    }
+
+    public Task<bool> DeleteActivityAsync(string id, string actorEmail, CancellationToken ct = default)
+        => Task.FromResult(store.Activities.RemoveAll(a => a.Id == id) > 0);
 
     public Task<IReadOnlyList<NotificationDto>> GetNotificationsAsync(
         Guid? recipientUserId,

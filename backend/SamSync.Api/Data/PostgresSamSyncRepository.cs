@@ -144,7 +144,7 @@ public sealed class PostgresSamSyncRepository(
             OccurredAt = now
         });
 
-        await db.SaveChangesAsync(ct);
+        // Issue #28: publishing saves, so the change and its outbox event are written together
         await bus.PublishAsync("samsync", "samsync.account.created", new
         {
             accountId = id,
@@ -154,6 +154,7 @@ public sealed class PostgresSamSyncRepository(
             message = $"Account '{account.Name}' was added in SAMSync 2.0.",
             deepLinkUrl = $"/accounts/{id}"
         }, ct: ct);
+        await db.SaveChangesAsync(ct);
 
         account.Id = id.ToString();
         return account;
@@ -346,6 +347,12 @@ public sealed class PostgresSamSyncRepository(
         if (name is null) return null;
         return await OrbitIndicatorReader.ReadAsync(db.Database.GetDbConnection(), name, ct);
     }
+
+    public Task<IReadOnlyList<OrbitIndicatorRow>> GetOrbitIndicatorRowsAsync(CancellationToken ct = default)
+        => OrbitIndicatorReader.ReadAllAsync(db.Database.GetDbConnection(), ct);
+
+    public Task<string?> GetAppSettingAsync(string key, CancellationToken ct = default)
+        => db.AppSettings.AsNoTracking().Where(x => x.Key == key).Select(x => x.Value).FirstOrDefaultAsync(ct);
 
     public async Task<SnowAtlasSummary?> GetSnowAtlasAsync(string accountId, CancellationToken ct = default)
     {
@@ -546,6 +553,7 @@ public sealed class PostgresSamSyncRepository(
         var renewals = await query.OrderBy(r => r.EndDate).ToListAsync(ct);
         var accountNames = await db.Accounts.AsNoTracking().ToDictionaryAsync(a => a.Id, a => a.Name, ct);
         var renewalProducts = await db.RenewalProducts.AsNoTracking().ToListAsync(ct);
+        var userNames = await db.Users.AsNoTracking().ToDictionaryAsync(u => u.Id, u => u.FullName, ct);
 
         return renewals.Select(r => new AccountRenewal
         {
@@ -560,7 +568,14 @@ public sealed class PostgresSamSyncRepository(
             Expired = r.IsExpired,
             NoticeServed = r.IsNoticeServed,
             Note = r.Note ?? string.Empty,
-            ApplicableProductIds = renewalProducts.Where(rp => rp.RenewalId == r.Id).Select(rp => rp.AccountProductId.ToString()).ToList()
+            ApplicableProductIds = renewalProducts.Where(rp => rp.RenewalId == r.Id).Select(rp => rp.AccountProductId.ToString()).ToList(),
+            OwnerUserId = r.OwnerUserId?.ToString() ?? string.Empty,
+            OwnerName = r.OwnerUserId is Guid o && userNames.TryGetValue(o, out var on) ? on : string.Empty,
+            NextAction = r.NextAction ?? string.Empty,
+            NextActionDue = r.NextActionDue?.ToString("yyyy-MM-dd") ?? string.Empty,
+            Outcome = r.Outcome,
+            ProductAllocations = renewalProducts.Where(rp => rp.RenewalId == r.Id && rp.LicenseCount is not null)
+                .Select(rp => new RenewalProductAllocation { ProductId = rp.AccountProductId.ToString(), LicenseCount = rp.LicenseCount!.Value }).ToList()
         }).ToList();
     }
 
@@ -585,14 +600,23 @@ public sealed class PostgresSamSyncRepository(
             IsExpired = renewal.Expired,
             IsNoticeServed = renewal.NoticeServed,
             Note = renewal.Note,
+            OwnerUserId = Guid.TryParse(renewal.OwnerUserId, out var owner) ? owner : null,
+            NextAction = string.IsNullOrWhiteSpace(renewal.NextAction) ? null : renewal.NextAction.Trim(),
+            NextActionDue = DateOnly.TryParseExact(renewal.NextActionDue, "yyyy-MM-dd", out var due) ? due : null,
+            Outcome = string.IsNullOrEmpty(renewal.Outcome) ? "Open" : renewal.Outcome,
             CreatedAt = now,
             CreatedByUserId = actor?.Id,
             UpdatedAt = now,
             UpdatedByUserId = actor?.Id
         };
 
+        // EF knows no relationship between the two tables, so the renewal is saved before its product links.
+        await using var tx = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(ct) : null;
         db.AccountRenewals.Add(entity);
         await db.SaveChangesAsync(ct);
+        await SetRenewalProductsAsync(id, renewal, ct);
+        await db.SaveChangesAsync(ct);
+        if (tx is not null) await tx.CommitAsync(ct);
         renewal.Id = id.ToString();
         renewal.AccountId = accountId.ToString();
         return renewal;
@@ -613,12 +637,49 @@ public sealed class PostgresSamSyncRepository(
         entity.IsExpired = updated.Expired;
         entity.IsNoticeServed = updated.NoticeServed;
         entity.Note = updated.Note;
-        entity.UpdatedAt = DateTimeOffset.UtcNow;
+        var now = DateTimeOffset.UtcNow;
+        var before = new { entity.OwnerUserId, entity.NextAction, entity.NextActionDue, entity.Outcome };
+        entity.OwnerUserId = Guid.TryParse(updated.OwnerUserId, out var owner) ? owner : null;
+        entity.NextAction = string.IsNullOrWhiteSpace(updated.NextAction) ? null : updated.NextAction.Trim();
+        entity.NextActionDue = DateOnly.TryParseExact(updated.NextActionDue, "yyyy-MM-dd", out var due) ? due : null;
+        var outcome = string.IsNullOrEmpty(updated.Outcome) ? entity.Outcome : updated.Outcome;
+        if (outcome != entity.Outcome) entity.OutcomeAt = now;
+        entity.Outcome = outcome;
+        entity.UpdatedAt = now;
         entity.UpdatedByUserId = actor?.Id;
+        var after = new { entity.OwnerUserId, entity.NextAction, entity.NextActionDue, entity.Outcome };
+        // Issue #136: ownership, follow-up and outcome changes are audited.
+        if (!before.Equals(after))
+            AddAuditLog(actor?.Id, actorEmail, "RenewalFollowUpChanged", "shared", "account_renewals", entity.Id, new { from = before, to = after }, now);
+        await SetRenewalProductsAsync(renewalId, updated, ct);
 
         await db.SaveChangesAsync(ct);
         updated.Id = id;
+        updated.Outcome = entity.Outcome;
+        updated.OwnerName = entity.OwnerUserId is Guid o
+            ? await db.Users.AsNoTracking().Where(u => u.Id == o).Select(u => u.FullName).FirstOrDefaultAsync(ct) ?? string.Empty
+            : string.Empty;
         return updated;
+    }
+
+    /// <summary>Makes the renewal's product links and allocations match what was sent. The caller saves.</summary>
+    private async Task SetRenewalProductsAsync(Guid renewalId, AccountRenewal renewal, CancellationToken ct)
+    {
+        var allocations = renewal.ProductAllocations.ToDictionary(a => Guid.Parse(a.ProductId), a => a.LicenseCount);
+        var wanted = renewal.ApplicableProductIds.Select(Guid.Parse).ToHashSet();
+        foreach (var link in await db.RenewalProducts.Where(rp => rp.RenewalId == renewalId).ToListAsync(ct))
+        {
+            if (wanted.Remove(link.AccountProductId))
+                link.LicenseCount = allocations.TryGetValue(link.AccountProductId, out var n) ? n : null;
+            else
+                db.RenewalProducts.Remove(link);
+        }
+        db.RenewalProducts.AddRange(wanted.Select(productId => new SharedRenewalProduct
+        {
+            RenewalId = renewalId,
+            AccountProductId = productId,
+            LicenseCount = allocations.TryGetValue(productId, out var n) ? n : null
+        }));
     }
 
     public async Task<bool> DeleteRenewalAsync(string id, string actorEmail, CancellationToken ct = default)
@@ -703,7 +764,7 @@ public sealed class PostgresSamSyncRepository(
         };
 
         db.ConsultancyProjects.Add(entity);
-        await db.SaveChangesAsync(ct);
+        // Issue #28: publishing saves, so the change and its outbox event are written together
         await bus.PublishAsync("samsync", "samsync.consultancy.project_created", new
         {
             projectId = id,
@@ -713,6 +774,7 @@ public sealed class PostgresSamSyncRepository(
             message = $"Project '{project.ProjectName}' was created.",
             deepLinkUrl = $"/consultancy/{id}"
         }, ct: ct);
+        await db.SaveChangesAsync(ct);
 
         project.Id = id.ToString();
         project.AccountId = accountId.ToString();
@@ -914,6 +976,17 @@ public sealed class PostgresSamSyncRepository(
             TemplateId = d.TemplateId,
             CustomFieldsJson = string.IsNullOrWhiteSpace(d.CustomFieldsJson) ? "{}" : d.CustomFieldsJson,
             FrozenSnapshotId = d.FrozenSnapshotId,
+            Review = d.ReviewStatus is null ? null : new DocumentReview
+            {
+                Status = d.ReviewStatus,
+                SubmittedByUserId = d.ReviewSubmittedByUserId,
+                SubmittedBy = d.ReviewSubmittedByUserId is Guid sb && users.TryGetValue(sb, out var sbn) ? sbn : null,
+                SubmittedAt = d.ReviewSubmittedAt?.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture),
+                ReviewedBy = d.ReviewedByUserId is Guid rb && users.TryGetValue(rb, out var rbn) ? rbn : null,
+                ReviewedAt = d.ReviewedAt?.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture),
+                Note = d.ReviewNote,
+                SnapshotId = d.ReviewSnapshotId,
+            },
             Sections = DeserializeObject<DocumentSections>(d.SectionFlagsJson) ?? new DocumentSections(),
             Content = DocumentContentMapper.ToContent(d, recsByDoc[d.Id])
         }).ToList();
@@ -1007,6 +1080,7 @@ public sealed class PostgresSamSyncRepository(
         {
             return new DocumentUpdateResult(DocumentMutationStatus.FrozenConflict, null, entity.FrozenSnapshotId);
         }
+        if (entity.ReviewStatus == "In review") return new DocumentUpdateResult(DocumentMutationStatus.InReview);
 
         DocumentContentMapper.NormalizeAliases(updated);
         var actor = await FindUserByEmailAsync(actorEmail, ct);
@@ -1113,6 +1187,10 @@ public sealed class PostgresSamSyncRepository(
         if (entity.FrozenSnapshotId is not null)
         {
             return DocumentMutationStatus.FrozenConflict;
+        }
+        if (await db.DocumentSnapshots.AnyAsync(s => s.DocumentId == docId && s.IsFrozen, ct))
+        {
+            return DocumentMutationStatus.Issued;
         }
 
         var actor = await FindUserByEmailAsync(actorEmail, ct);
@@ -1497,15 +1575,27 @@ public sealed class PostgresSamSyncRepository(
         TestingNote = r.TestingNote ?? string.Empty
     };
 
-    public async Task<IReadOnlyList<SupportCase>> GetCasesAsync(CancellationToken ct = default)
+    public async Task<IReadOnlyList<SupportCase>> GetCasesAsync(int? closedSinceDays = null, string? accountId = null, CancellationToken ct = default)
     {
-        var cases = await db.Cases.AsNoTracking()
-            .Where(c => c.ArchivedAt == null)
+        var query = db.Cases.AsNoTracking().Where(c => c.ArchivedAt == null);
+        if (!string.IsNullOrEmpty(accountId))
+        {
+            if (!Guid.TryParse(accountId, out var account)) return [];
+            query = query.Where(c => c.AccountId == account);
+        }
+        if (closedSinceDays is { } days)
+        {
+            var cutoff = DateTimeOffset.UtcNow.AddDays(-days);
+            // Resolved and some synced cases have no closed date, so fall back to the next best one.
+            query = query.Where(c => c.IsActive || (c.ClosedAt ?? c.ResolvedAt ?? c.ServicenowUpdatedAt ?? c.UpdatedAt) >= cutoff);
+        }
+        var cases = await query
             .OrderByDescending(c => c.OpenedAt)
             .ToListAsync(ct);
         var accounts = await db.Accounts.AsNoTracking().ToDictionaryAsync(a => a.Id, a => a.Name, ct);
         var contacts = await db.Contacts.AsNoTracking().ToDictionaryAsync(c => c.Id, c => c.FullName, ct);
         var users = await db.Users.AsNoTracking().ToDictionaryAsync(u => u.Id, u => u.FullName, ct);
+        var summaries = await db.CaseSummaries.AsNoTracking().ToDictionaryAsync(s => s.CaseId, ct);
 
         return cases.Select(c => new SupportCase
         {
@@ -1518,6 +1608,7 @@ public sealed class PostgresSamSyncRepository(
             ContactName = c.ContactId is Guid cid && contacts.TryGetValue(cid, out var cn) ? cn : string.Empty,
             // Until ServiceNow's assignee is linked to a SAMSync user, show their ServiceNow name
             AssignedUser = c.AssignedUserId is Guid uid && users.TryGetValue(uid, out var un) ? un : c.ServicenowAssignedToName ?? string.Empty,
+            AssignedUserId = c.AssignedUserId,
             IsActive = c.IsActive,
             Priority = c.Priority ?? "P3",
             State = c.State,
@@ -1528,13 +1619,55 @@ public sealed class PostgresSamSyncRepository(
             UpdatedOnSn = c.IsVendorCase || c.ServicenowUpdatedAt is null
                 ? string.Empty
                 : c.ServicenowUpdatedAt.Value.UtcDateTime.ToString("yyyy-MM-dd HH:mm"),
-            LastUpdatedAt = LastActioned(c)
+            LastUpdatedAt = LastActioned(c),
+            ClosedAt = ClosedOn(c),
+            Category = c.Category,
+            Subcategory = c.Subcategory,
+            CategorySetBy = c.CategorySetBy,
+            AiSummary = summaries.TryGetValue(c.Id, out var s) ? ToAiSummary(c, s) : null
         }).ToList();
+    }
+
+    private static CaseAiSummary ToAiSummary(SharedCase c, SharedCaseSummary s) => new()
+    {
+        Status = s.Status,
+        GeneratedAt = s.GeneratedAt?.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture),
+        Stale = s.GeneratedAt is { } g && c.ServicenowUpdatedAt > g,
+        Queued = s.RequestedAt is { } r && (s.AttemptedAt is null || r > s.AttemptedAt),
+        Error = s.Error,
+        Summary = s.SummaryJson is null ? null : JsonDocument.Parse(s.SummaryJson).RootElement.Clone(),
+    };
+
+    public async Task<SummaryRequestResult> RequestCaseSummaryAsync(string id, string actorEmail, CancellationToken ct = default)
+    {
+        if (!Guid.TryParse(id, out var caseId)) return new(404);
+        var c = await db.Cases.AsNoTracking().FirstOrDefaultAsync(x => x.Id == caseId && x.ArchivedAt == null, ct);
+        if (c is null) return new(404);
+        if (c.CaseSource != "ServiceNow" || c.ServicenowCaseId is null) return new(400, "Only ServiceNow cases can be summarised for now.");
+        var mode = await db.AppSettings.AsNoTracking().Where(x => x.Key == AiSummaries.ModeKey).Select(x => x.Value).FirstOrDefaultAsync(ct);
+        if (mode is null or "off") return new(409, "AI summaries are switched off.");
+
+        var now = DateTimeOffset.UtcNow;
+        var summary = await db.CaseSummaries.FirstOrDefaultAsync(x => x.CaseId == caseId, ct);
+        // One request per case every 5 minutes caps what a busy page can spend.
+        if (summary?.RequestedAt is { } last && now - last < TimeSpan.FromMinutes(5))
+            return new(429, "This case was asked for a summary in the last 5 minutes.");
+        if (summary is null) db.CaseSummaries.Add(summary = new SharedCaseSummary { CaseId = caseId });
+        summary.RequestedAt = now;
+        summary.RequestedByUserId = (await FindUserByEmailAsync(actorEmail, ct))?.Id;
+        await db.SaveChangesAsync(ct);
+        return new(202);
     }
 
     private static string LastActioned(SharedCase c)
         => (!c.IsVendorCase && c.ServicenowUpdatedAt is { } sn ? sn : c.UpdatedAt)
             .UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>The day a resolved or closed case was closed (else resolved). Null while open, so a reopened case keeps no stale date.</summary>
+    public static string? ClosedOn(SharedCase c) =>
+        string.Equals(c.State, "Closed", StringComparison.OrdinalIgnoreCase) || string.Equals(c.State, "Resolved", StringComparison.OrdinalIgnoreCase)
+            ? (c.ClosedAt ?? c.ResolvedAt)?.ToString("yyyy-MM-dd")
+            : null;
 
     public async Task<SupportCase> CreateCaseAsync(SupportCase supportCase, string actorEmail, CancellationToken ct = default)
     {
@@ -1594,12 +1727,14 @@ public sealed class PostgresSamSyncRepository(
         supportCase.Id = id.ToString();
         supportCase.AccountId = accountId?.ToString() ?? string.Empty;
         supportCase.CustomerReference = string.Empty;
+        supportCase.AssignedUserId = assignedUserId;
         supportCase.CaseSource = entity.CaseSource;
         supportCase.ServiceNowId = entity.ServicenowCaseId ?? string.Empty;
         supportCase.UpdatedOnSn = string.Empty;
         supportCase.LastUpdatedAt = now.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture);
         supportCase.CaseNumber = caseNumber;
         supportCase.OpenedAt = entity.OpenedAt.ToString("yyyy-MM-dd");
+        supportCase.ClosedAt = ClosedOn(entity);
         return supportCase;
     }
 
@@ -1641,6 +1776,14 @@ public sealed class PostgresSamSyncRepository(
         entity.Priority = string.IsNullOrWhiteSpace(updated.Priority) ? entity.Priority : updated.Priority.Trim();
         entity.State = string.IsNullOrWhiteSpace(updated.State) ? entity.State : updated.State.Trim();
         entity.ShortDescription = updated.ShortDescription;
+        // A user's category sticks: the AI never overwrites it. Clearing it hands the case back to the AI.
+        if (updated.Category is not null && (updated.Category != (entity.Category ?? "") || (updated.Subcategory ?? "") != (entity.Subcategory ?? "")))
+        {
+            var cleared = string.IsNullOrWhiteSpace(updated.Category);
+            entity.Category = cleared ? null : updated.Category;
+            entity.Subcategory = cleared ? null : updated.Subcategory;
+            entity.CategorySetBy = cleared ? null : CaseCategories.SetByUser;
+        }
         if (string.Equals(entity.State, "Resolved", StringComparison.OrdinalIgnoreCase) && entity.ResolvedAt is null)
             entity.ResolvedAt = now;
         if (string.Equals(entity.State, "Closed", StringComparison.OrdinalIgnoreCase) && entity.ClosedAt is null)
@@ -1664,6 +1807,10 @@ public sealed class PostgresSamSyncRepository(
             ? string.Empty
             : entity.ServicenowUpdatedAt.Value.UtcDateTime.ToString("yyyy-MM-dd HH:mm");
         updated.LastUpdatedAt = LastActioned(entity);
+        updated.ClosedAt = ClosedOn(entity);
+        updated.Category = entity.Category;
+        updated.Subcategory = entity.Subcategory;
+        updated.CategorySetBy = entity.CategorySetBy;
         return updated;
     }
 
@@ -1985,186 +2132,6 @@ public sealed class PostgresSamSyncRepository(
         return true;
     }
 
-    public async Task<IReadOnlyList<BugReport>> GetBugsAsync(CancellationToken ct = default)
-    {
-        var items = await db.FeedbackItems.AsNoTracking()
-            .Where(f => f.ItemType == "Bug" && f.ArchivedAt == null)
-            .OrderByDescending(f => f.CreatedAt)
-            .ToListAsync(ct);
-        var users = await db.Users.AsNoTracking().ToDictionaryAsync(u => u.Id, u => u.FullName, ct);
-
-        return items.Select(f => new BugReport
-        {
-            Id = f.Id.ToString(),
-            Title = f.Title,
-            Description = f.Description,
-            Repeatable = f.IsRepeatable,
-            Severity = f.SeverityOrPriority,
-            CreatedBy = f.CreatedByUserId is Guid uid && users.TryGetValue(uid, out var un) ? un : "System",
-            CreatedOn = f.CreatedAt.ToString("yyyy-MM-dd")
-        }).ToList();
-    }
-
-    public async Task<BugReport> CreateBugAsync(BugReport bug, string actorEmail, CancellationToken ct = default)
-    {
-        var actor = await FindUserByEmailAsync(actorEmail, ct);
-        var id = Guid.TryParse(bug.Id, out var parsed) ? parsed : Guid.NewGuid();
-        var now = DateTimeOffset.UtcNow;
-
-        db.FeedbackItems.Add(new SamFeedbackItem
-        {
-            Id = id,
-            ItemType = "Bug",
-            Title = bug.Title,
-            Description = bug.Description,
-            IsRepeatable = bug.Repeatable,
-            SeverityOrPriority = string.IsNullOrWhiteSpace(bug.Severity) ? "Medium" : bug.Severity,
-            CreatedByUserId = actor?.Id,
-            CreatedAt = now,
-            UpdatedAt = now
-        });
-
-        await db.SaveChangesAsync(ct);
-        await bus.PublishAsync("samsync", "samsync.feedback.bug_logged", new
-        {
-            bugId = id,
-            title = $"Bug Logged: {bug.Title}",
-            message = bug.Description,
-            recipientUserId = actor?.Id,
-            deepLinkUrl = "/bugs-features"
-        }, ct: ct);
-
-        bug.Id = id.ToString();
-        bug.CreatedOn = now.ToString("yyyy-MM-dd");
-        return bug;
-    }
-
-    public async Task<BugReport?> UpdateBugAsync(string id, BugReport updated, string actorEmail, CancellationToken ct = default)
-    {
-        if (!Guid.TryParse(id, out var itemId)) return null;
-        var entity = await db.FeedbackItems.FirstOrDefaultAsync(f => f.Id == itemId && f.ItemType == "Bug" && f.ArchivedAt == null, ct);
-        if (entity is null) return null;
-
-        var actor = await FindUserByEmailAsync(actorEmail, ct);
-        var now = DateTimeOffset.UtcNow;
-        entity.Title = updated.Title;
-        entity.Description = updated.Description;
-        entity.IsRepeatable = updated.Repeatable;
-        entity.SeverityOrPriority = string.IsNullOrWhiteSpace(updated.Severity) ? entity.SeverityOrPriority : updated.Severity;
-        entity.UpdatedAt = now;
-
-        AddAuditLog(actor?.Id, actorEmail, "BugUpdated", "samsync", "feedback_items", entity.Id, new { entity.Title }, now);
-        await db.SaveChangesAsync(ct);
-
-        updated.Id = id;
-        return updated;
-    }
-
-    public async Task<bool> DeleteBugAsync(string id, string actorEmail, CancellationToken ct = default)
-    {
-        if (!Guid.TryParse(id, out var itemId)) return false;
-        var entity = await db.FeedbackItems.FirstOrDefaultAsync(f => f.Id == itemId && f.ItemType == "Bug" && f.ArchivedAt == null, ct);
-        if (entity is null) return false;
-
-        var actor = await FindUserByEmailAsync(actorEmail, ct);
-        var now = DateTimeOffset.UtcNow;
-        entity.ArchivedAt = now;
-        entity.UpdatedAt = now;
-        AddAuditLog(actor?.Id, actorEmail, "BugDeleted", "samsync", "feedback_items", entity.Id, new { entity.Title }, now);
-
-        await db.SaveChangesAsync(ct);
-        return true;
-    }
-
-    public async Task<IReadOnlyList<FeatureRequest>> GetFeaturesAsync(CancellationToken ct = default)
-    {
-        var items = await db.FeedbackItems.AsNoTracking()
-            .Where(f => f.ItemType == "Feature" && f.ArchivedAt == null)
-            .OrderByDescending(f => f.CreatedAt)
-            .ToListAsync(ct);
-        var users = await db.Users.AsNoTracking().ToDictionaryAsync(u => u.Id, u => u.FullName, ct);
-
-        return items.Select(f => new FeatureRequest
-        {
-            Id = f.Id.ToString(),
-            Title = f.Title,
-            Description = f.Description,
-            Priority = f.SeverityOrPriority,
-            RequestedBy = f.CreatedByUserId is Guid uid && users.TryGetValue(uid, out var un) ? un : "System",
-            CreatedOn = f.CreatedAt.ToString("yyyy-MM-dd")
-        }).ToList();
-    }
-
-    public async Task<FeatureRequest> CreateFeatureAsync(FeatureRequest feature, string actorEmail, CancellationToken ct = default)
-    {
-        var actor = await FindUserByEmailAsync(actorEmail, ct);
-        var id = Guid.TryParse(feature.Id, out var parsed) ? parsed : Guid.NewGuid();
-        var now = DateTimeOffset.UtcNow;
-
-        db.FeedbackItems.Add(new SamFeedbackItem
-        {
-            Id = id,
-            ItemType = "Feature",
-            Title = feature.Title,
-            Description = feature.Description,
-            IsRepeatable = false,
-            SeverityOrPriority = string.IsNullOrWhiteSpace(feature.Priority) ? "Medium" : feature.Priority,
-            CreatedByUserId = actor?.Id,
-            CreatedAt = now,
-            UpdatedAt = now
-        });
-
-        await db.SaveChangesAsync(ct);
-        await bus.PublishAsync("samsync", "samsync.feedback.feature_logged", new
-        {
-            featureId = id,
-            title = $"Feature Requested: {feature.Title}",
-            message = feature.Description,
-            recipientUserId = actor?.Id,
-            deepLinkUrl = "/bugs-features"
-        }, ct: ct);
-
-        feature.Id = id.ToString();
-        feature.CreatedOn = now.ToString("yyyy-MM-dd");
-        return feature;
-    }
-
-    public async Task<FeatureRequest?> UpdateFeatureAsync(string id, FeatureRequest updated, string actorEmail, CancellationToken ct = default)
-    {
-        if (!Guid.TryParse(id, out var itemId)) return null;
-        var entity = await db.FeedbackItems.FirstOrDefaultAsync(f => f.Id == itemId && f.ItemType == "Feature" && f.ArchivedAt == null, ct);
-        if (entity is null) return null;
-
-        var actor = await FindUserByEmailAsync(actorEmail, ct);
-        var now = DateTimeOffset.UtcNow;
-        entity.Title = updated.Title;
-        entity.Description = updated.Description;
-        entity.SeverityOrPriority = string.IsNullOrWhiteSpace(updated.Priority) ? entity.SeverityOrPriority : updated.Priority;
-        entity.UpdatedAt = now;
-
-        AddAuditLog(actor?.Id, actorEmail, "FeatureUpdated", "samsync", "feedback_items", entity.Id, new { entity.Title }, now);
-        await db.SaveChangesAsync(ct);
-
-        updated.Id = id;
-        return updated;
-    }
-
-    public async Task<bool> DeleteFeatureAsync(string id, string actorEmail, CancellationToken ct = default)
-    {
-        if (!Guid.TryParse(id, out var itemId)) return false;
-        var entity = await db.FeedbackItems.FirstOrDefaultAsync(f => f.Id == itemId && f.ItemType == "Feature" && f.ArchivedAt == null, ct);
-        if (entity is null) return false;
-
-        var actor = await FindUserByEmailAsync(actorEmail, ct);
-        var now = DateTimeOffset.UtcNow;
-        entity.ArchivedAt = now;
-        entity.UpdatedAt = now;
-        AddAuditLog(actor?.Id, actorEmail, "FeatureDeleted", "samsync", "feedback_items", entity.Id, new { entity.Title }, now);
-
-        await db.SaveChangesAsync(ct);
-        return true;
-    }
-
     public async Task<PageStudioStateDto> GetPageStudioAsync(CancellationToken ct = default)
     {
         var sharedOverrides = await db.SharedPageOverrides.AsNoTracking()
@@ -2395,6 +2362,7 @@ public sealed class PostgresSamSyncRepository(
 
             existing.FullName = fullName;
             existing.Email = email;
+            existing.SessionVersion++; // brought back with a new role: nothing from before counts
             existing.AppRole = normalizedRole;
             existing.TeamName = teamName;
             existing.Specialties = specialties;
@@ -2536,6 +2504,7 @@ public sealed class PostgresSamSyncRepository(
         };
 
         var now = DateTimeOffset.UtcNow;
+        if (user.AppRole != normalizedRole || (user.IsActive && !payload.IsActive)) user.SessionVersion++;
         user.FullName = payload.FullName.Trim();
         user.Email = email;
         user.AppRole = normalizedRole;
@@ -2606,6 +2575,7 @@ public sealed class PostgresSamSyncRepository(
 
         var now = DateTimeOffset.UtcNow;
         user.IsActive = false;
+        user.SessionVersion++;
         user.ArchivedAt = now;
         user.UpdatedAt = now;
 
@@ -2651,11 +2621,15 @@ public sealed class PostgresSamSyncRepository(
                 AuthorName = author?.FullName ?? "SAMSync User",
                 AuthorRole = author?.AppRole ?? "ReadOnly",
                 Body = n.Body,
-                CreatedAt = n.CreatedAt.ToString("yyyy-MM-dd HH:mm"),
+                CreatedAt = NoteTime(n.CreatedAt),
                 Attachments = DeserializeList<NoteAttachment>(n.AttachmentsJson)
             };
         }).ToList();
     }
+
+    // With the zone, so the browser can show it in the reader's local time.
+    private static string NoteTime(DateTimeOffset at)
+        => at.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture);
 
     public async Task<TimelineNote> CreateNoteAsync(TimelineNote note, string actorEmail, CancellationToken ct = default)
     {
@@ -2679,19 +2653,149 @@ public sealed class PostgresSamSyncRepository(
 
         await db.SaveChangesAsync(ct);
         note.Id = id.ToString();
-        note.CreatedAt = now.ToString("yyyy-MM-dd HH:mm");
+        note.CreatedAt = NoteTime(now);
+        // Same author as GetNotesAsync will show on reload.
+        note.AuthorName = actor?.FullName ?? "SAMSync User";
+        note.AuthorRole = actor?.AppRole ?? "ReadOnly";
         return note;
     }
 
-    public async Task<bool> DeleteNoteAsync(string id, CancellationToken ct = default)
+    public async Task<NoteDeleteResult> DeleteNoteAsync(string id, string actorEmail, bool canDeleteAny, CancellationToken ct = default)
     {
-        if (!Guid.TryParse(id, out var noteId)) return false;
+        if (!Guid.TryParse(id, out var noteId)) return NoteDeleteResult.NotFound;
         var note = await db.TimelineNotes.FirstOrDefaultAsync(n => n.Id == noteId && n.ArchivedAt == null, ct);
-        if (note is null) return false;
-        note.ArchivedAt = DateTimeOffset.UtcNow;
-        note.UpdatedAt = DateTimeOffset.UtcNow;
+        if (note is null) return NoteDeleteResult.NotFound;
+        var actor = await FindUserByEmailAsync(actorEmail, ct);
+        if (!canDeleteAny && (actor is null || note.AuthorUserId != actor.Id)) return NoteDeleteResult.NotAllowed;
+
+        var now = DateTimeOffset.UtcNow;
+        note.ArchivedAt = now;
+        note.UpdatedAt = now;
+        AddAuditLog(actor?.Id, actorEmail, "NoteDeleted", "shared", "timeline_notes", note.Id, new { note.EntityType, note.EntityId, note.AuthorUserId }, now);
+        await db.SaveChangesAsync(ct);
+        return NoteDeleteResult.Deleted;
+    }
+
+    public async Task<IReadOnlyList<AccountActivity>> GetActivitiesAsync(string? accountId, string? followUpDueBy, CancellationToken ct = default)
+    {
+        var query = LiveActivities();
+        if (!string.IsNullOrWhiteSpace(accountId))
+        {
+            if (!Guid.TryParse(accountId, out var aid)) return [];
+            query = query.Where(a => a.AccountId == aid);
+        }
+        if (DateOnly.TryParse(followUpDueBy, out var due))
+            query = query.Where(a => !a.FollowUpDone && a.FollowUpDate != null && a.FollowUpDate <= due);
+
+        var rows = await query.OrderByDescending(a => a.ActivityDate).ThenByDescending(a => a.CreatedAt).ToListAsync(ct);
+        return await ToActivityDtosAsync(rows, ct);
+    }
+
+    public async Task<IReadOnlyDictionary<string, string>> GetLastTouchAsync(CancellationToken ct = default)
+    {
+        var latest = await LiveActivities()
+            .GroupBy(a => a.AccountId)
+            .Select(g => new { g.Key, Date = g.Max(a => a.ActivityDate) })
+            .ToListAsync(ct);
+        return latest.ToDictionary(x => x.Key.ToString(), x => x.Date.ToString("yyyy-MM-dd"));
+    }
+
+    public async Task<AccountActivity?> CreateActivityAsync(AccountActivity activity, string actorEmail, CancellationToken ct = default)
+    {
+        if (!Guid.TryParse(activity.AccountId, out var accountId)
+            || !await db.Accounts.AnyAsync(a => a.Id == accountId && a.ArchivedAt == null, ct)) return null;
+
+        var actor = await FindUserByEmailAsync(actorEmail, ct);
+        var now = DateTimeOffset.UtcNow;
+        var entity = new SamAccountActivity { Id = Guid.NewGuid(), AccountId = accountId, CreatedAt = now, CreatedByUserId = actor?.Id };
+        ApplyActivityFields(entity, activity, actor?.Id, now);
+        db.AccountActivities.Add(entity);
+        AuditActivity(actor?.Id, actorEmail, "ActivityCreated", entity, now);
+        await db.SaveChangesAsync(ct);
+        return (await ToActivityDtosAsync([entity], ct))[0];
+    }
+
+    public async Task<AccountActivity?> GetActivityAsync(string id, CancellationToken ct = default)
+    {
+        if (!Guid.TryParse(id, out var activityId)) return null;
+        var rows = await LiveActivities().Where(a => a.Id == activityId).ToListAsync(ct);
+        return (await ToActivityDtosAsync(rows, ct)).FirstOrDefault();
+    }
+
+    public async Task<AccountActivity?> UpdateActivityAsync(string id, AccountActivity activity, string actorEmail, CancellationToken ct = default)
+    {
+        if (!Guid.TryParse(id, out var activityId)) return null;
+        var entity = await db.AccountActivities.FirstOrDefaultAsync(a => a.Id == activityId && a.ArchivedAt == null, ct);
+        if (entity is null) return null;
+
+        var actor = await FindUserByEmailAsync(actorEmail, ct);
+        var now = DateTimeOffset.UtcNow;
+        ApplyActivityFields(entity, activity, actor?.Id, now);
+        AuditActivity(actor?.Id, actorEmail, "ActivityUpdated", entity, now);
+        await db.SaveChangesAsync(ct);
+        return (await ToActivityDtosAsync([entity], ct))[0];
+    }
+
+    public async Task<bool> DeleteActivityAsync(string id, string actorEmail, CancellationToken ct = default)
+    {
+        if (!Guid.TryParse(id, out var activityId)) return false;
+        var entity = await db.AccountActivities.FirstOrDefaultAsync(a => a.Id == activityId && a.ArchivedAt == null, ct);
+        if (entity is null) return false;
+
+        var actor = await FindUserByEmailAsync(actorEmail, ct);
+        var now = DateTimeOffset.UtcNow;
+        entity.ArchivedAt = entity.UpdatedAt = now;
+        entity.UpdatedByUserId = actor?.Id;
+        AuditActivity(actor?.Id, actorEmail, "ActivityDeleted", entity, now);
         await db.SaveChangesAsync(ct);
         return true;
+    }
+
+    private IQueryable<SamAccountActivity> LiveActivities()
+        => db.AccountActivities.AsNoTracking()
+            .Where(a => a.ArchivedAt == null && db.Accounts.Any(x => x.Id == a.AccountId && x.ArchivedAt == null));
+
+    private void AuditActivity(Guid? actorId, string actorEmail, string action, SamAccountActivity a, DateTimeOffset now)
+        => AddAuditLog(actorId, actorEmail, action, "samsync", "account_activities", a.Id,
+            new { a.AccountId, a.ActivityType, a.ActivityDate, a.Attendees, a.Summary, a.Outcome, a.FollowUpDate, a.FollowUpOwner, a.FollowUpDone }, now);
+
+    private static void ApplyActivityFields(SamAccountActivity entity, AccountActivity src, Guid? actorId, DateTimeOffset now)
+    {
+        entity.ActivityType = src.Type;
+        entity.ActivityDate = DateOnly.ParseExact(src.Date, "yyyy-MM-dd");
+        entity.Attendees = src.Attendees?.Trim() ?? string.Empty;
+        entity.Summary = src.Summary.Trim();
+        entity.Outcome = src.Outcome?.Trim() ?? string.Empty;
+        entity.FollowUpDate = DateOnly.TryParse(src.FollowUpDate, out var due) ? due : null;
+        entity.FollowUpOwner = NullIfBlank(src.FollowUpOwner);
+        entity.FollowUpDone = src.FollowUpDone;
+        entity.UpdatedAt = now;
+        entity.UpdatedByUserId = actorId;
+    }
+
+    private async Task<List<AccountActivity>> ToActivityDtosAsync(List<SamAccountActivity> rows, CancellationToken ct)
+    {
+        var ids = rows.Select(r => r.CreatedByUserId).OfType<Guid>().Distinct().ToList();
+        var users = await db.Users.AsNoTracking().Where(u => ids.Contains(u.Id)).ToDictionaryAsync(u => u.Id, ct);
+        return rows.Select(r =>
+        {
+            var author = r.CreatedByUserId is Guid uid ? users.GetValueOrDefault(uid) : null;
+            return new AccountActivity
+            {
+                Id = r.Id.ToString(),
+                AccountId = r.AccountId.ToString(),
+                Type = r.ActivityType,
+                Date = r.ActivityDate.ToString("yyyy-MM-dd"),
+                Attendees = r.Attendees,
+                Summary = r.Summary,
+                Outcome = r.Outcome,
+                FollowUpDate = r.FollowUpDate?.ToString("yyyy-MM-dd"),
+                FollowUpOwner = r.FollowUpOwner,
+                FollowUpDone = r.FollowUpDone,
+                AuthorName = author?.FullName ?? "SAMSync User",
+                AuthorEmail = author?.Email ?? string.Empty,
+            };
+        }).ToList();
     }
 
     public async Task<IReadOnlyList<NotificationDto>> GetNotificationsAsync(

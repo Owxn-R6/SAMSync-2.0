@@ -139,12 +139,10 @@ public static class TechHealth
         int days = Json.Int(snap, "reportingDays") ?? 7; double? pct = null;
         if (total > 0 && reporting != null)
         {
-            double p = 100.0 * reporting.Value / total.Value, half = target / 2.0, atTarget = 0.75 * CoverageMax, got; pct = p;
-            got = p < target ? atTarget * Math.Max(0, (p - half) / half) : atTarget + (CoverageMax - atTarget) * (p - target) / Math.Max(1, 100 - target);
-            int shown = (int)Math.Floor(p), missing = (int)Math.Ceiling(total.Value * target / 100.0) - reporting.Value;
-            part("coverage", "Inventory coverage", CoverageMax, got, shown + "% of " + Words.Number(total.Value) + " active devices reporting (target " + target + "%)");
-            if (p < target) fix("Only " + shown + "% of devices are reporting, under the " + target + "% target: get " + Words.Number(missing) + " more devices scanning.", atTarget - got, "red", "coverage|inventory", "Inventory coverage " + shown + "% is below the " + target + "% target");
-            else if (p < 100) fix(Words.Number(total.Value - reporting.Value) + " active devices haven't scanned in " + days + " days.", CoverageMax - got, "info", "coverage|unscanned", "Devices not scanning in the last " + days + " days");
+            double p = 100.0 * reporting.Value / total.Value, got = CoveragePoints(p, target); pct = p;
+            part("coverage", "Inventory coverage", CoverageMax, got, CoverageNote(p, total.Value, target));
+            var f = CoverageFix(total.Value, reporting.Value, target, days, got);
+            if (f != null) fix(f.Text, f.Points, f.Level, f.Key, f.Title);
             if (old90 > 0) fix(Words.Number(old90.Value) + " devices not seen for 90+ days are still in the estate: archive or delete them.", 0.1, "info", "housekeeping|old90", "Devices unseen for 90+ days still in the estate");
         }
         else part("coverage", "Inventory coverage", CoverageMax, null, Or(Json.Str(errors, "inventory"), "No devices to measure"));
@@ -263,6 +261,61 @@ public static class TechHealth
             { "extenders", extenders }, { "connectors", connectors }, { "agents", agents }, { "agentsChecked", Json.Int(snap, "agentsChecked") }, { "agentVersions", versions }, { "agentSupport", support }, { "latestExtender", latest }
         };
     }
+
+    // Devices reporting: the points, the words and what to fix. Used by the reading above and by a customer's own rules below, so they can't drift apart
+    static double CoveragePoints(double pct, int target)
+    {
+        double half = target / 2.0, atTarget = 0.75 * CoverageMax;
+        return pct < target ? atTarget * Math.Max(0, (pct - half) / half) : atTarget + (CoverageMax - atTarget) * (pct - target) / Math.Max(1, 100 - target);
+    }
+    static string CoverageNote(double pct, int total, int target) { return (int)Math.Floor(pct) + "% of " + Words.Number(total) + " active devices reporting (target " + target + "%)"; }
+    static Fix CoverageFix(int total, int reporting, int target, int days, double got)
+    {
+        double p = 100.0 * reporting / total; int shown = (int)Math.Floor(p), missing = (int)Math.Ceiling(total * target / 100.0) - reporting;
+        if (p < target) return new Fix { Text = "Only " + shown + "% of devices are reporting, under the " + target + "% target: get " + Words.Number(missing) + " more devices scanning.", Points = 0.75 * CoverageMax - got, Level = "red", Key = "coverage|inventory", Title = "Inventory coverage " + shown + "% is below the " + target + "% target" };
+        if (p < 100) return new Fix { Text = Words.Number(total - reporting) + " active devices haven't scanned in " + days + " days.", Points = CoverageMax - got, Level = "info", Key = "coverage|unscanned", Title = "Devices not scanning in the last " + days + " days" };
+        return null;
+    }
+
+    // ONE SCORE EVERYWHERE (Rob, 22 Dec 2026). A customer can have their own check-in target and window (data.rules), which a reading doesn't know about.
+    // This works their score out again from the reading ORBIT already has, and that's what ORBIT saves, so its pages and SAMSync (db/017) can only ever show the same number.
+    // health.base keeps what the reading came with, so taking the rules off puts it back. Gives back a new health and leaves the one it was given alone.
+    // KEEP IN STEP: rescore() in technical-health.js does the same on the page while somebody moves the slider. OneScore() in StoreTests.cs has the page's own answers
+    public static Dictionary<string, object> Rescore(Dictionary<string, object> health, Dictionary<string, object> rule)
+    {
+        if (health == null) return null;
+        var was = Json.Dict(health, "base");
+        int wasTarget = Json.Int(was ?? health, "target") ?? 70, wasDays = Json.Int(was ?? health, "days") ?? 7;
+        int target = Json.Int(rule, "target") ?? wasTarget, days = Json.Int(rule, "days") ?? wasDays;
+        if (target < 1 || target > 100) target = wasTarget;   // a page can send anything
+        bool same = target == wasTarget && days == wasDays;
+        if (same && was == null) return health;
+        int? total = Json.Int(health, "devices"), seen = Json.Int(Json.Dict(health, "seen"), days.ToString(CultureInfo.InvariantCulture)) ?? (days == (Json.Int(health, "days") ?? 7) ? Json.Int(health, "reporting") : null);
+        var parts = Json.List(health, "parts").Select(p => new Dictionary<string, object>(p)).ToList();
+        var coverage = parts.FirstOrDefault(p => Json.Str(p, "key") == "coverage");
+        // Never counted for that window, or that part couldn't be read: the score stays as the reading had it
+        if (total == null || total < 1 || seen == null || coverage == null || Json.Str(coverage, "got") == "") return health;
+
+        double pct = 100.0 * seen.Value / total.Value, got = CoveragePoints(pct, target), possible = 0, scored = 0;
+        coverage["got"] = Math.Round(got, 1); coverage["note"] = CoverageNote(pct, total.Value, target);
+        foreach (var p in parts.Where(x => Json.Str(x, "got") != "")) { possible += Json.Int(p, "max") ?? 0; scored += Convert.ToDouble(p["got"], CultureInfo.InvariantCulture); }
+        int? score = possible >= 40 ? (int)Math.Round(100 * scored / possible) : (int?)null; bool capped = false;
+        if (score >= Green && pct < target) { score = Green - 1; capped = true; }
+        var fixes = Json.List(health, "fixes").Where(f => !Json.Str(f, "key").StartsWith("coverage|", StringComparison.Ordinal)).ToList();
+        var mine = CoverageFix(total.Value, seen.Value, target, days, got);
+        if (mine != null) fixes.Insert(0, new Dictionary<string, object> { { "text", mine.Text }, { "level", mine.Level }, { "points", (int)Math.Round(mine.Points * 100 / Math.Max(1, possible)) }, { "key", mine.Key }, { "title", mine.Title } });
+
+        var now = new Dictionary<string, object>(health);
+        now["score"] = score; now["band"] = score == null ? "unknown" : score >= Green ? "green" : score >= Amber ? "amber" : "red"; now["capped"] = capped;
+        now["target"] = target; now["days"] = days; now["reporting"] = seen.Value; now["reportingPct"] = Math.Round(pct, 1);
+        now["parts"] = parts; now["fixes"] = fixes.OrderByDescending(f => Json.Int(f, "points") ?? 0).ToList();
+        if (was == null) was = new Dictionary<string, object> { { "target", wasTarget }, { "days", wasDays }, { "trend", Value(health, "trend") }, { "past", Value(health, "past") } };
+        // The arrow compares with last week, which was scored with the reading's own rules, so it's only shown while those are the rules
+        now["trend"] = same ? Value(was, "trend") : null; now["past"] = same ? Value(was, "past") : null;
+        if (same) now.Remove("base"); else now["base"] = was;
+        return now;
+    }
+    static object Value(Dictionary<string, object> d, string k) { object v; return d.TryGetValue(k, out v) ? v : null; }
 
     static string Or(string a, string b) { return a == "" ? b : a; }
 }

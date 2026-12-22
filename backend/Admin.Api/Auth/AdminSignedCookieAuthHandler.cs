@@ -1,6 +1,5 @@
 using System.Buffers.Text;
 using System.Security.Claims;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -36,14 +35,16 @@ public sealed class AdminSignedCookieAuthHandler(
         long ExpiresAtUnix,
         bool RememberMe = false,
         Guid? ImpersonatingUserId = null,
-        Guid? ImpersonationSessionId = null);
+        Guid? ImpersonationSessionId = null,
+        int SessionVersion = 0);
 
     public static void IssueSessionCookie(
         HttpContext httpContext,
         IConfiguration config,
         Guid userId,
         string email,
-        bool rememberMe = false)
+        bool rememberMe = false,
+        int sessionVersion = 0)
     {
         var keyBytes = GetSigningKeyBytes(config);
         var lifetime = rememberMe ? SessionCookieRules.RememberMeLifetime : SessionCookieRules.DefaultLifetime;
@@ -52,12 +53,12 @@ public sealed class AdminSignedCookieAuthHandler(
             userId,
             email,
             expiresAt.ToUnixTimeSeconds(),
-            rememberMe);
+            rememberMe,
+            SessionVersion: sessionVersion);
         var payloadBytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(payload));
         var payloadB64 = Base64Url.EncodeToString(payloadBytes);
 
-        using var hmac = new HMACSHA256(keyBytes);
-        var sigBytes = hmac.ComputeHash(Encoding.UTF8.GetBytes(payloadB64));
+        var sigBytes = TokenKeys.Sign(keyBytes, TokenKeys.Session, payloadB64);
         var token = $"{payloadB64}.{Base64Url.EncodeToString(sigBytes)}";
 
         httpContext.Response.Cookies.Append(
@@ -109,9 +110,7 @@ public sealed class AdminSignedCookieAuthHandler(
             return AuthenticateResult.NoResult();
         }
 
-        using var hmac = new HMACSHA256(keyBytes);
-        var expectedSig = hmac.ComputeHash(Encoding.UTF8.GetBytes(parts[0]));
-        if (!CryptographicOperations.FixedTimeEquals(providedSig, expectedSig))
+        if (!TokenKeys.Verify(keyBytes, TokenKeys.Session, parts[0], providedSig, TokenKeys.AcceptsLegacy(configuration[TokenKeys.AcceptLegacySetting])))
         {
             return AuthenticateResult.NoResult();
         }
@@ -143,7 +142,8 @@ public sealed class AdminSignedCookieAuthHandler(
                 u => u.Id == payload.UserId && u.IsActive && u.ArchivedAt == null,
                 Context.RequestAborted);
 
-        if (actorUser is null)
+        // A cookie from before the last sign-out (or role change, reset, deactivation) is refused. A cookie with no version is 0.
+        if (actorUser is null || actorUser.SessionVersion != payload.SessionVersion)
         {
             return AuthenticateResult.NoResult();
         }

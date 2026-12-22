@@ -24,6 +24,7 @@ public sealed class ApiClientAuthService(
     public const string ScopeClaim = "api_scope";
     public const int AccessTokenLifetimeSeconds = 3600;
 
+    // Only reachable in Development: Program.cs refuses to start anywhere else without AUTH_SIGNING_KEY.
     private static readonly byte[] FallbackDevKeyBytes = RandomNumberGenerator.GetBytes(32);
 
     /// <summary>Issue #14: wrong secrets allowed per client within <see cref="SecretFailureWindow"/> before it is locked.</summary>
@@ -36,6 +37,38 @@ public sealed class ApiClientAuthService(
     // Per replica, in memory: only real client ids are tracked, so it can't be grown by guessing ids.
     // With several replicas an attacker gets MaxSecretFailures per replica; the rate limiter on /api/auth/token caps the rest.
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, SecretFailures> _secretFailures = new(StringComparer.Ordinal);
+
+    /// <summary>How long a correct secret is remembered, so a working client doesn't pay for the slow check on every call.</summary>
+    public static readonly TimeSpan VerifiedSecretLifetime = TimeSpan.FromSeconds(60);
+
+    private sealed record Verified(string SecretHash, DateTimeOffset Until);
+
+    // Only correct secrets are added, so guessing can't grow it. Keyed on a hash, so no secret is held in memory.
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, Verified> _verified = new(StringComparer.Ordinal);
+
+    private static string VerifiedKey(string clientId, string secret) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{clientId.Trim()}\n{secret.Trim()}")));
+
+    public bool RecentlyVerified(string clientId, string secret) =>
+        _verified.TryGetValue(VerifiedKey(clientId, secret), out var v) && v.Until > DateTimeOffset.UtcNow;
+
+    // The caller has already read the client, so revoking, expiry and rotation (a new stored hash) still apply at once.
+    private bool VerifySecret(string clientId, string storedHash, string secret, DateTimeOffset now)
+    {
+        var key = VerifiedKey(clientId, secret);
+        if (_verified.TryGetValue(key, out var v) && v.Until > now && v.SecretHash == storedHash)
+        {
+            return true;
+        }
+
+        if (!PasswordHashing.VerifyPassword(storedHash, secret.Trim()))
+        {
+            return false;
+        }
+
+        _verified[key] = new Verified(storedHash, now.Add(VerifiedSecretLifetime));
+        return true;
+    }
 
     public bool IsSecretLockedOut(string clientId, DateTimeOffset now) =>
         _secretFailures.TryGetValue(clientId, out var f) && f.LockedUntil is { } until && until > now;
@@ -104,8 +137,7 @@ public sealed class ApiClientAuthService(
         var payloadBytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(payload));
         var payloadB64 = Base64Url.EncodeToString(payloadBytes);
 
-        using var hmac = new HMACSHA256(GetSigningKeyBytes());
-        var sigBytes = hmac.ComputeHash(Encoding.UTF8.GetBytes(payloadB64));
+        var sigBytes = TokenKeys.Sign(GetSigningKeyBytes(), TokenKeys.ApiToken, payloadB64);
         return $"v1.{payloadB64}.{Base64Url.EncodeToString(sigBytes)}";
     }
 
@@ -138,7 +170,7 @@ public sealed class ApiClientAuthService(
             {
                 return null;
             }
-            if (!PasswordHashing.VerifyPassword(memClient.SecretHash, clientSecret.Trim()))
+            if (!VerifySecret(normalizedId, memClient.SecretHash, clientSecret, now))
             {
                 return null;
             }
@@ -164,7 +196,7 @@ public sealed class ApiClientAuthService(
             return null;
         }
 
-        if (!PasswordHashing.VerifyPassword(entity.SecretHash, clientSecret.Trim()))
+        if (!VerifySecret(normalizedId, entity.SecretHash, clientSecret, now))
         {
             RecordWrongSecret(entity.ClientId, now);
             return null;
@@ -210,9 +242,7 @@ public sealed class ApiClientAuthService(
             return null;
         }
 
-        using var hmac = new HMACSHA256(GetSigningKeyBytes());
-        var expectedSig = hmac.ComputeHash(Encoding.UTF8.GetBytes(parts[1]));
-        if (!CryptographicOperations.FixedTimeEquals(providedSig, expectedSig))
+        if (!TokenKeys.Verify(GetSigningKeyBytes(), TokenKeys.ApiToken, parts[1], providedSig, TokenKeys.AcceptsLegacy(configuration[TokenKeys.AcceptLegacySetting])))
         {
             return null;
         }

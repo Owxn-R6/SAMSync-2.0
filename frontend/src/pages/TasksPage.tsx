@@ -1,10 +1,14 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { SortFilterHead } from '../components/TableControls';
 import { useTableControls } from '../components/useTableControls';
 import { TableColumn } from '../utils/tableControls';
 import { ConsultancyTask } from '../types';
+import { SavedViews } from '../components/SavedViews';
+import { MineToggle } from '../components/MineToggle';
+import { isMyTask, useMe } from '../data/mine';
+import { localDate } from '../utils/localDate';
 
 const taskColumns: TableColumn<ConsultancyTask>[] = [
   { key: 'task', label: 'Task Name', value: (t) => t.taskName },
@@ -15,12 +19,24 @@ const taskColumns: TableColumn<ConsultancyTask>[] = [
   { key: 'status', label: 'Status', value: (t) => t.status },
 ];
 
+/** A task still open after its booked date. `today` is YYYY-MM-DD. */
+export const isTaskOverdue = (t: ConsultancyTask, today: string): boolean =>
+  t.status !== 'Completed' && !!t.bookedDate && t.bookedDate.slice(0, 10) < today;
+
 export const TasksPage: React.FC = () => {
   const { tasks } = useSamSyncData();
-  const navigate = useNavigate();
   const [statusFilter, setStatusFilter] = useState('All');
+  const today = localDate();
 
-  const filtered = tasks.filter((t) => statusFilter === 'All' || t.status === statusFilter);
+  const [mineOnly, setMineOnly] = useState(false);
+  const me = useMe();
+
+  const filtered = tasks.filter(
+    (t) =>
+      (statusFilter === 'All' ? true : statusFilter === 'Overdue' ? isTaskOverdue(t, today) : t.status === statusFilter) &&
+      (!mineOnly || isMyTask(me, t))
+  );
+  const overdueCount = tasks.filter((t) => isTaskOverdue(t, today)).length;
 
   const table = useTableControls(filtered, taskColumns);
 
@@ -30,7 +46,8 @@ export const TasksPage: React.FC = () => {
         <div>
           <h1>Consultancy tasks</h1>
           <p className="page-desc">
-            Click any task row to open its parent consultancy project
+            Select a task to open its consultancy project
+            {overdueCount > 0 && ` • ${overdueCount} overdue`}
           </p>
         </div>
       </div>
@@ -41,6 +58,7 @@ export const TasksPage: React.FC = () => {
             <div className="toolbar-left">
               <select
                 className="select"
+                aria-label="Filter by task status"
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
               >
@@ -48,7 +66,18 @@ export const TasksPage: React.FC = () => {
                 <option value="New">New</option>
                 <option value="In Progress">In Progress</option>
                 <option value="Completed">Completed</option>
+                <option value="Overdue">Overdue</option>
               </select>
+              <MineToggle id="my-tasks" label="Mine" checked={mineOnly} onChange={setMineOnly} />
+              <SavedViews
+                page="tasks"
+                current={{ statusFilter, mineOnly, columns: table.filters, sort: table.sort }}
+                onApply={(v) => {
+                  setStatusFilter(v.statusFilter);
+                  setMineOnly(v.mineOnly);
+                  table.restore(v.columns, v.sort);
+                }}
+              />
             </div>
             <span style={{ fontSize: 12.5, color: 'var(--muted)' }}>{table.rows.length} task(s)</span>
           </div>
@@ -58,15 +87,22 @@ export const TasksPage: React.FC = () => {
               <SortFilterHead table={table} />
               <tbody>
                 {table.rows.map((t) => (
-                  <tr
-                    key={t.id}
-                    className="clickable"
-                    onClick={() => navigate(`/consultancy/${t.projectId}`)}
-                  >
+                  <tr key={t.id}>
                     <td style={{ fontWeight: 600 }}>{t.taskName}</td>
-                    <td style={{ color: 'var(--accent)', fontWeight: 600 }}>{t.projectName}</td>
+                    <td>
+                      <Link to={`/consultancy/${t.projectId}`} className="table-link">
+                        {t.projectName}
+                      </Link>
+                    </td>
                     <td>{t.assignedTo}</td>
-                    <td>{t.bookedDate}</td>
+                    <td>
+                      {t.bookedDate}
+                      {isTaskOverdue(t, today) && (
+                        <span className="badge badge-red" style={{ marginLeft: 6 }}>
+                          Overdue
+                        </span>
+                      )}
+                    </td>
                     <td>{t.estimatedHours}h</td>
                     <td>
                       <span

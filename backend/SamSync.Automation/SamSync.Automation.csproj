@@ -12,4 +12,8 @@
     <ProjectReference Include="..\SamSyncOrbit.SnowAtlas\SamSyncOrbit.SnowAtlas.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Http.Resilience" Version="10.11.1" />
+  </ItemGroup>
+
 </Project>

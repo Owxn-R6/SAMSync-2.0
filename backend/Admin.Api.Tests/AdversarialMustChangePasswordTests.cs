@@ -53,7 +53,7 @@ public sealed class AdversarialMustChangePasswordTests(WebApplicationFactory<Pro
     public async Task Admin_pages_are_refused_until_the_password_is_changed(string path)
     {
         await using var app = WithTemporaryPassword(true);
-        var res = await app.CreateClient().GetAsync(path);
+        var res = await app.CreateBrowserClient().GetAsync(path);
 
         Assert.Equal(HttpStatusCode.Forbidden, res.StatusCode);
         var body = await res.Content.ReadFromJsonAsync<JsonObject>();
@@ -64,7 +64,7 @@ public sealed class AdversarialMustChangePasswordTests(WebApplicationFactory<Pro
     public async Task Me_says_the_password_must_be_changed()
     {
         await using var app = WithTemporaryPassword(true);
-        var res = await app.CreateClient().GetAsync("/api/auth/me");
+        var res = await app.CreateBrowserClient().GetAsync("/api/auth/me");
 
         Assert.Equal(HttpStatusCode.OK, res.StatusCode);
         var body = await res.Content.ReadFromJsonAsync<JsonObject>();
@@ -75,7 +75,7 @@ public sealed class AdversarialMustChangePasswordTests(WebApplicationFactory<Pro
     public async Task Without_a_temporary_password_the_console_works()
     {
         await using var app = WithTemporaryPassword(false);
-        var client = app.CreateClient();
+        var client = app.CreateBrowserClient();
 
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/connections/catalog")).StatusCode);
         var me = await client.GetFromJsonAsync<JsonObject>("/api/auth/me");

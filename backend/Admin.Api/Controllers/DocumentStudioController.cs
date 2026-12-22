@@ -36,6 +36,7 @@ public sealed partial class DocumentStudioController(
         "Atlas Healthcheck",
         "Atlas Buildsheet",
         "Standard Consultancy",
+        "Statement of Work",
         "ORBIT QBR Pack",
         "Custom"
     };
@@ -705,6 +706,8 @@ public sealed partial class DocumentStudioController(
         var visibilityRule = payload.VisibilityRule ?? DocumentSchemaJson.DeserializeVisibilityRule(payload.VisibilityRuleJson);
         var blocks = SanitizeBlocks(payload.Blocks ?? DocumentSchemaJson.DeserializeBlocks(payload.BlocksJson));
         var now = DateTimeOffset.UtcNow;
+        var ruleError = ShowWhenRule.ValidateBlocks(blocks, "Section");
+        if (ruleError is not null) return BadRequest(new { error = ruleError });
 
         var entity = new DocumentSectionBlock
         {
@@ -772,6 +775,8 @@ public sealed partial class DocumentStudioController(
         var visibilityRule = payload.VisibilityRule ?? DocumentSchemaJson.DeserializeVisibilityRule(payload.VisibilityRuleJson);
         var blocks = SanitizeBlocks(payload.Blocks ?? DocumentSchemaJson.DeserializeBlocks(payload.BlocksJson));
         var now = DateTimeOffset.UtcNow;
+        var ruleError = ShowWhenRule.ValidateBlocks(blocks, "Section");
+        if (ruleError is not null) return BadRequest(new { error = ruleError });
 
         var db = services.GetService<PlatformDbContext>();
         if (db is null)
@@ -927,6 +932,8 @@ public sealed partial class DocumentStudioController(
         var templateKey = Slugify(string.IsNullOrWhiteSpace(payload.TemplateKey) ? payload.Name : payload.TemplateKey, "template");
         var schema = SanitizeSchema(payload.Schema ?? DocumentSchemaJson.DeserializeTemplate(payload.SchemaJson));
         var now = DateTimeOffset.UtcNow;
+        var ruleError = ShowWhenRule.ValidateSchema(schema);
+        if (ruleError is not null) return BadRequest(new { error = ruleError });
 
         var entity = new DocumentTemplate
         {
@@ -1000,6 +1007,8 @@ public sealed partial class DocumentStudioController(
 
         var schema = SanitizeSchema(payload.Schema ?? DocumentSchemaJson.DeserializeTemplate(payload.SchemaJson));
         var now = DateTimeOffset.UtcNow;
+        var ruleError = ShowWhenRule.ValidateSchema(schema);
+        if (ruleError is not null) return BadRequest(new { error = ruleError });
 
         var db = services.GetService<PlatformDbContext>();
         if (db is null)

@@ -40,10 +40,14 @@ public sealed partial class DocumentGenerationController(
         public Dictionary<string, bool>? SectionFlags { get; set; }
     }
 
+    public sealed record UnfreezeRevisionRequest(string? Reason);
+
     public sealed class GeneratePdfRequest
     {
         public Guid? TemplateId { get; set; }
         public string Status { get; set; } = "Draft";
+        /// <summary>"minor" (default: 1.2 -> 1.3) or "major" (1.2 -> 2.0).</summary>
+        public string? Change { get; set; }
         public string? CustomFieldsJson { get; set; }
         public Dictionary<string, string>? CustomFields { get; set; }
         public Dictionary<string, bool>? SectionFlags { get; set; }
@@ -71,7 +75,9 @@ public sealed partial class DocumentGenerationController(
         string? CreatedByEmail,
         long? PdfSizeBytes,
         Guid? TemplateId,
-        string Title);
+        string Title,
+        string VersionLabel,
+        string? ChangeReason);
 
     [HttpGet("templates")]
     [Authorize(Policy = AuthorizationPolicies.DocumentsRead)]
@@ -164,6 +170,7 @@ public sealed partial class DocumentGenerationController(
                 CustomFieldsOverride = customOverride,
                 FlagsOverride = request?.SectionFlags
             }, ct);
+            ctx.Scalars["document_version"] = "Preview"; // the real number is set when the PDF is generated
 
             var schema = DocumentSchemaJson.DeserializeTemplate(template.SchemaJson);
             var bundle = htmlRenderer.Render(schema, theme, ctx);
@@ -232,6 +239,13 @@ public sealed partial class DocumentGenerationController(
             return BadRequest(new { error = "Status must be 'Draft' or 'Final'." });
         }
 
+        var change = string.IsNullOrWhiteSpace(request?.Change) ? "minor" : request.Change.Trim().ToLowerInvariant();
+        if (change is not ("minor" or "major"))
+        {
+            return BadRequest(new { error = "Change must be 'minor' or 'major'." });
+        }
+        var isMajor = change == "major";
+
         var isFinal = normalizedStatus == "Final";
         var actorEmail = User.FindFirstValue(ClaimTypes.Email) ?? string.Empty;
         var customOverride = MergeCustomFields(request?.CustomFieldsJson, request?.CustomFields);
@@ -259,6 +273,11 @@ public sealed partial class DocumentGenerationController(
                     frozenSnapshotId = docEntity.FrozenSnapshotId
                 });
             }
+            // Issue #137: while a reviewer has it, the submitted version must stay the latest, and Final comes only from approval
+            if (docEntity.ReviewStatus == DocumentReviewController.InReview)
+            {
+                return Conflict(new { error = "The document is with a reviewer. Generate again once it's approved or returned." });
+            }
 
             var template = await ResolveTemplateFromDbAsync(db, request?.TemplateId ?? docEntity.TemplateId, docEntity.DocumentFormat, request?.TemplateId is not null, ct);
             if (template is null)
@@ -280,6 +299,15 @@ public sealed partial class DocumentGenerationController(
             // Ensure status reflected in cover/footer matches the generated snapshot status
             ctx.Scalars["document_status"] = normalizedStatus;
             ctx.Scalars["document.status"] = normalizedStatus;
+            // The version is printed on the PDF, so it's worked out before rendering.
+            // shortcut: two people generating the same document at the same moment can get the same label; the running version_number still differs.
+            var latestSnapshot = await db.DocumentSnapshots.AsNoTracking()
+                .Where(s => s.SourceApp == "samsync" && s.DocumentId == docEntity.Id)
+                .OrderByDescending(s => s.VersionNumber)
+                .FirstOrDefaultAsync(ct);
+            var (versionMajor, versionMinor) = DocumentVersioning.Next(latestSnapshot, isMajor);
+            ctx.Scalars["document_version"] = $"{versionMajor}.{versionMinor}";
+            ctx.Scalars["document.version"] = $"{versionMajor}.{versionMinor}";
 
             var schema = DocumentSchemaJson.DeserializeTemplate(template.SchemaJson);
             var bundle = htmlRenderer.Render(schema, theme, ctx);
@@ -345,6 +373,9 @@ public sealed partial class DocumentGenerationController(
                     TemplateId = templateExistsInDb ? template.Id : null,
                     TemplateVersion = template.Version,
                     VersionNumber = nextVersion,
+                    VersionMajor = versionMajor,
+                    VersionMinor = versionMinor,
+                    ChangeReason = docEntity.RevisionReason,
                     Title = docEntity.DocumentName,
                     Status = normalizedStatus,
                     IsFrozen = isFinal,
@@ -371,6 +402,7 @@ public sealed partial class DocumentGenerationController(
                     docEntity.FrozenSnapshotId = snapshotId;
                     docEntity.Status = "Final";
                 }
+                docEntity.RevisionReason = null; // carried onto this version
                 docEntity.UpdatedAt = now;
                 docEntity.UpdatedByUserId = actor?.Id;
 
@@ -388,6 +420,7 @@ public sealed partial class DocumentGenerationController(
                         actorEmail,
                         documentId = docEntity.Id,
                         versionNumber = nextVersion,
+                        version = $"{versionMajor}.{versionMinor}",
                         status = normalizedStatus,
                         isFrozen = isFinal,
                         templateId = template.Id,
@@ -443,6 +476,7 @@ public sealed partial class DocumentGenerationController(
                 snapshotId = savedSnapshot.Id,
                 documentId = id,
                 versionNumber = savedSnapshot.VersionNumber,
+                versionLabel = savedSnapshot.VersionLabel,
                 status = savedSnapshot.Status,
                 isFrozen = savedSnapshot.IsFrozen,
                 templateId = savedSnapshot.TemplateId ?? template.Id,
@@ -479,6 +513,18 @@ public sealed partial class DocumentGenerationController(
             var ctx = ResolveContextFromInMemoryStore(doc, customOverride, request?.SectionFlags);
             ctx.Scalars["document_status"] = normalizedStatus;
             ctx.Scalars["document.status"] = normalizedStatus;
+            var memDocGuid = ResolveDemoDocumentGuid(doc.Id);
+            DocumentSnapshot? memLatest;
+            lock (store.SyncRoot)
+            {
+                memLatest = store.DocumentSnapshots
+                    .Where(s => s.SourceApp == "samsync" && s.DocumentId == memDocGuid)
+                    .OrderByDescending(s => s.VersionNumber)
+                    .FirstOrDefault();
+            }
+            var (versionMajor, versionMinor) = DocumentVersioning.Next(memLatest, isMajor);
+            ctx.Scalars["document_version"] = $"{versionMajor}.{versionMinor}";
+            ctx.Scalars["document.version"] = $"{versionMajor}.{versionMinor}";
 
             var schema = DocumentSchemaJson.DeserializeTemplate(template.SchemaJson);
             var bundle = htmlRenderer.Render(schema, theme, ctx);
@@ -521,6 +567,8 @@ public sealed partial class DocumentGenerationController(
                 TemplateId = template.Id,
                 TemplateVersion = template.Version,
                 VersionNumber = nextVersion,
+                VersionMajor = versionMajor,
+                VersionMinor = versionMinor,
                 Title = doc.DocumentName,
                 Status = normalizedStatus,
                 IsFrozen = isFinal,
@@ -550,6 +598,7 @@ public sealed partial class DocumentGenerationController(
                 snapshotId = snapshot.Id,
                 documentId = id,
                 versionNumber = snapshot.VersionNumber,
+                versionLabel = snapshot.VersionLabel,
                 status = snapshot.Status,
                 isFrozen = snapshot.IsFrozen,
                 templateId = snapshot.TemplateId,
@@ -595,7 +644,9 @@ public sealed partial class DocumentGenerationController(
                     s.CreatedByEmail,
                     s.PdfSizeBytes,
                     s.TemplateId,
-                    s.Title))
+                    s.Title,
+                    s.VersionMajor.ToString() + "." + s.VersionMinor.ToString(),
+                    s.ChangeReason))
                 .ToListAsync(ct);
 
             return Ok(snapshots);
@@ -624,7 +675,9 @@ public sealed partial class DocumentGenerationController(
                         s.CreatedByEmail,
                         s.PdfSizeBytes,
                         s.TemplateId,
-                        s.Title))
+                        s.Title,
+                        s.VersionLabel,
+                        s.ChangeReason))
                     .ToList();
             }
 
@@ -706,13 +759,23 @@ public sealed partial class DocumentGenerationController(
         }
 
         var safeName = SanitizeFileName(string.IsNullOrWhiteSpace(snapshot.Title) ? docTitle : snapshot.Title);
-        return File(pdfBytes, "application/pdf", $"{safeName}-v{snapshot.VersionNumber}.pdf");
+        return File(pdfBytes, "application/pdf", $"{safeName}-v{snapshot.VersionLabel}.pdf");
     }
 
     [HttpPost("{id}/unfreeze-revision")]
     [Authorize(Policy = AuthorizationPolicies.DocumentsWrite)]
-    public async Task<IActionResult> UnfreezeRevision(string id, CancellationToken ct = default)
+    public async Task<IActionResult> UnfreezeRevision(
+        string id,
+        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] UnfreezeRevisionRequest? request = null,
+        CancellationToken ct = default)
     {
+        // Issued versions are the record of what was sent out, so starting a new one needs a reason.
+        var reason = request?.Reason?.Trim();
+        if (string.IsNullOrEmpty(reason))
+        {
+            return BadRequest(new { error = "Say why a new version is needed." });
+        }
+        if (reason.Length > 1000) reason = reason[..1000];
         var actorEmail = User.FindFirstValue(ClaimTypes.Email) ?? string.Empty;
         var db = serviceProvider.GetService<PlatformDbContext>();
 
@@ -738,6 +801,8 @@ public sealed partial class DocumentGenerationController(
 
             docEntity.FrozenSnapshotId = null;
             docEntity.Status = "Draft";
+            docEntity.ReviewStatus = null; // a new revision starts outside review; the sign-off stays in the audit log
+            docEntity.RevisionReason = reason;
             docEntity.UpdatedAt = now;
             docEntity.UpdatedByUserId = actor?.Id;
 
@@ -754,7 +819,8 @@ public sealed partial class DocumentGenerationController(
                 {
                     actorEmail,
                     previousFrozenSnapshotId = previousFrozenId,
-                    newStatus = "Draft"
+                    newStatus = "Draft",
+                    note = reason
                 }, JsonOptions),
                 OccurredAt = now
             });
@@ -1143,19 +1209,31 @@ public sealed partial class DocumentGenerationController(
 
         foreach (var cf in schema.CustomFields)
         {
-            if (cf.Required && string.IsNullOrWhiteSpace(ctx.ResolveScalar($"custom.{cf.Key}")))
+            var key = cf.Answer ? $"answers.{cf.Key}" : $"custom.{cf.Key}";
+            if (cf.Required && string.IsNullOrWhiteSpace(ctx.ResolveScalar(key)))
             {
-                missing.Add($"custom.{cf.Key}");
+                missing.Add(key);
             }
         }
 
         foreach (var section in schema.Sections)
         {
-            foreach (var block in section.Blocks)
+            // Hidden blocks don't print, so their tokens can't be missing.
+            if (!ShowWhenRule.Matches(section.ShowWhen, ctx.Answers)) continue;
+            foreach (var block in section.Blocks.Where(b => b.IsShown(ctx.Answers)))
             {
                 CheckTokens(block.Title, ctx, missing);
                 CheckTokens(block.Subtitle, ctx, missing);
                 CheckTokens(block.BodyTemplate, ctx, missing);
+
+                var shownFields = (block.Columns ?? []).Where(c => ShowWhenRule.Matches(c.ShowWhen, ctx.Answers)).Select(c => c.Field).ToHashSet();
+                foreach (var row in (block.StaticRows ?? []).Where(r => r is not null && ShowWhenRule.Matches(r.ShowWhen, ctx.Answers)))
+                {
+                    foreach (var cell in (row.Cells ?? []).Where(c => shownFields.Contains(c.Key)))
+                    {
+                        CheckTokens(cell.Value, ctx, missing);
+                    }
+                }
                 if (block.MetadataPairs is not null)
                 {
                     foreach (var pair in block.MetadataPairs)

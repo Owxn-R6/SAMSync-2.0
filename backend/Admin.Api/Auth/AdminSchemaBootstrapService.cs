@@ -80,7 +80,7 @@ public sealed class AdminSchemaBootstrapService(
             CHECK (source_app IN ('samsync', 'orbit', 'admin', 'automation', 'notification'));
         """;
 
-    // KEEP IN STEP: the platform_type list with db/033 and the case_source list with db/022, the newest scripts that set them.
+    // KEEP IN STEP: the platform_type list with db/042 and the case_source list with db/022, the newest scripts that set them.
     private const string ConnectorSchemaBootstrapSql = """
         ALTER TABLE shared.platform_connections
             DROP CONSTRAINT IF EXISTS ck_platform_connections_type;
@@ -430,6 +430,7 @@ public sealed class AdminSchemaBootstrapService(
                 'Atlas Healthcheck',
                 'Atlas Buildsheet',
                 'Standard Consultancy',
+                'Statement of Work',
                 'ORBIT QBR Pack',
                 'Custom'
             )),

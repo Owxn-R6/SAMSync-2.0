@@ -9,6 +9,24 @@ namespace SamSync.Api.Tests;
 
 public sealed class DocumentGenerationTests(WebApplicationFactory<Program> factory) : IClassFixture<WebApplicationFactory<Program>>
 {
+    [Theory]
+    [InlineData("POST", "/api/documents")]
+    [InlineData("PUT", "/api/documents/doc-001")]
+    public async Task Saving_out_of_range_days_is_a_400_that_names_the_answer(string method, string url)
+    {
+        var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Requested-With", "SamSync");
+        client.DefaultRequestHeaders.Add("X-Dev-Role", "Consultant");
+
+        var res = await client.SendAsync(new HttpRequestMessage(new HttpMethod(method), url)
+        {
+            Content = JsonContent.Create(new { documentName = "X", answers = new Dictionary<string, string> { ["days_atlas_ih"] = "1000" } })
+        });
+
+        Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
+        Assert.Contains("answers.days_atlas_ih must be a number of days from 0 to 999.", await res.Content.ReadAsStringAsync());
+    }
+
     [Fact]
     public async Task GetPublishedTemplates_ReturnsSeededTemplates()
     {
@@ -19,7 +37,7 @@ public sealed class DocumentGenerationTests(WebApplicationFactory<Program> facto
 
         var templates = await res.Content.ReadFromJsonAsync<JsonArray>();
         Assert.NotNull(templates);
-        Assert.Equal(5, templates!.Count);
+        Assert.Equal(6, templates!.Count);
 
         var names = templates.Select(t => (string?)t!["name"]).ToList();
         Assert.Contains("Classic Snow Healthcheck", names);
@@ -27,13 +45,14 @@ public sealed class DocumentGenerationTests(WebApplicationFactory<Program> facto
         Assert.Contains("Atlas Healthcheck", names);
         Assert.Contains("Atlas Buildsheet", names);
         Assert.Contains("Standard Consultancy", names);
+        Assert.Contains("Statement of Work", names);
 
         // ?targetApp=all includes ORBIT QBR Pack as well
         var allRes = await client.GetAsync("/api/documents/templates?targetApp=all");
         Assert.Equal(HttpStatusCode.OK, allRes.StatusCode);
         var allTemplates = await allRes.Content.ReadFromJsonAsync<JsonArray>();
         Assert.NotNull(allTemplates);
-        Assert.Equal(6, allTemplates!.Count);
+        Assert.Equal(7, allTemplates!.Count);
         Assert.Contains("ORBIT QBR Pack", allTemplates.Select(t => (string?)t!["name"]).ToList());
     }
 
@@ -75,6 +94,7 @@ public sealed class DocumentGenerationTests(WebApplicationFactory<Program> facto
         var v1 = await draftPdfRes.Content.ReadFromJsonAsync<JsonObject>();
         var v1Id = (string?)v1!["snapshotId"];
         Assert.Equal(1, (int?)v1["versionNumber"]);
+        Assert.Equal("1.0", (string?)v1["versionLabel"]);
         Assert.Equal("Draft", (string?)v1["status"]);
         Assert.False((bool?)v1["isFrozen"]);
 
@@ -88,6 +108,7 @@ public sealed class DocumentGenerationTests(WebApplicationFactory<Program> facto
         var v2 = await finalPdfRes.Content.ReadFromJsonAsync<JsonObject>();
         var v2Id = (string?)v2!["snapshotId"];
         Assert.Equal(2, (int?)v2["versionNumber"]);
+        Assert.Equal("1.1", (string?)v2["versionLabel"]); // minor by default; a Final keeps its draft's number
         Assert.Equal("Final", (string?)v2["status"]);
         Assert.True((bool?)v2["isFrozen"]);
 
@@ -124,25 +145,31 @@ public sealed class DocumentGenerationTests(WebApplicationFactory<Program> facto
         Assert.StartsWith("%PDF-1.4", Encoding.ASCII.GetString(pdfBytes, 0, Math.Min(8, pdfBytes.Length)));
 
         // 6. Unfreeze revision -> transitions back to Draft and allows generating v3 while preserving v1 and v2
-        var unfreezeRes = await client.PostAsync("/api/documents/doc-001/unfreeze-revision", null);
+        // A new version after a Final needs a reason
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsync("/api/documents/doc-001/unfreeze-revision", null)).StatusCode);
+        var unfreezeRes = await client.PostAsJsonAsync("/api/documents/doc-001/unfreeze-revision", new { reason = "Customer asked for revised figures" });
         Assert.Equal(HttpStatusCode.OK, unfreezeRes.StatusCode);
         var unfrozen = await unfreezeRes.Content.ReadFromJsonAsync<JsonObject>();
         Assert.Equal("Draft", (string?)unfrozen!["status"]);
         Assert.Null(unfrozen["frozenSnapshotId"]);
 
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/documents/doc-001/generate-pdf", new { status = "Draft", change = "huge" })).StatusCode);
         var v3Res = await client.PostAsJsonAsync("/api/documents/doc-001/generate-pdf", new
         {
-            status = "Draft"
+            status = "Draft",
+            change = "major"
         });
         Assert.Equal(HttpStatusCode.OK, v3Res.StatusCode);
         var v3 = await v3Res.Content.ReadFromJsonAsync<JsonObject>();
         Assert.Equal(3, (int?)v3!["versionNumber"]);
+        Assert.Equal("2.0", (string?)v3["versionLabel"]);
         Assert.Equal("Draft", (string?)v3["status"]);
 
         var allSnaps = await client.GetFromJsonAsync<JsonArray>("/api/documents/doc-001/snapshots");
         Assert.Equal(3, allSnaps!.Count);
         var versions = allSnaps.Select(s => (int?)s!["versionNumber"]).ToList();
         Assert.Equal([3, 2, 1], versions);
+        Assert.Equal(["2.0", "1.1", "1.0"], allSnaps.Select(s => (string?)s!["versionLabel"]).ToList());
 
         // v1 PDF still downloadable
         var v1Download = await client.GetAsync($"/api/documents/doc-001/snapshots/{v1Id}/pdf");

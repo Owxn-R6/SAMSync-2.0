@@ -15,6 +15,7 @@ param(
 )
 
 $ErrorActionPreference = 'Continue'
+. (Join-Path $PSScriptRoot 'secret-args.ps1')
 
 # The corporate VPN range isn't kept in the repo (issue #18). Set it once, e.g. in your PowerShell profile:
 #   $env:ALLOWED_CLIENT_IP = '<vpn-ip>/32'
@@ -204,11 +205,11 @@ if ([string]::IsNullOrWhiteSpace($apiExists)) {
         $createApiArgs += @('--user-assigned', $miInfo.id)
     }
     if (-not [string]::IsNullOrWhiteSpace($ghcrUser) -and -not [string]::IsNullOrWhiteSpace($ghcrPat)) {
-        $createApiArgs += @('--registry-server', 'ghcr.io', '--registry-username', $ghcrUser, '--registry-password', $ghcrPat)
+        $createApiArgs += @('--registry-server', 'ghcr.io', '--registry-username', $ghcrUser, '--registry-password', (New-SecretArg $ghcrPat))
     }
     $createApiArgs += @('--env-vars') + $apiEnvVars
 
-    & az @createApiArgs | Out-Null
+    try { & az @createApiArgs | Out-Null } finally { Remove-SecretArgFiles }
     if ($LASTEXITCODE -ne 0) { throw "Failed to create '$ApiAppName'." }
 
     # Patch exact UTF-8 secrets (pg-conn contains ';' and '=' which cmd.exe/az.cmd would split)
@@ -248,7 +249,7 @@ if ([string]::IsNullOrWhiteSpace($siteExists)) {
         '--environment', $AcaEnv,
         '--image', $orbitSiteImage,
         '--ingress', 'external',
-        '--target-port', '80',
+        '--target-port', '8080',
         '--transport', 'auto',
         '--cpu', '0.25',
         '--memory', '0.5Gi',
@@ -257,11 +258,11 @@ if ([string]::IsNullOrWhiteSpace($siteExists)) {
         '--only-show-errors'
     )
     if (-not [string]::IsNullOrWhiteSpace($ghcrUser) -and -not [string]::IsNullOrWhiteSpace($ghcrPat)) {
-        $createSiteArgs += @('--registry-server', 'ghcr.io', '--registry-username', $ghcrUser, '--registry-password', $ghcrPat)
+        $createSiteArgs += @('--registry-server', 'ghcr.io', '--registry-username', $ghcrUser, '--registry-password', (New-SecretArg $ghcrPat))
     }
     $createSiteArgs += @('--env-vars') + $siteEnvVars
 
-    & az @createSiteArgs | Out-Null
+    try { & az @createSiteArgs | Out-Null } finally { Remove-SecretArgFiles }
     if ($LASTEXITCODE -ne 0) { throw "Failed to create '$SiteAppName'." }
     Wait-ContainerAppProvisioned -ResourceGroupName $ResourceGroup -ContainerAppName $SiteAppName
 } else {
@@ -275,6 +276,10 @@ if ([string]::IsNullOrWhiteSpace($siteExists)) {
     ) + $siteEnvVars
     & az @updateSiteArgs | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "Failed to update '$SiteAppName'." }
+    Wait-ContainerAppProvisioned -ResourceGroupName $ResourceGroup -ContainerAppName $SiteAppName
+    # A site created before nginx moved off port 80 still has the old ingress port
+    az containerapp ingress update -g $ResourceGroup -n $SiteAppName --target-port 8080 --only-show-errors | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "Failed to set the ingress port on '$SiteAppName'." }
     Wait-ContainerAppProvisioned -ResourceGroupName $ResourceGroup -ContainerAppName $SiteAppName
 }
 

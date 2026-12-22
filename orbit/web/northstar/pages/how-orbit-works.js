@@ -5,7 +5,7 @@ const P_OWN = ['snow', 'samsync'];
 // [key, name, what ORBIT gets from it, colour, 1 = not built yet]. Change the 1 to nothing when a source's connector is built
 const P_SRC = [
   ['atlas', 'Snow Atlas', 'Check-ins, connectors, agents', '#3aa0ff'],
-  ['slm', 'Snow License Manager', 'SLM / SPE customers', '#20c4b5', 1],
+  ['slm', 'Snow License Manager', 'SLM / SPE customers', '#8f9bff', 1],
   ['fxone', 'Flexera One', 'The wider Flexera platform', '#ff6f5e', 1],
   ['itv', 'IT Visibility', 'Hardware and software', '#ffa347', 1],
   ['cco', 'Flexera CCO', 'Cloud costs', '#f2d230', 1],

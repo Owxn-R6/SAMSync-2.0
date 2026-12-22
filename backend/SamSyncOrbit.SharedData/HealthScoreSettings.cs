@@ -1,0 +1,56 @@
+using System.Text.Json;
+
+namespace SamSyncOrbit.SharedData;
+
+/// <summary>
+/// Issue #172: when each of an account's warning signs shows, stored as one JSON row in shared.app_settings
+/// (key <see cref="Key"/>, named when these made a score). Admins change them in the admin console; SAMSync's API reads them.
+/// A missing or unreadable row means these defaults. Nothing here is a score: the one health score is ORBIT's
+/// (orbit/src/Orbit.Core/TechHealth.cs). Weights and colour cut-offs saved before that are ignored.
+/// </summary>
+public sealed record HealthScoreSettings
+{
+    public const string Key = "health_score_settings";
+
+    /// <summary>An open case this many days old or older counts as ageing.</summary>
+    public int AgedCaseDays { get; init; } = 30;
+    /// <summary>This month's cases must reach this % of the 90-day monthly average to count as a spike...</summary>
+    public int SpikePercent { get; init; } = 150;
+    /// <summary>...and at least this many, so one case after a quiet quarter isn't a spike.</summary>
+    public int SpikeMinCases { get; init; } = 3;
+    /// <summary>A renewal ending within this many days with no notice served fires.</summary>
+    public int RenewalWindowDays { get; init; } = 90;
+    /// <summary>The Main contact not active for this many days fires (same 90 as the healthcheck flag).</summary>
+    public int InactiveContactDays { get; init; } = 90;
+    /// <summary>This many HOT spells in the last 12 months fires.</summary>
+    public int RepeatHotCount { get; init; } = 2;
+
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    public static HealthScoreSettings Parse(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return new();
+        try
+        {
+            var s = JsonSerializer.Deserialize<HealthScoreSettings>(json, Json);
+            return s is not null && s.Validate() is null ? s : new();
+        }
+        catch (JsonException)
+        {
+            return new();
+        }
+    }
+
+    public string ToJson() => JsonSerializer.Serialize(this, Json);
+
+    /// <summary>Null when every value is in range, otherwise what's wrong.</summary>
+    public string? Validate()
+    {
+        int[] days = [AgedCaseDays, RenewalWindowDays, InactiveContactDays];
+        if (days.Any(d => d is < 1 or > 730)) return "Day thresholds must be between 1 and 730.";
+        if (SpikePercent is < 100 or > 1000) return "The spike percentage must be between 100 and 1000.";
+        if (SpikeMinCases is < 1 or > 100) return "The spike minimum must be between 1 and 100 cases.";
+        if (RepeatHotCount is < 1 or > 20) return "The repeat HOT count must be between 1 and 20.";
+        return null;
+    }
+}

@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Hosting;
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Claims;
@@ -22,12 +23,42 @@ namespace Admin.Api.Tests;
 
 public sealed class AdversarialAdminApiTests(WebApplicationFactory<Program> factory) : IClassFixture<WebApplicationFactory<Program>>
 {
+    [Theory]
+    [InlineData("Production", null)]
+    [InlineData("Staging", null)]
+    [InlineData("Development", "ca-samsync-dev")] // Azure dev runs as Development
+    public void Startup_without_a_database_is_refused_outside_local_development(string environment, string? containerAppName)
+    {
+        using var app = factory.WithWebHostBuilder(b =>
+        {
+            b.UseEnvironment(environment);
+            b.UseSetting("ConnectionStrings:Default", "");
+            b.UseSetting("CONTAINER_APP_NAME", containerAppName);
+        });
+
+        var error = Assert.Throws<InvalidOperationException>(() => app.CreateClient());
+        Assert.Contains("ConnectionStrings:Default must be set", error.Message);
+    }
+
+    [Fact]
+    public async Task Local_development_still_starts_without_a_database()
+    {
+        using var app = factory.WithWebHostBuilder(b =>
+        {
+            b.UseEnvironment("Development");
+            b.UseSetting("ConnectionStrings:Default", "");
+        });
+
+        var res = await app.CreateClient().GetAsync("/api/auth/me");
+        Assert.Equal(System.Net.HttpStatusCode.OK, res.StatusCode);
+    }
+
     private const string TestSigningKey = "test-signing-key-at-least-32-chars-0123456789";
 
     [Fact]
     public async Task PutConnection_MetadataOnly_PreservesStoredSecretInSecretStore_AndHint()
     {
-        var client = factory.CreateClient();
+        var client = factory.CreateBrowserClient();
         const string initialSecret = "prod-client-secret-7788";
 
         var createRes = await client.PostAsJsonAsync("/api/connections", new
@@ -123,7 +154,7 @@ public sealed class AdversarialAdminApiTests(WebApplicationFactory<Program> fact
             });
         });
 
-        var client = proxyFactory.CreateClient();
+        var client = proxyFactory.CreateBrowserClient();
 
         // 1. Upstream HTTP error response must scrub all secret substrings
         var res1 = await client.PostAsJsonAsync("/api/connections/test-draft", new
@@ -199,7 +230,7 @@ public sealed class AdversarialAdminApiTests(WebApplicationFactory<Program> fact
             });
         });
 
-        var client = pgFactory.CreateClient();
+        var client = pgFactory.CreateBrowserClient();
         var dummyId = Guid.NewGuid();
 
         foreach (var path in new[]
@@ -253,7 +284,7 @@ public sealed class AdversarialAdminApiTests(WebApplicationFactory<Program> fact
     public async Task ImpersonationHandoff_RejectsAdminTarget()
     {
         // Issue #13: an Admin may not impersonate another Admin. 10000000-...-0002 is the second demo Admin.
-        var client = factory.CreateClient();
+        var client = factory.CreateBrowserClient();
         var res = await client.PostAsJsonAsync("/api/users/impersonate/handoff", new
         {
             targetUserId = "10000000-0000-0000-0000-000000000002",

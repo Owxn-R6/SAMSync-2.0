@@ -46,7 +46,7 @@ const DEFAULT_CUSTOM_PAGES: CustomPage[] = [
     <p style="margin:6px 0 0;color:var(--muted);font-size:13px;">Account mapping review happens every Tuesday at 10:00.</p>
   </div>
 </div>`,
-    updatedBy: 'Owen Harrison (Admin)',
+    updatedBy: 'Sam Taylor (Admin)',
     updatedAt: '2026-12-02',
   },
 ];
@@ -77,7 +77,11 @@ function loadInitialState(): StoredStudioState {
 
 export const PageContentProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { role, authStatus } = useRole();
-  const [state, setState] = useState<StoredStudioState>(loadInitialState);
+  const isDemo = authStatus === 'local_demo';
+  // Signed in, pages come from the API only and aren't kept in the browser (issues #211, #213)
+  const [state, setState] = useState<StoredStudioState>(() =>
+    isDemo ? loadInitialState() : { overrides: {}, customPages: [] }
+  );
   const isFirstRender = useRef(true);
 
   useEffect(() => {
@@ -108,12 +112,13 @@ export const PageContentProvider: React.FC<{ children: React.ReactNode }> = ({ c
       isFirstRender.current = false;
       return;
     }
+    if (!isDemo) return;
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch {
       // Ignore quota errors
     }
-  }, [state]);
+  }, [state, isDemo]);
 
   const getOverride = (routePath: string) => state.overrides[routePath];
 

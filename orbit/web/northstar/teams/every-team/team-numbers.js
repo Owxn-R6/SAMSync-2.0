@@ -3,6 +3,7 @@
 const avg = (a) => a.reduce((s, v) => s + v, 0) / a.length;
 const checkin = (c) => Math.min(99, c.t + 4);                                   // sample: % of devices checking in
 const dx = (c) => 40 + ((c.t * 7 + c.e * 3 + c.dev) % 56);                      // sample DEX score, until Aternity is connected
+const poorDev = (c) => Math.round(c.dev * (dx(c) < 55 ? 0.18 : 0.03));         // sample: devices in poor health, until Aternity is connected
 const cloud = (c) => Math.round((c.dev * (6 + (c.t % 9))) / 10) * 10;           // sample monthly cloud spend, until Flexera CCO is connected
 const waste = (c) => 4 + ((c.dev * 3 + c.t) % 20);                              // sample: % of cloud spend that could be cut, until Flexera CCO is connected
 const saving = (c) => Math.round((cloud(c) * waste(c)) / 100);                  // the same in pounds a month

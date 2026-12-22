@@ -54,6 +54,8 @@ public sealed class DocumentRenderContext
     public Dictionary<string, IReadOnlyList<DocumentRowContext>> Collections { get; } = new(StringComparer.OrdinalIgnoreCase);
     public Dictionary<string, DocumentAssetData> Assets { get; } = new(StringComparer.OrdinalIgnoreCase);
     public Dictionary<string, string> CustomFields { get; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Guided-question answers that drive ShowWhen rules and {{answers.key}} placeholders.</summary>
+    public Dictionary<string, List<string>> Answers { get; } = new(StringComparer.OrdinalIgnoreCase);
     public List<RecommendationItem> Recommendations { get; } = [];
 
     public string ResolveScalar(string key, string fallback = "")
@@ -150,6 +152,7 @@ public sealed class DocumentModelInput
     public Dictionary<string, bool> Flags { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public Dictionary<string, string> ExtraScalars { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public Dictionary<string, string> CustomFields { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, List<string>> Answers { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
     public List<DocumentRowContext> Products { get; set; } = [];
     public List<DocumentRowContext> Tasks { get; set; } = [];
@@ -1023,6 +1026,13 @@ public sealed class DocumentDataResolver
             }
         }
 
+        // Answers: list answers print joined with ", ". The renderer HTML-encodes them like any scalar.
+        foreach (var kv in input.Answers)
+        {
+            ctx.Answers[kv.Key] = kv.Value;
+            ctx.Scalars[$"answers.{kv.Key}"] = string.Join(", ", kv.Value);
+        }
+
         // 7. ORBIT scalars
         if (input.OrbitPlatformChecks.Count > 0)
         {
@@ -1093,6 +1103,7 @@ public sealed class DocumentDataResolver
             new("document.title", "Document", "Document title", ["document_title", "Document_Header"], "Annual Snow Healthcheck 2026"),
             new("document.date", "Document", "Document date (YYYY-MM-DD)", ["document_date", "Document_ConsultantDate"], "2026-12-14"),
             new("document.status", "Document", "Document workflow status", ["document_status"], "Draft"),
+            new("document.version", "Document", "Version being generated (major.minor)", ["document_version"], "1.0"),
             new("document.sensitivity", "Document", "Classification label", ["document_sensitivity"], "External"),
             new("document.introduction", "Document", "Executive introduction narrative", ["Document_Introduction", "introduction_text"], "Summary of current platform posture."),
             new("account.name", "Customer", "Customer / account display name", ["Customer_Name", "customer_name"], "Contoso Health NHS Trust"),
@@ -1103,8 +1114,8 @@ public sealed class DocumentDataResolver
             new("account.licensedDevices", "Customer", "Licensed devices count", ["Licensed_Devices", "TotalLicensed"], "8500"),
             new("account.licenseCompleteness", "Customer", "License completeness percentage", ["License_Completeness"], "99.1%"),
             new("account.supportCases12m", "Customer", "Support cases raised in last 12 months", ["Support_Cases"], "4"),
-            new("consultant.name", "Project", "Assigned consultant name", ["consultant_name", "Document_ConsultantName"], "Owen Harrison"),
-            new("consultant.signature", "Project", "Consultant signature text or asset", ["Document_ConsultantSignature"], "Owen Harrison"),
+            new("consultant.name", "Project", "Assigned consultant name", ["consultant_name", "Document_ConsultantName"], "Sam Taylor"),
+            new("consultant.signature", "Project", "Consultant signature text or asset", ["Document_ConsultantSignature"], "Sam Taylor"),
             new("project.orderRef", "Project", "Softcat order reference", [], "ORD-88241"),
             new("project.daysProjected", "Project", "Projected consultancy days", ["Document_DaysProjected"], "3.0"),
             new("project.datesActual", "Project", "Actual delivery dates", ["Document_DatesActual"], "2026-12-10 - 2026-12-12"),
@@ -1203,9 +1214,9 @@ public sealed class DocumentDataResolver
             AccountManager = "Claire Bennett",
             DeviceCount = 8500,
             RenewalDate = "2027-03-31",
-            ConsultantName = "Owen Harrison",
+            ConsultantName = "Sam Taylor",
             ConsultantDate = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-            ConsultantSignature = "Owen Harrison — Principal SAM Architect",
+            ConsultantSignature = "Sam Taylor — Principal SAM Architect",
             ProjectOrderRef = "ORD-88241",
             InHoursDays = 2.5m,
             OutOfHoursDays = 0.5m,

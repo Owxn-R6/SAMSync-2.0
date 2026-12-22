@@ -51,7 +51,7 @@ public sealed class DataModeApiTests(WebApplicationFactory<Program> factory) : I
                     if (o.SchemeMap.TryGetValue(AdminSignedCookieAuthHandler.SchemeName, out var scheme)) scheme.HandlerType = typeof(RoleAuthHandler);
                 });
             });
-        }).CreateClient();
+        }).CreateBrowserClient();
     }
 
     [Fact]
@@ -104,6 +104,55 @@ public sealed class DataModeApiTests(WebApplicationFactory<Program> factory) : I
         await using var demoCheck = Db(_demoName);
         Assert.True(await demoCheck.Users.AnyAsync(u => u.Id == AdminDemoAuthHandler.DemoAdminId));
         Assert.Empty(demoCheck.AppSettings);
+    }
+
+    // Issue #141: the AI summaries switch uses the same admin-only settings table, so it's tested here.
+    [Fact]
+    public async Task Only_admins_change_AI_summaries_and_every_change_is_audited()
+    {
+        var lead = Client(withDemo: false, role: "Lead");
+        Assert.Equal(HttpStatusCode.Forbidden, (await lead.PutAsJsonAsync("/api/ai-summaries", new { mode = "automatic", dailyLimit = 50 })).StatusCode);
+
+        var client = Client(withDemo: false);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync("/api/ai-summaries", new { mode = "always", dailyLimit = 5 })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync("/api/ai-summaries", new { mode = "manual", dailyLimit = -1 })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.PutAsJsonAsync("/api/ai-summaries", new { mode = "Manual", dailyLimit = 5 })).StatusCode);
+
+        var state = await client.GetFromJsonAsync<JsonObject>("/api/ai-summaries");
+        Assert.Equal(("manual", 5, 0), ((string?)state!["mode"], (int)state["dailyLimit"]!, (int)state["usedToday"]!));
+        await using var live = Db(_liveName);
+        var audit = await live.AuditLogs.SingleAsync(a => a.Action == "AiSummarySettingsChanged");
+        Assert.Equal(AdminDemoAuthHandler.DemoAdminId, audit.ActorUserId);
+    }
+
+    [Theory]
+    [InlineData("Lead")]
+    [InlineData("Consultant")]
+    [InlineData("ReadOnly")]
+    public async Task Only_admins_read_or_change_health_score_settings(string role)
+    {
+        var other = Client(withDemo: false, role: role);
+        Assert.Equal(HttpStatusCode.Forbidden, (await other.GetAsync("/api/health-score")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await other.PutAsJsonAsync("/api/health-score", new HealthScoreSettings { AgedCaseDays = 10 })).StatusCode);
+    }
+
+    [Fact]
+    public async Task Admin_changes_health_score_settings_with_validation_and_audit()
+    {
+        var client = Client(withDemo: false);
+        var initial = await client.GetFromJsonAsync<JsonObject>("/api/health-score");
+        Assert.Equal(30, (int)initial!["settings"]!["agedCaseDays"]!);
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync("/api/health-score", new HealthScoreSettings { AgedCaseDays = 0 })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync("/api/health-score", new HealthScoreSettings { SpikePercent = 50 })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.PutAsJsonAsync("/api/health-score", new HealthScoreSettings { AgedCaseDays = 14 })).StatusCode);
+
+        var state = await client.GetFromJsonAsync<JsonObject>("/api/health-score");
+        Assert.Equal(14, (int)state!["settings"]!["agedCaseDays"]!);
+        Assert.Equal(30, (int)state["defaults"]!["agedCaseDays"]!);
+        await using var live = Db(_liveName);
+        Assert.Equal(14, HealthScoreSettings.Parse((await live.AppSettings.SingleAsync(s => s.Key == HealthScoreSettings.Key)).Value).AgedCaseDays);
+        Assert.Equal(AdminDemoAuthHandler.DemoAdminId, (await live.AuditLogs.SingleAsync(a => a.Action == "HealthScoreSettingsChanged")).ActorUserId);
     }
 
     private sealed class RoleAuthHandler(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder)
