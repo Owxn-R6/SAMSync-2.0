@@ -16,7 +16,7 @@ function team() {
   const cols = T.cols, rows = CUST.slice().sort(T.sort).slice(0, 12);
   // A list row. It can be clicked when it names a real customer, as the fifth thing in the row or else the first
   const row = (r) => { const c = r[4] || r[0], link = !!find(c); return `<div class="li ${link ? '' : 'static'}" ${link ? `data-c="${E(c)}" data-open="1"` : ''}><div class="t"><b>${E(r[0])}</b><small>${E(r[1])}</small></div><span class="pill ${r[3] || ''}">${E(r[2])}</span></div>`; };
-  return `<div class="teampage" style="--tc:${T.c}"><div class="ph reveal"><div><div class="eyebrow tc">Team${T.k === ME.home ? ' · yours' : ''}</div><h1 class="display">${T.n}</h1><p>${T.job}</p></div><div class="fedby sp"><small>Fed by</small>${T.src.map(srcTag).join('')}</div></div>
+  return `<div class="teampage" style="--tc:${T.c}"><div class="ph reveal"><div><div class="eyebrow tc">Team${T.k === ME.home ? ' · yours' : ''}</div><h1 class="display">${T.n}</h1><p>${T.job}</p></div></div>
     ${T.note ? `<div class="note reveal" style="--i:1">${ic('plug')}<span>${T.note}</span></div>` : ''}
     <div class="kpis">${T.kpis().map((k, i) => kpi(i, ...k)).join('')}</div>
     ${T.extra ? T.extra() : ''}
