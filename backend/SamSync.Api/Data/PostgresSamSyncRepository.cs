@@ -1706,7 +1706,7 @@ public sealed class PostgresSamSyncRepository(
             CaseNumber = caseNumber,
             IsVendorCase = supportCase.IsVendorCase,
             ServicenowCaseId = null,
-            IsActive = supportCase.IsActive,
+            IsActive = SharedCase.ActiveFor(state, supportCase.IsActive),
             Priority = string.IsNullOrWhiteSpace(supportCase.Priority) ? "P3" : supportCase.Priority.Trim(),
             State = state,
             ShortDescription = supportCase.ShortDescription,
@@ -1725,6 +1725,7 @@ public sealed class PostgresSamSyncRepository(
         await TryEnqueueCaseOutboundAsync(entity, supportCase.AccountName, "Create", now, ct);
 
         supportCase.Id = id.ToString();
+        supportCase.IsActive = entity.IsActive;
         supportCase.AccountId = accountId?.ToString() ?? string.Empty;
         supportCase.CustomerReference = string.Empty;
         supportCase.AssignedUserId = assignedUserId;
@@ -1772,9 +1773,9 @@ public sealed class PostgresSamSyncRepository(
         {
             entity.IsVendorCase = true;
         }
-        entity.IsActive = updated.IsActive;
         entity.Priority = string.IsNullOrWhiteSpace(updated.Priority) ? entity.Priority : updated.Priority.Trim();
         entity.State = string.IsNullOrWhiteSpace(updated.State) ? entity.State : updated.State.Trim();
+        entity.IsActive = SharedCase.ActiveFor(entity.State, updated.IsActive);
         entity.ShortDescription = updated.ShortDescription;
         // A user's category sticks: the AI never overwrites it. Clearing it hands the case back to the AI.
         if (updated.Category is not null && (updated.Category != (entity.Category ?? "") || (updated.Subcategory ?? "") != (entity.Subcategory ?? "")))
@@ -1800,6 +1801,7 @@ public sealed class PostgresSamSyncRepository(
         updated.Id = id;
         updated.AccountId = entity.AccountId?.ToString() ?? string.Empty;
         updated.CustomerReference = entity.CustomerReference ?? string.Empty;
+        updated.IsActive = entity.IsActive;
         updated.IsVendorCase = entity.IsVendorCase;
         updated.CaseSource = entity.CaseSource;
         updated.ServiceNowId = entity.IsVendorCase ? string.Empty : entity.ServicenowCaseId ?? string.Empty;

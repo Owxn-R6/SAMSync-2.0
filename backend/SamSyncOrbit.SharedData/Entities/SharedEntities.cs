@@ -281,6 +281,12 @@ public sealed class SharedRenewalProduct
 
 public sealed class SharedCase
 {
+    /// <summary>A Resolved or Closed case is inactive whatever its source says; otherwise the source's flag stands. See db/044.</summary>
+    public static bool ActiveFor(string? state, bool sourceActive) =>
+        sourceActive
+        && !string.Equals(state?.Trim(), "Resolved", StringComparison.OrdinalIgnoreCase)
+        && !string.Equals(state?.Trim(), "Closed", StringComparison.OrdinalIgnoreCase);
+
     public Guid Id { get; set; }
     public Guid? AccountId { get; set; }
     public Guid? ContactId { get; set; }

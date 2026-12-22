@@ -158,6 +158,23 @@ public sealed class ConnectorUpsertPipelineTests
         Assert.Equal("sn-case-001", demoAfter.ServicenowCaseId);
     }
 
+    [Theory]
+    [InlineData("Resolved", false)]
+    [InlineData("Closed", false)]
+    [InlineData("Awaiting Info", true)]
+    public async Task UpsertAndProject_ResolvedOrClosedServiceNowCase_IsInactiveEvenWhenServiceNowSaysActive(string state, bool active)
+    {
+        await using var db = CreateInMemoryDb();
+        var pipeline = new ConnectorUpsertPipeline(NullLogger<ConnectorUpsertPipeline>.Instance);
+        var conn = new SharedPlatformConnection { Id = Guid.NewGuid(), PlatformType = "ServiceNow", ConnectionName = "SN", AuthMode = "OAuthClientCredentials" };
+
+        await pipeline.UpsertAndProjectAsync(db, conn, null, "cases",
+            [new("case-1", $$"""{"sys_id":"case-1","state":"{{state}}","active":"true"}""", DateTimeOffset.UtcNow)]);
+        await db.SaveChangesAsync();
+
+        Assert.Equal(active, (await db.Cases.SingleAsync()).IsActive);
+    }
+
     [Fact]
     public async Task UpsertAndProject_KeepsStagedRecordWithNullAccountId_WhenAccountCannotResolve()
     {
