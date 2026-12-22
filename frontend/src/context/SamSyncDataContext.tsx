@@ -8,6 +8,7 @@ import {
   postWithFallback,
   putWithFallback,
 } from '../api/client';
+import { useReconnectCount } from '../api/connection';
 import { useRole } from '../auth/RoleContext';
 import {
   mockAccountProducts,
@@ -344,6 +345,11 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
       window.clearInterval(timer);
     };
   }, [role, authStatus]);
+
+  const reconnects = useReconnectCount();
+  useEffect(() => {
+    if (reconnects) loadRef.current();
+  }, [reconnects]);
 
   useEffect(() => {
     if (isFirstRender.current) {

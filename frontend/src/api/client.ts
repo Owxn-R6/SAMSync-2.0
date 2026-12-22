@@ -1,4 +1,5 @@
 import { RoleName } from '../types';
+import { checkConnection } from './connection';
 
 export interface ApiResult<T> {
   data: T;
@@ -56,6 +57,8 @@ function handleUnauthorized(): never {
   throw new ApiError('Authentication required. Please sign in again.', 401);
 }
 
+const serverProblem = (status: number) => `The server had a problem (${status}). Try again in a moment.`;
+
 async function parseErrorResponse(res: Response, fallbackMessage?: string): Promise<ApiError> {
   let parsed: Record<string, unknown> | undefined;
   try {
@@ -67,6 +70,7 @@ async function parseErrorResponse(res: Response, fallbackMessage?: string): Prom
     (typeof parsed?.error === 'string' && parsed.error) ||
     (typeof parsed?.message === 'string' && parsed.message) ||
     validationMessage(parsed) ||
+    (res.status >= 500 ? serverProblem(res.status) : undefined) ||
     (typeof parsed?.title === 'string' && parsed.title) ||
     fallbackMessage ||
     `API error ${res.status}`;
@@ -100,7 +104,8 @@ function extractFilenameFromDisposition(disposition: string | null): string | un
   return plainMatch?.[1];
 }
 
-async function fetchWithTimeout(
+/** fetch with a time limit. Network failures come back as a readable ApiError with status 0. */
+export async function fetchWithTimeout(
   input: string,
   init: RequestInit,
   timeoutMs = 10000
@@ -108,11 +113,22 @@ async function fetchWithTimeout(
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), timeoutMs);
   try {
-    return await fetch(input, {
+    const res = await fetch(input, {
       ...init,
       credentials: 'include',
       signal: controller.signal,
     });
+    if (res.status >= 502 && res.status <= 504) void checkConnection();
+    return res;
+  } catch {
+    void checkConnection();
+    const slow = !init.method || init.method === 'GET'
+      ? 'The server took too long to answer. Try again.'
+      : 'The server took too long to answer. Check whether your change was saved before trying again.';
+    throw new ApiError(
+      controller.signal.aborted ? slow : "Couldn't reach the server. Check your connection and try again.",
+      0
+    );
   } finally {
     window.clearTimeout(timeout);
   }
@@ -143,7 +159,7 @@ export async function fetchWithFallback<T>(
 
     if (!res.ok) {
       if (!isLocalDevHost()) {
-        throw new Error(`API error ${res.status}`);
+        throw await parseErrorResponse(res);
       }
       return { data: fallback, fromApi: false };
     }
@@ -199,7 +215,7 @@ export async function postWithFallback<TReq, TRes>(
     return { data, fromApi: true };
   } catch (err) {
     if (
-      err instanceof ApiError ||
+      (err instanceof ApiError && err.status !== 0) ||
       (err instanceof Error &&
         (err.message.includes('Forbidden') ||
           err.message.includes('Authentication required') ||
@@ -247,7 +263,7 @@ export async function putWithFallback<TReq, TRes>(
     return { data, fromApi: true };
   } catch (err) {
     if (
-      err instanceof ApiError ||
+      (err instanceof ApiError && err.status !== 0) ||
       (err instanceof Error &&
         (err.message.includes('Forbidden') ||
           err.message.includes('Authentication required') ||
@@ -297,7 +313,7 @@ export async function deleteWithFallback<TRes>(
     return { data, fromApi: true };
   } catch (err) {
     if (
-      err instanceof ApiError ||
+      (err instanceof ApiError && err.status !== 0) ||
       (err instanceof Error &&
         (err.message.includes('Forbidden') ||
           err.message.includes('Authentication required') ||

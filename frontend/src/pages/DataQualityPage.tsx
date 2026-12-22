@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { apiJson } from '../api/client';
+import { useReconnectCount } from '../api/connection';
 import { useRole } from '../auth/RoleContext';
 import { DataQualityReport } from '../types';
 
@@ -10,16 +11,21 @@ export const DataQualityPage: React.FC = () => {
   const [report, setReport] = useState<DataQualityReport | null>(null);
   const [error, setError] = useState('');
 
+  const reconnects = useReconnectCount();
   useEffect(() => {
     if (!allowed) return;
     let cancelled = false;
     apiJson<DataQualityReport>('/data-quality', role)
-      .then((r) => !cancelled && setReport(r))
+      .then((r) => {
+        if (cancelled) return;
+        setReport(r);
+        setError('');
+      })
       .catch((e) => !cancelled && setError(e instanceof Error ? e.message : 'Unknown error'));
     return () => {
       cancelled = true;
     };
-  }, [allowed, role]);
+  }, [allowed, role, reconnects]);
 
   if (!allowed) return <Navigate to="/" replace />;
 

@@ -1,5 +1,6 @@
-import React, { createContext, useCallback, useContext, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { CheckCircle2, Info, AlertCircle, X } from 'lucide-react';
+import { ApiError } from '../api/client';
 
 export type ToastType = 'success' | 'error' | 'info';
 
@@ -35,6 +36,17 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     },
     [dismiss]
   );
+
+  // Issue #29: an API call no page caught still gets a message, and the page stays as it was
+  useEffect(() => {
+    const onRejection = (e: PromiseRejectionEvent) => {
+      if (!(e.reason instanceof ApiError)) return;
+      e.preventDefault();
+      if (e.reason.status !== 401) showToast(e.reason.message, 'error');
+    };
+    window.addEventListener('unhandledrejection', onRejection);
+    return () => window.removeEventListener('unhandledrejection', onRejection);
+  }, [showToast]);
 
   return (
     <ToastContext.Provider value={{ showToast }}>

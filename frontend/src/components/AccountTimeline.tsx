@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { apiJson } from '../api/client';
+import { useReconnectCount } from '../api/connection';
 import { useRole } from '../auth/RoleContext';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { buildAccountTimeline, TIMELINE_TYPES, TimelineEntry, TimelineType } from '../data/accountTimeline';
@@ -24,6 +25,7 @@ export const AccountTimeline: React.FC<Props> = ({ accountId, hotHistory, onOpen
   const { role } = useRole();
   const [activities, setActivities] = useState<AccountActivity[]>([]);
   const [activitiesFailed, setActivitiesFailed] = useState(false);
+  const reconnects = useReconnectCount();
   useEffect(() => {
     apiJson<AccountActivity[]>(`/activities?accountId=${encodeURIComponent(accountId)}`, role)
       .then((rows) => {
@@ -31,7 +33,7 @@ export const AccountTimeline: React.FC<Props> = ({ accountId, hotHistory, onOpen
         setActivitiesFailed(false);
       })
       .catch(() => setActivitiesFailed(true));
-  }, [accountId, role]);
+  }, [accountId, role, reconnects]);
   const [hidden, setHidden] = useState<TimelineType[]>([]);
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');

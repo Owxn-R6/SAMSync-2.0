@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, ExternalLink } from 'lucide-react';
 import { apiJson } from '../api/client';
+import { useReconnectCount } from '../api/connection';
 import { useRole } from '../auth/RoleContext';
 import { LatestReleases, ProductReleaseDetail } from '../types';
 import { SortFilterHead } from '../components/TableControls';
@@ -17,6 +18,7 @@ function useApi<T>(path: string): { data: T | null; failed: boolean } {
   // Kept with the path it answers, so moving to another product shows "Loading" rather than the last one
   const [result, setResult] = useState<{ path: string; data: T | null; failed: boolean } | null>(null);
 
+  const reconnects = useReconnectCount();
   useEffect(() => {
     if (authStatus === 'loading') return;
     let live = true;
@@ -26,7 +28,7 @@ function useApi<T>(path: string): { data: T | null; failed: boolean } {
     return () => {
       live = false;
     };
-  }, [path, role, authStatus]);
+  }, [path, role, authStatus, reconnects]);
 
   return result?.path === path ? { data: result.data, failed: result.failed } : { data: null, failed: false };
 }

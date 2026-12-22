@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { RefreshCw, X } from 'lucide-react';
 import { adminApi, ApiError } from '../api/adminApi';
+import { useReconnectCount } from '../api/connection';
 import { AuditLogItem } from '../types';
 
 interface AuditLogPageProps {
@@ -44,10 +45,11 @@ export const AuditLogPage: React.FC<AuditLogPageProps> = ({ onToast }) => {
     }
   };
 
+  const reconnects = useReconnectCount();
   useEffect(() => {
     void load(0);
     setOffset(0);
-  }, [sourceApp]);
+  }, [sourceApp, reconnects]);
 
   const openLog = (app: string) => {
     if (app === log) return;

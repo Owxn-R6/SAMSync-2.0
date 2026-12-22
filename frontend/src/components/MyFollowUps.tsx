@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { apiJson } from '../api/client';
+import { useReconnectCount } from '../api/connection';
 import { useRole } from '../auth/RoleContext';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { FOLLOW_UP_WINDOW_DAYS, isoDay, myDueFollowUps } from '../data/activities';
@@ -13,6 +14,7 @@ export const MyFollowUps: React.FC = () => {
   const [activities, setActivities] = useState<AccountActivity[]>([]);
   const [failed, setFailed] = useState(false);
 
+  const reconnects = useReconnectCount();
   useEffect(() => {
     apiJson<AccountActivity[]>(`/activities?followUpDueBy=${isoDay(new Date(), FOLLOW_UP_WINDOW_DAYS)}`, role)
       .then((rows) => {
@@ -20,7 +22,7 @@ export const MyFollowUps: React.FC = () => {
         setFailed(false);
       })
       .catch(() => setFailed(true));
-  }, [role]);
+  }, [role, reconnects]);
 
   const mine = myDueFollowUps(activities, currentUserName);
   if (!failed && mine.length === 0) return null;

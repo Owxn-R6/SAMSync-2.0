@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { apiJson, isLocalDevHost } from '../api/client';
+import { useReconnectCount } from '../api/connection';
 import { useRole } from '../auth/RoleContext';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
@@ -349,9 +350,10 @@ export const CalendarPage: React.FC = () => {
     }
   }, [fromIso, toIso, role, authStatus, buildLocalFallbackEvents]);
 
+  const reconnects = useReconnectCount();
   useEffect(() => {
     void loadEvents();
-  }, [loadEvents]);
+  }, [loadEvents, reconnects]);
 
   useEffect(() => {
     if (!selectedEvent) return;

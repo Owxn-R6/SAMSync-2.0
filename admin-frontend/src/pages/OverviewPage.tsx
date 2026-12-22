@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ExternalLink, RefreshCw } from 'lucide-react';
 import { adminApi } from '../api/adminApi';
+import { useReconnectCount } from '../api/connection';
 import { DataModeCard } from '../components/DataModeCard';
 import { AiSummariesCard } from '../components/AiSummariesCard';
 import { HealthScoreCard } from '../components/HealthScoreCard';
@@ -51,9 +52,10 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ health, onRefreshGlo
     }
   };
 
+  const reconnects = useReconnectCount();
   useEffect(() => {
     void load();
-  }, []);
+  }, [reconnects]);
 
   return (
     <div>

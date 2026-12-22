@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Pencil, Trash2 } from 'lucide-react';
 import { apiJson } from '../api/client';
+import { useReconnectCount } from '../api/connection';
 import { useRole } from '../auth/RoleContext';
 import { useToast } from '../context/ToastContext';
 import { ACTIVITY_TYPES, isoDay } from '../data/activities';
@@ -33,9 +34,10 @@ export const ActivitiesCard: React.FC<{ accountId: string; canWrite: boolean }> 
         .catch(() => setError("Couldn't load activities.")),
     [accountId, role]
   );
+  const reconnects = useReconnectCount();
   useEffect(() => {
     void load();
-  }, [load]);
+  }, [load, reconnects]);
 
   const patch = (p: Partial<Draft>) => setDraft((d) => (d ? { ...d, ...p } : d));
 

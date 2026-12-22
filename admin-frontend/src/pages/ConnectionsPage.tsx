@@ -14,6 +14,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { adminApi, ApiError } from '../api/adminApi';
+import { useReconnectCount } from '../api/connection';
 import { AUTHORIZATION_CODE_AUTH_MODE, SIGN_IN_STORAGE_KEY } from '../utils/oauthSignIn';
 import {
   AccountOption,
@@ -204,9 +205,10 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
   const selectedConnection = shown.find((c) => c.id === pickedConnectionId) ?? shown[0] ?? null;
   const selectedConnectionId = selectedConnection?.id ?? '';
 
+  const reconnects = useReconnectCount();
   useEffect(() => {
     void loadConnections();
-  }, [loadConnections]);
+  }, [loadConnections, reconnects]);
 
   useEffect(() => {
     if (activeTab === 'datasets') {

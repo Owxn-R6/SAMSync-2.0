@@ -11,18 +11,20 @@ import { useRecordDraft } from '../components/useRecordDraft';
 import { CopyButton } from '../components/CopyButton';
 import { CaseAiSummaryPanel } from '../components/CaseAiSummaryPanel';
 import { apiJson } from '../api/client';
+import { useReconnectCount } from '../api/connection';
 import { findVendorCase, isClosedState, vendorRefsIn } from '../data/caseColumns';
 
 export const CaseDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const { can, role } = useRole();
   const [categories, setCategories] = useState<{ category: string; subcategories: string[] }[]>([]);
+  const reconnects = useReconnectCount();
   useEffect(() => {
     // Issue #141: the fixed support category list, shared with the AI summary.
     apiJson<{ category: string; subcategories: string[] }[]>('/cases/categories', role)
       .then(setCategories)
       .catch(() => setCategories([]));
-  }, [role]);
+  }, [role, reconnects]);
   const { showToast } = useToast();
   const navigate = useNavigate();
   const { cases, accounts, updateCase, deleteCase, notes, addNote, deleteNote, loadClosedCases, allCasesLoaded } =

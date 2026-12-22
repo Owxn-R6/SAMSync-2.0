@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ExternalLink, GitBranch, Play, Plus, RefreshCw, Trash2, X } from 'lucide-react';
 import { adminApi, ApiError } from '../api/adminApi';
+import { useReconnectCount } from '../api/connection';
 import { AutomationJobRun, AutomationRule, SyncWatermark } from '../types';
 
 interface AutomationPageProps {
@@ -51,9 +52,10 @@ export const AutomationPage: React.FC<AutomationPageProps> = ({ onToast }) => {
     }
   };
 
+  const reconnects = useReconnectCount();
   useEffect(() => {
     void load();
-  }, []);
+  }, [reconnects]);
 
   const handleToggle = async (rule: AutomationRule) => {
     try {

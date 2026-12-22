@@ -16,6 +16,9 @@ import {
   Workflow,
 } from 'lucide-react';
 import { AuthMeResponse, HealthResponse } from '../types';
+import { useApiDown } from '../api/connection';
+import { ConnectionBanner } from './ConnectionBanner';
+import { ErrorBoundary } from './ErrorBoundary';
 
 interface LayoutProps {
   me: AuthMeResponse;
@@ -47,6 +50,7 @@ export const Layout: React.FC<LayoutProps> = ({ me, health, pendingRequests, onL
     }
   });
   const location = useLocation();
+  const apiDown = useApiDown();
 
   useEffect(() => {
     setMobileOpen(false);
@@ -167,7 +171,10 @@ export const Layout: React.FC<LayoutProps> = ({ me, health, pendingRequests, onL
         </header>
 
         <main className="page-content">
-          <Outlet />
+          {apiDown && <ConnectionBanner />}
+          <ErrorBoundary resetKey={location.pathname}>
+            <Outlet />
+          </ErrorBoundary>
         </main>
       </div>
     </div>

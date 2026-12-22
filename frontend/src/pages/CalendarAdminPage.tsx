@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { apiJson } from '../api/client';
+import { useReconnectCount } from '../api/connection';
 import { useRole } from '../auth/RoleContext';
 import { useToast } from '../context/ToastContext';
 import {
@@ -98,9 +99,10 @@ export const CalendarAdminPage: React.FC = () => {
     }
   }, [canManage, role]);
 
+  const reconnects = useReconnectCount();
   useEffect(() => {
     void loadRules();
-  }, [loadRules]);
+  }, [loadRules, reconnects]);
 
   const selectedRuleWrap = useMemo(
     () => rules.find((r) => r.rule.id === selectedRuleId) ?? null,

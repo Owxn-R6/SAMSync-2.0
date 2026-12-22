@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { apiJson } from '../api/client';
+import { useReconnectCount } from '../api/connection';
 import { useRole } from '../auth/RoleContext';
 import { FiltersToggle, SortFilterHead } from '../components/TableControls';
 import { useTableControls } from '../components/useTableControls';
@@ -42,15 +43,20 @@ export const EscalationsReport: React.FC = () => {
   const { role } = useRole();
   const [data, setData] = useState<EscalationData | null>(null);
   const [failed, setFailed] = useState(false);
+  const reconnects = useReconnectCount();
   useEffect(() => {
     let live = true;
     apiJson<EscalationData>('/reports/escalations', role)
-      .then((r) => live && setData(r))
+      .then((r) => {
+        if (!live) return;
+        setData(r);
+        setFailed(false);
+      })
       .catch(() => live && setFailed(true));
     return () => {
       live = false;
     };
-  }, [role]);
+  }, [role, reconnects]);
   const table = useTableControls(data?.items ?? [], COLUMNS, { key: 'owner', direction: 'asc' }, 'escalations');
 
   if (failed) return <p role="alert">Escalations can't be read here right now.</p>;
