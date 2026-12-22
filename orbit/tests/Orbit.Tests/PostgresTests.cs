@@ -33,12 +33,14 @@ INSERT INTO shared.app_settings (key, value) VALUES ('data_mode', 'live');";
     static readonly string signingKey = Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N"), pw = "T-" + Guid.NewGuid().ToString("N");
     static readonly HttpClient http = new HttpClient(new HttpClientHandler { UseCookies = false, CheckCertificateRevocationList = true });
     static string at, raw, cookie, setCookie;
+    static int asked;
 
     static Answer Ask(string withCookie, params object[] pairs)
     {
         using (var ask = new HttpRequestMessage(HttpMethod.Post, at + "/api") { Content = new StringContent(Json.Write(With(pairs)), Encoding.UTF8, "application/json") })
         {
             if (withCookie != null) ask.Headers.TryAddWithoutValidation("Cookie", "samsync_session=" + withCookie);
+            ask.Headers.Add("X-Forwarded-For", "203.0." + (++asked / 250) + "." + (asked % 250 + 1));   // a new address each time, so these don't meet the sign-in limit
             using (var r = http.Send(ask))
             {
                 IEnumerable<string> set; setCookie = r.Headers.TryGetValues("Set-Cookie", out set) ? set.First() : ""; cookie = Regex.Match(setCookie, "samsync_session=([^;]*)").Groups[1].Value;

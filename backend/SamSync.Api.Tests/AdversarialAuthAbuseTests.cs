@@ -91,6 +91,74 @@ public sealed class AdversarialAuthAbuseTests(WebApplicationFactory<Program> fac
         Assert.Equal(HttpStatusCode.TooManyRequests, last!.StatusCode);
     }
 
+    private static HttpRequestMessage WithCredentials(string id, string secret, bool basic = false)
+    {
+        var req = new HttpRequestMessage(HttpMethod.Get, "/api/accounts");
+        if (basic)
+        {
+            req.Headers.Authorization = new("Basic", Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes($"{id}:{secret}")));
+        }
+        else
+        {
+            req.Headers.Add("X-Client-Id", id);
+            req.Headers.Add("X-Client-Secret", secret);
+        }
+
+        return req;
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Made_up_client_credentials_are_limited_per_address_on_any_route(bool basic)
+    {
+        var client = ClientFromOwnAddress();
+        for (var i = 0; i < AuthRateLimits.ClientCredentialsPerMinute; i++)
+        {
+            var res = await client.SendAsync(WithCredentials($"made-up-{basic}-{i}", "nope", basic));
+            Assert.Equal(HttpStatusCode.Unauthorized, res.StatusCode);
+        }
+
+        var limited = await client.SendAsync(WithCredentials($"made-up-{basic}-last", "nope", basic));
+        Assert.Equal(HttpStatusCode.TooManyRequests, limited.StatusCode);
+    }
+
+    [Fact]
+    public async Task One_client_id_is_limited_across_addresses()
+    {
+        for (var i = 0; i < AuthRateLimits.ClientCredentialsPerMinute; i++)
+        {
+            var res = await ClientFromOwnAddress().SendAsync(WithCredentials("made-up-shared", "nope"));
+            Assert.NotEqual(HttpStatusCode.TooManyRequests, res.StatusCode);
+        }
+
+        var limited = await ClientFromOwnAddress().SendAsync(WithCredentials("made-up-shared", "nope"));
+        Assert.Equal(HttpStatusCode.TooManyRequests, limited.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_working_client_is_not_limited_and_revoking_it_still_works_at_once()
+    {
+        var entry = new SharedApiClient
+        {
+            Id = Guid.NewGuid(),
+            Name = "Busy",
+            ClientId = "sam_cli_busy",
+            SecretHash = PasswordHashing.HashPassword("right"),
+        };
+        factory.Services.GetRequiredService<SamSync.Api.Data.InMemoryStore>().ApiClients.Add(entry);
+        var client = ClientFromOwnAddress();
+        for (var i = 0; i < AuthRateLimits.ClientCredentialsPerMinute * 2; i++)
+        {
+            var res = await client.SendAsync(WithCredentials("sam_cli_busy", "right"));
+            Assert.NotEqual(HttpStatusCode.TooManyRequests, res.StatusCode);
+            Assert.NotEqual(HttpStatusCode.Unauthorized, res.StatusCode);
+        }
+
+        entry.SecretHash = PasswordHashing.HashPassword("rotated");
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.SendAsync(WithCredentials("sam_cli_busy", "right"))).StatusCode);
+    }
+
     [Theory]
     [InlineData("203.0.113.9", "203.0.113.9")]
     [InlineData("203.0.113.9, 10.1.2.3", "203.0.113.9")]

@@ -87,11 +87,11 @@ if (enableSwagger)
 app.UseResponseCompression();
 app.UseCors("LocalFrontend");
 app.UseMiddleware<CsrfHeaderMiddleware>();
+app.UseRateLimiter(); // before authentication: API client secrets are checked there, and that check is slow
 app.UseAuthentication();
 app.UseMiddleware<DataModeMiddleware>();
 app.UseMiddleware<MustChangePasswordMiddleware>();
 app.UseAuthorization();
-app.UseRateLimiter();
 app.MapControllers();
 
 app.Run();

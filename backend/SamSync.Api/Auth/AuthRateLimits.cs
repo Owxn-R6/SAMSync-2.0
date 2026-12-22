@@ -6,7 +6,8 @@ namespace SamSync.Api.Auth;
 
 /// <summary>
 /// Issue #14: limits how often one address can try to sign in, get an API token, ask for a password reset or ask
-/// for access. Each limit is per caller address, in memory on each replica.
+/// for access. Each limit is per caller address, in memory on each replica. API client credentials sent in headers
+/// are also limited on every route, per address and per client id (SAMSync only: the Admin API has no API clients).
 /// KEEP IN STEP with Admin.Api/Auth/AuthRateLimits.cs.
 /// </summary>
 public static class AuthRateLimits
@@ -20,6 +21,9 @@ public static class AuthRateLimits
     public const int TokenPerMinute = 30;
     /// <summary>Forgot-password and request-access, together, per address per 10 minutes.</summary>
     public const int RequestsPer10Minutes = 5;
+
+    /// <summary>Slow secret checks per address, and per client id, per minute. A remembered correct secret isn't counted.</summary>
+    public const int ClientCredentialsPerMinute = 30;
 
     public static IServiceCollection AddAuthRateLimits(this IServiceCollection services)
     {
@@ -40,9 +44,32 @@ public static class AuthRateLimits
                 }, ct);
             };
 
+            // Runs before authentication (see Program.cs), so a refused request never reaches the slow hash check
+            options.GlobalLimiter = PartitionedRateLimiter.CreateChained(
+                PartitionedRateLimiter.Create<HttpContext, string>(http => ClientCredentials(http, byClient: false)),
+                PartitionedRateLimiter.Create<HttpContext, string>(http => ClientCredentials(http, byClient: true)));
+
             options.AddPolicy(Login, http => Window(http, Login, LoginPerMinute, TimeSpan.FromMinutes(1)));
             options.AddPolicy(Token, http => Window(http, Token, TokenPerMinute, TimeSpan.FromMinutes(1)));
             options.AddPolicy(Requests, http => Window(http, Requests, RequestsPer10Minutes, TimeSpan.FromMinutes(10)));
+        });
+    }
+
+    private static RateLimitPartition<string> ClientCredentials(HttpContext http, bool byClient)
+    {
+        var (id, secret) = ApiClientAuthService.ExtractClientPair(http.Request);
+        if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(secret) ||
+            http.RequestServices.GetRequiredService<ApiClientAuthService>().RecentlyVerified(id, secret))
+        {
+            return RateLimitPartition.GetNoLimiter("");
+        }
+
+        var key = byClient ? $"client-id|{id[..Math.Min(id.Length, 64)]}" : $"client-ip|{CallerAddress(http)}";
+        return RateLimitPartition.GetFixedWindowLimiter(key, _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = ClientCredentialsPerMinute,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0,
         });
     }
 
