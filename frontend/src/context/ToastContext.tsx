@@ -25,10 +25,13 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const showToast = useCallback(
     (message: string, type: ToastType = 'success') => {
       const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-      setToasts((prev) => [...prev.slice(-3), { id, message, type }]);
-      window.setTimeout(() => {
-        dismiss(id);
-      }, 3600);
+      // Errors stay until dismissed (WCAG 2.2.1), so they are the last to be pushed out; a repeat replaces itself
+      setToasts((prev) => {
+        const next = [...prev.filter((t) => t.message !== message), { id, message, type }];
+        while (next.length > 4) next.splice(Math.max(0, next.findIndex((t) => t.type !== 'error')), 1);
+        return next;
+      });
+      if (type !== 'error') window.setTimeout(() => dismiss(id), 3600);
     },
     [dismiss]
   );

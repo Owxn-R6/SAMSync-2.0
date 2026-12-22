@@ -84,7 +84,7 @@ export const AuditLogPage: React.FC<AuditLogPageProps> = ({ onToast }) => {
         <div className="card-header">
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', flex: 1 }}>
             {log === '' && (
-              <select value={sourceApp} onChange={(e) => setSourceApp(e.target.value)} style={{ maxWidth: 180 }}>
+              <select aria-label="Source app" value={sourceApp} onChange={(e) => setSourceApp(e.target.value)} style={{ maxWidth: 180 }}>
                 <option value="">All Source Apps</option>
                 <option value="admin">admin</option>
                 <option value="samsync">samsync</option>
@@ -92,7 +92,7 @@ export const AuditLogPage: React.FC<AuditLogPageProps> = ({ onToast }) => {
                 <option value="automation">automation</option>
               </select>
             )}
-            <input
+            <input aria-label="Search action, table, or diff JSON..."
               type="text"
               placeholder="Search action, table, or diff JSON..."
               value={search}

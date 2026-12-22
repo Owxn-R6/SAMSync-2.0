@@ -1069,6 +1069,11 @@ a.plat-item:focus-visible {
   flex-wrap: wrap;
 }
 
+.record-title {
+  margin: 0;
+  font-size: 15px;
+}
+
 .breadcrumb-row {
   display: flex;
   align-items: center;
