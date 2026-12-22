@@ -12,6 +12,8 @@ import { BILLING_SCHEDULES, PLATFORMS, locationAfterPlatformChange, locationsFor
 import { ACCOUNT_STATUS_FILTERS, AccountStatusFilter, matchesStatus, retiredSummary } from '../data/accountStatus';
 import { Account } from '../types';
 import { SavedViews } from '../components/SavedViews';
+import { MineToggle } from '../components/MineToggle';
+import { isMyAccount, useMe } from '../data/mine';
 
 const accountColumns: TableColumn<Account>[] = [
   { key: 'name', label: 'Account Name', value: (a) => a.name },
@@ -34,6 +36,9 @@ export const AccountsPage: React.FC = () => {
   const [platformFilter, setPlatformFilter] = useState('All');
   // Retired customers (left the service, data kept for reporting) are hidden unless asked for.
   const [statusFilter, setStatusFilter] = useState<AccountStatusFilter>('active');
+
+  const [mineOnly, setMineOnly] = useState(false);
+  const me = useMe();
 
   const [showCreate, setShowCreate] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -58,13 +63,14 @@ export const AccountsPage: React.FC = () => {
 
   const platforms = ['All', ...Array.from(new Set(accounts.map((a) => a.platform)))];
 
-  const hasFilters = search.trim() !== '' || platformFilter !== 'All' || statusFilter !== 'active';
+  const hasFilters = search.trim() !== '' || platformFilter !== 'All' || statusFilter !== 'active' || mineOnly;
   const activeAccounts = accounts.filter((a) => !a.isRetired);
   const retiredCount = accounts.length - activeAccounts.length;
   const clearFilters = () => {
     setSearch('');
     setPlatformFilter('All');
     setStatusFilter('active');
+    setMineOnly(false);
   };
 
   const filtered = accounts
@@ -73,7 +79,7 @@ export const AccountsPage: React.FC = () => {
         a.name.toLowerCase().includes(search.toLowerCase()) ||
         (a.serviceNowId ?? '').toLowerCase().includes(search.toLowerCase());
       const matchesPlatform = platformFilter === 'All' || a.platform === platformFilter;
-      return matchesSearch && matchesPlatform && matchesStatus(a, statusFilter);
+      return matchesSearch && matchesPlatform && matchesStatus(a, statusFilter) && (!mineOnly || isMyAccount(me, a));
     });
 
   const table = useTableControls(filtered, accountColumns, { key: 'name', direction: 'asc' });
@@ -209,13 +215,15 @@ export const AccountsPage: React.FC = () => {
                   </option>
                 ))}
               </select>
+              <MineToggle id="my-accounts" label="My accounts" checked={mineOnly} onChange={setMineOnly} />
               <SavedViews
                 page="accounts"
-                current={{ search, platformFilter, statusFilter, columns: table.filters, sort: table.sort }}
+                current={{ search, platformFilter, statusFilter, mineOnly, columns: table.filters, sort: table.sort }}
                 onApply={(v) => {
                   setSearch(v.search);
                   setPlatformFilter(v.platformFilter);
                   setStatusFilter(v.statusFilter);
+                  setMineOnly(v.mineOnly ?? false);
                   table.restore(v.columns, v.sort);
                 }}
               />

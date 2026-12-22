@@ -5,6 +5,9 @@ import { SortFilterHead } from '../components/TableControls';
 import { useTableControls } from '../components/useTableControls';
 import { TableColumn } from '../utils/tableControls';
 import { ConsultancyTask } from '../types';
+import { SavedViews } from '../components/SavedViews';
+import { MineToggle } from '../components/MineToggle';
+import { isMyTask, useMe } from '../data/mine';
 
 const taskColumns: TableColumn<ConsultancyTask>[] = [
   { key: 'task', label: 'Task Name', value: (t) => t.taskName },
@@ -20,7 +23,12 @@ export const TasksPage: React.FC = () => {
   const navigate = useNavigate();
   const [statusFilter, setStatusFilter] = useState('All');
 
-  const filtered = tasks.filter((t) => statusFilter === 'All' || t.status === statusFilter);
+  const [mineOnly, setMineOnly] = useState(false);
+  const me = useMe();
+
+  const filtered = tasks.filter(
+    (t) => (statusFilter === 'All' || t.status === statusFilter) && (!mineOnly || isMyTask(me, t))
+  );
 
   const table = useTableControls(filtered, taskColumns);
 
@@ -49,6 +57,16 @@ export const TasksPage: React.FC = () => {
                 <option value="In Progress">In Progress</option>
                 <option value="Completed">Completed</option>
               </select>
+              <MineToggle id="my-tasks" label="Mine" checked={mineOnly} onChange={setMineOnly} />
+              <SavedViews
+                page="tasks"
+                current={{ statusFilter, mineOnly, columns: table.filters, sort: table.sort }}
+                onApply={(v) => {
+                  setStatusFilter(v.statusFilter);
+                  setMineOnly(v.mineOnly);
+                  table.restore(v.columns, v.sort);
+                }}
+              />
             </div>
             <span style={{ fontSize: 12.5, color: 'var(--muted)' }}>{table.rows.length} task(s)</span>
           </div>

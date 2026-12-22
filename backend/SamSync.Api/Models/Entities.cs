@@ -421,6 +421,8 @@ public sealed class SupportCase
     public string CustomerReference { get; set; } = string.Empty;
     public string ContactName { get; set; } = string.Empty;
     public string AssignedUser { get; set; } = string.Empty;
+    /// <summary>The linked SAMSync user, when the assignee is one. Read-only: writes resolve it from AssignedUser.</summary>
+    public Guid? AssignedUserId { get; set; }
     public bool IsActive { get; set; }
     public string Priority { get; set; } = "P3";
     public string State { get; set; } = "Open";
