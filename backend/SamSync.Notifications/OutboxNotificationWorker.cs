@@ -180,7 +180,7 @@ public sealed class OutboxNotificationWorker(
                     var dispatchCtx = new NotificationDispatchContext(notification, recipient, prefs, explicitChannels);
                     foreach (var channel in _channels)
                     {
-                        if (!channel.IsConfigured && !(explicitChannels is not null && explicitChannels.Contains(channel.ChannelName)))
+                        if (!await channel.IsConfiguredAsync(ct) && !(explicitChannels is not null && explicitChannels.Contains(channel.ChannelName)))
                         {
                             continue;
                         }

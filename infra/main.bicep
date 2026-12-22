@@ -734,6 +734,13 @@ resource notifyEngineApp 'Microsoft.App/containerApps@2024-03-01' = {
             name: 'notification-webhook-url'
             value: notificationWebhookUrl
           }
+        ],
+        // Reads the email and webhook sign-ins saved in the admin console
+        empty(connectorEncryptionKey) ? [] : [
+          {
+            name: 'connector-encryption-key'
+            value: connectorEncryptionKey
+          }
         ]
       )
     }
@@ -772,6 +779,22 @@ resource notifyEngineApp 'Microsoft.App/containerApps@2024-03-01' = {
                 secretRef: 'internal-service-key'
               }
             ],
+            enableKeyVault ? [
+              {
+                name: 'KEY_VAULT_URL'
+                value: 'https://${keyVaultName}${environment().suffixes.keyvaultDns}/'
+              }
+              {
+                name: 'AZURE_CLIENT_ID'
+                value: miNotifyEngine.properties.clientId
+              }
+            ] : [],
+            empty(connectorEncryptionKey) ? [] : [
+              {
+                name: 'CONNECTOR_ENCRYPTION_KEY'
+                secretRef: 'connector-encryption-key'
+              }
+            ],
             enableVisualWorkflow ? [
               {
                 name: 'VISUAL_WORKFLOW_URL'
@@ -792,6 +815,16 @@ resource notifyEngineApp 'Microsoft.App/containerApps@2024-03-01' = {
         maxReplicas: 1
       }
     }
+  }
+}
+
+resource notifyEngineKeyVaultRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (enableKeyVault) {
+  name: guid(resourceGroup().id, keyVaultName, miNotifyEngine.id, keyVaultSecretsUserRoleId)
+  scope: keyVault
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', keyVaultSecretsUserRoleId)
+    principalId: miNotifyEngine.properties.principalId
+    principalType: 'ServicePrincipal'
   }
 }
 

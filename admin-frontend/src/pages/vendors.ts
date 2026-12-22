@@ -28,6 +28,8 @@ export interface PlatformDef {
   fields?: SignInField[];
   labels?: Partial<Record<SignInField, string>>;
   help?: string;
+  // The whole address is a secret (typed in the sign-in box); only its host is kept as the connection's address
+  secretUrl?: boolean;
   // Its sign-in can be saved and tested, but nothing is read from it (SignInOnlyConnectorAdapters.cs), so it has no data tab
   signInOnly?: boolean;
 }
@@ -85,9 +87,9 @@ export const VENDORS: VendorDef[] = [
         slug: 'cases',
         name: 'Support cases',
         about: 'Cases from the Flexera Community',
-        authModes: ['None', 'BasicApiKey'],
+        authModes: ['BasicApiKey', 'None'],
         baseUrl: 'https://community.flexera.com',
-        help: 'The Flexera case job sends these in every 30 minutes.',
+        help: 'The Flexera case job signs in with this Flexera Community account and sends the cases in every 30 minutes.',
       },
       {
         type: 'FlexeraDocs',
@@ -147,6 +149,47 @@ export const VENDORS: VendorDef[] = [
         about: 'Customers, contacts and cases',
         authModes: ['OAuthAuthorizationCode', 'OAuthClientCredentials', 'BasicApiKey'],
         urlHint: 'https://company.service-now.com',
+      },
+    ],
+  },
+  {
+    slug: 'messaging',
+    name: 'Email, alerts and AI',
+    colour: '#e0609a',
+    platforms: [
+      {
+        type: 'Smtp',
+        slug: 'email',
+        name: 'Email',
+        about: 'The mail server notifications are sent through',
+        authModes: ['BasicApiKey', 'None'],
+        urlHint: 'smtp://smtp.example.com:587',
+        tenant: { label: 'From address', required: true },
+        help: 'The connection is encrypted with STARTTLS.',
+        signInOnly: true,
+      },
+      {
+        type: 'NotificationWebhook',
+        slug: 'webhook',
+        name: 'Chat alerts',
+        about: 'A Teams or Slack incoming webhook',
+        authModes: ['BasicApiKey'],
+        fields: ['apiKey'],
+        labels: { apiKey: 'Webhook address' },
+        secretUrl: true,
+        help: 'Testing posts a test message to the channel.',
+        signInOnly: true,
+      },
+      {
+        type: 'AzureOpenAI',
+        slug: 'azure-openai',
+        name: 'Azure OpenAI',
+        about: 'AI case summaries',
+        authModes: ['None'],
+        urlHint: 'https://name.openai.azure.com',
+        tenant: { label: 'Deployment name', required: true },
+        help: "No key: the automation engine signs in with its managed identity, which needs the 'Cognitive Services OpenAI User' role on the resource.",
+        signInOnly: true,
       },
     ],
   },

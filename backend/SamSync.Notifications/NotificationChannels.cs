@@ -3,6 +3,10 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Net.Mail;
 using System.Text.Json;
+using SamSyncOrbit.Connectors;
+using SamSyncOrbit.Connectors.Adapters;
+using SamSyncOrbit.Connectors.Secrets;
+using SamSyncOrbit.Connectors.Security;
 using SamSyncOrbit.SharedData.Entities;
 
 namespace SamSync.Notifications;
@@ -98,7 +102,7 @@ public sealed record NotificationDispatchContext(
 public interface INotificationChannel
 {
     string ChannelName { get; }
-    bool IsConfigured { get; }
+    Task<bool> IsConfiguredAsync(CancellationToken ct = default);
     Task<ChannelDeliveryLog> SendAsync(NotificationDispatchContext ctx, CancellationToken ct);
 }
 
@@ -116,19 +120,63 @@ public sealed class NotificationBroadcaster
 public sealed class WebhookNotificationChannel(
     IHttpClientFactory httpClientFactory,
     IConfiguration configuration,
-    ILogger<WebhookNotificationChannel> logger) : INotificationChannel
+    ILogger<WebhookNotificationChannel> logger,
+    IServiceScopeFactory? scopes = null) : INotificationChannel
 {
-    private readonly string? _webhookUrl = configuration["NOTIFICATION_WEBHOOK_URL"]?.Trim();
+    private readonly string? _envUrl = configuration["NOTIFICATION_WEBHOOK_URL"]?.Trim();
+    private bool _warned;
 
     public string ChannelName => "webhook";
-    public bool IsConfigured => !string.IsNullOrWhiteSpace(_webhookUrl);
+
+    public async Task<bool> IsConfiguredAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            return (await TargetAsync(ct)).Url is not null;
+        }
+        catch (Exception) when (!ct.IsCancellationRequested)
+        {
+            return true; // set up, but unreadable right now: SendAsync reports why and retries
+        }
+    }
+
+    // The Admin console connection; NOTIFICATION_WEBHOOK_URL only while none has been added there.
+    private async Task<(string? Url, bool FromAdmin)> TargetAsync(CancellationToken ct)
+    {
+        if (scopes is not null)
+        {
+            using var scope = scopes.CreateScope();
+            var admin = await AdminConnections.FindAsync(scope.ServiceProvider, NotificationWebhookConnectorAdapter.Platform, ct: ct);
+            if (admin is not null) return (admin.Credentials?.ApiKey?.Trim(), true);
+        }
+
+        if (string.IsNullOrWhiteSpace(_envUrl)) return (null, false);
+        if (!_warned)
+        {
+            _warned = true;
+            logger.LogWarning("NOTIFICATION_WEBHOOK_URL is deprecated: add the webhook in the Admin console (Connections).");
+        }
+        return (_envUrl, false);
+    }
 
     public async Task<ChannelDeliveryLog> SendAsync(NotificationDispatchContext ctx, CancellationToken ct)
     {
         var now = DateTimeOffset.UtcNow;
-        if (!IsConfigured)
+        string? url;
+        bool fromAdmin;
+        try
         {
-            return new ChannelDeliveryLog(ChannelName, "Skipped", now, "NOTIFICATION_WEBHOOK_URL not configured");
+            (url, fromAdmin) = await TargetAsync(ct);
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            logger.LogWarning("Couldn't read the webhook connection: {Error}", ex.GetType().Name);
+            return new ChannelDeliveryLog(ChannelName, "Failed", now, "Couldn't read the webhook connection", Retryable: true);
+        }
+
+        if (url is null)
+        {
+            return new ChannelDeliveryLog(ChannelName, "Skipped", now, "No webhook connection in the Admin console");
         }
 
         var explicitlyRequested = ctx.ExplicitChannels is not null &&
@@ -140,7 +188,19 @@ public sealed class WebhookNotificationChannel(
 
         try
         {
-            var client = httpClientFactory.CreateClient("notification-webhook");
+            // An address typed by an admin goes through the same outbound checks as every connector
+            var target = url;
+            HttpClient client;
+            using var checkScope = fromAdmin ? scopes!.CreateScope() : null;
+            if (checkScope is not null)
+            {
+                var validated = await checkScope.ServiceProvider.GetRequiredService<OutboundUrlValidator>().ValidateAsync(url, ct);
+                client = checkScope.ServiceProvider.GetRequiredService<IConnectorHttpClientFactory>().CreateClient(validated, TimeSpan.FromSeconds(15));
+            }
+            else
+            {
+                client = httpClientFactory.CreateClient("notification-webhook");
+            }
             var payload = new
             {
                 title = ctx.Notification.Title,
@@ -154,7 +214,7 @@ public sealed class WebhookNotificationChannel(
                 occurredAt = ctx.Notification.CreatedAt
             };
 
-            using var response = await client.PostAsJsonAsync(_webhookUrl!, payload, ct);
+            using var response = await client.PostAsJsonAsync(target, payload, ct);
             if (response.IsSuccessStatusCode)
             {
                 return new ChannelDeliveryLog(ChannelName, "Delivered", DateTimeOffset.UtcNow, $"HTTP {(int)response.StatusCode}");
@@ -167,35 +227,92 @@ public sealed class WebhookNotificationChannel(
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
-            logger.LogWarning(ex, "Webhook notification delivery failed for notification {NotificationId}", ctx.Notification.Id);
-            return new ChannelDeliveryLog(ChannelName, "Failed", DateTimeOffset.UtcNow, ex.Message,
+            var error = SecretScrubber.Scrub(ex.Message, url);
+            logger.LogWarning("Webhook notification delivery failed for notification {NotificationId}: {Error}", ctx.Notification.Id, error);
+            return new ChannelDeliveryLog(ChannelName, "Failed", DateTimeOffset.UtcNow, error,
                 Retryable: DeliveryFailures.IsTransient(ex));
         }
     }
 }
 
+public sealed record SmtpSettings(string Host, int Port, string? User, string? Password, string From, bool UseSsl);
+
 public sealed class SmtpNotificationChannel(
     IConfiguration configuration,
-    ILogger<SmtpNotificationChannel> logger) : INotificationChannel
+    ILogger<SmtpNotificationChannel> logger,
+    IServiceScopeFactory? scopes = null) : INotificationChannel
 {
-    private readonly string? _host = configuration["SMTP_HOST"]?.Trim();
-    private readonly int _port = int.TryParse(configuration["SMTP_PORT"], out var p) && p > 0 ? p : 587;
-    private readonly string? _user = configuration["SMTP_USER"]?.Trim();
-    private readonly string? _pass = configuration["SMTP_PASS"];
-    private readonly string _from = string.IsNullOrWhiteSpace(configuration["SMTP_FROM"])
-        ? "samsync-dev@localhost"
-        : configuration["SMTP_FROM"]!.Trim();
-    private readonly bool _useSsl = !bool.TryParse(configuration["SMTP_USE_SSL"], out var ssl) || ssl;
+    private const string DefaultFrom = "samsync-dev@localhost";
+    private bool _warned;
 
     public string ChannelName => "smtp";
-    public bool IsConfigured => !string.IsNullOrWhiteSpace(_host);
+
+    public async Task<bool> IsConfiguredAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            return await SettingsAsync(ct) is not null;
+        }
+        catch (Exception) when (!ct.IsCancellationRequested)
+        {
+            return true; // set up, but unreadable right now: SendAsync reports why and retries
+        }
+    }
+
+    /// <summary>The Admin console connection; the SMTP_* variables only while none has been added there.</summary>
+    public async Task<SmtpSettings?> SettingsAsync(CancellationToken ct = default)
+    {
+        if (scopes is not null)
+        {
+            using var scope = scopes.CreateScope();
+            var admin = await AdminConnections.FindAsync(scope.ServiceProvider, SmtpConnectorAdapter.Platform, ct: ct);
+            if (admin is not null)
+            {
+                var c = admin.Connection;
+                if (!c.IsEnabled || !Uri.TryCreate(c.BaseUrl, UriKind.Absolute, out var uri)) return null;
+                var useSsl = true;
+                using (var meta = JsonDocument.Parse(string.IsNullOrWhiteSpace(c.MetadataJson) ? "{}" : c.MetadataJson))
+                {
+                    if (meta.RootElement.TryGetProperty("useSsl", out var v) && v.ValueKind == JsonValueKind.False) useSsl = false;
+                }
+                return new SmtpSettings(uri.Host, uri.Port > 0 ? uri.Port : 587, admin.Credentials?.Username,
+                    admin.Credentials?.Password, c.TenantOrSiteKey ?? DefaultFrom, useSsl);
+            }
+        }
+
+        var host = configuration["SMTP_HOST"]?.Trim();
+        if (string.IsNullOrWhiteSpace(host)) return null;
+        if (!_warned)
+        {
+            _warned = true;
+            logger.LogWarning("The SMTP_* settings are deprecated: add the email server in the Admin console (Connections).");
+        }
+        return new SmtpSettings(
+            host,
+            int.TryParse(configuration["SMTP_PORT"], out var p) && p > 0 ? p : 587,
+            configuration["SMTP_USER"]?.Trim(),
+            configuration["SMTP_PASS"],
+            string.IsNullOrWhiteSpace(configuration["SMTP_FROM"]) ? DefaultFrom : configuration["SMTP_FROM"]!.Trim(),
+            !bool.TryParse(configuration["SMTP_USE_SSL"], out var ssl) || ssl);
+    }
 
     public async Task<ChannelDeliveryLog> SendAsync(NotificationDispatchContext ctx, CancellationToken ct)
     {
         var now = DateTimeOffset.UtcNow;
-        if (!IsConfigured)
+        SmtpSettings? smtp;
+        try
         {
-            return new ChannelDeliveryLog(ChannelName, "Skipped", now, "SMTP_HOST not configured");
+            smtp = await SettingsAsync(ct);
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            logger.LogWarning("Couldn't read the email connection: {Error}", ex.GetType().Name);
+            return new ChannelDeliveryLog(ChannelName, "Failed", now, "Couldn't read the email connection", Retryable: true);
+        }
+
+        if (smtp is null)
+        {
+            return new ChannelDeliveryLog(ChannelName, "Skipped", now, "No email connection in the Admin console");
         }
 
         var explicitlyRequested = ctx.ExplicitChannels is not null &&
@@ -212,19 +329,19 @@ public sealed class SmtpNotificationChannel(
 
         try
         {
-            using var client = new SmtpClient(_host!, _port)
+            using var client = new SmtpClient(smtp.Host, smtp.Port)
             {
-                EnableSsl = _useSsl,
+                EnableSsl = smtp.UseSsl,
                 DeliveryMethod = SmtpDeliveryMethod.Network,
                 Timeout = 10_000
             };
 
-            if (!string.IsNullOrWhiteSpace(_user))
+            if (!string.IsNullOrWhiteSpace(smtp.User))
             {
-                client.Credentials = new NetworkCredential(_user, _pass ?? string.Empty);
+                client.Credentials = new NetworkCredential(smtp.User, smtp.Password ?? string.Empty);
             }
 
-            using var mail = new MailMessage(_from, ctx.Recipient.Email)
+            using var mail = new MailMessage(smtp.From, ctx.Recipient.Email)
             {
                 Subject = $"[SAMSync] {ctx.Notification.Title}",
                 Body = string.IsNullOrWhiteSpace(ctx.Notification.DeepLinkUrl)

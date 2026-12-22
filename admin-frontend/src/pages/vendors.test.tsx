@@ -34,7 +34,7 @@ describe('vendors', () => {
   // KEEP IN STEP: ValidPlatformTypes in backend/Admin.Api/Controllers/ConnectionsController.cs. A platform missing here can't be reached
   it('gives every platform the API accepts exactly one place', () => {
     expect(platforms.map((p) => p.type).sort()).toEqual(
-      ['Aternity', 'CustomRest', 'FlexeraCCO', 'FlexeraCommunity', 'FlexeraDocs', 'FlexeraOne', 'MicrosoftGraph', 'ServiceNow', 'SnowAtlas', 'SnowSLM', 'Xensam'].sort()
+      ['Aternity', 'CustomRest', 'FlexeraCCO', 'FlexeraCommunity', 'FlexeraDocs', 'FlexeraOne', 'MicrosoftGraph', 'ServiceNow', 'SnowAtlas', 'SnowSLM', 'Xensam', 'Smtp', 'NotificationWebhook', 'AzureOpenAI'].sort()
     );
   });
 
@@ -45,6 +45,12 @@ describe('vendors', () => {
     expect(platformFor(vendorBySlug('flexera'), 'cco')?.type).toBe('FlexeraCCO');
     expect(platformFor(vendorBySlug('flexera'), 'nope')).toBeNull();
     expect(vendorBySlug('nope')).toBeNull();
+  });
+
+  it('asks for the webhook address as a secret, not as the connection address', () => {
+    const html = form('NotificationWebhook');
+    expect(html).not.toContain('id="conn-url"');
+    expect(html).toMatch(/id="conn-apiKey" type="password"/);
   });
 
   it('says how a connection is doing in one word', () => {

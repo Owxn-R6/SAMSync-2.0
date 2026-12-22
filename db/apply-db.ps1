@@ -69,7 +69,8 @@ $sqlFiles = @(
     (Join-Path $scriptDir '043_orbit_account_score_history.sql'),
     (Join-Path $scriptDir '044_resolved_closed_cases_inactive.sql'),
     (Join-Path $scriptDir '045_one_built_in_rule_per_job.sql'),
-    (Join-Path $scriptDir '046_contact_stakeholders.sql')
+    (Join-Path $scriptDir '046_contact_stakeholders.sql'),
+    (Join-Path $scriptDir '049_outbound_service_connections.sql')
 )
 
 # Made-up customers, cases, renewals and projects go only into the demo database (issue #140).

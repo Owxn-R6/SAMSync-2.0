@@ -1,3 +1,4 @@
+using SamSyncOrbit.Connectors;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -15,6 +16,8 @@ builder.Services.AddHttpClient("notification-webhook", client =>
     client.Timeout = TimeSpan.FromSeconds(10);
 });
 builder.Services.AddSingleton<NotificationBroadcaster>();
+// Email and webhook settings come from the Admin console's connections, through the shared connector library
+builder.Services.AddConnectorPlatform(builder.Configuration);
 builder.Services.AddSingleton<INotificationChannel, WebhookNotificationChannel>();
 builder.Services.AddSingleton<INotificationChannel, SmtpNotificationChannel>();
 
@@ -71,6 +74,13 @@ if (!string.IsNullOrEmpty(expectedInternalKey))
     });
 }
 
+static async Task<List<object>> ChannelsAsync(IEnumerable<INotificationChannel> channels, CancellationToken ct)
+{
+    var list = new List<object>();
+    foreach (var c in channels) list.Add(new { name = c.ChannelName, configured = await c.IsConfiguredAsync(ct) });
+    return list;
+}
+
 app.MapGet("/health", async (IServiceProvider sp, IEnumerable<INotificationChannel> channels, CancellationToken ct) =>
 {
     var dbConnected = false;
@@ -88,13 +98,13 @@ app.MapGet("/health", async (IServiceProvider sp, IEnumerable<INotificationChann
         version = "2.1.0",
         dbConfigured,
         dbConnected,
-        channels = channels.Select(c => new { name = c.ChannelName, configured = c.IsConfigured })
+        channels = await ChannelsAsync(channels, ct)
     });
 });
 
 app.MapGet("/api/engine/status", async (IServiceProvider sp, IEnumerable<INotificationChannel> channels, CancellationToken ct) =>
 {
-    var channelSummary = channels.Select(c => new { name = c.ChannelName, configured = c.IsConfigured }).ToList();
+    var channelSummary = await ChannelsAsync(channels, ct);
     if (!dbConfigured)
     {
         return Results.Ok(new
