@@ -719,12 +719,21 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
     public Task<TimelineNote> CreateNoteAsync(TimelineNote note, string actorEmail, CancellationToken ct = default)
     {
         note.Id = string.IsNullOrWhiteSpace(note.Id) ? $"note-{Guid.NewGuid():N}"[..12] : note.Id;
+        note.AuthorEmail = actorEmail;
         store.Notes.Insert(0, note);
         return Task.FromResult(note);
     }
 
-    public Task<bool> DeleteNoteAsync(string id, CancellationToken ct = default)
-        => Task.FromResult(store.Notes.RemoveAll(n => n.Id == id) > 0);
+    public Task<NoteDeleteResult> DeleteNoteAsync(string id, string actorEmail, bool canDeleteAny, CancellationToken ct = default)
+    {
+        var note = store.Notes.FirstOrDefault(n => n.Id == id);
+        if (note is null) return Task.FromResult(NoteDeleteResult.NotFound);
+        if (!canDeleteAny && !string.Equals(note.AuthorEmail, actorEmail, StringComparison.OrdinalIgnoreCase))
+            return Task.FromResult(NoteDeleteResult.NotAllowed);
+        // Only this note: the browser picks ids here, so another note could share one.
+        store.Notes.Remove(note);
+        return Task.FromResult(NoteDeleteResult.Deleted);
+    }
 
     public Task<IReadOnlyList<NotificationDto>> GetNotificationsAsync(
         Guid? recipientUserId,
