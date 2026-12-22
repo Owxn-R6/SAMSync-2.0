@@ -113,6 +113,7 @@ app.UseAuthentication();
 app.UseMiddleware<DataModeMiddleware>();
 app.UseMiddleware<MustChangePasswordMiddleware>();
 app.UseAuthorization();
+app.UseRevalidation();
 app.MapControllers();
 
 app.Run();
