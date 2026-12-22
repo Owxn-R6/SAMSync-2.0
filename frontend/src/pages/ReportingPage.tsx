@@ -9,6 +9,7 @@ import { useToast } from '../context/ToastContext';
 import { TableColumn } from '../utils/tableControls';
 import { SavedViews } from '../components/SavedViews';
 import { escapeCsvCell } from '../utils/csv';
+import { daysUntil, primaryRenewal } from '../utils/renewals';
 
 interface ReportRow {
   accountId: string;
@@ -20,6 +21,7 @@ interface ReportRow {
   billingSchedule: string;
   dealLength: string;
   licenseCount: number;
+  daysLeft: number | null;
   renewalCount: number;
   expired: boolean;
 }
@@ -29,6 +31,7 @@ const COLUMNS: TableColumn<ReportRow>[] = [
   { key: 'productNames', label: 'Products', value: (r) => r.productNames },
   { key: 'startDate', label: 'Start Date', value: (r) => (r.startDate === '—' ? null : r.startDate), type: 'date' },
   { key: 'endDate', label: 'End Date', value: (r) => (r.endDate === '—' ? null : r.endDate), type: 'date' },
+  { key: 'daysLeft', label: 'Days Left', value: (r) => r.daysLeft, type: 'number' },
   { key: 'billingSchedule', label: 'Billing Schedule', value: (r) => r.billingSchedule },
   { key: 'dealLength', label: 'Deal Length', value: (r) => r.dealLength },
   { key: 'licenseCount', label: 'License Count', value: (r) => r.licenseCount, type: 'number' },
@@ -44,19 +47,20 @@ export const ReportingPage: React.FC = () => {
   const [expiredFilter, setExpiredFilter] = useState<'All' | 'Expired' | 'Active'>('All');
 
   const rows = useMemo((): ReportRow[] => {
+    const today = new Date().toISOString().slice(0, 10);
     return accounts.map((acc) => {
       const prods = accountProducts.filter((p) => p.accountId === acc.id);
-      const accRenewals = renewals
-        .filter((r) => r.accountId === acc.id)
-        .sort((a, b) => a.endDate.localeCompare(b.endDate));
-      const primaryRen = accRenewals[0];
+      const accRenewals = renewals.filter((r) => r.accountId === acc.id);
+      const primaryRen = primaryRenewal(accRenewals, today);
+      const endDate = primaryRen?.endDate ?? acc.renewalDate ?? '—';
       return {
         accountId: acc.id,
         accountName: acc.name,
         platform: acc.platform,
         productNames: prods.map((p) => p.productName).join(', ') || 'No Products',
         startDate: primaryRen?.startDate ?? '—',
-        endDate: primaryRen?.endDate ?? acc.renewalDate ?? '—',
+        endDate,
+        daysLeft: daysUntil(endDate, today),
         billingSchedule: primaryRen?.billingSchedule ?? acc.billingSchedule ?? '—',
         dealLength: primaryRen?.dealLength ?? '—',
         licenseCount:
@@ -86,7 +90,7 @@ export const ReportingPage: React.FC = () => {
 
   const exportCsv = () => {
     const header =
-      'Customer Name,Platform,Products,Start Date,End Date,Billing Schedule,Deal Length,License Count,Expired\n';
+      'Customer Name,Platform,Products,Start Date,End Date,Days Left,Billing Schedule,Deal Length,License Count,Expired\n';
     const body = table.rows
       .map((r) =>
         [
@@ -95,6 +99,7 @@ export const ReportingPage: React.FC = () => {
           escapeCsvCell(r.productNames),
           escapeCsvCell(r.startDate),
           escapeCsvCell(r.endDate),
+          r.daysLeft ?? '',
           escapeCsvCell(r.billingSchedule),
           escapeCsvCell(r.dealLength),
           r.licenseCount,
@@ -219,6 +224,13 @@ export const ReportingPage: React.FC = () => {
                       <td>{r.productNames}</td>
                       <td>{r.startDate}</td>
                       <td>{r.endDate}</td>
+                      <td>
+                        {r.daysLeft !== null && (
+                          <span className={`badge ${r.daysLeft <= 30 ? 'badge-red' : r.daysLeft <= 90 ? 'badge-amber' : 'badge-gray'}`}>
+                            {r.daysLeft < 0 ? `${-r.daysLeft} overdue` : r.daysLeft}
+                          </span>
+                        )}
+                      </td>
                       <td>{r.billingSchedule}</td>
                       <td>{r.dealLength}</td>
                       <td>{r.licenseCount.toLocaleString()}</td>
