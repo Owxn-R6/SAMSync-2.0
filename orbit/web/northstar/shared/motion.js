@@ -35,7 +35,7 @@ function go(change) {
   if (main()) SCROLLS[was.place] = main().scrollTop;
   const hit = CLICK && Date.now() - CLICK.at < 1500 && CLICK, inPage = !!(hit && hit.el.closest('.canvas, #peek, #askwrap, .look, #live'));
   const snap = calm() || !S.in ? null : snapNow(inPage ? hit.el : null);   // before anything changes
-  const run = () => { closePeek(true); shut('askwrap', true); change(); draw(); };
+  const run = () => { closePeek(true); shut('askwrap', true); change(); if (S.cust !== was.cust) S.cv = null; draw(); };   // a customer's page always opens on its first tab, with nothing ticked
   const kind = () => {
     if (!was.in || !S.in) return S.in ? 'enter' : was.in ? 'leave' : 'next';
     const d = depthNow() - was.depth, m = menuPos() - was.menu;
@@ -91,7 +91,7 @@ function snapNow(el) {
   // Opened from a panel or box on top of the page: the whole box opens, not just its button
   const from = el && (el.closest('#peek aside, .askbox, .look, .openup button') || el), names = from ? (el.matches('tr, .trow, .crow') ? el : from) : page;
   return { busy: !!page.closest('.busy'), main: main.getBoundingClientRect(), box: page.getBoundingClientRect(), page, from: from && from.getBoundingClientRect(),
-    words: [...names.querySelectorAll(from ? TRAVELS : 'h1, .rings .ring b')].slice(0, 12).map(wordsOf).filter(Boolean) };
+    words: [...names.querySelectorAll(from ? TRAVELS : 'h1, .cl-ring b')].slice(0, 12).map(wordsOf).filter(Boolean) };
 }
 // The old page, kept for the half second it takes to go. draw() has already taken it off the screen, so this puts it back as a picture nobody can click
 function ghost(snap, above) {
@@ -116,7 +116,7 @@ function together(moves) { moves.forEach((m) => m.pause()); requestAnimationFram
 // How far in from each side of a box another one is, as a clip-path
 const cutTo = (box, r, round) => `inset(${r.top - box.top}px ${box.right - r.right}px ${box.bottom - r.bottom}px ${r.left - box.left}px round ${round}px)`;
 function openOut(snap, page) {
-  const spots = page.querySelectorAll('h1, .rings .ring b'); settle(spots); const box = page.getBoundingClientRect(), go = flights(snap, spots), g = ghost(snap);
+  const spots = page.querySelectorAll('h1, .cl-ring b'); settle(spots); const box = page.getBoundingClientRect(), go = flights(snap, spots), g = ghost(snap);
   together([g.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.965)' }], { duration: 330, easing: 'ease-out', fill: 'both' }),
     page.animate([{ clipPath: cutTo(box, snap.from, 20), opacity: .2 }, { opacity: 1, offset: .3 }, { clipPath: cutTo(box, snap.main, 22), opacity: 1 }], { duration: OPEN_MS, easing: UNFOLD, fill: 'backwards' }), ...go(OPEN_MS)]);
 }
@@ -132,7 +132,7 @@ function foldAway(snap, was, page) {
 // One step back, for Esc and the Back button at the top. False when there's nowhere to go back to. Settings and connections aren't left this way, because something may not be saved
 function stepBack() {
   if (!S.in || S.set) return false;
-  const how = S.cust ? () => (S.cust = null) : S.view === 'customers' && S.cp ? () => { S.cp = null; S.cq = ''; S.cs = null; } : S.view === 'sources' && S.srcv ? () => (S.srcv = null) : S.home ? () => { S.home = false; S.view = 'brief'; S.tt = null; } : null;
+  const how = S.cust ? () => (S.cust = null) : S.view === 'customers' && S.cp ? () => { S.cp = null; S.cq = ''; S.cs = null; S.call = false; } : S.view === 'sources' && S.srcv ? () => (S.srcv = null) : S.home ? () => { S.home = false; S.view = 'brief'; S.tt = null; } : null;
   if (!how) return false; CLICK = null; go(how); return true;
 }
 
@@ -192,7 +192,7 @@ function shut(id, now) {
 }
 // Lists that redraw themselves when a filter, tab or fold is clicked settle into place. Typing in a search doesn't do this, so the list stays still while you type
 // TO ADD ONE: the label on the button, then the list it redraws
-const SETTLE = { '[data-tf], [data-tv], [data-tfold]': '#tlist', '[data-lf], [data-lfold]': '#ranklist', '[data-mine], [data-more]': '#acts', '[data-pm]': '#ilist', '[data-csort]': '#clist', '[data-sf]': '#slist', '[data-dujfold]': '#dujlist', '[data-act="raiseprev"], [data-act="raiseedit"]': '.redit:not([hidden]), .rprev:not([hidden])' };
+const SETTLE = { '[data-tf], [data-tv], [data-tfold], [data-tmore]': '#tlist', '[data-lf], [data-lfold]': '#ranklist', '[data-mine], [data-more]': '#acts', '[data-pm]': '#ilist', '[data-csort], [data-call]': '#clist', '[data-sf]': '#slist', '[data-dujfold]': '#dujlist', '[data-act="raiseprev"], [data-act="raiseedit"]': '.redit:not([hidden]), .rprev:not([hidden])' };
 document.addEventListener('click', (e) => {
   const hit = Object.keys(SETTLE).find((k) => e.target.closest(k)); if (!hit || calm()) return;
   requestAnimationFrame(() => document.querySelector(SETTLE[hit])?.animate([{ opacity: .25, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: EASE }));

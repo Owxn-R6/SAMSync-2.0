@@ -14,13 +14,34 @@ function team() {
   if (T.k === 'tech' && TH) return techTeam(T);
   // The table shows the first 12 by that team's own order. The full list is in Customers
   const cols = T.cols, rows = CUST.slice().sort(T.sort).slice(0, 12);
-  // A list row. It can be clicked when it names a real customer, as the fifth thing in the row or else the first
-  const row = (r) => { const c = r[4] || r[0], link = !!find(c); return `<div class="li ${link ? '' : 'static'}" ${link ? `data-c="${E(c)}" data-open="1"` : ''}><div class="t"><b>${E(r[0])}</b><small>${E(r[1])}</small></div><span class="pill ${r[3] || ''}">${E(r[2])}</span></div>`; };
   return `<div class="teampage" style="--tc:${T.c}"><div class="ph reveal"><div><div class="eyebrow tc">Team${T.k === ME.home ? ' · yours' : ''}</div><h1 class="display">${T.n}</h1><p>${T.job}</p></div></div>
     ${T.note ? `<div class="note reveal" style="--i:1">${ic('plug')}<span>${T.note}</span></div>` : ''}
     <div class="kpis">${T.kpis().map((k, i) => kpi(i, ...k)).join('')}</div>
     ${T.extra ? T.extra() : ''}
-    <div class="areas">${T.areas().map((a, i) => `<section class="card reveal" style="--i:${6 + i}"><div class="card-h"><h3>${a[0]}</h3></div><p class="sub">${a[1]}</p><div class="list">${a[2].map(row).join('')}</div></section>`).join('')}</div>
-    <section class="card reveal" style="--i:9"><div class="card-h"><h3>Every customer, as ${T.n} sees them</h3><small>click one to open its page</small></div>
-      <table class="tbl"><tr><th>Customer</th>${cols.map((c) => `<th>${c[0]}</th>`).join('')}</tr>${rows.map((c) => { const nm = c.n || c.name; return `<tr class="go" data-c="${E(nm)}" data-open="1"><td><b>${E(nm)}</b>${c.platform ? `<br><small style="color:var(--muted)">${c.platform}</small>` : ''}</td>${cols.map((k) => `<td>${k[1](c)}</td>`).join('')}</tr>`; }).join('')}</table></section></div>`;
+    ${teamLists(T)}
+    <details class="card cl-fold reveal" style="--i:8" data-ttable="1" ${teamView().all ? 'open' : ''}><summary><h3>Every customer, as ${T.n} sees them</h3><span>${rows.length < CUST.length ? `the first ${rows.length} of ${CUST.length}` : rows.length}</span><i class="chev">›</i></summary><div class="cl-in">
+      <table class="tbl"><tr><th>Customer</th>${cols.map((c) => `<th>${c[0]}</th>`).join('')}</tr>${rows.map((c) => { const nm = c.n || c.name; return `<tr class="go" data-c="${E(nm)}" data-open="1"><td><b>${E(nm)}</b>${c.platform ? `<br><small style="color:var(--muted)">${c.platform}</small>` : ''}</td>${cols.map((k) => `<td>${k[1](c)}</td>`).join('')}</tr>`; }).join('')}</table></div></details></div>`;
 }
+
+/* ---------- its three lists, one at a time (Rob, 22 Dec 2026: "clean, not messy") ---------- */
+// at: the list that's showing · all: the customer table is unfolded. It starts again for each team
+const teamView = () => (S.tw && S.tw.k === S.team ? S.tw : (S.tw = { k: S.team, at: null, all: false }));
+// Until somebody chooses, it's the first list with anything in it
+const teamAt = (L) => { const v = teamView(); return v.at == null ? Math.max(0, L.findIndex((a) => a[2].length)) : v.at; };
+// The small number on each tab is how many are in that list, so nobody has to open an empty one to find out
+function teamLists(T) {
+  const L = T.areas(), at = teamAt(L);
+  return `<div class="cl-tabs reveal" style="--i:6" role="tablist" aria-label="${E(T.n)}">${L.map((a, i) => `<button role="tab" id="tt-${i}" data-ttab="${i}" aria-selected="${i === at}" aria-controls="tpanel" tabindex="${i === at ? 0 : -1}">${a[0]}<small>${a[2].length}</small></button>`).join('')}</div>
+    <section class="card cl-list reveal" style="--i:7" id="tpanel" role="tabpanel" aria-labelledby="tt-${at}">${teamRows(L[at])}</section>`;
+}
+// A row can be clicked when it names a real customer, as the fifth thing in the row or else the first
+function teamRows([, what, rows]) {
+  const row = (r) => { const c = find(r[4] || r[0]), tag = c ? 'button' : 'div'; return `<${tag} class="cl-row ${c ? '' : 'static'}" ${c ? `data-c="${E(c.n)}" data-open="1"` : ''}>${c && c.n === r[0] ? custBadge(c) : ''}<span class="cl-why"><b>${E(r[0])}</b><small>${E(r[1])}</small></span><span class="pill ${r[3] || ''}">${E(r[2])}</span>${c ? '<span class="chev">›</span>' : ''}</${tag}>`; };
+  return `<header><small>${what[0].toUpperCase()}${what.slice(1)}</small></header>${rows.map(row).join('') || '<p class="cl-none">Nothing here right now.</p>'}`;
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-ttab]'), box = document.getElementById('tpanel'); if (!b || !box) return; const L = teamOf(S.team).areas(), was = teamAt(L), at = +b.dataset.ttab; if (at === was) return; teamView().at = at;
+  document.querySelectorAll('[data-ttab]').forEach((x) => { x.setAttribute('aria-selected', x === b); x.tabIndex = x === b ? 0 : -1; }); box.classList.remove('reveal'); box.setAttribute('aria-labelledby', b.id); box.innerHTML = teamRows(L[at]);
+  if (!calm()) box.animate([{ opacity: 0, transform: `translateX(${at > was ? 18 : -18}px)` }, { opacity: 1, transform: 'none' }], { duration: 240, easing: EASE });
+});
+document.addEventListener('toggle', (e) => { if (e.target.dataset && e.target.dataset.ttable) teamView().all = e.target.open; }, true);

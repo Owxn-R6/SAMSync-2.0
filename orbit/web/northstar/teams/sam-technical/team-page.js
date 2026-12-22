@@ -27,10 +27,12 @@ function techList() {
   if (!hit.length) return '<p class="tnone">No customers match. Clear the search or choose “All customers”.</p>';
   if (S.tv === 'table') return `<div class="tscroll"><table class="tbl"><tr><th>Customer</th>${thCols.map((c) => `<th>${c[0]}</th>`).join('')}</tr>${hit.map((x) => `<tr class="go" data-peek="${E(x.name)}"><td><b>${E(x.name)}</b></td>${thCols.map((k) => `<td>${k[1](x)}</td>`).join('')}</tr>`).join('')}</table></div>`;
   const row = (x) => `<button class="trow" data-peek="${E(x.name)}">${thScore(x)}<b>${E(x.name)}</b><span class="tags">${tAreas(x).map((t) => `<i>${t[1]}</i>`).join('')}</span><span class="tpct">${x.reportingPct == null ? '' : `<b class="${x.reportingPct < x.target ? 'low' : ''}">${Math.floor(x.reportingPct)}%</b> checking in`}</span><span class="chev">›</span></button>`;
+  // The first few, worst first, then a button for the rest (few in pages/customer/fixes.js). It's cut short again when the filter or the search changes
+  const some = (l, who) => { const a = S.tall ? l : few(l); return a.map(row).join('') + (a.length < l.length ? `<button class="cl-more" data-tmore="1">Show all ${l.length}${who}</button>` : ''); };
   // Healthy customers are folded away unless you searched or picked a filter
-  if (f !== 'all' || q) return hit.map(row).join('');
+  if (f !== 'all' || q) return some(hit, '');
   const ok = hit.filter((x) => x.band === 'green'), todo = hit.filter((x) => x.band !== 'green');
-  return todo.map(row).join('') + (ok.length ? `<button class="tfold" data-tfold="1" aria-expanded="${!!S.tok}"><span class="dot g"></span>${ok.length} healthy customer${ok.length === 1 ? '' : 's'}<small>${ok.filter((x) => tAreas(x).length).length ? `${ok.filter((x) => tAreas(x).length).length} with something to fix` : ''}</small><span class="chev ${S.tok ? 'open' : ''}">›</span></button>${S.tok ? ok.map(row).join('') : ''}` : '');
+  return some(todo, ' who need attention') + (ok.length ? `<button class="tfold" data-tfold="1" aria-expanded="${!!S.tok}"><span class="dot g"></span>${ok.length} healthy customer${ok.length === 1 ? '' : 's'}<small>${ok.filter((x) => tAreas(x).length).length ? `${ok.filter((x) => tAreas(x).length).length} with something to fix` : ''}</small><span class="chev ${S.tok ? 'open' : ''}">›</span></button>${S.tok ? ok.map(row).join('') : ''}` : '');
 }
 function redrawTech() {
   const el = document.getElementById('tlist'); if (!el) return; el.innerHTML = techList(); const f = S.tf || 'all';
@@ -61,7 +63,7 @@ function closePeek(now) {
   [...document.querySelectorAll('button[data-peek], button[data-eng]')].find((b) => (b.dataset.peek || b.dataset.eng) === n)?.focus({ preventScroll: true });
 }
 function redrawPeek() { const el = document.getElementById('peek'); if (el && el.dataset.kind === 'tech') el.querySelector('aside').innerHTML = peekBody(find(el.dataset.c)); }
-document.addEventListener('input', (e) => { if (e.target.id === 'tq') { S.tq = e.target.value; redrawTech(); } });
+document.addEventListener('input', (e) => { if (e.target.id === 'tq') { S.tq = e.target.value; S.tall = false; redrawTech(); } });
 // One part of the score as a bar, and one customer's fixes: used by the panel and the full customer page
 const thBar = (p) => `<div class="thp ${p.got == null ? 'na' : ''}"><div class="thl"><b>${p.name}</b><span>${p.got == null ? 'not counted' : `${p.got} / ${p.max}`}</span></div><div class="thbar">${p.got == null ? '' : `<i class="fill ${lvl((100 * p.got) / p.max)}" style="width:${(100 * p.got) / p.max}%"></i>`}</div><small>${E(p.note || '')}</small></div>`;
 // What to fix, most points first. Each problem shows its case, or a button to raise one. Problems marked info can't be raised

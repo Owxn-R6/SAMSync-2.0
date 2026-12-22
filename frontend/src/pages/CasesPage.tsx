@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Search, Ticket } from 'lucide-react';
-import { SortFilterHead } from '../components/TableControls';
+import { FiltersToggle, SortFilterHead } from '../components/TableControls';
 import { useTableControls } from '../components/useTableControls';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { caseCategory, caseLastUpdated, caseListColumns, caseNextAction, casePriorityTone, isClosedState, isUnmappedServiceNowCase } from '../data/caseColumns';
@@ -47,8 +47,8 @@ export const CasesPage: React.FC = () => {
   );
   const mapped = filtered.filter((c) => !isUnmappedServiceNowCase(c));
   const notMapped = filtered.filter(isUnmappedServiceNowCase);
-  const table = useTableControls(mapped, caseListColumns);
-  const notMappedTable = useTableControls(notMapped, caseListColumns);
+  const table = useTableControls(mapped, caseListColumns, null, 'cases');
+  const notMappedTable = useTableControls(notMapped, caseListColumns, null, 'cases');
   const mappedTotal = cases.filter((c) => !isUnmappedServiceNowCase(c)).length;
 
   const caseRow = (c: SupportCase) => (
@@ -65,7 +65,7 @@ export const CasesPage: React.FC = () => {
       </td>
       <td className="cell-name">{isUnmappedServiceNowCase(c) ? <span style={{ color: 'var(--muted)' }}>Not mapped</span> : c.accountName}</td>
       <td>
-        <VendorRef supportCase={c} cases={cases} />
+        {c.customerReference?.trim() && <VendorRef supportCase={c} cases={cases} />}
       </td>
       <td>{c.contactName}</td>
       <td>{c.shortDescription}</td>
@@ -133,6 +133,7 @@ export const CasesPage: React.FC = () => {
                 <option value="ours">ServiceNow / our cases</option>
                 <option value="vendor">Vendor cases</option>
               </select>
+              <FiltersToggle table={table} />
               <MineToggle id="my-cases" label="Mine" checked={mineOnly} onChange={setMineOnly} />
               <SavedViews
                 page="cases"
@@ -207,7 +208,7 @@ export const CasesPage: React.FC = () => {
               </p>
               <div className="table-wrap">
                 <table className="data-table">
-                  <SortFilterHead table={notMappedTable} />
+                  <SortFilterHead table={{ ...notMappedTable, showFilters: table.showFilters || notMappedTable.isFiltered }} />
                   <tbody>
                     {notMappedTable.rows.map(caseRow)}
                     {showClosedRow(true)}

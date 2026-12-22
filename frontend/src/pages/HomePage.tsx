@@ -222,7 +222,7 @@ export const HomePage: React.FC = () => {
         ))}
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 380px), 1fr))', gap: 20, alignItems: 'start' }}>
+      <div className="home-panels">
         {shows('risk') && (
           <Panel title="At risk" to="/accounts" linkText="All accounts" empty="No accounts at risk">
             {atRisk.slice(0, HOME_RISK_LIMIT).map(({ account, health: h }) => (

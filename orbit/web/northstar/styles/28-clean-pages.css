@@ -1,0 +1,91 @@
+/* Clean pages (Rob, 22 Dec 2026: "clean, not messy"). One job on each page, a few things at a time, and everything else one click away:
+     the short "look at these first" lists     fewRow in pages/customer/fixes.js
+     a customer's page and its four tabs       pages/customer/customer-page.js and trail.js
+     a team's three lists, one at a time       teams/every-team/team-page.js
+     the answers in the Ask box                pages/search.js
+   Everything here starts with cl- so it can't be mixed up with the older styles.
+   CAREFUL: how bars and rings are coloured belongs to 23-glowing-bars.css. This file only uses its shades (var(--mid) and friends) and never changes them */
+
+/* ---------- a short list: a name, one reason, one number ---------- */
+.cl-list { padding: 10px 12px; }
+.cl-list header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; padding: 14px 14px 8px; } .cl-list h2 { margin: 0; font-size: 17px; font-weight: 650; } .cl-list header small { margin-left: auto; font-size: 13px; color: var(--text-2); }
+.cl-row { position: relative; display: flex; align-items: center; gap: 16px; width: 100%; padding: 14px; border-radius: 14px; text-align: left; transition: background .15s; }
+.cl-row + .cl-row::before { content: ''; position: absolute; left: 14px; right: 14px; top: 0; height: 1px; background: var(--line); }
+.cl-row:hover { background: var(--hover); } .cl-row:focus-visible { outline: 2px solid var(--pink); outline-offset: -2px; }
+.cl-why { flex: 1; min-width: 0; } .cl-why b { font-size: 16.5px; font-weight: 650; line-height: 1.25; } .cl-why small { display: block; margin-top: 3px; font-size: 14px; line-height: 1.4; color: var(--text-2); }
+.cl-row .chev { color: var(--muted); font-size: 18px; transition: transform .18s var(--ease); } .cl-row:hover .chev { transform: translateX(3px); }
+.cl-row .sc.sc { min-width: 56px; padding: 7px 13px; font-size: 15px; color: var(--text); background: color-mix(in srgb, var(--mid) 22%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mid) 52%, transparent); }
+.cl-more { display: block; width: 100%; margin-top: 2px; padding: 15px; border-radius: 14px; font-weight: 600; text-align: center; color: var(--text-2); } .cl-more:hover { background: var(--hover); color: var(--text); }
+.cl-back { padding: 14px 16px; font-weight: 600; color: var(--text-2); } .cl-back:hover { color: var(--text); } :is(.cl-more, .cl-back):focus-visible { outline: 2px solid var(--pink); outline-offset: -2px; border-radius: 14px; }
+.cl-calm { text-align: center; } .cl-calm h2 { padding-top: 34px; font-size: 21px; } .cl-calm > p { margin: 8px auto 22px; max-width: 460px; font-size: 15px; line-height: 1.5; color: var(--text-2); }
+
+/* ---------- the Ask box: the answer in a sentence, then the few customers behind it ---------- */
+.cl-a { margin: 0; padding: 10px 14px 0; font-size: 22px; font-weight: 650; line-height: 1.28; text-wrap: balance; } .cl-b { margin: 0; padding: 7px 14px 8px; font-size: 15px; line-height: 1.45; color: var(--text-2); } .cl-acts { display: flex; flex-wrap: wrap; gap: 8px; padding: 6px 14px 12px; }
+.cl-try { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 12px; } .cl-try span { margin-right: 4px; font-size: 13.5px; color: var(--text-2); } .cl-try button { padding: 8px 15px; border-radius: 99px; font-size: 13.5px; font-weight: 600; color: var(--text-2); background: var(--hover); box-shadow: inset 0 0 0 1px var(--line-2); } .cl-try button:hover { color: var(--text); } .cl-try button:focus-visible { outline: 2px solid var(--pink); outline-offset: 2px; }
+
+/* ---------- a customer: their name, the main problem, and the score ---------- */
+.cl-page { max-width: 1040px; margin: 0 auto; }
+.cl-top { display: grid; grid-template-columns: minmax(0, 1fr) 200px; gap: 40px; align-items: center; margin-bottom: 32px; } .cl-top > :only-child { grid-column: 1 / -1; }
+.cl-say > .cav { margin-bottom: 16px; }
+.cl-say h1 { width: fit-content; max-width: 100%; margin: 0; font-size: clamp(38px, 5vw, 66px); font-weight: 650; line-height: 1.05; overflow-wrap: anywhere; }
+.cl-lead { max-width: 600px; margin: 14px 0 0; font-size: 19px; line-height: 1.42; color: var(--text-2); text-wrap: balance; }
+.cl-top .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 18px; } .cl-top .acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 22px; } .cl-top .acts a.btn { text-decoration: none; }
+/* The ring. The disc behind the number keeps it readable whatever the light is doing */
+.cl-ring { position: relative; } .cl-ring svg { display: block; width: 100%; overflow: visible; transform: rotate(-90deg); } .cl-ring circle { fill: none; stroke-width: 10; }
+.cl-ring .trk { fill: color-mix(in srgb, var(--bg) 52%, transparent); stroke: color-mix(in srgb, var(--text) 9%, transparent); } .cl-ring .fg { stroke-linecap: round; transition: stroke-dashoffset 1.1s var(--ease); }
+.cl-ring > div { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; } .cl-ring b { font-size: 60px; font-weight: 650; line-height: .95; } .cl-ring small { margin-top: 4px; font-size: 14px; color: var(--text-2); }
+.cl-ring.still .fg, .still .cl-ring .fg { transition: none; }
+
+/* ---------- the tabs ---------- */
+.cl-tabs { display: inline-flex; gap: 2px; margin-bottom: 14px; padding: 4px; border-radius: 14px; background: var(--glass); box-shadow: var(--edge); }
+.cl-tabs button { padding: 9px 17px; border-radius: 10px; font-size: 13.5px; font-weight: 600; white-space: nowrap; color: var(--text-2); transition: background .18s, color .18s; } .cl-tabs button:hover { color: var(--text); }
+.cl-tabs button[aria-selected="true"] { color: var(--text); background: color-mix(in srgb, var(--text) 13%, transparent); } .cl-tabs button:focus-visible { outline: 2px solid var(--pink); outline-offset: 1px; }
+.cl-tabs small { margin-left: 7px; font-size: 12px; font-weight: 600; opacity: .7; }
+.cl-row.static, .cl-row.static:hover { background: none; } .cl-list .cl-row > .pill { flex: none; } .cl-list > header:only-of-type > small:only-child { margin-left: 0; }
+.cl-panel { padding: 14px 26px 16px; } .cl-panel.unread { padding: 48px 40px; }
+.cl-none { margin: 0; padding: 40px 0; font-size: 16px; line-height: 1.5; text-align: center; color: var(--text-2); }
+.cl-sub { margin: 16px 0 4px; font-size: 13.5px; font-weight: 600; color: var(--text-2); }
+
+/* ---------- what to fix ---------- */
+.cl-hint { display: flex; align-items: center; gap: 14px; padding: 6px 0 8px; font-size: 14px; color: var(--text-2); } .cl-hint span { flex: 1; } .cl-hint button { padding: 6px 13px; border-radius: 99px; font-size: 13px; font-weight: 600; background: var(--hover); box-shadow: inset 0 0 0 1px var(--line-2); } .cl-hint button:hover { color: var(--text); }
+.cl-fix > div:first-child { display: flex; align-items: center; gap: 16px; border-top: 1px solid var(--line); } .cl-sub + .cl-fix > div:first-child { border-top: 0; }
+.cl-fix input { appearance: none; flex: none; display: grid; place-content: center; width: 24px; height: 24px; margin: 0; border-radius: 8px; box-shadow: inset 0 0 0 1.5px var(--line-2); cursor: pointer; transition: background .2s, box-shadow .2s; } .cl-fix input:hover { box-shadow: inset 0 0 0 1.5px var(--muted); }
+.cl-fix input:checked { background: #15a864; box-shadow: none; } .cl-fix input:checked::after { content: ''; width: 6px; height: 11px; margin-top: -3px; border: solid #fff; border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
+.cl-fix .dot { margin: 0 8px; } .cl-fix button[data-fixopen] { flex: 1; min-width: 0; padding: 15px 0; text-align: left; } .cl-fix button[data-fixopen] b { display: block; font-size: 16px; font-weight: 600; line-height: 1.35; } .cl-fix button[data-fixopen] small { display: block; margin-top: 2px; font-size: 14px; line-height: 1.4; color: var(--text-2); }
+.cl-fix button[data-fixopen]:hover b { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; text-decoration-color: var(--muted); }
+.cl-pts { font-size: 17px; font-weight: 650; color: var(--text-2); transition: color .2s; } .cl-fix input:checked ~ .cl-pts { color: color-mix(in srgb, #2fd07f 72%, var(--text)); }
+:is(.cl-fix input, .cl-fix button, .cl-hint button):focus-visible { outline: 2px solid var(--pink); outline-offset: 2px; border-radius: 8px; }
+/* The detail opens under its job. The row grows, so nothing jumps */
+.cl-open { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .34s var(--ease); } .cl-open > div { overflow: hidden; margin-left: 40px; } .cl-fix.open .cl-open { grid-template-rows: 1fr; }
+.cl-open p { margin: 0 0 10px; font-size: 15px; line-height: 1.5; color: var(--text-2); } .cl-open p.fxcase { font-size: 13.5px; } .cl-open .btn { margin: 2px 2px 16px; } .cl-open > div > :last-child { margin-bottom: 16px; }
+.cl-told { min-height: 22px; margin: 0; padding: 12px 0 4px; border-top: 1px solid var(--line); font-size: 15px; font-weight: 600; } .cl-told:empty { min-height: 0; padding: 0; border: 0; }
+
+/* ---------- folded away under a tab ---------- */
+.cl-fold { margin-top: 12px; } .cl-fold > summary { display: flex; align-items: center; gap: 12px; padding: 16px 26px; border-radius: 20px; list-style: none; cursor: pointer; } .cl-fold > summary::-webkit-details-marker { display: none; }
+.cl-fold > summary h3 { flex: 1; margin: 0; font-size: 15px; font-weight: 600; } .cl-fold > summary > span { font-size: 13.5px; color: var(--text-2); } .cl-fold > summary .chev { font-style: normal; font-size: 18px; color: var(--muted); transition: transform .2s var(--ease); } .cl-fold[open] > summary .chev { transform: rotate(90deg); }
+.cl-fold > summary:hover h3 { color: var(--text); } .cl-fold > summary:focus-visible { outline: 2px solid var(--pink); outline-offset: -2px; }
+/* A card inside a fold is just its words, not a panel in a panel */
+.cl-in { padding: 0 26px 18px; } :is(.canvas, .ghost) .cl-in .card { border-radius: 0; background: none; box-shadow: none; } .cl-in .card + .card { margin-top: 14px; border: 0; border-top: 1px solid var(--line); }
+.cl-in .card-h { padding: 12px 0 0; } .cl-in :is(.cases, .facts, .thparts, .thfix) { padding-left: 0; padding-right: 0; } .cl-in :is(.snid, .casesub, .thnote) { margin-left: 0; margin-right: 0; } .cl-in .packrow { padding-left: 0; padding-right: 0; } .cl-in .packrow:first-child { border-top: 0; }
+.cl-fold[data-fold="duj"] .card-h :is(h3, .tdot, .sp) { display: none; } .cl-in :is(.dujf, .testrow) { padding-left: 0; padding-right: 0; }
+.cl-about { margin: 0 0 6px; font-size: 14px; line-height: 1.5; color: var(--text-2); }
+
+/* ---------- how it got here ---------- */
+.cl-read { min-height: 50px; margin: 0; padding: 10px 0 14px; font-size: 16px; line-height: 1.5; } .cl-read b { font-weight: 650; } .cl-read span { color: var(--text-2); }
+.cl-trail svg { display: block; width: 100%; overflow: visible; touch-action: pan-y; } .cl-trail text { font-size: 12px; fill: var(--muted); } .cl-grid { stroke: var(--line); } .cl-line { fill: none; stroke-width: 3; stroke-linejoin: round; stroke-dasharray: 1; }
+.cl-under { fill: var(--text); opacity: .035; } .cl-pt line { stroke: var(--text); stroke-opacity: .45; } .cl-pt circle { fill: var(--text); } .cl-pt { pointer-events: none; }
+.cl-note { margin: 14px 0 0; font-size: 13px; line-height: 1.45; color: var(--muted); }
+.cl-story { margin-top: 12px; } .cl-story .tl { padding: 4px 0 6px; } .cl-story .ev::after { box-shadow: 0 0 0 3px var(--solid); } .cl-story .ev b { font-weight: 600; } .cl-story .ev .t small { color: var(--text-2); }
+
+/* ---------- every team, and people ---------- */
+.cl-teams { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 34px; padding-block: 6px; }
+.cl-team { position: relative; display: flex; align-items: center; gap: 12px; padding: 19px 0; text-align: left; } .cl-team::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 1px; background: var(--line); } .cl-team:nth-child(-n+3)::before { content: none; }
+.cl-team i { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--tc); } .cl-team span { flex: 1; min-width: 0; } .cl-team span b { display: block; font-size: 15px; font-weight: 600; } .cl-team small { display: block; margin-top: 2px; font-size: 13px; line-height: 1.35; color: var(--text-2); }
+.cl-team strong { font-size: 20px; font-weight: 650; white-space: nowrap; } .cl-team:hover span b { text-decoration: underline; text-decoration-color: var(--tc); text-decoration-thickness: 2px; text-underline-offset: 4px; } .cl-team:focus-visible { outline: 2px solid var(--tc); outline-offset: 4px; border-radius: 8px; }
+.cl-who { display: grid; grid-template-columns: 1fr 1fr; gap: 0 40px; padding-block: 20px; } .cl-who .steam h4 { margin: 0 0 6px; font-size: 13.5px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--text-2); } .cl-who .steam .person { padding-left: 0; padding-right: 0; } .cl-who .facts { padding: 0; }
+
+/* ---------- movement, and smaller screens ---------- */
+@media (prefers-reduced-motion: no-preference) { .cl-line { animation: cl-draw 1.2s cubic-bezier(.4,0,.2,1); } .still .cl-line { animation: none; } }
+@keyframes cl-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@media (max-width: 1100px) { .cl-top { grid-template-columns: minmax(0, 1fr) 160px; gap: 24px; } .cl-ring b { font-size: 48px; } .cl-teams { grid-template-columns: 1fr 1fr; } .cl-team:nth-child(3)::before { content: ''; } }
+@media (max-width: 760px) { .cl-top, .cl-who, .cl-teams { grid-template-columns: minmax(0, 1fr); } .cl-ring { width: 160px; } .cl-team:nth-child(2)::before { content: ''; } .cl-tabs { display: flex; overflow-x: auto; } .cl-panel, .cl-in { padding-left: 18px; padding-right: 18px; } .cl-fold > summary { padding: 16px 18px; } }

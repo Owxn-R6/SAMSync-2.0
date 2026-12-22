@@ -21,6 +21,8 @@ const TEAM_FINOPS = { k: 'finops', n: 'FinOps', c: '#e8a33d', c2: '#ff5a3c', not
     ['Bring your own licence', 'licences they own that could cover cloud', [['Contoso Ltd', 'SQL Server licences could cover 18 Azure machines', '£4.1k/mo', 'g']]],
   ],
   cols: [['Cloud a month', (c) => gbp(cloud(c))], ['Could save', (c) => gbp(saving(c))], ['Devices', (c) => c.dev.toLocaleString('en-GB')]], sort: (a, b) => cloud(b) - cloud(a),
+  // Its line on a customer's page (Every team in pages/customer/customer-page.js): [the big number or word, what it is, sample data?]. An empty first one means there's nothing from this team yet
+  sees: (c) => (!c.plats.includes('Flexera CCO') ? ['', 'Not on Flexera CCO'] : CUST.includes(c) ? [gbp(cloud(c)), 'Cloud spend a month', true] : ['', "Flexera CCO isn't connected yet"]),
   // Its line on the Briefing: [number, words, sample data?]
   // SAMPLE: a fixed number, to match the spend anomalies at the top of the page. Change both together
   door: () => [6, 'spend anomalies this week', true],

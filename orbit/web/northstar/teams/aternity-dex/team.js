@@ -21,6 +21,8 @@ const TEAM_DEX = { k: 'dex', n: 'Aternity DEX', c: '#20c4b5', c2: '#2b7bff', not
     ['Raised by customers', 'reports, bugs and fixes', [['Contoso Ltd', 'Bug: DEX score missing for one office', 'With Nuavis', 'a'], ['Contoso Ltd', 'Report: monthly device health', 'New', 'r']]],
   ],
   cols: [['DEX score', (c) => bar(dx(c))], ['Devices', (c) => c.dev.toLocaleString('en-GB')], ['Technical health', (c) => bar(c.t, healthLvl)]], sort: (a, b) => dx(a) - dx(b),
+  // Its line on a customer's page (Every team in pages/customer/customer-page.js): [the big number or word, what it is, sample data?]. An empty first one means there's nothing from this team yet
+  sees: (c) => (!c.plats.includes('Aternity') ? ['', 'Not on Aternity'] : CUST.includes(c) ? [dx(c), 'Device experience score', true] : ['', "Aternity isn't connected yet"]),
   // Its line on the Briefing: [number, words, sample data?]
   door: () => { const n = CUST.filter((c) => dx(c) < 55).length; return [n, `${n === 1 ? 'customer' : 'customers'} with a low DEX score`, true]; },
 

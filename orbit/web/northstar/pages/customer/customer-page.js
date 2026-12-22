@@ -1,46 +1,123 @@
-// A customer's page as every other team sees it, and choosing which version to show
-// Which version of the page to show, tried in this order: still being set up, SAM Technical's own version, a new customer with nothing read yet, then everyone else's
+// A customer's page: their name, the main problem, the score, and four tabs. The same page for every team
+/* ============================================================ A CUSTOMER'S PAGE (Rob, 22 Dec 2026: "clean, not messy")
+   The top says how they are in one sentence. Everything else is behind four tabs, one job each:
+     fix     What to fix: tick a job to see the score they'd have, click it for the detail and to raise a case
+     trail   How it got here: their score over time, and what happened along the way
+     teams   Every team: one line from each team this person can see. TO CHANGE A TEAM'S LINE: sees in that team's team.js
+     who     People: at Softcat and at the customer
+   Things looked at now and then, such as cases and how the score is made up, are folded under the tab they belong to (fold).
+   Somebody still being set up has their own page: setupPage in in-setup.js.
+   CAREFUL: c.th is empty for a customer ORBIT hasn't measured, and c.th.score can be empty when too little of it could be read. scored(c) checks both */
+
+// What's open on the page: n whose page · tab · ticks the jobs ticked, by key · fix the job that's open · folds the folds that are open
+// · hist their saved scores, once they've been fetched, asked and miss while that's happening or didn't work, told everything that happened is showing (all three in trail.js).
+// It starts again for each customer: go() in motion.js empties it whenever the customer changes
+const custView = () => (S.cv && S.cv.n === S.cust ? S.cv : (S.cv = { n: S.cust, tab: 'fix', ticks: [], fix: null, folds: [], hist: null }));
+const CTABS = [['fix', 'What to fix', (c) => fixTab(c)], ['trail', 'How it got here', (c) => trailTab(c)], ['teams', 'Every team', (c) => teamsTab(c)], ['who', 'People', (c) => whoTab(c)]];
+// Every team only makes sense for somebody who can see more than one
+const custTabs = () => CTABS.filter(([k]) => k !== 'teams' || seen().length > 1);
+
 function story() {
-  const c = find(S.cust), cs = CASES.filter((k) => k.cust === c.n);
-  if (inSetup(c)) return setupPage(c);
-  if ((S.view === 'team' && S.team === 'tech') || techView()) return c.th ? techStory(c) : techUnread(c);
-  if (c.added) return `${emberTop(c)}<div class="crumb"><button data-act="back">${backTo()}</button> / ${E(c.n)}</div>
-    <div class="chead reveal">${headBadge(c, thBand(c.th))}<div><h1 class="display">${E(c.n)}</h1><div class="meta">${hotPill(c)}${platPills(c)}<span class="pill">${(c.th.devices || 0).toLocaleString('en-GB')} active devices</span><span class="pill">Account manager: ${E(c.am || NOAM)}</span></div></div>
-      <div class="acts">${presentBtn(c)}${ssOpen(c)}<button class="btn q" data-act="settings" data-c="${E(c.n)}">${ic('gear')}Settings</button></div></div>
-    <div class="two"><div style="display:grid;gap:18px">${thCard(c)}</div><div style="display:grid;gap:18px;align-content:start">${techContacts(c)}${casesCard(c, 4)}${packsCard(c)}</div></div>`;
-  // SAMPLE: the story. Contoso has its own, and the rest are built from their numbers. Each line is [source, what happened, detail, when]
-  const tl = c.n === 'Contoso Ltd' ? [
-    ['Today', [['ServiceNow', 'Customer replied on INC0019252', '"We restarted the service but the connector still isn\'t reporting."', '09:47'], ['Flexera', 'Flexera case #03518455 updated', 'Renewal keys request · waiting on our reply', '05:12']]],
-    ['Monday', [['Snow Atlas', 'Two connectors stopped reporting', 'Last data received 08:02 from CON-01 and CON-03', '08:02'], ['ServiceNow', 'Case INC0019252 raised', 'P2 · Connector sync failing · raised by Rob in ORBIT', '10:15']]],
-    ['Last week', [['Snow Atlas', 'Licence position read', 'Microsoft, Adobe and Oracle · report readiness 74/100', 'Thu'], ['Engagement', 'Health check call', 'Sarah Jones · wants a view on Microsoft true-up before renewal', 'Tue']]],
-    ['November', [['Renewals', 'Renewal date confirmed', `Renews in ${plural(c.ren, 'day')} · ${gbp(c.val)}`, '18 Nov']]],
-  ] : [
-    ['Today', c.err.map((e) => ['Snow Atlas', e, c.plat, '08:00']).concat(cs.map((k) => [k.src, `${k.src === 'Flexera' ? 'Flexera #' : ''}${k.id}: ${k.state}`, k.title, k.age]))],
-    ['This month', [['Snow Atlas', 'Licence position read', `Report readiness ${c.rd}/100`, '2 Dec'], ['Renewals', 'Renewal date confirmed', `Renews in ${plural(c.ren, 'day')} · ${gbp(c.val)}`, '1 Dec']]],
-  ];
-  // What to do next, worked out from their numbers. Each step only appears when it's true, so a healthy customer gets "Nothing urgent".
-  // TO ADD ONE: copy a line. [what to do, why, button words, what the button does]
-  const steps = [];
-  if (c.err.length) steps.push(['Fix: ' + c.err[0], cs.length ? `Case ${cs[0].id} is open: ${cs[0].state.toLowerCase()}` : 'No case raised yet', cs.length ? 'Reply' : '', cs.length ? 'reply' : '']);
-  if (c.rd < 70) steps.push([`Unblock the licence report (${c.rd}/100)`, 'Needs fresh inventory before the next read', 'Re-read', 'elp']);
-  if (c.ren <= 60) steps.push([`Prepare their review pack: ${plural(c.ren, 'day')} to go`, `${gbp(c.val)} renewal · account manager ${c.am}`, 'Make pack', 'pack']);
-  if (!steps.length) steps.push(['Nothing urgent. Everything ORBIT can see is healthy', `Next renewal in ${plural(c.ren, 'day')}`, 'Make pack', 'pack']);
-  // A score as a ring. C is the distance round the circle; after() in start.js fills it in
-  const ring = (v, label, k) => { const C = 2 * Math.PI * 27; return `<div class="card ring"><svg viewBox="0 0 64 64"><circle class="bg" cx="32" cy="32" r="27"/>${arc(32, 27, k, v, 'fg', `stroke-dasharray="${C}" stroke-dashoffset="${C}" data-off="${C * (1 - v / 100)}"`)}</svg><div><b class="display">${v}</b><span>${label}</span></div></div>`; };
-  return `${emberTop(c)}<div class="crumb"><button data-act="back">${backTo()}</button> / ${E(c.n)}</div>
-    <div class="chead reveal">${headBadge(c, healthLvl(c.t))}<div><h1 class="display">${E(c.n)}</h1><div class="meta">${hotPill(c)}${platPills(c)}<span class="pill">${c.dev.toLocaleString('en-GB')} devices</span><span class="pill ${c.ren <= 30 ? 'r' : c.ren <= 60 ? 'a' : ''}">Renews in ${plural(c.ren, 'day')} · ${gbp(c.val)}</span><span class="pill">Account manager: ${E(c.am || NOAM)}</span></div></div>
-      <div class="acts">${presentBtn(c)}${ssOpen(c)}<button class="btn q" data-act="settings" data-c="${E(c.n)}">${ic('gear')}Settings</button>${packBtn(c)}</div></div>
-    <div class="rings">${ring(c.t, 'Technical health', healthLvl(c.t))}${ring(c.e, 'Engagement', healthLvl(c.e))}${ring(c.rd, 'Report readiness', lvl(c.rd))}<div class="card ring"><div><b class="display grad-text">${gbp(c.save)}</b><span>could come off at renewal</span></div></div></div>
-    <div class="two">
-      <div style="display:grid;gap:18px">
-        ${thCard(c)}
-        <section class="card reveal" style="--i:2"><div class="card-h">${ic('spark')}<h3>What to do next</h3><small>ORBIT's suggestion, from every source</small></div><div class="next">${steps.map((s, i) => `<div class="step"><span class="n">${i + 1}</span><div class="t"><b>${E(s[0])}</b><small>${E(s[1])}</small></div>${s[2] ? `<button class="btn sm ${i ? 'q' : ''}" data-act="${s[3]}" data-c="${E(c.n)}">${s[2]}</button>` : ''}</div>`).join('')}</div></section>
-        <section class="card reveal" style="--i:3"><div class="card-h"><h3>The story</h3><small>every source, one timeline</small></div><div class="tl">${tl.map(([d, evs]) => `<div class="day">${d}</div>${evs.map((e) => `<div class="ev" style="--c:${SC[e[0]] || 'var(--purple)'}"><div class="t"><b>${E(e[1])}</b><small>${E(e[2])}</small></div>${srcTag(e[0])}<time style="margin-left:10px">${e[3]}</time></div>`).join('')}`).join('')}</div></section>
-      </div>
-      <div style="display:grid;gap:18px;align-content:start">
-        <section class="card reveal" style="--i:4"><div class="card-h"><h3>Contacts</h3></div>${softcatTeam(c)}${custPeople(c)}</section>
-        ${casesCard(c, 5)}${packsCard(c)}
-        <section class="card reveal" style="--i:6"><div class="card-h"><h3>Licences</h3><small>last read this week</small></div><div class="facts">${[['Microsoft', c.n === 'Contoso Ltd' ? 'Shortfall 120' : 'Compliant'], ['Adobe', c.rd < 60 ? 'Contracts missing' : 'Compliant'], ['Oracle', 'Surplus 4']].map((f) => `<div class="fact"><span>${f[0]}</span><b class="${/Short|missing/.test(f[1]) ? '' : ''}" style="color:${/Short|missing/.test(f[1]) ? 'var(--red)' : 'inherit'}">${f[1]}</b></div>`).join('')}</div></section>
-      </div>
-    </div>`;
+  const c = find(S.cust); if (inSetup(c)) return setupPage(c);
+  const v = custView(), tabs = custTabs(), at = tabs.find((t) => t[0] === v.tab) || tabs[0], x = c.th, dev = x && x.devices ? x.devices : CUST.includes(c) ? c.dev : 0;
+  return `${emberTop(c)}<div class="cl-page"><div class="crumb"><button data-act="back">${backTo()}</button> / ${E(c.n)}</div>${signedNote(c)}
+    <div class="cl-top reveal"><div class="cl-say">${logoOf(c) ? custBadge(c, true) : ''}<h1 class="display">${E(c.n)}</h1><p class="cl-lead">${leadOf(c)}</p>
+      <div class="meta">${hotPill(c)}${platPills(c)}${dev ? `<span class="pill">${dev.toLocaleString('en-GB')} devices</span>` : ''}</div>
+      <div class="acts">${presentBtn(c)}${ssOpen(c)}${packBtn(c)}<button class="btn q" data-act="settings" data-c="${E(c.n)}">${ic('gear')}Settings</button></div></div>${scored(c) ? ringBox(c) : ''}</div>
+    <div class="cl-tabs reveal" style="--i:1" role="tablist" aria-label="${E(c.n)}">${tabs.map(([k, l]) => `<button role="tab" id="ct-${k}" data-ctab="${k}" aria-selected="${k === at[0]}" aria-controls="cpanel" tabindex="${k === at[0] ? 0 : -1}">${l}</button>`).join('')}</div>
+    <div id="cpanel" class="reveal" style="--i:2" role="tabpanel" aria-labelledby="ct-${at[0]}">${at[2](c)}</div></div>`;
 }
+// The one or two lines under their name: the main problem, and what fixing it is worth
+function leadOf(c) {
+  const x = c.th; if (!x) return "ORBIT isn't measuring this customer yet, so there's no health score.";
+  const f = topFix(x), wrong = f && E(fixWrong(f, x)); if (!scored(c)) return `Too little could be read for a score.${f ? ` ${wrong}.` : ''}`;
+  if (!f) return 'Everything is healthy. Nothing to fix.';
+  const to = scoreWith(x, [f.key]).score, gain = to > x.score ? ` Fixing it takes the score from ${x.score} to ${to}.` : '';
+  return `${x.band === 'green' ? 'Healthy. Next to fix: ' : ''}${wrong}.${gain}`;
+}
+
+/* ---------- the ring ---------- */
+const RING_C = 2 * Math.PI * 88;
+// full: already filled. Otherwise it starts empty, and after() in start.js fills it
+const ringArt = (v, full) => `<circle class="trk" cx="100" cy="100" r="88"/>${arc(100, 88, healthLvl(v), v, 'fg', `stroke-dasharray="${RING_C}" stroke-dashoffset="${full ? RING_C * (1 - v / 100) : RING_C}" data-off="${RING_C * (1 - v / 100)}"`)}`;
+// The score they'd have with what's ticked, or today's. Also gives the light behind the page its colour (lightMood in shared/light.js)
+const custScore = (c) => scoreWith(c.th, ticked(c).map((f) => f.key));
+const custBand = (c) => (ticked(c).length ? healthLvl(custScore(c).score) : thBand(c.th));
+// Ticks only count while What to fix is showing: on the other tabs the ring is today's score again. Jobs that have since been fixed don't count as ticked any more
+const ticked = (c) => (S.cv && S.cv.n === c.n && S.cv.tab === 'fix' ? toFix(c.th).filter((f) => S.cv.ticks.includes(f.key)) : []);
+const ringWord = (c, v) => (ticked(c).length ? 'if you fix these' : BAND_WORD[healthLvl(v)]);
+function ringBox(c) { const v = custScore(c).score; return `<div class="cl-ring" data-v="${v}"><svg viewBox="0 0 200 200" aria-hidden="true">${ringArt(v)}</svg><div><b class="display">${v}</b><small>${ringWord(c, v)}</small></div></div>`; }
+// Moves the ring and its number to a new score. SPEED: one small picture redrawn for less than half a second
+let ringRun = 0;
+function ringTo(v, word) {
+  const el = document.querySelector('.cl-ring'); if (!el) return; const svg = el.querySelector('svg'), b = el.querySelector('b'), from = +el.dataset.v, t0 = performance.now(), run = ++ringRun, ms = calm() ? 0 : 460;
+  el.querySelector('small').textContent = word; el.classList.add('still');
+  const step = (now) => { if (run !== ringRun || !el.isConnected) return; const p = ms ? Math.min(1, Math.max(0, (now - t0) / ms)) : 1, s = from + (v - from) * (1 - Math.pow(1 - p, 3));
+    el.dataset.v = p < 1 ? s : v; svg.innerHTML = ringArt(p < 1 ? s : v, true); b.textContent = Math.round(s); if (p < 1) requestAnimationFrame(step); };
+  step(t0);
+}
+
+/* ---------- something folded away under a tab ---------- */
+// side: the few words at the end of its line, so people know what's inside before opening it. Nothing to show: no fold
+const fold = (k, title, side, body) => (body ? `<details class="card cl-fold" data-fold="${k}" ${custView().folds.includes(k) ? 'open' : ''}><summary><h3>${title}</h3><span>${side}</span><i class="chev">›</i></summary><div class="cl-in">${body}</div></details>` : '');
+
+/* ---------- What to fix ---------- */
+function fixTab(c) {
+  const x = c.th, v = custView(), n = casesOpen(c), d = dujOf(c);
+  const cases = fold('cases', 'Open cases', n == null ? 'not shared yet' : n || 'None', casesCard(c, 0)), duj = d ? fold('duj', 'Data Update Job (DUJ)', `<span class="pill ${d.ok ? 'g' : 'r'}">${d.say}</span>`, dujCard(c)) : '';
+  if (!x) return `<section class="card unread cl-panel">${ic('plug')}<h3>No technical health yet</h3><p>ORBIT isn't reading this customer's check-ins, connectors, Extenders or agents. ${ME.admin && adminPages() ? `${c.plats.includes('Snow Atlas') ? 'Add their Snow Atlas details' : 'Add their connections'} in Sources and their score appears here.` : 'Their score appears here once it does.'}</p>${ME.admin && adminPages() ? `<button class="btn" data-act="conn" data-c="${E(c.n)}">Open in Sources</button>` : ''}</section>${duj}${cases}`;
+  const jobs = toFix(x), know = toKnow(x), can = scored(c);
+  return `<section class="card cl-panel">${jobs.length ? `${can ? `<div class="cl-hint"><span>Tick what you'd fix to see the score. Click one for more.</span>${jobs.length > 1 ? `<button data-fixall="1">${ticked(c).length === jobs.length ? 'Untick all' : 'Tick all'}</button>` : ''}</div>` : ''}${jobs.map((f, i) => fixRow(c, f, i, can)).join('')}<p class="cl-told" role="status">${toldOf(c)}</p>` : '<p class="cl-none">Everything is healthy. Nothing to fix.</p>'}
+    ${know.length ? `<h4 class="cl-sub">Also worth knowing</h4>${know.map((f, i) => fixRow(c, f, 'k' + i, false)).join('')}` : ''}</section>
+    ${duj}${cases}${fold('made', 'How the score is made up', can ? `${x.score} out of 100` : '', thMade(c))}`;
+}
+// One job. tick: it's worth points, so it can be ticked. Opening it shows the full words, its case, and the button to raise one
+function fixRow(c, f, i, tick) {
+  const x = c.th, v = custView(), [what, why] = tick || isJob(f) ? fixJob(f, x) : [String(f.text || f.title).replace(/\.$/, ''), ''], k = caseFor(c, f.key), say = k && caseLine(k), open = v.fix === f.key;
+  return `<div class="cl-fix ${open ? 'open' : ''}"><div>${tick ? `<input type="checkbox" data-fixtick="${E(f.key)}" aria-label="Fix it: ${E(what)}" ${v.ticks.includes(f.key) ? 'checked' : ''}>` : '<span class="dot off"></span>'}
+      <button data-fixopen="${E(f.key)}" aria-expanded="${open}" aria-controls="fx-${i}"><b>${E(what)}</b>${why || (k && !k.closedAt) ? `<small>${[why && E(why), k && !k.closedAt && `case ${E(k.number)} is open`].filter(Boolean).join(' · ')}</small>` : ''}</button>${tick && f.points ? `<span class="cl-pts">+${f.points}</span>` : ''}</div>
+    <div class="cl-open" id="fx-${i}" ${open ? '' : 'inert'}><div><p>${E(f.text)}</p>${say ? `<p class="fxcase ${say[1]}">${E(say[0])}</p>` : ''}${canRaise() && f.key && mayRaise(c, f.key) ? `<button class="btn sm q" data-act="raisefix" data-c="${E(c.n)}" data-k="${E(f.key)}">${k ? 'Raise again' : 'Raise a case'}</button>` : ''}</div></div></div>`;
+}
+// The line under the jobs once something is ticked
+function toldOf(c) {
+  if (!scored(c) || !ticked(c).length) return ''; const x = c.th, { score, held } = custScore(c), n = ticked(c).length;
+  return held ? `Held at 74 until reporting reaches their ${x.target}% target, however good the rest is.` : score > x.score ? `${n === 1 ? 'That' : 'Those'} would take them from ${x.score} to ${score}.` : `Worth doing, but the score stays at ${x.score}.`;
+}
+function ticksMoved(c) {
+  const { score } = custScore(c), all = document.querySelector('[data-fixall]'), told = document.querySelector('.cl-told'); ringTo(score, ringWord(c, score)); setLight();
+  if (all) all.textContent = ticked(c).length === toFix(c.th).length ? 'Untick all' : 'Tick all'; if (told) told.textContent = toldOf(c);
+}
+document.addEventListener('change', (e) => { const k = e.target.dataset && e.target.dataset.fixtick; if (!k) return; const v = custView(); v.ticks = e.target.checked ? v.ticks.concat(k) : v.ticks.filter((t) => t !== k); ticksMoved(find(S.cust)); });
+document.addEventListener('click', (e) => {
+  const o = e.target.closest('[data-fixopen]'), a = e.target.closest('[data-fixall]'), t = e.target.closest('[data-ctab]');
+  if (t) { custTab(t.dataset.ctab); return; }
+  if (a) { const c = find(S.cust), v = custView(), jobs = toFix(c.th); v.ticks = ticked(c).length === jobs.length ? [] : jobs.map((f) => f.key); document.querySelectorAll('[data-fixtick]').forEach((b) => (b.checked = v.ticks.includes(b.dataset.fixtick))); ticksMoved(c); return; }
+  if (!o) return; const v = custView(); v.fix = v.fix === o.dataset.fixopen ? null : o.dataset.fixopen;
+  document.querySelectorAll('.cl-fix').forEach((r) => { const b = r.querySelector('[data-fixopen]'), on = b.dataset.fixopen === v.fix; r.classList.toggle('open', on); b.setAttribute('aria-expanded', on); r.querySelector('.cl-open').inert = !on; });
+});
+
+/* ---------- moving between the tabs ---------- */
+// Only the panel is redrawn, so the top of the page stays as it is, and what's ticked is still ticked when they come back
+function custTab(k) {
+  const v = custView(), was = CTABS.findIndex((t) => t[0] === v.tab), at = CTABS.findIndex((t) => t[0] === k), box = document.getElementById('cpanel'); if (!box || v.tab === k) return; v.tab = k;
+  document.querySelectorAll('[data-ctab]').forEach((b) => { const on = b.dataset.ctab === k; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; });
+  box.classList.remove('reveal'); box.setAttribute('aria-labelledby', 'ct-' + k); box.innerHTML = CTABS[at][2](find(S.cust)); trailLoad(); if (v.ticks.length) { const c = find(S.cust), { score } = custScore(c); ringTo(score, ringWord(c, score)); setLight(); }
+  if (!calm()) box.animate([{ opacity: 0, transform: `translateX(${at > was ? 18 : -18}px)` }, { opacity: 1, transform: 'none' }], { duration: 240, easing: EASE });
+}
+document.addEventListener('keydown', (e) => {
+  // The same for the tabs on a team's page (every-team/team-page.js)
+  const t = e.target.closest?.('.cl-tabs [role="tab"]'); if (!t || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return; e.preventDefault();
+  const all = [...t.parentElement.children], i = all.indexOf(t), to = e.key === 'Home' ? 0 : e.key === 'End' ? all.length - 1 : (i + (e.key === 'ArrowRight' ? 1 : -1) + all.length) % all.length; all[to].focus(); all[to].click();
+});
+// toggle doesn't travel up the page the way a click does, so this listens on the way down
+document.addEventListener('toggle', (e) => { const k = e.target.dataset && e.target.dataset.fold; if (!k || !S.cust) return; const v = custView(); v.folds = v.folds.filter((f) => f !== k).concat(e.target.open ? k : []); }, true);
+
+/* ---------- Every team, and People ---------- */
+// A tile for each team this person can see. sees gives [the big number or word, what it is, made up?]. An empty first one means ORBIT has nothing from that team yet
+function teamsTab(c) {
+  const tile = (T) => { const [big, what, sample] = T.sees(c); return `<button class="cl-team" style="--tc:${T.c}" data-team-go="${T.k}" title="Open ${E(T.n)}'s page"><i></i><span><b>${E(T.n)}</b><small>${E(what)}${sample ? ' · sample' : ''}</small></span>${big === '' ? '' : `<strong class="display">${E(big)}</strong>`}</button>`; };
+  // SAMPLE: licences, for the made-up customer. Real ones will come from SAM Intelligence's reading of what each customer owns
+  const own = CUST.includes(c) && ME.areas.includes('intel') && [['Microsoft', c.n === 'Contoso Ltd' ? 'Shortfall 120' : 'Compliant'], ['Adobe', c.rd < 60 ? 'Contracts missing' : 'Compliant'], ['Oracle', 'Surplus 4']];
+  return `<section class="card cl-panel cl-teams">${seen().map(tile).join('')}</section>${own ? fold('lic', 'Licences', 'sample', `<div class="facts">${own.map(([n, s]) => `<div class="fact"><span>${n}</span><b ${/Short|missing/.test(s) ? 'style="color:var(--red)"' : ''}>${s}</b></div>`).join('')}</div>`) : ''}`;
+}
+const whoTab = (c) => `<section class="card cl-panel cl-who"><div>${softcatTeam(c, true)}</div><div><div class="steam"><h4>At ${E(c.n)}</h4></div>${custPeople(c)}</div></section>`;

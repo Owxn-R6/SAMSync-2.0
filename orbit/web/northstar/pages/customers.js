@@ -1,7 +1,7 @@
-// Customers: a panel for each vendor with its platforms inside, the search and the list
+// Customers: a panel for each vendor with its platforms inside, who to look at first in each, the search and the full list
 /* ============================================================ other pages */
-/* ============================================================ CUSTOMERS: the address book. Search, filter by platform, sort any column up or down.
-   No scores here: each team's page has its own. The search looks at the customer, its contacts, the account manager and the platform. */
+/* ============================================================ CUSTOMERS: pick a vendor or a platform, and see the few customers to look at first (Rob, 22 Dec 2026: "clean, not messy").
+   Everybody is one click further on, in the address book: search it, or sort any column up or down. The search looks at the customer, its contacts, the account manager and the platform. */
 // The columns: [key, heading, what to sort by]. A new one also needs its value in the row below and its width in .crow (styles/17-sources.css)
 const CCOLS = [['n', 'Customer', (c) => c.n], ['contact', 'Contact', (c) => (c.contacts[0] || [''])[0]], ['am', 'Account manager', (c) => c.am], ['plat', 'Platforms', (c) => c.plats.join()]];
 function custList() {
@@ -46,8 +46,24 @@ function custDoors() {
   return `${hotCust().length ? `<div class="vendors">${door('hot', 'HOT customers', 'Made HOT in SAMSync: the ones to watch closest', hotCust(), 'var(--red)', 'wide hotdoor')}</div>` : ''}<div class="vendors">${VENDORS.map(vendor).join('')}</div>
     <div class="vendors">${more.map((m, i) => door(...m, more.length % 2 && i === more.length - 1 ? 'wide' : '')).join('')}</div>`;
 }
-// Doors when nothing is chosen or typed, otherwise the list
-const custBody = () => (S.cp || (S.cq || '').trim() ? `<div class="card wcard">${custList()}</div>` : custDoors());
+// The doors that start with a short list. The others are lists somebody looks things up in, so they open in full
+const custShort = () => !!(PLAT[S.cp] || vendorIn() || S.cp === 'mine' || S.cp === 'hot');
+/* Who to look at first: about five customers, each with one reason and one number, worst first (lookFirst in pages/customer/fixes.js).
+   Gives back nothing when ORBIT hasn't measured anybody here and nobody is HOT. It would only be guessing, so the full list opens instead */
+function custFirst() {
+  const { list } = custPlace(), l = lookFirst(list), hot = S.cp === 'hot', show = few(l.rows), n = list.length;
+  const all = n > show.length ? `<button class="cl-more" data-call="1">Show all ${n}</button>` : '';
+  if (!l.rows.length) return l.ok ? `<section class="card cl-list cl-calm"><h2>Nothing needs you here</h2><p>${l.ok === n ? (n === 1 ? 'This customer is healthy' : `All ${n} customers are healthy`) : `${l.ok === 1 ? 'The one customer' : `All ${l.ok} customers`} ORBIT has measured ${l.ok === 1 ? 'is' : 'are'} healthy. ${l.rest} ${l.rest === 1 ? "isn't" : "aren't"} measured yet`}.</p>${all}</section>` : '';
+  // Said out loud, so nobody thinks a short list means everybody else was checked and is fine
+  const say = hot ? '' : [l.bad.length && `${l.bad.length} need${l.bad.length === 1 ? 's' : ''} attention`, l.hot.length && `${l.hot.length} ${l.bad.length ? 'more ' : ''}${l.hot.length === 1 ? 'is' : 'are'} HOT`, l.rest && `${l.rest} not measured yet`].filter(Boolean).join(' · ');
+  return `<section class="card cl-list"><header><h2>${hot && show.length === n ? 'Hottest first' : 'Look at these first'}</h2><small>${say}</small></header>${show.map((c) => fewRow(c, whyThem(c, hot))).join('')}${all}</section>`;
+}
+// The doors when nothing is chosen or typed, then the short list, then everybody. S.call: "Show all" has been pressed
+function custBody() {
+  const typed = !!(S.cq || '').trim(); if (!S.cp && !typed) return custDoors();
+  const first = !typed && custShort() ? custFirst() : ''; if (first && !S.call) return first;
+  return `<div class="card wcard">${first ? '<button class="cl-back" data-call="">‹ Just the ones to look at first</button>' : ''}${custList()}</div>`;
+}
 // Only the list is redrawn while typing. Redrawing the whole page would move the cursor out of the search box
 const redrawCust = () => { document.getElementById('clist').innerHTML = custBody(); };
 // Inside a vendor with several platforms, or one of its platforms: a pill for each, so you can hop between them
@@ -65,9 +81,11 @@ function customers() {
 }
 document.addEventListener('input', (e) => { if (e.target.id === 'cq') { S.cq = e.target.value; redrawCust(); } });
 document.addEventListener('click', (e) => {
-  const s = e.target.closest('[data-csort]'), p = e.target.closest('[data-cp]');
+  const s = e.target.closest('[data-csort]'), p = e.target.closest('[data-cp]'), a = e.target.closest('[data-call]');
   if (s) { const [k, d] = S.cs || ['n', 1]; S.cs = [s.dataset.csort, k === s.dataset.csort ? -d : 1]; redrawCust(); document.querySelector(`[data-csort="${S.cs[0]}"]`)?.focus({ preventScroll: true }); }
-  if (p) go(() => { S.cp = p.dataset.cp || null; S.cq = ''; S.cs = null; });
+  if (a) { S.call = !!a.dataset.call; redrawCust(); document.querySelector(S.call ? '.cl-back' : '.cl-more')?.focus({ preventScroll: true }); }
+  // A door from another page (data-view, start.js) brings its own cp with it
+  if (p && !p.dataset.view) go(() => { S.cp = p.dataset.cp || null; S.cq = ''; S.cs = null; S.call = false; });
 });
 // Enter opens the top match
 document.addEventListener('keydown', (e) => { if (e.target.id === 'cq' && e.key === 'Enter' && S.cq && S.cq.trim()) document.querySelector('#clist .crow[data-open]')?.click(); });

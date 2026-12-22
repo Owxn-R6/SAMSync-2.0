@@ -2,8 +2,8 @@
 /* ============================================================ after render: animations + listeners */
 // Runs after every draw(): starts the moving parts, such as numbers counting up, the rings and the charts
 function after(quiet) {
-  setLight(); runway(); countUp(quiet); drawFlows(); setTimeout(drawFlows, 700); // redraw once the reveal animation has settled
-  document.querySelectorAll('.ring .fg').forEach((c) => (quiet ? (c.style.strokeDashoffset = c.dataset.off) : requestAnimationFrame(() => setTimeout(() => (c.style.strokeDashoffset = c.dataset.off), 60))));
+  paintFollow(); setLight(); runway(); countUp(quiet); trailLoad(); drawFlows(); setTimeout(drawFlows, 700); // redraw once the reveal animation has settled
+  document.querySelectorAll('.cl-ring .fg').forEach((c) => (quiet ? (c.style.strokeDashoffset = c.dataset.off) : requestAnimationFrame(() => setTimeout(() => (c.style.strokeDashoffset = c.dataset.off), 60))));
   document.getElementById('cq')?.focus({ preventScroll: true });
 }
 // Moving between pages is go(), in shared/motion.js
@@ -12,7 +12,7 @@ function after(quiet) {
 const techView = () => ME.team === 'Technical' && (S.view !== 'team' || S.team === 'tech');
 const canRaise = () => techView() && !ME.view && !!(ME.raw && ME.raw.raise);   // raise: false where ORBIT has no ServiceNow to raise them in
 // What buttons say when the thing they'll do isn't built yet. When one is built, give it its own line in the click list below and delete it from here
-const MSG = { samplecase: 'This is a made-up case, so there is nothing to open. A real one opens in ServiceNow.', samsync: 'Will open this project in SAMSync once it is connected.', reply: 'Opens the reply, with the case history already loaded.', raise: 'Opens a ServiceNow case, already filled in from what ORBIT knows.', elp: 'Reads the latest licence position and opens the ELP PDF.', tell: 'Sends James Holt a summary with the shortfall and the ELP attached.', key: 'Search for the customer and paste the new secret key. Connected customers stay out of sight.', addsrc: 'Pick a source, enter its keys, and its data appears everywhere it\'s useful.' };
+const MSG = { samplecase: 'This is a made-up case, so there is nothing to open. A real one opens in ServiceNow.', reply: 'Opens the reply, with the case history already loaded.', key: 'Search for the customer and paste the new secret key. Connected customers stay out of sight.', addsrc: 'Pick a source, enter its keys, and its data appears everywhere it\'s useful.' };
 // THE MAIN CLICK LIST. Buttons don't have their own code: they carry a label such as data-act="settings" or data-view="customers", and this finds it and acts.
 // That's why buttons keep working after the page is redrawn. Order matters: the first match wins, so a button inside a clickable row has to be checked before the row.
 // TO ADD A BUTTON: give it data-act="something" and add a line for it here. Things only one page uses have their own listener in that page's file
@@ -33,7 +33,6 @@ document.addEventListener('click', (e) => {
     if (a === 'story') { go(() => (S.cust = act.dataset.c)); return; }
     if (a === 'settings') { go(() => { S.set = act.dataset.c; S.mode = null; S.tgt = null; S.logo = undefined; }); return; }
     if (a === 'setback') { closeSet(); return; }
-    if (a === 'pack') { makePack(act.dataset.c); return; }
     if (a === 'conn') { openConn(act.dataset.c); return; }
     if (a === 'connsave') { saveConn(); return; }
     if (a === 'custdel') { removeCust(act); return; }
@@ -50,17 +49,18 @@ document.addEventListener('click', (e) => {
     if (a === 'setsecret') { const w = act.closest('.secret'); setTimeout(() => document.getElementById('as')?.focus()); w.outerHTML = '<input id="as" type="password" autocomplete="off" placeholder="Paste the new secret: the old one is replaced on save">'; return; }
     e.stopPropagation(); toast(MSG[a] || 'Prototype', 'hint'); return;
   }
-  // data-tf, data-tv and data-tfold: SAM Technical's filter, list or table, and the healthy customers' fold
-  const tf = t.closest('[data-tf]'); if (tf) { S.tf = S.tf === tf.dataset.tf ? 'all' : tf.dataset.tf; redrawTech(); return; }
+  // data-tf, data-tv, data-tfold and data-tmore: SAM Technical's filter, list or table, the healthy customers' fold, and Show all
+  const tf = t.closest('[data-tf]'); if (tf) { S.tf = S.tf === tf.dataset.tf ? 'all' : tf.dataset.tf; S.tall = false; redrawTech(); return; }
   const tv = t.closest('[data-tv]'); if (tv) { S.tv = tv.dataset.tv; redrawTech(); return; }
   if (t.closest('[data-tfold]')) { S.tok = !S.tok; redrawTech(); return; }
+  if (t.closest('[data-tmore]')) { S.tall = true; redrawTech(); return; }
   // data-peek opens SAM Technical's side panel. It has to come before data-open, which opens the full customer page
   const pk = t.closest('[data-peek]'); if (pk) { openPeek(pk.dataset.peek); return; }
   // A team in the menu, or one of the choices under it (data-tt). Its filters and search start again
   const tg = t.closest('[data-team-go]'); if (tg && !ME.areas.includes(tg.dataset.teamGo)) { toast('Your account can\'t see that team. Ask your ORBIT admin.', 'hint'); return; } if (tg) { go(() => { S.home = S.view === 'brief' && !S.cust && !!tg.closest('.canvas'); S.view = 'team'; S.tt = tg.dataset.tt || null; S.team = tg.dataset.teamGo; S.lf = null; S.lq = ''; S.lok = false; S.ep = null; S.cust = null; S.set = null; }); return; }
   // Moving to another page clears the searches and filters, so a page never opens already filtered
-  const v = t.closest('[data-view]'); if (v) { if (v.dataset.view === 'sources') loadConns().then(showConns); go(() => { S.view = v.dataset.view; S.home = false; S.at = null; S.cust = null; S.set = null; S.cp = v.dataset.cp || null; S.cq = ''; S.srcv = null; S.sf = ''; S.sq = ''; }); return; }
-  const o = t.closest('[data-open]'); if (o && o.dataset.c && find(o.dataset.c)) go(() => { S.ask = null; S.askRes = null; S.cust = o.dataset.c; });
+  const v = t.closest('[data-view]'); if (v) { if (v.dataset.view === 'sources') loadConns().then(showConns); go(() => { S.view = v.dataset.view; S.home = false; S.at = null; S.cust = null; S.set = null; S.cp = v.dataset.cp || null; S.cq = ''; S.call = false; S.srcv = null; S.sf = ''; S.sq = ''; }); return; }
+  const o = t.closest('[data-open]'); if (o && o.dataset.c && find(o.dataset.c)) go(() => { S.ask = null; S.cust = o.dataset.c; });
 });
 // Escape closes one thing at a time, whatever is on top first. Changing the order changes which one that is
 document.addEventListener('keydown', (e) => {

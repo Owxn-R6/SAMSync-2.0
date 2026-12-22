@@ -16,6 +16,7 @@ This copy uses made-up data only. Real Snow Atlas addresses are refused (`RealCo
 | `web` | The pages. Each team has its own folder in `web/northstar/teams` |
 | `open-code` | Opens one team's code, or everyone's, in Visual Studio Code |
 | `tests/Orbit.Tests` | Every check, on throwaway data |
+| `tests/ask-rules.test.js` | What the Ask box understands. `build.ps1` runs it when Node.js is installed |
 | `tools/Orbit.DevServer` | Shows the pages in a browser while working on them |
 | `demo` | The made-up Snow Atlas and ServiceNow, and the scripts that make the demo data |
 | `vendor` | Microsoft's WebView2 and Npgsql (which talks to the database), so building doesn't need the internet |
