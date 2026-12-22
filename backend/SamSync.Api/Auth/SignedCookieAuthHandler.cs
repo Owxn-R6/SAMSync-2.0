@@ -38,7 +38,8 @@ public sealed class SignedCookieAuthHandler(
         long ExpiresAtUnix,
         bool RememberMe = false,
         Guid? ImpersonatingUserId = null,
-        Guid? ImpersonationSessionId = null);
+        Guid? ImpersonationSessionId = null,
+        int SessionVersion = 0);
 
     public static void IssueSessionCookie(
         HttpContext httpContext,
@@ -47,7 +48,8 @@ public sealed class SignedCookieAuthHandler(
         string email,
         bool rememberMe = false,
         Guid? impersonatingUserId = null,
-        Guid? impersonationSessionId = null)
+        Guid? impersonationSessionId = null,
+        int sessionVersion = 0)
     {
         var keyBytes = GetSigningKeyBytes(config);
         var lifetime = rememberMe ? SessionCookieRules.RememberMeLifetime : SessionCookieRules.DefaultLifetime;
@@ -58,7 +60,8 @@ public sealed class SignedCookieAuthHandler(
             expiresAt.ToUnixTimeSeconds(),
             rememberMe,
             impersonatingUserId,
-            impersonationSessionId);
+            impersonationSessionId,
+            sessionVersion);
         var payloadBytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(payload));
         var payloadB64 = Base64Url.EncodeToString(payloadBytes);
 
@@ -167,7 +170,8 @@ public sealed class SignedCookieAuthHandler(
                     Context.RequestAborted);
         }
 
-        if (actorUser is null)
+        // A cookie from before the last sign-out (or role change, reset, deactivation) is refused. A cookie with no version is 0.
+        if (actorUser is null || actorUser.SessionVersion != payload.SessionVersion)
         {
             return AuthenticateResult.NoResult();
         }

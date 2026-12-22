@@ -20,6 +20,8 @@ public sealed class SharedUser
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? ArchivedAt { get; set; }
+    /// <summary>Carried in the session cookie. Add one to sign the person out everywhere (db/040).</summary>
+    public int SessionVersion { get; set; }
 }
 
 public sealed class SharedLocalCredential

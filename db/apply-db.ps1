@@ -62,7 +62,8 @@ $sqlFiles = @(
     (Join-Path $scriptDir '036_document_review.sql'),
     (Join-Path $scriptDir '037_document_versions.sql'),
     (Join-Path $scriptDir '038_renewal_product_allocations.sql'),
-    (Join-Path $scriptDir '039_account_activities.sql')
+    (Join-Path $scriptDir '039_account_activities.sql'),
+    (Join-Path $scriptDir '040_user_session_version.sql')
 )
 
 # Made-up customers, cases, renewals and projects go only into the demo database (issue #140).

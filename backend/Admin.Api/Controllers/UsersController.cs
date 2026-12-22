@@ -292,6 +292,7 @@ public sealed class UsersController(
         var duplicate = await db.Users.AnyAsync(u => u.Id != id && u.Email == email && u.ArchivedAt == null, ct);
         if (duplicate) return Conflict(new { error = $"Another user already uses '{email}'." });
 
+        if (entity.AppRole != normalizedRole || (entity.IsActive && !payload.IsActive)) entity.SessionVersion++;
         entity.FullName = payload.FullName.Trim();
         entity.Email = email;
         entity.AppRole = normalizedRole;
@@ -362,6 +363,7 @@ public sealed class UsersController(
         if (entity is null) return NotFound(new { error = "User not found." });
 
         entity.IsActive = false;
+        entity.SessionVersion++;
         entity.ArchivedAt = now;
         entity.UpdatedAt = now;
 
@@ -449,6 +451,7 @@ public sealed class UsersController(
             cred.UpdatedAt = now;
         }
 
+        user.SessionVersion++;
         db.AuditLogs.Add(new SharedAuditLog
         {
             Id = Guid.NewGuid(),
@@ -609,6 +612,7 @@ public sealed class UsersController(
             }
             else
             {
+                existingUser.SessionVersion++; // new role and password
                 existingUser.FullName = accessRequest.FullName;
                 existingUser.AppRole = finalRole;
                 if (!string.IsNullOrWhiteSpace(accessRequest.TeamName))
