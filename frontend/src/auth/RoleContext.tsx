@@ -9,6 +9,7 @@ export type PermissionAction =
   | 'accounts:delete'
   | 'consultancy:write'
   | 'consultancy:finance'
+  | 'tasks:write'
   | 'documents:write'
   | 'cases:write'
   | 'cases:delete'
@@ -33,6 +34,7 @@ const ROLE_PERMISSIONS: Record<RoleName, PermissionAction[]> = {
     'accounts:delete',
     'consultancy:write',
     'consultancy:finance',
+    'tasks:write',
     'documents:write',
     'cases:write',
     'cases:delete',
@@ -52,6 +54,7 @@ const ROLE_PERMISSIONS: Record<RoleName, PermissionAction[]> = {
     'accounts:retire',
     'consultancy:write',
     'consultancy:finance',
+    'tasks:write',
     'documents:write',
     'cases:write',
     'cases:delete',
@@ -66,6 +69,7 @@ const ROLE_PERMISSIONS: Record<RoleName, PermissionAction[]> = {
   Consultant: [
     'accounts:write',
     'consultancy:write',
+    'tasks:write',
     'documents:write',
     'reporting:export',
     'calendar:write',

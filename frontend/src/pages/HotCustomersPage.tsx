@@ -8,6 +8,7 @@ import { CommentThread } from '../components/CommentThread';
 import { HotHistoryTable } from '../components/HotHistoryTable';
 import { VendorRef } from '../components/VendorRef';
 import { useSamSyncData } from '../context/SamSyncDataContext';
+import { useToast } from '../context/ToastContext';
 import { casesForAccount } from '../data/accountCases';
 import { casePriorityTone } from '../data/caseColumns';
 import { HOT_LEVELS, hotLevelBadgeClass } from '../data/accountFieldOptions';
@@ -93,8 +94,8 @@ interface CardProps {
   history: HotCustomerPeriod[];
   canWrite: boolean;
   canWriteCases: boolean;
-  onAddNote: (note: TimelineNote) => void;
-  onDeleteNote: (noteId: string) => void;
+  onAddNote: (note: TimelineNote) => Promise<void>;
+  onDeleteNote: (noteId: string) => Promise<void>;
   onSave: (account: Account) => Promise<void>;
 }
 
@@ -112,6 +113,12 @@ const HotCustomerCard: React.FC<CardProps> = ({
   const [panel, setPanel] = useState<'notes' | 'history' | null>(null);
   const [openCaseNotes, setOpenCaseNotes] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
+  const { showToast } = useToast();
+  // For the inline date and level controls. The Remove HOT dialog shows its own errors.
+  const saveInline = (next: Account) =>
+    void onSave(next).catch((err) =>
+      showToast(err instanceof Error ? err.message : `Failed to save ${next.name}.`, 'error')
+    );
   const colour = ragColour(account.hotEscalationLevel);
   const days = daysBetween(account.hotSince, null);
   const openCases = casesForAccount(cases, account.id).filter((c) => c.isActive && !c.isVendorCase);
@@ -146,7 +153,7 @@ const HotCustomerCard: React.FC<CardProps> = ({
           disabled={!canWrite}
           max={localDate()}
           value={account.hotSince?.slice(0, 10) ?? ''}
-          onChange={(e) => e.target.value && void onSave({ ...account, hotSince: e.target.value })}
+          onChange={(e) => e.target.value && saveInline({ ...account, hotSince: e.target.value })}
         />
         <select
           className="select"
@@ -154,7 +161,7 @@ const HotCustomerCard: React.FC<CardProps> = ({
           style={{ width: 'auto', padding: '2px 6px', fontSize: 12 }}
           disabled={!canWrite}
           value={account.hotEscalationLevel ?? ''}
-          onChange={(e) => void onSave({ ...account, hotEscalationLevel: e.target.value || undefined })}
+          onChange={(e) => saveInline({ ...account, hotEscalationLevel: e.target.value || undefined })}
         >
           {!HOT_LEVELS.includes(account.hotEscalationLevel as (typeof HOT_LEVELS)[number]) && (
             <option value={account.hotEscalationLevel ?? ''}>{account.hotEscalationLevel || 'No level'}</option>
