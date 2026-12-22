@@ -20,6 +20,8 @@ builder.Services.AddSingleton<INotificationChannel, SmtpNotificationChannel>();
 
 var pgConnection = builder.Configuration.GetConnectionString("Default");
 var dbConfigured = !string.IsNullOrWhiteSpace(pgConnection);
+// Issue #27: one replica at a time dispatches the outbox
+builder.Services.AddSingleton<IJobLock>(dbConfigured ? new PostgresJobLock(pgConnection!) : new LocalJobLock());
 
 if (dbConfigured)
 {

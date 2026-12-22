@@ -45,10 +45,9 @@ public static class AutomationBootstrap
     public static async Task EnsureSchemaAndSeedAsync(
         PlatformDbContext db,
         ILogger logger,
-        CancellationToken ct)
+        CancellationToken ct,
+        IJobLock? jobLock = null)
     {
-
-
         try
         {
             await db.Database.ExecuteSqlRawAsync(DdlSql, ct);
@@ -172,6 +171,12 @@ public static class AutomationBootstrap
                 UpdatedAt = now
             }
         };
+
+        if (seeds.All(s => existingSet.Contains(s.JobKey))) return;
+
+        // Issue #27: two replicas starting together would both insert. Take the lock, then look again.
+        await using var turn = jobLock is null ? null : await jobLock.AcquireAsync("automation:seed", wait: true, ct);
+        existingSet.UnionWith(await db.AutomationRules.Where(r => r.IsBuiltIn).Select(r => r.JobKey).ToListAsync(ct));
 
         var added = 0;
         foreach (var seed in seeds)

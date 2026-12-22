@@ -24,13 +24,15 @@ public sealed class OutboxRetryTests
     {
         public Func<SharedUser, ChannelDeliveryLog>? Answer { get; set; }
         public List<Guid> SentTo { get; } = [];
+        public Task Gate { get; set; } = Task.CompletedTask;
         public string ChannelName => name;
         public bool IsConfigured => true;
 
-        public Task<ChannelDeliveryLog> SendAsync(NotificationDispatchContext ctx, CancellationToken ct)
+        public async Task<ChannelDeliveryLog> SendAsync(NotificationDispatchContext ctx, CancellationToken ct)
         {
             SentTo.Add(ctx.Recipient.Id);
-            return Task.FromResult(Answer?.Invoke(ctx.Recipient) ?? new ChannelDeliveryLog(name, "Delivered", DateTimeOffset.UtcNow));
+            await Gate;
+            return (Answer?.Invoke(ctx.Recipient) ?? new ChannelDeliveryLog(name, "Delivered", DateTimeOffset.UtcNow));
         }
     }
 
@@ -65,8 +67,29 @@ public sealed class OutboxRetryTests
             provider.GetRequiredService<IServiceScopeFactory>(),
             [channel],
             new NotificationBroadcaster(),
-            NullLogger<OutboxNotificationWorker>.Instance);
+            NullLogger<OutboxNotificationWorker>.Instance,
+            new LocalJobLock());
         return (provider, worker, channel, eventId);
+    }
+
+    [Fact]
+    public async Task TwoReplicas_DispatchingAtOnce_SendEachMessageOnce()
+    {
+        var (provider, _, channel, _) = Build();
+        var sendGate = new TaskCompletionSource();
+        channel.Gate = sendGate.Task;
+        var jobLock = new LocalJobLock();
+        OutboxNotificationWorker Replica() => new(provider.GetRequiredService<IServiceScopeFactory>(), [channel],
+            new NotificationBroadcaster(), NullLogger<OutboxNotificationWorker>.Instance, jobLock);
+
+        var first = Replica().ProcessPendingBatchAsync(default); // stops mid-send
+        Assert.Equal(0, await Replica().ProcessPendingBatchAsync(default, waitForTurn: false));
+        var waiting = Replica().ProcessPendingBatchAsync(default);
+        sendGate.SetResult();
+
+        var processed = await Task.WhenAll(first, waiting);
+        Assert.Equal(new[] { 1, 0 }, processed);
+        Assert.Equal(2, channel.SentTo.Count);
     }
 
     private static PlatformOutboxEvent Event(ServiceProvider provider, Guid id)
