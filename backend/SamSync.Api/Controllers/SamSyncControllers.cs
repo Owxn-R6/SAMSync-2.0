@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 using SamSync.Api.Auth;
 using SamSync.Api.Data;
 using SamSync.Api.Models;
+using SamSync.Api.Services;
 
 namespace SamSync.Api.Controllers;
 
@@ -650,7 +651,11 @@ public sealed class NotesController(ISamSyncRepository repo) : ControllerBase
     [HttpPost]
     [Authorize(Policy = AuthorizationPolicies.NotesWrite)]
     public async Task<ActionResult<TimelineNote>> Create([FromBody] TimelineNote note, CancellationToken ct)
-        => Ok(await repo.CreateNoteAsync(note, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct));
+    {
+        note.Attachments ??= [];
+        if (NoteAttachmentRules.Check(note.Attachments) is { } error) return BadRequest(new { error });
+        return Ok(await repo.CreateNoteAsync(note, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct));
+    }
 
     [HttpDelete("{id}")]
     [Authorize(Policy = AuthorizationPolicies.NotesDelete)]

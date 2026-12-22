@@ -3,6 +3,7 @@ import { Download, MessageSquare, Paperclip, Send, Trash2, X } from 'lucide-reac
 import { useRole } from '../auth/RoleContext';
 import { useToast } from '../context/ToastContext';
 import { NoteAttachment, TimelineNote } from '../types';
+import { ATTACHMENT_ACCEPT, attachmentType, isSafeAttachmentUrl, MAX_ATTACHMENT_BYTES, toAttachmentUrl } from '../utils/attachments';
 
 interface CommentThreadProps {
   entityType: TimelineNote['entityType'];
@@ -12,8 +13,6 @@ interface CommentThreadProps {
   onDeleteNote: (noteId: string) => void;
   canWrite: boolean;
 }
-
-const MAX_FILE_BYTES = 5 * 1024 * 1024;
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -51,16 +50,21 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
 
     const loaded: NoteAttachment[] = [];
     for (const file of files) {
-      if (file.size > MAX_FILE_BYTES) {
-        setUploadError(`Skipped "${file.name}" (exceeds 5 MB local preview limit).`);
+      const contentType = attachmentType(file.name);
+      if (!contentType) {
+        setUploadError(`Skipped "${file.name}" (only images, PDF, Office, CSV and text files with a plain name).`);
         continue;
       }
-      const dataUrl = await readFileAsDataUrl(file);
+      if (file.size === 0 || file.size > MAX_ATTACHMENT_BYTES) {
+        setUploadError(`Skipped "${file.name}" (empty or over 5 MB).`);
+        continue;
+      }
+      const dataUrl = toAttachmentUrl(contentType, await readFileAsDataUrl(file));
       loaded.push({
         id: `att-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         fileName: file.name,
         fileSizeBytes: file.size,
-        contentType: file.type || 'application/octet-stream',
+        contentType,
         dataUrl,
       });
     }
@@ -172,7 +176,7 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
               <label className="btn" style={{ cursor: 'pointer' }}>
                 <Paperclip size={14} /> Attach Files
-                <input type="file" multiple hidden onChange={handleFilePick} />
+                <input type="file" multiple hidden accept={ATTACHMENT_ACCEPT} onChange={handleFilePick} />
               </label>
 
               <button
@@ -242,18 +246,30 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
 
                 {note.attachments.length > 0 && (
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
-                    {note.attachments.map((att) => (
-                      <a
-                        key={att.id}
-                        href={att.dataUrl}
-                        download={att.fileName}
-                        className="badge badge-blue"
-                        style={{ textDecoration: 'none', padding: '4px 9px' }}
-                      >
-                        <Download size={12} aria-hidden="true" />
-                        {att.fileName} ({formatBytes(att.fileSizeBytes)})
-                      </a>
-                    ))}
+                    {note.attachments.map((att) => {
+                      const label = (
+                        <>
+                          <Download size={12} aria-hidden="true" />
+                          {att.fileName} ({formatBytes(att.fileSizeBytes)})
+                        </>
+                      );
+                      return isSafeAttachmentUrl(att.dataUrl) ? (
+                        <a
+                          key={att.id}
+                          href={att.dataUrl}
+                          download={att.fileName}
+                          rel="noopener noreferrer"
+                          className="badge badge-blue"
+                          style={{ textDecoration: 'none', padding: '4px 9px' }}
+                        >
+                          {label}
+                        </a>
+                      ) : (
+                        <span key={att.id} className="badge badge-gray" title="Download not available" style={{ padding: '4px 9px' }}>
+                          {label}
+                        </span>
+                      );
+                    })}
                   </div>
                 )}
               </div>
