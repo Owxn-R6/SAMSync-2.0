@@ -17,6 +17,7 @@ param(
 # It's created with internal-only ingress first and opened to that range after, so it's never open to the internet.
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'secret-args.ps1')
 
 if ([string]::IsNullOrWhiteSpace($AllowedClientIp)) {
     throw 'Set $env:ALLOWED_CLIENT_IP (the VPN CIDR) or pass -AllowedClientIp. The Admin console must not be open to the internet.'
@@ -61,7 +62,8 @@ if (-not $encKey) {
     $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
     try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
     $encKey = [Convert]::ToBase64String($bytes)
-    az containerapp secret set -n $autoApp -g $ResourceGroupName --secrets "connector-encryption-key=$encKey" --output none
+    try { az containerapp secret set -n $autoApp -g $ResourceGroupName --secrets "connector-encryption-key=$(New-SecretArg $encKey)" --output none }
+    finally { Remove-SecretArgFiles }
     if ($LASTEXITCODE -ne 0) { throw "Couldn't save the key on $autoApp." }
     az containerapp update -n $autoApp -g $ResourceGroupName --set-env-vars 'CONNECTOR_ENCRYPTION_KEY=secretref:connector-encryption-key' --output none
     if ($LASTEXITCODE -ne 0) { throw "Couldn't give $autoApp the key." }
@@ -72,7 +74,7 @@ if (-not $encKey) {
     Set-Clipboard -Value ' '
 }
 
-$secrets = @("pg-conn=$pgConn", "auth-signing-key=$signingKey", "connector-encryption-key=$encKey")
+$secrets = @("pg-conn=$(New-SecretArg $pgConn)", "auth-signing-key=$(New-SecretArg $signingKey)", "connector-encryption-key=$(New-SecretArg $encKey)")
 $envVars = @(
     'ASPNETCORE_URLS=http://+:8080',
     'ASPNETCORE_ENVIRONMENT=Development',
@@ -83,7 +85,7 @@ $envVars = @(
     "SAMSYNC_SITE_URL=https://ca-samsync-site-$EnvironmentName.$domain"
 )
 if ($internalKey) {
-    $secrets += "internal-service-key=$internalKey"
+    $secrets += "internal-service-key=$(New-SecretArg $internalKey)"
     $envVars += 'INTERNAL_SERVICE_KEY=secretref:internal-service-key'
 }
 
@@ -93,16 +95,18 @@ $registry = az containerapp registry list -n $autoApp -g $ResourceGroupName --qu
 if ($registry -and $registry.username -and $registry.passwordSecretRef) {
     $registryPassword = Get-AppSecret $autoApp $registry.passwordSecretRef
     if ($registryPassword) {
-        $registryArgs = @('--registry-server', 'ghcr.io', '--registry-username', $registry.username, '--registry-password', $registryPassword)
+        $registryArgs = @('--registry-server', 'ghcr.io', '--registry-username', $registry.username, '--registry-password', (New-SecretArg $registryPassword))
     }
 }
 if (-not $registryArgs) { Write-Warning "$autoApp has no ghcr.io registry sign-in. That's fine only if the images are public." }
 
 Write-Host "Creating $adminApp from $image (internal only for now)..." -ForegroundColor Cyan
-az containerapp create -n $adminApp -g $ResourceGroupName --environment $envId `
-    --image $image --target-port 8080 --ingress internal `
-    --cpu 0.25 --memory 0.5Gi --min-replicas 0 --max-replicas 1 `
-    @registryArgs --secrets @secrets --env-vars @envVars --output none
+try {
+    az containerapp create -n $adminApp -g $ResourceGroupName --environment $envId `
+        --image $image --target-port 8080 --ingress internal `
+        --cpu 0.25 --memory 0.5Gi --min-replicas 0 --max-replicas 1 `
+        @registryArgs --secrets @secrets --env-vars @envVars --output none
+} finally { Remove-SecretArgFiles }
 if ($LASTEXITCODE -ne 0) { throw "Couldn't create $adminApp." }
 
 Write-Host "Allowing only $AllowedClientIp..." -ForegroundColor Cyan

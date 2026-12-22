@@ -13,6 +13,7 @@ param(
 )
 
 $ErrorActionPreference = 'Continue'
+. (Join-Path $PSScriptRoot 'secret-args.ps1')
 
 # The corporate VPN range isn't kept in the repo (issue #18). Set it once, e.g. in your PowerShell profile:
 #   $env:ALLOWED_CLIENT_IP = '<vpn-ip>/32'
@@ -220,11 +221,11 @@ if ([string]::IsNullOrWhiteSpace($existingApp)) {
         '--min-replicas', '0',
         '--max-replicas', '1',
         '--only-show-errors',
-        '--secrets', "pg-password=$pgPassword", "n8n-encryption-key=$generatedKey",
+        '--secrets', "pg-password=$(New-SecretArg $pgPassword)", "n8n-encryption-key=$(New-SecretArg $generatedKey)",
         '--env-vars'
     ) + $commonEnvVars
 
-    & az @createArgs | Out-Null
+    try { & az @createArgs | Out-Null } finally { Remove-SecretArgFiles }
     if ($LASTEXITCODE -ne 0) { throw "Failed to create Container App '$AppName'." }
 
     # Ensure exact UTF-8 JSON secret fidelity (prevents cmd.exe special-character mangling)

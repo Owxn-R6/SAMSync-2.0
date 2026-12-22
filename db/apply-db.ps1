@@ -19,6 +19,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 . (Join-Path $scriptDir 'migration-plan.ps1')
+. (Join-Path $scriptDir '..\infra\secret-args.ps1')
 if ($Baseline -and $Force) { throw 'Use -Baseline or -Force, not both.' }
 if (-not $DatabaseName) { $DatabaseName = if ($Demo) { 'samsync_orbit_demo' } else { 'samsync_orbit_dev' } }
 if ($Demo -and $DatabaseName -notlike '*demo*') { throw "With -Demo the database name must contain 'demo', so made-up data never lands in a live database." }
@@ -127,7 +128,10 @@ function Invoke-Sql([string]$File, [string]$Query) {
         }
     } else {
         $what = if ($Query) { @('--querytext', $Query, '--output', 'json') } else { @('--file-path', $File) }
-        $out = az postgres flexible-server execute --name $shortServer --admin-user $AdminUser --admin-password $plainPwd --database-name $DatabaseName @what
+        # #227: the password goes to az through a temp file, not the command line
+        try {
+            $out = az postgres flexible-server execute --name $shortServer --admin-user $AdminUser --admin-password (New-SecretArg $plainPwd) --database-name $DatabaseName @what
+        } finally { Remove-SecretArgFiles }
         if ($LASTEXITCODE -ne 0) { throw "az postgres flexible-server execute failed on $File$Query" }
         if ($Query) { return [string](($out -join "`n") | ConvertFrom-Json).value }
         $out | Out-Host
