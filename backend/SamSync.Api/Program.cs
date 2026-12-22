@@ -76,6 +76,14 @@ builder.Services.AddAuthRateLimits();
 
 var app = builder.Build();
 
+// Without a shared key each process would sign API tokens with its own random one and sign-in cookies could not be issued,
+// so only a developer's PC may start without it. Deployed dev environments also run as Development, hence CONTAINER_APP_NAME.
+if ((!app.Environment.IsDevelopment() || !string.IsNullOrWhiteSpace(app.Configuration["CONTAINER_APP_NAME"])) &&
+    (app.Configuration["AUTH_SIGNING_KEY"]?.Length ?? 0) < 32)
+{
+    throw new InvalidOperationException("AUTH_SIGNING_KEY must be set and at least 32 characters.");
+}
+
 var enableSwagger = app.Environment.IsDevelopment() &&
     string.Equals(builder.Configuration["ENABLE_SWAGGER"], "true", StringComparison.OrdinalIgnoreCase);
 if (enableSwagger)

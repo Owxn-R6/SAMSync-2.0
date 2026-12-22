@@ -60,6 +60,13 @@ builder.Services.AddAuthRateLimits();
 
 var app = builder.Build();
 
+// Fail at startup, not at the first sign-in. KEEP IN STEP with SamSync.Api/Program.cs.
+if (usePostgres && (!app.Environment.IsDevelopment() || !string.IsNullOrWhiteSpace(app.Configuration["CONTAINER_APP_NAME"])) &&
+    (app.Configuration["AUTH_SIGNING_KEY"]?.Length ?? 0) < 32)
+{
+    throw new InvalidOperationException("AUTH_SIGNING_KEY must be set and at least 32 characters.");
+}
+
 app.Logger.LogInformation("Platform Admin Console API starting in {Mode} mode.", usePostgres ? "PostgreSQL" : "local demo");
 
 app.UseResponseCompression();

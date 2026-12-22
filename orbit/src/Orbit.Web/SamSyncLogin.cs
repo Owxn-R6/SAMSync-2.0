@@ -16,14 +16,16 @@ public sealed class SamSyncLogin
     // Checked when the email is unknown, so it takes as long as a real one and nobody can fish for accounts
     const string Nobody = "pbkdf2-sha256$310000$AAAAAAAAAAAAAAAAAAAAAA==$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
     readonly NpgsqlDataSource data;
-    readonly byte[] key;
+    readonly byte[] key;       // signs session cookies only, derived from AUTH_SIGNING_KEY (KEEP IN STEP with SAMSync's TokenKeys)
+    readonly byte[] legacy;    // AUTH_SIGNING_KEY itself: cookies from before are accepted while this isn't null
     readonly SemaphoreSlim busy = new SemaphoreSlim(4);   // checking a password is slow on purpose, so only a few at once
 
     // signingKey: AUTH_SIGNING_KEY, the same one SAMSync has. Anybody who has it can sign in as anybody, so it's kept as an Azure secret
-    public SamSyncLogin(NpgsqlDataSource data, string signingKey)
+    public SamSyncLogin(NpgsqlDataSource data, string signingKey, bool acceptLegacy = true)
     {
         if (string.IsNullOrWhiteSpace(signingKey) || signingKey.Length < 32) throw new InvalidOperationException("AUTH_SIGNING_KEY must be at least 32 characters");
-        this.data = data; key = Encoding.UTF8.GetBytes(signingKey);
+        this.data = data; byte[] master = Encoding.UTF8.GetBytes(signingKey);
+        key = HKDF.DeriveKey(HashAlgorithmName.SHA256, master, 32, info: Encoding.UTF8.GetBytes("samsync:session:v1")); if (acceptLegacy) legacy = master;
     }
 
     // Who a cookie belongs to, or null. Looked up every time, so turning somebody off in SAMSync turns them off here at once.
@@ -35,7 +37,8 @@ public sealed class SamSyncLogin
         string[] p = cookie.Split('.'); if (p.Length != 2) return null;
         byte[] mark, body;
         try { mark = From64(p[1]); body = From64(p[0]); } catch (FormatException) { return null; }
-        if (!CryptographicOperations.FixedTimeEquals(mark, HMACSHA256.HashData(key, Encoding.UTF8.GetBytes(p[0])))) return null;
+        byte[] signed = Encoding.UTF8.GetBytes(p[0]);
+        if (!CryptographicOperations.FixedTimeEquals(mark, HMACSHA256.HashData(key, signed)) && (legacy == null || !CryptographicOperations.FixedTimeEquals(mark, HMACSHA256.HashData(legacy, signed)))) return null;
         Dictionary<string, object> d; long until; Guid id;
         try { d = Json.Read(Encoding.UTF8.GetString(body)) as Dictionary<string, object>; } catch (Exception) { return null; }
         if (!long.TryParse(Json.Str(d, "ExpiresAtUnix"), NumberStyles.None, CultureInfo.InvariantCulture, out until) || until <= DateTimeOffset.UtcNow.ToUnixTimeSeconds()) return null;

@@ -148,7 +148,7 @@ SAMSync 2.0/
   - **PostgreSQL Mode** (when `ConnectionStrings:Default` is set): wires `PlatformDbContext`, `NotifyingOutboxMessageBus`, `PostgresSamSyncRepository`, `CredentialBootstrapService`, and `SignedCookieAuthHandler` (`samsync_session`).
   - **Local Demo Mode** (when `ConnectionStrings:Default` is empty): wires `InMemorySamSyncRepository` and `DevAuthHandler` so frontend/local dev runs with zero database dependencies.
   - **Auth, Security & 6-Role RBAC:**
-    - HMAC-SHA256 signed `HttpOnly`, `SameSite=Strict`, `Secure` (on HTTPS) cookie (`samsync_session`) using `AUTH_SIGNING_KEY` (>= 32 chars); 8-hour default lifetime or 30-day Remember Me.
+    - HMAC-SHA256 signed `HttpOnly`, `SameSite=Strict`, `Secure` (on HTTPS) cookie (`samsync_session`) using `AUTH_SIGNING_KEY` (>= 32 chars; each token type is signed with its own key derived from it, and `AUTH_ACCEPT_LEGACY_SIGNATURES=false` stops accepting the old form); 8-hour default lifetime or 30-day Remember Me.
     - Brute-force lockout (5 failed attempts -> 15-minute lockout), forced password change flag (`must_change_password`), forgot-password alert, self-service access requests (`/api/auth/request-access`, admin approve/decline), and audited Admin impersonation (`/api/auth/impersonate/start`, `/stop`, `/impersonation-logs`).
     - 6 canonical roles in `SamSync.Api/Auth/Roles.cs`: `Admin`, `Lead`, `Consultant`, `Support`, `CJT`, `ReadOnly`.
     - 9 authorization policies in `AuthorizationPolicies.cs`: `AnyAuthenticated`, `AccountsWrite`, `ConsultancyWrite`, `DocumentsWrite`, `CasesWrite`, `MappingsWrite`, `BugsWrite`, `UsersManage`, `AutomationManage`.

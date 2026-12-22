@@ -14,6 +14,7 @@
 //   ConnectionStrings__Default *  the PostgreSQL database shared with SAMSync. Needed for samsync. Without it, ORBIT saves to a file
 //   ConnectionStrings__Demo *     the separate demo database (made-up customers only). The admin console's live/demo switch picks which one ORBIT shows (DataMode.cs)
 //   AUTH_SIGNING_KEY *   needed for samsync: the same one SAMSync has
+//   AUTH_ACCEPT_LEGACY_SIGNATURES  set to false to stop accepting cookies signed the old way (see TokenKeys in SAMSync)
 //   ORBIT_LOCK_KEY *     locks customers' keys during development (SecretKeyLocker.cs). Made-up customers only
 //   ORBIT_VAULT_KEY      https://<vault>.vault.azure.net/keys/<name>. Locks them properly, and is used instead of ORBIT_LOCK_KEY when both are there
 //   ORBIT_TENANT         needed for microsoft: Softcat's Microsoft tenant ID
@@ -73,7 +74,7 @@ public static class OrbitWeb
         {
             ISavedWork work;
             if (saved) work = new PostgresWork(open = PostgresWork.Open(database)); else { held.Take(data); work = new FileWork(data); }
-            if (samsync) login = new SamSyncLogin(open, signingKey);
+            if (samsync) login = new SamSyncLogin(open, signingKey, !string.Equals(setting("AUTH_ACCEPT_LEGACY_SIGNATURES")?.Trim(), "false", StringComparison.OrdinalIgnoreCase));
             if (locker == null && !string.IsNullOrWhiteSpace(vault)) locker = new KeyVaultLocker(vault.Trim(), setting("IDENTITY_ENDPOINT"), setting("IDENTITY_HEADER"), setting("AZURE_CLIENT_ID"));
             if (locker == null && !string.IsNullOrWhiteSpace(lockKey)) locker = new SecretKeyLocker(lockKey);
             var engine = new OrbitEngine(engineFolder, Path.Combine(web, "data", "tech-health.json"));

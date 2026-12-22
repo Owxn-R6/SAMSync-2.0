@@ -49,11 +49,12 @@ INSERT INTO shared.app_settings (key, value) VALUES ('data_mode', 'live');";
     }
     static Answer SignIn(string email, string pass) { return Ask(null, "op", "signin", "email", email, "pass", pass); }
 
-    static string Bake(Theirs t, string key)
+    // As SAMSync signs it: a key derived for session cookies (TokenKeys). legacy: signed with the key itself, as before
+    static string Bake(Theirs t, string key, bool legacy = false)
     {
         Func<byte[], string> b64 = b => Convert.ToBase64String(b).TrimEnd('=').Replace('+', '-').Replace('/', '_');
         string body = b64(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(t)));
-        return body + "." + b64(HMACSHA256.HashData(Encoding.UTF8.GetBytes(key), Encoding.UTF8.GetBytes(body)));
+        return body + "." + b64(HMACSHA256.HashData(legacy ? Encoding.UTF8.GetBytes(key) : HKDF.DeriveKey(HashAlgorithmName.SHA256, Encoding.UTF8.GetBytes(key), 32, info: Encoding.UTF8.GetBytes("samsync:session:v1")), Encoding.UTF8.GetBytes(body)));
     }
 
     // Returns false when there's no PostgreSQL to test with
@@ -224,6 +225,7 @@ GRANT SELECT ON shared.accounts, orbit.platform_checks TO " + login);
             long later = DateTimeOffset.UtcNow.AddHours(8).ToUnixTimeSeconds();
             Check("and ORBIT can read SAMSync's", Ask(Bake(new Theirs(rob, "rob@softcat.example", later), signingKey), "op", "enter").Ok
                 && Ask(Bake(new Theirs(rob, "rob@softcat.example", DateTimeOffset.UtcNow.AddDays(30).ToUnixTimeSeconds(), true), signingKey), "op", "enter").Ok);
+            Check("and one signed the old way, for one more release", Ask(Bake(new Theirs(rob, "rob@softcat.example", later), signingKey, true), "op", "enter").Ok);
             Check("a forged, changed, or run-out cookie is refused", Ask(Bake(new Theirs(rob, "rob@softcat.example", later), new string('k', 40)), "op", "enter").Code == "signin" && Ask(eves.Split('.')[0] + "." + robs.Split('.')[1], "op", "enter").Code == "signin"
                 && Ask(Bake(new Theirs(rob, "rob@softcat.example", DateTimeOffset.UtcNow.AddSeconds(-1).ToUnixTimeSeconds()), signingKey), "op", "enter").Code == "signin" && Ask("rubbish", "op", "enter").Code == "signin" && Ask("a.b", "op", "enter").Code == "signin");
             Check("viewing SAMSync as somebody else doesn't work here", Ask(Bake(new Theirs(eve, "eve@softcat.example", later, false, rob, Guid.NewGuid()), signingKey), "op", "enter").Code == "signin");
