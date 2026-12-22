@@ -25,6 +25,7 @@ import { ApplicationVersionSelect } from '../components/ApplicationVersionSelect
 import { ApiError, apiJson, fetchWithFallback, getBlob } from '../api/client';
 import { ScaledDocumentPreview } from '../components/ScaledDocumentPreview';
 import { TemplateFieldsCard } from '../components/TemplateFieldsCard';
+import { TemplateQuestionsCard } from '../components/TemplateQuestionsCard';
 import {
   APPLICATIONS_LICENSES_GROUP,
   ATLAS_EXTRA_GROUP,
@@ -289,6 +290,8 @@ export const DocumentDetailPage: React.FC = () => {
   const linkedContacts = contacts.filter((c) => c.accountId === draft.accountId);
 
   const selectedTemplate = templates.find((t) => t.id === draft.templateId);
+  const questions = selectedTemplate?.customFields.filter((f) => f.answer) ?? [];
+  const plainFields = selectedTemplate?.customFields.filter((f) => !f.answer) ?? [];
   let customFieldsMap: Record<string, string> = {};
   try {
     const parsed = JSON.parse(draft.customFieldsJson || '{}') as unknown;
@@ -912,14 +915,23 @@ export const DocumentDetailPage: React.FC = () => {
             </div>
           </div>
 
-          {selectedTemplate && selectedTemplate.customFields.length > 0 && (
+          {questions.length > 0 && (
+            <TemplateQuestionsCard
+              questions={questions}
+              values={draft.answers}
+              disabled={!canEdit}
+              onChange={(answers) => patch({ answers })}
+            />
+          )}
+
+          {selectedTemplate && plainFields.length > 0 && (
             <div className="card">
               <div className="card-header">
                 <h3>Template Custom Fields ({selectedTemplate.name})</h3>
               </div>
               <div className="card-body">
                 <div className="form-grid">
-                  {selectedTemplate.customFields.map((cf) => (
+                  {plainFields.map((cf) => (
                     <div key={cf.key} className="form-group">
                       <label>
                         {cf.label || cf.key}
