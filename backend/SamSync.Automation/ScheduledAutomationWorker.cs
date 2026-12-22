@@ -72,7 +72,10 @@ public sealed class ScheduledAutomationWorker(
         foreach (var rule in scheduledRules)
         {
             var intervalMinutes = Math.Max(1, rule.ScheduleIntervalMinutes);
-            var isDue = !rule.LastRunAt.HasValue || (now - rule.LastRunAt.Value).TotalMinutes >= intervalMinutes;
+            // The digest goes at a set day and time, not every so many minutes; a new rule waits for its first slot
+            var isDue = rule.IsBuiltIn && rule.JobKey == WeeklyDigest.JobKey
+                ? WeeklyDigest.IsDue(DigestSettings.Parse(rule.ConditionsJson), rule.LastRunAt ?? rule.CreatedAt, now)
+                : !rule.LastRunAt.HasValue || (now - rule.LastRunAt.Value).TotalMinutes >= intervalMinutes;
             if (isDue)
             {
                 await RunRuleLockedAsync(rule.Id, "Schedule", ct);
@@ -209,6 +212,38 @@ public sealed class ScheduledAutomationWorker(
         }
     }
 
+    /// <summary>Issue #176: one digest per owner, in the app and by email where the person has email alerts on.</summary>
+    private async Task<(object Summary, bool PublishedNotification)> RunWeeklyDigestAsync(
+        string conditionsJson,
+        PlatformDbContext db,
+        IMessageBus bus,
+        CancellationToken ct)
+    {
+        var escalationRule = await db.AutomationRules.AsNoTracking()
+            .FirstOrDefaultAsync(r => r.IsBuiltIn && r.JobKey == Escalations.JobKey, ct);
+        var digests = await WeeklyDigest.BuildAsync(db, DigestSettings.Parse(conditionsJson),
+            EscalationThresholds.Parse(escalationRule?.ConditionsJson), DateTimeOffset.UtcNow, ct);
+
+        var siteUrl = configuration["SAMSYNC_SITE_URL"];
+        foreach (var digest in digests)
+        {
+            var (text, html) = WeeklyDigest.Render(digest, siteUrl);
+            await bus.PublishAsync("samsync", "samsync.digest.weekly", new
+            {
+                recipientUserId = digest.UserId,
+                title = "Your weekly digest",
+                message = WeeklyDigest.Summary(digest),
+                deepLinkUrl = "/",
+                channels = new[] { "in_app" },
+                emailText = text,
+                emailHtml = html
+            }, ct: ct);
+        }
+
+        await db.SaveChangesAsync(ct);
+        return (new { digests = digests.Count }, digests.Count > 0);
+    }
+
     private async Task<(object Summary, bool PublishedNotification)> ExecuteBuiltInHandlerAsync(
         string jobKey,
         Guid runId,
@@ -224,6 +259,7 @@ public sealed class ScheduledAutomationWorker(
             "consultancy.project_chaser" => await RunConsultancyChaserAsync(conditionsJson, db, bus, ct),
             "consultancy.project_closer" => await RunConsultancyCloserAsync(db, ct),
             Escalations.JobKey => await RunEscalationCheckAsync(conditionsJson, db, bus, ct),
+            WeeklyDigest.JobKey => await RunWeeklyDigestAsync(conditionsJson, db, bus, ct),
             _ => await RunSyncWatermarkAsync(jobKey, runId, db, ct)
         };
     }

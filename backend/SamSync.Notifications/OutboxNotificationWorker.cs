@@ -177,7 +177,8 @@ public sealed class OutboxNotificationWorker(
                         }
                         : ReadLogs(existing.DeliveryLogsJson);
 
-                    var dispatchCtx = new NotificationDispatchContext(notification, recipient, prefs, explicitChannels);
+                    var dispatchCtx = new NotificationDispatchContext(notification, recipient, prefs, explicitChannels,
+                        ReadString(root, "emailText"), ReadString(root, "emailHtml"));
                     foreach (var channel in _channels)
                     {
                         if (!await channel.IsConfiguredAsync(ct) && !(explicitChannels is not null && explicitChannels.Contains(channel.ChannelName)))

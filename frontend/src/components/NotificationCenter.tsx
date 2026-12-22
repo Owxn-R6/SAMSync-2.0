@@ -707,7 +707,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({ apiConne
                     })
                   }
                 />
-                <span>Daily morning summary</span>
+                <span>Weekly digest</span>
               </label>
             </div>
           )}

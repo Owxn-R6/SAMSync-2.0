@@ -169,6 +169,26 @@ public static class AutomationBootstrap
                 CreatedByEmail = "system@samsync",
                 CreatedAt = now,
                 UpdatedAt = now
+            },
+            new PlatformAutomationRule
+            {
+                Id = Guid.NewGuid(),
+                Name = "Weekly Owner Digest",
+                Description = "Sends each owner what needs action on their customers, on dayOfWeek at time (UK). Renewals ending within renewalDays with no notice served are listed.",
+                TargetApp = "samsync",
+                JobKey = WeeklyDigest.JobKey,
+                TriggerType = "Schedule",
+                ScheduleIntervalMinutes = 10080,
+                ConditionsJson = JsonSerializer.Serialize(new { dayOfWeek = "Monday", time = "07:30", renewalDays = 60 }, JsonOptions),
+                ActionsJson = JsonSerializer.Serialize(new object[]
+                {
+                    new { type = "notify", label = "Send each owner their digest", deepLinkUrl = "/" }
+                }, JsonOptions),
+                IsEnabled = true,
+                IsBuiltIn = true,
+                CreatedByEmail = "system@samsync",
+                CreatedAt = now,
+                UpdatedAt = now
             }
         };
 

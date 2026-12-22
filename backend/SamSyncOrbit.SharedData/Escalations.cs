@@ -103,10 +103,7 @@ public static class Escalations
             var since = Latest(spell?.StartedAt ?? spell?.CreatedAt ?? p.CreatedAt, p.AccountId);
             foreach (var c in cases.Where(c => c.AccountId == p.AccountId)) since = Latest(since, c.Id);
 
-            // SAM Support owns the customer: the list entry (matched to a user by name), else the older user id
-            var name = p.SamSupportLookupId is { } l && lookups.TryGetValue(l, out var n) ? n : null;
-            var owner = name is null ? p.SamSupportUserId
-                : users.Where(u => Plain(u.Value) == Plain(name)).Select(u => (Guid?)u.Key).FirstOrDefault();
+            var (owner, name) = OwnerOf(p, lookups, users);
             Add("HOT customer", p.AccountId, p.AccountId, "No note on this HOT customer", null, "SAMSync",
                 owner, name, since, thresholds.HotNoteDays, $"/accounts/{p.AccountId}");
         }
@@ -123,6 +120,16 @@ public static class Escalations
                 .Select(a => (DateTimeOffset?)a.OccurredAt).Min();
             return i with { OwnerNotifiedAt = Sent(OwnerNotified), EscalatedAt = Sent(LeadNotified) };
         }).OrderByDescending(i => i.IdleDays).ToList();
+    }
+
+    /// <summary>SAM Support owns the customer: the list entry (matched to a user by name), else the older user id.</summary>
+    public static (Guid? Id, string? Name) OwnerOf(
+        Entities.SamAccountProfile p, IReadOnlyDictionary<Guid, string> lookups, IReadOnlyDictionary<Guid, string> users)
+    {
+        var name = p.SamSupportLookupId is { } l && lookups.TryGetValue(l, out var n) ? n : null;
+        var id = name is null ? p.SamSupportUserId
+            : users.Where(u => Plain(u.Value) == Plain(name)).Select(u => (Guid?)u.Key).FirstOrDefault();
+        return (id, name);
     }
 
     // "Sam Lee (Contractor)" in the list is the user "Sam Lee"
