@@ -15,7 +15,8 @@ vi.mock('../auth/RoleContext', () => ({
   useRole: () => ({ role: 'Admin', can: () => true, currentUserName: 'Sam', isAuthenticatedMode: false }),
 }));
 
-const { TasksPage, isTaskOverdue } = await import('./TasksPage');
+const { isTaskOverdue } = await import('../data/isTaskOverdue');
+const { TasksPage } = await import('./TasksPage');
 
 describe('isTaskOverdue', () => {
   it('is an open task past its booked date', () => {

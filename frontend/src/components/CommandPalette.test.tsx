@@ -19,7 +19,7 @@ describe('CommandPalette', () => {
     const container = document.createElement('div');
     document.body.appendChild(container);
     const root = createRoot(container);
-    act(() => root.render(<MemoryRouter><CommandPalette open onClose={() => {}} /></MemoryRouter>));
+    act(() => root.render(<MemoryRouter><CommandPalette onClose={() => {}} /></MemoryRouter>));
     expect(document.activeElement).toBe(container.querySelector('.cmdk-input'));
     act(() => root.unmount());
     container.remove();
