@@ -163,7 +163,7 @@ SAMSync 2.0/
   - Pluggable outbound channels (`WebhookNotificationChannel` via `NOTIFICATION_WEBHOOK_URL`, `SmtpNotificationChannel`) logged into `platform.notifications.delivery_logs_json`.
   - Protected on all non-`/health` endpoints by `X-Internal-Key` matching `INTERNAL_SERVICE_KEY`.
 - **`SamSync.Automation` (v2.1.0):**
-  - `AutomationBootstrap` idempotently ensures `platform.automation_rules` exists and seeds 5 built-in rules (`renewals.expiry_check`, `consultancy.task_spawner`, `consultancy.project_chaser`, `consultancy.project_closer`, ``).
+  - `AutomationBootstrap` idempotently ensures `platform.automation_rules` exists and seeds 5 built-in rules (`renewals.expiry_check`, `consultancy.task_spawner`, `consultancy.project_chaser`, `consultancy.project_closer`, `escalations.check`).
   - `ScheduledAutomationWorker` checks enabled `Schedule` rules every 60 seconds, executes handlers, writes `platform.automation_job_runs` and `platform.sync_watermarks`, emits notifications via `IMessageBus`, and nudges `NOTIFY_ENGINE_URL`.
   - Already routes `orbit.*` job names to `target_app = "orbit"` (`ScheduledAutomationWorker.cs` line 95).
   - Protected on all non-`/health` endpoints by `X-Internal-Key` matching `INTERNAL_SERVICE_KEY`.
