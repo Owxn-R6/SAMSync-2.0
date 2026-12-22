@@ -12,9 +12,14 @@ public static class CaseAnalytics
     public sealed record Filters(DateOnly From, DateOnly To, string? AccountId, string? Owner, string? Source, string? Category);
 
     public sealed record MonthRow(string Month, int Opened, int Closed);
-    public sealed record AgeingRow(string Priority, int Days0To7, int Days8To30, int Days31To90, int Over90, int Total);
+    public sealed record AgeingRow(string Name, int Days0To7, int Days8To30, int Days31To90, int Over90, int Total);
     public sealed record CloseTimeRow(string Name, int Closed, double MedianDays);
     public sealed record CustomerRow(string AccountId, string AccountName, int Current, int Previous);
+
+    /// <summary>Vendor cases from one source: closed in the range (raised to closed) and still open today.</summary>
+    public sealed record VendorRow(string Source, int Closed, double MedianDays, int Open, double MedianOpenDays);
+    /// <summary>Cases opened per month; Counts lines up with Result.Months.</summary>
+    public sealed record TrendRow(string Id, string Name, IReadOnlyList<int> Counts, int Total);
 
     public sealed record Result(
         string From, string To, string PreviousFrom, string PreviousTo,
@@ -22,9 +27,14 @@ public static class CaseAnalytics
         IReadOnlyList<AgeingRow> Ageing,
         IReadOnlyList<CloseTimeRow> CloseByPriority,
         IReadOnlyList<CloseTimeRow> CloseByCategory,
-        IReadOnlyList<CustomerRow> TopCustomers);
+        IReadOnlyList<CustomerRow> TopCustomers,
+        IReadOnlyList<AgeingRow> AgeingByOwner,
+        IReadOnlyList<VendorRow> Vendor,
+        IReadOnlyList<TrendRow> CategoryTrend,
+        IReadOnlyList<TrendRow> CustomerMonthly);
 
     public const string Uncategorised = "Uncategorised";
+    public const string Unassigned = "Unassigned";
     private const int TopCustomerCount = 10;
 
     public static Result Compute(IEnumerable<SupportCase> all, Filters f, DateOnly today)
@@ -47,12 +57,13 @@ public static class CaseAnalytics
         }
 
         // Ageing is today's open cases, whatever the date range
-        var ageing = cases
-            .Where(x => x.Case.IsActive)
-            .Select(x => (x.Case.Priority, Band: Band(today.DayNumber - x.Opened!.Value.DayNumber)))
-            .GroupBy(x => x.Priority)
+        var open = cases.Where(x => x.Case.IsActive)
+            .Select(x => (x.Case, Days: today.DayNumber - x.Opened!.Value.DayNumber))
+            .ToList();
+        List<AgeingRow> AgeBy(Func<SupportCase, string> key) => open
+            .GroupBy(x => key(x.Case), x => Band(x.Days), StringComparer.OrdinalIgnoreCase)
             .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase)
-            .Select(g => new AgeingRow(g.Key, g.Count(x => x.Band == 0), g.Count(x => x.Band == 1), g.Count(x => x.Band == 2), g.Count(x => x.Band == 3), g.Count()))
+            .Select(g => new AgeingRow(g.Key, g.Count(b => b == 0), g.Count(b => b == 1), g.Count(b => b == 2), g.Count(b => b == 3), g.Count()))
             .ToList();
 
         var closed = cases.Where(x => InRange(x.Closed))
@@ -81,8 +92,42 @@ public static class CaseAnalytics
             .Take(TopCustomerCount)
             .ToList();
 
-        return new Result(Iso(f.From), Iso(f.To), Iso(prevFrom), Iso(prevTo), months, ageing,
-            CloseBy(c => c.Priority), CloseBy(c => c.Category ?? Uncategorised), topCustomers);
+        // No vendor response time is recorded, so turnaround is raised to closed
+        var vendor = cases.Where(x => x.Case.IsVendorCase)
+            .Select(x => x.Case.CaseSource)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Order(StringComparer.OrdinalIgnoreCase)
+            .Select(source =>
+            {
+                bool Ours(SupportCase c) => c.IsVendorCase && string.Equals(c.CaseSource, source, StringComparison.OrdinalIgnoreCase);
+                var done = closed.Where(x => Ours(x.Case)).Select(x => x.Days).ToList();
+                var waiting = open.Where(x => Ours(x.Case)).Select(x => x.Days).ToList();
+                return new VendorRow(source, done.Count, Median(done), waiting.Count, Median(waiting));
+            })
+            .Where(r => r.Closed > 0 || r.Open > 0)
+            .ToList();
+
+        var opened = cases.Where(x => InRange(x.Opened)).ToList();
+        var monthIndex = months.Select((m, i) => (m.Month, i)).ToDictionary(x => x.Month, x => x.i);
+        List<TrendRow> Trend(IEnumerable<(SupportCase Case, DateOnly? Opened, DateOnly? Closed)> source, Func<SupportCase, string> id, Func<SupportCase, string> name) => source
+            .GroupBy(x => id(x.Case), StringComparer.OrdinalIgnoreCase)
+            .Select(g =>
+            {
+                var counts = new int[months.Count];
+                foreach (var x in g) counts[monthIndex[x.Opened!.Value.ToString("yyyy-MM", CultureInfo.InvariantCulture)]]++;
+                var label = g.Select(x => name(x.Case)).FirstOrDefault(n => !string.IsNullOrWhiteSpace(n)) ?? g.Key;
+                return new TrendRow(g.Key, label, counts, g.Count());
+            })
+            .OrderByDescending(r => r.Total).ThenBy(r => r.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        return new Result(Iso(f.From), Iso(f.To), Iso(prevFrom), Iso(prevTo), months, AgeBy(c => c.Priority),
+            CloseBy(c => c.Priority), CloseBy(c => c.Category ?? Uncategorised), topCustomers,
+            AgeBy(c => string.IsNullOrWhiteSpace(c.AssignedUser) ? Unassigned : c.AssignedUser.Trim())
+                .OrderByDescending(r => r.Total).ToList(),
+            vendor,
+            Trend(opened, c => c.Category ?? Uncategorised, c => c.Category ?? Uncategorised),
+            Trend(opened.Where(x => !string.IsNullOrWhiteSpace(x.Case.AccountId)), c => c.AccountId, c => c.AccountName));
     }
 
     /// <summary>0: 0–7 days, 1: 8–30, 2: 31–90, 3: over 90.</summary>
