@@ -320,7 +320,7 @@ export const AutomationPage: React.FC<AutomationPageProps> = ({ onToast }) => {
           <div className="modal">
             <div className="modal-header">
               <h2>Create Automation Rule</h2>
-              <button type="button" className="btn btn-sm" onClick={() => setModalOpen(false)}><X size={14} /></button>
+              <button type="button" className="btn btn-sm" onClick={() => setModalOpen(false)} aria-label="Close"><X size={14} /></button>
             </div>
             <form onSubmit={(e) => void handleCreate(e)}>
               <div className="form-grid">

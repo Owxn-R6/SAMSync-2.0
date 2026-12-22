@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { useUnsavedWarning } from '../hooks/useUnsavedWarning';
 import { DocumentReviewPanel } from '../components/DocumentReviewPanel';
 import { nextVersionLabel } from '../data/documentVersions';
 import { Link, useParams } from 'react-router-dom';
@@ -134,6 +135,7 @@ export const DocumentDetailPage: React.FC = () => {
 
   const source = documents.find((d) => d.id === id);
   const { draft, setDraft, dirty, setDirty, markSaved, changedElsewhere } = useRecordDraft(source);
+  useUnsavedWarning(dirty);
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { useUnsavedWarning } from '../hooks/useUnsavedWarning';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, Plus, RotateCcw, Save } from 'lucide-react';
 import { useRole } from '../auth/RoleContext';
@@ -45,6 +46,7 @@ export const ConsultancyDetailPage: React.FC = () => {
 
   const source = projects.find((p) => p.id === id);
   const { draft, setDraft, dirty, setDirty, markSaved, changedElsewhere } = useRecordDraft(source);
+  useUnsavedWarning(dirty);
   const [savedNotice, setSavedNotice] = useState(false);
   const [tab, setTab] = useState<'general' | 'tasks' | 'documents'>('general');
   const [newTaskName, setNewTaskName] = useState('');

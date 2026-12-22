@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { useUnsavedWarning } from '../hooks/useUnsavedWarning';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   Archive,
@@ -176,6 +177,7 @@ export const AccountDetailPage: React.FC = () => {
   const orbitIndicators = useOrbitIndicators(sourceAccount ? id : undefined, role);
   const snowAtlas = useSnowAtlas(sourceAccount ? id : undefined, role);
   const { draft, setDraft, dirty, setDirty, markSaved, changedElsewhere } = useRecordDraft(sourceAccount);
+  useUnsavedWarning(dirty);
   const [savedNotice, setSavedNotice] = useState(false);
   // ?tab=renewals is how the data quality page links straight to a renewal
   const [searchParams] = useSearchParams();
