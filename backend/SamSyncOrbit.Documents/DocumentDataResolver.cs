@@ -54,6 +54,8 @@ public sealed class DocumentRenderContext
     public Dictionary<string, IReadOnlyList<DocumentRowContext>> Collections { get; } = new(StringComparer.OrdinalIgnoreCase);
     public Dictionary<string, DocumentAssetData> Assets { get; } = new(StringComparer.OrdinalIgnoreCase);
     public Dictionary<string, string> CustomFields { get; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Guided-question answers that drive ShowWhen rules and {{answers.key}} placeholders.</summary>
+    public Dictionary<string, List<string>> Answers { get; } = new(StringComparer.OrdinalIgnoreCase);
     public List<RecommendationItem> Recommendations { get; } = [];
 
     public string ResolveScalar(string key, string fallback = "")
@@ -150,6 +152,7 @@ public sealed class DocumentModelInput
     public Dictionary<string, bool> Flags { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public Dictionary<string, string> ExtraScalars { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public Dictionary<string, string> CustomFields { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, List<string>> Answers { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
     public List<DocumentRowContext> Products { get; set; } = [];
     public List<DocumentRowContext> Tasks { get; set; } = [];
@@ -1021,6 +1024,13 @@ public sealed class DocumentDataResolver
             {
                 ctx.Scalars[kv.Key] = kv.Value;
             }
+        }
+
+        // Answers: list answers print joined with ", ". The renderer HTML-encodes them like any scalar.
+        foreach (var kv in input.Answers)
+        {
+            ctx.Answers[kv.Key] = kv.Value;
+            ctx.Scalars[$"answers.{kv.Key}"] = string.Join(", ", kv.Value);
         }
 
         // 7. ORBIT scalars

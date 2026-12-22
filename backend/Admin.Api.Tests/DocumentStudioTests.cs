@@ -99,6 +99,30 @@ public sealed class DocumentStudioTests(WebApplicationFactory<Program> factory) 
     }
 
     [Fact]
+    public async Task Templates_SaveShowWhenRulesRoundTrip_AndRejectUnknownOps()
+    {
+        var client = factory.CreateClient();
+        const string schemaJson = """
+            { "sections": [ { "sectionKey": "scope", "moduleKey": "Sow", "title": "Scope",
+              "blocks": [ { "type": "HeadingNarrative", "title": "On-site",
+                            "showWhen": { "any": [ { "field": "deliveryMode", "op": "equals", "value": "On-site" } ] } } ] } ] }
+            """;
+
+        var created = await client.PostAsJsonAsync("/api/document-studio/templates",
+            new { name = $"SOW rules {Guid.NewGuid():N}", documentType = "Standard Consultancy", targetApp = "samsync", schemaJson });
+        Assert.True(created.IsSuccessStatusCode, await created.Content.ReadAsStringAsync());
+        var body = await created.Content.ReadFromJsonAsync<JsonObject>();
+        var rule = body!["schema"]!["sections"]![0]!["blocks"]![0]!["showWhen"]!["any"]![0]!;
+        Assert.Equal("deliveryMode", (string?)rule["field"]);
+        Assert.Equal("On-site", (string?)rule["value"]);
+
+        var bad = await client.PostAsJsonAsync("/api/document-studio/templates",
+            new { name = "SOW bad rule", documentType = "Standard Consultancy", targetApp = "samsync",
+                  schemaJson = schemaJson.Replace("\"equals\"", "\"eval\"") });
+        Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
+    }
+
+    [Fact]
     public async Task Assets_AcceptsValidPng_RejectsSvgAndOversizedPayloads()
     {
         var client = factory.CreateClient();
