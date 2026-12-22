@@ -126,7 +126,7 @@ export const ConsultancyPage: React.FC = () => {
     <div>
       <div className="page-header">
         <div>
-          <h1>Active Consultancy Projects</h1>
+          <h1>Consultancy</h1>
           <p className="page-desc">
             Select a project to manage General details, Timeline &amp; Attachments, Consultant &amp; Order Details, Tasks, and Documents.
           </p>

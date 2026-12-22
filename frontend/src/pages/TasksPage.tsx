@@ -44,7 +44,7 @@ export const TasksPage: React.FC = () => {
     <div>
       <div className="page-header">
         <div>
-          <h1>Consultancy tasks</h1>
+          <h1>Consultancy Tasks</h1>
           <p className="page-desc">
             Select a task to open its consultancy project
             {overdueCount > 0 && ` • ${overdueCount} overdue`}
