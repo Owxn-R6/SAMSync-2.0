@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Search, Ticket } from 'lucide-react';
 import { SortFilterHead } from '../components/TableControls';
@@ -12,10 +12,15 @@ import { ClosedCasesRow } from '../components/ClosedCasesRow';
 import { SupportCase } from '../types';
 
 export const CasesPage: React.FC = () => {
-  const { cases } = useSamSyncData();
+  const { cases, loadClosedCases, allCasesLoaded } = useSamSyncData();
   const [search, setSearch] = useState('');
   const [showClosed, setShowClosed] = useState(false);
   const [vendorFilter, setVendorFilter] = useState<'all' | 'vendor' | 'ours'>('all');
+
+  useEffect(() => {
+    if (showClosed) void loadClosedCases().catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per tick, not on every context change
+  }, [showClosed]);
 
   const hasFilters = search.trim() !== '' || showClosed || vendorFilter !== 'all';
 
@@ -33,7 +38,7 @@ export const CasesPage: React.FC = () => {
   const closedHidden = (unmapped: boolean) =>
     showClosed ? 0 : matching.filter((c) => !c.isActive && isUnmappedServiceNowCase(c) === unmapped).length;
   const showClosedRow = (unmapped: boolean) => (
-    <ClosedCasesRow count={closedHidden(unmapped)} colSpan={caseListColumns.length} onShow={() => setShowClosed(true)} />
+    <ClosedCasesRow recentOnly={!allCasesLoaded} count={closedHidden(unmapped)} colSpan={caseListColumns.length} onShow={() => setShowClosed(true)} />
   );
   const mapped = filtered.filter((c) => !isUnmappedServiceNowCase(c));
   const notMapped = filtered.filter(isUnmappedServiceNowCase);

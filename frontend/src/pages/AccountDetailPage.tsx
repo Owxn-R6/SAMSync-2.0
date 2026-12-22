@@ -131,6 +131,7 @@ export const AccountDetailPage: React.FC = () => {
     projects,
     documents,
     cases,
+    loadClosedCases,
     notes,
     updateAccount,
     setAccountRetired,
@@ -256,6 +257,11 @@ export const AccountDetailPage: React.FC = () => {
   const [showClosedCases, setShowClosedCases] = useState(false);
   const shownCases = useMemo(() => (showClosedCases ? myCases : myCases.filter((c) => c.isActive)), [myCases, showClosedCases]);
   const caseTable = useTableControls(shownCases, accountCaseColumns);
+  // This tab counts and lists all of the customer's cases, including closed ones the regular load leaves out.
+  useEffect(() => {
+    if (tab === 'cases' && id) void loadClosedCases(id).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per visit to the tab, not on every context change
+  }, [tab, id]);
   const tabContacts = useMemo(() => contacts.filter((c) => c.accountId === id), [contacts, id]);
   const tabProducts = useMemo(() => accountProducts.filter((p) => p.accountId === id), [accountProducts, id]);
   const tabRenewals = useMemo(() => renewals.filter((r) => r.accountId === id), [renewals, id]);
