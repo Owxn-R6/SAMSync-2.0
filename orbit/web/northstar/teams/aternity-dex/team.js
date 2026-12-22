@@ -1,10 +1,10 @@
 // Aternity DEX: everything this team's page, its door on the Briefing and its Team actions show
-// n: name, c: colour, src: what feeds it, job: the line under the title, kpis: the four numbers, areas: the three lists,
+// n: name, c: colour, job: the line under the title, kpis: the four numbers, areas: the three lists,
 // cols: the columns in the customer table, sort: its order. A list row is [title, detail, pill, pill colour, customer it opens]
 // A number in kpis is [words, number, how to show it ('' plain, 'pct', 'gbp'), small words, colour (good green, up red)]. Pill colours: r red, a amber, g green, '' grey
 // A row in actions has c customer, t what to do, s small line, src colour of the dot, when or pill on the right, who it's with, act: 1 for a Reply button
 // SAMPLE: every number on this page. The DEX score is dx() in every-team/team-numbers.js, so when Aternity is connected, that's the one place to change
-const TEAM_DEX = { k: 'dex', n: 'Aternity DEX', c: '#20c4b5', src: ['Aternity', 'ServiceNow'], note: "Riverbed Aternity isn't connected yet, so this page shows sample numbers.",
+const TEAM_DEX = { k: 'dex', n: 'Aternity DEX', c: '#20c4b5', note: "Riverbed Aternity isn't connected yet, so this page shows sample numbers.",
   job: "Part of Delivery, with its own goals: monitors each customer's platform, and takes the reports, bugs and fixes they raise to Nuavis.",
   // Its boxes on How ORBIT works: its line, the sources that feed it, and what it does with them
   how: { line: 'Monitors device health, apps and DEX score', feeds: ['aternity', 'snow'], does: ['Take customer issues', 'to Nuavis and follow up'] },
