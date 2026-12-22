@@ -47,7 +47,9 @@ public sealed class ResilienceTests(WebApplicationFactory<Program> factory) : IC
     {
         await using var app = factory.WithWebHostBuilder(b =>
         {
-            b.UseSetting("environment", "Production");
+            // #218: without a database the API only starts in local Development. UseExceptionHandler runs inside
+            // the developer exception page, so this still checks that no exception text gets out.
+            b.UseSetting("environment", "Development");
             b.ConfigureTestServices(s => s.AddScoped(_ => DispatchProxy.Create<ISamSyncRepository, ThrowingRepository>()));
         });
         var client = app.CreateClient();
