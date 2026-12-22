@@ -47,19 +47,22 @@ public class OrbitStore
 
     // KEEP IN STEP: each team's k in web/northstar/teams. A new team has to be added here too, or nobody can be given access to it
     static readonly string[] Teams = { "tech", "intel", "deliv", "dex", "cjt", "finops" };
+    // Their names, for the log. KEEP IN STEP: n: in each team.js
+    static readonly Dictionary<string, string> TeamSays = new Dictionary<string, string> { { "tech", "SAM Technical" }, { "intel", "SAM Intelligence" }, { "deliv", "Delivery" }, { "dex", "Aternity DEX" }, { "cjt", "Customer Journey" }, { "finops", "FinOps" } };
     // What each team can be called in the admin console, where it's a typing box. Capitals, spaces and the word "team" don't matter. Anything else means no team, so a slip
     // of the keyboard can't give somebody SAM Technical's rights
     static readonly Dictionary<string, string> TeamNames = new Dictionary<string, string> { { "samtechnical", "tech" }, { "technical", "tech" }, { "samintelligence", "intel" }, { "intelligence", "intel" }, { "samdelivery", "deliv" }, { "delivery", "deliv" },
         { "aternitydex", "dex" }, { "aternity", "dex" }, { "dex", "dex" }, { "customerjourney", "cjt" }, { "cjt", "cjt" }, { "cjtoperations", "cjt" }, { "finops", "finops" } };
     // Each store in the log: what the action is called, and the words for it
     static readonly Dictionary<string, string[]> Said = new Dictionary<string, string[]> { { "cust", new[] { "Customer", "details" } }, { "plats", new[] { "Platforms", "platforms" } }, { "am", new[] { "AccountManager", "account manager" } }, { "svc", new[] { "Services", "services and contacts" } },
-        { "align", new[] { "Consultant", "aligned consultant" } }, { "rules", new[] { "HealthTarget", "health target" } }, { "logos", new[] { "Logo", "logo" } }, { "raised", new[] { "Case", "cases" } } };
-    // What can be saved, each filed by customer name. WHO MAY SAVE EACH ONE is decided in SaveEntry below.
+        { "align", new[] { "Consultant", "aligned consultant" } }, { "rules", new[] { "HealthTarget", "health target" } }, { "logos", new[] { "Logo", "logo" } }, { "raised", new[] { "Case", "cases" } }, { "looks", new[] { "TeamColours", "colours" } } };
+    // What can be saved, each filed by customer name, except looks. WHO MAY SAVE EACH ONE is decided in SaveEntry below.
     //   cust   customers added in ORBIT (admins)           plats  a sample customer's platforms (admins)     am     account manager (anyone)
     //   svc    their Softcat services and contacts (anyone) align  their aligned consultant (SAM Technical)   rules  their own health target (SAM Technical)
     //   logos  their logo (anyone)                          raised cases raised in ServiceNow, one per problem (SAM Technical, and only through case.raise: see RaiseCase)
+    //   looks  a team's colours and how its light moves, filed by the team's k (admins)
     // TO ADD ONE: put its name here, its rules in SaveEntry, a fill(...) in hydrate in shared/saving.js, and a test in StoreTests.cs
-    static readonly string[] Stores = { "cust", "plats", "am", "svc", "align", "rules", "logos", "raised" };
+    static readonly string[] Stores = { "cust", "plats", "am", "svc", "align", "rules", "logos", "raised", "looks" };
     // Rounds: how slow checking a password is, on purpose, so stolen hashes take too long to guess. It can go up: it's saved with each password, so old ones still work.
     // MaxValue: the biggest single save, 600 KB, which leaves room for a logo
     const int Rounds = 600000, MaxTries = 5, MinPassword = 10, MaxValue = 600 * 1024, MaxLog = 2000;
@@ -168,6 +171,9 @@ public class OrbitStore
         if (op == "save") { SaveEntry(me, q, a); return; }
         if (op == "pack.save") { SavePack(me, q, a); return; }
         if (op == "pack.open") { OpenPack(q, a); return; }
+        // One customer's score for each day ORBIT has one, oldest first, for How it got here on their page. Not sent with everything else, because it's long and rarely looked at.
+        // Anyone signed in may look, as they can see today's score anyway
+        if (op == "history") { a["days"] = Json.List(Bag(db, "history"), Str(q, "key")); return; }
         // What's New on the Briefing: the newest update this person has seen (an id from whats-new.js), so newer ones show as New on any computer.
         // Only about themselves, so look-only accounts can do it too. Ids are a date then a short name: 2026-12-15-switcher
         if (op == "news.seen")
@@ -428,7 +434,7 @@ public class OrbitStore
     }
 
     // ------------------------------------------------------------ saved work
-    // Saves one thing about one customer. No value means remove it
+    // Saves one thing about one customer, or one team's colours. No value means remove it
     void SaveEntry(Dictionary<string, object> me, Dictionary<string, object> q, Dictionary<string, object> a)
     {
         string store = Str(q, "store"), key = Str(q, "key");
@@ -438,9 +444,11 @@ public class OrbitStore
         // WHO MAY SAVE WHAT. Anyone signed in can save the ones not named here. Change these with Rob or Owen's agreement, and add a test
         bool admin = Bool(me, "admin"), tech = Str(me, "home") == "tech";
         if ((store == "cust" || store == "plats") && !admin) throw new Refused("denied", "Only an ORBIT admin can change customers and their connections.");
+        if (store == "looks" && !admin) throw new Refused("denied", "Only an ORBIT admin can change the team colours.");
         if ((store == "align" || store == "rules") && !admin && !tech) throw new Refused("denied", "Only SAM Technical can change that.");
         // A page can never say a case exists: only ServiceNow's own answer is kept (RaiseCase)
         if (store == "raised") throw new Refused("denied", "Cases are raised in ServiceNow, so they can't be changed here.");
+        if (store == "looks" && !Teams.Contains(key)) throw new Refused("bad", "ORBIT doesn't have that team.");
         // Is what they sent the right kind of thing? Pages can be tampered with, so never trust that they checked
         if (value != null)
         {
@@ -449,10 +457,11 @@ public class OrbitStore
             if ((store == "am" || store == "align") && !(value is string && ((string)value).Length <= 80)) throw new Refused("bad", "That name is too long.");
             if ((store == "cust" || store == "svc" || store == "rules") && !(value is Dictionary<string, object>)) throw new Refused("bad", "That request wasn't understood.");
             if (store == "plats" && !(value is IList)) throw new Refused("bad", "That request wasn't understood.");
+            if (store == "looks" && !IsLook(value as Dictionary<string, object>)) throw new Refused("bad", "Those aren't colours ORBIT can use.");
         }
         int before = Rev;
         var data = (Dictionary<string, object>)db["data"];
-        if (store == "cust" && value == null) { foreach (var s in Stores) Bag(data, s).Remove(key); Bag(data, "packs").Remove(key); Bag(db, "packs").Remove(key); }   // removing a customer takes everything saved about them too
+        if (store == "cust" && value == null) { foreach (var s in Stores.Where(x => x != "looks")) Bag(data, s).Remove(key); Bag(data, "packs").Remove(key); Bag(db, "packs").Remove(key); }   // removing a customer takes everything saved about them too
         else if (value == null) Bag(data, store).Remove(key);
         else Bag(data, store)[key] = value;
         // Their own target or window changed: their score changes with it, here and in SAMSync
@@ -466,10 +475,19 @@ public class OrbitStore
         }
         string[] said = Said[store];
         if (store == "cust" && value == null) Log(me, "CustomerRemoved", "Removed " + key + " and everything saved about them", key);
+        else if (store == "looks") Log(me, said[0] + (value == null ? "Cleared" : "Saved"), (value == null ? "Put back the colours for " : "Changed the colours for ") + TeamSays[key]);   // no customer: it isn't about one
         else Log(me, said[0] + (value == null ? "Cleared" : "Saved"), (value == null ? "Cleared" : "Saved") + " the " + said[1] + " for " + key, key);
         Commit(true);
         // The version before and after, so the page can tell whether somebody else saved in between
         a["before"] = before; a["rev"] = Rev;
+    }
+
+    // A team's look: its two colours (c, c2), the shape of its light (fl, 0 to 3) and how much it moves (sp, 0 to 2), and nothing else, because every page puts these straight into its styles.
+    // KEEP IN STEP: LIGHT_SHAPES and LIGHT_MOVES in shared/light.js
+    static bool IsLook(Dictionary<string, object> v)
+    {
+        Func<string, int, bool> upTo = (k, most) => v.ContainsKey(k) && v[k] is int && (int)v[k] >= 0 && (int)v[k] <= most;
+        return v != null && v.Count == 4 && new[] { "c", "c2" }.All(k => v.ContainsKey(k) && v[k] is string && Regex.IsMatch((string)v[k], @"\A#[0-9a-fA-F]{6}\z")) && upTo("fl", 3) && upTo("sp", 2);
     }
 
     // ------------------------------------------------------------ cases (ServiceNow.cs)

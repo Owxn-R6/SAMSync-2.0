@@ -20,7 +20,7 @@ static class StoreTests
     static string[] List(params string[] l) { return l; }
     static string FiveWrong(string user) { return string.Join(",", Enumerable.Range(0, 5).Select(i => Ask("op", "login", "user", user, "pass", "wrong wrong").Code)); }
 
-    public static void Run() { People(); Console(); Connections(); Morning(); Stored(); OneScore(); Packs(); Cases(); }
+    public static void Run() { People(); Console(); Connections(); Morning(); Stored(); OneScore(); Past(); Looks(); Packs(); Cases(); }
 
     // Stands in for the shared database: keeps the work in memory, and the log lines that came with it
     class Shared : ISavedWork
@@ -231,6 +231,48 @@ static class StoreTests
         Check("taking it off puts the standard score back", rule(null).Ok && kept("score") == standard && kept("target") == "70" && kept("base") == "");
     }
 
+    // One person next to SAMSync, as the admin console has set them up
+    static Visitor Someone(string n, string role, string team) { return new Visitor { Id = "samsync:" + n, Email = n + "@x.example", Name = n, Role = role, Team = team }; }
+
+    // How it got here, on a customer's page: the score saved each day
+    static void Past()
+    {
+        Section("A customer's score over time");
+        var work = new Shared(); var s = new OrbitStore(work, null, null, null, "samsync"); var engine = new OrbitEngine(engineFolder, fleet); Visitor ann = Someone("ann", "ReadOnly", "SAM Technical");
+        Func<object[], Answer> ask = q => { raw = s.Handle(Json.Write(With(q)), ann); return new Answer(raw); };
+        Func<DateTime, int, StoredReading> read = (at, reporting) => new StoredReading { CheckId = at.ToString("dd"), Name = "Northwind Ltd", CheckedAt = at, Reading = With("total", 400, "reporting", reporting, "reportingDays", 7, "seen", With("7", reporting, "14", 390, "30", 395), "errors", With(), "agents", With("26.1", reporting)) };
+        DateTime monday = new DateTime(2026, 12, 14, 7, 0, 0, DateTimeKind.Utc);
+        s.TakeStored(new List<StoredReading> { read(monday, 120) }, engine.ScoreStored, monday); s.TakeStored(new List<StoredReading> { read(monday.AddDays(1), 380) }, engine.ScoreStored, monday.AddDays(1));
+        string token = ask(new object[] { "op", "enter" }).Text("token"); var a = ask(new object[] { "op", "history", "token", token, "key", "Northwind Ltd" }); var days = Json.List((Dictionary<string, object>)Json.Read(raw), "days");
+        Check("somebody who can only look can see every day's score, oldest first", a.Ok && days.Count == 2 && Json.Str(days[0], "d") == "2026-12-14" && Json.Str(days[1], "d") == "2026-12-15" && Json.Int(days[0], "s") < Json.Int(days[1], "s"));
+        Check("and only the day and the score, nothing else", days.All(d => d.Count == 2));
+        Check("a customer with no scores yet, or that isn't there, has an empty list", ask(new object[] { "op", "history", "token", token, "key", "Nobody Ltd" }).Ok && raw.Contains("\"days\":[]") && ask(new object[] { "op", "history", "token", token }).Ok && raw.Contains("\"days\":[]"));
+        Check("nobody sees them without signing in", ask(new object[] { "op", "history", "token", "made-up", "key", "Northwind Ltd" }).Code == "signin" && !raw.Contains("days"));
+        ask(new object[] { "op", "sync", "token", token, "rev", 0 }); Check("they aren't sent with everything else", raw.Contains("Northwind Ltd") && !raw.Contains("2026-12-14\""));
+    }
+
+    // Team colours (Rob, 22 Dec 2026: only an admin can see or change them)
+    static void Looks()
+    {
+        Section("Team colours, changed by an admin for everyone");
+        var work = new Shared(); var s = new OrbitStore(work, null, null, null, "samsync"); Visitor oli = Someone("oli", "Admin", "Delivery"), eve = Someone("eve", "Consultant", "SAM Technical");
+        Func<Visitor, object[], Answer> ask = (v, q) => { raw = s.Handle(Json.Write(With(q)), v); return new Answer(raw); };
+        string olis = ask(oli, new object[] { "op", "enter" }).Text("token"), eves = ask(eve, new object[] { "op", "enter" }).Text("token");
+        Func<string, string, object, Answer> look = (store, key, value) => ask(oli, new object[] { "op", "save", "token", olis, "store", store, "key", key, "value", value });
+        Func<Dictionary<string, object>> good = () => With("c", "#20c4b5", "c2", "#2B7bff", "fl", 2, "sp", 1);
+        Func<string> saved = () => Json.Write(Json.Dict(Json.Dict(Json.Dict((Dictionary<string, object>)Json.Read(work.Kept), "data"), "looks"), "deliv"));
+        Check("an admin can change a team's colours", look("looks", "deliv", good()).Ok && saved().Contains("#20c4b5"));
+        ask(eve, new object[] { "op", "sync", "token", eves, "rev", 0 }); Check("and everybody gets them", raw.Contains("\"looks\":{\"deliv\":{") && raw.Contains("#20c4b5"));
+        Check("nobody else can change them, not even for their own team, or put them back", new object[] { good(), null }.All(v => ask(eve, new object[] { "op", "save", "token", eves, "store", "looks", "key", "tech", "value", v }).Code == "denied") && saved().Contains("#20c4b5"));
+        Func<string, object, bool> refused = (k, v) => { var l = good(); l[k] = v; return look("looks", "deliv", l).Code == "bad"; };
+        Check("only real colours, shapes and movements are kept, because pages put them straight into their styles", refused("c", "red") && refused("c", "#20c4b5;x") && refused("c2", "#20c4b5\n") && refused("c2", null) && refused("c", 5) && refused("fl", 4) && refused("fl", -1) && refused("fl", "1") && refused("sp", 3) && refused("sp", null)
+            && refused("extra", "x") && look("looks", "deliv", "x").Code == "bad" && look("looks", "deliv", With()).Code == "bad" && saved().Contains("#20c4b5"));
+        Check("only for teams ORBIT has", look("looks", "nobody", good()).Code == "bad" && look("looks", "Deliv", good()).Code == "bad");
+        look("cust", "deliv", With("n", "deliv")); look("cust", "deliv", null); Check("removing a customer who happens to be called the same leaves them alone", saved().Contains("#20c4b5"));
+        Check("putting them back clears them", look("looks", "deliv", null).Ok && saved() == "null");
+        var lines = work.Lines.Where(l => l.Action.StartsWith("TeamColours")).ToList(); Check("each change is in the log in words, and not against a customer", lines.Select(l => l.What).SequenceEqual(List("Changed the colours for Delivery", "Put back the colours for Delivery")) && lines.All(l => l.Customer == null));
+    }
+
     static void Console()
     {
         var work = new Shared(); store = new OrbitStore(work, null, null, null, "samsync") { AdminSite = "https://admin.example/" };
@@ -249,7 +291,7 @@ static class StoreTests
         eve = who("eve", "Consultant", "SAM Technical"); Check("a new team there works here straight away, without signing in again", save(eve, eves, "align", "X Ltd", "Eve").Ok);
         eve = who("eve", "Admin", "SAM Technical"); Check("so does becoming an admin", ask(eve, new object[] { "op", "sync", "token", eves }).Yes("me", "admin") && save(eve, eves, "cust", "Y Ltd", With("plats", new string[0])).Ok);
         eve = who("eve", "ReadOnly", "SAM Technical"); Check("and losing it", save(eve, eves, "cust", "Y Ltd", null).Code == "denied" && !ask(eve, new object[] { "op", "sync", "token", eves }).Yes("me", "admin"));
-        Check("ReadOnly can look at everything and change nothing", ask(eve, new object[] { "op", "sync", "token", eves }).Yes("me", "view") && new[] { "cust", "plats", "am", "svc", "align", "rules", "logos", "raised" }.All(s => save(eve, eves, s, "X Ltd", "x").Code == "denied") && save(eve, eves, "am", "X Ltd", null).Code == "denied");
+        Check("ReadOnly can look at everything and change nothing", ask(eve, new object[] { "op", "sync", "token", eves }).Yes("me", "view") && new[] { "cust", "plats", "am", "svc", "align", "rules", "logos", "raised", "looks" }.All(s => save(eve, eves, s, "X Ltd", "x").Code == "denied") && save(eve, eves, "am", "X Ltd", null).Code == "denied");
         Check("a role ORBIT doesn't know is treated the same", enter(who("odd", "Owner", "SAM Technical")).Yes("me", "view") && enter(who("odd", null, null)).Yes("me", "view") && enter(who("odd", "admin ", "")).Yes("me", "view") && !enter(who("odd", "admin", "")).Yes("me", "admin"));
         Section("What's New on the Briefing");
         Func<Visitor, string, string, Answer> news = (v, t, s) => ask(v, new object[] { "op", "news.seen", "token", t, "seen", s });

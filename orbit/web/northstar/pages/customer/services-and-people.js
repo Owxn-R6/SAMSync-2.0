@@ -1,8 +1,8 @@
 // Who looks after a customer: managed services, aligned consultant and account manager
 /* Which Softcat services a customer has, and who their contact is. Saved per customer. */
-// [key, name, the question, words over the contact box, the team it belongs to, colour]. TO ADD A SERVICE: add a line here, and its people in TEAM_PPL
-const SVC = [['intel', 'SAM Intelligence managed service', 'Does this customer have the Intelligence managed service?', 'Intelligence contact', 'SAM Intelligence', '#A06BFF'],
-  ['cjt', 'Customer Journey (CJT)', 'Does this customer have a Customer Journey contact?', 'CJT contact', 'Customer Journey', '#F06BC8']];
+// [key, name, the question, words over the contact box, the team it belongs to]. The key is that team's k, so it always has that team's colour. TO ADD A SERVICE: add a line here, and its people in TEAM_PPL
+const SVC = [['intel', 'SAM Intelligence managed service', 'Does this customer have the Intelligence managed service?', 'Intelligence contact', 'SAM Intelligence'],
+  ['cjt', 'Customer Journey (CJT)', 'Does this customer have a Customer Journey contact?', 'CJT contact', 'Customer Journey']];
 // SAMPLE: who can be picked for each service. These should come from People & access
 const TEAM_PPL = { intel: ['Marcus Lee'], cjt: ['Priya Shah', 'Hannah Price'] };
 // CSET: each customer's answers. intel: true means they have it, and intelName is their contact there
@@ -10,7 +10,7 @@ const CSET = Object.assign({ 'Contoso Ltd': { intel: true, intelName: 'Marcus Le
 const CSET0 = JSON.parse(JSON.stringify(CSET));   // the sample answers, before anything saved is laid over them
 function svcBlock(c) {
   const v = (c && CSET[c.n]) || {};
-  return `<div class="svc">${SVC.map(([k, label, q, fl, , col]) => `<div class="svcrow ${v[k] ? 'open' : ''}" data-svcrow="${k}" style="--c:${col}">
+  return `<div class="svc">${SVC.map(([k, label, q, fl]) => `<div class="svcrow ${v[k] ? 'open' : ''}" data-svcrow="${k}" style="--c:${teamOf(k).c}">
     <label class="tog"><input type="checkbox" data-svc="${k}" ${v[k] ? 'checked' : ''}><span class="sw"></span><span class="tl"><b>${label}</b><small>${q}</small></span></label>
     <div class="svcf"><div>${`<label class="fld"><span>${fl}</span><input id="svc-${k}" list="ppl-${k}" value="${E(v[k + 'Name'] || '')}" placeholder="Name of their ${fl.replace(' contact', '')} contact"></label>`}
       <datalist id="ppl-${k}">${TEAM_PPL[k].map((p) => `<option value="${p}">`).join('')}</datalist></div></div></div>`).join('')}</div>`;
@@ -51,9 +51,10 @@ const alignField = (c) => (!canAlign() || !hasJob(c) ? '' : fld('Aligned consult
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-align]'); if (!b) return;
   go(() => { S.set = b.dataset.align; S.mode = null; S.tgt = null; S.logo = undefined; }); setTimeout(() => { const i = document.getElementById(b.dataset.field || 'aligned'); if (i) { i.focus(); i.select(); } }, 450); });
 // The Softcat people on a customer page: aligned consultant, account manager, plus Intelligence and CJT contacts when the customer has them
-function softcatTeam(c) {
-  const v = CSET[c.n] || {}, con = alignedTo(c), edit = canAlign() ? `<button class="plink" data-align="${E(c.n)}" aria-label="${con ? 'Change' : 'Choose'} the aligned consultant">${con ? 'Change' : 'Choose'}</button>` : '', rows = (hasJob(c) ? [['Aligned consultant, SAM Technical', con || 'Not aligned yet', '#3aa0ff', edit]] : []).concat([['Account manager', c.am || NOAM, '#7d8499', `${ME.view ? '' : `<button class="plink" data-align="${E(c.n)}" data-field="acctmgr" aria-label="Change the account manager">Change</button>`}`]], SVC.filter(([k]) => v[k]).map(([k, , , , team, col]) => [team, v[k + 'Name'] || 'No contact set', col]));
-  return `<div class="steam"><h4>At Softcat</h4>${rows.map(([r, n, col, more]) => `<div class="person"><span class="av" style="width:30px;height:30px;font-size:11px;background:${col}">${E(n).split(' ').map((w) => w[0]).join('').slice(0, 2)}</span><div><b>${E(n)}</b><small>${r}</small></div>${more || ''}</div>`).join('')}<h4>At ${E(c.n)}</h4></div>`;
+// alone: without the customer's own heading underneath, when their people are somewhere else on the page
+function softcatTeam(c, alone) {
+  const v = CSET[c.n] || {}, con = alignedTo(c), edit = canAlign() ? `<button class="plink" data-align="${E(c.n)}" aria-label="${con ? 'Change' : 'Choose'} the aligned consultant">${con ? 'Change' : 'Choose'}</button>` : '', rows = (hasJob(c) ? [['Aligned consultant, SAM Technical', con || 'Not aligned yet', teamOf('tech').c, edit]] : []).concat([['Account manager', c.am || NOAM, '#7d8499', `${ME.view ? '' : `<button class="plink" data-align="${E(c.n)}" data-field="acctmgr" aria-label="Change the account manager">Change</button>`}`]], SVC.filter(([k]) => v[k]).map(([k, , , , team]) => [team, v[k + 'Name'] || 'No contact set', teamOf(k).c]));
+  return `<div class="steam"><h4>At Softcat</h4>${rows.map(([r, n, col, more]) => `<div class="person"><span class="av" style="width:30px;height:30px;font-size:11px;background:${col}">${E(n).split(' ').map((w) => w[0]).join('').slice(0, 2)}</span><div><b>${E(n)}</b><small>${r}</small></div>${more || ''}</div>`).join('')}${alone ? '' : `<h4>At ${E(c.n)}</h4>`}</div>`;
 }
 // The customer's own people, under "At <customer>". From SAMSync they come as [name, job, main contact?, from ServiceNow?, backup?]: the main contact
 // (ServiceNow's primary contact for the account, or SAMSync's lead), then the backup to try if they can't be reached, then everyone else

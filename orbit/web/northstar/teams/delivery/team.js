@@ -18,6 +18,8 @@ const TEAM_DELIVERY = { k: 'deliv', n: 'Delivery', c: '#5fc36b', c2: '#0fa3a3',
     ['Waiting on data', "what's holding each ELP up", due.filter((c) => c.rd < 70).slice(0, 5).map((c) => [c.n, c.err[0] || 'Licences not entered', c.rd + '/100', 'r'])],
   ]; },
   cols: [['Renews in', renPill], ['Report readiness', (c) => bar(c.rd)], ['Account manager', (c) => E(c.am)]], sort: (a, b) => a.ren - b.ren,
+  // Its line on a customer's page (Every team in pages/customer/customer-page.js): [the big number or word, what it is, sample data?]. An empty first one means there's nothing from this team yet
+  sees: (c) => { const d = renewsIn(c); return d == null ? ['', 'No renewal date yet'] : d < 0 ? ['', 'Renewal date has passed'] : [plural(d, 'day'), d <= 60 ? 'To renewal, ELP due' : 'To renewal', CUST.includes(c)]; },
   // Its line on the Briefing: [number, words, sample data?]
   door: () => { const n = CUST.filter((c) => c.ren <= 60).length; return [n, `${n === 1 ? 'ELP' : 'ELPs'} due in the next 60 days`]; },
 

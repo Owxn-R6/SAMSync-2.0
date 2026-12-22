@@ -1,0 +1,15 @@
+/* Team colours, for admins (pages/team-colours.js): the panel down the right. The page moves over for it, so you can see what you're changing
+   KEEP IN STEP: 404px wide and 14px from the edge, so .main gives up 418px, and the Live pill moves by half of that */
+#paint { position: fixed; z-index: 20; top: 14px; right: 14px; bottom: 14px; width: 404px; display: flex; flex-direction: column; padding: 26px 24px 20px; overflow: auto; border-radius: 22px; background: linear-gradient(180deg, var(--glass-c, var(--surface)), var(--glass-c2, var(--surface))), var(--solid, var(--surface)); box-shadow: inset 0 0 0 1px var(--line-2), var(--shadow-lg); }
+body.painting .main { margin-right: 418px; } body.painting .mockflag { right: 434px; } body.painting #live:not(.out) { left: calc(50% + 116px - 209px); }
+#paint h2 { margin: 0; font-size: 24px; font-weight: 650; } #paint > p { margin: 5px 0 0; font-size: 14px; line-height: 1.45; color: var(--text-2); } #paint h3 { margin: 0 0 10px; font-size: 13.5px; font-weight: 600; color: var(--text-2); }
+.pt-teams { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 20px 0 24px; } .pt-teams button { display: flex; align-items: center; gap: 10px; padding: 11px 12px; border-radius: 12px; font-size: 13.5px; font-weight: 600; text-align: left; background: var(--hover); } .pt-teams button.on { box-shadow: inset 0 0 0 1.5px var(--tc); }
+.pt-teams i { flex: none; width: 18px; height: 18px; border-radius: 50%; background: linear-gradient(135deg, var(--tc), var(--t2)); }
+.pt-sw { display: grid; grid-template-columns: repeat(7, 1fr); gap: 11px; margin-bottom: 26px; } .pt-sw > * { position: relative; aspect-ratio: 1; padding: 0; border-radius: 50%; background: linear-gradient(135deg, var(--tc), var(--t2)); transition: transform .18s var(--ease); } .pt-sw > :hover { transform: scale(1.08); } .pt-sw .on::after { content: ''; position: absolute; inset: -4px; border-radius: 50%; box-shadow: 0 0 0 2px var(--text); }
+.pt-sw label { background: conic-gradient(#ff5a5a, #ffd23c, #4fd06a, #20c4b5, #3aa0ff, #a06bff, #f06bc8, #ff5a5a); cursor: pointer; } .pt-sw label input { width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+#paint .seg { display: flex; margin-bottom: 24px; background: var(--hover); } #paint .seg button { flex: 1; padding-inline: 6px; text-align: center; }
+.pt-say { margin: 0; padding: 12px 14px; border-radius: 12px; font-size: 13.5px; line-height: 1.45; background: var(--hover); box-shadow: inset 0 0 0 1px var(--line-2); }
+#paint footer { display: flex; align-items: center; gap: 9px; margin-top: auto; padding-top: 18px; } #paint footer span { flex: 1; } #paint footer .btn:disabled { opacity: .45; cursor: default; }
+#paint button:focus-visible, .pt-sw label:focus-within { outline: 2px solid var(--pink); outline-offset: 2px; }
+@media (max-width: 1100px) { body.painting .main { margin-right: 0; } body.painting .mockflag { display: none; } body.painting #live:not(.out) { left: calc(50% + 116px); } #paint { width: min(404px, calc(100vw - 28px)); } }
+@media (prefers-reduced-motion: reduce) { .pt-sw > :hover { transform: none; } }

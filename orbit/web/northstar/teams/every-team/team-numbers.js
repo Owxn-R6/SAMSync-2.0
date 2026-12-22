@@ -9,6 +9,8 @@ const waste = (c) => 4 + ((c.dev * 3 + c.t) % 20);                              
 const saving = (c) => Math.round((cloud(c) * waste(c)) / 100);                  // the same in pounds a month
 // A small bar with its number, green, amber or red by lvl() in helpers.js. For technical health use bar(c.t, healthLvl)
 const bar = (v, level = lvl) => `<span class="hbar"><i class="fill ${level(v)}" style="width:${v}%"></i></span>${v}`;
+// How many days until a customer renews: a made-up number for the sample ones, or worked out from SAMSync's date. Null when nobody has given a date, and under 0 when it has passed
+const renewsIn = (c) => { if (CUST.includes(c)) return c.ren; const t = c.ss && c.ss.renews ? Date.parse(c.ss.renews) : NaN; return Number.isNaN(t) ? null : Math.ceil((t - Date.now()) / 864e5); };
 // Days to renewal: 30 or under red, 60 or under amber
 const renPill = (c) => `<span class="pill ${c.ren <= 30 ? 'r' : c.ren <= 60 ? 'a' : ''}">${plural(c.ren, 'day')}</span>`;
 const hasCase = (c) => CASES.some((k) => k.cust === c.n);

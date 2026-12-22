@@ -2,6 +2,7 @@
 /* ============================================================ THE LIVE PILL (Rob, 22 Dec 2026)
    One small pill that grows when it has something to say and settles back afterwards. Clicking it shows what it said since you signed in.
      toast('Settings saved')     says something. Every page uses this
+     moved                       the list also starts with whose score moved the most this week, up to three (Rob, 22 Dec 2026)
      bandNews(before)            says when a customer's health changes colour, or SAMSync makes one HOT. Called by sync (saving.js)
    What it said is only kept in memory, and signing out empties it (liveClear), so the next person never sees it.
    CAREFUL: never put anything here that ORBIT doesn't know for sure. "Up to date" means the last check worked, and it says so when one didn't. */
@@ -35,11 +36,16 @@ function liveClear() { clearTimeout(liveTimer); Object.assign(LIVE, { say: null,
 
 const liveWhen = (t) => { const m = Math.floor((Date.now() - t) / 6e4); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }); };
 const liveDot = (tone) => `<i class="lv-dot ${tone === 'bad' ? 'bad' : ''}"></i>`;
+// The scores that moved the most since Monday: everybody's for SAM Technical, the ones you look after for everyone else
+function liveMoved() {
+  const l = movedMost(ME.home === 'tech' ? allCust() : mine()); if (!l.length) return '';
+  return `<p class="lv-s">What changed this week${l.some((c) => c.th.samplePast) ? ' · sample' : ''}</p>${l.map((c) => { const d = sinceWeek(c.th); return `<button class="lv-row" data-open="1" data-c="${E(c.n)}">${miniRing(c.th.score, thBand(c.th))}<span>${E(c.n)}</span><small>${d > 0 ? 'up' : 'down'} ${Math.abs(d)}, from ${c.th.score - d}</small></button>`; }).join('')}${LIVE.log.length ? '<p class="lv-s">What ORBIT told you</p>' : ''}`;
+}
 // What the pill looks like now: [a name for it, what's in it]. The same name twice means nothing changed, so it doesn't move
 function liveLook() {
   const s = LIVE.say;
-  if (LIVE.open) return ['open' + LIVE.log.length, `<div class="lv lv-list"><b class="lv-h">${LIVE.off ? "ORBIT can't be reached" : 'Up to date'}<small>${LIVE.at ? `checked ${liveWhen(LIVE.at)}` : ''}</small></b>${LIVE.log.length ? LIVE.log.slice(0, 6).map((x) => { const go = x.c && find(x.c) ? ` data-open="1" data-c="${E(x.c)}"` : '';
-    return `<${go ? 'button' : 'div'} class="lv-row"${go}>${liveDot(x.tone)}<span>${E(x.m)}</span><small>${liveWhen(x.at)}</small></${go ? 'button' : 'div'}>`; }).join('') : '<p>Nothing yet. What you save, and news about your customers, shows here.</p>'}</div>`];
+  if (LIVE.open) return ['open' + LIVE.log.length, `<div class="lv lv-list"><b class="lv-h">${LIVE.off ? "ORBIT can't be reached" : 'Up to date'}<small>${LIVE.at ? `checked ${liveWhen(LIVE.at)}` : ''}</small></b>${liveMoved()}${LIVE.log.length ? LIVE.log.slice(0, 6).map((x) => { const go = x.c && find(x.c) ? ` data-open="1" data-c="${E(x.c)}"` : '';
+    return `<${go ? 'button' : 'div'} class="lv-row"${go}>${liveDot(x.tone)}<span>${E(x.m)}</span><small>${liveWhen(x.at)}</small></${go ? 'button' : 'div'}>`; }).join('') : '<p>What you save, and news about your customers, shows here.</p>'}</div>`];
   if (s) return ['say' + s.m, `<div class="lv lv-say">${s.ring || liveDot(s.tone)}${s.c && find(s.c) ? `<button class="lv-go" data-open="1" data-c="${E(s.c)}">${E(s.m)}</button>` : `<span>${E(s.m)}</span>`}${s.undo ? '<button class="lv-undo" data-live="undo">Undo</button>' : ''}</div>`];
   if (LIVE.spin) return ['spin', '<div class="lv"><i class="lv-spin"></i>Saving…</div>'];
   if (LIVE.off) return ['off', `<button class="lv" data-live="open">${liveDot('bad')}Can't reach ORBIT</button>`];
@@ -74,9 +80,9 @@ document.addEventListener('scroll', (e) => { if (e.target.matches?.('.main')) li
 function liveSaving() { setTimeout(() => { const on = SAVING > 0; if (on !== LIVE.spin) { LIVE.spin = on; liveDraw(); } if (on) liveSaving(); }, 250); }
 // Did ORBIT answer?
 function liveHeard(ok) { if (ok) LIVE.at = Date.now(); if (LIVE.off === !ok) return; LIVE.off = !ok; liveDraw(); }
-/* Undo puts back what was saved before, for the settings on a customer. It's only offered when nobody else has saved anything since, so it can never undo somebody else's work.
+/* Undo puts back what was saved before, for the settings on a customer and for Team colours. It's only offered when nobody else has saved anything since, so it can never undo somebody else's work.
    Not for platforms, connections or removing a customer: those delete keys and health readings, which can't be put back */
-const UNDOABLE = ['am', 'align', 'rules', 'logos', 'svc'];
+const UNDOABLE = ['am', 'align', 'rules', 'logos', 'svc', 'looks'];
 let UNDO = null;   // { list: [[store, customer, what it was]], rev }
 async function undoSave() {
   const u = UNDO; UNDO = null; if (!u) return;

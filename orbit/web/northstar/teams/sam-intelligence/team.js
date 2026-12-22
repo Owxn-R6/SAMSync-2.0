@@ -22,6 +22,8 @@ const TEAM_INTELLIGENCE = { k: 'intel', n: 'SAM Intelligence', c: '#A06BFF', c2:
     ['Biggest savings', 'could come off at renewal', CUST.slice().sort((a, b) => b.save - a.save).slice(0, 5).map((c) => [c.n, `renews in ${plural(c.ren, 'day')}`, gbp(c.save), 'g'])],
   ],
   cols: [['Report readiness', (c) => bar(c.rd)], ['Could save', (c) => gbp(c.save)], ['Renews in', renPill]], sort: (a, b) => a.rd - b.rd,
+  // Its line on a customer's page (Every team in pages/customer/customer-page.js): [the big number or word, what it is, sample data?]. An empty first one means there's nothing from this team yet
+  sees: (c) => { const who = (CSET[c.n] || {}).intelName; return CUST.includes(c) ? [c.rd, c.rd < 60 ? 'Report blocked' : c.rd < 80 ? 'Report nearly ready' : 'Report ready', true] : ['', isManaged(c) ? `Managed service${who ? `, with ${who}` : ''}` : 'No managed service']; },
   // Its line on the Briefing: [number, words, sample data?]
   door: () => { const n = CUST.filter((c) => c.rd < 60).length; return [n, n === 1 ? 'report blocked' : 'reports blocked']; },
 

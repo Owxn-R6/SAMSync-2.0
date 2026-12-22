@@ -1,11 +1,20 @@
 // A customer's open cases, shown on every version of their page
 /* ============================================================ CUSTOMER STORY */
 /* Open cases for a customer: ServiceNow (from ORBIT's engine, matched by the customer's ServiceNow ID) and Flexera vendor cases */
+// The open ones: ServiceNow's, then Flexera's. x.cases has the real details when their health has been read. Without it, the sample ones are used
+const snOpen = (c) => { const x = c.th; return x && x.cases ? openRaised(c.n, x.cases).concat(x.cases) : CASES.filter((k) => k.cust === c.n && k.src !== 'Flexera').map((k) => ({ number: k.id, title: k.title, state: k.state })); };
+const fxOpen = (c) => CASES.filter((k) => k.cust === c.n && k.src === 'Flexera');
+// A case ORBIT has just raised shows straight away, until SAMSync has read it from ServiceNow too
+const ssOpenSn = (c) => (c.ss.cases || []).concat(openRaised(c.n, c.ss.cases).map((k) => ({ ...k, id: '', who: k.assignedTo, updated: k.updatedAt })));
+const casesShared = () => !!(SAMFEED && SAMFEED.access && SAMFEED.access.cases);
+// How many are open, or null when SAMSync doesn't share its cases with ORBIT, because then nobody knows
+function casesOpen(c) {
+  if (!c.ss || !SAMFEED) return snOpen(c).length + fxOpen(c).length;
+  const mine = openRaised(c.n, c.ss.cases).length; return casesShared() ? ssOpenSn(c).length + (c.ss.vcases || []).length : mine || null;
+}
 function casesCard(c, i) {
   if (c.ss && SAMFEED) return ssCasesCard(c, i);
-  // x has the real case details when their health has been read. Without it, the sample cases are shown
-  const x = c.th, fx = CASES.filter((k) => k.cust === c.n && k.src === 'Flexera');
-  const sn = x && x.cases ? openRaised(c.n, x.cases).concat(x.cases) : CASES.filter((k) => k.cust === c.n && k.src !== 'Flexera').map((k) => ({ number: k.id, title: k.title, state: k.state }));
+  const x = c.th, fx = fxOpen(c), sn = snOpen(c);
   // Priority colour: 1 is red, 2 is amber
   const pr = (p) => (/^1/.test(p || '') ? 'r' : /^2/.test(p || '') ? 'a' : '');
   // Just the cases (Rob, 18 Dec 2026). The account they're matched to is only mentioned when something looks wrong with it
@@ -31,9 +40,7 @@ function ssCaseRow(k, vendor) {
     + `<small>${E(k.state || 'Open')}${vendor ? '' : ` · ${k.who ? E(k.who) : 'unassigned'}`}${k.updated ? ` · updated ${ago(k.updated)}` : ''}${ref ? ` · ${ref}` : ''}</small></div></div>`;
 }
 function ssCasesCard(c, i) {
-  const shared = SAMFEED.access && SAMFEED.access.cases;
-  // A case ORBIT has just raised shows straight away, until SAMSync has read it from ServiceNow too
-  const sn = (c.ss.cases || []).concat(openRaised(c.n, c.ss.cases).map((k) => ({ ...k, id: '', who: k.assignedTo, updated: k.updatedAt }))).sort((a, b) => casePri(a.priority) - casePri(b.priority) || (b.updated || '').localeCompare(a.updated || ''));
+  const shared = casesShared(), sn = ssOpenSn(c).sort((a, b) => casePri(a.priority) - casePri(b.priority) || (b.updated || '').localeCompare(a.updated || ''));
   const fx = c.ss.vcases || [], read = SAMFEED.at ? ` · read ${ago(SAMFEED.at)}` : '';
   const none = (what) => `<div class="case"><small>${shared ? `No open ${what} cases in SAMSync` : "SAMSync's cases aren't shared with ORBIT yet"}</small></div>`;
   return `<section class="card reveal" style="--i:${i}"><div class="card-h"><span class="tdot" style="background:#62d84e"></span><h3>ServiceNow cases</h3><small>${shared ? `${sn.length} open${read}` : 'not shared yet'}</small></div>

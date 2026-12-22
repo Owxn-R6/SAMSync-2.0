@@ -19,6 +19,8 @@ const TEAM_TECHNICAL = { k: 'tech', n: 'SAM Technical', c: '#3aa0ff', c2: '#3b3b
     ['Agent versions', 'devices on an old agent', [['Contoso Ltd', '312 devices on agent 6.x', 'Upgrade', 'a']]],
   ],
   cols: [['Check-in', (c) => bar(checkin(c))], ['Technical health', (c) => bar(c.t, healthLvl)], ['Problems', (c) => (c.err.length ? `<span class="pill r">${c.err.length}</span>` : '<span class="pill g">None</span>')]], sort: (a, b) => a.t - b.t,
+  // Its line on a customer's page (Every team in pages/customer/customer-page.js): [the big number or word, what it is, sample data?]. An empty first one means there's nothing from this team yet
+  sees: (c) => { const n = toFix(c.th).length; return scored(c) ? [c.th.score, n ? `${plural(n, 'job')} to fix` : 'Nothing to fix'] : ['', 'No health score yet']; },
   // Its line on the Briefing: [number, words, sample data?]
   door: () => { const n = TH ? TH.customers.filter((x) => x.band === 'red' || x.band === 'amber').length : CUST.filter((c) => c.t < 75).length; return [n, n === 1 ? 'customer needs attention' : 'customers need attention']; },
 
