@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Building2, Plus, Search, X } from 'lucide-react';
 import { SortFilterHead } from '../components/TableControls';
@@ -10,10 +10,17 @@ import { MAX_HOT_TEXT_LENGTH } from '../data/hotCustomers';
 import { useToast } from '../context/ToastContext';
 import { BILLING_SCHEDULES, PLATFORMS, locationAfterPlatformChange, locationsFor } from '../data/accountFieldOptions';
 import { ACCOUNT_STATUS_FILTERS, AccountStatusFilter, matchesStatus, retiredSummary } from '../data/accountStatus';
-import { Account } from '../types';
+import { Account, SupportCase } from '../types';
 import { SavedViews } from '../components/SavedViews';
 
-const accountColumns: TableColumn<Account>[] = [
+/** Open cases per account id: active, not vendor cases (those are counted under our own case). */
+export const openCaseCounts = (cases: SupportCase[]): Map<string, number> => {
+  const counts = new Map<string, number>();
+  for (const c of cases) if (c.isActive && !c.isVendorCase && c.accountId) counts.set(c.accountId, (counts.get(c.accountId) ?? 0) + 1);
+  return counts;
+};
+
+const accountColumns = (openCases: Map<string, number>): TableColumn<Account>[] => [
   { key: 'name', label: 'Account Name', value: (a) => a.name },
   { key: 'platform', label: 'Platform', value: (a) => a.platform },
   { key: 'location', label: 'Platform Location', value: (a) => a.platformLocation },
@@ -21,12 +28,16 @@ const accountColumns: TableColumn<Account>[] = [
   { key: 'itxm', label: 'ITXM Specialist', value: (a) => a.itxmSpecialist },
   { key: 'managed', label: 'Managed Service', value: (a) => a.isManagedService },
   { key: 'analyst', label: 'Analyst Aligned', value: (a) => a.intelligenceAnalyst },
+  { key: 'owner', label: 'Support Owner', value: (a) => a.samSupportOwner },
+  { key: 'openCases', label: 'Open Cases', value: (a) => openCases.get(a.id) ?? 0, type: 'number' },
   { key: 'hot', label: 'HOT', value: (a) => (a.isHotCustomer ? 'HOT' : '') },
 ];
 
 export const AccountsPage: React.FC = () => {
   const { can } = useRole();
-  const { accounts, renewals, addAccount } = useSamSyncData();
+  const { accounts, renewals, cases, addAccount } = useSamSyncData();
+  const openCases = useMemo(() => openCaseCounts(cases), [cases]);
+  const columns = useMemo(() => accountColumns(openCases), [openCases]);
   const { showToast } = useToast();
   const navigate = useNavigate();
 
@@ -76,7 +87,7 @@ export const AccountsPage: React.FC = () => {
       return matchesSearch && matchesPlatform && matchesStatus(a, statusFilter);
     });
 
-  const table = useTableControls(filtered, accountColumns, { key: 'name', direction: 'asc' });
+  const table = useTableControls(filtered, columns, { key: 'name', direction: 'asc' });
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -273,6 +284,16 @@ export const AccountsPage: React.FC = () => {
                         {acc.isManagedService ? 'Yes' : '—'}
                       </td>
                       <td>{acc.intelligenceAnalyst}</td>
+                      <td>{acc.samSupportOwner}</td>
+                      <td>
+                        {openCases.get(acc.id) ? (
+                          <Link to={`/accounts/${acc.id}`} className="table-link">
+                            {openCases.get(acc.id)}
+                          </Link>
+                        ) : (
+                          <span style={{ color: 'var(--muted)' }}>0</span>
+                        )}
+                      </td>
                       <td>
                         {acc.isHotCustomer ? (
                           <span className="status-inline">
