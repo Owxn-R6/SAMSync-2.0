@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
@@ -15,7 +15,8 @@ import { useRole } from '../auth/RoleContext';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
 import { MyFollowUps } from '../components/MyFollowUps';
-import { RoleName, renewalNeedsFollowUp } from '../types';
+import { apiJson } from '../api/client';
+import { DataQualityReport, RoleName, renewalNeedsFollowUp } from '../types';
 import { casePriorityRank, casePriorityTone, isUnmappedServiceNowCase } from '../data/caseColumns';
 import { defaultHomeScope, HomeScope, isMyAccount, isMyCase, isMyProject, useMe } from '../data/mine';
 
@@ -81,11 +82,24 @@ const Panel: React.FC<{ title: string; to: string; linkText: string; empty: stri
 );
 
 export const HomePage: React.FC = () => {
-  const { isAuthenticatedMode, currentUserName, role, user } = useRole();
+  const { isAuthenticatedMode, currentUserName, role, user, can } = useRole();
   const data = useSamSyncData();
   const { mappings, resetDemoData } = data;
   const { showToast } = useToast();
   const me = useMe();
+  const seesDataQuality = can('dataquality:read');
+  const [dataIssues, setDataIssues] = useState<number | null>(null);
+  useEffect(() => {
+    if (!seesDataQuality) return;
+    let cancelled = false;
+    // No API (local demo) or a failed load just leaves the line off Home.
+    apiJson<DataQualityReport>('/data-quality', role)
+      .then((r) => !cancelled && setDataIssues(r.total))
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [seesDataQuality, role]);
 
   // The Mine / Team choice is kept per user in this browser.
   const scopeKey = `samsync_home_scope:${user?.id ?? 'local'}`;
@@ -166,6 +180,13 @@ export const HomePage: React.FC = () => {
             {now.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })} &bull;{' '}
             {attention === 0 ? 'Nothing needs your attention right now.' : `${attention} item${attention === 1 ? '' : 's'} need attention across ${attentionAreas}.`}
           </p>
+          {seesDataQuality && dataIssues !== null && (
+            <p className="page-desc">
+              <Link className="table-link" to="/data-quality">
+                Data quality: {dataIssues} issue{dataIssues === 1 ? '' : 's'}
+              </Link>
+            </p>
+          )}
         </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
           <div role="group" aria-label="Whose work to show" style={{ display: 'flex', gap: 4 }}>

@@ -6,6 +6,7 @@ import {
   Building2,
   Calendar,
   CalendarCog,
+  ClipboardCheck,
   CheckSquare,
   FileCode2,
   FileText,
@@ -73,6 +74,7 @@ const NAV_GROUPS: NavGroup[] = [
     label: 'Governance',
     items: [
       { to: '/mappings', label: 'ServiceNow Mappings', icon: Link2 },
+      { to: '/data-quality', label: 'Data quality', icon: ClipboardCheck },
     ],
   },
 ];
@@ -277,7 +279,7 @@ export const Layout: React.FC = () => {
           {NAV_GROUPS.map((group) => (
             <React.Fragment key={group.label}>
               <div className="sidebar-group-label">{group.label}</div>
-              {group.items.map((item) => {
+              {group.items.filter((i) => i.to !== '/data-quality' || can('dataquality:read')).map((item) => {
                 const Icon = item.icon;
                 return (
                   <NavLink

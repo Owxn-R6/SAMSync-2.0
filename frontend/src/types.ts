@@ -184,6 +184,10 @@ export type RenewalOutcome = (typeof RENEWAL_OUTCOMES)[number];
 /** A renewal whose follow-up still matters: it has a due next action and isn't settled. */
 export const renewalNeedsFollowUp = (r: AccountRenewal): boolean =>
   !!r.nextActionDue && (r.outcome ?? 'Open') !== 'Renewed' && r.outcome !== 'Lost';
+export interface DataQualityReport {
+  total: number;
+  checks: { key: string; label: string; count: number; items: { id: string; name: string; link: string }[] }[];
+}
 
 export interface ConsultancyProject {
   id: string;
