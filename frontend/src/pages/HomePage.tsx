@@ -14,6 +14,7 @@ import {
 import { useRole } from '../auth/RoleContext';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
+import { MyFollowUps } from '../components/MyFollowUps';
 import { RoleName } from '../types';
 import { isUnmappedServiceNowCase } from '../data/caseColumns';
 
@@ -254,6 +255,8 @@ export const HomePage: React.FC = () => {
           </Panel>
         )}
       </div>
+
+      <MyFollowUps />
 
       <h2 style={{ fontSize: 15, fontWeight: 650, margin: '8px 0 12px' }}>Go to</h2>
       <div className="kpi-grid">

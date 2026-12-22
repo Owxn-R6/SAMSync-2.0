@@ -14,6 +14,8 @@ public sealed class InMemoryStore
 {
     public object SyncRoot { get; } = new();
 
+    public List<AccountActivity> Activities { get; } = [];
+
     public List<DocumentAsset> DocumentAssets { get; } = [];
     public List<DocumentTheme> DocumentThemes { get; } = [];
     public List<DocumentSectionBlock> DocumentSections { get; } = [];

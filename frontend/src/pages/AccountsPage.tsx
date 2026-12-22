@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Building2, Plus, Search, X } from 'lucide-react';
 import { SortFilterHead } from '../components/TableControls';
@@ -12,6 +12,8 @@ import { BILLING_SCHEDULES, PLATFORMS, locationAfterPlatformChange, locationsFor
 import { ACCOUNT_STATUS_FILTERS, AccountStatusFilter, matchesStatus, retiredSummary } from '../data/accountStatus';
 import { Account } from '../types';
 import { SavedViews } from '../components/SavedViews';
+import { apiJson } from '../api/client';
+import { NO_TOUCH_DAYS, noTouchSince } from '../data/activities';
 
 const accountColumns: TableColumn<Account>[] = [
   { key: 'name', label: 'Account Name', value: (a) => a.name },
@@ -25,7 +27,7 @@ const accountColumns: TableColumn<Account>[] = [
 ];
 
 export const AccountsPage: React.FC = () => {
-  const { can } = useRole();
+  const { can, role } = useRole();
   const { accounts, renewals, addAccount } = useSamSyncData();
   const { showToast } = useToast();
   const navigate = useNavigate();
@@ -34,6 +36,19 @@ export const AccountsPage: React.FC = () => {
   const [platformFilter, setPlatformFilter] = useState('All');
   // Retired customers (left the service, data kept for reporting) are hidden unless asked for.
   const [statusFilter, setStatusFilter] = useState<AccountStatusFilter>('active');
+
+  // Account id to latest activity date. Null until loaded, so the filter can't call every account untouched.
+  const [lastTouch, setLastTouch] = useState<Record<string, string> | null>(null);
+  const [noTouchDays, setNoTouchDays] = useState(0);
+  useEffect(() => {
+    apiJson<Record<string, string>>('/activities/last-touch', role)
+      .then(setLastTouch)
+      .catch(() => setLastTouch(null));
+  }, [role]);
+  const columns = useMemo<TableColumn<Account>[]>(
+    () => [...accountColumns, { key: 'lastTouch', label: 'Last Touch', value: (a) => lastTouch?.[a.id], type: 'date' }],
+    [lastTouch]
+  );
 
   const [showCreate, setShowCreate] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -58,13 +73,14 @@ export const AccountsPage: React.FC = () => {
 
   const platforms = ['All', ...Array.from(new Set(accounts.map((a) => a.platform)))];
 
-  const hasFilters = search.trim() !== '' || platformFilter !== 'All' || statusFilter !== 'active';
+  const hasFilters = search.trim() !== '' || platformFilter !== 'All' || statusFilter !== 'active' || noTouchDays !== 0;
   const activeAccounts = accounts.filter((a) => !a.isRetired);
   const retiredCount = accounts.length - activeAccounts.length;
   const clearFilters = () => {
     setSearch('');
     setPlatformFilter('All');
     setStatusFilter('active');
+    setNoTouchDays(0);
   };
 
   const filtered = accounts
@@ -73,10 +89,11 @@ export const AccountsPage: React.FC = () => {
         a.name.toLowerCase().includes(search.toLowerCase()) ||
         (a.serviceNowId ?? '').toLowerCase().includes(search.toLowerCase());
       const matchesPlatform = platformFilter === 'All' || a.platform === platformFilter;
-      return matchesSearch && matchesPlatform && matchesStatus(a, statusFilter);
+      const matchesTouch = !noTouchDays || !lastTouch || noTouchSince(lastTouch[a.id], noTouchDays);
+      return matchesSearch && matchesPlatform && matchesStatus(a, statusFilter) && matchesTouch;
     });
 
-  const table = useTableControls(filtered, accountColumns, { key: 'name', direction: 'asc' });
+  const table = useTableControls(filtered, columns, { key: 'name', direction: 'asc' });
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -209,13 +226,28 @@ export const AccountsPage: React.FC = () => {
                   </option>
                 ))}
               </select>
+              <select
+                className="select"
+                aria-label="Filter accounts by last touch"
+                disabled={!lastTouch}
+                value={noTouchDays}
+                onChange={(e) => setNoTouchDays(Number(e.target.value))}
+              >
+                <option value={0}>Last touch: Any</option>
+                {NO_TOUCH_DAYS.map((d) => (
+                  <option key={d} value={d}>
+                    No touch in {d} days
+                  </option>
+                ))}
+              </select>
               <SavedViews
                 page="accounts"
-                current={{ search, platformFilter, statusFilter, columns: table.filters, sort: table.sort }}
+                current={{ search, platformFilter, statusFilter, noTouchDays, columns: table.filters, sort: table.sort }}
                 onApply={(v) => {
                   setSearch(v.search);
                   setPlatformFilter(v.platformFilter);
                   setStatusFilter(v.statusFilter);
+                  setNoTouchDays(v.noTouchDays ?? 0);
                   table.restore(v.columns, v.sort);
                 }}
               />
@@ -283,6 +315,7 @@ export const AccountsPage: React.FC = () => {
                           <span style={{ color: 'var(--muted)' }}>—</span>
                         )}
                       </td>
+                      <td className="mono-id">{lastTouch?.[acc.id] ?? '—'}</td>
                     </tr>
                   ))}
                 </tbody>

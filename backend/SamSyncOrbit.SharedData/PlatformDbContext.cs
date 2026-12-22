@@ -34,6 +34,7 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
     public DbSet<DocumentSnapshot> DocumentSnapshots => Set<DocumentSnapshot>();
 
     // samsync.*
+    public DbSet<SamAccountActivity> AccountActivities => Set<SamAccountActivity>();
     public DbSet<SamLookupItem> LookupCatalog => Set<SamLookupItem>();
     public DbSet<SamAccountProfile> AccountProfiles => Set<SamAccountProfile>();
     public DbSet<SamHotCustomerPeriod> HotCustomerPeriods => Set<SamHotCustomerPeriod>();
@@ -188,6 +189,12 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
             e.ToTable("timeline_notes", "shared");
             e.HasKey(x => x.Id);
             e.Property(x => x.AttachmentsJson).HasColumnType("jsonb");
+        });
+
+        modelBuilder.Entity<SamAccountActivity>(e =>
+        {
+            e.ToTable("account_activities", "samsync");
+            e.HasKey(x => x.Id);
         });
 
         modelBuilder.Entity<SharedAppSetting>(e =>

@@ -592,6 +592,22 @@ export interface NoteAttachment {
   dataUrl: string;
 }
 
+export interface AccountActivity {
+  id: string;
+  accountId: string;
+  type: string;
+  /** yyyy-MM-dd */
+  date: string;
+  attendees: string;
+  summary: string;
+  outcome: string;
+  followUpDate?: string | null;
+  followUpOwner?: string | null;
+  followUpDone: boolean;
+  authorName: string;
+  canEdit: boolean;
+}
+
 export interface TimelineNote {
   id: string;
   entityType: 'Account' | 'Project' | 'Case';

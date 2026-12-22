@@ -569,6 +569,28 @@ public sealed class TimelineNote
     public List<NoteAttachment> Attachments { get; set; } = [];
 }
 
+/// <summary>Issue #173: one interaction with a customer.</summary>
+public sealed class AccountActivity
+{
+    public string Id { get; set; } = string.Empty;
+    public string AccountId { get; set; } = string.Empty;
+    public string Type { get; set; } = "Call";
+    /// <summary>The day it happened, yyyy-MM-dd.</summary>
+    public string Date { get; set; } = string.Empty;
+    public string Attendees { get; set; } = string.Empty;
+    public string Summary { get; set; } = string.Empty;
+    public string Outcome { get; set; } = string.Empty;
+    public string? FollowUpDate { get; set; }
+    public string? FollowUpOwner { get; set; }
+    public bool FollowUpDone { get; set; }
+    /// <summary>Read-only: who logged it.</summary>
+    public string AuthorName { get; set; } = string.Empty;
+    /// <summary>Read-only: whether the caller may edit or delete it.</summary>
+    public bool CanEdit { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string AuthorEmail { get; set; } = string.Empty;
+}
+
 public sealed record PageStudioStateDto(
     Dictionary<string, PageOverride> Overrides,
     List<CustomPage> CustomPages);
