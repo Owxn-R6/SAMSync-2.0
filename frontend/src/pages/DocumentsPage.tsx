@@ -234,7 +234,7 @@ export const DocumentsPage: React.FC = () => {
     setFormAccountId(defaultAccount?.id ?? '');
     setFormProjectId(matchingProjects[0]?.id ?? '');
     setFormTemplateId(defaultTemplate?.id ?? '');
-    setFormConsultant(user?.fullName ?? 'Owen Harrison');
+    setFormConsultant(user?.fullName ?? 'Sam Taylor');
     setFormDate(new Date().toISOString().slice(0, 10));
     setFormDocumentName(
       defaultAccount && defaultTemplate ? `${defaultAccount.name} — ${defaultTemplate.name}` : ''

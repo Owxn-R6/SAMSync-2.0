@@ -1,7 +1,7 @@
 -- =============================================================================
 -- 004_auth_credentials.sql
--- Add shared.local_credentials for password-based authentication and seed
--- active Admin accounts for Owen Harrison and Robin Higgins.
+-- Add shared.local_credentials for password-based authentication. The first
+-- Admin accounts come from the Bootstrap:AdminEmails setting, not from this script.
 -- Safe to run multiple times (idempotent).
 -- =============================================================================
 
@@ -17,9 +17,3 @@ CREATE TABLE IF NOT EXISTS shared.local_credentials (
 );
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON shared.local_credentials TO role_samsync_api, role_orbit_api;
-
-INSERT INTO shared.users (full_name, email, app_role, team_name, is_active)
-VALUES
-    ('Owen Harrison', 'OwenHa@softcat.com', 'Admin', 'SAM Technical', true),
-    ('Robin Higgins', 'RobinHi@softcat.com', 'Admin', 'SAM Intelligence', true)
-ON CONFLICT (email) DO NOTHING;

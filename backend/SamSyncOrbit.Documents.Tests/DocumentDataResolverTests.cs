@@ -102,7 +102,7 @@ public class DocumentDataResolverTests
         Assert.Equal("8500", ctx.ResolveScalar("account.deviceCount"));
         Assert.Equal("2027-03-31", ctx.ResolveScalar("account.renewalDate"));
         Assert.Equal("ORD-88241", ctx.ResolveScalar("project.orderRef"));
-        Assert.Equal("Owen Harrison", ctx.ResolveScalar("consultant.name"));
+        Assert.Equal("Sam Taylor", ctx.ResolveScalar("consultant.name"));
         Assert.Equal("SAML 2.0 SSO", ctx.ResolveScalar("smacc.portalAuthentication"));
         Assert.Equal("https://slm.contoso-health.local", ctx.ResolveScalar("smacc.portalUrl"));
         Assert.Equal("SAML 2.0 SSO", ctx.ResolveScalar("atlas.portalAuthentication"));
@@ -149,7 +149,7 @@ public class DocumentDataResolverTests
         {
             Id = consultantId,
             Email = "consultant@softcat.com",
-            FullName = "Owen Harrison"
+            FullName = "Sam Taylor"
         });
 
         db.ConsultancyProjects.Add(new SamConsultancyProject

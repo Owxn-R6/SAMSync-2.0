@@ -54,8 +54,8 @@ public sealed class AdminInMemoryStore
     {
         var now = DateTimeOffset.UtcNow;
 
-        var owenId = AdminDemoAuthHandler.DemoAdminId;
-        var robinId = Guid.Parse("10000000-0000-0000-0000-000000000002");
+        var demoAdminId = AdminDemoAuthHandler.DemoAdminId;
+        var secondAdminId = Guid.Parse("10000000-0000-0000-0000-000000000002");
         var leadId = Guid.Parse("10000000-0000-0000-0000-000000000003");
         var consultantId = Guid.Parse("10000000-0000-0000-0000-000000000004");
         var supportId = Guid.Parse("10000000-0000-0000-0000-000000000005");
@@ -64,9 +64,9 @@ public sealed class AdminInMemoryStore
         [
             new SharedUser
             {
-                Id = owenId,
-                FullName = "Owen Harrison",
-                Email = "OwenHa@softcat.com",
+                Id = demoAdminId,
+                FullName = "Sam Taylor",
+                Email = "sam.taylor@example.com",
                 AppRole = "Admin",
                 TeamName = "SAM Platform Engineering",
                 Specialties = "Architecture, Automation, Snow Atlas",
@@ -77,9 +77,9 @@ public sealed class AdminInMemoryStore
             },
             new SharedUser
             {
-                Id = robinId,
-                FullName = "Robin Higgins",
-                Email = "RobinHi@softcat.com",
+                Id = secondAdminId,
+                FullName = "Jamie Carter",
+                Email = "jamie.carter@example.com",
                 AppRole = "Admin",
                 TeamName = "SAM Operations",
                 Specialties = "ORBIT, Tech Health, Snow SLM",
@@ -167,7 +167,7 @@ public sealed class AdminInMemoryStore
                 IsActive = true,
                 LastUsedAt = now.AddMinutes(-18),
                 LastUsedIp = "10.0.4.12",
-                CreatedByEmail = "OwenHa@softcat.com",
+                CreatedByEmail = "sam.taylor@example.com",
                 CreatedAt = now.AddDays(-14),
                 UpdatedAt = now.AddDays(-1),
             }
@@ -182,7 +182,7 @@ public sealed class AdminInMemoryStore
                 Title = "SAMSync Operations Hub",
                 Description = "Daily customer operations, healthchecks, and renewal triage.",
                 CustomHtml = "<div style=\"background:var(--info-bg);border:1px solid var(--info-border);padding:10px 14px;border-radius:6px;\"><strong>Platform Notice:</strong> Shared admin governance is now managed via the Unified Admin Console.</div>",
-                UpdatedBy = "Owen Harrison",
+                UpdatedBy = "Sam Taylor",
                 UpdatedAt = now.AddDays(-1),
             },
             new SharedPageOverride
@@ -192,7 +192,7 @@ public sealed class AdminInMemoryStore
                 Title = "ORBIT Customer Intelligence",
                 Description = "Live Snow Atlas, SLM, Aternity, and Engagement telemetry.",
                 CustomHtml = "",
-                UpdatedBy = "Robin Higgins",
+                UpdatedBy = "Jamie Carter",
                 UpdatedAt = now.AddDays(-2),
             }
         ];
@@ -206,7 +206,7 @@ public sealed class AdminInMemoryStore
                 Title = "SAM Ops Runbooks",
                 Description = "Standard operating procedures for consultants.",
                 HtmlContent = "<div class=\"card\"><h3>Runbook Index</h3><p>Refer to Confluence SAM Operations Space for Snow Atlas onboarding checklists.</p></div>",
-                UpdatedBy = "Owen Harrison",
+                UpdatedBy = "Sam Taylor",
                 UpdatedAt = now.AddDays(-5),
             }
         ];
@@ -341,7 +341,7 @@ public sealed class AdminInMemoryStore
                 HttpStatusCode = 200,
                 LatencyMs = 188,
                 Message = "HTTP 200 OK from /api/v1/tenants.",
-                TriggeredBy = "OwenHa@softcat.com",
+                TriggeredBy = "sam.taylor@example.com",
                 TestedAt = now.AddHours(-2),
             }
         ];
@@ -477,7 +477,7 @@ public sealed class AdminInMemoryStore
             new SharedAuditLog
             {
                 Id = Guid.NewGuid(),
-                ActorUserId = owenId,
+                ActorUserId = demoAdminId,
                 SourceApp = "admin",
                 Action = "ApiClientCreated",
                 EntitySchema = "shared",
@@ -489,7 +489,7 @@ public sealed class AdminInMemoryStore
             new SharedAuditLog
             {
                 Id = Guid.NewGuid(),
-                ActorUserId = robinId,
+                ActorUserId = secondAdminId,
                 SourceApp = "orbit",
                 Action = "PlatformConnectionTested",
                 EntitySchema = "shared",
@@ -520,7 +520,7 @@ public sealed class AdminInMemoryStore
                 Id = sampleGenFileId,
                 SourceApp = "samsync",
                 AccountId = acct1,
-                RequestedByUserId = owenId,
+                RequestedByUserId = demoAdminId,
                 ArtifactType = "HealthcheckPdf",
                 Status = "Completed",
                 ProgressPct = 100,
@@ -552,8 +552,8 @@ public sealed class AdminInMemoryStore
                 PdfSizeBytes = 1024,
                 GeneratedFileId = sampleGenFileId,
                 CreatedAt = now.AddHours(-4),
-                CreatedByUserId = owenId,
-                CreatedByEmail = "OwenHa@softcat.com",
+                CreatedByUserId = demoAdminId,
+                CreatedByEmail = "sam.taylor@example.com",
             }
         ];
     }
