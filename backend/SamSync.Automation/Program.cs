@@ -9,6 +9,7 @@ using SamSyncOrbit.Connectors;
 using SamSyncOrbit.Connectors.Abstractions;
 using SamSyncOrbit.Connectors.Secrets;
 using SamSyncOrbit.SharedData;
+using SamSyncOrbit.SharedData.Automation;
 using SamSyncOrbit.SharedData.Entities;
 using SamSyncOrbit.SharedData.Messaging;
 using SamSyncOrbit.SnowAtlasHealth;
@@ -215,6 +216,7 @@ app.MapPost("/api/rules", async (SaveAutomationRuleRequest req, IServiceProvider
         JobKey = string.IsNullOrWhiteSpace(req.JobKey) ? "custom.rule" : req.JobKey.Trim(),
         TriggerType = NormalizeTriggerType(req.TriggerType),
         ScheduleIntervalMinutes = Math.Clamp(req.ScheduleIntervalMinutes, 1, 43_200),
+        ScheduleCron = NormalizeCron(req.ScheduleCron),
         TriggerEventType = string.IsNullOrWhiteSpace(req.TriggerEventType) ? null : req.TriggerEventType.Trim(),
         ConditionsJson = NormalizeJsonObject(req.ConditionsJson),
         ActionsJson = NormalizeJsonArray(req.ActionsJson),
@@ -237,12 +239,6 @@ app.MapPut("/api/rules/{id:guid}", async (Guid id, SaveAutomationRuleRequest req
         return Results.BadRequest(new { error = "Database connection is not configured." });
     }
 
-    var validationError = ValidateRuleRequest(req);
-    if (validationError is not null)
-    {
-        return Results.BadRequest(new { error = validationError });
-    }
-
     var worker = sp.GetRequiredService<ScheduledAutomationWorker>();
     await worker.EnsureBootstrappedAsync(ct);
 
@@ -254,11 +250,18 @@ app.MapPut("/api/rules/{id:guid}", async (Guid id, SaveAutomationRuleRequest req
         return Results.NotFound(new { error = "Automation rule not found." });
     }
 
+    var validationError = ValidateRuleRequest(req, entity);
+    if (validationError is not null)
+    {
+        return Results.BadRequest(new { error = validationError });
+    }
+
     entity.Name = req.Name.Trim();
     entity.Description = string.IsNullOrWhiteSpace(req.Description) ? null : req.Description.Trim();
     entity.TargetApp = NormalizeTargetApp(req.TargetApp);
     entity.TriggerType = NormalizeTriggerType(req.TriggerType);
     entity.ScheduleIntervalMinutes = Math.Clamp(req.ScheduleIntervalMinutes, 1, 43_200);
+    entity.ScheduleCron = NormalizeCron(req.ScheduleCron);
     entity.TriggerEventType = string.IsNullOrWhiteSpace(req.TriggerEventType) ? null : req.TriggerEventType.Trim();
     entity.ConditionsJson = NormalizeJsonObject(req.ConditionsJson);
     if (!entity.IsBuiltIn)
@@ -340,6 +343,61 @@ app.MapPost("/api/rules/{id:guid}/run", async (Guid id, IServiceProvider sp, Can
     {
         return Results.NotFound(new { error = ex.Message });
     }
+});
+
+// Issue #292: what a rule (saved or not) would do right now. Changes nothing.
+app.MapPost("/api/rules/test-run", async (SaveAutomationRuleRequest req, Guid? ruleId, IServiceProvider sp, CancellationToken ct) =>
+{
+    if (!dbConfigured)
+    {
+        return Results.BadRequest(new { error = "Database connection is not configured." });
+    }
+
+    using var scope = sp.CreateScope();
+    var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+    PlatformAutomationRule? saved = null;
+    if (ruleId is not null)
+    {
+        saved = await db.AutomationRules.AsNoTracking().FirstOrDefaultAsync(r => r.Id == ruleId, ct);
+        if (saved is null) return Results.NotFound(new { error = "Automation rule not found." });
+    }
+
+    var validationError = ValidateRuleRequest(req, saved);
+    if (validationError is not null)
+    {
+        return Results.BadRequest(new { error = validationError });
+    }
+
+    var draft = new PlatformAutomationRule
+    {
+        Name = req.Name.Trim(),
+        JobKey = saved?.JobKey ?? "custom.rule",
+        IsBuiltIn = saved?.IsBuiltIn ?? false,
+        ConditionsJson = NormalizeJsonObject(req.ConditionsJson),
+        ActionsJson = saved is { IsBuiltIn: true } ? saved.ActionsJson : NormalizeJsonArray(req.ActionsJson)
+    };
+    return Results.Ok(new { steps = await RulePreview.RunAsync(db, draft, ct) });
+});
+
+app.MapGet("/api/rules/{id:guid}/runs", async (Guid id, IServiceProvider sp, CancellationToken ct) =>
+{
+    if (!dbConfigured)
+    {
+        return Results.Ok(Array.Empty<object>());
+    }
+
+    using var scope = sp.CreateScope();
+    var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+    var rule = await db.AutomationRules.AsNoTracking().FirstOrDefaultAsync(r => r.Id == id, ct);
+    if (rule is null) return Results.NotFound(new { error = "Automation rule not found." });
+
+    // Runs from before db/053 have no rule id, only the name they were logged under
+    var jobName = rule.IsBuiltIn ? rule.JobKey : $"rule:{rule.Name}";
+    return Results.Ok(await db.AutomationJobRuns.AsNoTracking()
+        .Where(r => r.RuleId == id || (r.RuleId == null && r.JobName == jobName))
+        .OrderByDescending(r => r.StartedAt)
+        .Take(30)
+        .ToListAsync(ct));
 });
 
 // =============================================================================
@@ -577,36 +635,15 @@ static async Task<T?> TryReadOptionalJsonAsync<T>(HttpRequest request, Cancellat
     return JsonSerializer.Deserialize<T>(raw, new JsonSerializerOptions(JsonSerializerDefaults.Web));
 }
 
-static string? ValidateRuleRequest(SaveAutomationRuleRequest req)
-{
-    if (string.IsNullOrWhiteSpace(req.Name) || req.Name.Trim().Length > 120)
-    {
-        return "Rule name is required and must be 120 characters or fewer.";
-    }
-    if (!IsValidJson(req.ConditionsJson, JsonValueKind.Object))
-    {
-        return "ConditionsJson must be a valid JSON object.";
-    }
-    if (!IsValidJson(req.ActionsJson, JsonValueKind.Array))
-    {
-        return "ActionsJson must be a valid JSON array.";
-    }
-    return null;
-}
+static string? ValidateRuleRequest(SaveAutomationRuleRequest req, PlatformAutomationRule? saved = null)
+    => RuleValidation.Validate(
+        req.Name,
+        req.ConditionsJson,
+        saved is { IsBuiltIn: true } ? saved.ActionsJson : req.ActionsJson,
+        req.ScheduleCron,
+        saved is { IsBuiltIn: true, JobKey: Escalations.JobKey });
 
-static bool IsValidJson(string? raw, JsonValueKind expectedKind)
-{
-    if (string.IsNullOrWhiteSpace(raw)) return true;
-    try
-    {
-        using var doc = JsonDocument.Parse(raw);
-        return doc.RootElement.ValueKind == expectedKind;
-    }
-    catch
-    {
-        return false;
-    }
-}
+static string? NormalizeCron(string? raw) => string.IsNullOrWhiteSpace(raw) ? null : raw.Trim();
 
 static string NormalizeTargetApp(string? raw)
 {
@@ -638,7 +675,8 @@ public sealed record SaveAutomationRuleRequest(
     string? ConditionsJson,
     string? ActionsJson,
     bool IsEnabled,
-    string? ActorEmail);
+    string? ActorEmail,
+    string? ScheduleCron = null);
 
 public sealed record ConnectorTriggerRequest(string? TriggeredBy = null);
 

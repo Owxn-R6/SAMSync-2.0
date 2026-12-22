@@ -20,6 +20,7 @@ public static class AutomationBootstrap
             trigger_type              text NOT NULL DEFAULT 'Schedule',
             schedule_interval_minutes int NOT NULL DEFAULT 60,
             trigger_event_type        text,
+            schedule_cron             text,
             conditions_json           jsonb NOT NULL DEFAULT '{{}}'::jsonb,
             actions_json              jsonb NOT NULL DEFAULT '[]'::jsonb,
             is_enabled                boolean NOT NULL DEFAULT true,

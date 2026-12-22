@@ -104,6 +104,7 @@ export interface AutomationRule {
   jobKey: string;
   triggerType: string;
   scheduleIntervalMinutes: number;
+  scheduleCron?: string | null;
   triggerEventType: string | null;
   conditionsJson: string;
   actionsJson: string;

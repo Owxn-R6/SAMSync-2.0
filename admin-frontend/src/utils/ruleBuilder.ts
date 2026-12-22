@@ -1,0 +1,234 @@
+import { AutomationRule, RoleName } from '../types';
+
+// KEEP IN STEP: backend/SamSyncOrbit.SharedData/Automation/RuleFilter.cs and RuleValidation.cs
+
+export type FieldKind = 'text' | 'number' | 'bool';
+export interface FieldDef {
+  key: string;
+  label: string;
+  kind: FieldKind;
+  options?: string[];
+}
+
+// shortcut: fixed option lists, read them from the lookup catalogue if admins add work types or statuses
+export const WORK_TYPES = ['Healthcheck', 'Implementation', 'Migration', 'Upgrade', 'Scoping'];
+const STATUSES = ['New', 'InProgress', 'Completed'];
+export const ROLES: RoleName[] = ['Admin', 'Lead', 'Consultant', 'Support', 'CJT', 'ReadOnly'];
+
+const customer: FieldDef = { key: 'customer', label: 'Customer name', kind: 'text' };
+
+const RENEWAL_FIELDS: FieldDef[] = [
+  customer,
+  { key: 'daysOverdue', label: 'Days overdue', kind: 'number' },
+  { key: 'licenseCount', label: 'Licence count', kind: 'number' },
+  { key: 'billingSchedule', label: 'Billing schedule', kind: 'text' },
+  { key: 'isNoticeServed', label: 'Notice served', kind: 'bool' },
+];
+const PROJECT_FIELDS: FieldDef[] = [
+  customer,
+  { key: 'workType', label: 'Work type', kind: 'text', options: WORK_TYPES },
+  { key: 'status', label: 'Project status', kind: 'text', options: STATUSES },
+  { key: 'isChargeable', label: 'Chargeable', kind: 'bool' },
+  { key: 'isInvoiced', label: 'Invoiced', kind: 'bool' },
+];
+const ESCALATION_FIELDS: FieldDef[] = [
+  customer,
+  { key: 'kind', label: 'Item', kind: 'text', options: ['Case', 'HOT customer'] },
+  { key: 'priority', label: 'Priority', kind: 'text' },
+  { key: 'source', label: 'Platform', kind: 'text' },
+  { key: 'owner', label: 'Owner name', kind: 'text' },
+  { key: 'daysIdle', label: 'Days without an update', kind: 'number' },
+];
+
+export const ACTIONS: Record<string, { label: string; fields?: FieldDef[] }> = {
+  mark_expired_renewals: { label: 'Mark past-due renewals as expired', fields: RENEWAL_FIELDS },
+  spawn_tasks: { label: 'Create checklist tasks for projects without any', fields: PROJECT_FIELDS },
+  project_chaser: { label: 'Chase overdue and uninvoiced projects', fields: PROJECT_FIELDS },
+  project_closer: { label: 'Log projects ready to close', fields: PROJECT_FIELDS },
+  notify: { label: 'Send a notification' },
+  sync_watermark: { label: 'Update a sync watermark' },
+};
+
+export const OPERATORS: Record<FieldKind, [string, string][]> = {
+  text: [['eq', 'is'], ['ne', 'is not'], ['contains', 'contains']],
+  number: [['gt', 'more than'], ['gte', 'at least'], ['lt', 'less than'], ['lte', 'at most'], ['eq', 'is'], ['ne', 'is not']],
+  bool: [['eq', 'is']],
+};
+
+export interface Condition {
+  field: string;
+  operator: string;
+  value: string | number | boolean;
+}
+export interface Group {
+  op: 'and' | 'or';
+  items: (Condition | Group)[];
+}
+export const isGroup = (node: Condition | Group): node is Group => 'items' in node;
+
+export const newCondition = (def: FieldDef): Condition => ({
+  field: def.key,
+  operator: OPERATORS[def.kind][0][0],
+  value: def.kind === 'bool' ? true : def.kind === 'number' ? 0 : (def.options?.[0] ?? ''),
+});
+
+export interface Action {
+  type: string;
+  [key: string]: unknown;
+}
+
+export interface Schedule {
+  mode: 'interval' | 'daily' | 'weekly' | 'monthly' | 'cron';
+  minutes: number;
+  time: string;
+  weekday: number;
+  monthDay: number;
+  cron: string;
+}
+
+export const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+const DEFAULT_SCHEDULE: Schedule = { mode: 'daily', minutes: 60, time: '09:00', weekday: 1, monthDay: 1, cron: '0 9 * * *' };
+
+export function toCron(s: Schedule): string | null {
+  if (s.mode === 'interval') return null;
+  if (s.mode === 'cron') return s.cron.trim();
+  const [h, m] = s.time.split(':').map(Number);
+  const day = s.mode === 'monthly' ? s.monthDay : '*';
+  const weekday = s.mode === 'weekly' ? s.weekday : '*';
+  return `${m || 0} ${h || 0} ${day} * ${weekday}`;
+}
+
+export function fromCron(cron: string | null | undefined, minutes: number): Schedule {
+  const base = { ...DEFAULT_SCHEDULE, minutes };
+  if (!cron) return { ...base, mode: 'interval' };
+  const match = /^(\d{1,2}) (\d{1,2}) (\*|\d{1,2}) \* (\*|[0-6])$/.exec(cron.trim());
+  if (!match || (match[3] !== '*' && match[4] !== '*')) return { ...base, mode: 'cron', cron };
+  const [, m, h, day, weekday] = match;
+  const time = `${h.padStart(2, '0')}:${m.padStart(2, '0')}`;
+  if (day !== '*') return { ...base, mode: 'monthly', time, monthDay: Number(day), cron };
+  if (weekday !== '*') return { ...base, mode: 'weekly', time, weekday: Number(weekday), cron };
+  return { ...base, mode: 'daily', time, cron };
+}
+
+export function describeSchedule(rule: AutomationRule): string {
+  if (rule.triggerType !== 'Schedule') return rule.triggerType;
+  const s = fromCron(rule.scheduleCron, rule.scheduleIntervalMinutes);
+  if (s.mode === 'interval') return `Every ${s.minutes}m`;
+  if (s.mode === 'daily') return `Daily ${s.time}`;
+  if (s.mode === 'weekly') return `${WEEKDAYS[s.weekday]}s ${s.time}`;
+  if (s.mode === 'monthly') return `Day ${s.monthDay} monthly ${s.time}`;
+  return `Cron ${s.cron}`;
+}
+
+export interface RuleForm {
+  name: string;
+  description: string;
+  targetApp: string;
+  jobKey: string;
+  triggerType: string;
+  schedule: Schedule;
+  /** Every condition except the filter groups */
+  options: Record<string, unknown>;
+  filter: Group | null;
+  actions: Action[];
+  isEnabled: boolean;
+}
+
+export const blankForm = (): RuleForm => ({
+  name: '',
+  description: '',
+  targetApp: 'samsync',
+  jobKey: 'custom.rule',
+  triggerType: 'Schedule',
+  schedule: DEFAULT_SCHEDULE,
+  options: {},
+  filter: null,
+  actions: [],
+  // Off until the person has test run it
+  isEnabled: false,
+});
+
+/** Throws when the JSON is not the shape a rule needs. */
+export function parseJson(conditionsJson: string, actionsJson: string) {
+  const conditions: unknown = JSON.parse(conditionsJson || '{}');
+  const actions: unknown = JSON.parse(actionsJson || '[]');
+  if (!conditions || typeof conditions !== 'object' || Array.isArray(conditions)) throw new Error('Conditions must be a JSON object.');
+  if (!Array.isArray(actions) || actions.some((a) => !a || typeof a !== 'object')) throw new Error('Actions must be a JSON list of objects.');
+  const { filter, ...options } = conditions as Record<string, unknown>;
+  const node = filter as Condition | Group | undefined;
+  return {
+    options,
+    filter: node ? (isGroup(node) ? node : { op: 'and' as const, items: [node] }) : null,
+    actions: actions as Action[],
+  };
+}
+
+export const formFromRule = (rule: AutomationRule): RuleForm => ({
+  name: rule.name,
+  description: rule.description ?? '',
+  targetApp: rule.targetApp,
+  jobKey: rule.jobKey,
+  triggerType: rule.triggerType,
+  schedule: fromCron(rule.scheduleCron, rule.scheduleIntervalMinutes),
+  ...parseJson(rule.conditionsJson, rule.actionsJson),
+  isEnabled: rule.isEnabled,
+});
+
+export const conditionsOf = (form: RuleForm) => ({ ...form.options, ...(form.filter?.items.length ? { filter: form.filter } : {}) });
+
+export const toPayload = (form: RuleForm) => ({
+  name: form.name,
+  description: form.description,
+  targetApp: form.targetApp,
+  jobKey: form.jobKey,
+  triggerType: form.triggerType,
+  scheduleIntervalMinutes: form.schedule.minutes,
+  scheduleCron: toCron(form.schedule),
+  triggerEventType: null,
+  conditionsJson: JSON.stringify(conditionsOf(form)),
+  actionsJson: JSON.stringify(form.actions),
+  isEnabled: form.isEnabled,
+});
+
+/** The fields every record-based action of the rule understands; none means the rule cannot be filtered. */
+export function filterFields(form: RuleForm, isBuiltIn: boolean): FieldDef[] {
+  if (isBuiltIn && form.jobKey === 'escalations.check') return ESCALATION_FIELDS;
+  const sets = form.actions.flatMap((a) => {
+    const fields = ACTIONS[a.type]?.fields;
+    return fields ? [fields] : [];
+  });
+  return sets.length ? sets[0].filter((f) => sets.every((s) => s.some((x) => x.key === f.key))) : [];
+}
+
+const notify = (title: string, message: string, roles: RoleName[]): Action => ({ type: 'notify', audience: 'roles', roles, title, message });
+
+export const TEMPLATES: { name: string; form: Partial<RuleForm> }[] = [
+  {
+    name: 'Expire past-due renewals each morning',
+    form: { schedule: { ...DEFAULT_SCHEDULE, time: '06:00' }, actions: [{ type: 'mark_expired_renewals' }] },
+  },
+  {
+    name: 'Create tasks for new upgrade projects',
+    form: {
+      schedule: { ...DEFAULT_SCHEDULE, mode: 'interval', minutes: 15 },
+      actions: [{ type: 'spawn_tasks' }],
+      filter: { op: 'and', items: [{ field: 'workType', operator: 'eq', value: 'Upgrade' }] },
+    },
+  },
+  {
+    name: 'Monday invoice chaser',
+    form: { schedule: { ...DEFAULT_SCHEDULE, mode: 'weekly' }, actions: [{ type: 'project_chaser' }], options: { onlyChargeable: true } },
+  },
+  {
+    name: 'Monthly closure check',
+    form: { schedule: { ...DEFAULT_SCHEDULE, mode: 'monthly' }, actions: [{ type: 'project_closer' }] },
+  },
+  {
+    name: 'Weekly reminder to the team',
+    form: {
+      schedule: { ...DEFAULT_SCHEDULE, mode: 'weekly' },
+      actions: [notify('Weekly reminder', 'Please bring your customer records up to date.', ['Lead', 'Consultant'])],
+    },
+  },
+];

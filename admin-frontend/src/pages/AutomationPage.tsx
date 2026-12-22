@@ -1,7 +1,10 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { ExternalLink, GitBranch, Play, Plus, RefreshCw, Trash2, X } from 'lucide-react';
+import { ExternalLink, GitBranch, Play, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { adminApi, ApiError } from '../api/adminApi';
 import { useReconnectCount } from '../api/connection';
+import { RuleBuilder } from '../components/RuleBuilder';
+import { RuleHistory } from '../components/RuleHistory';
+import { describeSchedule } from '../utils/ruleBuilder';
 import { AutomationJobRun, AutomationRule, SyncWatermark } from '../types';
 
 interface AutomationPageProps {
@@ -20,13 +23,9 @@ export const AutomationPage: React.FC<AutomationPageProps> = ({ onToast }) => {
   const [watermarks, setWatermarks] = useState<SyncWatermark[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const [modalOpen, setModalOpen] = useState(false);
-  const [name, setName] = useState('');
-  const [description, setDescription] = useState('');
-  const [targetApp, setTargetApp] = useState('samsync');
-  const [jobKey, setJobKey] = useState('custom.rule');
-  const [triggerType, setTriggerType] = useState('Schedule');
-  const [intervalMinutes, setIntervalMinutes] = useState(60);
+  // 'new' for a new rule, a rule to edit it, null when closed
+  const [editing, setEditing] = useState<AutomationRule | 'new' | null>(null);
+  const [historyOf, setHistoryOf] = useState<AutomationRule | null>(null);
 
   const fetchOverview = useCallback(
     () =>
@@ -91,31 +90,6 @@ export const AutomationPage: React.FC<AutomationPageProps> = ({ onToast }) => {
     }
   };
 
-  const handleCreate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    try {
-      await adminApi.post('/api/automation/rules', {
-        name,
-        description,
-        targetApp,
-        jobKey,
-        triggerType,
-        scheduleIntervalMinutes: intervalMinutes,
-        triggerEventType: null,
-        conditionsJson: '{}',
-        actionsJson: '[]',
-        isEnabled: true,
-      });
-      setModalOpen(false);
-      setName('');
-      setDescription('');
-      onToast('Created automation rule');
-      await load();
-    } catch (err) {
-      onToast(err instanceof ApiError ? err.message : 'Create failed.', 'error');
-    }
-  };
-
   const filteredRules = rules.filter((r) => appFilter === 'all' || r.targetApp.toLowerCase() === appFilter);
 
   return (
@@ -130,7 +104,7 @@ export const AutomationPage: React.FC<AutomationPageProps> = ({ onToast }) => {
             <RefreshCw size={14} />
             <span>Refresh</span>
           </button>
-          <button type="button" className="btn btn-primary" onClick={() => setModalOpen(true)}>
+          <button type="button" className="btn btn-primary" onClick={() => setEditing('new')}>
             <Plus size={14} />
             <span>New Rule</span>
           </button>
@@ -199,7 +173,7 @@ export const AutomationPage: React.FC<AutomationPageProps> = ({ onToast }) => {
                     </td>
                     <td><span className="pill pill-info">{rule.targetApp}</span></td>
                     <td className="mono">{rule.jobKey}</td>
-                    <td className="mono">{rule.triggerType === 'Schedule' ? `Every ${rule.scheduleIntervalMinutes}m` : rule.triggerType}</td>
+                    <td className="mono">{describeSchedule(rule)}</td>
                     <td className="mono" style={{ fontSize: 12 }}>
                       {rule.lastRunAt ? `${new Date(rule.lastRunAt).toLocaleString()} (${rule.lastRunStatus ?? '—'})` : 'Never'}
                     </td>
@@ -210,12 +184,14 @@ export const AutomationPage: React.FC<AutomationPageProps> = ({ onToast }) => {
                     </td>
                     <td>
                       <div style={{ display: 'flex', gap: 6 }}>
-                        <button type="button" className="btn btn-sm" onClick={() => void handleRun(rule)} title="Run now"><Play size={13} /></button>
+                        <button type="button" className="btn btn-sm" onClick={() => void handleRun(rule)} title="Run now" aria-label="Run now"><Play size={13} /></button>
+                        <button type="button" className="btn btn-sm" onClick={() => setEditing(rule)}>Edit</button>
+                        <button type="button" className="btn btn-sm" onClick={() => setHistoryOf(rule)}>History</button>
                         <button type="button" className="btn btn-sm" onClick={() => void handleToggle(rule)}>
                           {rule.isEnabled ? 'Pause' : 'Enable'}
                         </button>
                         {!rule.isBuiltIn && (
-                          <button type="button" className="btn btn-sm btn-danger" onClick={() => void handleDelete(rule)} title="Delete rule">
+                          <button type="button" className="btn btn-sm btn-danger" onClick={() => void handleDelete(rule)} title="Delete rule" aria-label="Delete rule">
                             <Trash2 size={13} />
                           </button>
                         )}
@@ -320,55 +296,18 @@ export const AutomationPage: React.FC<AutomationPageProps> = ({ onToast }) => {
         </div>
       )}
 
-      {modalOpen && (
-        <div className="modal-backdrop">
-          <div className="modal">
-            <div className="modal-header">
-              <h2>Create Automation Rule</h2>
-              <button type="button" className="btn btn-sm" onClick={() => setModalOpen(false)} aria-label="Close"><X size={14} /></button>
-            </div>
-            <form onSubmit={(e) => void handleCreate(e)}>
-              <div className="form-grid">
-                <div className="field">
-                  <label>Rule Name</label>
-                  <input aria-label="Rule Name" type="text" required value={name} onChange={(e) => setName(e.target.value)} />
-                </div>
-                <div className="field">
-                  <label>Target App</label>
-                  <select aria-label="Target App" value={targetApp} onChange={(e) => setTargetApp(e.target.value)}>
-                    <option value="samsync">samsync</option>
-                    <option value="orbit">orbit</option>
-                    <option value="platform">platform</option>
-                  </select>
-                </div>
-                <div className="field">
-                  <label>Job Key</label>
-                  <input aria-label="Job Key" type="text" required value={jobKey} onChange={(e) => setJobKey(e.target.value)} />
-                </div>
-                <div className="field">
-                  <label>Trigger Type</label>
-                  <select aria-label="Trigger Type" value={triggerType} onChange={(e) => setTriggerType(e.target.value)}>
-                    <option value="Schedule">Schedule</option>
-                    <option value="Event">Event</option>
-                  </select>
-                </div>
-                <div className="field">
-                  <label>Interval (Minutes)</label>
-                  <input aria-label="Interval (Minutes)" type="number" min={5} value={intervalMinutes} onChange={(e) => setIntervalMinutes(Number(e.target.value))} />
-                </div>
-                <div className="field" style={{ gridColumn: '1 / -1' }}>
-                  <label>Description</label>
-                  <input aria-label="Description" type="text" value={description} onChange={(e) => setDescription(e.target.value)} />
-                </div>
-              </div>
-              <div className="modal-footer">
-                <button type="button" className="btn" onClick={() => setModalOpen(false)}>Cancel</button>
-                <button type="submit" className="btn btn-primary">Create Rule</button>
-              </div>
-            </form>
-          </div>
-        </div>
+      {editing && (
+        <RuleBuilder
+          rule={editing === 'new' ? null : editing}
+          onClose={() => setEditing(null)}
+          onSaved={() => {
+            setEditing(null);
+            void load();
+          }}
+          onToast={onToast}
+        />
       )}
+      {historyOf && <RuleHistory rule={historyOf} onClose={() => setHistoryOf(null)} />}
     </div>
   );
 };

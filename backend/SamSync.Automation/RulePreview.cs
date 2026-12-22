@@ -1,0 +1,94 @@
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using SamSyncOrbit.SharedData;
+using SamSyncOrbit.SharedData.Entities;
+
+namespace SamSync.Automation;
+
+public sealed record PreviewStep(string Action, string Summary, IReadOnlyList<string> Items);
+
+/// <summary>Issue #292: the test run. Reads only; it never saves, publishes or records a run.</summary>
+public static class RulePreview
+{
+    private const int Shown = 20;
+
+    public static async Task<IReadOnlyList<PreviewStep>> RunAsync(PlatformDbContext db, PlatformAutomationRule rule, CancellationToken ct)
+    {
+        var steps = new List<PreviewStep>();
+        var names = await RuleRecords.AccountNamesAsync(db, ct);
+        string Customer(Guid id) => names.GetValueOrDefault(id, "Unknown customer");
+        void Add(string action, string summary, IEnumerable<string>? items = null)
+            => steps.Add(new(action, summary, items?.Take(Shown).ToList() ?? []));
+
+        // Built-in rules run by job key, whatever their actions say
+        if (rule.IsBuiltIn && rule.JobKey == Escalations.JobKey)
+        {
+            var (quiet, forOwners, forLeads) = await RuleRecords.EscalationsAsync(db, rule.ConditionsJson, DateTimeOffset.UtcNow, ct);
+            Add("escalations", $"{quiet.Count} quiet item(s): would tell owners about {forOwners.Count} and Leads about {forLeads.Count}.",
+                forOwners.Concat(forLeads).Select(i => $"{i.AccountName}: {i.Title} ({i.IdleDays} days, {i.OwnerName})").Distinct());
+            return steps;
+        }
+
+        using var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(rule.ActionsJson) ? "[]" : rule.ActionsJson);
+        foreach (var action in doc.RootElement.EnumerateArray())
+        {
+            var type = Text(action, "type")?.ToLowerInvariant() ?? "notify";
+            // A built-in's "notify" entry is only a label: its job sends its own message
+            if (rule.IsBuiltIn && type == "notify") continue;
+            switch (type)
+            {
+                case "mark_expired_renewals":
+                {
+                    var due = await RuleRecords.DueRenewalsAsync(db, rule.ConditionsJson, ct);
+                    Add(type, $"Would mark {due.Count} renewal(s) expired{(due.Count > 0 ? " and notify Admins and Leads" : "")}.",
+                        due.Select(r => $"{Customer(r.AccountId)}: ended {r.EndDate:yyyy-MM-dd}"));
+                    break;
+                }
+                case "spawn_tasks":
+                {
+                    var (_, toSeed) = await ScheduledAutomationWorker.ProjectsToSeedAsync(db, rule.ConditionsJson, ct);
+                    var tasks = toSeed.Sum(p => ScheduledAutomationWorker.GetTaskTemplates(p.WorkTypeCode).Count);
+                    Add(type, $"Would create {tasks} task(s) on {toSeed.Count} project(s).",
+                        toSeed.Select(p => $"{Customer(p.AccountId)}: {p.ProjectName} ({p.WorkTypeCode})"));
+                    break;
+                }
+                case "project_chaser":
+                {
+                    var projects = await RuleRecords.ProjectsAsync(db, rule.ConditionsJson, ct);
+                    var (overdue, uninvoiced) = RuleRecords.Chase(projects, ScheduledAutomationWorker.OnlyChargeable(rule.ConditionsJson), DateTimeOffset.UtcNow);
+                    Add(type, $"{overdue.Count} booked project(s) due or overdue, {uninvoiced.Count} awaiting invoicing{(overdue.Count + uninvoiced.Count > 0 ? ": would notify Admins, Leads and CJT" : ": would send nothing")}.",
+                        overdue.Concat(uninvoiced).Select(p => $"{Customer(p.AccountId)}: {p.ProjectName}"));
+                    break;
+                }
+                case "project_closer":
+                {
+                    var ready = RuleRecords.ReadyToClose(await RuleRecords.ProjectsAsync(db, rule.ConditionsJson, ct)).ToList();
+                    Add(type, $"{ready.Count} project(s) ready to close: would note the count in the audit log.",
+                        ready.Select(p => $"{Customer(p.AccountId)}: {p.ProjectName}"));
+                    break;
+                }
+                case "notify":
+                {
+                    var roles = action.TryGetProperty("roles", out var r) && r.ValueKind == JsonValueKind.Array && r.GetArrayLength() > 0
+                        ? string.Join(", ", r.EnumerateArray().Select(x => x.ToString()))
+                        : "Admin, Lead";
+                    var audience = Text(action, "audience")?.ToLowerInvariant() == "all" ? "everyone" : roles;
+                    Add(type, $"Would notify {audience}: {Text(action, "title") ?? rule.Name}",
+                        [Text(action, "message") ?? $"Automation rule '{rule.Name}' executed."]);
+                    break;
+                }
+                case "sync_watermark":
+                    Add(type, "Would update a sync watermark.");
+                    break;
+                default:
+                    Add(type, "Unknown action: would be skipped.");
+                    break;
+            }
+        }
+        return steps;
+    }
+
+    private static string? Text(JsonElement obj, string name)
+        => obj.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(v.GetString())
+            ? v.GetString()!.Trim() : null;
+}
