@@ -1,0 +1,70 @@
+import { createContext, useContext } from 'react';
+import type { Account, AccountContact, AccountProduct, AccountRenewal, AppUser, ConsultancyProject, ConsultancyTask, MasterServer, SamDocument, ServiceNowAccountMapping, SupportCase, TimelineNote } from '../types';
+
+export interface DataState {
+  accounts: Account[];
+  contacts: AccountContact[];
+  accountProducts: AccountProduct[];
+  renewals: AccountRenewal[];
+  projects: ConsultancyProject[];
+  tasks: ConsultancyTask[];
+  documents: SamDocument[];
+  servers: MasterServer[];
+  cases: SupportCase[];
+  mappings: ServiceNowAccountMapping[];
+  users: AppUser[];
+  notes: TimelineNote[];
+}
+
+export interface SamSyncDataContextValue extends DataState {
+  /** True until the first load from the API has finished. Never true in Local Demo Mode. */
+  loading: boolean;
+  /** 'load': live data never arrived. 'refresh': it did, but the latest update failed. */
+  loadError: 'load' | 'refresh' | null;
+  retryLoad: () => void;
+  addAccount: (account: Account) => Promise<Account>;
+  updateAccount: (account: Account) => Promise<void>;
+  /** Retire (customer left, data kept for reporting) or reinstate an account. Admin, Lead and CJT. */
+  setAccountRetired: (accountId: string, retired: boolean, reason?: string) => Promise<Account>;
+  /** Delete an account and its contacts, products and renewals. Admins only. */
+  deleteAccount: (accountId: string) => Promise<void>;
+  upsertContact: (contact: AccountContact) => Promise<AccountContact>;
+  addAccountProduct: (product: AccountProduct) => Promise<AccountProduct>;
+  upsertRenewal: (renewal: AccountRenewal) => Promise<void>;
+  addProject: (project: ConsultancyProject) => Promise<ConsultancyProject>;
+  updateProject: (project: ConsultancyProject) => Promise<void>;
+  upsertTask: (task: ConsultancyTask) => Promise<void>;
+  deleteTask: (taskId: string) => Promise<void>;
+  addDocument: (doc: SamDocument) => Promise<SamDocument>;
+  updateDocument: (doc: SamDocument) => Promise<SamDocument>;
+  deleteDocument: (docId: string) => Promise<void>;
+  refreshDocuments: () => Promise<void>;
+  patchLocalDocument: (docId: string, fields: Partial<SamDocument>) => void;
+  documentError: string | null;
+  clearDocumentError: () => void;
+  /** Servers are only shown on a document's Snow Servers tab, so they're fetched when it opens. */
+  loadServers: () => Promise<void>;
+  addServer: (server: MasterServer) => Promise<MasterServer>;
+  updateServer: (server: MasterServer) => Promise<MasterServer>;
+  /** Fetch closed cases older than the regular load: one customer's, or everyone's when no account is given. */
+  loadClosedCases: (accountId?: string) => Promise<void>;
+  /** True once everyone's closed cases have been fetched. */
+  allCasesLoaded: boolean;
+  addCase: (supportCase: SupportCase) => Promise<SupportCase>;
+  updateCase: (supportCase: SupportCase) => Promise<void>;
+  deleteCase: (caseId: string) => Promise<void>;
+  addMapping: (mapping: ServiceNowAccountMapping) => Promise<ServiceNowAccountMapping>;
+  updateMapping: (mappingId: string, accountId: string) => Promise<void>;
+  deleteMapping: (mappingId: string) => Promise<void>;
+  addNote: (note: TimelineNote) => Promise<void>;
+  deleteNote: (noteId: string) => Promise<void>;
+  resetDemoData: () => void;
+}
+
+export const SamSyncDataContext = createContext<SamSyncDataContextValue | undefined>(undefined);
+
+export function useSamSyncData(): SamSyncDataContextValue {
+  const ctx = useContext(SamSyncDataContext);
+  if (!ctx) throw new Error('useSamSyncData must be used within SamSyncDataProvider');
+  return ctx;
+}

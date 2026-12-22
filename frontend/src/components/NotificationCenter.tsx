@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { CSRF_HEADER, fetchWithFallback, isLocalDevHost } from '../api/client';
 import { useRole } from '../auth/RoleContext';
+import { useOnChange } from './useOnChange';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
 import {
@@ -154,7 +155,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({ apiConne
   const [unreadCount, setUnreadCount] = useState<number>(() =>
     useLiveApi ? 0 : loadDemoNotifications().filter((n) => !n.isRead).length
   );
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(useLiveApi);
 
   const [prefs, setPrefs] = useState<NotificationPreferences>(loadDemoPreferences);
   const [savingPrefs, setSavingPrefs] = useState(false);
@@ -180,29 +181,20 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({ apiConne
   const wrapperRef = useRef<HTMLDivElement>(null);
   const prevUnreadRef = useRef<number | null>(null);
 
-  const loadNotifications = useCallback(
-    async (silent = false) => {
-      if (!useLiveApi) {
-        const local = loadDemoNotifications();
-        setItems(local);
-        setUnreadCount(local.filter((n) => !n.isRead).length);
-        return;
-      }
-
-      if (!silent) setLoading(true);
-      try {
-        const [listRes, summaryRes] = await Promise.all([
-          fetch('/api/notifications', {
-            credentials: 'include',
-            headers: buildRequestHeaders(role),
-          }),
-          fetch('/api/notifications/summary', {
-            credentials: 'include',
-            headers: buildRequestHeaders(role),
-          }),
-        ]);
-
-        if (listRes.ok) {
+  const fetchNotifications = useCallback(
+    () =>
+      Promise.all([
+        fetch('/api/notifications', {
+          credentials: 'include',
+          headers: buildRequestHeaders(role),
+        }),
+        fetch('/api/notifications/summary', {
+          credentials: 'include',
+          headers: buildRequestHeaders(role),
+        }),
+      ])
+        .then(async ([listRes, summaryRes]) => {
+          if (!listRes.ok) return;
           const data = (await listRes.json()) as NotificationItem[];
           setItems(data);
           if (summaryRes.ok) {
@@ -214,39 +206,53 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({ apiConne
             setUnreadCount(count);
             prevUnreadRef.current = count;
           }
-        }
-      } catch {
-        // Ignore transient network errors
-      } finally {
-        if (!silent) setLoading(false);
-      }
-    },
-    [role, useLiveApi]
+        })
+        .catch(() => {
+          // Ignore transient network errors
+        })
+        .finally(() => setLoading(false)),
+    [role]
   );
 
-  const loadPreferences = useCallback(async () => {
+  const loadNotifications = useCallback(async () => {
     if (!useLiveApi) {
-      setPrefs(loadDemoPreferences());
+      const local = loadDemoNotifications();
+      setItems(local);
+      setUnreadCount(local.filter((n) => !n.isRead).length);
       return;
     }
+    await fetchNotifications();
+  }, [fetchNotifications, useLiveApi]);
 
-    try {
-      const res = await fetch('/api/notifications/preferences', {
+  const fetchPreferences = useCallback(
+    () =>
+      fetch('/api/notifications/preferences', {
         credentials: 'include',
         headers: buildRequestHeaders(role),
-      });
-      if (res.ok) {
-        setPrefs((await res.json()) as NotificationPreferences);
-      }
-    } catch {
-      // Ignore transient errors
-    }
-  }, [role, useLiveApi]);
+      })
+        .then(async (res) => {
+          if (res.ok) setPrefs((await res.json()) as NotificationPreferences);
+        })
+        .catch(() => {
+          // Ignore transient errors
+        }),
+    [role]
+  );
+
+  // The spinner and the offline demo copies follow the data source straight away
+  useOnChange(fetchNotifications, () => setLoading(useLiveApi));
+  useOnChange(useLiveApi, () => {
+    setLoading(useLiveApi);
+    if (useLiveApi) return;
+    void loadNotifications();
+    setPrefs(loadDemoPreferences());
+  });
 
   useEffect(() => {
-    void loadNotifications(false);
-    void loadPreferences();
-  }, [loadNotifications, loadPreferences]);
+    if (!useLiveApi) return;
+    void fetchNotifications();
+    void fetchPreferences();
+  }, [fetchNotifications, fetchPreferences, useLiveApi]);
 
   // Persist local demo notifications when offline
   useEffect(() => {
@@ -276,7 +282,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({ apiConne
       } catch {
         // Ignore malformed SSE payload
       }
-      void loadNotifications(true);
+      void loadNotifications();
     };
 
     const onSync = handleSyncOrCreated(false);
@@ -317,7 +323,6 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({ apiConne
   useEffect(() => {
     if (!pushModalOpen || !canPush) return;
     let cancelled = false;
-    setLoadingUsers(true);
     fetchWithFallback<AppUser[]>('/users', role, contextUsers)
       .then((res) => {
         if (!cancelled) {
@@ -460,6 +465,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({ apiConne
   const openPushModal = () => {
     setOpen(false);
     setPushError('');
+    setLoadingUsers(true);
     setPushModalOpen(true);
   };
 
@@ -580,7 +586,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({ apiConne
           data.deliveredCount === 1 ? 'recipient' : 'recipients'
         }`
       );
-      void loadNotifications(true);
+      void loadNotifications();
     } catch {
       setPushError('Network error while sending notification.');
     } finally {
@@ -596,7 +602,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({ apiConne
         onClick={() => {
           const next = !open;
           setOpen(next);
-          if (next) void loadNotifications(true);
+          if (next) void loadNotifications();
         }}
         // Starts with the visible count, so the name matches what is on screen (WCAG 2.5.3)
         aria-label={unreadCount > 0 ? `${unreadCount > 99 ? '99+' : unreadCount} unread notifications` : 'Notifications'}

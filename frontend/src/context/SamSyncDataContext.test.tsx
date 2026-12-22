@@ -18,7 +18,8 @@ vi.mock('../api/client', async (importOriginal) => ({
 let authStatus = 'authenticated';
 vi.mock('../auth/RoleContext', () => ({ useRole: () => ({ role: 'Admin', authStatus }) }));
 
-const { SamSyncDataProvider, useSamSyncData } = await import('./SamSyncDataContext');
+const { SamSyncDataProvider } = await import('./SamSyncDataProvider');
+const { useSamSyncData } = await import('./SamSyncDataContext');
 
 describe('SamSyncDataProvider', () => {
   let container: HTMLDivElement;

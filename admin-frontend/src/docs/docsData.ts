@@ -67,12 +67,6 @@ export interface ConnectorMappingRow {
   upsertKey: string;
 }
 
-export interface MigrationRow {
-  script: string;
-  scope: string;
-  summary: string;
-}
-
 export interface RunbookItem {
   id: string;
   category: string;
@@ -814,36 +808,6 @@ export const CONNECTOR_TABLE_MAPPINGS: ConnectorMappingRow[] = [
   },
 ];
 
-export const DB_MIGRATIONS: MigrationRow[] = [
-  { script: 'db/001_schemas_and_roles.sql', scope: 'Foundation', summary: 'Creates shared, samsync, orbit, platform schemas and base least-privilege DB roles.' },
-  { script: 'db/002_init_40_tables.sql', scope: 'Core Platform', summary: 'Initializes canonical 40-table model across all four schemas with strict FK boundaries.' },
-  { script: 'db/003_role_permissions.sql .. 010', scope: 'Permissions & ORBIT', summary: 'Hardens role grants, ORBIT read snapshots, impersonation, and reporting extensions.' },
-  { script: 'db/011_admin_console_and_shared_pages.sql', scope: 'Admin Console', summary: 'Adds shared.page_overrides, shared.custom_pages, shared.impersonation_handoffs, and expands ck_audit_log_source_app with admin.' },
-  { script: 'db/012_connector_platform.sql', scope: 'Connector Control Plane', summary: 'Expands shared.platform_connections and ck_cases_source; adds shared.connection_datasets, shared.connector_records, platform.connection_secrets, platform.connector_test_logs, platform.outbound_sync_jobs.' },
-  { script: 'db/021_flexera_release_notes.sql', scope: 'Connector Control Plane', summary: 'Allows platform_type FlexeraDocs and adds shared.vendor_release_notes (one row per Flexera release notes page, keyed by URL).' },
-  { script: 'db/022_flexera_community_cases.sql', scope: 'Connector Control Plane', summary: "Allows platform_type FlexeraCommunity and case_source 'Flexera', and indexes Flexera cases by case number." },
-  { script: 'db/013_document_generator.sql', scope: 'Documents', summary: 'Document templates, themes, assets and immutable document snapshots (versions and frozen Final revisions).' },
-  { script: 'db/014 .. 020', scope: 'Accounts & ORBIT', summary: 'Password rules, account dropdown lookups and people lists, ORBIT account indicators and reads, account retirement, Snow Atlas health reads.' },
-  { script: 'db/023 .. 027', scope: 'Cases', summary: 'Snow Atlas reads for SAMSync, vendor case flag and ServiceNow updated time, release note saving, customer (vendor) reference, ServiceNow assignee.' },
-  { script: 'db/028 .. 031', scope: 'HOT customers & users', summary: 'HOT customer history, RAG levels and reasons, ORBIT reads of HOT customers, user sub-role.' },
-  { script: 'db/032_app_data_mode.sql', scope: 'Platform', summary: 'shared.app_settings and the live/demo data_mode switch (issue #140).' },
-  { script: 'db/033_case_ai_summaries.sql', scope: 'Cases (AI)', summary: 'shared.case_summaries (latest AI summary per case) and the ai_summaries_mode / ai_summaries_daily_limit settings (issue #141).' },
-  { script: 'db/034_case_categories.sql', scope: 'Cases (AI)', summary: 'Category, subcategory and who set them (AI or User) on shared.cases.' },
-  { script: 'db/035_renewal_workbench.sql', scope: 'Pending release', summary: 'Owner, next action, due date and outcome on renewals.' },
-  { script: 'db/036_document_review.sql', scope: 'Pending release', summary: 'Review status, reviewer, review time and note on documents.' },
-  { script: 'db/037_document_versions.sql', scope: 'Pending release', summary: 'Major.minor version numbers and change reason. Renumbers existing versions; redeploying old code does not undo it.' },
-  { script: 'db/038_renewal_product_allocations.sql', scope: 'Pending release', summary: 'Licence count per product on a renewal. Run before the new code.' },
-  { script: 'db/039_account_activities.sql', scope: 'Pending release', summary: 'samsync.account_activities table for the activity log. Run before the new code.' },
-  { script: 'db/040_user_session_version.sql', scope: 'Pending release', summary: 'shared.users.session_version, used to end sessions. Run before the new code, or sign-in fails.' },
-  { script: 'db/041_statement_of_work_type.sql', scope: 'Pending release', summary: 'Adds the Statement of Work document type. Without it the Statement of Work template is not seeded.' },
-  { script: 'db/042_xensam_and_cco_connections.sql', scope: 'Pending release', summary: 'Allows platform_type FlexeraCCO and Xensam, so their sign-ins can be saved and tested. Nothing is read from them yet.' },
-  { script: 'db/044_resolved_closed_cases_inactive.sql', scope: 'Pending release', summary: 'Marks cases whose state is Resolved or Closed as inactive. Data only; safe to re-run.' },
-  { script: 'db/045_one_built_in_rule_per_job.sql', scope: 'Pending release', summary: 'Allows one built-in automation rule per job; any duplicate is switched off and kept as a custom rule. Safe to re-run.' },
-  { script: 'db/046_contact_stakeholders.sql', scope: 'Pending release', summary: 'Stakeholder role and influence on contacts. Run before the new code.' },
-  { script: 'db/047_escalation_engine_grants.sql', scope: 'Pending release', summary: 'Lets the automation engine read HOT customers and their owners for escalations (issue #150). Grants only; safe to re-run.' },
-  { script: 'AdminSchemaBootstrapService.cs', scope: 'Startup Safety Net', summary: 'Idempotently verifies 011 and 012 objects + role grants on Admin.Api PostgreSQL startup.' },
-];
-
 export const RUNBOOK_COMMANDS: RunbookItem[] = [
   {
     id: 'health-status',
@@ -1005,7 +969,7 @@ export const REPO_MODULES: RepoModuleRow[] = [
   { path: 'backend/SamSync.Notifications/', stack: '.NET 10 Worker', responsibility: 'Outbox notification dispatcher triggered by internal engine wakeups.' },
   { path: 'admin-frontend/', stack: 'React 18 + Vite 6 + TS', responsibility: 'Admin Console UI compiled into Admin.Api/wwwroot (Users, API, Automation, Page Studio, Connections, Audit, Docs).' },
   { path: 'frontend/ & orbit-frontend/', stack: 'React + Vite', responsibility: 'SAMSync 2.0 workspace UI and ORBIT executive dashboard UI.' },
-  { path: 'db/001..040 + apply-db.ps1', stack: 'PostgreSQL 16 DDL', responsibility: 'Versioned idempotent SQL migrations and explicit CONNECTOR_TABLE_MAPPING.md ledger.' },
+  { path: 'db/NNN_*.sql + apply-db.ps1', stack: 'PostgreSQL 16 DDL', responsibility: 'Versioned idempotent SQL migrations and explicit CONNECTOR_TABLE_MAPPING.md ledger.' },
   { path: 'infra/main.bicep + *.bicepparam', stack: 'Azure Bicep', responsibility: 'ACA Environment, PostgreSQL, Key Vault RBAC, Managed Identities, Consumption Scheduled Job.' },
 ];
 

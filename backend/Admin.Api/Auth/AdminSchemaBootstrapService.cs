@@ -274,7 +274,7 @@ public sealed class AdminSchemaBootstrapService(
             CONSTRAINT uq_outbound_sync_jobs_idempotency UNIQUE (idempotency_key),
             CONSTRAINT ck_outbound_sync_jobs_source_app CHECK (source_app IN ('samsync', 'orbit', 'admin', 'automation')),
             CONSTRAINT ck_outbound_sync_jobs_operation CHECK (operation IN ('Create', 'Update')),
-            CONSTRAINT ck_outbound_sync_jobs_status CHECK (status IN ('Pending', 'Processing', 'Succeeded', 'Failed', 'DeadLetter'))
+            CONSTRAINT ck_outbound_sync_jobs_status CHECK (status IN ('Pending', 'Processing', 'Succeeded', 'Failed', 'DeadLetter', 'NotSent'))
         );
 
         CREATE INDEX IF NOT EXISTS ix_outbound_sync_jobs_poll

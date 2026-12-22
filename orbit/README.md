@@ -2,7 +2,7 @@
 
 Softcat's internal platform for customer health, cases and projects across the SAM teams.
 
-This copy uses made-up data only. Real Snow Atlas addresses are refused (`RealConnections` in `OrbitStore.cs`) until the security sign-off.
+This copy uses made-up data only. ORBIT has no connection forms or keys of its own: platforms are connected in the admin console (Connections), and ORBIT scores the Snow Atlas readings the connector platform stores.
 
 **Want to change something?** Open a team from `open-code` in Visual Studio Code. `All teams` shows every team, then the shared pages and the engine.
 
@@ -10,8 +10,8 @@ This copy uses made-up data only. Real Snow Atlas addresses are refused (`RealCo
 
 | Folder | What it is |
 |---|---|
-| `src/Orbit.Core` | The service: accounts, access, saving, the Snow Atlas connector and the health score. Nothing in it depends on Windows, so it can move to Azure `Json.cs`, `SnowAtlas.cs`, `TechHealth.cs`, `MadeUpAtlas.cs` and `agent-lifecycle.json` are also compiled into `backend/SamSyncOrbit.SnowAtlas` for the Admin console, so run `dotnet build SamSync.sln` and its tests when you change them |
-| `src/Orbit.Desktop` | The window people open. Shows the pages and locks customer keys with Windows |
+| `src/Orbit.Core` | The service: accounts, access, saving, the Snow Atlas reader and the health score. Nothing in it depends on Windows, so it can move to Azure `Json.cs`, `SnowAtlas.cs`, `TechHealth.cs`, `MadeUpAtlas.cs` and `agent-lifecycle.json` are also compiled into `backend/SamSyncOrbit.SnowAtlas` for the Admin console, so run `dotnet build SamSync.sln` and its tests when you change them |
+| `src/Orbit.Desktop` | The window people open. Shows the pages |
 | `src/Orbit.Web` | The Azure version: the same pages and rules in a browser, with SAMSync's sign-in and database |
 | `web` | The pages. Each team has its own folder in `web/northstar/teams` |
 | `open-code` | Opens one team's code, or everyone's, in Visual Studio Code |

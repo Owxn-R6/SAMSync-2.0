@@ -24,7 +24,7 @@ SAMSync covers accounts with ORBIT's health score and SAMSync's own warning sign
 | `backend/SamSyncOrbit.Documents` | Document generator: block schema, HTML rendering, sanitising, PDF through Gotenberg, Azure Blob storage |
 | `backend/*.Tests` | xUnit tests for each of the projects above |
 | `orbit/`, `orbit-frontend/` | ORBIT (its own solution, `orbit/Orbit.slnx`) and the nginx front door for its Azure version |
-| `db/` | Numbered PostgreSQL scripts (`001`–`040`) and `apply-db.ps1` |
+| `db/` | Numbered PostgreSQL scripts (`NNN_name.sql`) and `apply-db.ps1` |
 | `infra/` | Azure Bicep (`main.bicep`) and the dev deploy and rollback scripts |
 | `.github/workflows/` | CI and container builds (see below) |
 
@@ -67,7 +67,7 @@ To build and test ORBIT, run `orbit/build.ps1` on Windows. See [`orbit/README.md
 
 ## Database
 
-`db/apply-db.ps1 -PostgresServerName <server> -ResourceGroupName <group>` applies the numbered scripts in order (all but `014`) to the Azure dev database. Add `-Demo` to apply them to the separate demo database too. It records which scripts have run and skips them next time; `-DryRun` shows what would happen and `-Force` runs recorded scripts again. Before the first run on an existing database, read the note on `-Baseline` in the Admin console docs: it marks every script as run without running any. Script `014` is a one-off that you run by hand, as explained at the top of the file. Add a new script as the next number and add it to `apply-db.ps1`.
+`db/apply-db.ps1 -PostgresServerName <server> -ResourceGroupName <group>` applies the numbered scripts in order (all but `014`) to the Azure dev database. Add `-Demo` to apply them to the separate demo database too. It records which scripts have run and skips them next time; `-DryRun` shows what would happen and `-Force` runs recorded scripts again. Before the first run on an existing database, read the note on `-Baseline` in the Admin console docs: it marks every script as run without running any. Script `014` is a one-off that you run by hand, as explained at the top of the file. To add a script, create `db/NNN_name.sql` with the next free number and start it with a `--` comment saying what it does: the first paragraph of that comment is its entry in the Admin console docs. `apply-db.ps1` and the docs find it by themselves (a script to be run only by hand goes in `$manualScripts` in `apply-db.ps1`). The admin console's tests fail on a missing header or a number used twice.
 
 ## CI and deployment
 

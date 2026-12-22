@@ -3,6 +3,8 @@
 **/obj
 .git
 infra
-db
+# The admin console's docs list the db scripts at build time; nothing else in db/ is needed
+db/*
+!db/*.sql
 *.user
 *.suo

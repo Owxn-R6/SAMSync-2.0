@@ -346,7 +346,7 @@ export interface OutboundSyncJob {
   externalId: string | null;
   idempotencyKey: string;
   payloadJson: string;
-  status: 'Pending' | 'Processing' | 'Succeeded' | 'Failed' | 'DeadLetter' | string;
+  status: 'Pending' | 'Processing' | 'Succeeded' | 'Failed' | 'DeadLetter' | 'NotSent' | string;
   retryCount: number;
   maxRetries: number;
   nextAttemptAt: string;

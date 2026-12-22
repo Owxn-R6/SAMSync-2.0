@@ -20,6 +20,7 @@ import {
   Unlock,
   X,
 } from 'lucide-react';
+import { useOnChange } from '../components/useOnChange';
 import { useRecordDraft } from '../components/useRecordDraft';
 import { ApplicationVersionSelect } from '../components/ApplicationVersionSelect';
 import { VersionCompare } from '../components/VersionCompare';
@@ -152,7 +153,7 @@ export const DocumentDetailPage: React.FC = () => {
   const [change, setChange] = useState<'minor' | 'major'>('minor');
   const [revisionReason, setRevisionReason] = useState<string | null>(null);
   const [snapshots, setSnapshots] = useState<DocumentSnapshotSummary[]>([]);
-  const [snapshotsLoading, setSnapshotsLoading] = useState(false);
+  const [snapshotsLoading, setSnapshotsLoading] = useState(Boolean(id));
   const [downloadingSnapshotId, setDownloadingSnapshotId] = useState<string | null>(null);
 
   const [editingRec, setEditingRec] = useState<DocumentRecommendation | null>(null);
@@ -178,25 +179,24 @@ export const DocumentDetailPage: React.FC = () => {
     };
   }, [role]);
 
-  const loadSnapshots = useCallback(async () => {
-    if (!id) return;
-    setSnapshotsLoading(true);
-    try {
-      const list = await apiJson<DocumentSnapshotSummary[]>(
-        `/documents/${encodeURIComponent(id)}/snapshots`,
-        role
-      );
-      setSnapshots(Array.isArray(list) ? list : []);
-    } catch {
-      // Snapshots endpoint may be unavailable in pure offline mode without backend
-    } finally {
-      setSnapshotsLoading(false);
-    }
+  const fetchSnapshots = useCallback(() => {
+    if (!id) return Promise.resolve();
+    return apiJson<DocumentSnapshotSummary[]>(`/documents/${encodeURIComponent(id)}/snapshots`, role)
+      .then((list) => setSnapshots(Array.isArray(list) ? list : []))
+      .catch(() => {
+        // Snapshots endpoint may be unavailable in pure offline mode without backend
+      })
+      .finally(() => setSnapshotsLoading(false));
   }, [id, role]);
+  const loadSnapshots = () => {
+    setSnapshotsLoading(Boolean(id));
+    return fetchSnapshots();
+  };
+  useOnChange(fetchSnapshots, () => setSnapshotsLoading(Boolean(id)));
 
   useEffect(() => {
-    void loadSnapshots();
-  }, [loadSnapshots]);
+    void fetchSnapshots();
+  }, [fetchSnapshots]);
 
   useEffect(() => {
     if (tab === 'servers') void loadServers().catch(() => {});

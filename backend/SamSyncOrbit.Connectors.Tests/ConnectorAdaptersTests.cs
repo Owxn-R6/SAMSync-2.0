@@ -92,7 +92,7 @@ public sealed class ConnectorAdaptersTests
             return new HttpResponseMessage(HttpStatusCode.NotFound);
         });
 
-        var adapter = new ServiceNowConnectorAdapter(validator, new MockConnectorHttpClientFactory(mockHandler));
+        var adapter = new ServiceNowConnectorAdapter(validator, new MockConnectorHttpClientFactory(mockHandler), sendingEnabled: true);
         var ctx = new ConnectorConnectionContext(
             ConnectionId: Guid.NewGuid(),
             PlatformType: "ServiceNow",

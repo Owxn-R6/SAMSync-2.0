@@ -7,6 +7,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using SamSyncOrbit.Connectors.Abstractions;
+using SamSyncOrbit.Connectors.Adapters;
 using SamSyncOrbit.Connectors.Security;
 using SamSyncOrbit.SharedData;
 
@@ -16,14 +18,17 @@ internal sealed class AutomationTestHostFactory : WebApplicationFactory<Program>
 {
     private readonly string _dbName = $"automation-tests-{Guid.NewGuid():N}";
     private readonly string? _internalKey;
+    private readonly bool _serviceNowSending;
     private readonly Func<HttpRequestMessage, HttpResponseMessage> _httpHandler;
 
     public AutomationTestHostFactory(
         Func<HttpRequestMessage, HttpResponseMessage> httpHandler,
-        string? internalKey = null)
+        string? internalKey = null,
+        bool serviceNowSending = true)
     {
         _httpHandler = httpHandler;
         _internalKey = internalKey;
+        _serviceNowSending = serviceNowSending;
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -51,6 +56,14 @@ internal sealed class AutomationTestHostFactory : WebApplicationFactory<Program>
             services.RemoveAll<IConnectorHttpClientFactory>();
             services.AddSingleton<IConnectorHttpClientFactory>(
                 new StubConnectorHttpClientFactory(new StubHttpMessageHandler(_httpHandler)));
+
+            // The engine's send mechanics are still tested, against the stub. The app itself never turns this on (issue #21).
+            // Registered last, so it replaces the real ServiceNow adapter in the registry.
+            if (_serviceNowSending)
+            {
+                services.AddSingleton<IConnectorAdapter>(sp => new ServiceNowConnectorAdapter(
+                    sp.GetRequiredService<OutboundUrlValidator>(), sp.GetRequiredService<IConnectorHttpClientFactory>(), sendingEnabled: true));
+            }
         });
     }
 

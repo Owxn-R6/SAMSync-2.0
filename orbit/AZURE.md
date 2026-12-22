@@ -1,6 +1,6 @@
 # ORBIT in Azure, next to SAMSync
 
-**Made-up data only** until Softcat's security sign-off. Real Snow Atlas addresses are refused in the code (`RealConnections` in `OrbitStore.cs`).
+**Made-up data only** until Softcat's security sign-off. ORBIT connects to no platform itself: connections are set up in the admin console.
 
 ## How it fits
 
@@ -37,7 +37,7 @@ These are the same two the old ORBIT used, so the address hasn't changed. The ol
 
 To go back, run it again with the tag from before.
 
-It copies the database connection and sign-in key from SAMSync's own app without showing them, and makes ORBIT's lock key the first time.
+It copies the database connection and sign-in key from SAMSync's own app without showing them.
 
 ## Check it
 
@@ -60,8 +60,6 @@ GRANT INSERT ON shared.audit_log TO orbit_app;
 GRANT SELECT, INSERT, UPDATE ON orbit.configurations TO orbit_app;
 ```
 
-- Key Vault: set `ORBIT_VAULT_KEY`, and give `mi-orbit-api-dev` **Key Vault Crypto Service Encryption User** on that one key. Connect the customers again afterwards.
 - `SSL Mode=VerifyFull` in the database connection, so ORBIT also checks it's talking to the right one.
 - Database backups we have practised restoring.
 - Take the made-up customers out: `--build-arg DEMO=false`, and the ones in `web`. Anybody on the VPN can open the pages themselves before signing in, so they must never hold a real name.
-- Then change `RealConnections`.
