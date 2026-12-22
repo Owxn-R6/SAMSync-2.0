@@ -14,8 +14,8 @@
 --
 -- DRY RUN by default: prints what it would remove, then rolls back. To remove for real, in the same session:
 --     SET demo_cleanup.commit = 'on';
--- psql example (PowerShell):
---     psql "<live connection string>" -c "SET demo_cleanup.commit = 'on'" -f db/ops/remove-made-up-data-from-live.sql
+-- psql example (PowerShell). Leave the password out of the connection string: psql asks for it.
+--     psql "host=<server>.postgres.database.azure.com dbname=samsync_orbit_dev user=pgadmin sslmode=require" -c "SET demo_cleanup.commit = 'on'" -f db/ops/remove-made-up-data-from-live.sql
 -- =============================================================================
 
 BEGIN;
