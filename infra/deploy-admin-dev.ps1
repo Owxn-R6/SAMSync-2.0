@@ -7,13 +7,21 @@ param(
     [string]$SamSyncSiteAppName = 'ca-samsync-site-dev',
     [string]$OrbitSiteAppName = 'ca-orbit-site-dev',
     [string]$N8nAppName = 'ca-n8n-dev',
-    [string]$AllowedClientIp = '',
+    [string]$AllowedClientIp = $env:ALLOWED_CLIENT_IP,
     [string]$Tag = 'admin-console',
     [string]$GhcrOwner = 'owxn-r6',
+    [switch]$AllowPublicAdmin,
     [switch]$WhatIfOnly
 )
 
 $ErrorActionPreference = 'Stop'
+
+if ([string]::IsNullOrWhiteSpace($AllowedClientIp)) {
+    if (-not $AllowPublicAdmin) {
+        throw 'Set $env:ALLOWED_CLIENT_IP (the VPN CIDR) or pass -AllowedClientIp. To publish the Admin console to the whole internet on purpose, pass -AllowPublicAdmin.'
+    }
+    Write-Warning 'No IP allowlist: the Admin console will be reachable from the whole internet.'
+}
 
 function Invoke-AzOptional {
     param([scriptblock]$Action)
