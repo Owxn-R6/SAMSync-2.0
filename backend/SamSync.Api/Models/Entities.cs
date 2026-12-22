@@ -389,27 +389,6 @@ public sealed class MasterServer
     public List<ServerAutomation> Automations { get; set; } = [];
 }
 
-public sealed class BugReport
-{
-    public string Id { get; set; } = string.Empty;
-    public string Title { get; set; } = string.Empty;
-    public string Description { get; set; } = string.Empty;
-    public bool Repeatable { get; set; }
-    public string Severity { get; set; } = "Medium";
-    public string CreatedBy { get; set; } = string.Empty;
-    public string CreatedOn { get; set; } = string.Empty;
-}
-
-public sealed class FeatureRequest
-{
-    public string Id { get; set; } = string.Empty;
-    public string Title { get; set; } = string.Empty;
-    public string Description { get; set; } = string.Empty;
-    public string Priority { get; set; } = "Medium";
-    public string RequestedBy { get; set; } = string.Empty;
-    public string CreatedOn { get; set; } = string.Empty;
-}
-
 public sealed class SupportCase
 {
     public string Id { get; set; } = string.Empty;

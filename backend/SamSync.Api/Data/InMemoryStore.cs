@@ -174,26 +174,6 @@ public sealed class InMemoryStore
         }
     ];
 
-    public List<BugReport> Bugs { get; } =
-    [
-        new()
-        {
-            Id = "bug-001", Title = "Server Overview marked Success automations as Critical Red in legacy app",
-            Description = "Resolved in SAMSync 2.0.", Repeatable = true, Severity = "Medium",
-            CreatedBy = "Samira Patel", CreatedOn = "2026-11-20"
-        }
-    ];
-
-    public List<FeatureRequest> Features { get; } =
-    [
-        new()
-        {
-            Id = "ftr-001", Title = "Unified login with internal colleague web app",
-            Description = "Share Entra ID OIDC SSO and customer crosswalk across both portals.",
-            Priority = "High", RequestedBy = "Owen Harrison", CreatedOn = "2026-11-15"
-        }
-    ];
-
     public List<AppUser> Users { get; } =
     [
         new() { Id = "usr-001", FullName = "Owen Harrison", Email = "owenha@softcat.com", Role = Roles.Admin, TeamName = "SAM Technical", Specialties = "Snow SLM, Atlas, Architecture", ServiceNowId = "sn-usr-101", IsActive = true },

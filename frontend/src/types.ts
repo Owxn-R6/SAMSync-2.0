@@ -454,25 +454,6 @@ export interface MasterServer {
   }[];
 }
 
-export interface BugReport {
-  id: string;
-  title: string;
-  description: string;
-  repeatable: boolean;
-  severity: 'Low' | 'Medium' | 'High';
-  createdBy: string;
-  createdOn: string;
-}
-
-export interface FeatureRequest {
-  id: string;
-  title: string;
-  description: string;
-  priority: 'Low' | 'Medium' | 'High';
-  requestedBy: string;
-  createdOn: string;
-}
-
 /** Issue #141: an AI summary of a ServiceNow case. Advisory only. */
 export interface CaseAiSummary {
   status: 'Pending' | 'Ready' | 'Failed';

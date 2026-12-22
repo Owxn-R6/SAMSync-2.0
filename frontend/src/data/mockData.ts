@@ -4,10 +4,8 @@ import {
   AccountProduct,
   AccountRenewal,
   AppUser,
-  BugReport,
   ConsultancyProject,
   ConsultancyTask,
-  FeatureRequest,
   MasterServer,
   SamDocument,
   ServiceNowAccountMapping,
@@ -705,55 +703,6 @@ export const mockServers: MasterServer[] = [
     automations: [
       { automationName: 'Snowpack Processing', lastRunStatus: 'Failed', lastRunTime: '2026-12-02 05:30' },
     ],
-  },
-];
-
-export const mockBugs: BugReport[] = [
-  {
-    id: 'bug-001',
-    title: 'Server Overview marked Success automations as Critical Red in legacy app',
-    description: 'Resolved in SAMSync 2.0: Success now displays Green and Failed displays Red.',
-    repeatable: true,
-    severity: 'Medium',
-    createdBy: 'Samira Patel',
-    createdOn: '2026-11-20',
-  },
-  {
-    id: 'bug-002',
-    title: 'Contact import staging skipped rows with hyphenated domains',
-    description: 'Needs strict email validator check before promotion.',
-    repeatable: true,
-    severity: 'High',
-    createdBy: 'Owen Harrison',
-    createdOn: '2026-11-29',
-  },
-  {
-    id: 'bug-003',
-    title: 'Project Tasks status defaulted to blank during auto-create',
-    description: 'Fixed by enforcing default status in SAMSync 2.0.',
-    repeatable: false,
-    severity: 'Low',
-    createdBy: 'Alex Mercer',
-    createdOn: '2026-11-25',
-  },
-];
-
-export const mockFeatures: FeatureRequest[] = [
-  {
-    id: 'ftr-001',
-    title: 'Unified login with internal colleague web app',
-    description: 'Share Entra ID OIDC SSO and customer crosswalk across both portals.',
-    priority: 'High',
-    requestedBy: 'Owen Harrison',
-    createdOn: '2026-11-15',
-  },
-  {
-    id: 'ftr-002',
-    title: 'In-browser HTML preview before PDF export',
-    description: 'Allow consultants to review rendered Healthcheck sections before generating PDF.',
-    priority: 'Medium',
-    requestedBy: 'Alex Mercer',
-    createdOn: '2026-11-26',
   },
 ];
 

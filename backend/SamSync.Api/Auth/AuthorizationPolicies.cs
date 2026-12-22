@@ -41,9 +41,6 @@ public static class AuthorizationPolicies
     public const string MappingsWrite = "MappingsWrite";
     public const string MappingsDelete = "MappingsDelete";
 
-    public const string BugsRead = "BugsRead";
-    public const string BugsWrite = "BugsWrite";
-    public const string BugsDelete = "BugsDelete";
 
     public const string PagesRead = "PagesRead";
     public const string PagesWrite = "PagesWrite";
@@ -136,9 +133,6 @@ public static class AuthorizationPolicies
         RequireRoleOrScope(options, MappingsWrite, [Roles.Admin, Roles.Lead, Roles.Support], "mappings:write");
         RequireRoleOrScope(options, MappingsDelete, [Roles.Admin, Roles.Lead], "mappings:delete");
 
-        RequireRoleOrScope(options, BugsRead, Roles.All, "bugs:read");
-        RequireRoleOrScope(options, BugsWrite, [Roles.Admin, Roles.Lead, Roles.Consultant, Roles.Support], "bugs:write");
-        RequireRoleOrScope(options, BugsDelete, [Roles.Admin, Roles.Lead], "bugs:delete");
 
         RequireRoleOrScope(options, PagesRead, Roles.All, "pages:read");
         RequireRoleOrScope(options, PagesWrite, [Roles.Admin, Roles.Lead], "pages:write");
