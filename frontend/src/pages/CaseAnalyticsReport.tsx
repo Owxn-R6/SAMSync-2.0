@@ -10,13 +10,19 @@ import { escapeCsvCell } from '../utils/csv';
 // Issue #174: figures from GET /api/reports/case-analytics (worked out on the server, see CaseAnalytics.cs).
 
 interface CloseTimeRow { name: string; closed: number; medianDays: number }
+interface AgeingRow { name: string; days0To7: number; days8To30: number; days31To90: number; over90: number; total: number }
+interface TrendRow { id: string; name: string; counts: number[]; total: number }
 export interface CaseAnalyticsData {
   from: string;
   to: string;
   previousFrom: string;
   previousTo: string;
   months: { month: string; opened: number; closed: number }[];
-  ageing: { priority: string; days0To7: number; days8To30: number; days31To90: number; over90: number; total: number }[];
+  ageing: AgeingRow[];
+  ageingByOwner: AgeingRow[];
+  vendor: { source: string; closed: number; medianDays: number; open: number; medianOpenDays: number }[];
+  categoryTrend: TrendRow[];
+  customerMonthly: TrendRow[];
   closeByPriority: CloseTimeRow[];
   closeByCategory: CloseTimeRow[];
   topCustomers: { accountId: string; accountName: string; current: number; previous: number }[];
@@ -56,6 +62,64 @@ function downloadCsv(file: string, header: string[], rows: (string | number)[][]
   a.click();
   URL.revokeObjectURL(url);
 }
+
+const CUSTOMER_ROWS = 20;
+
+const AgeingTable: React.FC<{ label: string; rows: AgeingRow[] }> = ({ label, rows }) => (
+  <div className="table-wrap">
+    <table className="data-table">
+      <thead>
+        <tr>
+          <th>{label}</th>
+          {BANDS.map((b) => <th key={b.key}>{b.label}</th>)}
+          <th>Total</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((a) => (
+          <tr key={a.name}>
+            <td className="cell-name">{a.name}</td>
+            {BANDS.map((b) => <td key={b.key}>{a[b.key]}</td>)}
+            <td>{a.total}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+);
+
+/** Rows against months, each cell tinted by its count (one hue, darker is more); the number is always shown. */
+const MonthTable: React.FC<{ label: string; months: string[]; rows: TrendRow[]; link?: (id: string) => string }> = ({ label, months, rows, link }) => {
+  const max = Math.max(1, ...rows.flatMap((r) => r.counts));
+  return (
+    <div className="table-wrap">
+      <table className="data-table">
+        <thead>
+          <tr>
+            <th>{label}</th>
+            {months.map((m) => <th key={m}>{m}</th>)}
+            <th>Total</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.id}>
+              <td className="cell-name">{link ? <Link to={link(r.id)} className="table-link">{r.name}</Link> : r.name}</td>
+              {r.counts.map((n, i) => (
+                <td key={months[i]} style={n ? { background: `color-mix(in srgb, var(--accent) ${Math.round((n / max) * 40)}%, transparent)` } : undefined}>
+                  {n}
+                </td>
+              ))}
+              <td>{r.total}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+};
+
+const ageingCsv = (rows: AgeingRow[]) => rows.map((a) => [a.name, ...BANDS.map((b) => a[b.key]), a.total]);
 
 /** Horizontal bars, one row per label, one or two series, scaled to the largest value. */
 const Bars: React.FC<{ rows: { label: string; values: number[] }[]; series: string[]; format?: (n: number) => string }> = ({
@@ -120,6 +184,7 @@ export const CaseAnalyticsReport: React.FC = () => {
   const [filters, setFilters] = useState<Filters>(defaultFilters);
   const [data, setData] = useState<CaseAnalyticsData | null>(null);
   const [error, setError] = useState('');
+  const [search, setSearch] = useState('');
   const canExport = can('reporting:export');
 
   const owners = useMemo(() => [...new Set(cases.map((c) => c.assignedUser).filter(Boolean))].sort(), [cases]);
@@ -151,6 +216,9 @@ export const CaseAnalyticsReport: React.FC = () => {
   const ageingTotals = data
     ? BANDS.map((b) => ({ label: b.label, values: [data.ageing.reduce((s, a) => s + a[b.key], 0)] }))
     : [];
+  const months = data?.months.map((m) => m.month) ?? [];
+  const trendCsv = (rows: TrendRow[]) => rows.map((r) => [r.name, ...r.counts, r.total]);
+  const matches = data?.customerMonthly.filter((c) => c.name.toLowerCase().includes(search.trim().toLowerCase())) ?? [];
 
   return (
     <div>
@@ -236,29 +304,86 @@ export const CaseAnalyticsReport: React.FC = () => {
               downloadCsv(
                 file('ageing'),
                 ['Priority', ...BANDS.map((b) => b.label), 'Total'],
-                data.ageing.map((a) => [a.priority, ...BANDS.map((b) => a[b.key]), a.total])
+                ageingCsv(data.ageing)
               )
             }
           >
             <Bars series={['Open cases']} rows={ageingTotals} />
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Priority</th>
-                  {BANDS.map((b) => <th key={b.key}>{b.label}</th>)}
-                  <th>Total</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.ageing.map((a) => (
-                  <tr key={a.priority}>
-                    <td>{a.priority}</td>
-                    {BANDS.map((b) => <td key={b.key}>{a[b.key]}</td>)}
-                    <td>{a.total}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <AgeingTable label="Priority" rows={data.ageing} />
+          </Section>
+
+          <Section
+            title="Open case ageing by owner"
+            note="Cases open today, whatever the date range."
+            canExport={canExport}
+            empty={data.ageingByOwner.length === 0}
+            onExport={() => downloadCsv(file('ageing-by-owner'), ['Owner', ...BANDS.map((b) => b.label), 'Total'], ageingCsv(data.ageingByOwner))}
+          >
+            <AgeingTable label="Owner" rows={data.ageingByOwner} />
+          </Section>
+
+          <Section
+            title="Vendor case turnaround"
+            note="Days from raising a vendor case to closing it, for those closed in the date range. Vendor response times aren't recorded."
+            canExport={canExport}
+            empty={data.vendor.length === 0}
+            onExport={() =>
+              downloadCsv(
+                file('vendor-turnaround'),
+                ['Source', 'Closed', 'Median days to close', 'Open now', 'Median days open'],
+                data.vendor.map((v) => [v.source, v.closed, v.closed ? v.medianDays : '', v.open, v.open ? v.medianOpenDays : ''])
+              )
+            }
+          >
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr><th>Source</th><th>Closed</th><th>Median days to close</th><th>Open now</th><th>Median days open</th></tr>
+                </thead>
+                <tbody>
+                  {data.vendor.map((v) => (
+                    <tr key={v.source}>
+                      <td>{v.source}</td>
+                      <td>{v.closed}</td>
+                      <td>{v.closed ? days(v.medianDays) : '—'}</td>
+                      <td>{v.open}</td>
+                      <td>{v.open ? days(v.medianOpenDays) : '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Section>
+
+          <Section
+            title="Cases opened by category per month"
+            canExport={canExport}
+            empty={data.categoryTrend.length === 0}
+            onExport={() => downloadCsv(file('category-trend'), ['Category', ...months, 'Total'], trendCsv(data.categoryTrend))}
+          >
+            <MonthTable label="Category" months={months} rows={data.categoryTrend} />
+          </Section>
+
+          <Section
+            title="Cases opened per customer per month"
+            note="Unmapped ServiceNow cases are left out. The export has every customer."
+            canExport={canExport}
+            empty={data.customerMonthly.length === 0}
+            onExport={() => downloadCsv(file('customer-volume'), ['Customer', ...months, 'Total'], trendCsv(data.customerMonthly))}
+          >
+            <input
+              className="input"
+              type="search"
+              aria-label="Search customers"
+              placeholder="Search customers"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              style={{ marginBottom: 12 }}
+            />
+            <p className="page-desc" aria-live="polite">
+              Showing {Math.min(matches.length, CUSTOMER_ROWS)} of {matches.length} customers.
+            </p>
+            <MonthTable label="Customer" months={months} rows={matches.slice(0, CUSTOMER_ROWS)} link={(id) => `/accounts/${id}`} />
           </Section>
 
           {(

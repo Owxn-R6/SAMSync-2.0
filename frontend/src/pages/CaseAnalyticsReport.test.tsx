@@ -15,7 +15,14 @@ const figures: CaseAnalyticsData = {
     { month: '2026-01', opened: 4, closed: 2 },
     { month: '2026-02', opened: 1, closed: 3 },
   ],
-  ageing: [{ priority: 'P1', days0To7: 1, days8To30: 0, days31To90: 2, over90: 1, total: 4 }],
+  ageing: [{ name: 'P1', days0To7: 1, days8To30: 0, days31To90: 2, over90: 1, total: 4 }],
+  ageingByOwner: [{ name: 'Sam', days0To7: 1, days8To30: 0, days31To90: 2, over90: 1, total: 4 }],
+  vendor: [{ source: 'Flexera', closed: 0, medianDays: 0, open: 2, medianOpenDays: 12 }],
+  categoryTrend: [{ id: 'Licensing', name: 'Licensing', counts: [4, 1], total: 5 }],
+  customerMonthly: [
+    { id: 'a1', name: 'Contoso', counts: [3, 1], total: 4 },
+    { id: 'a2', name: 'Fabrikam', counts: [1, 0], total: 1 },
+  ],
   closeByPriority: [{ name: 'P1', closed: 4, medianDays: 2.5 }],
   closeByCategory: [{ name: 'Licensing', closed: 4, medianDays: 2.5 }],
   topCustomers: [{ accountId: 'a1', accountName: 'Contoso', current: 5, previous: 2 }],
@@ -77,6 +84,22 @@ describe('CaseAnalyticsReport', () => {
     expect(top.textContent).toContain('2025-10-02 to 2025-12-31');
   });
 
+  it('shows owner ageing, vendor turnaround, category trend and searchable customer volume', async () => {
+    await render();
+    const body = (name: string) => section(name).querySelector('tbody')!.textContent;
+    expect(body('Open case ageing by owner')).toBe('Sam10214');
+    expect(body('Vendor case turnaround')).toBe('Flexera0—212');
+    expect(body('Cases opened by category per month')).toBe('Licensing415');
+
+    const name = 'Cases opened per customer per month';
+    const search = section(name).querySelector<HTMLInputElement>('input[type="search"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, 'fab');
+      search.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(body(name)).toBe('Fabrikam101');
+  });
+
   it('sends the filters to the server', async () => {
     await render();
     const source = container.querySelector<HTMLSelectElement>('select[aria-label="Source"]')!;
@@ -91,7 +114,7 @@ describe('CaseAnalyticsReport', () => {
     canExport = false;
     await render();
     const exports = [...container.querySelectorAll('section button')] as HTMLButtonElement[];
-    expect(exports).toHaveLength(5);
+    expect(exports).toHaveLength(9);
     expect(exports.every((b) => b.disabled)).toBe(true);
   });
 });

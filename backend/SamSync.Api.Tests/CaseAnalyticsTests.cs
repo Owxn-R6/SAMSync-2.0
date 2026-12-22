@@ -68,9 +68,9 @@ public sealed class CaseAnalyticsTests(WebApplicationFactory<Program> factory) :
             Case("2026-06-01", "2026-06-02", priority: "P2"), // closed: not ageing
         ]);
 
-        var p1 = r.Ageing.Single(a => a.Priority == "P1");
+        var p1 = r.Ageing.Single(a => a.Name == "P1");
         Assert.Equal((1, 1, 0, 0, 2), (p1.Days0To7, p1.Days8To30, p1.Days31To90, p1.Over90, p1.Total));
-        var p2 = r.Ageing.Single(a => a.Priority == "P2");
+        var p2 = r.Ageing.Single(a => a.Name == "P2");
         Assert.Equal((0, 0, 0, 1, 1), (p2.Days0To7, p2.Days8To30, p2.Days31To90, p2.Over90, p2.Total));
     }
 
@@ -129,6 +129,45 @@ public sealed class CaseAnalyticsTests(WebApplicationFactory<Program> factory) :
         Assert.Equal(1, Run(cases, owner: "sam").Months[0].Opened);
         Assert.Equal(1, Run(cases, source: "Flexera").Months[0].Opened);
         Assert.Equal(1, Run(cases, category: CaseAnalytics.Uncategorised).Months[0].Opened);
+    }
+
+    [Fact]
+    public void Ageing_by_owner_puts_the_busiest_first_and_names_the_unassigned()
+    {
+        var r = Run([Case("2026-06-30", owner: ""), Case("2026-06-30", owner: "Sam"), Case("2026-01-01", owner: "sam")]);
+
+        Assert.Equal([("Sam", 2), (CaseAnalytics.Unassigned, 1)], r.AgeingByOwner.Select(a => (a.Name, a.Total)));
+        Assert.Equal(1, r.AgeingByOwner[0].Over90);
+    }
+
+    [Fact]
+    public void Vendor_turnaround_uses_only_vendor_cases()
+    {
+        SupportCase Vendor(string opened, string closed = "")
+        {
+            var c = Case(opened, closed, source: "Flexera");
+            c.IsVendorCase = true;
+            return c;
+        }
+        var r = Run([Vendor("2026-04-01", "2026-04-03"), Vendor("2026-04-01", "2026-04-07"), Vendor("2026-06-20"), Case("2026-04-01", "2026-05-30")]);
+
+        Assert.Equal([new CaseAnalytics.VendorRow("Flexera", 2, 4, 1, 10)], r.Vendor);
+    }
+
+    [Fact]
+    public void Monthly_trends_count_cases_opened_per_category_and_customer()
+    {
+        var r = Run([
+            Case("2026-04-01", category: "Licensing"), Case("2026-06-01", category: "Licensing"),
+            Case("2026-05-01", accountId: "", account: ""), // no customer: in the category trend only
+            Case("2026-03-31"), // before the range
+        ]);
+
+        Assert.Equal(["Licensing", CaseAnalytics.Uncategorised], r.CategoryTrend.Select(t => t.Name));
+        Assert.Equal([1, 0, 1], r.CategoryTrend[0].Counts);
+        var contoso = Assert.Single(r.CustomerMonthly);
+        Assert.Equal(("Contoso", 2), (contoso.Name, contoso.Total));
+        Assert.Equal([1, 0, 1], contoso.Counts);
     }
 
     [Fact]
