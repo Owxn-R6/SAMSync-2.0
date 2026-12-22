@@ -129,10 +129,11 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         lock (store.Accounts) account = store.Accounts.FirstOrDefault(a => a.Id == accountId);
         if (account is null) return Task.FromResult<OrbitIndicators?>(null);
         if (store.OrbitIndicatorRows is not { } rows) return Task.FromResult<OrbitIndicators?>(new OrbitIndicators { Status = OrbitIndicatorReader.Unavailable });
-        var row = rows.FirstOrDefault(r => r.CustomerName == account.Name)
-            ?? rows.FirstOrDefault(r => string.Equals(r.CustomerName.Trim(), account.Name.Trim(), StringComparison.OrdinalIgnoreCase));
-        return Task.FromResult<OrbitIndicators?>(OrbitIndicatorReader.Map(row));
+        return Task.FromResult<OrbitIndicators?>(OrbitIndicatorReader.Map(OrbitIndicatorReader.ByName(rows)(account.Name)));
     }
+
+    public Task<IReadOnlyList<OrbitIndicatorRow>> GetOrbitIndicatorRowsAsync(CancellationToken ct = default)
+        => Task.FromResult<IReadOnlyList<OrbitIndicatorRow>>(store.OrbitIndicatorRows ?? []);
 
     // No settings table without the database, so callers use their defaults.
     public Task<string?> GetAppSettingAsync(string key, CancellationToken ct = default) => Task.FromResult<string?>(null);

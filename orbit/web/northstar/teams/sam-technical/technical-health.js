@@ -37,14 +37,15 @@ const RULES = {};
 const evenRound = (v) => { const f = Math.floor(v), d = v - f; return Math.abs(d - 0.5) < 1e-9 ? f + (f % 2) : Math.round(v); };   // the engine rounds halves to even
 // The rules in force for a customer: their own if set, otherwise what came with the reading
 const ruleOf = (c) => { const x = c.th || c.held, b = (x && x.base) || { target: x ? x.target : 70, days: (x && x.days) || 7 }; return { target: b.target, days: b.days, ...RULES[c.n] }; };
+// KEEP IN STEP: Rescore() in TechHealth.cs. ORBIT saves that score, and SAMSync shows it, so the two have to give the same number.
 // Works the score out again for different rules. x is changed, so pass a copy if it's only to look (see tgtPreview in settings.js). x.base keeps the original rules, so they can be put back
 function rescore(x, r) {
   x.base = x.base || { target: x.target, days: x.days || 7, trend: x.trend, past: x.past };
   const n = x.seen ? x.seen[r.days] : r.days === (x.days || 7) ? x.reporting : null, cov = (x.parts || []).find((p) => p.key === 'coverage');
   if (n == null || !x.devices || !cov || cov.got == null) return x;
   const pct = (100 * n) / x.devices, got = covPts(pct, r.target), low = pct < r.target, whole = Math.floor(pct), num = (v) => v.toLocaleString('en-GB');
-  Object.assign(x, { reporting: n, days: r.days, target: r.target, reportingPct: Math.round(pct * 10) / 10 });
-  Object.assign(cov, { got: Math.round(got * 10) / 10, note: `${whole}% of ${num(x.devices)} active devices reporting (target ${r.target}%)` });
+  Object.assign(x, { reporting: n, days: r.days, target: r.target, reportingPct: evenRound(pct * 10) / 10 });
+  Object.assign(cov, { got: evenRound(got * 10) / 10, note: `${whole}% of ${num(x.devices)} active devices reporting (target ${r.target}%)` });
   // Parts that couldn't be measured are left out and the rest scaled up to 100. With under 40 points measurable there's no score at all
   const on = x.parts.filter((p) => p.got != null), max = on.reduce((s, p) => s + p.max, 0); let score = max >= 40 ? evenRound((100 * on.reduce((s, p) => s + p.got, 0)) / max) : null;
   // Never green while they're under their own target, however good the rest is. 75 and 50 are the bands, as in TechHealth.cs

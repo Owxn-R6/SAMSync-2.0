@@ -348,6 +348,9 @@ public sealed class PostgresSamSyncRepository(
         return await OrbitIndicatorReader.ReadAsync(db.Database.GetDbConnection(), name, ct);
     }
 
+    public Task<IReadOnlyList<OrbitIndicatorRow>> GetOrbitIndicatorRowsAsync(CancellationToken ct = default)
+        => OrbitIndicatorReader.ReadAllAsync(db.Database.GetDbConnection(), ct);
+
     public Task<string?> GetAppSettingAsync(string key, CancellationToken ct = default)
         => db.AppSettings.AsNoTracking().Where(x => x.Key == key).Select(x => x.Value).FirstOrDefaultAsync(ct);
 

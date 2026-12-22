@@ -19,7 +19,8 @@ import { apiJson } from '../api/client';
 import { DataQualityReport, RoleName, renewalNeedsFollowUp } from '../types';
 import { casePriorityRank, casePriorityTone, isUnmappedServiceNowCase } from '../data/caseColumns';
 import { defaultHomeScope, HomeScope, isMyAccount, isMyCase, isMyProject, useMe } from '../data/mine';
-import { HEALTH_DOT, firedSignals, useAccountHealth } from '../components/accountHealth';
+import { HealthDot } from '../components/HealthDot';
+import { byRisk, firedSignals, isAtRisk, useAccountHealth } from '../components/accountHealth';
 import { LitBar } from '../components/LitBar';
 import { localDate } from '../utils/localDate';
 
@@ -153,11 +154,11 @@ export const HomePage: React.FC = () => {
   const shownCases = openCases.slice(0, HOME_CASE_LIMIT);
   const pendingMappings = mappings.filter((m) => m.status === 'Pending');
   const activeProjects = projects.filter((p) => p.status !== 'Completed');
-  // Red then Amber, lowest score first, leaving out retired customers
+  // ORBIT's Red and Amber customers, lowest score first, then unscored ones with warning signs. Retired customers are left out
   const atRisk = accounts
-    .filter((a) => !a.isRetired && health[a.id] && health[a.id].rag !== 'Green')
+    .filter((a) => !a.isRetired && health[a.id] && isAtRisk(health[a.id]))
     .map((a) => ({ account: a, health: health[a.id] }))
-    .sort((x, y) => x.health.score - y.health.score);
+    .sort((x, y) => byRisk(x.health, y.health));
   const sections = HOME_SECTIONS[role] ?? HOME_SECTIONS.ReadOnly;
   const shows = (section: Section) => sections.includes(section);
   const attention =
@@ -244,13 +245,9 @@ export const HomePage: React.FC = () => {
               <Link key={account.id} to={`/accounts/${account.id}`} className="triage-item">
                 <div>
                   <div className="triage-item-title">{account.name}</div>
-                  <div className="triage-item-meta">{firedSignals(h).map((x) => x.label).join(' \u2022 ')}</div>
+                  <div className="triage-item-meta">{firedSignals(h).map((x) => x.label).join(' \u2022 ') || 'Low health score in ORBIT'}</div>
                 </div>
-                <span className="status-inline">
-                  <span className={`status-dot ${HEALTH_DOT[h.rag]}`} aria-hidden="true" />
-                  <span>{h.rag}</span>
-                  <span className="mono-id">{h.score}</span>
-                </span>
+                <HealthDot health={h} />
               </Link>
             ))}
           </Panel>

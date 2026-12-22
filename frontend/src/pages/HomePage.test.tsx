@@ -45,12 +45,12 @@ vi.mock('../api/client', () => ({
   apiJson: (path: string) => Promise.resolve(path === '/data-quality' ? { total: 3, checks: [] } : []),
 }));
 vi.mock('../context/SamSyncDataContext', () => ({ useSamSyncData: () => data }));
-const sig = (label: string, fired = true) => ({ key: label, label, fired, value: '', points: fired ? 10 : 0 });
+const sig = (label: string, fired = true) => ({ key: label, label, fired, value: '' });
 const health = {
-  a1: { accountId: 'a1', score: 50, rag: 'Red', signals: [sig('Currently HOT'), sig('Open P1/P2 cases', false)] },
-  a2: { accountId: 'a2', score: 75, rag: 'Amber', signals: [sig('Renewal due, no notice served')] },
-  a3: { accountId: 'a3', score: 100, rag: 'Green', signals: [] },
-  a4: { accountId: 'a4', score: 10, rag: 'Red', signals: [sig('Currently HOT')] },
+  a1: { accountId: 'a1', score: 40, rag: 'Red', checkedAt: null, signals: [sig('Currently HOT'), sig('Open P1/P2 cases', false)] },
+  a2: { accountId: 'a2', score: 70, rag: 'Amber', checkedAt: null, signals: [sig('Renewal due, no notice served')] },
+  a3: { accountId: 'a3', score: 100, rag: 'Green', checkedAt: null, signals: [sig('Main contact inactive')] },
+  a4: { accountId: 'a4', score: 10, rag: 'Red', checkedAt: null, signals: [sig('Currently HOT')] },
 };
 vi.mock('../components/accountHealth', async (original) => ({
   ...(await original<typeof import('../components/accountHealth')>()),

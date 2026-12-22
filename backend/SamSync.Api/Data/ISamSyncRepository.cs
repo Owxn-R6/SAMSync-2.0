@@ -96,6 +96,8 @@ public interface ISamSyncRepository
     Task<Account?> SetAccountRetiredAsync(string id, bool retired, string? reason, string actorEmail, CancellationToken ct = default);
     /// <summary>ORBIT's technical health and engagement for an account, as ORBIT saved them. Null when there's no such account.</summary>
     Task<OrbitIndicators?> GetOrbitIndicatorsAsync(string accountId, CancellationToken ct = default);
+    /// <summary>What ORBIT has saved for every customer, in one read. Empty when ORBIT's data can't be read here.</summary>
+    Task<IReadOnlyList<OrbitIndicatorRow>> GetOrbitIndicatorRowsAsync(CancellationToken ct = default);
     /// <summary>The account's latest Snow Atlas reading, or null when there's no such account.</summary>
     Task<SnowAtlasSummary?> GetSnowAtlasAsync(string accountId, CancellationToken ct = default);
     /// <summary>A shared.app_settings value (edited in the admin console), or null when unset or there's no database.</summary>

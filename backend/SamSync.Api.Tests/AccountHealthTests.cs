@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
 using SamSync.Api.Data;
 using SamSync.Api.Models;
 using SamSyncOrbit.SharedData;
@@ -9,7 +10,7 @@ using Xunit;
 
 namespace SamSync.Api.Tests;
 
-/// <summary>Issue #172: each health signal fires exactly at its threshold, and an account with no data is Green.</summary>
+/// <summary>The one health score is ORBIT's, shown as ORBIT saved it. Issue #172's warning signs fire exactly at their thresholds and never change it.</summary>
 public sealed class AccountHealthTests(WebApplicationFactory<Program> factory) : IClassFixture<WebApplicationFactory<Program>>
 {
     // Mid-month so "this month" and the 90 days before it are both clear
@@ -22,26 +23,63 @@ public sealed class AccountHealthTests(WebApplicationFactory<Program> factory) :
         => new() { AccountId = "a1", OpenedAt = Ago(openedDaysAgo), Priority = priority, IsActive = open };
 
     private static AccountHealth Health(IReadOnlyList<SupportCase>? cases = null, IReadOnlyList<AccountRenewal>? renewals = null,
-        IReadOnlyList<AccountContact>? contacts = null, IReadOnlyList<HotCustomerPeriod>? hot = null, Account? account = null)
-        => AccountHealthRules.ComputeOne(account ?? Acc, cases ?? [], renewals ?? [], contacts ?? [], hot ?? [], S, Now);
+        IReadOnlyList<AccountContact>? contacts = null, IReadOnlyList<HotCustomerPeriod>? hot = null, Account? account = null, OrbitTechnicalHealth? orbit = null)
+        => AccountHealthRules.ComputeOne(account ?? Acc, cases ?? [], renewals ?? [], contacts ?? [], hot ?? [], orbit, S, Now);
 
     private static bool Fired(AccountHealth h, string key) => h.Signals.Single(s => s.Key == key).Fired;
 
     [Fact]
-    public void An_account_with_no_data_is_green_at_100()
+    public void An_account_orbit_has_not_scored_has_no_score_rather_than_a_guess()
     {
         var h = Health();
-        Assert.Equal((100, "Green"), (h.Score, h.Rag));
+        Assert.Null(h.Score);
+        Assert.Null(h.Rag);
+        Assert.Null(h.CheckedAt);
         Assert.All(h.Signals, s => Assert.False(s.Fired));
+    }
+
+    [Theory]
+    [InlineData(34, "red", "Red")]
+    [InlineData(74, "amber", "Amber")]
+    [InlineData(92, "green", "Green")]
+    // ORBIT's colour is used even where SAMSync might have picked another: nothing is worked out again here
+    [InlineData(92, "amber", "Amber")]
+    public void The_score_and_colour_are_orbits_whatever_the_warning_signs_say(int score, string band, string rag)
+    {
+        var orbit = new OrbitTechnicalHealth { Score = score, Band = band, CheckedAt = "2026-12-15T07:00:00Z" };
+        var quiet = Health(orbit: orbit);
+        var busy = Health([Case(40, "P1"), Case(1), Case(2)], hot: [new() { AccountId = "a1" }, new() { AccountId = "a1" }],
+            account: new Account { Id = "a1", IsHotCustomer = true, HotEscalationLevel = "Red" }, orbit: orbit);
+        Assert.Equal((score, rag, "2026-12-15T07:00:00Z"), (quiet.Score, quiet.Rag, quiet.CheckedAt));
+        Assert.Equal((quiet.Score, quiet.Rag), (busy.Score, busy.Rag));
+        Assert.True(busy.Signals.Count(s => s.Fired) >= 4);
+    }
+
+    [Theory]
+    [InlineData(null, "red")]
+    [InlineData(80, "unknown")]
+    public void A_score_without_a_colour_or_a_colour_without_a_score_counts_as_not_scored(int? score, string band)
+    {
+        var h = Health(orbit: new OrbitTechnicalHealth { Score = score, Band = band, CheckedAt = "2026-12-15T07:00:00Z" });
+        Assert.Null(h.Score);
+        Assert.Null(h.Rag);
+    }
+
+    [Fact]
+    public void Everyones_scores_are_matched_by_name_as_orbit_does()
+    {
+        OrbitIndicatorRow Row(string name, int score, string band) => new(name, score, band, null, null, false, null, null, null, null, null, null, null);
+        var accounts = new[] { new Account { Id = "a1", Name = "Contoso" }, new Account { Id = "a2", Name = "fabrikam ltd" }, new Account { Id = "a3", Name = "Northwind" }, new Account { Id = "a4", Name = " " } };
+        var all = AccountHealthRules.Compute(accounts, [], [], [], [],
+            [Row("CONTOSO", 10, "red"), Row("Contoso", 81, "green"), Row(" Fabrikam Ltd ", 60, "amber"), Row("Someone else", 5, "red")], S, Now);
+        Assert.Equal([(81, "Green"), (60, "Amber"), (null, null), (null, null)], all.Select(h => (h.Score, h.Rag)));
     }
 
     [Fact]
     public void Open_p1_or_p2_fires_but_p3_and_closed_ones_do_not()
     {
         Assert.False(Fired(Health([Case(1, "P3"), Case(1, "P1", open: false)]), "highPriorityCases"));
-        var h = Health([Case(1, "P2")]);
-        Assert.True(Fired(h, "highPriorityCases"));
-        Assert.Equal((75, "Amber"), (h.Score, h.Rag));
+        Assert.True(Fired(Health([Case(1, "P2")]), "highPriorityCases"));
     }
 
     [Fact]
@@ -91,11 +129,9 @@ public sealed class AccountHealthTests(WebApplicationFactory<Program> factory) :
     }
 
     [Fact]
-    public void Currently_hot_alone_is_red_and_repeat_hot_counts_spells_in_the_last_year()
+    public void Currently_hot_fires_and_repeat_hot_counts_spells_in_the_last_year()
     {
-        var h = Health(account: new Account { Id = "a1", IsHotCustomer = true, HotEscalationLevel = "Red" });
-        Assert.True(Fired(h, "currentlyHot"));
-        Assert.Equal((50, "Red"), (h.Score, h.Rag));
+        Assert.True(Fired(Health(account: new Account { Id = "a1", IsHotCustomer = true, HotEscalationLevel = "Red" }), "currentlyHot"));
 
         HotCustomerPeriod P(int? endedDaysAgo) => new() { AccountId = "a1", EndedAt = endedDaysAgo is int d ? Now.AddDays(-d).ToString("o") : null };
         Assert.False(Fired(Health(hot: [P(10)]), "repeatHot"));
@@ -105,24 +141,13 @@ public sealed class AccountHealthTests(WebApplicationFactory<Program> factory) :
     }
 
     [Fact]
-    public void Score_never_drops_below_zero_and_admin_weights_apply()
-    {
-        var everything = AccountHealthRules.ComputeOne(new Account { Id = "a1", IsHotCustomer = true },
-            [Case(40, "P1"), Case(1), Case(2)], [], [], [new() { AccountId = "a1" }, new() { AccountId = "a1" }],
-            S with { WeightCurrentlyHot = 100 }, Now);
-        Assert.Equal((0, "Red"), (everything.Score, everything.Rag));
-
-        var noHotWeight = AccountHealthRules.ComputeOne(new Account { Id = "a1", IsHotCustomer = true }, [], [], [], [], S with { WeightCurrentlyHot = 0 }, Now);
-        Assert.Equal((100, "Green"), (noHotWeight.Score, noHotWeight.Rag));
-    }
-
-    [Fact]
     public void Unreadable_or_out_of_range_settings_fall_back_to_defaults()
     {
         Assert.Equal(S, HealthScoreSettings.Parse(null));
         Assert.Equal(S, HealthScoreSettings.Parse("not json"));
         Assert.Equal(S, HealthScoreSettings.Parse("{\"agedCaseDays\":0}"));
-        Assert.Equal(14, HealthScoreSettings.Parse("{\"agedCaseDays\":14}").AgedCaseDays);
+        // Points and colour cut-offs saved when SAMSync had its own score are ignored, and the thresholds beside them kept
+        Assert.Equal(14, HealthScoreSettings.Parse("{\"agedCaseDays\":14,\"weightAgedCases\":40,\"redBelow\":60,\"amberBelow\":85}").AgedCaseDays);
     }
 
     [Theory]
@@ -131,6 +156,9 @@ public sealed class AccountHealthTests(WebApplicationFactory<Program> factory) :
     public async Task Every_role_can_read_health_for_every_account(string role)
     {
         await using var app = factory.WithWebHostBuilder(_ => { });
+        var store = app.Services.GetRequiredService<InMemoryStore>();
+        var scored = store.Accounts[0];
+        store.OrbitIndicatorRows = [new(scored.Name, 68, "amber", "2026-12-15T07:00:00Z", 2, false, 70, 81.5m, null, null, null, null, null)];
         var client = app.CreateClient();
         client.DefaultRequestHeaders.Add("X-Requested-With", "SamSync");
         client.DefaultRequestHeaders.Add("X-Dev-Role", role);
@@ -138,9 +166,13 @@ public sealed class AccountHealthTests(WebApplicationFactory<Program> factory) :
         var all = (await client.GetFromJsonAsync<JsonArray>("/api/accounts/health"))!;
         var accounts = (await client.GetFromJsonAsync<JsonArray>("/api/accounts"))!;
         Assert.Equal(accounts.Count, all.Count);
-        var first = all[0]!;
-        Assert.Contains((string?)first["rag"], new[] { "Green", "Amber", "Red" });
+        var first = all.Single(h => (string?)h!["accountId"] == scored.Id)!;
+        Assert.Equal((68, "Amber"), ((int?)first["score"], (string?)first["rag"]));
         Assert.Equal(7, first["signals"]!.AsArray().Count);
+        Assert.All(all.Where(h => (string?)h!["accountId"] != scored.Id), h => Assert.Null(h!["score"]));
+        // The account page's ORBIT card and its badge can't disagree: both are the same saved score
+        var card = (await client.GetFromJsonAsync<JsonObject>($"/api/accounts/{scored.Id}/orbit"))!;
+        Assert.Equal((int?)first["score"], (int?)card["technicalHealth"]!["score"]);
 
         var one = (await client.GetFromJsonAsync<JsonObject>($"/api/accounts/{first["accountId"]}/health"))!;
         Assert.Equal((int)first["score"]!, (int)one["score"]!);

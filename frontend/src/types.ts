@@ -1094,20 +1094,21 @@ export interface CapturedReleasePage {
   saved: boolean;
 }
 
-/** Issue #172: one signal behind an account's health (GET /api/accounts/health). Points is what it took off the score. */
+/** Issue #172: one warning sign on an account, from SAMSync's own data (GET /api/accounts/health). It never changes the score. */
 export interface HealthSignal {
   key: string;
   label: string;
   fired: boolean;
   value: string;
-  points: number;
 }
 
 export type HealthRag = 'Green' | 'Amber' | 'Red';
 
+/** The score, its colour and when it was read are ORBIT's, as ORBIT saved them, and null until ORBIT has scored the customer. */
 export interface AccountHealth {
   accountId: string;
-  score: number;
-  rag: HealthRag;
+  score: number | null;
+  rag: HealthRag | null;
+  checkedAt: string | null;
   signals: HealthSignal[];
 }
