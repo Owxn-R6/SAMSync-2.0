@@ -10,6 +10,10 @@ const task = (id: string, status: ConsultancyTask['status'], bookedDate: string)
   ({ id, projectId: 'p1', projectName: 'Upgrade', taskName: id, status, bookedDate, estimatedHours: 1, assignedTo: 'Sam' }) as ConsultancyTask;
 const data = { tasks: [task('late', 'In Progress', '2020-01-01'), task('done', 'Completed', '2020-01-01'), task('future', 'New', '2099-01-01')] };
 vi.mock('../context/SamSyncDataContext', () => ({ useSamSyncData: () => data }));
+// The Mine filter and saved views (#175) need the signed-in person
+vi.mock('../auth/RoleContext', () => ({
+  useRole: () => ({ role: 'Admin', can: () => true, currentUserName: 'Sam', isAuthenticatedMode: false }),
+}));
 
 const { TasksPage, isTaskOverdue } = await import('./TasksPage');
 

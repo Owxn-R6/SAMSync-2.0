@@ -40,7 +40,10 @@ let role = 'Admin';
 vi.mock('../auth/RoleContext', () => ({
   useRole: () => ({ isAuthenticatedMode: true, currentUserName: 'Owen Example', role, can: () => role === 'Admin' || role === 'Lead' }),
 }));
-vi.mock('../api/client', () => ({ apiJson: () => Promise.resolve({ total: 3, checks: [] }) }));
+// Data quality (#192) reads a report; follow-ups (#204) read a list
+vi.mock('../api/client', () => ({
+  apiJson: (path: string) => Promise.resolve(path === '/data-quality' ? { total: 3, checks: [] } : []),
+}));
 vi.mock('../context/SamSyncDataContext', () => ({ useSamSyncData: () => data }));
 const sig = (label: string, fired = true) => ({ key: label, label, fired, value: '', points: fired ? 10 : 0 });
 const health = {
@@ -118,7 +121,7 @@ describe('HomePage', () => {
   });
 
   it('lists Red then Amber accounts at risk with the signals that fired, leaving out Green and retired ones', () => {
-    show('Consultant');
+    show('Admin'); // Team view: a Consultant's Home defaults to Mine (#175), which hides Fabrikam
     const risk = [...container.querySelectorAll('.card')].find((c) => c.querySelector('h2')?.textContent === 'At risk')!;
     const rows = [...risk.querySelectorAll('.triage-item')].map((r) => r.textContent);
     expect(rows).toHaveLength(2);
