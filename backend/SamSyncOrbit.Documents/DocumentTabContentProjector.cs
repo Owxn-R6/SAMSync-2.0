@@ -156,10 +156,26 @@ public static class DocumentTabContentProjector
                     return $"answers.{prop.Name} is longer than {MaxTemplateFieldLength} characters.";
                 }
             }
+            if (IsDaysKey(prop.Name) && items.Any(i => !IsDays(i.GetString()!)))
+            {
+                return $"answers.{prop.Name} must be a number of days from 0 to {MaxDays}.";
+            }
         }
 
         return null;
     }
+
+    public const int MaxDays = 999;
+
+    // Effort answers are named days_<package>_ih or _ooh.
+    private static bool IsDaysKey(string key)
+        => key.StartsWith("days_", StringComparison.OrdinalIgnoreCase) &&
+           (key.EndsWith("_ih", StringComparison.OrdinalIgnoreCase) || key.EndsWith("_ooh", StringComparison.OrdinalIgnoreCase));
+
+    private static bool IsDays(string value)
+        => string.IsNullOrWhiteSpace(value) ||
+           (decimal.TryParse(value, NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite,
+                CultureInfo.InvariantCulture, out var days) && days <= MaxDays);
 
     /// <summary>
     /// Applies whichever tab keys the JSON object holds. It can be called once per stored

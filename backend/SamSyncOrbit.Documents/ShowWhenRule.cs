@@ -88,7 +88,8 @@ public sealed partial class ShowWhenRule
     public static string? ValidateSchema(DocumentTemplateSchema schema)
         => (schema.Sections ?? []).Select((s, i) =>
                 Validate(s.ShowWhen, $"Section {i + 1}") ?? ValidateBlocks(s.Blocks, $"Section {i + 1}"))
-            .FirstOrDefault(e => e is not null);
+            .FirstOrDefault(e => e is not null)
+           ?? (schema.CustomFields ?? []).Select(f => Validate(f?.ShowWhen, $"Field {f?.Key}")).FirstOrDefault(e => e is not null);
 
     private string? Validate(string where, int depth)
     {

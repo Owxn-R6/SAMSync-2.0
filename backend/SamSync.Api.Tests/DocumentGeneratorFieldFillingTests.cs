@@ -375,6 +375,10 @@ public sealed class DocumentGeneratorFieldFillingTests
     [InlineData("""{ "documentName": "X", "answers": { "deliveryMode": 5 } }""")]
     [InlineData("""{ "documentName": "X", "answers": { "bad key": "x" } }""")]
     [InlineData("""{ "documentName": "X", "answers": "On-site" }""")]
+    [InlineData("""{ "documentName": "X", "answers": { "days_atlas_ih": "-1" } }""")]
+    [InlineData("""{ "documentName": "X", "answers": { "days_atlas_ooh": "1000" } }""")]
+    [InlineData("""{ "documentName": "X", "answers": { "days_atlas_ih": "1,5" } }""")]
+    [InlineData("""{ "documentName": "X", "answers": { "days_atlas_ih": ["2", "lots"] } }""")]
     public void Validate_rejects_bad_answers(string json)
     {
         var doc = JsonSerializer.Deserialize<SamDocument>(json, Web)!;
