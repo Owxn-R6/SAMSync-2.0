@@ -38,6 +38,12 @@ if ($edge) {
   "Page check passed: $(@($listed).Count) files, no mistakes, and the sign-in page loads"
 } else { Write-Warning "Edge wasn't found, so the page wasn't checked before building." }
 
+# The page code that can be tested without a browser. It needs Node.js
+if (Get-Command node -ErrorAction SilentlyContinue) {
+  & node "$root\tests\ask-rules.test.js"
+  if ($LASTEXITCODE) { throw 'Not built: a test of the page code failed.' }
+} else { Write-Warning "Node.js wasn't found, so the Ask box wasn't tested." }
+
 # 3. Build everything, then run every test
 & $dotnet build "$root\Orbit.slnx" -c Release -v quiet
 if ($LASTEXITCODE) { throw "Not built: there's a mistake in the code (see above)." }
