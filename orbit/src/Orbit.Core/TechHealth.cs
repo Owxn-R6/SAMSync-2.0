@@ -214,6 +214,8 @@ public static class TechHealth
         // 5. Agent versions (15): share of devices on a current agent. A version Flexera has ended (or is ending) support for earns nothing, and is called out with its dates
         var agents = Json.Dict(snap, "agents"); var versions = new List<Dictionary<string, object>>();
         var support = new Dictionary<string, object> { { "supported", 0 }, { "ending", 0 }, { "unsupported", 0 } };
+        // How complete the versions are, when Snow Atlas couldn't give them all (SnowAtlas.ReadAgents)
+        string agentsNote = Json.Str(snap, "agentsNote"), devs = Json.Bool(snap, "agentsSampled") ? " sampled devices" : " devices";
         if (agents != null && agents.Count > 0)
         {
             int n = agents.Keys.Sum(k => Json.Int(agents, k) ?? 0); double earned = 0, older = 0, share; int behind = 0;
@@ -234,14 +236,14 @@ public static class TechHealth
                     { "current", worth >= 1 ? "current" : worth > 0 ? "one behind" : supported ? "old" : null }, { "support", sup.State }, { "supportLabel", sup.Label } });
             }
             share = earned / Math.Max(1, n); int unsupported = (int)support["ending"] + (int)support["unsupported"];
-            part("agents", "Agent versions", AgentsMax, AgentsMax * share, (int)Math.Floor(100 * share) + "% on a current agent (" + string.Join(" or ", credit.Current) + ")" + (unsupported > 0 ? "; " + Words.Number(unsupported) + " on an end-of-support agent" : ""));
+            part("agents", "Agent versions", AgentsMax, AgentsMax * share, (int)Math.Floor(100 * share) + "% on a current agent (" + string.Join(" or ", credit.Current) + ")" + (unsupported > 0 ? "; " + Words.Number(unsupported) + " on an end-of-support agent" : "") + (agentsNote == "" ? "" : ". " + agentsNote));
             foreach (var g in ending)
-                fix(Words.Number(g.Item2) + " devices (" + Words.Short(Math.Round(100.0 * g.Item2 / n, 1)) + "%) are on agent " + g.Item1.Line + ": " + char.ToLowerInvariant(g.Item1.Label[0]) + g.Item1.Label.Substring(1) + ". Upgrade them to " + newest + ".",
-                    Math.Max(0.1, AgentsMax * g.Item2 / n), "red", "agents|" + g.Item1.Line, "Upgrade " + Words.Number(g.Item2) + " devices from Snow agent " + g.Item1.Line + " (end of support)");
+                fix(Words.Number(g.Item2) + devs + " (" + Words.Short(Math.Round(100.0 * g.Item2 / n, 1)) + "%) are on agent " + g.Item1.Line + ": " + char.ToLowerInvariant(g.Item1.Label[0]) + g.Item1.Label.Substring(1) + ". Upgrade them to " + newest + ".",
+                    Math.Max(0.1, AgentsMax * g.Item2 / n), "red", "agents|" + g.Item1.Line, "Upgrade " + Words.Number(g.Item2) + devs + " from Snow agent " + g.Item1.Line + " (end of support)");
             // behind is how many devices, for people to read. older is for the points: a device one version behind loses half, so it counts as half
-            if (older >= 1) fix(Words.Number(behind) + " devices are on an older (still supported) Snow agent: roll out " + newest + ".", AgentsMax * older / n, share < 0.6 ? "amber" : "info", "agents|older", "Upgrade " + Words.Number(behind) + " devices to Snow agent " + newest);
+            if (older >= 1) fix(Words.Number(behind) + devs + " are on an older (still supported) Snow agent: roll out " + newest + ".", AgentsMax * older / n, share < 0.6 ? "amber" : "info", "agents|older", "Upgrade " + Words.Number(behind) + devs + " to Snow agent " + newest);
         }
-        else part("agents", "Agent versions", AgentsMax, null, Or(Json.Str(errors, "agents"), "Read once a week: not read yet"));
+        else part("agents", "Agent versions", AgentsMax, null, Or(Json.Str(errors, "agents"), Or(agentsNote, "Read once a week: not read yet")));
 
         // The score: points earned out of the points that could be measured, scaled to 100
         double possible = 0, scored = 0;

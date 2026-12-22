@@ -81,6 +81,14 @@ describe('SnowAtlasCard', () => {
     expect(container.textContent).toContain('Parts of the last read failed: inventory, agents.');
   });
 
+  it('says how complete the agent versions are', () => {
+    const agentsNote = 'Agent versions come from a sample of 100 of 1,000 active devices.';
+    render({ status: 'ok', connection, reading: { ...reading, agentsNote } });
+    expect(container.textContent).toContain('7.3: 600 devices' + agentsNote);
+    render({ status: 'ok', connection, reading: { ...reading, agents: [], agentsNote: 'Agent versions unknown.' } });
+    expect(container.textContent).toContain('Agent versions unknown.');
+  });
+
   it('explains each state with no reading', () => {
     render(null);
     expect(container.textContent).toContain('Reading Snow Atlas figures');

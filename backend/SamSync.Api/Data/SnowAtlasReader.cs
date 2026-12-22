@@ -46,6 +46,8 @@ public sealed class SnowAtlasReading
     public string? NewestScan { get; init; }
     public int? AgentsChecked { get; init; }
     public IReadOnlyList<SnowAtlasAgentVersion> Agents { get; init; } = [];
+    /// <summary>How complete the agent versions are (a sample, unknown versions), when they aren't the whole estate.</summary>
+    public string? AgentsNote { get; init; }
     public IReadOnlyList<SnowAtlasExtender> Extenders { get; init; } = [];
     public string? LatestExtender { get; init; }
     public IReadOnlyList<SnowAtlasConnector> Connectors { get; init; } = [];
@@ -115,6 +117,7 @@ public static class SnowAtlasReader
                     .OrderByDescending(a => a.Devices).Take(MaxItems)
                     .Select(a => new SnowAtlasAgentVersion(a.Version!, a.Devices)).ToList()
                 : [],
+            AgentsNote = Str(r, "agentsNote", 300),
             Extenders = Objects(r["extenders"])
                 .Select(x => new SnowAtlasExtender(Str(x, "name", 120) ?? "Extender", Str(x, "status", 40), Str(x, "release", 20), Str(x, "lastHeartbeat", 40), x["disabled"] is JsonValue dv && dv.TryGetValue<bool>(out var dis) && dis))
                 .ToList(),
