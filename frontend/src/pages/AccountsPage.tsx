@@ -13,6 +13,7 @@ import { ACCOUNT_STATUS_FILTERS, AccountStatusFilter, matchesStatus, retiredSumm
 import { Account } from '../types';
 import { SavedViews } from '../components/SavedViews';
 import { apiJson } from '../api/client';
+import { useReconnectCount } from '../api/connection';
 import { NO_TOUCH_DAYS, noTouchSince } from '../data/activities';
 import { MineToggle } from '../components/MineToggle';
 import { isMyAccount, useMe } from '../data/mine';
@@ -50,11 +51,12 @@ export const AccountsPage: React.FC = () => {
   // Account id to latest activity date. Null until loaded, so the filter can't call every account untouched.
   const [lastTouch, setLastTouch] = useState<Record<string, string> | null>(null);
   const [noTouchDays, setNoTouchDays] = useState(0);
+  const reconnects = useReconnectCount();
   useEffect(() => {
     apiJson<Record<string, string>>('/activities/last-touch', role)
       .then(setLastTouch)
       .catch(() => setLastTouch(null));
-  }, [role]);
+  }, [role, reconnects]);
   // Health is ORBIT's score. It sorts by number, so ascending puts Red first; the filter matches the words, e.g. "red" or "not scored"
   const columns = useMemo<TableColumn<Account>[]>(
     () => [

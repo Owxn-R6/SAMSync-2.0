@@ -9,6 +9,7 @@ import { useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
 import { MyFollowUps } from '../components/MyFollowUps';
 import { apiJson } from '../api/client';
+import { useReconnectCount } from '../api/connection';
 import { DataQualityReport, RoleName, renewalNeedsFollowUp } from '../types';
 import { casePriorityRank, casePriorityTone, isUnmappedServiceNowCase } from '../data/caseColumns';
 import { defaultHomeScope, HomeScope, isMyAccount, isMyCase, isMyProject, useMe } from '../data/mine';
@@ -80,6 +81,7 @@ export const HomePage: React.FC = () => {
   const me = useMe();
   const seesDataQuality = can('dataquality:read');
   const [dataIssues, setDataIssues] = useState<number | null>(null);
+  const reconnects = useReconnectCount();
   useEffect(() => {
     if (!seesDataQuality) return;
     let cancelled = false;
@@ -90,7 +92,7 @@ export const HomePage: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [seesDataQuality, role]);
+  }, [seesDataQuality, role, reconnects]);
 
   // The Mine / Team choice is kept per user in this browser.
   const scopeKey = `samsync_home_scope:${user?.id ?? 'local'}`;

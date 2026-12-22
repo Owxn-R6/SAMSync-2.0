@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Flame, History, MessageSquare } from 'lucide-react';
 import { fetchWithFallback } from '../api/client';
+import { useReconnectCount } from '../api/connection';
 import { useRole } from '../auth/RoleContext';
 import { HotChangeDialog } from '../components/AccountLifecycleDialogs';
 import { CommentThread } from '../components/CommentThread';
@@ -29,6 +30,7 @@ export const HotCustomersPage: React.FC = () => {
   // Reload the log whenever a customer goes on or off HOT, or their HOT since changes
   const hotKey = hot.map((a) => `${a.id}:${a.hotSince ?? ''}:${a.hotReason ?? ''}`).join('|');
   const hotCount = accounts.filter((a) => a.isHotCustomer).length;
+  const reconnects = useReconnectCount();
   useEffect(() => {
     let cancelled = false;
     void fetchWithFallback<HotCustomerPeriod[]>('/accounts/hot-history', role, [])
@@ -37,7 +39,7 @@ export const HotCustomersPage: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [role, hotKey, hotCount]);
+  }, [role, hotKey, hotCount, reconnects]);
 
   const counts = { red: 0, amber: 0, green: 0 };
   hot.forEach((a) => counts[ragColour(a.hotEscalationLevel)]++);

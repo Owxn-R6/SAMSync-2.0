@@ -23,7 +23,7 @@ export type PermissionAction =
   | 'calendar:manage'
   | 'releases:write';
 
-export type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated' | 'local_demo';
+export type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated' | 'local_demo' | 'unreachable';
 
 export interface RoleContextValue {
   role: RoleName;
@@ -32,6 +32,8 @@ export interface RoleContextValue {
   can: (action: PermissionAction) => boolean;
   roleMatrix: Record<RoleName, PermissionAction[]>;
   authStatus: AuthStatus;
+  /** True when the sign-in screen is showing because the session ran out. */
+  sessionExpired: boolean;
   user: AuthUser | null;
   isAuthenticatedMode: boolean;
   impersonation: ImpersonationInfo | null;

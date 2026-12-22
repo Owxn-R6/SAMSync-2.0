@@ -1,11 +1,16 @@
 import React from 'react';
 
 /** Without this, one render error or a chunk that has gone after a deploy leaves a blank page. */
-export class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { failed: boolean }> {
+export class ErrorBoundary extends React.Component<{ children: React.ReactNode; resetKey?: string }, { failed: boolean }> {
   state = { failed: false };
 
   static getDerivedStateFromError() {
     return { failed: true };
+  }
+
+  // Moving to another page clears the error
+  componentDidUpdate(prev: { resetKey?: string }) {
+    if (this.state.failed && prev.resetKey !== this.props.resetKey) this.setState({ failed: false });
   }
 
   render() {

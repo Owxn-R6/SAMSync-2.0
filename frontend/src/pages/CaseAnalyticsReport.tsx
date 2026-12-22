@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Download } from 'lucide-react';
 import { fetchWithFallback } from '../api/client';
+import { useReconnectCount } from '../api/connection';
 import { useRole } from '../auth/RoleContext';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { SavedViews } from '../components/SavedViews';
@@ -190,6 +191,7 @@ export const CaseAnalyticsReport: React.FC = () => {
   const owners = useMemo(() => [...new Set(cases.map((c) => c.assignedUser).filter(Boolean))].sort(), [cases]);
   const categories = useMemo(() => [...new Set(cases.map((c) => c.category).filter((c): c is string => !!c))].sort(), [cases]);
 
+  const reconnects = useReconnectCount();
   useEffect(() => {
     let live = true;
     const query = new URLSearchParams(Object.entries(filters).filter(([, v]) => v !== '')).toString();
@@ -207,7 +209,7 @@ export const CaseAnalyticsReport: React.FC = () => {
     return () => {
       live = false;
     };
-  }, [filters, role]);
+  }, [filters, role, reconnects]);
 
   const set = (key: keyof Filters) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
     setFilters((f) => ({ ...f, [key]: e.target.value }));

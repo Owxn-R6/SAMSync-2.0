@@ -2,6 +2,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { copyText } from '../utils/copyText';
 import { Copy, KeyRound, Pencil, Plus, RefreshCw, Trash2, X } from 'lucide-react';
 import { adminApi, ApiError } from '../api/adminApi';
+import { useReconnectCount } from '../api/connection';
 import { ApiClientSummary, ApiResourceDescriptor } from '../types';
 
 interface ApiClientsPageProps {
@@ -38,9 +39,10 @@ export const ApiClientsPage: React.FC<ApiClientsPageProps> = ({ onToast }) => {
     return fetchClients();
   };
 
+  const reconnects = useReconnectCount();
   useEffect(() => {
     void fetchClients();
-  }, [fetchClients]);
+  }, [fetchClients, reconnects]);
 
   const openCreate = () => {
     setEditing(null);

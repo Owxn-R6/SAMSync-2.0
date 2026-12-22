@@ -18,7 +18,7 @@ import { PASSWORD_HINT, passwordProblem } from '../auth/passwordRules';
 import { useTheme } from '../context/ThemeContext';
 import { prefetchAuthenticatedWorkspace } from '../routePrefetch';
 import { RoleName } from '../types';
-import { CSRF_HEADER } from '../api/client';
+import { CSRF_HEADER, fetchWithTimeout } from '../api/client';
 
 type AuthView = 'signin' | 'forgot' | 'request';
 
@@ -31,7 +31,7 @@ const REQUESTABLE_ROLES: { value: RoleName; label: string }[] = [
 ];
 
 export const LoginPage: React.FC = () => {
-  const { user, login, logout, changePassword } = useRole();
+  const { user, login, logout, changePassword, sessionExpired } = useRole();
   const { theme, toggleTheme } = useTheme();
   const mustChangePassword = Boolean(user?.mustChangePassword);
 
@@ -127,9 +127,8 @@ export const LoginPage: React.FC = () => {
     setForgotResult(null);
     setSubmitting(true);
     try {
-      const res = await fetch('/api/auth/forgot-password', {
+      const res = await fetchWithTimeout('/api/auth/forgot-password', {
         method: 'POST',
-        credentials: 'include',
         headers: { ...CSRF_HEADER, 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: forgotEmail.trim() }),
       });
@@ -154,9 +153,8 @@ export const LoginPage: React.FC = () => {
     setRequestResult(null);
     setSubmitting(true);
     try {
-      const res = await fetch('/api/auth/request-access', {
+      const res = await fetchWithTimeout('/api/auth/request-access', {
         method: 'POST',
-        credentials: 'include',
         headers: { ...CSRF_HEADER, 'Content-Type': 'application/json' },
         body: JSON.stringify({
           fullName: reqName.trim(),
@@ -235,6 +233,12 @@ export const LoginPage: React.FC = () => {
               </h1>
               <p className="auth-subtitle">{subtitleText}</p>
             </div>
+
+            {sessionExpired && !error && (
+              <div role="status" className="alert-error">
+                Your session has ended. Sign in to go back to the page you were on.
+              </div>
+            )}
 
             {error && (
               <div role="alert" className="alert-error">

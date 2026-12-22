@@ -2,6 +2,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { copyText } from '../utils/copyText';
 import { Copy, ExternalLink, KeyRound, Pencil, Trash2, UserCheck, UserPlus, X } from 'lucide-react';
 import { adminApi, ApiError } from '../api/adminApi';
+import { useReconnectCount } from '../api/connection';
 import { AccessRequest, AdminUser, ImpersonationLogEntry, RoleName } from '../types';
 
 const ROLES: RoleName[] = ['Admin', 'Lead', 'Consultant', 'Support', 'CJT', 'ReadOnly'];
@@ -77,9 +78,10 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
     return fetchAll();
   };
 
+  const reconnects = useReconnectCount();
   useEffect(() => {
     void fetchAll();
-  }, [fetchAll]);
+  }, [fetchAll, reconnects]);
 
   const openCreate = () => {
     setEditing(null);

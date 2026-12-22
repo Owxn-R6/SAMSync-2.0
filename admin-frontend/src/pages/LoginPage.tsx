@@ -4,9 +4,10 @@ import { adminApi, ApiError } from '../api/adminApi';
 
 interface LoginPageProps {
   onLoggedIn: () => Promise<void>;
+  sessionExpired?: boolean;
 }
 
-export const LoginPage: React.FC<LoginPageProps> = ({ onLoggedIn }) => {
+export const LoginPage: React.FC<LoginPageProps> = ({ onLoggedIn, sessionExpired }) => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [rememberMe, setRememberMe] = useState(false);
@@ -44,6 +45,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoggedIn }) => {
           </div>
         </div>
         <form className="login-card-body" onSubmit={(e) => void handleSubmit(e)}>
+          {sessionExpired && !error && (
+            <div className="banner banner-warn" role="status" style={{ marginBottom: 0 }}>
+              Your session has ended. Sign in to go back to the page you were on.
+            </div>
+          )}
           {error && <div className="banner banner-error" style={{ marginBottom: 0 }}>{error}</div>}
           <div className="field">
             <label htmlFor="login-email">Work email</label>
