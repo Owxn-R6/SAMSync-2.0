@@ -80,6 +80,25 @@ public sealed class AccountsController(ISamSyncRepository repo) : ControllerBase
     [Authorize(Policy = AuthorizationPolicies.AccountsRead)]
     public async Task<ActionResult<IEnumerable<HotCustomerPeriod>>> GetHotHistory(CancellationToken ct) => Ok(await repo.GetHotHistoryAsync(ct));
 
+    /// <summary>Issue #172: every account's Red/Amber/Green health and the signals behind it. Everyone can read it.</summary>
+    [HttpGet("health")]
+    [Authorize(Policy = AuthorizationPolicies.AccountsRead)]
+    public async Task<ActionResult<IEnumerable<AccountHealth>>> GetHealth(CancellationToken ct) => Ok(await ComputeHealthAsync(null, ct));
+
+    [HttpGet("{id}/health")]
+    [Authorize(Policy = AuthorizationPolicies.AccountsRead)]
+    public async Task<ActionResult<AccountHealth>> GetAccountHealth(string id, CancellationToken ct)
+        => (await ComputeHealthAsync(id, ct)).FirstOrDefault() is { } health ? Ok(health) : NotFound();
+
+    private async Task<IReadOnlyList<AccountHealth>> ComputeHealthAsync(string? accountId, CancellationToken ct)
+    {
+        var accounts = (await repo.GetAccountsAsync(ct)).Where(a => accountId is null || a.Id == accountId).ToList();
+        if (accounts.Count == 0) return [];
+        var settings = HealthScoreSettings.Parse(await repo.GetAppSettingAsync(HealthScoreSettings.Key, ct));
+        return AccountHealthRules.Compute(accounts, await repo.GetCasesAsync(ct), await repo.GetRenewalsAsync(accountId, ct),
+            await repo.GetContactsAsync(ct), await repo.GetHotHistoryAsync(ct), settings, DateTimeOffset.UtcNow);
+    }
+
     /// <summary>
     /// ORBIT's technical health and engagement for this account, read from what ORBIT saved. SAMSync shows them
     /// as they are and never scores anything itself (db/017_orbit_account_indicators.sql).

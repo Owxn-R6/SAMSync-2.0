@@ -16,6 +16,7 @@ import { apiJson } from '../api/client';
 import { NO_TOUCH_DAYS, noTouchSince } from '../data/activities';
 import { MineToggle } from '../components/MineToggle';
 import { isMyAccount, useMe } from '../data/mine';
+import { HEALTH_DOT, healthSummary, useAccountHealth } from '../components/accountHealth';
 
 /** Open cases per account id: active, not vendor cases (those are counted under our own case). */
 export const openCaseCounts = (cases: SupportCase[]): Map<string, number> => {
@@ -41,6 +42,7 @@ export const AccountsPage: React.FC = () => {
   const { can, role } = useRole();
   const { accounts, renewals, cases, addAccount } = useSamSyncData();
   const openCases = useMemo(() => openCaseCounts(cases), [cases]);
+  const health = useAccountHealth(role);
   const { showToast } = useToast();
   const navigate = useNavigate();
 
@@ -57,9 +59,20 @@ export const AccountsPage: React.FC = () => {
       .then(setLastTouch)
       .catch(() => setLastTouch(null));
   }, [role]);
+  // Health sorts by score, so ascending puts Red first; the filter matches the words, e.g. "red"
   const columns = useMemo<TableColumn<Account>[]>(
-    () => [...accountColumns(openCases), { key: 'lastTouch', label: 'Last Touch', value: (a) => lastTouch?.[a.id], type: 'date' }],
-    [openCases, lastTouch]
+    () => [
+      ...accountColumns(openCases),
+      { key: 'lastTouch', label: 'Last Touch', value: (a) => lastTouch?.[a.id], type: 'date' },
+      {
+        key: 'health',
+        label: 'Health',
+        type: 'number',
+        value: (a) => health[a.id]?.score,
+        filterValue: (a) => (health[a.id] ? `${health[a.id].rag} ${health[a.id].score}` : ''),
+      },
+    ],
+    [openCases, lastTouch, health]
   );
   const [mineOnly, setMineOnly] = useState(false);
   const me = useMe();
@@ -345,6 +358,17 @@ export const AccountsPage: React.FC = () => {
                         )}
                       </td>
                       <td className="mono-id">{lastTouch?.[acc.id] ?? '—'}</td>
+                      <td>
+                        {health[acc.id] ? (
+                          <span className="status-inline" title={healthSummary(health[acc.id])}>
+                            <span className={`status-dot ${HEALTH_DOT[health[acc.id].rag]}`} aria-hidden="true" />
+                            <span>{health[acc.id].rag}</span>
+                            <span className="mono-id">{health[acc.id].score}</span>
+                          </span>
+                        ) : (
+                          <span style={{ color: 'var(--muted)' }}>—</span>
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>

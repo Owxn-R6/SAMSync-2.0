@@ -4017,3 +4017,9 @@ table.data-table input.input.th-filter {
 .ca-value { font-variant-numeric: tabular-nums; color: var(--muted); }
 .ca-s0 { background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 55%, transparent), var(--accent)); box-shadow: 0 0 8px var(--accent-glow); }
 .ca-s1 { background: color-mix(in srgb, var(--text) 22%, transparent); }
+/* Issue #172: the account header's health badge opens a small list of the signals that fired */
+.health-badge { position: relative; display: inline-block; }
+.health-badge > summary { cursor: pointer; list-style: none; }
+.health-badge > summary::-webkit-details-marker { display: none; }
+.health-badge-panel { position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; min-width: 280px; padding: 12px; font-size: 12.5px; }
+.health-badge-panel ul { margin: 0; padding-left: 16px; display: grid; gap: 4px; }

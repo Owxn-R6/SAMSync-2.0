@@ -41,6 +41,8 @@ import {
 import { orbitAccountUrl, useOrbitSite } from '../components/orbitLink';
 import { OrbitIndicatorsCard } from '../components/OrbitIndicatorsCard';
 import { useOrbitIndicators } from '../components/orbitIndicators';
+import { AccountHealthBadge } from '../components/AccountHealthBadge';
+import { useAccountHealth } from '../components/accountHealth';
 import { SnowAtlasCard } from '../components/SnowAtlasCard';
 import { useSnowAtlas } from '../components/snowAtlas';
 import { casesForAccount } from '../data/accountCases';
@@ -214,6 +216,8 @@ export const AccountDetailPage: React.FC = () => {
   const [hotHistory, setHotHistory] = useState<HotCustomerPeriod[]>([]);
   const [hotDialog, setHotDialog] = useState<'on' | 'off' | null>(null);
   const hotKey = `${sourceAccount?.isHotCustomer}:${sourceAccount?.hotSince ?? ''}:${sourceAccount?.hotReason ?? ''}`;
+  // Re-read after a save that changes HOT, the biggest signal; other changes show on the next visit
+  const health = useAccountHealth(role, id ?? '', hotKey);
   useEffect(() => {
     if (!id) return;
     let cancelled = false;
@@ -497,6 +501,7 @@ export const AccountDetailPage: React.FC = () => {
               <Flame size={12} /> HOT
             </span>
           )}
+          {id && <AccountHealthBadge health={health[id]} />}
           {sourceAccount.isRetired && (
             <span className="badge badge-gray" title={retiredSummary(sourceAccount)}>
               <Archive size={12} /> Retired

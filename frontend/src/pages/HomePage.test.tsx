@@ -6,7 +6,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const data = {
-  accounts: [{ id: 'a1', name: 'Contoso', isHotCustomer: true, samSupportOwner: 'Owen Example' }],
+  accounts: [
+    { id: 'a1', name: 'Contoso', isHotCustomer: true, samSupportOwner: 'Owen Example' },
+    { id: 'a2', name: 'Fabrikam', isHotCustomer: false },
+    { id: 'a3', name: 'Quiet Co', isHotCustomer: false },
+    { id: 'a4', name: 'Gone Co', isHotCustomer: false, isRetired: true },
+  ],
   renewals: [
     { id: 'r1', accountId: 'a1', accountName: 'Old Co', endDate: '2020-01-01', expired: true, noticeServed: false, licenseCount: 10 },
     { id: 'r2', accountId: 'a1', accountName: 'Soon Co', endDate: '2099-01-01', expired: false, noticeServed: true, licenseCount: 20 },
@@ -37,6 +42,17 @@ vi.mock('../auth/RoleContext', () => ({
 }));
 vi.mock('../api/client', () => ({ apiJson: () => Promise.resolve({ total: 3, checks: [] }) }));
 vi.mock('../context/SamSyncDataContext', () => ({ useSamSyncData: () => data }));
+const sig = (label: string, fired = true) => ({ key: label, label, fired, value: '', points: fired ? 10 : 0 });
+const health = {
+  a1: { accountId: 'a1', score: 50, rag: 'Red', signals: [sig('Currently HOT'), sig('Open P1/P2 cases', false)] },
+  a2: { accountId: 'a2', score: 75, rag: 'Amber', signals: [sig('Renewal due, no notice served')] },
+  a3: { accountId: 'a3', score: 100, rag: 'Green', signals: [] },
+  a4: { accountId: 'a4', score: 10, rag: 'Red', signals: [sig('Currently HOT')] },
+};
+vi.mock('../components/accountHealth', async (original) => ({
+  ...(await original<typeof import('../components/accountHealth')>()),
+  useAccountHealth: () => health,
+}));
 vi.mock('../context/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined }) }));
 
 const { HomePage, HOME_CASE_LIMIT } = await import('./HomePage');
@@ -101,13 +117,26 @@ describe('HomePage', () => {
     expect(container.querySelector('a[href="/data-quality"]')).toBeNull();
   });
 
+  it('lists Red then Amber accounts at risk with the signals that fired, leaving out Green and retired ones', () => {
+    show('Consultant');
+    const risk = [...container.querySelectorAll('.card')].find((c) => c.querySelector('h2')?.textContent === 'At risk')!;
+    const rows = [...risk.querySelectorAll('.triage-item')].map((r) => r.textContent);
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toContain('Contoso');
+    expect(rows[0]).toContain('Currently HOT');
+    expect(rows[0]).not.toContain('Open P1/P2');
+    expect(rows[1]).toContain('Fabrikam');
+    expect(risk.textContent).not.toContain('Quiet Co');
+    expect(risk.textContent).not.toContain('Gone Co');
+  });
+
   it('shows each role its own view', () => {
-    const everything = ['Open support cases', 'Open projects', 'HOT escalations', 'Renewal follow-ups', 'Upcoming renewals'];
+    const everything = ['At risk', 'Open support cases', 'Open projects', 'HOT escalations', 'Renewal follow-ups', 'Upcoming renewals'];
     expect(show('Admin')).toEqual(everything);
     expect(show('Lead')).toEqual(everything);
-    expect(show('Support')).toEqual(['Open support cases', 'HOT escalations']);
-    expect(show('Consultant')).toEqual(['Open support cases', 'Open projects']);
-    expect(show('CJT')).toEqual(['Open projects', 'Renewal follow-ups', 'Upcoming renewals']);
+    expect(show('Support')).toEqual(['At risk', 'Open support cases', 'HOT escalations']);
+    expect(show('Consultant')).toEqual(['At risk', 'Open support cases', 'Open projects']);
+    expect(show('CJT')).toEqual(['At risk', 'Open projects', 'Renewal follow-ups', 'Upcoming renewals']);
     expect(container.textContent).toContain('Upgrade project');
     expect(container.textContent).not.toContain('Finished project');
     expect(container.textContent).not.toContain('Open support cases');

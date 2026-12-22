@@ -19,23 +19,27 @@ import { apiJson } from '../api/client';
 import { DataQualityReport, RoleName, renewalNeedsFollowUp } from '../types';
 import { casePriorityRank, casePriorityTone, isUnmappedServiceNowCase } from '../data/caseColumns';
 import { defaultHomeScope, HomeScope, isMyAccount, isMyCase, isMyProject, useMe } from '../data/mine';
+import { HEALTH_DOT, firedSignals, useAccountHealth } from '../components/accountHealth';
 
 /** Open cases listed on Home before "Open all" takes over. */
 export const HOME_CASE_LIMIT = 6;
 
+/** At-risk accounts listed on Home. */
+export const HOME_RISK_LIMIT = 6;
+
 /** Open projects listed on Home. */
 export const HOME_PROJECT_LIMIT = 6;
 
-type Section = 'escalations' | 'renewals' | 'cases' | 'projects';
+type Section = 'risk' | 'escalations' | 'renewals' | 'cases' | 'projects';
 
-/** What each role's Home shows. Lead and ReadOnly weren't asked for, so they see everything, like Admin. */
+/** What each role's Home shows. Lead and ReadOnly weren't asked for, so they see everything, like Admin. Everyone sees health (#172). */
 const HOME_SECTIONS: Record<RoleName, Section[]> = {
-  Admin: ['escalations', 'renewals', 'cases', 'projects'],
-  Lead: ['escalations', 'renewals', 'cases', 'projects'],
-  ReadOnly: ['escalations', 'renewals', 'cases', 'projects'],
-  Support: ['cases', 'escalations'],
-  Consultant: ['cases', 'projects'],
-  CJT: ['projects', 'renewals'],
+  Admin: ['escalations', 'renewals', 'cases', 'projects', 'risk'],
+  Lead: ['escalations', 'renewals', 'cases', 'projects', 'risk'],
+  ReadOnly: ['escalations', 'renewals', 'cases', 'projects', 'risk'],
+  Support: ['cases', 'escalations', 'risk'],
+  Consultant: ['cases', 'projects', 'risk'],
+  CJT: ['projects', 'renewals', 'risk'],
 };
 
 const SHORTCUTS: { to: string; label: string; icon: LucideIcon }[] = [
@@ -122,6 +126,7 @@ export const HomePage: React.FC = () => {
   const renewals = mine ? data.renewals.filter((r) => myAccountIds.has(r.accountId)) : data.renewals;
   const cases = mine ? data.cases.filter((c) => isMyCase(me, c)) : data.cases;
   const projects = mine ? data.projects.filter((p) => isMyProject(me, p)) : data.projects;
+  const health = useAccountHealth(role);
 
   const now = new Date();
   const today = now.toISOString().slice(0, 10);
@@ -146,6 +151,11 @@ export const HomePage: React.FC = () => {
   const shownCases = openCases.slice(0, HOME_CASE_LIMIT);
   const pendingMappings = mappings.filter((m) => m.status === 'Pending');
   const activeProjects = projects.filter((p) => p.status !== 'Completed');
+  // Red then Amber, lowest score first, leaving out retired customers
+  const atRisk = accounts
+    .filter((a) => !a.isRetired && health[a.id] && health[a.id].rag !== 'Green')
+    .map((a) => ({ account: a, health: health[a.id] }))
+    .sort((x, y) => x.health.score - y.health.score);
   const sections = HOME_SECTIONS[role] ?? HOME_SECTIONS.ReadOnly;
   const shows = (section: Section) => sections.includes(section);
   const attention =
@@ -225,6 +235,24 @@ export const HomePage: React.FC = () => {
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 380px), 1fr))', gap: 20, alignItems: 'start' }}>
+        {shows('risk') && (
+          <Panel title="At risk" to="/accounts" linkText="All accounts" empty="No accounts at risk">
+            {atRisk.slice(0, HOME_RISK_LIMIT).map(({ account, health: h }) => (
+              <Link key={account.id} to={`/accounts/${account.id}`} className="triage-item">
+                <div>
+                  <div className="triage-item-title">{account.name}</div>
+                  <div className="triage-item-meta">{firedSignals(h).map((x) => x.label).join(' \u2022 ')}</div>
+                </div>
+                <span className="status-inline">
+                  <span className={`status-dot ${HEALTH_DOT[h.rag]}`} aria-hidden="true" />
+                  <span>{h.rag}</span>
+                  <span className="mono-id">{h.score}</span>
+                </span>
+              </Link>
+            ))}
+          </Panel>
+        )}
+
         {shows('cases') && (
           <Panel title="Open support cases" to="/cases" linkText="All cases" empty="No open support cases">
             {shownCases.map((c) => (
