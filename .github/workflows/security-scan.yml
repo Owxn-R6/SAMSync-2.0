@@ -43,6 +43,21 @@ jobs:
         with:
           category: /language:${{ matrix.language }}
 
+  # Report-only (warn-only): lists vulnerable or newly added packages on the PR without failing it
+  dependency-review:
+    name: Dependency review
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/dependency-review-action@v4
+        with:
+          fail-on-severity: high
+          warn-only: true
+
   trivy:
     name: Trivy filesystem scan
     runs-on: ubuntu-latest

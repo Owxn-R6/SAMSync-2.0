@@ -1,0 +1,7 @@
+# Keep local builds and anything that could hold a key out of the build context
+**/bin
+**/obj
+**/*.user
+**/*.env
+**/*.pfx
+**/*.key
