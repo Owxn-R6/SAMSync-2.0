@@ -146,11 +146,11 @@ public static class DataModeServiceCollectionExtensions
             var demo = sp.GetRequiredService<ActiveDataMode>().IsDemo;
             if (demo && string.IsNullOrWhiteSpace(demoConnection))
                 throw new DataModeUnavailableException("Demo mode is on but ConnectionStrings__Demo is not set.");
-            options.UseNpgsql(demo ? demoConnection : liveConnection).UseSnakeCaseNamingConvention();
+            options.UseSharedPostgres((demo ? demoConnection : liveConnection)!);
         });
         services.AddKeyedScoped(DataModes.LiveDbKey, (sp, _) =>
         {
-            var builder = new DbContextOptionsBuilder<PlatformDbContext>().UseNpgsql(liveConnection).UseSnakeCaseNamingConvention();
+            var builder = new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(liveConnection);
             configureLive?.Invoke(sp, builder);
             return new PlatformDbContext(builder.Options);
         });

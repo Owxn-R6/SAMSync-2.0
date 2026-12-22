@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Http.Resilience;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Authentication;
 using SamSync.Api.Auth;
@@ -10,6 +11,7 @@ using SamSyncOrbit.SharedData.Messaging;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers();
+builder.Services.AddProblemDetails();
 builder.Services.AddResponseCompression(options =>
 {
     options.EnableForHttps = true;
@@ -21,6 +23,10 @@ builder.Services.AddDocumentGenerator(builder.Configuration);
 builder.Services.AddHttpClient(NotifyEngineClient.HttpClientName, client =>
 {
     client.Timeout = Timeout.InfiniteTimeSpan;
+}).AddStandardResilienceHandler(o =>
+{
+    o.Retry.DisableForUnsafeHttpMethods(); // a repeated POST could notify people twice
+    o.AttemptTimeout.Timeout = TimeSpan.FromSeconds(15); // a scaled-to-zero engine is slow to wake
 });
 builder.Services.AddSingleton<NotifyEngineClient>();
 builder.Services.AddSingleton<ApiClientAuthService>();
@@ -75,6 +81,9 @@ builder.Services.AddAuthorization(AuthorizationPolicies.Configure);
 builder.Services.AddAuthRateLimits();
 
 var app = builder.Build();
+
+// Issue #29: an unhandled error answers with RFC 7807 ProblemDetails, never the exception text
+app.UseExceptionHandler();
 
 var enableSwagger = app.Environment.IsDevelopment() &&
     string.Equals(builder.Configuration["ENABLE_SWAGGER"], "true", StringComparison.OrdinalIgnoreCase);

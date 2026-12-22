@@ -144,7 +144,7 @@ public sealed class PostgresSamSyncRepository(
             OccurredAt = now
         });
 
-        await db.SaveChangesAsync(ct);
+        // Issue #28: publishing saves, so the change and its outbox event are written together
         await bus.PublishAsync("samsync", "samsync.account.created", new
         {
             accountId = id,
@@ -154,6 +154,7 @@ public sealed class PostgresSamSyncRepository(
             message = $"Account '{account.Name}' was added in SAMSync 2.0.",
             deepLinkUrl = $"/accounts/{id}"
         }, ct: ct);
+        await db.SaveChangesAsync(ct);
 
         account.Id = id.ToString();
         return account;
@@ -703,7 +704,7 @@ public sealed class PostgresSamSyncRepository(
         };
 
         db.ConsultancyProjects.Add(entity);
-        await db.SaveChangesAsync(ct);
+        // Issue #28: publishing saves, so the change and its outbox event are written together
         await bus.PublishAsync("samsync", "samsync.consultancy.project_created", new
         {
             projectId = id,
@@ -713,6 +714,7 @@ public sealed class PostgresSamSyncRepository(
             message = $"Project '{project.ProjectName}' was created.",
             deepLinkUrl = $"/consultancy/{id}"
         }, ct: ct);
+        await db.SaveChangesAsync(ct);
 
         project.Id = id.ToString();
         project.AccountId = accountId.ToString();
@@ -2071,7 +2073,7 @@ public sealed class PostgresSamSyncRepository(
             UpdatedAt = now
         });
 
-        await db.SaveChangesAsync(ct);
+        // Issue #28: publishing saves, so the change and its outbox event are written together
         await bus.PublishAsync("samsync", "samsync.feedback.bug_logged", new
         {
             bugId = id,
@@ -2080,6 +2082,7 @@ public sealed class PostgresSamSyncRepository(
             recipientUserId = actor?.Id,
             deepLinkUrl = "/bugs-features"
         }, ct: ct);
+        await db.SaveChangesAsync(ct);
 
         bug.Id = id.ToString();
         bug.CreatedOn = now.ToString("yyyy-MM-dd");
@@ -2161,7 +2164,7 @@ public sealed class PostgresSamSyncRepository(
             UpdatedAt = now
         });
 
-        await db.SaveChangesAsync(ct);
+        // Issue #28: publishing saves, so the change and its outbox event are written together
         await bus.PublishAsync("samsync", "samsync.feedback.feature_logged", new
         {
             featureId = id,
@@ -2170,6 +2173,7 @@ public sealed class PostgresSamSyncRepository(
             recipientUserId = actor?.Id,
             deepLinkUrl = "/bugs-features"
         }, ct: ct);
+        await db.SaveChangesAsync(ct);
 
         feature.Id = id.ToString();
         feature.CreatedOn = now.ToString("yyyy-MM-dd");

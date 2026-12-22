@@ -8,6 +8,8 @@ using SamSyncOrbit.SharedData.Entities;
 
 var builder = WebApplication.CreateBuilder(args);
 
+builder.Services.AddProblemDetails();
+
 builder.Services.AddHttpClient("notification-webhook", client =>
 {
     client.Timeout = TimeSpan.FromSeconds(10);
@@ -27,6 +29,9 @@ if (dbConfigured)
 }
 
 var app = builder.Build();
+
+// Issue #29: an unhandled error answers with RFC 7807 ProblemDetails, never the exception text
+app.UseExceptionHandler();
 
 var expectedInternalKey = builder.Configuration["INTERNAL_SERVICE_KEY"]?.Trim();
 // Azure Container Apps sets CONTAINER_APP_NAME. There, no key would leave every endpoint open to the rest of the environment.

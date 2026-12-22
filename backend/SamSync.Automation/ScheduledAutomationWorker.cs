@@ -249,6 +249,21 @@ public sealed class ScheduledAutomationWorker(
             renewal.UpdatedAt = now;
         }
 
+        // Issue #28: publishing saves, so the expiry and its notification are written together
+        var notified = false;
+        if (due.Count > 0)
+        {
+            await bus.PublishAsync("samsync", "samsync.renewal.expired", new
+            {
+                expiredCount = due.Count,
+                recipientRoles = new[] { "Admin", "Lead" },
+                title = "Expired Renewals Marked",
+                message = $"{due.Count} customer renewal(s) passed their end date and were marked expired.",
+                deepLinkUrl = "/accounts"
+            }, ct: ct);
+            notified = true;
+        }
+
         await db.SaveChangesAsync(ct);
 
         var includeRollup = !TryReadBoolCondition(conditionsJson, "includeAccountRollup", out var flag) || flag;
@@ -290,20 +305,6 @@ public sealed class ScheduledAutomationWorker(
             {
                 await db.SaveChangesAsync(ct);
             }
-        }
-
-        var notified = false;
-        if (due.Count > 0)
-        {
-            await bus.PublishAsync("samsync", "samsync.renewal.expired", new
-            {
-                expiredCount = due.Count,
-                recipientRoles = new[] { "Admin", "Lead" },
-                title = "Expired Renewals Marked",
-                message = $"{due.Count} customer renewal(s) passed their end date and were marked expired.",
-                deepLinkUrl = "/accounts"
-            }, ct: ct);
-            notified = true;
         }
 
         return (new
@@ -371,7 +372,6 @@ public sealed class ScheduledAutomationWorker(
 
         if (spawnedTasks > 0)
         {
-            await db.SaveChangesAsync(ct);
             await bus.PublishAsync("samsync", "samsync.consultancy.tasks_spawned", new
             {
                 projectsSeeded = touchedProjects,
@@ -381,6 +381,7 @@ public sealed class ScheduledAutomationWorker(
                 message = $"Automation created {spawnedTasks} checklist task(s) across {touchedProjects} project(s).",
                 deepLinkUrl = "/tasks"
             }, ct: ct);
+            await db.SaveChangesAsync(ct);
         }
 
         return (new

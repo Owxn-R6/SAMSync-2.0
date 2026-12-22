@@ -484,8 +484,19 @@ public static class SharedDataServiceCollectionExtensions
     public static IServiceCollection AddSharedPostgres(this IServiceCollection services, string connectionString)
     {
         services.AddDbContextPool<PlatformDbContext>(options =>
-            options.UseNpgsql(connectionString)
-                   .UseSnakeCaseNamingConvention());
+            options.UseSharedPostgres(connectionString));
         return services;
     }
+
+    /// <summary>Every PlatformDbContext connects this way, so a dropped or busy database is retried (issue #29).
+    /// A transaction you open yourself must run inside <c>Database.CreateExecutionStrategy().ExecuteAsync</c>.</summary>
+    public static DbContextOptionsBuilder<PlatformDbContext> UseSharedPostgres(this DbContextOptionsBuilder<PlatformDbContext> options, string connectionString)
+    {
+        UseSharedPostgres((DbContextOptionsBuilder)options, connectionString);
+        return options;
+    }
+
+    public static DbContextOptionsBuilder UseSharedPostgres(this DbContextOptionsBuilder options, string connectionString)
+        => options.UseNpgsql(connectionString, npgsql => npgsql.EnableRetryOnFailure(3, TimeSpan.FromSeconds(5), null))
+                  .UseSnakeCaseNamingConvention();
 }

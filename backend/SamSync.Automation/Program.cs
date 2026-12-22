@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Http.Resilience;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -14,10 +15,12 @@ using SamSyncOrbit.SnowAtlasHealth;
 
 var builder = WebApplication.CreateBuilder(args);
 
+builder.Services.AddProblemDetails();
+
 builder.Services.AddHttpClient("notify-wake", client =>
 {
     client.Timeout = TimeSpan.FromSeconds(5);
-});
+}).AddStandardResilienceHandler(o => o.Retry.DisableForUnsafeHttpMethods());
 
 builder.Services.AddConnectorPlatform(builder.Configuration);
 builder.Services.AddSnowAtlasHealth(builder.Configuration);
@@ -45,6 +48,9 @@ else
 }
 
 var app = builder.Build();
+
+// Issue #29: an unhandled error answers with RFC 7807 ProblemDetails, never the exception text
+app.UseExceptionHandler();
 
 var expectedInternalKey = builder.Configuration["INTERNAL_SERVICE_KEY"]?.Trim();
 // Azure Container Apps sets CONTAINER_APP_NAME. There, no key would leave every endpoint open to the rest of the environment.
