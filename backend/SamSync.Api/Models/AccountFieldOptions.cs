@@ -103,10 +103,18 @@ public static class AccountFieldOptions
     }
 
     /// <summary>Checks a renewal's billing schedule. <paramref name="existing"/> is the saved value, or null.</summary>
+    /// <summary>Issue #136: how a renewal ended up, or Open while it's being worked.</summary>
+    public static readonly IReadOnlyList<string> RenewalOutcomes = ["Open", "Renewed", "At risk", "Lost", "Deferred"];
+
     public static Dictionary<string, string[]> ValidateRenewal(AccountRenewal renewal, AccountRenewal? existing)
     {
         var errors = new Dictionary<string, string[]>();
         Check(errors, nameof(AccountRenewal.BillingSchedule), renewal.BillingSchedule, existing?.BillingSchedule, BillingSchedules);
+        Check(errors, nameof(AccountRenewal.Outcome), renewal.Outcome, null, RenewalOutcomes);
+        if (!string.IsNullOrEmpty(renewal.NextActionDue) && !DateOnly.TryParseExact(renewal.NextActionDue, "yyyy-MM-dd", out _))
+            errors[nameof(AccountRenewal.NextActionDue)] = ["NextActionDue must be a date (yyyy-MM-dd)."];
+        if (renewal.NextAction?.Length > 500)
+            errors[nameof(AccountRenewal.NextAction)] = ["NextAction must be 500 characters or fewer."];
         return errors;
     }
 

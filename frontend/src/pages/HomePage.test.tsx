@@ -10,6 +10,9 @@ const data = {
   renewals: [
     { id: 'r1', accountId: 'a1', accountName: 'Old Co', endDate: '2020-01-01', expired: true, noticeServed: false, licenseCount: 10 },
     { id: 'r2', accountId: 'a1', accountName: 'Soon Co', endDate: '2099-01-01', expired: false, noticeServed: true, licenseCount: 20 },
+    // Issue #136: one overdue follow-up, and one on a renewal that's settled
+    { id: 'r3', accountId: 'a1', accountName: 'Chase Co', endDate: '2099-01-01', licenseCount: 5, nextAction: 'Send quote', nextActionDue: '2020-06-01', ownerName: 'Rita', outcome: 'At risk' },
+    { id: 'r4', accountId: 'a1', accountName: 'Done Co', endDate: '2099-01-01', licenseCount: 5, nextAction: 'Nothing to do', nextActionDue: '2020-06-01', outcome: 'Renewed' },
   ],
   projects: [
     { id: 'p1', projectName: 'Upgrade project', accountName: 'Contoso', workType: 'Upgrade', consultant: 'Sam', status: 'In Progress' },
@@ -73,13 +76,20 @@ describe('HomePage', () => {
     expect(container.textContent).not.toContain('Latest product releases');
   });
 
+  it('lists overdue renewal follow-ups, but not settled renewals', () => {
+    show('Admin');
+    expect(container.textContent).toContain('Send quote');
+    expect(container.textContent).toContain('Overdue 2020-06-01');
+    expect(container.textContent).not.toContain('Nothing to do');
+  });
+
   it('shows each role its own view', () => {
-    const everything = ['Open support cases', 'Open projects', 'HOT escalations', 'Upcoming renewals'];
+    const everything = ['Open support cases', 'Open projects', 'HOT escalations', 'Renewal follow-ups', 'Upcoming renewals'];
     expect(show('Admin')).toEqual(everything);
     expect(show('Lead')).toEqual(everything);
     expect(show('Support')).toEqual(['Open support cases', 'HOT escalations']);
     expect(show('Consultant')).toEqual(['Open support cases', 'Open projects']);
-    expect(show('CJT')).toEqual(['Open projects', 'Upcoming renewals']);
+    expect(show('CJT')).toEqual(['Open projects', 'Renewal follow-ups', 'Upcoming renewals']);
     expect(container.textContent).toContain('Upgrade project');
     expect(container.textContent).not.toContain('Finished project');
     expect(container.textContent).not.toContain('Open support cases');

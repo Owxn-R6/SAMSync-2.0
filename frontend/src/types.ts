@@ -167,7 +167,23 @@ export interface AccountRenewal {
   note: string;
   applicableProductIds: string[];
   productAllocations: RenewalProductAllocation[];
+  /** Issue #136: the accountable SAMSync user's id, or empty. */
+  ownerUserId?: string;
+  /** The owner's name. Read-only. */
+  ownerName?: string;
+  nextAction?: string;
+  /** yyyy-MM-dd, or empty. */
+  nextActionDue?: string;
+  outcome?: RenewalOutcome;
 }
+
+/** Issue #136: how a renewal ended up, or Open while it's being worked. */
+export const RENEWAL_OUTCOMES = ['Open', 'Renewed', 'At risk', 'Lost', 'Deferred'] as const;
+export type RenewalOutcome = (typeof RENEWAL_OUTCOMES)[number];
+
+/** A renewal whose follow-up still matters: it has a due next action and isn't settled. */
+export const renewalNeedsFollowUp = (r: AccountRenewal): boolean =>
+  !!r.nextActionDue && (r.outcome ?? 'Open') !== 'Renewed' && r.outcome !== 'Lost';
 
 export interface ConsultancyProject {
   id: string;
@@ -594,7 +610,7 @@ export interface NoteAttachment {
 
 export interface TimelineNote {
   id: string;
-  entityType: 'Account' | 'Project' | 'Case';
+  entityType: 'Account' | 'Project' | 'Case' | 'Renewal';
   entityId: string;
   authorName: string;
   authorRole: RoleName;

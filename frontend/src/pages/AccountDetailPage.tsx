@@ -49,7 +49,17 @@ import { SortFilterHead } from '../components/TableControls';
 import { useTableControls } from '../components/useTableControls';
 import { formatTableDate } from '../utils/tableControls';
 import { retiredSummary } from '../data/accountStatus';
-import { Account, AccountContact, AccountProduct, AccountRenewal, ConsultancyProject, HotCustomerPeriod, SamDocument } from '../types';
+import {
+  Account,
+  AccountContact,
+  AccountProduct,
+  AccountRenewal,
+  ConsultancyProject,
+  HotCustomerPeriod,
+  RENEWAL_OUTCOMES,
+  RenewalOutcome,
+  SamDocument,
+} from '../types';
 import { TableColumn } from '../utils/tableControls';
 
 type AccountTab =
@@ -68,6 +78,14 @@ const accountContactColumns: TableColumn<AccountContact>[] = [
   { key: 'role', label: 'Role', value: (c) => c.accountPermission },
   { key: 'flag', label: 'Flag', value: (c) => (c.flagOnHealthcheck ? '90d+' : 'Active') },
 ];
+
+const OUTCOME_BADGE: Record<RenewalOutcome, string> = {
+  Open: 'badge-blue',
+  Renewed: 'badge-green',
+  'At risk': 'badge-amber',
+  Lost: 'badge-red',
+  Deferred: 'badge-gray',
+};
 
 const linkedRenewal = (renewals: AccountRenewal[], p: AccountProduct) =>
   renewals.find((r) => r.id === p.renewalId || r.applicableProductIds.includes(p.id));
@@ -132,6 +150,7 @@ export const AccountDetailPage: React.FC = () => {
     documents,
     cases,
     notes,
+    users,
     updateAccount,
     setAccountRetired,
     deleteAccount,
@@ -323,6 +342,10 @@ export const AccountDetailPage: React.FC = () => {
       note: '',
       applicableProductIds: [],
       productAllocations: [],
+      ownerUserId: '',
+      nextAction: '',
+      nextActionDue: '',
+      outcome: 'Open',
     });
   };
 
@@ -944,6 +967,36 @@ export const AccountDetailPage: React.FC = () => {
                           {ren.note}
                         </div>
                       )}
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', fontSize: 12.5, marginBottom: 8 }}>
+                        <span className={`badge ${OUTCOME_BADGE[ren.outcome ?? 'Open']}`}>{ren.outcome ?? 'Open'}</span>
+                        <span>Owner: {ren.ownerName || 'none'}</span>
+                        {ren.nextAction && (
+                          <span>
+                            Next: {ren.nextAction}
+                            {ren.nextActionDue && (
+                              <>
+                                {' '}by{' '}
+                                <span className={ren.nextActionDue < new Date().toISOString().slice(0, 10) ? 'badge badge-red' : 'mono-id'}>
+                                  {ren.nextActionDue}
+                                </span>
+                              </>
+                            )}
+                          </span>
+                        )}
+                      </div>
+                      <details style={{ marginBottom: 8 }}>
+                        <summary style={{ cursor: 'pointer', fontSize: 12.5 }}>
+                          Follow-ups ({notes.filter((n) => n.entityType === 'Renewal' && n.entityId === ren.id).length})
+                        </summary>
+                        <CommentThread
+                          entityType="Renewal"
+                          entityId={ren.id}
+                          notes={notes.filter((n) => n.entityType === 'Renewal' && n.entityId === ren.id)}
+                          onAddNote={addNote}
+                          onDeleteNote={deleteNote}
+                          canWrite={canWrite}
+                        />
+                      </details>
                       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                         {ren.applicableProductIds.length === 0 ? (
                           <span style={{ fontSize: 12, color: 'var(--muted)' }}>
@@ -1535,6 +1588,55 @@ export const AccountDetailPage: React.FC = () => {
                       onChange={(e) =>
                         setEditingRenewal({ ...editingRenewal, note: e.target.value })
                       }
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label htmlFor="renewal-owner">Owner</label>
+                    <select
+                      id="renewal-owner"
+                      className="input"
+                      value={editingRenewal.ownerUserId ?? ''}
+                      onChange={(e) => setEditingRenewal({ ...editingRenewal, ownerUserId: e.target.value })}
+                    >
+                      <option value="">No owner</option>
+                      {users.map((u) => (
+                        <option key={u.id} value={u.id}>
+                          {u.fullName}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="form-group">
+                    <label htmlFor="renewal-outcome">Outcome</label>
+                    <select
+                      id="renewal-outcome"
+                      className="input"
+                      value={editingRenewal.outcome ?? 'Open'}
+                      onChange={(e) => setEditingRenewal({ ...editingRenewal, outcome: e.target.value as RenewalOutcome })}
+                    >
+                      {RENEWAL_OUTCOMES.map((o) => (
+                        <option key={o}>{o}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="form-group">
+                    <label htmlFor="renewal-next-action">Next action</label>
+                    <input
+                      id="renewal-next-action"
+                      className="input"
+                      maxLength={500}
+                      value={editingRenewal.nextAction ?? ''}
+                      onChange={(e) => setEditingRenewal({ ...editingRenewal, nextAction: e.target.value })}
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label htmlFor="renewal-next-action-due">Next action due</label>
+                    <input
+                      id="renewal-next-action-due"
+                      type="date"
+                      className="input"
+                      value={editingRenewal.nextActionDue ?? ''}
+                      onChange={(e) => setEditingRenewal({ ...editingRenewal, nextActionDue: e.target.value })}
                     />
                   </div>
                 </div>

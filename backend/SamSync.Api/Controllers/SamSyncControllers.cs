@@ -190,6 +190,14 @@ public sealed class AccountFieldListsController(ISamSyncRepository repo) : Contr
 [Authorize]
 public sealed class RenewalsController(ISamSyncRepository repo) : ControllerBase
 {
+    /// <summary>Issue #136: the owner must be a SAMSync user.</summary>
+    private async Task CheckOwnerAsync(Dictionary<string, string[]> errors, string? ownerUserId, CancellationToken ct)
+    {
+        if (string.IsNullOrEmpty(ownerUserId)) return;
+        if (!(await repo.GetUsersAsync(ct)).Any(u => u.Id == ownerUserId))
+            errors[nameof(AccountRenewal.OwnerUserId)] = ["OwnerUserId must be a SAMSync user."];
+    }
+
     [HttpGet]
     [Authorize(Policy = AuthorizationPolicies.RenewalsRead)]
     public async Task<ActionResult<IEnumerable<AccountRenewal>>> GetAll([FromQuery] string? accountId, CancellationToken ct)
@@ -200,6 +208,7 @@ public sealed class RenewalsController(ISamSyncRepository repo) : ControllerBase
     public async Task<ActionResult<AccountRenewal>> Create([FromBody] AccountRenewal renewal, CancellationToken ct)
     {
         var errors = AccountFieldOptions.ValidateRenewal(renewal, existing: null);
+        await CheckOwnerAsync(errors, renewal.OwnerUserId, ct);
         if (errors.Count > 0) return ValidationProblem(new ValidationProblemDetails(errors));
 
         return Ok(await repo.CreateRenewalAsync(renewal, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct));
@@ -212,6 +221,7 @@ public sealed class RenewalsController(ISamSyncRepository repo) : ControllerBase
         var existing = (await repo.GetRenewalsAsync(null, ct)).FirstOrDefault(r => r.Id == id);
         if (existing is null) return NotFound();
         var errors = AccountFieldOptions.ValidateRenewal(updated, existing);
+        await CheckOwnerAsync(errors, updated.OwnerUserId, ct);
         if (errors.Count > 0) return ValidationProblem(new ValidationProblemDetails(errors));
 
         var res = await repo.UpdateRenewalAsync(id, updated, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);

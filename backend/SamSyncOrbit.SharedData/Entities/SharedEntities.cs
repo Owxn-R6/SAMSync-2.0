@@ -257,6 +257,12 @@ public sealed class SharedAccountRenewal
     public bool IsNoticeServed { get; set; }
     public string? Note { get; set; }
     public string RenewalKeysJson { get; set; } = "[]";
+    /// <summary>Issue #136 (db/035): who is accountable, the next follow-up, and the outcome.</summary>
+    public Guid? OwnerUserId { get; set; }
+    public string? NextAction { get; set; }
+    public DateOnly? NextActionDue { get; set; }
+    public string Outcome { get; set; } = "Open";
+    public DateTimeOffset? OutcomeAt { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public Guid? CreatedByUserId { get; set; }
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
