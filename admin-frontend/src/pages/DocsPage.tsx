@@ -531,7 +531,7 @@ export const DocsPage: React.FC<DocsPageProps> = ({ health, onToast }) => {
 
                   <div className="card">
                     <div className="card-header">
-                      <h3 className="card-title">Migration Ledger (`db/001` -&gt; `db/039`)</h3>
+                      <h3 className="card-title">Migration Ledger (`db/001` -&gt; `db/040`)</h3>
                     </div>
                     <div className="table-wrap">
                       <table>
@@ -582,8 +582,13 @@ export const DocsPage: React.FC<DocsPageProps> = ({ health, onToast }) => {
                         <tbody>
                           <tr>
                             <td><strong>User Session &amp; Cross-App Impersonation</strong></td>
-                            <td>Shared HMAC signed cookie (<code>AUTH_SIGNING_KEY</code>) + single-use <code>shared.impersonation_handoffs</code> nonce</td>
+                            <td>HMAC signed cookie with its own key derived from <code>AUTH_SIGNING_KEY</code>; sign-out ends all sessions; single-use <code>shared.impersonation_handoffs</code> nonce</td>
                             <td><code>Admin.Api</code> issues; <code>SamSync.Api</code> &amp; <code>Orbit.Api</code> consume &amp; audit</td>
+                          </tr>
+                          <tr>
+                            <td><strong>Admin Console Changes</strong></td>
+                            <td>Require the <code>X-Requested-With</code> header as well as a same-site cookie</td>
+                            <td><code>Admin.Api</code></td>
                           </tr>
                           <tr>
                             <td><strong>Internal Service Mesh Auth</strong></td>

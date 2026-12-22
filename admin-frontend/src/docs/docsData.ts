@@ -270,7 +270,12 @@ export const RELEASE_NOTES: ReleaseNote[] = [
   { status: 'Pending release', title: 'Saving and loading', detail: 'Unsaved edits are kept, failed saves and loads are shown, cached records are cleared on sign-out, and "today" uses the local date.' },
   { status: 'Pending release', title: 'Security improvements', detail: 'Security headers, health probes, non-root site containers, rate limiting, attachment type and size checks, stricter page HTML cleaning, and first admin accounts read from configuration.' },
   { status: 'Pending release', title: 'Migration tracking', detail: 'apply-db.ps1 records which scripts have run, with -DryRun and -Baseline.' },
-  { status: 'Pending release', title: 'Still in review', detail: 'Error screen and unsaved-changes warning, engines safe to run as several replicas, alerts and a log cap warning, and safer handling of secrets in deploy scripts. These are open pull requests and may change.' },
+  { status: 'Pending release', title: 'Sign-out everywhere', detail: 'Signing out, a password change or a role change ends your sessions on every device and in all three apps. Needs db script 040.' },
+  { status: 'Pending release', title: 'Stronger sign-in tokens and admin requests', detail: 'Each kind of token is signed with its own key, and Admin console changes require a request header. Reload any open console after deploying.' },
+  { status: 'Pending release', title: 'Error screen and unsaved-changes warning', detail: 'A "Something went wrong" screen with Reload, a warning before closing a tab with unsaved changes, and clearer copy and attach buttons.' },
+  { status: 'Pending release', title: 'Comment times and case number', detail: 'Comment times show in your local time, and a case has a button to copy its number.' },
+  { status: 'Pending release', title: 'Monitoring', detail: 'Azure alerts, a warning before the daily log cap (0.5 GB in dev) and an Application Insights resource. No app telemetry is sent to it yet.' },
+  { status: 'Pending release', title: 'Engines and deploy scripts', detail: 'The automation and notification engines can run as several replicas, and deploy scripts pass secrets to az through short-lived files.' },
   { status: 'Released', title: 'AI case summaries and categories', detail: 'Optional, controlled from the Admin console Overview with a daily limit.' },
   { status: 'Released', title: 'Live / demo data switch', detail: 'Demo data lives in a separate database.' },
   { status: 'Released', title: 'HOT customers, saved views, product releases', detail: 'HOT history with RAG levels, saved list filters, safer CSV export and Flexera release versions.' },
@@ -435,7 +440,7 @@ export const TOPOLOGY_NODES: Record<string, TopologyNodeDetail> = {
     image: 'Azure Database for PostgreSQL Flexible Server',
     identity: 'Least-privilege roles (role_admin_api, role_auto_engine, role_samsync_api, role_orbit_api, role_bi_ro)',
     authBoundary: 'Four isolated schemas: shared, samsync, orbit, platform. Zero cross-schema FKs between samsync and orbit.',
-    keyConfig: ['Schema built by db/001..db/039 (014 is run by hand)', 'platform.connection_secrets restricted strictly to role_admin_api & role_auto_engine'],
+    keyConfig: ['Schema built by db/001..db/040 (014 is run by hand)', 'platform.connection_secrets restricted strictly to role_admin_api & role_auto_engine'],
     cliCommand: 'az postgres flexible-server show -g rg-samsync-orbit-dev-eu --name samsyncorbit-pg-dev-oym2b2 --query "{fqdn:fullyQualifiedDomainName,state:state}"',
     summary: 'Single shared relational backbone uniting SAMSync 2.0, ORBIT telemetry, Connector staging records, and the platform control plane.',
   },
@@ -830,6 +835,7 @@ export const DB_MIGRATIONS: MigrationRow[] = [
   { script: 'db/037_document_versions.sql', scope: 'Pending release', summary: 'Major.minor version numbers and change reason. Renumbers existing versions; redeploying old code does not undo it.' },
   { script: 'db/038_renewal_product_allocations.sql', scope: 'Pending release', summary: 'Licence count per product on a renewal. Run before the new code.' },
   { script: 'db/039_account_activities.sql', scope: 'Pending release', summary: 'samsync.account_activities table for the activity log. Run before the new code.' },
+  { script: 'db/040_user_session_version.sql', scope: 'Pending release', summary: 'shared.users.session_version, used to end sessions. Run before the new code, or sign-in fails.' },
   { script: 'AdminSchemaBootstrapService.cs', scope: 'Startup Safety Net', summary: 'Idempotently verifies 011 and 012 objects + role grants on Admin.Api PostgreSQL startup.' },
 ];
 
@@ -852,29 +858,45 @@ foreach ($app in "ca-admin-dev", "ca-samsync-site-dev", "ca-orbit-site-dev") {
     id: 'release-order',
     category: 'Deploy & Build',
     title: 'Release Order: Database Scripts, Settings, Then Images',
-    description: 'Run new db scripts on live and demo before deploying code that needs them (035 to 039 for the pending release). apply-db.ps1 asks for the database password. -DryRun and -Baseline are pending release. Only use -Baseline on a database that already has every script, because it marks them all as run without running them. Before the first admin sign-in on a new database, set Bootstrap__AdminEmails on the SAMSync API (pending release).',
+    description: 'Run new db scripts on live and demo before deploying code that needs them (035 to 040 for the pending release). apply-db.ps1 asks for the database password. -DryRun and -Baseline are pending release. Do not use -Baseline for this release: it marks every script as run without running it, so 035 to 040 would be skipped. A normal run applies and records everything. -Baseline is only for a database that already has every script. Before the first admin sign-in on a new database, set Bootstrap__AdminEmails on the SAMSync API (pending release).',
     language: 'PowerShell 5.1',
     code: `$server = "<postgres-server-name>"
 $rg = "rg-samsync-orbit-dev-eu"
 
-# Pending release: see what would run, or record an up-to-date database once
+# Pending release: see what would run
 .\\db\\apply-db.ps1 -PostgresServerName $server -ResourceGroupName $rg -DryRun
-.\\db\\apply-db.ps1 -PostgresServerName $server -ResourceGroupName $rg -Baseline
 
 # Apply scripts: live, then demo
 .\\db\\apply-db.ps1 -PostgresServerName $server -ResourceGroupName $rg
 .\\db\\apply-db.ps1 -PostgresServerName $server -ResourceGroupName $rg -Demo
 
 # Pending release: first admin accounts for a new database
-az containerapp update -g $rg -n ca-samsync-api-dev --set-env-vars "Bootstrap__AdminEmails=<comma-separated admin addresses>"`,
+az containerapp update -g $rg -n ca-samsync-api-dev --set-env-vars "Bootstrap__AdminEmails=<comma-separated admin addresses>"
+
+# Before the new images: AUTH_SIGNING_KEY (32+ characters) must be set on the SAMSync API, admin console and ORBIT,
+# or the first two will not start. Then deploy the SAMSync API before the admin console, then ORBIT and the engines.
+# Deploy the API and web app together.
+
+# The site images now listen on 8080: change the port in the same step as the image
+az containerapp ingress update -g $rg -n ca-samsync-site-dev --target-port 8080
+az containerapp ingress update -g $rg -n ca-orbit-site-dev --target-port 8080
+
+# One release later (at least 30 days): stop accepting old-style tokens on the SAMSync API, admin console and ORBIT
+az containerapp update -g $rg -n ca-samsync-api-dev --set-env-vars "AUTH_ACCEPT_LEGACY_SIGNATURES=false"
+az containerapp update -g $rg -n ca-admin-dev --set-env-vars "AUTH_ACCEPT_LEGACY_SIGNATURES=false"
+az containerapp update -g $rg -n ca-orbit-api-dev --set-env-vars "AUTH_ACCEPT_LEGACY_SIGNATURES=false"`,
   },
   {
     id: 'probes-alerts',
     category: 'Health & Inventory',
     title: 'Health Probes and Alerts',
-    description: 'Container Apps health probes for every app are pending release; where health depends on the database, liveness only checks the port so an outage does not restart apps. The notification engine sends alerts, including connector circuit-open, to an optional Teams or Slack webhook set at deploy time.',
+    description: 'Container Apps health probes for every app are pending release; where health depends on the database, liveness only checks the port so an outage does not restart apps. The notification engine sends alerts, including connector circuit-open, to an optional Teams or Slack webhook set at deploy time. Also pending release: Azure alerts and a warning before the daily log cap (infra/monitoring.bicep, emailed only when an alert address is given).',
     language: 'PowerShell 5.1',
     code: `$rg = "rg-samsync-orbit-dev-eu"
+# Pending release: add alerts without touching the apps
+az deployment group create -g $rg --template-file infra/monitoring.bicep --parameters logAnalyticsName=<workspace> postgresServerName=<server> alertEmail=<address>
+az monitor log-analytics workspace update -g $rg -n <workspace> --quota 0.5
+
 az containerapp revision list -g $rg -n ca-samsync-api-dev --query "[].{Revision:name, Active:properties.active, Health:properties.healthState}" -o table
 az containerapp logs show -g $rg -n ca-notify-engine-dev --tail 60 --type console`,
   },
@@ -965,7 +987,7 @@ export const REPO_MODULES: RepoModuleRow[] = [
   { path: 'backend/SamSync.Notifications/', stack: '.NET 10 Worker', responsibility: 'Outbox notification dispatcher triggered by internal engine wakeups.' },
   { path: 'admin-frontend/', stack: 'React 18 + Vite 6 + TS', responsibility: 'Admin Console UI compiled into Admin.Api/wwwroot (Users, API, Automation, Page Studio, Connections, Audit, Docs).' },
   { path: 'frontend/ & orbit-frontend/', stack: 'React + Vite', responsibility: 'SAMSync 2.0 workspace UI and ORBIT executive dashboard UI.' },
-  { path: 'db/001..039 + apply-db.ps1', stack: 'PostgreSQL 16 DDL', responsibility: 'Versioned idempotent SQL migrations and explicit CONNECTOR_TABLE_MAPPING.md ledger.' },
+  { path: 'db/001..040 + apply-db.ps1', stack: 'PostgreSQL 16 DDL', responsibility: 'Versioned idempotent SQL migrations and explicit CONNECTOR_TABLE_MAPPING.md ledger.' },
   { path: 'infra/main.bicep + *.bicepparam', stack: 'Azure Bicep', responsibility: 'ACA Environment, PostgreSQL, Key Vault RBAC, Managed Identities, Consumption Scheduled Job.' },
 ];
 
