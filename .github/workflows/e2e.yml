@@ -1,0 +1,69 @@
+name: Browser smoke tests (pull requests)
+
+# Starts both APIs and both web apps against a throwaway database with made-up data, signs in as a CI-only user
+# and opens the main pages in Chromium. See tests/e2e/README.md.
+# On its own, not part of samsync-ci.yml, so it never holds back an image build.
+on:
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  browser:
+    name: Browser smoke tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: ci-only
+          # The demo data scripts only run against a database with "demo" in its name
+          POSTGRES_DB: samsync_e2e_demo
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: '**/package-lock.json'
+      - name: Build the APIs
+        run: |
+          dotnet build backend/SamSync.Api -c Release
+          dotnet build backend/Admin.Api -c Release
+      - name: Build the web apps
+        run: |
+          for app in frontend admin-frontend; do (cd "$app" && npm ci && npm run build); done
+      - name: Install the tests and Chromium
+        working-directory: tests/e2e
+        run: npm ci && npx playwright install --with-deps chromium
+      - name: Set up the database
+        working-directory: tests/e2e
+        run: npm run seed
+      - name: Run the tests
+        working-directory: tests/e2e
+        run: npm test
+      - name: Keep the screenshots
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-test-failures
+          path: tests/e2e/test-results
+          if-no-files-found: ignore

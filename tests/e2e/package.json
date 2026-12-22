@@ -1,0 +1,13 @@
+{
+  "name": "samsync-e2e",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "seed": "node seed.mjs",
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "pg": "^8.23.1"
+  }
+}
