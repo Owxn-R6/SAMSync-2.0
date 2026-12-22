@@ -189,7 +189,7 @@ export const AuditLogPage: React.FC<AuditLogPageProps> = ({ onToast }) => {
           <div className="modal">
             <div className="modal-header">
               <h2 className="mono">{selected.action}</h2>
-              <button type="button" className="btn btn-sm" onClick={() => setSelected(null)}><X size={14} /></button>
+              <button type="button" className="btn btn-sm" onClick={() => setSelected(null)} aria-label="Close"><X size={14} /></button>
             </div>
             <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginBottom: 10 }}>
               Actor: <strong>{selected.actorName}</strong> ({selected.actorEmail || 'system'}) &bull; App:{' '}

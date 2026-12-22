@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { useUnsavedWarning } from '../hooks/useUnsavedWarning';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   Archive,
@@ -150,6 +151,7 @@ export const AccountDetailPage: React.FC = () => {
   const snowAtlas = useSnowAtlas(sourceAccount ? id : undefined, role);
   const [draft, setDraft] = useState<Account | undefined>(sourceAccount);
   const [dirty, setDirty] = useState(false);
+  useUnsavedWarning(dirty);
   const [savedNotice, setSavedNotice] = useState(false);
   const [tab, setTab] = useState<AccountTab>('summary');
   // Retire (Admin, Lead, CJT) and delete (Admin) ask first in a dialog.

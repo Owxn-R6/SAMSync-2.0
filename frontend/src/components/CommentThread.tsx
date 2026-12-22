@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Download, MessageSquare, Paperclip, Send, Trash2, X } from 'lucide-react';
 import { useRole } from '../auth/RoleContext';
 import { useToast } from '../context/ToastContext';
@@ -43,6 +43,7 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
   const [body, setBody] = useState('');
   const [pendingAttachments, setPendingAttachments] = useState<NoteAttachment[]>([]);
   const [uploadError, setUploadError] = useState('');
+  const fileInput = useRef<HTMLInputElement>(null);
 
   const handleFilePick = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
@@ -170,10 +171,10 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
             )}
 
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
-              <label className="btn" style={{ cursor: 'pointer' }}>
+              <button type="button" className="btn" onClick={() => fileInput.current?.click()}>
                 <Paperclip size={14} /> Attach Files
-                <input type="file" multiple hidden onChange={handleFilePick} />
-              </label>
+              </button>
+              <input ref={fileInput} type="file" multiple hidden onChange={handleFilePick} />
 
               <button
                 type="submit"

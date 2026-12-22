@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { copyText } from '../utils/copyText';
 import { Copy, ExternalLink, KeyRound, Pencil, Trash2, UserCheck, UserPlus, X } from 'lucide-react';
 import { adminApi, ApiError } from '../api/adminApi';
 import { AccessRequest, AdminUser, ImpersonationLogEntry, RoleName } from '../types';
@@ -262,8 +263,7 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
               type="button"
               className="btn btn-sm"
               onClick={() => {
-                void navigator.clipboard?.writeText(secretNotice.password);
-                onToast('Copied temporary password');
+                void copyText(secretNotice.password, onToast, 'Copied temporary password');
               }}
             >
               <Copy size={13} />
@@ -528,7 +528,7 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
           <div className="modal">
             <div className="modal-header">
               <h2>{editing ? `Edit ${editing.fullName}` : 'Add Staff User'}</h2>
-              <button type="button" className="btn btn-sm" onClick={() => setModalOpen(false)}><X size={14} /></button>
+              <button type="button" className="btn btn-sm" onClick={() => setModalOpen(false)} aria-label="Close"><X size={14} /></button>
             </div>
             <form onSubmit={(e) => void saveUser(e)}>
               <div className="form-grid">

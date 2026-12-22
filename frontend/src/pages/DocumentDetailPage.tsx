@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { useUnsavedWarning } from '../hooks/useUnsavedWarning';
 import { Link, useParams } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -126,6 +127,7 @@ export const DocumentDetailPage: React.FC = () => {
   const source = documents.find((d) => d.id === id);
   const [draft, setDraft] = useState<SamDocument | undefined>(source);
   const [dirty, setDirty] = useState(false);
+  useUnsavedWarning(dirty);
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);

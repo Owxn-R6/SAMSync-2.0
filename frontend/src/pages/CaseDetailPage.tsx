@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useUnsavedWarning } from '../hooks/useUnsavedWarning';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, RotateCcw, Save, Trash2 } from 'lucide-react';
 import { useRole } from '../auth/RoleContext';
@@ -27,6 +28,7 @@ export const CaseDetailPage: React.FC = () => {
   const source = cases.find((c) => c.id === id);
   const [draft, setDraft] = useState<SupportCase | undefined>(source);
   const [dirty, setDirty] = useState(false);
+  useUnsavedWarning(dirty);
   const [savedNotice, setSavedNotice] = useState(false);
 
   useEffect(() => {

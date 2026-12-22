@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { copyText } from '../utils/copyText';
 import { Copy, KeyRound, Pencil, Plus, RefreshCw, Trash2, X } from 'lucide-react';
 import { adminApi, ApiError } from '../api/adminApi';
 import { ApiClientSummary, ApiResourceDescriptor } from '../types';
@@ -124,7 +125,7 @@ export const ApiClientsPage: React.FC<ApiClientsPageProps> = ({ onToast }) => {
         <div className="banner banner-info">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
             <strong>One-Time Secret for {revealed.name}</strong>
-            <button type="button" className="btn btn-sm" onClick={() => setRevealed(null)}><X size={13} /></button>
+            <button type="button" className="btn btn-sm" onClick={() => setRevealed(null)} aria-label="Close"><X size={13} /></button>
           </div>
           <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'center' }}>
             <div>Client ID: <code className="mono">{revealed.clientId}</code></div>
@@ -133,8 +134,7 @@ export const ApiClientsPage: React.FC<ApiClientsPageProps> = ({ onToast }) => {
               type="button"
               className="btn btn-sm"
               onClick={() => {
-                void navigator.clipboard?.writeText(`CLIENT_ID=${revealed.clientId}\nCLIENT_SECRET=${revealed.clientSecret}`);
-                onToast('Copied credentials to clipboard');
+                void copyText(`CLIENT_ID=${revealed.clientId}\nCLIENT_SECRET=${revealed.clientSecret}`, onToast, 'Copied credentials to clipboard');
               }}
             >
               <Copy size={13} />
@@ -191,7 +191,7 @@ export const ApiClientsPage: React.FC<ApiClientsPageProps> = ({ onToast }) => {
                     <div style={{ display: 'flex', gap: 6 }}>
                       <button type="button" className="btn btn-sm" onClick={() => openEdit(c)} title="Edit permissions"><Pencil size={13} /></button>
                       <button type="button" className="btn btn-sm" onClick={() => void handleRotate(c)} title="Rotate secret"><RefreshCw size={13} /></button>
-                      <button type="button" className="btn btn-sm btn-danger" onClick={() => void handleDelete(c)} title="Delete"><Trash2 size={13} /></button>
+                      <button type="button" className="btn btn-sm btn-danger" onClick={() => void handleDelete(c)} title="Delete" aria-label={`Delete ${c.name}`}><Trash2 size={13} /></button>
                     </div>
                   </td>
                 </tr>
@@ -206,7 +206,7 @@ export const ApiClientsPage: React.FC<ApiClientsPageProps> = ({ onToast }) => {
           <div className="modal" style={{ maxWidth: 780 }}>
             <div className="modal-header">
               <h2><KeyRound size={16} style={{ verticalAlign: 'middle', marginRight: 8 }} />{editing ? `Edit ${editing.name}` : 'Create API Client'}</h2>
-              <button type="button" className="btn btn-sm" onClick={() => setModalOpen(false)}><X size={14} /></button>
+              <button type="button" className="btn btn-sm" onClick={() => setModalOpen(false)} aria-label="Close"><X size={14} /></button>
             </div>
             <form onSubmit={(e) => void handleSave(e)}>
               <div className="form-grid" style={{ marginBottom: 14 }}>
