@@ -52,7 +52,9 @@ export const ConnectionForm: React.FC<ConnectionFormProps> = ({ platform, editin
   // A connection saved with another way to sign in keeps it on the list
   const authModes = platform.authModes.includes(authMode) ? platform.authModes : [...platform.authModes, authMode];
   const tenantBox = platform.tenant ?? (editing?.tenantOrSiteKey ? { label: 'Tenant or site key', required: false } : null);
-  const address = isAtlas ? baseUrlFor(atlasRegion) : baseUrl.trim();
+  // A secret address: the host is all that's kept in the open. Empty until a whole one is typed.
+  const originOf = (url = '') => (URL.canParse(url.trim()) ? new URL(url.trim()).origin : '');
+  const address = isAtlas ? baseUrlFor(atlasRegion) : platform.secretUrl ? originOf(creds.apiKey) || baseUrl : baseUrl.trim();
   const setCred = (field: keyof ConnectorCredentialsInput, value: string) => setCreds((c) => ({ ...c, [field]: value }));
 
   const typedSignIn = (): ConnectorCredentialsInput | null => {
@@ -70,8 +72,9 @@ export const ConnectionForm: React.FC<ConnectionFormProps> = ({ platform, editin
   const ready = (typed: ConnectorCredentialsInput | null) => {
     const regionChanged = Boolean(platform.zones && editing && editing.baseUrl !== address);
     const problem = signInProblem(fields, platform.labels, typed, regionChanged, hasSaved);
-    if (problem) onToast(problem, 'error');
-    return !problem;
+    const noUrl = platform.secretUrl && !address ? 'Type the whole webhook address (https://...).' : null;
+    if (problem || noUrl) onToast(problem ?? noUrl!, 'error');
+    return !problem && !noUrl;
   };
 
   const shared = (credentials: ConnectorCredentialsInput | null) => ({
@@ -111,7 +114,7 @@ export const ConnectionForm: React.FC<ConnectionFormProps> = ({ platform, editin
   };
 
   const runTest = async () => {
-    if (!address) {
+    if (!address && !platform.secretUrl) {
       onToast('Enter the address first.', 'error');
       return;
     }
@@ -248,7 +251,7 @@ export const ConnectionForm: React.FC<ConnectionFormProps> = ({ platform, editin
                 </select>
               </div>
             )}
-            {!isAtlas && !zone && (
+            {!isAtlas && !zone && !platform.secretUrl && (
               <div className="field" style={{ gridColumn: '1 / -1' }}>
                 <label htmlFor="conn-url">Address</label>
                 <input

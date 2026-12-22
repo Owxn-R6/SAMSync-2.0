@@ -37,6 +37,7 @@ public sealed class AdminInMemoryStore
     public List<SharedConnectionDataset> ConnectionDatasets { get; }
     public List<PlatformConnectorTestLog> ConnectorTestLogs { get; }
     public List<PlatformOutboundSyncJob> OutboundSyncJobs { get; }
+    public List<ServiceNowCodeMapping> ServiceNowCodeMappings { get; } = [];
     public List<DemoAccountSummary> Accounts { get; }
     public List<PlatformAutomationRule> AutomationRules { get; }
     public List<PlatformAutomationJobRun> JobRuns { get; }

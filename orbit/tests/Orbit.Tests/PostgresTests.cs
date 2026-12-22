@@ -76,7 +76,7 @@ INSERT INTO shared.app_settings (key, value) VALUES ('data_mode', 'live');";
                     // The least ORBIT can work with. Give its real login this and no more
                     Do(owner, "GRANT USAGE ON SCHEMA shared, orbit TO " + login + "; GRANT SELECT, UPDATE (session_version) ON shared.users TO " + login + "; GRANT SELECT, UPDATE ON shared.local_credentials TO " + login + "; GRANT INSERT ON shared.audit_log TO " + login + "; GRANT SELECT, INSERT, UPDATE ON orbit.configurations TO " + login + "; GRANT SELECT ON shared.app_settings TO " + login);
                     Modes(owner, asOrbit);
-                    Saving(owner, asOrbit); Everything(owner, asOrbit); Stored(owner, asOrbit, login); Papers(owner, asOrbit, login);
+                    Saving(owner, asOrbit); Everything(owner, asOrbit); Stored(owner, asOrbit, login); Papers(owner, asOrbit, login); Unsent(owner, asOrbit, login);
                 }
             }
             finally { NpgsqlConnection.ClearAllPools(); Do(all, "DROP DATABASE " + name + " WITH (FORCE)"); Do(all, "DROP ROLE " + login); }
@@ -137,6 +137,35 @@ GRANT SELECT, INSERT, UPDATE ON shared.document_snapshots TO " + login);
     }
 
     // Issue #91: the Snow Atlas readings the connector platform stores. KEEP IN STEP with orbit.platform_checks and shared.accounts in db/002 (only the parts read)
+    // Issue #21: the database function in db/051 is the only way ORBIT can add to the "not sent" list. Runs after Stored, which makes shared.accounts
+    static void Unsent(NpgsqlDataSource owner, string asOrbit, string login)
+    {
+        Section("Saving case requests that aren't sent to ServiceNow");
+        var folder = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(folder.FullName, "db", "051_servicenow_codes_orbit_requests.sql"))) folder = folder.Parent;
+        foreach (string role in new[] { "role_admin_api", "role_samsync_api", "role_orbit_api" }) Do(owner, "DO $$ BEGIN CREATE ROLE " + role + "; EXCEPTION WHEN duplicate_object THEN NULL; END $$");
+        // Only the parts the function reads or writes. KEEP IN STEP with db/002 and db/012
+        Do(owner, @"CREATE SCHEMA platform; ALTER TABLE shared.accounts ADD COLUMN servicenow_account_id text;
+UPDATE shared.accounts SET servicenow_account_id = 'abc123' WHERE name = 'Northwind Ltd';
+CREATE TABLE shared.platform_connections (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), account_id uuid, platform_type text NOT NULL, is_enabled boolean NOT NULL DEFAULT true, created_at timestamptz NOT NULL DEFAULT now(), archived_at timestamptz);
+CREATE TABLE platform.outbound_sync_jobs (id uuid PRIMARY KEY, connection_id uuid NOT NULL, source_app text NOT NULL, entity_table text NOT NULL, entity_id uuid NOT NULL, operation text NOT NULL, idempotency_key text NOT NULL UNIQUE, payload_json jsonb NOT NULL, status text NOT NULL DEFAULT 'Pending')");
+        Do(owner, File.ReadAllText(Path.Combine(folder.FullName, "db", "051_servicenow_codes_orbit_requests.sql")));
+        Do(owner, "GRANT role_orbit_api TO " + login);
+        using (var orbit = NpgsqlDataSource.Create(asOrbit))
+        {
+            var list = new NotSentList(orbit);
+            var asked = new NewCase { Issue = "connector|CRM", Title = "It broke", Priority = "2 - High", Category = "Snow Atlas", Group = "SAM Technical" };
+            string said = ""; try { list.Add("Northwind Ltd", asked); } catch (ServiceNowException e) { said = e.Message; }
+            Check("with no ServiceNow connection in the admin console, it says to add one", said.StartsWith("Add a ServiceNow connection"));
+            Do(owner, "INSERT INTO shared.platform_connections (platform_type) VALUES ('ServiceNow')");
+            list.Add("Northwind Ltd", asked); asked.Title = "Still broken"; list.Add("Northwind Ltd", asked);
+            Check("a request is kept once, as not sent, with the customer's account and the latest words",
+                (string)One(owner, "SELECT string_agg(status || source_app || (payload_json->>'account') || (payload_json->>'priority') || (payload_json->>'short_description'), ',') FROM platform.outbound_sync_jobs") == "NotSentorbitabc1232Still broken");
+            bool refused = false; try { Do(orbit, "UPDATE platform.outbound_sync_jobs SET status = 'Pending'"); } catch (PostgresException) { refused = true; }
+            Check("and ORBIT can't make it sendable", refused);
+        }
+    }
+
     static void Stored(NpgsqlDataSource owner, string asOrbit, string login)
     {
         Section("Reading the Snow Atlas readings the connector platform stored");

@@ -4,21 +4,15 @@ param(
     [Parameter(Mandatory = $true)]
     [string]$ImageTag,
     [string]$ResourceGroupName = 'rg-samsync-orbit-dev-eu',
-    [string]$EnvironmentName = 'dev',
-    # Only change the Flexera Community sign-in on the existing job (e.g. when the bot account replaces a personal one)
-    [switch]$UpdateSignIn
+    [string]$EnvironmentName = 'dev'
 )
 
-# Adds the Flexera case job (job-flexera-cases-dev) to the EXISTING dev environment without a Bicep redeploy.
-# Every 30 minutes it signs in to the Flexera Community with a headless browser, reads the case list and
-# sends the cases to the automation engine, which saves them in shared.cases (case_source 'Flexera').
+# Adds the Flexera case job (job-flexera-cases-dev) to the EXISTING dev environment without a Bicep redeploy,
+# or updates the one that's there. Every 30 minutes it signs in to the Flexera Community with a headless browser,
+# reads the case list and sends the cases to the automation engine, which saves them in shared.cases (case_source 'Flexera').
 #
-# The Flexera Community username and password are asked for here and stored only as secrets on the job.
-# They are never printed, never saved to a file and never go anywhere except the job.
-# It reuses the internal key and registry sign-in the automation app already has.
-#
-# Before the first run: in the Admin console add a connection with platform FlexeraCommunity,
-# base URL https://community.flexera.com, auth None, and give it the dataset 'cases'.
+# This script asks for no sign-in: enter it in the Admin console, on a connection with platform FlexeraCommunity,
+# base URL https://community.flexera.com, with the username and password, and give it the dataset 'cases'.
 # Works in Windows PowerShell 5.1 and PowerShell 7.
 
 $ErrorActionPreference = 'Stop'
@@ -41,67 +35,8 @@ function Get-AppSecret([string]$App, [string]$Name) {
     return $value
 }
 
-function Read-SignIn {
-    $user = Read-Host 'Flexera Community username'
-    if ([string]::IsNullOrWhiteSpace($user)) { throw 'A username is required.' }
-    $secure = Read-Host 'Flexera Community password' -AsSecureString
-    $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
-    try { $pw = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr) } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr) }
-    if ([string]::IsNullOrEmpty($pw)) { throw 'A password is required.' }
-    return @($user.Trim(), $pw)
-}
-
-# az on Windows is a .cmd file, so cmd.exe re-reads its arguments: a password with & | < > ^ or % is cut short or
-# treated as a redirect ("The system cannot find the file specified"). So the sign-in never goes on az's command line:
-# it is written to a private temp file that az rest reads (@file), and the file is deleted straight away.
-function Set-SignInSecrets([string]$User, [string]$Password) {
-    $subId = az account show --query id -o tsv
-    if ($LASTEXITCODE -ne 0 -or -not $subId) { throw 'Run az login first.' }
-    $uri = "https://management.azure.com/subscriptions/$subId/resourceGroups/$ResourceGroupName/providers/Microsoft.App/jobs/${jobName}?api-version=2024-03-01"
-
-    $job = az rest --method get --uri $uri -o json | ConvertFrom-Json
-    if ($LASTEXITCODE -ne 0 -or -not $job) { throw "Couldn't read $jobName." }
-
-    # A PATCH replaces the whole secret list, so keep the job's other secrets (internal key, registry password) as they are.
-    $secrets = @()
-    $names = az containerapp job secret list -n $jobName -g $ResourceGroupName --query '[].name' -o tsv
-    foreach ($name in @($names)) {
-        if (-not $name -or $name -eq 'flexera-username' -or $name -eq 'flexera-password') { continue }
-        $value = az containerapp job secret show -n $jobName -g $ResourceGroupName --secret-name $name --query value -o tsv
-        if ($LASTEXITCODE -ne 0) { throw "Couldn't read secret '$name' from $jobName." }
-        $secrets += @{ name = $name; value = $value }
-    }
-    $secrets += @{ name = 'flexera-username'; value = $User }
-    $secrets += @{ name = 'flexera-password'; value = $Password }
-
-    $config = $job.properties.configuration
-    $config | Add-Member -NotePropertyName secrets -NotePropertyValue $secrets -Force
-    $body = @{ properties = @{ configuration = $config } } | ConvertTo-Json -Depth 30 -Compress
-
-    $file = Join-Path ([IO.Path]::GetTempPath()) ("flexera-signin-" + [Guid]::NewGuid().ToString('N') + '.json')
-    try {
-        [IO.File]::WriteAllText($file, $body, (New-Object Text.UTF8Encoding $false))
-        az rest --method patch --uri $uri --body "@$file" --headers 'Content-Type=application/json' --output none
-        if ($LASTEXITCODE -ne 0) { throw "Couldn't save the sign-in on $jobName." }
-    }
-    finally {
-        if (Test-Path $file) { Remove-Item $file -Force }
-        $body = $null; $secrets = $null
-    }
-}
-
 Write-Host "Checking $ResourceGroupName..." -ForegroundColor Cyan
 $existing = az containerapp job list -g $ResourceGroupName --query "[?name=='$jobName'].name" -o tsv
-
-if ($UpdateSignIn) {
-    if (-not $existing) { throw "$jobName doesn't exist yet. Run this script without -UpdateSignIn first." }
-    $signIn = Read-SignIn
-    try { Set-SignInSecrets $signIn[0] $signIn[1] } finally { $signIn = $null }
-    Write-Host "Updated. The next run (on the hour or half hour) uses the new sign-in." -ForegroundColor Green
-    return
-}
-
-if ($existing) { throw "$jobName already exists. To change its image use: az containerapp job update -g $ResourceGroupName -n $jobName --image $image" }
 
 $envId = az containerapp show -n $autoApp -g $ResourceGroupName --query properties.environmentId -o tsv
 if ($LASTEXITCODE -ne 0 -or -not $envId) { throw "Couldn't find $autoApp in $ResourceGroupName." }
@@ -120,12 +55,14 @@ if ($registry -and $registry.username -and $registry.passwordSecretRef) {
 }
 if (-not $registryArgs) { Write-Warning "$autoApp has no ghcr.io registry sign-in. That's fine only if the images are public." }
 
-$signIn = Read-SignIn
-# Placeholders first (the env vars need the secrets to exist); the real sign-in is set below without going through cmd.exe.
-$secrets = @('flexera-username=pending', 'flexera-password=pending')
+# The sign-in itself is read from the Admin console's connection, with the same database and encryption key as the automation app
+$database = Get-AppSecret $autoApp 'pg-conn'
+$encryptionKey = Get-AppSecret $autoApp 'connector-encryption-key'
+if (-not $database -or -not $encryptionKey) { throw "$autoApp has no 'pg-conn' or 'connector-encryption-key' secret to copy. (With Key Vault, give the job an identity and KEY_VAULT_URL instead.)" }
+$secrets = @("pg-conn=$(New-SecretArg $database)", "connector-encryption-key=$(New-SecretArg $encryptionKey)")
 $envVars = @(
-    'FLEXERA_COMMUNITY_USERNAME=secretref:flexera-username',
-    'FLEXERA_COMMUNITY_PASSWORD=secretref:flexera-password',
+    'ConnectionStrings__Default=secretref:pg-conn',
+    'CONNECTOR_ENCRYPTION_KEY=secretref:connector-encryption-key',
     "AUTO_ENGINE_URL=https://$autoApp.internal.$domain"
 )
 if ($internalKey) {
@@ -133,20 +70,27 @@ if ($internalKey) {
     $envVars += 'INTERNAL_SERVICE_KEY=secretref:internal-service-key'
 }
 
-Write-Host "Creating $jobName from $image (every 30 minutes)..." -ForegroundColor Cyan
 try {
-    az containerapp job create -n $jobName -g $ResourceGroupName --environment $envId `
-        --trigger-type Schedule --cron-expression '*/30 * * * *' `
-        --replica-timeout 900 --replica-retry-limit 0 --parallelism 1 --replica-completion-count 1 `
-        --image $image --cpu 1 --memory 2Gi `
-        @registryArgs --secrets @secrets --env-vars @envVars --output none
+    if ($existing) {
+        # An older job keeps its own settings; it only gains the two needed to read the connection
+        Write-Host "Updating $jobName to $image..." -ForegroundColor Cyan
+        az containerapp job secret set -n $jobName -g $ResourceGroupName --secrets @($secrets[0], $secrets[1]) --output none
+        if ($LASTEXITCODE -ne 0) { throw "Couldn't save the secrets on $jobName." }
+        az containerapp job update -n $jobName -g $ResourceGroupName --image $image --set-env-vars @($envVars[0], $envVars[1]) --output none
+    } else {
+        Write-Host "Creating $jobName from $image (every 30 minutes)..." -ForegroundColor Cyan
+        az containerapp job create -n $jobName -g $ResourceGroupName --environment $envId `
+            --trigger-type Schedule --cron-expression '*/30 * * * *' `
+            --replica-timeout 900 --replica-retry-limit 0 --parallelism 1 --replica-completion-count 1 `
+            --image $image --cpu 1 --memory 2Gi `
+            @registryArgs --secrets @secrets --env-vars @envVars --output none
+    }
+    if ($LASTEXITCODE -ne 0) { throw "Couldn't create or update $jobName." }
 } finally { Remove-SecretArgFiles }
 $secrets = $null
-if ($LASTEXITCODE -ne 0) { $signIn = $null; throw "Couldn't create $jobName." }
-try { Set-SignInSecrets $signIn[0] $signIn[1] } finally { $signIn = $null }
 
 Write-Host ''
-Write-Host "$jobName created. It runs on the hour and half hour." -ForegroundColor Green
+Write-Host "$jobName is ready. It runs on the hour and half hour." -ForegroundColor Green
 Write-Host "Run it now:   az containerapp job start -n $jobName -g $ResourceGroupName"
 Write-Host "Its runs:     az containerapp job execution list -n $jobName -g $ResourceGroupName -o table"
 Write-Host 'Its result also shows on the FlexeraCommunity connection''s cases dataset in the Admin console.'

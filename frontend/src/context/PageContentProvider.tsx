@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { fetchWithFallback, isLocalDevHost } from '../api/client';
+import { useReconnectCount } from '../api/connection';
 import { useRole } from '../auth/RoleContext';
 import { CustomPage, PageOverride } from '../types';
 import { PageContentContext } from './PageContentContext';
@@ -60,6 +61,7 @@ export const PageContentProvider: React.FC<{ children: React.ReactNode }> = ({ c
   );
   const isFirstRender = useRef(true);
 
+  const reconnects = useReconnectCount();
   useEffect(() => {
     if (authStatus !== 'authenticated' && !(authStatus === 'local_demo' && isLocalDevHost())) {
       return;
@@ -81,7 +83,7 @@ export const PageContentProvider: React.FC<{ children: React.ReactNode }> = ({ c
     return () => {
       cancelled = true;
     };
-  }, [role, authStatus]);
+  }, [role, authStatus, reconnects]);
 
   useEffect(() => {
     if (isFirstRender.current) {

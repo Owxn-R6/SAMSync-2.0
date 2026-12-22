@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { adminApi, ApiError } from './api/adminApi';
+import { useReconnectCount } from './api/connection';
+import { draftKeeper } from './utils/draftKeeper';
 import { ConnectionSignInReturn } from './components/ConnectionSignInReturn';
 import { Layout } from './components/Layout';
 import { ApiClientsPage } from './pages/ApiClientsPage';
@@ -29,6 +31,9 @@ export const App: React.FC = () => {
   const [authChecked, setAuthChecked] = useState(false);
   const [accessDenied, setAccessDenied] = useState(false);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const [unreachable, setUnreachable] = useState(false);
+  const [sessionExpired, setSessionExpired] = useState(false);
+  const reconnects = useReconnectCount();
 
   const pushToast = useCallback((msg: string, kind: 'info' | 'error' = 'info') => {
     const id = Date.now() + Math.random();
@@ -54,6 +59,8 @@ export const App: React.FC = () => {
         adminApi.get<HealthResponse>('/api/health').catch(() => null),
       ])
         .then(async ([meRes, healthRes]) => {
+          setUnreachable(false);
+          setSessionExpired(false);
           setHealth(healthRes);
           if (!meRes.isAdmin) {
             setMe(null);
@@ -69,7 +76,10 @@ export const App: React.FC = () => {
         })
         .catch((err) => {
           if (err instanceof ApiError && err.status === 401) {
+            setUnreachable(false);
             setMe(null);
+          } else {
+            setUnreachable(true);
           }
         })
         .finally(() => setAuthChecked(true)),
@@ -78,10 +88,45 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     void refreshState();
-  }, [refreshState]);
+  }, [refreshState, reconnects]);
+
+  useEffect(() => {
+    // The browser stays on the same address, so signing in again comes back to the same page
+    const onUnauthorized = () => {
+      draftKeeper.keep(); // before the sign-in screen replaces the page
+      setSessionExpired(true);
+      setMe(null);
+    };
+    // An API call no page caught still gets a message
+    const onRejection = (e: PromiseRejectionEvent) => {
+      if (!(e.reason instanceof ApiError)) return;
+      e.preventDefault();
+      if (e.reason.status !== 401) pushToast(e.reason.message, 'error');
+    };
+    window.addEventListener('samsync:unauthorized', onUnauthorized);
+    window.addEventListener('unhandledrejection', onRejection);
+    return () => {
+      window.removeEventListener('samsync:unauthorized', onUnauthorized);
+      window.removeEventListener('unhandledrejection', onRejection);
+    };
+  }, [pushToast]);
+
+  const signedInAs = me && !me.mustChangePassword ? me.email : undefined;
+  useEffect(() => {
+    if (signedInAs) draftKeeper.signedIn(signedInAs);
+  }, [signedInAs]);
+
+  // Not signed in only because the API couldn't be asked: keep asking
+  useEffect(() => {
+    if (!unreachable || me) return;
+    const timer = window.setInterval(() => void refreshState(), 10_000);
+    return () => window.clearInterval(timer);
+  }, [unreachable, me, refreshState]);
 
   const handleLogout = async () => {
     await adminApi.post('/api/auth/logout', {}).catch(() => undefined);
+    draftKeeper.clear();
+    setSessionExpired(false);
     setMe(null);
   };
 
@@ -113,8 +158,26 @@ export const App: React.FC = () => {
     );
   }
 
+  if (!me && unreachable) {
+    return (
+      <div className="login-shell">
+        <div className="login-card" role="alert">
+          <div className="login-card-header">
+            <strong>Can't reach the Admin Console</strong>
+          </div>
+          <div className="login-card-body">
+            <p>Check your connection. This page carries on by itself when the service is back.</p>
+            <button type="button" className="btn" onClick={() => void refreshState()}>
+              Retry
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (!me) {
-    return <LoginPage onLoggedIn={refreshState} />;
+    return <LoginPage onLoggedIn={refreshState} sessionExpired={sessionExpired} />;
   }
 
   if (me.mustChangePassword) {

@@ -34,6 +34,10 @@ import { useOnChange } from './useOnChange';
 import { usePageContent } from '../context/PageContentContext';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { LoadErrorBanner } from './LoadErrorBanner';
+import { ConnectionBanner } from './ConnectionBanner';
+import { KeptTextNotice } from './KeptTextNotice';
+import { ErrorBoundary } from './ErrorBoundary';
+import { useApiDown } from '../api/connection';
 import { useTheme } from '../context/ThemeContext';
 import { useToast } from '../context/ToastContext';
 import { prefetchRoute } from '../routePrefetch';
@@ -127,6 +131,7 @@ export const Layout: React.FC = () => {
   const [stoppingImpersonation, setStoppingImpersonation] = useState(false);
   const { customPages, getOverride } = usePageContent();
   const { loading, loadError, retryLoad } = useSamSyncData();
+  const apiDown = useApiDown() && isAuthenticatedMode;
   const { theme, toggleTheme } = useTheme();
   const { showToast } = useToast();
   const location = useLocation();
@@ -518,13 +523,17 @@ export const Layout: React.FC = () => {
             {!location.pathname.startsWith('/custom/') && (
               <PageOverrideBanner routePath={location.pathname} />
             )}
-            {loadError && <LoadErrorBanner kind={loadError} onRetry={retryLoad} />}
+            {apiDown && <ConnectionBanner />}
+            <KeptTextNotice />
+            {loadError && !apiDown && <LoadErrorBanner kind={loadError} onRetry={retryLoad} />}
             {loading ? (
               pageSkeleton
             ) : (
-              <Suspense fallback={pageSkeleton}>
-                <Outlet />
-              </Suspense>
+              <ErrorBoundary resetKey={location.pathname}>
+                <Suspense fallback={pageSkeleton}>
+                  <Outlet />
+                </Suspense>
+              </ErrorBoundary>
             )}
             <footer className="print-footer-band" aria-hidden="true">
               <SamSyncLogo tone="chrome" decorative style={{ height: 24, width: 'auto', display: 'block' }} />

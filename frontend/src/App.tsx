@@ -1,4 +1,5 @@
 import React, { Suspense, lazy } from 'react';
+import { Unreachable } from './components/Unreachable';
 import { useRole } from './auth/RoleContext';
 import { RoleProvider } from './auth/RoleProvider';
 import { ThemeProvider } from './context/ThemeProvider';
@@ -64,6 +65,10 @@ const AuthGate: React.FC<{ children: React.ReactNode }> = ({ children }) => {
 
   if (authStatus === 'loading') {
     return <AuthLoadingSkeleton />;
+  }
+
+  if (authStatus === 'unreachable') {
+    return <Unreachable />;
   }
 
   if (authStatus === 'unauthenticated' || user?.mustChangePassword) {

@@ -78,6 +78,7 @@ function openRaise(cn, key) {
       <label class="fld"><span>Technical details <em class="vis int">internal work notes</em></span><textarea id="r-desc" rows="8">${E(d.desc)}</textarea></label>
       <label class="fld"><span>Problem ID (correlation_id)</span><div class="ro"><code>${E(d.corr)}</code></div><small>Ties this case to this one problem, for auditing</small></label>
     </div></div>
+    ${ME.raw && ME.raw.notSent ? '<p class="fine" role="note">Nothing is sent to ServiceNow yet: this is saved for review in the Admin console.</p>' : ''}
     <div class="rprev" hidden></div>
     <div class="ract"><button class="btn q" data-act="raiseclose">Cancel</button><button class="btn q" data-act="raiseprev">Preview</button><button class="btn" data-act="raisego" data-c="${E(c.n)}" data-k="${E(key)}" ${ok ? '' : 'disabled'}>Raise in ServiceNow</button></div></div>`;
   el.dataset.c = cn; el.dataset.k = key;
@@ -106,7 +107,7 @@ function showPreview(on) {
     <p class="fine" style="padding:0 20px">This is how the case will look in ServiceNow. The customer gets the comment above by email, from ServiceNow.</p>`;
 }
 function closeRaise(now) { shut('raisewrap', now); }
-// The service raises the case (RaiseCase in OrbitStore.cs): it looks for one first, so pressing this again after a failure can't make two. For now it goes to the practice ServiceNow
+// The service raises the case (RaiseCase in OrbitStore.cs). Next to SAMSync it's only saved for review (not sent). In a demo it goes to the practice ServiceNow
 let RAISING = false;
 function doRaise(cn, key) {
   if (RAISING) return; const r = raiseVals(), b = document.querySelector('#raisewrap [data-act="raisego"]'); b.disabled = true; b.textContent = 'Raising…';
@@ -119,6 +120,7 @@ async function sendCase(cn, issue, v) {
   RAISING = true; const r = await api({ op: 'case.raise', key: cn, issue, ...v }).finally(() => { RAISING = false; });
   if (!r.ok) { if (r.code !== 'signin') toast(r.error); if (r.code === 'taken' || r.code === 'gone') { closeRaise(); REV = 0; sync(); } return null; }
   if (r.before === REV) REV = r.rev;   // as keep() does in saving.js
+  if (r.notSent) { toast('Saved for review in the Admin console. Nothing was sent to ServiceNow'); return {}; }
   (RAISED[cn] = RAISED[cn] || {})[issue] = r.case;
   toast(r.linked ? `${r.case.number} was already open for this, so ORBIT linked it` : `${r.case.number} raised${r.practice ? ' in the practice ServiceNow. Nothing was sent to the customer' : ` in ServiceNow for ${cn}`}`);
   return r.case;

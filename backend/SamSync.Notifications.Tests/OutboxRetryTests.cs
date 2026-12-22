@@ -26,7 +26,7 @@ public sealed class OutboxRetryTests
         public List<Guid> SentTo { get; } = [];
         public Task Gate { get; set; } = Task.CompletedTask;
         public string ChannelName => name;
-        public bool IsConfigured => true;
+        public Task<bool> IsConfiguredAsync(CancellationToken ct = default) => Task.FromResult(true);
 
         public async Task<ChannelDeliveryLog> SendAsync(NotificationDispatchContext ctx, CancellationToken ct)
         {

@@ -38,7 +38,7 @@ if (dbConfigured)
     builder.Services.AddScoped<IMessageBus, PostgresOutboxMessageBus>();
     builder.Services.AddSingleton<ScheduledAutomationWorker>();
     builder.Services.AddHostedService(sp => sp.GetRequiredService<ScheduledAutomationWorker>());
-    // Issue #141: AI case summaries. Does nothing until AzureOpenAI__Endpoint and AzureOpenAI__Deployment are set.
+    // Issue #141: AI case summaries. Does nothing until Azure OpenAI is added in the Admin console.
     builder.Services.AddHttpClient("azure-openai", c => c.Timeout = TimeSpan.FromSeconds(90));
     builder.Services.AddSingleton<ICaseSummarizer, AzureOpenAiCaseSummarizer>();
     builder.Services.AddSingleton<ICaseNotesReader, ServiceNowCaseNotesReader>();

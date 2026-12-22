@@ -1,3 +1,5 @@
+import { checkConnection } from './connection';
+
 export class ApiError extends Error {
   status: number;
   constructor(status: number, message: string) {
@@ -9,9 +11,27 @@ export class ApiError extends Error {
 // Admin.Api refuses a POST, PUT, PATCH or DELETE without this. KEEP IN STEP with its CsrfHeaderMiddleware.
 const CSRF_HEADER = { 'X-Requested-With': 'SamSync' };
 
+const serverProblem = (status: number) => `The server had a problem (${status}). Try again in a moment.`;
+
+// Issue #29: network failures come back as a readable ApiError with status 0, and an expired session says so
+async function send(path: string, init: RequestInit): Promise<Response> {
+  const isRead = !init.method;
+  let res: Response;
+  try {
+    // Only reads get a time limit: a slow sync or document run must not be cut off
+    res = await fetch(path, isRead ? { ...init, signal: AbortSignal.timeout(60_000) } : init);
+  } catch {
+    void checkConnection();
+    throw new ApiError(0, "Couldn't reach the server. Check your connection and try again.");
+  }
+  if (res.status >= 502 && res.status <= 504) void checkConnection();
+  if (res.status === 401 && !path.startsWith('/api/auth/')) window.dispatchEvent(new CustomEvent('samsync:unauthorized'));
+  return res;
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const isFormData = typeof FormData !== 'undefined' && init?.body instanceof FormData;
-  const res = await fetch(path, {
+  const res = await send(path, {
     credentials: 'include',
     ...init,
     headers: {
@@ -39,7 +59,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     const msg =
       (typeof data?.error === 'string' && data.error) ||
       (typeof data?.message === 'string' && data.message) ||
-      `Request failed (${res.status})`;
+      (res.status >= 500 ? serverProblem(res.status) : `Request failed (${res.status})`);
     throw new ApiError(res.status, msg);
   }
 
@@ -47,7 +67,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 async function requestBlob(path: string, init?: RequestInit): Promise<Blob> {
-  const res = await fetch(path, {
+  const res = await send(path, {
     credentials: 'include',
     ...init,
     headers: {
@@ -59,7 +79,7 @@ async function requestBlob(path: string, init?: RequestInit): Promise<Blob> {
 
   if (!res.ok) {
     const text = await res.text();
-    let msg = `Request failed (${res.status})`;
+    let msg = res.status >= 500 ? serverProblem(res.status) : `Request failed (${res.status})`;
     if (text) {
       try {
         const data = JSON.parse(text) as Record<string, unknown>;

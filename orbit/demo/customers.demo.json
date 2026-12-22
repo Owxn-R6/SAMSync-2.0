@@ -2,7 +2,6 @@
   "_about": "DEMO connections: the fake Snow Atlas and ServiceNow on this PC. serviceNowId can be the account number (ACC...) or the account's sys_id: ORBIT always links on the sys_id. Real customers go in customers.json, with their secret kept encrypted (never in this file).",
   "defaultTargetPct": 70,
   "reportingDays": 7,
-  "serviceNow": { "baseUrl": "http://localhost:8797", "user": "orbit.demo", "caseTable": "sn_customerservice_case", "accountTable": "customer_account", "accountField": "account" },
   "extenderVersionUrl": "http://localhost:8796/extender/Extender_version.json",
   "customers": [
     { "id": "contoso",   "name": "Contoso Ltd",          "baseUrl": "http://localhost:8796", "tenantId": "t-contoso",   "clientId": "demo-contoso", "serviceNowId": "ACC0010001" },

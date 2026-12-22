@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { RefreshCw, X } from 'lucide-react';
 import { adminApi, ApiError } from '../api/adminApi';
+import { useReconnectCount } from '../api/connection';
 import { AuditLogItem } from '../types';
 import { useOnChange } from '../hooks/useOnChange';
 
@@ -49,10 +50,11 @@ export const AuditLogPage: React.FC<AuditLogPageProps> = ({ onToast }) => {
   }, [sourceApp, onToast]);
   const load = (nextOffset = offset) => fetchPage(nextOffset);
 
-  useOnChange(sourceApp, () => setOffset(0));
+  const reconnects = useReconnectCount();
+  useOnChange(`${sourceApp} ${reconnects}`, () => setOffset(0));
   useEffect(() => {
     void fetchPage(0);
-  }, [fetchPage]);
+  }, [fetchPage, reconnects]);
 
   const openLog = (app: string) => {
     if (app === log) return;

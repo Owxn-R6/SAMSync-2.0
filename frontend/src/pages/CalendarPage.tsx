@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { apiJson, isLocalDevHost } from '../api/client';
+import { useReconnectCount } from '../api/connection';
 import { useRole } from '../auth/RoleContext';
 import { useOnChange } from '../components/useOnChange';
 import { useSamSyncData } from '../context/SamSyncDataContext';
@@ -357,10 +358,11 @@ export const CalendarPage: React.FC = () => {
     return fetchEvents();
   };
   useOnChange(fetchEvents, startLoading);
+  const reconnects = useReconnectCount();
 
   useEffect(() => {
     void fetchEvents();
-  }, [fetchEvents]);
+  }, [fetchEvents, reconnects]);
 
   useOnChange(selectedEvent, () => {
     if (!selectedEvent) return;

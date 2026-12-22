@@ -8,6 +8,8 @@ using System.Text.RegularExpressions;
 using Azure.Core;
 using Azure.Identity;
 using Microsoft.EntityFrameworkCore;
+using SamSyncOrbit.Connectors;
+using SamSyncOrbit.Connectors.Adapters;
 using SamSyncOrbit.SharedData;
 using SamSyncOrbit.SharedData.Entities;
 
@@ -30,7 +32,7 @@ public sealed record CaseSummaryResult(string SummaryJson, string Model, int Pro
 
 public interface ICaseSummarizer
 {
-    bool IsConfigured { get; }
+    Task<bool> IsConfiguredAsync(CancellationToken ct = default);
     /// <summary>Summarises the case text. Throws <see cref="CaseSummaryException"/> with a message safe to show users.</summary>
     Task<CaseSummaryResult> SummariseAsync(string caseText, CancellationToken ct);
 }
@@ -194,12 +196,15 @@ public static class CaseSummaryJson
 }
 
 /// <summary>Azure OpenAI chat completions with Structured Outputs, signed in with the engine's managed identity.</summary>
-public sealed class AzureOpenAiCaseSummarizer(IHttpClientFactory httpClientFactory, IConfiguration configuration) : ICaseSummarizer
+public sealed class AzureOpenAiCaseSummarizer(
+    IHttpClientFactory httpClientFactory,
+    IConfiguration configuration,
+    IServiceScopeFactory? scopes = null,
+    ILogger<AzureOpenAiCaseSummarizer>? logger = null) : ICaseSummarizer
 {
     private const string ApiVersion = "2024-10-21";
     private static readonly TokenCredential Credential = new DefaultAzureCredential();
-    private readonly string? _endpoint = configuration["AzureOpenAI:Endpoint"]?.Trim().TrimEnd('/');
-    private readonly string? _deployment = configuration["AzureOpenAI:Deployment"]?.Trim();
+    private bool _warned;
 
     public const string SystemPrompt = """
         You summarise IT support cases for Softcat's Software Asset Management team.
@@ -221,11 +226,39 @@ public sealed class AzureOpenAiCaseSummarizer(IHttpClientFactory httpClientFacto
         Use only facts from the case. If something isn't stated, leave it out. Write in UK English.
         """;
 
-    public bool IsConfigured => !string.IsNullOrEmpty(_endpoint) && !string.IsNullOrEmpty(_deployment);
+    public async Task<bool> IsConfiguredAsync(CancellationToken ct = default) => await TargetAsync(ct) is not null;
+
+    /// <summary>The Admin console connection; the AzureOpenAI__* settings only while none has been added there.</summary>
+    public async Task<(string Endpoint, string Deployment)?> TargetAsync(CancellationToken ct = default)
+    {
+        if (scopes is not null)
+        {
+            using var scope = scopes.CreateScope();
+            var admin = await AdminConnections.FindAsync(scope.ServiceProvider, AzureOpenAiConnectorAdapter.Platform, ct: ct);
+            if (admin is not null)
+            {
+                var c = admin.Connection;
+                // The managed identity's token is sent here, so only Azure's own hosts
+                return c.IsEnabled && AzureOpenAiConnectorAdapter.IsAllowedEndpoint(c.BaseUrl) && !string.IsNullOrWhiteSpace(c.TenantOrSiteKey)
+                    ? (c.BaseUrl!.Trim().TrimEnd('/'), c.TenantOrSiteKey.Trim())
+                    : null;
+            }
+        }
+
+        var endpoint = configuration["AzureOpenAI:Endpoint"]?.Trim().TrimEnd('/');
+        var deployment = configuration["AzureOpenAI:Deployment"]?.Trim();
+        if (string.IsNullOrEmpty(endpoint) || string.IsNullOrEmpty(deployment)) return null;
+        if (!_warned)
+        {
+            _warned = true;
+            logger?.LogWarning("The AzureOpenAI__* settings are deprecated: add Azure OpenAI in the Admin console (Connections).");
+        }
+        return (endpoint, deployment);
+    }
 
     public async Task<CaseSummaryResult> SummariseAsync(string caseText, CancellationToken ct)
     {
-        if (!IsConfigured) throw new CaseSummaryException("AI summaries aren't configured.");
+        var (endpoint, deployment) = await TargetAsync(ct) ?? throw new CaseSummaryException("AI summaries aren't configured.");
         var body = new JsonObject
         {
             ["messages"] = new JsonArray(
@@ -240,7 +273,7 @@ public sealed class AzureOpenAiCaseSummarizer(IHttpClientFactory httpClientFacto
             },
         }.ToJsonString();
 
-        var url = $"{_endpoint}/openai/deployments/{Uri.EscapeDataString(_deployment!)}/chat/completions?api-version={ApiVersion}";
+        var url = $"{endpoint}/openai/deployments/{Uri.EscapeDataString(deployment)}/chat/completions?api-version={ApiVersion}";
         var client = httpClientFactory.CreateClient("azure-openai");
         for (var attempt = 1; ; attempt++)
         {
@@ -269,7 +302,7 @@ public sealed class AzureOpenAiCaseSummarizer(IHttpClientFactory httpClientFacto
             var usage = doc.RootElement.GetProperty("usage");
             return new CaseSummaryResult(
                 summary,
-                doc.RootElement.TryGetProperty("model", out var m) ? m.GetString() ?? _deployment! : _deployment!,
+                doc.RootElement.TryGetProperty("model", out var m) ? m.GetString() ?? deployment : deployment,
                 usage.GetProperty("prompt_tokens").GetInt32(),
                 usage.GetProperty("completion_tokens").GetInt32());
         }
@@ -320,7 +353,7 @@ public sealed class CaseSummaryWorker(
             .Where(s => s.Key == AiSummaries.ModeKey || s.Key == AiSummaries.DailyLimitKey)
             .ToDictionaryAsync(s => s.Key, s => s.Value, ct);
         var mode = settings.GetValueOrDefault(AiSummaries.ModeKey, "off");
-        if (mode == "off" || !AiSummaries.Modes.Contains(mode) || !summarizer.IsConfigured) return 0;
+        if (mode == "off" || !AiSummaries.Modes.Contains(mode) || !await summarizer.IsConfiguredAsync(ct)) return 0;
 
         var now = _time.GetUtcNow();
         var limit = int.TryParse(settings.GetValueOrDefault(AiSummaries.DailyLimitKey), out var l) ? l : 0;

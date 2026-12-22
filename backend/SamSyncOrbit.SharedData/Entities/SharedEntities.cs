@@ -923,6 +923,13 @@ public sealed class PlatformConnectorTestLog
     public DateTimeOffset TestedAt { get; set; } = DateTimeOffset.UtcNow;
 }
 
+public sealed class ServiceNowCodeMapping
+{
+    public string Field { get; set; } = string.Empty;
+    public string Label { get; set; } = string.Empty;
+    public string Code { get; set; } = string.Empty;
+}
+
 public sealed class PlatformOutboundSyncJob
 {
     public Guid Id { get; set; }

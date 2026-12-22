@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { CSRF_HEADER, isLocalDevHost } from '../api/client';
+import { CSRF_HEADER, fetchWithTimeout, isLocalDevHost } from '../api/client';
 import { AppUser, AuthUser, ImpersonationInfo, RoleName } from '../types';
 import { clearCustomerData } from './clearCustomerData';
+import { draftKeeper } from '../utils/draftKeeper';
 import { RoleContext, type PermissionAction, type AuthStatus } from './RoleContext';
 
 const ROLE_PERMISSIONS: Record<RoleName, PermissionAction[]> = {
@@ -146,14 +147,13 @@ function getInitialAuthCheck(): Promise<InitialAuthResult> {
           return { status: 'local_demo', user: null };
         }
         setSessionHint(false);
-        return { status: 'unauthenticated', user: null };
+        return { status: res.status >= 500 ? 'unreachable' : 'unauthenticated', user: null };
       } catch {
         if (isLocalDevHost()) {
           setSessionHint(false);
           return { status: 'local_demo', user: null };
         }
-        setSessionHint(false);
-        return { status: 'unauthenticated', user: null };
+        return { status: 'unreachable', user: null };
       }
     })();
   }
@@ -171,6 +171,7 @@ function normalizeImpersonation(raw: AuthUser['impersonation']): ImpersonationIn
 export const RoleProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [authStatus, setAuthStatus] = useState<AuthStatus>('loading');
   const [user, setUser] = useState<AuthUser | null>(null);
+  const [sessionExpired, setSessionExpired] = useState(false);
   const [demoRole, setDemoRole] = useState<RoleName>('Admin');
   const [demoImpersonation, setDemoImpersonation] = useState<ImpersonationInfo | null>(null);
   const [demoImpersonatedUser, setDemoImpersonatedUser] = useState<AppUser | null>(null);
@@ -187,6 +188,8 @@ export const RoleProvider: React.FC<{ children: React.ReactNode }> = ({ children
     });
 
     const onUnauthorized = () => {
+      draftKeeper.keep(); // before the sign-in screen replaces the page
+      setSessionExpired(true);
       clearCustomerData();
       setUser(null);
       setDemoImpersonation(null);
@@ -202,16 +205,22 @@ export const RoleProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   }, []);
 
+  const signedInAs = authStatus === 'authenticated' && !user?.mustChangePassword ? user?.email : undefined;
+  useEffect(() => {
+    if (signedInAs) draftKeeper.signedIn(signedInAs);
+  }, [signedInAs]);
+
   const login = useCallback(async (email: string, password: string, rememberMe = false): Promise<AuthUser> => {
-    const res = await fetch('/api/auth/login', {
+    const res = await fetchWithTimeout('/api/auth/login', {
       method: 'POST',
-      credentials: 'include',
       headers: { ...CSRF_HEADER, 'Content-Type': 'application/json' },
       body: JSON.stringify({ email, password, rememberMe }),
     });
 
     if (!res.ok) {
-      const errBody = await res.json().catch(() => ({ error: 'Invalid email or password.' }));
+      const errBody = await res.json().catch(() => ({
+        error: res.status >= 500 ? 'The server had a problem. Try again in a moment.' : 'Invalid email or password.',
+      }));
       throw new Error(errBody.error || 'Sign-in failed.');
     }
 
@@ -222,6 +231,7 @@ export const RoleProvider: React.FC<{ children: React.ReactNode }> = ({ children
       impersonation: normalizeImpersonation(payload.impersonation),
     };
     setUser(normalizedUser);
+    setSessionExpired(false);
     setSessionHint(true);
     setAuthStatus('authenticated');
     return normalizedUser;
@@ -236,6 +246,7 @@ export const RoleProvider: React.FC<{ children: React.ReactNode }> = ({ children
       });
     } finally {
       clearCustomerData();
+      draftKeeper.clear();
       setUser(null);
       setDemoImpersonation(null);
       setDemoImpersonatedUser(null);
@@ -246,9 +257,8 @@ export const RoleProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const changePassword = useCallback(
     async (currentPassword: string, newPassword: string): Promise<void> => {
-      const res = await fetch('/api/auth/change-password', {
+      const res = await fetchWithTimeout('/api/auth/change-password', {
         method: 'POST',
-        credentials: 'include',
         headers: { ...CSRF_HEADER, 'Content-Type': 'application/json' },
         body: JSON.stringify({ currentPassword, newPassword }),
       });
@@ -355,6 +365,7 @@ export const RoleProvider: React.FC<{ children: React.ReactNode }> = ({ children
         can,
         roleMatrix: ROLE_PERMISSIONS,
         authStatus,
+        sessionExpired,
         user,
         isAuthenticatedMode,
         impersonation,
