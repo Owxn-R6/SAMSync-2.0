@@ -598,7 +598,7 @@ export const AccountDetailPage: React.FC = () => {
       )}
 
       {/* ORBIT's technical health and engagement, on every tab */}
-      <OrbitIndicatorsCard data={orbitIndicators} orbitUrl={inOrbit} />
+      <OrbitIndicatorsCard data={orbitIndicators} />
 
       {/* Record Tabs */}
       <div className="tabs">

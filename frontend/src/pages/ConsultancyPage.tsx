@@ -253,12 +253,12 @@ export const ConsultancyPage: React.FC = () => {
                 <tbody>
                   {table.rows.map((p) => (
                     <tr key={p.id}>
-                      <td>
+                      <td className="cell-name">
                         <Link to={`/consultancy/${p.id}`} className="table-link">
                           {p.projectName}
                         </Link>
                       </td>
-                      <td>{p.accountName}</td>
+                      <td className="cell-name">{p.accountName}</td>
                       <td>{p.consultant}</td>
                       <td>{p.workType}</td>
                       <td>

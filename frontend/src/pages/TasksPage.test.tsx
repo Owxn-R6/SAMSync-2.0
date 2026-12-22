@@ -42,6 +42,15 @@ describe('TasksPage', () => {
     expect(container.textContent).toContain('1 overdue');
   });
 
+  it('says when there are no tasks, instead of an empty table', () => {
+    const all = data.tasks;
+    data.tasks = [];
+    act(() => root.render(<MemoryRouter key="empty"><TasksPage /></MemoryRouter>));
+    data.tasks = all;
+    expect(container.querySelector('.empty-state')!.textContent).toContain('No consultancy tasks yet.');
+    expect(container.querySelector('table')).toBeNull();
+  });
+
   it('filters to overdue tasks', () => {
     const select = container.querySelector('select[aria-label="Filter by task status"]') as HTMLSelectElement;
     act(() => {

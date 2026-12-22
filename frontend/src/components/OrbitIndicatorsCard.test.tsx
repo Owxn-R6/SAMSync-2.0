@@ -35,8 +35,7 @@ describe('OrbitIndicatorsCard', () => {
     container.remove();
   });
 
-  const render = (data: OrbitIndicators | null, url: string | null = null) =>
-    act(() => root.render(<OrbitIndicatorsCard data={data} orbitUrl={url} />));
+  const render = (data: OrbitIndicators | null) => act(() => root.render(<OrbitIndicatorsCard data={data} />));
 
   it("shows ORBIT's saved score, band and fix as they are", () => {
     render({ status: 'ok', technicalHealth: health, engagement: null });
@@ -87,33 +86,22 @@ describe('OrbitIndicatorsCard', () => {
     expect(container.textContent).toContain('their own 80% target');
   });
 
-  it('shows both fields as a dash, explained on hover, until ORBIT scores the customer', () => {
+  it('is one line, with no rings or link, until ORBIT scores the customer', () => {
+    const line = () => {
+      expect(container.querySelector('.orbit-tile, .score-ring, a')).toBeNull();
+      return container.querySelector('.orbit-empty')!.textContent;
+    };
     render({ status: 'not-in-orbit', technicalHealth: null, engagement: null });
-    const scores = [...container.querySelectorAll('.orbit-score')].map((x) => x.textContent);
-    expect(scores).toEqual(['–', '–']);
-    expect(container.querySelectorAll('.badge-gray')).toHaveLength(2);
-    expect(container.querySelectorAll('.orbit-tile-note')).toHaveLength(0);
-    const hints = [...container.querySelectorAll('.orbit-tile')].map((x) => x.getAttribute('title'));
-    expect(hints).toEqual(["ORBIT hasn't scored this customer yet.", "ORBIT hasn't scored this customer yet."]);
-    expect(container.querySelectorAll('.orbit-tile-unscored')).toHaveLength(2);
+    expect(line()).toBe("ORBIT hasn't scored this customer yet.");
 
     render({ status: 'unavailable', technicalHealth: null, engagement: null });
-    expect([...container.querySelectorAll('.orbit-score')].map((x) => x.textContent)).toEqual(['–', '–']);
-    expect(container.querySelector('.orbit-tile')!.getAttribute('title')).toBe("ORBIT's data can't be read here right now.");
+    expect(line()).toBe("ORBIT's data can't be read here right now.");
+
+    render({ status: 'ok', technicalHealth: { ...health, score: null, band: 'unknown', topFix: null }, engagement: null });
+    expect(line()).toBe("ORBIT couldn't measure enough to give a score.");
 
     render(null);
     expect(container.textContent).toContain('Reading ORBIT');
-  });
-
-  it('has an Open in ORBIT button when ORBIT can be linked', () => {
-    render({ status: 'not-in-orbit', technicalHealth: null, engagement: null }, 'https://orbit.example/northstar/index.html#account=abc');
-    const a = container.querySelector('a')!;
-    expect(a.textContent).toContain('Open in ORBIT');
-    expect(a.getAttribute('href')).toBe('https://orbit.example/northstar/index.html#account=abc');
-    expect(a.getAttribute('rel')).toBe('noopener noreferrer');
-
-    render({ status: 'not-in-orbit', technicalHealth: null, engagement: null }, null);
-    expect(container.querySelector('a')).toBeNull();
   });
 
   it('draws a ring with a lit tip for a score, and an empty ring without one', () => {

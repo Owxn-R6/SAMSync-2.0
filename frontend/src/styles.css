@@ -1532,7 +1532,7 @@ table.data-table {
 
 table.data-table th {
   text-align: left;
-  padding: 10px 16px;
+  padding: 10px 10px;
   background: transparent;
   border-bottom: 1px solid var(--border);
   color: var(--muted);
@@ -1542,9 +1542,14 @@ table.data-table th {
 }
 
 table.data-table td {
-  padding: 12px 16px;
+  padding: 12px 10px;
   border-bottom: 1px solid var(--border);
   vertical-align: middle;
+}
+
+/* Names stay on one line; a table that is then too wide scrolls inside .table-wrap */
+table.data-table td.cell-name {
+  white-space: nowrap;
 }
 
 table.data-table th:first-child,

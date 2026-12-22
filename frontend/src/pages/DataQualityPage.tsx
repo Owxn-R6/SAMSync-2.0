@@ -23,6 +23,8 @@ export const DataQualityPage: React.FC = () => {
 
   if (!allowed) return <Navigate to="/" replace />;
 
+  const clean = report?.checks.filter((check) => check.count === 0) ?? [];
+
   return (
     <div>
       <div className="page-header">
@@ -46,45 +48,54 @@ export const DataQualityPage: React.FC = () => {
         </p>
       )}
 
-      {report?.checks.map((check) => (
+      {report?.checks.filter((check) => check.count > 0).map((check) => (
         <div key={check.key} className="card">
           <div className="card-body">
             <details>
               <summary style={{ cursor: 'pointer', fontWeight: 600 }}>
-                {check.label} <span className={`badge ${check.count > 0 ? 'badge-amber' : 'badge-green'}`}>{check.count}</span>
+                {check.label} <span className="badge badge-amber">{check.count}</span>
               </summary>
-              {check.count === 0 ? (
-                <div className="empty-state" style={{ padding: '16px 12px' }}>
-                  <p style={{ margin: 0 }}>Nothing to fix</p>
-                </div>
-              ) : (
-                <div className="table-wrap">
-                  <table className="data-table">
-                    <thead>
-                      <tr>
-                        <th>Record</th>
-                        <th>Fix</th>
+              <div className="table-wrap">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Record</th>
+                      <th>Fix</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {check.items.map((item) => (
+                      <tr key={item.id}>
+                        <td>{item.name}</td>
+                        <td>
+                          <Link className="table-link" to={item.link} aria-label={`Open ${item.name}`}>
+                            Open
+                          </Link>
+                        </td>
                       </tr>
-                    </thead>
-                    <tbody>
-                      {check.items.map((item) => (
-                        <tr key={item.id}>
-                          <td>{item.name}</td>
-                          <td>
-                            <Link className="table-link" to={item.link} aria-label={`Open ${item.name}`}>
-                              Open
-                            </Link>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </details>
           </div>
         </div>
       ))}
+
+      {clean.length > 0 && (
+        <div className="card">
+          <div className="card-body">
+            <details>
+              <summary style={{ cursor: 'pointer', color: 'var(--muted)' }}>No issues ({clean.length})</summary>
+              <ul>
+                {clean.map((check) => (
+                  <li key={check.key}>{check.label}</li>
+                ))}
+              </ul>
+            </details>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
