@@ -221,7 +221,8 @@ export const DOC_SECTIONS: DocSectionMeta[] = [
       'vite',
       'github actions',
       'workflow_dispatch',
-      'feat/admin-console',
+      'main',
+      'scheduled publish',
       'build',
       'test',
       'bicep',
@@ -477,6 +478,42 @@ export const CONTAINER_INVENTORY: ContainerInventoryRow[] = [
     devScale: 'Scheduled $0 job',
     enterpriseScale: 'Scheduled + in-proc worker',
   },
+  {
+    service: 'PDF Renderer (Gotenberg)',
+    resourceName: 'ca-pdf-renderer-{env}',
+    ingress: 'Internal :3000',
+    imageRepo: 'docker.io/gotenberg/gotenberg:8.15.2',
+    identity: 'None (internal only)',
+    devScale: 'min 0 / max 2',
+    enterpriseScale: 'min 1 / max 2',
+  },
+  {
+    service: 'Flexera Community Cases Job',
+    resourceName: 'job-flexera-cases-{env}',
+    ingress: 'None (Cron */30 * * * *)',
+    imageRepo: 'ghcr.io/owxn-r6/samsync-flexera-cases',
+    identity: 'X-Internal-Key + Flexera sign-in secrets',
+    devScale: 'Scheduled job',
+    enterpriseScale: 'Scheduled job',
+  },
+  {
+    service: 'Flexera Release Notes Job',
+    resourceName: 'job-flexera-release-notes-{env}',
+    ingress: 'None (Cron 30 5 * * *)',
+    imageRepo: 'ghcr.io/owxn-r6/samsync-flexera-cases',
+    identity: 'X-Internal-Key',
+    devScale: 'Scheduled job, once a day',
+    enterpriseScale: 'Scheduled job',
+  },
+  {
+    service: 'Azure OpenAI (AI case summaries)',
+    resourceName: 'oai-samsyncorbit-{env}-<suffix>',
+    ingress: 'Azure endpoint, keys disabled (Entra ID only)',
+    imageRepo: 'Deployment gpt-4o (2024-11-20), Standard',
+    identity: 'mi-auto-engine-{env} (Cognitive Services OpenAI User)',
+    devScale: 'Sweden Central, capacity 10; created by infra/add-ai-summaries-dev.ps1',
+    enterpriseScale: 'Planned: UK region, needs production sign-off',
+  },
 ];
 
 export const DEV_VS_ENTERPRISE: DevEnterpriseRow[] = [
@@ -491,6 +528,18 @@ export const DEV_VS_ENTERPRISE: DevEnterpriseRow[] = [
     devFree: 'job-connector-poller-dev wakes ca-auto-engine-dev every 5 minutes',
     enterprise: 'In-process BackgroundService + Scheduled Job backup (minReplicas >= 1)',
     notes: 'Keeps Dev Consumption cost at $0 when idle.',
+  },
+  {
+    capability: 'Live / demo data',
+    devFree: 'Admin Overview switch (shared.app_settings data_mode) between samsync_orbit_dev and samsync_orbit_demo',
+    enterprise: 'Planned: live only; the demo database is a development aid',
+    notes: 'db scripts must be applied to both databases (apply-db.ps1 -Demo).',
+  },
+  {
+    capability: 'AI case summaries & categories',
+    devFree: 'Open ServiceNow cases of mapped customers; mode off / manual / automatic and a daily limit on Admin Overview; GBP 10 budget alert',
+    enterprise: 'Not enabled: needs privacy, security and cost sign-off (issue #141)',
+    notes: 'Case notes are read from ServiceNow only when summarising and are never stored or logged; only the latest summary is kept.',
   },
   {
     capability: 'Azure Resource Group & Region',
@@ -696,6 +745,13 @@ export const DB_MIGRATIONS: MigrationRow[] = [
   { script: 'db/012_connector_platform.sql', scope: 'Connector Control Plane', summary: 'Expands shared.platform_connections and ck_cases_source; adds shared.connection_datasets, shared.connector_records, platform.connection_secrets, platform.connector_test_logs, platform.outbound_sync_jobs.' },
   { script: 'db/021_flexera_release_notes.sql', scope: 'Connector Control Plane', summary: 'Allows platform_type FlexeraDocs and adds shared.vendor_release_notes (one row per Flexera release notes page, keyed by URL).' },
   { script: 'db/022_flexera_community_cases.sql', scope: 'Connector Control Plane', summary: "Allows platform_type FlexeraCommunity and case_source 'Flexera', and indexes Flexera cases by case number." },
+  { script: 'db/013_document_generator.sql', scope: 'Documents', summary: 'Document templates, themes, assets and immutable document snapshots (versions and frozen Final revisions).' },
+  { script: 'db/014 .. 020', scope: 'Accounts & ORBIT', summary: 'Password rules, account dropdown lookups and people lists, ORBIT account indicators and reads, account retirement, Snow Atlas health reads.' },
+  { script: 'db/023 .. 027', scope: 'Cases', summary: 'Snow Atlas reads for SAMSync, vendor case flag and ServiceNow updated time, release note saving, customer (vendor) reference, ServiceNow assignee.' },
+  { script: 'db/028 .. 031', scope: 'HOT customers & users', summary: 'HOT customer history, RAG levels and reasons, ORBIT reads of HOT customers, user sub-role.' },
+  { script: 'db/032_app_data_mode.sql', scope: 'Platform', summary: 'shared.app_settings and the live/demo data_mode switch (issue #140).' },
+  { script: 'db/033_case_ai_summaries.sql', scope: 'Cases (AI)', summary: 'shared.case_summaries (latest AI summary per case) and the ai_summaries_mode / ai_summaries_daily_limit settings (issue #141).' },
+  { script: 'db/034_case_categories.sql', scope: 'Cases (AI)', summary: 'Category, subcategory and who set them (AI or User) on shared.cases.' },
   { script: 'AdminSchemaBootstrapService.cs', scope: 'Startup Safety Net', summary: 'Idempotently verifies 011 and 012 objects + role grants on Admin.Api PostgreSQL startup.' },
 ];
 
@@ -743,19 +799,21 @@ az containerapp job execution list -g $rg -n job-connector-poller-dev --query "[
   {
     id: 'ghcr-deploy',
     category: 'Deploy & Build',
-    title: 'Build Immutable :sha-<short> Images via GitHub Actions & Roll Out',
-    description: 'Build container images from feat/admin-console without overwriting :latest on main, then update Azure Container Apps.',
+    title: 'Publish :sha-<short> Images from main & Roll Out',
+    description: 'Images are published on a schedule from main. To deploy sooner, run the publish workflow on main, then pin each app to the new tag. Prerequisites: gh and az signed in, Contributor on the resource group. Rollback: see "Pin Container Apps Back".',
     language: 'PowerShell 5.1',
-    code: `$sha = (git rev-parse --short HEAD).Trim()
-gh workflow run build-containers.yml --ref feat/admin-console
-gh workflow run orbit-build.yml --ref feat/admin-console
+    code: `git fetch origin
+$sha = (git rev-parse --short origin/main).Trim()
+gh workflow run build-containers.yml --ref main
+gh run watch (gh run list --workflow build-containers.yml --limit 1 --json databaseId -q ".[0].databaseId")
 
-# After both workflows complete cleanly:
+# After the run succeeds, pin only the apps that changed:
 $rg = "rg-samsync-orbit-dev-eu"
-az containerapp update -g $rg -n ca-admin-dev --image "ghcr.io/owxn-r6/samsync-admin:sha-$sha"
-az containerapp update -g $rg -n ca-auto-engine-dev --image "ghcr.io/owxn-r6/samsync-automation:sha-$sha"
-az containerapp update -g $rg -n ca-samsync-api-dev --image "ghcr.io/owxn-r6/samsync-api:sha-$sha"
-az containerapp update -g $rg -n ca-orbit-api-dev --image "ghcr.io/owxn-r6/orbit-api:sha-$sha"`,
+az containerapp update -g $rg -n ca-samsync-api-dev --image "ghcr.io/owxn-r6/samsync-api:sha-$sha" -o none
+az containerapp update -g $rg -n ca-samsync-site-dev --image "ghcr.io/owxn-r6/samsync-site:sha-$sha" -o none
+az containerapp update -g $rg -n ca-auto-engine-dev --image "ghcr.io/owxn-r6/samsync-automation:sha-$sha" -o none
+az containerapp update -g $rg -n ca-admin-dev --image "ghcr.io/owxn-r6/samsync-admin:sha-$sha" -o none
+# ORBIT images come from orbit-build.yml (run it the same way)`,
   },
   {
     id: 'rotate-secret',
@@ -814,7 +872,7 @@ export const LOCAL_VERIFY_SCRIPT = `git branch --show-current
 dotnet build SamSync.sln -c Release --nologo
 dotnet test SamSync.sln -c Release --no-build --logger "console;verbosity=minimal"
 Push-Location admin-frontend; npm.cmd run build; Pop-Location
-Push-Location frontend; npm.cmd run build; Pop-Location
+Push-Location frontend; npm.cmd test; npm.cmd run lint; npm.cmd run build; Pop-Location
 $env:POSTGRES_ADMIN_PASSWORD = 'local-bicep-check'
 az bicep build --file infra/main.bicep --stdout | Out-Null
 az bicep build-params --file infra/dev-free.bicepparam --stdout | Out-Null
