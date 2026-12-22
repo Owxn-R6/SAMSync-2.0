@@ -212,15 +212,15 @@ export const ApiClientsPage: React.FC<ApiClientsPageProps> = ({ onToast }) => {
               <div className="form-grid" style={{ marginBottom: 14 }}>
                 <div className="field">
                   <label>Instance Name</label>
-                  <input type="text" required value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. n8n Workflow Runner" />
+                  <input aria-label="Instance Name" type="text" required value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. n8n Workflow Runner" />
                 </div>
                 <div className="field">
                   <label>Expiration Date (optional)</label>
-                  <input type="date" value={expiresAt} onChange={(e) => setExpiresAt(e.target.value)} />
+                  <input aria-label="Expiration Date (optional)" type="date" value={expiresAt} onChange={(e) => setExpiresAt(e.target.value)} />
                 </div>
                 <div className="field" style={{ gridColumn: '1 / -1' }}>
                   <label>Description</label>
-                  <input type="text" value={description} onChange={(e) => setDescription(e.target.value)} />
+                  <input aria-label="Description" type="text" value={description} onChange={(e) => setDescription(e.target.value)} />
                 </div>
               </div>
 
@@ -247,7 +247,7 @@ export const ApiClientsPage: React.FC<ApiClientsPageProps> = ({ onToast }) => {
                                 <div style={{ fontSize: 11.5, color: 'var(--muted)' }}>{res.description}</div>
                               </td>
                               <td style={{ width: 150 }}>
-                                <select
+                                <select aria-label={`Permission for ${res.key}`}
                                   value={permissions[res.key] ?? 'none'}
                                   onChange={(e) => setPermissions({ ...permissions, [res.key]: e.target.value })}
                                 >

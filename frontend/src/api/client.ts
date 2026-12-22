@@ -118,18 +118,27 @@ async function fetchWithTimeout(
   }
 }
 
+/** Last answer per endpoint with its ETag, held in memory only so an unchanged list isn't downloaded again. */
+export type EtagCache = Map<string, { tag: string; data: unknown }>;
+
 export async function fetchWithFallback<T>(
   endpoint: string,
   role: RoleName,
-  fallback: T
+  fallback: T,
+  cache?: EtagCache
 ): Promise<ApiResult<T>> {
   try {
-    const res = await fetchWithTimeout(`/api${endpoint}`, {
-      headers: buildHeaders(role),
-    });
+    const known = cache?.get(endpoint);
+    const headers = buildHeaders(role);
+    if (known) headers['If-None-Match'] = known.tag;
+    const res = await fetchWithTimeout(`/api${endpoint}`, { headers });
 
     if (res.status === 401) {
       handleUnauthorized();
+    }
+
+    if (res.status === 304 && known) {
+      return { data: known.data as T, fromApi: true };
     }
 
     if (!res.ok) {
@@ -140,6 +149,8 @@ export async function fetchWithFallback<T>(
     }
 
     const data = (await res.json()) as T;
+    const tag = cache && res.headers.get('ETag');
+    if (tag) cache.set(endpoint, { tag, data });
     return { data, fromApi: true };
   } catch (err) {
     if (err instanceof Error && err.message.startsWith('Authentication required')) {

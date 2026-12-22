@@ -51,6 +51,7 @@ import { VendorRef } from '../components/VendorRef';
 import { accountCaseColumns, caseLastUpdated, caseNextAction, casePriorityTone } from '../data/caseColumns';
 import { ClosedCasesRow } from '../components/ClosedCasesRow';
 import { AccountContactsCard } from '../components/AccountContactsCard';
+import { INFLUENCE_LEVELS, STAKEHOLDER_ROLES } from '../data/stakeholders';
 import { SortFilterHead } from '../components/TableControls';
 import { useTableControls } from '../components/useTableControls';
 import { formatTableDate } from '../utils/tableControls';
@@ -491,7 +492,7 @@ export const AccountDetailPage: React.FC = () => {
             <ArrowLeft size={15} /> Accounts
           </Link>
           <span style={{ color: 'var(--muted)' }}>/</span>
-          <strong style={{ fontSize: 15 }}>{draft.name}</strong>
+          <h1 className="record-title">{draft.name}</h1>
           <span className="badge badge-blue">{draft.customerType}</span>
           {draft.isHotCustomer && (
             <span
@@ -1435,7 +1436,7 @@ export const AccountDetailPage: React.FC = () => {
                   ? 'Edit Account Renewal'
                   : 'New Account Renewal'}
               </h3>
-              <button className="btn-icon" onClick={() => setEditingRenewal(null)}>
+              <button className="btn-icon" aria-label="Close" onClick={() => setEditingRenewal(null)}>
                 <X size={18} />
               </button>
             </div>
@@ -1623,7 +1624,7 @@ export const AccountDetailPage: React.FC = () => {
                             <span style={{ fontWeight: 600 }}>{prod.productName}</span>
                           </label>
                           {checked && (
-                            <input
+                            <input aria-label={`Licence count for ${prod.productName}`}
                               className="input"
                               style={{ width: 120 }}
                               type="number"
@@ -1660,7 +1661,7 @@ export const AccountDetailPage: React.FC = () => {
           <div className="drawer" onClick={(e) => e.stopPropagation()}>
             <div className="drawer-header">
               <h3>{contacts.some((c) => c.id === editingContact.id) ? 'Edit Contact' : 'New Contact'}</h3>
-              <button className="btn-icon" onClick={() => setEditingContact(null)}>
+              <button className="btn-icon" aria-label="Close" onClick={() => setEditingContact(null)}>
                 <X size={18} />
               </button>
             </div>
@@ -1726,6 +1727,30 @@ export const AccountDetailPage: React.FC = () => {
                     </select>
                   </div>
                   <div className="form-group">
+                    <label htmlFor="acc-stakeholder-role">Stakeholder Role</label>
+                    <select id="acc-stakeholder-role"
+                      className="select"
+                      disabled={!canWrite}
+                      value={editingContact.stakeholderRole ?? ''}
+                      onChange={(e) => setEditingContact({ ...editingContact, stakeholderRole: e.target.value })}
+                    >
+                      <option value="">Not set</option>
+                      {STAKEHOLDER_ROLES.map((o) => <option key={o} value={o}>{o}</option>)}
+                    </select>
+                  </div>
+                  <div className="form-group">
+                    <label htmlFor="acc-influence">Influence</label>
+                    <select id="acc-influence"
+                      className="select"
+                      disabled={!canWrite}
+                      value={editingContact.influence ?? ''}
+                      onChange={(e) => setEditingContact({ ...editingContact, influence: e.target.value })}
+                    >
+                      <option value="">Not set</option>
+                      {INFLUENCE_LEVELS.map((o) => <option key={o} value={o}>{o}</option>)}
+                    </select>
+                  </div>
+                  <div className="form-group">
                     <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                       <input
                         type="checkbox"
@@ -1761,7 +1786,7 @@ export const AccountDetailPage: React.FC = () => {
           <div className="drawer" onClick={(e) => e.stopPropagation()}>
             <div className="drawer-header">
               <h3>Add Account Product</h3>
-              <button className="btn-icon" onClick={() => setAddingProduct(null)}>
+              <button className="btn-icon" aria-label="Close" onClick={() => setAddingProduct(null)}>
                 <X size={18} />
               </button>
             </div>

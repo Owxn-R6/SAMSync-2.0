@@ -718,7 +718,7 @@ export const CalendarPage: React.FC = () => {
           <div className="cal-toolbar-row cal-search-row">
             <div className="search-box">
               <Search size={14} aria-hidden="true" />
-              <input
+              <input aria-label="Search calendar"
                 className="input"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}

@@ -44,6 +44,7 @@ public sealed class HealthController(ISamSyncRepository repo, IConfiguration con
 public sealed class AccountsController(ISamSyncRepository repo) : ControllerBase
 {
     [HttpGet]
+    [Revalidate]
     [Authorize(Policy = AuthorizationPolicies.AccountsRead)]
     public async Task<ActionResult<IEnumerable<Account>>> GetAll(CancellationToken ct) => Ok(await repo.GetAccountsAsync(ct));
 
@@ -230,6 +231,7 @@ public sealed class RenewalsController(ISamSyncRepository repo) : ControllerBase
     }
 
     [HttpGet]
+    [Revalidate]
     [Authorize(Policy = AuthorizationPolicies.RenewalsRead)]
     public async Task<ActionResult<IEnumerable<AccountRenewal>>> GetAll([FromQuery] string? accountId, CancellationToken ct)
         => Ok(await repo.GetRenewalsAsync(accountId, ct));
@@ -300,6 +302,7 @@ public sealed class ConsultancyController(ISamSyncRepository repo) : ControllerB
     };
 
     [HttpGet]
+    [Revalidate]
     [Authorize(Policy = AuthorizationPolicies.ConsultancyRead)]
     public async Task<ActionResult<IEnumerable<ConsultancyProject>>> GetAll(CancellationToken ct)
         => Ok((await repo.GetProjectsAsync(ct)).Select(Shown).ToList());
@@ -345,6 +348,7 @@ public sealed class ConsultancyController(ISamSyncRepository repo) : ControllerB
 public sealed class TasksController(ISamSyncRepository repo) : ControllerBase
 {
     [HttpGet]
+    [Revalidate]
     [Authorize(Policy = AuthorizationPolicies.TasksRead)]
     public async Task<ActionResult<IEnumerable<ConsultancyTask>>> GetAll(CancellationToken ct) => Ok(await repo.GetTasksAsync(ct));
 
@@ -376,6 +380,7 @@ public sealed class TasksController(ISamSyncRepository repo) : ControllerBase
 public sealed class DocumentsController(ISamSyncRepository repo) : ControllerBase
 {
     [HttpGet]
+    [Revalidate]
     [Authorize(Policy = AuthorizationPolicies.DocumentsRead)]
     public async Task<ActionResult<IEnumerable<SamDocument>>> GetAll(CancellationToken ct) => Ok(await repo.GetDocumentsAsync(ct));
 
@@ -469,6 +474,7 @@ public sealed class ServersController(ISamSyncRepository repo) : ControllerBase
 public sealed class ContactsController(ISamSyncRepository repo) : ControllerBase
 {
     [HttpGet]
+    [Revalidate]
     [Authorize(Policy = AuthorizationPolicies.AccountsRead)]
     public async Task<ActionResult<IEnumerable<AccountContact>>> GetAll(CancellationToken ct) => Ok(await repo.GetContactsAsync(ct));
 
@@ -502,6 +508,7 @@ public sealed class ContactsController(ISamSyncRepository repo) : ControllerBase
 public sealed class AccountProductsController(ISamSyncRepository repo) : ControllerBase
 {
     [HttpGet]
+    [Revalidate]
     [Authorize(Policy = AuthorizationPolicies.AccountsRead)]
     public async Task<ActionResult<IEnumerable<AccountProduct>>> GetAll(CancellationToken ct) => Ok(await repo.GetAccountProductsAsync(ct));
 
@@ -563,6 +570,7 @@ public sealed class AccountProductsController(ISamSyncRepository repo) : Control
 public sealed class CasesController(ISamSyncRepository repo) : ControllerBase
 {
     [HttpGet]
+    [Revalidate]
     [Authorize(Policy = AuthorizationPolicies.CasesRead)]
     public async Task<ActionResult<IEnumerable<SupportCase>>> GetAll(
         CancellationToken ct,
@@ -667,6 +675,7 @@ public sealed class ReportsController(ISamSyncRepository repo) : ControllerBase
 public sealed class MappingsController(ISamSyncRepository repo) : ControllerBase
 {
     [HttpGet]
+    [Revalidate]
     [Authorize(Policy = AuthorizationPolicies.MappingsRead)]
     public async Task<ActionResult<IEnumerable<ServiceNowAccountMapping>>> GetAll(CancellationToken ct) => Ok(await repo.GetMappingsAsync(ct));
 
@@ -698,6 +707,7 @@ public sealed class MappingsController(ISamSyncRepository repo) : ControllerBase
 public sealed class UsersController(ISamSyncRepository repo) : ControllerBase
 {
     [HttpGet]
+    [Revalidate]
     public async Task<ActionResult<IEnumerable<AppUser>>> GetAll(CancellationToken ct) => Ok(await repo.GetUsersAsync(ct));
 }
 
@@ -721,6 +731,7 @@ public sealed class PagesController(ISamSyncRepository repo) : ControllerBase
 public sealed class NotesController(ISamSyncRepository repo) : ControllerBase
 {
     [HttpGet]
+    [Revalidate]
     [Authorize(Policy = AuthorizationPolicies.NotesRead)]
     public async Task<ActionResult<IEnumerable<TimelineNote>>> GetAll([FromQuery] string? entityType, [FromQuery] string? entityId, CancellationToken ct)
         => Ok(await repo.GetNotesAsync(entityType, entityId, ct));
