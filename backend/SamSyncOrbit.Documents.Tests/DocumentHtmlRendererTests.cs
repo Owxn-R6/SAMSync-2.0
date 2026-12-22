@@ -147,12 +147,12 @@ public class DocumentHtmlRendererTests
 
         // Embedded Logo.png & Background2.png inlined as base64 data URIs
         Assert.Contains("data:image/png;base64,", rendered.IndexHtml);
-        Assert.Contains("data:image/png;base64,", rendered.HeaderHtml);
+        Assert.Contains("class=\"logo-header\"", rendered.IndexHtml);
         Assert.Contains("data:image/png;base64,", rendered.CombinedPreviewHtml);
 
-        // Gotenberg header & footer are standalone <!DOCTYPE html> documents
-        Assert.StartsWith("<!DOCTYPE html>", rendered.HeaderHtml.TrimStart());
-        Assert.StartsWith("<!DOCTYPE html>", rendered.FooterHtml.TrimStart());
+        // Header and footer are part of index.html, so Gotenberg gets no header.html/footer.html
+        Assert.Empty(rendered.HeaderHtml);
+        Assert.Empty(rendered.FooterHtml);
         Assert.Single(rendered.TocEntries);
     }
 
@@ -164,6 +164,7 @@ public class DocumentHtmlRendererTests
     {
         var ctx = _resolver.ResolveFromModel(DocumentDataResolver.CreateSampleModelInput());
         if (flag is { } value) ctx.Flags["includeCoverLogo"] = value;
+        ctx.Assets.Remove("softcat-cover-bg"); // the flag applies to a plain-colour cover; artwork carries its own logo
         var schema = new DocumentTemplateSchema
         {
             Sections =
@@ -183,7 +184,7 @@ public class DocumentHtmlRendererTests
 
         Assert.Equal(expectLogo, rendered.IndexHtml.Contains("class=\"cover-logo-wrap\""));
         Assert.Contains("class=\"cover-title\"", rendered.IndexHtml);
-        Assert.Contains("class=\"logo-header\"", rendered.HeaderHtml); // the page header keeps its logo either way
+        Assert.Contains("class=\"logo-header\"", rendered.IndexHtml); // the page header keeps its logo either way
     }
 
     [Fact]
@@ -396,5 +397,100 @@ public class DocumentHtmlRendererTests
         // SVG data URI signature is rendered as escaped text, NOT an <img> element
         Assert.DoesNotContain("<img src=\"data:image/svg+xml", rendered.IndexHtml, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("sig-text", rendered.IndexHtml);
+    }
+
+    private static DocumentSectionInstance Sec(string key, bool breakBefore, params DocumentBlock[] blocks) => new()
+    {
+        SectionKey = key, ModuleKey = "Demo", Title = key, PageBreakBefore = breakBefore, Blocks = [.. blocks]
+    };
+
+    private static DocumentBlock Para(string text) => new() { Type = DocumentBlockType.HeadingNarrative, BodyTemplate = text };
+
+    private static readonly DocumentBlock CoverBlock = new() { Type = DocumentBlockType.CoverPage, LogoAssetKey = "softcat-logo", BackgroundAssetKey = "softcat-cover-bg" };
+
+    private RenderedDocumentBundle RenderSections(params DocumentSectionInstance[] sections) =>
+        _renderer.Render(
+            new DocumentTemplateSchema { Sections = [.. sections] },
+            DefaultPowerAppsTemplateSeeder.BuildDefaultSeedData().DefaultTheme,
+            _resolver.ResolveFromModel(DocumentDataResolver.CreateSampleModelInput()));
+
+    private static string PageContent(string html)
+    {
+        var start = html.IndexOf("<main class=\"doc-body\">", StringComparison.Ordinal) + "<main class=\"doc-body\">".Length;
+        return html[start..html.IndexOf("</main>", start, StringComparison.Ordinal)].Trim();
+    }
+
+    [Fact]
+    public void Render_CoverHasNoPageHeaderFooterOrSecondLogo()
+    {
+        var rendered = RenderSections(Sec("cover", false, CoverBlock), Sec("body", false, Para("Body text.")));
+        var html = rendered.IndexHtml;
+
+        // The page header is a repeating table header that starts after the cover, never inside it.
+        var coverStart = html.IndexOf("<div class=\"cover-page\"", StringComparison.Ordinal);
+        var table = html.IndexOf("<table class=\"print-container-table\">", StringComparison.Ordinal);
+        Assert.InRange(coverStart, 0, table);
+        Assert.DoesNotContain("hdr-row", html[coverStart..table]);
+        Assert.Contains("<thead><tr><td class=\"page-header-cell\">", html[table..]);
+        Assert.Contains("class=\"logo-header\"", html[table..]);
+
+        // The footer margin boxes are cleared on the cover page, and Chromium gets no header/footer templates.
+        Assert.Contains("@page :first { margin: 0mm; @bottom-left { content: none; }", html);
+        Assert.Empty(rendered.HeaderHtml);
+        Assert.Empty(rendered.FooterHtml);
+
+        // The background artwork carries the logo, so no second one is drawn.
+        Assert.DoesNotContain("class=\"cover-logo-wrap\"", html);
+    }
+
+    [Fact]
+    public void Render_WritesNoEmptyPageBreaks()
+    {
+        var pageBreak = new DocumentBlock { Type = DocumentBlockType.PageBreak };
+        var rendered = RenderSections(
+            Sec("cover", false, CoverBlock),
+            Sec("lead-break", true, pageBreak, Para("First page.")), // break straight after the cover
+            Sec("toc", false, new DocumentBlock { Type = DocumentBlockType.AutoToc }),
+            Sec("after-toc", true, Para("After the contents.")),    // TOC break + section break
+            Sec("doubled", false, pageBreak, pageBreak, Para("After two breaks.")),
+            Sec("empty", true, new DocumentBlock { Type = DocumentBlockType.CustomHtml, HtmlContent = "" }),
+            Sec("last", false, Para("Last page."), pageBreak));     // trailing break
+
+        var body = PageContent(rendered.IndexHtml);
+        const string br = "<div class=\"page-break\"></div>";
+        Assert.False(body.StartsWith(br, StringComparison.Ordinal), "no break at the start of the body");
+        Assert.False(body.EndsWith(br, StringComparison.Ordinal), "no break at the end of the body");
+        Assert.DoesNotContain("data-section-key=\"empty\"", body);
+        // Breaks only before "After the contents." and "After two breaks.": one each.
+        Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(body, "page-break").Count);
+        Assert.Matches(@"page-break""></div>\s*<section[^>]*data-section-key=""after-toc""", body);
+        Assert.Equal(PageContent(rendered.CombinedPreviewHtml), body);
+    }
+
+    [Fact]
+    public void Render_PrintCssKeepsTablesInsideTheMarginAndBreaksBeforeContent()
+    {
+        var html = RenderSections(Sec("body", false, Para("Body."))).IndexHtml;
+
+        Assert.Contains(".doc-table { width: 100%; max-width: 100%; border-collapse: separate; border-spacing: 0;", html);
+        Assert.DoesNotContain("border-collapse: collapse; margin-bottom: 10px", html);
+        Assert.Contains("border-right: 1px solid #1f2937;", html);
+        Assert.Contains(".page-break { page-break-before: always; break-before: page; height: 0; }", html);
+        Assert.Contains("counter(page)", html);
+        // Headings stay with what follows them; table rows never split.
+        Assert.Matches(@"h3 \{[^}]*break-after: avoid; break-inside: avoid; \}", html);
+        Assert.Contains(".doc-table tr { page-break-inside: avoid; break-inside: avoid; }", html);
+        Assert.DoesNotContain("@page :first", html); // no cover: the first page keeps its header and footer
+    }
+
+    [Fact]
+    public void Render_FooterTextCannotEscapeTheStyleElement()
+    {
+        var ctx = _resolver.ResolveFromModel(new DocumentModelInput { CustomerName = "Evil\" } </style><script>alert(1)</script>" });
+        var html = _renderer.Render(new DocumentTemplateSchema { Sections = [Sec("body", false, Para("Body."))] }, null, ctx).IndexHtml;
+
+        var style = html[html.IndexOf("<style>", StringComparison.Ordinal)..html.IndexOf("</style>", StringComparison.Ordinal)];
+        Assert.Contains("@bottom-left { content: \"Evil\\22  } \\3C /style\\3E \\3C script\\3E alert(1)\\3C /script\\3E  —", style);
+        Assert.DoesNotContain("<script>", html);
     }
 }

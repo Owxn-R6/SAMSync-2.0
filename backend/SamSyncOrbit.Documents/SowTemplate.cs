@@ -61,7 +61,7 @@ internal static class SowTemplate
 
     private static List<DocumentSectionInstance> Sections() =>
     [
-        Section("sow-cover", "Cover", 0, null, false, new DocumentBlock
+        Section("sow-cover", "Cover", 0, null, new DocumentBlock
         {
             Type = DocumentBlockType.CoverPage,
             Title = "{{document_title}}",
@@ -76,7 +76,7 @@ internal static class SowTemplate
                 new() { Label = "Classification", ValueTemplate = "{{document_sensitivity}}" }
             ]
         }),
-        Section("sow-information", "Document Information", 0, null, false, new DocumentBlock
+        Section("sow-information", "Document Information", 0, null, new DocumentBlock
         {
             Type = DocumentBlockType.KeyValueTable,
             Title = "Document Information",
@@ -91,9 +91,9 @@ internal static class SowTemplate
                 new() { Label = "Classification", ValueTemplate = "{{document_sensitivity}}" }
             ]
         }),
-        Section("sow-toc", "Table of Contents", 0, null, false, new DocumentBlock { Type = DocumentBlockType.AutoToc }),
+        Section("sow-toc", "Table of Contents", 0, null, new DocumentBlock { Type = DocumentBlockType.AutoToc }),
 
-        Section("sow-agreement", "Statement of Work Agreement", 1, null, true,
+        Section("sow-agreement", "Statement of Work Agreement", 1, null,
             Text("This Statement of Work (SOW) is dated {{document_date}} and is made between Softcat and {{Customer_Name}} (the Customer). It describes the services Softcat will provide, what each party is responsible for and the effort expected, stated in days."),
             // Only the configured lines show; with none configured the table is left out.
             Rows(["Supplier details", ""], null, null,
@@ -101,10 +101,10 @@ internal static class SowTemplate
                 Row(IsSet("supplier_company_number"), "Company number", "{{answers.supplier_company_number}}"),
                 Row(IsSet("supplier_registered_address"), "Registered address", "{{answers.supplier_registered_address}}"))),
 
-        Section("sow-introduction", "Introduction", 1, null, true),
-        Section("sow-purpose", "Document Purpose", 2, null, false,
+        Section("sow-introduction", "Introduction", 1, null),
+        Section("sow-purpose", "Document Purpose", 2, null,
             Text("This document sets out the scope, activities, deliverables and success criteria of the work for {{Customer_Name}}. It remains valid for {{answers.validity_days}} days from the date above.")),
-        Section("sow-overview", "Project Overview", 2, null, false,
+        Section("sow-overview", "Project Overview", 2, null,
             Text("{{answers.overview_text}}\n\n{{answers.objectives}}\n\n{{answers.outcome_text}}"),
             Rows(["Goal"], null, null,
                 Row(Has(Atlas), "Give a single, current view of hardware and software assets."),
@@ -112,7 +112,7 @@ internal static class SowTemplate
                 Row(Has(Itv), "Improve visibility of installed technology and its lifecycle."),
                 Row(Has(Cmdb), "Keep the configuration management database accurate and up to date.")),
             Text("On completion the service will be handed over to {{answers.handover_target}}.", IsSet("handover_target"))),
-        Section("sow-products", "Products and Services Purchased", 2, IsSet("products"), false,
+        Section("sow-products", "Products and Services Purchased", 2, IsSet("products"),
             Rows(["Product or service", "What it provides"], null, null,
                 Row(Has(Atlas), Atlas, "Cloud platform for hardware and software inventory and licence management."),
                 Row(Has(Itsm), Itsm, "Delivers asset inventory data to the service management platform."),
@@ -120,8 +120,8 @@ internal static class SowTemplate
                 Row(Has(Cmdb), Cmdb, "Populates the configuration management database from IT Visibility data.")),
             Text("Connectors in scope: {{answers.connectors}}.", IsSet("connectors"))),
 
-        Section("sow-scope", "Project Scope", 1, null, true),
-        Section("sow-technical-glossary", "Technical Glossary", 2, null, false,
+        Section("sow-scope", "Project Scope", 1, null),
+        Section("sow-technical-glossary", "Technical Glossary", 2, null,
             Rows(["Term", "Meaning"], null, null,
                 Row(null, "SAM", "Software asset management."),
                 Row(null, "SSO", "Single sign-on."),
@@ -129,7 +129,7 @@ internal static class SowTemplate
                 Row(Has(Itsm), "ITSM", "IT service management."),
                 Row(Has(Cmdb), "CMDB", "Configuration management database."),
                 Row(Has(Itv), "ITV", "IT Visibility."))),
-        Section("sow-activities", "Activities", 2, null, false,
+        Section("sow-activities", "Activities", 2, null,
             Refs("PKG01-", "Technical activities", ["Ref", "Activity"],
                 Row(null, "", "Kick-off meeting to confirm scope, contacts and plan."),
                 Band(Atlas, Has(Atlas)),
@@ -152,9 +152,9 @@ internal static class SowTemplate
                 Row(null, "", "Hold progress reviews and record actions, risks and decisions."),
                 Row(null, "", "Close the project and confirm the deliverables with the Customer.")),
             Text("Work is delivered by {{answers.delivery_method}} unless agreed otherwise. If activities are delayed by matters outside Softcat's control, additional days may be required, agreed through Change Management.")),
-        Section("sow-effort", "Estimated Effort", 2, null, false, Effort(),
+        Section("sow-effort", "Estimated Effort", 2, null, Effort(),
             Text("1 day = 7 hours. Days are estimates; any extra days are agreed through Change Management.")),
-        Section("sow-deliverables", "Deliverables", 2, null, false,
+        Section("sow-deliverables", "Deliverables", 2, null,
             Refs("DEL01-", null, ["Ref", "Deliverable"],
                 Row(Has(Atlas), "", "A configured and tested Snow Atlas tenant."),
                 Row(All(Has(Atlas), IsSet("connectors")), "", "Working connectors: {{answers.connectors}}."),
@@ -164,7 +164,7 @@ internal static class SowTemplate
                 Row(Has(Cmdb), "", "A configured CMDB integration running on an agreed schedule."),
                 Row(null, "", "A build document recording the configuration."),
                 Row(null, "", "A handover session for the Customer's administrators."))),
-        Section("sow-success", "Success Criteria", 2, null, false,
+        Section("sow-success", "Success Criteria", 2, null,
             Refs("SCR01-", null, ["Ref", "Criterion"],
                 Row(Has(Atlas), "", "Snow Atlas shows inventory data from the agreed sources."),
                 Row(Has(Itsm), "", "Agreed data sources appear correctly in the service management platform."),
@@ -172,7 +172,7 @@ internal static class SowTemplate
                 Row(Has(Cmdb), "", "Configuration items are created and updated as mapped."),
                 Row(null, "", "The Customer confirms the deliverables have been received.")),
             Text("The target completion date is {{answers.target_completion_date}}.", IsSet("target_completion_date"))),
-        Section("sow-prerequisites", "Prerequisites", 3, null, false,
+        Section("sow-prerequisites", "Prerequisites", 3, null,
             Text("These must be in place before the work starts. Delays in meeting them may move the dates."),
             Refs("PRE01-", null, ["Ref", "Prerequisite", "Owner"],
                 Row(null, "", "A named project contact and the technical staff needed.", "Customer"),
@@ -188,23 +188,23 @@ internal static class SowTemplate
                 Row(Has("connectors", "vSphere or Hyper-V"), "", "A read-only account on the virtualisation management server.", "Customer"),
                 Row(Has(Itsm), "", "Administrator access to the service management platform.", "Customer"),
                 Row(Has(Cmdb), "", "A CMDB owner to agree the data mapping.", "Customer"))),
-        Section("sow-servers", "On-Premises Server Requirements", 3, Yes("on_prem"), false,
+        Section("sow-servers", "On-Premises Server Requirements", 3, Yes("on_prem"),
             Rows(["Component", "Requirement"], null, null,
                 Row(null, "Server", "A supported Windows Server, virtual or physical, sized to the vendor's current guidance."),
                 Row(null, "Accounts", "A service account with local administrator rights on the server."),
                 Row(null, "Maintenance", "The Customer patches, backs up and monitors the server."))),
-        Section("sow-communications", "On-Premises Communications", 3, Yes("on_prem"), false,
+        Section("sow-communications", "On-Premises Communications", 3, Yes("on_prem"),
             Rows(["From", "To", "Purpose"], null, null,
                 Row(null, "On-premises components", "Vendor cloud service", "Outbound HTTPS to send inventory data."),
                 Row(Yes("agents"), "Agents", "Vendor cloud service or gateway", "Outbound HTTPS to send inventory data."),
                 Row(null, "On-premises components", "Source systems", "Connector access on each source system's standard ports."))),
-        Section("sow-dependencies", "Dependencies", 3, null, false,
+        Section("sow-dependencies", "Dependencies", 3, null,
             Refs("DEP01-", null, ["Ref", "Dependency", "Owner"],
                 Row(null, "", "A signed SOW, or a purchase order referencing this SOW, before work is scheduled.", "Customer"),
                 Row(null, "", "Change approvals and firewall changes are completed in time.", "Customer"),
                 Row(Has(Itsm), "", "A change window on the service management platform.", "Customer"),
                 Row(null, "", "Vendor cloud services are available during the work.", "Vendor"))),
-        Section("sow-risks", "Risks", 3, null, false,
+        Section("sow-risks", "Risks", 3, null,
             Text("Impact and likelihood are rated High, Medium or Low."),
             Refs("RSK01-", null, ["Ref", "Risk", "Impact", "Likelihood", "Mitigation", "Owner"],
                 Row(null, "", "Customer staff are not available when needed.", "High", "Medium", "Agree dates and contacts at kick-off.", "Customer"),
@@ -212,7 +212,7 @@ internal static class SowTemplate
                 Row(IsSet("sso_provider"), "", "Single sign-on changes affect user access.", "Medium", "Low", "Keep a non-SSO administrator account until tested.", "Both"),
                 Row(Yes("agents"), "", "Agent deployment is slower than planned.", "Medium", "Medium", "Pilot on a small group first.", "Customer"),
                 Row(Has(Cmdb), "", "Existing CMDB data conflicts with imported data.", "High", "Medium", "Test in a non-production environment and agree rules.", "Both"))),
-        Section("sow-out-of-scope", "Out of Scope", 2, null, false,
+        Section("sow-out-of-scope", "Out of Scope", 2, null,
             Refs("OOS01-", null, ["Ref", "Item"],
                 Row(null, "", "Anything not listed in this SOW."),
                 Row(null, "", "Licence compliance positions or audit defence."),
@@ -222,27 +222,27 @@ internal static class SowTemplate
                 Row(Has(Cmdb), "", "Redesign of the CMDB data model or service management processes."),
                 Row(No("ooh_work"), "", "Out of hours work."))),
 
-        Section("sow-governance", "Project Governance", 1, null, true),
-        Section("sow-change", "Change Management", 2, null, false,
+        Section("sow-governance", "Project Governance", 1, null),
+        Section("sow-change", "Change Management", 2, null,
             Text("Either party may ask for a change to this SOW. The request is made in writing and describes the change and the reason for it.\n\nSoftcat assesses the effect on scope, days, dates and risks and shares the result with the Customer.\n\nNo change is made until both parties agree it in writing. Until then, work continues as described here.")),
-        Section("sow-escalation", "Escalation", 2, null, false,
+        Section("sow-escalation", "Escalation", 2, null,
             Text("Issues that cannot be resolved by the project team are escalated in order."),
             Rows(["Level", "Softcat", "Customer"], null, null,
                 Row(null, "1", "Consultant or Customer Journey Manager", "Project contact"),
                 Row(null, "2", "Service team leader", "IT manager"),
                 Row(null, "3", "Head of department", "Head of IT"))),
-        Section("sow-terms-glossary", "Glossary of Terms", 2, null, false,
+        Section("sow-terms-glossary", "Glossary of Terms", 2, null,
             Rows(["Term", "Meaning"], null, null,
                 Row(null, "Customer", "The organisation named in this SOW."),
                 Row(null, "Deliverable", "An output Softcat provides under this SOW."),
                 Row(null, "Day", "7 hours of effort."),
                 Row(null, "Working Day", "Monday to Friday, 09:00 to 17:30, excluding UK bank holidays."),
                 Row(null, "Out of Hours", "Any time outside 09:00 to 17:30 Monday to Friday, and any time on a UK bank holiday."))),
-        Section("sow-acceptance", "Acceptance", 2, null, false,
+        Section("sow-acceptance", "Acceptance", 2, null,
             Text("The Customer accepts this SOW by signing it, or by issuing a purchase order that references it.\n\nDeliverables are accepted when the success criteria are met and the Customer confirms this in writing.")),
-        Section("sow-closing", "Terms", 0, null, false,
+        Section("sow-closing", "Terms", 0, null,
             Text("Details on terms can be found in the accompanying order document, service description or related document where available.")),
-        Section("sow-approval", "Document Approval", 1, Yes("include_signoff"), false, new DocumentBlock
+        Section("sow-approval", "Document Approval", 1, Yes("include_signoff"), new DocumentBlock
         {
             Type = DocumentBlockType.KeyValueTable,
             PrimaryHeaderLabel = "For",
@@ -283,7 +283,8 @@ internal static class SowTemplate
         };
     }
 
-    private static DocumentSectionInstance Section(string key, string title, int level, ShowWhenRule? rule, bool newPage, params DocumentBlock[] blocks) => new()
+    // No forced page breaks: short sections share pages, and the print CSS keeps headings with what follows them.
+    private static DocumentSectionInstance Section(string key, string title, int level, ShowWhenRule? rule, params DocumentBlock[] blocks) => new()
     {
         Id = key,
         SectionKey = key,
@@ -291,7 +292,6 @@ internal static class SowTemplate
         Title = title,
         Level = level,
         ShowWhen = rule,
-        PageBreakBefore = newPage,
         IncludeInToc = level > 0,
         Blocks = [.. blocks]
     };
