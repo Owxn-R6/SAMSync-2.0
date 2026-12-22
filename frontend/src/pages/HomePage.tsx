@@ -247,7 +247,7 @@ export const HomePage: React.FC = () => {
                   <div className="triage-item-title">{account.name}</div>
                   <div className="triage-item-meta">{firedSignals(h).map((x) => x.label).join(' \u2022 ') || 'Low health score in ORBIT'}</div>
                 </div>
-                <HealthDot health={h} />
+                {h.rag && <HealthDot health={h} />}
               </Link>
             ))}
           </Panel>

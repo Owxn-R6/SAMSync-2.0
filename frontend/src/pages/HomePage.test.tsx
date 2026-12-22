@@ -133,6 +133,16 @@ describe('HomePage', () => {
     expect(risk.textContent).not.toContain('Gone Co');
   });
 
+  it('shows no score badge on an unscored account at risk', () => {
+    const was = health.a2;
+    health.a2 = { ...was, score: null, rag: null } as unknown as typeof was;
+    show('Admin');
+    health.a2 = was;
+    const row = container.querySelector('a.triage-item[href="/accounts/a2"]')!;
+    expect(row.textContent).not.toContain('Not scored');
+    expect(row.querySelector('.status-dot')).toBeNull();
+  });
+
   it('shows each role its own view', () => {
     const everything = ['At risk', 'Open support cases', 'Open projects', 'HOT escalations', 'Renewal follow-ups', 'Upcoming renewals'];
     expect(show('Admin')).toEqual(everything);

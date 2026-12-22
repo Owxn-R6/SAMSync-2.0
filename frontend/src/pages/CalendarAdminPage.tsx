@@ -470,7 +470,7 @@ export const CalendarAdminPage: React.FC = () => {
                       const draftVal = anchorDrafts[acc.accountId] ?? '';
                       return (
                         <tr key={acc.accountId} style={{ opacity: acc.isOmitted ? 0.68 : 1 }}>
-                          <td>
+                          <td className="cell-name">
                             <Link to={`/accounts/${acc.accountId}`} className="table-link">
                               {acc.accountName}
                             </Link>

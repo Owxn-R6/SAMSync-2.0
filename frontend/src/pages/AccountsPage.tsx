@@ -325,7 +325,7 @@ export const AccountsPage: React.FC = () => {
                 <tbody>
                   {table.rows.map((acc) => (
                     <tr key={acc.id}>
-                      <td>
+                      <td className="cell-name">
                         <Link to={`/accounts/${acc.id}`} className="table-link">
                           {acc.name}
                         </Link>
