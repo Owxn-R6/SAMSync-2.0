@@ -55,6 +55,7 @@ public static class AuthorizationPolicies
 
     public const string UsersManage = "UsersManage";
     public const string DataQualityRead = "DataQualityRead";
+    public const string EscalationsRead = "EscalationsRead";
     public const string AutomationManage = "AutomationManage";
     public const string NotificationsSend = "NotificationsSend";
 
@@ -101,6 +102,11 @@ public static class AuthorizationPolicies
 
         // Issue #177: people only, no API clients.
         options.AddPolicy(DataQualityRead, p => p.RequireAssertion(ctx =>
+            !ctx.User.HasClaim(ApiClientAuthService.AuthTypeClaim, ApiClientAuthService.AuthTypeApiClient)
+            && (ctx.User.IsInRole(Roles.Admin) || ctx.User.IsInRole(Roles.Lead))));
+
+        // Issue #150: the Lead view. People only.
+        options.AddPolicy(EscalationsRead, p => p.RequireAssertion(ctx =>
             !ctx.User.HasClaim(ApiClientAuthService.AuthTypeClaim, ApiClientAuthService.AuthTypeApiClient)
             && (ctx.User.IsInRole(Roles.Admin) || ctx.User.IsInRole(Roles.Lead))));
 
