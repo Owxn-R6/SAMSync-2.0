@@ -84,50 +84,76 @@ public sealed partial class DocumentHtmlRenderer(SupplierDetails? supplier = nul
         var coverSb = new StringBuilder();
         var bodySb = new StringBuilder();
 
+        // Page breaks are only requested here and written in front of the next content, so two breaks in a row,
+        // a break at the start of the body (the cover already ends its page) or one at the very end never make an empty page.
+        var breakPending = false;
+        var pageHasContent = false;
+        void Append(string html, string? sectionOpen = null)
+        {
+            if (string.IsNullOrWhiteSpace(html)) return;
+            if (breakPending && pageHasContent) bodySb.Append(PageBreakHtml);
+            breakPending = false;
+            pageHasContent = true;
+            bodySb.Append(sectionOpen).Append(html);
+        }
+
         foreach (var (section, blocks, anchorId, title) in visibleSections)
         {
             var sectionHasCover = blocks.Any(b => b.Type == DocumentBlockType.CoverPage);
-            if (sectionHasCover)
-            {
-                foreach (var block in blocks)
-                {
-                    if (block.Type == DocumentBlockType.CoverPage)
-                    {
-                        coverSb.Append(RenderBlock(block, context, palette, tocEntries));
-                    }
-                    else
-                    {
-                        bodySb.Append(RenderBlock(block, context, palette, tocEntries));
-                    }
-                }
-                continue;
-            }
+            var breakBeforeSection = breakPending;
+            if (section.PageBreakBefore && !sectionHasCover) breakPending = true;
 
-            if (section.PageBreakBefore)
-            {
-                bodySb.AppendLine("<div class=\"page-break\"></div>");
-            }
-
-            bodySb.Append($"<section id=\"{WebUtility.HtmlEncode(anchorId)}\" class=\"doc-section\" data-section-key=\"{WebUtility.HtmlEncode(section.SectionKey)}\">");
+            var sectionOpen = sectionHasCover
+                ? null
+                : $"<section id=\"{WebUtility.HtmlEncode(anchorId)}\" class=\"doc-section\" data-section-key=\"{WebUtility.HtmlEncode(section.SectionKey)}\">";
             var heading = Math.Clamp(section.Level, 0, numbers.Length);
-            if (heading > 0)
+            if (!sectionHasCover && heading > 0)
             {
-                bodySb.Append($"<h{heading}>{WebUtility.HtmlEncode(title)}</h{heading}>");
+                Append($"<h{heading}>{WebUtility.HtmlEncode(title)}</h{heading}>", sectionOpen);
+                sectionOpen = null;
             }
+
             foreach (var block in blocks)
             {
-                bodySb.Append(RenderBlock(block, context, palette, tocEntries));
+                if (block.Type == DocumentBlockType.CoverPage)
+                {
+                    coverSb.Append(RenderBlock(block, context, palette, tocEntries));
+                    continue;
+                }
+                if (block.Type == DocumentBlockType.PageBreak)
+                {
+                    breakPending = true;
+                    continue;
+                }
+
+                var before = bodySb.Length;
+                Append(RenderBlock(block, context, palette, tocEntries), sectionOpen);
+                if (bodySb.Length > before) sectionOpen = null;
+                if (block.Type == DocumentBlockType.AutoToc) breakPending = true;
             }
-            bodySb.AppendLine("</section>");
+
+            // A section that rendered nothing leaves no empty wrapper, and no page break, behind.
+            if (sectionHasCover) continue;
+            if (sectionOpen is null) bodySb.AppendLine("</section>");
+            else breakPending = breakBeforeSection;
         }
 
-        // 3. Build Header & Footer HTML (full <!DOCTYPE html> documents for Gotenberg multipart upload)
+        // 3. Page header and footer live in the document itself (see BuildPageTable), so Gotenberg gets no header.html/footer.html:
+        // Chromium paints those on every page, the cover included, and over the content when they are taller than the margin.
         var logoAsset = ResolveThemeLogo(theme, context);
-        var headerHtml = BuildHeaderDocument(theme, page, palette, context, logoAsset);
-        var footerHtml = BuildFooterDocument(theme, page, palette, context);
+        var headerSnippet = !string.IsNullOrWhiteSpace(theme?.HeaderHtml)
+            ? HtmlSanitizer.Sanitize(InterpolateEncoded(theme.HeaderHtml, context))
+            : BuildPreviewHeaderSnippet(page, palette, context, logoAsset);
+        var customFooter = !string.IsNullOrWhiteSpace(theme?.FooterHtml)
+            ? HtmlSanitizer.Sanitize(InterpolateEncoded(theme.FooterHtml, context))
+            : null;
+        var footerText = page.ShowFooter && customFooter is null
+            ? InterpolatePlain("{{Customer_Name}} — {{document_sensitivity}}", context)
+            : null;
 
-        // 4. Build Gotenberg index.html (uses @page :first { margin: 0mm; } + @page content margins; Gotenberg injects header.html/footer.html)
-        var indexCss = BuildPrintCss(page, palette, hasCoverPage, isPreview: false);
+        // 4. Build Gotenberg index.html: the cover sits outside the page table, so it gets no header; the footer text and
+        // page numbers are @page margin boxes, which @page :first clears for the cover.
+        var indexCss = BuildPrintCss(page, palette, hasCoverPage, isPreview: false, footerText);
         var indexHtml = $$"""
             <!DOCTYPE html>
             <html lang="en">
@@ -138,17 +164,14 @@ public sealed partial class DocumentHtmlRenderer(SupplierDetails? supplier = nul
             </head>
             <body>
             {{coverSb}}
-            <main class="doc-body">
-            {{bodySb}}
-            </main>
+            {{BuildPageTable(headerSnippet, bodySb, customFooter)}}
             </body>
             </html>
             """;
 
         // 5. Build CombinedPreviewHtml (standalone browser iframe preview with repeating print table header)
-        var previewCss = BuildPrintCss(page, palette, hasCoverPage, isPreview: true);
-        var headerSnippet = BuildPreviewHeaderSnippet(page, palette, context, logoAsset);
-        var footerSnippet = BuildPreviewFooterSnippet(page, palette, context);
+        var previewCss = BuildPrintCss(page, palette, hasCoverPage, isPreview: true, footerText: null);
+        var footerSnippet = customFooter ?? BuildPreviewFooterSnippet(page, palette, context);
         var combinedPreviewHtml = $$"""
             <!DOCTYPE html>
             <html lang="en">
@@ -160,31 +183,13 @@ public sealed partial class DocumentHtmlRenderer(SupplierDetails? supplier = nul
             <body class="preview-body">
             <div class="preview-sheet">
             {{coverSb}}
-            <table class="print-container-table">
-              <thead>
-                <tr>
-                  <td class="page-header-cell">{{headerSnippet}}</td>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td class="page-content-cell">
-                    {{bodySb}}
-                  </td>
-                </tr>
-              </tbody>
-              <tfoot>
-                <tr>
-                  <td class="page-footer-cell">{{footerSnippet}}</td>
-                </tr>
-              </tfoot>
-            </table>
+            {{BuildPageTable(headerSnippet, bodySb, footerSnippet)}}
             </div>
             </body>
             </html>
             """;
 
-        return new RenderedDocumentBundle(indexHtml, headerHtml, footerHtml, tocEntries, combinedPreviewHtml);
+        return new RenderedDocumentBundle(indexHtml, string.Empty, string.Empty, tocEntries, combinedPreviewHtml);
     }
 
     private static bool IsSectionVisible(DocumentSectionInstance section, DocumentRenderContext ctx)
@@ -238,7 +243,7 @@ public sealed partial class DocumentHtmlRenderer(SupplierDetails? supplier = nul
             DocumentBlockType.KpiGrid => RenderKpiGrid(block, ctx),
             DocumentBlockType.RecommendationsList => RenderRecommendationsList(block, ctx),
             DocumentBlockType.SignOffBlock => RenderSignOffBlock(block, ctx),
-            DocumentBlockType.PageBreak => "<div class=\"page-break\"></div>\n",
+            DocumentBlockType.PageBreak => PageBreakHtml,
             DocumentBlockType.Divider => "<hr class=\"doc-divider\" />\n",
             DocumentBlockType.CustomHtml => RenderCustomHtml(block, ctx),
             _ => string.Empty
@@ -288,7 +293,9 @@ public sealed partial class DocumentHtmlRenderer(SupplierDetails? supplier = nul
         }
         metaSb.Append("</tbody></table>");
 
-        var logoHtml = ctx.GetFlag("includeCoverLogo", defaultValue: true) && logoAsset is not null && HtmlSanitizer.IsSafeRasterDataUri(logoAsset.DataUri)
+        // A background image is cover artwork that already carries the brand mark (the default one does), so a second logo is left off.
+        var hasBackgroundImage = bgAsset is not null && HtmlSanitizer.IsSafeRasterDataUri(bgAsset.DataUri);
+        var logoHtml = !hasBackgroundImage && ctx.GetFlag("includeCoverLogo", defaultValue: true) && logoAsset is not null && HtmlSanitizer.IsSafeRasterDataUri(logoAsset.DataUri)
             ? $"<div class=\"cover-logo-wrap\"><img src=\"{logoAsset.DataUri}\" alt=\"Brand Logo\" class=\"cover-logo\" /></div>"
             : string.Empty;
 
@@ -334,7 +341,7 @@ public sealed partial class DocumentHtmlRenderer(SupplierDetails? supplier = nul
             }
             sb.Append("</tbody></table>");
         }
-        sb.Append("</div><div class=\"page-break\"></div>");
+        sb.Append("</div>");
         return sb.ToString();
     }
 
@@ -823,65 +830,18 @@ public sealed partial class DocumentHtmlRenderer(SupplierDetails? supplier = nul
         return m.Success ? m.Groups[1].Value.Trim() : input.Trim();
     }
 
-    private string BuildHeaderDocument(
-        DocumentTheme? theme,
-        PageSettings page,
-        ThemePalette palette,
-        DocumentRenderContext ctx,
-        DocumentAssetData? logoAsset)
-    {
-        var content = !string.IsNullOrWhiteSpace(theme?.HeaderHtml)
-            ? HtmlSanitizer.Sanitize(InterpolateEncoded(theme.HeaderHtml, ctx))
-            : BuildPreviewHeaderSnippet(page, palette, ctx, logoAsset);
+    private const string PageBreakHtml = "<div class=\"page-break\"></div>\n";
 
-        return $$"""
-            <!DOCTYPE html>
-            <html lang="en">
-            <head>
-              <meta charset="utf-8" />
-              <style>
-                * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
-                body { margin: 0; padding: 4mm 12mm 2mm 12mm; font-family: {{palette.FontFamily}}; font-size: 9px; color: {{palette.Muted}}; }
-                .hdr-row { width: 100%; display: flex; align-items: center; justify-content: space-between; border-bottom: 1.5px solid {{palette.Primary}}; padding-bottom: 4px; }
-                .logo-header { width: 4.2cm; height: auto; max-height: 1.3cm; object-fit: contain; }
-                .hdr-meta { text-align: right; font-size: 9px; color: {{palette.Muted}}; }
-                .hdr-title { font-weight: 600; color: {{palette.Primary}}; font-size: 10px; }
-              </style>
-            </head>
-            <body>{{content}}</body>
-            </html>
-            """;
-    }
-
-    private string BuildFooterDocument(
-        DocumentTheme? theme,
-        PageSettings page,
-        ThemePalette palette,
-        DocumentRenderContext ctx)
-    {
-        var pageNumbersHtml = page.ShowPageNumbers
-            ? "<span>Page <span class=\"pageNumber\"></span> of <span class=\"totalPages\"></span></span>"
-            : string.Empty;
-
-        var content = !string.IsNullOrWhiteSpace(theme?.FooterHtml)
-            ? HtmlSanitizer.Sanitize(InterpolateEncoded(theme.FooterHtml, ctx))
-            : $"<div class=\"ftr-row\"><span>{InterpolateEncoded("{{Customer_Name}} — {{document_sensitivity}}", ctx)}</span>{pageNumbersHtml}</div>";
-
-        return $$"""
-            <!DOCTYPE html>
-            <html lang="en">
-            <head>
-              <meta charset="utf-8" />
-              <style>
-                * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
-                body { margin: 0; padding: 2mm 12mm 4mm 12mm; font-family: {{palette.FontFamily}}; font-size: 9px; color: {{palette.Muted}}; }
-                .ftr-row { width: 100%; display: flex; align-items: center; justify-content: space-between; border-top: 1px solid #d1d5db; padding-top: 4px; }
-              </style>
-            </head>
-            <body>{{content}}</body>
-            </html>
-            """;
-    }
+    // thead repeats on every printed page and takes up real space, so the header never overlaps the content.
+    private static string BuildPageTable(string headerSnippet, StringBuilder body, string? footerSnippet) => $"""
+        <table class="print-container-table">
+          <thead><tr><td class="page-header-cell">{headerSnippet}</td></tr></thead>
+          <tbody><tr><td class="page-content-cell"><main class="doc-body">
+        {body}
+          </main></td></tr></tbody>
+        {(string.IsNullOrWhiteSpace(footerSnippet) ? string.Empty : $"<tfoot><tr><td class=\"page-footer-cell\">{footerSnippet}</td></tr></tfoot>")}
+        </table>
+        """;
 
     private string BuildPreviewHeaderSnippet(
         PageSettings page,
@@ -950,11 +910,22 @@ public sealed partial class DocumentHtmlRenderer(SupplierDetails? supplier = nul
         return HexColorRegex().IsMatch(trimmed) ? trimmed : fallback;
     }
 
-    private static string BuildPrintCss(PageSettings page, ThemePalette palette, bool hasCoverPage, bool isPreview)
+    private static string BuildPrintCss(PageSettings page, ThemePalette palette, bool hasCoverPage, bool isPreview, string? footerText)
     {
         var size = ValidatePageSize(page.Size);
         var orientation = string.Equals(page.Orientation, "landscape", StringComparison.OrdinalIgnoreCase) ? "landscape" : "portrait";
-        var firstPageRule = hasCoverPage ? "@page :first { margin: 0mm; }" : string.Empty;
+        var firstPageRule = hasCoverPage
+            ? "@page :first { margin: 0mm; @bottom-left { content: none; } @bottom-center { content: none; } @bottom-right { content: none; } }"
+            : string.Empty;
+        // Footer text and page numbers as margin boxes: they sit in the bottom margin, so they never cover content.
+        var marginBoxStyle = $"font-family: {palette.FontFamily}; font-size: 9px; color: {palette.Muted}; vertical-align: top; padding-top: 3mm; border-top: 1px solid #d1d5db;";
+        var marginBoxes = isPreview || (footerText is null && !page.ShowPageNumbers)
+            ? string.Empty
+            : $$"""
+                @bottom-left { content: {{CssString(footerText ?? string.Empty)}}; text-align: left; {{marginBoxStyle}} }
+                @bottom-center { content: ""; {{marginBoxStyle}} }
+                @bottom-right { content: {{(page.ShowPageNumbers ? "\"Page \" counter(page) \" of \" counter(pages)" : "\"\"")}}; text-align: right; {{marginBoxStyle}} }
+              """;
 
         var marginTop = FormatSafeMargin(page.MarginTopMm, 16);
         var marginRight = FormatSafeMargin(page.MarginRightMm, 12);
@@ -966,6 +937,7 @@ public sealed partial class DocumentHtmlRenderer(SupplierDetails? supplier = nul
             @page {
               size: {{size}} {{orientation}};
               margin: {{marginTop}}mm {{marginRight}}mm {{marginBottom}}mm {{marginLeft}}mm;
+            {{marginBoxes}}
             }
             * {
               box-sizing: border-box;
@@ -997,8 +969,8 @@ public sealed partial class DocumentHtmlRenderer(SupplierDetails? supplier = nul
             }
             .print-container-table thead { display: table-header-group; }
             .print-container-table tfoot { display: table-footer-group; }
-            .page-header-cell { padding: 10mm 12mm 4mm 12mm; }
-            .page-content-cell { padding: 4mm 12mm 8mm 12mm; }
+            .page-header-cell { padding: {{(isPreview ? "10mm 12mm 4mm 12mm" : "0 0 4mm 0")}}; }
+            .page-content-cell { padding: {{(isPreview ? "4mm 12mm 8mm 12mm" : "0")}}; vertical-align: top; }
             .page-footer-cell { padding: 4mm 12mm 8mm 12mm; font-size: 10px; color: {{palette.Muted}}; }
             .hdr-row {
               display: flex;
@@ -1015,7 +987,8 @@ public sealed partial class DocumentHtmlRenderer(SupplierDetails? supplier = nul
               border-top: 1px solid #d1d5db;
               padding-top: 6px;
             }
-            .logo-header { width: 4.8cm; height: auto; max-height: 1.49cm; object-fit: contain; }
+            /* Sized by height and never stretched past 4cm, so a small raster is not blown up; a larger logo asset is scaled down crisply. */
+            .logo-header { display: block; height: 1cm; width: auto; max-width: 4cm; object-fit: contain; }
             .cover-page {
               width: 100%;
               min-height: {{(isPreview ? "297mm" : "100vh")}};
@@ -1040,26 +1013,30 @@ public sealed partial class DocumentHtmlRenderer(SupplierDetails? supplier = nul
             .cover-meta-table td { padding: 10px 14px; width: 50%; border: 1px solid rgba(255,255,255,0.22); vertical-align: top; }
             .cover-meta-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; color: #e9d5ff; }
             .cover-meta-val { font-size: 13px; font-weight: 600; color: #ffffff; margin-top: 3px; }
-            h1 { font-size: 18px; color: {{palette.Primary}}; margin: 16px 0 8px 0; border-bottom: 2px solid {{palette.Primary}}; padding-bottom: 4px; page-break-after: avoid; break-after: avoid; }
-            h2 { font-size: 14px; color: {{palette.Secondary}}; margin: 14px 0 6px 0; page-break-after: avoid; break-after: avoid; }
-            h3 { font-size: 13px; color: {{palette.Text}}; margin: 10px 0 6px 0; }
+            h1 { font-size: 18px; color: {{palette.Primary}}; margin: 16px 0 8px 0; border-bottom: 2px solid {{palette.Primary}}; padding-bottom: 4px; page-break-after: avoid; break-after: avoid; break-inside: avoid; }
+            h2 { font-size: 14px; color: {{palette.Secondary}}; margin: 14px 0 6px 0; page-break-after: avoid; break-after: avoid; break-inside: avoid; }
+            h3 { font-size: 13px; color: {{palette.Text}}; margin: 10px 0 6px 0; page-break-after: avoid; break-after: avoid; break-inside: avoid; }
             p { margin: 0 0 8px 0; }
             .subtitle { color: {{palette.Muted}}; font-size: 12px; margin-bottom: 8px; }
             .muted { color: {{palette.Muted}}; }
             .doc-section { margin-bottom: 14px; }
-            .doc-table { width: 100%; border-collapse: collapse; margin-bottom: 10px; font-size: 11px; }
+            /* Separate borders drawn inside each cell: a collapsed border puts half its width outside the table,
+               where the page margin clips the right-hand edge. */
+            .doc-table { width: 100%; max-width: 100%; border-collapse: separate; border-spacing: 0; border-left: 1px solid #1f2937; margin-bottom: 10px; font-size: 11px; }
+            .doc-table th, .doc-table td {
+              padding: 5px 8px;
+              border: 0;
+              border-right: 1px solid #1f2937;
+              border-bottom: 1px solid #1f2937;
+              vertical-align: top;
+              text-align: left;
+              overflow-wrap: break-word;
+            }
+            .doc-table thead th { border-top: 1px solid #1f2937; }
             .doc-table th {
               background-color: {{palette.Primary}};
               color: #ffffff;
-              text-align: left;
-              padding: 6px 8px;
-              border: 1px solid #1f2937;
               font-weight: 600;
-            }
-            .doc-table td {
-              padding: 5px 8px;
-              border: 1px solid #1f2937;
-              vertical-align: top;
             }
             .doc-table tr { page-break-inside: avoid; break-inside: avoid; }
             .kv-label { font-weight: 600; background-color: #f9fafb; width: 32%; }
@@ -1086,11 +1063,24 @@ public sealed partial class DocumentHtmlRenderer(SupplierDetails? supplier = nul
             .toc-level-1 { font-weight: 700; margin-top: 8px !important; }
             .toc-level-2 { padding-left: 18px; }
             .toc-level-3 { padding-left: 36px; }
-            .page-break { page-break-after: always; break-after: page; height: 0; }
+            /* The break goes before the next content, so a break that lands at the bottom of a full page cannot spill into an empty one. */
+            .page-break { page-break-before: always; break-before: page; height: 0; }
             .doc-divider { border: 0; border-top: 1.5px solid {{palette.Accent}}; margin: 14px 0; }
             .signoff-block { page-break-inside: avoid; break-inside: avoid; }
             {{palette.CustomCss}}
             """;
+    }
+
+    // Quoted CSS string; < and > are hex-escaped so a value can never close the <style> element.
+    private static string CssString(string value)
+    {
+        var sb = new StringBuilder("\"");
+        foreach (var c in value)
+        {
+            if (c is '"' or '\\' or '<' or '>' || char.IsControl(c)) sb.Append($"\\{(int)c:X} ");
+            else sb.Append(c);
+        }
+        return sb.Append('"').ToString();
     }
 
     private static string ValidatePageSize(string? size)

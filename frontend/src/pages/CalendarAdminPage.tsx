@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  Calendar,
   CalendarCog,
   Check,
   Pencil,
@@ -323,10 +322,6 @@ export const CalendarAdminPage: React.FC = () => {
           </p>
         </div>
         <div className="header-actions">
-          <Link to="/calendar" className="btn btn-ghost">
-            <Calendar size={15} />
-            Open Calendar
-          </Link>
           <button type="button" className="btn btn-primary" onClick={openCreateModal}>
             <Plus size={15} />
             New Preplanning Rule
@@ -470,7 +465,7 @@ export const CalendarAdminPage: React.FC = () => {
                       const draftVal = anchorDrafts[acc.accountId] ?? '';
                       return (
                         <tr key={acc.accountId} style={{ opacity: acc.isOmitted ? 0.68 : 1 }}>
-                          <td>
+                          <td className="cell-name">
                             <Link to={`/accounts/${acc.accountId}`} className="table-link">
                               {acc.accountName}
                             </Link>

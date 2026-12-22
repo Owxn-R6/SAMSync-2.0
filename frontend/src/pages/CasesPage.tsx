@@ -63,7 +63,7 @@ export const CasesPage: React.FC = () => {
           </span>
         )}
       </td>
-      <td>{isUnmappedServiceNowCase(c) ? <span style={{ color: 'var(--muted)' }}>Not mapped</span> : c.accountName}</td>
+      <td className="cell-name">{isUnmappedServiceNowCase(c) ? <span style={{ color: 'var(--muted)' }}>Not mapped</span> : c.accountName}</td>
       <td>
         <VendorRef supportCase={c} cases={cases} />
       </td>

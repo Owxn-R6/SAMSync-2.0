@@ -31,13 +31,14 @@ describe('DataQualityPage', () => {
       )
     );
 
+    // Checks with nothing to fix are grouped on one collapsed line
     expect([...container.querySelectorAll('summary')].map((s) => s.textContent)).toEqual([
       'Accounts with no renewal 1',
-      'Contacts with no email 0',
+      'No issues (1)',
     ]);
+    expect(container.querySelector('li')!.textContent).toBe('Contacts with no email');
     expect(container.querySelector('a[href="/accounts/a1"]')).not.toBeNull();
     expect(container.textContent).toContain('1 issue found.');
-    expect(container.textContent).toContain('Nothing to fix');
     act(() => root.unmount());
   });
 });

@@ -126,7 +126,7 @@ export const ConsultancyPage: React.FC = () => {
     <div>
       <div className="page-header">
         <div>
-          <h1>Active Consultancy Projects</h1>
+          <h1>Consultancy</h1>
           <p className="page-desc">
             Select a project to manage General details, Timeline &amp; Attachments, Consultant &amp; Order Details, Tasks, and Documents.
           </p>
@@ -253,12 +253,12 @@ export const ConsultancyPage: React.FC = () => {
                 <tbody>
                   {table.rows.map((p) => (
                     <tr key={p.id}>
-                      <td>
+                      <td className="cell-name">
                         <Link to={`/consultancy/${p.id}`} className="table-link">
                           {p.projectName}
                         </Link>
                       </td>
-                      <td>{p.accountName}</td>
+                      <td className="cell-name">{p.accountName}</td>
                       <td>{p.consultant}</td>
                       <td>{p.workType}</td>
                       <td>

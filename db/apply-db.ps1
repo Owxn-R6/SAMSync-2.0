@@ -105,7 +105,7 @@ if ($hasAz -and -not $DryRun) {
 
 if ($Demo -and $hasAz -and -not $DryRun) {
     Write-Host "Making sure database '$DatabaseName' exists on '$shortServer'..." -ForegroundColor Cyan
-    az postgres flexible-server db create --resource-group $ResourceGroupName --server-name $shortServer --database-name $DatabaseName --output none
+    az postgres flexible-server db create --resource-group $ResourceGroupName --server-name $shortServer --name $DatabaseName --output none
     if ($LASTEXITCODE -ne 0) { throw "Failed to create database '$DatabaseName'." }
 }
 

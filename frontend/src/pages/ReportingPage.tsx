@@ -124,7 +124,7 @@ export const ReportingPage: React.FC = () => {
     <div>
       <div className="page-header">
         <div>
-          <h1>Reports Overview</h1>
+          <h1>Reporting</h1>
           <p className="page-desc">
             Joined Customer, Product, and Renewal exposure view across all managed accounts.
           </p>

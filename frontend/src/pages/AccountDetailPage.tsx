@@ -13,7 +13,6 @@ import {
   RotateCcw,
   Save,
   Trash2,
-  UserPlus,
   X,
 } from 'lucide-react';
 import { fetchWithFallback } from '../api/client';
@@ -51,6 +50,7 @@ import { casesForAccount } from '../data/accountCases';
 import { VendorRef } from '../components/VendorRef';
 import { accountCaseColumns, caseLastUpdated, caseNextAction, casePriorityTone } from '../data/caseColumns';
 import { ClosedCasesRow } from '../components/ClosedCasesRow';
+import { AccountContactsCard } from '../components/AccountContactsCard';
 import { SortFilterHead } from '../components/TableControls';
 import { useTableControls } from '../components/useTableControls';
 import { formatTableDate } from '../utils/tableControls';
@@ -598,7 +598,7 @@ export const AccountDetailPage: React.FC = () => {
       )}
 
       {/* ORBIT's technical health and engagement, on every tab */}
-      <OrbitIndicatorsCard data={orbitIndicators} orbitUrl={inOrbit} />
+      <OrbitIndicatorsCard data={orbitIndicators} />
 
       {/* Record Tabs */}
       <div className="tabs">
@@ -886,54 +886,13 @@ export const AccountDetailPage: React.FC = () => {
               </div>
             </div>
 
-            <div className="card">
-              <div className="card-header">
-                <h3>Contacts ({accountContacts.length})</h3>
-                {canWrite && (
-                  <button
-                    className="btn"
-                    style={{ padding: '4px 9px', fontSize: 12 }}
-                    onClick={startNewContact}
-                  >
-                    <UserPlus size={13} /> Add
-                  </button>
-                )}
-              </div>
-              <div className="card-body" style={{ padding: 0 }}>
-                <table className="data-table">
-                  <SortFilterHead table={contactTable} />
-                  <tbody>
-                    {contactTable.rows.map((c) => (
-                      <tr
-                        key={c.id}
-                        className="clickable"
-                        onClick={() => setEditingContact({ ...c })}
-                      >
-                        <td>
-                          <div style={{ fontWeight: 600 }}>
-                            {c.fullName}
-                            {c.contactRole && (
-                              <span className={`badge ${c.contactRole === 'Main' ? 'badge-blue' : 'badge-gray'}`} style={{ marginLeft: 6 }}>
-                                {c.contactRole}
-                              </span>
-                            )}
-                          </div>
-                          <div style={{ fontSize: 11.5, color: 'var(--muted)' }}>{c.email}</div>
-                        </td>
-                        <td>{c.accountPermission}</td>
-                        <td>
-                          {c.flagOnHealthcheck ? (
-                            <span className="badge badge-amber">90d+</span>
-                          ) : (
-                            <span className="badge badge-green">Active</span>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
+            <AccountContactsCard
+              key={sourceAccount.id}
+              table={contactTable}
+              canWrite={canWrite}
+              onAdd={startNewContact}
+              onEdit={(c) => setEditingContact({ ...c })}
+            />
           </div>
         </div>
       )}

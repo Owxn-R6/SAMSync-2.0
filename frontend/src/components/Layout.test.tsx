@@ -22,12 +22,13 @@ vi.mock('../context/SamSyncDataContext', () => ({ useSamSyncData: () => ({ loadi
 
 const { Layout } = await import('./Layout');
 
-describe('Layout phone menu', () => {
+describe('Layout', () => {
   let container: HTMLDivElement;
   let root: Root;
 
   beforeEach(() => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false }));
+    vi.stubGlobal('scrollTo', vi.fn());
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
@@ -65,5 +66,17 @@ describe('Layout phone menu', () => {
     open();
     click('a.nav-item[href="/cases"]');
     expect(isOpen()).toBe(false);
+  });
+
+  it('scrolls to the top when the page changes', () => {
+    vi.mocked(window.scrollTo).mockClear();
+    click('a.nav-item[href="/cases"]');
+    expect(window.scrollTo).toHaveBeenCalledWith(0, 0);
+  });
+
+  it('says Demo, not Live, while the API is serving demo data', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ dataSource: 'demo' }) }));
+    await act(async () => void window.dispatchEvent(new Event('online')));
+    expect(container.querySelector('.sidebar-live')!.textContent).toBe('Demo');
   });
 });

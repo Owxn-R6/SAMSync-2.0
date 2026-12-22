@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { CheckSquare } from 'lucide-react';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { SortFilterHead } from '../components/TableControls';
 import { useTableControls } from '../components/useTableControls';
@@ -44,7 +45,7 @@ export const TasksPage: React.FC = () => {
     <div>
       <div className="page-header">
         <div>
-          <h1>Consultancy tasks</h1>
+          <h1>Consultancy Tasks</h1>
           <p className="page-desc">
             Select a task to open its consultancy project
             {overdueCount > 0 && ` • ${overdueCount} overdue`}
@@ -82,46 +83,65 @@ export const TasksPage: React.FC = () => {
             <span style={{ fontSize: 12.5, color: 'var(--muted)' }}>{table.rows.length} task(s)</span>
           </div>
 
-          <div className="table-wrap">
-            <table className="data-table">
-              <SortFilterHead table={table} />
-              <tbody>
-                {table.rows.map((t) => (
-                  <tr key={t.id}>
-                    <td style={{ fontWeight: 600 }}>{t.taskName}</td>
-                    <td>
-                      <Link to={`/consultancy/${t.projectId}`} className="table-link">
-                        {t.projectName}
-                      </Link>
-                    </td>
-                    <td>{t.assignedTo}</td>
-                    <td>
-                      {t.bookedDate}
-                      {isTaskOverdue(t, today) && (
-                        <span className="badge badge-red" style={{ marginLeft: 6 }}>
-                          Overdue
+          {filtered.length === 0 ? (
+            <div className="empty-state">
+              <CheckSquare size={28} style={{ opacity: 0.45 }} aria-hidden="true" />
+              <p>{tasks.length === 0 ? 'No consultancy tasks yet.' : 'No tasks match your current filter.'}</p>
+              {(statusFilter !== 'All' || mineOnly) && (
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => {
+                    setStatusFilter('All');
+                    setMineOnly(false);
+                  }}
+                >
+                  Clear filters
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="table-wrap">
+              <table className="data-table">
+                <SortFilterHead table={table} />
+                <tbody>
+                  {table.rows.map((t) => (
+                    <tr key={t.id}>
+                      <td style={{ fontWeight: 600 }}>{t.taskName}</td>
+                      <td>
+                        <Link to={`/consultancy/${t.projectId}`} className="table-link">
+                          {t.projectName}
+                        </Link>
+                      </td>
+                      <td>{t.assignedTo}</td>
+                      <td>
+                        {t.bookedDate}
+                        {isTaskOverdue(t, today) && (
+                          <span className="badge badge-red" style={{ marginLeft: 6 }}>
+                            Overdue
+                          </span>
+                        )}
+                      </td>
+                      <td>{t.estimatedHours}h</td>
+                      <td>
+                        <span
+                          className={`badge ${
+                            t.status === 'Completed'
+                              ? 'badge-green'
+                              : t.status === 'In Progress'
+                              ? 'badge-blue'
+                              : 'badge-amber'
+                          }`}
+                        >
+                          {t.status}
                         </span>
-                      )}
-                    </td>
-                    <td>{t.estimatedHours}h</td>
-                    <td>
-                      <span
-                        className={`badge ${
-                          t.status === 'Completed'
-                            ? 'badge-green'
-                            : t.status === 'In Progress'
-                            ? 'badge-blue'
-                            : 'badge-amber'
-                        }`}
-                      >
-                        {t.status}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       </div>
     </div>

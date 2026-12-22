@@ -1,13 +1,13 @@
 import React from 'react';
-import { Activity, ExternalLink, TrendingDown, TrendingUp, Users } from 'lucide-react';
+import { Activity, TrendingDown, TrendingUp, Users } from 'lucide-react';
 import { OrbitBand, OrbitIndicators } from '../types';
 import { orbitDate } from './orbitIndicators';
 import { ScoreRing } from './ScoreRing';
 
 // ORBIT's technical health and engagement for one account, on the account screen.
 // Everything shown comes from ORBIT (GET /api/accounts/{id}/orbit reads what ORBIT saved). Nothing is scored or coloured here.
-// Both fields are always on the card (Owen, 2026-12-16). Until ORBIT scores the customer, both show "–", marked
-// Not scored, with no note underneath; hovering the field says why instead (Owen, 2026-12-17).
+// Until ORBIT has something on the customer, the card is one line. Once it has, both fields are on it, and one
+// without a score shows "–", marked Not scored; hovering the field says why (Owen, 2026-12-17).
 
 // The words ORBIT uses for each band. KEEP IN STEP with TBANDS in orbit/web/northstar/teams/sam-technical/team-page.js
 // and ENG_WORDS in orbit/web/northstar/teams/every-team/engagement.js
@@ -50,13 +50,7 @@ const Tile: React.FC<{
   );
 };
 
-export const OrbitIndicatorsCard: React.FC<{ data: OrbitIndicators | null; orbitUrl: string | null }> = ({ data, orbitUrl }) => {
-  const open = orbitUrl ? (
-    <a className="btn btn-sm" href={orbitUrl} target="_blank" rel="noopener noreferrer" title="Opens this customer in ORBIT, in a new tab">
-      <ExternalLink size={13} /> Open in ORBIT
-    </a>
-  ) : null;
-
+export const OrbitIndicatorsCard: React.FC<{ data: OrbitIndicators | null }> = ({ data }) => {
   let body: React.ReactNode;
   if (data === null) {
     body = <p className="orbit-empty">Reading ORBIT…</p>;
@@ -69,6 +63,16 @@ export const OrbitIndicatorsCard: React.FC<{ data: OrbitIndicators | null; orbit
         : "ORBIT hasn't scored this customer yet.";
     const healthHint = h ? "ORBIT couldn't measure enough to give a score." : notYet;
     const engagementHint = e ? "ORBIT couldn't measure enough to give a score." : notYet;
+    // Nothing to show: one line instead of two empty rings. A biggest fix is worth showing even without a score
+    if ((h?.score ?? null) === null && (e?.score ?? null) === null && !h?.topFix) {
+      return (
+        <div className="card orbit-card">
+          <div className="card-body">
+            <p className="orbit-empty">{h || e ? "ORBIT couldn't measure enough to give a score." : notYet}</p>
+          </div>
+        </div>
+      );
+    }
     const healthDate = h ? orbitDate(h.checkedAt) : null;
     const engDate = e ? orbitDate(e.checkedAt) : null;
     body = (
@@ -109,7 +113,6 @@ export const OrbitIndicatorsCard: React.FC<{ data: OrbitIndicators | null; orbit
     <div className="card orbit-card">
       <div className="card-header">
         <h3>From ORBIT</h3>
-        {open}
       </div>
       <div className="card-body">{body}</div>
     </div>

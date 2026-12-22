@@ -2,14 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
-  Briefcase,
-  Building2,
-  Calendar,
-  FileText,
-  type LucideIcon,
-  Package,
   RotateCcw,
-  Ticket,
 } from 'lucide-react';
 import { useRole } from '../auth/RoleContext';
 import { useSamSyncData } from '../context/SamSyncDataContext';
@@ -44,15 +37,6 @@ const HOME_SECTIONS: Record<RoleName, Section[]> = {
   Consultant: ['cases', 'projects', 'risk'],
   CJT: ['projects', 'renewals', 'risk'],
 };
-
-const SHORTCUTS: { to: string; label: string; icon: LucideIcon }[] = [
-  { to: '/accounts', label: 'Accounts', icon: Building2 },
-  { to: '/cases', label: 'Cases', icon: Ticket },
-  { to: '/documents', label: 'Documents', icon: FileText },
-  { to: '/consultancy', label: 'Consultancy', icon: Briefcase },
-  { to: '/calendar', label: 'Calendar', icon: Calendar },
-  { to: '/releases', label: 'Product Releases', icon: Package },
-];
 
 function greeting(hour: number): string {
   if (hour < 12) return 'Good morning';
@@ -247,7 +231,7 @@ export const HomePage: React.FC = () => {
                   <div className="triage-item-title">{account.name}</div>
                   <div className="triage-item-meta">{firedSignals(h).map((x) => x.label).join(' \u2022 ') || 'Low health score in ORBIT'}</div>
                 </div>
-                <HealthDot health={h} />
+                {h.rag && <HealthDot health={h} />}
               </Link>
             ))}
           </Panel>
@@ -373,15 +357,6 @@ export const HomePage: React.FC = () => {
 
       <MyFollowUps />
 
-      <h2 style={{ fontSize: 15, fontWeight: 650, margin: '8px 0 12px' }}>Go to</h2>
-      <div className="kpi-grid">
-        {SHORTCUTS.map(({ to, label, icon: Icon }) => (
-          <Link key={to} to={to} className="kpi-card" style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '14px 18px' }}>
-            <Icon size={18} strokeWidth={1.5} aria-hidden="true" />
-            <span style={{ fontWeight: 600 }}>{label}</span>
-          </Link>
-        ))}
-      </div>
     </div>
   );
 };
