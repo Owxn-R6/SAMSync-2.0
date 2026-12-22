@@ -741,7 +741,7 @@ public sealed partial class ConnectionsController(IServiceProvider services) : C
         }
 
         if (!Uri.TryCreate(payload.BaseUrl.Trim(), UriKind.Absolute, out var uri) ||
-            !IsAllowedScheme(matchedPlatform, uri))
+            !IsAllowedScheme(uri))
         {
             return BadRequest(new { error = "Base URL must be a valid HTTP or HTTPS URL (smtp:// for email)." });
         }
@@ -1847,17 +1847,19 @@ public sealed partial class ConnectionsController(IServiceProvider services) : C
     /// A Snow Atlas connection names a region (never a free-typed address) and a tenant ID, the same rules ORBIT uses,
     /// so a customer's key can only be sent to Snow Atlas itself. See SnowAtlasRegions.
     /// </summary>
-    private static bool IsAllowedScheme(string? platformType, Uri uri)
-        => string.Equals(platformType?.Trim(), SmtpConnectorAdapter.Platform, StringComparison.OrdinalIgnoreCase)
-            ? uri.Scheme == "smtp"
-            : uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp;
+    // smtp is for email connections only, and email connections only take smtp (TryValidateOutboundService)
+    private static bool IsAllowedScheme(Uri uri)
+        => uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == "smtp";
 
     // Email, webhook and Azure OpenAI: what each needs, and nothing secret or risky in the plain address
     private static bool TryValidateOutboundService(
         string platformType, string baseUrl, string? tenant, SaveCredentialsPayload? credentials, out string? error)
     {
+        var smtp = Uri.TryCreate(baseUrl.Trim(), UriKind.Absolute, out var address) && address.Scheme == "smtp";
         error = platformType switch
         {
+            SmtpConnectorAdapter.Platform when !smtp => "The address must look like smtp://smtp.example.com:587.",
+            not SmtpConnectorAdapter.Platform when smtp => "Base URL must be a valid HTTP or HTTPS URL.",
             SmtpConnectorAdapter.Platform when !System.Net.Mail.MailAddress.TryCreate(tenant?.Trim(), out _)
                 => "Fill in the address emails are sent from.",
             // The full webhook address is a secret: only its host may be kept (and shown) as the connection's address
@@ -1918,7 +1920,7 @@ public sealed partial class ConnectionsController(IServiceProvider services) : C
         }
 
         if (!Uri.TryCreate(payload.BaseUrl.Trim(), UriKind.Absolute, out var uri) ||
-            !IsAllowedScheme(payload.PlatformType, uri) ||
+            !IsAllowedScheme(uri) ||
             !string.IsNullOrEmpty(uri.UserInfo))
         {
             error = "Base URL must be a valid HTTP or HTTPS URL without embedded user credentials.";
