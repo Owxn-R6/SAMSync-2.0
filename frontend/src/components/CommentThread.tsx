@@ -4,7 +4,7 @@ import { useRole } from '../auth/RoleContext';
 import { useToast } from '../context/ToastContext';
 import { NoteAttachment, TimelineNote } from '../types';
 import { ATTACHMENT_ACCEPT, attachmentType, isSafeAttachmentUrl, MAX_ATTACHMENT_BYTES, toAttachmentUrl } from '../utils/attachments';
-import { localDate } from '../utils/localDate';
+import { formatNoteTime } from '../utils/noteTime';
 
 interface CommentThreadProps {
   entityType: TimelineNote['entityType'];
@@ -79,9 +79,6 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
   const postComment = async () => {
     if (posting || (!body.trim() && pendingAttachments.length === 0)) return;
 
-    const now = new Date();
-    const stamp = `${localDate(now)} ${now.toTimeString().slice(0, 5)}`;
-
     const sentBody = body;
     const sentAttachments = pendingAttachments;
     const note: TimelineNote = {
@@ -91,7 +88,7 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
       authorName: currentUserName,
       authorRole: role,
       body: body.trim() || '(Attached file)',
-      createdAt: stamp,
+      createdAt: new Date().toISOString(),
       attachments: pendingAttachments,
     };
 
@@ -246,7 +243,7 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                     <strong style={{ color: 'var(--text)' }}>{note.authorName}</strong>
                     <span className="badge badge-gray">{note.authorRole}</span>
-                    <span style={{ fontSize: 12, color: 'var(--muted)' }}>{note.createdAt}</span>
+                    <span style={{ fontSize: 12, color: 'var(--muted)' }}>{formatNoteTime(note.createdAt)}</span>
                   </div>
                   {canDelete && (
                     <button

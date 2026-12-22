@@ -2618,11 +2618,15 @@ public sealed class PostgresSamSyncRepository(
                 AuthorName = author?.FullName ?? "SAMSync User",
                 AuthorRole = author?.AppRole ?? "ReadOnly",
                 Body = n.Body,
-                CreatedAt = n.CreatedAt.ToString("yyyy-MM-dd HH:mm"),
+                CreatedAt = NoteTime(n.CreatedAt),
                 Attachments = DeserializeList<NoteAttachment>(n.AttachmentsJson)
             };
         }).ToList();
     }
+
+    // With the zone, so the browser can show it in the reader's local time.
+    private static string NoteTime(DateTimeOffset at)
+        => at.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture);
 
     public async Task<TimelineNote> CreateNoteAsync(TimelineNote note, string actorEmail, CancellationToken ct = default)
     {
@@ -2646,7 +2650,7 @@ public sealed class PostgresSamSyncRepository(
 
         await db.SaveChangesAsync(ct);
         note.Id = id.ToString();
-        note.CreatedAt = now.ToString("yyyy-MM-dd HH:mm");
+        note.CreatedAt = NoteTime(now);
         // Same author as GetNotesAsync will show on reload.
         note.AuthorName = actor?.FullName ?? "SAMSync User";
         note.AuthorRole = actor?.AppRole ?? "ReadOnly";
