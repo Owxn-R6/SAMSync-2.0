@@ -11,7 +11,7 @@ import { useRecordDraft } from '../components/useRecordDraft';
 import { CopyButton } from '../components/CopyButton';
 import { CaseAiSummaryPanel } from '../components/CaseAiSummaryPanel';
 import { apiJson } from '../api/client';
-import { findVendorCase, vendorRefsIn } from '../data/caseColumns';
+import { findVendorCase, isClosedState, vendorRefsIn } from '../data/caseColumns';
 
 export const CaseDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -128,7 +128,7 @@ export const CaseDetailPage: React.FC = () => {
           <strong style={{ fontSize: 15 }}>{draft.caseNumber}</strong>
           <CopyButton value={draft.caseNumber} label="Copy case number" />
           {/* State is the status. A synced case can be closed while its State says otherwise, so only that is flagged. */}
-          {!draft.isActive && draft.state !== 'Closed' && <span className="badge badge-gray">Closed</span>}
+          {!draft.isActive && !isClosedState(draft.state) && <span className="badge badge-gray">Closed</span>}
           {draft.isVendorCase && <span className="badge badge-amber">Vendor Case</span>}
           {dirty && <span className="badge badge-amber">Unsaved Changes</span>}
           {changedElsewhere && (
@@ -241,8 +241,8 @@ export const CaseDetailPage: React.FC = () => {
                 value={draft.state}
                 onChange={(e) => {
                   const state = e.target.value as SupportCase['state'];
-                  // Only a change of State moves the case in or out of the open lists. Resolved stays open, as in ServiceNow.
-                  patch({ state, isActive: state !== 'Closed' });
+                  // Only a change of State moves the case in or out of the open lists.
+                  patch({ state, isActive: !isClosedState(state) });
                 }}
               >
                 {!['Open', 'Awaiting Customer', 'Resolved', 'Closed'].includes(draft.state) && (

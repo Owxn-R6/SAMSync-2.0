@@ -4,7 +4,7 @@ import { Search, Ticket } from 'lucide-react';
 import { SortFilterHead } from '../components/TableControls';
 import { useTableControls } from '../components/useTableControls';
 import { useSamSyncData } from '../context/SamSyncDataContext';
-import { caseCategory, caseLastUpdated, caseListColumns, caseNextAction, casePriorityTone, isUnmappedServiceNowCase } from '../data/caseColumns';
+import { caseCategory, caseLastUpdated, caseListColumns, caseNextAction, casePriorityTone, isClosedState, isUnmappedServiceNowCase } from '../data/caseColumns';
 import { VendorRef } from '../components/VendorRef';
 import { formatTableDate } from '../utils/tableControls';
 import { SavedViews } from '../components/SavedViews';
@@ -72,7 +72,7 @@ export const CasesPage: React.FC = () => {
       <td>{c.assignedUser}</td>
       <td>
         {c.state}
-        {!c.isActive && c.state !== 'Closed' && (
+        {!c.isActive && !isClosedState(c.state) && (
           <span className="badge badge-gray" style={{ marginLeft: 6 }}>
             Closed
           </span>

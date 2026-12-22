@@ -70,9 +70,9 @@ describe('CaseDetailPage save', () => {
     expect(input.value).toBe('Edited');
   });
 
-  it('saves Active from State: only Closed takes a case out of the open lists', async () => {
+  it('saves Active from State: Resolved and Closed take a case out of the open lists', async () => {
     const select = container.querySelector('#case-state') as HTMLSelectElement;
-    for (const [state, isActive] of [['Closed', false], ['Resolved', true]] as const) {
+    for (const [state, isActive] of [['Closed', false], ['Open', true], ['Resolved', false], ['Awaiting Customer', true]] as const) {
       updateCase.mockResolvedValueOnce(undefined);
       act(() => {
         select.value = state;
