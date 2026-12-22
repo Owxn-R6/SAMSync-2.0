@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
   Activity,
@@ -16,6 +16,7 @@ import {
   Workflow,
 } from 'lucide-react';
 import { AuthMeResponse, HealthResponse } from '../types';
+import { useOnChange } from '../hooks/useOnChange';
 
 interface LayoutProps {
   me: AuthMeResponse;
@@ -48,9 +49,7 @@ export const Layout: React.FC<LayoutProps> = ({ me, health, pendingRequests, onL
   });
   const location = useLocation();
 
-  useEffect(() => {
-    setMobileOpen(false);
-  }, [location.pathname]);
+  useOnChange(location.pathname, () => setMobileOpen(false));
 
   const toggleTheme = () => {
     const next = theme === 'dark' ? 'light' : 'dark';

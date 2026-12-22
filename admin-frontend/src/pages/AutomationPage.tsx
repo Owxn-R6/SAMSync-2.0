@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { ExternalLink, GitBranch, Play, Plus, RefreshCw, Trash2, X } from 'lucide-react';
 import { adminApi, ApiError } from '../api/adminApi';
 import { AutomationJobRun, AutomationRule, SyncWatermark } from '../types';
@@ -27,33 +27,36 @@ export const AutomationPage: React.FC<AutomationPageProps> = ({ onToast }) => {
   const [triggerType, setTriggerType] = useState('Schedule');
   const [intervalMinutes, setIntervalMinutes] = useState(60);
 
-  const load = async () => {
-    setLoading(true);
-    try {
-      const res = await adminApi.get<{
+  const fetchOverview = useCallback(
+    () =>
+      adminApi.get<{
         engineConfigured: boolean;
         engineError?: string | null;
         visualWorkflowUrl: string | null;
         rules: AutomationRule[];
         runs: AutomationJobRun[];
         watermarks: SyncWatermark[];
-      }>('/api/automation/overview');
-      setEngineConfigured(res.engineConfigured);
-      setEngineError(res.engineError ?? null);
-      setVisualWorkflowUrl(res.visualWorkflowUrl);
-      setRules(res.rules ?? []);
-      setRuns(res.runs ?? []);
-      setWatermarks(res.watermarks ?? []);
-    } catch (err) {
-      onToast(err instanceof ApiError ? err.message : 'Failed to load automation overview.', 'error');
-    } finally {
-      setLoading(false);
-    }
+      }>('/api/automation/overview')
+        .then((res) => {
+          setEngineConfigured(res.engineConfigured);
+          setEngineError(res.engineError ?? null);
+          setVisualWorkflowUrl(res.visualWorkflowUrl);
+          setRules(res.rules ?? []);
+          setRuns(res.runs ?? []);
+          setWatermarks(res.watermarks ?? []);
+        })
+        .catch((err) => onToast(err instanceof ApiError ? err.message : 'Failed to load automation overview.', 'error'))
+        .finally(() => setLoading(false)),
+    [onToast]
+  );
+  const load = () => {
+    setLoading(true);
+    return fetchOverview();
   };
 
   useEffect(() => {
-    void load();
-  }, []);
+    void fetchOverview();
+  }, [fetchOverview]);
 
   const handleToggle = async (rule: AutomationRule) => {
     try {

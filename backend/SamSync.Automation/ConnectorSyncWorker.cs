@@ -835,6 +835,16 @@ public sealed class ConnectorSyncWorker(
 
             var scrubbedMsg = ScrubMessage(outboundResult.Message, creds);
 
+            // Not a failure: it mustn't count towards the circuit breaker, which would stop the inbound sync too
+            if (outboundResult.SendingDisabled)
+            {
+                job.Status = "NotSent";
+                job.LastError = null;
+                await db.SaveChangesAsync(ct);
+                results.Add(ToJobDto(job, null, scrubbedMsg));
+                continue;
+            }
+
             if (outboundResult.Succeeded)
             {
                 job.Status = "Succeeded";

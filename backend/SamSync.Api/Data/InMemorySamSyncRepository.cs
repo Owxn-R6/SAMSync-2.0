@@ -462,6 +462,9 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
             .ToList());
     }
 
+    public Task<ServiceNowPreviewResult> RaiseCaseInServiceNowAsync(string id, CancellationToken ct = default)
+        => Task.FromResult(new ServiceNowPreviewResult(409, "ServiceNow previews need the database."));
+
     public Task<SummaryRequestResult> RequestCaseSummaryAsync(string id, string actorEmail, CancellationToken ct = default)
         => Task.FromResult(new SummaryRequestResult(409, "AI summaries need the database."));
 

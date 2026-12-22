@@ -492,6 +492,49 @@ public sealed class ConnectorEndpointsTests
     }
 
     [Fact]
+    public async Task OutboundProcess_NeverSendsToServiceNow()
+    {
+        var connId = Guid.NewGuid();
+        var calls = 0;
+        using var factory = new AutomationTestHostFactory(_ =>
+        {
+            calls++;
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        }, serviceNowSending: false);
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            db.PlatformConnections.Add(new SharedPlatformConnection
+            {
+                Id = connId, PlatformType = "ServiceNow", ConnectionName = "SN",
+                BaseUrl = "https://never.service-now.com", AuthMode = "BearerToken", IsEnabled = true
+            });
+            db.OutboundSyncJobs.Add(new PlatformOutboundSyncJob
+            {
+                Id = Guid.NewGuid(), ConnectionId = connId, SourceApp = "samsync", EntityTable = "shared.cases",
+                EntityId = Guid.NewGuid(), Operation = "Create", IdempotencyKey = "k-off",
+                PayloadJson = "{}", Status = "Pending", NextAttemptAt = DateTimeOffset.UtcNow.AddSeconds(-5)
+            });
+            await db.SaveChangesAsync();
+        }
+
+        using var client = factory.CreateClient();
+        var response = await client.PostAsync("/api/connectors/outbound/process", null);
+        response.EnsureSuccessStatusCode();
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            var job = await db.OutboundSyncJobs.SingleAsync();
+            Assert.Equal("NotSent", job.Status);
+            Assert.Equal(0, job.RetryCount);
+            Assert.Equal(0, (await db.PlatformConnections.SingleAsync()).ConsecutiveFailures);
+        }
+        Assert.Equal(0, calls);
+    }
+
+    [Fact]
     public async Task OutboundProcess_HandlesCreateWriteBack_RetryBackoff_AndDeadLetter()
     {
         var connOkId = Guid.NewGuid();

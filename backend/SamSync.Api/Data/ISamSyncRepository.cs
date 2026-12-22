@@ -141,6 +141,8 @@ public interface ISamSyncRepository
     Task<SupportCase?> UpdateCaseAsync(string id, SupportCase updated, string actorEmail, CancellationToken ct = default);
     Task<bool> DeleteCaseAsync(string id, string actorEmail, CancellationToken ct = default);
     /// <summary>Issue #141: queues a new AI summary of a ServiceNow case.</summary>
+    /// <summary>Issue #21: stores the ServiceNow "raise case" request for a case. Nothing is sent.</summary>
+    Task<ServiceNowPreviewResult> RaiseCaseInServiceNowAsync(string id, CancellationToken ct = default);
     Task<SummaryRequestResult> RequestCaseSummaryAsync(string id, string actorEmail, CancellationToken ct = default);
 
     Task<IReadOnlyList<ServiceNowAccountMapping>> GetMappingsAsync(CancellationToken ct = default);

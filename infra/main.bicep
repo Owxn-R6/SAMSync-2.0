@@ -119,10 +119,6 @@ param orbitApiImage string = 'mcr.microsoft.com/azuredocs/containerapps-hellowor
 param orbitSiteImage string = 'mcr.microsoft.com/azuredocs/containerapps-helloworld:latest'
 
 
-@secure()
-@description('32 random bytes as base64. Locks the customer keys saved in ORBIT. Keep the same one, or every customer has to be connected again.')
-param orbitLockKey string = ''
-
 @description('Feature flag: deploy the Unified Platform Admin Console container app (off by default)')
 param enableAdminConsole bool = false
 
@@ -1137,12 +1133,6 @@ resource orbitApiApp 'Microsoft.App/containerApps@2024-03-01' = if (enableOrbit)
             value: authSigningKey
           }
         ],
-        empty(orbitLockKey) ? [] : [
-          {
-            name: 'orbit-lock-key'
-            value: orbitLockKey
-          }
-        ],
         empty(internalServiceKey) ? [] : [
           {
             name: 'internal-service-key'
@@ -1225,12 +1215,6 @@ resource orbitApiApp 'Microsoft.App/containerApps@2024-03-01' = if (enableOrbit)
               {
                 name: 'AUTH_SIGNING_KEY'
                 secretRef: 'auth-signing-key'
-              }
-            ],
-            empty(orbitLockKey) ? [] : [
-              {
-                name: 'ORBIT_LOCK_KEY'
-                secretRef: 'orbit-lock-key'
               }
             ],
             empty(internalServiceKey) ? [] : [

@@ -1,8 +1,8 @@
 import React, { lazy } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Layout } from './components/Layout';
-import { PageContentProvider } from './context/PageContentContext';
-import { SamSyncDataProvider } from './context/SamSyncDataContext';
+import { PageContentProvider } from './context/PageContentProvider';
+import { SamSyncDataProvider } from './context/SamSyncDataProvider';
 import {
   loadAccountDetailPage,
   loadAccountsPage,

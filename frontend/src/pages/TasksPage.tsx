@@ -10,6 +10,7 @@ import { SavedViews } from '../components/SavedViews';
 import { MineToggle } from '../components/MineToggle';
 import { isMyTask, useMe } from '../data/mine';
 import { localDate } from '../utils/localDate';
+import { isTaskOverdue } from '../data/isTaskOverdue';
 
 const taskColumns: TableColumn<ConsultancyTask>[] = [
   { key: 'task', label: 'Task Name', value: (t) => t.taskName },
@@ -19,10 +20,6 @@ const taskColumns: TableColumn<ConsultancyTask>[] = [
   { key: 'hours', label: 'Est. Hours', value: (t) => t.estimatedHours, type: 'number' },
   { key: 'status', label: 'Status', value: (t) => t.status },
 ];
-
-/** A task still open after its booked date. `today` is YYYY-MM-DD. */
-export const isTaskOverdue = (t: ConsultancyTask, today: string): boolean =>
-  t.status !== 'Completed' && !!t.bookedDate && t.bookedDate.slice(0, 10) < today;
 
 export const TasksPage: React.FC = () => {
   const { tasks } = useSamSyncData();

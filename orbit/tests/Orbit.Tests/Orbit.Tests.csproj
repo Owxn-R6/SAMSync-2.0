@@ -9,7 +9,6 @@
     <PackageReference Include="Npgsql" Version="10.0.4" />
     <ProjectReference Include="..\..\src\Orbit.Core\Orbit.Core.csproj" />
     <ProjectReference Include="..\..\src\Orbit.Web\Orbit.Web.csproj" />
-    <Compile Include="..\..\src\Orbit.Desktop\WindowsKeyLocker.cs" Link="WindowsKeyLocker.cs" />
     <None Include="..\..\web\data\tech-health.json" Link="tech-health.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <Import Project="..\..\demo\Demo.props" />

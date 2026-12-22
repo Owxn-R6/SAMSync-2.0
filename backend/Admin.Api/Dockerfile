@@ -3,6 +3,8 @@ WORKDIR /frontend
 COPY admin-frontend/package.json admin-frontend/package-lock.json* ./
 RUN npm ci
 COPY admin-frontend/ ./
+# Read at build time for the script list in the docs (db-scripts-plugin.ts)
+COPY db/*.sql /db/
 RUN npm run build
 
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS api-build
