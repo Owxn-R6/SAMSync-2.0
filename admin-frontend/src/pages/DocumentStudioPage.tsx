@@ -1224,7 +1224,7 @@ export const DocumentStudioPage: React.FC<DocumentStudioPageProps> = ({ onToast 
                 <div className="form-grid">
                   <div className="field">
                     <label>Template Name</label>
-                    <input
+                    <input aria-label="Template Name"
                       type="text"
                       value={draftName}
                       onChange={(e) => {
@@ -1235,7 +1235,7 @@ export const DocumentStudioPage: React.FC<DocumentStudioPageProps> = ({ onToast 
                   </div>
                   <div className="field">
                     <label>Template Key</label>
-                    <input
+                    <input aria-label="Template Key"
                       type="text"
                       className="mono"
                       value={draftKey}
@@ -1247,7 +1247,7 @@ export const DocumentStudioPage: React.FC<DocumentStudioPageProps> = ({ onToast 
                   </div>
                   <div className="field">
                     <label>Document Type</label>
-                    <select
+                    <select aria-label="Document Type"
                       value={draftDocType}
                       onChange={(e) => {
                         setDraftDocType(e.target.value);
@@ -1263,7 +1263,7 @@ export const DocumentStudioPage: React.FC<DocumentStudioPageProps> = ({ onToast 
                   </div>
                   <div className="field">
                     <label>Target App</label>
-                    <select
+                    <select aria-label="Target App"
                       value={draftTargetApp}
                       onChange={(e) => {
                         setDraftTargetApp(e.target.value);
@@ -1279,7 +1279,7 @@ export const DocumentStudioPage: React.FC<DocumentStudioPageProps> = ({ onToast 
                   </div>
                   <div className="field">
                     <label>Brand Theme</label>
-                    <select
+                    <select aria-label="Brand Theme"
                       value={draftThemeId}
                       onChange={(e) => {
                         setDraftThemeId(e.target.value);
@@ -1296,7 +1296,7 @@ export const DocumentStudioPage: React.FC<DocumentStudioPageProps> = ({ onToast 
                   </div>
                   <div className="field">
                     <label>Description</label>
-                    <input
+                    <input aria-label="Description"
                       type="text"
                       value={draftDescription}
                       onChange={(e) => {
@@ -1474,7 +1474,7 @@ export const DocumentStudioPage: React.FC<DocumentStudioPageProps> = ({ onToast 
                             <div className="form-grid">
                               <div className="field">
                                 <label>Section Title</label>
-                                <input
+                                <input aria-label="Section Title"
                                   type="text"
                                   value={sec.title}
                                   onFocus={registerEditableField('Section Title', (val) =>
@@ -1485,7 +1485,7 @@ export const DocumentStudioPage: React.FC<DocumentStudioPageProps> = ({ onToast 
                               </div>
                               <div className="field">
                                 <label>Module Key</label>
-                                <input
+                                <input aria-label="Module Key"
                                   type="text"
                                   value={sec.moduleKey}
                                   onChange={(e) => updateSectionAt(sIdx, (s) => ({ ...s, moduleKey: e.target.value }))}
@@ -1508,7 +1508,7 @@ export const DocumentStudioPage: React.FC<DocumentStudioPageProps> = ({ onToast 
                               <div className="form-grid">
                                 <div className="field">
                                   <label>When Flag</label>
-                                  <select
+                                  <select aria-label="When Flag"
                                     value={sec.visibilityRule?.whenFlag ?? ''}
                                     onChange={(e) =>
                                       updateSectionAt(sIdx, (s) => ({
@@ -1527,7 +1527,7 @@ export const DocumentStudioPage: React.FC<DocumentStudioPageProps> = ({ onToast 
                                 </div>
                                 <div className="field">
                                   <label>Collection Min-Rows Guard</label>
-                                  <select
+                                  <select aria-label="Collection Min-Rows Guard"
                                     value={sec.visibilityRule?.collectionPath ?? ''}
                                     onChange={(e) =>
                                       updateSectionAt(sIdx, (s) => ({
@@ -1549,7 +1549,7 @@ export const DocumentStudioPage: React.FC<DocumentStudioPageProps> = ({ onToast 
                                 </div>
                                 <div className="field">
                                   <label>Min Rows</label>
-                                  <input
+                                  <input aria-label="Min Rows"
                                     type="number"
                                     min={0}
                                     value={sec.visibilityRule?.minRows ?? 0}
@@ -1731,14 +1731,14 @@ export const DocumentStudioPage: React.FC<DocumentStudioPageProps> = ({ onToast 
                 </div>
                 <div style={{ display: 'flex', gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
                   <div style={{ flex: 1, minWidth: 180 }}>
-                    <input
+                    <input aria-label="Filter variables (e.g. Customer_Name, SLM_, orbit.)"
                       type="text"
                       placeholder="Filter variables (e.g. Customer_Name, SLM_, orbit.)"
                       value={varSearch}
                       onChange={(e) => setVarSearch(e.target.value)}
                     />
                   </div>
-                  <select
+                  <select aria-label="Variable category"
                     value={varCategory}
                     onChange={(e) => setVarCategory(e.target.value)}
                     style={{ width: 170 }}
@@ -1840,7 +1840,7 @@ export const DocumentStudioPage: React.FC<DocumentStudioPageProps> = ({ onToast 
           <div style={{ display: 'flex', gap: 10, marginBottom: 14, flexWrap: 'wrap' }}>
             <div style={{ flex: 1, minWidth: 220, position: 'relative' }}>
               <Search size={14} style={{ position: 'absolute', left: 10, top: 10, color: 'var(--muted)' }} />
-              <input
+              <input aria-label="Search sections by title, key, module, or legacy tag..."
                 type="text"
                 style={{ paddingLeft: 32 }}
                 placeholder="Search sections by title, key, module, or legacy tag..."
@@ -1848,7 +1848,7 @@ export const DocumentStudioPage: React.FC<DocumentStudioPageProps> = ({ onToast 
                 onChange={(e) => setSecSearch(e.target.value)}
               />
             </div>
-            <select
+            <select aria-label="Filter sections by module"
               value={secModuleFilter}
               onChange={(e) => setSecModuleFilter(e.target.value)}
               style={{ width: 200 }}
@@ -1859,7 +1859,7 @@ export const DocumentStudioPage: React.FC<DocumentStudioPageProps> = ({ onToast 
                 </option>
               ))}
             </select>
-            <select
+            <select aria-label="Filter sections by variant"
               value={secVariantFilter}
               onChange={(e) => setSecVariantFilter(e.target.value)}
               style={{ width: 170 }}
@@ -1978,64 +1978,64 @@ export const DocumentStudioPage: React.FC<DocumentStudioPageProps> = ({ onToast 
               <div className="form-grid">
                 <div className="field">
                   <label>Theme Name</label>
-                  <input type="text" required value={themeName} onChange={(e) => setThemeName(e.target.value)} />
+                  <input aria-label="Theme Name" type="text" required value={themeName} onChange={(e) => setThemeName(e.target.value)} />
                 </div>
                 <div className="field">
                   <label>Slug</label>
-                  <input type="text" className="mono" value={themeSlug} onChange={(e) => setThemeSlug(e.target.value)} />
+                  <input aria-label="Slug" type="text" className="mono" value={themeSlug} onChange={(e) => setThemeSlug(e.target.value)} />
                 </div>
               </div>
               <div className="field">
                 <label>Description</label>
-                <input type="text" value={themeDesc} onChange={(e) => setThemeDesc(e.target.value)} />
+                <input aria-label="Description" type="text" value={themeDesc} onChange={(e) => setThemeDesc(e.target.value)} />
               </div>
 
               <div className="form-grid">
                 <div className="field">
                   <label>Primary Color</label>
                   <div className="doc-color-swatch">
-                    <input type="color" value={themePrimary} onChange={(e) => setThemePrimary(e.target.value)} />
-                    <input type="text" className="mono" value={themePrimary} onChange={(e) => setThemePrimary(e.target.value)} />
+                    <input aria-label="Primary Color" type="color" value={themePrimary} onChange={(e) => setThemePrimary(e.target.value)} />
+                    <input aria-label="Primary Color (value)" type="text" className="mono" value={themePrimary} onChange={(e) => setThemePrimary(e.target.value)} />
                   </div>
                 </div>
                 <div className="field">
                   <label>Secondary Color</label>
                   <div className="doc-color-swatch">
-                    <input type="color" value={themeSecondary} onChange={(e) => setThemeSecondary(e.target.value)} />
-                    <input type="text" className="mono" value={themeSecondary} onChange={(e) => setThemeSecondary(e.target.value)} />
+                    <input aria-label="Secondary Color" type="color" value={themeSecondary} onChange={(e) => setThemeSecondary(e.target.value)} />
+                    <input aria-label="Secondary Color (value)" type="text" className="mono" value={themeSecondary} onChange={(e) => setThemeSecondary(e.target.value)} />
                   </div>
                 </div>
                 <div className="field">
                   <label>Accent Color</label>
                   <div className="doc-color-swatch">
-                    <input type="color" value={themeAccent} onChange={(e) => setThemeAccent(e.target.value)} />
-                    <input type="text" className="mono" value={themeAccent} onChange={(e) => setThemeAccent(e.target.value)} />
+                    <input aria-label="Accent Color" type="color" value={themeAccent} onChange={(e) => setThemeAccent(e.target.value)} />
+                    <input aria-label="Accent Color (value)" type="text" className="mono" value={themeAccent} onChange={(e) => setThemeAccent(e.target.value)} />
                   </div>
                 </div>
                 <div className="field">
                   <label>Body Text Color</label>
                   <div className="doc-color-swatch">
-                    <input type="color" value={themeText} onChange={(e) => setThemeText(e.target.value)} />
-                    <input type="text" className="mono" value={themeText} onChange={(e) => setThemeText(e.target.value)} />
+                    <input aria-label="Body Text Color" type="color" value={themeText} onChange={(e) => setThemeText(e.target.value)} />
+                    <input aria-label="Body Text Color (value)" type="text" className="mono" value={themeText} onChange={(e) => setThemeText(e.target.value)} />
                   </div>
                 </div>
                 <div className="field">
                   <label>Muted Color</label>
                   <div className="doc-color-swatch">
-                    <input type="color" value={themeMuted} onChange={(e) => setThemeMuted(e.target.value)} />
-                    <input type="text" className="mono" value={themeMuted} onChange={(e) => setThemeMuted(e.target.value)} />
+                    <input aria-label="Muted Color" type="color" value={themeMuted} onChange={(e) => setThemeMuted(e.target.value)} />
+                    <input aria-label="Muted Color (value)" type="text" className="mono" value={themeMuted} onChange={(e) => setThemeMuted(e.target.value)} />
                   </div>
                 </div>
                 <div className="field">
                   <label>Font Family</label>
-                  <input type="text" value={themeFont} onChange={(e) => setThemeFont(e.target.value)} />
+                  <input aria-label="Font Family" type="text" value={themeFont} onChange={(e) => setThemeFont(e.target.value)} />
                 </div>
               </div>
 
               <div className="form-grid">
                 <div className="field">
                   <label>Header Logo Asset</label>
-                  <select value={themeLogoId} onChange={(e) => setThemeLogoId(e.target.value)}>
+                  <select aria-label="Header Logo Asset" value={themeLogoId} onChange={(e) => setThemeLogoId(e.target.value)}>
                     <option value="">Default (softcat-logo)</option>
                     {assets.map((a) => (
                       <option key={a.id} value={a.id}>
@@ -2046,7 +2046,7 @@ export const DocumentStudioPage: React.FC<DocumentStudioPageProps> = ({ onToast 
                 </div>
                 <div className="field">
                   <label>Cover Background Asset</label>
-                  <select value={themeBgId} onChange={(e) => setThemeBgId(e.target.value)}>
+                  <select aria-label="Cover Background Asset" value={themeBgId} onChange={(e) => setThemeBgId(e.target.value)}>
                     <option value="">Default (softcat-cover-bg)</option>
                     {assets.map((a) => (
                       <option key={a.id} value={a.id}>
@@ -2059,15 +2059,15 @@ export const DocumentStudioPage: React.FC<DocumentStudioPageProps> = ({ onToast 
 
               <div className="field">
                 <label>Custom Header HTML (optional override, sanitized)</label>
-                <textarea rows={2} className="mono" value={themeHeaderHtml} onChange={(e) => setThemeHeaderHtml(e.target.value)} />
+                <textarea aria-label="Custom Header HTML (optional override, sanitized)" rows={2} className="mono" value={themeHeaderHtml} onChange={(e) => setThemeHeaderHtml(e.target.value)} />
               </div>
               <div className="field">
                 <label>Custom Footer HTML (optional override, sanitized)</label>
-                <textarea rows={2} className="mono" value={themeFooterHtml} onChange={(e) => setThemeFooterHtml(e.target.value)} />
+                <textarea aria-label="Custom Footer HTML (optional override, sanitized)" rows={2} className="mono" value={themeFooterHtml} onChange={(e) => setThemeFooterHtml(e.target.value)} />
               </div>
               <div className="field">
                 <label>Custom Print CSS (sanitized)</label>
-                <textarea rows={3} className="mono" value={themeCustomCss} onChange={(e) => setThemeCustomCss(e.target.value)} />
+                <textarea aria-label="Custom Print CSS (sanitized)" rows={3} className="mono" value={themeCustomCss} onChange={(e) => setThemeCustomCss(e.target.value)} />
               </div>
 
               <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5 }}>
@@ -2129,7 +2129,7 @@ export const DocumentStudioPage: React.FC<DocumentStudioPageProps> = ({ onToast 
               <div className="form-grid">
                 <div className="field">
                   <label>Select Raster Image (.png, .jpg, .jpeg, .webp)</label>
-                  <input
+                  <input aria-label="Select Raster Image (.png, .jpg, .jpeg, .webp)"
                     ref={fileInputRef}
                     type="file"
                     accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
@@ -2138,7 +2138,7 @@ export const DocumentStudioPage: React.FC<DocumentStudioPageProps> = ({ onToast 
                 </div>
                 <div className="field">
                   <label>Display Name</label>
-                  <input
+                  <input aria-label="Display Name"
                     type="text"
                     value={assetName}
                     onChange={(e) => setAssetName(e.target.value)}
@@ -2147,7 +2147,7 @@ export const DocumentStudioPage: React.FC<DocumentStudioPageProps> = ({ onToast 
                 </div>
                 <div className="field">
                   <label>Asset Key (optional)</label>
-                  <input
+                  <input aria-label="Asset Key (optional)"
                     type="text"
                     className="mono"
                     value={assetKey}
@@ -2351,7 +2351,7 @@ export const DocumentStudioPage: React.FC<DocumentStudioPageProps> = ({ onToast 
             <form onSubmit={(e) => void handleCreateTemplate(e)} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div className="field">
                 <label>Template Name</label>
-                <input
+                <input aria-label="Template Name"
                   type="text"
                   required
                   value={newTplName}
@@ -2362,7 +2362,7 @@ export const DocumentStudioPage: React.FC<DocumentStudioPageProps> = ({ onToast 
               <div className="form-grid">
                 <div className="field">
                   <label>Document Type</label>
-                  <select value={newTplType} onChange={(e) => setNewTplType(e.target.value)}>
+                  <select aria-label="Document Type" value={newTplType} onChange={(e) => setNewTplType(e.target.value)}>
                     {DOCUMENT_TYPES.map((dt) => (
                       <option key={dt} value={dt}>
                         {dt}
@@ -2372,7 +2372,7 @@ export const DocumentStudioPage: React.FC<DocumentStudioPageProps> = ({ onToast 
                 </div>
                 <div className="field">
                   <label>Target App</label>
-                  <select value={newTplApp} onChange={(e) => setNewTplApp(e.target.value)}>
+                  <select aria-label="Target App" value={newTplApp} onChange={(e) => setNewTplApp(e.target.value)}>
                     {TARGET_APPS.map((a) => (
                       <option key={a} value={a}>
                         {a}
@@ -2383,7 +2383,7 @@ export const DocumentStudioPage: React.FC<DocumentStudioPageProps> = ({ onToast 
               </div>
               <div className="field">
                 <label>Description</label>
-                <input
+                <input aria-label="Description"
                   type="text"
                   value={newTplDesc}
                   onChange={(e) => setNewTplDesc(e.target.value)}
@@ -2417,19 +2417,19 @@ export const DocumentStudioPage: React.FC<DocumentStudioPageProps> = ({ onToast 
               <div className="form-grid">
                 <div className="field">
                   <label>Section Title</label>
-                  <input type="text" required value={secFormTitle} onChange={(e) => setSecFormTitle(e.target.value)} />
+                  <input aria-label="Section Title" type="text" required value={secFormTitle} onChange={(e) => setSecFormTitle(e.target.value)} />
                 </div>
                 <div className="field">
                   <label>Section Key</label>
-                  <input type="text" className="mono" value={secFormKey} onChange={(e) => setSecFormKey(e.target.value)} />
+                  <input aria-label="Section Key" type="text" className="mono" value={secFormKey} onChange={(e) => setSecFormKey(e.target.value)} />
                 </div>
                 <div className="field">
                   <label>Module Key</label>
-                  <input type="text" required value={secFormModule} onChange={(e) => setSecFormModule(e.target.value)} />
+                  <input aria-label="Module Key" type="text" required value={secFormModule} onChange={(e) => setSecFormModule(e.target.value)} />
                 </div>
                 <div className="field">
                   <label>Variant</label>
-                  <select value={secFormVariant} onChange={(e) => setSecFormVariant(e.target.value)}>
+                  <select aria-label="Variant" value={secFormVariant} onChange={(e) => setSecFormVariant(e.target.value)}>
                     {SECTION_VARIANTS.map((v) => (
                       <option key={v} value={v}>
                         {v}
@@ -2439,11 +2439,11 @@ export const DocumentStudioPage: React.FC<DocumentStudioPageProps> = ({ onToast 
                 </div>
                 <div className="field">
                   <label>Legacy PowerApps Tag (optional)</label>
-                  <input type="text" className="mono" value={secFormLegacyTag} onChange={(e) => setSecFormLegacyTag(e.target.value)} />
+                  <input aria-label="Legacy PowerApps Tag (optional)" type="text" className="mono" value={secFormLegacyTag} onChange={(e) => setSecFormLegacyTag(e.target.value)} />
                 </div>
                 <div className="field">
                   <label>Sort Order</label>
-                  <input
+                  <input aria-label="Sort Order"
                     type="number"
                     value={secFormSortOrder}
                     onChange={(e) => setSecFormSortOrder(Number(e.target.value) || 0)}
@@ -2454,7 +2454,7 @@ export const DocumentStudioPage: React.FC<DocumentStudioPageProps> = ({ onToast 
               <div className="form-grid">
                 <div className="field">
                   <label>Visibility Flag</label>
-                  <select value={secFormWhenFlag} onChange={(e) => setSecFormWhenFlag(e.target.value)}>
+                  <select aria-label="Visibility Flag" value={secFormWhenFlag} onChange={(e) => setSecFormWhenFlag(e.target.value)}>
                     <option value="">Always visible</option>
                     {(variables?.flags ?? []).map((f) => (
                       <option key={f.key} value={f.key}>
@@ -2465,13 +2465,13 @@ export const DocumentStudioPage: React.FC<DocumentStudioPageProps> = ({ onToast 
                 </div>
                 <div className="field">
                   <label>Description</label>
-                  <input type="text" value={secFormDesc} onChange={(e) => setSecFormDesc(e.target.value)} />
+                  <input aria-label="Description" type="text" value={secFormDesc} onChange={(e) => setSecFormDesc(e.target.value)} />
                 </div>
               </div>
 
               <div className="field">
                 <label>Blocks JSON</label>
-                <textarea
+                <textarea aria-label="Blocks JSON"
                   rows={10}
                   className="mono"
                   value={secFormBlocksJson}
@@ -2539,7 +2539,7 @@ const BlockPropertyEditor: React.FC<BlockPropertyEditorProps> = ({
     return (
       <div className="field">
         <label>TOC Heading</label>
-        <input
+        <input aria-label="TOC Heading"
           type="text"
           value={block.title ?? ''}
           onChange={(e) => onChange({ ...block, title: e.target.value })}
@@ -2555,7 +2555,7 @@ const BlockPropertyEditor: React.FC<BlockPropertyEditorProps> = ({
         <div className="form-grid">
           <div className="field">
             <label>Cover Title</label>
-            <input
+            <input aria-label="Cover Title"
               type="text"
               value={block.title ?? ''}
               onFocus={registerEditableField('Cover Title', (val) => onChange({ ...block, title: val }))}
@@ -2564,7 +2564,7 @@ const BlockPropertyEditor: React.FC<BlockPropertyEditorProps> = ({
           </div>
           <div className="field">
             <label>Customer / Subtitle</label>
-            <input
+            <input aria-label="Customer / Subtitle"
               type="text"
               value={block.subtitle ?? ''}
               onFocus={registerEditableField('Cover Subtitle', (val) => onChange({ ...block, subtitle: val }))}
@@ -2573,7 +2573,7 @@ const BlockPropertyEditor: React.FC<BlockPropertyEditorProps> = ({
           </div>
           <div className="field">
             <label>Logo Asset Key</label>
-            <select
+            <select aria-label="Logo Asset Key"
               value={block.logoAssetKey ?? ''}
               onChange={(e) => onChange({ ...block, logoAssetKey: e.target.value })}
             >
@@ -2587,7 +2587,7 @@ const BlockPropertyEditor: React.FC<BlockPropertyEditorProps> = ({
           </div>
           <div className="field">
             <label>Background Asset Key</label>
-            <select
+            <select aria-label="Background Asset Key"
               value={block.backgroundAssetKey ?? ''}
               onChange={(e) => onChange({ ...block, backgroundAssetKey: e.target.value })}
             >
@@ -2603,7 +2603,7 @@ const BlockPropertyEditor: React.FC<BlockPropertyEditorProps> = ({
         <div style={{ fontSize: 12, fontWeight: 600 }}>Cover Metadata Pairs</div>
         {pairs.map((p, idx) => (
           <div key={idx} style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-            <input
+            <input aria-label="Label"
               type="text"
               placeholder="Label"
               value={p.label}
@@ -2614,7 +2614,7 @@ const BlockPropertyEditor: React.FC<BlockPropertyEditorProps> = ({
                 })
               }
             />
-            <input
+            <input aria-label="Value template"
               type="text"
               placeholder="{{token}}"
               value={p.valueTemplate}
@@ -2667,7 +2667,7 @@ const BlockPropertyEditor: React.FC<BlockPropertyEditorProps> = ({
         <div className="form-grid">
           <div className="field">
             <label>Heading</label>
-            <input
+            <input aria-label="Heading"
               type="text"
               value={block.title ?? ''}
               onFocus={registerEditableField('Heading', (val) => onChange({ ...block, title: val }))}
@@ -2676,7 +2676,7 @@ const BlockPropertyEditor: React.FC<BlockPropertyEditorProps> = ({
           </div>
           <div className="field">
             <label>Subtitle</label>
-            <input
+            <input aria-label="Subtitle"
               type="text"
               value={block.subtitle ?? ''}
               onFocus={registerEditableField('Subtitle', (val) => onChange({ ...block, subtitle: val }))}
@@ -2686,7 +2686,7 @@ const BlockPropertyEditor: React.FC<BlockPropertyEditorProps> = ({
         </div>
         <div className="field">
           <label>Narrative Body Template</label>
-          <textarea
+          <textarea aria-label="Narrative Body Template"
             rows={4}
             value={block.bodyTemplate ?? ''}
             onFocus={registerEditableField('Narrative Body', (val) => onChange({ ...block, bodyTemplate: val }))}
@@ -2704,7 +2704,7 @@ const BlockPropertyEditor: React.FC<BlockPropertyEditorProps> = ({
         <div className="form-grid">
           <div className="field">
             <label>Table Title</label>
-            <input
+            <input aria-label="Table Title"
               type="text"
               value={block.title ?? ''}
               onChange={(e) => onChange({ ...block, title: e.target.value })}
@@ -2712,7 +2712,7 @@ const BlockPropertyEditor: React.FC<BlockPropertyEditorProps> = ({
           </div>
           <div className="field">
             <label>Primary Column Header</label>
-            <input
+            <input aria-label="Primary Column Header"
               type="text"
               value={block.primaryHeaderLabel ?? ''}
               onChange={(e) => onChange({ ...block, primaryHeaderLabel: e.target.value })}
@@ -2720,7 +2720,7 @@ const BlockPropertyEditor: React.FC<BlockPropertyEditorProps> = ({
           </div>
           <div className="field">
             <label>Value Column Header</label>
-            <input
+            <input aria-label="Value Column Header"
               type="text"
               value={block.valueHeaderLabel ?? ''}
               onChange={(e) => onChange({ ...block, valueHeaderLabel: e.target.value })}
@@ -2728,7 +2728,7 @@ const BlockPropertyEditor: React.FC<BlockPropertyEditorProps> = ({
           </div>
           <div className="field">
             <label>Suggested Value Header (optional)</label>
-            <input
+            <input aria-label="Suggested Value Header (optional)"
               type="text"
               value={block.suggestedHeaderLabel ?? ''}
               onChange={(e) => onChange({ ...block, suggestedHeaderLabel: e.target.value })}
@@ -2739,7 +2739,7 @@ const BlockPropertyEditor: React.FC<BlockPropertyEditorProps> = ({
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 240, overflowY: 'auto' }}>
           {rows.map((r, idx) => (
             <div key={idx} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr auto', gap: 6 }}>
-              <input
+              <input aria-label="Setting Label"
                 type="text"
                 placeholder="Setting Label"
                 value={r.label}
@@ -2750,7 +2750,7 @@ const BlockPropertyEditor: React.FC<BlockPropertyEditorProps> = ({
                   })
                 }
               />
-              <input
+              <input aria-label="Value template"
                 type="text"
                 placeholder="{{value}}"
                 value={r.valueTemplate}
@@ -2767,7 +2767,7 @@ const BlockPropertyEditor: React.FC<BlockPropertyEditorProps> = ({
                   })
                 }
               />
-              <input
+              <input aria-label="Suggested (optional)"
                 type="text"
                 placeholder="Suggested (optional)"
                 value={r.suggestedValueTemplate ?? ''}
@@ -2820,7 +2820,7 @@ const BlockPropertyEditor: React.FC<BlockPropertyEditorProps> = ({
         <div className="form-grid">
           <div className="field">
             <label>Table Title</label>
-            <input
+            <input aria-label="Table Title"
               type="text"
               value={block.title ?? ''}
               onFocus={registerEditableField('Repeating Table Title', (val) => onChange({ ...block, title: val }))}
@@ -2829,7 +2829,7 @@ const BlockPropertyEditor: React.FC<BlockPropertyEditorProps> = ({
           </div>
           <div className="field">
             <label>Data Collection Path</label>
-            <select
+            <select aria-label="Data Collection Path"
               value={block.collectionPath ?? ''}
               onChange={(e) => onChange({ ...block, collectionPath: e.target.value })}
             >
@@ -2851,7 +2851,7 @@ const BlockPropertyEditor: React.FC<BlockPropertyEditorProps> = ({
           </div>
           <div className="field">
             <label>Empty Message</label>
-            <input
+            <input aria-label="Empty Message"
               type="text"
               value={block.emptyMessage ?? ''}
               onChange={(e) => onChange({ ...block, emptyMessage: e.target.value })}
@@ -2908,13 +2908,13 @@ const BlockPropertyEditor: React.FC<BlockPropertyEditorProps> = ({
                   alignItems: 'center',
                 }}
               >
-                <input
+                <input aria-label="Column Header"
                   type="text"
                   placeholder="Column Header"
                   value={col.header}
                   onChange={(e) => updateCol(idx, (c) => ({ ...c, header: e.target.value }))}
                 />
-                <input
+                <input aria-label="Field name"
                   type="text"
                   className="mono"
                   placeholder="Field name"
@@ -2927,7 +2927,7 @@ const BlockPropertyEditor: React.FC<BlockPropertyEditorProps> = ({
                     }))
                   }
                 />
-                <input
+                <input aria-label="Width (e.g. 90px)"
                   type="text"
                   placeholder="Width (e.g. 90px)"
                   value={col.width ?? ''}
@@ -2965,7 +2965,7 @@ const BlockPropertyEditor: React.FC<BlockPropertyEditorProps> = ({
         <div className="form-grid" style={{ marginTop: 4 }}>
           <div className="field">
             <label>Nested Sub-Collection Path (optional, e.g. Rows_ServerPurposeVersions)</label>
-            <input
+            <input aria-label="Nested Sub-Collection Path (optional, e.g. Rows_ServerPurposeVersions)"
               type="text"
               className="mono"
               value={block.nestedCollectionPath ?? ''}
@@ -2974,7 +2974,7 @@ const BlockPropertyEditor: React.FC<BlockPropertyEditorProps> = ({
           </div>
           <div className="field">
             <label>Nested Title Template</label>
-            <input
+            <input aria-label="Nested Title Template"
               type="text"
               value={block.nestedTitleTemplate ?? ''}
               onChange={(e) => onChange({ ...block, nestedTitleTemplate: e.target.value || null })}
@@ -2991,7 +2991,7 @@ const BlockPropertyEditor: React.FC<BlockPropertyEditorProps> = ({
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <div className="field">
           <label>KPI Grid Title (optional)</label>
-          <input
+          <input aria-label="KPI Grid Title (optional)"
             type="text"
             value={block.title ?? ''}
             onChange={(e) => onChange({ ...block, title: e.target.value })}
@@ -2999,7 +2999,7 @@ const BlockPropertyEditor: React.FC<BlockPropertyEditorProps> = ({
         </div>
         {items.map((it, idx) => (
           <div key={idx} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr auto', gap: 6 }}>
-            <input
+            <input aria-label="Label"
               type="text"
               placeholder="Label"
               value={it.label}
@@ -3010,7 +3010,7 @@ const BlockPropertyEditor: React.FC<BlockPropertyEditorProps> = ({
                 })
               }
             />
-            <input
+            <input aria-label="Value template"
               type="text"
               placeholder="{{value}}"
               value={it.valueTemplate}
@@ -3027,7 +3027,7 @@ const BlockPropertyEditor: React.FC<BlockPropertyEditorProps> = ({
                 })
               }
             />
-            <input
+            <input aria-label="RAG field (optional)"
               type="text"
               placeholder="RAG field (optional)"
               value={it.ragField ?? ''}
@@ -3077,7 +3077,7 @@ const BlockPropertyEditor: React.FC<BlockPropertyEditorProps> = ({
         <div className="form-grid">
           <div className="field">
             <label>Heading</label>
-            <input
+            <input aria-label="Heading"
               type="text"
               value={block.title ?? ''}
               onChange={(e) => onChange({ ...block, title: e.target.value })}
@@ -3085,7 +3085,7 @@ const BlockPropertyEditor: React.FC<BlockPropertyEditorProps> = ({
           </div>
           <div className="field">
             <label>Empty Message</label>
-            <input
+            <input aria-label="Empty Message"
               type="text"
               value={block.emptyMessage ?? ''}
               onChange={(e) => onChange({ ...block, emptyMessage: e.target.value })}
@@ -3109,7 +3109,7 @@ const BlockPropertyEditor: React.FC<BlockPropertyEditorProps> = ({
       <div className="form-grid">
         <div className="field">
           <label>Sign-Off Title</label>
-          <input
+          <input aria-label="Sign-Off Title"
             type="text"
             value={block.title ?? ''}
             onChange={(e) => onChange({ ...block, title: e.target.value })}
@@ -3117,7 +3117,7 @@ const BlockPropertyEditor: React.FC<BlockPropertyEditorProps> = ({
         </div>
         <div className="field">
           <label>Consultant Name Template</label>
-          <input
+          <input aria-label="Consultant Name Template"
             type="text"
             value={block.consultantNameTemplate ?? '{{Document_ConsultantName}}'}
             onChange={(e) => onChange({ ...block, consultantNameTemplate: e.target.value })}
@@ -3125,7 +3125,7 @@ const BlockPropertyEditor: React.FC<BlockPropertyEditorProps> = ({
         </div>
         <div className="field">
           <label>Projected Days Template</label>
-          <input
+          <input aria-label="Projected Days Template"
             type="text"
             value={block.projectedDaysTemplate ?? '{{Document_DaysProjected}}'}
             onChange={(e) => onChange({ ...block, projectedDaysTemplate: e.target.value })}
@@ -3133,7 +3133,7 @@ const BlockPropertyEditor: React.FC<BlockPropertyEditorProps> = ({
         </div>
         <div className="field">
           <label>Actual Dates Template</label>
-          <input
+          <input aria-label="Actual Dates Template"
             type="text"
             value={block.actualDatesTemplate ?? '{{Document_DatesActual}}'}
             onChange={(e) => onChange({ ...block, actualDatesTemplate: e.target.value })}
@@ -3156,7 +3156,7 @@ const BlockPropertyEditor: React.FC<BlockPropertyEditorProps> = ({
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
       <div className="field">
         <label>Custom HTML (escape hatch — sanitized server-side; script/svg/on* stripped)</label>
-        <textarea
+        <textarea aria-label="Custom HTML (escape hatch — sanitized server-side; script/svg/on* stripped)"
           rows={5}
           className="mono"
           value={block.htmlContent ?? ''}

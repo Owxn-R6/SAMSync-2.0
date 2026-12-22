@@ -598,7 +598,8 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({ apiConne
           setOpen(next);
           if (next) void loadNotifications(true);
         }}
-        aria-label={`Notifications${unreadCount > 0 ? ` (${unreadCount} unread)` : ''}`}
+        // Starts with the visible count, so the name matches what is on screen (WCAG 2.5.3)
+        aria-label={unreadCount > 0 ? `${unreadCount > 99 ? '99+' : unreadCount} unread notifications` : 'Notifications'}
         aria-expanded={open}
         title="Notifications"
       >
@@ -841,7 +842,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({ apiConne
                         <Search size={14} strokeWidth={1.5} aria-hidden="true" />
                         <input
                           type="search"
-                          value={userSearch}
+                          aria-label="Search users" value={userSearch}
                           onChange={(e) => setUserSearch(e.target.value)}
                           placeholder="Search active users by name, email, or role..."
                         />
@@ -934,7 +935,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({ apiConne
                 <div className="notif-field">
                   <span className="notif-field-label">Page Link (optional)</span>
                   <select
-                    value={linkPreset}
+                    aria-label="Page link" value={linkPreset}
                     onChange={(e) => setLinkPreset(e.target.value)}
                     className="notif-input"
                   >
@@ -947,7 +948,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({ apiConne
                   {linkPreset === '__custom__' && (
                     <input
                       type="text"
-                      value={customLink}
+                      aria-label="Custom page link" value={customLink}
                       onChange={(e) => setCustomLink(e.target.value)}
                       placeholder="/accounts"
                       className="notif-input"

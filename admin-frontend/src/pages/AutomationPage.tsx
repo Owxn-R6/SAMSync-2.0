@@ -326,11 +326,11 @@ export const AutomationPage: React.FC<AutomationPageProps> = ({ onToast }) => {
               <div className="form-grid">
                 <div className="field">
                   <label>Rule Name</label>
-                  <input type="text" required value={name} onChange={(e) => setName(e.target.value)} />
+                  <input aria-label="Rule Name" type="text" required value={name} onChange={(e) => setName(e.target.value)} />
                 </div>
                 <div className="field">
                   <label>Target App</label>
-                  <select value={targetApp} onChange={(e) => setTargetApp(e.target.value)}>
+                  <select aria-label="Target App" value={targetApp} onChange={(e) => setTargetApp(e.target.value)}>
                     <option value="samsync">samsync</option>
                     <option value="orbit">orbit</option>
                     <option value="platform">platform</option>
@@ -338,22 +338,22 @@ export const AutomationPage: React.FC<AutomationPageProps> = ({ onToast }) => {
                 </div>
                 <div className="field">
                   <label>Job Key</label>
-                  <input type="text" required value={jobKey} onChange={(e) => setJobKey(e.target.value)} />
+                  <input aria-label="Job Key" type="text" required value={jobKey} onChange={(e) => setJobKey(e.target.value)} />
                 </div>
                 <div className="field">
                   <label>Trigger Type</label>
-                  <select value={triggerType} onChange={(e) => setTriggerType(e.target.value)}>
+                  <select aria-label="Trigger Type" value={triggerType} onChange={(e) => setTriggerType(e.target.value)}>
                     <option value="Schedule">Schedule</option>
                     <option value="Event">Event</option>
                   </select>
                 </div>
                 <div className="field">
                   <label>Interval (Minutes)</label>
-                  <input type="number" min={5} value={intervalMinutes} onChange={(e) => setIntervalMinutes(Number(e.target.value))} />
+                  <input aria-label="Interval (Minutes)" type="number" min={5} value={intervalMinutes} onChange={(e) => setIntervalMinutes(Number(e.target.value))} />
                 </div>
                 <div className="field" style={{ gridColumn: '1 / -1' }}>
                   <label>Description</label>
-                  <input type="text" value={description} onChange={(e) => setDescription(e.target.value)} />
+                  <input aria-label="Description" type="text" value={description} onChange={(e) => setDescription(e.target.value)} />
                 </div>
               </div>
               <div className="modal-footer">

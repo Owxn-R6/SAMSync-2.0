@@ -446,7 +446,7 @@ export const ConsultancyDetailPage: React.FC = () => {
           <div className="card-body">
             {canWriteTasks && (
               <form onSubmit={handleAddTask} style={{ display: 'flex', gap: 10, marginBottom: 14 }}>
-                <input
+                <input aria-label="New consultancy task"
                   className="input"
                   style={{ maxWidth: 360 }}
                   placeholder="Add new consultancy task..."
@@ -465,7 +465,7 @@ export const ConsultancyDetailPage: React.FC = () => {
                   <tr key={t.id}>
                     <td style={{ fontWeight: 600 }}>{t.taskName}</td>
                     <td>
-                      <select
+                      <select aria-label={`Status of ${t.taskName}`}
                         className="select"
                         disabled={!canWriteTasks}
                         value={t.status}
