@@ -26,6 +26,7 @@ builder.Services.AddHttpClient(AdminAutoEngineClient.HttpClientName, client =>
 });
 builder.Services.AddSingleton<AdminAutoEngineClient>();
 builder.Services.AddSingleton<AdminInMemoryStore>();
+builder.Services.AddSingleton<Admin.Api.Controllers.InboundCallerLimiter>();
 builder.Services.AddConnectorSecretStore(builder.Configuration);
 builder.Services.AddDocumentGenerator(builder.Configuration);
 

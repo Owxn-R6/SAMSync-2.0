@@ -16,7 +16,7 @@ Set `$rg`, `$server` and `$db` as in [runbooks/README.md](runbooks/README.md#bef
 
 ## Database
 
-Scripts are forward-only. **046, 047, 048, 051, 052 and 053 must run before the new images.** 043, 044, 045 and 049 are safe before them too, so apply the lot now.
+Scripts are forward-only. **046, 047, 048, 051, 052, 053 and 055 must run before the new images.** 043, 044, 045 and 049 are safe before them too, so apply the lot now.
 
 | Script | Does | Note |
 |---|---|---|
@@ -31,8 +31,9 @@ Scripts are forward-only. **046, 047, 048, 051, 052 and 053 must run before the 
 | 051 | ServiceNow codes and ORBIT case requests | Before images |
 | 052 | Weekly digest grants for the automation engine | Before images |
 | 053 | Rule builder: cron schedule and per-rule run history | Before images |
+| 055 | Rule builder: secrets for "API call comes in" rules | Before images |
 
-- [ ] 4. Dry run both databases. Expect exactly 043 to 053 as `Run`, everything else `Skip`. Anything else: stop.
+- [ ] 4. Dry run both databases. Expect exactly 043 to 053 and 055 as `Run`, everything else `Skip`. Anything else: stop.
   `.\db\apply-db.ps1 -PostgresServerName $server -ResourceGroupName $rg -DryRun`, then again with `-Demo`.
 - [ ] 5. Apply to live, then demo: the same two commands without `-DryRun`.
 

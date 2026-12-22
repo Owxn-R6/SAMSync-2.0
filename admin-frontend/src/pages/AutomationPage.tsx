@@ -184,7 +184,7 @@ export const AutomationPage: React.FC<AutomationPageProps> = ({ onToast }) => {
                     </td>
                     <td>
                       <div style={{ display: 'flex', gap: 6 }}>
-                        <button type="button" className="btn btn-sm" onClick={() => void handleRun(rule)} title="Run now" aria-label="Run now"><Play size={13} /></button>
+                        {rule.triggerType !== 'Api' && <button type="button" className="btn btn-sm" onClick={() => void handleRun(rule)} title="Run now" aria-label="Run now"><Play size={13} /></button>}
                         <button type="button" className="btn btn-sm" onClick={() => setEditing(rule)}>Edit</button>
                         <button type="button" className="btn btn-sm" onClick={() => setHistoryOf(rule)}>History</button>
                         <button type="button" className="btn btn-sm" onClick={() => void handleToggle(rule)}>

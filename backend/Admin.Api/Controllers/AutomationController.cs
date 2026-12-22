@@ -399,7 +399,33 @@ public sealed class AutomationController(
                 payload.ScheduleCron,
                 payload.ScheduleIntervalMinutes,
                 payload.IsEnabled,
+                payload.TriggerType,
             }, ct);
+            return Content(json ?? "{}", "application/json");
+        }
+        catch (AdminAutoEngineHttpException ex)
+        {
+            return StatusCode(ex.StatusCode, TryParseErrorBody(ex.ResponseBody));
+        }
+        catch (Exception ex)
+        {
+            return StatusCode(StatusCodes.Status502BadGateway, new { error = ex.Message });
+        }
+    }
+
+    /// <summary>A new secret for the rule's inbound endpoint. The old one stops working; this one is shown once.</summary>
+    [HttpPost("rules/{id:guid}/inbound-secret")]
+    public async Task<IActionResult> NewInboundSecret(Guid id, CancellationToken ct)
+    {
+        if (!autoClient.IsConfigured)
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "An inbound endpoint needs the automation engine." });
+        }
+
+        try
+        {
+            var json = await autoClient.NewInboundSecretJsonAsync(id, ct);
+            await RecordAuditAsync("AutomationInboundSecretCreated", id, new { ruleId = id }, ct);
             return Content(json ?? "{}", "application/json");
         }
         catch (AdminAutoEngineHttpException ex)
@@ -514,7 +540,8 @@ public sealed class AutomationController(
     }
 
     private static string? ValidateRulePayload(SaveAutomationRulePayload payload)
-        => RuleValidation.Validate(payload.Name, payload.ConditionsJson, payload.ActionsJson, payload.ScheduleCron);
+        => RuleValidation.Validate(payload.Name, payload.ConditionsJson, payload.ActionsJson, payload.ScheduleCron,
+            isInbound: string.Equals(payload.TriggerType, InboundPayload.Trigger, StringComparison.OrdinalIgnoreCase));
 
     private static object TryParseErrorBody(string body)
     {
