@@ -44,6 +44,19 @@ public static class AccountItemValidation
         return null;
     }
 
+    /// <summary>A renewal's product links and allocations. <paramref name="allowedProductIds"/> is the account's products
+    /// plus any already linked to the renewal.</summary>
+    public static string? ValidateRenewalProducts(AccountRenewal renewal, IReadOnlySet<string> allowedProductIds)
+    {
+        var ids = renewal.ApplicableProductIds;
+        if (!ids.All(allowedProductIds.Contains)) return "Applicable products must be products on this account.";
+        var allocations = renewal.ProductAllocations;
+        if (allocations.Any(a => a is null || !ids.Contains(a.ProductId))) return "Allocations must be for applicable products.";
+        if (allocations.DistinctBy(a => a.ProductId).Count() != allocations.Count) return "Each product can only have one allocation.";
+        if (allocations.Any(a => a.LicenseCount < 0)) return "Allocated licences can't be negative.";
+        return null;
+    }
+
     public static DateTimeOffset? ParseDate(string? value)
         => DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d)
             ? new DateTimeOffset(d.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero)

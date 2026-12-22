@@ -274,6 +274,7 @@ public sealed class SharedRenewalProduct
 {
     public Guid RenewalId { get; set; }
     public Guid AccountProductId { get; set; }
+    public int? LicenseCount { get; set; }
 }
 
 public sealed class SharedCase

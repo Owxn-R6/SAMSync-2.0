@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -100,7 +101,6 @@ public sealed class AccountRenewal
     public bool Expired { get; set; }
     public bool NoticeServed { get; set; }
     public string Note { get; set; } = string.Empty;
-    public List<string> ApplicableProductIds { get; set; } = [];
     /// <summary>Issue #136: the accountable SAMSync user (their id), or empty.</summary>
     public string OwnerUserId { get; set; } = string.Empty;
     /// <summary>The owner's name. Read-only.</summary>
@@ -110,6 +110,29 @@ public sealed class AccountRenewal
     public string NextActionDue { get; set; } = string.Empty;
     /// <summary>Open, Renewed, At risk, Lost or Deferred.</summary>
     public string Outcome { get; set; } = "Open";
+
+    // Both lists remember whether they were sent: on an edit, a missing or null list means "leave as saved".
+    private List<string>? _applicableProductIds;
+    private List<RenewalProductAllocation>? _productAllocations;
+
+    [AllowNull]
+    public List<string> ApplicableProductIds { get => _applicableProductIds ?? []; set => _applicableProductIds = value; }
+    /// <summary>Licences per applicable product. A product with no entry has no split recorded.</summary>
+    [AllowNull]
+    public List<RenewalProductAllocation> ProductAllocations { get => _productAllocations ?? []; set => _productAllocations = value; }
+
+    /// <summary>Fills the lists an edit didn't send from the saved renewal.</summary>
+    public void KeepOmittedProducts(AccountRenewal saved)
+    {
+        _applicableProductIds ??= saved.ApplicableProductIds;
+        _productAllocations ??= saved.ProductAllocations.Where(a => ApplicableProductIds.Contains(a.ProductId)).ToList();
+    }
+}
+
+public sealed class RenewalProductAllocation
+{
+    public string ProductId { get; set; } = string.Empty;
+    public int LicenseCount { get; set; }
 }
 
 public sealed class ConsultancyProject

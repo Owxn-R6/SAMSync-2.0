@@ -209,6 +209,7 @@ public sealed class RenewalsController(ISamSyncRepository repo) : ControllerBase
     {
         var errors = AccountFieldOptions.ValidateRenewal(renewal, existing: null);
         await CheckOwnerAsync(errors, renewal.OwnerUserId, ct);
+        await CheckProducts(errors, renewal, renewal.AccountId, [], ct);
         if (errors.Count > 0) return ValidationProblem(new ValidationProblemDetails(errors));
 
         return Ok(await repo.CreateRenewalAsync(renewal, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct));
@@ -220,12 +221,23 @@ public sealed class RenewalsController(ISamSyncRepository repo) : ControllerBase
     {
         var existing = (await repo.GetRenewalsAsync(null, ct)).FirstOrDefault(r => r.Id == id);
         if (existing is null) return NotFound();
+        updated.KeepOmittedProducts(existing);
         var errors = AccountFieldOptions.ValidateRenewal(updated, existing);
         await CheckOwnerAsync(errors, updated.OwnerUserId, ct);
+        await CheckProducts(errors, updated, existing.AccountId, existing.ApplicableProductIds, ct);
         if (errors.Count > 0) return ValidationProblem(new ValidationProblemDetails(errors));
 
         var res = await repo.UpdateRenewalAsync(id, updated, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
         return res is null ? NotFound() : Ok(res);
+    }
+
+    private async Task CheckProducts(Dictionary<string, string[]> errors, AccountRenewal renewal, string accountId,
+        IEnumerable<string> alreadyLinked, CancellationToken ct)
+    {
+        var allowed = (await repo.GetAccountProductsAsync(ct)).Where(p => p.AccountId == accountId).Select(p => p.Id)
+            .Concat(alreadyLinked).ToHashSet();
+        var error = AccountItemValidation.ValidateRenewalProducts(renewal, allowed);
+        if (error is not null) errors[nameof(AccountRenewal.ProductAllocations)] = [error];
     }
 
     [HttpDelete("{id}")]
