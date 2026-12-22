@@ -840,6 +840,7 @@ export const DB_MIGRATIONS: MigrationRow[] = [
   { script: 'db/042_xensam_and_cco_connections.sql', scope: 'Pending release', summary: 'Allows platform_type FlexeraCCO and Xensam, so their sign-ins can be saved and tested. Nothing is read from them yet.' },
   { script: 'db/044_resolved_closed_cases_inactive.sql', scope: 'Pending release', summary: 'Marks cases whose state is Resolved or Closed as inactive. Data only; safe to re-run.' },
   { script: 'db/045_one_built_in_rule_per_job.sql', scope: 'Pending release', summary: 'Allows one built-in automation rule per job; any duplicate is switched off and kept as a custom rule. Safe to re-run.' },
+  { script: 'db/046_contact_stakeholders.sql', scope: 'Pending release', summary: 'Stakeholder role and influence on contacts. Run before the new code.' },
   { script: 'AdminSchemaBootstrapService.cs', scope: 'Startup Safety Net', summary: 'Idempotently verifies 011 and 012 objects + role grants on Admin.Api PostgreSQL startup.' },
 ];
 

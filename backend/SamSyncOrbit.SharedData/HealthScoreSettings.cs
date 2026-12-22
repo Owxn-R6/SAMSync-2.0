@@ -26,6 +26,8 @@ public sealed record HealthScoreSettings
     public int RepeatHotCount { get; init; } = 2;
     /// <summary>No activity logged on the account for this many days, or ever, fires.</summary>
     public int NoContactDays { get; init; } = 60;
+    /// <summary>Every Champion not active for this many days fires (issue #180).</summary>
+    public int ChampionQuietDays { get; init; } = 90;
     /// <summary>ORBIT's score this many points or more down on last week fires.</summary>
     public int ScoreDropPoints { get; init; } = 5;
 
@@ -50,7 +52,7 @@ public sealed record HealthScoreSettings
     /// <summary>Null when every value is in range, otherwise what's wrong.</summary>
     public string? Validate()
     {
-        int[] days = [AgedCaseDays, RenewalWindowDays, InactiveContactDays, NoContactDays];
+        int[] days = [AgedCaseDays, RenewalWindowDays, InactiveContactDays, NoContactDays, ChampionQuietDays];
         if (days.Any(d => d is < 1 or > 730)) return "Day thresholds must be between 1 and 730.";
         if (SpikePercent is < 100 or > 1000) return "The spike percentage must be between 100 and 1000.";
         if (SpikeMinCases is < 1 or > 100) return "The spike minimum must be between 1 and 100 cases.";

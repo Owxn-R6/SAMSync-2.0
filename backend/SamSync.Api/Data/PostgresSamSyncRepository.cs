@@ -1412,7 +1412,7 @@ public sealed class PostgresSamSyncRepository(
         var now = DateTimeOffset.UtcNow;
         ApplyContactFields(entity, updated, actor?.Id, now);
         if (entity.IsLeadContact) await ClearOtherLeadContactsAsync(entity.AccountId, entity.Id, ct);
-        AddAuditLog(actor?.Id, actorEmail, "ContactUpdated", "shared", "contacts", entity.Id, new { entity.FullName, entity.AccountPermission }, now);
+        AddAuditLog(actor?.Id, actorEmail, "ContactUpdated", "shared", "contacts", entity.Id, new { entity.FullName, entity.AccountPermission, entity.StakeholderRole, entity.Influence }, now);
         await db.SaveChangesAsync(ct);
         return new ContactMutationResult(AccountItemMutationStatus.Success, ToContactDto(entity, now));
     }
@@ -1428,6 +1428,8 @@ public sealed class PostgresSamSyncRepository(
         entity.ApplicationInvitedAt = AccountItemValidation.ParseDate(src.InviteDate);
         entity.ApplicationLastActiveAt = AccountItemValidation.ParseDate(src.LastActivityDate);
         entity.IsLeadContact = src.IsLeadContact;
+        entity.StakeholderRole = NullIfBlank(src.StakeholderRole);
+        entity.Influence = NullIfBlank(src.Influence);
         if (!string.IsNullOrWhiteSpace(src.ServiceNowId)) entity.ServicenowContactId = src.ServiceNowId.Trim();
         entity.UpdatedAt = now;
         entity.UpdatedByUserId = actorId;
@@ -1454,7 +1456,9 @@ public sealed class PostgresSamSyncRepository(
         LastActivityDate = c.ApplicationLastActiveAt?.ToString("yyyy-MM-dd") ?? string.Empty,
         FlagOnHealthcheck = AccountItemValidation.IsFlagged(c.ApplicationLastActiveAt, now),
         IsLeadContact = c.IsLeadContact,
-        ServiceNowId = c.ServicenowContactId
+        ServiceNowId = c.ServicenowContactId,
+        StakeholderRole = c.StakeholderRole ?? string.Empty,
+        Influence = c.Influence ?? string.Empty
     };
 
     public async Task<IReadOnlyList<AccountProduct>> GetAccountProductsAsync(CancellationToken ct = default)
