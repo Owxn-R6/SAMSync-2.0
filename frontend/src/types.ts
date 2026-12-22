@@ -1038,3 +1038,21 @@ export interface CapturedReleasePage {
   releases: { version: string; releaseDate: string }[];
   saved: boolean;
 }
+
+/** Issue #172: one signal behind an account's health (GET /api/accounts/health). Points is what it took off the score. */
+export interface HealthSignal {
+  key: string;
+  label: string;
+  fired: boolean;
+  value: string;
+  points: number;
+}
+
+export type HealthRag = 'Green' | 'Amber' | 'Red';
+
+export interface AccountHealth {
+  accountId: string;
+  score: number;
+  rag: HealthRag;
+  signals: HealthSignal[];
+}

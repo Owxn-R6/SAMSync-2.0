@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Building2, Plus, Search, X } from 'lucide-react';
 import { SortFilterHead } from '../components/TableControls';
@@ -12,6 +12,7 @@ import { BILLING_SCHEDULES, PLATFORMS, locationAfterPlatformChange, locationsFor
 import { ACCOUNT_STATUS_FILTERS, AccountStatusFilter, matchesStatus, retiredSummary } from '../data/accountStatus';
 import { Account } from '../types';
 import { SavedViews } from '../components/SavedViews';
+import { HEALTH_DOT, healthSummary, useAccountHealth } from '../components/accountHealth';
 
 const accountColumns: TableColumn<Account>[] = [
   { key: 'name', label: 'Account Name', value: (a) => a.name },
@@ -25,7 +26,22 @@ const accountColumns: TableColumn<Account>[] = [
 ];
 
 export const AccountsPage: React.FC = () => {
-  const { can } = useRole();
+  const { can, role } = useRole();
+  const health = useAccountHealth(role);
+  // Sorted by score, so ascending puts Red first; the filter matches the words, e.g. "red"
+  const columns = useMemo<TableColumn<Account>[]>(
+    () => [
+      ...accountColumns,
+      {
+        key: 'health',
+        label: 'Health',
+        type: 'number',
+        value: (a) => health[a.id]?.score,
+        filterValue: (a) => (health[a.id] ? `${health[a.id].rag} ${health[a.id].score}` : ''),
+      },
+    ],
+    [health]
+  );
   const { accounts, renewals, addAccount } = useSamSyncData();
   const { showToast } = useToast();
   const navigate = useNavigate();
@@ -76,7 +92,7 @@ export const AccountsPage: React.FC = () => {
       return matchesSearch && matchesPlatform && matchesStatus(a, statusFilter);
     });
 
-  const table = useTableControls(filtered, accountColumns, { key: 'name', direction: 'asc' });
+  const table = useTableControls(filtered, columns, { key: 'name', direction: 'asc' });
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -278,6 +294,17 @@ export const AccountsPage: React.FC = () => {
                           <span className="status-inline">
                             <span className="status-dot dot-red" aria-hidden="true" />
                             <span>HOT</span>
+                          </span>
+                        ) : (
+                          <span style={{ color: 'var(--muted)' }}>—</span>
+                        )}
+                      </td>
+                      <td>
+                        {health[acc.id] ? (
+                          <span className="status-inline" title={healthSummary(health[acc.id])}>
+                            <span className={`status-dot ${HEALTH_DOT[health[acc.id].rag]}`} aria-hidden="true" />
+                            <span>{health[acc.id].rag}</span>
+                            <span className="mono-id">{health[acc.id].score}</span>
                           </span>
                         ) : (
                           <span style={{ color: 'var(--muted)' }}>—</span>

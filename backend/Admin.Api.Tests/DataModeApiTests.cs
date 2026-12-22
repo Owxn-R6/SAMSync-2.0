@@ -125,6 +125,36 @@ public sealed class DataModeApiTests(WebApplicationFactory<Program> factory) : I
         Assert.Equal(AdminDemoAuthHandler.DemoAdminId, audit.ActorUserId);
     }
 
+    [Theory]
+    [InlineData("Lead")]
+    [InlineData("Consultant")]
+    [InlineData("ReadOnly")]
+    public async Task Only_admins_read_or_change_health_score_settings(string role)
+    {
+        var other = Client(withDemo: false, role: role);
+        Assert.Equal(HttpStatusCode.Forbidden, (await other.GetAsync("/api/health-score")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await other.PutAsJsonAsync("/api/health-score", new HealthScoreSettings { AgedCaseDays = 10 })).StatusCode);
+    }
+
+    [Fact]
+    public async Task Admin_changes_health_score_settings_with_validation_and_audit()
+    {
+        var client = Client(withDemo: false);
+        var initial = await client.GetFromJsonAsync<JsonObject>("/api/health-score");
+        Assert.Equal(30, (int)initial!["settings"]!["agedCaseDays"]!);
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync("/api/health-score", new HealthScoreSettings { RedBelow = 90, AmberBelow = 80 })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync("/api/health-score", new HealthScoreSettings { WeightCurrentlyHot = 101 })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.PutAsJsonAsync("/api/health-score", new HealthScoreSettings { AgedCaseDays = 14 })).StatusCode);
+
+        var state = await client.GetFromJsonAsync<JsonObject>("/api/health-score");
+        Assert.Equal(14, (int)state!["settings"]!["agedCaseDays"]!);
+        Assert.Equal(30, (int)state["defaults"]!["agedCaseDays"]!);
+        await using var live = Db(_liveName);
+        Assert.Equal(14, HealthScoreSettings.Parse((await live.AppSettings.SingleAsync(s => s.Key == HealthScoreSettings.Key)).Value).AgedCaseDays);
+        Assert.Equal(AdminDemoAuthHandler.DemoAdminId, (await live.AuditLogs.SingleAsync(a => a.Action == "HealthScoreSettingsChanged")).ActorUserId);
+    }
+
     private sealed class RoleAuthHandler(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder)
         : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
     {

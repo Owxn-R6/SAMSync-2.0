@@ -92,6 +92,8 @@ public interface ISamSyncRepository
     Task<OrbitIndicators?> GetOrbitIndicatorsAsync(string accountId, CancellationToken ct = default);
     /// <summary>The account's latest Snow Atlas reading, or null when there's no such account.</summary>
     Task<SnowAtlasSummary?> GetSnowAtlasAsync(string accountId, CancellationToken ct = default);
+    /// <summary>A shared.app_settings value (edited in the admin console), or null when unset or there's no database.</summary>
+    Task<string?> GetAppSettingAsync(string key, CancellationToken ct = default);
 
     Task<IReadOnlyList<AccountRenewal>> GetRenewalsAsync(string? accountId, CancellationToken ct = default);
     Task<AccountRenewal> CreateRenewalAsync(AccountRenewal renewal, string actorEmail, CancellationToken ct = default);

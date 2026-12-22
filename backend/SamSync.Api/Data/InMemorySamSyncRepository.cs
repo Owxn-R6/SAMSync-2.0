@@ -134,6 +134,9 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         return Task.FromResult<OrbitIndicators?>(OrbitIndicatorReader.Map(row));
     }
 
+    // No settings table without the database, so callers use their defaults.
+    public Task<string?> GetAppSettingAsync(string key, CancellationToken ct = default) => Task.FromResult<string?>(null);
+
     public Task<SnowAtlasSummary?> GetSnowAtlasAsync(string accountId, CancellationToken ct = default)
     {
         Account? account;

@@ -347,6 +347,9 @@ public sealed class PostgresSamSyncRepository(
         return await OrbitIndicatorReader.ReadAsync(db.Database.GetDbConnection(), name, ct);
     }
 
+    public Task<string?> GetAppSettingAsync(string key, CancellationToken ct = default)
+        => db.AppSettings.AsNoTracking().Where(x => x.Key == key).Select(x => x.Value).FirstOrDefaultAsync(ct);
+
     public async Task<SnowAtlasSummary?> GetSnowAtlasAsync(string accountId, CancellationToken ct = default)
     {
         if (!Guid.TryParse(accountId, out var id)) return null;
