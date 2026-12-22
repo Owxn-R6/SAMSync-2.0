@@ -1569,10 +1569,21 @@ public sealed class PostgresSamSyncRepository(
         TestingNote = r.TestingNote ?? string.Empty
     };
 
-    public async Task<IReadOnlyList<SupportCase>> GetCasesAsync(CancellationToken ct = default)
+    public async Task<IReadOnlyList<SupportCase>> GetCasesAsync(int? closedSinceDays = null, string? accountId = null, CancellationToken ct = default)
     {
-        var cases = await db.Cases.AsNoTracking()
-            .Where(c => c.ArchivedAt == null)
+        var query = db.Cases.AsNoTracking().Where(c => c.ArchivedAt == null);
+        if (!string.IsNullOrEmpty(accountId))
+        {
+            if (!Guid.TryParse(accountId, out var account)) return [];
+            query = query.Where(c => c.AccountId == account);
+        }
+        if (closedSinceDays is { } days)
+        {
+            var cutoff = DateTimeOffset.UtcNow.AddDays(-days);
+            // Resolved and some synced cases have no closed date, so fall back to the next best one.
+            query = query.Where(c => c.IsActive || (c.ClosedAt ?? c.ResolvedAt ?? c.ServicenowUpdatedAt ?? c.UpdatedAt) >= cutoff);
+        }
+        var cases = await query
             .OrderByDescending(c => c.OpenedAt)
             .ToListAsync(ct);
         var accounts = await db.Accounts.AsNoTracking().ToDictionaryAsync(a => a.Id, a => a.Name, ct);

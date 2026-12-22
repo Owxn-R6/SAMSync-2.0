@@ -131,7 +131,7 @@ public interface ISamSyncRepository
     Task<AccountProductMutationResult> CreateAccountProductAsync(AccountProduct product, string actorEmail, CancellationToken ct = default);
     Task<AccountProductMutationResult> UpdateAccountProductAsync(string id, AccountProduct updated, string actorEmail, CancellationToken ct = default);
 
-    Task<IReadOnlyList<SupportCase>> GetCasesAsync(CancellationToken ct = default);
+    Task<IReadOnlyList<SupportCase>> GetCasesAsync(int? closedSinceDays = null, string? accountId = null, CancellationToken ct = default);
     Task<SupportCase> CreateCaseAsync(SupportCase supportCase, string actorEmail, CancellationToken ct = default);
     Task<SupportCase?> UpdateCaseAsync(string id, SupportCase updated, string actorEmail, CancellationToken ct = default);
     Task<bool> DeleteCaseAsync(string id, string actorEmail, CancellationToken ct = default);

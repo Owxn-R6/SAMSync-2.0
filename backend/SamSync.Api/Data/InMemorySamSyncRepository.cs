@@ -445,8 +445,16 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         return Task.FromResult(new AccountProductMutationResult(AccountItemMutationStatus.Success, updated));
     }
 
-    public Task<IReadOnlyList<SupportCase>> GetCasesAsync(CancellationToken ct = default)
-        => Task.FromResult<IReadOnlyList<SupportCase>>(store.Cases);
+    public Task<IReadOnlyList<SupportCase>> GetCasesAsync(int? closedSinceDays = null, string? accountId = null, CancellationToken ct = default)
+    {
+        // Demo data has no closed date, so the last update (or the opened date) stands in for it. Both are ISO, so they sort as text.
+        var cutoff = closedSinceDays is { } days ? DateTime.UtcNow.AddDays(-days).ToString("yyyy-MM-dd") : null;
+        return Task.FromResult<IReadOnlyList<SupportCase>>(store.Cases
+            .Where(c => string.IsNullOrEmpty(accountId) || c.AccountId == accountId)
+            .Where(c => cutoff is null || c.IsActive
+                || string.CompareOrdinal(string.IsNullOrEmpty(c.LastUpdatedAt) ? c.OpenedAt : c.LastUpdatedAt, cutoff) >= 0)
+            .ToList());
+    }
 
     public Task<SummaryRequestResult> RequestCaseSummaryAsync(string id, string actorEmail, CancellationToken ct = default)
         => Task.FromResult(new SummaryRequestResult(409, "AI summaries need the database."));

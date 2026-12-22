@@ -11,7 +11,7 @@ vi.mock('../api/client', async (importOriginal) => ({
 }));
 vi.mock('../auth/RoleContext', () => ({ useRole: () => ({ role: 'Admin', authStatus: 'authenticated' }) }));
 
-const { SamSyncDataProvider } = await import('./SamSyncDataContext');
+const { SamSyncDataProvider, useSamSyncData } = await import('./SamSyncDataContext');
 
 describe('SamSyncDataProvider', () => {
   let container: HTMLDivElement;
@@ -34,6 +34,30 @@ describe('SamSyncDataProvider', () => {
   it('leaves servers to the Snow Servers tab and no longer asks for bugs or features', () => {
     const paths = fetchWithFallback.mock.calls.map(([path]) => path);
     expect(paths.filter((p) => ['/servers', '/bugs', '/features'].includes(p))).toEqual([]);
+  });
+
+  it('keeps older closed cases fetched on demand through a background refresh', async () => {
+    const open = { id: 'open', accountId: 'a1', isActive: true, openedAt: '2026-12-01' };
+    const old = { id: 'old', accountId: 'a1', isActive: false, openedAt: '2020-01-01' };
+    const other = { id: 'other', accountId: 'a2', isActive: true, openedAt: '2026-11-01' };
+    fetchWithFallback.mockImplementation(async (path: string, _role: string, fallback: unknown) => {
+      if (path === '/cases?closedSinceDays=90') return { data: [open, other], fromApi: true };
+      if (path === '/cases?accountId=a1') return { data: [open, old], fromApi: true };
+      return { data: fallback, fromApi: false };
+    });
+    let ctx!: ReturnType<typeof useSamSyncData>;
+    const Probe = () => {
+      ctx = useSamSyncData();
+      return null;
+    };
+    await act(async () => root.render(<SamSyncDataProvider key="probe"><Probe /></SamSyncDataProvider>));
+    const ids = () => ctx.cases.map((c) => c.id);
+
+    await act(() => ctx.loadClosedCases('a1'));
+    expect(ids()).toEqual(['open', 'other', 'old']);
+
+    await act(async () => vi.advanceTimersByTime(2 * 60 * 1000));
+    expect(ids()).toEqual(['open', 'other', 'old']);
   });
 
   it('reloads in the background every couple of minutes and when the tab comes back into view', () => {

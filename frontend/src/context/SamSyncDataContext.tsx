@@ -40,6 +40,16 @@ import {
 
 const STORAGE_KEY = 'samsync_workspace_data_v2';
 
+// The regular load brings open cases and those closed this recently; older ones are fetched when a page asks.
+const RECENT_CLOSED_DAYS = 90;
+
+/** The fetched cases, plus any older closed ones already fetched on demand that this response leaves out. */
+function keepOlderCases(fetched: SupportCase[], previous: SupportCase[], olderIds: Set<string>): SupportCase[] {
+  const fetchedIds = new Set(fetched.map((c) => c.id));
+  const kept = previous.filter((c) => olderIds.has(c.id) && !fetchedIds.has(c.id));
+  return kept.length === 0 ? fetched : [...fetched, ...kept].sort((a, b) => b.openedAt.localeCompare(a.openedAt));
+}
+
 function ensureDocumentShape(doc: SamDocument): SamDocument {
   const rawSections = (doc.sections ?? {}) as Partial<SamDocument['sections']> & Record<string, boolean | undefined>;
   const smaccFallback = Boolean(
@@ -202,6 +212,10 @@ interface SamSyncDataContextValue extends DataState {
   loadServers: () => Promise<void>;
   addServer: (server: MasterServer) => Promise<MasterServer>;
   updateServer: (server: MasterServer) => Promise<MasterServer>;
+  /** Fetch closed cases older than the regular load: one customer's, or everyone's when no account is given. */
+  loadClosedCases: (accountId?: string) => Promise<void>;
+  /** True once everyone's closed cases have been fetched. */
+  allCasesLoaded: boolean;
   addCase: (supportCase: SupportCase) => Promise<SupportCase>;
   updateCase: (supportCase: SupportCase) => void;
   deleteCase: (caseId: string) => Promise<void>;
@@ -222,6 +236,8 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const [data, setData] = useState<DataState>(loadInitialData);
   const [documentError, setDocumentError] = useState<string | null>(null);
   const isFirstRender = useRef(true);
+  const olderCaseIds = useRef(new Set<string>());
+  const [allCasesLoaded, setAllCasesLoaded] = useState(false);
 
   useEffect(() => {
     if (authStatus !== 'authenticated' && !(authStatus === 'local_demo' && isLocalDevHost())) {
@@ -239,7 +255,7 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
         fetchWithFallback<ConsultancyProject[]>('/consultancy', role, data.projects),
         fetchWithFallback<ConsultancyTask[]>('/tasks', role, data.tasks),
         fetchWithFallback<SamDocument[]>('/documents', role, data.documents),
-        fetchWithFallback<SupportCase[]>('/cases', role, data.cases),
+        fetchWithFallback<SupportCase[]>(`/cases?closedSinceDays=${RECENT_CLOSED_DAYS}`, role, data.cases),
         fetchWithFallback<ServiceNowAccountMapping[]>('/mappings', role, data.mappings),
         fetchWithFallback<AppUser[]>('/users', role, data.users),
         fetchWithFallback<TimelineNote[]>('/notes', role, data.notes),
@@ -256,7 +272,7 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
             projects: prj.fromApi ? prj.data : prev.projects,
             tasks: tsk.fromApi ? tsk.data : prev.tasks,
             documents: doc.fromApi && !background ? doc.data.map(ensureDocumentShape) : prev.documents,
-            cases: cas.fromApi ? cas.data : prev.cases,
+            cases: cas.fromApi ? keepOlderCases(cas.data, prev.cases, olderCaseIds.current) : prev.cases,
             mappings: map.fromApi ? map.data : prev.mappings,
             users: usr.fromApi ? usr.data : prev.users,
             notes: nte.fromApi ? nte.data : prev.notes,
@@ -628,6 +644,23 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
     return saved;
   };
 
+  const loadClosedCases = async (accountId?: string) => {
+    const path = accountId ? `/cases?accountId=${encodeURIComponent(accountId)}` : '/cases';
+    const res = await fetchWithFallback<SupportCase[]>(path, role, []);
+    if (!res.fromApi) return;
+    res.data.filter((c) => !c.isActive).forEach((c) => olderCaseIds.current.add(c.id));
+    setData((prev) => ({
+      ...prev,
+      // A customer's response only speaks for that customer, so everyone else's cases stay as they were.
+      cases: accountId
+        ? [...res.data, ...prev.cases.filter((c) => c.accountId !== accountId)].sort((a, b) =>
+            b.openedAt.localeCompare(a.openedAt)
+          )
+        : res.data,
+    }));
+    if (!accountId) setAllCasesLoaded(true);
+  };
+
   const addCase = async (supportCase: SupportCase): Promise<SupportCase> => {
     const res = await postWithFallback<SupportCase, SupportCase>(
       '/cases',
@@ -791,6 +824,8 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
         loadServers,
         addServer,
         updateServer,
+        loadClosedCases,
+        allCasesLoaded,
         addCase,
         updateCase,
         deleteCase,

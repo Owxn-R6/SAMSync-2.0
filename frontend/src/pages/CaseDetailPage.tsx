@@ -22,12 +22,25 @@ export const CaseDetailPage: React.FC = () => {
   }, [role]);
   const { showToast } = useToast();
   const navigate = useNavigate();
-  const { cases, accounts, updateCase, deleteCase, notes, addNote, deleteNote } = useSamSyncData();
+  const { cases, accounts, updateCase, deleteCase, notes, addNote, deleteNote, loadClosedCases, allCasesLoaded } =
+    useSamSyncData();
 
   const source = cases.find((c) => c.id === id);
   const [draft, setDraft] = useState<SupportCase | undefined>(source);
   const [dirty, setDirty] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
+  const [lookedUp, setLookedUp] = useState(false);
+
+  // A case closed long ago isn't in the regular load, so look through the older ones before saying it doesn't exist.
+  const missing = !source;
+  useEffect(() => {
+    if (missing && !allCasesLoaded) {
+      void loadClosedCases()
+        .catch(() => {})
+        .finally(() => setLookedUp(true));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per missing case
+  }, [id, missing]);
 
   useEffect(() => {
     if (source) {
@@ -68,7 +81,7 @@ export const CaseDetailPage: React.FC = () => {
     return (
       <div className="card">
         <div className="card-body">
-          <h3>Case not found</h3>
+          <h3>{source || (!allCasesLoaded && !lookedUp) ? 'Loading case…' : 'Case not found'}</h3>
           <Link className="btn" to="/cases">
             <ArrowLeft size={14} /> Back to Cases
           </Link>

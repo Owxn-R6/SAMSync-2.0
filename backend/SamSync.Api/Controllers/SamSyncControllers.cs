@@ -533,7 +533,12 @@ public sealed class CasesController(ISamSyncRepository repo) : ControllerBase
 {
     [HttpGet]
     [Authorize(Policy = AuthorizationPolicies.CasesRead)]
-    public async Task<ActionResult<IEnumerable<SupportCase>>> GetAll(CancellationToken ct) => Ok(await repo.GetCasesAsync(ct));
+    public async Task<ActionResult<IEnumerable<SupportCase>>> GetAll(
+        CancellationToken ct,
+        // Open cases plus those closed in this many days; every case when left out
+        [FromQuery, System.ComponentModel.DataAnnotations.Range(0, 36500)] int? closedSinceDays = null,
+        [FromQuery] string? accountId = null)
+        => Ok(await repo.GetCasesAsync(closedSinceDays, accountId, ct));
 
     [HttpPost]
     [Authorize(Policy = AuthorizationPolicies.CasesWrite)]
