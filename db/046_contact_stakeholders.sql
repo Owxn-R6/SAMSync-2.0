@@ -1,5 +1,5 @@
 -- =============================================================================
--- 045_contact_stakeholders.sql
+-- 046_contact_stakeholders.sql
 -- Issue #180: stakeholder role and influence on contacts. Run before the new code:
 -- every service that reads shared.contacts selects these columns.
 -- Table grants already cover new columns. Safe to run more than once.

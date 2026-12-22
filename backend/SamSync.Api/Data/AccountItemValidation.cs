@@ -15,7 +15,7 @@ public static class AccountItemValidation
 
     public const string Champion = "Champion";
 
-    /// <summary>KEEP IN STEP with STAKEHOLDER_ROLES and INFLUENCE_LEVELS in frontend/src/data/stakeholders.ts and the checks in db/045.</summary>
+    /// <summary>KEEP IN STEP with STAKEHOLDER_ROLES and INFLUENCE_LEVELS in frontend/src/data/stakeholders.ts and the checks in db/046.</summary>
     public static readonly IReadOnlyList<string> StakeholderRoles =
         [Champion, "Decision maker", "Technical lead", "Influencer", "User", "Finance", "Detractor"];
     public static readonly IReadOnlyList<string> InfluenceLevels = ["High", "Medium", "Low"];
