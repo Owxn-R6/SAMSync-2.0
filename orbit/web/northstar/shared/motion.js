@@ -35,7 +35,7 @@ function go(change) {
   if (main()) SCROLLS[was.place] = main().scrollTop;
   const hit = CLICK && Date.now() - CLICK.at < 1500 && CLICK, inPage = !!(hit && hit.el.closest('.canvas, #peek, #askwrap, .look, #live'));
   const snap = calm() || !S.in ? null : snapNow(inPage ? hit.el : null);   // before anything changes
-  const run = () => { closePeek(true); shut('askwrap', true); change(); if (S.cust !== was.cust) S.cv = null; draw(); };   // a customer's page always opens on its first tab, with nothing ticked
+  const run = () => { closePeek(true); shut('askwrap', true); change(); if (S.cust !== was.cust) { S.cv = null; S.sv = null; S.svcv = null; } draw(); };   // a customer's page always opens on its first tab, with nothing ticked
   const kind = () => {
     if (!was.in || !S.in) return S.in ? 'enter' : was.in ? 'leave' : 'next';
     const d = depthNow() - was.depth, m = menuPos() - was.menu;

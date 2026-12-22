@@ -82,7 +82,7 @@ function hydrate(d) {
   CUST.forEach((c) => { const b = START.get(c); c.am = b.am; c.plats = b.plats.slice(); });
   Object.entries(d.plats || {}).forEach(([n, p]) => { const c = find(n); if (c && Array.isArray(p)) c.plats = plats(p); });
   Object.entries(d.am || {}).forEach(([n, am]) => { const c = find(n); if (c) c.am = am; });
-  fill(CSET, { ...copy(CSET0), ...d.svc }); fill(ALIGN, d.align); fill(RULES, d.rules); fill(LOGOS, d.logos); fill(RAISED, d.raised); fill(PACKS, d.packs); fill(HEALTH, d.health); fill(LOOKS, d.looks); applyLooks();
+  fill(CSET, { ...copy(CSET0), ...d.svc }); fill(ALIGN, d.align); fill(RULES, d.rules); fill(LOGOS, d.logos); fill(RAISED, d.raised); fill(PACKS, d.packs); fill(HEALTH, d.health); fill(LOOKS, d.looks); applyLooks(); fill(SVKEPT, d.service);
   SAVED = d; joinSamSync(); applyAlign(); linkTH();
 }
 

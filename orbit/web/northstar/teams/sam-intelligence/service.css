@@ -1,0 +1,13 @@
+/* SAM Intelligence's service score (service-page.js): only what ORBIT's own styles don't already do */
+.sv-hold { display: flex; align-items: center; gap: 14px; margin: -8px 0 22px; padding: 15px 20px; border-radius: 16px; font-size: 14.5px; line-height: 1.5; color: var(--text-2); background: color-mix(in srgb, var(--amber) 11%, transparent), var(--glass); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--amber) 34%, transparent); }
+.sv-hold b { color: var(--text); } .sv-hold .i { color: var(--amber); } .sv-tier { color: var(--text); box-shadow: inset 0 0 0 1px var(--line-2); } .sv-n { margin-left: 3px; font-weight: 700; }
+.sv-list > div { display: flex; align-items: center; gap: 14px; padding: 11px 0; border-top: 1px solid var(--line); } .sv-list > div:first-child { border-top: 0; } .sv-list b { display: block; font-size: 15px; font-weight: 600; } .sv-list small { display: block; margin-top: 1px; font-size: 13.5px; color: var(--text-2); }
+.cl-row .sv-todo.sv-todo { color: color-mix(in srgb, var(--amber) 72%, var(--text)); } .cl-list .cl-row > .btn { flex: none; min-width: 112px; justify-content: center; }
+.sv-tbl td small { display: block; margin-top: 2px; font-size: 13px; color: var(--text-2); } .sv-tbl td .pill + small { display: inline; margin-left: 6px; } .sv-tbl .hbar { display: block; width: 100%; max-width: 120px; } .sv-tbl .sv-na, .sv-na { font-size: 13px; color: var(--muted); } .sv-off { margin: 14px 0 0; }
+.cl-pts.sv-none { font-size: 13px; font-weight: 500; color: var(--muted); } .sv-page .cl-open .btn + .btn { margin-left: 8px; }
+.sv-how { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 34px; } .sv-how > div { display: flex; gap: 16px; padding: 12px 0; } .sv-how > div > b { flex: none; width: 42px; font-size: 30px; font-weight: 650; line-height: 1; } .sv-how span b { display: block; font-size: 15px; font-weight: 600; } .sv-how small { display: block; margin-top: 3px; font-size: 13.5px; line-height: 1.45; color: var(--text-2); }
+.sv-rules { display: grid; gap: 9px; margin: 12px 0 0; padding: 16px 0 0; border-top: 1px solid var(--line); list-style: none; font-size: 14px; line-height: 1.5; color: var(--text-2); } .sv-rules b { font-weight: 600; color: var(--text); }
+.sv-offer { display: inline-block; margin-top: 10px; font-weight: 600; color: var(--text); } .sv-made .thparts { padding: 0 0 8px; } .sv-page .cl-list header h2 { flex: 1 1 100%; } .sv-page .cl-list header small { margin-left: 0; }
+.tsum button:disabled { cursor: default; opacity: .55; } .tsum button:disabled:hover { color: var(--muted); }
+.teampage > .bh:has(> .openup) { position: relative; z-index: 3; }
+@media (max-width: 760px) { .sv-how { grid-template-columns: 1fr; } .sv-page .cl-row { flex-wrap: wrap; } }

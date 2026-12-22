@@ -1,4 +1,4 @@
-﻿# Builds ORBIT (new): checks the page, runs every test, then makes the desktop app in .\app and the Azure version in .\app-azure. If anything fails, the last working ones are left alone.
+# Builds ORBIT (new): checks the page, runs every test, then makes the desktop app in .\app and the Azure version in .\app-azure. If anything fails, the last working ones are left alone.
 # Needs Microsoft's .NET 10 developer kit (SDK).
 # Run:  powershell -ExecutionPolicy Bypass -File build.ps1            (add -NoDemo to leave out the made-up Snow Atlas, or -AzureOnly to leave the desktop app alone)
 param([switch]$NoDemo, [switch]$AzureOnly)
@@ -40,9 +40,8 @@ if ($edge) {
 
 # The page code that can be tested without a browser. It needs Node.js
 if (Get-Command node -ErrorAction SilentlyContinue) {
-  & node "$root\tests\ask-rules.test.js"
-  if ($LASTEXITCODE) { throw 'Not built: a test of the page code failed.' }
-} else { Write-Warning "Node.js wasn't found, so the Ask box wasn't tested." }
+  foreach ($t in 'ask-rules', 'service-score') { & node "$root\tests\$t.test.js"; if ($LASTEXITCODE) { throw 'Not built: a test of the page code failed.' } }
+} else { Write-Warning "Node.js wasn't found, so the Ask box and the service score weren't tested." }
 
 # 3. Build everything, then run every test
 & $dotnet build "$root\Orbit.slnx" -c Release -v quiet

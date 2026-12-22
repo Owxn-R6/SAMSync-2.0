@@ -23,6 +23,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
@@ -51,14 +52,15 @@ public class OrbitStore
         { "aternitydex", "dex" }, { "aternity", "dex" }, { "dex", "dex" }, { "customerjourney", "cjt" }, { "cjt", "cjt" }, { "cjtoperations", "cjt" }, { "finops", "finops" } };
     // Each store in the log: what the action is called, and the words for it
     static readonly Dictionary<string, string[]> Said = new Dictionary<string, string[]> { { "cust", new[] { "Customer", "details" } }, { "plats", new[] { "Platforms", "platforms" } }, { "am", new[] { "AccountManager", "account manager" } }, { "svc", new[] { "Services", "services and contacts" } },
-        { "align", new[] { "Consultant", "aligned consultant" } }, { "rules", new[] { "HealthTarget", "health target" } }, { "logos", new[] { "Logo", "logo" } }, { "raised", new[] { "Case", "cases" } }, { "looks", new[] { "TeamColours", "colours" } } };
+        { "align", new[] { "Consultant", "aligned consultant" } }, { "rules", new[] { "HealthTarget", "health target" } }, { "logos", new[] { "Logo", "logo" } }, { "raised", new[] { "Case", "cases" } }, { "looks", new[] { "TeamColours", "colours" } }, { "service", new[] { "ServiceScore", "managed service work" } } };
     // What can be saved, each filed by customer name, except looks. WHO MAY SAVE EACH ONE is decided in SaveEntry below.
     //   cust   customers added in ORBIT (admins)           plats  a sample customer's platforms (admins)     am     account manager (anyone)
     //   svc    their Softcat services and contacts (anyone) align  their aligned consultant (SAM Technical)   rules  their own health target (SAM Technical)
     //   logos  their logo (anyone)                          raised cases raised in ServiceNow, one per problem (SAM Technical, and only through case.raise: see RaiseCase)
     //   looks  a team's colours and how its light moves, filed by the team's k (admins)
+    //   service what SAM Intelligence has ticked off for a managed customer, who has what was found, and the month's workshop (SAM Intelligence)
     // TO ADD ONE: put its name here, its rules in SaveEntry, a fill(...) in hydrate in shared/saving.js, and a test in StoreTests.cs
-    static readonly string[] Stores = { "cust", "plats", "am", "svc", "align", "rules", "logos", "raised", "looks" };
+    static readonly string[] Stores = { "cust", "plats", "am", "svc", "align", "rules", "logos", "raised", "looks", "service" };
     // Rounds: how slow checking a password is, on purpose, so stolen hashes take too long to guess. It can go up: it's saved with each password, so old ones still work.
     // MaxValue: the biggest single save, 600 KB, which leaves room for a logo
     const int Rounds = 600000, MaxTries = 5, MinPassword = 10, MaxValue = 600 * 1024, MaxLog = 2000;
@@ -417,10 +419,11 @@ public class OrbitStore
         if (!Stores.Contains(store) || key.Trim() == "" || key.Length > 200) throw new Refused("bad", "That request wasn't understood.");
         if (Bool(me, "view")) throw new Refused("denied", "Your account can look but not change anything.");
         // WHO MAY SAVE WHAT. Anyone signed in can save the ones not named here. Change these only with a developer's agreement, and add a test
-        bool admin = Bool(me, "admin"), tech = Str(me, "home") == "tech";
+        bool admin = Bool(me, "admin"), tech = Str(me, "home") == "tech", intel = Str(me, "home") == "intel";
         if ((store == "cust" || store == "plats") && !admin) throw new Refused("denied", "Only an ORBIT admin can change customers and their connections.");
         if (store == "looks" && !admin) throw new Refused("denied", "Only an ORBIT admin can change the team colours.");
         if ((store == "align" || store == "rules") && !admin && !tech) throw new Refused("denied", "Only SAM Technical can change that.");
+        if (store == "service" && !admin && !intel) throw new Refused("denied", "Only SAM Intelligence can change that.");
         // A page can never say a case exists: only ServiceNow's own answer is kept (RaiseCase)
         if (store == "raised") throw new Refused("denied", "Cases are raised in ServiceNow, so they can't be changed here.");
         if (store == "looks" && !Teams.Contains(key)) throw new Refused("bad", "ORBIT doesn't have that team.");
@@ -433,6 +436,7 @@ public class OrbitStore
             if ((store == "cust" || store == "svc" || store == "rules") && !(value is Dictionary<string, object>)) throw new Refused("bad", "That request wasn't understood.");
             if (store == "plats" && !(value is IList)) throw new Refused("bad", "That request wasn't understood.");
             if (store == "looks" && !IsLook(value as Dictionary<string, object>)) throw new Refused("bad", "Those aren't colours ORBIT can use.");
+            if (store == "service" && !IsService(value as Dictionary<string, object>)) throw new Refused("bad", "That isn't something ORBIT can keep about their service.");
         }
         int before = Rev;
         var data = (Dictionary<string, object>)db["data"];
@@ -475,6 +479,39 @@ public class OrbitStore
     {
         Func<string, int, bool> upTo = (k, most) => v.ContainsKey(k) && v[k] is int && (int)v[k] >= 0 && (int)v[k] <= most;
         return v != null && v.Count == 4 && new[] { "c", "c2" }.All(k => v.ContainsKey(k) && v[k] is string && Regex.IsMatch((string)v[k], @"\A#[0-9a-fA-F]{6}\z")) && upTo("fl", 3) && upTo("sp", 2);
+    }
+
+    // What SAM Intelligence keeps about a managed customer, and nothing else. Every page draws from this, so words are short, days are real days and nothing extra gets in.
+    // What each part means is beside SVKEPT and wsState. KEEP IN STEP: SVKEPT in teams/sam-intelligence/service-score.js, and wsState in workshop.js
+    static bool IsService(Dictionary<string, object> v)
+    {
+        Func<object, bool> day = x => { DateTime d; return x is string && Regex.IsMatch((string)x, @"\A20\d\d-\d\d-\d\d\z") && DateTime.TryParseExact((string)x, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out d); };
+        Func<object, bool> dayOrNone = x => x is string && (string)x == "" || day(x);
+        Func<object, int, bool> words = (x, most) => x is string && ((string)x).Length <= most, name = (x, most) => words(x, most) && ((string)x).Trim() != "";
+        Func<object, int, bool> upTo = (x, most) => x is int && (int)x >= 0 && (int)x <= most;
+        // Has these names, and may have those, and no others
+        Func<Dictionary<string, object>, string[], string[], bool> only = (d, must, may) => d != null && must.All(d.ContainsKey) && d.Keys.All(k => must.Contains(k) || may.Contains(k));
+        var none = new string[0];
+        if (!only(v, new[] { "m", "did", "own", "next", "ws" }, none) || !(v["m"] is string) || !day(v["m"] + "-01") || !dayOrNone(v["next"])) return false;
+        // Ticked off: what it was, and the day
+        var did = v["did"] as Dictionary<string, object>;
+        if (did == null || did.Count > 60 || !did.All(x => Regex.IsMatch(x.Key, @"\A(buy(\.none|\.wait)?|report|second|call|(elp|ren)\|[^<>]{1,80})\z") && day(x.Value))) return false;
+        // What was found: somebody has it, they decided to leave it, or it's done
+        var own = v["own"] as Dictionary<string, object>;
+        if (own == null || own.Count > 200 || !own.All(x => { var o = x.Value as Dictionary<string, object>; return name(x.Key, 120) && (only(o, new[] { "who", "by" }, none) && name(o["who"], 80) && day(o["by"]) || only(o, new[] { "left" }, none) && day(o["left"]) || only(o, new[] { "done" }, none) && day(o["done"])); })) return false;
+        if (v["ws"] == null) return true;
+        // The month's workshop: what they were asked, and what they said
+        var ws = v["ws"] as Dictionary<string, object>;
+        if (!only(ws, new[] { "list", "picks", "next", "held" }, new[] { "i", "step", "was", "now" }) || !(ws["held"] is bool) || !dayOrNone(ws["next"]) || new[] { "i", "step", "was", "now" }.Any(k => ws.ContainsKey(k) && !upTo(ws[k], 100))) return false;
+        var list = ws["list"] as IList; var picks = ws["picks"] as Dictionary<string, object>; var asked = new HashSet<string>();
+        if (list == null || picks == null || list.Count > 40) return false;
+        foreach (var x in list)
+        {
+            var q = x as Dictionary<string, object>; var tag = q != null && q.ContainsKey("tag") ? q["tag"] as IList : null;
+            if (!only(q, new[] { "k", "ask", "why", "doing", "tag", "save" }, none) || !name(q["k"], 130) || !asked.Add((string)q["k"]) || !name(q["ask"], 300) || !words(q["why"], 500) || !name(q["doing"], 300) || !upTo(q["save"], 100000000)
+                || tag == null || tag.Count != 2 || !words(tag[0], 80) || !new object[] { "", "r", "a", "g" }.Contains(tag[1])) return false;
+        }
+        return picks.All(x => { var p = x.Value as Dictionary<string, object>; return asked.Contains(x.Key) && only(p, new[] { "yes" }, new[] { "who", "when" }) && p["yes"] is bool && (!p.ContainsKey("who") || words(p["who"], 80)) && (!p.ContainsKey("when") || dayOrNone(p["when"])); });
     }
 
     // ------------------------------------------------------------ cases (MadeUpServiceNow.cs)
