@@ -52,7 +52,8 @@ const slowApi = (q) => ask(q, 200000);
 // TO SAVE SOMETHING NEW: add its name to Stores in OrbitStore.cs with who may save it, add a fill(...) for it in hydrate below, then call keep('name', customer, value)
 function keep(store, key, value) {
   SAVING++; liveSaving();
-  const p = api({ op: 'save', store, key, value }).then((r) => {
+  // was: what this replaces, read when the request is sent, so the service can refuse if somebody else changed it first. Not for logos: two would be too big to send
+  const p = api({ op: 'save', store, key, value, get was() { const v = (SAVED[store] || {})[key]; return store === 'logos' ? undefined : v === undefined ? null : v; } }).then((r) => {
     SAVING--;
     // REV only moves on if nobody else saved in between. If they did, it stays behind, so the next sync fetches their change too
     if (r.ok) {

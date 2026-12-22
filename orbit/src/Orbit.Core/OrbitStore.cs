@@ -461,6 +461,9 @@ public class OrbitStore
         }
         int before = Rev;
         var data = (Dictionary<string, object>)db["data"];
+        // was: what the page thinks it's replacing. If somebody else has changed it since, stop rather than undo theirs
+        object was, now; Bag(data, store).TryGetValue(key, out now);
+        if (q.TryGetValue("was", out was) && !Same(was, now)) throw new Refused("again", "Somebody else changed that first. Have another look, then try again.");
         if (store == "cust" && value == null) { foreach (var s in Stores.Where(x => x != "looks")) Bag(data, s).Remove(key); Bag(data, "packs").Remove(key); Bag(db, "packs").Remove(key); }   // removing a customer takes everything saved about them too
         else if (value == null) Bag(data, store).Remove(key);
         else Bag(data, store)[key] = value;
@@ -480,6 +483,16 @@ public class OrbitStore
         Commit(true);
         // The version before and after, so the page can tell whether somebody else saved in between
         a["before"] = before; a["rev"] = Rev;
+    }
+
+    // The same saved value, whatever order the database hands its names back in
+    static bool Same(object a, object b)
+    {
+        var d = a as Dictionary<string, object>; var e = b as Dictionary<string, object>;
+        if (d != null || e != null) return d != null && e != null && d.Count == e.Count && d.All(x => e.ContainsKey(x.Key) && Same(x.Value, e[x.Key]));
+        var l = a as IList; var m = b as IList;
+        if (l != null || m != null) return l != null && m != null && l.Count == m.Count && Enumerable.Range(0, l.Count).All(i => Same(l[i], m[i]));
+        return Json.Write(a) == Json.Write(b);
     }
 
     // A team's look: its two colours (c, c2), the shape of its light (fl, 0 to 3) and how much it moves (sp, 0 to 2), and nothing else, because every page puts these straight into its styles.

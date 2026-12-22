@@ -271,6 +271,12 @@ static class StoreTests
         look("cust", "deliv", With("n", "deliv")); look("cust", "deliv", null); Check("removing a customer who happens to be called the same leaves them alone", saved().Contains("#20c4b5"));
         Check("putting them back clears them", look("looks", "deliv", null).Ok && saved() == "null");
         var lines = work.Lines.Where(l => l.Action.StartsWith("TeamColours")).ToList(); Check("each change is in the log in words, and not against a customer", lines.Select(l => l.What).SequenceEqual(List("Changed the colours for Delivery", "Put back the colours for Delivery")) && lines.All(l => l.Customer == null));
+        var other = good(); other["c"] = "#111111";
+        look("looks", "deliv", good());
+        Func<object, object, Answer> over = (was, v) => ask(oli, new object[] { "op", "save", "token", olis, "store", "looks", "key", "deliv", "value", v, "was", was });
+        var stale = over(null, other); Check("a save that would undo somebody else's change is refused", stale.Code == "again" && over(other, null).Code == "again" && saved().Contains("#20c4b5"));
+        var turned = good().Reverse().ToDictionary(x => x.Key, x => x.Value);
+        Check("and allowed when it replaces what's there, in whatever order", over(turned, other).Ok && saved().Contains("#111111") && over(other, good()).Ok);
     }
 
     static void Console()
