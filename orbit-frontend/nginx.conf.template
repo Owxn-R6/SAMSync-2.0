@@ -1,7 +1,7 @@
 # The front door for ORBIT: takes every request and passes it to ca-orbit-api, which has the pages and the service in one.
 # ca-orbit-api isn't reachable from outside Azure, so everything comes through here. The security headers come from ORBIT itself (orbit/src/Orbit.Web/OrbitWeb.cs)
 server {
-    listen 80;
+    listen 8080;
     server_name _;
     server_tokens off;
     add_header Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()" always;   # the one ORBIT doesn't send itself

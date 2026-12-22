@@ -248,7 +248,7 @@ if ([string]::IsNullOrWhiteSpace($siteExists)) {
         '--environment', $AcaEnv,
         '--image', $orbitSiteImage,
         '--ingress', 'external',
-        '--target-port', '80',
+        '--target-port', '8080',
         '--transport', 'auto',
         '--cpu', '0.25',
         '--memory', '0.5Gi',
@@ -275,6 +275,10 @@ if ([string]::IsNullOrWhiteSpace($siteExists)) {
     ) + $siteEnvVars
     & az @updateSiteArgs | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "Failed to update '$SiteAppName'." }
+    Wait-ContainerAppProvisioned -ResourceGroupName $ResourceGroup -ContainerAppName $SiteAppName
+    # A site created before nginx moved off port 80 still has the old ingress port
+    az containerapp ingress update -g $ResourceGroup -n $SiteAppName --target-port 8080 --only-show-errors | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "Failed to set the ingress port on '$SiteAppName'." }
     Wait-ContainerAppProvisioned -ResourceGroupName $ResourceGroup -ContainerAppName $SiteAppName
 }
 
