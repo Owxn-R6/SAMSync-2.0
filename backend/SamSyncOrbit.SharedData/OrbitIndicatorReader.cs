@@ -1,7 +1,7 @@
 using System.Data.Common;
 using Npgsql;
 
-namespace SamSync.Api.Data;
+namespace SamSyncOrbit.SharedData;
 
 /// <summary>
 /// ORBIT's technical health and engagement for one SAMSync account, as shown on the account screen.

@@ -1221,9 +1221,7 @@ public static class DefaultPowerAppsTemplateSeeder
                             new() { Header = "Platform", Field = "sourcePlatform" },
                             new() { Header = "Total Devices", Field = "totalDeviceCount" },
                             new() { Header = "Active Devices", Field = "activeDeviceCount" },
-                            new() { Header = "Stale Devices", Field = "staleDeviceCount" },
-                            new() { Header = "Tech Health", Field = "techHealthScore" },
-                            new() { Header = "Engagement", Field = "engagementScore" }
+                            new() { Header = "Stale Devices", Field = "staleDeviceCount" }
                         ]
                     }
                 ])

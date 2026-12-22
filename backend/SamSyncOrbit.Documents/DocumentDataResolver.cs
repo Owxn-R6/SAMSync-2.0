@@ -116,6 +116,8 @@ public sealed class DocumentRenderContext
 public sealed class DocumentModelInput
 {
     public Guid? DocumentId { get; set; }
+    /// <summary>The only source of the health and engagement scores.</summary>
+    public OrbitIndicators? Orbit { get; set; }
     public Guid? AccountId { get; set; }
     public string DocumentTitle { get; set; } = "SAMSync Technical Document";
     public string DocumentDate { get; set; } = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
@@ -621,8 +623,14 @@ public sealed class DocumentDataResolver
             return sampleCtx;
         }
 
+        // The InMemory database has no ORBIT view to read.
+        var orbit = account is not null && db.Database.IsRelational()
+            ? await OrbitIndicatorReader.ReadAsync(db.Database.GetDbConnection(), account.Name, ct)
+            : null;
+
         var input = new DocumentModelInput
         {
+            Orbit = orbit,
             DocumentId = doc?.Id ?? request.DocumentId,
             AccountId = accountId,
             DocumentTitle = doc?.DocumentName ?? (account is not null ? $"{account.Name} — {(request.SourceApp == "orbit" ? "ORBIT QBR Pack" : "Technical Report")}" : "Untitled Document"),
@@ -840,8 +848,9 @@ public sealed class DocumentDataResolver
             mRow.Fields["totalDeviceCount"] = met.TotalDeviceCount.ToString(CultureInfo.InvariantCulture);
             mRow.Fields["activeDeviceCount"] = met.ActiveDeviceCount.ToString(CultureInfo.InvariantCulture);
             mRow.Fields["staleDeviceCount"] = met.StaleDeviceCount.ToString(CultureInfo.InvariantCulture);
-            mRow.Fields["techHealthScore"] = met.TechHealthScore?.ToString("0.0", CultureInfo.InvariantCulture) ?? "N/A";
-            mRow.Fields["engagementScore"] = met.EngagementScore?.ToString("0.0", CultureInfo.InvariantCulture) ?? "N/A";
+            // ORBIT keeps no daily history here; the keys stay so saved templates still resolve.
+            mRow.Fields["techHealthScore"] = "N/A";
+            mRow.Fields["engagementScore"] = "N/A";
             input.OrbitMetrics.Add(mRow);
         }
 
@@ -1051,10 +1060,11 @@ public sealed class DocumentDataResolver
             SetScalar(ctx, latestMet.Get("totalDeviceCount"), "orbit.metrics.totalDeviceCount");
             SetScalar(ctx, latestMet.Get("activeDeviceCount"), "orbit.metrics.activeDeviceCount");
             SetScalar(ctx, latestMet.Get("staleDeviceCount"), "orbit.metrics.staleDeviceCount");
-            SetScalar(ctx, latestMet.Get("techHealthScore"), "orbit.metrics.techHealthScore");
-            SetScalar(ctx, latestMet.Get("engagementScore"), "orbit.metrics.engagementScore");
             SetScalar(ctx, latestMet.Get("metricDate"), "orbit.metrics.metricDate");
         }
+
+        SetScalar(ctx, Score(input.Orbit?.TechnicalHealth?.Score), "orbit.metrics.techHealthScore");
+        SetScalar(ctx, Score(input.Orbit?.Engagement?.Score), "orbit.metrics.engagementScore");
 
         var openSignals = input.OrbitSignals.Count(s => !string.Equals(s.Get("status"), "Resolved", StringComparison.OrdinalIgnoreCase));
         SetScalar(ctx, openSignals.ToString(CultureInfo.InvariantCulture), "orbit.openSignalsCount");
@@ -1139,8 +1149,8 @@ public sealed class DocumentDataResolver
             new("orbit.latestCheck.quarantineCount", "ORBIT", "Quarantined device count", [], "18"),
             new("orbit.metrics.totalDeviceCount", "ORBIT", "ORBIT total device count", [], "8420"),
             new("orbit.metrics.activeDeviceCount", "ORBIT", "ORBIT active device count", [], "8190"),
-            new("orbit.metrics.techHealthScore", "ORBIT", "ORBIT Tech Health score", [], "91.5"),
-            new("orbit.metrics.engagementScore", "ORBIT", "ORBIT Engagement score", [], "88.0"),
+            new("orbit.metrics.techHealthScore", "ORBIT", "ORBIT Tech Health score", [], "91"),
+            new("orbit.metrics.engagementScore", "ORBIT", "ORBIT Engagement score", [], "88"),
             new("orbit.openSignalsCount", "ORBIT", "Count of open ORBIT signals", [], "3")
         };
 
@@ -1194,7 +1204,7 @@ public sealed class DocumentDataResolver
             new("connectors", ["connector_rows"], "SIM connector statuses", ["Document_ConnectorName", "Document_Schedule", "Document_LastRan", "Document_SLMTest", "Document_AggregationTest", "Document_ConnectorComment"]),
             new("orbitPlatformChecks", [], "ORBIT platform check snapshots", ["sourcePlatform", "status", "rag", "checkedAt", "staleDeviceCount", "quarantineCount"]),
             new("orbitSignals", [], "ORBIT actionable telemetry signals", ["signalKey", "title", "severity", "rag", "status", "recommendedAction", "detectedAt"]),
-            new("orbitMetrics", [], "ORBIT daily device & health metrics", ["metricDate", "sourcePlatform", "totalDeviceCount", "activeDeviceCount", "staleDeviceCount", "techHealthScore", "engagementScore"])
+            new("orbitMetrics", [], "ORBIT daily device & health metrics", ["metricDate", "sourcePlatform", "totalDeviceCount", "activeDeviceCount", "staleDeviceCount"])
         };
 
         return new VariableCatalog(vars, flags, collections, AllLegacyFieldTags, AllLegacySectionTags);
@@ -1375,8 +1385,13 @@ public sealed class DocumentDataResolver
             ("totalDeviceCount", "8420"),
             ("activeDeviceCount", "8190"),
             ("staleDeviceCount", "42"),
-            ("techHealthScore", "91.5"),
-            ("engagementScore", "88.0")));
+            ("techHealthScore", "N/A"),
+            ("engagementScore", "N/A")));
+        input.Orbit = new OrbitIndicators
+        {
+            TechnicalHealth = new OrbitTechnicalHealth { Score = 91 },
+            Engagement = new OrbitEngagement { Score = 88 }
+        };
 
         return input;
     }
@@ -1390,6 +1405,8 @@ public sealed class DocumentDataResolver
         }
         return row;
     }
+
+    private static string Score(int? score) => score?.ToString(CultureInfo.InvariantCulture) ?? "Not scored";
 
     private static void SetScalar(DocumentRenderContext ctx, string value, params string[] keys)
     {

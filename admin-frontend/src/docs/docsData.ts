@@ -765,7 +765,7 @@ export const CONNECTOR_TABLE_MAPPINGS: ConnectorMappingRow[] = [
     direction: 'Inbound',
     stagingTable: 'shared.connector_records',
     canonicalTargets: 'orbit.platform_checks, orbit.account_metrics_daily, orbit.signals',
-    keyMapping: 'totalDevices -> total_device_count; activeDevices -> active_device_count; epmScore / techHealthScore -> tech_health_score; signals -> orbit.signals',
+    keyMapping: 'totalDevices -> total_device_count; activeDevices -> active_device_count; signals -> orbit.signals',
     upsertKey: '(account_id, metric_date, Aternity)',
   },
   {
