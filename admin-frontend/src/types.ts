@@ -452,6 +452,8 @@ export interface RepeatingTableColumn {
   nestedCollectionPath?: string | null;
   nestedColumns?: RepeatingTableColumn[] | null;
   format?: string | null;
+  showWhen?: ShowWhenRule | null;
+  total?: boolean;
 }
 
 export interface KpiGridItem {
@@ -486,6 +488,8 @@ export interface DocumentBlock {
   nestedTitleTemplate?: string | null;
   rowFooterTemplate?: string | null;
   totalField?: string | null;
+  staticRows?: { cells: Record<string, string>; band?: string | null; showWhen?: ShowWhenRule | null }[] | null;
+  refPrefix?: string | null;
   totalLabel?: string | null;
   items?: KpiGridItem[] | null;
   includeSeverities?: string[] | null;

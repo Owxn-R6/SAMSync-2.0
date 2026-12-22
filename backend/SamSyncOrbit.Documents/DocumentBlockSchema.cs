@@ -161,6 +161,10 @@ public sealed class DocumentBlock
     /// <summary>Column field to add up into a total row (for example days of effort). Non-numbers count as 0.</summary>
     public string? TotalField { get; set; }
     public string? TotalLabel { get; set; }
+    /// <summary>Rows written into the template itself, each with its own rule. Used instead of CollectionPath.</summary>
+    public List<TemplateTableRow>? StaticRows { get; set; }
+    /// <summary>With StaticRows: the "ref" column is numbered prefix001, prefix002... over the rows that show.</summary>
+    public string? RefPrefix { get; set; }
 
     // KpiGrid
     public List<KpiGridItem>? Items { get; set; }
@@ -176,6 +180,21 @@ public sealed class DocumentBlock
     public string? ProjectedDaysTemplate { get; set; }
     public string? ActualDatesTemplate { get; set; }
     public string? CommentsTemplate { get; set; }
+
+    /// <summary>False when the block's rule fails, or it has template rows and none of them show.</summary>
+    public bool IsShown(IReadOnlyDictionary<string, List<string>> answers)
+        => ShowWhenRule.Matches(ShowWhen, answers) &&
+           (StaticRows is not { Count: > 0 } ||
+            StaticRows.Any(r => r is { Band: null } && ShowWhenRule.Matches(r.ShowWhen, answers)));
+}
+
+public sealed class TemplateTableRow
+{
+    /// <summary>Column field to text; {{...}} tokens are filled.</summary>
+    public Dictionary<string, string> Cells { get; set; } = [];
+    /// <summary>When set, the row is an unnumbered sub-heading across the table.</summary>
+    public string? Band { get; set; }
+    public ShowWhenRule? ShowWhen { get; set; }
 }
 
 public sealed class CoverMetadataPair
@@ -202,6 +221,10 @@ public sealed class RepeatingTableColumn
     public string? NestedCollectionPath { get; set; }
     public List<RepeatingTableColumn>? NestedColumns { get; set; }
     public string? Format { get; set; }
+    /// <summary>Answer-based rule; null means the column always shows.</summary>
+    public ShowWhenRule? ShowWhen { get; set; }
+    /// <summary>Add this column up in the total row (template rows only).</summary>
+    public bool Total { get; set; }
 }
 
 public sealed class KpiGridItem
