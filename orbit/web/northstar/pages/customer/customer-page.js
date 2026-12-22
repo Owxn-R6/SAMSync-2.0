@@ -6,7 +6,7 @@
      teams   Every team: one line from each team this person can see. TO CHANGE A TEAM'S LINE: sees in that team's team.js
      who     People: at Softcat and at the customer
    Things looked at now and then, such as cases and how the score is made up, are folded under the tab they belong to (fold).
-   Somebody still being set up has their own page: setupPage in in-setup.js.
+   Somebody still being set up has their own page: setupPage in in-setup.js. So does a managed customer opened from SAM Intelligence: svPage in teams/sam-intelligence/service-page.js.
    CAREFUL: c.th is empty for a customer ORBIT hasn't measured, and c.th.score can be empty when too little of it could be read. scored(c) checks both */
 
 // What's open on the page: n whose page · tab · ticks the jobs ticked, by key · fix the job that's open · folds the folds that are open
@@ -18,12 +18,12 @@ const CTABS = [['fix', 'What to fix', (c) => fixTab(c)], ['trail', 'How it got h
 const custTabs = () => CTABS.filter(([k]) => k !== 'teams' || seen().length > 1);
 
 function story() {
-  const c = find(S.cust); if (inSetup(c)) return setupPage(c);
+  const c = find(S.cust); if (inSetup(c)) return setupPage(c); if (svOn(c)) return svPage(c);
   const v = custView(), tabs = custTabs(), at = tabs.find((t) => t[0] === v.tab) || tabs[0], x = c.th, dev = x && x.devices ? x.devices : CUST.includes(c) ? c.dev : 0;
   return `${emberTop(c)}<div class="cl-page"><div class="crumb"><button data-act="back">${backTo()}</button> / ${E(c.n)}</div>${signedNote(c)}
     <div class="cl-top reveal"><div class="cl-say">${logoOf(c) ? custBadge(c, true) : ''}<h1 class="display">${E(c.n)}</h1><p class="cl-lead">${leadOf(c)}</p>
       <div class="meta">${hotPill(c)}${platPills(c)}${dev ? `<span class="pill">${dev.toLocaleString('en-GB')} devices</span>` : ''}</div>
-      <div class="acts">${presentBtn(c)}${ssOpen(c)}${packBtn(c)}<button class="btn q" data-act="settings" data-c="${E(c.n)}">${ic('gear')}Settings</button></div></div>${scored(c) ? ringBox(c) : ''}</div>
+      <div class="acts">${svSwap(c, true)}${presentBtn(c)}${ssOpen(c)}${packBtn(c)}<button class="btn q" data-act="settings" data-c="${E(c.n)}">${ic('gear')}Settings</button></div></div>${scored(c) ? ringBox(c) : ''}</div>
     <div class="cl-tabs reveal" style="--i:1" role="tablist" aria-label="${E(c.n)}">${tabs.map(([k, l]) => `<button role="tab" id="ct-${k}" data-ctab="${k}" aria-selected="${k === at[0]}" aria-controls="cpanel" tabindex="${k === at[0] ? 0 : -1}">${l}</button>`).join('')}</div>
     <div id="cpanel" class="reveal" style="--i:2" role="tabpanel" aria-labelledby="ct-${at[0]}">${at[2](c)}</div></div>`;
 }
@@ -42,7 +42,7 @@ const RING_C = 2 * Math.PI * 88;
 const ringArt = (v, full) => `<circle class="trk" cx="100" cy="100" r="88"/>${arc(100, 88, healthLvl(v), v, 'fg', `stroke-dasharray="${RING_C}" stroke-dashoffset="${full ? RING_C * (1 - v / 100) : RING_C}" data-off="${RING_C * (1 - v / 100)}"`)}`;
 // The score they'd have with what's ticked, or today's. Also gives the light behind the page its colour (lightMood in shared/light.js)
 const custScore = (c) => scoreWith(c.th, ticked(c).map((f) => f.key));
-const custBand = (c) => (ticked(c).length ? healthLvl(custScore(c).score) : thBand(c.th));
+const custBand = (c) => (svOn(c) && !S.set ? svRead(c).band : ticked(c).length ? healthLvl(custScore(c).score) : thBand(c.th));
 // Ticks only count while What to fix is showing: on the other tabs the ring is today's score again. Jobs that have since been fixed don't count as ticked any more
 const ticked = (c) => (S.cv && S.cv.n === c.n && S.cv.tab === 'fix' ? toFix(c.th).filter((f) => S.cv.ticks.includes(f.key)) : []);
 const ringWord = (c, v) => (ticked(c).length ? 'if you fix these' : BAND_WORD[healthLvl(v)]);

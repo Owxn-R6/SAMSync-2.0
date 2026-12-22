@@ -23,7 +23,7 @@ function enter(r) { TOKEN = r.token || TOKEN; setMe(r.me); takeSamSync(r.samsync
 function leave(msg) {
   TEMP = null;
   ['raisewrap', 'pmodal', 'askwrap', 'peek', 'ideawrap'].forEach((id) => document.getElementById(id)?.remove());
-  closePaint(); TOKEN = ''; REV = 0; LAST = []; WAS = []; liveClear(); closeLook(true); takeSamSync(null); hydrate({});
+  wsForget(); closePaint(); TOKEN = ''; REV = 0; LAST = []; WAS = []; liveClear(); closeLook(true); takeSamSync(null); hydrate({});
   go(() => { Object.keys(S).forEach((k) => delete S[k]); Object.assign(S, FRESH, { gmsg: msg || '' }); });
   setTimeout(gateFocus, 60);
 }

@@ -157,7 +157,7 @@ static class WebTests
             Check("Undo only puts back a customer's settings or Team colours, and never when somebody else has saved since", raw.Contains("const UNDOABLE = ['am', 'align', 'rules', 'logos', 'svc', 'looks'];") && raw.Contains("UNDOABLE.includes(w[0]) && !w[3]") && raw.Contains("if (u.rev !== REV)"));
             Check("signing out empties the Live pill, so the next person never sees it", raw.Contains("WAS = []; liveClear(); closeLook(true); takeSamSync(null);") && raw.Contains("log: [], next: [] }); liveSaid.textContent = ''; UNDO = null;"));
             Check("the light stays still for less movement, and stops when nobody can see it", raw.Contains("lightSlow()) || matchMedia('(prefers-reduced-motion: reduce)').matches") && raw.Contains("!document.hidden && !document.body.matches('.pr-open, .pack-open')"));
-            Check("a number that opens is always the sum of who's behind it", Regex.Matches(raw, @"const total = \(w\) =>").Count == 1 && raw.Contains("total(save), 'gbp', 'spare licences at renewal', 'good', save]") && !Regex.IsMatch(raw, @"kpis: \(\) => [^\n]*CUST\.reduce"));
+            Check("a number that opens is always the sum of who's behind it", Regex.Matches(raw, @"const total = \(w\) =>").Count == 1 && raw.Contains("['Average service score', total(avg), '', 'out of 100', '', avg]") && !Regex.IsMatch(raw, @"kpis: \(\) => [^\n]*CUST\.reduce"));
             // 22 Dec 2026: clean pages ("not messy"), the Ask box, and Team colours for admins
             Func<string, string> file = name => { int from = raw.IndexOf("// " + name + "\n", StringComparison.Ordinal); if (from < 0) return ""; var next = new Regex(@"^// (shared|pages|teams)/\S+\.js$|^// start\.js$", RegexOptions.Multiline).Match(raw, from + 5); return raw.Substring(from, (next.Success ? next.Index : raw.Length) - from); };
             string ask = file("pages/ask-rules.js") + file("pages/search.js"), paint = file("pages/team-colours.js"), light = file("shared/light.js");
@@ -172,14 +172,23 @@ static class WebTests
             Check("next to SAMSync there's no People & access or Sources: the admin console and SAMSync do those jobs", raw.Contains("const adminPages = () => ME.admin && OUTSIDE !== 'samsync';")
                 && raw.Contains("${adminPages() ? `${nav('people', 'shield', 'People & access')}${nav('sources', 'plug', 'Sources')}` : ''}${canPaint() ? paintNav() : ''}")
                 && raw.Contains("!adminPages() && (S.view === 'people' || S.view === 'sources')") && raw.Contains("if (adminPages()) S.view = 'sources';"));
+            // 22 Dec 2026: SAM Intelligence's service score and workshop mode. The customer watches the workshop, so it never shows the score, and nothing goes straight back to the page that does
+            string shop = file("teams/sam-intelligence/workshop.js"), service = file("teams/sam-intelligence/service-score.js") + file("teams/sam-intelligence/service-page.js"); int first = shop.IndexOf("---------- 1. what we've saved you", StringComparison.Ordinal), after = shop.IndexOf("OPENING, MOVING AND FINISHING", StringComparison.Ordinal);
+            string slides = first < 0 || after < first ? "" : shop.Substring(first, after - first);
+            Check("nothing the customer sees in a workshop has the service score in it, or who's behind", slides.Length > 5000 && !Regex.IsMatch(slides, @"\.(score|band|gain|late|jobs|items|was|now)\b|SV_WORDS|svPts|svWho|svLead"));
+            Check("every way out of a workshop shows a cover first, and only the cover's Close button takes it away", Regex.Matches(shop, @"closeWorkshop\(\)").Count == 4 && shop.Contains("if (WS.cover) closeWorkshop(); else wsBack();") && shop.Contains("else if (WS.cover) closeWorkshop();") && shop.Contains("function wsForget() { WS.bye = false; closeWorkshop();")
+                && shop.Contains("else if (on('wsclose')) wsLeave();") && shop.Contains("else if (k === 'Escape') wsLeave();") && shop.Contains("WS.full = false; wsLeave(); }"));
+            Check("ORBIT never decides who does a job or by when", shop.Contains("{ yes, who: '', when: '' }") && shop.Contains("(!p.yes || !!(p.who && p.when))"));
+            Check("signing out closes the workshop and forgets what was being decided", raw.Contains("wsForget(); closePaint(); TOKEN = '';") && raw.Contains("fill(SVKEPT, d.service)"));
+            Check("there's still only one health score: this one is a service score, and says customers never see it", service.Contains("Technical health is still the only health score") && !Regex.IsMatch(service, "service health", RegexOptions.IgnoreCase) && service.Contains("Customers never see it."));
             Check("the stylesheet is every stylesheet, and browsers keep it", Get("/northstar/" + css, kim) == 200 && last.Headers.CacheControl.ToString().Contains("immutable") && raw.StartsWith("/* styles/01-base.css */") && raw.Contains("/* styles/22-motion.css */"));
             Check("pages have no glow of their own: the moving light behind them does that", !raw.Contains(".cpage::before") && !raw.Contains(".teampage::before") && raw.Contains("#light { position: fixed;"));
             Check("the Live pill never shows over Present, where a customer may be looking", raw.Contains("body.pr-open #live,"));
             Check("a printed review pack is white A4, even when ORBIT is dark", raw.Contains("@page { size: A4;") && raw.Contains("html:has(body.pack-open) { color-scheme: light !important; background: #fff !important; }"));
-            // The new look's stylesheets, 24 to 29, come after the bars, so none of them may touch how a bar or ring is coloured
+            // The new look's stylesheets, 24 to 29, and SAM Intelligence's two come after the bars, so none of them may touch how a bar or ring is coloured
             string afterBars = raw.Substring(raw.IndexOf("/* styles/24-new-look.css */", StringComparison.Ordinal));
             Check("the glowing bars come after every older stylesheet, and the newer ones leave them alone, so nothing undoes them", raw.IndexOf("/* styles/23-glowing-bars.css */", StringComparison.Ordinal) > raw.IndexOf("/* styles/22-review-pack.css */", StringComparison.Ordinal)
-                && Regex.Matches(afterBars, @"/\* (styles|teams)/").Count == 6 && !Regex.IsMatch(afterBars, @"\.fill\b|\.arc\b|\.litdot|--(glow|mid|lo|hi):"));
+                && Regex.Matches(afterBars, @"/\* (styles|teams)/").Count == 8 && !Regex.IsMatch(afterBars, @"\.fill\b|\.arc\b|\.litdot|--(glow|mid|lo|hi):"));
             Check("they still need a sign-in", Get("/northstar/" + js) == 401 && Get("/northstar/" + css) == 401);
             Check("asking for just the headers works, and sends no body", Send(HttpMethod.Head, "/northstar/" + js, kim) == 200 && last.Headers.CacheControl.ToString().Contains("immutable") && raw == "");
             Check("a made-up bundle name isn't found", Get("/northstar/orbit-000000000000.js", kim) == 404);

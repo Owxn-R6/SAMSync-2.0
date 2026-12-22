@@ -20,7 +20,7 @@ static class StoreTests
     static string[] List(params string[] l) { return l; }
     static string FiveWrong(string user) { return string.Join(",", Enumerable.Range(0, 5).Select(i => Ask("op", "login", "user", user, "pass", "wrong wrong").Code)); }
 
-    public static void Run() { People(); Console(); Connections(); Stored(); OneScore(); Past(); Looks(); Packs(); Cases(); }
+    public static void Run() { People(); Console(); Connections(); Stored(); OneScore(); Past(); Looks(); Service(); Packs(); Cases(); }
 
     // Stands in for the shared database: keeps the work in memory, and the log lines that came with it
     class Shared : ISavedWork
@@ -283,6 +283,46 @@ static class StoreTests
         Check("and allowed when it replaces what's there, in whatever order", over(turned, other).Ok && saved().Contains("#111111") && over(other, good()).Ok);
     }
 
+    // What SAM Intelligence ticks off, and what's decided in a workshop (22 Dec 2026). IsService in OrbitStore.cs says what may be kept
+    static void Service()
+    {
+        Section("SAM Intelligence's work for a managed customer, saved for everyone");
+        var work = new Shared(); var s = new OrbitStore(work, "samsync"); Visitor ivy = Someone("ivy", "Consultant", "SAM Intelligence"), eve = Someone("eve", "Consultant", "SAM Technical"), ann = Someone("ann", "ReadOnly", "SAM Intelligence"), oli = Someone("oli", "Admin", "Delivery");
+        Func<Visitor, object[], Answer> ask = (v, q) => { raw = s.Handle(Json.Write(With(q)), v); return new Answer(raw); };
+        var tokens = new[] { ivy, eve, ann, oli }.ToDictionary(v => v, v => ask(v, new object[] { "op", "enter" }).Text("token")); const string who = "Fabrikam Inc", job = "find|Adobe Acrobat Pro";
+        Func<Visitor, object, Answer> save = (v, value) => ask(v, new object[] { "op", "save", "token", tokens[v], "store", "service", "key", who, "value", value });
+        Func<string> saved = () => Json.Write(Json.Dict(Json.Dict(Json.Dict((Dictionary<string, object>)Json.Read(work.Kept), "data"), "service"), who));
+        Func<Dictionary<string, object>> asked = () => With("k", job, "ask", "Renew Adobe with fewer licences?", "why", "Nobody uses them.", "doing", "Renew Adobe with fewer licences", "tag", new object[] { "£6,800 to save", "g" }, "save", 6800);
+        Func<Dictionary<string, object>> shop = () => With("list", new object[] { asked() }, "picks", With(job, With("yes", true, "who", "Priya Shah", "when", "2027-01-15")), "next", "2027-01-19", "held", true, "i", 4, "step", 0, "was", 73, "now", 87);
+        Func<Dictionary<string, object>> good = () => With("m", "2026-12", "did", With("call", "2026-12-22", "buy.wait", "2026-12-20", "elp|Adobe", "2026-12-21"), "own", With("Adobe Acrobat Pro", With("who", "Priya Shah", "by", "2027-01-15"), "Oracle Java SE", With("left", "2026-12-22"), "Visio Plan 2", With("done", "2026-12-22")), "next", "2027-01-19", "ws", shop());
+        Check("SAM Intelligence can save it, and so can an admin", save(ivy, good()).Ok && saved().Contains("Priya Shah") && save(oli, good()).Ok);
+        ask(eve, new object[] { "op", "sync", "token", tokens[eve], "rev", 0 }); Check("and everybody gets it", raw.Contains("\"service\":{\"" + who + "\":{") && raw.Contains("Oracle Java SE"));
+        Check("no other team can change or clear it, or somebody who can only look", new object[] { good(), null }.All(v => save(eve, v).Code == "denied" && save(ann, v).Code == "denied") && saved().Contains("Priya Shah"));
+        // Each one takes a good one and changes one thing about it. where: which part, what: its name, value: what it's changed to
+        Func<string, string, object, bool> refused = (where, what, value) =>
+        {
+            var v = good(); var ws = Json.Dict(v, "ws"); var item = asked();
+            var part = where == "" ? v : where == "ws" ? ws : where == "item" ? item : where == "pick" ? Json.Dict(Json.Dict(ws, "picks"), job) : Json.Dict(v, where);
+            part[what] = value; if (where == "item") ws["list"] = new object[] { item };
+            return save(ivy, v).Code == "bad";
+        };
+        Check("only real days are kept", refused("did", "call", "yesterday") && refused("did", "call", "2026-02-31") && refused("did", "call", "2026-12-22\n") && refused("did", "call", 5) && refused("", "next", "Tuesday") && refused("", "m", "2026-13") && refused("", "m", null) && refused("ws", "next", "soon") && refused("pick", "when", "later"));
+        Check("only things ORBIT knows can be ticked off", refused("did", "score", "2026-12-22") && refused("did", "elp|", "2026-12-22") && refused("did", "elp|<b>", "2026-12-22") && refused("did", "find|x", "2026-12-22") && refused("", "did", null));
+        Check("something found has an owner and a day, or was left, or is done, and nothing else", refused("own", "X", With("who", "Priya Shah")) && refused("own", "X", With("who", " ", "by", "2027-01-15")) && refused("own", "X", With("who", new string('a', 81), "by", "2027-01-15"))
+            && refused("own", "X", With("left", "2026-12-22", "done", "2026-12-22")) && refused("own", "X", With()) && refused("own", "X", "Priya Shah") && refused("own", " ", With("left", "2026-12-22")));
+        var many = Enumerable.Range(0, 41).Select(i => { var x = asked(); x["k"] = "find|" + i; return (object)x; }).ToArray();
+        Check("a workshop is only what was asked and what they said", refused("ws", "score", 73) && refused("ws", "held", "yes") && refused("ws", "now", 101) && refused("ws", "was", -1) && refused("ws", "list", null) && refused("ws", "list", new object[] { asked(), asked() }) && refused("ws", "list", many)
+            && refused("item", "tag", new object[] { "x", "g\" onclick=\"x" }) && refused("item", "tag", "g") && refused("item", "ask", new string('a', 301)) && refused("item", "save", -1) && refused("item", "extra", 1) && refused("pick", "yes", 1) && refused("pick", "score", 73) && refused("", "ws", "x"));
+        var stranger = good(); Json.Dict(Json.Dict(stranger, "ws"), "picks")["find|Nothing"] = With("yes", false);
+        Check("an answer to something that wasn't asked is refused, and so is anything else", save(ivy, stranger).Code == "bad" && save(ivy, "x").Code == "bad" && save(ivy, With()).Code == "bad" && refused("", "extra", 1));
+        var quiet = good(); quiet["ws"] = null; quiet["next"] = ""; Check("a month with no workshop yet is fine", save(ivy, quiet).Ok && save(ivy, good()).Ok);
+        var half = good(); var hw = Json.Dict(half, "ws"); hw["held"] = false; hw.Remove("was"); hw.Remove("now"); Json.Dict(hw, "picks")[job] = With("yes", true, "who", "", "when", ""); Check("and so is one that isn't finished", save(ivy, half).Ok);
+        Func<object, object, Answer> over = (was, v) => ask(ivy, new object[] { "op", "save", "token", tokens[ivy], "store", "service", "key", who, "value", v, "was", was });
+        Check("a save that would undo somebody else's is refused, and allowed once the page has theirs", over(good(), quiet).Code == "again" && over(half, good()).Ok);
+        Check("the log says whose it was", work.Lines.Any(l => l.Action == "ServiceScoreSaved" && l.What == "Saved the managed service work for " + who && l.Customer == who));
+        ask(oli, new object[] { "op", "save", "token", tokens[oli], "store", "cust", "key", who, "value", null }); Check("removing the customer removes it", saved() == "null");
+    }
+
     static void Console()
     {
         var work = new Shared(); store = new OrbitStore(work, "samsync") { AdminSite = "https://admin.example/" };
@@ -301,7 +341,7 @@ static class StoreTests
         eve = who("eve", "Consultant", "SAM Technical"); Check("a new team there works here straight away, without signing in again", save(eve, eves, "align", "X Ltd", "Eve").Ok);
         eve = who("eve", "Admin", "SAM Technical"); Check("so does becoming an admin", ask(eve, new object[] { "op", "sync", "token", eves }).Yes("me", "admin") && save(eve, eves, "cust", "Y Ltd", With("plats", new string[0])).Ok);
         eve = who("eve", "ReadOnly", "SAM Technical"); Check("and losing it", save(eve, eves, "cust", "Y Ltd", null).Code == "denied" && !ask(eve, new object[] { "op", "sync", "token", eves }).Yes("me", "admin"));
-        Check("ReadOnly can look at everything and change nothing", ask(eve, new object[] { "op", "sync", "token", eves }).Yes("me", "view") && new[] { "cust", "plats", "am", "svc", "align", "rules", "logos", "raised", "looks" }.All(s => save(eve, eves, s, "X Ltd", "x").Code == "denied") && save(eve, eves, "am", "X Ltd", null).Code == "denied");
+        Check("ReadOnly can look at everything and change nothing", ask(eve, new object[] { "op", "sync", "token", eves }).Yes("me", "view") && new[] { "cust", "plats", "am", "svc", "align", "rules", "logos", "raised", "looks", "service" }.All(s => save(eve, eves, s, "X Ltd", "x").Code == "denied") && save(eve, eves, "am", "X Ltd", null).Code == "denied");
         Check("a role ORBIT doesn't know is treated the same", enter(who("odd", "Owner", "SAM Technical")).Yes("me", "view") && enter(who("odd", null, null)).Yes("me", "view") && enter(who("odd", "admin ", "")).Yes("me", "view") && !enter(who("odd", "admin", "")).Yes("me", "admin"));
         Section("What's New on the Briefing");
         Func<Visitor, string, string, Answer> news = (v, t, s) => ask(v, new object[] { "op", "news.seen", "token", t, "seen", s });

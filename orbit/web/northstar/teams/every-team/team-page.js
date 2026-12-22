@@ -6,12 +6,13 @@ function countUp(quiet) {
   document.querySelectorAll('[data-count]').forEach((el) => { const to = +el.dataset.count, fmt = el.dataset.fmt, t0 = performance.now() - (quiet ? 1e4 : 0), d = 800;
     const f = (now) => { const p = Math.min(1, (now - t0) / d), v = to * (1 - Math.pow(1 - p, 3)); el.textContent = fmt === 'gbp' ? gbp(Math.round(v)) : Math.round(v).toLocaleString('en-GB') + (fmt === 'pct' ? '%' : ''); if (p < 1) requestAnimationFrame(f); }; requestAnimationFrame(f); });
 }
-// The standard page: numbers, any extra card, three lists, then the customer table. A team that needs its own layout can have its own page, the way SAM Technical does on the next lines
+// The standard page: numbers, any extra card, three lists, then the customer table. A team that needs its own layout can have its own page, the way SAM Technical and SAM Intelligence do on the next lines
 function team() {
   const T = TEAMS.find((x) => x.k === S.team);
   // A choice from the team's drop-down has its own page (team-menu.js). Anything else is the team's main page
   const sub = S.tt && T.menu.includes(S.tt) && TEAM_PAGES[S.tt](T); if (sub) return sub;
   if (T.k === 'tech' && TH) return techTeam(T);
+  if (T.page) return T.page(T);
   // The table shows the first 12 by that team's own order. The full list is in Customers
   const cols = T.cols, rows = CUST.slice().sort(T.sort).slice(0, 12);
   return `<div class="teampage" style="--tc:${T.c}"><div class="ph reveal"><div><div class="eyebrow tc">Team${T.k === ME.home ? ' · yours' : ''}</div><h1 class="display">${T.n}</h1><p>${T.job}</p></div></div>
@@ -24,7 +25,7 @@ function team() {
 }
 
 /* ---------- its three lists, one at a time (22 Dec 2026: "clean, not messy") ---------- */
-// at: the list that's showing · all: the customer table is unfolded. It starts again for each team
+// at: the list that's showing · all: the customer table is unfolded, more: the list shows everybody, not just the first few. It starts again for each team
 const teamView = () => (S.tw && S.tw.k === S.team ? S.tw : (S.tw = { k: S.team, at: null, all: false }));
 // Until somebody chooses, it's the first list with anything in it
 const teamAt = (L) => { const v = teamView(); return v.at == null ? Math.max(0, L.findIndex((a) => a[2].length)) : v.at; };
@@ -36,12 +37,14 @@ function teamLists(T) {
 }
 // A row can be clicked when it names a real customer, as the fifth thing in the row or else the first
 function teamRows([, what, rows]) {
+  const { more } = teamView();
   const row = (r) => { const c = find(r[4] || r[0]), tag = c ? 'button' : 'div'; return `<${tag} class="cl-row ${c ? '' : 'static'}" ${c ? `data-c="${E(c.n)}" data-open="1"` : ''}>${c && c.n === r[0] ? custBadge(c) : ''}<span class="cl-why"><b>${E(r[0])}</b><small>${E(r[1])}</small></span><span class="pill ${r[3] || ''}">${E(r[2])}</span>${c ? '<span class="chev">›</span>' : ''}</${tag}>`; };
-  return `<header><small>${what[0].toUpperCase()}${what.slice(1)}</small></header>${rows.map(row).join('') || '<p class="cl-none">Nothing here right now.</p>'}`;
+  return `<header><small>${what[0].toUpperCase()}${what.slice(1)}</small></header>${(more ? rows : few(rows)).map(row).join('') || '<p class="cl-none">Nothing here right now.</p>'}${!more && few(rows).length < rows.length ? `<button class="cl-more" data-tmoreall="1">Show all ${rows.length}</button>` : ''}`;
 }
 document.addEventListener('click', (e) => {
-  const b = e.target.closest('[data-ttab]'), box = document.getElementById('tpanel'); if (!b || !box) return; const L = teamOf(S.team).areas(), was = teamAt(L), at = +b.dataset.ttab; if (at === was) return; teamView().at = at;
+  const b = e.target.closest('[data-ttab]'), box = document.getElementById('tpanel'); if (!b || !box) return; const L = teamOf(S.team).areas(), was = teamAt(L), at = +b.dataset.ttab; if (at === was) return; Object.assign(teamView(), { at, more: false });
   document.querySelectorAll('[data-ttab]').forEach((x) => { x.setAttribute('aria-selected', x === b); x.tabIndex = x === b ? 0 : -1; }); box.classList.remove('reveal'); box.setAttribute('aria-labelledby', b.id); box.innerHTML = teamRows(L[at]);
   if (!calm()) box.animate([{ opacity: 0, transform: `translateX(${at > was ? 18 : -18}px)` }, { opacity: 1, transform: 'none' }], { duration: 240, easing: EASE });
 });
+document.addEventListener('click', (e) => { if (!e.target.closest('[data-tmoreall]')) return; teamView().more = true; const L = teamOf(S.team).areas(), box = document.getElementById('tpanel'); box.innerHTML = teamRows(L[teamAt(L)]); box.querySelectorAll('.cl-row')[FEW]?.focus({ preventScroll: true }); });
 document.addEventListener('toggle', (e) => { if (e.target.dataset && e.target.dataset.ttable) teamView().all = e.target.open; }, true);
