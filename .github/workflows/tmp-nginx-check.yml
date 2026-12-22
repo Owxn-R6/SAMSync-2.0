@@ -1,0 +1,30 @@
+name: Temporary nginx image check
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build, run and request pages
+        run: |
+          docker build -t site frontend
+          docker build -t orbit orbit-frontend
+          docker network create n
+          docker run -d --name site --network n -p 8081:8080 site
+          docker run -d --name orbit --network n -p 8082:8080 -e API_UPSTREAM_URL=http://site:8080 orbit
+          sleep 3
+          for url in localhost:8081/ localhost:8081/some/deep/link localhost:8082/; do
+            curl -fsS "http://$url" > page.html
+            grep -q '<div id="root"' page.html
+            echo "OK $url"
+          done
+      # Same pinned scanner as security-scan.yml. Report only
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with: { image-ref: site, scanners: vuln, severity: 'HIGH,CRITICAL', exit-code: '0' }
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with: { image-ref: orbit, scanners: vuln, severity: 'HIGH,CRITICAL', exit-code: '0' }
