@@ -77,7 +77,11 @@ function loadInitialState(): StoredStudioState {
 
 export const PageContentProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { role, authStatus } = useRole();
-  const [state, setState] = useState<StoredStudioState>(loadInitialState);
+  const isDemo = authStatus === 'local_demo';
+  // Signed in, pages come from the API only and aren't kept in the browser (issues #211, #213)
+  const [state, setState] = useState<StoredStudioState>(() =>
+    isDemo ? loadInitialState() : { overrides: {}, customPages: [] }
+  );
   const isFirstRender = useRef(true);
 
   useEffect(() => {
@@ -108,12 +112,13 @@ export const PageContentProvider: React.FC<{ children: React.ReactNode }> = ({ c
       isFirstRender.current = false;
       return;
     }
+    if (!isDemo) return;
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch {
       // Ignore quota errors
     }
-  }, [state]);
+  }, [state, isDemo]);
 
   const getOverride = (routePath: string) => state.overrides[routePath];
 

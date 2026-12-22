@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { CSRF_HEADER, isLocalDevHost } from '../api/client';
 import { AppUser, AuthUser, ImpersonationInfo, RoleName } from '../types';
+import { clearCustomerData } from './clearCustomerData';
 
 export type PermissionAction =
   | 'accounts:write'
@@ -216,11 +217,14 @@ export const RoleProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     void getInitialAuthCheck().then((result) => {
       if (!active) return;
+      // Covers a session that expired while the app was closed, and copies left by earlier versions
+      if (result.status !== 'local_demo') clearCustomerData();
       setUser(result.user);
       setAuthStatus(result.status);
     });
 
     const onUnauthorized = () => {
+      clearCustomerData();
       setUser(null);
       setDemoImpersonation(null);
       setDemoImpersonatedUser(null);
@@ -268,6 +272,7 @@ export const RoleProvider: React.FC<{ children: React.ReactNode }> = ({ children
         headers: { ...CSRF_HEADER },
       });
     } finally {
+      clearCustomerData();
       setUser(null);
       setDemoImpersonation(null);
       setDemoImpersonatedUser(null);
