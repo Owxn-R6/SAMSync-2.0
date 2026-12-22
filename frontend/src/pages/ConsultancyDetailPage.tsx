@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, Plus, RotateCcw, Save } from 'lucide-react';
 import { useRole } from '../auth/RoleContext';
 import { CommentThread } from '../components/CommentThread';
@@ -27,7 +27,6 @@ const projectDocColumns: TableColumn<SamDocument>[] = [
 
 export const ConsultancyDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
-  const navigate = useNavigate();
   const { can } = useRole();
   const { showToast } = useToast();
   const {
@@ -481,12 +480,12 @@ export const ConsultancyDetailPage: React.FC = () => {
               <SortFilterHead table={docTable} />
               <tbody>
                 {docTable.rows.map((d) => (
-                  <tr
-                    key={d.id}
-                    className="clickable"
-                    onClick={() => navigate(`/documents/${d.id}`)}
-                  >
-                    <td style={{ fontWeight: 600, color: 'var(--accent)' }}>{d.documentName}</td>
+                  <tr key={d.id}>
+                    <td style={{ fontWeight: 600, color: 'var(--accent)' }}>
+                      <Link to={`/documents/${d.id}`} className="table-link">
+                        {d.documentName}
+                      </Link>
+                    </td>
                     <td>{d.format}</td>
                     <td>
                       <span className={`badge ${d.status === 'Final' ? 'badge-green' : 'badge-amber'}`}>

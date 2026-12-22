@@ -140,8 +140,8 @@ export const CaseDetailPage: React.FC = () => {
         <div className="card-body">
           <div className="form-grid">
             <div className="form-group">
-              <label>Case Number</label>
-              <input className="input" disabled value={draft.caseNumber} />
+              <label htmlFor="case-number">Case Number</label>
+              <input id="case-number" className="input" disabled value={draft.caseNumber} />
             </div>
             <div className="form-group" style={{ justifyContent: 'flex-end' }}>
               <label
@@ -165,8 +165,8 @@ export const CaseDetailPage: React.FC = () => {
             </div>
             {/* ServiceNow ID hidden for now (Owen, ServiceNow test). The sync still saves it. */}
             <div className="form-group">
-              <label>Customer</label>
-              <select
+              <label htmlFor="case-customer">Customer</label>
+              <select id="case-customer"
                 className="select"
                 disabled={!canWrite}
                 value={draft.accountId}
@@ -180,8 +180,8 @@ export const CaseDetailPage: React.FC = () => {
               </select>
             </div>
             <div className="form-group">
-              <label>Contact</label>
-              <input
+              <label htmlFor="case-contact">Contact</label>
+              <input id="case-contact"
                 className="input"
                 disabled={!canWrite}
                 value={draft.contactName}
@@ -189,8 +189,8 @@ export const CaseDetailPage: React.FC = () => {
               />
             </div>
             <div className="form-group">
-              <label>Assigned User</label>
-              <input
+              <label htmlFor="case-assigned-user">Assigned User</label>
+              <input id="case-assigned-user"
                 className="input"
                 disabled={!canWrite}
                 value={draft.assignedUser}
@@ -198,8 +198,8 @@ export const CaseDetailPage: React.FC = () => {
               />
             </div>
             <div className="form-group">
-              <label>Priority</label>
-              <select
+              <label htmlFor="case-priority">Priority</label>
+              <select id="case-priority"
                 className="select"
                 disabled={!canWrite}
                 value={draft.priority}
@@ -215,8 +215,8 @@ export const CaseDetailPage: React.FC = () => {
               </select>
             </div>
             <div className="form-group">
-              <label>State</label>
-              <select
+              <label htmlFor="case-state">State</label>
+              <select id="case-state"
                 className="select"
                 disabled={!canWrite}
                 value={draft.state}
@@ -287,8 +287,8 @@ export const CaseDetailPage: React.FC = () => {
               </select>
             </div>
             <div className="form-group full">
-              <label>Short Description</label>
-              <input
+              <label htmlFor="case-short-description">Short Description</label>
+              <input id="case-short-description"
                 className="input"
                 disabled={!canWrite}
                 value={draft.shortDescription}
@@ -296,8 +296,8 @@ export const CaseDetailPage: React.FC = () => {
               />
             </div>
             <div className="form-group full">
-              <label>Description</label>
-              <textarea
+              <label htmlFor="case-description">Description</label>
+              <textarea id="case-description"
                 className="textarea"
                 rows={3}
                 disabled={!canWrite}
@@ -306,8 +306,8 @@ export const CaseDetailPage: React.FC = () => {
               />
             </div>
             <div className="form-group full">
-              <label>Close Notes</label>
-              <textarea
+              <label htmlFor="case-close-notes">Close Notes</label>
+              <textarea id="case-close-notes"
                 className="textarea"
                 rows={3}
                 disabled={!canWrite}
@@ -316,8 +316,8 @@ export const CaseDetailPage: React.FC = () => {
               />
             </div>
             <div className="form-group">
-              <label>Vendor Reference</label>
-              <input className="input" disabled value={draft.customerReference ?? ''} placeholder="Not raised with a vendor" />
+              <label htmlFor="case-vendor-reference">Vendor Reference</label>
+              <input id="case-vendor-reference" className="input" disabled value={draft.customerReference ?? ''} placeholder="Not raised with a vendor" />
               {vendorRefsIn(draft.customerReference)
                 .map((ref) => findVendorCase(cases, ref))
                 .filter((vendorCase) => vendorCase !== undefined)
@@ -333,12 +333,12 @@ export const CaseDetailPage: React.FC = () => {
                 ))}
             </div>
             <div className="form-group">
-              <label>Opened At</label>
-              <input className="input" disabled value={draft.openedAt} />
+              <label htmlFor="case-opened-at">Opened At</label>
+              <input id="case-opened-at" className="input" disabled value={draft.openedAt} />
             </div>
             <div className="form-group">
-              <label>Updated On SN</label>
-              <input
+              <label htmlFor="case-updated-on-sn">Updated On SN</label>
+              <input id="case-updated-on-sn"
                 className="input"
                 disabled
                 value={draft.isVendorCase ? '' : draft.updatedOnSn}

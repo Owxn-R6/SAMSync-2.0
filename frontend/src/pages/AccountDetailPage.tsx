@@ -1039,12 +1039,12 @@ export const AccountDetailPage: React.FC = () => {
               <SortFilterHead table={projectTable} />
               <tbody>
                 {projectTable.rows.map((p) => (
-                  <tr
-                    key={p.id}
-                    className="clickable"
-                    onClick={() => navigate(`/consultancy/${p.id}`)}
-                  >
-                    <td style={{ fontWeight: 600, color: 'var(--accent)' }}>{p.projectName}</td>
+                  <tr key={p.id}>
+                    <td style={{ fontWeight: 600, color: 'var(--accent)' }}>
+                      <Link to={`/consultancy/${p.id}`} className="table-link">
+                        {p.projectName}
+                      </Link>
+                    </td>
                     <td>{p.workType}</td>
                     <td>{p.consultant}</td>
                     <td>
@@ -1232,12 +1232,12 @@ export const AccountDetailPage: React.FC = () => {
               <SortFilterHead table={docTable} />
               <tbody>
                 {docTable.rows.map((d) => (
-                  <tr
-                    key={d.id}
-                    className="clickable"
-                    onClick={() => navigate(`/documents/${d.id}`)}
-                  >
-                    <td style={{ fontWeight: 600, color: 'var(--accent)' }}>{d.documentName}</td>
+                  <tr key={d.id}>
+                    <td style={{ fontWeight: 600, color: 'var(--accent)' }}>
+                      <Link to={`/documents/${d.id}`} className="table-link">
+                        {d.documentName}
+                      </Link>
+                    </td>
                     <td>{d.format}</td>
                     <td>{d.projectName}</td>
                     <td>{d.consultant}</td>
@@ -1273,9 +1273,11 @@ export const AccountDetailPage: React.FC = () => {
                 <SortFilterHead table={caseTable} />
                 <tbody>
                   {caseTable.rows.map((c) => (
-                    <tr key={c.id} className="clickable" onClick={() => navigate(`/cases/${c.id}`)}>
+                    <tr key={c.id}>
                       <td style={{ fontWeight: 600, color: 'var(--accent)' }}>
-                        {c.caseNumber}
+                        <Link to={`/cases/${c.id}`} className="table-link">
+                          {c.caseNumber}
+                        </Link>
                         {c.isVendorCase && (
                           <span className="badge badge-amber" style={{ marginLeft: 6 }} title="Vendor case">
                             Vendor

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { SortFilterHead } from '../components/TableControls';
 import { useTableControls } from '../components/useTableControls';
@@ -17,7 +17,6 @@ const taskColumns: TableColumn<ConsultancyTask>[] = [
 
 export const TasksPage: React.FC = () => {
   const { tasks } = useSamSyncData();
-  const navigate = useNavigate();
   const [statusFilter, setStatusFilter] = useState('All');
 
   const filtered = tasks.filter((t) => statusFilter === 'All' || t.status === statusFilter);
@@ -58,12 +57,12 @@ export const TasksPage: React.FC = () => {
               <SortFilterHead table={table} />
               <tbody>
                 {table.rows.map((t) => (
-                  <tr
-                    key={t.id}
-                    className="clickable"
-                    onClick={() => navigate(`/consultancy/${t.projectId}`)}
-                  >
-                    <td style={{ fontWeight: 600 }}>{t.taskName}</td>
+                  <tr key={t.id}>
+                    <td style={{ fontWeight: 600 }}>
+                      <Link to={`/consultancy/${t.projectId}`} className="table-link">
+                        {t.taskName}
+                      </Link>
+                    </td>
                     <td style={{ color: 'var(--accent)', fontWeight: 600 }}>{t.projectName}</td>
                     <td>{t.assignedTo}</td>
                     <td>{t.bookedDate}</td>
