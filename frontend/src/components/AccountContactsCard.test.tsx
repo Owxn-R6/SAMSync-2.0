@@ -76,6 +76,16 @@ describe('AccountContactsCard', () => {
     expect(container.querySelector('[role="status"]')?.textContent).toBe('No contacts match your search.');
   });
 
+  it('lists Main then Backup first until a column is sorted', () => {
+    contacts[6].contactRole = 'Main';
+    contacts[7].contactRole = 'Backup';
+    act(() => root.render(<Harness key="roles" />));
+    expect(names().slice(0, 3)).toEqual(['Person 7', 'Person 8', 'Person 1']);
+    act(() => button('Name').click());
+    expect(names()[0]).toBe('Person 1');
+    contacts[6].contactRole = contacts[7].contactRole = '';
+  });
+
   it('keeps add and edit working', () => {
     act(() => button('Add').click());
     expect(onAdd).toHaveBeenCalled();

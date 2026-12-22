@@ -316,12 +316,6 @@ export const AccountDetailPage: React.FC = () => {
     );
   }
 
-  const accountContacts = contacts.filter((c) => c.accountId === sourceAccount.id);
-  // Main and Backup come from the API (ContactRoles.cs, the same rule ORBIT uses). Sample data without them falls back to the lead
-  const mainContact =
-    accountContacts.find((c) => c.contactRole === 'Main') ??
-    (accountContacts.some((c) => c.contactRole) ? undefined : accountContacts.find((c) => c.id === draft.primaryContactId) ?? accountContacts.find((c) => c.isLeadContact));
-  const backupContact = accountContacts.find((c) => c.contactRole === 'Backup');
   const myProducts = accountProducts.filter((p) => p.accountId === sourceAccount.id);
   const myRenewals = renewals.filter((r) => r.accountId === sourceAccount.id);
   const myProjects = projects.filter((p) => p.accountId === sourceAccount.id);
@@ -835,7 +829,7 @@ export const AccountDetailPage: React.FC = () => {
           <ActivitiesCard key={sourceAccount.id} accountId={sourceAccount.id} canWrite={canWrite} />
           <div className="card">
             <div className="card-header">
-              <h3>Timeline ({myNotes.length})</h3>
+              <h3>Notes ({myNotes.length})</h3>
             </div>
             <div className="card-body">
               <CommentThread
@@ -852,40 +846,6 @@ export const AccountDetailPage: React.FC = () => {
 
           {/* Column 3: Primary Contact + Contacts Subgrid */}
           <div>
-            <div className="card">
-              <div className="card-header">
-                <h3>Main and backup contacts</h3>
-              </div>
-              <div className="card-body">
-                {mainContact ? (
-                  <div style={{ display: 'grid', gap: 12 }}>
-                    {[
-                      { c: mainContact, label: 'Main', badge: 'badge-blue' },
-                      ...(backupContact ? [{ c: backupContact, label: 'Backup', badge: 'badge-gray' }] : []),
-                    ].map(({ c, label, badge }) => (
-                      <div key={c.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
-                        <span className={`badge ${badge}`} style={{ minWidth: 58, textAlign: 'center' }}>
-                          {label}
-                        </span>
-                        <div style={{ minWidth: 0 }}>
-                          <div style={{ fontWeight: 700, fontSize: 15 }}>{c.fullName}</div>
-                          <div style={{ fontSize: 12.5, color: 'var(--muted)' }}>
-                            {[c.applicationRole, c.email].filter(Boolean).join(' · ')}
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                    <div style={{ fontSize: 11.5, color: 'var(--muted)' }}>
-                      Main is ServiceNow&apos;s primary contact, or the lead contact if ServiceNow has none. Backup is the
-                      contact updated most recently after them.
-                    </div>
-                  </div>
-                ) : (
-                  <span style={{ color: 'var(--muted)' }}>No main contact yet. Tick a lead contact, or bring contacts in from ServiceNow.</span>
-                )}
-              </div>
-            </div>
-
             <AccountContactsCard
               key={sourceAccount.id}
               table={contactTable}
@@ -1254,7 +1214,7 @@ export const AccountDetailPage: React.FC = () => {
 
           <div className="card">
             <div className="card-header">
-              <h3>Intelligence Timeline Notes</h3>
+              <h3>Intelligence notes</h3>
             </div>
             <div className="card-body">
               <CommentThread

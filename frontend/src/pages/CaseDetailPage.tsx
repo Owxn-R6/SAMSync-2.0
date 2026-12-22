@@ -127,9 +127,8 @@ export const CaseDetailPage: React.FC = () => {
           <span style={{ color: 'var(--muted)' }}>/</span>
           <strong style={{ fontSize: 15 }}>{draft.caseNumber}</strong>
           <CopyButton value={draft.caseNumber} label="Copy case number" />
-          <span className={`badge ${draft.isActive ? 'badge-green' : 'badge-gray'}`}>
-            {draft.isActive ? 'Active' : 'Closed'}
-          </span>
+          {/* State is the status. A synced case can be closed while its State says otherwise, so only that is flagged. */}
+          {!draft.isActive && draft.state !== 'Closed' && <span className="badge badge-gray">Closed</span>}
           {draft.isVendorCase && <span className="badge badge-amber">Vendor Case</span>}
           {dirty && <span className="badge badge-amber">Unsaved Changes</span>}
           {changedElsewhere && (
@@ -160,10 +159,6 @@ export const CaseDetailPage: React.FC = () => {
         </div>
         <div className="card-body">
           <div className="form-grid">
-            <div className="form-group">
-              <label htmlFor="case-number">Case Number</label>
-              <input id="case-number" className="input" disabled value={draft.caseNumber} />
-            </div>
             <div className="form-group" style={{ justifyContent: 'flex-end' }}>
               <label
                 style={{ display: 'flex', alignItems: 'center', gap: 8 }}
@@ -244,7 +239,11 @@ export const CaseDetailPage: React.FC = () => {
                 className="select"
                 disabled={!canWrite}
                 value={draft.state}
-                onChange={(e) => patch({ state: e.target.value as SupportCase['state'] })}
+                onChange={(e) => {
+                  const state = e.target.value as SupportCase['state'];
+                  // Only a change of State moves the case in or out of the open lists. Resolved stays open, as in ServiceNow.
+                  patch({ state, isActive: state !== 'Closed' });
+                }}
               >
                 {!['Open', 'Awaiting Customer', 'Resolved', 'Closed'].includes(draft.state) && (
                   <option value={draft.state}>{draft.state}</option>
@@ -254,17 +253,6 @@ export const CaseDetailPage: React.FC = () => {
                 <option value="Resolved">Resolved</option>
                 <option value="Closed">Closed</option>
               </select>
-            </div>
-            <div className="form-group" style={{ justifyContent: 'flex-end' }}>
-              <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <input
-                  type="checkbox"
-                  disabled={!canWrite}
-                  checked={draft.isActive}
-                  onChange={(e) => patch({ isActive: e.target.checked })}
-                />
-                Active Case
-              </label>
             </div>
             <div className="form-group">
               <label htmlFor="case-category">Category</label>

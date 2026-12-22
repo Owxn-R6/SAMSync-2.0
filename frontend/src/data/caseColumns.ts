@@ -97,7 +97,6 @@ export const caseListColumns: TableColumn<SupportCase>[] = [
   col('assigned', 'Assigned User', (c) => c.assignedUser),
   col('state', 'State', (c) => c.state),
   col('priority', 'Priority', (c) => c.priority),
-  col('status', 'Status', (c) => (c.isActive ? 'Active' : 'Closed')),
   caseCategoryColumn,
   caseNextActionColumn,
   caseCreatedColumn,

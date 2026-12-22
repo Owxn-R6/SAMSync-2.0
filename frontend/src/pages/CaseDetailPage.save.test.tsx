@@ -69,4 +69,18 @@ describe('CaseDetailPage save', () => {
     expect(container.textContent).toContain('Unsaved Changes');
     expect(input.value).toBe('Edited');
   });
+
+  it('saves Active from State: only Closed takes a case out of the open lists', async () => {
+    const select = container.querySelector('#case-state') as HTMLSelectElement;
+    for (const [state, isActive] of [['Closed', false], ['Resolved', true]] as const) {
+      updateCase.mockResolvedValueOnce(undefined);
+      act(() => {
+        select.value = state;
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      const save = [...container.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Save')!;
+      await act(async () => save.click());
+      expect(updateCase).toHaveBeenLastCalledWith(expect.objectContaining({ state, isActive }));
+    }
+  });
 });

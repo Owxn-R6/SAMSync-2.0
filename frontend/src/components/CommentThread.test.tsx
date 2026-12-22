@@ -21,7 +21,7 @@ function deleteButton() {
   act(() => root.render(
     <CommentThread entityType="Account" entityId="a1" notes={[note]} onAddNote={vi.fn()} onDeleteNote={vi.fn()} canWrite />,
   ));
-  const button = host.querySelector('button[title="Delete comment"]');
+  const button = host.querySelector('button[title="Delete note"]');
   act(() => root.unmount());
   return button;
 }
