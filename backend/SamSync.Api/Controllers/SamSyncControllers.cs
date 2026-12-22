@@ -2,6 +2,7 @@ using SamSyncOrbit.SharedData;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using SamSync.Api.Auth;
 using SamSync.Api.Data;
 using SamSync.Api.Models;
@@ -624,6 +625,19 @@ public sealed class CasesController(ISamSyncRepository repo) : ControllerBase
 public sealed class ReportsController(ISamSyncRepository repo) : ControllerBase
 {
     private const int MaxRangeDays = 366 * 5;
+
+    /// <summary>Issue #150. Empty without a database: what was sent lives in the audit log.</summary>
+    [HttpGet("escalations")]
+    [Authorize(Policy = AuthorizationPolicies.EscalationsRead)]
+    public async Task<IActionResult> EscalationList([FromServices] IServiceProvider services, CancellationToken ct)
+    {
+        var db = services.GetService<PlatformDbContext>();
+        if (db is null) return Ok(new { thresholds = new EscalationThresholds(), items = Array.Empty<EscalationItem>() });
+        var conditions = await db.AutomationRules.AsNoTracking()
+            .Where(r => r.JobKey == Escalations.JobKey).Select(r => r.ConditionsJson).FirstOrDefaultAsync(ct);
+        var thresholds = EscalationThresholds.Parse(conditions);
+        return Ok(new { thresholds, items = await Escalations.ReadAsync(db, thresholds, DateTimeOffset.UtcNow, ct) });
+    }
 
     [HttpGet("case-analytics")]
     [Authorize(Policy = AuthorizationPolicies.CasesRead)]

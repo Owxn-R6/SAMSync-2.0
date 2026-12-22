@@ -839,6 +839,7 @@ export const DB_MIGRATIONS: MigrationRow[] = [
   { script: 'db/041_statement_of_work_type.sql', scope: 'Pending release', summary: 'Adds the Statement of Work document type. Without it the Statement of Work template is not seeded.' },
   { script: 'db/042_xensam_and_cco_connections.sql', scope: 'Pending release', summary: 'Allows platform_type FlexeraCCO and Xensam, so their sign-ins can be saved and tested. Nothing is read from them yet.' },
   { script: 'db/044_resolved_closed_cases_inactive.sql', scope: 'Pending release', summary: 'Marks cases whose state is Resolved or Closed as inactive. Data only; safe to re-run.' },
+  { script: 'db/045_escalation_engine_grants.sql', scope: 'Pending release', summary: 'Lets the automation engine read HOT customers and their owners for escalations (issue #150). Grants only; safe to re-run.' },
   { script: 'AdminSchemaBootstrapService.cs', scope: 'Startup Safety Net', summary: 'Idempotently verifies 011 and 012 objects + role grants on Admin.Api PostgreSQL startup.' },
 ];
 
