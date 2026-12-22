@@ -50,6 +50,27 @@ const Tile: React.FC<{
   );
 };
 
+/** ORBIT's saved daily scores as a line, placed by date on a fixed 0 to 100 scale. Needs two days to show. */
+const Sparkline: React.FC<{ points: { date: string; score: number }[] }> = ({ points }) => {
+  if (points.length < 2) return null;
+  const first = points[0];
+  const last = points[points.length - 1];
+  const start = Date.parse(first.date);
+  const span = Date.parse(last.date) - start || 1;
+  const label = `ORBIT score ${first.score} on ${orbitDate(first.date)}, ${last.score} on ${orbitDate(last.date)}`;
+  return (
+    <svg className="orbit-spark" role="img" aria-label={label} width="120" height="28" viewBox="0 0 120 28">
+      <title>{label}</title>
+      <polyline
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        points={points.map((p) => `${(1 + (118 * (Date.parse(p.date) - start)) / span).toFixed(1)},${(27 - (26 * p.score) / 100).toFixed(1)}`).join(' ')}
+      />
+    </svg>
+  );
+};
+
 export const OrbitIndicatorsCard: React.FC<{ data: OrbitIndicators | null }> = ({ data }) => {
   let body: React.ReactNode;
   if (data === null) {
@@ -86,6 +107,7 @@ export const OrbitIndicatorsCard: React.FC<{ data: OrbitIndicators | null }> = (
                   {h.trend} since last week
                 </div>
               )}
+              <Sparkline points={data.history ?? []} />
               {h.reportingPct !== null && h.target !== null && (
                 <div>
                   {Math.floor(h.reportingPct)}% of devices reporting (target {h.target}%)

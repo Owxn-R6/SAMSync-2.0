@@ -97,7 +97,8 @@ public sealed class AccountsController(ISamSyncRepository repo) : ControllerBase
         if (accounts.Count == 0) return [];
         var settings = HealthScoreSettings.Parse(await repo.GetAppSettingAsync(HealthScoreSettings.Key, ct));
         return AccountHealthRules.Compute(accounts, await repo.GetCasesAsync(ct: ct), await repo.GetRenewalsAsync(accountId, ct),
-            await repo.GetContactsAsync(ct), await repo.GetHotHistoryAsync(ct), await repo.GetOrbitIndicatorRowsAsync(ct), settings, DateTimeOffset.UtcNow);
+            await repo.GetContactsAsync(ct), await repo.GetHotHistoryAsync(ct), await repo.GetOrbitIndicatorRowsAsync(ct), settings, DateTimeOffset.UtcNow,
+            await repo.GetLastTouchAsync(ct));
     }
 
     /// <summary>

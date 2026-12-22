@@ -15,7 +15,12 @@ public sealed class OrbitIndicators
     public string Status { get; init; } = OrbitIndicatorReader.Unavailable;
     public OrbitTechnicalHealth? TechnicalHealth { get; init; }
     public OrbitEngagement? Engagement { get; init; }
+    /// <summary>ORBIT's saved daily scores, oldest first (db/043). Empty when ORBIT has none.</summary>
+    public IReadOnlyList<OrbitScorePoint> History { get; init; } = [];
 }
+
+/// <summary>One day's score as ORBIT saved it: the reading's own score, before any customer target is applied.</summary>
+public sealed record OrbitScorePoint(string Date, int Score);
 
 public sealed class OrbitTechnicalHealth
 {
@@ -71,6 +76,11 @@ public static class OrbitIndicatorReader
         + " FROM orbit.account_indicators";
     private const string Query = Everyone + " WHERE lower(btrim(customer_name)) = lower(btrim(@name)) ORDER BY (customer_name = @name) DESC LIMIT 1";
 
+    /// <summary>How many of ORBIT's daily scores the trend line shows.</summary>
+    public const int HistoryPoints = 90;
+    private const string HistoryQuery =
+        "SELECT score_date, score FROM orbit.account_score_history WHERE customer_name = @name ORDER BY score_date DESC LIMIT 90";
+
     /// <summary>
     /// ORBIT files a customer under their name, and a SAMSync customer arrives in ORBIT under its account name
     /// (orbit/src/Orbit.Web/SamSyncCustomers.cs), so the two are matched on name, ignoring case like ORBIT does.
@@ -85,13 +95,15 @@ public static class OrbitIndicatorReader
             if (opened) await connection.OpenAsync(ct);
             await using var cmd = connection.CreateCommand();
             cmd.CommandText = Query;
-            var p = cmd.CreateParameter();
-            p.ParameterName = "name";
-            p.Value = accountName;
-            cmd.Parameters.Add(p);
-            await using var r = await cmd.ExecuteReaderAsync(ct);
-            if (!await r.ReadAsync(ct)) return new OrbitIndicators { Status = NotInOrbit };
-            return Map(Row(r));
+            AddName(cmd, accountName);
+            OrbitIndicatorRow row;
+            await using (var r = await cmd.ExecuteReaderAsync(ct))
+            {
+                if (!await r.ReadAsync(ct)) return new OrbitIndicators { Status = NotInOrbit };
+                row = Row(r);
+            }
+            // History is filed under the same name as the reading that matched
+            return Map(row, await ReadHistoryAsync(connection, row.CustomerName, ct));
         }
         catch (PostgresException e) when (NotSetUp(e.SqlState))
         {
@@ -100,6 +112,33 @@ public static class OrbitIndicatorReader
         finally
         {
             if (opened) await connection.CloseAsync();
+        }
+    }
+
+    private static void AddName(DbCommand cmd, string name)
+    {
+        var p = cmd.CreateParameter();
+        p.ParameterName = "name";
+        p.Value = name;
+        cmd.Parameters.Add(p);
+    }
+
+    private static async Task<IReadOnlyList<OrbitScorePoint>> ReadHistoryAsync(DbConnection connection, string customerName, CancellationToken ct)
+    {
+        try
+        {
+            await using var cmd = connection.CreateCommand();
+            cmd.CommandText = HistoryQuery;
+            AddName(cmd, customerName);
+            await using var r = await cmd.ExecuteReaderAsync(ct);
+            var points = new List<OrbitScorePoint>();
+            while (await r.ReadAsync(ct)) points.Add(new OrbitScorePoint(r.GetString(0), r.GetInt32(1)));
+            points.Reverse();
+            return points;
+        }
+        catch (PostgresException e) when (NotSetUp(e.SqlState))
+        {
+            return [];   // db/043 not run yet: the rest of the card still shows
         }
     }
 
@@ -152,7 +191,7 @@ public static class OrbitIndicatorReader
     /// Turns ORBIT's saved row into what the account screen shows. Values are only copied, never worked out:
     /// a band ORBIT didn't give (or one it doesn't use) shows as unknown, and a missing score stays null.
     /// </summary>
-    public static OrbitIndicators Map(OrbitIndicatorRow? row)
+    public static OrbitIndicators Map(OrbitIndicatorRow? row, IReadOnlyList<OrbitScorePoint>? history = null)
     {
         if (row is null) return new OrbitIndicators { Status = NotInOrbit };
         var hasHealth = row.HealthScore is not null || row.HealthBand is not null || row.HealthCheckedAt is not null;
@@ -162,6 +201,7 @@ public static class OrbitIndicatorReader
         return new OrbitIndicators
         {
             Status = Ok,
+            History = (history ?? []).Where(p => p.Score is >= 0 and <= 100).TakeLast(HistoryPoints).ToList(),
             TechnicalHealth = !hasHealth ? null : new OrbitTechnicalHealth
             {
                 Score = InRange(row.HealthScore),

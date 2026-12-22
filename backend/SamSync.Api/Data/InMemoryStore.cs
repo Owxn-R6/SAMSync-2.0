@@ -41,6 +41,8 @@ public sealed class InMemoryStore
     }
     /// <summary>Stands in for ORBIT's orbit.account_indicators view in tests. Null means ORBIT can't be read, as with no database.</summary>
     public List<OrbitIndicatorRow>? OrbitIndicatorRows { get; set; }
+    /// <summary>Stands in for orbit.account_score_history, keyed by customer name, oldest first.</summary>
+    public Dictionary<string, List<OrbitScorePoint>> OrbitScoreHistory { get; } = [];
     /// <summary>Each account's Snow Atlas connections and stored readings, standing in for shared.platform_connections and
     /// orbit.platform_checks. Null means those tables can't be read.</summary>
     public Dictionary<string, (List<SharedPlatformConnection> Connections, List<OrbitPlatformCheck> Checks)>? SnowAtlas { get; set; } = [];

@@ -23,8 +23,9 @@ public sealed class AccountHealthTests(WebApplicationFactory<Program> factory) :
         => new() { AccountId = "a1", OpenedAt = Ago(openedDaysAgo), Priority = priority, IsActive = open };
 
     private static AccountHealth Health(IReadOnlyList<SupportCase>? cases = null, IReadOnlyList<AccountRenewal>? renewals = null,
-        IReadOnlyList<AccountContact>? contacts = null, IReadOnlyList<HotCustomerPeriod>? hot = null, Account? account = null, OrbitTechnicalHealth? orbit = null)
-        => AccountHealthRules.ComputeOne(account ?? Acc, cases ?? [], renewals ?? [], contacts ?? [], hot ?? [], orbit, S, Now);
+        IReadOnlyList<AccountContact>? contacts = null, IReadOnlyList<HotCustomerPeriod>? hot = null, Account? account = null, OrbitTechnicalHealth? orbit = null, int? touchedDaysAgo = 0)
+        => AccountHealthRules.ComputeOne(account ?? Acc, cases ?? [], renewals ?? [], contacts ?? [], hot ?? [], orbit, S, Now,
+            touchedDaysAgo is int t ? Ago(t) : null);
 
     private static bool Fired(AccountHealth h, string key) => h.Signals.Single(s => s.Key == key).Fired;
 
@@ -71,7 +72,7 @@ public sealed class AccountHealthTests(WebApplicationFactory<Program> factory) :
         OrbitIndicatorRow Row(string name, int score, string band) => new(name, score, band, null, null, false, null, null, null, null, null, null, null);
         var accounts = new[] { new Account { Id = "a1", Name = "Contoso" }, new Account { Id = "a2", Name = "fabrikam ltd" }, new Account { Id = "a3", Name = "Northwind" }, new Account { Id = "a4", Name = " " } };
         var all = AccountHealthRules.Compute(accounts, [], [], [], [],
-            [Row("CONTOSO", 10, "red"), Row("Contoso", 81, "green"), Row(" Fabrikam Ltd ", 60, "amber"), Row("Someone else", 5, "red")], S, Now);
+            [Row("CONTOSO", 10, "red"), Row("Contoso", 81, "green"), Row(" Fabrikam Ltd ", 60, "amber"), Row("Someone else", 5, "red")], S, Now, new Dictionary<string, string>());
         Assert.Equal([(81, "Green"), (60, "Amber"), (null, null), (null, null)], all.Select(h => (h.Score, h.Rag)));
     }
 
@@ -129,6 +130,34 @@ public sealed class AccountHealthTests(WebApplicationFactory<Program> factory) :
     }
 
     [Fact]
+    public void A_renewal_marked_at_risk_or_lost_fires_and_a_recorded_outcome_quiets_the_no_notice_sign()
+    {
+        AccountRenewal R(string outcome, int inDays = 30) => new() { AccountId = "a1", EndDate = Now.AddDays(inDays).ToString("yyyy-MM-dd"), Outcome = outcome };
+        Assert.True(Fired(Health(renewals: [R("At risk")]), "renewalOutcome"));
+        Assert.True(Fired(Health(renewals: [R("Lost", -365)]), "renewalOutcome"));
+        Assert.False(Fired(Health(renewals: [R("Lost", -366)]), "renewalOutcome"));
+        Assert.False(Fired(Health(renewals: [R("Renewed")]), "renewalOutcome"));
+        Assert.False(Fired(Health(renewals: [R("Deferred")]), "renewalNoNotice"));
+    }
+
+    [Fact]
+    public void No_logged_contact_fires_from_the_threshold_day_and_when_nothing_was_ever_logged()
+    {
+        Assert.False(Fired(Health(touchedDaysAgo: S.NoContactDays - 1), "noRecentContact"));
+        Assert.True(Fired(Health(touchedDaysAgo: S.NoContactDays), "noRecentContact"));
+        Assert.True(Fired(Health(touchedDaysAgo: null), "noRecentContact"));
+    }
+
+    [Fact]
+    public void A_falling_orbit_score_fires_from_the_threshold_drop()
+    {
+        OrbitTechnicalHealth T(int? trend) => new() { Score = 80, Band = "green", Trend = trend };
+        Assert.False(Fired(Health(orbit: T(1 - S.ScoreDropPoints)), "scoreFalling"));
+        Assert.True(Fired(Health(orbit: T(-S.ScoreDropPoints)), "scoreFalling"));
+        Assert.False(Fired(Health(orbit: T(null)), "scoreFalling"));
+    }
+
+    [Fact]
     public void Currently_hot_fires_and_repeat_hot_counts_spells_in_the_last_year()
     {
         Assert.True(Fired(Health(account: new Account { Id = "a1", IsHotCustomer = true, HotEscalationLevel = "Red" }), "currentlyHot"));
@@ -159,6 +188,7 @@ public sealed class AccountHealthTests(WebApplicationFactory<Program> factory) :
         var store = app.Services.GetRequiredService<InMemoryStore>();
         var scored = store.Accounts[0];
         store.OrbitIndicatorRows = [new(scored.Name, 68, "amber", "2026-12-15T07:00:00Z", 2, false, 70, 81.5m, null, null, null, null, null)];
+        store.OrbitScoreHistory[scored.Name] = [new("2026-12-14", 66), new("2026-12-15", 68)];
         var client = app.CreateClient();
         client.DefaultRequestHeaders.Add("X-Requested-With", "SamSync");
         client.DefaultRequestHeaders.Add("X-Dev-Role", role);
@@ -168,11 +198,12 @@ public sealed class AccountHealthTests(WebApplicationFactory<Program> factory) :
         Assert.Equal(accounts.Count, all.Count);
         var first = all.Single(h => (string?)h!["accountId"] == scored.Id)!;
         Assert.Equal((68, "Amber"), ((int?)first["score"], (string?)first["rag"]));
-        Assert.Equal(7, first["signals"]!.AsArray().Count);
+        Assert.Equal(10, first["signals"]!.AsArray().Count);
         Assert.All(all.Where(h => (string?)h!["accountId"] != scored.Id), h => Assert.Null(h!["score"]));
         // The account page's ORBIT card and its badge can't disagree: both are the same saved score
         var card = (await client.GetFromJsonAsync<JsonObject>($"/api/accounts/{scored.Id}/orbit"))!;
         Assert.Equal((int?)first["score"], (int?)card["technicalHealth"]!["score"]);
+        Assert.Equal([66, 68], card["history"]!.AsArray().Select(p => (int)p!["score"]!));
 
         var one = (await client.GetFromJsonAsync<JsonObject>($"/api/accounts/{first["accountId"]}/health"))!;
         Assert.Equal((int)first["score"]!, (int)one["score"]!);

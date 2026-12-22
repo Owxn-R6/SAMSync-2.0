@@ -65,7 +65,8 @@ $sqlFiles = @(
     (Join-Path $scriptDir '039_account_activities.sql'),
     (Join-Path $scriptDir '040_user_session_version.sql'),
     (Join-Path $scriptDir '041_statement_of_work_type.sql'),
-    (Join-Path $scriptDir '042_xensam_and_cco_connections.sql')
+    (Join-Path $scriptDir '042_xensam_and_cco_connections.sql'),
+    (Join-Path $scriptDir '043_orbit_account_score_history.sql')
 )
 
 # Made-up customers, cases, renewals and projects go only into the demo database (issue #140).
