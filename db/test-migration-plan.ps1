@@ -27,3 +27,16 @@ try {
     if ((Get-ScriptChecksum $temp) -ne $lf) { throw 'line endings changed the checksum' }
     Write-Host 'ok  line endings do not change the checksum'
 } finally { Remove-Item $temp }
+
+$folder = Join-Path ([IO.Path]::GetTempPath()) ([IO.Path]::GetRandomFileName())
+New-Item -ItemType Directory -Path $folder, (Join-Path $folder 'ops') | Out-Null
+try {
+    foreach ($name in '010_c.sql', '002_b.sql', '001_a.sql', 'notes.sql', 'ops\003_x.sql') { [IO.File]::WriteAllText((Join-Path $folder $name), '') }
+    $got = (Get-NumberedScripts $folder | Split-Path -Leaf) -join ' '
+    if ($got -ne '001_a.sql 002_b.sql 010_c.sql') { throw "wrong scripts or order: $got" }
+    Write-Host 'ok  numbered scripts are found in order'
+    [IO.File]::WriteAllText((Join-Path $folder '002_again.sql'), '')
+    $failed = $false; try { Get-NumberedScripts $folder | Out-Null } catch { $failed = $true }
+    if (-not $failed) { throw 'a duplicate number was accepted' }
+    Write-Host 'ok  a duplicate number is refused'
+} finally { Remove-Item -Recurse -Force $folder }
