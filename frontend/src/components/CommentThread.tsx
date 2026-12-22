@@ -3,6 +3,7 @@ import { Download, MessageSquare, Paperclip, Send, Trash2, X } from 'lucide-reac
 import { useRole } from '../auth/RoleContext';
 import { useToast } from '../context/ToastContext';
 import { NoteAttachment, TimelineNote } from '../types';
+import { formatNoteTime } from '../utils/noteTime';
 
 interface CommentThreadProps {
   entityType: TimelineNote['entityType'];
@@ -72,9 +73,6 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
   const postComment = () => {
     if (!body.trim() && pendingAttachments.length === 0) return;
 
-    const now = new Date();
-    const stamp = `${now.toISOString().slice(0, 10)} ${now.toTimeString().slice(0, 5)}`;
-
     onAddNote({
       id: `note-${Date.now()}`,
       entityType,
@@ -82,7 +80,7 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
       authorName: currentUserName,
       authorRole: role,
       body: body.trim() || '(Attached file)',
-      createdAt: stamp,
+      createdAt: new Date().toISOString(),
       attachments: pendingAttachments,
     });
 
@@ -222,7 +220,7 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                     <strong style={{ color: 'var(--text)' }}>{note.authorName}</strong>
                     <span className="badge badge-gray">{note.authorRole}</span>
-                    <span style={{ fontSize: 12, color: 'var(--muted)' }}>{note.createdAt}</span>
+                    <span style={{ fontSize: 12, color: 'var(--muted)' }}>{formatNoteTime(note.createdAt)}</span>
                   </div>
                   {canDelete && (
                     <button
