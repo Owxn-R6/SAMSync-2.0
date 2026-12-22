@@ -36,9 +36,9 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   return (
     <ToastContext.Provider value={{ showToast }}>
       {children}
-      <div className="toast-stack" role="status" aria-live="polite" aria-atomic="true">
+      <div className="toast-stack" role="status" aria-live="polite">
         {toasts.map((t) => (
-          <div key={t.id} className={`toast toast-${t.type}`}>
+          <div key={t.id} className={`toast toast-${t.type}`} role={t.type === 'error' ? 'alert' : undefined}>
             {t.type === 'success' && <CheckCircle2 size={16} aria-hidden="true" />}
             {t.type === 'error' && <AlertCircle size={16} aria-hidden="true" />}
             {t.type === 'info' && <Info size={16} aria-hidden="true" />}

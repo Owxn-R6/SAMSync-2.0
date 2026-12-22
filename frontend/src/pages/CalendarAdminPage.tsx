@@ -346,10 +346,11 @@ export const CalendarAdminPage: React.FC = () => {
           {/* Rules List */}
           <div className="card">
             <div className="card-header">
-              <h3>Preplanning Rules ({rules.length})</h3>
+              <h2>Preplanning Rules ({rules.length})</h2>
               <button
                 type="button"
                 className="btn btn-ghost btn-sm"
+                aria-label="Refresh rules"
                 onClick={() => void loadRules()}
                 disabled={loading}
               >
@@ -433,11 +434,11 @@ export const CalendarAdminPage: React.FC = () => {
           <div className="card">
             <div className="card-header" style={{ flexWrap: 'wrap', gap: 12 }}>
               <div>
-                <h3>
+                <h2>
                   {selectedRuleWrap
                     ? `Customer Schedule & Omissions — ${selectedRuleWrap.rule.name}`
                     : 'Select a Rule'}
-                </h3>
+                </h2>
                 {selectedRuleWrap && (
                   <p style={{ margin: '4px 0 0', fontSize: 12.5, color: 'var(--muted)' }}>
                     {formatOffsetLabel(selectedRuleWrap.rule.offsetDays, selectedRuleWrap.rule.anchorSource)}. Omit customers or set custom anchor dates where needed.

@@ -255,9 +255,11 @@ export const Layout: React.FC = () => {
         />
       )}
 
+      <a className="skip-link" href="#main-content">Skip to content</a>
+
       <aside
         className={`sidebar ${collapsed ? 'collapsed' : ''} ${mobileNavOpen ? 'mobile-open' : ''}`}
-        aria-label="Main navigation"
+        aria-label="Sidebar"
         // Picking anything closes the phone drawer, including the page you are already on
         onClick={(e) => {
           if ((e.target as HTMLElement).closest('a, .nav-item, .sidebar-search, .sidebar-me-btn')) {
@@ -294,7 +296,6 @@ export const Layout: React.FC = () => {
           type="button"
           className="sidebar-search"
           onClick={() => setPaletteOpen(true)}
-          aria-label="Open quick jump search (Ctrl+K)"
           title="Search (Ctrl+K)"
         >
           <Search size={16} strokeWidth={1.5} aria-hidden="true" />
@@ -302,7 +303,7 @@ export const Layout: React.FC = () => {
           <span className="kbd nav-label">Ctrl K</span>
         </button>
 
-        <nav className="nav-list">
+        <nav className="nav-list" aria-label="Main navigation">
           {NAV_GROUPS.map((group) => (
             <React.Fragment key={group.label}>
               <div className="sidebar-group-label">{group.label}</div>
@@ -367,7 +368,6 @@ export const Layout: React.FC = () => {
             type="button"
             className="nav-item"
             onClick={() => setHelpOpen(true)}
-            aria-label="Open keyboard shortcuts and SAM glossary"
             title="Shortcuts & Glossary"
           >
             <HelpCircle size={16} strokeWidth={1.5} aria-hidden="true" />
@@ -515,7 +515,7 @@ export const Layout: React.FC = () => {
             </div>
           )}
 
-          <main className="page-content">
+          <main className="page-content" id="main-content" tabIndex={-1}>
             {!location.pathname.startsWith('/custom/') && (
               <PageOverrideBanner routePath={location.pathname} />
             )}
