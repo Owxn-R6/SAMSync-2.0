@@ -25,7 +25,8 @@ public static class AccountHealthRules
     public static IReadOnlyList<AccountHealth> Compute(
         IReadOnlyList<Account> accounts, IReadOnlyList<SupportCase> cases, IReadOnlyList<AccountRenewal> renewals,
         IReadOnlyList<AccountContact> contacts, IReadOnlyList<HotCustomerPeriod> hotPeriods, IReadOnlyList<OrbitIndicatorRow> orbit,
-        HealthScoreSettings s, DateTimeOffset now)
+        HealthScoreSettings s, DateTimeOffset now,
+        IReadOnlyDictionary<string, string> lastTouch)
     {
         var orbitFor = OrbitIndicatorReader.ByName(orbit);
         var casesBy = cases.ToLookup(c => c.AccountId);
@@ -33,13 +34,13 @@ public static class AccountHealthRules
         var contactsBy = contacts.ToLookup(c => c.AccountId);
         var hotBy = hotPeriods.ToLookup(p => p.AccountId);
         return accounts.Select(a => ComputeOne(a, casesBy[a.Id].ToList(), renewalsBy[a.Id].ToList(), contactsBy[a.Id].ToList(), hotBy[a.Id].ToList(),
-            OrbitIndicatorReader.Map(orbitFor(a.Name)).TechnicalHealth, s, now)).ToList();
+            OrbitIndicatorReader.Map(orbitFor(a.Name)).TechnicalHealth, s, now, lastTouch.GetValueOrDefault(a.Id))).ToList();
     }
 
     public static AccountHealth ComputeOne(
         Account account, IReadOnlyList<SupportCase> cases, IReadOnlyList<AccountRenewal> renewals,
         IReadOnlyList<AccountContact> contacts, IReadOnlyList<HotCustomerPeriod> hotPeriods, OrbitTechnicalHealth? orbit,
-        HealthScoreSettings s, DateTimeOffset now)
+        HealthScoreSettings s, DateTimeOffset now, string? lastTouch)
     {
         var today = DateOnly.FromDateTime(now.UtcDateTime);
         var open = cases.Where(c => c.IsActive).ToList();
@@ -59,7 +60,15 @@ public static class AccountHealthRules
             .OrderBy(r => Date(r.EndDate))
             .FirstOrDefault();
         var renewalDays = nextRenewal is null ? (int?)null : Date(nextRenewal.EndDate)!.Value.DayNumber - today.DayNumber;
-        var renewalFires = nextRenewal is { NoticeServed: false } && renewalDays <= s.RenewalWindowDays;
+        var renewalFires = nextRenewal is { NoticeServed: false, Outcome: "Open" } && renewalDays <= s.RenewalWindowDays;
+
+        // A lost or at-risk renewal stays a warning until a year after its end date
+        var badRenewal = renewals
+            .Where(r => r.Outcome is "At risk" or "Lost" && !(Date(r.EndDate) is { } d && d < today.AddDays(-365)))
+            .OrderByDescending(r => r.Outcome == "Lost")
+            .FirstOrDefault();
+
+        var quietDays = Date(lastTouch) is { } touched ? today.DayNumber - touched.DayNumber : (int?)null;
 
         var main = contacts.FirstOrDefault(c => c.ContactRole == ContactRoles.Main) ?? contacts.FirstOrDefault(c => c.IsLeadContact);
         var inactiveDays = main is not null && Date(main.LastActivityDate) is { } last ? today.DayNumber - last.DayNumber : (int?)null;
@@ -75,6 +84,12 @@ public static class AccountHealthRules
                 $"{thisMonth} this month vs {average.ToString("0.#", CultureInfo.InvariantCulture)} a month"),
             Signal("renewalNoNotice", "Renewal due, no notice served", renewalFires,
                 renewalDays is null ? "No upcoming renewal" : $"{renewalDays} days to renewal{(nextRenewal!.NoticeServed ? ", notice served" : "")}"),
+            Signal("renewalOutcome", "Renewal at risk or lost", badRenewal is not null,
+                badRenewal is null ? "No" : Date(badRenewal.EndDate) is { } end ? $"{badRenewal.Outcome} (ends {end:yyyy-MM-dd})" : badRenewal.Outcome),
+            Signal("noRecentContact", "No recent contact logged", quietDays is null || quietDays >= s.NoContactDays,
+                quietDays is null ? "Nothing logged" : $"Last logged {quietDays} days ago"),
+            Signal("scoreFalling", "ORBIT score falling", orbit?.Trend <= -s.ScoreDropPoints,
+                orbit?.Trend is int change ? $"{change:+0;-0;0} since last week" : "No trend yet"),
             Signal("inactiveContact", "Main contact inactive", inactiveDays >= s.InactiveContactDays,
                 main is null ? "No main contact" : inactiveDays is null ? $"{main.FullName}: no activity date" : $"{main.FullName}: {inactiveDays} days"),
             Signal("currentlyHot", "Currently HOT", account.IsHotCustomer, account.IsHotCustomer ? account.HotEscalationLevel ?? "HOT" : "No"),

@@ -1011,6 +1011,8 @@ export interface OrbitIndicators {
   status: 'ok' | 'not-in-orbit' | 'unavailable';
   technicalHealth: OrbitTechnicalHealth | null;
   engagement: OrbitEngagement | null;
+  /** ORBIT's saved daily scores, oldest first. */
+  history?: { date: string; score: number }[];
 }
 
 // The customer's latest Snow Atlas reading, figures only (nothing scored in SAMSync)

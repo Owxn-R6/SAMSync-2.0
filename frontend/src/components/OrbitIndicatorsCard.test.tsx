@@ -37,6 +37,14 @@ describe('OrbitIndicatorsCard', () => {
 
   const render = (data: OrbitIndicators | null) => act(() => root.render(<OrbitIndicatorsCard data={data} />));
 
+  it("draws ORBIT's saved daily scores as a line once there are two", () => {
+    const data: OrbitIndicators = { status: 'ok', technicalHealth: health, engagement: null, history: [{ date: '2026-12-14', score: 71 }] };
+    render(data);
+    expect(container.querySelector('.orbit-spark')).toBeNull();
+    render({ ...data, history: [...data.history!, { date: '2026-12-15', score: 68 }] });
+    expect(container.querySelector('.orbit-spark')?.getAttribute('aria-label')).toContain('ORBIT score 71 on');
+  });
+
   it("shows ORBIT's saved score, band and fix as they are", () => {
     render({ status: 'ok', technicalHealth: health, engagement: null });
     const tile = container.querySelector('[data-testid="orbit-technical-health"]')!;

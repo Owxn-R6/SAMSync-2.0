@@ -283,7 +283,7 @@ export const RELEASE_NOTES: ReleaseNote[] = [
 
 export const FEATURE_ROWS: { area: string; what: string; who: string }[] = [
   { area: 'Home and My work', what: 'Dashboard with Mine / Team switch, renewal follow-ups, my follow-ups and at-risk accounts. "Mine" matches your account roles, assigned cases and tasks.', who: 'Everyone. Support, Consultant and CJT start on Mine.' },
-  { area: 'Customer health score', what: 'ORBIT\'s score: 75 and up is Green, 50 to 74 Amber, below 50 Red. Not scored until ORBIT has a Snow Atlas reading. Warning signs beside it: urgent or old cases, case spikes, near renewals, quiet contacts and HOT.', who: 'Everyone reads; Admin sets when warning signs show.' },
+  { area: 'Customer health score', what: 'ORBIT\'s score: 75 and up is Green, 50 to 74 Amber, below 50 Red. Not scored until ORBIT has a Snow Atlas reading. Warning signs beside it: urgent or old cases, case spikes, near renewals, renewals at risk or lost, quiet contacts, no logged activity, a falling score and HOT.', who: 'Everyone reads; Admin sets when warning signs show.' },
   { area: 'Activity log', what: 'Calls, meetings, emails, QBRs, workshops and site visits with follow-ups. Drives Last Touch.', who: 'Account editors log; the author, Admin or Lead change or delete.' },
   { area: 'Timeline', what: 'Account tab listing cases, HOT, renewals, projects, final documents, notes and logged activities, with type and date filters.', who: 'Everyone.' },
   { area: 'Renewal workbench', what: 'Owner, next action and due date, outcome (Open, Renewed, At risk, Lost, Deferred) and a follow-up thread.', who: 'Renewal editors.' },

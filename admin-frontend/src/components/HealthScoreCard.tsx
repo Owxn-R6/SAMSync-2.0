@@ -17,6 +17,8 @@ const FIELDS: { key: string; label: string }[] = [
   { key: "renewalWindowDays", label: "Renewal due within (days)" },
   { key: "inactiveContactDays", label: "Main contact inactive after (days)" },
   { key: "repeatHotCount", label: "HOT spells in 12 months" },
+  { key: "noContactDays", label: "No contact logged for (days)" },
+  { key: "scoreDropPoints", label: "ORBIT score down on last week (points)" },
 ];
 
 /** Issue #172: when each customer warning sign shows in SAMSync. There's no score here: the health score is ORBIT's. */
