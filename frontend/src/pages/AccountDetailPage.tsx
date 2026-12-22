@@ -43,7 +43,7 @@ import { SnowAtlasCard } from '../components/SnowAtlasCard';
 import { useSnowAtlas } from '../components/snowAtlas';
 import { casesForAccount } from '../data/accountCases';
 import { VendorRef } from '../components/VendorRef';
-import { accountCaseColumns, caseLastUpdated, caseNextAction } from '../data/caseColumns';
+import { accountCaseColumns, caseLastUpdated, caseNextAction, casePriorityTone } from '../data/caseColumns';
 import { ClosedCasesRow } from '../components/ClosedCasesRow';
 import { SortFilterHead } from '../components/TableControls';
 import { useTableControls } from '../components/useTableControls';
@@ -1290,7 +1290,7 @@ export const AccountDetailPage: React.FC = () => {
                       <td>{c.assignedUser}</td>
                       <td>{c.state}</td>
                       <td>
-                        <span className={`badge ${c.priority === 'P1' ? 'badge-red' : 'badge-amber'}`}>{c.priority}</span>
+                        <span className={`badge badge-${casePriorityTone(c.priority)}`}>{c.priority}</span>
                       </td>
                       <td className="ai-next-action" title={caseNextAction(c)}>{caseNextAction(c)}</td>
                       <td>{formatTableDate(c.openedAt)}</td>

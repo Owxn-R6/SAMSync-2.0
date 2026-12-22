@@ -9,6 +9,7 @@ import { HotHistoryTable } from '../components/HotHistoryTable';
 import { VendorRef } from '../components/VendorRef';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { casesForAccount } from '../data/accountCases';
+import { casePriorityTone } from '../data/caseColumns';
 import { HOT_LEVELS, hotLevelBadgeClass } from '../data/accountFieldOptions';
 import { daysBetween, ragColour, sortHotAccounts } from '../data/hotCustomers';
 import { Account, HotCustomerPeriod, SupportCase, TimelineNote } from '../types';
@@ -213,7 +214,7 @@ const HotCustomerCard: React.FC<CardProps> = ({
                       </td>
                       <td>{c.state}</td>
                       <td>
-                        <span className={`badge ${c.priority === 'P1' ? 'badge-red' : 'badge-amber'}`}>{c.priority}</span>
+                        <span className={`badge badge-${casePriorityTone(c.priority)}`}>{c.priority}</span>
                       </td>
                       <td>{c.assignedUser}</td>
                       <td style={{ maxWidth: 240, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
