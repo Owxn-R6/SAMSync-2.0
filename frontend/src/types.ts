@@ -432,6 +432,10 @@ export interface DocumentPreviewResponse {
 export interface DocumentSnapshotSummary {
   id: string;
   versionNumber: number;
+  /** major.minor, e.g. "1.2". */
+  versionLabel?: string;
+  /** Why a new version was started after a Final. */
+  changeReason?: string | null;
   status: 'Draft' | 'Final';
   isFrozen: boolean;
   createdAt: string;
@@ -445,6 +449,7 @@ export interface GeneratePdfResponse {
   snapshotId: string;
   documentId: string;
   versionNumber: number;
+  versionLabel?: string;
   status: 'Draft' | 'Final';
   isFrozen: boolean;
   templateId?: string | null;

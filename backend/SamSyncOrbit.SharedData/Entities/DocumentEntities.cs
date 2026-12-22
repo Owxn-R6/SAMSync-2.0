@@ -100,6 +100,12 @@ public sealed class DocumentSnapshot
     public Guid? TemplateId { get; set; }
     public int TemplateVersion { get; set; } = 1;
     public int VersionNumber { get; set; } = 1;
+    /// <summary>db/037: the version users see, major.minor (v1.0, v1.1, v2.0).</summary>
+    public int VersionMajor { get; set; } = 1;
+    public int VersionMinor { get; set; }
+    /// <summary>db/037: why a new version was started after a Final.</summary>
+    public string? ChangeReason { get; set; }
+    public string VersionLabel => $"{VersionMajor}.{VersionMinor}";
     public string Title { get; set; } = string.Empty;
     public string Status { get; set; } = "Draft";
     public bool IsFrozen { get; set; }
@@ -112,4 +118,14 @@ public sealed class DocumentSnapshot
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public Guid? CreatedByUserId { get; set; }
     public string? CreatedByEmail { get; set; }
+}
+
+/// <summary>How documents are versioned: the user picks a minor or major change each time they generate.</summary>
+public static class DocumentVersioning
+{
+    /// <summary>The next version after the latest one: 1.0 for the first, else minor 1.2 -> 1.3, major 1.2 -> 2.0.</summary>
+    public static (int Major, int Minor) Next(DocumentSnapshot? latest, bool major) =>
+        latest is null ? (1, 0)
+        : major ? (latest.VersionMajor + 1, 0)
+        : (latest.VersionMajor, latest.VersionMinor + 1);
 }

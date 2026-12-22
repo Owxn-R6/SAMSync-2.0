@@ -49,7 +49,8 @@ $sqlFiles = @(
     (Join-Path $scriptDir '033_case_ai_summaries.sql'),
     (Join-Path $scriptDir '034_case_categories.sql'),
     (Join-Path $scriptDir '035_renewal_workbench.sql'),
-    (Join-Path $scriptDir '036_document_review.sql')
+    (Join-Path $scriptDir '036_document_review.sql'),
+    (Join-Path $scriptDir '037_document_versions.sql')
 )
 
 # Made-up customers, cases, renewals and projects go only into the demo database (issue #140).

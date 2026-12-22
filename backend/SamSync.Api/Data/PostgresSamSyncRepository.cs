@@ -1152,6 +1152,10 @@ public sealed class PostgresSamSyncRepository(
         {
             return DocumentMutationStatus.FrozenConflict;
         }
+        if (await db.DocumentSnapshots.AnyAsync(s => s.DocumentId == docId && s.IsFrozen, ct))
+        {
+            return DocumentMutationStatus.Issued;
+        }
 
         var actor = await FindUserByEmailAsync(actorEmail, ct);
         var now = DateTimeOffset.UtcNow;

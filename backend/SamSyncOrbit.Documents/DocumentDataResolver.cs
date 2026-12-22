@@ -1093,6 +1093,7 @@ public sealed class DocumentDataResolver
             new("document.title", "Document", "Document title", ["document_title", "Document_Header"], "Annual Snow Healthcheck 2026"),
             new("document.date", "Document", "Document date (YYYY-MM-DD)", ["document_date", "Document_ConsultantDate"], "2026-12-14"),
             new("document.status", "Document", "Document workflow status", ["document_status"], "Draft"),
+            new("document.version", "Document", "Version being generated (major.minor)", ["document_version"], "1.0"),
             new("document.sensitivity", "Document", "Classification label", ["document_sensitivity"], "External"),
             new("document.introduction", "Document", "Executive introduction narrative", ["Document_Introduction", "introduction_text"], "Summary of current platform posture."),
             new("account.name", "Customer", "Customer / account display name", ["Customer_Name", "customer_name"], "Contoso Health NHS Trust"),

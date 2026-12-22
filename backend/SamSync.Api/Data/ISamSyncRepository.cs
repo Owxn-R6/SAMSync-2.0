@@ -40,7 +40,9 @@ public enum DocumentMutationStatus
     NotFound,
     FrozenConflict,
     /// <summary>Issue #137: the document is with a reviewer, so it can't change until it's approved or returned.</summary>
-    InReview
+    InReview,
+    /// <summary>The document has had a Final version, so it's the record of what was sent and can't be deleted.</summary>
+    Issued
 }
 
 public sealed record DocumentUpdateResult(

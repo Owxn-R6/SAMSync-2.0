@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { DocumentReviewPanel } from '../components/DocumentReviewPanel';
+import { nextVersionLabel } from '../data/documentVersions';
 import { Link, useParams } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -106,6 +107,11 @@ const SERVER_PURPOSES: MasterServer['purpose'][] = [
   'Snow Extender',
 ];
 
+const lockedLabel = (snapshots: DocumentSnapshotSummary[], frozenId?: string | null): string => {
+  const snap = snapshots.find((s) => s.id === frozenId);
+  return snap?.versionLabel ? ` v${snap.versionLabel}` : '';
+};
+
 export const DocumentDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const { can, role } = useRole();
@@ -138,6 +144,9 @@ export const DocumentDetailPage: React.FC = () => {
   const [previewLoading, setPreviewLoading] = useState(false);
   const [generatingPdf, setGeneratingPdf] = useState<'Draft' | 'Final' | null>(null);
   const [unfreezing, setUnfreezing] = useState(false);
+  // Each generated version is a minor (1.2 -> 1.3) or major (1.2 -> 2.0) change
+  const [change, setChange] = useState<'minor' | 'major'>('minor');
+  const [revisionReason, setRevisionReason] = useState<string | null>(null);
   const [snapshots, setSnapshots] = useState<DocumentSnapshotSummary[]>([]);
   const [snapshotsLoading, setSnapshotsLoading] = useState(false);
   const [downloadingSnapshotId, setDownloadingSnapshotId] = useState<string | null>(null);
@@ -349,6 +358,7 @@ export const DocumentDetailPage: React.FC = () => {
           body: {
             templateId: draft.templateId ?? undefined,
             status,
+            change,
             customFieldsJson: draft.customFieldsJson ?? '{}',
             sectionFlags: draft.sections,
           },
@@ -370,8 +380,8 @@ export const DocumentDetailPage: React.FC = () => {
       setTab('history');
       showToast(
         res.isFrozen
-          ? `Generated Final frozen snapshot v${res.versionNumber}`
-          : `Generated Draft PDF snapshot v${res.versionNumber}`
+          ? `Issued and locked Final v${res.versionLabel ?? res.versionNumber}`
+          : `Generated Draft v${res.versionLabel ?? res.versionNumber}`
       );
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to generate PDF.';
@@ -383,7 +393,7 @@ export const DocumentDetailPage: React.FC = () => {
   };
 
   const handleUnfreezeRevision = async () => {
-    if (!canWrite || unfreezing) return;
+    if (!canWrite || unfreezing || !revisionReason?.trim()) return;
     setUnfreezing(true);
     setActionError(null);
     clearDocumentError();
@@ -391,8 +401,9 @@ export const DocumentDetailPage: React.FC = () => {
       await apiJson<{ id: string; status: string; frozenSnapshotId: string | null }>(
         `/documents/${encodeURIComponent(draft.id)}/unfreeze-revision`,
         role,
-        { method: 'POST' }
+        { method: 'POST', body: { reason: revisionReason.trim() } }
       );
+      setRevisionReason(null);
       const updatedFields: Partial<SamDocument> = {
         frozenSnapshotId: null,
         status: 'Draft',
@@ -401,7 +412,7 @@ export const DocumentDetailPage: React.FC = () => {
       patchLocalDocument(draft.id, updatedFields);
       await refreshDocuments().catch(() => {});
       await loadSnapshots();
-      showToast('New Draft revision unlocked. Historical snapshots remain immutable.');
+      showToast('New version started. The issued Final stays locked in Version History.');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to unfreeze revision.';
       setActionError(msg);
@@ -422,7 +433,7 @@ export const DocumentDetailPage: React.FC = () => {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = filename || `${draft.documentName}-v${snap.versionNumber}.pdf`;
+      a.download = filename || `${draft.documentName}-v${snap.versionLabel ?? snap.versionNumber}.pdf`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -571,6 +582,20 @@ export const DocumentDetailPage: React.FC = () => {
           {savedNotice && !dirty && <span className="badge badge-green">Saved</span>}
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <label className="sr-only" htmlFor="version-change">
+            Version change
+          </label>
+          <select
+            id="version-change"
+            className="input"
+            style={{ width: 'auto' }}
+            value={change}
+            disabled={!canEdit || generatingPdf !== null}
+            onChange={(e) => setChange(e.target.value as 'minor' | 'major')}
+          >
+            <option value="minor">Minor change{nextVersionLabel(snapshots[0], false)}</option>
+            <option value="major">Major change{nextVersionLabel(snapshots[0], true)}</option>
+          </select>
           <button type="button" className="btn" onClick={handleOpenPreview}>
             <Eye size={14} /> Preview A4
           </button>
@@ -619,18 +644,38 @@ export const DocumentDetailPage: React.FC = () => {
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <Lock size={16} aria-hidden="true" />
             <span>
-              <strong>Final Frozen Snapshot:</strong> This document is locked against edits and overwrites. All historical PDFs remain immutable in Version History.
+              <strong>Issued Final{lockedLabel(snapshots, draft.frozenSnapshotId)}:</strong> locked as the record of what was sent. Changes go into a new version; every issued PDF stays in Version History.
             </span>
           </div>
-          {canWrite && (
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={unfreezing}
-              onClick={() => void handleUnfreezeRevision()}
-            >
-              <Unlock size={14} /> {unfreezing ? 'Unlocking...' : 'Create New Revision'}
+          {canWrite && revisionReason === null && (
+            <button type="button" className="btn btn-primary" onClick={() => setRevisionReason('')}>
+              <Unlock size={14} /> Start New Version
             </button>
+          )}
+          {canWrite && revisionReason !== null && (
+            <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', flexWrap: 'wrap', width: '100%' }}>
+              <div className="form-group" style={{ flex: 1, minWidth: 240 }}>
+                <label htmlFor="revision-reason">Why is a new version needed?</label>
+                <input
+                  id="revision-reason"
+                  className="input"
+                  maxLength={1000}
+                  value={revisionReason}
+                  onChange={(e) => setRevisionReason(e.target.value)}
+                />
+              </div>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={unfreezing || !revisionReason.trim()}
+                onClick={() => void handleUnfreezeRevision()}
+              >
+                {unfreezing ? 'Starting...' : 'Start New Version'}
+              </button>
+              <button type="button" className="btn" onClick={() => setRevisionReason(null)}>
+                Cancel
+              </button>
+            </div>
           )}
         </div>
       )}
@@ -1071,6 +1116,7 @@ export const DocumentDetailPage: React.FC = () => {
                     <tr>
                       <th>Version</th>
                       <th>Status</th>
+                      <th>Reason for new version</th>
                       <th>Immutability</th>
                       <th>Generated At</th>
                       <th>Generated By</th>
@@ -1081,7 +1127,7 @@ export const DocumentDetailPage: React.FC = () => {
                   <tbody>
                     {snapshots.map((snap) => (
                       <tr key={snap.id}>
-                        <td style={{ fontWeight: 600 }}>v{snap.versionNumber}</td>
+                        <td style={{ fontWeight: 600 }}>v{snap.versionLabel ?? snap.versionNumber}</td>
                         <td>
                           <span
                             className={`badge ${snap.status === 'Final' ? 'badge-green' : 'badge-amber'}`}
@@ -1089,6 +1135,7 @@ export const DocumentDetailPage: React.FC = () => {
                             {snap.status}
                           </span>
                         </td>
+                        <td>{snap.changeReason || '—'}</td>
                         <td>
                           {snap.isFrozen ? (
                             <span className="badge badge-blue">
