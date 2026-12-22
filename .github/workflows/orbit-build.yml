@@ -35,7 +35,7 @@ jobs:
         run: dotnet build SamSync.sln -c Release
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
       - name: Build the admin console's pages
         working-directory: admin-frontend
         run: npm ci && npm run build
