@@ -110,7 +110,8 @@ public class DocumentDataResolverTests
         Assert.Equal("5.39.0", ctx.ResolveScalar("Document_SIMVersion"));
         Assert.Equal("Enabled", ctx.ResolveScalar("Document_SMACCAutoUpdates"));
         Assert.Equal("Healthy", ctx.ResolveScalar("orbit.latestCheck.status"));
-        Assert.Equal("91.5", ctx.ResolveScalar("orbit.metrics.techHealthScore"));
+        Assert.Equal("91", ctx.ResolveScalar("orbit.metrics.techHealthScore"));
+        Assert.Equal("88", ctx.ResolveScalar("orbit.metrics.engagementScore"));
         Assert.Equal("1", ctx.ResolveScalar("orbit.openSignalsCount"));
         Assert.Equal("Jane Doe", ctx.ResolveScalar("custom.engagementOwner"));
         Assert.Equal("Platinum", ctx.ResolveScalar("custom.slaTier"));
@@ -271,7 +272,9 @@ public class DocumentDataResolverTests
         Assert.Equal("UK-North", ctx.ResolveScalar("custom.region"));
         Assert.Equal("overrideVal", ctx.ResolveScalar("custom.overrideKey"));
         Assert.Equal("Warning", ctx.ResolveScalar("orbit.latestCheck.status"));
-        Assert.Equal("94.5", ctx.ResolveScalar("orbit.metrics.techHealthScore"));
+        // The stored daily metric scores (94.5 / 89) are not ORBIT's, so they never reach a document.
+        Assert.Equal("Not scored", ctx.ResolveScalar("orbit.metrics.techHealthScore"));
+        Assert.Equal("Not scored", ctx.ResolveScalar("orbit.metrics.engagementScore"));
         Assert.Equal("1", ctx.ResolveScalar("orbit.openSignalsCount"));
 
         var servers = ctx.GetCollection("Rows_Server_Healthcheck");

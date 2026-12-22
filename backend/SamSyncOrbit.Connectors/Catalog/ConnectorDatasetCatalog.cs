@@ -178,15 +178,13 @@ public static class ConnectorDatasetCatalog
             Direction: "Inbound",
             TargetSchema: "orbit",
             TargetTable: "platform_checks",
-            AvailableFields: ["accountCode", "totalDevices", "activeDevices", "staleDevices", "epmScore", "techHealthScore", "signals", "updatedAt"],
-            DefaultSelectedFields: ["accountCode", "totalDevices", "activeDevices", "staleDevices", "epmScore", "techHealthScore", "signals", "updatedAt"],
+            AvailableFields: ["accountCode", "totalDevices", "activeDevices", "staleDevices", "signals", "updatedAt"],
+            DefaultSelectedFields: ["accountCode", "totalDevices", "activeDevices", "staleDevices", "signals", "updatedAt"],
             FixedColumnMappings:
             [
                 new("totalDevices", "orbit.account_metrics_daily", "total_device_count"),
                 new("activeDevices", "orbit.account_metrics_daily", "active_device_count"),
                 new("staleDevices", "orbit.platform_checks", "stale_device_count"),
-                new("epmScore", "orbit.account_metrics_daily", "tech_health_score"),
-                new("techHealthScore", "orbit.account_metrics_daily", "tech_health_score"),
                 new("signals", "orbit.signals", "payload_json"),
             ],
             NaturalKey: "(account_id, metric_date, source_platform='Aternity')"),

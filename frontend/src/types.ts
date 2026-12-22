@@ -986,7 +986,7 @@ export interface CalendarSyncResult {
 
 // ORBIT's technical health and engagement for one account (GET /api/accounts/{id}/orbit).
 // Copied from what ORBIT saved: SAMSync never scores anything itself.
-// KEEP IN STEP with OrbitIndicators in backend/SamSync.Api/Data/OrbitIndicatorReader.cs
+// KEEP IN STEP with OrbitIndicators in backend/SamSyncOrbit.SharedData/OrbitIndicatorReader.cs
 export type OrbitBand = 'green' | 'amber' | 'red' | 'unknown';
 
 export interface OrbitTechnicalHealth {

@@ -848,7 +848,6 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
                 totalDevices: total,
                 activeDevices: Math.Min(Count(reading, "reporting") ?? 0, total),
                 staleDevices: Count(reading, "old90") ?? 0,
-                techHealthScore: null,
                 breakdownJson: breakdown.ToJsonString(),
                 ct);
         }
@@ -1003,7 +1002,6 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
             totalDevices,
             activeDevices,
             staleDevices,
-            techHealthScore: null,
             breakdownJson: detailJson,
             ct);
 
@@ -1038,7 +1036,6 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
         var totalDevices = GetInt(root, "totalDevices") ?? 0;
         var activeDevices = GetInt(root, "activeDevices") ?? 0;
         var staleDevices = GetInt(root, "staleDevices") ?? 0;
-        var techHealthScore = GetDecimal(root, "techHealthScore", "epmScore");
 
         var check = new OrbitPlatformCheck
         {
@@ -1065,7 +1062,6 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
             totalDevices,
             activeDevices,
             staleDevices,
-            techHealthScore: techHealthScore,
             breakdownJson: rawPayloadJson,
             ct);
 
@@ -1123,7 +1119,6 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
             deviceCount,
             activeCount,
             staleDevices: 0,
-            techHealthScore: null,
             breakdownJson: breakdown,
             ct);
 
@@ -1139,7 +1134,6 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
         int totalDevices,
         int activeDevices,
         int staleDevices,
-        decimal? techHealthScore,
         string breakdownJson,
         CancellationToken ct)
     {
@@ -1165,7 +1159,6 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
                 TotalDeviceCount = totalDevices,
                 ActiveDeviceCount = activeDevices,
                 StaleDeviceCount = staleDevices,
-                TechHealthScore = techHealthScore,
                 BreakdownJson = breakdownJson
             };
             db.OrbitAccountMetricsDaily.Add(metric);
@@ -1176,7 +1169,6 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
             metric.TotalDeviceCount = totalDevices;
             metric.ActiveDeviceCount = activeDevices;
             metric.StaleDeviceCount = staleDevices;
-            if (techHealthScore.HasValue) metric.TechHealthScore = techHealthScore;
             metric.BreakdownJson = breakdownJson;
         }
 
