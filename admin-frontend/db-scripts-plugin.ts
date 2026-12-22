@@ -9,8 +9,8 @@ export function headerSummary(sql: string): string {
   const words: string[] = [];
   for (const line of sql.replace(/^\uFEFF/, '').split(/\r?\n/)) {
     if (!line.startsWith('--')) break;
-    const text = line.slice(2).trim();
-    if (text && !/^=+$/.test(text) && !/^\S+\.sql$/.test(text)) words.push(text);
+    const text = line.slice(2).trim().replace(/^\d{3}_\w+\.sql\s*/, '');
+    if (text && !/^=+$/.test(text)) words.push(text);
     else if (words.length) break;
   }
   return words.join(' ');

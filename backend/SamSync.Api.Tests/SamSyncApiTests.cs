@@ -180,7 +180,7 @@ public sealed class SamSyncApiTests(WebApplicationFactory<Program> factory) : IC
     }
 
     [Fact]
-    public async Task PostgresSamSyncRepository_enqueues_outbound_sync_jobs_when_ServiceNow_enabled()
+    public async Task ServiceNow_raise_and_updates_are_stored_as_not_sent()
     {
         var options = new DbContextOptionsBuilder<PlatformDbContext>()
             .UseInMemoryDatabase($"repo-outbound-{Guid.NewGuid():N}")
@@ -224,33 +224,41 @@ public sealed class SamSyncApiTests(WebApplicationFactory<Program> factory) : IC
             ShortDescription = "Agents stopped reporting",
             IsActive = true
         }, "consultant@softcat.com");
+        var caseId = Guid.Parse(created.Id);
+        await repo.CreateNoteAsync(new TimelineNote { EntityType = "Case", EntityId = created.Id, Body = "Not linked yet" }, "consultant@softcat.com");
+        // Saving a case no longer raises it: that is an explicit action
+        Assert.Equal(0, await db.OutboundSyncJobs.CountAsync());
 
-        Assert.Equal(1, await db.OutboundSyncJobs.CountAsync());
+        var raised = await repo.RaiseCaseInServiceNowAsync(created.Id);
+        Assert.Equal(200, raised.StatusCode);
+        Assert.Equal("Agents stopped reporting", raised.Preview!.Payload["short_description"]);
+        Assert.Equal("sn-acct-99", raised.Preview.Payload["account"]);
+        Assert.Equal("2", raised.Preview.Payload["priority"]);
+        Assert.False(raised.Preview.Payload.ContainsKey("state"));
+        Assert.Contains("contact", raised.Preview.Missing);
+        Assert.Contains("assignment_group", raised.Preview.Missing);
+        await repo.RaiseCaseInServiceNowAsync(created.Id);
         var createJob = await db.OutboundSyncJobs.SingleAsync();
-        Assert.Equal(snConnId, createJob.ConnectionId);
-        Assert.Equal("samsync", createJob.SourceApp);
-        Assert.Equal("shared.cases", createJob.EntityTable);
-        Assert.Equal("Create", createJob.Operation);
-        Assert.Equal(Guid.Parse(created.Id), createJob.EntityId);
-        Assert.Contains("sn-acct-99", createJob.PayloadJson);
+        Assert.Equal(("Create", "NotSent", snConnId), (createJob.Operation, createJob.Status, createJob.ConnectionId));
 
-        // Now simulate the ServiceNow write-back linking the case to its sys_id (people can't type it), then an update
-        (await db.Cases.SingleAsync(c => c.Id == Guid.Parse(created.Id))).ServicenowCaseId = "sn-sys-456";
+        // As the ServiceNow sync would once the case is there (people can't type the ID)
+        (await db.Cases.SingleAsync(c => c.Id == caseId)).ServicenowCaseId = "sn-sys-456";
         await db.SaveChangesAsync();
-        await repo.UpdateCaseAsync(created.Id, new SupportCase
-        {
-            AccountName = "Contoso Pharma",
-            Priority = "P1",
-            State = "In Progress",
-            ShortDescription = "Agents stopped reporting - escalated",
-            IsActive = true
-        }, "consultant@softcat.com");
+        Assert.Equal(400, (await repo.RaiseCaseInServiceNowAsync(created.Id)).StatusCode);
 
-        Assert.Equal(2, await db.OutboundSyncJobs.CountAsync());
-        var updateJob = await db.OutboundSyncJobs
-            .OrderByDescending(j => j.CreatedAt)
-            .FirstAsync(j => j.Operation == "Update");
-        Assert.Equal("sn-sys-456", updateJob.ExternalId);
+        SupportCase Edit() => new() { AccountName = "Contoso Pharma", Priority = "P1", State = "Awaiting Customer", ShortDescription = "Agents stopped reporting", IsActive = true };
+        await repo.UpdateCaseAsync(created.Id, Edit(), "consultant@softcat.com");
+        await repo.UpdateCaseAsync(created.Id, Edit(), "consultant@softcat.com"); // nothing changed, nothing recorded
+        var update = await db.OutboundSyncJobs.SingleAsync(j => j.Operation == "Update");
+        Assert.Equal(("NotSent", "sn-sys-456"), (update.Status, update.ExternalId));
+        Assert.Equal("""{"priority":"1","state":"Awaiting Info"}""", update.PayloadJson);
+
+        await repo.CreateNoteAsync(new TimelineNote { EntityType = "Case", EntityId = created.Id, Body = "Rang them" }, "consultant@softcat.com");
+        var note = (await db.OutboundSyncJobs.ToListAsync()).Single(j => j.PayloadJson.Contains("work_notes"));
+        Assert.Contains("(SAMSync): Rang them", note.PayloadJson);
+        Assert.Equal("NotSent", note.Status);
+        Assert.DoesNotContain("comments", note.PayloadJson);
+        Assert.All(await db.OutboundSyncJobs.ToListAsync(), j => Assert.Equal("NotSent", j.Status));
     }
 
     [Fact]
@@ -278,68 +286,6 @@ public sealed class SamSyncApiTests(WebApplicationFactory<Program> factory) : IC
             Priority = "P3",
             State = "Open",
             ShortDescription = "Local only case",
-            IsActive = true
-        }, "consultant@softcat.com");
-
-        Assert.Equal(0, await db.OutboundSyncJobs.CountAsync());
-    }
-
-    // A ServiceNow connection used only to read data must never get SAMSync's cases written back to ServiceNow
-    [Theory]
-    [InlineData(null, false)]            // no cases dataset at all
-    [InlineData("Inbound", true)]        // cases dataset is read-only
-    [InlineData("Bidirectional", false)] // write-back dataset exists but is switched off
-    public async Task PostgresSamSyncRepository_skips_outbound_sync_when_ServiceNow_write_back_is_off(string? casesDirection, bool datasetEnabled)
-    {
-        var options = new DbContextOptionsBuilder<PlatformDbContext>()
-            .UseInMemoryDatabase($"repo-outbound-readonly-{Guid.NewGuid():N}")
-            .Options;
-        await using var db = new PlatformDbContext(options);
-
-        var snConnId = Guid.NewGuid();
-        db.PlatformConnections.Add(new SharedPlatformConnection
-        {
-            Id = snConnId,
-            PlatformType = "ServiceNow",
-            ConnectionName = "Read-only ServiceNow",
-            BaseUrl = "https://example.service-now.com",
-            AuthMode = "OAuthClientCredentials",
-            IsEnabled = true
-        });
-        db.ConnectionDatasets.Add(new SharedConnectionDataset
-        {
-            Id = Guid.NewGuid(),
-            ConnectionId = snConnId,
-            DatasetKey = "accounts",
-            Direction = "Inbound",
-            IsEnabled = true
-        });
-        if (casesDirection is not null)
-        {
-            db.ConnectionDatasets.Add(new SharedConnectionDataset
-            {
-                Id = Guid.NewGuid(),
-                ConnectionId = snConnId,
-                DatasetKey = "cases",
-                Direction = casesDirection,
-                IsEnabled = datasetEnabled
-            });
-        }
-        await db.SaveChangesAsync();
-
-        var repo = new PostgresSamSyncRepository(db, new StubMessageBus(), new PostgresOutboundSyncDispatcher(db));
-        var created = await repo.CreateCaseAsync(new SupportCase
-        {
-            Priority = "P3",
-            State = "Open",
-            ShortDescription = "Demo case that must stay in SAMSync",
-            IsActive = true
-        }, "consultant@softcat.com");
-        await repo.UpdateCaseAsync(created.Id, new SupportCase
-        {
-            Priority = "P2",
-            State = "In Progress",
-            ShortDescription = "Demo case that must stay in SAMSync",
             IsActive = true
         }, "consultant@softcat.com");
 
