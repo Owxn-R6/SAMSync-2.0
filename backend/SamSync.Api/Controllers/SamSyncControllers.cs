@@ -506,7 +506,8 @@ public sealed class CasesController(ISamSyncRepository repo) : ControllerBase
         var res = await repo.RequestCaseSummaryAsync(id, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
         return res.StatusCode switch
         {
-            202 => Accepted(),
+            // A body, because the site reads every reply as JSON.
+            202 => Accepted(new { queued = true }),
             404 => NotFound(),
             _ => StatusCode(res.StatusCode, new { error = res.Error }),
         };
