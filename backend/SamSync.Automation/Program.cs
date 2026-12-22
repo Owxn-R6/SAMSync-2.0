@@ -36,6 +36,8 @@ builder.Services.AddSingleton<IJobLock>(dbConfigured ? new PostgresJobLock(pgCon
 if (dbConfigured)
 {
     builder.Services.AddSharedPostgres(pgConnection!);
+    builder.Services.AddDbContext<InboundDbContext>(o => o.UseSharedPostgres(pgConnection!));
+    builder.Services.AddSingleton<InboundRuleLimiter>();
     builder.Services.AddScoped<IMessageBus, PostgresOutboxMessageBus>();
     builder.Services.AddSingleton<ScheduledAutomationWorker>();
     builder.Services.AddHostedService(sp => sp.GetRequiredService<ScheduledAutomationWorker>());
@@ -373,10 +375,38 @@ app.MapPost("/api/rules/test-run", async (SaveAutomationRuleRequest req, Guid? r
         Name = req.Name.Trim(),
         JobKey = saved?.JobKey ?? "custom.rule",
         IsBuiltIn = saved?.IsBuiltIn ?? false,
+        TriggerType = NormalizeTriggerType(req.TriggerType),
         ConditionsJson = NormalizeJsonObject(req.ConditionsJson),
         ActionsJson = saved is { IsBuiltIn: true } ? saved.ActionsJson : NormalizeJsonArray(req.ActionsJson)
     };
     return Results.Ok(new { steps = await RulePreview.RunAsync(db, draft, ct) });
+});
+
+// Issue #292: "When an API call comes in". The Admin API is the public face; it checks size and type, and audits.
+app.MapPost("/api/rules/{id:guid}/inbound-secret", async (Guid id, IServiceProvider sp, CancellationToken ct) =>
+{
+    if (!dbConfigured) return Results.BadRequest(new { error = "Database connection is not configured." });
+
+    using var scope = sp.CreateScope();
+    var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+    if (!await db.AutomationRules.AnyAsync(r => r.Id == id && r.TriggerType == InboundPayload.Trigger && !r.IsBuiltIn, ct))
+        return Results.NotFound(new { error = "Save the rule with the API call trigger first." });
+
+    return Results.Ok(new { secret = await InboundTrigger.NewSecretAsync(scope.ServiceProvider.GetRequiredService<InboundDbContext>(), id, ct) });
+});
+
+app.MapPost("/api/rules/{id:guid}/inbound", async (Guid id, InboundCall call, IServiceProvider sp, CancellationToken ct) =>
+{
+    if (!dbConfigured) return Results.Json(new { error = "Database connection is not configured." }, statusCode: StatusCodes.Status503ServiceUnavailable);
+
+    using var scope = sp.CreateScope();
+    var services = scope.ServiceProvider;
+    var (status, error, notified) = await InboundTrigger.ReceiveAsync(
+        services.GetRequiredService<PlatformDbContext>(), services.GetRequiredService<InboundDbContext>(),
+        services.GetRequiredService<IMessageBus>(), services.GetRequiredService<InboundRuleLimiter>(), id, call, ct);
+    if (notified) services.GetRequiredService<ScheduledAutomationWorker>().WakeNotifyEngineFireAndForget();
+
+    return error is null ? Results.Json(new { accepted = true }, statusCode: status) : Results.Json(new { error }, statusCode: status);
 });
 
 app.MapGet("/api/rules/{id:guid}/runs", async (Guid id, IServiceProvider sp, CancellationToken ct) =>
@@ -641,7 +671,8 @@ static string? ValidateRuleRequest(SaveAutomationRuleRequest req, PlatformAutoma
         req.ConditionsJson,
         saved is { IsBuiltIn: true } ? saved.ActionsJson : req.ActionsJson,
         req.ScheduleCron,
-        saved is { IsBuiltIn: true, JobKey: Escalations.JobKey });
+        saved is { IsBuiltIn: true, JobKey: Escalations.JobKey },
+        NormalizeTriggerType(req.TriggerType) == InboundPayload.Trigger && saved is not { IsBuiltIn: true });
 
 static string? NormalizeCron(string? raw) => string.IsNullOrWhiteSpace(raw) ? null : raw.Trim();
 
@@ -657,6 +688,7 @@ static string NormalizeTriggerType(string? raw)
     {
         "event" => "Event",
         "manual" => "Manual",
+        "api" => InboundPayload.Trigger,
         _ => "Schedule"
     };
 }

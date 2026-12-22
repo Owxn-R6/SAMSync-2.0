@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using SamSyncOrbit.SharedData;
+using SamSyncOrbit.SharedData.Automation;
 using SamSyncOrbit.SharedData.Entities;
 
 namespace SamSync.Automation;
@@ -38,7 +39,19 @@ public static class RulePreview
             return steps;
         }
 
-        using var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(rule.ActionsJson) ? "[]" : rule.ActionsJson);
+        var actionsJson = string.IsNullOrWhiteSpace(rule.ActionsJson) ? "[]" : rule.ActionsJson;
+        // An API call rule is tried against its pasted sample payload
+        if (rule.TriggerType == InboundPayload.Trigger)
+        {
+            var sample = InboundPayload.Sample(rule.ConditionsJson);
+            if (!RuleFilter.Matches(RuleFilter.Read(rule.ConditionsJson), InboundPayload.Fields(sample), InboundPayload.Values(sample)))
+            {
+                Add("conditions", "The sample payload does not match the conditions: nothing would happen.");
+                return steps;
+            }
+            actionsJson = InboundPayload.Render(actionsJson, sample);
+        }
+        using var doc = JsonDocument.Parse(actionsJson);
         foreach (var action in doc.RootElement.EnumerateArray())
         {
             var type = Text(action, "type")?.ToLowerInvariant() ?? "notify";

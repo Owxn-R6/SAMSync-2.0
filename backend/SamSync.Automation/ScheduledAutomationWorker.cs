@@ -176,6 +176,9 @@ public sealed class ScheduledAutomationWorker(
 
         try
         {
+            if (rule.TriggerType == InboundPayload.Trigger)
+                throw new InvalidOperationException("This rule runs only when its API call arrives.");
+
             var (summary, publishedNotification) = rule.IsBuiltIn
                 ? await ExecuteBuiltInHandlerAsync(rule.JobKey, run.Id, rule.ConditionsJson, db, bus, ct)
                 : await ExecuteCustomActionsAsync(rule, run.Id, db, bus, ct);
@@ -567,7 +570,7 @@ public sealed class ScheduledAutomationWorker(
         return (new { integration = integrationName, watermarkUpdatedAt = now }, false);
     }
 
-    private static async Task<(object Summary, bool PublishedNotification)> ExecuteCustomActionsAsync(
+    internal static async Task<(object Summary, bool PublishedNotification)> ExecuteCustomActionsAsync(
         PlatformAutomationRule rule,
         Guid runId,
         PlatformDbContext db,
@@ -657,7 +660,7 @@ public sealed class ScheduledAutomationWorker(
         return (new { ruleId = rule.Id, ruleName = rule.Name, actionsExecuted = actionResults.Count, results = actionResults }, publishedNotification);
     }
 
-    private void WakeNotifyEngineFireAndForget()
+    internal void WakeNotifyEngineFireAndForget()
     {
         if (string.IsNullOrWhiteSpace(_notifyEngineUrl)) return;
 

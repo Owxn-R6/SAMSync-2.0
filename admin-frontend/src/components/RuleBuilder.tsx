@@ -3,10 +3,11 @@ import { X } from 'lucide-react';
 import { adminApi, ApiError } from '../api/adminApi';
 import { AutomationRule } from '../types';
 import {
-  Action, ACTIONS, blankForm, conditionsOf, filterFields, formFromRule, newCondition, parseJson, ROLES, RuleForm,
+  Action, ACTIONS, blankForm, conditionsOf, filterFields, formFromRule, newCondition, parseJson, parseSample, ROLES, RuleForm,
   Schedule, TEMPLATES, toPayload, WEEKDAYS, WORK_TYPES,
 } from '../utils/ruleBuilder';
 import { ConditionGroup } from './ConditionGroup';
+import { InboundEndpoint } from './InboundEndpoint';
 
 interface Props {
   /** null for a new rule */
@@ -41,11 +42,15 @@ export const RuleBuilder: React.FC<Props> = ({ rule, onClose, onSaved, onToast }
   );
   const [preview, setPreview] = useState<PreviewStep[] | null>(null);
   const [busy, setBusy] = useState(false);
+  // The sample as typed; it only reaches the rule while it is a JSON object
+  const [sampleText, setSampleText] = useState(() => (initial.form.options.sample ? JSON.stringify(initial.form.options.sample, null, 2) : ''));
+  const [sampleBad, setSampleBad] = useState(false);
 
   const isBuiltIn = rule?.isBuiltIn ?? false;
   const isEscalation = isBuiltIn && form.jobKey === 'escalations.check';
   const fields = filterFields(form, isBuiltIn);
   const has = (type: string) => form.actions.some((a) => a.type === type);
+  const isApi = form.triggerType === 'Api';
 
   const change = (patch: Partial<RuleForm>) => {
     setForm((f) => ({ ...f, ...patch }));
@@ -63,8 +68,30 @@ export const RuleBuilder: React.FC<Props> = ({ rule, onClose, onSaved, onToast }
     change(filterFields({ ...form, actions }, isBuiltIn).length ? { actions } : { actions, filter: null });
   };
 
+  const sample = (text: string) => {
+    setSampleText(text);
+    try {
+      option('sample', parseSample(text));
+      setSampleBad(false);
+    } catch {
+      setSampleBad(true);
+      setPreview(null);
+    }
+  };
+  const trigger = (triggerType: string) => {
+    setSampleText('');
+    setSampleBad(false);
+    // The two kinds of rule share no conditions, and an API call can only notify
+    const actions = triggerType === 'Api' ? form.actions.filter((a) => a.type === 'notify') : form.actions;
+    change({ triggerType, actions, options: {}, filter: null });
+  };
+
   /** The payload from whichever view is open, or null after saying what is wrong with the JSON. */
   const payload = () => {
+    if (!json && isApi && sampleBad) {
+      onToast('The sample payload must be a JSON object.', 'error');
+      return null;
+    }
     if (!json) return toPayload(form);
     try {
       parseJson(json.conditions, json.actions);
@@ -81,7 +108,10 @@ export const RuleBuilder: React.FC<Props> = ({ rule, onClose, onSaved, onToast }
       return;
     }
     try {
-      change(parseJson(json.conditions, json.actions));
+      const parsed = parseJson(json.conditions, json.actions);
+      change(parsed);
+      setSampleText(parsed.options.sample ? JSON.stringify(parsed.options.sample, null, 2) : '');
+      setSampleBad(false);
       setJson(null);
     } catch (err) {
       onToast(err instanceof Error ? err.message : 'The JSON could not be read.', 'error');
@@ -146,6 +176,8 @@ export const RuleBuilder: React.FC<Props> = ({ rule, onClose, onSaved, onToast }
                   const template = TEMPLATES.find((t) => t.name === e.target.value);
                   if (!template) return;
                   setJson(null);
+                  setSampleText('');
+                  setSampleBad(false);
                   change({ ...blankForm(), ...template.form, name: template.name });
                 }}
               >
@@ -174,7 +206,28 @@ export const RuleBuilder: React.FC<Props> = ({ rule, onClose, onSaved, onToast }
 
           <div className="modal-section">
             <h3 className="modal-section-title">When</h3>
-            {form.triggerType !== 'Schedule' ? (
+            {!isBuiltIn && (form.triggerType === 'Schedule' || isApi) && (
+              <div className="field" style={{ marginBottom: 10 }}>
+                <label htmlFor="rb-trigger">Starts</label>
+                <select id="rb-trigger" value={form.triggerType} onChange={(e) => trigger(e.target.value)}>
+                  <option value="Schedule">On a schedule</option>
+                  <option value="Api">When an API call comes in</option>
+                </select>
+              </div>
+            )}
+            {isApi ? (
+              <>
+                <div className="field" style={{ marginBottom: 10 }}>
+                  <label htmlFor="rb-sample">Sample payload (JSON)</label>
+                  <textarea id="rb-sample" className="mono" rows={6} value={sampleText} onChange={(e) => sample(e.target.value)} aria-invalid={sampleBad} aria-describedby="rb-sample-help" />
+                  <p id="rb-sample-help" style={{ color: 'var(--muted)' }}>
+                    {sampleBad ? 'This is not a JSON object yet. ' : ''}
+                    Calls must have these fields with the same types. Its fields can be used under If, and in the notification as {'{{payload.name}}'}. Test run uses these values. Use made-up data.
+                  </p>
+                </div>
+                <InboundEndpoint ruleId={rule?.triggerType === 'Api' ? rule.id : null} onToast={onToast} />
+              </>
+            ) : form.triggerType !== 'Schedule' ? (
               <p>Triggered by: {form.triggerType}. This trigger can't be changed here yet.</p>
             ) : (
               <div className="form-grid">
@@ -245,7 +298,7 @@ export const RuleBuilder: React.FC<Props> = ({ rule, onClose, onSaved, onToast }
                   </div>
                 )}
                 {!fields.length ? (
-                  <p style={{ color: 'var(--muted)' }}>These actions don't work on records, so there is nothing to filter. The rule always runs.</p>
+                  <p style={{ color: 'var(--muted)' }}>{isApi ? 'Paste a sample payload to add conditions on its fields.' : "These actions don't work on records, so there is nothing to filter. The rule always runs."}</p>
                 ) : form.filter ? (
                   <ConditionGroup group={form.filter} fields={fields} depth={1} onChange={(filter) => change({ filter })} />
                 ) : (
@@ -253,7 +306,7 @@ export const RuleBuilder: React.FC<Props> = ({ rule, onClose, onSaved, onToast }
                     Only for records that match...
                   </button>
                 )}
-                {form.filter && has('notify') && !isBuiltIn && (
+                {form.filter && has('notify') && !isBuiltIn && !isApi && (
                   <p style={{ color: 'var(--muted)' }}>Conditions filter the records the other actions work on. The notification is always sent.</p>
                 )}
               </div>
@@ -305,7 +358,7 @@ export const RuleBuilder: React.FC<Props> = ({ rule, onClose, onSaved, onToast }
                     ))}
                     <select aria-label="Add action" value="" onChange={(e) => e.target.value && change({ actions: [...form.actions, { type: e.target.value }] })}>
                       <option value="">Add an action...</option>
-                      {Object.entries(ACTIONS).filter(([type]) => type !== 'sync_watermark' && !has(type)).map(([type, a]) => <option key={type} value={type}>{a.label}</option>)}
+                      {Object.entries(ACTIONS).filter(([type]) => type !== 'sync_watermark' && !has(type) && (!isApi || type === 'notify')).map(([type, a]) => <option key={type} value={type}>{a.label}</option>)}
                     </select>
                   </>
                 )}

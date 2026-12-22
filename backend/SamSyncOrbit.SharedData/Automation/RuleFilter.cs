@@ -106,7 +106,8 @@ public static class RuleFilter
         {
             case bool b:
                 return b == value.GetBoolean();
-            case int n:
+            case int or double:
+                var n = Convert.ToDouble(record[Text(node, "field")!]);
                 var target = value.GetDouble();
                 return operation switch
                 {
