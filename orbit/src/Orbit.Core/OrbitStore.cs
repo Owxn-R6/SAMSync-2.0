@@ -510,7 +510,7 @@ public class OrbitStore
             n = new NewCase { Issue = issue, Title = Words(q, "title", 160, false), Priority = Str(q, "priority"), Category = Words(q, "kind", 80, false), Group = Str(q, "group"), AssignedTo = Words(q, "assign", 80, false), Contact = Words(q, "contact", 120, false), Message = Words(q, "msg", 4000, true), Notes = Words(q, "notes", 8000, true) };
             if (n.Title == "") throw new Refused("bad", "Give the case a subject.");
             if (n.Message == "" && !site) throw new Refused("bad", "Write a message to the customer.");
-            if (!Priorities.Contains(n.Priority) || !CaseGroups.Contains(n.Group)) throw new Refused("bad", "That request wasn't understood.");
+            if (!Priorities.Contains(n.Priority) || !(CaseGroups.Contains(n.Group) || (n.Group == "" && Cases == null))) throw new Refused("bad", "That request wasn't understood.");
             var had = Json.Dict(Json.Dict(Bag(Data, "raised"), key), issue);
             if (had != null && Holds(had, DateTime.UtcNow)) throw new Refused("taken", Str(had, "closedAt") == "" ? "Somebody has already raised that one." : Str(had, "number") + " has just closed. ORBIT checks whether it worked at the next reading.");
             var health = Json.Dict(Bag(Data, "health"), key);

@@ -240,6 +240,24 @@ public sealed class SamSyncApiTests(WebApplicationFactory<Program> factory) : IC
         await repo.RaiseCaseInServiceNowAsync(created.Id);
         var createJob = await db.OutboundSyncJobs.SingleAsync();
         Assert.Equal(("Create", "NotSent", snConnId), (createJob.Operation, createJob.Status, createJob.ConnectionId));
+        Assert.StartsWith("No assignment group is configured", raised.Preview.GroupNote);
+
+        // With none of its own, the case takes the first group the connector's cases dataset is filtered to
+        (await db.ConnectionDatasets.SingleAsync(d => d.ConnectionId == snConnId && d.DatasetKey == "cases")).FilterConfigJson =
+            """{"query":"active=true^assignment_group=grp-1^ORassignment_group=grp-2"}""";
+        await db.SaveChangesAsync();
+        var defaulted = (await repo.RaiseCaseInServiceNowAsync(created.Id)).Preview!;
+        Assert.Equal("grp-1", defaulted.Payload["assignment_group"]);
+        Assert.DoesNotContain("assignment_group", defaulted.Missing);
+        Assert.EndsWith("2 groups are configured there; the first is used.", defaulted.GroupNote);
+        Assert.Contains("grp-1", (await db.OutboundSyncJobs.AsNoTracking().SingleAsync()).PayloadJson);
+
+        (await db.Cases.SingleAsync(c => c.Id == caseId)).AssignmentGroup = "Own group";
+        await db.SaveChangesAsync();
+        var own = (await repo.RaiseCaseInServiceNowAsync(created.Id)).Preview!;
+        Assert.Equal(("Own group", null), (own.Payload["assignment_group"], own.GroupNote));
+        (await db.Cases.SingleAsync(c => c.Id == caseId)).AssignmentGroup = null;
+        await db.SaveChangesAsync();
 
         // As the ServiceNow sync would once the case is there (people can't type the ID)
         (await db.Cases.SingleAsync(c => c.Id == caseId)).ServicenowCaseId = "sn-sys-456";
