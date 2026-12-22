@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 using SamSync.Api.Auth;
 using SamSync.Api.Data;
 using SamSync.Api.Models;
+using SamSync.Api.Services;
 
 namespace SamSync.Api.Controllers;
 
@@ -716,6 +717,8 @@ public sealed class NotesController(ISamSyncRepository repo) : ControllerBase
         // The author is whoever is signed in, never what the body says.
         note.AuthorName = User.FindFirstValue(ClaimTypes.Name) ?? string.Empty;
         note.AuthorRole = User.FindFirstValue(ClaimTypes.Role) ?? Roles.ReadOnly;
+        note.Attachments ??= [];
+        if (NoteAttachmentRules.Check(note.Attachments) is { } error) return BadRequest(new { error });
         return Ok(await repo.CreateNoteAsync(note, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct));
     }
 

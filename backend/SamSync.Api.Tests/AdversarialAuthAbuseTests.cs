@@ -51,6 +51,53 @@ public sealed class AdversarialAuthAbuseTests(WebApplicationFactory<Program> fac
         Assert.Equal(System.Net.HttpStatusCode.OK, res.StatusCode);
     }
 
+    private async Task<HttpResponseMessage> PostAttachment(string fileName, string contentType, string dataUrl)
+    {
+        var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Dev-Role", "Consultant");
+        client.DefaultRequestHeaders.Add("X-Requested-With", "SamSync");
+        return await client.PostAsJsonAsync("/api/notes", new
+        {
+            entityType = "Account",
+            entityId = "attachment-test",
+            body = "x",
+            attachments = new[] { new { id = "a1", fileName, contentType, dataUrl, fileSizeBytes = 1 } },
+        });
+    }
+
+    [Theory]
+    [InlineData("a.pdf", "application/pdf", "javascript:alert(1)")]
+    [InlineData("a.pdf", "application/pdf", "https://example.com/a.pdf")]
+    [InlineData("a.html", "text/html", "data:text/html;base64,PGI+")]
+    [InlineData("a.svg", "image/svg+xml", "data:image/svg+xml;base64,PHN2Zz4=")]
+    [InlineData("a.png", "image/png", "data:text/html;base64,PGI+")] // URL does not match the declared type
+    [InlineData("a.exe", "image/png", "data:image/png;base64,iVBORw==")]
+    [InlineData("../a.png", "image/png", "data:image/png;base64,iVBORw==")]
+    [InlineData("a\u202Egnp.png", "image/png", "data:image/png;base64,iVBORw==")]
+    [InlineData("a.png", "image/png", "data:image/png;base64,not base64!")]
+    public async Task Unsafe_note_attachment_is_refused(string fileName, string contentType, string dataUrl)
+        => Assert.Equal(HttpStatusCode.BadRequest, (await PostAttachment(fileName, contentType, dataUrl)).StatusCode);
+
+    [Fact]
+    public async Task Oversized_note_attachment_is_refused()
+    {
+        var dataUrl = "data:application/pdf;base64," + Convert.ToBase64String(new byte[5 * 1024 * 1024 + 1]);
+        Assert.Equal(HttpStatusCode.BadRequest, (await PostAttachment("a.pdf", "application/pdf", dataUrl)).StatusCode);
+    }
+
+    [Theory]
+    [InlineData("Shot.PNG", "image/png")]
+    [InlineData("quote (v2).pdf", "application/pdf")]
+    [InlineData("export.csv", "application/vnd.ms-excel")]
+    public async Task Allowed_note_attachment_is_saved_with_its_real_size(string fileName, string contentType)
+    {
+        var res = await PostAttachment(fileName, contentType, $"data:{contentType};base64,iVBORw==");
+
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        var note = await res.Content.ReadFromJsonAsync<System.Text.Json.Nodes.JsonObject>();
+        Assert.Equal(4, (long)note!["attachments"]![0]!["fileSizeBytes"]!);
+    }
+
     private static int _nextAddress = 10;
 
     /// <summary>A client that looks like it comes from its own public address, so tests don't share a limit.</summary>
