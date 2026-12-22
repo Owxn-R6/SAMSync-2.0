@@ -47,8 +47,11 @@ param workHoursStart string = '0 7 * * 1-5'
 @description('Cron expression for when the warm window ends')
 param workHoursEnd string = '0 19 * * 1-5'
 
-@description('Log Analytics daily ingestion cap in GB (0.15 keeps under 5 GB/mo free grant)')
-param logDailyCapGb string = '0.15'
+@description('Log Analytics daily ingestion cap in GB. Logs past the cap are lost until it resets, so monitoring.bicep warns at 80%. The first 5 GB a month are free; a full 0.5 GB every day is about 10 GB a month over that')
+param logDailyCapGb string = '0.5'
+
+@description('Email address for alerts. Empty = no action group (alerts still show in the portal)')
+param alertEmail string = ''
 
 @description('Container image for SAMSync 2.0 API')
 param samsyncApiImage string = 'mcr.microsoft.com/azuredocs/containerapps-helloworld:latest'
@@ -207,7 +210,7 @@ var keyVaultSecretsUserRoleId = '4633458b-17de-408a-b874-0445c86b69e6'
 var keyVaultSecretsOfficerRoleId = 'b86a8fe4-44ce-4948-aee5-eccb2c155cd7'
 
 // -----------------------------------------------------------------------------
-// 1. Observability (Log Analytics capped for $0 Dev free grant)
+// 1. Observability (capped Log Analytics, workspace-based Application Insights; alerts are at the end)
 // -----------------------------------------------------------------------------
 resource logAnalytics 'Microsoft.OperationalInsights/workspaces@2022-10-01' = {
   name: logAnalyticsName
@@ -220,6 +223,16 @@ resource logAnalytics 'Microsoft.OperationalInsights/workspaces@2022-10-01' = {
     workspaceCapping: {
       dailyQuotaGb: json(logDailyCapGb)
     }
+  }
+}
+
+resource appInsights 'Microsoft.Insights/components@2020-02-02' = {
+  name: 'appi-${namePrefix}-${environmentName}'
+  location: location
+  kind: 'web'
+  properties: {
+    Application_Type: 'web'
+    WorkspaceResourceId: logAnalytics.id
   }
 }
 
@@ -539,6 +552,10 @@ resource samsyncApiApp 'Microsoft.App/containerApps@2024-03-01' = {
           env: concat(
             [
               {
+                name: 'APPLICATIONINSIGHTS_CONNECTION_STRING'
+                value: appInsights.properties.ConnectionString
+              }
+              {
                 name: 'ASPNETCORE_URLS'
                 value: 'http://+:8080'
               }
@@ -733,6 +750,10 @@ resource notifyEngineApp 'Microsoft.App/containerApps@2024-03-01' = {
           env: concat(
             [
               {
+                name: 'APPLICATIONINSIGHTS_CONNECTION_STRING'
+                value: appInsights.properties.ConnectionString
+              }
+              {
                 name: 'ASPNETCORE_URLS'
                 value: 'http://+:8080'
               }
@@ -839,6 +860,10 @@ resource autoEngineApp 'Microsoft.App/containerApps@2024-03-01' = {
           }
           env: concat(
             [
+              {
+                name: 'APPLICATIONINSIGHTS_CONNECTION_STRING'
+                value: appInsights.properties.ConnectionString
+              }
               {
                 name: 'ASPNETCORE_URLS'
                 value: 'http://+:8080'
@@ -1105,6 +1130,10 @@ resource orbitApiApp 'Microsoft.App/containerApps@2024-03-01' = if (enableOrbit)
           probes: appProbes(8080, '/health', '/health')
           env: concat(
             [
+              {
+                name: 'APPLICATIONINSIGHTS_CONNECTION_STRING'
+                value: appInsights.properties.ConnectionString
+              }
               {
                 name: 'ASPNETCORE_URLS'
                 value: 'http://+:8080'
@@ -1501,6 +1530,10 @@ resource adminApp 'Microsoft.App/containerApps@2024-03-01' = if (enableAdminCons
           env: concat(
             [
               {
+                name: 'APPLICATIONINSIGHTS_CONNECTION_STRING'
+                value: appInsights.properties.ConnectionString
+              }
+              {
                 name: 'ASPNETCORE_URLS'
                 value: 'http://+:8080'
               }
@@ -1591,3 +1624,32 @@ resource adminApp 'Microsoft.App/containerApps@2024-03-01' = if (enableAdminCons
 
 output adminConsoleUrl string = enableAdminConsole ? 'https://ca-admin-${environmentName}.${acaEnv.properties.defaultDomain}' : ''
 output miAdminApiId string = enableAdminConsole ? miAdminApi.id : ''
+
+// -----------------------------------------------------------------------------
+// 9. Alerts
+// -----------------------------------------------------------------------------
+module monitoring 'monitoring.bicep' = {
+  name: 'monitoring-${environmentName}'
+  params: {
+    location: location
+    environmentName: environmentName
+    logAnalyticsName: logAnalytics.name
+    postgresServerName: postgresServer.name
+    alertEmail: alertEmail
+    logDailyCapGb: logDailyCapGb
+    alertOnNoReplicas: minReplicas > 0
+    appNames: concat(
+      [samsyncApiApp.name, samsyncSiteApp.name, notifyEngineApp.name, autoEngineApp.name, pdfRendererApp.name],
+      enableOrbit ? ['ca-orbit-api-${environmentName}', 'ca-orbit-site-${environmentName}'] : [],
+      enableVisualWorkflow ? ['ca-n8n-${environmentName}'] : [],
+      enableAdminConsole ? ['ca-admin-${environmentName}'] : []
+    )
+  }
+  // The alert rules can't be created before the apps they watch
+  dependsOn: [
+    orbitApiApp
+    orbitSiteApp
+    n8nApp
+    adminApp
+  ]
+}

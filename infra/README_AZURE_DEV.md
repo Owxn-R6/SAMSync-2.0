@@ -68,6 +68,17 @@ This applies:
 
 ---
 
+## Alerts
+
+`monitoring.bicep` adds alerts for app restarts and 5xx responses, Postgres CPU, storage and failed connections, and the log daily cap at 80%. Set `$env:ALERT_EMAIL` before `deploy-dev.ps1` to have them emailed; without it they only show in the portal. To add them to an existing environment without redeploying the apps (this watches the four SAMSync apps; pass `appNames` to watch others):
+
+```powershell
+az deployment group create -g <resource-group> --template-file infra/monitoring.bicep `
+  --parameters logAnalyticsName=<workspace> postgresServerName=<server> alertEmail=<address>
+```
+
+---
+
 ## Keeping the apps warm during working hours
 
 On the Consumption plan every app scales to zero when nobody uses it, so the first visit of the day waits for a cold start. The user-facing apps (`ca-samsync-api-dev`, `ca-samsync-site-dev`, `ca-orbit-api-dev`, `ca-orbit-site-dev`, `ca-admin-dev`) have a cron scale rule that holds one replica from 7am to 7pm UK time, Monday to Friday. Outside that window they still scale to zero, and a request still wakes them.
