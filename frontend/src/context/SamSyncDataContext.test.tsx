@@ -79,7 +79,17 @@ describe('SamSyncDataProvider', () => {
 });
 
 describe('SamSyncDataProvider failed saves', () => {
+  // An earlier test (#198) leaves its own API answers in place, and this one switches to Local Demo Mode
+  beforeEach(() => {
+    fetchWithFallback.mockImplementation(async (_path: string, _role: string, fallback: unknown) => ({ data: fallback, fromApi: false }));
+  });
+  afterEach(() => {
+    authStatus = 'authenticated';
+  });
+
   it('rejects and leaves the data as it was', async () => {
+    // Sample data to edit: since #215 a signed-in user starts with none
+    authStatus = 'local_demo';
     let api!: ReturnType<typeof useSamSyncData>;
     const Probe = () => {
       api = useSamSyncData();
@@ -106,6 +116,7 @@ describe('SamSyncDataProvider failed saves', () => {
 });
 
 describe('SamSyncDataProvider when loading fails', () => {
+  const CASES = '/cases?closedSinceDays=90'; // #198 loads open and recently closed cases
   let api: ReturnType<typeof useSamSyncData>;
   let root: Root;
   const Probe = () => {
@@ -142,7 +153,7 @@ describe('SamSyncDataProvider when loading fails', () => {
   });
 
   it('keeps what did load, and Retry clears the error', async () => {
-    serve('/cases');
+    serve(CASES);
     await mount();
     expect(api.accounts).toEqual([{ id: '/accounts' }]);
     expect(api.cases).toEqual([]);
@@ -150,13 +161,13 @@ describe('SamSyncDataProvider when loading fails', () => {
 
     serve(null);
     await act(async () => api.retryLoad());
-    expect(api.cases).toEqual([{ id: '/cases' }]);
+    expect(api.cases).toEqual([{ id: CASES }]);
     expect(api.loadError).toBeNull();
     expect(window.localStorage.getItem('samsync_workspace_data_v2')).toBeNull();
 
-    serve('/cases');
+    serve(CASES);
     await act(async () => api.retryLoad());
-    expect(api.cases).toEqual([{ id: '/cases' }]);
+    expect(api.cases).toEqual([{ id: CASES }]);
     expect(api.loadError).toBe('refresh');
   });
 

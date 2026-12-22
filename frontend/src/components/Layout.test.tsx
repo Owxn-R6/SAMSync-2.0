@@ -17,6 +17,8 @@ vi.mock('./NotificationCenter', () => ({ NotificationCenter: () => null }));
 vi.mock('./PlatformSwitcher', () => ({ PlatformSwitcher: () => null }));
 vi.mock('./PageHeaderBanner', () => ({ PageOverrideBanner: () => null }));
 vi.mock('../routePrefetch', () => ({ prefetchRoute: () => {} }));
+// The load-failure banner (#215) reads the data context
+vi.mock('../context/SamSyncDataContext', () => ({ useSamSyncData: () => ({ loading: false, loadError: null, retryLoad: () => {} }) }));
 
 const { Layout } = await import('./Layout');
 

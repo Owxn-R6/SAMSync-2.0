@@ -29,8 +29,8 @@ describe('note attachments', () => {
           entityType="Account"
           entityId="a"
           notes={[note]}
-          onAddNote={() => {}}
-          onDeleteNote={() => {}}
+          onAddNote={async () => {}}
+          onDeleteNote={async () => {}}
           canWrite={false}
         />
       )

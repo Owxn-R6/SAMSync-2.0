@@ -199,8 +199,6 @@ const emptyData = (): DataState => ({
   servers: [],
   cases: [],
   mappings: [],
-  bugs: [],
-  features: [],
   users: [],
   notes: [],
 });
