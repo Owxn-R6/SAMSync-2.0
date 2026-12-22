@@ -15,7 +15,8 @@ vi.mock('../api/client', async (importOriginal) => ({
   postWithFallback: rejected,
   deleteWithFallback: rejected,
 }));
-vi.mock('../auth/RoleContext', () => ({ useRole: () => ({ role: 'Admin', authStatus: 'authenticated' }) }));
+let authStatus = 'authenticated';
+vi.mock('../auth/RoleContext', () => ({ useRole: () => ({ role: 'Admin', authStatus }) }));
 
 const { SamSyncDataProvider, useSamSyncData } = await import('./SamSyncDataContext');
 
@@ -101,5 +102,70 @@ describe('SamSyncDataProvider failed saves', () => {
     expect(api.mappings).toEqual(mappings);
     expect(api.notes).toEqual(notes);
     act(() => root.unmount());
+  });
+});
+
+describe('SamSyncDataProvider when loading fails', () => {
+  let api: ReturnType<typeof useSamSyncData>;
+  let root: Root;
+  const Probe = () => {
+    api = useSamSyncData();
+    return null;
+  };
+  const mount = () =>
+    act(async () => {
+      root = createRoot(document.createElement('div'));
+      root.render(<SamSyncDataProvider><Probe /></SamSyncDataProvider>);
+    });
+  const serve = (failing: string | null) =>
+    fetchWithFallback.mockImplementation(async (path: string) => {
+      if (path === failing) throw new Error('API error 500');
+      return { data: [{ id: path }], fromApi: true };
+    });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    authStatus = 'authenticated';
+    window.localStorage.clear();
+  });
+
+  it('shows no sample or cached records to a signed-in user, and keeps none in the browser', async () => {
+    window.localStorage.setItem('samsync_workspace_data_v2', JSON.stringify({ accounts: [{ id: 'old' }], projects: [] }));
+    fetchWithFallback.mockImplementation(async () => {
+      throw new Error('API error 500');
+    });
+    await mount();
+
+    expect(api.accounts).toEqual([]);
+    expect(api.loadError).toBe('load');
+    expect(api.loading).toBe(false);
+  });
+
+  it('keeps what did load, and Retry clears the error', async () => {
+    serve('/cases');
+    await mount();
+    expect(api.accounts).toEqual([{ id: '/accounts' }]);
+    expect(api.cases).toEqual([]);
+    expect(api.loadError).toBe('load');
+
+    serve(null);
+    await act(async () => api.retryLoad());
+    expect(api.cases).toEqual([{ id: '/cases' }]);
+    expect(api.loadError).toBeNull();
+    expect(window.localStorage.getItem('samsync_workspace_data_v2')).toBeNull();
+
+    serve('/cases');
+    await act(async () => api.retryLoad());
+    expect(api.cases).toEqual([{ id: '/cases' }]);
+    expect(api.loadError).toBe('refresh');
+  });
+
+  it('keeps sample data in Local Demo Mode', async () => {
+    authStatus = 'local_demo';
+    fetchWithFallback.mockImplementation(async (_path: string, _role: string, fallback: unknown) => ({ data: fallback, fromApi: false }));
+    await mount();
+
+    expect(api.accounts.length).toBeGreaterThan(0);
+    expect(api.loadError).toBeNull();
   });
 });

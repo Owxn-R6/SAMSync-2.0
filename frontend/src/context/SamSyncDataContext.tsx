@@ -187,7 +187,30 @@ function loadInitialData(): DataState {
   };
 }
 
+// A signed-in user starts with nothing: sample or cached records must never pass for live ones (issue #211)
+const emptyData = (): DataState => ({
+  accounts: [],
+  contacts: [],
+  accountProducts: [],
+  renewals: [],
+  projects: [],
+  tasks: [],
+  documents: [],
+  servers: [],
+  cases: [],
+  mappings: [],
+  bugs: [],
+  features: [],
+  users: [],
+  notes: [],
+});
+
 interface SamSyncDataContextValue extends DataState {
+  /** True until the first load from the API has finished. Never true in Local Demo Mode. */
+  loading: boolean;
+  /** 'load': live data never arrived. 'refresh': it did, but the latest update failed. */
+  loadError: 'load' | 'refresh' | null;
+  retryLoad: () => void;
   addAccount: (account: Account) => Promise<Account>;
   updateAccount: (account: Account) => Promise<void>;
   /** Retire (customer left, data kept for reporting) or reinstate an account. Admin, Lead and CJT. */
@@ -233,7 +256,13 @@ const SamSyncDataContext = createContext<SamSyncDataContextValue | undefined>(un
 
 export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { role, authStatus } = useRole();
-  const [data, setData] = useState<DataState>(loadInitialData);
+  const isDemo = authStatus === 'local_demo';
+  const [data, setData] = useState<DataState>(() => (isDemo ? loadInitialData() : emptyData()));
+  const [loading, setLoading] = useState(!isDemo);
+  const [loadError, setLoadError] = useState<'load' | 'refresh' | null>(null);
+  const loadRef = useRef<() => void>(() => {});
+  const hasLoaded = useRef(false);
+  const hasDocuments = useRef(false);
   const [documentError, setDocumentError] = useState<string | null>(null);
   const isFirstRender = useRef(true);
   const olderCaseIds = useRef(new Set<string>());
@@ -247,7 +276,7 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
     let cancelled = false;
     // background: a refresh while the app is open. Documents are left alone then, so it can't overwrite unsaved editor changes.
     const load = (background: boolean) =>
-      void Promise.all([
+      void Promise.allSettled([
         fetchWithFallback<Account[]>('/accounts', role, data.accounts),
         fetchWithFallback<AccountRenewal[]>('/renewals', role, data.renewals),
         fetchWithFallback<AccountContact[]>('/contacts', role, data.contacts),
@@ -260,28 +289,42 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
         fetchWithFallback<AppUser[]>('/users', role, data.users),
         fetchWithFallback<TimelineNote[]>('/notes', role, data.notes),
       ])
-        .then((results) => {
+        .then((settled) => {
           if (cancelled) return;
-          const [acc, ren, con, apr, prj, tsk, doc, cas, map, usr, nte] = results;
+          // One failed request no longer discards the others
+          const ok = <T,>(r: PromiseSettledResult<{ data: T; fromApi: boolean }>, prev: T): T =>
+            r.status === 'fulfilled' && r.value.fromApi ? r.value.data : prev;
+          const [acc, ren, con, apr, prj, tsk, doc, cas, map, usr, nte] = settled;
+          const failed = !isDemo && settled.some((r) => r.status === 'rejected' || !r.value.fromApi);
+          const takeDocuments =
+            (!background || !hasDocuments.current) && doc.status === 'fulfilled' && doc.value.fromApi;
+          if (takeDocuments) hasDocuments.current = true;
+          if (!failed) hasLoaded.current = true;
           setData((prev) => ({
             ...prev,
-            accounts: acc.fromApi ? acc.data : prev.accounts,
-            renewals: ren.fromApi ? ren.data : prev.renewals,
-            contacts: con.fromApi ? con.data : prev.contacts,
-            accountProducts: apr.fromApi ? apr.data : prev.accountProducts,
-            projects: prj.fromApi ? prj.data : prev.projects,
-            tasks: tsk.fromApi ? tsk.data : prev.tasks,
-            documents: doc.fromApi && !background ? doc.data.map(ensureDocumentShape) : prev.documents,
-            cases: cas.fromApi ? keepOlderCases(cas.data, prev.cases, olderCaseIds.current) : prev.cases,
-            mappings: map.fromApi ? map.data : prev.mappings,
-            users: usr.fromApi ? usr.data : prev.users,
-            notes: nte.fromApi ? nte.data : prev.notes,
+            accounts: ok(acc, prev.accounts),
+            renewals: ok(ren, prev.renewals),
+            contacts: ok(con, prev.contacts),
+            accountProducts: ok(apr, prev.accountProducts),
+            projects: ok(prj, prev.projects),
+            tasks: ok(tsk, prev.tasks),
+            documents: takeDocuments ? ok(doc, prev.documents).map(ensureDocumentShape) : prev.documents,
+            cases:
+              cas.status === 'fulfilled' && cas.value.fromApi
+                ? keepOlderCases(cas.value.data, prev.cases, olderCaseIds.current)
+                : prev.cases,
+            mappings: ok(map, prev.mappings),
+            users: ok(usr, prev.users),
+            notes: ok(nte, prev.notes),
           }));
-        })
-        .catch(() => {
-          // Keep cached/mock state in local offline dev mode
+          setLoadError(failed ? (hasLoaded.current ? 'refresh' : 'load') : null);
+          setLoading(false);
         });
 
+    loadRef.current = () => {
+      if (!hasLoaded.current) setLoading(true);
+      load(true);
+    };
     load(false);
     // Pick up changes made elsewhere (the ServiceNow sync, other users) without a hard refresh: when the tab comes back
     // into view, and every couple of minutes while it's showing.
@@ -303,12 +346,14 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
       isFirstRender.current = false;
       return;
     }
+    // Only sample data is kept in the browser, never a signed-in user's (issue #213)
+    if (!isDemo) return;
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
     } catch {
       // Ignore storage quota errors
     }
-  }, [data]);
+  }, [data, isDemo]);
 
   const addAccount = async (account: Account): Promise<Account> => {
     const res = await postWithFallback<Account, Account>('/accounts', role, account, () => account);
@@ -778,6 +823,9 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
     <SamSyncDataContext.Provider
       value={{
         ...data,
+        loading,
+        loadError,
+        retryLoad: () => loadRef.current(),
         addAccount,
         updateAccount,
         setAccountRetired,

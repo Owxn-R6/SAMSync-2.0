@@ -31,6 +31,8 @@ import { setOrbitSite } from './orbitLink';
 import { ChangePasswordDialog } from './ChangePasswordDialog';
 import { useRole } from '../auth/RoleContext';
 import { usePageContent } from '../context/PageContentContext';
+import { useSamSyncData } from '../context/SamSyncDataContext';
+import { LoadErrorBanner } from './LoadErrorBanner';
 import { useTheme } from '../context/ThemeContext';
 import { useToast } from '../context/ToastContext';
 import { prefetchRoute } from '../routePrefetch';
@@ -81,6 +83,17 @@ const NAV_GROUPS: NavGroup[] = [
 
 const ALL_NAV_ITEMS = NAV_GROUPS.flatMap((g) => g.items);
 
+const pageSkeleton = (
+  <div className="route-skeleton" aria-busy="true" aria-label="Loading page">
+    <div className="skeleton-bar skeleton-title" />
+    <div className="skeleton-grid">
+      <div className="skeleton-card" />
+      <div className="skeleton-card" />
+      <div className="skeleton-card" />
+    </div>
+  </div>
+);
+
 export const Layout: React.FC = () => {
   const {
     role,
@@ -112,6 +125,7 @@ export const Layout: React.FC = () => {
   const [helpOpen, setHelpOpen] = useState(false);
   const [stoppingImpersonation, setStoppingImpersonation] = useState(false);
   const { customPages, getOverride } = usePageContent();
+  const { loading, loadError, retryLoad } = useSamSyncData();
   const { theme, toggleTheme } = useTheme();
   const { showToast } = useToast();
   const location = useLocation();
@@ -496,20 +510,14 @@ export const Layout: React.FC = () => {
             {!location.pathname.startsWith('/custom/') && (
               <PageOverrideBanner routePath={location.pathname} />
             )}
-            <Suspense
-              fallback={
-                <div className="route-skeleton" aria-busy="true" aria-label="Loading page">
-                  <div className="skeleton-bar skeleton-title" />
-                  <div className="skeleton-grid">
-                    <div className="skeleton-card" />
-                    <div className="skeleton-card" />
-                    <div className="skeleton-card" />
-                  </div>
-                </div>
-              }
-            >
-              <Outlet />
-            </Suspense>
+            {loadError && <LoadErrorBanner kind={loadError} onRetry={retryLoad} />}
+            {loading ? (
+              pageSkeleton
+            ) : (
+              <Suspense fallback={pageSkeleton}>
+                <Outlet />
+              </Suspense>
+            )}
             <footer className="print-footer-band" aria-hidden="true">
               <SamSyncLogo tone="chrome" decorative style={{ height: 24, width: 'auto', display: 'block' }} />
               <span>Softcat SAM Operations &bull; Internal Confidential</span>
