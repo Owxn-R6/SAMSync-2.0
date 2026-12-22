@@ -108,11 +108,16 @@ public sealed class OutboxNotificationWorker(
 
         foreach (var evt in pending)
         {
+            JsonObject? payload = null;
+            var state = new JsonObject();
+            var reached = new JsonObject();
+            var failures = new JsonObject();
             try
             {
-                var payload = JsonNode.Parse(evt.PayloadJson) as JsonObject ?? new JsonObject();
-                var state = payload[DeliveryStateKey] as JsonObject ?? new JsonObject();
-                var reached = state["recipients"] as JsonObject ?? new JsonObject();
+                payload = JsonNode.Parse(evt.PayloadJson) as JsonObject ?? new JsonObject();
+                state = payload[DeliveryStateKey] as JsonObject ?? state;
+                reached = state["recipients"] as JsonObject ?? reached;
+                failures = state["failures"] as JsonObject ?? failures;
                 payload.Remove(DeliveryStateKey);
 
                 using var doc = JsonDocument.Parse(payload.ToJsonString());
@@ -125,7 +130,6 @@ public sealed class OutboxNotificationWorker(
 
                 var recipients = ResolveRecipients(root, activeUsers, usersById);
                 var stillFailing = new List<string>();
-                var gaveUp = new List<string>();
                 var lastAttempt = evt.RetryCount + 1 >= MaxAttempts;
 
                 foreach (var recipient in recipients)
@@ -141,7 +145,9 @@ public sealed class OutboxNotificationWorker(
                         continue;
                     }
 
+                    // Recorded before anything is sent, so an error part-way through still leaves what went
                     done ??= new JsonObject();
+                    reached[recipientKey] = done;
 
                     userPrefsById.TryGetValue(recipient.Id, out var prefRow);
                     var prefs = NotificationChannelPreferences.Parse(prefRow?.ChannelsJson);
@@ -191,7 +197,6 @@ public sealed class OutboxNotificationWorker(
                             if (lastAttempt)
                             {
                                 log = log with { Detail = $"{log.Detail} (gave up after {MaxAttempts} attempts)", Retryable = false };
-                                gaveUp.Add($"{channel.ChannelName} to {recipient.Email}: {log.Detail}");
                             }
                             else
                             {
@@ -199,17 +204,26 @@ public sealed class OutboxNotificationWorker(
                             }
                         }
 
+                        var target = $"{channel.ChannelName} to {recipient.Email}";
                         if (log.Status == "Retrying")
                         {
-                            stillFailing.Add($"{channel.ChannelName} to {recipient.Email}: {log.Detail}");
+                            stillFailing.Add($"{target}: {log.Detail}");
+                        }
+
+                        // Kept between attempts, so a final failure isn't forgotten while another channel is still retrying
+                        if (log.Status == "Failed")
+                        {
+                            failures[target] = log.Detail;
+                        }
+                        else
+                        {
+                            failures.Remove(target);
                         }
 
                         done[channel.ChannelName] = log.Status;
                         logs.RemoveAll(l => l.Channel == channel.ChannelName);
                         logs.Add(log);
                     }
-
-                    reached[recipientKey] = done;
 
                     if (existing is not null)
                     {
@@ -223,23 +237,7 @@ public sealed class OutboxNotificationWorker(
                     }
                 }
 
-                if (gaveUp.Count > 0)
-                {
-                    // Issue #28: out of attempts. Kept as DeadLetter so the admin console's count shows it
-                    evt.RetryCount++;
-                    evt.Status = "DeadLetter";
-                    evt.LastError = Truncate(string.Join("; ", gaveUp), 2000);
-                    evt.ProcessedAt = DateTimeOffset.UtcNow;
-                    logger.LogError("Outbox event {EventId} dead-lettered after {RetryCount} attempts: {Error}", evt.Id, evt.RetryCount, evt.LastError);
-                }
-                else if (stillFailing.Count == 0)
-                {
-                    evt.Status = "Processed";
-                    evt.LastError = null;
-                    evt.ProcessedAt = DateTimeOffset.UtcNow;
-                    processedCount++;
-                }
-                else
+                if (stillFailing.Count > 0)
                 {
                     // Issue #28: a channel that may work later keeps the event Pending, with back-off
                     evt.RetryCount++;
@@ -247,21 +245,53 @@ public sealed class OutboxNotificationWorker(
                     state["nextAttemptAt"] = DateTimeOffset.UtcNow.Add(BackoffAfter(evt.RetryCount)).ToString("O");
                     logger.LogWarning("Outbox event {EventId} will be retried (attempt {RetryCount}): {Error}", evt.Id, evt.RetryCount, evt.LastError);
                 }
+                else if (failures.Count > 0)
+                {
+                    // Issue #28: refused or out of attempts. Kept as DeadLetter so the admin console's count shows it,
+                    // with the failed channels marked so that a manual retry sends them again
+                    evt.RetryCount++;
+                    evt.Status = "DeadLetter";
+                    evt.LastError = Truncate(string.Join("; ", failures.Select(f => $"{f.Key}: {f.Value}")), 2000);
+                    evt.ProcessedAt = DateTimeOffset.UtcNow;
+                    foreach (var channelsDone in reached.Select(r => r.Value).OfType<JsonObject>())
+                    {
+                        foreach (var name in channelsDone.Where(c => c.Value?.GetValue<string>() == "Failed").Select(c => c.Key).ToList())
+                        {
+                            channelsDone[name] = "Retrying";
+                        }
+                    }
 
-                state["recipients"] = reached;
-                payload[DeliveryStateKey] = state;
-                evt.PayloadJson = payload.ToJsonString();
+                    logger.LogError("Outbox event {EventId} dead-lettered after {RetryCount} attempts: {Error}", evt.Id, evt.RetryCount, evt.LastError);
+                }
+                else
+                {
+                    evt.Status = "Processed";
+                    evt.LastError = null;
+                    evt.ProcessedAt = DateTimeOffset.UtcNow;
+                    processedCount++;
+                }
             }
             catch (Exception ex) when (!ct.IsCancellationRequested)
             {
                 evt.RetryCount++;
                 evt.LastError = ex.Message;
                 evt.Status = evt.RetryCount >= MaxAttempts ? "DeadLetter" : "Pending";
+                state["nextAttemptAt"] = DateTimeOffset.UtcNow.Add(BackoffAfter(evt.RetryCount)).ToString("O");
                 logger.LogWarning(ex, "Failed to process outbox event {EventId} (attempt {RetryCount})", evt.Id, evt.RetryCount);
             }
+
+            if (payload is not null)
+            {
+                state["recipients"] = reached;
+                state["failures"] = failures;
+                payload[DeliveryStateKey] = state;
+                evt.PayloadJson = payload.ToJsonString();
+            }
+
+            // Saved per event: a replica stopped mid-batch must not leave the next one to send it all again
+            await db.SaveChangesAsync(ct);
         }
 
-        await db.SaveChangesAsync(ct);
         return processedCount;
     }
 

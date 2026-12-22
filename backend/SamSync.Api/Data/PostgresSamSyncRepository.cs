@@ -611,12 +611,17 @@ public sealed class PostgresSamSyncRepository(
         };
 
         // EF knows no relationship between the two tables, so the renewal is saved before its product links.
-        await using var tx = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(ct) : null;
-        db.AccountRenewals.Add(entity);
-        await db.SaveChangesAsync(ct);
-        await SetRenewalProductsAsync(id, renewal, ct);
-        await db.SaveChangesAsync(ct);
-        if (tx is not null) await tx.CommitAsync(ct);
+        // A transaction of our own has to run inside the retrying execution strategy, or Npgsql refuses it.
+        await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            db.ChangeTracker.Clear();
+            await using var tx = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(ct) : null;
+            db.AccountRenewals.Add(entity);
+            await db.SaveChangesAsync(ct);
+            await SetRenewalProductsAsync(id, renewal, ct);
+            await db.SaveChangesAsync(ct);
+            if (tx is not null) await tx.CommitAsync(ct);
+        });
         renewal.Id = id.ToString();
         renewal.AccountId = accountId.ToString();
         return renewal;
