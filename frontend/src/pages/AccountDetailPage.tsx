@@ -1428,7 +1428,7 @@ export const AccountDetailPage: React.FC = () => {
 
       {/* Slide-over Drawer: Add / Edit Renewal */}
       {editingRenewal && (
-        <div className="overlay" onClick={() => setEditingRenewal(null)}>
+        <div className="overlay" data-dismiss onClick={() => setEditingRenewal(null)}>
           <div className="drawer" onClick={(e) => e.stopPropagation()}>
             <div className="drawer-header">
               <h3>
@@ -1657,7 +1657,7 @@ export const AccountDetailPage: React.FC = () => {
 
       {/* Slide-over Drawer: Add / Edit Contact */}
       {editingContact && (
-        <div className="overlay" onClick={() => setEditingContact(null)}>
+        <div className="overlay" data-dismiss onClick={() => setEditingContact(null)}>
           <div className="drawer" onClick={(e) => e.stopPropagation()}>
             <div className="drawer-header">
               <h3>{contacts.some((c) => c.id === editingContact.id) ? 'Edit Contact' : 'New Contact'}</h3>
@@ -1782,7 +1782,7 @@ export const AccountDetailPage: React.FC = () => {
 
       {/* Slide-over Drawer: Add Product */}
       {addingProduct && (
-        <div className="overlay" onClick={() => setAddingProduct(null)}>
+        <div className="overlay" data-dismiss onClick={() => setAddingProduct(null)}>
           <div className="drawer" onClick={(e) => e.stopPropagation()}>
             <div className="drawer-header">
               <h3>Add Account Product</h3>

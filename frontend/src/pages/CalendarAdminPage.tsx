@@ -557,7 +557,7 @@ export const CalendarAdminPage: React.FC = () => {
 
       {/* Create / Edit Rule Modal */}
       {showRuleModal && (
-        <div className="overlay-center" onClick={() => setShowRuleModal(false)}>
+        <div className="overlay-center" data-dismiss onClick={() => setShowRuleModal(false)}>
           <div
             className="modal"
             role="dialog"

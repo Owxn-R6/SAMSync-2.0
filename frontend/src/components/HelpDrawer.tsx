@@ -20,7 +20,7 @@ export const HelpDrawer: React.FC<HelpDrawerProps> = ({ open, onClose }) => {
   if (!open) return null;
 
   return (
-    <div className="overlay" onClick={onClose}>
+    <div className="overlay" data-dismiss onClick={onClose}>
       <div
         className="drawer"
         role="dialog"

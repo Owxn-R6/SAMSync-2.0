@@ -101,7 +101,7 @@ export const ReadPreviewOverlay: React.FC<{ title: string; preview: ConnectorTes
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
   return (
-    <div className="modal-backdrop read-preview-backdrop" onClick={onClose}>
+    <div className="modal-backdrop read-preview-backdrop" data-dismiss onClick={onClose}>
       <div className="modal modal-wide" role="dialog" aria-modal="true" aria-label={`What ${title} read`} onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <h2>What the test read: {title}</h2>

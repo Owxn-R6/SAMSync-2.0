@@ -382,7 +382,7 @@ export const AccountsPage: React.FC = () => {
       </div>
 
       {showCreate && (
-        <div className="overlay-center" onClick={() => setShowCreate(false)}>
+        <div className="overlay-center" data-dismiss onClick={() => setShowCreate(false)}>
           <div
             className="modal"
             role="dialog"
