@@ -46,8 +46,8 @@ function showPack(n, html) {
   document.body.appendChild(w); document.body.classList.add('pack-open'); w.querySelector('[data-packprint]').focus();
 }
 function closePack() { const w = document.getElementById('packview'); if (!w) return; w.remove(); document.body.classList.remove('pack-open'); if (PACKBACK && PACKBACK.isConnected) PACKBACK.focus(); }
-// The saved ones, on the customer's page. Nothing shows until there is one
-const packsCard = (c) => ((PACKS[c.n] || []).length ? `<section class="card reveal" style="--i:5"><div class="card-h"><h3>Review packs</h3><small>${PACKS[c.n].length} saved</small></div>${PACKS[c.n].map((p) => `<button type="button" class="packrow" data-packopen="${E(p.id)}" data-c="${E(c.n)}"><span><b>${packDay(p.at)}</b><small>${E(p.by)}</small></span>${pill(p.score)}<i>→</i>${pill(p.to)}</button>`).join('')}</section>` : '');
+// The saved ones, on the customer's page (trailTab in trail.js). Nothing shows until there is one
+const packRows = (c) => (PACKS[c.n] || []).map((p) => `<button type="button" class="packrow" data-packopen="${E(p.id)}" data-c="${E(c.n)}"><span><b>${packDay(p.at)}</b><small>${E(p.by)}</small></span>${pill(p.score)}<i>→</i>${pill(p.to)}</button>`).join('');
 
 document.addEventListener('click', (e) => {
   const t = e.target, mk = t.closest('[data-pack]'); if (mk) { makePack(mk.dataset.pack); return; }

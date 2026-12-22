@@ -18,6 +18,8 @@ const TEAM_JOURNEY = { k: 'cjt', n: 'Customer Journey', c: '#F06BC8', c2: '#ff7a
     ['QBR packs due', 'ORBIT builds them from every source', CUST.filter((c) => c.ren > 60 && c.ren <= 150).sort((a, b) => a.ren - b.ren).slice(0, 5).map((c) => [c.n, `renews in ${plural(c.ren, 'day')}`, 'Make pack', ''])],
   ],
   cols: [['Engagement', (c) => bar(c.e, healthLvl)], ['Renews in', renPill], ['Value', (c) => gbp(c.val)]], sort: (a, b) => a.ren - b.ren,
+  // Its line on a customer's page (Every team in pages/customer/customer-page.js): [the big number or word, what it is, sample data?]. An empty first one means there's nothing from this team yet
+  sees: (c) => { const who = (CSET[c.n] || {}).cjtName; return CUST.includes(c) ? [c.e, 'Engagement score', true] : ['', who ? `Looked after by ${who}` : 'Nothing from this team yet']; },
   // Its line on the Briefing: [number, words, sample data?]
   // QBR packs are due for renewals 61 to 150 days away, and Team actions starts with those inside 90
   door: () => { const n = CUST.filter((c) => c.ren > 60 && c.ren <= 150).length; return [n, `QBR ${n === 1 ? 'pack' : 'packs'} due in the next 90 days`]; },

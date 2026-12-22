@@ -13,8 +13,6 @@ const logoOf = (c) => LOGOS[c.n] ?? (c.logo ? `../logos/${c.logo}` : '');
 document.addEventListener('error', (e) => { const i = e.target; if (i.tagName === 'IMG' && i.parentNode && i.parentNode.classList.contains('haslogo')) { i.parentNode.classList.remove('haslogo'); i.remove(); } }, true);
 const badge = (n, src, big) => `<i class="cav ${src ? 'haslogo' : ''} ${big ? 'big' : ''}" style="--av:${avCol(n)}">${E(initials(n) || '?')}${src ? `<img src="${E(src)}" alt="">` : ''}</i>`;
 const custBadge = (c, big) => badge(c.n, logoOf(c), big);
-// The badge at the top of a customer's page, with a ring in their technical health colour: g calm, a slow, r pulsing. No score, no ring. It looks like this in styles/14-customer-page.css
-const headBadge = (c, k) => (k ? `<span class="hring ${k}" title="Technical health: ${{ g: 'healthy', a: 'needs attention', r: 'critical' }[k]}">${custBadge(c, true)}</span>` : custBadge(c, true));
 // The box in settings. S.logo is the unsaved choice: undefined = no change, '' = remove, otherwise the new picture
 function logoBox(c) {
   const src = S.logo ?? (c ? logoOf(c) : ''), unsaved = S.logo !== undefined;

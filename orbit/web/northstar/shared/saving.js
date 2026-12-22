@@ -81,13 +81,13 @@ function hydrate(d) {
   CUST.forEach((c) => { const b = START.get(c); c.am = b.am; c.plats = b.plats.slice(); });
   Object.entries(d.plats || {}).forEach(([n, p]) => { const c = find(n); if (c && Array.isArray(p)) c.plats = plats(p); });
   Object.entries(d.am || {}).forEach(([n, am]) => { const c = find(n); if (c) c.am = am; });
-  fill(CSET, { ...copy(CSET0), ...d.svc }); fill(ALIGN, d.align); fill(RULES, d.rules); fill(LOGOS, d.logos); fill(RAISED, d.raised); fill(PACKS, d.packs); fill(HEALTH, d.health);
+  fill(CSET, { ...copy(CSET0), ...d.svc }); fill(ALIGN, d.align); fill(RULES, d.rules); fill(LOGOS, d.logos); fill(RAISED, d.raised); fill(PACKS, d.packs); fill(HEALTH, d.health); fill(LOOKS, d.looks); applyLooks();
   SAVED = d; joinSamSync(); applyAlign(); linkTH();
 }
 
 // Every 10 seconds: has anybody changed anything? Never redraws under somebody who is typing: it waits until they've finished
-// Is the person in the middle of something? Open settings, a case being written, a number or Quick Look open, or anything with typing in it. The Customers search (#cq) doesn't count
-const busy = () => { const a = document.activeElement; return !!(S.set || document.getElementById('raisewrap') || document.getElementById('packview') || document.querySelector('.openup, .look') || (a && root.contains(a) && a.matches('textarea, select, input:not(#cq)')) || [...root.querySelectorAll('textarea')].some((t) => t.value.trim())); };
+// Is the person in the middle of something? Open settings, a case being written, a number or Quick Look open, Team colours open, or anything with typing in it. The Customers search (#cq) and the boxes on What to fix don't count
+const busy = () => { const a = document.activeElement; return !!(S.set || document.getElementById('raisewrap') || document.getElementById('packview') || document.querySelector('.openup, .look, #paint') || (a && root.contains(a) && a.matches('textarea, select, input:not(#cq, [data-fixtick])')) || [...root.querySelectorAll('textarea')].some((t) => t.value.trim())); };
 // Draws again without the animations and without moving the page, so someone else's change just appears
 function quietDraw() { const m = document.querySelector('.main'), top = m ? m.scrollTop : 0; draw(true); const n = document.querySelector('.main'); if (n) n.scrollTop = top; if (document.getElementById('peek')) redrawPeek(); }
 async function sync() {

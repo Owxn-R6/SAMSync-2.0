@@ -2,19 +2,21 @@
 /* ============================================================ THE LIGHT (Rob, 22 Dec 2026)
    One sheet of light behind the whole of ORBIT. Its colour means something:
      ORBIT's pink and purple     Home, Customers and anything that isn't about one team
-     a team's two colours        that team's pages: c: and c2: in its team.js
-     green, amber or red         a customer's page, by their technical health
+     a team's two colours        that team's pages: c: and c2: in its team.js, unless an admin has changed them (pages/team-colours.js)
+     green, amber or red         a customer's page, by their technical health, or by the score they'd have with the jobs that are ticked
    Pointing at a door on Home or Customers tints it before you click, and opening something sends a ripple out from where you clicked.
    SPEED: it's drawn at under half size, 30 times a second, then stretched. It's soft, so nobody can tell. It stops completely when ORBIT is hidden, when Present or a
    review pack covers it, when nobody has touched ORBIT for two minutes, and for anyone who picks Still in the menu.
    A PC without a graphics chip gets a still picture made by CSS (data-light="css"), and one that turns out to be slow is switched to Still by itself. */
 
 const LIGHT = { a: '#F06BC8', b: '#7a45ff' };   // ORBIT's own two colours
+// What an admin can choose for a team. Shapes stretch the folds [across, down]. Moves are how fast they go. KEEP IN STEP: IsLook in OrbitStore.cs checks fl and sp are one of these, by number
+const LIGHT_SHAPES = [['Folds', [1, 1]], ['Silk', [2.1, .5]], ['Waves', [.45, 1.9]], ['Drift', [.55, .6]]], LIGHT_MOVES = [['Still', 0], ['Calm', 1], ['Lively', 3]];
 const LIGHT_HEALTH = { g: ['#1fc47a', '#0b8f8f'], a: ['#f7a823', '#e0603a'], r: ['#f4434f', '#a3239b'] };
-// The picture: a slow, folded surface lit from the top left. a and b are the two colours, k how strong it is, lit 0 for Dark and 1 for Light, sh the shape of the folds,
+// The picture: a slow, folded surface lit from the top left. a and b are the two colours, k how strong it is, lit 0 for Dark and 1 for Light, sh which way the folds run, fr how stretched they are,
 // w and at the ripple and where it starts. The last line of the mask keeps the left side calm, because that's where the words are
-const LIGHT_FS = `precision highp float; uniform vec2 R; uniform float t, k, lit, sh; uniform vec3 a, b, w; uniform vec2 at;
-float H(vec2 p){ float c=cos(sh), s=sin(sh); p=mat2(c,-s,s,c)*p; vec2 q=p; q.x+=.42*sin(q.y*1.25+t*.13+sh*3.); q.y+=.30*sin(q.x*1.6-t*.10+sh*5.); q.x+=.17*sin(q.y*2.7+t*.08);
+const LIGHT_FS = `precision highp float; uniform vec2 R, fr; uniform float t, k, lit, sh; uniform vec3 a, b, w; uniform vec2 at;
+float H(vec2 p){ float c=cos(sh), s=sin(sh); p=mat2(c,-s,s,c)*p*fr; vec2 q=p; q.x+=.42*sin(q.y*1.25+t*.13+sh*3.); q.y+=.30*sin(q.x*1.6-t*.10+sh*5.); q.x+=.17*sin(q.y*2.7+t*.08);
  float h=sin(q.x*2.3+q.y*1.1+1.3*sin(q.y*.9+t*.07)); h+=.42*sin(q.x*4.4-q.y*2.1+t*.09); h+=.12*sin(q.x*9.+q.y*3.-t*.12); return h; }
 void main(){ vec2 u=gl_FragCoord.xy/R, p=(u-.5)*vec2(R.x/R.y,1.)*2.; vec2 c=(at-.5)*vec2(R.x/R.y,1.)*2.; float d=length(p-c), wave=w.x*exp(-pow((d-w.y)*3.2,2.)); p+=normalize(p-c+.0001)*wave*.16;
  float e=.012, h=H(p); vec2 g=vec2(H(p+vec2(e,0.))-h, H(p+vec2(0.,e))-h)/e; vec3 n=normalize(vec3(-g*.42,1.)), l=normalize(vec3(-.45,.75,.55)); float df=max(dot(n,l),0.), sp=pow(max(dot(reflect(-l,n),vec3(0.,0.,1.)),0.),22.), rim=pow(1.-n.z,1.6);
@@ -23,8 +25,8 @@ void main(){ vec2 u=gl_FragCoord.xy/R, p=(u-.5)*vec2(R.x/R.y,1.)*2.; vec2 c=(at-
  vec3 base=vec3(.043,.039,.063); vec3 D=base+dk*m*k; vec3 paper=vec3(.945,.937,.968), LT=mix(paper,mix(vec3(1.),mix(b,a,df),.62-.42*df)+sp*.25,clamp(m*k*1.05,0.,1.)); gl_FragColor=vec4(mix(D,LT,lit)+gr,1.); }`;
 
 const lightRGB = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255), isHex = (h) => /^#[0-9a-f]{6}$/i.test(h || '');
-// now: the light as it is. goal: what it's easing towards. wave: the ripple, t seconds old
-const LN = { a: lightRGB(LIGHT.a), b: lightRGB(LIGHT.b), k: .95, lit: 0, sh: .5 }, LG = { a: LN.a, b: LN.b, k: LN.k, sh: LN.sh }, LW = { t: 9, x: .5, y: .5 };
+// LN: the light as it is. LG: what it's easing towards. LW: the ripple, t seconds old. mv: how fast it moves
+const LN = { a: lightRGB(LIGHT.a), b: lightRGB(LIGHT.b), k: .95, lit: 0, sh: .5, fr: [1, 1], mv: 1 }, LG = { a: LN.a, b: LN.b, k: LN.k, sh: LN.sh, fr: LN.fr, mv: 1 }, LW = { t: 9, x: .5, y: .5 };
 let lightGL = null, lightCV = null, lightU = {}, lightOn = false, lightLast = 0, lightClock = 20, lightUsed = Date.now();
 
 /* ---------- moving or still ---------- */
@@ -49,7 +51,7 @@ function lightStart() {
   if (!P || !gl.getProgramParameter(P, gl.LINK_STATUS)) { doc.dataset.light = 'css'; return; }
   gl.useProgram(P); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);   // one triangle bigger than the screen
   const p = gl.getAttribLocation(P, 'p'); gl.enableVertexAttribArray(p); gl.vertexAttribPointer(p, 2, gl.FLOAT, false, 0, 0);
-  ['R', 't', 'k', 'lit', 'sh', 'a', 'b', 'w', 'at'].forEach((n) => { lightU[n] = gl.getUniformLocation(P, n); });
+  ['R', 'fr', 't', 'k', 'lit', 'sh', 'a', 'b', 'w', 'at'].forEach((n) => { lightU[n] = gl.getUniformLocation(P, n); });
   // The graphics chip can be taken away, for example after sleep or a driver update. The CSS picture takes over
   cv.addEventListener('webglcontextlost', () => { lightGL = null; cv.remove(); doc.dataset.light = 'css'; document.querySelector('.lightb')?.remove(); });
   lightGL = gl; lightCV = cv; document.body.prepend(cv); doc.dataset.light = 'on'; lightFit();
@@ -62,28 +64,30 @@ function lightWake() { lightUsed = Date.now(); if (lightOn || !lightSeen()) retu
 function lightDraw(ms) {
   if (!lightSeen()) { lightOn = false; return; }
   const still = lightStill(), dt = lightLast ? Math.min(.1, (ms - lightLast) / 1000) : .033, e = still ? 1 : 1 - Math.pow(.02, dt); lightLast = ms;
-  for (const n of ['a', 'b']) LN[n] = LN[n].map((v, i) => v + (LG[n][i] - v) * e);
-  LN.k += (LG.k - LN.k) * e; LN.sh += (LG.sh - LN.sh) * e * (still ? 1 : .6);
+  for (const n of ['a', 'b', 'fr']) LN[n] = LN[n].map((v, i) => v + (LG[n][i] - v) * e);
+  LN.k += (LG.k - LN.k) * e; LN.mv += (LG.mv - LN.mv) * e; LN.sh += (LG.sh - LN.sh) * e * (still ? 1 : .6);
   LN.lit = document.documentElement.dataset.theme === 'light' ? 1 : 0;   // straight away, or the words would sit on the wrong colour for a moment
-  if (!still) lightClock += dt * 1.5; LW.t += dt;
+  if (!still) lightClock += dt * 1.5 * LN.mv; LW.t += dt;
   const gl = lightGL, U = lightU;
-  gl.uniform2f(U.R, lightCV.width, lightCV.height); gl.uniform1f(U.t, lightClock); gl.uniform1f(U.k, LN.k); gl.uniform1f(U.lit, LN.lit); gl.uniform1f(U.sh, LN.sh); gl.uniform3fv(U.a, LN.a); gl.uniform3fv(U.b, LN.b);
+  gl.uniform2f(U.R, lightCV.width, lightCV.height); gl.uniform1f(U.t, lightClock); gl.uniform1f(U.k, LN.k); gl.uniform1f(U.lit, LN.lit); gl.uniform1f(U.sh, LN.sh); gl.uniform2fv(U.fr, LN.fr); gl.uniform3fv(U.a, LN.a); gl.uniform3fv(U.b, LN.b);
   gl.uniform3f(U.w, still ? 0 : Math.max(0, 1 - LW.t / 1.5), LW.t * 1.9, 0); gl.uniform2f(U.at, LW.x, 1 - LW.y); gl.drawArrays(gl.TRIANGLES, 0, 3);
-  // Still, or nobody here: that was the last picture until something changes
-  if (still || Date.now() - lightUsed > 12e4) { lightOn = false; return; }
+  // Still, nobody here, or a team set to Still that has finished changing: that was the last picture until something changes
+  const rests = !LG.mv && LW.t > 1.6 && Math.abs(LN.mv) + Math.abs(LG.sh - LN.sh) + Math.abs(LG.k - LN.k) + ['a', 'b', 'fr'].reduce((s, n) => s + LN[n].reduce((x, v, i) => x + Math.abs(LG[n][i] - v), 0), 0) < .01;
+  if (still || rests || Date.now() - lightUsed > 12e4) { lightOn = false; return; }
   setTimeout(() => requestAnimationFrame(lightDraw), 26);
 }
 
 /* ---------- its colour ---------- */
-// The two colours for the place on screen, how strong (softer away from Home, where there are small words over it), and the shape of the folds, so every team has its own
+// The two colours for the place on screen, how strong (softer away from Home, where there are small words over it), the way the folds run, so every team has its own, and their shape and speed.
+// While an admin is choosing Team colours it's the team they're choosing for, wherever they are
 function lightMood() {
-  const c = find(S.set || S.cust || ''), band = c && c.th && c.th.score != null && thBand(c.th), T = S.view === 'team' ? teamOf(S.team) : S.view === 'work' ? teamOf(actTeam()) : null;
-  const [a, b] = band ? LIGHT_HEALTH[band] : !c && T ? [T.c, T.c2] : [LIGHT.a, LIGHT.b];
-  return { a, b, k: S.view === 'brief' && !c ? .95 : .44, sh: band ? 1.1 : !c && T ? .5 + TEAMS.indexOf(T) * .28 : .5 };
+  const c = find(S.set || S.cust || ''), band = c && scored(c) && custBand(c), T = PAINT ? teamOf(PAINT.k) : S.view === 'team' ? teamOf(S.team) : S.view === 'work' ? teamOf(actTeam()) : null;
+  const own = !band && !c && T, [a, b] = band ? LIGHT_HEALTH[band] : own ? [T.c, T.c2] : [LIGHT.a, LIGHT.b];
+  return { a, b, k: S.view === 'brief' && !c ? .95 : .44, sh: band ? 1.1 : own ? .5 + TEAMS.indexOf(T) * .28 : .5, fr: LIGHT_SHAPES[own ? T.fl : 0][1], mv: LIGHT_MOVES[own ? T.sp : 1][1] };
 }
 // Called after every draw (after in start.js), and by the doors below. Only eases towards the new colours, so it can be called at any time
 function setLight(m = lightMood()) {
-  LG.a = lightRGB(m.a); LG.b = lightRGB(m.b); LG.k = m.k; LG.sh = m.sh;
+  LG.a = lightRGB(m.a); LG.b = lightRGB(m.b); LG.k = m.k; LG.sh = m.sh; LG.fr = m.fr; LG.mv = m.mv;
   if (S.in && !lightTested) { lightTested = true; setTimeout(() => lightTest(), 4000); }
   const st = document.documentElement.style; st.setProperty('--l1', m.a); st.setProperty('--l2', m.b); lightWake();
 }

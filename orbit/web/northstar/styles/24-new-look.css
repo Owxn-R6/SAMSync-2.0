@@ -59,7 +59,7 @@ html[data-light="css"] body { background: radial-gradient(52% 62% at 92% 6%, col
 .display { letter-spacing: -.03em; }
 h1.hello { font-size: clamp(38px, 4.6vw, 60px); line-height: 1.04; margin: 8px 0 0; }
 .ph h1, .chead h1 { font-size: clamp(34px, 3.7vw, 52px); line-height: 1.06; } .ph h1 { margin-bottom: 10px; } .ph p { font-size: 16px; line-height: 1.45; max-width: 640px; } .ph { margin-bottom: 28px; }
-.kpi b { font-size: clamp(34px, 3.4vw, 46px); line-height: 1.02; margin: 10px 0 6px; } .bh-score > b { font-size: 60px; } .rings .ring b { font-size: 28px; } .tsum button b { font-size: 36px; }
+.kpi b { font-size: clamp(34px, 3.4vw, 46px); line-height: 1.02; margin: 10px 0 6px; } .bh-score > b { font-size: 60px; } .tsum button b { font-size: 36px; }
 .kpi span, .kpi em:not(.up, .good) { color: var(--text-2); } .kpi { padding: 20px 22px; }
 
 /* ---------- Home ---------- */

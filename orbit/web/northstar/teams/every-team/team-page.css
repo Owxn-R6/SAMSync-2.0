@@ -8,8 +8,6 @@
 .teampage .eyebrow.tc { color: var(--tc); }
 .teampage h1 { width: fit-content; }
 .teampage .kpi { border-top: 2px solid color-mix(in srgb, var(--tc) 55%, transparent); }
-.areas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-bottom: 18px; }
-.areas .sub { margin: 4px 20px 0; color: var(--muted); font-size: 12.5px; }
 .li.static { cursor: default; }
 .note { display: flex; gap: 10px; align-items: center; padding: 11px 16px; margin-bottom: 16px; border-radius: 12px; background: rgba(232,163,61,.1); color: var(--text-2); font-size: 13px; }
 .note .i { width: 16px; height: 16px; color: var(--amber); flex: none; }
