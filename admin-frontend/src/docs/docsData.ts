@@ -928,24 +928,9 @@ az containerapp update -g $rg -n ca-admin-dev --image "ghcr.io/owxn-r6/samsync-a
     id: 'rotate-secret',
     category: 'Secret Management',
     title: 'Replace CONNECTOR_ENCRYPTION_KEY (Without Echoing)',
-    description: 'This creates a NEW key: every saved connection credential must be re-entered afterwards. Both ca-admin-dev and ca-auto-engine-dev must get the same value.',
+    description: 'This creates a NEW key: every saved connection credential must be re-entered afterwards. The admin console, both engines and the Flexera case job must get the same value: follow docs/runbooks/key-rotation.md, which covers them all.',
     language: 'PowerShell 5.1',
-    code: `$rg = "rg-samsync-orbit-dev-eu"
-$bytes = New-Object byte[] 32
-$rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
-$rng.GetBytes($bytes)
-$rng.Dispose()
-$encKey = [Convert]::ToBase64String($bytes)
-
-# Apply to BOTH ca-admin-dev and ca-auto-engine-dev before re-saving credentials
-az containerapp secret set -g $rg -n ca-admin-dev --secrets "connector-encryption-key=$encKey" -o none
-az containerapp secret set -g $rg -n ca-auto-engine-dev --secrets "connector-encryption-key=$encKey" -o none
-$encKey = $null; [Array]::Clear($bytes, 0, $bytes.Length)
-
-$revAdmin = (az containerapp revision list -g $rg -n ca-admin-dev --query "[?properties.active].name | [0]" -o tsv).Trim()
-$revAuto = (az containerapp revision list -g $rg -n ca-auto-engine-dev --query "[?properties.active].name | [0]" -o tsv).Trim()
-az containerapp revision restart -g $rg -n ca-admin-dev --revision $revAdmin
-az containerapp revision restart -g $rg -n ca-auto-engine-dev --revision $revAuto`,
+    code: `# Follow docs/runbooks/key-rotation.md`,
   },
   {
     id: 'rollback',
