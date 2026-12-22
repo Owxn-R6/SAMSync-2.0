@@ -45,7 +45,7 @@ dotnet run --project backend/Admin.Api
 cd admin-frontend; npm.cmd install; npm.cmd run dev
 ```
 
-If the API isn't running, the SAMSync web app switches to **Local Demo Mode** and uses sample data. In Development, `SamSync.Api` uses header-based dev sign-in (`UseDevHeaderAuth`). Swagger is available when `ENABLE_SWAGGER=true`.
+If the API isn't running, the SAMSync web app switches to **Local Demo Mode** and uses sample data. Without a database, `SamSync.Api` uses header-based dev sign-in. Both APIs only start that way in Development (set by their `launchSettings.json`) and refuse to start anywhere else, including Azure. Swagger is available when `ENABLE_SWAGGER=true`.
 
 On Windows, use `npm.cmd` if PowerShell blocks `npm.ps1`.
 

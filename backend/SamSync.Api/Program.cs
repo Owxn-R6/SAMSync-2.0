@@ -32,6 +32,10 @@ builder.Services.ConfigureDbContext<PlatformDbContext>((sp, options) =>
 
 var pgConnection = builder.Configuration.GetConnectionString("Default");
 var usePostgres = !string.IsNullOrWhiteSpace(pgConnection);
+// Without a database, sign-in is only the local stand-in, so never start that way outside a developer's machine.
+// Azure Container Apps sets CONTAINER_APP_NAME; the dev environment there also runs as Development.
+if (!usePostgres && (!builder.Environment.IsDevelopment() || !string.IsNullOrEmpty(builder.Configuration["CONTAINER_APP_NAME"])))
+    throw new InvalidOperationException("ConnectionStrings:Default must be set. Running without a database is only allowed in local Development.");
 
 var corsOrigins = (builder.Configuration["CORS_ORIGINS"] ?? "http://localhost:5173")
     .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
