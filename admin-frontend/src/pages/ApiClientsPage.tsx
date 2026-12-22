@@ -117,8 +117,8 @@ export const ApiClientsPage: React.FC<ApiClientsPageProps> = ({ onToast }) => {
     <div>
       <div className="page-header">
         <div>
-          <h1>API Access &amp; Service Credentials</h1>
-          <p>Manage `shared.api_clients` tokens and least-privilege scopes across SAMSync, ORBIT, and Platform services.</p>
+          <h1>API Access</h1>
+          <p>Create and manage the keys other systems use to connect, and choose what each one can do.</p>
         </div>
         <button type="button" className="btn btn-primary" onClick={openCreate}>
           <Plus size={15} />

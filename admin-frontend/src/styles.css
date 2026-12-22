@@ -1579,3 +1579,27 @@ textarea:focus {
     transform: none;
   }
 }
+
+/* Sidebar stays put while long pages scroll; below 961px it is the slide-out drawer instead */
+@media (min-width: 961px) {
+  .sidebar {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+  }
+}
+
+.skeleton-row {
+  height: 14px;
+  border-radius: 6px;
+  background: var(--surface-raised);
+  animation: skeleton-pulse 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes skeleton-pulse {
+  to { opacity: 0.4; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-row { animation: none; }
+}

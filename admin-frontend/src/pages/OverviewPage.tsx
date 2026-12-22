@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ExternalLink, RefreshCw } from 'lucide-react';
 import { adminApi } from '../api/adminApi';
 import { useReconnectCount } from '../api/connection';
+import { auditTarget } from '../utils/auditTarget';
 import { DataModeCard } from '../components/DataModeCard';
 import { AiSummariesCard } from '../components/AiSummariesCard';
 import { HealthScoreCard } from '../components/HealthScoreCard';
@@ -65,8 +66,8 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ health, onRefreshGlo
     <div>
       <div className="page-header">
         <div>
-          <h1>Platform Control Plane</h1>
-          <p>Central administration across SAMSync 2.0, ORBIT, Shared Platform Engines, and n8n.</p>
+          <h1>Overview</h1>
+          <p>Central administration across SAMSync 2.0, ORBIT, and Shared Platform Engines.</p>
         </div>
         <button
           type="button"
@@ -110,7 +111,7 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ health, onRefreshGlo
           )}
           {health?.visualWorkflowUrl && (
             <a href={health.visualWorkflowUrl} target="_blank" rel="noreferrer" className="btn btn-sm btn-primary">
-              <span>Open n8n Editor</span>
+              <span>Open workflow editor</span>
               <ExternalLink size={12} />
             </a>
           )}
@@ -130,17 +131,17 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ health, onRefreshGlo
         <Link to="/api-clients" className="kpi-card" style={{ textDecoration: 'none', color: 'inherit' }}>
           <div className="kpi-label">Active API Credentials</div>
           <div className="kpi-value">{loading ? '—' : clientsCount}</div>
-          <div className="kpi-sub">Unified SAMSync &amp; ORBIT scopes</div>
+          <div className="kpi-sub">Keys that let other systems connect</div>
         </Link>
         <Link to="/automation" className="kpi-card" style={{ textDecoration: 'none', color: 'inherit' }}>
           <div className="kpi-label">Enabled Automation Rules</div>
           <div className="kpi-value">{loading ? '—' : rulesCount}</div>
-          <div className="kpi-sub">SamSync.Automation + n8n</div>
+          <div className="kpi-sub">Jobs that run on their own</div>
         </Link>
         <Link to="/connections" className="kpi-card" style={{ textDecoration: 'none', color: 'inherit' }}>
           <div className="kpi-label">Platform Connections</div>
           <div className="kpi-value">{loading ? '—' : connectionsCount}</div>
-          <div className="kpi-sub">Metadata-only Key Vault refs</div>
+          <div className="kpi-sub">Links to other systems, switched on</div>
         </Link>
       </div>
 
@@ -157,7 +158,7 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ health, onRefreshGlo
                 <th>App</th>
                 <th>Actor</th>
                 <th>Action</th>
-                <th>Entity</th>
+                <th>Target</th>
               </tr>
             </thead>
             <tbody>
@@ -172,7 +173,7 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ health, onRefreshGlo
                   <td><span className="pill pill-info">{item.sourceApp}</span></td>
                   <td>{item.actorName}</td>
                   <td className="mono">{item.action}</td>
-                  <td className="mono">{item.entitySchema}.{item.entityTable}</td>
+                  <td className="mono">{auditTarget(item)}</td>
                 </tr>
               ))}
             </tbody>

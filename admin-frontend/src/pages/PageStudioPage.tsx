@@ -135,8 +135,8 @@ export const PageStudioPage: React.FC<PageStudioPageProps> = ({ onToast }) => {
     <div>
       <div className="page-header">
         <div>
-          <h1>Page Studio ({appKey === 'samsync' ? 'SAMSync 2.0' : 'ORBIT'})</h1>
-          <p>Centralized route banners, metadata overrides, and custom HTML pages persisted in `shared.*`.</p>
+          <h1>Page Studio</h1>
+          <p>Add banners, change page titles and create custom pages for SAMSync 2.0 and ORBIT.</p>
         </div>
         <div style={{ display: 'flex', gap: 6 }}>
           <button

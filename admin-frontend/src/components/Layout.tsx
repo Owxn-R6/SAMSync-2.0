@@ -33,7 +33,7 @@ const NAV_ITEMS = [
   { to: '/', label: 'Overview', icon: ShieldCheck, end: true },
   { to: '/users', label: 'Users & Access', icon: Users },
   { to: '/api-clients', label: 'API Access', icon: KeyRound },
-  { to: '/automation', label: 'Automation & n8n', icon: Workflow },
+  { to: '/automation', label: 'Automation', icon: Workflow },
   { to: '/pages', label: 'Page Studio', icon: Code2 },
   { to: '/document-studio', label: 'Document Studio', icon: FileText },
   { to: '/connections', label: 'Connections', icon: Cable },

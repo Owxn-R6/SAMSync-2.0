@@ -121,7 +121,7 @@ export const DocsPage: React.FC<DocsPageProps> = ({ health, onToast }) => {
     <div>
       <div className="page-header">
         <div>
-          <h1>Platform Documentation Library</h1>
+          <h1>Documentation</h1>
           <p>What's new, features and roles, architecture, database boundaries, security controls, container operations, and code maintenance.</p>
         </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>

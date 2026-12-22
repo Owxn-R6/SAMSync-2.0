@@ -96,8 +96,8 @@ export const AutomationPage: React.FC<AutomationPageProps> = ({ onToast }) => {
     <div>
       <div className="page-header">
         <div>
-          <h1>Automation &amp; Visual Workflows (n8n)</h1>
-          <p>Shared `SamSync.Automation` scheduler (`samsync` + `orbit` jobs) and `ca-n8n` visual orchestration.</p>
+          <h1>Automation</h1>
+          <p>Scheduled rules and jobs for SAMSync and ORBIT, and visual workflows.</p>
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
           <button type="button" className="btn" onClick={() => void load()}>
@@ -119,7 +119,7 @@ export const AutomationPage: React.FC<AutomationPageProps> = ({ onToast }) => {
           Job Runs &amp; Watermarks ({runs.length})
         </button>
         <button type="button" className={`tab-btn ${tab === 'visual' ? 'active' : ''}`} onClick={() => setTab('visual')}>
-          Visual Workflows (n8n)
+          Visual Workflows
         </button>
       </div>
 
@@ -273,11 +273,11 @@ export const AutomationPage: React.FC<AutomationPageProps> = ({ onToast }) => {
           <div className="card-header">
             <h2 className="card-title">
               <GitBranch size={16} style={{ verticalAlign: 'middle', marginRight: 8 }} />
-              n8n Community Edition Visual Workflow Server
+              Visual Workflow Server
             </h2>
             {visualWorkflowUrl && (
               <a href={visualWorkflowUrl} target="_blank" rel="noreferrer" className="btn btn-primary">
-                <span>Launch n8n Workspace</span>
+                <span>Open workflow editor</span>
                 <ExternalLink size={14} />
               </a>
             )}
@@ -285,7 +285,7 @@ export const AutomationPage: React.FC<AutomationPageProps> = ({ onToast }) => {
           {visualWorkflowUrl ? (
             <div className="banner banner-info">
               n8n is configured at <code className="mono">{visualWorkflowUrl}</code> behind Softcat VPN ingress. Use API credentials from the{' '}
-              <strong>API Access</strong> tab (`X-Client-Id` / `X-Client-Secret`) when wiring n8n HTTP Request nodes against SAMSync or ORBIT.
+              <strong>API Access</strong> tab (<code>X-Client-Id</code> / <code>X-Client-Secret</code>) when wiring n8n HTTP Request nodes against SAMSync or ORBIT.
             </div>
           ) : (
             <div className="banner banner-warn">
