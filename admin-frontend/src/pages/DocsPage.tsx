@@ -531,7 +531,7 @@ export const DocsPage: React.FC<DocsPageProps> = ({ health, onToast }) => {
 
                   <div className="card">
                     <div className="card-header">
-                      <h3 className="card-title">Migration Ledger (`db/001` -&gt; `db/040`)</h3>
+                      <h3 className="card-title">Migration Ledger (`db/001` -&gt; `db/041`)</h3>
                     </div>
                     <div className="table-wrap">
                       <table>

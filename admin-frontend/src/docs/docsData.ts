@@ -440,7 +440,7 @@ export const TOPOLOGY_NODES: Record<string, TopologyNodeDetail> = {
     image: 'Azure Database for PostgreSQL Flexible Server',
     identity: 'Least-privilege roles (role_admin_api, role_auto_engine, role_samsync_api, role_orbit_api, role_bi_ro)',
     authBoundary: 'Four isolated schemas: shared, samsync, orbit, platform. Zero cross-schema FKs between samsync and orbit.',
-    keyConfig: ['Schema built by db/001..db/040 (014 is run by hand)', 'platform.connection_secrets restricted strictly to role_admin_api & role_auto_engine'],
+    keyConfig: ['Schema built by db/001..db/041 (014 is run by hand)', 'platform.connection_secrets restricted strictly to role_admin_api & role_auto_engine'],
     cliCommand: 'az postgres flexible-server show -g rg-samsync-orbit-dev-eu --name samsyncorbit-pg-dev-oym2b2 --query "{fqdn:fullyQualifiedDomainName,state:state}"',
     summary: 'Single shared relational backbone uniting SAMSync 2.0, ORBIT telemetry, Connector staging records, and the platform control plane.',
   },
@@ -836,6 +836,7 @@ export const DB_MIGRATIONS: MigrationRow[] = [
   { script: 'db/038_renewal_product_allocations.sql', scope: 'Pending release', summary: 'Licence count per product on a renewal. Run before the new code.' },
   { script: 'db/039_account_activities.sql', scope: 'Pending release', summary: 'samsync.account_activities table for the activity log. Run before the new code.' },
   { script: 'db/040_user_session_version.sql', scope: 'Pending release', summary: 'shared.users.session_version, used to end sessions. Run before the new code, or sign-in fails.' },
+  { script: 'db/041_statement_of_work_type.sql', scope: 'Pending release', summary: 'Adds the Statement of Work document type. Without it the Statement of Work template is not seeded.' },
   { script: 'AdminSchemaBootstrapService.cs', scope: 'Startup Safety Net', summary: 'Idempotently verifies 011 and 012 objects + role grants on Admin.Api PostgreSQL startup.' },
 ];
 

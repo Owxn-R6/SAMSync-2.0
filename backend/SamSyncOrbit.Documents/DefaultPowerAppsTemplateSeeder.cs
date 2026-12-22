@@ -340,8 +340,7 @@ public static class DefaultPowerAppsTemplateSeeder
                 Id = DeterministicGuid(0x73, 7),
                 TemplateKey = "statement-of-work",
                 Name = "Statement of Work",
-                // "Custom" because document_type has a database check constraint.
-                DocumentType = "Custom",
+                DocumentType = "Statement of Work",
                 TargetApp = "samsync",
                 Description = "Question-driven Statement of Work with effort in days and no prices.",
                 ThemeId = SoftcatThemeId,

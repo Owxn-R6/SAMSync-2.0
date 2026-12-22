@@ -91,7 +91,12 @@ internal static class SowTemplate
         Section("sow-toc", "Table of Contents", 0, null, false, new DocumentBlock { Type = DocumentBlockType.AutoToc }),
 
         Section("sow-agreement", "Statement of Work Agreement", 1, null, true,
-            Text("This Statement of Work (SOW) is dated {{document_date}} and is made between Softcat and {{Customer_Name}} (the Customer). It describes the services Softcat will provide, what each party is responsible for and the effort expected, stated in days.")),
+            Text("This Statement of Work (SOW) is dated {{document_date}} and is made between Softcat and {{Customer_Name}} (the Customer). It describes the services Softcat will provide, what each party is responsible for and the effort expected, stated in days."),
+            // Only the configured lines show; with none configured the table is left out.
+            Rows(["Supplier details", ""], null, null,
+                Row(IsSet("supplier_registered_name"), "Registered name", "{{answers.supplier_registered_name}}"),
+                Row(IsSet("supplier_company_number"), "Company number", "{{answers.supplier_company_number}}"),
+                Row(IsSet("supplier_registered_address"), "Registered address", "{{answers.supplier_registered_address}}"))),
 
         Section("sow-introduction", "Introduction", 1, null, true),
         Section("sow-purpose", "Document Purpose", 2, null, false,
