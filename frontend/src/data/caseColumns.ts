@@ -61,6 +61,30 @@ export const caseNextActionColumn = col('nextAction', 'AI Next Action', caseNext
 /** Issue #141: "Category > Subcategory", for filtering and trend reports. */
 export const caseCategory = (c: SupportCase): string => (c.category ? `${c.category} > ${c.subcategory ?? ''}` : '');
 
+export const caseCategoryColumn = col('category', 'Category', caseCategory);
+
+/**
+ * How urgent a case is, 1 (most) to 5, from SAMSync's "P1" or ServiceNow's "1 - Critical" style labels.
+ * 9 when the label is unknown, so those sort last.
+ */
+export const casePriorityRank = (priority: string | null | undefined): number => {
+  const value = (priority ?? '').trim();
+  const digit = /^p?\s*([1-5])\b/i.exec(value);
+  if (digit) return Number(digit[1]);
+  if (/critical|urgent/i.test(value)) return 1;
+  if (/high/i.test(value)) return 2;
+  if (/medium|moderate/i.test(value)) return 3;
+  if (/low/i.test(value)) return 4;
+  if (/planning/i.test(value)) return 5;
+  return 9;
+};
+
+/** Badge colour for a priority: red for 1, amber for 2, grey for the rest. */
+export const casePriorityTone = (priority: string | null | undefined): 'red' | 'amber' | 'gray' => {
+  const rank = casePriorityRank(priority);
+  return rank === 1 ? 'red' : rank === 2 ? 'amber' : 'gray';
+};
+
 export const caseCustomerRefColumn = col('customerRef', 'Vendor Reference', (c) => c.customerReference ?? '');
 
 /** The Cases page. */
@@ -74,6 +98,7 @@ export const caseListColumns: TableColumn<SupportCase>[] = [
   col('state', 'State', (c) => c.state),
   col('priority', 'Priority', (c) => c.priority),
   col('status', 'Status', (c) => (c.isActive ? 'Active' : 'Closed')),
+  caseCategoryColumn,
   caseNextActionColumn,
   caseCreatedColumn,
   caseUpdatedColumn,

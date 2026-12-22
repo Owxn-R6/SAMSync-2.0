@@ -21,8 +21,9 @@ const data = {
     shortDescription: `Case ${i}`,
     accountName: 'Contoso',
     assignedUser: 'Sam',
-    priority: 'P2',
+    priority: i === 7 ? '1 - Critical' : 'P2',
     isActive: true,
+    openedAt: `2026-12-0${i + 1}`,
   })),
   mappings: [],
   resetDemoData: () => undefined,
@@ -64,6 +65,12 @@ describe('HomePage', () => {
     expect(container.querySelector('h1')!.textContent).toContain(', Owen');
     expect(container.querySelectorAll('a[href^="/cases/"]')).toHaveLength(HOME_CASE_LIMIT);
     expect(container.textContent).toContain('Open all 8 cases');
+  });
+
+  it('lists the most urgent open case first, then the longest open', () => {
+    show('Admin');
+    const ids = [...container.querySelectorAll('a[href^="/cases/"]')].map((a) => a.getAttribute('href'));
+    expect(ids.slice(0, 3)).toEqual(['/cases/c7', '/cases/c0', '/cases/c1']);
   });
 
   it('shows renewals still to come, not expired ones, and no release notes card', () => {

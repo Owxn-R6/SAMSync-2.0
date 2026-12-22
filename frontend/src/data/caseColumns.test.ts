@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { SupportCase } from '../types';
-import { caseCategory, findVendorCase, vendorRefParts, vendorRefsIn } from './caseColumns';
+import {
+  caseCategory,
+  caseListColumns,
+  casePriorityRank,
+  casePriorityTone,
+  findVendorCase,
+  vendorRefParts,
+  vendorRefsIn,
+} from './caseColumns';
 
 const c = (id: string, caseNumber: string, isVendorCase: boolean) => ({ id, caseNumber, isVendorCase }) as SupportCase;
 
@@ -53,5 +61,30 @@ describe('caseCategory', () => {
       } as SupportCase)
     ).toBe('User access > SSO or certificate');
     expect(caseCategory({ category: '', subcategory: '' } as SupportCase)).toBe('');
+  });
+});
+
+describe('casePriorityRank', () => {
+  it('reads SAMSync and ServiceNow priority labels', () => {
+    expect(casePriorityRank('P1')).toBe(1);
+    expect(casePriorityRank('1 - Critical')).toBe(1);
+    expect(casePriorityRank('2 - High')).toBe(2);
+    expect(casePriorityRank('p3')).toBe(3);
+    expect(casePriorityRank('Low')).toBe(4);
+    expect(casePriorityRank('12')).toBe(9);
+    expect(casePriorityRank('')).toBe(9);
+    expect(casePriorityRank(undefined)).toBe(9);
+  });
+
+  it('colours 1 red, 2 amber and the rest grey', () => {
+    expect(casePriorityTone('1 - Critical')).toBe('red');
+    expect(casePriorityTone('P2')).toBe('amber');
+    expect(casePriorityTone('4 - Low')).toBe('gray');
+  });
+});
+
+describe('caseListColumns', () => {
+  it('has a Category header, so the Cases page cells line up with their headers', () => {
+    expect(caseListColumns.map((col) => col.label)).toContain('Category');
   });
 });
