@@ -67,6 +67,8 @@ public sealed record ContactMutationResult(AccountItemMutationStatus Status, Acc
 
 public sealed record AccountProductMutationResult(AccountItemMutationStatus Status, AccountProduct? Product = null);
 
+public enum NoteDeleteResult { NotFound, NotAllowed, Deleted }
+
 public interface ISamSyncRepository
 {
     Task<(string DataMode, bool DbConnected)> GetHealthAsync(CancellationToken ct = default);
@@ -160,7 +162,7 @@ public interface ISamSyncRepository
 
     Task<IReadOnlyList<TimelineNote>> GetNotesAsync(string? entityType, string? entityId, CancellationToken ct = default);
     Task<TimelineNote> CreateNoteAsync(TimelineNote note, string actorEmail, CancellationToken ct = default);
-    Task<bool> DeleteNoteAsync(string id, CancellationToken ct = default);
+    Task<NoteDeleteResult> DeleteNoteAsync(string id, string actorEmail, bool canDeleteAny, CancellationToken ct = default);
 
     Task<IReadOnlyList<NotificationDto>> GetNotificationsAsync(Guid? recipientUserId, bool unreadOnly = false, CancellationToken ct = default);
     Task<NotificationSummaryDto> GetNotificationSummaryAsync(Guid? recipientUserId, CancellationToken ct = default);

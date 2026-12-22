@@ -650,10 +650,23 @@ public sealed class NotesController(ISamSyncRepository repo) : ControllerBase
     [HttpPost]
     [Authorize(Policy = AuthorizationPolicies.NotesWrite)]
     public async Task<ActionResult<TimelineNote>> Create([FromBody] TimelineNote note, CancellationToken ct)
-        => Ok(await repo.CreateNoteAsync(note, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct));
+    {
+        // The author is whoever is signed in, never what the body says.
+        note.AuthorName = User.FindFirstValue(ClaimTypes.Name) ?? string.Empty;
+        note.AuthorRole = User.FindFirstValue(ClaimTypes.Role) ?? Roles.ReadOnly;
+        return Ok(await repo.CreateNoteAsync(note, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct));
+    }
 
     [HttpDelete("{id}")]
     [Authorize(Policy = AuthorizationPolicies.NotesDelete)]
     public async Task<IActionResult> Delete(string id, CancellationToken ct)
-        => await repo.DeleteNoteAsync(id, ct) ? NoContent() : NotFound();
+    {
+        var canDeleteAny = User.IsInRole(Roles.Admin) || User.IsInRole(Roles.Lead);
+        return await repo.DeleteNoteAsync(id, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, canDeleteAny, ct) switch
+        {
+            NoteDeleteResult.Deleted => NoContent(),
+            NoteDeleteResult.NotAllowed => Forbid(),
+            _ => NotFound()
+        };
+    }
 }

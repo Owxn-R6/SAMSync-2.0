@@ -2727,18 +2727,26 @@ public sealed class PostgresSamSyncRepository(
         await db.SaveChangesAsync(ct);
         note.Id = id.ToString();
         note.CreatedAt = now.ToString("yyyy-MM-dd HH:mm");
+        // Same author as GetNotesAsync will show on reload.
+        note.AuthorName = actor?.FullName ?? "SAMSync User";
+        note.AuthorRole = actor?.AppRole ?? "ReadOnly";
         return note;
     }
 
-    public async Task<bool> DeleteNoteAsync(string id, CancellationToken ct = default)
+    public async Task<NoteDeleteResult> DeleteNoteAsync(string id, string actorEmail, bool canDeleteAny, CancellationToken ct = default)
     {
-        if (!Guid.TryParse(id, out var noteId)) return false;
+        if (!Guid.TryParse(id, out var noteId)) return NoteDeleteResult.NotFound;
         var note = await db.TimelineNotes.FirstOrDefaultAsync(n => n.Id == noteId && n.ArchivedAt == null, ct);
-        if (note is null) return false;
-        note.ArchivedAt = DateTimeOffset.UtcNow;
-        note.UpdatedAt = DateTimeOffset.UtcNow;
+        if (note is null) return NoteDeleteResult.NotFound;
+        var actor = await FindUserByEmailAsync(actorEmail, ct);
+        if (!canDeleteAny && (actor is null || note.AuthorUserId != actor.Id)) return NoteDeleteResult.NotAllowed;
+
+        var now = DateTimeOffset.UtcNow;
+        note.ArchivedAt = now;
+        note.UpdatedAt = now;
+        AddAuditLog(actor?.Id, actorEmail, "NoteDeleted", "shared", "timeline_notes", note.Id, new { note.EntityType, note.EntityId, note.AuthorUserId }, now);
         await db.SaveChangesAsync(ct);
-        return true;
+        return NoteDeleteResult.Deleted;
     }
 
     public async Task<IReadOnlyList<NotificationDto>> GetNotificationsAsync(

@@ -199,7 +199,7 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           {notes.map((note) => {
-            const canDelete = role === 'Admin' || note.authorName === currentUserName;
+            const canDelete = role === 'Admin' || role === 'Lead' || note.authorName === currentUserName;
             return (
               <div
                 key={note.id}

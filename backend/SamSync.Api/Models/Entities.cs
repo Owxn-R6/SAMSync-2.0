@@ -564,6 +564,9 @@ public sealed class TimelineNote
     public string EntityId { get; set; } = string.Empty;
     public string AuthorName { get; set; } = string.Empty;
     public string AuthorRole { get; set; } = "ReadOnly";
+    /// <summary>In-memory data only, for the delete check. Never sent to or read from the browser.</summary>
+    [JsonIgnore]
+    public string? AuthorEmail { get; set; }
     public string Body { get; set; } = string.Empty;
     public string CreatedAt { get; set; } = string.Empty;
     public List<NoteAttachment> Attachments { get; set; } = [];

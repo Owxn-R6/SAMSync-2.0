@@ -105,7 +105,7 @@ public static class AuthorizationPolicies
         RequireRoleOrScope(options, AccountsWrite, [Roles.Admin, Roles.Lead, Roles.Consultant, Roles.Support], "accounts:write");
         // Deleting an account removes it from both apps, so only Admins. Retiring keeps everything for reporting.
         RequireRoleOrScope(options, AccountsDelete, [Roles.Admin], "accounts:delete");
-        RequireRoleOrScope(options, AccountsRetire, [Roles.Admin, Roles.Lead, Roles.Cjt], "accounts:delete");
+        RequireRoleOrScope(options, AccountsRetire, [Roles.Admin, Roles.Lead, Roles.Cjt], "accounts:retire");
         RequireRoleOrScope(options, AccountListsManage, [Roles.Admin, Roles.Lead], "accounts:lists");
 
         RequireRoleOrScope(options, RenewalsRead, Roles.All, "renewals:read");
@@ -144,7 +144,8 @@ public static class AuthorizationPolicies
         RequireRoleOrScope(options, PagesWrite, [Roles.Admin, Roles.Lead], "pages:write");
 
         RequireRoleOrScope(options, NotesRead, Roles.All, "notes:read");
-        RequireRoleOrScope(options, NotesWrite, Roles.All, "notes:write");
+        RequireRoleOrScope(options, NotesWrite, [Roles.Admin, Roles.Lead, Roles.Consultant, Roles.Support, Roles.Cjt], "notes:write");
+        // Which note can be deleted (own, or any for Admin and Lead) is checked in the repository.
         RequireRoleOrScope(options, NotesDelete, Roles.All, "notes:delete");
 
         RequireRoleOrScope(options, CalendarRead, Roles.All, "calendar:read");
