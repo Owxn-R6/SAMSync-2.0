@@ -1530,6 +1530,9 @@ public sealed class PostgresSamSyncRepository(
                 ? string.Empty
                 : c.ServicenowUpdatedAt.Value.UtcDateTime.ToString("yyyy-MM-dd HH:mm"),
             LastUpdatedAt = LastActioned(c),
+            Category = c.Category,
+            Subcategory = c.Subcategory,
+            CategorySetBy = c.CategorySetBy,
             AiSummary = summaries.TryGetValue(c.Id, out var s) ? ToAiSummary(c, s) : null
         }).ToList();
     }
@@ -1674,6 +1677,14 @@ public sealed class PostgresSamSyncRepository(
         entity.Priority = string.IsNullOrWhiteSpace(updated.Priority) ? entity.Priority : updated.Priority.Trim();
         entity.State = string.IsNullOrWhiteSpace(updated.State) ? entity.State : updated.State.Trim();
         entity.ShortDescription = updated.ShortDescription;
+        // A user's category sticks: the AI never overwrites it. Clearing it hands the case back to the AI.
+        if (updated.Category is not null && (updated.Category != (entity.Category ?? "") || (updated.Subcategory ?? "") != (entity.Subcategory ?? "")))
+        {
+            var cleared = string.IsNullOrWhiteSpace(updated.Category);
+            entity.Category = cleared ? null : updated.Category;
+            entity.Subcategory = cleared ? null : updated.Subcategory;
+            entity.CategorySetBy = cleared ? null : CaseCategories.SetByUser;
+        }
         if (string.Equals(entity.State, "Resolved", StringComparison.OrdinalIgnoreCase) && entity.ResolvedAt is null)
             entity.ResolvedAt = now;
         if (string.Equals(entity.State, "Closed", StringComparison.OrdinalIgnoreCase) && entity.ClosedAt is null)
@@ -1697,6 +1708,9 @@ public sealed class PostgresSamSyncRepository(
             ? string.Empty
             : entity.ServicenowUpdatedAt.Value.UtcDateTime.ToString("yyyy-MM-dd HH:mm");
         updated.LastUpdatedAt = LastActioned(entity);
+        updated.Category = entity.Category;
+        updated.Subcategory = entity.Subcategory;
+        updated.CategorySetBy = entity.CategorySetBy;
         return updated;
     }
 

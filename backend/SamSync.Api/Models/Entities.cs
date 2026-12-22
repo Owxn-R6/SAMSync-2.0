@@ -437,6 +437,11 @@ public sealed class SupportCase
     /// when SAMSync last saved it. Read-only; shown as "Updated" in the case tables.
     /// </summary>
     public string LastUpdatedAt { get; set; } = string.Empty;
+    /// <summary>Issue #141: support category and subcategory, from GET /api/cases/categories. Null on a save means unchanged.</summary>
+    public string? Category { get; set; }
+    public string? Subcategory { get; set; }
+    /// <summary>AI or User: who set the category. Read-only.</summary>
+    public string? CategorySetBy { get; set; }
     /// <summary>Issue #141: the case's latest AI summary, if any. Read-only.</summary>
     public CaseAiSummary? AiSummary { get; set; }
 }

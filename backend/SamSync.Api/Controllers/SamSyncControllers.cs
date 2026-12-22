@@ -488,10 +488,18 @@ public sealed class CasesController(ISamSyncRepository repo) : ControllerBase
         return CreatedAtAction(nameof(GetAll), new { id = created.Id }, created);
     }
 
+    /// <summary>Issue #141: the fixed list of support categories.</summary>
+    [HttpGet("categories")]
+    [Authorize(Policy = AuthorizationPolicies.CasesRead)]
+    public IActionResult Categories()
+        => Ok(CaseCategories.All.Select(c => new { category = c.Category, subcategories = c.Subcategories }));
+
     [HttpPut("{id}")]
     [Authorize(Policy = AuthorizationPolicies.CasesWrite)]
     public async Task<ActionResult<SupportCase>> Update(string id, [FromBody] SupportCase updated, CancellationToken ct)
     {
+        if (updated.Category is not null && !CaseCategories.IsValid(updated.Category, updated.Subcategory))
+            return BadRequest(new { error = "Pick a category and subcategory from the list." });
         var res = await repo.UpdateCaseAsync(id, updated, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
         return res is null ? NotFound() : Ok(res);
     }

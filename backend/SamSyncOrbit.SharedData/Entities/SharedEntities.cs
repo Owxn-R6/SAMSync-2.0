@@ -302,6 +302,11 @@ public sealed class SharedCase
     public string? ShortDescription { get; set; }
     public string? Description { get; set; }
     public string? CloseNotes { get; set; }
+    /// <summary>Issue #141: support category from <see cref="CaseCategories"/> (db/034).</summary>
+    public string? Category { get; set; }
+    public string? Subcategory { get; set; }
+    /// <summary>AI or User. The AI never overwrites a user's choice.</summary>
+    public string? CategorySetBy { get; set; }
     public DateTimeOffset OpenedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? ResolvedAt { get; set; }
     public DateTimeOffset? ClosedAt { get; set; }

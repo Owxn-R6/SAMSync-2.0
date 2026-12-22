@@ -86,6 +86,10 @@ export const caseNextActionColumn = col(
   caseNextAction,
 );
 
+/** Issue #141: "Category > Subcategory", for filtering and trend reports. */
+export const caseCategory = (c: SupportCase): string =>
+  c.category ? `${c.category} > ${c.subcategory ?? ""}` : "";
+
 export const caseCustomerRefColumn = col(
   "customerRef",
   "Vendor Reference",

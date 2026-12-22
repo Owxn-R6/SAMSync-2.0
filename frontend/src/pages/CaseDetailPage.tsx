@@ -7,11 +7,19 @@ import { useToast } from '../context/ToastContext';
 import { SupportCase } from '../types';
 import { CommentThread } from '../components/CommentThread';
 import { CaseAiSummaryPanel } from '../components/CaseAiSummaryPanel';
+import { apiJson } from '../api/client';
 import { findVendorCase, vendorRefsIn } from '../data/caseColumns';
 
 export const CaseDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
-  const { can } = useRole();
+  const { can, role } = useRole();
+  const [categories, setCategories] = useState<{ category: string; subcategories: string[] }[]>([]);
+  useEffect(() => {
+    // Issue #141: the fixed support category list, shared with the AI summary.
+    apiJson<{ category: string; subcategories: string[] }[]>('/cases/categories', role)
+      .then(setCategories)
+      .catch(() => setCategories([]));
+  }, [role]);
   const { showToast } = useToast();
   const navigate = useNavigate();
   const { cases, accounts, updateCase, deleteCase, notes, addNote, deleteNote } = useSamSyncData();
@@ -235,22 +243,48 @@ export const CaseDetailPage: React.FC = () => {
               </label>
             </div>
             <div className="form-group">
-              <label>Category</label>
-              <input
+              <label htmlFor="case-category">Category</label>
+              <select
+                id="case-category"
                 className="input"
                 disabled={!canWrite}
-                value={draft.category}
-                onChange={(e) => patch({ category: e.target.value })}
-              />
+                value={draft.category ?? ''}
+                onChange={(e) => {
+                  const picked = categories.find((c) => c.category === e.target.value);
+                  patch({ category: e.target.value, subcategory: picked?.subcategories[0] ?? '' });
+                }}
+              >
+                <option value="">None</option>
+                {draft.category && !categories.some((c) => c.category === draft.category) && (
+                  <option value={draft.category}>{draft.category}</option>
+                )}
+                {categories.map((c) => (
+                  <option key={c.category} value={c.category}>
+                    {c.category}
+                  </option>
+                ))}
+              </select>
+              {draft.categorySetBy && (
+                <small style={{ color: 'var(--muted)' }}>
+                  {draft.categorySetBy === 'AI' ? 'Chosen by the AI summary. Change it to override.' : 'Set by a user. The AI won\'t change it.'}
+                </small>
+              )}
             </div>
             <div className="form-group">
-              <label>Subcategory</label>
-              <input
+              <label htmlFor="case-subcategory">Subcategory</label>
+              <select
+                id="case-subcategory"
                 className="input"
-                disabled={!canWrite}
-                value={draft.subcategory}
+                disabled={!canWrite || !draft.category}
+                value={draft.subcategory ?? ''}
                 onChange={(e) => patch({ subcategory: e.target.value })}
-              />
+              >
+                {(categories.find((c) => c.category === draft.category)?.subcategories ?? [draft.subcategory ?? '']).map((s) => (
+                  <option key={s} value={s}>
+                    {s || 'None'}
+                  </option>
+                ))}
+              </select>
             </div>
             <div className="form-group full">
               <label>Short Description</label>
