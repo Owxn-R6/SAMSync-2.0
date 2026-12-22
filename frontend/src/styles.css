@@ -4001,3 +4001,6 @@ table.data-table input.input.th-filter {
   font-size: 13px;
   text-align: center;
 }
+
+/* Issue #141: the AI summary's top next action, cut to one line in case tables. */
+.ai-next-action { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

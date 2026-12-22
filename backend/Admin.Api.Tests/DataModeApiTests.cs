@@ -106,6 +106,25 @@ public sealed class DataModeApiTests(WebApplicationFactory<Program> factory) : I
         Assert.Empty(demoCheck.AppSettings);
     }
 
+    // Issue #141: the AI summaries switch uses the same admin-only settings table, so it's tested here.
+    [Fact]
+    public async Task Only_admins_change_AI_summaries_and_every_change_is_audited()
+    {
+        var lead = Client(withDemo: false, role: "Lead");
+        Assert.Equal(HttpStatusCode.Forbidden, (await lead.PutAsJsonAsync("/api/ai-summaries", new { mode = "automatic", dailyLimit = 50 })).StatusCode);
+
+        var client = Client(withDemo: false);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync("/api/ai-summaries", new { mode = "always", dailyLimit = 5 })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync("/api/ai-summaries", new { mode = "manual", dailyLimit = -1 })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.PutAsJsonAsync("/api/ai-summaries", new { mode = "Manual", dailyLimit = 5 })).StatusCode);
+
+        var state = await client.GetFromJsonAsync<JsonObject>("/api/ai-summaries");
+        Assert.Equal(("manual", 5, 0), ((string?)state!["mode"], (int)state["dailyLimit"]!, (int)state["usedToday"]!));
+        await using var live = Db(_liveName);
+        var audit = await live.AuditLogs.SingleAsync(a => a.Action == "AiSummarySettingsChanged");
+        Assert.Equal(AdminDemoAuthHandler.DemoAdminId, audit.ActorUserId);
+    }
+
     private sealed class RoleAuthHandler(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder)
         : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
     {

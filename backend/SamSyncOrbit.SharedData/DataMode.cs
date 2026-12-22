@@ -161,3 +161,12 @@ public static class DataModeServiceCollectionExtensions
     public static PlatformDbContext? GetLivePlatformDb(this IServiceProvider services)
         => services.GetKeyedService<PlatformDbContext>(DataModes.LiveDbKey) ?? services.GetService<PlatformDbContext>();
 }
+
+/// <summary>Issue #141: AI case summary settings, shared by the summary worker, SAMSync's API and the admin console.</summary>
+public static class AiSummaries
+{
+    public const string ModeKey = "ai_summaries_mode";
+    public const string DailyLimitKey = "ai_summaries_daily_limit";
+    public const string AuditAction = "CaseSummaryGenerated";
+    public static readonly string[] Modes = ["off", "manual", "automatic"];
+}

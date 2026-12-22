@@ -448,6 +448,9 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
     public Task<IReadOnlyList<SupportCase>> GetCasesAsync(CancellationToken ct = default)
         => Task.FromResult<IReadOnlyList<SupportCase>>(store.Cases);
 
+    public Task<SummaryRequestResult> RequestCaseSummaryAsync(string id, string actorEmail, CancellationToken ct = default)
+        => Task.FromResult(new SummaryRequestResult(409, "AI summaries need the database."));
+
     public Task<SupportCase> CreateCaseAsync(SupportCase supportCase, string actorEmail, CancellationToken ct = default)
     {
         supportCase.Id = string.IsNullOrWhiteSpace(supportCase.Id) ? $"cas-{Guid.NewGuid():N}"[..12] : supportCase.Id;

@@ -437,7 +437,28 @@ public sealed class SupportCase
     /// when SAMSync last saved it. Read-only; shown as "Updated" in the case tables.
     /// </summary>
     public string LastUpdatedAt { get; set; } = string.Empty;
+    /// <summary>Issue #141: the case's latest AI summary, if any. Read-only.</summary>
+    public CaseAiSummary? AiSummary { get; set; }
 }
+
+/// <summary>Issue #141: an AI summary of a ServiceNow case. Advisory only.</summary>
+public sealed class CaseAiSummary
+{
+    /// <summary>Pending, Ready or Failed. A Failed summary still carries the previous Summary, if there was one.</summary>
+    public string Status { get; set; } = "Pending";
+    /// <summary>When the summary was last confirmed current (ISO 8601, UTC).</summary>
+    public string? GeneratedAt { get; set; }
+    /// <summary>ServiceNow updated the case after the summary was made.</summary>
+    public bool Stale { get; set; }
+    /// <summary>Someone asked for a new summary and it hasn't run yet.</summary>
+    public bool Queued { get; set; }
+    public string? Error { get; set; }
+    /// <summary>what_has_been_done, next_actions, waiting_on, risk, key_facts.</summary>
+    public System.Text.Json.JsonElement? Summary { get; set; }
+}
+
+/// <summary>The outcome of asking for a case to be summarised.</summary>
+public sealed record SummaryRequestResult(int StatusCode, string? Error = null);
 
 public sealed class ServiceNowAccountMapping
 {

@@ -473,6 +473,24 @@ export interface FeatureRequest {
   createdOn: string;
 }
 
+/** Issue #141: an AI summary of a ServiceNow case. Advisory only. */
+export interface CaseAiSummary {
+  status: 'Pending' | 'Ready' | 'Failed';
+  generatedAt?: string | null;
+  /** ServiceNow updated the case after the summary was made. */
+  stale: boolean;
+  /** Someone asked for a new summary and it hasn't run yet. */
+  queued: boolean;
+  error?: string | null;
+  summary?: {
+    what_has_been_done: string[];
+    next_actions: { action: string; priority: 'High' | 'Medium' | 'Low' }[];
+    waiting_on: 'Us' | 'Customer' | 'Vendor' | 'Unknown';
+    risk: { level: 'Low' | 'Medium' | 'High'; reason: string };
+    key_facts: string[];
+  } | null;
+}
+
 export interface SupportCase {
   id: string;
   caseNumber: string;
@@ -499,6 +517,8 @@ export interface SupportCase {
   lastUpdatedAt?: string;
   /** Raised with a vendor (e.g. Flexera): no ServiceNow ID or "Updated On SN", never pushed to ServiceNow. */
   isVendorCase: boolean;
+  /** Issue #141: the latest AI summary, if any. Read-only. */
+  aiSummary?: CaseAiSummary | null;
   /** Where the case came from: ServiceNow, Flexera, Internal, ... Read-only. */
   caseSource?: string;
   resolvedAt?: string;

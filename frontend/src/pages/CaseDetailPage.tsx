@@ -6,6 +6,7 @@ import { useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
 import { SupportCase } from '../types';
 import { CommentThread } from '../components/CommentThread';
+import { CaseAiSummaryPanel } from '../components/CaseAiSummaryPanel';
 import { findVendorCase, vendorRefsIn } from '../data/caseColumns';
 
 export const CaseDetailPage: React.FC = () => {
@@ -313,6 +314,8 @@ export const CaseDetailPage: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {source?.caseSource === 'ServiceNow' && <CaseAiSummaryPanel supportCase={source} />}
 
       <div className="card" style={{ marginTop: 16 }}>
         <div className="card-header">
