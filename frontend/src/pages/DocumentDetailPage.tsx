@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { useRecordDraft } from '../components/useRecordDraft';
 import { ApplicationVersionSelect } from '../components/ApplicationVersionSelect';
+import { VersionCompare } from '../components/VersionCompare';
 import { ApiError, apiJson, fetchWithFallback, getBlob } from '../api/client';
 import { ScaledDocumentPreview } from '../components/ScaledDocumentPreview';
 import { TemplateFieldsCard } from '../components/TemplateFieldsCard';
@@ -1183,6 +1184,10 @@ export const DocumentDetailPage: React.FC = () => {
             )}
           </div>
         </div>
+      )}
+
+      {tab === 'history' && snapshots.length > 1 && (
+        <VersionCompare key={snapshots[0].id} documentId={draft.id} snapshots={snapshots} role={role} />
       )}
 
       {/* TAB: Sign-Off + Project Tasks */}
