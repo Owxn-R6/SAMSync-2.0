@@ -14,4 +14,6 @@ COPY nginx.conf.template /etc/nginx/templates/default.conf.template
 COPY security-headers.conf /etc/nginx/snippets/security-headers.conf
 COPY --from=build /app/dist /usr/share/nginx/html
 
+# nginx-unprivileged already runs as uid 101; stated so scanners can see it
+USER 101
 EXPOSE 8080

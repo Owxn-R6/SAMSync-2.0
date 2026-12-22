@@ -57,7 +57,7 @@ public sealed class CredentialBootstrapService(
                 }
                 else if (!user.IsActive || user.ArchivedAt != null)
                 {
-                    logger.LogWarning("Bootstrap user {Email} is inactive or archived; skipping.", email);
+                    logger.LogWarning("Bootstrap user {UserId} is inactive or archived; skipping.", user.Id);
                     continue;
                 }
 
