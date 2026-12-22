@@ -26,6 +26,7 @@ vi.mock('../auth/RoleContext', () => ({ useRole: () => ({ can: () => true, role:
 vi.mock('../context/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined }) }));
 vi.mock('../components/CaseAiSummaryPanel', () => ({ CaseAiSummaryPanel: () => null }));
 vi.mock('../components/CommentThread', () => ({ CommentThread: () => null }));
+vi.mock('../api/client', () => ({ apiJson: () => Promise.resolve([]) }));
 
 const { CaseDetailPage } = await import('./CaseDetailPage');
 
@@ -59,5 +60,13 @@ describe('CaseDetailPage customer', () => {
     open('mapped');
     expect(customer().selectedOptions[0].textContent).toBe('Second Co');
     expect([...customer().options].map((o) => o.textContent)).not.toContain('Not mapped');
+  });
+
+  // From #195: the Priority label is tied to its select
+  it('associates the Priority label with a select', () => {
+    open('mapped');
+    const label = container.querySelector('label[for="case-priority"]');
+    expect(label?.textContent).toBe('Priority');
+    expect(container.querySelector('#case-priority')?.tagName).toBe('SELECT');
   });
 });
