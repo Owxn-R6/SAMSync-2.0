@@ -34,9 +34,9 @@ public class PasswordRulesTests
     [Theory]
     [InlineData("Testing-Rocks-99")]          // the part of the email before the @
     [InlineData("My-Robinson-Pass1")]         // a part of their name
-    [InlineData("xx-HIGGINS-2026!")]          // any capitals
+    [InlineData("xx-CARTER-2026!!")]          // any capitals
     public void Their_name_or_email_is_refused(string password) =>
-        Assert.Equal("Your password can't contain your name or email.", PasswordRules.Problem(password, "Rob Robinson Higgins", "testing@testingrob.com"));
+        Assert.Equal("Your password can't contain your name or email.", PasswordRules.Problem(password, "Jamie Robinson Carter", "testing@testingrob.com"));
 
     [Fact]
     public void Short_bits_of_a_name_are_ignored() =>

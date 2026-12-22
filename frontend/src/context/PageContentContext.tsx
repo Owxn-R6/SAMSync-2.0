@@ -46,7 +46,7 @@ const DEFAULT_CUSTOM_PAGES: CustomPage[] = [
     <p style="margin:6px 0 0;color:var(--muted);font-size:13px;">Account mapping review happens every Tuesday at 10:00.</p>
   </div>
 </div>`,
-    updatedBy: 'Owen Harrison (Admin)',
+    updatedBy: 'Sam Taylor (Admin)',
     updatedAt: '2026-12-02',
   },
 ];

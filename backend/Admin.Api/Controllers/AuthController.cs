@@ -53,8 +53,8 @@ public sealed class AuthController(
             {
                 ok = true,
                 mode = "demo",
-                fullName = "Owen Harrison",
-                email = "OwenHa@softcat.com",
+                fullName = "Sam Taylor",
+                email = "sam.taylor@example.com",
                 role = "Admin",
             });
         }

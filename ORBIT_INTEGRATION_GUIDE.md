@@ -125,7 +125,7 @@ SAMSync 2.0/
 │   ├── 001_schemas_and_roles.sql                # pgcrypto, citext, 4 schemas, 6 least-privilege roles
 │   ├── 002_init_40_tables.sql                   # 40 core tables + shared.v_contacts_with_hc_flag + indexes + grants
 │   ├── 003_seed_dev_data.sql                    # Synthetic dev accounts, users, connections, cases, servers, ORBIT metrics
-│   ├── 004_auth_credentials.sql                 # shared.local_credentials + seeded Admins (Owen Harrison, Robin Higgins)
+│   ├── 004_auth_credentials.sql                 # shared.local_credentials + (admins come from Bootstrap:AdminEmails)
 │   ├── 005_access_requests.sql                  # shared.access_requests + grants
 │   ├── 006_automation_rules.sql                 # platform.automation_rules (also auto-bootstrapped by SamSync.Automation)
 │   └── apply-db.ps1                             # Applies 001..005 via psql or az postgres flexible-server execute
@@ -152,7 +152,7 @@ SAMSync 2.0/
     - Brute-force lockout (5 failed attempts -> 15-minute lockout), forced password change flag (`must_change_password`), forgot-password alert, self-service access requests (`/api/auth/request-access`, admin approve/decline), and audited Admin impersonation (`/api/auth/impersonate/start`, `/stop`, `/impersonation-logs`).
     - 6 canonical roles in `SamSync.Api/Auth/Roles.cs`: `Admin`, `Lead`, `Consultant`, `Support`, `CJT`, `ReadOnly`.
     - 9 authorization policies in `AuthorizationPolicies.cs`: `AnyAuthenticated`, `AccountsWrite`, `ConsultancyWrite`, `DocumentsWrite`, `CasesWrite`, `MappingsWrite`, `BugsWrite`, `UsersManage`, `AutomationManage`.
-    - Seeded Admins in `db/004_auth_credentials.sql`: Owen Harrison (`OwenHa@softcat.com`) and Robin Higgins (`RobinHi@softcat.com`).
+    - First admin accounts come from the `Bootstrap:AdminEmails` setting.
   - **Implemented API Controllers:**
     - `AuthController` (`/api/auth/*`), `AutomationController` (`/api/automation/*`), `NotificationsController` (`/api/notifications/*`), plus `SamSyncControllers.cs`: `HealthController`, `AccountsController`, `RenewalsController`, `ConsultancyController`, `TasksController`, `DocumentsController`, `ServersController`, `CasesController`, `MappingsController`, `BugsController`, `FeaturesController`, `UsersController`, `PagesController`, `NotesController`.
 - **`SamSync.Notifications` (v2.1.0):**
@@ -376,7 +376,7 @@ Read these baseline files before writing code:
 
 ### Step 4 — Wire Unified Auth, 6-Role RBAC & Internal S2S Auth
 
-1. **Session Cookie Compatibility:** Reuse the `SignedCookieAuthHandler` scheme (`CookieName = "samsync_session"`, `AUTH_SIGNING_KEY`, `shared.users`, `shared.local_credentials`) so both apps recognize the same Softcat users (`OwenHa@softcat.com`, `RobinHi@softcat.com`, etc.) and 6 roles (`Admin`, `Lead`, `Consultant`, `Support`, `CJT`, `ReadOnly`).
+1. **Session Cookie Compatibility:** Reuse the `SignedCookieAuthHandler` scheme (`CookieName = "samsync_session"`, `AUTH_SIGNING_KEY`, `shared.users`, `shared.local_credentials`) so both apps recognize the same Softcat users and 6 roles (`Admin`, `Lead`, `Consultant`, `Support`, `CJT`, `ReadOnly`).
 2. **Service-to-Service Auth:** Include `X-Internal-Key` header (`INTERNAL_SERVICE_KEY`) on outbound calls to `NOTIFY_ENGINE_URL` and `AUTO_ENGINE_URL`, and validate `X-Internal-Key` on any internal endpoints that `SamSync.Automation` calls on `Orbit.Api`.
 3. **Enterprise Target:** Both APIs are designed to swap cookie auth to **Microsoft Entra ID OIDC SSO + Managed Identity App-Role JWTs** when promoted to the corporate subscription.
 

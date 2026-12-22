@@ -76,3 +76,13 @@ On the Consumption plan every app scales to zero when nobody uses it, so the fir
 - **Live apps, no full redeploy:** run `.\infra\set-work-hours-dev.ps1`. It only changes the scale rules (each app gets a new revision). Use `-Start '0 7 * * *' -End '0 19 * * *'` to include weekends, or `-Off` to go back to scale to zero all day.
 
 A replica held up by the cron rule is billed at the active rate. One 0.25 vCPU / 0.5 GiB app warm for 12 hours on weekdays is roughly 240,000 vCPU-seconds and 475,000 GiB-seconds a month, before the monthly free grant of 180,000 vCPU-seconds and 360,000 GiB-seconds per subscription. The PDF renderer (1 vCPU / 2 GiB) and the background workers stay scale to zero.
+
+---
+
+## First admin accounts
+
+No names are kept in the repo. SAMSync's API gives a temporary password (`AUTH_BOOTSTRAP_PASSWORD`, to be changed at first sign-in) to each address in `Bootstrap:AdminEmails`, and creates an Admin account for an address that doesn't exist yet. Accounts that already have a password are left alone. With the setting empty, nothing happens.
+
+```powershell
+az containerapp update -g <resource group> -n ca-samsync-api-dev --set-env-vars "Bootstrap__AdminEmails=first@example.com,second@example.com"
+```

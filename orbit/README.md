@@ -1,7 +1,6 @@
 # ORBIT
 
 Softcat's internal platform for customer health, cases and projects across the SAM teams.
-**Owner:** Rob Higgins. **Co-owner:** Owen Harrison.
 
 This copy uses made-up data only. Real Snow Atlas addresses are refused (`RealConnections` in `OrbitStore.cs`) until the security sign-off.
 

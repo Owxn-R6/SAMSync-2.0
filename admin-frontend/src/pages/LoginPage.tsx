@@ -52,7 +52,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoggedIn }) => {
               type="email"
               required
               autoComplete="email"
-              placeholder="OwenHa@softcat.com"
+              placeholder="name@softcat.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
             />
