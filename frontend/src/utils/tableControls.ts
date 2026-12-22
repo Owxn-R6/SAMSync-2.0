@@ -14,6 +14,8 @@ export interface TableColumn<T> {
   /** False for a column of buttons or other controls. Default true. */
   sortable?: boolean;
   filterable?: boolean;
+  /** On a list page, left out on laptop-width screens so the table fits without scrolling sideways. */
+  lowPriority?: boolean;
 }
 
 export type SortDirection = 'asc' | 'desc';
@@ -63,6 +65,21 @@ export function filterRows<T>(rows: T[], columns: TableColumn<T>[], filters: Rec
     .filter((x) => x.needle !== '' && x.c.filterable !== false);
   if (active.length === 0) return rows;
   return rows.filter((row) => active.every(({ c, needle }) => filterText(c, row).toLowerCase().includes(needle)));
+}
+
+/** Keys of columns with nothing in any of these rows. None when there are no rows to judge by. */
+export function emptyColumns<T>(rows: T[], columns: TableColumn<T>[]): string[] {
+  if (rows.length === 0) return [];
+  return columns.filter((c) => rows.every((row) => String(c.value(row) ?? '').trim() === '')).map((c) => c.key);
+}
+
+/** A project's name without a leading customer name ("Acme - Upgrade" reads "Upgrade"). Display only. */
+export function withoutCustomerPrefix(name: string, customer: string): string {
+  if (!customer || !name.toLowerCase().startsWith(customer.toLowerCase())) return name;
+  const rest = name.slice(customer.length);
+  // Only at a word boundary, so customer "Acme" leaves "Acmeville rollout" alone
+  if (!/^[\s\-\u2013\u2014:|,]/.test(rest)) return name;
+  return rest.replace(/^[\s\-\u2013\u2014:|,]+/, '') || name;
 }
 
 /** Sorts a copy of the rows. Empty values always go last; equal values keep their order. */

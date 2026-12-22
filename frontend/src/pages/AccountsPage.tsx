@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Building2, Plus, Search, X } from 'lucide-react';
-import { SortFilterHead } from '../components/TableControls';
+import { FiltersToggle, SortFilterHead } from '../components/TableControls';
 import { useTableControls } from '../components/useTableControls';
 import { TableColumn } from '../utils/tableControls';
 import { useRole } from '../auth/RoleContext';
@@ -125,7 +125,7 @@ export const AccountsPage: React.FC = () => {
       return matchesSearch && matchesPlatform && matchesStatus(a, statusFilter) && matchesTouch && matchesMine;
     });
 
-  const table = useTableControls(filtered, columns, { key: 'name', direction: 'asc' });
+  const table = useTableControls(filtered, columns, { key: 'name', direction: 'asc' }, 'accounts');
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -200,7 +200,7 @@ export const AccountsPage: React.FC = () => {
         </button>
       </div>
 
-      <div className="kpi-grid">
+      <div className="kpi-grid kpi-compact">
         <div className="kpi-card">
           <div className="kpi-label">Active Accounts</div>
           <div className="kpi-value">{activeAccounts.length}</div>
@@ -276,6 +276,7 @@ export const AccountsPage: React.FC = () => {
                   </option>
                 ))}
               </select>
+              <FiltersToggle table={table} />
               <MineToggle id="my-accounts" label="My accounts" checked={mineOnly} onChange={setMineOnly} />
               <SavedViews
                 page="accounts"

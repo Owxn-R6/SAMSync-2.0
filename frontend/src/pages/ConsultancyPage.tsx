@@ -5,9 +5,9 @@ import { useRole } from '../auth/RoleContext';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
 import { ConsultancyProject } from '../types';
-import { SortFilterHead } from '../components/TableControls';
+import { FiltersToggle, SortFilterHead } from '../components/TableControls';
 import { useTableControls } from '../components/useTableControls';
-import { TableColumn } from '../utils/tableControls';
+import { TableColumn, withoutCustomerPrefix } from '../utils/tableControls';
 import { SavedViews } from '../components/SavedViews';
 import { MineToggle } from '../components/MineToggle';
 import { isMyProject, useMe } from '../data/mine';
@@ -16,10 +16,15 @@ import { localDate } from '../utils/localDate';
 
 
 const projectColumns = (showFinance: boolean): TableColumn<ConsultancyProject>[] => [
-  { key: 'projectName', label: 'Project Name', value: (p) => p.projectName },
+  {
+    key: 'projectName',
+    label: 'Project',
+    value: (p) => withoutCustomerPrefix(p.projectName, p.accountName),
+    filterValue: (p) => p.projectName,
+  },
   { key: 'accountName', label: 'Customer', value: (p) => p.accountName },
   { key: 'consultant', label: 'Consultant', value: (p) => p.consultant },
-  { key: 'type', label: 'Type', value: (p) => p.workType },
+  { key: 'type', label: 'Type', value: (p) => p.workType, lowPriority: true },
   { key: 'status', label: 'Status', value: (p) => p.status },
   { key: 'bookedDate', label: 'Booked', value: (p) => p.bookedDate, type: 'date' },
   { key: 'invoiced', label: 'Invoiced', value: (p) => (p.chargeable ? (p.invoiced ? 'Invoiced' : 'Pending') : 'Non-Chargeable') },
@@ -77,7 +82,7 @@ export const ConsultancyPage: React.FC = () => {
 
 
   const columns = useMemo(() => projectColumns(showFinance), [showFinance]);
-  const table = useTableControls(filtered, columns, { key: 'bookedDate', direction: 'desc' });
+  const table = useTableControls(filtered, columns, { key: 'bookedDate', direction: 'desc' }, 'consultancy');
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -145,7 +150,7 @@ export const ConsultancyPage: React.FC = () => {
         </button>
       </div>
 
-      <div className="kpi-grid">
+      <div className="kpi-grid kpi-compact">
         <div className="kpi-card">
           <div className="kpi-label">Total Projects</div>
           <div className="kpi-value">{projects.length}</div>
@@ -198,6 +203,7 @@ export const ConsultancyPage: React.FC = () => {
                 <option value="Awaiting Sign-Off">Awaiting Sign-Off</option>
                 <option value="Completed">Completed</option>
               </select>
+              <FiltersToggle table={table} />
               <MineToggle id="my-projects" label="Mine" checked={mineOnly} onChange={setMineOnly} />
               <SavedViews
                 page="consultancy"
@@ -254,8 +260,8 @@ export const ConsultancyPage: React.FC = () => {
                   {table.rows.map((p) => (
                     <tr key={p.id}>
                       <td className="cell-name">
-                        <Link to={`/consultancy/${p.id}`} className="table-link">
-                          {p.projectName}
+                        <Link to={`/consultancy/${p.id}`} className="table-link" title={p.projectName}>
+                          {withoutCustomerPrefix(p.projectName, p.accountName)}
                         </Link>
                       </td>
                       <td className="cell-name">{p.accountName}</td>
