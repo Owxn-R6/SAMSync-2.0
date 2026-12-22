@@ -1,10 +1,10 @@
 // FinOps: everything this team's page, its door on the Briefing and its Team actions show
-// n: name, c: colour, src: what feeds it, job: the line under the title, kpis: the four numbers, areas: the three lists,
+// n: name, c: colour, job: the line under the title, kpis: the four numbers, areas: the three lists,
 // cols: the columns in the customer table, sort: its order. A list row is [title, detail, pill, pill colour, customer it opens]
 // A number in kpis is [words, number, how to show it ('' plain, 'pct', 'gbp'), small words, colour (good green, up red)]. Pill colours: r red, a amber, g green, '' grey
 // A row in actions has c customer, t what to do, s small line, src colour of the dot, when or pill on the right, who it's with, act: 1 for a Reply button
 // SAMPLE: every number on this page. Cloud spend is cloud() in every-team/team-numbers.js, so when Flexera CCO is connected, that's the place to change. Savings are waste() and saving() in the same file
-const TEAM_FINOPS = { k: 'finops', n: 'FinOps', c: '#e8a33d', src: ['Flexera CCO', 'Snow Atlas', 'Xensam', 'Aternity'], note: "Flexera CCO isn't connected yet, so this page shows sample numbers.",
+const TEAM_FINOPS = { k: 'finops', n: 'FinOps', c: '#e8a33d', note: "Flexera CCO isn't connected yet, so this page shows sample numbers.",
   job: 'Puts licences and cloud spend side by side: what it costs, what to cut, what looks wrong, and where existing licences cover the cloud (BYOL).',
   // Its boxes on How ORBIT works: its line, the sources that feed it, and what it does with them
   how: { line: 'Cloud spend, savings and bring your own licence', feeds: ['cco', 'atlas', 'slm', 'xensam', 'aternity'], does: ['Cut cloud spend', 'where it\'s wasted'] },
