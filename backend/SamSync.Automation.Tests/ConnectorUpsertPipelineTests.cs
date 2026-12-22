@@ -312,6 +312,7 @@ public sealed class ConnectorUpsertPipelineTests
 
         Assert.Equal(2, await db.OrbitPlatformChecks.CountAsync());
         Assert.Equal(2, await db.OrbitAccountMetricsDaily.CountAsync());
+        Assert.All(await db.OrbitAccountMetricsDaily.ToListAsync(), m => Assert.Null(m.TechHealthScore));
         var signal = await db.OrbitSignals.SingleAsync();
         Assert.Equal(accountId, signal.AccountId);
         Assert.Equal("Red", signal.Severity);

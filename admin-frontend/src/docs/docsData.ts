@@ -765,7 +765,7 @@ export const CONNECTOR_TABLE_MAPPINGS: ConnectorMappingRow[] = [
     direction: 'Inbound',
     stagingTable: 'shared.connector_records',
     canonicalTargets: 'orbit.platform_checks, orbit.account_metrics_daily, orbit.signals',
-    keyMapping: 'totalDevices -> total_device_count; activeDevices -> active_device_count; epmScore / techHealthScore -> tech_health_score; signals -> orbit.signals',
+    keyMapping: 'totalDevices -> total_device_count; activeDevices -> active_device_count; signals -> orbit.signals',
     upsertKey: '(account_id, metric_date, Aternity)',
   },
   {
@@ -837,6 +837,7 @@ export const DB_MIGRATIONS: MigrationRow[] = [
   { script: 'db/039_account_activities.sql', scope: 'Pending release', summary: 'samsync.account_activities table for the activity log. Run before the new code.' },
   { script: 'db/040_user_session_version.sql', scope: 'Pending release', summary: 'shared.users.session_version, used to end sessions. Run before the new code, or sign-in fails.' },
   { script: 'db/041_statement_of_work_type.sql', scope: 'Pending release', summary: 'Adds the Statement of Work document type. Without it the Statement of Work template is not seeded.' },
+  { script: 'db/042_xensam_and_cco_connections.sql', scope: 'Pending release', summary: 'Allows platform_type FlexeraCCO and Xensam, so their sign-ins can be saved and tested. Nothing is read from them yet.' },
   { script: 'AdminSchemaBootstrapService.cs', scope: 'Startup Safety Net', summary: 'Idempotently verifies 011 and 012 objects + role grants on Admin.Api PostgreSQL startup.' },
 ];
 

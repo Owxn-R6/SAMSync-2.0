@@ -17,7 +17,7 @@
 -- role_samsync_api can read this view, not orbit.configurations.
 --
 -- KEEP IN STEP with the field names in TechHealth.Score's answer and with
--- OrbitIndicatorReader in backend/SamSync.Api/Data.
+-- OrbitIndicatorReader in backend/SamSyncOrbit.SharedData.
 -- Safe to run multiple times (idempotent).
 -- =============================================================================
 

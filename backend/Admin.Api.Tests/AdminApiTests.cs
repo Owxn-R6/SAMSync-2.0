@@ -340,6 +340,21 @@ public sealed class AdminApiTests(WebApplicationFactory<Program> factory) : ICla
         Assert.Equal(HttpStatusCode.OK, delRes.StatusCode);
     }
 
+    [Theory]
+    [InlineData("FlexeraCCO", "https://api.flexera.eu", "OAuthClientCredentials")]
+    [InlineData("Xensam", "https://customerapi.xupervisor.com:444", "BasicApiKey")]
+    public async Task Connections_accept_CCO_and_Xensam(string platformType, string baseUrl, string authMode)
+    {
+        var client = factory.CreateBrowserClient();
+        var createRes = await client.PostAsJsonAsync("/api/connections", new { platformType, displayName = $"{platformType} test", baseUrl, authMode, isEnabled = true });
+        Assert.Equal(HttpStatusCode.Created, createRes.StatusCode);
+        var created = await createRes.Content.ReadFromJsonAsync<JsonObject>();
+        Assert.Equal(platformType, (string?)created!["platformType"]);
+
+        var delRes = await client.DeleteAsync($"/api/connections/{(string?)created["id"]}");
+        Assert.Equal(HttpStatusCode.OK, delRes.StatusCode);
+    }
+
     [Fact]
     public async Task Connections_write_only_credentials_preserve_on_metadata_put_and_never_leak_secrets()
     {
