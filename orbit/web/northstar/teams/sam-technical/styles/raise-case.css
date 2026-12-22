@@ -28,3 +28,4 @@
 .snnote small { display: block; color: var(--muted); font-size: 11px; margin-bottom: 4px; } .snnote pre { margin: 0; white-space: pre-wrap; font: 12.5px/1.55 inherit; font-family: inherit; }
 .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .ract { display: flex; justify-content: flex-end; gap: 10px; padding: 4px 20px 20px; } .ract .btn[disabled] { opacity: .5; cursor: not-allowed; }
+.fxcase :is(a, button) { font: inherit; color: inherit; text-decoration: underline; }

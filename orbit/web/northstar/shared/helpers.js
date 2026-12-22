@@ -8,6 +8,8 @@ const newCust = (o) => ({ n: o.n, am: o.am || '', plats: newNames(o.plats || [])
 const NEWC = [];   // customers added in Sources: filled by hydrate()
 const SAMC = [];   // customers that came from SAMSync and aren't in ORBIT otherwise: filled by joinSamSync() (samsync.js)
 const allCust = () => CUST.concat(NEWC, SAMC);
+// A tag for made-up figures. Hidden while the demo banner is up (01-base.css), because the banner already says so
+const smp = (t = 'sample') => `<span class="smp"> · ${t}</span>`;
 // Customers are found by their exact name, and their saved work is filed under it too. Renaming one would lose its saved work, which is why names come from SAMSync and can't be typed
 const find = (n) => allCust().find((c) => c.n === n);
 // Score to colour: 75 and over green, 55 and over amber, under that red.
