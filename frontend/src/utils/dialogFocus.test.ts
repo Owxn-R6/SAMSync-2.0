@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { installDialogFocus } from './dialogFocus';
 
 let uninstall: () => void;
@@ -38,4 +38,44 @@ it('moves focus in, traps Tab, closes on Escape and returns focus', async () => 
   await tick();
   expect(wrap.isConnected).toBe(false);
   expect(document.activeElement).toBe($('opener'));
+});
+
+it('asks before discarding edits on Escape, X and backdrop, and not otherwise', async () => {
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+  document.body.innerHTML = `<div class="overlay" data-dismiss><div class="modal"><div class="modal-header">
+    <button id="x" aria-label="Close">x</button></div><div class="modal-body"><input id="name" value="a">
+    <input id="find" type="search"></div></div></div>`;
+  let closed = 0;
+  let own = 0;
+  const overlay = document.body.firstElementChild as HTMLElement;
+  // Stand-ins for React's handlers and a dialog's own Escape listener
+  overlay.addEventListener('click', () => closed++);
+  const ownEscape = () => own++;
+  window.addEventListener('keydown', ownEscape);
+  await tick();
+  const type = (id: string, value: string) => {
+    ($(id) as HTMLInputElement).value = value;
+    $(id).dispatchEvent(new Event('input', { bubbles: true }));
+  };
+
+  type('find', 'zz');
+  $('x').click();
+  expect([closed, confirm.mock.calls.length]).toEqual([1, 0]);
+
+  type('name', 'b');
+  press('Escape');
+  $('x').click();
+  overlay.click();
+  expect([closed, own, confirm.mock.calls.length]).toEqual([1, 0, 3]);
+  expect(confirm).toHaveBeenLastCalledWith('Discard changes?');
+
+  confirm.mockReturnValue(true);
+  press('Escape');
+  expect([closed, confirm.mock.calls.length]).toEqual([2, 4]);
+
+  type('name', 'a');
+  press('Escape');
+  expect([closed, confirm.mock.calls.length]).toEqual([3, 4]);
+  window.removeEventListener('keydown', ownEscape);
+  confirm.mockRestore();
 });

@@ -414,7 +414,7 @@ export const DocumentsPage: React.FC = () => {
       </div>
 
       {showCreateModal && (
-        <div className="overlay overlay-center" onClick={() => setShowCreateModal(false)}>
+        <div className="overlay overlay-center" data-dismiss onClick={() => setShowCreateModal(false)}>
           <div
             className="modal"
             role="dialog"

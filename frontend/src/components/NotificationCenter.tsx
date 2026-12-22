@@ -771,7 +771,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({ apiConne
 
       {pushModalOpen && canPush && (
         <div
-          className="modal-backdrop"
+          className="modal-backdrop" data-dismiss
           role="presentation"
           onClick={() => !sendingPush && setPushModalOpen(false)}
         >

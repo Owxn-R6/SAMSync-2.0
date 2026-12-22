@@ -138,7 +138,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ open, onClose })
   };
 
   return (
-    <div className="overlay-center" onClick={onClose}>
+    <div className="overlay-center" data-dismiss onClick={onClose}>
       <div
         className="cmdk-modal"
         role="dialog"

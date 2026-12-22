@@ -924,7 +924,7 @@ export const CalendarPage: React.FC = () => {
 
       {/* Slide-over Detail & Reschedule Drawer */}
       {selectedEvent && (
-        <div className="overlay" onClick={() => setSelectedEvent(null)}>
+        <div className="overlay" data-dismiss onClick={() => setSelectedEvent(null)}>
           <div
             className="drawer"
             role="dialog"
@@ -1090,7 +1090,7 @@ export const CalendarPage: React.FC = () => {
 
       {/* Add Manual Event Modal */}
       {showCreate && (
-        <div className="overlay-center" onClick={() => setShowCreate(false)}>
+        <div className="overlay-center" data-dismiss onClick={() => setShowCreate(false)}>
           <div
             className="modal"
             role="dialog"

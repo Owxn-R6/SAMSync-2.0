@@ -2107,7 +2107,7 @@ export const DocumentDetailPage: React.FC = () => {
 
       {/* Drawer: Recommendation */}
       {editingRec && (
-        <div className="overlay" onClick={() => setEditingRec(null)}>
+        <div className="overlay" data-dismiss onClick={() => setEditingRec(null)}>
           <div className="drawer" onClick={(e) => e.stopPropagation()}>
             <div className="drawer-header">
               <h3>Healthcheck Recommendation</h3>
@@ -2160,7 +2160,7 @@ export const DocumentDetailPage: React.FC = () => {
 
       {/* Drawer: Currency */}
       {editingCurrency && (
-        <div className="overlay" onClick={() => setEditingCurrency(null)}>
+        <div className="overlay" data-dismiss onClick={() => setEditingCurrency(null)}>
           <div className="drawer" onClick={(e) => e.stopPropagation()}>
             <div className="drawer-header">
               <h3>Currency Management</h3>
@@ -2252,7 +2252,7 @@ export const DocumentDetailPage: React.FC = () => {
 
       {/* Drawer: Edit Server RAG / Spec */}
       {editingServer && (
-        <div className="overlay" onClick={() => setEditingServer(null)}>
+        <div className="overlay" data-dismiss onClick={() => setEditingServer(null)}>
           <div className="drawer" onClick={(e) => e.stopPropagation()}>
             <div className="drawer-header">
               <h3>{editingServer.id ? editingServer.serverName : 'Add Server'}</h3>
@@ -2478,7 +2478,7 @@ export const DocumentDetailPage: React.FC = () => {
 
       {/* Drawer: Add Agent */}
       {addingAgent && (
-        <div className="overlay" onClick={() => setAddingAgent(null)}>
+        <div className="overlay" data-dismiss onClick={() => setAddingAgent(null)}>
           <div className="drawer" onClick={(e) => e.stopPropagation()}>
             <div className="drawer-header">
               <h3>{draft.agents.some((a) => a.id === addingAgent.id) ? 'Edit Snow Agent' : 'New Snow Agent'}</h3>
