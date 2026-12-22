@@ -115,7 +115,7 @@ static class SamSyncTests
         Check("a table or column SAMSync hasn't added or shared yet only skips that part; anything else fails the read",
             SamSyncCustomers.NotYet("42501") && SamSyncCustomers.NotYet("42P01") && SamSyncCustomers.NotYet("42703") && !SamSyncCustomers.NotYet("08006") && !SamSyncCustomers.NotYet("42601") && !SamSyncCustomers.NotYet(null));
         Check("SAMSync's platform words map to ORBIT's, and others to none", SamSyncCustomers.Platform("snow_slm") == "SLM / SPE" && SamSyncCustomers.Platform("Snow Atlas") == "Snow Atlas" && SamSyncCustomers.Platform("Flexera One Cloud Cost Optimization") == "Flexera CCO"
-            && SamSyncCustomers.Platform("Flexera One IT Visibility") == "IT Visibility" && SamSyncCustomers.Platform("Xensam") == "Xensam" && SamSyncCustomers.Platform("Microsoft 365 SIM Connector") == null && SamSyncCustomers.Platform(null) == null);
+            && SamSyncCustomers.Platform("Flexera One IT Visibility") == "IT Visibility" && SamSyncCustomers.Platform("Xensam") == "Xensam" && SamSyncCustomers.Platform("Aternity") == "Aternity" && SamSyncCustomers.Platform("Riverbed Aternity DEX") == "Aternity" && SamSyncCustomers.Platform("Microsoft 365 SIM Connector") == null && SamSyncCustomers.Platform(null) == null);
 
         Section("Handing them to the pages");
         var feed = new Feed(); var store = new OrbitStore(new Nowhere(), null, null, null, "samsync") { SamSync = feed };

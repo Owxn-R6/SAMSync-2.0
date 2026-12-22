@@ -3,9 +3,6 @@
    The one exception is the Light/Dark switch, which cross-fades the whole screen. You can click again before it has finished */
 ::view-transition { pointer-events: none; }
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .28s; }
-/* The soft glow from where you clicked, when you open something */
-.burst { position: fixed; z-index: 30; width: 720px; height: 720px; margin: -360px 0 0 -360px; pointer-events: none; clip-path: inset(0 0 0 var(--cut, 0px)); }   /* --cut keeps it off the menu */ .burst i { display: block; height: 100%; border-radius: 50%; animation: burst .55s ease-out both; background: radial-gradient(closest-side, color-mix(in srgb, var(--bc) 34%, transparent), color-mix(in srgb, var(--bc) 15%, transparent) 55%, transparent); }
-@keyframes burst { from { opacity: .4; transform: scale(.05); } 30% { opacity: 1; transform: scale(.55); } to { opacity: 0; transform: scale(1.15); } }
 @keyframes gone { to { opacity: 0; } }
 @keyframes peek-out { to { opacity: 0; transform: translateX(40px); } }
 
@@ -28,9 +25,6 @@ html[data-go]:not([data-go="theme"]) .page .reveal { animation-duration: .22s; a
 .closing { pointer-events: none; } .closing .scrim, .closing .pscrim, .closing .iscrim { animation: gone .18s ease-out both !important; }
 .closing .rmodal, .closing .askbox { animation: drop .18s ease-in both !important; } .closing aside { animation: peek-out .18s ease-in both !important; }
 @keyframes drop { to { opacity: 0; transform: translateY(8px) scale(.98); } }
-/* The toast is centred with a transform, so its movement has to keep it */
-.toast { animation: toast-in .32s var(--ease) both; } .toast.closing { animation: toast-out .2s ease-in both; }
-@keyframes toast-in { from { opacity: 0; transform: translate(-50%, 14px); } } @keyframes toast-out { to { opacity: 0; transform: translate(-50%, 8px); } }
 
 /* Everything you can click answers straight away */
 .door, .trow, .crow, .tfold, .btn { transition: background .18s, border-color .18s, box-shadow .18s, transform .18s var(--ease); } .door:hover { transform: translateY(-2px); box-shadow: var(--shadow); }
@@ -43,10 +37,7 @@ html[data-go]:not([data-go="theme"]) .page .reveal { animation-duration: .22s; a
 /* The sample-data label has its own backing, so it never runs into the words behind it */
 .mockflag { right: 22px; bottom: 20px; padding: 4px 10px; border-radius: 99px; background: var(--surface-2); border: 1px solid var(--line); box-shadow: var(--shadow); pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { .door:hover, .door:active, .btn:active, .trow:active, .crow[data-open]:active { transform: none; } }
-/* The glow at the top of a page stays inside the page's frame. KEEP IN STEP: these match the padding of .canvas (11-menu-and-cards.css) */
-.teampage::before, .cpage::before { left: -44px; right: -44px; top: -38px; border-radius: 17px 17px 0 0; }
-/* Customers and Sources are narrower than the frame on a wide screen, so their glow is measured from .page, which fills it. Measured from .cpage it was cut off with a hard edge */
-.page { position: relative; } .wpage.cpage { position: static; }
+.page { position: relative; }
 
 /* Signing in: the sign-in page's rings fly outwards and settle round Home, and the logo flies to its place in the menu (launch in motion.js). Everything here is thrown away when it's done */
 .launch { position: fixed; inset: 0; z-index: 40; overflow: hidden; pointer-events: none; }

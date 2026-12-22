@@ -207,7 +207,7 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
 
     static readonly HashSet<string> Closed = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Completed", "Closed", "Cancelled", "Canceled", "Signed off" };
     // ORBIT's platforms, in the order its pages show them. KEEP IN STEP with PLAT in web/northstar/shared/platforms.js
-    static readonly string[] Order = { "Snow Atlas", "SLM / SPE", "Flexera One", "IT Visibility", "Flexera CCO", "Xensam" };
+    static readonly string[] Order = { "Snow Atlas", "SLM / SPE", "Flexera One", "IT Visibility", "Flexera CCO", "Xensam", "Aternity" };
     // Which of ORBIT's platforms a SAMSync product, platform name or ID type means. Null for anything else, such as a connector
     public static string Platform(string what)
     {
@@ -215,6 +215,7 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
         if (w.Contains("atlas")) return "Snow Atlas";
         if (w.Contains("license manager") || w.Contains("snow_slm") || w.Contains("snow slm") || w == "slm" || w.StartsWith("slm ") || w == "spe" || w.Contains("(spe)")) return "SLM / SPE";
         if (w.Contains("xensam")) return "Xensam";
+        if (w.Contains("aternity")) return "Aternity";
         if (w.Contains("it visibility") || w == "itv") return "IT Visibility";
         if (w.Contains("cloud cost") || w == "cco" || w.EndsWith(" cco")) return "Flexera CCO";
         if (w.Contains("flexera one") || w.StartsWith("flexera_")) return "Flexera One";

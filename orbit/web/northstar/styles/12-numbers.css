@@ -1,7 +1,6 @@
 /* ask bar on home */
 .askbar { margin: 26px 0 30px; }
 .askbar button.field { display: flex; align-items: center; gap: 12px; width: 100%; padding: 16px 18px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line-2); box-shadow: var(--shadow); color: var(--muted); font-size: 15px; text-align: left; transition: border-color .15s, box-shadow .15s; }
-[data-theme="light"] .askbar button.field { background: #fff; }
 .askbar button.field:hover { border-color: rgba(var(--pink-rgb), .5); box-shadow: 0 0 0 4px rgba(var(--pink-rgb), .08), var(--shadow); }
 .askbar .field .i { width: 20px; height: 20px; color: var(--pink); }
 .chips { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }

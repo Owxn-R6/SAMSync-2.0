@@ -7,7 +7,7 @@
 .door .dn { flex: 1; min-width: 0; } .door .dn b { font-size: 16px; font-weight: 600; } .door.mine .dn b { font-size: 21px; } .door .dn em { margin-left: 10px; font-style: normal; font-size: 12px; color: var(--tc); }
 .door .dn small { display: block; margin-top: 4px; font-size: 13px; color: var(--muted); } .door .dn strong { color: var(--text); font-weight: 600; }
 .door:hover .chev { transform: translateX(3px); }
-.door:not(.mine):last-child:nth-child(even) { grid-column: 1 / -1; }
+
 .runcard { margin-bottom: 18px; }
 @media (max-width: 760px) { .doors { grid-template-columns: 1fr; } }
 /* What's New, under the team doors (shared/whats-new.js) */

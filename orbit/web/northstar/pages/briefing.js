@@ -2,16 +2,22 @@
 /* ============================================================ BRIEFING (home) */
 // The front door: greeting, search, and one door into each team. The detail lives on the team pages, never here.
 // Each door has one quiet line, counted the same way as that team's own page: [number, words, sample data?]
+// Where each door sits. Your team is a big square and the rest fill in round it, so however many teams you can see there's never a gap: w2 is two wide, w4 the whole width
+function bento(n, mine) {
+  if (!mine) return Array.from({ length: n }, (_, i) => (n % 2 && i === n - 1 ? 'w4' : 'w2'));
+  const rest = n - 1, side = { 1: ['w2'], 2: ['w2', 'w2'], 3: ['w2', '', ''] }[rest] || ['', '', '', ''], under = Math.max(0, rest - 4);
+  return ['mine', ...side.slice(0, rest), ...Array.from({ length: under }, (_, i) => (under === 1 ? 'w4' : under % 2 && i === under - 1 ? 'w4' : 'w2'))];
+}
 function brief() {
   // mine: your own team's door comes first and stands out. TO CHANGE A DOOR'S LINE: edit door: in that team's team.js, not here
-  const door = (T, i) => { const [n, words, sample] = T.door(), mine = T.k === ME.home;
-    return `<button class="door reveal ${mine ? 'mine' : ''}" style="--tc:${T.c};--i:${2 + i}" data-team-go="${T.k}"><span class="tdot" style="--c:${T.c}"></span><span class="dn"><b class="display">${T.n}</b>${mine ? '<em>Your team</em>' : ''}<small>${n ? `<strong>${n}</strong> ${words}` : 'Nothing needs attention'}${sample ? ' · sample' : ''}</small></span><span class="chev">›</span></button>`; };
-  const order = seen().sort((a, b) => (b.k === ME.home) - (a.k === ME.home));
+  const door = (T, i) => { const [n, words, sample] = T.door();
+    return `<button class="door reveal ${spots[i]}" style="--tc:${T.c};--i:${2 + i}" data-team-go="${T.k}"><u></u>${T.k === ME.home ? '<em>Your team</em>' : ''}<b class="display">${T.n}</b><small>${n ? `<strong>${n}</strong> ${words}` : 'Nothing needs attention'}${sample ? ' · sample' : ''}</small></button>`; };
+  const order = seen().sort((a, b) => (b.k === ME.home) - (a.k === ME.home)), spots = bento(order.length, !!order[0] && order[0].k === ME.home);
   return `<div class="front"><div class="reveal"><div class="eyebrow">${new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</div>
       <h1 class="hello display">${hello()}, ${E(ME.name.split(' ')[0])}.</h1></div>
     <div class="askbar reveal" style="--i:1"><button class="field" data-ask="">${ic('spark')}Find a customer, or ask ORBIT anything…</button></div>
     ${ME.home ? '' : `<div class="note reveal" style="--i:1">${ic('users')}<span>ORBIT doesn't know which team you're in. Ask whoever looks after the admin console to set it, and this page will lead with your team.</span></div>`}
-    <div class="doors">${order.map(door).join('')}</div>
+    <div class="doors bento">${order.map(door).join('')}</div>
     ${myCard()}${newsCard()}</div>`;   // What's New, under the teams (shared/whats-new.js)
 }
 /* Your customers: the ones you look after, matched by your name (as the admin console has it) against each customer's people.

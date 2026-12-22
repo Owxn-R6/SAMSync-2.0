@@ -1,7 +1,7 @@
 /* Customers */
 .csearch { display: flex; align-items: center; gap: 13px; padding: 0 18px; margin-bottom: 22px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line-2); box-shadow: var(--shadow); cursor: text; } .csearch:focus-within { border-color: rgba(var(--pink-rgb), .5); box-shadow: 0 0 0 4px rgba(var(--pink-rgb), .08), var(--shadow); }
 .csearch .i { width: 19px; height: 19px; color: var(--pink); flex: none; } .csearch input { flex: 1; min-width: 0; padding: 16px 0; border: 0; outline: 0; background: none; color: var(--text); font: inherit; font-size: 15px; }
-.cpage { position: relative; } .cpage::before { content: ""; position: absolute; left: -80px; right: -80px; top: -60px; height: 280px; pointer-events: none; background: radial-gradient(460px 220px at 18% 0%, rgba(240,107,200,.16), transparent 70%), radial-gradient(460px 220px at 70% 0%, rgba(160,107,255,.15), transparent 70%); } .cpage > * { position: relative; }
+.cpage { position: relative; }
 .cchips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; } .cdot { display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--tc); }
 .crow { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1.1fr) minmax(0, 1fr) 104px 14px; align-items: center; gap: 14px; width: 100%; padding: 10px 14px; text-align: left; font-size: 13px; border-radius: 11px; transition: background .15s; }
 .crow[data-open]:hover { background: linear-gradient(90deg, color-mix(in srgb, var(--av) 15%, transparent), transparent 75%); } .crow + .crow[data-open] { box-shadow: 0 -1px 0 var(--line); } .crow:focus-visible { outline: 2px solid var(--av, var(--pink)); outline-offset: -2px; }

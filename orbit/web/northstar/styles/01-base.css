@@ -45,7 +45,6 @@ svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-widt
 .pill.r { background: rgba(229,72,77,.1); color: var(--red); } .pill.a { background: rgba(232,163,61,.13); color: #b67812; } [data-theme="dark"] .pill.a { color: var(--amber); } .pill.g { background: rgba(47,163,107,.12); color: var(--green); }
 /* .reveal, the moves between pages and everything closing are in 22-motion.css */
 @keyframes rise { from { opacity: 0; transform: translateY(10px); } }
-.toast { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%); z-index: 90; padding: 12px 18px; border-radius: 12px; background: var(--text); color: var(--bg); font-weight: 500; box-shadow: var(--shadow-lg); max-width: 520px; text-align: center; }
 @media (prefers-reduced-motion: reduce) { *, ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; transition: none !important; } }
 .mockflag { position: fixed; right: 14px; bottom: 12px; z-index: 40; font-size: 11px; color: var(--muted); }
 

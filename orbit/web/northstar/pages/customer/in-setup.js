@@ -1,6 +1,6 @@
 // A customer's page while they are being set up, plus the contacts card
 // The words on the way back, matching where they came from
-const backTo = () => ({ customers: PLAT[S.cp] ? S.cp : 'Customers', work: 'Team actions', team: (TEAMS.find((x) => x.k === S.team) || {}).n }[S.view] || 'Home');
+const backTo = () => ({ customers: S.cp && S.cp !== 'all' ? custPlace().n : 'Customers', work: 'Team actions', team: (TEAMS.find((x) => x.k === S.team) || {}).n }[S.view] || 'Home');
 const techContacts = (c) => `<section class="card reveal" style="--i:3"><div class="card-h"><h3>Contacts</h3></div>${softcatTeam(c)}${custPeople(c)}</section>`;
 /* A customer who is still being set up: their project as SAMSync reports it. Read only, and the same for every team */
 function setupPage(c) {

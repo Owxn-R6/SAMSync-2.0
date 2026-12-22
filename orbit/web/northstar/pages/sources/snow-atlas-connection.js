@@ -57,8 +57,8 @@ async function checkNow(name) {
 document.addEventListener('click', (e) => {
   const d = e.target.closest('[data-demoacc]'), n = e.target.closest('[data-connread]');
   if (d) {
-    const name = S.set === '__new' ? S.found && S.found.name : S.set, k = DEMO_ACC[name]; if (!name) { toast('Choose the customer first.'); return; }
-    if (!k) { toast(`The made-up Snow Atlas has no account for ${name}. Try Harbour Lane Foods.`); return; }
+    const name = S.set === '__new' ? S.found && S.found.name : S.set, k = DEMO_ACC[name]; if (!name) { toast('Choose the customer first.', 'hint'); return; }
+    if (!k) { toast(`The made-up Snow Atlas has no account for ${name}. Try Harbour Lane Foods.`, 'hint'); return; }
     const box = document.querySelector('[data-act=setsecret]'); if (box) box.click();
     Object.entries({ ar: 'demo', at: 't-' + k, ac: 'demo-' + k, as: 'demo-secret-' + k }).forEach(([id, v]) => (document.getElementById(id).value = v)); atlasErr('');
   }

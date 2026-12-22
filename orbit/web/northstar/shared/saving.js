@@ -4,7 +4,8 @@
    Orbit.exe runs that service inside itself; in Azure, Orbit.Web runs it and the same requests go over HTTPS. Nothing here decides who may do what: it only shows the answer. */
 // TOKEN proves who's signed in (kept in memory only, so closing ORBIT signs you out) · REV the version of the saved data this page has · SENT numbers each request
 // SAVING how many saves are on their way · QUEUE keeps requests in order · LAST the saves a message like "Settings saved" is waiting for
-let TOKEN = '', REV = 0, SENT = 0, SAVING = 0, QUEUE = Promise.resolve(), LAST = [];
+// WAS what each of those replaced, for Undo (live-pill.js): [store, customer, what it was, did somebody else save in between]
+let TOKEN = '', REV = 0, SENT = 0, SAVING = 0, QUEUE = Promise.resolve(), LAST = [], WAS = [];
 const WAITING = {}, OFFLINE = { ok: false, code: 'offline', error: IN_APP ? "ORBIT's accounts service isn't running. Close ORBIT and open it again." : "ORBIT can't be reached. Check your connection, then refresh this page." };
 // Who signs people in, in Azure: 'samsync' (the same email and password as SAMSync) or 'microsoft'. Empty on a PC, where ORBIT has its own passwords.
 // The service says which when the page opens (start.js)
@@ -36,11 +37,11 @@ function showDataMode(mode) {
 let BACK = null;
 async function ask(q, ms) {
   let t = TOKEN, r = await send({ token: t, ...q }, ms).catch(() => OFFLINE);
-  if (r.code !== 'signin' || !S.in) return r;
+  if (r.code !== 'signin' || !S.in) { liveHeard(r.code !== 'offline'); return r; }
   if (OUTSIDE && t === TOKEN) { BACK = BACK || send({ op: 'enter' }).catch(() => OFFLINE).then((b) => { if (b.ok && S.in) TOKEN = b.token; BACK = null; }); await BACK; }
   if (OUTSIDE && t !== TOKEN && S.in) { t = TOKEN; r = await send({ token: t, ...q }, ms).catch(() => OFFLINE); }
   if (r.code === 'signin' && S.in && t === TOKEN) leave(r.error);   // not if they've signed in again since
-  return r;
+  liveHeard(r.code !== 'offline'); return r;
 }
 // One request at a time, in the order they were made, so an older save can never land on top of a newer one
 function api(q) { const run = QUEUE.then(() => ask(q)); QUEUE = run; return run; }
@@ -50,18 +51,24 @@ const slowApi = (q) => ask(q, 200000);
 // Save one thing about one customer (null removes it). Says so if it didn't save, and goes back to what is really saved
 // TO SAVE SOMETHING NEW: add its name to Stores in OrbitStore.cs with who may save it, add a fill(...) for it in hydrate below, then call keep('name', customer, value)
 function keep(store, key, value) {
-  SAVING++;
+  SAVING++; liveSaving();
   const p = api({ op: 'save', store, key, value }).then((r) => {
     SAVING--;
     // REV only moves on if nobody else saved in between. If they did, it stays behind, so the next sync fetches their change too
-    if (r.ok) { if (r.before === REV) REV = r.rev; return true; }
+    if (r.ok) {
+      const had = SAVED[store] = SAVED[store] || {}; WAS.push([store, key, had[key] === undefined ? null : had[key], r.before !== REV]);
+      if (value === null) delete had[key]; else had[key] = copy(value);   // so the next Undo goes back to this
+      if (r.before === REV) REV = r.rev; return true;
+    }
     if (r.code !== 'signin') { toast(`Not saved. ${r.error}`); REV = 0; sync(); }
     return false;
   });
   LAST.push(p); return p;
 }
-// Waits for every save made since the last message, then says it worked. If any failed, keep() has already said so
-const saved = (msg) => { const all = LAST; LAST = []; return Promise.all(all).then((r) => { const ok = r.every(Boolean); if (ok) toast(msg); return ok; }); };
+// Waits for every save made since the last message, then says it worked, with an Undo when everything in it can be put back (live-pill.js). If any failed, keep() has already said so
+const saved = (msg, undo = true) => { const all = LAST; LAST = []; return Promise.all(all).then((r) => {
+  const ok = r.every(Boolean), was = WAS; WAS = []; if (!ok) return false;
+  UNDO = undo && was.length && was.every((w) => UNDOABLE.includes(w[0]) && !w[3]) ? { list: was, rev: REV } : null; toast(msg, 'ok', UNDO); return true; }); };
 
 // What's saved, laid over the sample customers. Starts from the originals each time, so something cleared by somebody else is cleared here too
 // START: the sample customers as they first were. HEALTH: the latest reading for each connected customer, by name
@@ -79,8 +86,8 @@ function hydrate(d) {
 }
 
 // Every 10 seconds: has anybody changed anything? Never redraws under somebody who is typing: it waits until they've finished
-// Is the person in the middle of something? Open settings, a case being written, or anything with typing in it. The Customers search (#cq) doesn't count
-const busy = () => { const a = document.activeElement; return !!(S.set || document.getElementById('raisewrap') || document.getElementById('packview') || (a && root.contains(a) && a.matches('textarea, select, input:not(#cq)')) || [...root.querySelectorAll('textarea')].some((t) => t.value.trim())); };
+// Is the person in the middle of something? Open settings, a case being written, a number or Quick Look open, or anything with typing in it. The Customers search (#cq) doesn't count
+const busy = () => { const a = document.activeElement; return !!(S.set || document.getElementById('raisewrap') || document.getElementById('packview') || document.querySelector('.openup, .look') || (a && root.contains(a) && a.matches('textarea, select, input:not(#cq)')) || [...root.querySelectorAll('textarea')].some((t) => t.value.trim())); };
 // Draws again without the animations and without moving the page, so someone else's change just appears
 function quietDraw() { const m = document.querySelector('.main'), top = m ? m.scrollTop : 0; draw(true); const n = document.querySelector('.main'); if (n) n.scrollTop = top; if (document.getElementById('peek')) redrawPeek(); }
 async function sync() {
@@ -88,9 +95,11 @@ async function sync() {
   const r = await api({ op: 'sync', rev: REV, srev: SREV }); if (!r.ok || !S.in) return;
   const me = JSON.stringify(r.me) !== JSON.stringify(ME.raw); if (me) setMe(r.me);
   if (r.data && (SAVING || (busy() && REV))) return;   // something of ours is on its way: look again next time
+  const before = REV ? newsMap() : null;   // how everyone was, so the Live pill can say who has changed
   if (r.data) { hydrate(r.data); REV = r.rev; }
   // A customer SAMSync asked to open (#account=) whose details have only just arrived
   if (r.samsync) { takeSamSync(r.samsync); linkTH(); const w = wanted(); if (w) S.cust = w; }
+  if (before && (r.data || r.samsync)) bandNews(before);
   // The customer on screen may have just been removed by somebody else
   const pk = document.getElementById('peek'); if (pk && !find(pk.dataset.c)) { toast(`${pk.dataset.c} has been removed.`); pk.remove(); }
   if (S.cust && !find(S.cust)) { toast(`${S.cust} has been removed.`); S.cust = null; }

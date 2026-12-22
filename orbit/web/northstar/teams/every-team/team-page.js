@@ -1,6 +1,6 @@
 // The page every team has. What's on it comes from each team's team.js
-// One of the numbers at the top. fmt: '' plain, 'pct' adds %, 'gbp' is money. cls: good green, up red, blank grey
-const kpi = (i, l, v, fmt, sub, cls) => `<div class="card kpi reveal" style="--i:${2 + i}"><span>${l}</span><b class="display" data-count="${v}" data-fmt="${fmt}">0</b><em class="${cls || ''}">${sub}</em></div>`;
+// One of the numbers at the top. fmt: '' plain, 'pct' adds %, 'gbp' is money. cls: good green, up red, blank grey. who: the customers behind it, and then it can be clicked (open-numbers.js)
+const kpi = (i, l, v, fmt, sub, cls, who) => { const on = who && who.rows.length, tag = on ? 'button' : 'div'; return `<${tag} class="card kpi reveal" style="--i:${2 + i}"${on ? ` data-num="${i}" title="See which customers"` : ''}><span>${l}</span>${on ? ic('chev') : ''}<b class="display" data-count="${v}" data-fmt="${fmt}">0</b><em class="${cls || ''}">${sub}</em></${tag}>`; };
 // Counts each number up from 0 when the page opens
 function countUp(quiet) {
   document.querySelectorAll('[data-count]').forEach((el) => { const to = +el.dataset.count, fmt = el.dataset.fmt, t0 = performance.now() - (quiet ? 1e4 : 0), d = 800;
