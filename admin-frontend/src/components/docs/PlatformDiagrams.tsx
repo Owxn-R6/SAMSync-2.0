@@ -46,12 +46,12 @@ export const TopologyDiagram: React.FC<TopologyDiagramProps> = ({
     { id: 'ca-admin', title: 'ca-admin-dev', subtitle: 'Admin UI + API (:8080)', x: 24, y: 54, w: 196, h: 66, statusColor: adminColor },
     { id: 'ca-samsync-site', title: 'ca-samsync-site', subtitle: 'SAMSync Web Proxy (:8080)', x: 24, y: 138, w: 196, h: 66, statusColor: health?.samsyncSiteUrl ? 'var(--green-fg)' : 'var(--muted)' },
     { id: 'ca-orbit-site', title: 'ca-orbit-site', subtitle: 'ORBIT Web Proxy (:8080)', x: 24, y: 222, w: 196, h: 66, statusColor: health?.orbitSiteUrl ? 'var(--green-fg)' : 'var(--muted)' },
-    { id: 'ca-n8n', title: 'ca-n8n-dev', subtitle: 'Visual Workflows (:5678)', x: 24, y: 306, w: 196, h: 66, statusColor: health?.visualWorkflowUrl ? 'var(--amber-fg)' : 'var(--muted)' },
+    { id: 'ca-n8n', title: 'ca-n8n-dev', subtitle: 'n8n, being retired (:5678)', x: 24, y: 306, w: 196, h: 66, statusColor: health?.visualWorkflowUrl ? 'var(--amber-fg)' : 'var(--muted)' },
 
     // Zone 2: Internal ACA Mesh (x=270)
     { id: 'ca-samsync-api', title: 'ca-samsync-api', subtitle: 'SAMSync Core API (Internal)', x: 274, y: 138, w: 204, h: 66, statusColor: dbColor },
     { id: 'ca-orbit-api', title: 'ca-orbit-api', subtitle: 'ORBIT Read/Write API (Internal)', x: 274, y: 222, w: 204, h: 66, statusColor: dbColor },
-    { id: 'ca-auto-engine', title: 'ca-auto-engine', subtitle: 'Connectors & Force Test (:8080)', x: 274, y: 54, w: 204, h: 66, statusColor: autoColor },
+    { id: 'ca-auto-engine', title: 'ca-auto-engine', subtitle: 'Connectors & Test (:8080)', x: 274, y: 54, w: 204, h: 66, statusColor: autoColor },
     { id: 'ca-notify-engine', title: 'ca-notify-engine', subtitle: 'Alerts & Escalations (Internal)', x: 274, y: 306, w: 204, h: 66, statusColor: notifyColor },
     { id: 'job-connector-poller', title: 'job-connector-poller', subtitle: 'Cron */5 * * * * ($0 wake)', x: 274, y: 384, w: 204, h: 52, statusColor: 'var(--info-fg)' },
 
@@ -290,8 +290,8 @@ export const DatabaseSchemaDiagram: React.FC<DatabaseSchemaDiagramProps> = ({
 
         {schemaCard('shared', 'shared.* (30 tables + views)', 'accounts · cases · renewals · document versions', 270, 22, 340, 86, 'var(--green-fg)')}
         {schemaCard('samsync', 'samsync.* (20 tables)', 'documents · tasks · calendar · activities', 28, 142, 276, 80, 'var(--info-fg)')}
-        {schemaCard('orbit', 'orbit.* (11 tables)', 'platform_checks · signals · metrics_daily · qbr', 576, 142, 276, 80, 'var(--amber-fg)')}
-        {schemaCard('platform', 'platform.* (9 tables)', 'connection_secrets (isolated) · outbound_sync_jobs · test_logs', 250, 230, 380, 72, 'var(--accent)')}
+        {schemaCard('orbit', 'orbit.* (9 tables)', 'platform_checks · signals · metrics_daily · qbr', 576, 142, 276, 80, 'var(--amber-fg)')}
+        {schemaCard('platform', 'platform.* (10 tables)', 'connection_secrets (isolated) · outbound_sync_jobs · test_logs', 250, 230, 380, 72, 'var(--accent)')}
       </svg>
     </div>
   );
@@ -358,7 +358,7 @@ export const ConnectorSyncDiagram: React.FC = () => (
       viewBox="0 0 920 292"
       className="diagram-svg"
       role="img"
-      aria-label="Inbound connector polling, Force Test, staging hash deduplication, and bidirectional ServiceNow outbound sync"
+      aria-label="Inbound connector polling, Force Test, staging hash deduplication, and the ServiceNow outbound list (nothing is sent)"
     >
       <defs>
         <marker id="sync-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
@@ -371,12 +371,12 @@ export const ConnectorSyncDiagram: React.FC = () => (
 
       {/* Track A label */}
       <text x="20" y="26" fill="var(--green-fg)" fontSize="11.5" fontWeight="600">
-        TRACK A · SCHEDULED POLLING (*/5m) &amp; ON-DEMAND FORCE TEST
+        TRACK A · SCHEDULED POLLING (*/5m) &amp; ON-DEMAND TEST
       </text>
 
       <rect x="20" y="38" width="186" height="78" rx="10" fill="var(--surface)" stroke="var(--info-fg)" />
       <text x="32" y="64" fill="var(--text)" fontSize="12" fontWeight="600">1. Trigger &amp; Guard</text>
-      <text x="32" y="82" fill="var(--text-secondary)" fontSize="10.5">Cron /poll-due or Force Test</text>
+      <text x="32" y="82" fill="var(--text-secondary)" fontSize="10.5">Cron /poll-due or Test</text>
       <text x="32" y="98" fill="var(--muted)" fontSize="10">RPM limiter + Circuit (&lt;5 fails)</text>
 
       <rect x="242" y="38" width="204" height="78" rx="10" fill="var(--surface)" stroke="var(--border-strong)" />
@@ -400,7 +400,7 @@ export const ConnectorSyncDiagram: React.FC = () => (
 
       {/* Track B label */}
       <text x="20" y="158" fill="var(--amber-fg)" fontSize="11.5" fontWeight="600">
-        TRACK B · BIDIRECTIONAL OUTBOUND SERVICENOW WRITE &amp; LOOP PREVENTION
+        TRACK B · SERVICENOW OUTBOUND LIST (NOTHING IS SENT)
       </text>
 
       <rect x="20" y="172" width="194" height="86" rx="10" fill="var(--surface)" stroke="var(--border-strong)" />
@@ -414,13 +414,13 @@ export const ConnectorSyncDiagram: React.FC = () => (
       <text x="262" y="233" fill="var(--muted)" fontSize="10">FOR UPDATE SKIP LOCKED claim</text>
 
       <rect x="496" y="172" width="204" height="86" rx="10" fill="var(--surface)" stroke="var(--accent)" />
-      <text x="508" y="198" fill="var(--text)" fontSize="12" fontWeight="600">3. ServiceNow POST/PATCH</text>
-      <text x="508" y="216" fill="var(--text-secondary)" fontSize="10.5">correlation_id + sync_origin tag</text>
-      <text x="508" y="233" fill="var(--green-fg)" fontSize="10">Writes sys_id back -&gt; shared.cases</text>
+      <text x="508" y="198" fill="var(--text)" fontSize="12" fontWeight="600">3. Not sent (disabled)</text>
+      <text x="508" y="216" fill="var(--text-secondary)" fontSize="10.5">Nothing reaches ServiceNow</text>
+      <text x="508" y="233" fill="var(--green-fg)" fontSize="10">Listed for admins to see</text>
 
       <rect x="734" y="172" width="168" height="86" rx="10" fill="var(--surface)" stroke="var(--red-fg)" />
       <text x="746" y="198" fill="var(--red-fg)" fontSize="12" fontWeight="600">4. Failure &amp; Alerting</text>
-      <text x="746" y="216" fill="var(--text-secondary)" fontSize="10.5">Retry backoff -&gt; DeadLetter</text>
+      <text x="746" y="216" fill="var(--text-secondary)" fontSize="10.5">Retry and DeadLetter</text>
       <text x="746" y="233" fill="var(--text-secondary)" fontSize="10">Circuit &gt;=5 -&gt; ca-notify</text>
 
       <line x1="214" y1="215" x2="246" y2="215" stroke="var(--amber-fg)" strokeWidth="1.6" markerEnd="url(#sync-out)" />

@@ -631,28 +631,28 @@ export const DocsPage: React.FC<DocsPageProps> = ({ health, onToast }) => {
                 <>
                   <div className="card">
                     <div className="card-header">
-                      <h3 className="card-title">Inbound Polling, Force Test &amp; Bidirectional Write-Back Pipeline</h3>
+                      <h3 className="card-title">Inbound Polling, Test &amp; ServiceNow Outbound List</h3>
                     </div>
                     <ConnectorSyncDiagram />
                   </div>
 
                   <div className="kpi-grid" style={{ marginBottom: 0 }}>
                     <div className="card">
-                      <h3 className="card-title" style={{ marginBottom: 8 }}>Immediate Force Test (Alive Check)</h3>
+                      <h3 className="card-title" style={{ marginBottom: 8 }}>Test (alive check)</h3>
                       <p style={{ margin: 0, fontSize: 13, color: 'var(--text-secondary)' }}>
-                        Admins can validate connections immediately without waiting for the 5-minute scheduler using <strong>Force Test</strong> per connection, <strong>Test Draft</strong> before saving, or <strong>Force Test All</strong> across active connections (120s proxy budget). Every run logs HTTP code, latency ms, and scrubbed message to <code>platform.connector_test_logs</code>.
+                        Admins can validate connections immediately without waiting for the 5-minute scheduler using <strong>Test</strong> per connection, <strong>Test before saving</strong>, or <strong>Test all</strong> across switched-on connections (120s proxy budget). Every run logs HTTP code, latency ms, and scrubbed message to <code>platform.connector_test_logs</code>.
                       </p>
                     </div>
                     <div className="card">
                       <h3 className="card-title" style={{ marginBottom: 8 }}>Rate Limiter &amp; Circuit Breaker</h3>
                       <p style={{ margin: 0, fontSize: 13, color: 'var(--text-secondary)' }}>
-                        Sliding-window rate limits enforce per-connection <code>rate_limit_rpm</code> (1..6000) and honor <code>Retry-After</code>. At 5 consecutive failures, the circuit transitions to <code>Open</code>, wakes <code>ca-notify-engine</code>, and waits for cooldown or admin <strong>Reset Circuit</strong>.
+                        Sliding-window rate limits enforce per-connection <code>rate_limit_rpm</code> (1..6000) and honor <code>Retry-After</code>. At 5 consecutive failures, the circuit transitions to <code>Open</code>, wakes <code>ca-notify-engine</code>, and waits for cooldown or an admin pressing <strong>Try again</strong>.
                       </p>
                     </div>
                     <div className="card">
-                      <h3 className="card-title" style={{ marginBottom: 8 }}>Bidirectional ServiceNow Loop Guard</h3>
+                      <h3 className="card-title" style={{ marginBottom: 8 }}>ServiceNow changes are not sent</h3>
                       <p style={{ margin: 0, fontSize: 13, color: 'var(--text-secondary)' }}>
-                        SAMSync &amp; ORBIT enqueue writes via <code>IOutboundSyncDispatcher</code>. Workers claim rows with <code>FOR UPDATE SKIP LOCKED</code>, stamp <code>correlation_id</code> + <code>u_samsync_sync_origin = SAMSyncOrbit</code>, write <code>sys_id</code> back to <code>shared.cases</code>, and skip echo polling within the echo window.
+                        SAMSync &amp; ORBIT record changes and new cases for ServiceNow, and they are listed under Outbound to ServiceNow (not sent). Sending is switched off in code (#21); the loop guard (correlation ID and origin tag) only applies once it is switched on.
                       </p>
                     </div>
                   </div>

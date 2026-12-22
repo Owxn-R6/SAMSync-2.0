@@ -87,7 +87,7 @@ export const DOC_SECTIONS: DocSectionMeta[] = [
     id: 'whatsnew',
     title: "What's New",
     shortTitle: "What's new",
-    subtitle: 'Recent changes to SAMSync and the Admin console, newest first. "Pending release" means not yet merged and deployed.',
+    subtitle: 'Recent changes to SAMSync and the Admin console, newest first. "Pending release" means not yet deployed.',
     keywords: ['whats new', 'changelog', 'release', 'pending', 'health score', 'my work', 'analytics', 'data quality', 'timeline', 'activity', 'renewal', 'review', 'version', 'sow', 'mobile', 'orbit look'],
   },
   {
@@ -174,11 +174,13 @@ export const DOC_SECTIONS: DocSectionMeta[] = [
   },
   {
     id: 'connectors',
-    title: 'Connector Polling & Bidirectional Sync Flow',
+    title: 'Connector Polling & Sync Flow',
     shortTitle: 'Connectors & Sync',
-    subtitle: 'Scheduled 5-minute polling, on-demand Force Test, staging hashes, circuit breaker, and ServiceNow write-back.',
+    subtitle: 'Scheduled 5-minute polling, on-demand Force Test, staging hashes, circuit breaker, and the ServiceNow not-sent list. Connections are set up only under Connections.',
     keywords: [
       'connector',
+      'onboarding',
+      'not sent',
       'force test',
       'test-all',
       'polling',
@@ -250,6 +252,12 @@ export interface ReleaseNote {
 }
 
 export const RELEASE_NOTES: ReleaseNote[] = [
+  { status: 'Pending release', title: 'Connections in one place', detail: 'Every platform, including email, chat alerts, Azure OpenAI and the Flexera Community sign-in, is set up and tested under Connections. ORBIT and SAMSync have no connection forms of their own. Needs db script 049.' },
+  { status: 'Pending release', title: 'Rule builder', detail: 'Scheduled automation rules are built from When, If and Then fields, with a test run and a history per rule. Needs db script 053.' },
+  { status: 'Pending release', title: 'Weekly owner digest', detail: 'Account owners get a summary on Mondays at 07:30 (UK). Needs db script 052.' },
+  { status: 'Pending release', title: 'Stakeholders and escalations', detail: 'Contact role and influence with a champion-at-risk warning, and escalation of quiet cases and HOT customers to owners, then Leads. Needs db scripts 046 and 047.' },
+  { status: 'Pending release', title: 'ServiceNow is not sent', detail: 'Changes and new cases for ServiceNow are listed as not sent. Nothing is written to ServiceNow. Needs db scripts 048 and 051.' },
+  { status: 'Pending release', title: 'One deploy path', detail: 'infra/deploy.ps1 releases dev, test or prod.' },
   { status: 'Pending release', title: 'Customer health score', detail: 'The score out of 100 and its colour come from ORBIT, so both apps always show the same one. SAMSync lists its own warning signs beside it; admins set when those show on the Admin console Overview.' },
   { status: 'Pending release', title: 'My work', detail: 'Mine / Team switch on Home and "Mine" filters on Accounts, Cases, Tasks and Consultancy, remembered in saved views.' },
   { status: 'Pending release', title: 'Activity log and last touch', detail: 'Log calls, meetings, emails and QBRs on an account with follow-ups; Accounts shows Last Touch. Needs db script 039.' },
@@ -257,7 +265,7 @@ export const RELEASE_NOTES: ReleaseNote[] = [
   { status: 'Pending release', title: 'Case analytics and data quality', detail: 'A Case analytics tab on Reports with CSV export, and a Data quality page for Admin and Lead.' },
   { status: 'Pending release', title: 'Renewal workbench and licence allocations', detail: 'Owner, next action, outcome and follow-ups on renewals; products and licence counts are saved per renewal. Needs db scripts 035 and 038.' },
   { status: 'Pending release', title: 'Document review and versions', detail: 'Submit, return, approve and sign off; issued Finals are locked and versions are major.minor. Needs db scripts 036 and 037.' },
-  { status: 'Pending release', title: 'Statement of Work engine, phase 1', detail: 'Template blocks can show or hide based on answers, and print answers in text. There is no SOW screen or clause wording yet.' },
+  { status: 'Pending release', title: 'Statement of Work engine, phase 1', detail: 'Template blocks can show or hide based on answers, and print answers in text. Answers are filled in on the document.' },
   { status: 'Pending release', title: 'Phones, tablets and ORBIT look', detail: 'SAMSync fits phone and tablet screens and borrows ORBIT number tiles, list rows and lit bars.' },
   { status: 'Pending release', title: 'Permissions', detail: 'Notes can be deleted by their author, an Admin or a Lead. Revenue and gross profit are only returned to finance roles.' },
   { status: 'Pending release', title: 'Reliability and everyday fixes', detail: 'Database retries, clearer errors, faster case loading, overdue tasks, keyboard access and labelled form fields, and CodeQL and Trivy scans in CI.' },
@@ -284,7 +292,7 @@ export const FEATURE_ROWS: { area: string; what: string; who: string }[] = [
   { area: 'Case analytics', what: 'Reports tab: cases opened and closed, ageing, time to close and top customers, with CSV export.', who: 'Everyone who can read cases.' },
   { area: 'Data quality', what: 'Counts of records that need fixing, with a link to each.', who: 'Admin and Lead.' },
   { area: 'Document review and versions', what: 'The author submits; an Admin or Lead who did not write it approves or returns it. Issued Finals are locked; a new version needs a reason.', who: 'Document writers submit; Admin and Lead approve.' },
-  { area: 'SOW engine (phase 1)', what: 'Show-when rules and answer placeholders in document templates. No SOW screen yet.', who: 'Template and document authors.' },
+  { area: 'Statement of Work', what: 'A questions form on the document, with show-when rules and answer placeholders in templates.', who: 'Template and document authors.' },
   { area: 'Mobile layout', what: 'Menus, tables and forms adapt to phone and tablet widths.', who: 'Everyone.' },
 ];
 
@@ -348,7 +356,7 @@ export const TOPOLOGY_NODES: Record<string, TopologyNodeDetail> = {
   },
   'ca-n8n': {
     id: 'ca-n8n',
-    name: 'n8n Visual Workflows (ca-n8n-dev)',
+    name: 'n8n Visual Workflows (ca-n8n-dev, being retired)',
     group: 'External Ingress',
     ingress: 'External HTTPS (:5678)',
     port: '5678',
@@ -357,7 +365,7 @@ export const TOPOLOGY_NODES: Record<string, TopologyNodeDetail> = {
     authBoundary: 'N8N_ENCRYPTION_KEY + basic/SSO UI auth',
     keyConfig: ['N8N_ENCRYPTION_KEY', 'DB_TYPE=postgresdb (Enterprise)'],
     cliCommand: 'az containerapp show -g rg-samsync-orbit-dev-eu -n ca-n8n-dev --query "{running:properties.runningStatus,replicas:properties.template.scale}"',
-    summary: 'Visual workflow engine launched from Admin Console for low-code orchestration and custom webhook flows.',
+    summary: 'Being retired in favour of the rule builder in Automation (#31). Still running until the builder covers what it was meant for; do not build new flows here.',
   },
   'ca-samsync-api': {
     id: 'ca-samsync-api',
@@ -370,7 +378,7 @@ export const TOPOLOGY_NODES: Record<string, TopologyNodeDetail> = {
     authBoundary: 'Shared signed cookies + API client auth; zero access to platform.connection_secrets or Key Vault connector secrets',
     keyConfig: ['ConnectionStrings__Default', 'AUTH_SIGNING_KEY', 'AUTO_ENGINE_URL', 'ADMIN_CONSOLE_URL'],
     cliCommand: 'az containerapp logs show -g rg-samsync-orbit-dev-eu -n ca-samsync-api-dev --tail 60 --type console',
-    summary: 'Core SAMSync backend reading shared.* and samsync.* tables, serving GET /api/connector-data, and enqueueing outbound sync jobs.',
+    summary: 'Core SAMSync backend reading shared.* and samsync.* tables, serving GET /api/connector-data, and recording ServiceNow changes, which are listed as not sent.',
   },
   'ca-orbit-api': {
     id: 'ca-orbit-api',
@@ -383,7 +391,7 @@ export const TOPOLOGY_NODES: Record<string, TopologyNodeDetail> = {
     authBoundary: 'Shared signed cookies + X-Dashboard: 1 CSRF check on writes; zero connector secret access',
     keyConfig: ['ConnectionStrings__Default', 'AUTH_SIGNING_KEY', 'AUTO_ENGINE_URL'],
     cliCommand: 'az containerapp logs show -g rg-samsync-orbit-dev-eu -n ca-orbit-api-dev --tail 60 --type console',
-    summary: 'ORBIT read/write API overlaying live orbit.platform_checks, orbit.signals, and shared.connector_records, and enqueueing ServiceNow cases via IOutboundSyncDispatcher.',
+    summary: 'ORBIT read/write API overlaying live orbit.platform_checks, orbit.signals, and shared.connector_records, and recording ServiceNow case requests, which are listed as not sent.',
   },
   'ca-auto-engine': {
     id: 'ca-auto-engine',
@@ -397,7 +405,7 @@ export const TOPOLOGY_NODES: Record<string, TopologyNodeDetail> = {
     keyConfig: ['INTERNAL_SERVICE_KEY', 'CONNECTOR_ENCRYPTION_KEY / KEY_VAULT_URL', 'CONNECTOR_ALLOWED_PRIVATE_HOSTS', 'NOTIFY_ENGINE_URL'],
     healthPath: '/health',
     cliCommand: 'az containerapp logs show -g rg-samsync-orbit-dev-eu -n ca-auto-engine-dev --tail 80 --type console',
-    summary: 'Executes Force Test / Force Test All, SSRF validation, RPM-limited polling, staging-to-canonical projection, circuit breaking, and ServiceNow outbound dispatch.',
+    summary: 'Executes Force Test / Force Test All, SSRF validation, RPM-limited polling, staging-to-canonical projection, and circuit breaking. Sending to ServiceNow is switched off.',
   },
   'ca-notify-engine': {
     id: 'ca-notify-engine',
@@ -434,7 +442,7 @@ export const TOPOLOGY_NODES: Record<string, TopologyNodeDetail> = {
     image: 'Azure Database for PostgreSQL Flexible Server',
     identity: 'Least-privilege roles (role_admin_api, role_auto_engine, role_samsync_api, role_orbit_api, role_bi_ro)',
     authBoundary: 'Four isolated schemas: shared, samsync, orbit, platform. Zero cross-schema FKs between samsync and orbit.',
-    keyConfig: ['Schema built by db/001..db/041 (014 is run by hand)', 'platform.connection_secrets restricted strictly to role_admin_api & role_auto_engine'],
+    keyConfig: ['Schema built by the numbered scripts in db/ (014 is run by hand)', 'platform.connection_secrets restricted strictly to role_admin_api & role_auto_engine'],
     cliCommand: 'az postgres flexible-server show -g rg-samsync-orbit-dev-eu --name samsyncorbit-pg-dev-oym2b2 --query "{fqdn:fullyQualifiedDomainName,state:state}"',
     summary: 'Single shared relational backbone uniting SAMSync 2.0, ORBIT telemetry, Connector staging records, and the platform control plane.',
   },
@@ -462,7 +470,7 @@ export const TOPOLOGY_NODES: Record<string, TopologyNodeDetail> = {
     authBoundary: 'Pre-connect DNS pinning blocks loopback, 169.254.169.254 IMDS, link-local, and non-allowlisted RFC1918 targets.',
     keyConfig: ['Sliding-window rate_limit_rpm', 'Circuit opens after 5 consecutive failures'],
     cliCommand: '# Trigger live validation via Admin Console -> Connections -> Force Test / Force Test All',
-    summary: 'Customer-facing and third-party SaaS/on-prem data sources polled on schedule and updated via ServiceNow outbound sync.',
+    summary: 'Customer-facing and third-party SaaS/on-prem data sources polled on schedule Nothing is written back to ServiceNow.',
   },
 };
 
@@ -531,7 +539,7 @@ export const CONTAINER_INVENTORY: ContainerInventoryRow[] = [
     enterpriseScale: 'min 1 / max 2',
   },
   {
-    service: 'Visual Workflow (n8n)',
+    service: 'Visual Workflow (n8n), being retired',
     resourceName: 'ca-n8n-{env}',
     ingress: 'External :5678',
     imageRepo: 'ghcr.io/n8n-io/n8n',
@@ -667,7 +675,7 @@ export const DB_SCHEMAS: DbSchemaInfo[] = [
   },
   {
     schema: 'orbit',
-    objectCount: '10 tables',
+    objectCount: '9 tables',
     ownerPurpose: 'ORBIT executive engagement telemetry, platform checks, signals, daily device metrics, and QBR plans.',
     roleGrants: 'role_orbit_api (RW engagement/settings), role_auto_engine (checks/signals/metrics upsert)',
     keyTables: [
@@ -681,7 +689,7 @@ export const DB_SCHEMAS: DbSchemaInfo[] = [
   },
   {
     schema: 'platform',
-    objectCount: '9 tables',
+    objectCount: '10 tables',
     ownerPurpose: 'Infrastructure control-plane internals: encrypted connector secrets, test history, outbound sync queue, automation jobs, outbox.',
     roleGrants: 'platform.connection_secrets strictly restricted to role_admin_api + role_auto_engine (REVOKED from all other roles & PUBLIC)',
     keyTables: [
@@ -721,7 +729,7 @@ export const CONNECTOR_TABLE_MAPPINGS: ConnectorMappingRow[] = [
     datasetKey: 'cases',
     direction: 'Bidirectional',
     stagingTable: 'shared.connector_records',
-    canonicalTargets: 'shared.cases (outbound via platform.outbound_sync_jobs)',
+    canonicalTargets: 'shared.cases (outbound changes are listed, not sent)',
     keyMapping: 'sys_id -> servicenow_case_id; number -> case_number; priority -> priority; state -> state; active -> is_active; short_description; description; close_notes',
     upsertKey: 'servicenow_case_id / case_number',
   },
@@ -845,7 +853,7 @@ foreach ($app in "ca-admin-dev", "ca-samsync-site-dev", "ca-orbit-site-dev") {
     id: 'probes-alerts',
     category: 'Health & Inventory',
     title: 'Health Probes and Alerts',
-    description: 'Container Apps health probes for every app are pending release; where health depends on the database, liveness only checks the port so an outage does not restart apps. The notification engine sends alerts, including connector circuit-open, to an optional Teams or Slack webhook set at deploy time. Also pending release: Azure alerts and a warning before the daily log cap (infra/monitoring.bicep, emailed only when an alert address is given).',
+    description: 'Container Apps health probes for every app are pending release; where health depends on the database, liveness only checks the port so an outage does not restart apps. The notification engine sends alerts, including connector circuit-open, to an optional Teams or Slack webhook set under Connections. Also pending release: Azure alerts and a warning before the daily log cap (infra/monitoring.bicep, emailed only when an alert address is given).',
     language: 'PowerShell 5.1',
     code: `$rg = "rg-samsync-orbit-dev-eu"
 # Pending release: add alerts without touching the apps
@@ -881,21 +889,16 @@ az containerapp job execution list -g $rg -n job-connector-poller-dev --query "[
   {
     id: 'ghcr-deploy',
     category: 'Deploy & Build',
-    title: 'Publish :sha-<short> Images from main & Roll Out',
-    description: 'Images are published on a schedule from main. To deploy sooner, run the publish workflow on main, then pin each app to the new tag. Prerequisites: gh and az signed in, Contributor on the resource group. Rollback: see "Pin Container Apps Back".',
+    title: 'Publish :sha-<short> Images from main',
+    description: 'Images are published on a schedule from main. To deploy sooner, run the publish workflows on main, then release with deploy.ps1. Prerequisites: gh signed in with permission to run workflows. Rollback: see "Roll Container Apps Back".',
     language: 'PowerShell 5.1',
     code: `git fetch origin
 $sha = (git rev-parse --short origin/main).Trim()
 gh workflow run build-containers.yml --ref main
 gh run watch (gh run list --workflow build-containers.yml --limit 1 --json databaseId -q ".[0].databaseId")
 
-# After the run succeeds, pin only the apps that changed:
-$rg = "rg-samsync-orbit-dev-eu"
-az containerapp update -g $rg -n ca-samsync-api-dev --image "ghcr.io/owxn-r6/samsync-api:sha-$sha" -o none
-az containerapp update -g $rg -n ca-samsync-site-dev --image "ghcr.io/owxn-r6/samsync-site:sha-$sha" -o none
-az containerapp update -g $rg -n ca-auto-engine-dev --image "ghcr.io/owxn-r6/samsync-automation:sha-$sha" -o none
-az containerapp update -g $rg -n ca-admin-dev --image "ghcr.io/owxn-r6/samsync-admin:sha-$sha" -o none
-# ORBIT images come from orbit-build.yml (run it the same way)`,
+# ORBIT images come from orbit-build.yml (run it the same way).
+# Then release with infra\\deploy.ps1 (see Release Order above).`,
   },
   {
     id: 'rotate-secret',
