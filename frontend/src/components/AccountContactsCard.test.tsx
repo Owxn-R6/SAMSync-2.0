@@ -86,6 +86,14 @@ describe('AccountContactsCard', () => {
     contacts[6].contactRole = contacts[7].contactRole = '';
   });
 
+  it('badges the stakeholder role and influence', () => {
+    Object.assign(contacts[0], { stakeholderRole: 'Champion', influence: 'High' });
+    act(() => root.render(<Harness key="stakeholder" />));
+    const badges = [...container.querySelectorAll('tbody tr:first-child .badge')].map((b) => b.textContent);
+    expect(badges).toEqual(expect.arrayContaining(['Champion', 'High influence']));
+    Object.assign(contacts[0], { stakeholderRole: '', influence: '' });
+  });
+
   it('keeps add and edit working', () => {
     act(() => button('Add').click());
     expect(onAdd).toHaveBeenCalled();

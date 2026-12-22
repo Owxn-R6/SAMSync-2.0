@@ -129,6 +129,10 @@ export interface AccountContact {
   flagOnHealthcheck: boolean;
   isLeadContact: boolean;
   serviceNowId?: string;
+  /** One of STAKEHOLDER_ROLES, or '' when not mapped. */
+  stakeholderRole?: string;
+  /** One of INFLUENCE_LEVELS, or ''. */
+  influence?: string;
   /** Read-only, from the API: 'Main' (ServiceNow's primary contact, else the lead), 'Backup' (the most recently changed of the rest) or ''. */
   contactRole?: 'Main' | 'Backup' | '';
 }

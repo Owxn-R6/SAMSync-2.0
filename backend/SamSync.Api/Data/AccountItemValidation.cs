@@ -13,6 +13,13 @@ public static class AccountItemValidation
     /// <summary>Contacts inactive this long are flagged on healthchecks (same rule as shared.v_contacts_with_hc_flag).</summary>
     public const int InactiveDaysForHealthcheckFlag = 90;
 
+    public const string Champion = "Champion";
+
+    /// <summary>KEEP IN STEP with STAKEHOLDER_ROLES and INFLUENCE_LEVELS in frontend/src/data/stakeholders.ts and the checks in db/045.</summary>
+    public static readonly IReadOnlyList<string> StakeholderRoles =
+        [Champion, "Decision maker", "Technical lead", "Influencer", "User", "Finance", "Detractor"];
+    public static readonly IReadOnlyList<string> InfluenceLevels = ["High", "Medium", "Low"];
+
     private const int MaxNameLength = 200;
     private const int MaxTextLength = 2000;
 
@@ -23,6 +30,10 @@ public static class AccountItemValidation
         if (name.Length > MaxNameLength) return $"Full name must be {MaxNameLength} characters or fewer.";
         if (string.IsNullOrWhiteSpace(contact.AccountId)) return "Account is required.";
         if (!Permissions.Contains(contact.AccountPermission)) return $"Account permission must be one of: {string.Join(", ", Permissions)}.";
+        if (!string.IsNullOrEmpty(contact.StakeholderRole) && !StakeholderRoles.Contains(contact.StakeholderRole))
+            return $"Stakeholder role must be one of: {string.Join(", ", StakeholderRoles)}.";
+        if (!string.IsNullOrEmpty(contact.Influence) && !InfluenceLevels.Contains(contact.Influence))
+            return $"Influence must be one of: {string.Join(", ", InfluenceLevels)}.";
         if ((contact.Email?.Length ?? 0) > 320) return "Email must be 320 characters or fewer.";
         if (!string.IsNullOrWhiteSpace(contact.Email) && !contact.Email.Contains('@')) return "Email must be a valid address.";
         if (!IsBlankOrDate(contact.InviteDate)) return "Invite date must be a date (yyyy-MM-dd).";

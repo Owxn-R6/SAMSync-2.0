@@ -73,6 +73,12 @@ public static class AccountHealthRules
         var main = contacts.FirstOrDefault(c => c.ContactRole == ContactRoles.Main) ?? contacts.FirstOrDefault(c => c.IsLeadContact);
         var inactiveDays = main is not null && Date(main.LastActivityDate) is { } last ? today.DayNumber - last.DayNumber : (int?)null;
 
+        // Removed contacts aren't in the list, so a champion who was removed reads as none recorded.
+        // No activity date means we can't tell, so it doesn't count as quiet.
+        var champions = contacts.Where(c => c.StakeholderRole == AccountItemValidation.Champion).ToList();
+        int? QuietFor(AccountContact c) => Date(c.LastActivityDate) is { } d ? today.DayNumber - d.DayNumber : null;
+        var championAtRisk = champions.All(c => QuietFor(c) >= s.ChampionQuietDays);
+
         var cutoff = now.AddDays(-365);
         var hotSpells = hotPeriods.Count(p => HotCustomerRules.ParseSince(p.EndedAt) is not { } ended || ended >= cutoff);
 
@@ -92,6 +98,10 @@ public static class AccountHealthRules
                 orbit?.Trend is int change ? $"{change:+0;-0;0} since last week" : "No trend yet"),
             Signal("inactiveContact", "Main contact inactive", inactiveDays >= s.InactiveContactDays,
                 main is null ? "No main contact" : inactiveDays is null ? $"{main.FullName}: no activity date" : $"{main.FullName}: {inactiveDays} days"),
+            Signal("championAtRisk", "Champion at risk", championAtRisk,
+                champions.Count == 0 ? "No champion recorded"
+                : championAtRisk ? string.Join(", ", champions.Select(c => $"{c.FullName}: {QuietFor(c)} days"))
+                : "Champion active"),
             Signal("currentlyHot", "Currently HOT", account.IsHotCustomer, account.IsHotCustomer ? account.HotEscalationLevel ?? "HOT" : "No"),
             Signal("repeatHot", "HOT repeatedly in 12 months", hotSpells >= s.RepeatHotCount, $"{hotSpells} times"),
         };

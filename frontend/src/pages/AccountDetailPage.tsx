@@ -51,6 +51,7 @@ import { VendorRef } from '../components/VendorRef';
 import { accountCaseColumns, caseLastUpdated, caseNextAction, casePriorityTone } from '../data/caseColumns';
 import { ClosedCasesRow } from '../components/ClosedCasesRow';
 import { AccountContactsCard } from '../components/AccountContactsCard';
+import { INFLUENCE_LEVELS, STAKEHOLDER_ROLES } from '../data/stakeholders';
 import { SortFilterHead } from '../components/TableControls';
 import { useTableControls } from '../components/useTableControls';
 import { formatTableDate } from '../utils/tableControls';
@@ -1723,6 +1724,30 @@ export const AccountDetailPage: React.FC = () => {
                       <option value="Administrator">Administrator</option>
                       <option value="System Administrator">System Administrator</option>
                       <option value="Licensing Administrator">Licensing Administrator</option>
+                    </select>
+                  </div>
+                  <div className="form-group">
+                    <label htmlFor="acc-stakeholder-role">Stakeholder Role</label>
+                    <select id="acc-stakeholder-role"
+                      className="select"
+                      disabled={!canWrite}
+                      value={editingContact.stakeholderRole ?? ''}
+                      onChange={(e) => setEditingContact({ ...editingContact, stakeholderRole: e.target.value })}
+                    >
+                      <option value="">Not set</option>
+                      {STAKEHOLDER_ROLES.map((o) => <option key={o} value={o}>{o}</option>)}
+                    </select>
+                  </div>
+                  <div className="form-group">
+                    <label htmlFor="acc-influence">Influence</label>
+                    <select id="acc-influence"
+                      className="select"
+                      disabled={!canWrite}
+                      value={editingContact.influence ?? ''}
+                      onChange={(e) => setEditingContact({ ...editingContact, influence: e.target.value })}
+                    >
+                      <option value="">Not set</option>
+                      {INFLUENCE_LEVELS.map((o) => <option key={o} value={o}>{o}</option>)}
                     </select>
                   </div>
                   <div className="form-group">

@@ -24,8 +24,11 @@ public sealed class AccountHealthTests(WebApplicationFactory<Program> factory) :
 
     private static AccountHealth Health(IReadOnlyList<SupportCase>? cases = null, IReadOnlyList<AccountRenewal>? renewals = null,
         IReadOnlyList<AccountContact>? contacts = null, IReadOnlyList<HotCustomerPeriod>? hot = null, Account? account = null, OrbitTechnicalHealth? orbit = null, int? touchedDaysAgo = 0)
-        => AccountHealthRules.ComputeOne(account ?? Acc, cases ?? [], renewals ?? [], contacts ?? [], hot ?? [], orbit, S, Now,
+        => AccountHealthRules.ComputeOne(account ?? Acc, cases ?? [], renewals ?? [], contacts ?? [Champion()], hot ?? [], orbit, S, Now,
             touchedDaysAgo is int t ? Ago(t) : null);
+
+    private static AccountContact Champion(int? activeDaysAgo = 0)
+        => new() { AccountId = "a1", FullName = "Sam", StakeholderRole = "Champion", LastActivityDate = activeDaysAgo is int d ? Ago(d) : "" };
 
     private static bool Fired(AccountHealth h, string key) => h.Signals.Single(s => s.Key == key).Fired;
 
@@ -130,6 +133,30 @@ public sealed class AccountHealthTests(WebApplicationFactory<Program> factory) :
     }
 
     [Fact]
+    public void Champion_at_risk_fires_with_no_champion_or_only_quiet_ones()
+    {
+        bool AtRisk(params AccountContact[] c) => Fired(Health(contacts: c), "championAtRisk");
+        Assert.True(AtRisk());
+        Assert.True(AtRisk(new AccountContact { AccountId = "a1", StakeholderRole = "Decision maker" }));
+        Assert.False(AtRisk(Champion(S.ChampionQuietDays - 1)));
+        Assert.True(AtRisk(Champion(S.ChampionQuietDays)));
+        Assert.False(AtRisk(Champion(200), Champion(1)));
+        Assert.False(AtRisk(Champion(null)));
+    }
+
+    [Fact]
+    public void Stakeholder_role_and_influence_must_come_from_the_lists()
+    {
+        var contact = new AccountContact { AccountId = "a1", FullName = "Sam", StakeholderRole = "Champion", Influence = "High" };
+        Assert.Null(AccountItemValidation.ValidateContact(contact));
+        contact.StakeholderRole = "Boss";
+        Assert.NotNull(AccountItemValidation.ValidateContact(contact));
+        contact.StakeholderRole = "";
+        contact.Influence = "Huge";
+        Assert.NotNull(AccountItemValidation.ValidateContact(contact));
+    }
+
+    [Fact]
     public void A_renewal_marked_at_risk_or_lost_fires_and_a_recorded_outcome_quiets_the_no_notice_sign()
     {
         AccountRenewal R(string outcome, int inDays = 30) => new() { AccountId = "a1", EndDate = Now.AddDays(inDays).ToString("yyyy-MM-dd"), Outcome = outcome };
@@ -198,7 +225,7 @@ public sealed class AccountHealthTests(WebApplicationFactory<Program> factory) :
         Assert.Equal(accounts.Count, all.Count);
         var first = all.Single(h => (string?)h!["accountId"] == scored.Id)!;
         Assert.Equal((68, "Amber"), ((int?)first["score"], (string?)first["rag"]));
-        Assert.Equal(10, first["signals"]!.AsArray().Count);
+        Assert.Equal(11, first["signals"]!.AsArray().Count);
         Assert.All(all.Where(h => (string?)h!["accountId"] != scored.Id), h => Assert.Null(h!["score"]));
         // The account page's ORBIT card and its badge can't disagree: both are the same saved score
         var card = (await client.GetFromJsonAsync<JsonObject>($"/api/accounts/{scored.Id}/orbit"))!;

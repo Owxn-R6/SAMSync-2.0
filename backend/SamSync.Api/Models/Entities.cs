@@ -84,6 +84,10 @@ public sealed class AccountContact
     public bool FlagOnHealthcheck { get; set; }
     public bool IsLeadContact { get; set; }
     public string? ServiceNowId { get; set; }
+    /// <summary>One of AccountItemValidation.StakeholderRoles, or "" when not mapped (issue #180).</summary>
+    public string StakeholderRole { get; set; } = string.Empty;
+    /// <summary>"High", "Medium", "Low" or "".</summary>
+    public string Influence { get; set; } = string.Empty;
     /// <summary>Read-only: "Main", "Backup" or "" (see ContactRoles). Worked out when contacts are read; never saved.</summary>
     public string ContactRole { get; set; } = string.Empty;
 }
