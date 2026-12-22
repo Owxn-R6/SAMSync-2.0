@@ -412,7 +412,7 @@ Read these baseline files before writing code:
    - `/api/notifications/stream` -> `${API_UPSTREAM_URL}` (`proxy_buffering off`, `proxy_read_timeout 3600s`)
    - `/api/` -> `${API_UPSTREAM_URL}`
    - `/` -> `try_files $uri $uri/ /index.html;`
-3. Add `orbit-frontend/Dockerfile` building static assets and serving via Nginx on port `80`.
+3. Add `orbit-frontend/Dockerfile` building static assets and serving via Nginx on port `8080`.
 4. Align styling with `frontend/DESIGN.md` (Softcat Corporate Purple `#22103b`/`#291347` shell, `#7a3ff1`/`#6628d9` accent, `IBM Plex Sans` + `IBM Plex Mono`, Dark Mode default) and connect a Notification Bell component to `/api/notifications/stream`.
 
 ### Step 8 — Provision Parallel ORBIT Container Apps in `infra/main.bicep` (Zero Conflict with SAMSync)
@@ -439,7 +439,7 @@ Update `infra/main.bicep` cleanly **without altering any existing SAMSync resour
    - `env`: `ASPNETCORE_URLS=http://+:8080`, `ASPNETCORE_ENVIRONMENT`, `STORAGE_ACCOUNT_URL`, `NOTIFY_ENGINE_URL`, `AUTO_ENGINE_URL`, `SAMSYNC_API_URL=https://${samsyncApiApp.properties.configuration.ingress.fqdn}`, `ConnectionStrings__Default` (`secretRef: 'pg-conn'`), `AUTH_SIGNING_KEY`, `INTERNAL_SERVICE_KEY`
    - `scale`: `minReplicas: minReplicas`, `maxReplicas: environmentName == 'dev' ? 1 : 3`
 3. **Add `ca-orbit-site-${environmentName}`** (`if (enableOrbit)`):
-   - `ingress`: `external: true`, `targetPort: 80`, `transport: 'auto'`, same `ipSecurityRestrictions` (`allowedClientIp` Softcat VPN allowlist) as `samsyncSiteApp`
+   - `ingress`: `external: true`, `targetPort: 8080`, `transport: 'auto'`, same `ipSecurityRestrictions` (`allowedClientIp` Softcat VPN allowlist) as `samsyncSiteApp`
    - `env`: `API_UPSTREAM_URL=https://ca-orbit-api-${environmentName}.internal.${acaEnv.properties.defaultDomain}` *(or `orbitApiApp.properties.configuration.ingress.fqdn`)*
    - `scale`: `minReplicas: minReplicas`, `maxReplicas: environmentName == 'dev' ? 1 : 3`
 4. **Wire `ORBIT_API_URL` into `autoEngineApp`** (when `enableOrbit` is true) so `SamSync.Automation` can call ORBIT's API.

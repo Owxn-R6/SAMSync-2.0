@@ -628,7 +628,7 @@ resource samsyncSiteApp 'Microsoft.App/containerApps@2024-03-01' = {
       activeRevisionsMode: 'Single'
       ingress: {
         external: true
-        targetPort: 80
+        targetPort: 8080
         transport: 'auto'
         ipSecurityRestrictions: empty(allowedClientIp) ? [] : [
           {
@@ -644,7 +644,7 @@ resource samsyncSiteApp 'Microsoft.App/containerApps@2024-03-01' = {
       containers: [
         {
           name: 'samsync-site'
-          probes: appProbes(80, '/', '/')
+          probes: appProbes(8080, '/', '/')
           image: samsyncSiteImage
           resources: {
             cpu: json('0.25')
@@ -1199,7 +1199,7 @@ resource orbitSiteApp 'Microsoft.App/containerApps@2024-03-01' = if (enableOrbit
       activeRevisionsMode: 'Single'
       ingress: {
         external: true
-        targetPort: 80
+        targetPort: 8080
         transport: 'auto'
         ipSecurityRestrictions: empty(allowedClientIp) ? [] : [
           {
@@ -1228,7 +1228,7 @@ resource orbitSiteApp 'Microsoft.App/containerApps@2024-03-01' = if (enableOrbit
       containers: [
         {
           name: 'orbit-site'
-          probes: appProbes(80, '', '')
+          probes: appProbes(8080, '', '')
           image: orbitSiteImage
           resources: {
             cpu: json('0.25')
