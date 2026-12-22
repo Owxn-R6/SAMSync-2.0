@@ -19,6 +19,7 @@ import { fetchWithFallback } from '../api/client';
 import { useRole } from '../auth/RoleContext';
 import { DeleteAccountDialog, HotChangeDialog, RetireAccountDialog } from '../components/AccountLifecycleDialogs';
 import { HotHistoryTable } from '../components/HotHistoryTable';
+import { useRecordDraft } from '../components/useRecordDraft';
 import { daysBetween, MAX_HOT_TEXT_LENGTH } from '../data/hotCustomers';
 import { CommentThread } from '../components/CommentThread';
 import { PeopleListsDialog } from '../components/PeopleListsDialog';
@@ -148,8 +149,7 @@ export const AccountDetailPage: React.FC = () => {
   // ORBIT's technical health and engagement for this customer, exactly as ORBIT saved them
   const orbitIndicators = useOrbitIndicators(sourceAccount ? id : undefined, role);
   const snowAtlas = useSnowAtlas(sourceAccount ? id : undefined, role);
-  const [draft, setDraft] = useState<Account | undefined>(sourceAccount);
-  const [dirty, setDirty] = useState(false);
+  const { draft, setDraft, dirty, setDirty, markSaved, changedElsewhere } = useRecordDraft(sourceAccount);
   const [savedNotice, setSavedNotice] = useState(false);
   const [tab, setTab] = useState<AccountTab>('summary');
   // Retire (Admin, Lead, CJT) and delete (Admin) ask first in a dialog.
@@ -165,12 +165,6 @@ export const AccountDetailPage: React.FC = () => {
   const [managingLists, setManagingLists] = useState(false);
   const [peopleListsVersion, setPeopleListsVersion] = useState(0);
 
-  useEffect(() => {
-    if (sourceAccount) {
-      setDraft({ ...sourceAccount });
-      setDirty(false);
-    }
-  }, [sourceAccount]);
 
   const canWrite = can('accounts:write');
   const canRetire = can('accounts:retire');
@@ -179,8 +173,13 @@ export const AccountDetailPage: React.FC = () => {
   // Declared before the not-found return below so the hooks run in the same order on every render.
   const handleSave = async () => {
     if (!canWrite || !draft) return;
-    await updateAccount(draft);
-    setDirty(false);
+    try {
+      await updateAccount(draft);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to save account.', 'error');
+      return;
+    }
+    markSaved(draft);
     setSavedNotice(true);
     showToast(`Saved account "${draft.name}"`);
   };
@@ -358,8 +357,12 @@ export const AccountDetailPage: React.FC = () => {
   const handleSaveRenewal = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingRenewal) return;
-    await upsertRenewal(editingRenewal);
-    setEditingRenewal(null);
+    try {
+      await upsertRenewal(editingRenewal);
+      setEditingRenewal(null);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to save renewal.', 'error');
+    }
   };
 
   const startNewContact = () => {
@@ -469,6 +472,11 @@ export const AccountDetailPage: React.FC = () => {
             </span>
           )}
           {dirty && <span className="badge badge-amber">Unsaved Changes</span>}
+          {changedElsewhere && (
+            <span className="badge badge-red" role="status" title="Someone else or a sync updated this record. Saving will overwrite their change; Discard shows it.">
+              Changed elsewhere
+            </span>
+          )}
           {savedNotice && !dirty && <span className="badge badge-green">Saved</span>}
         </div>
 

@@ -6,6 +6,7 @@ import { useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
 import { SupportCase } from '../types';
 import { CommentThread } from '../components/CommentThread';
+import { useRecordDraft } from '../components/useRecordDraft';
 import { CaseAiSummaryPanel } from '../components/CaseAiSummaryPanel';
 import { apiJson } from '../api/client';
 import { findVendorCase, vendorRefsIn } from '../data/caseColumns';
@@ -25,16 +26,9 @@ export const CaseDetailPage: React.FC = () => {
   const { cases, accounts, updateCase, deleteCase, notes, addNote, deleteNote } = useSamSyncData();
 
   const source = cases.find((c) => c.id === id);
-  const [draft, setDraft] = useState<SupportCase | undefined>(source);
-  const [dirty, setDirty] = useState(false);
+  const { draft, setDraft, dirty, setDirty, markSaved, changedElsewhere } = useRecordDraft(source);
   const [savedNotice, setSavedNotice] = useState(false);
 
-  useEffect(() => {
-    if (source) {
-      setDraft({ ...source });
-      setDirty(false);
-    }
-  }, [source]);
 
   const canWrite = can('cases:write');
   const canDelete = can('cases:delete');
@@ -44,11 +38,16 @@ export const CaseDetailPage: React.FC = () => {
     source?.caseSource === 'Flexera' || source?.caseSource === 'ServiceNow' || !!source?.serviceNowId;
 
   // Declared before the not-found return below so the hooks run in the same order on every render.
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!canWrite || !draft) return;
     const acc = accounts.find((a) => a.id === draft.accountId);
-    updateCase({ ...draft, accountName: acc?.name ?? draft.accountName });
-    setDirty(false);
+    try {
+      await updateCase({ ...draft, accountName: acc?.name ?? draft.accountName });
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to save case.', 'error');
+      return;
+    }
+    markSaved(draft);
     setSavedNotice(true);
     showToast(`Saved case ${draft.caseNumber}`);
   };
@@ -57,7 +56,7 @@ export const CaseDetailPage: React.FC = () => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && dirty && canWrite) {
         e.preventDefault();
-        handleSave();
+        void handleSave();
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -116,6 +115,11 @@ export const CaseDetailPage: React.FC = () => {
           </span>
           {draft.isVendorCase && <span className="badge badge-amber">Vendor Case</span>}
           {dirty && <span className="badge badge-amber">Unsaved Changes</span>}
+          {changedElsewhere && (
+            <span className="badge badge-red" role="status" title="Someone else or a sync updated this record. Saving will overwrite their change; Discard shows it.">
+              Changed elsewhere
+            </span>
+          )}
           {savedNotice && !dirty && <span className="badge badge-green">Saved</span>}
         </div>
         <div style={{ display: 'flex', gap: 8 }}>

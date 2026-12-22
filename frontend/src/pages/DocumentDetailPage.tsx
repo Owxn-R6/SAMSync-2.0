@@ -17,6 +17,7 @@ import {
   Unlock,
   X,
 } from 'lucide-react';
+import { useRecordDraft } from '../components/useRecordDraft';
 import { ApplicationVersionSelect } from '../components/ApplicationVersionSelect';
 import { ApiError, apiJson, fetchWithFallback, getBlob } from '../api/client';
 import { ScaledDocumentPreview } from '../components/ScaledDocumentPreview';
@@ -124,8 +125,7 @@ export const DocumentDetailPage: React.FC = () => {
   } = useSamSyncData();
 
   const source = documents.find((d) => d.id === id);
-  const [draft, setDraft] = useState<SamDocument | undefined>(source);
-  const [dirty, setDirty] = useState(false);
+  const { draft, setDraft, dirty, setDirty, markSaved, changedElsewhere } = useRecordDraft(source);
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -147,12 +147,6 @@ export const DocumentDetailPage: React.FC = () => {
   const [addingAgent, setAddingAgent] = useState<DocumentAgent | null>(null);
   const [newTaskName, setNewTaskName] = useState('');
 
-  useEffect(() => {
-    if (source) {
-      setDraft({ ...source });
-      setDirty(false);
-    }
-  }, [source]);
 
   useEffect(() => {
     let cancelled = false;
@@ -231,8 +225,7 @@ export const DocumentDetailPage: React.FC = () => {
     clearDocumentError();
     try {
       const saved = await updateDocument(draft);
-      setDraft({ ...saved });
-      setDirty(false);
+      markSaved(draft);
       setSavedNotice(true);
       showToast(`Saved document "${saved.documentName}"`);
     } catch (err) {
@@ -247,7 +240,7 @@ export const DocumentDetailPage: React.FC = () => {
     } finally {
       setSaving(false);
     }
-  }, [canWrite, clearDocumentError, draft, saving, showToast, updateDocument]);
+  }, [canWrite, clearDocumentError, draft, markSaved, saving, showToast, updateDocument]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -359,6 +352,8 @@ export const DocumentDetailPage: React.FC = () => {
       setDraft((prev) => (prev ? { ...prev, ...updatedFields } : prev));
       patchLocalDocument(draft.id, updatedFields);
       await refreshDocuments().catch(() => {});
+      // A frozen document can't be edited or saved, so show what was frozen
+      if (res.isFrozen) setDirty(false);
       await loadSnapshots();
       setTab('history');
       showToast(
@@ -561,6 +556,11 @@ export const DocumentDetailPage: React.FC = () => {
             </span>
           )}
           {dirty && <span className="badge badge-amber">Unsaved Changes</span>}
+          {changedElsewhere && (
+            <span className="badge badge-red" role="status" title="Someone else or a sync updated this record. Saving will overwrite their change; Discard shows it.">
+              Changed elsewhere
+            </span>
+          )}
           {savedNotice && !dirty && <span className="badge badge-green">Saved</span>}
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>

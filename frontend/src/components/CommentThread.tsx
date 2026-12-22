@@ -8,8 +8,8 @@ interface CommentThreadProps {
   entityType: TimelineNote['entityType'];
   entityId: string;
   notes: TimelineNote[];
-  onAddNote: (note: TimelineNote) => void;
-  onDeleteNote: (noteId: string) => void;
+  onAddNote: (note: TimelineNote) => Promise<void>;
+  onDeleteNote: (noteId: string) => Promise<void>;
   canWrite: boolean;
 }
 
@@ -43,6 +43,7 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
   const [body, setBody] = useState('');
   const [pendingAttachments, setPendingAttachments] = useState<NoteAttachment[]>([]);
   const [uploadError, setUploadError] = useState('');
+  const [posting, setPosting] = useState(false);
 
   const handleFilePick = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
@@ -69,13 +70,15 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
     e.target.value = '';
   };
 
-  const postComment = () => {
-    if (!body.trim() && pendingAttachments.length === 0) return;
+  const postComment = async () => {
+    if (posting || (!body.trim() && pendingAttachments.length === 0)) return;
 
     const now = new Date();
     const stamp = `${now.toISOString().slice(0, 10)} ${now.toTimeString().slice(0, 5)}`;
 
-    onAddNote({
+    const sentBody = body;
+    const sentAttachments = pendingAttachments;
+    const note: TimelineNote = {
       id: `note-${Date.now()}`,
       entityType,
       entityId,
@@ -84,30 +87,45 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
       body: body.trim() || '(Attached file)',
       createdAt: stamp,
       attachments: pendingAttachments,
-    });
+    };
 
-    setBody('');
-    setPendingAttachments([]);
+    setPosting(true);
+    try {
+      await onAddNote(note);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to post comment.', 'error');
+      return;
+    } finally {
+      setPosting(false);
+    }
+
+    // Keep anything typed or attached while it was posting
+    setBody((now) => (now === sentBody ? '' : now));
+    setPendingAttachments((now) => now.filter((a) => !sentAttachments.includes(a)));
     setUploadError('');
     showToast('Comment posted');
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    postComment();
+    void postComment();
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
       e.preventDefault();
-      postComment();
+      void postComment();
     }
   };
 
-  const handleDelete = (noteId: string) => {
+  const handleDelete = async (noteId: string) => {
     if (!window.confirm('Delete this comment and its attachments?')) return;
-    onDeleteNote(noteId);
-    showToast('Comment deleted', 'info');
+    try {
+      await onDeleteNote(noteId);
+      showToast('Comment deleted', 'info');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to delete comment.', 'error');
+    }
   };
 
   return (

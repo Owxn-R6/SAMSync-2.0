@@ -1,0 +1,72 @@
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ToastProvider } from '../context/ToastContext';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const theCase = { id: 'c1', caseNumber: 'CS1', contactName: 'Broken', accountId: 'a1', accountName: 'Acme', isActive: true };
+const updateCase = vi.fn();
+const data = {
+  cases: [theCase],
+  accounts: [],
+  notes: [],
+  updateCase,
+  deleteCase: vi.fn(),
+  addNote: vi.fn(),
+  deleteNote: vi.fn(),
+};
+vi.mock('../context/SamSyncDataContext', () => ({ useSamSyncData: () => data }));
+vi.mock('../auth/RoleContext', () => ({
+  useRole: () => ({ role: 'Admin', can: () => true, currentUserName: 'Tester' }),
+}));
+vi.mock('../api/client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../api/client')>()),
+  apiJson: vi.fn(async () => []),
+}));
+
+const { CaseDetailPage } = await import('./CaseDetailPage');
+
+describe('CaseDetailPage save', () => {
+  let container: HTMLDivElement;
+  let root: Root;
+
+  beforeEach(async () => {
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    await act(async () =>
+      root.render(
+        <ToastProvider>
+          <MemoryRouter initialEntries={['/cases/c1']}>
+            <Routes>
+              <Route path="/cases/:id" element={<CaseDetailPage />} />
+            </Routes>
+          </MemoryRouter>
+        </ToastProvider>
+      )
+    );
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  it('shows the error and keeps the edit unsaved when the server rejects it', async () => {
+    updateCase.mockRejectedValueOnce(new Error('Server said no'));
+    const input = [...container.querySelectorAll('input')].find((i) => i.value === 'Broken')!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'Edited');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const save = [...container.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Save')!;
+    await act(async () => save.click());
+
+    expect(container.querySelector('.toast-error')?.textContent).toContain('Server said no');
+    expect(container.textContent).not.toContain('Saved case');
+    expect(container.textContent).toContain('Unsaved Changes');
+    expect(input.value).toBe('Edited');
+  });
+});
