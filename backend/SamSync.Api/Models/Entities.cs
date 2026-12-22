@@ -101,6 +101,14 @@ public sealed class AccountRenewal
     public bool NoticeServed { get; set; }
     public string Note { get; set; } = string.Empty;
     public List<string> ApplicableProductIds { get; set; } = [];
+    /// <summary>Licences per applicable product. A product with no entry has no split recorded.</summary>
+    public List<RenewalProductAllocation> ProductAllocations { get; set; } = [];
+}
+
+public sealed class RenewalProductAllocation
+{
+    public string ProductId { get; set; } = string.Empty;
+    public int LicenseCount { get; set; }
 }
 
 public sealed class ConsultancyProject

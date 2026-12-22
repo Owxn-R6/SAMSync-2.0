@@ -560,7 +560,9 @@ public sealed class PostgresSamSyncRepository(
             Expired = r.IsExpired,
             NoticeServed = r.IsNoticeServed,
             Note = r.Note ?? string.Empty,
-            ApplicableProductIds = renewalProducts.Where(rp => rp.RenewalId == r.Id).Select(rp => rp.AccountProductId.ToString()).ToList()
+            ApplicableProductIds = renewalProducts.Where(rp => rp.RenewalId == r.Id).Select(rp => rp.AccountProductId.ToString()).ToList(),
+            ProductAllocations = renewalProducts.Where(rp => rp.RenewalId == r.Id && rp.LicenseCount is not null)
+                .Select(rp => new RenewalProductAllocation { ProductId = rp.AccountProductId.ToString(), LicenseCount = rp.LicenseCount!.Value }).ToList()
         }).ToList();
     }
 
@@ -591,8 +593,13 @@ public sealed class PostgresSamSyncRepository(
             UpdatedByUserId = actor?.Id
         };
 
+        // EF knows no relationship between the two tables, so the renewal is saved before its product links.
+        await using var tx = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(ct) : null;
         db.AccountRenewals.Add(entity);
         await db.SaveChangesAsync(ct);
+        await SetRenewalProductsAsync(id, renewal, ct);
+        await db.SaveChangesAsync(ct);
+        if (tx is not null) await tx.CommitAsync(ct);
         renewal.Id = id.ToString();
         renewal.AccountId = accountId.ToString();
         return renewal;
@@ -615,10 +622,31 @@ public sealed class PostgresSamSyncRepository(
         entity.Note = updated.Note;
         entity.UpdatedAt = DateTimeOffset.UtcNow;
         entity.UpdatedByUserId = actor?.Id;
+        await SetRenewalProductsAsync(renewalId, updated, ct);
 
         await db.SaveChangesAsync(ct);
         updated.Id = id;
         return updated;
+    }
+
+    /// <summary>Makes the renewal's product links and allocations match what was sent. The caller saves.</summary>
+    private async Task SetRenewalProductsAsync(Guid renewalId, AccountRenewal renewal, CancellationToken ct)
+    {
+        var allocations = renewal.ProductAllocations.ToDictionary(a => Guid.Parse(a.ProductId), a => a.LicenseCount);
+        var wanted = renewal.ApplicableProductIds.Select(Guid.Parse).ToHashSet();
+        foreach (var link in await db.RenewalProducts.Where(rp => rp.RenewalId == renewalId).ToListAsync(ct))
+        {
+            if (wanted.Remove(link.AccountProductId))
+                link.LicenseCount = allocations.TryGetValue(link.AccountProductId, out var n) ? n : null;
+            else
+                db.RenewalProducts.Remove(link);
+        }
+        db.RenewalProducts.AddRange(wanted.Select(productId => new SharedRenewalProduct
+        {
+            RenewalId = renewalId,
+            AccountProductId = productId,
+            LicenseCount = allocations.TryGetValue(productId, out var n) ? n : null
+        }));
     }
 
     public async Task<bool> DeleteRenewalAsync(string id, string actorEmail, CancellationToken ct = default)
