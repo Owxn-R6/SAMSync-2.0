@@ -12,6 +12,10 @@ function casesOpen(c) {
   if (!c.ss || !SAMFEED) return snOpen(c).length + fxOpen(c).length;
   const mine = openRaised(c.n, c.ss.cases).length; return casesShared() ? ssOpenSn(c).length + (c.ss.vcases || []).length : mine || null;
 }
+// A ServiceNow case number, as a link when there's a page to open. Made-up cases have none, so clicking one says so
+const snLink = (k) => (TH && TH.demo ? `<button type="button" data-act="samplecase">${E(k.number)}</button>` : /^https:/.test(k.url || '') ? `<a href="${E(k.url)}" target="_blank" rel="noopener noreferrer" title="Opens this case in ServiceNow, in a new tab">${E(k.number)}</a>` : E(k.number));
+// A case line from What to fix (caseLine in raise-case.js) with its number clickable
+const caseSay = (k, say) => E(say[0]).replace(E(k.number), () => snLink(k));
 function casesCard(c, i) {
   if (c.ss && SAMFEED) return ssCasesCard(c, i);
   const x = c.th, fx = fxOpen(c), sn = snOpen(c);
@@ -19,11 +23,9 @@ function casesCard(c, i) {
   const pr = (p) => (/^1/.test(p || '') ? 'r' : /^2/.test(p || '') ? 'a' : '');
   // Just the cases (18 Dec 2026). The account they're matched to is only mentioned when something looks wrong with it
   const odd = x && x.serviceNowId && x.serviceNowName && x.serviceNowName.toLowerCase() !== c.n.toLowerCase();
-  // Made-up cases have no page to open, so clicking one says so
-  const open = (k) => (TH && TH.demo ? `<button type="button" data-act="samplecase">${E(k.number)}</button>` : /^https:/.test(k.url || '') ? `<a href="${E(k.url)}" target="_blank" rel="noopener noreferrer" title="Opens this case in ServiceNow, in a new tab">${E(k.number)}</a>` : E(k.number));
   return `<section class="card reveal" style="--i:${i}"><div class="card-h"><span class="tdot" style="background:#62d84e"></span><h3>ServiceNow cases</h3><small>${sn.length} open</small></div>
     ${odd ? `<p class="snid warn">ServiceNow calls this account “${E(x.serviceNowName)}”: check it's the right one.</p>` : x && !x.serviceNowId ? `<p class="snid warn">${E((x.casesError || 'No ServiceNow ID mapped to this customer yet.').replace(/\.$/, ''))}. Add it in Sources to see its cases.</p>` : ''}
-    <div class="cases">${sn.map((k) => `<div class="case"><div class="t"><b>${open(k)}</b> ${E(k.title || '')}<small>${E(k.state || '')}${k.priority ? ` · <span class="pill ${pr(k.priority)}">${E(k.priority.replace(/^\d - /, ''))}</span>` : ''}${k.assignedTo ? ` · ${E(k.assignedTo)}` : ' · unassigned'}${k.updatedAt ? ` · updated ${ago(k.updatedAt)}` : ''}${k.gone ? ' · <span class="pill g">Problem gone: ready to close</span>' : ''}</small></div></div>`).join('') || '<div class="case"><small>No open cases</small></div>'}</div>${doneCases(c)}</section>
+    <div class="cases">${sn.map((k) => `<div class="case"><div class="t"><b>${snLink(k)}</b> ${E(k.title || '')}<small>${E(k.state || '')}${k.priority ? ` · <span class="pill ${pr(k.priority)}">${E(k.priority.replace(/^\d - /, ''))}</span>` : ''}${k.assignedTo ? ` · ${E(k.assignedTo)}` : ' · unassigned'}${k.updatedAt ? ` · updated ${ago(k.updatedAt)}` : ''}${k.gone ? ' · <span class="pill g">Problem gone: ready to close</span>' : ''}</small></div></div>`).join('') || '<div class="case"><small>No open cases</small></div>'}</div>${doneCases(c)}</section>
     <section class="card reveal" style="--i:${i + 1}"><div class="card-h"><span class="tdot" style="background:#ff8a3d"></span><h3>Flexera cases</h3><small>${fx.length} open</small></div><div class="cases">${fx.map((k) => `<div class="case"><div class="t"><b>Flexera #${k.id}</b> ${E(k.title)}<small>${E(k.state)} · ${k.age}</small></div></div>`).join('') || '<div class="case"><small>No open Flexera cases</small></div>'}</div></section>`;
 }
 

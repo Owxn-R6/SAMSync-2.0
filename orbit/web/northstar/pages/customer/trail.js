@@ -80,7 +80,7 @@ function trailStory(c, l) {
 }
 function storyCard(c, l) {
   const { all, sample } = trailStory(c, l), show = custView().told ? all : few(all), today = ukDate.format(new Date()); if (!all.length) return '';
-  return `<section class="card cl-panel cl-story" id="told"><h4 class="cl-sub">What happened${sample ? ' · sample' : ''}</h4><div class="tl">${show.map((e) => `<div class="ev" style="--c:${e.c || 'var(--purple)'}"><div class="t"><b>${E(e.t)}</b>${e.s ? `<small>${E(e.s)}</small>` : ''}</div><time>${e.d === today ? 'Today' : dayWords(e.d, { day: 'numeric', month: 'short' })}</time></div>`).join('')}</div>${all.length > show.length ? `<button class="cl-more" data-toldall="1">Show all ${all.length}</button>` : ''}</section>`;
+  return `<section class="card cl-panel cl-story" id="told"><h4 class="cl-sub">What happened${sample ? smp() : ''}</h4><div class="tl">${show.map((e) => `<div class="ev" style="--c:${e.c || 'var(--purple)'}"><div class="t"><b>${E(e.t)}</b>${e.s ? `<small>${E(e.s)}</small>` : ''}</div><time>${e.d === today ? 'Today' : dayWords(e.d, { day: 'numeric', month: 'short' })}</time></div>`).join('')}</div>${all.length > show.length ? `<button class="cl-more" data-toldall="1">Show all ${all.length}</button>` : ''}</section>`;
 }
 
 /* ---------- the tab ---------- */

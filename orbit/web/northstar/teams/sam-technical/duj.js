@@ -38,7 +38,7 @@ const onSite = (site, all = dujCusts()) => all.filter((x) => x.d.site === site).
 // On the customer's page
 function dujCard(c) {
   const d = dujOf(c); if (!d) return ''; const others = onSite(d.site).length - 1;
-  return `<section class="card reveal" style="--i:1"><div class="card-h"><span class="tdot" style="background:${PLAT[SLM]}"></span><h3>Data Update Job (DUJ)</h3><small>checked ${checkDay()} at 9am · sample</small><span class="sp"><span class="pill ${d.ok ? 'g' : 'r'}">${d.say}</span></span></div>
+  return `<section class="card reveal" style="--i:1"><div class="card-h"><span class="tdot" style="background:${PLAT[SLM]}"></span><h3>Data Update Job (DUJ)</h3><small>DUJ checked ${checkDay()} at 9am${smp()}</small><span class="sp"><span class="pill ${d.ok ? 'g' : 'r'}">${d.say}</span></span></div>
     <div class="dujf"><div><small>Last started</small><b>${d.when}</b></div><div><small>Took</small><b>${d.took}</b></div><div><small>Result</small><b>${d.state}</b></div><div><small>Runs on</small><b>${d.shared ? d.site : 'Their own server'}</b></div></div>
     ${d.ok ? '' : `<div class="testrow">${d.kase ? `<span class="pill">${E(d.kase.number)} · ${E(d.kase.state)}</span>` : canRaise() ? `<button class="btn sm" data-dujraise="${E(d.site)}">Raise internal case</button>` : ''}<span class="muted">Their figures are out of date until it runs.${others > 0 ? ` ${others} other customer${others === 1 ? ' is' : 's are'} on this site, so one case covers them all.` : ''}</span></div>`}</section>`;
 }
@@ -48,7 +48,7 @@ function dujList() {
   const row = ({ c, d }) => `<button class="trow" data-c="${E(c.n)}" data-open="1"><span class="pill ${d.ok ? 'g' : 'r'}">${d.say}</span><b>${E(c.n)}</b><span class="tags"><i>${d.shared ? d.site : 'Own server'}</i>${d.kase ? `<i>${E(d.kase.number)} raised</i>` : ''}</span><span class="tpct">last started ${d.when}</span><span class="chev">›</span></button>`;
   return `${bad.map(row).join('')}${ok.length ? `<button class="tfold" data-dujfold="1" aria-expanded="${!!S.dok}"><span class="dot g"></span>DUJ ran for ${ok.length === 1 ? (bad.length ? 'the other customer' : '1 customer') : `${bad.length ? 'the other' : 'all'} ${ok.length} customers`}<span class="chev ${S.dok ? 'open' : ''}">›</span></button>${S.dok ? ok.map(row).join('') : ''}` : ''}`;
 }
-const dujSection = () => `<section class="wsec dujsec reveal" style="--i:4"><h3>SLM / SPE<small>DUJs checked ${checkDay()} at 9am · sample data</small></h3><div class="card tcard" id="dujlist">${dujList()}</div></section>`;
+const dujSection = () => `<section class="wsec dujsec reveal" style="--i:4"><h3>SLM / SPE<small>Data Update Jobs (DUJ) checked ${checkDay()} at 9am${smp('sample data')}</small></h3><div class="card tcard" id="dujlist">${dujList()}</div></section>`;
 // Team actions: one row per site with a problem, because one case fixes it for everyone on that site
 const dujActions = (raised) => { const all = dujCusts(); return [...new Set(all.filter((x) => !x.d.ok && !!x.d.kase === raised).map((x) => x.d.site))].map((site) => { const on = onSite(site, all), d = all.find((x) => x.c.n === on[0]).d, k = d.kase;
   return { c: on[0], t: d.say, src: PLAT[SLM], s: (k ? `ServiceNow ${k.number} · ` : '') + (d.shared ? `${site} · affects ${on.length} customer${on.length === 1 ? '' : 's'}` : 'Own server'), who: k ? k.assignedTo : '', pill: [`Last started ${d.when.split(',')[0]}`, 'r'] }; }); };
@@ -63,9 +63,9 @@ document.addEventListener('click', (e) => {
 // Counted by site, not by customer, so a shared site isn't counted several times
 function dujCheck() {
   const sites = [...new Map(dujCusts().map((x) => [x.d.site, x.d])).values()], bad = sites.filter((d) => !d.ok), ran = sites.length - bad.length;
-  return { bad, n: sites.length, head: bad.length ? `${ran} of ${plural(sites.length, 'DUJ')} ran` : sites.length === 1 ? 'The DUJ ran' : `All ${sites.length} DUJs ran`, sub: bad.length ? bad.map((d) => `${d.site}: ${d.say.replace('DUJ ', '')}`).join(' · ') : 'Every SLM / SPE customer is up to date' };
+  return { bad, n: sites.length, head: bad.length ? `${ran} of ${plural(sites.length, 'Data Update Job')} ran` : sites.length === 1 ? 'The Data Update Job (DUJ) ran' : `All ${sites.length} Data Update Jobs ran`, sub: bad.length ? bad.map((d) => `${d.site}: ${d.say.replace('DUJ ', '')}`).join(' · ') : 'Every SLM / SPE customer is up to date' };
 }
 const dujStrip = () => { const k = dujCheck(); if (!k.n) return '';
-  return `<button class="dujstrip reveal" style="--i:2" data-dujgo="1"><span class="dot ${k.bad.length ? 'r' : 'g'}"></span><span><b>${k.head}</b><small>${E(k.sub)}</small></span><time>Checked ${checkDay()} at 9am · sample</time><span class="chev">›</span></button>`; };
+  return `<button class="dujstrip reveal" style="--i:2" data-dujgo="1"><span class="dot ${k.bad.length ? 'r' : 'g'}"></span><span><b>${k.head}</b><small>${E(k.sub)}</small></span><time>DUJ checked ${checkDay()} at 9am${smp()}</time><span class="chev">›</span></button>`; };
 const openDuj = () => document.querySelector('.dujsec')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 document.addEventListener('click', (e) => { if (e.target.closest('[data-dujgo]')) openDuj(); });

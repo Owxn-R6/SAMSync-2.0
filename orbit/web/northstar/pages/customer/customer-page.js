@@ -76,7 +76,7 @@ function fixRow(c, f, i, tick) {
   const x = c.th, v = custView(), [what, why] = tick || isJob(f) ? fixJob(f, x) : [String(f.text || f.title).replace(/\.$/, ''), ''], k = caseFor(c, f.key), say = k && caseLine(k), open = v.fix === f.key;
   return `<div class="cl-fix ${open ? 'open' : ''}"><div>${tick ? `<input type="checkbox" data-fixtick="${E(f.key)}" aria-label="Fix it: ${E(what)}" ${v.ticks.includes(f.key) ? 'checked' : ''}>` : '<span class="dot off"></span>'}
       <button data-fixopen="${E(f.key)}" aria-expanded="${open}" aria-controls="fx-${i}"><b>${E(what)}</b>${why || (k && !k.closedAt) ? `<small>${[why && E(why), k && !k.closedAt && `case ${E(k.number)} is open`].filter(Boolean).join(' · ')}</small>` : ''}</button>${tick && f.points ? `<span class="cl-pts">+${f.points}</span>` : ''}</div>
-    <div class="cl-open" id="fx-${i}" ${open ? '' : 'inert'}><div><p>${E(f.text)}</p>${say ? `<p class="fxcase ${say[1]}">${E(say[0])}</p>` : ''}${canRaise() && f.key && mayRaise(c, f.key) ? `<button class="btn sm q" data-act="raisefix" data-c="${E(c.n)}" data-k="${E(f.key)}">${k ? 'Raise again' : 'Raise a case'}</button>` : ''}</div></div></div>`;
+    <div class="cl-open" id="fx-${i}" ${open ? '' : 'inert'}><div><p>${E(f.text)}</p>${say ? `<p class="fxcase ${say[1]}">${caseSay(k, say)}</p>` : ''}${canRaise() && f.key && mayRaise(c, f.key) ? `<button class="btn sm q" data-act="raisefix" data-c="${E(c.n)}" data-k="${E(f.key)}">${k ? 'Raise again' : 'Raise a case'}</button>` : ''}</div></div></div>`;
 }
 // The line under the jobs once something is ticked
 function toldOf(c) {
@@ -115,9 +115,9 @@ document.addEventListener('toggle', (e) => { const k = e.target.dataset && e.tar
 /* ---------- Every team, and People ---------- */
 // A tile for each team this person can see. sees gives [the big number or word, what it is, made up?]. An empty first one means ORBIT has nothing from that team yet
 function teamsTab(c) {
-  const tile = (T) => { const [big, what, sample] = T.sees(c); return `<button class="cl-team" style="--tc:${T.c}" data-team-go="${T.k}" title="Open ${E(T.n)}'s page"><i></i><span><b>${E(T.n)}</b><small>${E(what)}${sample ? ' · sample' : ''}</small></span>${big === '' ? '' : `<strong class="display">${E(big)}</strong>`}</button>`; };
+  const tile = (T) => { const [big, what, sample] = T.sees(c); return `<button class="cl-team" style="--tc:${T.c}" data-team-go="${T.k}" title="Open ${E(T.n)}'s page"><i></i><span><b>${E(T.n)}</b><small>${E(what)}${sample ? smp() : ''}</small></span>${big === '' ? '' : `<strong class="display">${E(big)}</strong>`}</button>`; };
   // SAMPLE: licences, for the made-up customer. Real ones will come from SAM Intelligence's reading of what each customer owns
   const own = CUST.includes(c) && ME.areas.includes('intel') && [['Microsoft', c.n === 'Contoso Ltd' ? 'Shortfall 120' : 'Compliant'], ['Adobe', c.rd < 60 ? 'Contracts missing' : 'Compliant'], ['Oracle', 'Surplus 4']];
-  return `<section class="card cl-panel cl-teams">${seen().map(tile).join('')}</section>${own ? fold('lic', 'Licences', 'sample', `<div class="facts">${own.map(([n, s]) => `<div class="fact"><span>${n}</span><b ${/Short|missing/.test(s) ? 'style="color:var(--red)"' : ''}>${s}</b></div>`).join('')}</div>`) : ''}`;
+  return `<section class="card cl-panel cl-teams">${seen().map(tile).join('')}</section>${own ? fold('lic', 'Licences', '<span class="smp">sample</span>', `<div class="facts">${own.map(([n, s]) => `<div class="fact"><span>${n}</span><b ${/Short|missing/.test(s) ? 'style="color:var(--red)"' : ''}>${s}</b></div>`).join('')}</div>`) : ''}`;
 }
 const whoTab = (c) => `<section class="card cl-panel cl-who"><div>${softcatTeam(c, true)}</div><div><div class="steam"><h4>At ${E(c.n)}</h4></div>${custPeople(c)}</div></section>`;

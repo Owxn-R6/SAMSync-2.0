@@ -12,7 +12,9 @@ function techTeam(T) {
   const a = (k) => TH.customers.filter((x) => tAreas(x).some((t) => t[0] === k)).length;
   const when = new Date(TH.generatedAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   const f = S.tf || 'all';
-  return `<div class="teampage" style="--tc:${T.c}">${menuHead(T, 'health', `${plural(TH.customers.length, 'Snow Atlas customer')} · checked ${when}${TH.demo ? ' · demo data' : ''}`)}
+  // Customers counts everyone on the platform, this page only those with a reading: say both when they differ
+  const read = TH.customers.length, on = onPlat('Snow Atlas').length;
+  return `<div class="teampage" style="--tc:${T.c}">${menuHead(T, 'health', `${on > read ? `${read} of ${on} Snow Atlas customers set up` : plural(TH.customers.length, 'Snow Atlas customer')} · last reading ${when}${TH.demo ? smp('demo data') : ''}`)}
     ${dujStrip()}
     ${bookHealth()}
     <div class="tbar reveal" style="--i:2"><div class="chips"><button data-tf="all" class="${f === 'all' ? 'on' : ''}" aria-pressed="${f === 'all'}">All customers</button>${TAREAS.filter(([k]) => a(k)).map(([k, l]) => `<button data-tf="${k}" class="${f === k ? 'on' : ''}" aria-pressed="${f === k}">${l}<small>${a(k)}</small></button>`).join('')}</div>
@@ -70,5 +72,5 @@ const thBar = (p) => `<div class="thp ${p.got == null ? 'na' : ''}"><div class="
 function fixList(c) {
   const fx = c.th.fixes || []; if (!fx.length) return '';
   return `<div class="thfix"><h4>What to fix${canRaise() ? ' · one case per problem' : ''}</h4>${fx.map((f) => { const k = caseFor(c, f.key), say = k && caseLine(k);
-    return `<div class="fx ${f.level}"><span class="dot ${f.level === 'red' ? 'r' : f.level === 'amber' ? 'a' : 'p'}"></span><span>${E(f.text)}${say ? `<small class="fxcase ${say[1]}">${E(say[0])}</small>` : ''}</span>${f.points ? `<b>+${f.points}</b>` : ''}${canRaise() && f.key && mayRaise(c, f.key) ? `<button class="btn sm q fxraise" data-act="raisefix" data-c="${E(c.n)}" data-k="${E(f.key)}">${k ? 'Raise again' : 'Raise case'}</button>` : ''}</div>`; }).join('')}</div>`;
+    return `<div class="fx ${f.level}"><span class="dot ${f.level === 'red' ? 'r' : f.level === 'amber' ? 'a' : 'p'}"></span><span>${E(f.text)}${say ? `<small class="fxcase ${say[1]}">${caseSay(k, say)}</small>` : ''}</span>${f.points ? `<b>+${f.points}</b>` : ''}${canRaise() && f.key && mayRaise(c, f.key) ? `<button class="btn sm q fxraise" data-act="raisefix" data-c="${E(c.n)}" data-k="${E(f.key)}">${k ? 'Raise again' : 'Raise case'}</button>` : ''}</div>`; }).join('')}</div>`;
 }

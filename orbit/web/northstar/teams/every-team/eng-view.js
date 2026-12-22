@@ -44,7 +44,7 @@ function engHero(T, p, b) {
   const move = (list, up) => (list.length ? `<span class="${up ? 'up' : 'down'}">${up ? '▲' : '▼'} <b>${list.length}</b> moved ${up ? 'up' : 'down'} a band</span>` : '');
   return `<section class="card bh eh reveal" style="--i:1">
     <div class="bh-main">
-      <div class="eyebrow tc">${E(p)} engagement · ${plural(b.rows.length, 'customer')} scored · sample history</div>
+      <div class="eyebrow tc">${E(p)} engagement · ${plural(b.rows.length, 'customer')} scored${smp('sample history')}</div>
       <div class="bh-score"><b class="display">${b.avg == null ? '—' : b.avg}</b><span>average engagement</span>${deltaChip(b.week)}</div>
       <div class="bh-bar" role="img" aria-label="${b.r} low engagement, ${b.a} need attention, ${b.g} engaged">${b.rows.length ? seg('r', b.r) + seg('a', b.a) + seg('g', b.g) : '<i class="none" style="flex:1"></i>'}</div>
       <div class="tsum">${RBANDS.map((k, i) => `<button data-lf="${k}" class="${f === k ? 'on' : ''}" aria-pressed="${f === k}"><span class="dot ${k}"></span><b class="display">${b[k]}</b><span>${ENG_WORDS[i]}</span></button>`).join('')}</div>

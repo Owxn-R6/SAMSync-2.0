@@ -30,7 +30,7 @@ function bookHealth() {
   const move = (list, up) => (list.length ? `<span class="${up ? 'up' : 'down'}">${up ? '▲' : '▼'} <b>${list.length}</b> moved ${up ? 'up' : 'down'} a band</span>` : '');
   return `<section class="card bh reveal" style="--i:1">
     <div class="bh-main">
-      <div class="eyebrow tc">Technical health · ${b.all.length} customer${b.all.length === 1 ? '' : 's'} scored${b.sample ? ' · sample history' : ''}</div>
+      <div class="eyebrow tc">Technical health · ${b.all.length} customer${b.all.length === 1 ? '' : 's'} scored${b.sample ? smp('sample history') : ''}</div>
       <div class="bh-score">${b.avg == null ? '<b class="display">—</b><span>average</span>' : `<button class="bh-num" data-num="book" title="See which customers"><b class="display">${b.avg}</b><span>average</span>${ic('chev')}</button>`}${deltaChip(b.week)}</div>
       <div class="bh-bar" role="img" aria-label="${b.red} critical, ${b.amber} need attention, ${b.green} healthy">${b.all.length ? seg('r', b.red) + seg('a', b.amber) + seg('g', b.green) : '<i class="none" style="flex:1"></i>'}</div>
       <div class="tsum">${TBANDS.map(([k, l, d]) => `<button data-tf="${k}" class="${f === k ? 'on' : ''}" aria-pressed="${f === k}"><span class="dot ${d}"></span><b class="display">${b[k]}</b><span>${l}</span></button>`).join('')}</div>

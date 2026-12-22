@@ -38,7 +38,8 @@ document.addEventListener('click', (e) => {
     if (a === 'custdel') { removeCust(act); return; }
     // Each of these saves only if its part changed, so this is one click but often only one save
     if (a === 'setsave') { saveLogo(); saveSvc(); saveAm(); saveAlign(); saveRules(); closeSet(); saved('Settings saved'); return; }
-    if (a === 'peekclose') { closePeek(); return; }
+    // The dimmed background covers the menu: a click on a menu link there closes the panel and follows the link too
+    if (a === 'peekclose') { const link = t.matches('.pscrim') && document.elementsFromPoint(e.clientX, e.clientY).map((x) => x.closest('.side button, .side a')).find(Boolean); closePeek(); if (link) link.click(); return; }
     if (a === 'raisefix') { e.stopPropagation(); openRaise(act.dataset.c, act.dataset.k); return; }
     if (a === 'raiseclose') { closeRaise(); return; }
     if (a === 'raiseprev') { showPreview(true); return; }

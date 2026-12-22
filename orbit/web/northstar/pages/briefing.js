@@ -11,7 +11,7 @@ function bento(n, mine) {
 function brief() {
   // mine: your own team's door comes first and stands out. TO CHANGE A DOOR'S LINE: edit door: in that team's team.js, not here
   const door = (T, i) => { const [n, words, sample] = T.door();
-    return `<button class="door reveal ${spots[i]}" style="--tc:${T.c};--i:${2 + i}" data-team-go="${T.k}"><u></u>${T.k === ME.home ? '<em>Your team</em>' : ''}<b class="display">${T.n}</b><small>${n ? `<strong>${n}</strong> ${words}` : 'Nothing needs attention'}${sample ? ' · sample' : ''}</small></button>`; };
+    return `<button class="door reveal ${spots[i]}" style="--tc:${T.c};--i:${2 + i}" data-team-go="${T.k}"><u></u>${T.k === ME.home ? '<em>Your team</em>' : ''}<b class="display">${T.n}</b><small>${n ? `<strong>${n}</strong> ${words}` : 'Nothing needs attention'}${sample ? smp() : ''}</small></button>`; };
   const order = seen().sort((a, b) => (b.k === ME.home) - (a.k === ME.home)), spots = bento(order.length, !!order[0] && order[0].k === ME.home);
   return `<div class="front"><div class="reveal"><div class="eyebrow">${new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</div>
       <h1 class="hello display">${hello()}, ${E(ME.name.split(' ')[0])}.</h1></div>

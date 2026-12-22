@@ -39,7 +39,7 @@ const liveDot = (tone) => `<i class="lv-dot ${tone === 'bad' ? 'bad' : ''}"></i>
 // The scores that moved the most since Monday: everybody's for SAM Technical, the ones you look after for everyone else
 function liveMoved() {
   const l = movedMost(ME.home === 'tech' ? allCust() : mine()); if (!l.length) return '';
-  return `<p class="lv-s">What changed this week${l.some((c) => c.th.samplePast) ? ' · sample' : ''}</p>${l.map((c) => { const d = sinceWeek(c.th); return `<button class="lv-row" data-open="1" data-c="${E(c.n)}">${miniRing(c.th.score, thBand(c.th))}<span>${E(c.n)}</span><small>${d > 0 ? 'up' : 'down'} ${Math.abs(d)}, from ${c.th.score - d}</small></button>`; }).join('')}${LIVE.log.length ? '<p class="lv-s">What ORBIT told you</p>' : ''}`;
+  return `<p class="lv-s">What changed this week${l.some((c) => c.th.samplePast) ? smp() : ''}</p>${l.map((c) => { const d = sinceWeek(c.th); return `<button class="lv-row" data-open="1" data-c="${E(c.n)}">${miniRing(c.th.score, thBand(c.th))}<span>${E(c.n)}</span><small>${d > 0 ? 'up' : 'down'} ${Math.abs(d)}, from ${c.th.score - d}</small></button>`; }).join('')}${LIVE.log.length ? '<p class="lv-s">What ORBIT told you</p>' : ''}`;
 }
 // What the pill looks like now: [a name for it, what's in it]. The same name twice means nothing changed, so it doesn't move
 function liveLook() {
