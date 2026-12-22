@@ -1,7 +1,7 @@
-import { AccountRenewal, ConsultancyProject, HotCustomerPeriod, SamDocument, SupportCase, TimelineNote } from '../types';
+import { AccountActivity, AccountRenewal, ConsultancyProject, HotCustomerPeriod, SamDocument, SupportCase, TimelineNote } from '../types';
 import { formatNoteTime } from '../utils/noteTime';
 
-export const TIMELINE_TYPES = ['Cases', 'HOT', 'Renewals', 'Projects', 'Documents', 'Notes'] as const;
+export const TIMELINE_TYPES = ['Cases', 'HOT', 'Renewals', 'Projects', 'Documents', 'Notes', 'Activities'] as const;
 export type TimelineType = (typeof TIMELINE_TYPES)[number];
 
 export interface TimelineEntry {
@@ -22,6 +22,7 @@ export interface TimelineSources {
   projects: ConsultancyProject[];
   documents: SamDocument[];
   notes: TimelineNote[];
+  activities: AccountActivity[];
 }
 
 /** One customer's dated events, newest first. An event with no date is left out. No money fields go in. */
@@ -70,6 +71,10 @@ export function buildAccountTimeline(accountId: string, src: TimelineSources, to
     if (n.entityType === 'Account' && n.entityId === accountId) {
       add(`note-${n.id}`, 'Notes', formatNoteTime(n.createdAt), `Note by ${n.authorName}`, n.body, { tab: 'summary' });
     }
+  }
+  for (const a of mine(src.activities)) {
+    const detail = a.outcome ? `${a.summary}\nOutcome: ${a.outcome}` : a.summary;
+    add(`activity-${a.id}`, 'Activities', a.date, `${a.type} logged by ${a.authorName}`, detail, { tab: 'summary' });
   }
 
   const sortable = (e: TimelineEntry) => e.date.replace(' ', 'T');
