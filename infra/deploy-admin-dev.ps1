@@ -14,6 +14,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'secret-args.ps1')
 
 function Invoke-AzOptional {
     param([scriptblock]$Action)
@@ -214,11 +215,11 @@ if ([string]::IsNullOrWhiteSpace($adminExists)) {
         $createArgs += @('--user-assigned', $miInfo.id)
     }
     if (-not [string]::IsNullOrWhiteSpace($ghcrUser) -and -not [string]::IsNullOrWhiteSpace($ghcrPat)) {
-        $createArgs += @('--registry-server', 'ghcr.io', '--registry-username', $ghcrUser, '--registry-password', $ghcrPat)
+        $createArgs += @('--registry-server', 'ghcr.io', '--registry-username', $ghcrUser, '--registry-password', (New-SecretArg $ghcrPat))
     }
     $createArgs += @('--env-vars') + $envVars
 
-    & az @createArgs | Out-Null
+    try { & az @createArgs | Out-Null } finally { Remove-SecretArgFiles }
     if ($LASTEXITCODE -ne 0) { throw "Failed to create '$AdminAppName'." }
 
     $actualRegSecretRef = az containerapp show -g $ResourceGroup -n $AdminAppName --only-show-errors --query "properties.configuration.registries[0].passwordSecretRef" -o tsv 2>$null

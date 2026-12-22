@@ -11,6 +11,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+. (Join-Path $scriptDir '..\infra\secret-args.ps1')
 if (-not $DatabaseName) { $DatabaseName = if ($Demo) { 'samsync_orbit_demo' } else { 'samsync_orbit_dev' } }
 if ($Demo -and $DatabaseName -notlike '*demo*') { throw "With -Demo the database name must contain 'demo', so made-up data never lands in a live database." }
 if (-not $Demo -and $DatabaseName -like '*demo*') { throw "'$DatabaseName' looks like the demo database. Add -Demo." }
@@ -109,12 +110,14 @@ foreach ($file in $sqlFiles) {
             Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue
         }
     } else {
-        az postgres flexible-server execute `
-            --name $shortServer `
-            --admin-user $AdminUser `
-            --admin-password $plainPwd `
-            --database-name $DatabaseName `
-            --file-path $file
+        try {
+            az postgres flexible-server execute `
+                --name $shortServer `
+                --admin-user $AdminUser `
+                --admin-password (New-SecretArg $plainPwd) `
+                --database-name $DatabaseName `
+                --file-path $file
+        } finally { Remove-SecretArgFiles }
         if ($LASTEXITCODE -ne 0) { throw "az postgres flexible-server execute failed on $fileName" }
     }
 }
