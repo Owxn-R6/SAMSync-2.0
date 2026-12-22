@@ -149,6 +149,26 @@ public static class AutomationBootstrap
                 CreatedByEmail = "system@samsync",
                 CreatedAt = now,
                 UpdatedAt = now
+            },
+            new PlatformAutomationRule
+            {
+                Id = Guid.NewGuid(),
+                Name = "Stale Case & HOT Customer Escalation",
+                Description = "Tells the owner when an open case or HOT customer has had no update (caseStaleDays, hotNoteDays), then the Leads after escalateAfterDays more.",
+                TargetApp = "samsync",
+                JobKey = Escalations.JobKey,
+                TriggerType = "Schedule",
+                ScheduleIntervalMinutes = 1440,
+                ConditionsJson = JsonSerializer.Serialize(new EscalationThresholds(), JsonOptions),
+                ActionsJson = JsonSerializer.Serialize(new object[]
+                {
+                    new { type = "notify", label = "Notify the owner, then Leads", audience = "roles", roles = new[] { "Lead" }, deepLinkUrl = "/reporting?tab=escalations" }
+                }, JsonOptions),
+                IsEnabled = true,
+                IsBuiltIn = true,
+                CreatedByEmail = "system@samsync",
+                CreatedAt = now,
+                UpdatedAt = now
             }
         };
 

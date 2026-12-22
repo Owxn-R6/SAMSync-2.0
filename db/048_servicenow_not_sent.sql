@@ -1,5 +1,5 @@
 -- =============================================================================
--- 047_servicenow_not_sent.sql (issue #21). Safe to run multiple times. Run before the new code.
+-- 048_servicenow_not_sent.sql (issue #21). Safe to run multiple times. Run before the new code.
 --   - Outbound ServiceNow requests can be kept as 'NotSent': stored for review, never picked up by the engine.
 --   - Anything still queued for ServiceNow becomes 'NotSent'.
 --   - Removes the placeholder servicenow.cases job, which only moved a watermark.

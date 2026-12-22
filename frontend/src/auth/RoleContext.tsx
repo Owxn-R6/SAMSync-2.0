@@ -17,6 +17,7 @@ export type PermissionAction =
   | 'mappings:write'
   | 'users:manage'
   | 'dataquality:read'
+  | 'escalations:read'
   | 'reporting:export'
   | 'pages:edit'
   | 'automation:manage'
@@ -30,6 +31,7 @@ const ROLE_PERMISSIONS: Record<RoleName, PermissionAction[]> = {
   Admin: [
     'accounts:write',
     'dataquality:read',
+    'escalations:read',
     'accounts:lists',
     'accounts:retire',
     'accounts:delete',
@@ -51,6 +53,7 @@ const ROLE_PERMISSIONS: Record<RoleName, PermissionAction[]> = {
   Lead: [
     'accounts:write',
     'dataquality:read',
+    'escalations:read',
     'accounts:lists',
     'accounts:retire',
     'consultancy:write',

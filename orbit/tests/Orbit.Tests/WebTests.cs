@@ -150,6 +150,7 @@ static class WebTests
             Check("contacts after Main and Backup wait behind the Others button, and a refresh doesn't close it", raw.Contains("const shown = order ? [] : rest.slice(0, 3)") && raw.Contains("open = S.others === c.n") && raw.Contains("${open ? '' : 'hidden'}>${others.map(row)"));
             Check("the backup contact is labelled, for when the main contact can't be reached", raw.Contains("key(backup, 2, 'backup', 'Backup')") &&raw.Contains("!!p[2], !!p[3], !!p[4]]"));
             Check("SAMSync customers nobody looks after yet are under Customers, not on Home", Get("/northstar/" + js, rob) == 200 && !raw.Contains("unassignedCard(") && raw.Contains("${myCard()}${newsCard()}") && raw.Contains("if (S.cp === 'unassigned') { list = unassigned();"));
+            Check("no page asks for another platform's keys: connections are set up in the admin console", !raw.Contains("API password") && !raw.Contains("Organisation ID") && raw.Contains("Connections are set up in the admin console"));
             // Rob, 22 Dec 2026: the new look, the Live pill, Quick Look, numbers that open, and customers by vendor
             var plat = Regex.Match(raw, @"const PLAT = \{([^}]*)\}").Groups[1].Value; var vendors = Regex.Match(raw, @"const VENDORS = \[([\s\S]*?)\n\];").Groups[1].Value;
             var platNames = Regex.Matches(plat, @"(?:'([^']+)'|(\w+)):\s*'#").Cast<Match>().Select(m => m.Groups[1].Value + m.Groups[2].Value).ToList();

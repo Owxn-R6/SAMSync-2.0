@@ -25,7 +25,7 @@ export function AccountContactsCard({ table, canWrite, onAdd, onEdit }: Props) {
   const rows = table.sort ? table.rows : [...table.rows].sort((a, b) => roleRank(a) - roleRank(b));
   const matches = needle
     ? rows.filter((c) =>
-        [c.fullName, c.email, c.applicationUsername, c.applicationRole, c.accountPermission, c.contactRole].some((v) =>
+        [c.fullName, c.email, c.applicationUsername, c.applicationRole, c.accountPermission, c.contactRole, c.stakeholderRole].some((v) =>
           v?.toLowerCase().includes(needle),
         ),
       )
@@ -76,6 +76,16 @@ export function AccountContactsCard({ table, canWrite, onAdd, onEdit }: Props) {
                     {c.contactRole && (
                       <span className={`badge ${c.contactRole === 'Main' ? 'badge-blue' : 'badge-gray'}`} style={{ marginLeft: 6 }}>
                         {c.contactRole}
+                      </span>
+                    )}
+                    {c.stakeholderRole && (
+                      <span className={`badge ${c.stakeholderRole === 'Detractor' ? 'badge-red' : 'badge-gray'}`} style={{ marginLeft: 6 }}>
+                        {c.stakeholderRole}
+                      </span>
+                    )}
+                    {c.influence && (
+                      <span className="badge badge-gray" style={{ marginLeft: 6 }}>
+                        {c.influence} influence
                       </span>
                     )}
                   </div>

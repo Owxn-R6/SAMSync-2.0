@@ -119,6 +119,8 @@ public sealed class SharedContact
     public bool IsImportedUser { get; set; }
     public string? ServicenowContactId { get; set; }
     public Guid? LastDocumentId { get; set; }
+    public string? StakeholderRole { get; set; }
+    public string? Influence { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public Guid? CreatedByUserId { get; set; }
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;

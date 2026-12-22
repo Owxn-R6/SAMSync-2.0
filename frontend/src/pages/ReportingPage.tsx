@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { BarChart3, Download, Search } from 'lucide-react';
 import { FiltersToggle, SortFilterHead } from '../components/TableControls';
+import { EscalationsReport } from './EscalationsReport';
 import { useTableControls } from '../components/useTableControls';
 import { useRole } from '../auth/RoleContext';
 import { useSamSyncData } from '../context/SamSyncDataContext';
@@ -45,7 +46,10 @@ export const ReportingPage: React.FC = () => {
   const { accounts, accountProducts, renewals } = useSamSyncData();
   const { showToast } = useToast();
 
-  const [tab, setTab] = useState<'renewals' | 'cases'>('renewals');
+  const [params] = useSearchParams();
+  const [tab, setTab] = useState<'renewals' | 'cases' | 'escalations'>(
+    params.get('tab') === 'escalations' && can('escalations:read') ? 'escalations' : 'renewals'
+  );
   const [search, setSearch] = useState('');
   const [expiredFilter, setExpiredFilter] = useState<'All' | 'Expired' | 'Active'>('All');
 
@@ -148,9 +152,14 @@ export const ReportingPage: React.FC = () => {
         <button type="button" role="tab" aria-selected={tab === 'cases'} className={`tab-btn ${tab === 'cases' ? 'active' : ''}`} onClick={() => setTab('cases')}>
           Case analytics
         </button>
+        {can('escalations:read') && (
+          <button type="button" role="tab" aria-selected={tab === 'escalations'} className={`tab-btn ${tab === 'escalations' ? 'active' : ''}`} onClick={() => setTab('escalations')}>
+            Escalations
+          </button>
+        )}
       </div>
 
-      {tab === 'cases' ? <CaseAnalyticsReport /> : <div className="card">
+      {tab === 'escalations' ? <EscalationsReport /> : tab === 'cases' ? <CaseAnalyticsReport /> : <div className="card">
         <div className="card-body">
           <div className="toolbar">
             <div className="toolbar-left">
