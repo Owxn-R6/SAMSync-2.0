@@ -9,6 +9,8 @@ public sealed class NotifyEngineClient(
     ILogger<NotifyEngineClient> logger)
 {
     public const string HttpClientName = "notify-engine";
+    // The SSE connect has no retries: when the engine is down the caller falls back to local SSE straight away.
+    public const string SseHttpClientName = "notify-engine-sse";
 
     private readonly string? _baseUrl = configuration["NOTIFY_ENGINE_URL"]?.Trim().TrimEnd('/');
     private readonly string? _internalKey = configuration["INTERNAL_SERVICE_KEY"]?.Trim();
@@ -69,7 +71,7 @@ public sealed class NotifyEngineClient(
         try
         {
             using var req = CreateRequest(HttpMethod.Get, path);
-            var client = httpClientFactory.CreateClient(HttpClientName);
+            var client = httpClientFactory.CreateClient(SseHttpClientName);
             upstreamResponse = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, connectCts.Token);
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
