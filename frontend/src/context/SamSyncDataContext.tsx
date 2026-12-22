@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useRef, useState } from 'r
 import {
   ApiError,
   deleteWithFallback,
+  EtagCache,
   fetchWithFallback,
   isLocalDevHost,
   postWithFallback,
@@ -272,20 +273,25 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
     }
 
     let cancelled = false;
+    // Lives as long as this sign-in: another user or role starts with nothing
+    const etags: EtagCache = new Map();
     // background: a refresh while the app is open. Documents are left alone then, so it can't overwrite unsaved editor changes.
     const load = (background: boolean) =>
       void Promise.allSettled([
-        fetchWithFallback<Account[]>('/accounts', role, data.accounts),
-        fetchWithFallback<AccountRenewal[]>('/renewals', role, data.renewals),
-        fetchWithFallback<AccountContact[]>('/contacts', role, data.contacts),
-        fetchWithFallback<AccountProduct[]>('/account-products', role, data.accountProducts),
-        fetchWithFallback<ConsultancyProject[]>('/consultancy', role, data.projects),
-        fetchWithFallback<ConsultancyTask[]>('/tasks', role, data.tasks),
-        fetchWithFallback<SamDocument[]>('/documents', role, data.documents),
-        fetchWithFallback<SupportCase[]>(`/cases?closedSinceDays=${RECENT_CLOSED_DAYS}`, role, data.cases),
-        fetchWithFallback<ServiceNowAccountMapping[]>('/mappings', role, data.mappings),
-        fetchWithFallback<AppUser[]>('/users', role, data.users),
-        fetchWithFallback<TimelineNote[]>('/notes', role, data.notes),
+        fetchWithFallback<Account[]>('/accounts', role, data.accounts, etags),
+        fetchWithFallback<AccountRenewal[]>('/renewals', role, data.renewals, etags),
+        fetchWithFallback<AccountContact[]>('/contacts', role, data.contacts, etags),
+        fetchWithFallback<AccountProduct[]>('/account-products', role, data.accountProducts, etags),
+        fetchWithFallback<ConsultancyProject[]>('/consultancy', role, data.projects, etags),
+        fetchWithFallback<ConsultancyTask[]>('/tasks', role, data.tasks, etags),
+        // Ignored by a background refresh once they've arrived, so not downloaded then
+        background && hasDocuments.current
+          ? Promise.resolve({ data: data.documents, fromApi: true })
+          : fetchWithFallback<SamDocument[]>('/documents', role, data.documents, etags),
+        fetchWithFallback<SupportCase[]>(`/cases?closedSinceDays=${RECENT_CLOSED_DAYS}`, role, data.cases, etags),
+        fetchWithFallback<ServiceNowAccountMapping[]>('/mappings', role, data.mappings, etags),
+        fetchWithFallback<AppUser[]>('/users', role, data.users, etags),
+        fetchWithFallback<TimelineNote[]>('/notes', role, data.notes, etags),
       ])
         .then((settled) => {
           if (cancelled) return;

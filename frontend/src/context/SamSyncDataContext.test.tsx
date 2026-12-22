@@ -43,6 +43,16 @@ describe('SamSyncDataProvider', () => {
     expect(paths.filter((p) => ['/servers', '/bugs', '/features'].includes(p))).toEqual([]);
   });
 
+  it('does not download documents again on a background refresh', async () => {
+    fetchWithFallback.mockImplementation(async (_path: string, _role: string, fallback: unknown) => ({ data: fallback, fromApi: true }));
+    await act(async () => root.render(<SamSyncDataProvider key="docs">{null}</SamSyncDataProvider>));
+    fetchWithFallback.mockClear();
+
+    await act(async () => vi.advanceTimersByTime(2 * 60 * 1000));
+    expect(mappingLoads()).toBe(1);
+    expect(fetchWithFallback.mock.calls.filter(([path]) => path === '/documents')).toEqual([]);
+  });
+
   it('keeps older closed cases fetched on demand through a background refresh', async () => {
     const open = { id: 'open', accountId: 'a1', isActive: true, openedAt: '2026-12-01' };
     const old = { id: 'old', accountId: 'a1', isActive: false, openedAt: '2020-01-01' };
