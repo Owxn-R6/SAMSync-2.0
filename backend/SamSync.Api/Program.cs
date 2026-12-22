@@ -28,6 +28,7 @@ builder.Services.AddHttpClient(NotifyEngineClient.HttpClientName, client =>
     o.Retry.DisableForUnsafeHttpMethods(); // a repeated POST could notify people twice
     o.AttemptTimeout.Timeout = TimeSpan.FromSeconds(15); // a scaled-to-zero engine is slow to wake
 });
+builder.Services.AddHttpClient(NotifyEngineClient.SseHttpClientName, client => client.Timeout = Timeout.InfiniteTimeSpan);
 builder.Services.AddSingleton<NotifyEngineClient>();
 builder.Services.AddSingleton<ApiClientAuthService>();
 builder.Services.AddHttpContextAccessor();
