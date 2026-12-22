@@ -29,15 +29,13 @@ These are the same two the old ORBIT used, so the address hasn't changed. The ol
 
 1. Push to a branch starting `orbit/`. GitHub checks it, tests it, and keeps both containers, tagged `sha-…`. Nothing goes live.
 2. Look at the result under **Actions**.
-3. Run the go-live script from the repository's folder, signed in to Azure (`az login`), with that tag:
+3. Release from the repository's folder, signed in to Azure (`az login`). Without `-Apply` it only previews. It updates ORBIT and SAMSync together; see [`infra/README_AZURE_DEV.md`](../infra/README_AZURE_DEV.md):
 
 ```powershell
-./infra/deploy-orbit-dev.ps1 -ResourceGroup <resource group> -Tag sha-1234567
+./infra/deploy.ps1 -Environment dev -ImageTag sha-1234567 -ApplyDatabase -Apply
 ```
 
-To go back, run it again with the tag from before.
-
-It copies the database connection and sign-in key from SAMSync's own app without showing them.
+To go back, run the command it prints.
 
 ## Check it
 

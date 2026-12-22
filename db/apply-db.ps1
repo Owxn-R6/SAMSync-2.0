@@ -37,12 +37,16 @@ if ($Demo) {
     $sqlFiles = $sqlFiles | Where-Object { $seedFiles -notcontains (Split-Path -Leaf $_) }
 }
 
-$securePwd = Read-Host -AsSecureString "Enter PostgreSQL password for '$AdminUser'"
-$bstr = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($securePwd)
-try {
-    $plainPwd = [System.Runtime.InteropServices.Marshal]::PtrToStringAuto($bstr)
-} finally {
-    [System.Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
+# infra/deploy.ps1 passes the password it read from the running app, so it isn't typed twice
+$plainPwd = $env:POSTGRES_ADMIN_PASSWORD
+if (-not $plainPwd) {
+    $securePwd = Read-Host -AsSecureString "Enter PostgreSQL password for '$AdminUser'"
+    $bstr = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($securePwd)
+    try {
+        $plainPwd = [System.Runtime.InteropServices.Marshal]::PtrToStringAuto($bstr)
+    } finally {
+        [System.Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
+    }
 }
 
 $usePsql = $null -ne (Get-Command psql -ErrorAction SilentlyContinue)

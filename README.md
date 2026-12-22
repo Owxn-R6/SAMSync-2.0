@@ -76,4 +76,4 @@ To build and test ORBIT, run `orbit/build.ps1` on Windows. See [`orbit/README.md
 - **`security-scan.yml`** runs CodeQL and Trivy scans.
 - **`orbit-build.yml`** builds and tests ORBIT, checks that SAMSync still builds and the Bicep compiles, scans for files that must never be committed, and publishes `orbit-api` and `orbit-site`.
 - Nothing deploys automatically. Deploy in this order: new database scripts (live, then demo), any new settings (`AUTH_SIGNING_KEY`, 32 or more characters, is required), then the new images. A new database also needs `Bootstrap__AdminEmails` on the SAMSync API to create its first admins.
-- To go live, someone runs a script in `infra/` (`deploy-dev.ps1`, `deploy-admin-dev.ps1`, `deploy-orbit-dev.ps1`). `rollback-dev.ps1 -Sha <commit>` points the SAMSync Container Apps back at the `sha-` images of an earlier commit.
+- To go live, someone runs `infra/deploy.ps1 -Environment dev -ImageTag sha-<commit>`. It previews only; add `-ApplyDatabase -Apply` to release. It prints the rollback command. See [`infra/README_AZURE_DEV.md`](infra/README_AZURE_DEV.md).

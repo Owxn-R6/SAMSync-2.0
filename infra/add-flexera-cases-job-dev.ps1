@@ -1,3 +1,4 @@
+# DEPRECATED (issue #280): use infra/deploy.ps1 (see README_AZURE_DEV.md). Kept for reference until a release has gone through it.
 [CmdletBinding()]
 param(
     # The image tag to run, e.g. sha-ab0aa08 (the merge commit on main). Dev is pinned to sha tags.

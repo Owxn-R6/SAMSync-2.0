@@ -1,3 +1,4 @@
+# DEPRECATED (issue #280): infra/deploy.ps1 is the deploy path. n8n is being retired (#292).
 # Usage: .\deploy-n8n-dev.ps1 -PgServerName <your-postgres-server-name>
 [CmdletBinding()]
 param(

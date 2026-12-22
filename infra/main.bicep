@@ -1,9 +1,9 @@
 targetScope = 'resourceGroup'
 
-@description('Deployment environment name (dev, stg, prod)')
+@description('Deployment environment name (dev, test, prod)')
 @allowed([
   'dev'
-  'stg'
+  'test'
   'prod'
 ])
 param environmentName string = 'dev'
@@ -140,6 +140,36 @@ param connectorAllowedPrivateHosts string = ''
 
 @description('Container image for Gotenberg PDF renderer')
 param pdfRendererImage string = 'docker.io/gotenberg/gotenberg:8.15.2'
+
+@description('Comma-separated addresses the SAMSync API gives a first temporary password (Bootstrap:AdminEmails). Empty = none')
+param bootstrapAdminEmails string = ''
+
+@description('Azure OpenAI endpoint for AI case summaries (infra/add-ai-summaries-dev.ps1 makes the account). Empty = not set')
+param aiSummariesEndpoint string = ''
+
+@description('Azure OpenAI model deployment name for AI case summaries')
+param aiSummariesDeployment string = ''
+
+@description('Feature flag: deploy the two scheduled Flexera jobs (cases and release notes)')
+param enableFlexeraJobs bool = false
+
+@description('Container image for both Flexera jobs')
+param flexeraImage string = 'mcr.microsoft.com/azuredocs/containerapps-helloworld:latest'
+
+// GHCR sign-in, for the apps and jobs that pull private images
+var ghcrRegistries = !empty(ghcrUsername) && !empty(ghcrPassword) ? [
+  {
+    server: 'ghcr.io'
+    username: ghcrUsername
+    passwordSecretRef: 'ghcr-pat'
+  }
+] : []
+var ghcrSecrets = !empty(ghcrPassword) ? [
+  {
+    name: 'ghcr-pat'
+    value: ghcrPassword
+  }
+] : []
 
 // Liveness and readiness for an app. No startup probe is listed, so Container Apps keeps its own, which allows for a slow first start.
 // An empty path means a plain port check: for liveness where health needs the database (a restart wouldn't fix that),
@@ -510,7 +540,9 @@ resource samsyncApiApp 'Microsoft.App/containerApps@2024-03-01' = {
         targetPort: 8080
         transport: 'auto'
       }
+      registries: ghcrRegistries
       secrets: concat(
+        ghcrSecrets,
         [
           {
             name: 'pg-conn'
@@ -588,6 +620,12 @@ resource samsyncApiApp 'Microsoft.App/containerApps@2024-03-01' = {
                 secretRef: 'pg-demo-conn'
               }
             ],
+            empty(bootstrapAdminEmails) ? [] : [
+              {
+                name: 'Bootstrap__AdminEmails'
+                value: bootstrapAdminEmails
+              }
+            ],
             empty(authSigningKey) ? [] : [
               {
                 name: 'AUTH_SIGNING_KEY'
@@ -652,6 +690,8 @@ resource samsyncSiteApp 'Microsoft.App/containerApps@2024-03-01' = {
           }
         ]
       }
+      registries: ghcrRegistries
+      secrets: ghcrSecrets
     }
     template: {
       containers: [
@@ -918,6 +958,16 @@ resource autoEngineApp 'Microsoft.App/containerApps@2024-03-01' = {
                 secretRef: 'pg-conn'
               }
             ],
+            empty(aiSummariesEndpoint) ? [] : [
+              {
+                name: 'AzureOpenAI__Endpoint'
+                value: aiSummariesEndpoint
+              }
+              {
+                name: 'AzureOpenAI__Deployment'
+                value: aiSummariesDeployment
+              }
+            ],
             enableKeyVault ? [
               {
                 name: 'KEY_VAULT_URL'
@@ -1072,6 +1122,134 @@ resource connectorPollerJob 'Microsoft.App/jobs@2024-03-01' = {
               }
             ]
           )
+        }
+      ]
+    }
+  }
+}
+
+// KEEP IN STEP with infra/add-flexera-cases-job-dev.ps1 and add-flexera-release-notes-job-dev.ps1
+var internalKeySecrets = empty(internalServiceKey) ? [] : [
+  {
+    name: 'internal-service-key'
+    value: internalServiceKey
+  }
+]
+var flexeraEnv = concat(
+  [
+    {
+      name: 'AUTO_ENGINE_URL'
+      value: 'https://ca-auto-engine-${environmentName}.internal.${acaEnv.properties.defaultDomain}'
+    }
+  ],
+  empty(internalServiceKey) ? [] : [
+    {
+      name: 'INTERNAL_SERVICE_KEY'
+      secretRef: 'internal-service-key'
+    }
+  ]
+)
+
+resource flexeraCasesJob 'Microsoft.App/jobs@2024-03-01' = if (enableFlexeraJobs) {
+  name: 'job-flexera-cases-${environmentName}'
+  location: location
+  dependsOn: [
+    autoEngineApp
+  ]
+  properties: {
+    environmentId: acaEnv.id
+    workloadProfileName: 'Consumption'
+    configuration: {
+      triggerType: 'Schedule'
+      replicaTimeout: 900
+      replicaRetryLimit: 0
+      scheduleTriggerConfig: {
+        cronExpression: '*/30 * * * *'
+        parallelism: 1
+        replicaCompletionCount: 1
+      }
+      registries: ghcrRegistries
+      secrets: concat(
+        ghcrSecrets,
+        internalKeySecrets,
+        [
+          {
+            name: 'pg-conn'
+            value: 'Host=${postgresServer.properties.fullyQualifiedDomainName};Database=${pgDbName};Username=${postgresAdminLogin};Password=${postgresAdminPassword};Ssl Mode=Require;'
+          }
+        ],
+        empty(connectorEncryptionKey) ? [] : [
+          {
+            name: 'connector-encryption-key'
+            value: connectorEncryptionKey
+          }
+        ]
+      )
+    }
+    template: {
+      containers: [
+        {
+          name: 'job-flexera-cases-${environmentName}'
+          image: flexeraImage
+          resources: {
+            cpu: json('1.0')
+            memory: '2.0Gi'
+          }
+          env: concat(
+            flexeraEnv,
+            [
+              {
+                name: 'ConnectionStrings__Default'
+                secretRef: 'pg-conn'
+              }
+            ],
+            empty(connectorEncryptionKey) ? [] : [
+              {
+                name: 'CONNECTOR_ENCRYPTION_KEY'
+                secretRef: 'connector-encryption-key'
+              }
+            ]
+          )
+        }
+      ]
+    }
+  }
+}
+
+resource flexeraReleaseNotesJob 'Microsoft.App/jobs@2024-03-01' = if (enableFlexeraJobs) {
+  name: 'job-flexera-release-notes-${environmentName}'
+  location: location
+  dependsOn: [
+    autoEngineApp
+  ]
+  properties: {
+    environmentId: acaEnv.id
+    workloadProfileName: 'Consumption'
+    configuration: {
+      triggerType: 'Schedule'
+      replicaTimeout: 3000
+      replicaRetryLimit: 0
+      scheduleTriggerConfig: {
+        cronExpression: '30 5 * * *'
+        parallelism: 1
+        replicaCompletionCount: 1
+      }
+      registries: ghcrRegistries
+      secrets: concat(ghcrSecrets, internalKeySecrets)
+    }
+    template: {
+      containers: [
+        {
+          name: 'job-flexera-release-notes-${environmentName}'
+          image: flexeraImage
+          args: [
+            'release-notes'
+          ]
+          resources: {
+            cpu: json('1.0')
+            memory: '2.0Gi'
+          }
+          env: flexeraEnv
         }
       ]
     }
