@@ -1209,9 +1209,10 @@ public sealed partial class DocumentGenerationController(
 
         foreach (var cf in schema.CustomFields)
         {
-            if (cf.Required && string.IsNullOrWhiteSpace(ctx.ResolveScalar($"custom.{cf.Key}")))
+            var key = cf.Answer ? $"answers.{cf.Key}" : $"custom.{cf.Key}";
+            if (cf.Required && string.IsNullOrWhiteSpace(ctx.ResolveScalar(key)))
             {
-                missing.Add($"custom.{cf.Key}");
+                missing.Add(key);
             }
         }
 
