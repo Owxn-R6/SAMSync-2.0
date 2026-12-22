@@ -1,6 +1,6 @@
 // Suggest an idea
 /* ============================================================ IDEAS. Anyone can suggest one from any page. Each goes to the Orbit Sync shared inbox with their name
-   on it, and the team decides what to do from there. ORBIT has no list of ideas (Rob, 12 Dec 2026). */
+   on it, and the team decides what to do from there. ORBIT has no list of ideas (12 Dec 2026). */
 const INBOX = 'Orbit Sync';   // the shared inbox ideas go to
 // [key, words, colour]: r red, a amber, blank grey. The words go at the front of the email's subject
 const PAIN = [['stop', 'Stops me working', 'r'], ['slow', 'Slows me down', 'a'], ['nice', 'Nice to have', '']];

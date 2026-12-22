@@ -1,4 +1,4 @@
-// Briefing, shown to people as "Home" (Rob, 15 Dec 2026; the view is still 'brief' so saved places keep working): the page people land on. Each door's line comes from that team's own team.js
+// Briefing, shown to people as "Home" (15 Dec 2026; the view is still 'brief' so saved places keep working): the page people land on. Each door's line comes from that team's own team.js
 /* ============================================================ BRIEFING (home) */
 // The front door: greeting, search, and one door into each team. The detail lives on the team pages, never here.
 // Each door has one quiet line, counted the same way as that team's own page: [number, words, sample data?]
@@ -43,9 +43,9 @@ function myCard() {
   return `<section class="mycard reveal" style="--i:9"><div class="my-head"><h2>Your customers <span class="wn-count">${all.length}</span></h2>${all.length > top.length ? `<button class="btn sm q" data-view="customers" data-cp="mine">See all ${all.length}</button>` : ''}</div>
     ${top.map((c) => `<button class="myrow" style="--av:${avCol(c.n)}" data-c="${E(c.n)}" data-open="1"><span class="cname">${custBadge(c)}<b>${E(c.n)}</b>${hotTag(c)}</span><small>${myRoles(c).join(' · ')}</small>${myState(c)}<span class="chev">›</span></button>`).join('')}</section>`;
 }
-/* Unassigned: SAMSync customers nobody looks after yet (Owen, 16 Dec 2026). A new SAMSync account starts with its people empty,
+/* Unassigned: SAMSync customers nobody looks after yet (16 Dec 2026). A new SAMSync account starts with its people empty,
    so it's in nobody's "Your customers" until someone is set. They're under Customers, in the Unassigned customers door (customers.js).
-   Rob, 18 Dec 2026: not on Home
+   18 Dec 2026: not on Home
    KEEP IN STEP with myRoles above: the same people, matched to anybody instead of to you */
 const hasPeople = (c) => { const s = c.ss || {}, v = CSET[c.n] || {}, set = (x) => !!(x && String(x).trim());
   return set(c.am) || set(s.intel) || set(s.support) || set(s.l3) || set(s.itxm) || (v.intel && set(v.intelName)) || (v.cjt && set(v.cjtName))

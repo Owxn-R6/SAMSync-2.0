@@ -1,5 +1,5 @@
 // The one set of rules every chosen password must pass, in ORBIT, SAMSync and the admin console.
-// Agreed with Rob on 15 Dec 2026: at least 12 characters, with a capital letter, a small letter, a number and a special character,
+// Agreed on 15 Dec 2026: at least 12 characters, with a capital letter, a small letter, a number and a special character,
 // and not containing the person's name or email.
 // KEEP IN STEP with SAMSync's copy: backend/SamSyncOrbit.SharedData/Auth/PasswordRules.cs (word for word, apart from this header),
 // and with the hint on ORBIT's sign-in page (web/northstar/pages/sign-in.js, samHint and pwRules)

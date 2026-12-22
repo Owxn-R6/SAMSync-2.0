@@ -4,14 +4,14 @@
   "accounts": [
     { "number": "ACC0010000", "name": "Softcat (internal)",   "cases": [] },
     { "number": "ACC0010001", "name": "Contoso Ltd",          "cases": [
-      { "number": "CS0019252", "short": "Snow Atlas connector Azure (Production): sync failing", "state": "Awaiting Info", "priority": "2 - High", "assigned": "Rob", "openedDays": 3, "updatedHours": 2, "issue": "connector|Azure (Production)" },
+      { "number": "CS0019252", "short": "Snow Atlas connector Azure (Production): sync failing", "state": "Awaiting Info", "priority": "2 - High", "assigned": "Alex Morgan", "openedDays": 3, "updatedHours": 2, "issue": "connector|Azure (Production)" },
       { "number": "CS0019107", "short": "Request: raise inventory target to 80% for FY27", "state": "Work in Progress", "priority": "4 - Low", "assigned": "Priya Shah", "openedDays": 12, "updatedHours": 70 } ] },
     { "number": "ACC0010002", "name": "Litware Inc",          "cases": [
       { "number": "CS0019301", "short": "Snow Extender LIT-EXT-01 stopped with error", "state": "New", "priority": "1 - Critical", "assigned": "", "openedDays": 1, "updatedHours": 20, "issue": "extender|LIT-EXT-01" } ] },
     { "number": "ACC0010003", "name": "Northwind Traders",    "cases": [
       { "number": "CS0019188", "short": "Upgrade devices from Snow agent 6.x (end of support 31 Dec 2026)", "state": "Work in Progress", "priority": "3 - Moderate", "assigned": "Marcus Lee", "openedDays": 9, "updatedHours": 26, "issue": "agents|6.x" } ] },
     { "number": "ACC0010004", "name": "Woodgrove Bank",       "cases": [
-      { "number": "CS0019274", "short": "Snow Atlas connector Salesforce: last sync 4 days ago", "state": "Awaiting Info", "priority": "3 - Moderate", "assigned": "Rob", "openedDays": 2, "updatedHours": 30, "issue": "connector|Salesforce" } ] },
+      { "number": "CS0019274", "short": "Snow Atlas connector Salesforce: last sync 4 days ago", "state": "Awaiting Info", "priority": "3 - Moderate", "assigned": "Alex Morgan", "openedDays": 2, "updatedHours": 30, "issue": "connector|Salesforce" } ] },
     { "number": "ACC0010005", "name": "Tailspin Toys",        "cases": [] },
     { "number": "ACC0010006", "name": "Wide World Importers", "cases": [] },
     { "number": "ACC0010007", "name": "Fabrikam Inc",         "cases": [

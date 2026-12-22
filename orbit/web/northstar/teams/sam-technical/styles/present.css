@@ -1,5 +1,5 @@
 /* SAM Technical: the Technical health card (book-health.js) and Present (present.js).
-   Rob, 15 Dec 2026: "stick to the new orbit theming for everything". So this file only lays things out: the look comes from ORBIT's own
+   15 Dec 2026: "stick to the new orbit theming for everything". So this file only lays things out: the look comes from ORBIT's own
    card, eyebrow, display, seg, pill, btn and tsum, and every colour is one of ORBIT's theme colours, so Light, Dark and Auto all work. */
 
 /* ---------- the card at the top of SAM Technical's page ---------- */
@@ -100,7 +100,7 @@ body.pr-open { overflow: hidden; } body.pr-open .mockflag { display: none; }
 .pc-fact > div { display: flex; align-items: baseline; gap: 10px; margin-top: 8px; } .pc-fact s { color: var(--muted); font-size: 18px; text-decoration: none; } .pc-fact i { color: var(--muted); font-style: normal; } .pc-fact b { font-size: clamp(28px, 3vw, 42px); line-height: 1; } .pc-fact.won b { color: var(--green); text-shadow: 0 0 calc(28px * var(--glow)) color-mix(in srgb, var(--green) 55%, transparent); }
 .pc-how { margin: 18px 0 0; color: var(--muted); font-size: 13px; }
 
-/* ---------- the glow (Rob, 15 Dec 2026: "make all the red/amber/green look fancy and glowing").
+/* ---------- the glow (15 Dec 2026: "make all the red/amber/green look fancy and glowing").
    Built from ORBIT's own --red, --amber and --green, so it follows the theme; --glow is softer in Light ---------- */
 .bh, .pr { --glow: 1; } [data-theme="light"] .bh, [data-theme="light"] .pr { --glow: .55; }
 .bh-bar, .bh-bar.bh-bar { overflow: visible; } .bh-bar i { border-radius: 99px; }

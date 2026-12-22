@@ -6,7 +6,7 @@ using SamSyncOrbit.SharedData;
 namespace SamSync.Automation;
 
 /// <summary>
-/// ServiceNow is read from the cases out (Owen, 2026-12-21). The cases dataset is filtered to our assignment group; the
+/// ServiceNow is read from the cases out (2026-12-21). The cases dataset is filtered to our assignment group; the
 /// accounts and contacts datasets then read exactly the records those cases point at, by sys_id, instead of a filter of
 /// their own:
 /// <list type="bullet">

@@ -1,5 +1,5 @@
 /* Every coloured bar and ring in ORBIT: health, engagement, agent versions, Present and project progress.
-   The lit tip (Rob, 21 Dec 2026): deep colour builds to a bright point exactly where the score ends, so the light means something. Red's light slowly breathes.
+   The lit tip (21 Dec 2026): deep colour builds to a bright point exactly where the score ends, so the light means something. Red's light slowly breathes.
    TO ADD A BAR: give its coloured part class="fill g", "fill a", "fill r" or "fill p" (pink, for progress), and this file does the rest.
    Each colour has three shades: --lo deep, --mid the colour itself, --hi bright. TO CHANGE HOW A COLOUR LOOKS: change it here, once.
    KEEP IN STEP: the shades and the ring with ScoreRing.tsx and .score-ring in SAMSync (frontend/src/components and styles.css) */

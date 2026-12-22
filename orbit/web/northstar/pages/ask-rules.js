@@ -1,5 +1,5 @@
 // Works out what somebody means when they type in the Ask box, and the answer. The box itself is in search.js
-/* ============================================================ UNDERSTANDING A QUESTION (Rob, 22 Dec 2026)
+/* ============================================================ UNDERSTANDING A QUESTION (22 Dec 2026)
    Plain rules, no AI. It all happens on this page: nothing that's typed is sent, saved or logged anywhere.
      askParse(text)     turns the words into the customers they name and a list of filters
      askAnswer(text)    the answer: { a the sentence, b a second line, l the customers behind it, why and num what each row says, acts buttons }, or null when it doesn't know

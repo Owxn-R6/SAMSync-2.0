@@ -1,5 +1,5 @@
 // SAM Technical: the Technical health card at the top of the team page (the book at a glance), and the sums Present uses (present.js).
-// Rob, 15 Dec 2026: brought over from the old ORBIT's Home, redesigned. Engagement and the health map come later, for the other teams.
+// 15 Dec 2026: brought over from the old ORBIT's Home, redesigned. Engagement and the health map come later, for the other teams.
 
 // A customer's change since this Monday / since the 1st: today's score minus the score saved just before (x.past, from Trend() in OrbitStore.cs).
 // null when there's no score or the history doesn't go back that far
@@ -19,7 +19,7 @@ function bookSums() {
   return { all, avg, week, red: n('red'), amber: n('amber'), green: n('green'), up: all.filter((x) => bandMove(x) === 1), down: all.filter((x) => bandMove(x) === -1), sample: all.some((x) => x.samplePast) };
 }
 // The change as words: ▲ 3 this week, No change this week, or nothing to compare with yet
-// Uses ORBIT's own pills (Rob, 15 Dec 2026: stick to the new ORBIT theming for everything)
+// Uses ORBIT's own pills (15 Dec 2026: stick to the new ORBIT theming for everything)
 const deltaChip = (d, when = 'this week') => (d == null ? `<span class="pill">History starting</span>` : d === 0 ? `<span class="pill">No change ${when}</span>` : `<span class="pill ${d > 0 ? 'g' : 'r'}">${d > 0 ? '▲' : '▼'} ${Math.abs(d)} ${when}</span>`);
 
 // The card. The band counts are SAM Technical's filters too (data-tf, start.js)

@@ -59,7 +59,7 @@ document.addEventListener('click', (e) => {
   const site = r.dataset.dujraise, d = dujCusts().find((x) => x.d.site === site).d; r.disabled = true;
   sendCase('site:' + site, 'duj', { title: `${d.say} – ${site}`, kind: 'SLM / SPE · Data Update Job', priority: '2 - High', group: 'SAM Technical', assign: ME.name, notes: `${d.say}. Last started ${d.when}, took ${d.took}, result ${d.state}.\nRaised from ORBIT by ${ME.name} (SAM Technical).` }).then((k) => { if (k) quietDraw(); else r.disabled = false; });
 });
-/* Telling SAM Technical: a line at the top of their team page. Not on the Briefing, and no Windows notifications (Rob, 12 Dec 2026) */
+/* Telling SAM Technical: a line at the top of their team page. Not on the Briefing, and no Windows notifications (12 Dec 2026) */
 // Counted by site, not by customer, so a shared site isn't counted several times
 function dujCheck() {
   const sites = [...new Map(dujCusts().map((x) => [x.d.site, x.d])).values()], bad = sites.filter((d) => !d.ok), ran = sites.length - bad.length;

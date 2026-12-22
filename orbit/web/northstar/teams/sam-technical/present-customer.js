@@ -1,5 +1,5 @@
 // Present for one customer: where they are now, what we'd do with Softcat's help, and where they could be. The Present button on every customer's page opens it.
-/* Rob, 18 Dec 2026: "this is them now, this is where they can be if they follow everything we suggest". present.js runs the slides; these are only what's on them.
+/* 18 Dec 2026: "this is them now, this is where they can be if they follow everything we suggest". present.js runs the slides; these are only what's on them.
    The score they could reach is never a guess: it's their own reading scored again with the fixes ORBIT has found put right (reachOf). */
 
 const presentBtn = (c) => `<button class="btn" data-present="customer" data-c="${E(c.n)}">${ic('play')}Present</button>`;
@@ -47,7 +47,7 @@ function pcGauge(v, label, under, was = 0) {
 const BAND_WORD = { g: 'Healthy', a: 'Needs attention', r: 'Critical' };
 const pcBand = (v) => `<span class="pill ${healthLvl(v)}">${BAND_WORD[healthLvl(v)]}</span>`;
 
-// The titles, in Rob's words (18 Dec 2026). Their name is in them, so the line above says what's being scored
+// The titles, in the product owner's words (18 Dec 2026). Their name is in them, so the line above says what's being scored
 const pcHead = (title) => psHead('Technical health', title);
 const PC_HELP = "With Softcat's help";
 // The slides. A customer ORBIT can't score yet gets the same three, with the aim instead of a number

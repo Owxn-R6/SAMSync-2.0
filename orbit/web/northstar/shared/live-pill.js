@@ -1,8 +1,8 @@
 // The Live pill at the top of every page: saving, saved with an Undo, and news about your customers. It took over from the messages that used to pop up at the bottom
-/* ============================================================ THE LIVE PILL (Rob, 22 Dec 2026)
+/* ============================================================ THE LIVE PILL (22 Dec 2026)
    One small pill that grows when it has something to say and settles back afterwards. Clicking it shows what it said since you signed in.
      toast('Settings saved')     says something. Every page uses this
-     moved                       the list also starts with whose score moved the most this week, up to three (Rob, 22 Dec 2026)
+     moved                       the list also starts with whose score moved the most this week, up to three (22 Dec 2026)
      bandNews(before)            says when a customer's health changes colour, or SAMSync makes one HOT. Called by sync (saving.js)
    What it said is only kept in memory, and signing out empties it (liveClear), so the next person never sees it.
    CAREFUL: never put anything here that ORBIT doesn't know for sure. "Up to date" means the last check worked, and it says so when one didn't. */

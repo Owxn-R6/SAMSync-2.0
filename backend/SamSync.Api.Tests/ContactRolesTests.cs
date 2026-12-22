@@ -4,7 +4,7 @@ using Xunit;
 
 namespace SamSync.Api.Tests;
 
-/// <summary>Each account's Main and Backup contact (Rob, 18 Dec 2026). The same rule as ORBIT's (orbit/tests/Orbit.Tests/SamSyncTests.cs).</summary>
+/// <summary>Each account's Main and Backup contact (18 Dec 2026). The same rule as ORBIT's (orbit/tests/Orbit.Tests/SamSyncTests.cs).</summary>
 public sealed class ContactRolesTests
 {
     static readonly DateTimeOffset Older = new(2026, 11, 1, 0, 0, 0, TimeSpan.Zero);

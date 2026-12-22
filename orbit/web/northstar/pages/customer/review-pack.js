@@ -1,4 +1,4 @@
-// A customer's review pack: Present's slides as a document to print, save as a PDF or send (Rob, 18 Dec 2026).
+// A customer's review pack: Present's slides as a document to print, save as a PDF or send (18 Dec 2026).
 /* The numbers are the ones Present shows (present-customer.js). The service checks them, writes the document and keeps it (ReviewPack.cs and SavePack in OrbitStore.cs).
    There's one pack a day for each customer: making another the same day replaces it. The next one says what got done since. */
 

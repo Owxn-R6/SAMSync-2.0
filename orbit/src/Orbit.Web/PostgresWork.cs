@@ -1,7 +1,7 @@
 // Keeps ORBIT's saved work in the PostgreSQL database it shares with SAMSync, in a table made for ORBIT: orbit.configurations (db/002 in SAMSync's repository).
 // It's one row holding the same information as the file on a PC. It needs no change to the database.
 // The log goes in shared.audit_log instead, marked orbit, so the admin console shows it next to SAMSync's
-// TO CHANGE, once agreed with Owen: move customers, contacts and cases to the shared.* tables, so they're only entered once for both
+// TO CHANGE, once agreed: move customers, contacts and cases to the shared.* tables, so they're only entered once for both
 using System;
 using System.Collections.Generic;
 using Npgsql;

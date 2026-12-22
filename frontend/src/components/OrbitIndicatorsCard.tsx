@@ -7,7 +7,7 @@ import { ScoreRing } from './ScoreRing';
 // ORBIT's technical health and engagement for one account, on the account screen.
 // Everything shown comes from ORBIT (GET /api/accounts/{id}/orbit reads what ORBIT saved). Nothing is scored or coloured here.
 // Until ORBIT has something on the customer, the card is one line. Once it has, both fields are on it, and one
-// without a score shows "–", marked Not scored; hovering the field says why (Owen, 2026-12-17).
+// without a score shows "–", marked Not scored; hovering the field says why (2026-12-17).
 
 // The words ORBIT uses for each band. KEEP IN STEP with TBANDS in orbit/web/northstar/teams/sam-technical/team-page.js
 // and ENG_WORDS in orbit/web/northstar/teams/every-team/engagement.js

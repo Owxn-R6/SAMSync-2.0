@@ -5,7 +5,7 @@ namespace SamSyncOrbit.Connectors.Tests;
 
 public sealed class ConnectorDatasetCatalogTests
 {
-    // ORBIT shows each customer's ServiceNow primary contact first, so the accounts import asks for it by default (Rob, 18 Dec 2026)
+    // ORBIT shows each customer's ServiceNow primary contact first, so the accounts import asks for it by default (18 Dec 2026)
     [Fact]
     public void ServiceNowAccounts_AskForThePrimaryContact()
     {

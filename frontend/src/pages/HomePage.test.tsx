@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const data = {
   accounts: [
-    { id: 'a1', name: 'Contoso', isHotCustomer: true, samSupportOwner: 'Owen Example' },
+    { id: 'a1', name: 'Contoso', isHotCustomer: true, samSupportOwner: 'Kim Example' },
     { id: 'a2', name: 'Fabrikam', isHotCustomer: false },
     { id: 'a3', name: 'Quiet Co', isHotCustomer: false },
     { id: 'a4', name: 'Gone Co', isHotCustomer: false, isRetired: true },
@@ -20,15 +20,15 @@ const data = {
     { id: 'r4', accountId: 'a1', accountName: 'Done Co', endDate: '2099-01-01', licenseCount: 5, nextAction: 'Nothing to do', nextActionDue: '2020-06-01', outcome: 'Renewed' },
   ],
   projects: [
-    { id: 'p1', projectName: 'Upgrade project', accountName: 'Contoso', workType: 'Upgrade', consultant: 'Owen Example', status: 'In Progress' },
-    { id: 'p2', projectName: 'Finished project', accountName: 'Contoso', workType: 'Scoping', consultant: 'Owen Example', status: 'Completed' },
+    { id: 'p1', projectName: 'Upgrade project', accountName: 'Contoso', workType: 'Upgrade', consultant: 'Kim Example', status: 'In Progress' },
+    { id: 'p2', projectName: 'Finished project', accountName: 'Contoso', workType: 'Scoping', consultant: 'Kim Example', status: 'Completed' },
   ],
   cases: Array.from({ length: 8 }, (_, i) => ({
     id: `c${i}`,
     caseNumber: `CS00${i}`,
     shortDescription: `Case ${i}`,
     accountName: 'Contoso',
-    assignedUser: i === 0 ? 'Someone Else' : 'Owen Example',
+    assignedUser: i === 0 ? 'Someone Else' : 'Kim Example',
     priority: i === 7 ? '1 - Critical' : 'P2',
     isActive: true,
     openedAt: `2026-12-0${i + 1}`,
@@ -38,7 +38,7 @@ const data = {
 };
 let role = 'Admin';
 vi.mock('../auth/RoleContext', () => ({
-  useRole: () => ({ isAuthenticatedMode: true, currentUserName: 'Owen Example', role, can: () => role === 'Admin' || role === 'Lead' }),
+  useRole: () => ({ isAuthenticatedMode: true, currentUserName: 'Kim Example', role, can: () => role === 'Admin' || role === 'Lead' }),
 }));
 // Data quality (#192) reads a report; follow-ups (#204) read a list
 vi.mock('../api/client', () => ({
@@ -88,7 +88,7 @@ describe('HomePage', () => {
 
   it('greets the person and lists the first few open cases with a link to all of them', () => {
     show('Admin');
-    expect(container.querySelector('h1')!.textContent).toContain(', Owen');
+    expect(container.querySelector('h1')!.textContent).toContain(', Kim');
     expect(container.querySelectorAll('a[href^="/cases/"]')).toHaveLength(HOME_CASE_LIMIT);
     expect(container.textContent).toContain('Open all 8 cases');
   });

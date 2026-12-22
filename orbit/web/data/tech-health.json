@@ -663,7 +663,7 @@
                                             "state":  "Awaiting Info",
                                             "priority":  "2 - High",
                                             "issue":  "connector|Azure (Production)",
-                                            "assignedTo":  "Rob",
+                                            "assignedTo":  "Alex Morgan",
                                             "openedAt":  "2026-12-09 22:20:50",
                                             "updatedAt":  "2026-12-12 20:20:50",
                                             "url":  "http://localhost:8797/nav_to.do?uri=sn_customerservice_case.do?sys_id=6ffd524d362ebf93465388c30c3e5b5d"
@@ -1598,7 +1598,7 @@
                                             "state":  "Awaiting Info",
                                             "priority":  "3 - Moderate",
                                             "issue":  "connector|Salesforce",
-                                            "assignedTo":  "Rob",
+                                            "assignedTo":  "Alex Morgan",
                                             "openedAt":  "2026-12-10 22:20:50",
                                             "updatedAt":  "2026-12-11 16:20:50",
                                             "url":  "http://localhost:8797/nav_to.do?uri=sn_customerservice_case.do?sys_id=abe5d29ce319fb4e8c4f86aed0feab7f"

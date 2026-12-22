@@ -277,7 +277,7 @@ public static class TechHealth
         return null;
     }
 
-    // ONE SCORE EVERYWHERE (Rob, 22 Dec 2026). A customer can have their own check-in target and window (data.rules), which a reading doesn't know about.
+    // ONE SCORE EVERYWHERE (22 Dec 2026). A customer can have their own check-in target and window (data.rules), which a reading doesn't know about.
     // This works their score out again from the reading ORBIT already has, and that's what ORBIT saves, so its pages and SAMSync (db/017) can only ever show the same number.
     // health.base keeps what the reading came with, so taking the rules off puts it back. Gives back a new health and leaves the one it was given alone.
     // KEEP IN STEP: rescore() in technical-health.js does the same on the page while somebody moves the slider. OneScore() in StoreTests.cs has the page's own answers

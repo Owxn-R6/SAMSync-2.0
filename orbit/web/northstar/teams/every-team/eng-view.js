@@ -1,4 +1,4 @@
-// Engagement, made to be the best page in ORBIT (Rob, 15 Dec 2026: "the WOW factor"): the hero card, the renewal radar, the biggest wins,
+// Engagement, made to be the best page in ORBIT (15 Dec 2026: "the WOW factor"): the hero card, the renewal radar, the biggest wins,
 // each customer's parts as small glowing bars, and the panel with its ring, spider and path to Engaged. Present uses the same pieces (present.js).
 // The scoring itself is in engagement.js. Everything is ORBIT's own look and theme colours (cards, eyebrow, pills, btn); red, amber and green glow.
 

@@ -26,7 +26,7 @@ function saveSvc() {
    can choose somebody else in the customer's settings: their open project moves to that person as well. ALIGN holds those choices. */
 // The consultants who can be picked: SAMSync's Consultants and Leads, SAM Technical's first (samsync.js sends them). A name that isn't here can still be typed
 // SAMPLE: the two made-up ones, when ORBIT isn't next to SAMSync
-const CONSULTANTS0 = ['Rob', 'Alex Reed'];
+const CONSULTANTS0 = ['Alex Morgan', 'Alex Reed'];
 const consultants = () => { const l = (SAMFEED && SAMFEED.consultants) || []; return l.length ? l.slice().sort((a, b) => /technical/i.test(b[1]) - /technical/i.test(a[1]) || a[0].localeCompare(b[0])).map((x) => x[0]) : CONSULTANTS0; };
 const ALIGN = {};
 const canAlign = () => !ME.view && (ME.admin || ME.team === 'Technical');
@@ -60,7 +60,7 @@ function softcatTeam(c, alone) {
 // (ServiceNow's primary contact for the account, or SAMSync's lead), then the backup to try if they can't be reached, then everyone else
 function custPeople(c) {
   if (!c.contacts.length) return `<div class="facts"><p class="hint">${fromSamSync(c) ? 'No contacts in SAMSync yet. Add them on the account there, or bring them in from ServiceNow in the admin console.' : 'No contacts yet.'}</p></div>`;
-  // Main and backup sit together: a numbered card each, joined by a line. Everyone else waits behind the Others button (Rob, 18 Dec 2026).
+  // Main and backup sit together: a numbered card each, joined by a line. Everyone else waits behind the Others button (18 Dec 2026).
   // With no main contact there's nobody to lead with, so the first three show and the rest wait
   const ini = (n) => E(n).split(' ').map((w) => w[0]).join('').slice(0, 2);
   const job = (p) => `${E(p[1] || '')}${p[3] ? `${p[1] ? ' · ' : ''}<span class="psn" title="Comes from ServiceNow">ServiceNow</span>` : ''}`;

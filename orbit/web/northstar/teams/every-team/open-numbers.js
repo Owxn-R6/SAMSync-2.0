@@ -1,5 +1,5 @@
 // Numbers that open: click a big number and it splits into the customers behind it
-/* ============================================================ NUMBERS THAT OPEN (Rob, 22 Dec 2026)
+/* ============================================================ NUMBERS THAT OPEN (22 Dec 2026)
    A number in a team's kpis can say who makes it up, as its sixth thing. Use one of these three, so the number on the page and the customers behind it always come from the same sum:
      adds(list, f)       everyone's amount, added up         e.g. savings found
      counts(list, f)     how many customers, and f(c) shown beside each one   e.g. reports blocked, with their readiness

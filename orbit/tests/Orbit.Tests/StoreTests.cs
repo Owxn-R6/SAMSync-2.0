@@ -192,7 +192,7 @@ static class StoreTests
         Check("a stored reading isn't trusted as JSON unless it is an object", StoredReadings.Parse("[1,2]") == null && StoredReadings.Parse("not json") == null && StoredReadings.Parse("") == null && StoredReadings.Parse("{\"total\":1}") != null);
     }
 
-    // There's only one score (Rob, 22 Dec 2026): what ORBIT saves, which SAMSync shows, is what ORBIT's own pages show, even for a customer with their own target
+    // There's only one score (22 Dec 2026): what ORBIT saves, which SAMSync shows, is what ORBIT's own pages show, even for a customer with their own target
     static void OneScore()
     {
         Section("One health score, the same in ORBIT and SAMSync");
@@ -255,7 +255,7 @@ static class StoreTests
         ask(new object[] { "op", "sync", "token", token, "rev", 0 }); Check("they aren't sent with everything else", raw.Contains("Northwind Ltd") && !raw.Contains("2026-12-14\""));
     }
 
-    // Team colours (Rob, 22 Dec 2026: only an admin can see or change them)
+    // Team colours (22 Dec 2026: only an admin can see or change them)
     static void Looks()
     {
         Section("Team colours, changed by an admin for everyone");
@@ -291,7 +291,7 @@ static class StoreTests
         Func<Visitor, Answer> enter = v => ask(v, new object[] { "op", "enter" });
         Func<Visitor, string, string, string, object, Answer> save = (v, t, s, k, value) => ask(v, new[] { "op", "save", "token", t, "store", s, "key", k, "value", value });
         Section("People from the admin console");
-        var rob = who("rob", "Admin", "SAM Technical"); var a = enter(rob); string robs = a.Text("token");
+        var kim = who("kim", "Admin", "SAM Technical"); var a = enter(kim); string kims = a.Text("token");
         Check("an Admin there is an admin here, with nobody adding them", a.Ok && a.Yes("me", "admin") && a.Text("me", "home") == "tech" && a.Size("me", "areas") == 6);
         Check("only admins are told where the console is", a.Text("me", "console") == "https://admin.example/" && enter(who("sam", "Lead", "Delivery")).Text("me", "console") == "");
         Check("the team there is their home team here", new[] { "SAM Intelligence|intel", "delivery team|deliv", "  Customer  Journey |cjt", "CJT|cjt", "FinOps|finops", "Aternity DEX|dex", "technical|tech" }.All(x => enter(who("t", "Support", x.Split('|')[0])).Text("me", "home") == x.Split('|')[1]));
@@ -305,22 +305,22 @@ static class StoreTests
         Check("a role ORBIT doesn't know is treated the same", enter(who("odd", "Owner", "SAM Technical")).Yes("me", "view") && enter(who("odd", null, null)).Yes("me", "view") && enter(who("odd", "admin ", "")).Yes("me", "view") && !enter(who("odd", "admin", "")).Yes("me", "admin"));
         Section("What's New on the Briefing");
         Func<Visitor, string, string, Answer> news = (v, t, s) => ask(v, new object[] { "op", "news.seen", "token", t, "seen", s });
-        Check("somebody new has seen nothing, and the switcher knows where SAMSync is only when told", enter(rob).Text("me", "newsSeen") == "" && enter(rob).Text("me", "samsync") == "");
-        Check("marking an update seen is remembered for next time", news(rob, robs, "2026-12-15-04-switcher").Ok && enter(rob).Text("me", "newsSeen") == "2026-12-15-04-switcher");
-        Check("an older tab can't make old updates New again", news(rob, robs, "2026-12-15-01-temporary-password").Ok && enter(rob).Text("me", "newsSeen") == "2026-12-15-04-switcher");
+        Check("somebody new has seen nothing, and the switcher knows where SAMSync is only when told", enter(kim).Text("me", "newsSeen") == "" && enter(kim).Text("me", "samsync") == "");
+        Check("marking an update seen is remembered for next time", news(kim, kims, "2026-12-15-04-switcher").Ok && enter(kim).Text("me", "newsSeen") == "2026-12-15-04-switcher");
+        Check("an older tab can't make old updates New again", news(kim, kims, "2026-12-15-01-temporary-password").Ok && enter(kim).Text("me", "newsSeen") == "2026-12-15-04-switcher");
         Check("it's only about yourself, so look-only accounts can do it too", news(eve, eves, "2026-12-15-04-switcher").Ok && ask(eve, new object[] { "op", "sync", "token", eves }).Text("me", "newsSeen") == "2026-12-15-04-switcher");
-        Check("only an update's id is accepted", new[] { "", "latest", "2026-12-15 x", "2026-12-15-<b>", "2026-12-15-" + new string('a', 60) }.All(s => news(rob, robs, s).Code == "bad"));
+        Check("only an update's id is accepted", new[] { "", "latest", "2026-12-15 x", "2026-12-15-<b>", "2026-12-15-" + new string('a', 60) }.All(s => news(kim, kims, s).Code == "bad"));
         Check("and nobody else's is changed", enter(who("sam", "Lead", "Delivery")).Text("me", "newsSeen") == "");
-        Check("ORBIT's own people list is closed, even to admins", new[] { "people", "person", "active", "reset" }.All(op => ask(rob, new object[] { "op", op, "token", robs, "name", "Mal", "user", "mal@softcat.example", "home", "tech", "admin", true }).Code == "denied"));
-        Check("nobody gets in without being signed in to SAMSync", enter(null).Code == "signin" && enter(new Visitor { Email = "rob@softcat.example", Role = "Admin" }).Code == "signin" && ask(eve, new object[] { "op", "sync", "token", robs }).Code == "signin");
-        var moved = who("new", "Support", "Delivery"); moved.Email = "rob@softcat.example"; Check("somebody given an old email gets their own account, not the last person's", enter(moved).Ok && enter(moved).Text("me", "id") != enter(rob).Text("me", "id") && !enter(moved).Yes("me", "admin"));
+        Check("ORBIT's own people list is closed, even to admins", new[] { "people", "person", "active", "reset" }.All(op => ask(kim, new object[] { "op", op, "token", kims, "name", "Mal", "user", "mal@softcat.example", "home", "tech", "admin", true }).Code == "denied"));
+        Check("nobody gets in without being signed in to SAMSync", enter(null).Code == "signin" && enter(new Visitor { Email = "kim@softcat.example", Role = "Admin" }).Code == "signin" && ask(eve, new object[] { "op", "sync", "token", kims }).Code == "signin");
+        var moved = who("new", "Support", "Delivery"); moved.Email = "kim@softcat.example"; Check("somebody given an old email gets their own account, not the last person's", enter(moved).Ok && enter(moved).Text("me", "id") != enter(kim).Text("me", "id") && !enter(moved).Yes("me", "admin"));
 
         Section("The shared log");
-        Check("what people do is logged under their name, with the customer", work.Lines.Any(l => l.Who == "samsync:eve" && l.Action == "AccountManagerSaved" && l.Customer == "X Ltd") && work.Lines.Any(l => l.Action == "ConsultantSaved") && work.Lines.Any(l => l.Action == "CustomerSaved") && work.Lines.Count(l => l.Who == "samsync:rob" && l.Action == "OrbitFirstOpened") == 1);
+        Check("what people do is logged under their name, with the customer", work.Lines.Any(l => l.Who == "samsync:eve" && l.Action == "AccountManagerSaved" && l.Customer == "X Ltd") && work.Lines.Any(l => l.Action == "ConsultantSaved") && work.Lines.Any(l => l.Action == "CustomerSaved") && work.Lines.Count(l => l.Who == "samsync:kim" && l.Action == "OrbitFirstOpened") == 1);
         Check("and isn't kept twice", !work.Kept.Contains("AccountManagerSaved") && !work.Kept.Contains("account manager for"));
         int before = work.Lines.Count; Check("a refusal logs nothing as done", save(eve, eves, "am", "X Ltd", "No").Code == "denied" && work.Lines.Count == before);
-        robs = enter(rob).Text("token"); work.Fail = true; Check("a save that fails is never logged later", save(rob, robs, "am", "X Ltd", "Lost").Code == "disk"); work.Fail = false;
-        Check("and the next one is", save(rob, robs, "am", "Z Ltd", "Kept").Ok && work.Lines.Count == before + 1 && work.Lines.Last().Customer == "Z Ltd");
+        kims = enter(kim).Text("token"); work.Fail = true; Check("a save that fails is never logged later", save(kim, kims, "am", "X Ltd", "Lost").Code == "disk"); work.Fail = false;
+        Check("and the next one is", save(kim, kims, "am", "Z Ltd", "Kept").Ok && work.Lines.Count == before + 1 && work.Lines.Last().Customer == "Z Ltd");
     }
 
     static void People()
@@ -329,23 +329,23 @@ static class StoreTests
         Section("First run");
         Check("asks to be set up", Ask("op", "status").Yes("setup"));
         Check("nothing works before signing in", Ask("op", "people").Code == "signin");
-        Check("short password refused", Ask("op", "setup", "name", "Rob", "user", "rob", "pass", "short").Code == "pass");
-        Check("easy password refused", Ask("op", "setup", "name", "Rob", "user", "rob", "pass", "Password2026").Code == "pass");
+        Check("short password refused", Ask("op", "setup", "name", "Kim", "user", "kim", "pass", "short").Code == "pass");
+        Check("easy password refused", Ask("op", "setup", "name", "Kim", "user", "kim", "pass", "Password2026").Code == "pass");
         Check("refusals leave it un-set-up", Ask("op", "status").Yes("setup"));
-        var a = Ask("op", "setup", "name", "Rob", "user", "Rob", "pass", pw); string rob = a.Text("token"), robId = a.Text("me", "id");
+        var a = Ask("op", "setup", "name", "Kim", "user", "Kim", "pass", pw); string kim = a.Text("token"), kimId = a.Text("me", "id");
         Check("hash and salt never sent to a page", !Regex.IsMatch(raw, "hash|salt"));
-        Check("first admin made", a.Ok && a.Yes("me", "admin") && a.Text("me", "user") == "rob");
+        Check("first admin made", a.Ok && a.Yes("me", "admin") && a.Text("me", "user") == "kim");
         Check("set-up only works once", Ask("op", "setup", "name", "Eve", "user", "eve", "pass", pw2).Code == "denied");
         Check("password is not in the file", !File.ReadAllText(file).Contains(pw));
 
         Section("People");
-        var p = Ask("op", "person", "token", rob, "name", "Priya Shah", "user", "pshah", "home", "cjt", "areas", List("intel", "bogus"), "admin", false);
+        var p = Ask("op", "person", "token", kim, "name", "Priya Shah", "user", "pshah", "home", "cjt", "areas", List("intel", "bogus"), "admin", false);
         string id = p.Text("person", "id"), temp = p.Text("temp");
         Check("person added with a one-time password", p.Ok && Regex.IsMatch(temp, "^[a-z2-9]{4}-[a-z2-9]{4}-[a-z2-9]{4}$"));
         Check("home team always ticked, unknown teams dropped", p.Joined("person", "areas") == "cjt,intel");
-        Check("same username refused", Ask("op", "person", "token", rob, "name", "Other", "user", "PSHAH", "home", "cjt", "areas", List()).Code == "user");
-        Check("bad username refused", Ask("op", "person", "token", rob, "name", "Other", "user", "a b", "home", "cjt", "areas", List()).Code == "user");
-        Ask("op", "people", "token", rob); Check("list hides hash and salt", !Regex.IsMatch(raw, "\"hash\"|\"salt\"|rounds"));
+        Check("same username refused", Ask("op", "person", "token", kim, "name", "Other", "user", "PSHAH", "home", "cjt", "areas", List()).Code == "user");
+        Check("bad username refused", Ask("op", "person", "token", kim, "name", "Other", "user", "a b", "home", "cjt", "areas", List()).Code == "user");
+        Ask("op", "people", "token", kim); Check("list hides hash and salt", !Regex.IsMatch(raw, "\"hash\"|\"salt\"|rounds"));
         var l = Ask("op", "login", "user", "pshah", "pass", temp); string pri = l.Text("token");
         Check("one-time password must be changed", l.Yes("mustChange") && l["data"] == null);
         Check("nothing else works until it is", Ask("op", "sync", "token", pri, "rev", 0).Code == "change" && Save(pri, "am", "X", "Y").Code == "change");
@@ -362,34 +362,34 @@ static class StoreTests
         Check("other teams cannot change the consultant", Save(pri, "align", "X Ltd", "Me").Code == "denied");
         Check("other teams cannot raise cases", Save(pri, "raised", "X Ltd", With("a", With())).Code == "denied");
         Check("anybody can change the account manager", Save(pri, "am", "X Ltd", "Jo Bell").Ok);
-        Check("made-up store refused", Save(rob, "people", "x", "y").Code == "bad");
-        Check("a logo must be a picture", Save(rob, "logos", "x", "javascript:alert(1)").Code == "bad");
-        Check("huge values refused", Save(rob, "logos", "x", "data:image/png;base64," + new string('A', 700000)).Code == "big");
-        Check("admin cannot drop own admin access", Ask("op", "person", "token", rob, "id", robId, "name", "Rob", "user", "rob", "home", "tech", "areas", List(), "admin", false).Code == "self");
-        Check("admin cannot turn themselves off", Ask("op", "active", "token", rob, "id", robId, "on", false).Code == "self");
+        Check("made-up store refused", Save(kim, "people", "x", "y").Code == "bad");
+        Check("a logo must be a picture", Save(kim, "logos", "x", "javascript:alert(1)").Code == "bad");
+        Check("huge values refused", Save(kim, "logos", "x", "data:image/png;base64," + new string('A', 700000)).Code == "big");
+        Check("admin cannot drop own admin access", Ask("op", "person", "token", kim, "id", kimId, "name", "Kim", "user", "kim", "home", "tech", "areas", List(), "admin", false).Code == "self");
+        Check("admin cannot turn themselves off", Ask("op", "active", "token", kim, "id", kimId, "on", false).Code == "self");
 
         Section("Sharing and saving");
-        var r = Sync(rob);
+        var r = Sync(kim);
         Check("one person sees the other's change", r.Text("data", "am", "X Ltd") == "Jo Bell");
-        Check("nothing re-sent when nothing changed", Ask("op", "sync", "token", rob, "rev", r["rev"])["data"] == null);
-        Save(rob, "cust", "X Ltd", With("am", "", "plats", List("Snow Atlas"))); Save(rob, "am", "Y Ltd", "Sam"); Save(rob, "cust", "X Ltd", null);
-        r = Sync(rob);
+        Check("nothing re-sent when nothing changed", Ask("op", "sync", "token", kim, "rev", r["rev"])["data"] == null);
+        Save(kim, "cust", "X Ltd", With("am", "", "plats", List("Snow Atlas"))); Save(kim, "am", "Y Ltd", "Sam"); Save(kim, "cust", "X Ltd", null);
+        r = Sync(kim);
         Check("removing a customer removes what was saved about them", r["data", "am", "X Ltd"] == null && r["data", "cust", "X Ltd"] == null);
         Check("and nobody else's", r.Text("data", "am", "Y Ltd") == "Sam");
-        Ask("op", "person", "token", rob, "id", id, "name", "Priya Shah", "user", "pshah", "home", "tech", "areas", List("tech"), "admin", false);
+        Ask("op", "person", "token", kim, "id", id, "name", "Priya Shah", "user", "pshah", "home", "tech", "areas", List("tech"), "admin", false);
         Check("new access works without signing in again", Save(pri, "rules", "Y Ltd", With("target", 80, "days", 14)).Ok);
-        Check("a page can't say a case exists, not even SAM Technical's admin", Save(rob, "raised", "Y Ltd", With("p1", With("number", "CS1"))).Code == "denied" && Save(rob, "raised", "Y Ltd", null).Code == "denied");
+        Check("a page can't say a case exists, not even SAM Technical's admin", Save(kim, "raised", "Y Ltd", With("p1", With("number", "CS1"))).Code == "denied" && Save(kim, "raised", "Y Ltd", null).Code == "denied");
         store = new OrbitStore(dir);
-        Check("closing ORBIT signs everybody out", Sync(rob).Code == "signin");
-        var b = Ask("op", "login", "user", "ROB", "pass", pw); rob = b.Text("token");
+        Check("closing ORBIT signs everybody out", Sync(kim).Code == "signin");
+        var b = Ask("op", "login", "user", "KIM", "pass", pw); kim = b.Text("token");
         Check("everything is still there after reopening", b.Ok && b.Text("data", "am", "Y Ltd") == "Sam" && b.Number("data", "rules", "Y Ltd", "target") == 80);
 
         Section("Turning off and resetting");
-        pri = Ask("op", "login", "user", "pshah", "pass", pw2).Text("token"); Ask("op", "active", "token", rob, "id", id, "on", false);
+        pri = Ask("op", "login", "user", "pshah", "pass", pw2).Text("token"); Ask("op", "active", "token", kim, "id", id, "on", false);
         Check("turned off means signed out at once", Sync(pri).Code == "signin");
         Check("and cannot sign in", Ask("op", "login", "user", "pshah", "pass", pw2).Code == "off");
-        Ask("op", "active", "token", rob, "id", id, "on", true);
-        pri = Ask("op", "login", "user", "pshah", "pass", pw2).Text("token"); temp = Ask("op", "reset", "token", rob, "id", id).Text("temp");
+        Ask("op", "active", "token", kim, "id", id, "on", true);
+        pri = Ask("op", "login", "user", "pshah", "pass", pw2).Text("token"); temp = Ask("op", "reset", "token", kim, "id", id).Text("temp");
         Check("a reset signs them out and stops the old password", Sync(pri).Code == "signin" && Ask("op", "login", "user", "pshah", "pass", pw2).Code == "wrong");
         Check("the new one-time password works", Ask("op", "login", "user", "pshah", "pass", temp).Yes("mustChange"));
         var saved = (Dictionary<string, object>)Json.Read(File.ReadAllText(file));
@@ -398,10 +398,10 @@ static class StoreTests
         Check("a one-time password runs out", Ask("op", "login", "user", "pshah", "pass", temp).Code == "expired");
 
         Section("Wrong passwords");
-        Check("locks on the fifth try", FiveWrong("rob") == "wrong,wrong,wrong,wrong,locked");
-        Check("even the right password waits", Ask("op", "login", "user", "rob", "pass", pw).Code == "locked");
+        Check("locks on the fifth try", FiveWrong("kim") == "wrong,wrong,wrong,wrong,locked");
+        Check("even the right password waits", Ask("op", "login", "user", "kim", "pass", pw).Code == "locked");
         store = new OrbitStore(dir);
-        Check("restarting does not get round it", Ask("op", "login", "user", "rob", "pass", pw).Code == "locked");
+        Check("restarting does not get round it", Ask("op", "login", "user", "kim", "pass", pw).Code == "locked");
         Check("a username that doesn't exist behaves the same", FiveWrong("nobody") == "wrong,wrong,wrong,wrong,locked");
 
         Section("Damage");
@@ -419,12 +419,12 @@ static class StoreTests
     {
         Section("Connections are the admin console's, not ORBIT's");
         string dir = TempFolder(), file = Path.Combine(dir, "orbit-store.json"); store = new OrbitStore(dir);
-        string rob = Ask("op", "setup", "name", "Rob", "user", "rob", "pass", pw).Text("token");
-        Check("ORBIT has no way to save or test a connection", new[] { "conns", "conn.save", "conn.test", "conn.check" }.All(op => Ask("op", op, "token", rob, "name", "Redwood Housing", "secret", "s-x").Code == "bad"));
+        string kim = Ask("op", "setup", "name", "Kim", "user", "kim", "pass", pw).Text("token");
+        Check("ORBIT has no way to save or test a connection", new[] { "conns", "conn.save", "conn.test", "conn.check" }.All(op => Ask("op", op, "token", kim, "name", "Redwood Housing", "secret", "s-x").Code == "bad"));
         var saved = (Dictionary<string, object>)Json.Read(File.ReadAllText(file));
         saved["conns"] = With("Redwood Housing", With("key", "an-old-locked-key")); File.WriteAllText(file, Json.Write(saved));
-        store = new OrbitStore(dir); rob = Ask("op", "login", "user", "rob", "pass", pw).Text("token");
-        Check("a key an older ORBIT saved goes at the next save", Save(rob, "am", "Redwood Housing", "Sam").Ok && !File.ReadAllText(file).Contains("an-old-locked-key"));
+        store = new OrbitStore(dir); kim = Ask("op", "login", "user", "kim", "pass", pw).Text("token");
+        Check("a key an older ORBIT saved goes at the next save", Save(kim, "am", "Redwood Housing", "Sam").Ok && !File.ReadAllText(file).Contains("an-old-locked-key"));
         Directory.Delete(dir, true);
     }
 }

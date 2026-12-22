@@ -4,7 +4,7 @@
 // KEEP IN STEP: Order and Platform in src/Orbit.Web/SamSyncCustomers.cs, which reads them from SAMSync
 // The name is saved with each customer, so changing one later means old saves need converting, the way newNames does below
 const PLAT = { 'Snow Atlas': '#3aa0ff', 'SLM / SPE': '#8f9bff', 'Flexera One': '#ff6f5e', 'IT Visibility': '#ffa347', 'Flexera CCO': '#f2d230', Xensam: '#F0569A', Aternity: '#20c4b5' };
-// The vendors, and the platforms inside each one, in the order Customers shows them (Rob, 22 Dec 2026): [vendor, what it is, colour, its platforms]. A vendor with one platform is a plain door.
+// The vendors, and the platforms inside each one, in the order Customers shows them (22 Dec 2026): [vendor, what it is, colour, its platforms]. A vendor with one platform is a plain door.
 // Snow is part of Flexera, so Snow Atlas and SLM / SPE are in there too
 const VENDORS = [
   ['Flexera', 'Snow and Flexera, from licences to cloud costs', '#ff8a3d', ['Snow Atlas', 'Flexera One', 'IT Visibility', 'Flexera CCO', 'SLM / SPE']],

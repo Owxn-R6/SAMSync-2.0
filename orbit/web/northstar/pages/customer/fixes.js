@@ -52,5 +52,5 @@ function whyThem(c, hot) {
   if (h && (hot || !f)) return say;
   return f ? fixWrong(f, c.th) : scored(c) ? 'Nothing to fix' : inSetup(c) ? 'Being set up' : 'No health score yet';
 }
-// A customer in a short list: their name, one reason, one number. Nothing else (Rob, 22 Dec 2026: "clean, not messy")
+// A customer in a short list: their name, one reason, one number. Nothing else (22 Dec 2026: "clean, not messy")
 const fewRow = (c, why = whyThem(c), num = scored(c) ? thScore(c.th) : '') => `<button class="cl-row" style="--av:${avCol(c.n)}" data-c="${E(c.n)}" data-open="1">${custBadge(c)}<span class="cl-why"><span><b>${E(c.n)}</b>${hotTag(c)}</span><small>${E(why)}</small></span>${num}<span class="chev">›</span></button>`;

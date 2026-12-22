@@ -1,6 +1,6 @@
 -- =============================================================================
 -- 014_password_rules_everyone_rechooses.sql
--- Run ONCE, after the stronger password rules are live (Rob's decision, 15 Dec 2026):
+-- Run ONCE, after the stronger password rules are live (decided 15 Dec 2026):
 -- everyone chooses a new password at their next sign-in to SAMSync or ORBIT, so every
 -- password in use meets the rules in SamSyncOrbit.SharedData/Auth/PasswordRules.cs.
 -- Nobody's current password changes: it still opens the "choose your password" step.

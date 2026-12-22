@@ -1,6 +1,6 @@
 // For developers: shows ORBIT's pages in an ordinary browser, with the real accounts and saving service on a throwaway data folder.
 // Add an email address at the end to see the Azure version, as if Microsoft had signed that person in. The first one becomes the admin.
-// Add a role and a team as well to see it next to SAMSync, as if the admin console had given them those: rob@x.example Admin "SAM Technical"
+// Add a role and a team as well to see it next to SAMSync, as if the admin console had given them those: kim@x.example Admin "SAM Technical"
 // Only this PC can reach it. Never point it at ORBIT's real data folder.
 //   dotnet run --project tools/Orbit.DevServer -- <web folder> <throwaway data folder> [port] [email] [role] [team]
 using System;
