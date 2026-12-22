@@ -121,6 +121,8 @@ public sealed class SigningKeyStartupTests
         {
             b.UseSetting(WebHostDefaults.EnvironmentKey, environment);
             b.UseSetting("CONTAINER_APP_NAME", containerApp);
+            // #218 refuses to start a deployed API with no database before this check runs, so give it one (never connected to)
+            b.UseSetting("ConnectionStrings:Default", "Host=db.invalid;Database=x;Username=x;Password=x");
         });
         Assert.Contains("AUTH_SIGNING_KEY", Assert.ThrowsAny<Exception>(() => app.CreateClient()).ToString());
     }

@@ -101,7 +101,7 @@ public sealed class DocumentStudioTests(WebApplicationFactory<Program> factory) 
     [Fact]
     public async Task Templates_SaveShowWhenRulesRoundTrip_AndRejectUnknownOps()
     {
-        var client = factory.CreateClient();
+        var client = factory.CreateBrowserClient(); // #236: writes need the X-Requested-With header
         const string schemaJson = """
             { "sections": [ { "sectionKey": "scope", "moduleKey": "Sow", "title": "Scope",
               "blocks": [ { "type": "HeadingNarrative", "title": "On-site",
