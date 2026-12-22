@@ -1,5 +1,6 @@
 import React from 'react';
 import type { CustomFieldDefinition } from '../types';
+import { matchesShowWhen } from '../utils/showWhen';
 
 type Answers = Record<string, string | string[]>;
 
@@ -50,6 +51,10 @@ export const TemplateQuestionsCard: React.FC<TemplateQuestionsCardProps> = ({ qu
             const list = Array.isArray(raw) ? raw : raw ? [raw] : [];
             const text = list.join(', ');
             const type = q.fieldType.toLowerCase();
+            const error = type === 'number' ? numberError(text) : null;
+
+            // A bad value stays on screen even when its question no longer applies, so it can be fixed before saving.
+            if (!matchesShowWhen(q.showWhen, current) && !error) return null;
 
             if (type === 'multiselect') {
               return (
@@ -78,7 +83,6 @@ export const TemplateQuestionsCard: React.FC<TemplateQuestionsCardProps> = ({ qu
             }
 
             const options = type === 'yesno' ? ['Yes', 'No'] : type === 'select' ? q.options ?? [] : null;
-            const error = type === 'number' ? numberError(text) : null;
             const shared = {
               id,
               disabled,

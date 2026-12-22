@@ -427,6 +427,7 @@ export interface CustomFieldDefinition {
   label: string;
   fieldType: string;
   answer?: boolean;
+  showWhen?: ShowWhenRule | null;
   defaultValue?: string | null;
   required?: boolean;
   options?: string[] | null;

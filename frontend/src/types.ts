@@ -407,6 +407,18 @@ export interface CustomFieldDefinition {
   options?: string[] | null;
   /** A guided question: saved in SamDocument.answers, not in customFieldsJson. */
   answer?: boolean;
+  /** The questions form only asks when this matches. */
+  showWhen?: ShowWhenRule | null;
+}
+
+/** Matches backend ShowWhenRule. */
+export interface ShowWhenRule {
+  field?: string | null;
+  op?: string | null;
+  value?: string | null;
+  values?: string[] | null;
+  all?: ShowWhenRule[] | null;
+  any?: ShowWhenRule[] | null;
 }
 
 export interface PublishedTemplateSummary {

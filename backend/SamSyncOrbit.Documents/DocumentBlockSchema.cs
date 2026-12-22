@@ -124,6 +124,8 @@ public sealed class CustomFieldDefinition
     public List<string>? Options { get; set; }
     /// <summary>A guided question: its value is saved in the document's answers, not its custom fields.</summary>
     public bool Answer { get; set; }
+    /// <summary>The questions form only asks when this matches; null means always.</summary>
+    public ShowWhenRule? ShowWhen { get; set; }
 }
 
 public sealed class DocumentBlock

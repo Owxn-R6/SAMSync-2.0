@@ -21,8 +21,8 @@ internal static class SowTemplate
 
     private static List<CustomFieldDefinition> Questions()
     {
-        static CustomFieldDefinition Q(string key, string label, string type, string[]? options = null, string? value = null, bool required = false)
-            => new() { Key = key, Label = label, FieldType = type, Options = options?.ToList(), DefaultValue = value, Required = required, Answer = true };
+        static CustomFieldDefinition Q(string key, string label, string type, string[]? options = null, string? value = null, bool required = false, ShowWhenRule? when = null)
+            => new() { ShowWhen = when, Key = key, Label = label, FieldType = type, Options = options?.ToList(), DefaultValue = value, Required = required, Answer = true };
 
         var list = new List<CustomFieldDefinition>
         {
@@ -48,10 +48,13 @@ internal static class SowTemplate
             Q("include_signoff", "Include a signature block", "yesno")
         };
 
-        foreach (var (key, label) in new[] { ("atlas", Atlas), ("itsm", Itsm), ("itv", Itv), ("cmdb", Cmdb), ("journey", "Customer journey") })
+        // Effort is only asked for what's in scope; the customer journey always is.
+        foreach (var (key, label, product) in new[] { ("atlas", Atlas, Atlas), ("itsm", Itsm, Itsm), ("itv", Itv, Itv), ("cmdb", Cmdb, Cmdb), ("journey", "Customer journey", (string?)null) })
         {
-            list.Add(Q($"days_{key}_ih", $"{label}: in hours (days)", "number"));
-            list.Add(Q($"days_{key}_ooh", $"{label}: out of hours (days)", "number"));
+            var inScope = product is null ? null : Has(product);
+            list.Add(Q($"days_{key}_ih", $"{label}: in hours (days)", "number", when: inScope));
+            list.Add(Q($"days_{key}_ooh", $"{label}: out of hours (days)", "number",
+                when: inScope is null ? Yes("ooh_work") : All(inScope, Yes("ooh_work"))));
         }
         return list;
     }

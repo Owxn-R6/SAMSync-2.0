@@ -9,6 +9,24 @@ namespace SamSync.Api.Tests;
 
 public sealed class DocumentGenerationTests(WebApplicationFactory<Program> factory) : IClassFixture<WebApplicationFactory<Program>>
 {
+    [Theory]
+    [InlineData("POST", "/api/documents")]
+    [InlineData("PUT", "/api/documents/doc-001")]
+    public async Task Saving_out_of_range_days_is_a_400_that_names_the_answer(string method, string url)
+    {
+        var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Requested-With", "SamSync");
+        client.DefaultRequestHeaders.Add("X-Dev-Role", "Consultant");
+
+        var res = await client.SendAsync(new HttpRequestMessage(new HttpMethod(method), url)
+        {
+            Content = JsonContent.Create(new { documentName = "X", answers = new Dictionary<string, string> { ["days_atlas_ih"] = "1000" } })
+        });
+
+        Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
+        Assert.Contains("answers.days_atlas_ih must be a number of days from 0 to 999.", await res.Content.ReadAsStringAsync());
+    }
+
     [Fact]
     public async Task GetPublishedTemplates_ReturnsSeededTemplates()
     {

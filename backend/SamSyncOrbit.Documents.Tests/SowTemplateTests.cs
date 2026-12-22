@@ -82,6 +82,19 @@ public class SowTemplateTests
     }
 
     [Fact]
+    public void Days_are_only_asked_for_products_in_scope()
+    {
+        var answers = new Dictionary<string, List<string>> { ["products"] = ["Snow Atlas"] };
+        List<string> Asked() => Schema.CustomFields
+            .Where(f => f.Key.StartsWith("days_") && ShowWhenRule.Matches(f.ShowWhen, answers))
+            .Select(f => f.Key).ToList();
+
+        Assert.Equal(["days_atlas_ih", "days_journey_ih"], Asked());
+        answers["ooh_work"] = ["Yes"];
+        Assert.Equal(["days_atlas_ih", "days_atlas_ooh", "days_journey_ih", "days_journey_ooh"], Asked());
+    }
+
+    [Fact]
     public void There_is_no_money_in_the_template()
     {
         var json = DocumentSchemaJson.SerializeTemplate(Schema);
