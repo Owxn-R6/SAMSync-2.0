@@ -165,13 +165,16 @@ export const CaseDetailPage: React.FC = () => {
             </div>
             {/* ServiceNow ID hidden for now (Owen, ServiceNow test). The sync still saves it. */}
             <div className="form-group">
-              <label>Customer</label>
+              <label htmlFor="case-customer">Customer</label>
               <select
+                id="case-customer"
                 className="select"
                 disabled={!canWrite}
-                value={draft.accountId}
+                value={draft.accountId ?? ''}
                 onChange={(e) => patch({ accountId: e.target.value })}
               >
+                {/* Without this, an unmapped case showed the first account in the list as its customer */}
+                {!draft.accountId && <option value="">Not mapped</option>}
                 {accounts.map((a) => (
                   <option key={a.id} value={a.id}>
                     {a.name}
