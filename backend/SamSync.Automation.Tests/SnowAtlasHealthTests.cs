@@ -392,6 +392,74 @@ public sealed class SnowAtlasHealthTests
         Assert.InRange((int)snap["total"]!, 1240, 1278);
     }
 
+    // Snow Atlas's published computer list has no agent version; only a device's own record does (made-up devices here)
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Poll_ReadsAgentVersionsFromEachDevice_WhenTheListHasNone(bool devicesHaveVersions)
+    {
+        var real = Ctx("t-contoso", "demo-contoso", "demo-secret-contoso", "https://uksouth.snowsoftware.io");
+        var atlas = new DocumentedComputers(devicesHaveVersions);
+        var poll = await Adapter(allowReal: true, (_, _, _) => Task.FromResult<HttpMessageHandler>(atlas))
+            .PollDatasetAsync(real, new ConnectorPollRequest(SnowAtlasDatasets.TechnicalHealth));
+
+        Assert.True(poll.Succeeded, poll.Message);
+        var snap = JsonNode.Parse(Assert.Single(poll.Records).PayloadJson)!.AsObject();
+        Assert.Null(snap["errors"]!["agents"]);
+        Assert.Equal(3, atlas.ListPages);   // 250 devices, 100 a page whatever size is asked for
+        Assert.Equal(84, atlas.Lookups);    // every 3rd of 250
+        Assert.True((bool)snap["agentsSampled"]!);
+        var note = (string)snap["agentsNote"]!;
+        if (devicesHaveVersions)
+        {
+            // Every 5th device has no version; AIX devices are counted apart
+            Assert.Equal((int)snap["agentsChecked"]!, snap["agents"]!.AsObject().Sum(a => (int)a.Value!));
+            Assert.Equal(67, (int)snap["agentsChecked"]!);
+            Assert.Equal(["7.3", "unix 7.0"], snap["agents"]!.AsObject().Select(a => a.Key).Order());
+            Assert.Contains("sample of 84 of ", note);
+            Assert.Contains("17 of the devices checked had no agent version.", note);
+        }
+        else
+        {
+            Assert.Empty(snap["agents"]!.AsObject());
+            Assert.Equal("Agent versions unknown: Snow Atlas gave none for the 84 devices checked.", note);
+        }
+    }
+
+    /// <summary>The computer list and detail shaped as in Snow Atlas's published API, refusing sort; the rest is the made-up one.</summary>
+    private sealed class DocumentedComputers(bool versions) : DelegatingHandler(new MadeUpForAnyHost())
+    {
+        public int ListPages, Lookups;
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            const string path = "/api/sam/estate/v1/computers";
+            var uri = request.RequestUri!;
+            var query = System.Web.HttpUtility.ParseQueryString(uri.Query);
+            if (uri.AbsolutePath == path && query["page_size"] == "500")
+            {
+                if (query["sort"] is not null) return Json(HttpStatusCode.BadRequest, new { error = "unknown parameter" });
+                ListPages++;
+                var page = int.Parse(query["page_number"]!);
+                var items = Enumerable.Range(0, 250).Skip((page - 1) * 100).Take(100)
+                    .Select(i => new { id = i.ToString(), hostName = "PC-" + i, status = "Active", operatingSystem = i % 10 == 0 ? "IBM AIX 7.3" : "Microsoft Windows 11 Pro" });
+                return Json(HttpStatusCode.OK, new { items, pagination = new { page_number = page, page_size = 100, total_pages = 3, total_items = 250 } });
+            }
+
+            if (uri.AbsolutePath.StartsWith(path + "/", StringComparison.Ordinal))
+            {
+                Lookups++;
+                var i = int.Parse(uri.AbsolutePath[(path.Length + 1)..]);
+                return Json(HttpStatusCode.OK, new { id = i.ToString(), clientVersion = !versions || i % 5 == 0 ? null : i % 10 == 6 ? "7.0.1" : "7.3.0", operatingSystem = i % 10 == 6 ? "Oracle Solaris 11" : "Microsoft Windows 11 Pro" });
+            }
+
+            return base.SendAsync(request, cancellationToken);
+        }
+
+        private static Task<HttpResponseMessage> Json(HttpStatusCode code, object body)
+            => Task.FromResult(new HttpResponseMessage(code) { Content = JsonContent.Create(body) });
+    }
+
     private static async Task<string> SignInAsync(HttpClient client, string name)
     {
         using var form = new FormUrlEncodedContent(new Dictionary<string, string>

@@ -1050,6 +1050,7 @@ export interface SnowAtlasReading {
   newestScan: string | null;
   agentsChecked: number | null;
   agents: { version: string; devices: number }[];
+  agentsNote?: string | null;
   extenders: SnowAtlasExtender[];
   latestExtender: string | null;
   connectors: SnowAtlasConnector[];
