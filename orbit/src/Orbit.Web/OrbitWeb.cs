@@ -76,8 +76,9 @@ public static class OrbitWeb
             {
                 var made = new OrbitStore(saving, signIn, setting("ORBIT_FIRST_ADMIN")) { AdminSite = Https(setting("ORBIT_ADMIN_SITE")), SamSyncSite = Https(setting("ORBIT_SAMSYNC_SITE")) };
                 if (from != null) { var feed = new SamSyncCustomers(from); feeds.Add(feed); made.SamSync = feed; }   // SAMSync's customers, read every 5 minutes. Only reads
-                // CAREFUL: practice cases are never raised next to SAMSync's real customers. Until Softcat lets ORBIT write to the real ServiceNow, there's nowhere to raise them there
-                else made.Cases = ServiceNow.Practice(engineFolder);
+                // CAREFUL: practice cases are never raised next to SAMSync's real customers. There a case is only saved for review, never sent (issue #21)
+                if (from != null) made.NotSent = new NotSentList(from).Add;
+                else made.Cases = MadeUpServiceNow.Practice(engineFolder);
                 return made;
             };
             store = make(work, open);

@@ -70,6 +70,7 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
     public DbSet<PlatformConnectionSecret> ConnectionSecrets => Set<PlatformConnectionSecret>();
     public DbSet<PlatformConnectorTestLog> ConnectorTestLogs => Set<PlatformConnectorTestLog>();
     public DbSet<PlatformOutboundSyncJob> OutboundSyncJobs => Set<PlatformOutboundSyncJob>();
+    public DbSet<ServiceNowCodeMapping> ServiceNowCodeMappings => Set<ServiceNowCodeMapping>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -430,6 +431,12 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
         {
             e.ToTable("connector_test_logs", "platform");
             e.HasKey(x => x.Id);
+        });
+
+        modelBuilder.Entity<ServiceNowCodeMapping>(e =>
+        {
+            e.ToTable("servicenow_code_mappings", "platform");
+            e.HasKey(x => new { x.Field, x.Label });
         });
 
         modelBuilder.Entity<PlatformOutboundSyncJob>(e =>

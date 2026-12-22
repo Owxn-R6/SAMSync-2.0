@@ -180,7 +180,7 @@ class MainForm : Form
             string home = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ORBIT-Next");
             string dataFolder = Path.Combine(home, "WebView2");
             string engineFolder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "engine");
-                        store = new OrbitStore(Path.Combine(home, "data")) { Cases = ServiceNow.Practice(engineFolder) };
+                        store = new OrbitStore(Path.Combine(home, "data")) { Cases = MadeUpServiceNow.Practice(engineFolder) };
             // How the raised cases are getting on: first 20 seconds after opening, then every 5 minutes
             following = new System.Threading.Timer(_ => { try { store.FollowCases(DateTime.UtcNow); } catch (Exception) { } }, null, TimeSpan.FromSeconds(20), TimeSpan.FromMinutes(5));
             var env = await CoreWebView2Environment.CreateAsync(null, dataFolder);

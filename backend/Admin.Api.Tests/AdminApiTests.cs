@@ -650,6 +650,28 @@ public sealed class AdminApiTests(WebApplicationFactory<Program> factory) : ICla
     }
 
     [Fact]
+    public async Task ServiceNow_codes_are_saved_and_shown_on_the_not_sent_list()
+    {
+        var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Requested-With", "SamSync");
+        (await client.PostAsJsonAsync("/api/auth/login", new { email = "admin@softcat.com", password = "Password123!" })).EnsureSuccessStatusCode();
+
+        var saved = await client.PutAsJsonAsync("/api/servicenow-codes", new { mappings = new[] { new { field = "state", label = "New", code = "1" } } });
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        var listed = await client.GetFromJsonAsync<JsonObject>("/api/servicenow-codes");
+        Assert.Equal("1", (string?)Assert.Single(listed!["mappings"]!.AsArray())!["code"]);
+
+        foreach (var bad in new[] { new[] { new { field = "owner", label = "a", code = "1" } }, [new { field = "state", label = "New", code = " " }] })
+            Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync("/api/servicenow-codes", new { mappings = bad })).StatusCode);
+
+        var (json, unmapped) = SamSyncOrbit.SharedData.Messaging.ServiceNowCodes.Apply(
+            """{"state":"new","category":"User access","priority":"3"}""",
+            [new() { Field = "state", Label = "New", Code = "1" }]);
+        Assert.Contains("\"state\":\"1\"", json);
+        Assert.Equal(["category: User access"], unmapped);
+    }
+
+    [Fact]
     public async Task Connections_postgres_mode_without_auto_engine_returns_503_for_proxy_endpoints()
     {
         await using var pgFactory = factory.WithWebHostBuilder(builder =>

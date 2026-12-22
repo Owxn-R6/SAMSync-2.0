@@ -33,6 +33,7 @@ import {
 import { readOnlyByDefault } from './connectionDirection';
 import { regionFor, regionLabel, SnowAtlasStep } from './snowAtlas';
 import { ConnectionForm } from './ConnectionForm';
+import { ServiceNowCodes } from './ServiceNowCodes';
 import { PlatformDoors, Trail, VendorDoors } from './VendorCards';
 import { connectionState, isPlatform, platformFor, STATE_TEXT, vendorBySlug } from './vendors';
 import { ReadPreviewOverlay, StepList, TestOutcome } from './SnowAtlasParts';
@@ -992,6 +993,8 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
       {/* =================================================================== */}
       {activeTab === 'operations' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+          <ServiceNowCodes onSaved={() => void loadOperations()} />
+
           <div className="card">
             <div className="card-header">
               <div>
@@ -1080,6 +1083,11 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
                           <summary>Payload</summary>
                           <pre style={{ fontSize: 11.5, whiteSpace: 'pre-wrap', maxWidth: 360 }}>{j.payloadJson}</pre>
                         </details>
+                        {!!j.unmapped?.length && (
+                          <div style={{ fontSize: 11.5, color: 'var(--red-fg)', maxWidth: 360 }}>
+                            No ServiceNow code: {j.unmapped.join(', ')}
+                          </div>
+                        )}
                       </td>
                       <td>
                         <span className={`pill ${statusPillClass(j.status)}`}>

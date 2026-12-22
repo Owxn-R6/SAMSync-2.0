@@ -1,5 +1,5 @@
 # Collects technical health from every Snow Atlas customer and writes the scores for ORBIT's screens.
-#   Demo:  powershell -ExecutionPolicy Bypass -File Run-TechHealth.ps1 -Demo     (starts the fake Snow Atlas and ServiceNow, then stops them)
+#   Demo:  powershell -ExecutionPolicy Bypass -File Run-TechHealth.ps1 -Demo     (starts the fake Snow Atlas, then stops it)
 # Output: web\data\tech-health.json, next to the pages. For demos only: ORBIT itself uses the C# engine in src\Orbit.Core.
 param([switch]$Demo, [string]$Config = '')
 $ErrorActionPreference = 'Stop'
@@ -14,12 +14,11 @@ Import-Module (Join-Path $here 'ServiceNow.psm1') -Force
 $fakes = @()
 if ($Demo) {
   # Fakes left over from an earlier run would serve old demo data: stop them first, then start fresh ones
-  Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match 'Fake(Atlas|ServiceNow)\.ps1' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
-  foreach ($s in 'fake-atlas\FakeAtlas.ps1', 'fake-servicenow\FakeServiceNow.ps1') {
+  Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match 'FakeAtlas\.ps1' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+  foreach ($s in 'fake-atlas\FakeAtlas.ps1') {
     $fakes += Start-Process powershell -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$(Join-Path $here $s)`"" -WindowStyle Hidden -PassThru
   }
   for ($i = 0; $i -lt 60; $i++) { try { Invoke-RestMethod 'http://localhost:8796/extender/Extender_version.json' -TimeoutSec 2 | Out-Null; break } catch { Start-Sleep -Milliseconds 500 } }
-  for ($i = 0; $i -lt 60; $i++) { try { Invoke-WebRequest 'http://localhost:8797/api/now/table/customer_account' -UseBasicParsing -TimeoutSec 2 | Out-Null; break } catch { if ($_.Exception.Response) { break }; Start-Sleep -Milliseconds 500 } }
 }
 try {
   $t0 = Get-Date
@@ -38,7 +37,7 @@ try {
     $target = $(if ($c.targetPct) { [int]$c.targetPct } else { [int]$cfg.defaultTargetPct })
     $h = Get-TechHealth $s $target $credit $seen $life
     # The customer's open ServiceNow cases, matched by its ServiceNow ID (account number)
-    if ($cfg.serviceNow) { $sn = Get-SnCustomerCases $cfg.serviceNow ([string]$c.serviceNowId); $h.serviceNowId = $(if ($sn.account) { $sn.account } else { $c.serviceNowId }); $h.serviceNowSysId = $sn.sysId; $h.serviceNowName = $sn.accountName; $h.cases = @($sn.cases); $h.casesError = $sn.error }
+    if ($Demo) { $sn = Get-SnCustomerCases ([string]$c.serviceNowId); $h.serviceNowId = $(if ($sn.account) { $sn.account } else { $c.serviceNowId }); $h.serviceNowSysId = $sn.sysId; $h.serviceNowName = $sn.accountName; $h.cases = @($sn.cases); $h.casesError = $sn.error }
     $h
   })
   # 4. Trend: keep one score per customer per day (90 days) and compare with a week ago

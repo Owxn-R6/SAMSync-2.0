@@ -41,7 +41,7 @@ static class StoreTests
         Visitor eve = who("eve", "Consultant", "SAM Technical"), oli = who("oli", "Admin", "Delivery"), ann = who("ann", "ReadOnly", "SAM Technical");
         Func<Visitor, object[], Answer> ask = (v, q) => { raw = s.Handle(Json.Write(With(q)), v); return new Answer(raw); };
         // Opens ORBIT again on the same saved work, with a ServiceNow that remembers nothing, as after a restart
-        Action open = () => { var desk = ServiceNow.Practice(engineFolder); sn = desk.IsPractice; sn.Clock = () => at; s = new OrbitStore(work, "samsync") { Cases = desk };
+        Action open = () => { sn = MadeUpServiceNow.Practice(engineFolder); sn.Clock = () => at; s = new OrbitStore(work, "samsync") { Cases = sn };
             eves = ask(eve, new object[] { "op", "enter" }).Text("token"); olis = ask(oli, new object[] { "op", "enter" }).Text("token"); anns = ask(ann, new object[] { "op", "enter" }).Text("token"); };
         open();
         Func<string, string, Dictionary<string, object>> form = (name, issue) => With("op", "case.raise", "token", eves, "key", name, "issue", issue, "title", "It broke", "kind", "Snow Atlas", "priority", "2 - High", "group", "SAM Technical", "assign", "eve", "contact", "Sarah Jones", "msg", "Hi Sarah,\n\nIt broke.", "notes", "Details");
@@ -68,8 +68,8 @@ static class StoreTests
         Check("if ServiceNow's answer is lost, nothing is kept", a.Code == "servicenow" && kept("Litware Inc", "connector|A^active=false^^B") == null && made == 3);
         a = raise("Litware Inc", "connector|A^active=false^^B"); Check("and trying again finds that case instead of making a second", a.Ok && a.Yes("linked") && sn.Made == made);
         a = raise("Contoso Ltd", "connector|Azure (Production)"); Check("one somebody raised by hand is linked too", a.Yes("linked") && a.Text("case", "number") == "CS0019252" && sn.Made == made);
-        foreach (int code in new[] { 401, 403, 429, 500 }) { sn.Broken = code; a = raise("Fabrikam Inc", crm); Check("ServiceNow saying " + code + " is explained, and nothing is kept", a.Code == "servicenow" && a.Text("error").StartsWith("ServiceNow") && kept("Fabrikam Inc", crm) == null); }
-        Check("when ServiceNow can't be asked, the cases stay as they were", s.FollowCases(at) == 0 && Json.Str(kept("Contoso Ltd", crm), "state") == "New"); sn.Broken = 0;
+        sn.Broken = true; a = raise("Fabrikam Inc", crm); Check("ServiceNow not answering is explained, and nothing is kept", a.Code == "servicenow" && a.Text("error").StartsWith("ServiceNow") && kept("Fabrikam Inc", crm) == null);
+        Check("when ServiceNow can't be asked, the cases stay as they were", s.FollowCases(at) == 0 && Json.Str(kept("Contoso Ltd", crm), "state") == "New"); sn.Broken = false;
 
         at = at.AddHours(2); int n = s.FollowCases(at);
         Check("ORBIT follows how each one is getting on", n == 3 && Json.Str(kept("Contoso Ltd", crm), "state") == "Work in Progress" && s.FollowCases(at) == 0);
@@ -104,8 +104,12 @@ static class StoreTests
         Check("a shared server's case is ours, with no message to a customer", a.Ok && sn.OurAccount != "" && send(form("site:SPE site 2", crm), eve).Code == "bad");
         work.Fail = true; a = raise("Adventure Works", crm); work.Fail = false; made = sn.Made; Check("a case that couldn't be saved here is found again next time", a.Code == "disk" && raise("Adventure Works", crm).Yes("linked") && sn.Made == made);
         s.Cases = null; Check("with nowhere to raise them, the pages are told and the service says no", !ask(eve, new object[] { "op", "sync", "token", eves }).Yes("me", "raise") && raise("Tailspin Toys", crm).Code == "denied" && s.FollowCases(at) == 0);
-        Func<string, MadeUpServiceNow, bool> no = (where, practice) => { try { new ServiceNow(where, () => "x", practice); return false; } catch (InvalidOperationException) { return true; } catch (ArgumentException) { return true; } };
-        Check("ORBIT can't be pointed at a real ServiceNow yet, nor the practice one at anywhere else", no("https://softcat.service-now.com", null) && no("https://evil.example", null) && no("https://softcat.service-now.com", new MadeUpServiceNow(file)));
+        // Next to SAMSync: the request goes on the "not sent" list, and no case is made up
+        var listed = new List<(string Customer, NewCase Case)>(); s.NotSent = (customer, asked) => listed.Add((customer, asked)); made = sn.Made;
+        a = raise("Tailspin Toys", crm);
+        Check("with no practice ServiceNow, a case is only saved for review", a.Ok && a.Yes("notSent") && listed.Count == 1 && listed[0].Customer == "Tailspin Toys" && listed[0].Case.Title == "It broke" && sn.Made == made && kept("Tailspin Toys", crm) == null);
+        s.NotSent = (customer, asked) => throw new ServiceNowException("Add a ServiceNow connection in the Admin console first.");
+        Check("and says why when it can't be saved", raise("Tailspin Toys", crm).Code == "servicenow");
     }
 
     // Review packs (ReviewPack.cs)

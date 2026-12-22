@@ -77,7 +77,9 @@ public class OrbitStore
     bool Outside { get { return outside != null; } }
     bool Console { get { return outside == "samsync"; } }   // people are managed in the admin console, not here
     public string AdminSite = "";   // where that is, for admins' menu
-    public ServiceNow Cases;   // where cases are raised (ServiceNow.cs). Null when ORBIT has nowhere to raise them, and the pages then hide the buttons
+    public MadeUpServiceNow Cases;   // the practice ServiceNow, for demos (MadeUpServiceNow.cs). Null next to SAMSync
+    // Next to SAMSync: puts a case for this customer on the Admin console's "not sent" list. With neither this nor Cases, the pages hide the buttons
+    public Action<string, NewCase> NotSent;
     public string SamSyncSite = "";   // where SAMSync is, for the switcher on the logo (everybody next to SAMSync)
     public ISamSyncFeed SamSync;   // SAMSync's customers (SamSyncFeed.cs). Null on a PC
     // Adds SAMSync's customers to an answer, unless the page already has this read (srev is the v it last got)
@@ -475,7 +477,7 @@ public class OrbitStore
         return v != null && v.Count == 4 && new[] { "c", "c2" }.All(k => v.ContainsKey(k) && v[k] is string && Regex.IsMatch((string)v[k], @"\A#[0-9a-fA-F]{6}\z")) && upTo("fl", 3) && upTo("sp", 2);
     }
 
-    // ------------------------------------------------------------ cases (ServiceNow.cs)
+    // ------------------------------------------------------------ cases (MadeUpServiceNow.cs)
     // One open case per problem. ORBIT raises it, follows it until it closes, then uses the next reading to see whether the problem has really gone (Rob, 18 Dec 2026).
     // data.raised[customer][problem key]: number, id (ServiceNow's), title, state, priority, assignedTo, contact, group, raisedAt, by, updatedAt, url, closedAt ("" while it's open),
     //   check  once it's closed: waiting (no reading since), fixed, or still (the problem is still there). "" for our own servers' cases, which have no reading
@@ -503,7 +505,7 @@ public class OrbitStore
             if (Bool(me, "mustChange")) throw new Refused("change", "Choose your own password first.");
             if (Bool(me, "view")) throw new Refused("denied", "Your account can look but not change anything.");
             if (Str(me, "home") != "tech") throw new Refused("denied", "Only SAM Technical can raise cases.");
-            if (Cases == null) throw new Refused("denied", "ORBIT can't raise ServiceNow cases yet. Softcat has to let it first.");
+            if (Cases == null && NotSent == null) throw new Refused("denied", "ORBIT can't raise ServiceNow cases here.");
             if (key.Trim() == "" || key.Length > 200 || issue.Length > 200 || issue.Any(char.IsControl) || (site ? issue != "duj" : !Regex.IsMatch(issue, @"\A(extender|extender-release|connector|agents|coverage|arriving|housekeeping)\|\S"))) throw new Refused("bad", "That request wasn't understood.");
             n = new NewCase { Issue = issue, Title = Words(q, "title", 160, false), Priority = Str(q, "priority"), Category = Words(q, "kind", 80, false), Group = Str(q, "group"), AssignedTo = Words(q, "assign", 80, false), Contact = Words(q, "contact", 120, false), Message = Words(q, "msg", 4000, true), Notes = Words(q, "notes", 8000, true) };
             if (n.Title == "") throw new Refused("bad", "Give the case a subject.");
@@ -515,13 +517,21 @@ public class OrbitStore
             if (!site && health != null && Problem(health, Json.Dict(Bag(Data, "rules"), key), issue) == false) throw new Refused("gone", "That problem has gone since you opened this. Refresh the page.");
             // The account comes from what's saved, never from the page
             string account = Str(Json.Dict(Json.Dict(Bag(Data, "cust"), key), "sn") ?? new Dictionary<string, object>(), "sys");
-            if (Cases.IsPractice != null && account == "") account = site ? Cases.IsPractice.OurAccount : Cases.IsPractice.AccountFor(key);
-            if (account == "") throw new Refused("account", "ORBIT doesn't know this customer's ServiceNow account. Add it in Sources first.");
+            if (Cases != null && account == "") account = site ? Cases.OurAccount : Cases.AccountFor(key);
+            // A request that isn't sent can be kept without one: whoever reviews the list sees it's missing
+            if (account == "" && Cases != null) throw new Refused("account", "ORBIT doesn't know this customer's ServiceNow account. Add it in Sources first.");
             n.Account = account;
             if (!raising.Add(mine)) throw new Refused("taken", "Somebody is raising that one right now.");
         }
         try
         {
+            if (Cases == null)
+            {
+                // Nothing is sent, so there's no case to keep or follow: only the request, on the Admin console's list
+                try { NotSent(key, n); } catch (ServiceNowException e) { throw new Refused("servicenow", e.Message); }
+                lock (gate) { int before = Rev; Log(me, "CaseRequested", "Saved a ServiceNow case request for " + key + ". Not sent", key); Commit(true); a["before"] = before; a["rev"] = Rev; a["notSent"] = true; }
+                return;
+            }
             SnCase got; bool linked;
             // Looks first. If an earlier try got through but its answer was lost, or somebody raised it by hand, that case is used instead of making another
             try { got = Cases.Find(n.Account, issue); linked = got != null; if (!linked) got = Cases.Raise(n); }
@@ -535,13 +545,13 @@ public class OrbitStore
                 Bag(raised, key)[issue] = c;
                 Log(me, "CaseRaised", (linked ? "Linked " : "Raised ") + got.Number + " for " + key, key);
                 Commit(true);
-                a["before"] = before; a["rev"] = Rev; a["case"] = c; a["linked"] = linked; a["practice"] = Cases.IsPractice != null;
+                a["before"] = before; a["rev"] = Rev; a["case"] = c; a["linked"] = linked; a["practice"] = true;
             }
         }
         finally { lock (gate) raising.Remove(mine); }
     }
     Dictionary<string, object> Data { get { return (Dictionary<string, object>)db["data"]; } }
-    static void Copy(SnCase from, Dictionary<string, object> c) { c["state"] = from.State; c["assignedTo"] = from.AssignedTo; c["updatedAt"] = from.Updated; c["url"] = from.Url; }
+    static void Copy(SnCase from, Dictionary<string, object> c) { c["state"] = from.State; c["assignedTo"] = from.AssignedTo; c["updatedAt"] = from.Updated; c["url"] = ""; }
     // What somebody typed, tidied and cut to a sensible length. lines: it may have more than one
     static string Words(Dictionary<string, object> q, string k, int max, bool lines)
     {
@@ -834,7 +844,8 @@ public class OrbitStore
         var d = new Dictionary<string, object>();
         foreach (var k in new[] { "id", "name", "user", "home", "areas", "admin" }) d[k] = p[k];
         d["view"] = Bool(p, "view"); d["console"] = Console && Bool(p, "admin") ? AdminSite : ""; d["samsync"] = Console ? SamSyncSite : "";   // for the switcher on the logo: ORBIT and SAMSync, and the admin console for admins
-        d["raise"] = Cases != null;   // can cases be raised here at all?
+        d["raise"] = Cases != null || NotSent != null;   // can cases be raised here at all?
+        d["notSent"] = Cases == null && NotSent != null;   // raising only saves the request for review
         d["newsSeen"] = Str(p, "newsSeen");   // What's New: the newest update they've seen
         return d;
     }

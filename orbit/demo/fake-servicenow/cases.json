@@ -1,5 +1,5 @@
 {
-  "_about": "DEMO ServiceNow: fictional customer accounts and cases for ORBIT's practice ServiceNow (FakeServiceNow.ps1). Nothing here is real. 'issue' is what ORBIT writes into the case's correlation_id (ORBIT|<problem key>), so each case is tied to exactly one problem.",
+  "_about": "DEMO ServiceNow: fictional customer accounts and cases for ORBIT's practice ServiceNow (MadeUpServiceNow.cs). Nothing here is real. 'issue' is what ORBIT writes into the case's correlation_id (ORBIT|<problem key>), so each case is tied to exactly one problem.",
   "user": "orbit.demo",
   "accounts": [
     { "number": "ACC0010000", "name": "Softcat (internal)",   "cases": [] },

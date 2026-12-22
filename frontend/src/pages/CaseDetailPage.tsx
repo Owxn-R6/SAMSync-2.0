@@ -35,7 +35,7 @@ export const CaseDetailPage: React.FC = () => {
   useUnsavedWarning(dirty);
   const [savedNotice, setSavedNotice] = useState(false);
   const [lookedUp, setLookedUp] = useState(false);
-  const [preview, setPreview] = useState<{ caseId: string; payload: Record<string, string>; missing: string[] }>();
+  const [preview, setPreview] = useState<{ caseId: string; payload: Record<string, string>; missing: string[]; unmapped?: string[] }>();
 
   // A case closed long ago isn't in the regular load, so look through the older ones before saying it doesn't exist.
   const missing = !source;
@@ -115,7 +115,7 @@ export const CaseDetailPage: React.FC = () => {
 
   const handleRaise = async () => {
     try {
-      const res = await apiJson<{ payload: Record<string, string>; missing: string[] }>(
+      const res = await apiJson<{ payload: Record<string, string>; missing: string[]; unmapped?: string[] }>(
         `/cases/${encodeURIComponent(source.id)}/servicenow/raise`, role, { method: 'POST' });
       setPreview({ ...res, caseId: source.id });
     } catch (err) {
@@ -179,6 +179,7 @@ export const CaseDetailPage: React.FC = () => {
           </div>
           <div className="card-body">
             {preview.missing.length > 0 && <p>No value for: {preview.missing.join(', ')}</p>}
+          {!!preview.unmapped?.length && <p>No ServiceNow code for (the label is used): {preview.unmapped.join(', ')}</p>}
             <dl>
               {Object.entries(preview.payload).map(([field, value]) => (
                 <React.Fragment key={field}>

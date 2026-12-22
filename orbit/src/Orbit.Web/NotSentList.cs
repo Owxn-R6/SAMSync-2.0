@@ -1,0 +1,26 @@
+using System.Collections.Generic;
+using Npgsql;
+using NpgsqlTypes;
+
+// Puts a case ORBIT was asked to raise on the Admin console's "Outbound to ServiceNow (not sent)" list, beside SAMSync's own (issue #21).
+// The database function (db/051) is all ORBIT can do there: it picks the connection and account, and the request is always 'NotSent'
+public sealed class NotSentList(NpgsqlDataSource open)
+{
+    public void Add(string customer, NewCase c)
+    {
+        // The same field names as SAMSync's requests (ServiceNowCaseFields.cs)
+        var fields = new Dictionary<string, object> { { "short_description", c.Title }, { "category", c.Category }, { "priority", c.Priority.Substring(0, 1) }, { "assignment_group", c.Group },
+            { "assigned_to", c.AssignedTo }, { "contact", c.Contact }, { "comments", c.Message }, { "work_notes", c.Notes }, { "correlation_id", "ORBIT|" + c.Issue } };
+        try
+        {
+            using var ask = open.CreateCommand("SELECT platform.record_orbit_servicenow_request(@customer, @issue, @fields)");
+            ask.Parameters.AddWithValue("customer", customer);
+            ask.Parameters.AddWithValue("issue", c.Issue);
+            ask.Parameters.AddWithValue("fields", NpgsqlDbType.Jsonb, Json.Write(fields));
+            ask.ExecuteScalar();
+        }
+        // P0001 is the function's own message, written to be read
+        catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.RaiseException) { throw new ServiceNowException(e.MessageText); }
+        catch (NpgsqlException) { throw new ServiceNowException("ORBIT couldn't save the request. Try again in a minute."); }
+    }
+}
