@@ -7,13 +7,22 @@ param(
     [string]$SamSyncSiteAppName = 'ca-samsync-site-dev',
     [string]$OrbitSiteAppName = 'ca-orbit-site-dev',
     [string]$N8nAppName = 'ca-n8n-dev',
-    [string]$AllowedClientIp = '',
+    [string]$AllowedClientIp = $env:ALLOWED_CLIENT_IP,
     [string]$Tag = 'admin-console',
     [string]$GhcrOwner = 'owxn-r6',
+    [switch]$AllowPublicAdmin,
     [switch]$WhatIfOnly
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'secret-args.ps1')
+
+if ([string]::IsNullOrWhiteSpace($AllowedClientIp)) {
+    if (-not $AllowPublicAdmin) {
+        throw 'Set $env:ALLOWED_CLIENT_IP (the VPN CIDR) or pass -AllowedClientIp. To publish the Admin console to the whole internet on purpose, pass -AllowPublicAdmin.'
+    }
+    Write-Warning 'No IP allowlist: the Admin console will be reachable from the whole internet.'
+}
 
 function Invoke-AzOptional {
     param([scriptblock]$Action)
@@ -214,11 +223,11 @@ if ([string]::IsNullOrWhiteSpace($adminExists)) {
         $createArgs += @('--user-assigned', $miInfo.id)
     }
     if (-not [string]::IsNullOrWhiteSpace($ghcrUser) -and -not [string]::IsNullOrWhiteSpace($ghcrPat)) {
-        $createArgs += @('--registry-server', 'ghcr.io', '--registry-username', $ghcrUser, '--registry-password', $ghcrPat)
+        $createArgs += @('--registry-server', 'ghcr.io', '--registry-username', $ghcrUser, '--registry-password', (New-SecretArg $ghcrPat))
     }
     $createArgs += @('--env-vars') + $envVars
 
-    & az @createArgs | Out-Null
+    try { & az @createArgs | Out-Null } finally { Remove-SecretArgFiles }
     if ($LASTEXITCODE -ne 0) { throw "Failed to create '$AdminAppName'." }
 
     $actualRegSecretRef = az containerapp show -g $ResourceGroup -n $AdminAppName --only-show-errors --query "properties.configuration.registries[0].passwordSecretRef" -o tsv 2>$null

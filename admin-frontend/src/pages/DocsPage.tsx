@@ -5,10 +5,12 @@ import {
   Cable,
   CheckCircle2,
   Database,
+  ListChecks,
   Lock,
   type LucideIcon,
   Network,
   Search,
+  Sparkles,
   Terminal,
   Wrench,
   X,
@@ -27,10 +29,13 @@ import {
   DB_SCHEMAS,
   DEV_VS_ENTERPRISE,
   DOC_SECTIONS,
+  FEATURE_ROWS,
   DbSchemaInfo,
   DocSectionId,
   LOCAL_VERIFY_SCRIPT,
+  RELEASE_NOTES,
   REPO_MODULES,
+  ROLE_ROWS,
   RUNBOOK_COMMANDS,
   TOPOLOGY_NODES,
 } from '../docs/docsData';
@@ -42,6 +47,8 @@ interface DocsPageProps {
 }
 
 const SECTION_ICONS: Record<DocSectionId, LucideIcon> = {
+  whatsnew: Sparkles,
+  features: ListChecks,
   architecture: Network,
   database: Database,
   security: Lock,
@@ -108,7 +115,7 @@ export const DocsPage: React.FC<DocsPageProps> = ({ health, onToast }) => {
       <div className="page-header">
         <div>
           <h1>Platform Documentation Library</h1>
-          <p>Architecture topology, PostgreSQL schema boundaries, security controls, container operations, and code maintenance.</p>
+          <p>What's new, features and roles, architecture, database boundaries, security controls, container operations, and code maintenance.</p>
         </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
           <span className={`pill ${health?.mode === 'postgres' ? (health.databaseConnected ? 'pill-green' : 'pill-red') : 'pill-info'}`}>
@@ -207,6 +214,87 @@ export const DocsPage: React.FC<DocsPageProps> = ({ health, onToast }) => {
                 <h2 style={{ margin: '0 0 4px', fontSize: 18, fontWeight: 600 }}>{activeMeta.title}</h2>
                 <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: 13.5 }}>{activeMeta.subtitle}</p>
               </div>
+
+              {effectiveSection === 'whatsnew' && (
+                  <div className="card">
+                    <div className="card-header">
+                      <h3 className="card-title">Changes</h3>
+                    </div>
+                    <div className="table-wrap">
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>Status</th>
+                            <th>Change</th>
+                            <th>Details</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {RELEASE_NOTES.map((row) => (
+                            <tr key={row.title}>
+                              <td><span className={`pill ${row.status === 'Released' ? 'pill-green' : 'pill-amber'}`}>{row.status}</span></td>
+                              <td><strong>{row.title}</strong></td>
+                              <td>{row.detail}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+              )}
+
+              {effectiveSection === 'features' && (
+                <>
+                  <div className="card">
+                    <div className="card-header">
+                      <h3 className="card-title">Features (pending release)</h3>
+                    </div>
+                    <div className="table-wrap">
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>Area</th>
+                            <th>What it does</th>
+                            <th>Who</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {FEATURE_ROWS.map((row) => (
+                            <tr key={row.area}>
+                              <td><strong>{row.area}</strong></td>
+                              <td>{row.what}</td>
+                              <td>{row.who}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                  <div className="card">
+                    <div className="card-header">
+                      <h3 className="card-title">Roles and permissions</h3>
+                    </div>
+                    <div className="table-wrap">
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>Action</th>
+                            <th>Roles</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {ROLE_ROWS.map((row) => (
+                            <tr key={row.action}>
+                              <td>{row.action}</td>
+                              <td>{row.roles}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </>
+              )}
 
               {effectiveSection === 'architecture' && (
                 <>
@@ -443,7 +531,7 @@ export const DocsPage: React.FC<DocsPageProps> = ({ health, onToast }) => {
 
                   <div className="card">
                     <div className="card-header">
-                      <h3 className="card-title">Migration Ledger (`db/001` -&gt; `db/012`)</h3>
+                      <h3 className="card-title">Migration Ledger (`db/001` -&gt; `db/040`)</h3>
                     </div>
                     <div className="table-wrap">
                       <table>
@@ -494,8 +582,13 @@ export const DocsPage: React.FC<DocsPageProps> = ({ health, onToast }) => {
                         <tbody>
                           <tr>
                             <td><strong>User Session &amp; Cross-App Impersonation</strong></td>
-                            <td>Shared HMAC signed cookie (<code>AUTH_SIGNING_KEY</code>) + single-use <code>shared.impersonation_handoffs</code> nonce</td>
+                            <td>HMAC signed cookie with its own key derived from <code>AUTH_SIGNING_KEY</code>; sign-out ends all sessions; single-use <code>shared.impersonation_handoffs</code> nonce</td>
                             <td><code>Admin.Api</code> issues; <code>SamSync.Api</code> &amp; <code>Orbit.Api</code> consume &amp; audit</td>
+                          </tr>
+                          <tr>
+                            <td><strong>Admin Console Changes</strong></td>
+                            <td>Require the <code>X-Requested-With</code> header as well as a same-site cookie</td>
+                            <td><code>Admin.Api</code></td>
                           </tr>
                           <tr>
                             <td><strong>Internal Service Mesh Auth</strong></td>

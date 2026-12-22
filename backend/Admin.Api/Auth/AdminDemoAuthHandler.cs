@@ -7,7 +7,7 @@ namespace Admin.Api.Auth;
 
 /// <summary>
 /// Registered only when ConnectionStrings:Default is empty (local demo / test mode).
-/// Defaults to the seeded Admin user (Owen Harrison) and honours X-Demo-Role for RBAC testing.
+/// Defaults to the seeded Admin user (Sam Taylor) and honours X-Demo-Role for RBAC testing.
 /// </summary>
 public sealed class AdminDemoAuthHandler(
     IOptionsMonitor<AuthenticationSchemeOptions> options,
@@ -28,8 +28,8 @@ public sealed class AdminDemoAuthHandler(
         var claims = new List<Claim>
         {
             new(ClaimTypes.NameIdentifier, DemoAdminId.ToString()),
-            new(ClaimTypes.Name, "Owen Harrison"),
-            new(ClaimTypes.Email, "OwenHa@softcat.com"),
+            new(ClaimTypes.Name, "Sam Taylor"),
+            new(ClaimTypes.Email, "sam.taylor@example.com"),
             new(ClaimTypes.Role, role),
             new("app_role", role),
         };

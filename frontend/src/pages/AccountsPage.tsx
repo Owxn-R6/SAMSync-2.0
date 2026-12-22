@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Building2, Plus, Search, X } from 'lucide-react';
 import { SortFilterHead } from '../components/TableControls';
@@ -10,10 +10,23 @@ import { MAX_HOT_TEXT_LENGTH } from '../data/hotCustomers';
 import { useToast } from '../context/ToastContext';
 import { BILLING_SCHEDULES, PLATFORMS, locationAfterPlatformChange, locationsFor } from '../data/accountFieldOptions';
 import { ACCOUNT_STATUS_FILTERS, AccountStatusFilter, matchesStatus, retiredSummary } from '../data/accountStatus';
-import { Account } from '../types';
+import { Account, SupportCase } from '../types';
 import { SavedViews } from '../components/SavedViews';
+import { apiJson } from '../api/client';
+import { NO_TOUCH_DAYS, noTouchSince } from '../data/activities';
+import { MineToggle } from '../components/MineToggle';
+import { isMyAccount, useMe } from '../data/mine';
+import { HEALTH_DOT, healthSummary, useAccountHealth } from '../components/accountHealth';
+import { LitBar } from '../components/LitBar';
 
-const accountColumns: TableColumn<Account>[] = [
+/** Open cases per account id: active, not vendor cases (those are counted under our own case). */
+export const openCaseCounts = (cases: SupportCase[]): Map<string, number> => {
+  const counts = new Map<string, number>();
+  for (const c of cases) if (c.isActive && !c.isVendorCase && c.accountId) counts.set(c.accountId, (counts.get(c.accountId) ?? 0) + 1);
+  return counts;
+};
+
+const accountColumns = (openCases: Map<string, number>): TableColumn<Account>[] => [
   { key: 'name', label: 'Account Name', value: (a) => a.name },
   { key: 'platform', label: 'Platform', value: (a) => a.platform },
   { key: 'location', label: 'Platform Location', value: (a) => a.platformLocation },
@@ -21,12 +34,16 @@ const accountColumns: TableColumn<Account>[] = [
   { key: 'itxm', label: 'ITXM Specialist', value: (a) => a.itxmSpecialist },
   { key: 'managed', label: 'Managed Service', value: (a) => a.isManagedService },
   { key: 'analyst', label: 'Analyst Aligned', value: (a) => a.intelligenceAnalyst },
+  { key: 'owner', label: 'Support Owner', value: (a) => a.samSupportOwner },
+  { key: 'openCases', label: 'Open Cases', value: (a) => openCases.get(a.id) ?? 0, type: 'number' },
   { key: 'hot', label: 'HOT', value: (a) => (a.isHotCustomer ? 'HOT' : '') },
 ];
 
 export const AccountsPage: React.FC = () => {
-  const { can } = useRole();
-  const { accounts, renewals, addAccount } = useSamSyncData();
+  const { can, role } = useRole();
+  const { accounts, renewals, cases, addAccount } = useSamSyncData();
+  const openCases = useMemo(() => openCaseCounts(cases), [cases]);
+  const health = useAccountHealth(role);
   const { showToast } = useToast();
   const navigate = useNavigate();
 
@@ -34,6 +51,32 @@ export const AccountsPage: React.FC = () => {
   const [platformFilter, setPlatformFilter] = useState('All');
   // Retired customers (left the service, data kept for reporting) are hidden unless asked for.
   const [statusFilter, setStatusFilter] = useState<AccountStatusFilter>('active');
+
+  // Account id to latest activity date. Null until loaded, so the filter can't call every account untouched.
+  const [lastTouch, setLastTouch] = useState<Record<string, string> | null>(null);
+  const [noTouchDays, setNoTouchDays] = useState(0);
+  useEffect(() => {
+    apiJson<Record<string, string>>('/activities/last-touch', role)
+      .then(setLastTouch)
+      .catch(() => setLastTouch(null));
+  }, [role]);
+  // Health sorts by score, so ascending puts Red first; the filter matches the words, e.g. "red"
+  const columns = useMemo<TableColumn<Account>[]>(
+    () => [
+      ...accountColumns(openCases),
+      { key: 'lastTouch', label: 'Last Touch', value: (a) => lastTouch?.[a.id], type: 'date' },
+      {
+        key: 'health',
+        label: 'Health',
+        type: 'number',
+        value: (a) => health[a.id]?.score,
+        filterValue: (a) => (health[a.id] ? `${health[a.id].rag} ${health[a.id].score}` : ''),
+      },
+    ],
+    [openCases, lastTouch, health]
+  );
+  const [mineOnly, setMineOnly] = useState(false);
+  const me = useMe();
 
   const [showCreate, setShowCreate] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -58,13 +101,16 @@ export const AccountsPage: React.FC = () => {
 
   const platforms = ['All', ...Array.from(new Set(accounts.map((a) => a.platform)))];
 
-  const hasFilters = search.trim() !== '' || platformFilter !== 'All' || statusFilter !== 'active';
+  const hasFilters =
+    search.trim() !== '' || platformFilter !== 'All' || statusFilter !== 'active' || noTouchDays !== 0 || mineOnly;
   const activeAccounts = accounts.filter((a) => !a.isRetired);
   const retiredCount = accounts.length - activeAccounts.length;
   const clearFilters = () => {
     setSearch('');
     setPlatformFilter('All');
     setStatusFilter('active');
+    setNoTouchDays(0);
+    setMineOnly(false);
   };
 
   const filtered = accounts
@@ -73,10 +119,12 @@ export const AccountsPage: React.FC = () => {
         a.name.toLowerCase().includes(search.toLowerCase()) ||
         (a.serviceNowId ?? '').toLowerCase().includes(search.toLowerCase());
       const matchesPlatform = platformFilter === 'All' || a.platform === platformFilter;
-      return matchesSearch && matchesPlatform && matchesStatus(a, statusFilter);
+      const matchesTouch = !noTouchDays || !lastTouch || noTouchSince(lastTouch[a.id], noTouchDays);
+      const matchesMine = !mineOnly || isMyAccount(me, a);
+      return matchesSearch && matchesPlatform && matchesStatus(a, statusFilter) && matchesTouch && matchesMine;
     });
 
-  const table = useTableControls(filtered, accountColumns, { key: 'name', direction: 'asc' });
+  const table = useTableControls(filtered, columns, { key: 'name', direction: 'asc' });
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -159,10 +207,14 @@ export const AccountsPage: React.FC = () => {
         <div className="kpi-card">
           <div className="kpi-label">Managed Service</div>
           <div className="kpi-value">{activeAccounts.filter((a) => a.isManagedService).length}</div>
+          <LitBar value={activeAccounts.filter((a) => a.isManagedService).length} total={activeAccounts.length} />
+          <div className="kpi-sub">Of {activeAccounts.length} active</div>
         </div>
         <div className="kpi-card">
           <div className="kpi-label">HOT Customers</div>
           <div className="kpi-value">{activeAccounts.filter((a) => a.isHotCustomer).length}</div>
+          <LitBar value={activeAccounts.filter((a) => a.isHotCustomer).length} total={activeAccounts.length} />
+          <div className="kpi-sub">Of {activeAccounts.length} active</div>
         </div>
         <div className="kpi-card">
           <div className="kpi-label">Tracked Renewals</div>
@@ -209,13 +261,30 @@ export const AccountsPage: React.FC = () => {
                   </option>
                 ))}
               </select>
+              <select
+                className="select"
+                aria-label="Filter accounts by last touch"
+                disabled={!lastTouch}
+                value={noTouchDays}
+                onChange={(e) => setNoTouchDays(Number(e.target.value))}
+              >
+                <option value={0}>Last touch: Any</option>
+                {NO_TOUCH_DAYS.map((d) => (
+                  <option key={d} value={d}>
+                    No touch in {d} days
+                  </option>
+                ))}
+              </select>
+              <MineToggle id="my-accounts" label="My accounts" checked={mineOnly} onChange={setMineOnly} />
               <SavedViews
                 page="accounts"
-                current={{ search, platformFilter, statusFilter, columns: table.filters, sort: table.sort }}
+                current={{ search, platformFilter, statusFilter, noTouchDays, mineOnly, columns: table.filters, sort: table.sort }}
                 onApply={(v) => {
                   setSearch(v.search);
                   setPlatformFilter(v.platformFilter);
                   setStatusFilter(v.statusFilter);
+                  setNoTouchDays(v.noTouchDays ?? 0);
+                  setMineOnly(v.mineOnly ?? false);
                   table.restore(v.columns, v.sort);
                 }}
               />
@@ -273,11 +342,33 @@ export const AccountsPage: React.FC = () => {
                         {acc.isManagedService ? 'Yes' : '—'}
                       </td>
                       <td>{acc.intelligenceAnalyst}</td>
+                      <td>{acc.samSupportOwner}</td>
+                      <td>
+                        {openCases.get(acc.id) ? (
+                          <Link to={`/accounts/${acc.id}`} className="table-link">
+                            {openCases.get(acc.id)}
+                          </Link>
+                        ) : (
+                          <span style={{ color: 'var(--muted)' }}>0</span>
+                        )}
+                      </td>
                       <td>
                         {acc.isHotCustomer ? (
                           <span className="status-inline">
                             <span className="status-dot dot-red" aria-hidden="true" />
                             <span>HOT</span>
+                          </span>
+                        ) : (
+                          <span style={{ color: 'var(--muted)' }}>—</span>
+                        )}
+                      </td>
+                      <td className="mono-id">{lastTouch?.[acc.id] ?? '—'}</td>
+                      <td>
+                        {health[acc.id] ? (
+                          <span className="status-inline" title={healthSummary(health[acc.id])}>
+                            <span className={`status-dot ${HEALTH_DOT[health[acc.id].rag]}`} aria-hidden="true" />
+                            <span>{health[acc.id].rag}</span>
+                            <span className="mono-id">{health[acc.id].score}</span>
                           </span>
                         ) : (
                           <span style={{ color: 'var(--muted)' }}>—</span>

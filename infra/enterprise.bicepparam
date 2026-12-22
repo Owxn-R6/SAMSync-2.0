@@ -12,6 +12,7 @@ param postgresSkuName = 'Standard_D2ds_v4'
 param postgresStorageSizeGb = 128
 param minReplicas = 1
 param logDailyCapGb = '5'
+param alertEmail = readEnvironmentVariable('ALERT_EMAIL', '')
 
 // Enable full Enterprise isolation and PaaS services
 param enableAcr = true

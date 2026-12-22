@@ -25,4 +25,35 @@ describe('sanitizeHtml', () => {
       '<a>a</a><a>b</a>',
     );
   });
+
+  it('removes script links however the scheme is written', () => {
+    expect(
+      sanitizeHtml(
+        '<a href="java\tscript:void(0)">a</a><a href="java&#10;script:void(0)">b</a><a href="&#1;javascript:void(0)">c</a><a href="vbscript:x">d</a>',
+      ),
+    ).toBe('<a>a</a><a>b</a><a>c</a><a>d</a>');
+  });
+
+  it('removes forms and their controls but keeps the text', () => {
+    expect(
+      sanitizeHtml(
+        '<form action="https://example.com"><p>Text</p><input type="password"><button formaction="https://example.com">Go</button></form>',
+      ),
+    ).toBe('<p>Text</p>Go');
+  });
+
+  it('removes SVG and MathML', () => {
+    expect(
+      sanitizeHtml('<p>ok</p><svg><a><animate attributeName="href" values="x"></animate>t</a></svg><math><mi>x</mi></math>'),
+    ).toBe('<p>ok</p>');
+  });
+
+  it('keeps everyday formatting, relative and mail links, and inline images', () => {
+    const html =
+      '<div style="padding: 10px;" data-x="1" aria-label="n"><h3>T</h3><ul><li><em>a</em></li></ul>' +
+      '<table><tbody><tr><td colspan="2">c</td></tr></tbody></table>' +
+      '<a href="/accounts" target="_blank" rel="noopener">r</a><a href="#top">h</a><a href="mailto:a@example.com">m</a>' +
+      '<img src="data:image/png;base64,iVBORw0KGgo=" alt="i" width="10"></div>';
+    expect(sanitizeHtml(html)).toBe(html);
+  });
 });

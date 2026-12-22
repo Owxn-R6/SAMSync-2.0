@@ -399,6 +399,7 @@ public static class DefaultPowerAppsTemplateSeeder
                             new() { Label = "Author", ValueTemplate = "{{consultant_name}}" },
                             new() { Label = "Date", ValueTemplate = "{{document_date}}" },
                             new() { Label = "Document Status", ValueTemplate = "{{document_status}}" },
+                            new() { Label = "Version", ValueTemplate = "{{document_version}}" },
                             new() { Label = "Sensitivity", ValueTemplate = "{{document_sensitivity}}" }
                         ]
                     }

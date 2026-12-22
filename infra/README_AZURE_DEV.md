@@ -68,6 +68,17 @@ This applies:
 
 ---
 
+## Alerts
+
+`monitoring.bicep` adds alerts for app restarts and 5xx responses, Postgres CPU, storage and failed connections, and the log daily cap at 80%. Set `$env:ALERT_EMAIL` before `deploy-dev.ps1` to have them emailed; without it they only show in the portal. To add them to an existing environment without redeploying the apps (this watches the four SAMSync apps; pass `appNames` to watch others):
+
+```powershell
+az deployment group create -g <resource-group> --template-file infra/monitoring.bicep `
+  --parameters logAnalyticsName=<workspace> postgresServerName=<server> alertEmail=<address>
+```
+
+---
+
 ## Keeping the apps warm during working hours
 
 On the Consumption plan every app scales to zero when nobody uses it, so the first visit of the day waits for a cold start. The user-facing apps (`ca-samsync-api-dev`, `ca-samsync-site-dev`, `ca-orbit-api-dev`, `ca-orbit-site-dev`, `ca-admin-dev`) have a cron scale rule that holds one replica from 7am to 7pm UK time, Monday to Friday. Outside that window they still scale to zero, and a request still wakes them.
@@ -76,3 +87,13 @@ On the Consumption plan every app scales to zero when nobody uses it, so the fir
 - **Live apps, no full redeploy:** run `.\infra\set-work-hours-dev.ps1`. It only changes the scale rules (each app gets a new revision). Use `-Start '0 7 * * *' -End '0 19 * * *'` to include weekends, or `-Off` to go back to scale to zero all day.
 
 A replica held up by the cron rule is billed at the active rate. One 0.25 vCPU / 0.5 GiB app warm for 12 hours on weekdays is roughly 240,000 vCPU-seconds and 475,000 GiB-seconds a month, before the monthly free grant of 180,000 vCPU-seconds and 360,000 GiB-seconds per subscription. The PDF renderer (1 vCPU / 2 GiB) and the background workers stay scale to zero.
+
+---
+
+## First admin accounts
+
+No names are kept in the repo. SAMSync's API gives a temporary password (`AUTH_BOOTSTRAP_PASSWORD`, to be changed at first sign-in) to each address in `Bootstrap:AdminEmails`, and creates an Admin account for an address that doesn't exist yet. Accounts that already have a password are left alone. With the setting empty, nothing happens.
+
+```powershell
+az containerapp update -g <resource group> -n ca-samsync-api-dev --set-env-vars "Bootstrap__AdminEmails=first@example.com,second@example.com"
+```

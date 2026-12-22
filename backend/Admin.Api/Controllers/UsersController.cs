@@ -187,35 +187,40 @@ public sealed class UsersController(
 
         // The password row points at the user row, and the model doesn't link the two, so EF Core
         // could write them in either order. Save the user first, both inside one transaction.
-        await using var tx = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(ct) : null;
-        db.Users.Add(user);
-        await db.SaveChangesAsync(ct);
-
-        db.LocalCredentials.Add(new SharedLocalCredential
+        // Issue #29: a retried connection replays the whole transaction, from a clean change tracker
+        await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
         {
-            UserId = user.Id,
-            PasswordHash = PasswordHashing.HashPassword(tempPassword),
-            MustChangePassword = payload.MustChangePassword,
-            FailedAttempts = 0,
-            PasswordUpdatedAt = now,
-            UpdatedAt = now,
-        });
+            db.ChangeTracker.Clear();
+            await using var tx = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(ct) : null;
+            db.Users.Add(user);
+            await db.SaveChangesAsync(ct);
 
-        db.AuditLogs.Add(new SharedAuditLog
-        {
-            Id = Guid.NewGuid(),
-            ActorUserId = CurrentAdminId(),
-            SourceApp = "admin",
-            Action = "UserCreated",
-            EntitySchema = "shared",
-            EntityTable = "users",
-            EntityId = user.Id,
-            DiffJson = JsonSerializer.Serialize(new { user.Email, user.AppRole }, JsonOptions),
-            OccurredAt = now,
-        });
+            db.LocalCredentials.Add(new SharedLocalCredential
+            {
+                UserId = user.Id,
+                PasswordHash = PasswordHashing.HashPassword(tempPassword),
+                MustChangePassword = payload.MustChangePassword,
+                FailedAttempts = 0,
+                PasswordUpdatedAt = now,
+                UpdatedAt = now,
+            });
 
-        await db.SaveChangesAsync(ct);
-        if (tx is not null) await tx.CommitAsync(ct);
+            db.AuditLogs.Add(new SharedAuditLog
+            {
+                Id = Guid.NewGuid(),
+                ActorUserId = CurrentAdminId(),
+                SourceApp = "admin",
+                Action = "UserCreated",
+                EntitySchema = "shared",
+                EntityTable = "users",
+                EntityId = user.Id,
+                DiffJson = JsonSerializer.Serialize(new { user.Email, user.AppRole }, JsonOptions),
+                OccurredAt = now,
+            });
+
+            await db.SaveChangesAsync(ct);
+            if (tx is not null) await tx.CommitAsync(ct);
+        });
 
         return Created($"/api/users/{user.Id}", new
         {
@@ -287,6 +292,7 @@ public sealed class UsersController(
         var duplicate = await db.Users.AnyAsync(u => u.Id != id && u.Email == email && u.ArchivedAt == null, ct);
         if (duplicate) return Conflict(new { error = $"Another user already uses '{email}'." });
 
+        if (entity.AppRole != normalizedRole || (entity.IsActive && !payload.IsActive)) entity.SessionVersion++;
         entity.FullName = payload.FullName.Trim();
         entity.Email = email;
         entity.AppRole = normalizedRole;
@@ -357,6 +363,7 @@ public sealed class UsersController(
         if (entity is null) return NotFound(new { error = "User not found." });
 
         entity.IsActive = false;
+        entity.SessionVersion++;
         entity.ArchivedAt = now;
         entity.UpdatedAt = now;
 
@@ -444,6 +451,7 @@ public sealed class UsersController(
             cred.UpdatedAt = now;
         }
 
+        user.SessionVersion++;
         db.AuditLogs.Add(new SharedAuditLog
         {
             Id = Guid.NewGuid(),
@@ -568,105 +576,111 @@ public sealed class UsersController(
             }
         }
 
-        var accessRequest = await db.AccessRequests.FirstOrDefaultAsync(r => r.Id == id, ct);
-        if (accessRequest is null) return NotFound(new { error = "Access request not found." });
-        if (!string.Equals(accessRequest.Status, "Pending", StringComparison.OrdinalIgnoreCase))
+        // Issue #29: a retried connection replays the whole transaction, reading everything again
+        return await db.Database.CreateExecutionStrategy().ExecuteAsync<IActionResult>(async () =>
         {
-            return Conflict(new { error = $"Access request has already been {accessRequest.Status.ToLowerInvariant()}." });
-        }
+            db.ChangeTracker.Clear();
+            var accessRequest = await db.AccessRequests.FirstOrDefaultAsync(r => r.Id == id, ct);
+            if (accessRequest is null) return NotFound(new { error = "Access request not found." });
+            if (!string.Equals(accessRequest.Status, "Pending", StringComparison.OrdinalIgnoreCase))
+            {
+                return Conflict(new { error = $"Access request has already been {accessRequest.Status.ToLowerInvariant()}." });
+            }
 
-        var finalRole = AdminPolicies.AllRoles.FirstOrDefault(r => string.Equals(r, request?.AssignedRole?.Trim(), StringComparison.OrdinalIgnoreCase))
-                        ?? AdminPolicies.AllRoles.FirstOrDefault(r => string.Equals(r, accessRequest.RequestedRole, StringComparison.OrdinalIgnoreCase))
-                        ?? "ReadOnly";
+            var finalRole = AdminPolicies.AllRoles.FirstOrDefault(r => string.Equals(r, request?.AssignedRole?.Trim(), StringComparison.OrdinalIgnoreCase))
+                            ?? AdminPolicies.AllRoles.FirstOrDefault(r => string.Equals(r, accessRequest.RequestedRole, StringComparison.OrdinalIgnoreCase))
+                            ?? "ReadOnly";
 
-        // A new user row must be saved before its password row (see Create), so both go in one transaction
-        await using var tx = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(ct) : null;
-        var existingUser = await db.Users.FirstOrDefaultAsync(u => u.Email == accessRequest.Email, ct);
-        if (existingUser is null)
-        {
-            existingUser = new SharedUser
+            // A new user row must be saved before its password row (see Create), so both go in one transaction
+            await using var tx = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(ct) : null;
+            var existingUser = await db.Users.FirstOrDefaultAsync(u => u.Email == accessRequest.Email, ct);
+            if (existingUser is null)
+            {
+                existingUser = new SharedUser
+                {
+                    Id = Guid.NewGuid(),
+                    FullName = accessRequest.FullName,
+                    Email = accessRequest.Email,
+                    AppRole = finalRole,
+                    TeamName = accessRequest.TeamName,
+                    IsActive = true,
+                    CreatedAt = now,
+                    UpdatedAt = now,
+                };
+                db.Users.Add(existingUser);
+                await db.SaveChangesAsync(ct);
+            }
+            else
+            {
+                existingUser.SessionVersion++; // new role and password
+                existingUser.FullName = accessRequest.FullName;
+                existingUser.AppRole = finalRole;
+                if (!string.IsNullOrWhiteSpace(accessRequest.TeamName))
+                {
+                    if (ResolveSubRole(accessRequest.TeamName, existingUser.SubRole).Error is not null) existingUser.SubRole = null; // the old team's sub-role
+                    existingUser.TeamName = accessRequest.TeamName;
+                }
+                existingUser.IsActive = true;
+                existingUser.ArchivedAt = null;
+                existingUser.UpdatedAt = now;
+            }
+
+            var passwordHash = PasswordHashing.HashPassword(tempPassword);
+            var cred = await db.LocalCredentials.FirstOrDefaultAsync(c => c.UserId == existingUser.Id, ct);
+            if (cred is null)
+            {
+                db.LocalCredentials.Add(new SharedLocalCredential
+                {
+                    UserId = existingUser.Id,
+                    PasswordHash = passwordHash,
+                    MustChangePassword = true,
+                    FailedAttempts = 0,
+                    PasswordUpdatedAt = now,
+                    UpdatedAt = now,
+                });
+            }
+            else
+            {
+                cred.PasswordHash = passwordHash;
+                cred.MustChangePassword = true;
+                cred.FailedAttempts = 0;
+                cred.LockedUntil = null;
+                cred.PasswordUpdatedAt = now;
+                cred.UpdatedAt = now;
+            }
+
+            var actorId = CurrentAdminId();
+            accessRequest.Status = "Approved";
+            accessRequest.ReviewedByUserId = actorId;
+            accessRequest.ReviewedAt = now;
+            accessRequest.ReviewNote = NullIfBlank(request?.ReviewNote);
+            accessRequest.UpdatedAt = now;
+
+            db.AuditLogs.Add(new SharedAuditLog
             {
                 Id = Guid.NewGuid(),
-                FullName = accessRequest.FullName,
-                Email = accessRequest.Email,
-                AppRole = finalRole,
-                TeamName = accessRequest.TeamName,
-                IsActive = true,
-                CreatedAt = now,
-                UpdatedAt = now,
-            };
-            db.Users.Add(existingUser);
-            await db.SaveChangesAsync(ct);
-        }
-        else
-        {
-            existingUser.FullName = accessRequest.FullName;
-            existingUser.AppRole = finalRole;
-            if (!string.IsNullOrWhiteSpace(accessRequest.TeamName))
-            {
-                if (ResolveSubRole(accessRequest.TeamName, existingUser.SubRole).Error is not null) existingUser.SubRole = null; // the old team's sub-role
-                existingUser.TeamName = accessRequest.TeamName;
-            }
-            existingUser.IsActive = true;
-            existingUser.ArchivedAt = null;
-            existingUser.UpdatedAt = now;
-        }
-
-        var passwordHash = PasswordHashing.HashPassword(tempPassword);
-        var cred = await db.LocalCredentials.FirstOrDefaultAsync(c => c.UserId == existingUser.Id, ct);
-        if (cred is null)
-        {
-            db.LocalCredentials.Add(new SharedLocalCredential
-            {
-                UserId = existingUser.Id,
-                PasswordHash = passwordHash,
-                MustChangePassword = true,
-                FailedAttempts = 0,
-                PasswordUpdatedAt = now,
-                UpdatedAt = now,
+                ActorUserId = actorId,
+                SourceApp = "admin",
+                Action = "AccessRequestApproved",
+                EntitySchema = "shared",
+                EntityTable = "access_requests",
+                EntityId = accessRequest.Id,
+                DiffJson = JsonSerializer.Serialize(new { email = existingUser.Email, assignedRole = finalRole, userId = existingUser.Id }, JsonOptions),
+                OccurredAt = now,
             });
-        }
-        else
-        {
-            cred.PasswordHash = passwordHash;
-            cred.MustChangePassword = true;
-            cred.FailedAttempts = 0;
-            cred.LockedUntil = null;
-            cred.PasswordUpdatedAt = now;
-            cred.UpdatedAt = now;
-        }
 
-        var actorId = CurrentAdminId();
-        accessRequest.Status = "Approved";
-        accessRequest.ReviewedByUserId = actorId;
-        accessRequest.ReviewedAt = now;
-        accessRequest.ReviewNote = NullIfBlank(request?.ReviewNote);
-        accessRequest.UpdatedAt = now;
+            await db.SaveChangesAsync(ct);
+            if (tx is not null) await tx.CommitAsync(ct);
 
-        db.AuditLogs.Add(new SharedAuditLog
-        {
-            Id = Guid.NewGuid(),
-            ActorUserId = actorId,
-            SourceApp = "admin",
-            Action = "AccessRequestApproved",
-            EntitySchema = "shared",
-            EntityTable = "access_requests",
-            EntityId = accessRequest.Id,
-            DiffJson = JsonSerializer.Serialize(new { email = existingUser.Email, assignedRole = finalRole, userId = existingUser.Id }, JsonOptions),
-            OccurredAt = now,
-        });
-
-        await db.SaveChangesAsync(ct);
-        if (tx is not null) await tx.CommitAsync(ct);
-
-        return Ok(new
-        {
-            requestId = accessRequest.Id,
-            userId = existingUser.Id,
-            email = existingUser.Email,
-            fullName = existingUser.FullName,
-            assignedRole = finalRole,
-            temporaryPassword = tempPassword,
+            return Ok(new
+            {
+                requestId = accessRequest.Id,
+                userId = existingUser.Id,
+                email = existingUser.Email,
+                fullName = existingUser.FullName,
+                assignedRole = finalRole,
+                temporaryPassword = tempPassword,
+            });
         });
     }
 
@@ -795,8 +809,8 @@ public sealed class UsersController(
                     Action: "ImpersonationHandoffIssued",
                     ImpersonationSessionId: sessionId.ToString(),
                     AdminUserId: adminGuid.Value.ToString(),
-                    AdminFullName: User.Identity?.Name ?? "Owen Harrison",
-                    AdminEmail: User.FindFirstValue(ClaimTypes.Email) ?? "OwenHa@softcat.com",
+                    AdminFullName: User.Identity?.Name ?? "Sam Taylor",
+                    AdminEmail: User.FindFirstValue(ClaimTypes.Email) ?? "sam.taylor@example.com",
                     TargetUserId: targetUser.Id.ToString(),
                     TargetFullName: targetUser.FullName,
                     TargetEmail: targetUser.Email,

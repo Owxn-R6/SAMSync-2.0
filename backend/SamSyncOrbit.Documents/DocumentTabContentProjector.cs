@@ -26,6 +26,11 @@ public static class DocumentTabContentProjector
     /// <summary>Longest value a single template field may hold.</summary>
     public const int MaxTemplateFieldLength = 2000;
 
+    /// <summary>Key of the guided-question answers (key to text, or key to a list of texts).</summary>
+    public const string AnswersKey = "answers";
+    public const int MaxAnswers = 200;
+    public const int MaxAnswerItems = 50;
+
     /// <summary>
     /// Template tags that SAMSync has no other field for. The document page edits them by
     /// tag name and they are printed as typed. KEEP IN STEP with
@@ -125,6 +130,37 @@ public static class DocumentTabContentProjector
 
         return null;
     }
+    /// <summary>Returns a validation error for an answers value, or null when it is fine.</summary>
+    public static string? ValidateAnswers(JsonElement answers)
+    {
+        if (answers.ValueKind != JsonValueKind.Object)
+        {
+            return "answers must be an object of answer keys and text or lists of text.";
+        }
+
+        var count = 0;
+        foreach (var prop in answers.EnumerateObject())
+        {
+            if (++count > MaxAnswers) return $"answers can hold at most {MaxAnswers} entries.";
+            if (!ShowWhenRule.AnswerKeyRegex().IsMatch(prop.Name))
+            {
+                return $"answers has an invalid key '{Truncate(prop.Name, 80)}'.";
+            }
+            var items = prop.Value.ValueKind == JsonValueKind.Array ? prop.Value.EnumerateArray().ToList() : [prop.Value];
+            if (items.Count > MaxAnswerItems) return $"answers.{prop.Name} has more than {MaxAnswerItems} items.";
+            foreach (var item in items)
+            {
+                if (item.ValueKind != JsonValueKind.String) return $"answers.{prop.Name} must be text or a list of text.";
+                if ((item.GetString() ?? string.Empty).Length > MaxTemplateFieldLength)
+                {
+                    return $"answers.{prop.Name} is longer than {MaxTemplateFieldLength} characters.";
+                }
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>
     /// Applies whichever tab keys the JSON object holds. It can be called once per stored
     /// column (signoff_json, assessment_metrics_json) or once with all tab fields together.
@@ -167,6 +203,27 @@ public static class DocumentTabContentProjector
         if (TryGetObject(content, TemplateFieldsKey, out var fields))
         {
             ApplyTemplateFields(fields, input);
+        }
+
+        if (TryGetObject(content, AnswersKey, out var answers))
+        {
+            ApplyAnswers(answers, input);
+        }
+    }
+
+    private static void ApplyAnswers(JsonElement answers, DocumentModelInput input)
+    {
+        // Saves are validated; this re-checks so old or hand-edited rows can't print more than allowed.
+        foreach (var prop in answers.EnumerateObject().Take(MaxAnswers))
+        {
+            if (!ShowWhenRule.AnswerKeyRegex().IsMatch(prop.Name)) continue;
+            var items = prop.Value.ValueKind == JsonValueKind.Array ? prop.Value.EnumerateArray().ToList() : [prop.Value];
+            input.Answers[prop.Name] = items
+                .Where(i => i.ValueKind == JsonValueKind.String)
+                .Select(i => Truncate(i.GetString()!.Trim(), MaxTemplateFieldLength))
+                .Where(v => v.Length > 0)
+                .Take(MaxAnswerItems)
+                .ToList();
         }
     }
 

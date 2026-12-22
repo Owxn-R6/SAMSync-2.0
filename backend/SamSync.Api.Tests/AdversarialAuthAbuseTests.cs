@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Hosting;
 using SamSyncOrbit.SharedData.Auth;
 using System.Net;
 using System.Net.Http.Json;
@@ -20,6 +21,83 @@ namespace SamSync.Api.Tests;
 /// <summary>Issue #14: rate limits on the sign-in endpoints, API client secret lockout, and no email enumeration.</summary>
 public sealed class AdversarialAuthAbuseTests(WebApplicationFactory<Program> factory) : IClassFixture<WebApplicationFactory<Program>>
 {
+    [Theory]
+    [InlineData("Production", null)]
+    [InlineData("Staging", null)]
+    [InlineData("Development", "ca-samsync-dev")] // Azure dev runs as Development
+    public void Startup_without_a_database_is_refused_outside_local_development(string environment, string? containerAppName)
+    {
+        using var app = factory.WithWebHostBuilder(b =>
+        {
+            b.UseEnvironment(environment);
+            b.UseSetting("ConnectionStrings:Default", "");
+            b.UseSetting("CONTAINER_APP_NAME", containerAppName);
+        });
+
+        var error = Assert.Throws<InvalidOperationException>(() => app.CreateClient());
+        Assert.Contains("ConnectionStrings:Default must be set", error.Message);
+    }
+
+    [Fact]
+    public async Task Local_development_still_starts_without_a_database()
+    {
+        using var app = factory.WithWebHostBuilder(b =>
+        {
+            b.UseEnvironment("Development");
+            b.UseSetting("ConnectionStrings:Default", "");
+        });
+
+        var res = await app.CreateClient().GetAsync("/api/auth/me");
+        Assert.Equal(System.Net.HttpStatusCode.OK, res.StatusCode);
+    }
+
+    private async Task<HttpResponseMessage> PostAttachment(string fileName, string contentType, string dataUrl)
+    {
+        var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Dev-Role", "Consultant");
+        client.DefaultRequestHeaders.Add("X-Requested-With", "SamSync");
+        return await client.PostAsJsonAsync("/api/notes", new
+        {
+            entityType = "Account",
+            entityId = "attachment-test",
+            body = "x",
+            attachments = new[] { new { id = "a1", fileName, contentType, dataUrl, fileSizeBytes = 1 } },
+        });
+    }
+
+    [Theory]
+    [InlineData("a.pdf", "application/pdf", "javascript:alert(1)")]
+    [InlineData("a.pdf", "application/pdf", "https://example.com/a.pdf")]
+    [InlineData("a.html", "text/html", "data:text/html;base64,PGI+")]
+    [InlineData("a.svg", "image/svg+xml", "data:image/svg+xml;base64,PHN2Zz4=")]
+    [InlineData("a.png", "image/png", "data:text/html;base64,PGI+")] // URL does not match the declared type
+    [InlineData("a.exe", "image/png", "data:image/png;base64,iVBORw==")]
+    [InlineData("../a.png", "image/png", "data:image/png;base64,iVBORw==")]
+    [InlineData("a\u202Egnp.png", "image/png", "data:image/png;base64,iVBORw==")]
+    [InlineData("a.png", "image/png", "data:image/png;base64,not base64!")]
+    public async Task Unsafe_note_attachment_is_refused(string fileName, string contentType, string dataUrl)
+        => Assert.Equal(HttpStatusCode.BadRequest, (await PostAttachment(fileName, contentType, dataUrl)).StatusCode);
+
+    [Fact]
+    public async Task Oversized_note_attachment_is_refused()
+    {
+        var dataUrl = "data:application/pdf;base64," + Convert.ToBase64String(new byte[5 * 1024 * 1024 + 1]);
+        Assert.Equal(HttpStatusCode.BadRequest, (await PostAttachment("a.pdf", "application/pdf", dataUrl)).StatusCode);
+    }
+
+    [Theory]
+    [InlineData("Shot.PNG", "image/png")]
+    [InlineData("quote (v2).pdf", "application/pdf")]
+    [InlineData("export.csv", "application/vnd.ms-excel")]
+    public async Task Allowed_note_attachment_is_saved_with_its_real_size(string fileName, string contentType)
+    {
+        var res = await PostAttachment(fileName, contentType, $"data:{contentType};base64,iVBORw==");
+
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        var note = await res.Content.ReadFromJsonAsync<System.Text.Json.Nodes.JsonObject>();
+        Assert.Equal(4, (long)note!["attachments"]![0]!["fileSizeBytes"]!);
+    }
+
     private static int _nextAddress = 10;
 
     /// <summary>A client that looks like it comes from its own public address, so tests don't share a limit.</summary>
@@ -89,6 +167,74 @@ public sealed class AdversarialAuthAbuseTests(WebApplicationFactory<Program> fac
         }
 
         Assert.Equal(HttpStatusCode.TooManyRequests, last!.StatusCode);
+    }
+
+    private static HttpRequestMessage WithCredentials(string id, string secret, bool basic = false)
+    {
+        var req = new HttpRequestMessage(HttpMethod.Get, "/api/accounts");
+        if (basic)
+        {
+            req.Headers.Authorization = new("Basic", Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes($"{id}:{secret}")));
+        }
+        else
+        {
+            req.Headers.Add("X-Client-Id", id);
+            req.Headers.Add("X-Client-Secret", secret);
+        }
+
+        return req;
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Made_up_client_credentials_are_limited_per_address_on_any_route(bool basic)
+    {
+        var client = ClientFromOwnAddress();
+        for (var i = 0; i < AuthRateLimits.ClientCredentialsPerMinute; i++)
+        {
+            var res = await client.SendAsync(WithCredentials($"made-up-{basic}-{i}", "nope", basic));
+            Assert.Equal(HttpStatusCode.Unauthorized, res.StatusCode);
+        }
+
+        var limited = await client.SendAsync(WithCredentials($"made-up-{basic}-last", "nope", basic));
+        Assert.Equal(HttpStatusCode.TooManyRequests, limited.StatusCode);
+    }
+
+    [Fact]
+    public async Task One_client_id_is_limited_across_addresses()
+    {
+        for (var i = 0; i < AuthRateLimits.ClientCredentialsPerMinute; i++)
+        {
+            var res = await ClientFromOwnAddress().SendAsync(WithCredentials("made-up-shared", "nope"));
+            Assert.NotEqual(HttpStatusCode.TooManyRequests, res.StatusCode);
+        }
+
+        var limited = await ClientFromOwnAddress().SendAsync(WithCredentials("made-up-shared", "nope"));
+        Assert.Equal(HttpStatusCode.TooManyRequests, limited.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_working_client_is_not_limited_and_revoking_it_still_works_at_once()
+    {
+        var entry = new SharedApiClient
+        {
+            Id = Guid.NewGuid(),
+            Name = "Busy",
+            ClientId = "sam_cli_busy",
+            SecretHash = PasswordHashing.HashPassword("right"),
+        };
+        factory.Services.GetRequiredService<SamSync.Api.Data.InMemoryStore>().ApiClients.Add(entry);
+        var client = ClientFromOwnAddress();
+        for (var i = 0; i < AuthRateLimits.ClientCredentialsPerMinute * 2; i++)
+        {
+            var res = await client.SendAsync(WithCredentials("sam_cli_busy", "right"));
+            Assert.NotEqual(HttpStatusCode.TooManyRequests, res.StatusCode);
+            Assert.NotEqual(HttpStatusCode.Unauthorized, res.StatusCode);
+        }
+
+        entry.SecretHash = PasswordHashing.HashPassword("rotated");
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.SendAsync(WithCredentials("sam_cli_busy", "right"))).StatusCode);
     }
 
     [Theory]

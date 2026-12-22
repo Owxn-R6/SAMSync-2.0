@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useUnsavedWarning } from '../hooks/useUnsavedWarning';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   Archive,
   ArchiveRestore,
@@ -19,8 +20,11 @@ import { fetchWithFallback } from '../api/client';
 import { useRole } from '../auth/RoleContext';
 import { DeleteAccountDialog, HotChangeDialog, RetireAccountDialog } from '../components/AccountLifecycleDialogs';
 import { HotHistoryTable } from '../components/HotHistoryTable';
+import { AccountTimeline } from '../components/AccountTimeline';
+import { useRecordDraft } from '../components/useRecordDraft';
 import { daysBetween, MAX_HOT_TEXT_LENGTH } from '../data/hotCustomers';
 import { CommentThread } from '../components/CommentThread';
+import { ActivitiesCard } from '../components/ActivitiesCard';
 import { PeopleListsDialog } from '../components/PeopleListsDialog';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
@@ -39,18 +43,31 @@ import {
 import { orbitAccountUrl, useOrbitSite } from '../components/orbitLink';
 import { OrbitIndicatorsCard } from '../components/OrbitIndicatorsCard';
 import { useOrbitIndicators } from '../components/orbitIndicators';
+import { AccountHealthBadge } from '../components/AccountHealthBadge';
+import { useAccountHealth } from '../components/accountHealth';
 import { SnowAtlasCard } from '../components/SnowAtlasCard';
 import { useSnowAtlas } from '../components/snowAtlas';
 import { casesForAccount } from '../data/accountCases';
 import { VendorRef } from '../components/VendorRef';
-import { accountCaseColumns, caseLastUpdated, caseNextAction } from '../data/caseColumns';
+import { accountCaseColumns, caseLastUpdated, caseNextAction, casePriorityTone } from '../data/caseColumns';
 import { ClosedCasesRow } from '../components/ClosedCasesRow';
 import { SortFilterHead } from '../components/TableControls';
 import { useTableControls } from '../components/useTableControls';
 import { formatTableDate } from '../utils/tableControls';
 import { retiredSummary } from '../data/accountStatus';
-import { Account, AccountContact, AccountProduct, AccountRenewal, ConsultancyProject, HotCustomerPeriod, SamDocument } from '../types';
+import {
+  Account,
+  AccountContact,
+  AccountProduct,
+  AccountRenewal,
+  ConsultancyProject,
+  HotCustomerPeriod,
+  RENEWAL_OUTCOMES,
+  RenewalOutcome,
+  SamDocument,
+} from '../types';
 import { TableColumn } from '../utils/tableControls';
+import { localDate } from '../utils/localDate';
 
 type AccountTab =
   | 'summary'
@@ -61,13 +78,22 @@ type AccountTab =
   | 'snowatlas'
   | 'documents'
   | 'cases'
-  | 'hot';
+  | 'hot'
+  | 'timeline';
 
 const accountContactColumns: TableColumn<AccountContact>[] = [
   { key: 'name', label: 'Name', value: (c) => `${c.fullName} ${c.email ?? ''}` },
   { key: 'role', label: 'Role', value: (c) => c.accountPermission },
   { key: 'flag', label: 'Flag', value: (c) => (c.flagOnHealthcheck ? '90d+' : 'Active') },
 ];
+
+const OUTCOME_BADGE: Record<RenewalOutcome, string> = {
+  Open: 'badge-blue',
+  Renewed: 'badge-green',
+  'At risk': 'badge-amber',
+  Lost: 'badge-red',
+  Deferred: 'badge-gray',
+};
 
 const linkedRenewal = (renewals: AccountRenewal[], p: AccountProduct) =>
   renewals.find((r) => r.id === p.renewalId || r.applicableProductIds.includes(p.id));
@@ -131,7 +157,9 @@ export const AccountDetailPage: React.FC = () => {
     projects,
     documents,
     cases,
+    loadClosedCases,
     notes,
+    users,
     updateAccount,
     setAccountRetired,
     deleteAccount,
@@ -148,10 +176,12 @@ export const AccountDetailPage: React.FC = () => {
   // ORBIT's technical health and engagement for this customer, exactly as ORBIT saved them
   const orbitIndicators = useOrbitIndicators(sourceAccount ? id : undefined, role);
   const snowAtlas = useSnowAtlas(sourceAccount ? id : undefined, role);
-  const [draft, setDraft] = useState<Account | undefined>(sourceAccount);
-  const [dirty, setDirty] = useState(false);
+  const { draft, setDraft, dirty, setDirty, markSaved, changedElsewhere } = useRecordDraft(sourceAccount);
+  useUnsavedWarning(dirty);
   const [savedNotice, setSavedNotice] = useState(false);
-  const [tab, setTab] = useState<AccountTab>('summary');
+  // ?tab=renewals is how the data quality page links straight to a renewal
+  const [searchParams] = useSearchParams();
+  const [tab, setTab] = useState<AccountTab>(searchParams.get('tab') === 'renewals' ? 'renewals' : 'summary');
   // Retire (Admin, Lead, CJT) and delete (Admin) ask first in a dialog.
   const [lifecycleDialog, setLifecycleDialog] = useState<'retire' | 'delete' | null>(null);
 
@@ -165,12 +195,6 @@ export const AccountDetailPage: React.FC = () => {
   const [managingLists, setManagingLists] = useState(false);
   const [peopleListsVersion, setPeopleListsVersion] = useState(0);
 
-  useEffect(() => {
-    if (sourceAccount) {
-      setDraft({ ...sourceAccount });
-      setDirty(false);
-    }
-  }, [sourceAccount]);
 
   const canWrite = can('accounts:write');
   const canRetire = can('accounts:retire');
@@ -179,8 +203,13 @@ export const AccountDetailPage: React.FC = () => {
   // Declared before the not-found return below so the hooks run in the same order on every render.
   const handleSave = async () => {
     if (!canWrite || !draft) return;
-    await updateAccount(draft);
-    setDirty(false);
+    try {
+      await updateAccount(draft);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to save account.', 'error');
+      return;
+    }
+    markSaved(draft);
     setSavedNotice(true);
     showToast(`Saved account "${draft.name}"`);
   };
@@ -189,6 +218,8 @@ export const AccountDetailPage: React.FC = () => {
   const [hotHistory, setHotHistory] = useState<HotCustomerPeriod[]>([]);
   const [hotDialog, setHotDialog] = useState<'on' | 'off' | null>(null);
   const hotKey = `${sourceAccount?.isHotCustomer}:${sourceAccount?.hotSince ?? ''}:${sourceAccount?.hotReason ?? ''}`;
+  // Re-read after a save that changes HOT, the biggest signal; other changes show on the next visit
+  const health = useAccountHealth(role, id ?? '', hotKey);
   useEffect(() => {
     if (!id) return;
     let cancelled = false;
@@ -256,6 +287,11 @@ export const AccountDetailPage: React.FC = () => {
   const [showClosedCases, setShowClosedCases] = useState(false);
   const shownCases = useMemo(() => (showClosedCases ? myCases : myCases.filter((c) => c.isActive)), [myCases, showClosedCases]);
   const caseTable = useTableControls(shownCases, accountCaseColumns);
+  // This tab counts and lists all of the customer's cases, including closed ones the regular load leaves out.
+  useEffect(() => {
+    if (tab === 'cases' && id) void loadClosedCases(id).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per visit to the tab, not on every context change
+  }, [tab, id]);
   const tabContacts = useMemo(() => contacts.filter((c) => c.accountId === id), [contacts, id]);
   const tabProducts = useMemo(() => accountProducts.filter((p) => p.accountId === id), [accountProducts, id]);
   const tabRenewals = useMemo(() => renewals.filter((r) => r.accountId === id), [renewals, id]);
@@ -306,7 +342,7 @@ export const AccountDetailPage: React.FC = () => {
   };
 
   const startNewRenewal = () => {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = localDate();
     setEditingRenewal({
       id: `ren-${Date.now()}`,
       accountId: sourceAccount.id,
@@ -323,6 +359,10 @@ export const AccountDetailPage: React.FC = () => {
       note: '',
       applicableProductIds: [],
       productAllocations: [],
+      ownerUserId: '',
+      nextAction: '',
+      nextActionDue: '',
+      outcome: 'Open',
     });
   };
 
@@ -358,12 +398,16 @@ export const AccountDetailPage: React.FC = () => {
   const handleSaveRenewal = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingRenewal) return;
-    await upsertRenewal(editingRenewal);
-    setEditingRenewal(null);
+    try {
+      await upsertRenewal(editingRenewal);
+      setEditingRenewal(null);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to save renewal.', 'error');
+    }
   };
 
   const startNewContact = () => {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = localDate();
     setEditingContact({
       id: `cnt-${Date.now()}`,
       accountId: sourceAccount.id,
@@ -463,12 +507,18 @@ export const AccountDetailPage: React.FC = () => {
               <Flame size={12} /> HOT
             </span>
           )}
+          {id && <AccountHealthBadge health={health[id]} />}
           {sourceAccount.isRetired && (
             <span className="badge badge-gray" title={retiredSummary(sourceAccount)}>
               <Archive size={12} /> Retired
             </span>
           )}
           {dirty && <span className="badge badge-amber">Unsaved Changes</span>}
+          {changedElsewhere && (
+            <span className="badge badge-red" role="status" title="Someone else or a sync updated this record. Saving will overwrite their change; Discard shows it.">
+              Changed elsewhere
+            </span>
+          )}
           {savedNotice && !dirty && <span className="badge badge-green">Saved</span>}
         </div>
 
@@ -608,7 +658,17 @@ export const AccountDetailPage: React.FC = () => {
             HOT
           </button>
         )}
+        <button
+          className={`tab-btn ${tab === 'timeline' ? 'active' : ''}`}
+          onClick={() => setTab('timeline')}
+        >
+          Timeline
+        </button>
       </div>
+
+      {tab === 'timeline' && (
+        <AccountTimeline key={sourceAccount.id} accountId={sourceAccount.id} hotHistory={hotHistory} onOpenTab={setTab} />
+      )}
 
       {/* TAB 1: 3-Column Account Summary matching SAMSync_1.0.mp4 */}
       {tab === 'summary' && (
@@ -770,7 +830,9 @@ export const AccountDetailPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Column 2: Timeline & Attachments */}
+          {/* Column 2: Activities, then Timeline & Attachments */}
+          <div>
+          <ActivitiesCard key={sourceAccount.id} accountId={sourceAccount.id} canWrite={canWrite} />
           <div className="card">
             <div className="card-header">
               <h3>Timeline ({myNotes.length})</h3>
@@ -785,6 +847,7 @@ export const AccountDetailPage: React.FC = () => {
                 canWrite={canWrite}
               />
             </div>
+          </div>
           </div>
 
           {/* Column 3: Primary Contact + Contacts Subgrid */}
@@ -944,6 +1007,36 @@ export const AccountDetailPage: React.FC = () => {
                           {ren.note}
                         </div>
                       )}
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', fontSize: 12.5, marginBottom: 8 }}>
+                        <span className={`badge ${OUTCOME_BADGE[ren.outcome ?? 'Open']}`}>{ren.outcome ?? 'Open'}</span>
+                        <span>Owner: {ren.ownerName || 'none'}</span>
+                        {ren.nextAction && (
+                          <span>
+                            Next: {ren.nextAction}
+                            {ren.nextActionDue && (
+                              <>
+                                {' '}by{' '}
+                                <span className={ren.nextActionDue < localDate() ? 'badge badge-red' : 'mono-id'}>
+                                  {ren.nextActionDue}
+                                </span>
+                              </>
+                            )}
+                          </span>
+                        )}
+                      </div>
+                      <details style={{ marginBottom: 8 }}>
+                        <summary style={{ cursor: 'pointer', fontSize: 12.5 }}>
+                          Follow-ups ({notes.filter((n) => n.entityType === 'Renewal' && n.entityId === ren.id).length})
+                        </summary>
+                        <CommentThread
+                          entityType="Renewal"
+                          entityId={ren.id}
+                          notes={notes.filter((n) => n.entityType === 'Renewal' && n.entityId === ren.id)}
+                          onAddNote={addNote}
+                          onDeleteNote={deleteNote}
+                          canWrite={canWrite}
+                        />
+                      </details>
                       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                         {ren.applicableProductIds.length === 0 ? (
                           <span style={{ fontSize: 12, color: 'var(--muted)' }}>
@@ -1039,12 +1132,12 @@ export const AccountDetailPage: React.FC = () => {
               <SortFilterHead table={projectTable} />
               <tbody>
                 {projectTable.rows.map((p) => (
-                  <tr
-                    key={p.id}
-                    className="clickable"
-                    onClick={() => navigate(`/consultancy/${p.id}`)}
-                  >
-                    <td style={{ fontWeight: 600, color: 'var(--accent)' }}>{p.projectName}</td>
+                  <tr key={p.id}>
+                    <td style={{ fontWeight: 600, color: 'var(--accent)' }}>
+                      <Link to={`/consultancy/${p.id}`} className="table-link">
+                        {p.projectName}
+                      </Link>
+                    </td>
                     <td>{p.workType}</td>
                     <td>{p.consultant}</td>
                     <td>
@@ -1232,12 +1325,12 @@ export const AccountDetailPage: React.FC = () => {
               <SortFilterHead table={docTable} />
               <tbody>
                 {docTable.rows.map((d) => (
-                  <tr
-                    key={d.id}
-                    className="clickable"
-                    onClick={() => navigate(`/documents/${d.id}`)}
-                  >
-                    <td style={{ fontWeight: 600, color: 'var(--accent)' }}>{d.documentName}</td>
+                  <tr key={d.id}>
+                    <td style={{ fontWeight: 600, color: 'var(--accent)' }}>
+                      <Link to={`/documents/${d.id}`} className="table-link">
+                        {d.documentName}
+                      </Link>
+                    </td>
                     <td>{d.format}</td>
                     <td>{d.projectName}</td>
                     <td>{d.consultant}</td>
@@ -1273,9 +1366,11 @@ export const AccountDetailPage: React.FC = () => {
                 <SortFilterHead table={caseTable} />
                 <tbody>
                   {caseTable.rows.map((c) => (
-                    <tr key={c.id} className="clickable" onClick={() => navigate(`/cases/${c.id}`)}>
+                    <tr key={c.id}>
                       <td style={{ fontWeight: 600, color: 'var(--accent)' }}>
-                        {c.caseNumber}
+                        <Link to={`/cases/${c.id}`} className="table-link">
+                          {c.caseNumber}
+                        </Link>
                         {c.isVendorCase && (
                           <span className="badge badge-amber" style={{ marginLeft: 6 }} title="Vendor case">
                             Vendor
@@ -1290,7 +1385,7 @@ export const AccountDetailPage: React.FC = () => {
                       <td>{c.assignedUser}</td>
                       <td>{c.state}</td>
                       <td>
-                        <span className={`badge ${c.priority === 'P1' ? 'badge-red' : 'badge-amber'}`}>{c.priority}</span>
+                        <span className={`badge badge-${casePriorityTone(c.priority)}`}>{c.priority}</span>
                       </td>
                       <td className="ai-next-action" title={caseNextAction(c)}>{caseNextAction(c)}</td>
                       <td>{formatTableDate(c.openedAt)}</td>
@@ -1353,7 +1448,7 @@ export const AccountDetailPage: React.FC = () => {
                       type="date"
                       className="input"
                       disabled={!canWrite || !sourceAccount.isHotCustomer}
-                      max={new Date().toISOString().slice(0, 10)}
+                      max={localDate()}
                       value={draft.hotSince?.slice(0, 10) ?? ''}
                       onChange={(e) => e.target.value && patch({ hotSince: e.target.value })}
                     />
@@ -1535,6 +1630,55 @@ export const AccountDetailPage: React.FC = () => {
                       onChange={(e) =>
                         setEditingRenewal({ ...editingRenewal, note: e.target.value })
                       }
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label htmlFor="renewal-owner">Owner</label>
+                    <select
+                      id="renewal-owner"
+                      className="input"
+                      value={editingRenewal.ownerUserId ?? ''}
+                      onChange={(e) => setEditingRenewal({ ...editingRenewal, ownerUserId: e.target.value })}
+                    >
+                      <option value="">No owner</option>
+                      {users.map((u) => (
+                        <option key={u.id} value={u.id}>
+                          {u.fullName}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="form-group">
+                    <label htmlFor="renewal-outcome">Outcome</label>
+                    <select
+                      id="renewal-outcome"
+                      className="input"
+                      value={editingRenewal.outcome ?? 'Open'}
+                      onChange={(e) => setEditingRenewal({ ...editingRenewal, outcome: e.target.value as RenewalOutcome })}
+                    >
+                      {RENEWAL_OUTCOMES.map((o) => (
+                        <option key={o}>{o}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="form-group">
+                    <label htmlFor="renewal-next-action">Next action</label>
+                    <input
+                      id="renewal-next-action"
+                      className="input"
+                      maxLength={500}
+                      value={editingRenewal.nextAction ?? ''}
+                      onChange={(e) => setEditingRenewal({ ...editingRenewal, nextAction: e.target.value })}
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label htmlFor="renewal-next-action-due">Next action due</label>
+                    <input
+                      id="renewal-next-action-due"
+                      type="date"
+                      className="input"
+                      value={editingRenewal.nextActionDue ?? ''}
+                      onChange={(e) => setEditingRenewal({ ...editingRenewal, nextActionDue: e.target.value })}
                     />
                   </div>
                 </div>

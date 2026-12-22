@@ -167,6 +167,26 @@ export interface AccountRenewal {
   note: string;
   applicableProductIds: string[];
   productAllocations: RenewalProductAllocation[];
+  /** Issue #136: the accountable SAMSync user's id, or empty. */
+  ownerUserId?: string;
+  /** The owner's name. Read-only. */
+  ownerName?: string;
+  nextAction?: string;
+  /** yyyy-MM-dd, or empty. */
+  nextActionDue?: string;
+  outcome?: RenewalOutcome;
+}
+
+/** Issue #136: how a renewal ended up, or Open while it's being worked. */
+export const RENEWAL_OUTCOMES = ['Open', 'Renewed', 'At risk', 'Lost', 'Deferred'] as const;
+export type RenewalOutcome = (typeof RENEWAL_OUTCOMES)[number];
+
+/** A renewal whose follow-up still matters: it has a due next action and isn't settled. */
+export const renewalNeedsFollowUp = (r: AccountRenewal): boolean =>
+  !!r.nextActionDue && (r.outcome ?? 'Open') !== 'Renewed' && r.outcome !== 'Lost';
+export interface DataQualityReport {
+  total: number;
+  checks: { key: string; label: string; count: number; items: { id: string; name: string; link: string }[] }[];
 }
 
 export interface ConsultancyProject {
@@ -316,6 +336,18 @@ export interface AtlasSettings {
   historicSoftwareUsageMeteringMonths: number;
 }
 
+/** Issue #137: a document's review state and sign-off. */
+export interface DocumentReview {
+  status: 'In review' | 'Changes requested' | 'Approved';
+  submittedBy?: string | null;
+  submittedByUserId?: string | null;
+  submittedAt?: string | null;
+  reviewedBy?: string | null;
+  reviewedAt?: string | null;
+  note?: string | null;
+  snapshotId?: string | null;
+}
+
 export interface SamDocument {
   id: string;
   documentName: string;
@@ -337,6 +369,8 @@ export interface SamDocument {
   templateId?: string | null;
   customFieldsJson?: string;
   frozenSnapshotId?: string | null;
+  /** Issue #137: review state and sign-off. Read-only; changed through the review endpoints. */
+  review?: DocumentReview | null;
   generatedFileName: string;
   orderReference: string;
   purchaseOrderNumber: string;
@@ -359,6 +393,8 @@ export interface SamDocument {
   atlasSettings: AtlasSettings;
   /** Template fields with no other home, keyed by template tag. See data/templateFieldGroups.ts. */
   templateFields: Record<string, string>;
+  /** Guided-question answers (#202) that switch template blocks on/off and fill {{answers.key}}. No editor yet. */
+  answers?: Record<string, string | string[]>;
 }
 
 export interface CustomFieldDefinition {
@@ -402,6 +438,10 @@ export interface DocumentPreviewResponse {
 export interface DocumentSnapshotSummary {
   id: string;
   versionNumber: number;
+  /** major.minor, e.g. "1.2". */
+  versionLabel?: string;
+  /** Why a new version was started after a Final. */
+  changeReason?: string | null;
   status: 'Draft' | 'Final';
   isFrozen: boolean;
   createdAt: string;
@@ -415,6 +455,7 @@ export interface GeneratePdfResponse {
   snapshotId: string;
   documentId: string;
   versionNumber: number;
+  versionLabel?: string;
   status: 'Draft' | 'Final';
   isFrozen: boolean;
   templateId?: string | null;
@@ -454,25 +495,6 @@ export interface MasterServer {
   }[];
 }
 
-export interface BugReport {
-  id: string;
-  title: string;
-  description: string;
-  repeatable: boolean;
-  severity: 'Low' | 'Medium' | 'High';
-  createdBy: string;
-  createdOn: string;
-}
-
-export interface FeatureRequest {
-  id: string;
-  title: string;
-  description: string;
-  priority: 'Low' | 'Medium' | 'High';
-  requestedBy: string;
-  createdOn: string;
-}
-
 /** Issue #141: an AI summary of a ServiceNow case. Advisory only. */
 export interface CaseAiSummary {
   status: 'Pending' | 'Ready' | 'Failed';
@@ -503,6 +525,8 @@ export interface SupportCase {
   customerReference?: string;
   contactName: string;
   assignedUser: string;
+  /** The linked SAMSync user, when the assignee is one. Read-only. */
+  assignedUserId?: string | null;
   isActive: boolean;
   priority: 'P1' | 'P2' | 'P3' | 'P4';
   state: 'Open' | 'Awaiting Customer' | 'Resolved' | 'Closed';
@@ -592,9 +616,25 @@ export interface NoteAttachment {
   dataUrl: string;
 }
 
+export interface AccountActivity {
+  id: string;
+  accountId: string;
+  type: string;
+  /** yyyy-MM-dd */
+  date: string;
+  attendees: string;
+  summary: string;
+  outcome: string;
+  followUpDate?: string | null;
+  followUpOwner?: string | null;
+  followUpDone: boolean;
+  authorName: string;
+  canEdit: boolean;
+}
+
 export interface TimelineNote {
   id: string;
-  entityType: 'Account' | 'Project' | 'Case';
+  entityType: 'Account' | 'Project' | 'Case' | 'Renewal';
   entityId: string;
   authorName: string;
   authorRole: RoleName;
@@ -1037,4 +1077,22 @@ export interface CapturedReleasePage {
   productSlug: string;
   releases: { version: string; releaseDate: string }[];
   saved: boolean;
+}
+
+/** Issue #172: one signal behind an account's health (GET /api/accounts/health). Points is what it took off the score. */
+export interface HealthSignal {
+  key: string;
+  label: string;
+  fired: boolean;
+  value: string;
+  points: number;
+}
+
+export type HealthRag = 'Green' | 'Amber' | 'Red';
+
+export interface AccountHealth {
+  accountId: string;
+  score: number;
+  rag: HealthRag;
+  signals: HealthSignal[];
 }

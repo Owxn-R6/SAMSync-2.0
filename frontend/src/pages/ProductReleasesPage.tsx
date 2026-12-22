@@ -7,6 +7,7 @@ import { LatestReleases, ProductReleaseDetail } from '../types';
 import { SortFilterHead } from '../components/TableControls';
 import { useTableControls } from '../components/useTableControls';
 import { TableColumn } from '../utils/tableControls';
+import { localDate } from '../utils/localDate';
 
 // Product Releases: every vendor product synced from docs.flexera.com release notes (GET /api/vendor-releases/latest),
 // and one product's versions with their release notes (GET /api/vendor-releases/products/{slug}).
@@ -89,7 +90,7 @@ export const ProductReleasesPage: React.FC = () => {
                       <td className="mono-id">{p.version}</td>
                       <td className="mono-id">{p.releaseDate}</td>
                       <td>{p.versions?.length ?? 1}</td>
-                      <td className="mono-id">{p.checkedAt.slice(0, 10)}</td>
+                      <td className="mono-id">{localDate(new Date(p.checkedAt))}</td>
                     </tr>
                   ))}
                 </tbody>

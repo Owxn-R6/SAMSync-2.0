@@ -22,6 +22,7 @@ param(
 # Works in Windows PowerShell 5.1 and PowerShell 7.
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'secret-args.ps1')
 
 if (-not (Get-Command az -ErrorAction SilentlyContinue)) {
     throw 'Azure CLI (az) is not installed. Run: winget install Microsoft.AzureCLI'
@@ -114,7 +115,7 @@ $registry = az containerapp registry list -n $autoApp -g $ResourceGroupName --qu
 if ($registry -and $registry.username -and $registry.passwordSecretRef) {
     $registryPassword = Get-AppSecret $autoApp $registry.passwordSecretRef
     if ($registryPassword) {
-        $registryArgs = @('--registry-server', 'ghcr.io', '--registry-username', $registry.username, '--registry-password', $registryPassword)
+        $registryArgs = @('--registry-server', 'ghcr.io', '--registry-username', $registry.username, '--registry-password', (New-SecretArg $registryPassword))
     }
 }
 if (-not $registryArgs) { Write-Warning "$autoApp has no ghcr.io registry sign-in. That's fine only if the images are public." }
@@ -128,16 +129,18 @@ $envVars = @(
     "AUTO_ENGINE_URL=https://$autoApp.internal.$domain"
 )
 if ($internalKey) {
-    $secrets += "internal-service-key=$internalKey"
+    $secrets += "internal-service-key=$(New-SecretArg $internalKey)"
     $envVars += 'INTERNAL_SERVICE_KEY=secretref:internal-service-key'
 }
 
 Write-Host "Creating $jobName from $image (every 30 minutes)..." -ForegroundColor Cyan
-az containerapp job create -n $jobName -g $ResourceGroupName --environment $envId `
-    --trigger-type Schedule --cron-expression '*/30 * * * *' `
-    --replica-timeout 900 --replica-retry-limit 0 --parallelism 1 --replica-completion-count 1 `
-    --image $image --cpu 1 --memory 2Gi `
-    @registryArgs --secrets @secrets --env-vars @envVars --output none
+try {
+    az containerapp job create -n $jobName -g $ResourceGroupName --environment $envId `
+        --trigger-type Schedule --cron-expression '*/30 * * * *' `
+        --replica-timeout 900 --replica-retry-limit 0 --parallelism 1 --replica-completion-count 1 `
+        --image $image --cpu 1 --memory 2Gi `
+        @registryArgs --secrets @secrets --env-vars @envVars --output none
+} finally { Remove-SecretArgFiles }
 $secrets = $null
 if ($LASTEXITCODE -ne 0) { $signIn = $null; throw "Couldn't create $jobName." }
 try { Set-SignInSecrets $signIn[0] $signIn[1] } finally { $signIn = $null }

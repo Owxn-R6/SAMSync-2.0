@@ -9,6 +9,8 @@ export interface TableColumn<T> {
   /** The value the column sorts and filters on. Return null for an empty cell. */
   value: (row: T) => string | number | boolean | null | undefined;
   type?: ColumnType;
+  /** What the filter box matches, when it differs from the sort value (e.g. "Red 45" for a column sorted by score). */
+  filterValue?: (row: T) => string;
   /** False for a column of buttons or other controls. Default true. */
   sortable?: boolean;
   filterable?: boolean;
@@ -31,6 +33,7 @@ export function formatTableDate(value: string | number | null | undefined): stri
 
 /** The text a column's filter is matched against. */
 export function filterText<T>(column: TableColumn<T>, row: T): string {
+  if (column.filterValue) return column.filterValue(row);
   const v = column.value(row);
   if (v === null || v === undefined) return '';
   if (column.type === 'date') return formatTableDate(typeof v === 'boolean' ? String(v) : v);

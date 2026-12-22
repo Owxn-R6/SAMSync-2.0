@@ -47,8 +47,11 @@ param workHoursStart string = '0 7 * * 1-5'
 @description('Cron expression for when the warm window ends')
 param workHoursEnd string = '0 19 * * 1-5'
 
-@description('Log Analytics daily ingestion cap in GB (0.15 keeps under 5 GB/mo free grant)')
-param logDailyCapGb string = '0.15'
+@description('Log Analytics daily ingestion cap in GB. Logs past the cap are lost until it resets, so monitoring.bicep warns at 80%. The first 5 GB a month are free; a full 0.5 GB every day is about 10 GB a month over that')
+param logDailyCapGb string = '0.5'
+
+@description('Email address for alerts. Empty = no action group (alerts still show in the portal)')
+param alertEmail string = ''
 
 @description('Container image for SAMSync 2.0 API')
 param samsyncApiImage string = 'mcr.microsoft.com/azuredocs/containerapps-helloworld:latest'
@@ -142,6 +145,28 @@ param connectorAllowedPrivateHosts string = ''
 @description('Container image for Gotenberg PDF renderer')
 param pdfRendererImage string = 'docker.io/gotenberg/gotenberg:8.15.2'
 
+// Liveness and readiness for an app. No startup probe is listed, so Container Apps keeps its own, which allows for a slow first start.
+// An empty path means a plain port check: for liveness where health needs the database (a restart wouldn't fix that),
+// and for readiness where a request would be passed on to another app and stop it scaling to zero.
+func appProbes(port int, readinessPath string, livenessPath string) array => [
+  union(
+    {
+      type: 'Liveness'
+      initialDelaySeconds: 10
+      periodSeconds: 30
+    },
+    empty(livenessPath) ? { tcpSocket: { port: port } } : { httpGet: { path: livenessPath, port: port } }
+  )
+  union(
+    {
+      type: 'Readiness'
+      periodSeconds: 30
+      timeoutSeconds: 10
+    },
+    empty(readinessPath) ? { tcpSocket: { port: port } } : { httpGet: { path: readinessPath, port: port } }
+  )
+]
+
 var uniqueSuffix = take(uniqueString(resourceGroup().id, environmentName), 6)
 var cleanPrefix = toLower(replace(namePrefix, '-', ''))
 var storageAccountName = take('${cleanPrefix}${environmentName}${uniqueSuffix}', 24)
@@ -185,7 +210,7 @@ var keyVaultSecretsUserRoleId = '4633458b-17de-408a-b874-0445c86b69e6'
 var keyVaultSecretsOfficerRoleId = 'b86a8fe4-44ce-4948-aee5-eccb2c155cd7'
 
 // -----------------------------------------------------------------------------
-// 1. Observability (Log Analytics capped for $0 Dev free grant)
+// 1. Observability (capped Log Analytics, workspace-based Application Insights; alerts are at the end)
 // -----------------------------------------------------------------------------
 resource logAnalytics 'Microsoft.OperationalInsights/workspaces@2022-10-01' = {
   name: logAnalyticsName
@@ -198,6 +223,16 @@ resource logAnalytics 'Microsoft.OperationalInsights/workspaces@2022-10-01' = {
     workspaceCapping: {
       dailyQuotaGb: json(logDailyCapGb)
     }
+  }
+}
+
+resource appInsights 'Microsoft.Insights/components@2020-02-02' = {
+  name: 'appi-${namePrefix}-${environmentName}'
+  location: location
+  kind: 'web'
+  properties: {
+    Application_Type: 'web'
+    WorkspaceResourceId: logAnalytics.id
   }
 }
 
@@ -508,6 +543,7 @@ resource samsyncApiApp 'Microsoft.App/containerApps@2024-03-01' = {
       containers: [
         {
           name: 'samsync-api'
+          probes: appProbes(8080, '/api/health', '')
           image: samsyncApiImage
           resources: {
             cpu: json('0.25')
@@ -515,6 +551,10 @@ resource samsyncApiApp 'Microsoft.App/containerApps@2024-03-01' = {
           }
           env: concat(
             [
+              {
+                name: 'APPLICATIONINSIGHTS_CONNECTION_STRING'
+                value: appInsights.properties.ConnectionString
+              }
               {
                 name: 'ASPNETCORE_URLS'
                 value: 'http://+:8080'
@@ -605,7 +645,7 @@ resource samsyncSiteApp 'Microsoft.App/containerApps@2024-03-01' = {
       activeRevisionsMode: 'Single'
       ingress: {
         external: true
-        targetPort: 80
+        targetPort: 8080
         transport: 'auto'
         ipSecurityRestrictions: empty(allowedClientIp) ? [] : [
           {
@@ -621,6 +661,7 @@ resource samsyncSiteApp 'Microsoft.App/containerApps@2024-03-01' = {
       containers: [
         {
           name: 'samsync-site'
+          probes: appProbes(8080, '/', '/')
           image: samsyncSiteImage
           resources: {
             cpu: json('0.25')
@@ -700,6 +741,7 @@ resource notifyEngineApp 'Microsoft.App/containerApps@2024-03-01' = {
       containers: [
         {
           name: 'notify-engine'
+          probes: appProbes(8080, '/health', '')
           image: notifyEngineImage
           resources: {
             cpu: json('0.25')
@@ -707,6 +749,10 @@ resource notifyEngineApp 'Microsoft.App/containerApps@2024-03-01' = {
           }
           env: concat(
             [
+              {
+                name: 'APPLICATIONINSIGHTS_CONNECTION_STRING'
+                value: appInsights.properties.ConnectionString
+              }
               {
                 name: 'ASPNETCORE_URLS'
                 value: 'http://+:8080'
@@ -806,6 +852,7 @@ resource autoEngineApp 'Microsoft.App/containerApps@2024-03-01' = {
       containers: [
         {
           name: 'auto-engine'
+          probes: appProbes(8080, '/health', '')
           image: autoEngineImage
           resources: {
             cpu: json('0.25')
@@ -813,6 +860,10 @@ resource autoEngineApp 'Microsoft.App/containerApps@2024-03-01' = {
           }
           env: concat(
             [
+              {
+                name: 'APPLICATIONINSIGHTS_CONNECTION_STRING'
+                value: appInsights.properties.ConnectionString
+              }
               {
                 name: 'ASPNETCORE_URLS'
                 value: 'http://+:8080'
@@ -926,17 +977,7 @@ resource pdfRendererApp 'Microsoft.App/containerApps@2024-03-01' = {
             cpu: json('1.0')
             memory: '2.0Gi'
           }
-          probes: [
-            {
-              type: 'Liveness'
-              httpGet: {
-                path: '/health'
-                port: 3000
-              }
-              initialDelaySeconds: 10
-              periodSeconds: 30
-            }
-          ]
+          probes: appProbes(3000, '/health', '/health')
         }
       ]
       scale: {
@@ -1086,19 +1127,13 @@ resource orbitApiApp 'Microsoft.App/containerApps@2024-03-01' = if (enableOrbit)
             cpu: json('0.25')
             memory: '0.5Gi'
           }
-          probes: [
-            {
-              type: 'Liveness'
-              httpGet: {
-                path: '/health'
-                port: 8080
-              }
-              initialDelaySeconds: 10
-              periodSeconds: 30
-            }
-          ]
+          probes: appProbes(8080, '/health', '/health')
           env: concat(
             [
+              {
+                name: 'APPLICATIONINSIGHTS_CONNECTION_STRING'
+                value: appInsights.properties.ConnectionString
+              }
               {
                 name: 'ASPNETCORE_URLS'
                 value: 'http://+:8080'
@@ -1193,7 +1228,7 @@ resource orbitSiteApp 'Microsoft.App/containerApps@2024-03-01' = if (enableOrbit
       activeRevisionsMode: 'Single'
       ingress: {
         external: true
-        targetPort: 80
+        targetPort: 8080
         transport: 'auto'
         ipSecurityRestrictions: empty(allowedClientIp) ? [] : [
           {
@@ -1222,6 +1257,7 @@ resource orbitSiteApp 'Microsoft.App/containerApps@2024-03-01' = if (enableOrbit
       containers: [
         {
           name: 'orbit-site'
+          probes: appProbes(8080, '', '')
           image: orbitSiteImage
           resources: {
             cpu: json('0.25')
@@ -1284,6 +1320,7 @@ resource n8nApp 'Microsoft.App/containerApps@2024-03-01' = if (enableVisualWorkf
       containers: [
         {
           name: 'n8n'
+          probes: appProbes(5678, '/healthz/readiness', '/healthz')
           image: n8nImage
           resources: {
             cpu: json('0.5')
@@ -1489,19 +1526,13 @@ resource adminApp 'Microsoft.App/containerApps@2024-03-01' = if (enableAdminCons
             cpu: json('0.25')
             memory: '0.5Gi'
           }
-          probes: [
-            {
-              type: 'Liveness'
-              httpGet: {
-                path: '/api/health'
-                port: 8080
-              }
-              initialDelaySeconds: 10
-              periodSeconds: 30
-            }
-          ]
+          probes: appProbes(8080, '/api/health', '/api/health')
           env: concat(
             [
+              {
+                name: 'APPLICATIONINSIGHTS_CONNECTION_STRING'
+                value: appInsights.properties.ConnectionString
+              }
               {
                 name: 'ASPNETCORE_URLS'
                 value: 'http://+:8080'
@@ -1593,3 +1624,32 @@ resource adminApp 'Microsoft.App/containerApps@2024-03-01' = if (enableAdminCons
 
 output adminConsoleUrl string = enableAdminConsole ? 'https://ca-admin-${environmentName}.${acaEnv.properties.defaultDomain}' : ''
 output miAdminApiId string = enableAdminConsole ? miAdminApi.id : ''
+
+// -----------------------------------------------------------------------------
+// 9. Alerts
+// -----------------------------------------------------------------------------
+module monitoring 'monitoring.bicep' = {
+  name: 'monitoring-${environmentName}'
+  params: {
+    location: location
+    environmentName: environmentName
+    logAnalyticsName: logAnalytics.name
+    postgresServerName: postgresServer.name
+    alertEmail: alertEmail
+    logDailyCapGb: logDailyCapGb
+    alertOnNoReplicas: minReplicas > 0
+    appNames: concat(
+      [samsyncApiApp.name, samsyncSiteApp.name, notifyEngineApp.name, autoEngineApp.name, pdfRendererApp.name],
+      enableOrbit ? ['ca-orbit-api-${environmentName}', 'ca-orbit-site-${environmentName}'] : [],
+      enableVisualWorkflow ? ['ca-n8n-${environmentName}'] : [],
+      enableAdminConsole ? ['ca-admin-${environmentName}'] : []
+    )
+  }
+  // The alert rules can't be created before the apps they watch
+  dependsOn: [
+    orbitApiApp
+    orbitSiteApp
+    n8nApp
+    adminApp
+  ]
+}

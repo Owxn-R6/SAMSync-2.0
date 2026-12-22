@@ -16,18 +16,21 @@ public sealed class SamSyncLogin
     // Checked when the email is unknown, so it takes as long as a real one and nobody can fish for accounts
     const string Nobody = "pbkdf2-sha256$310000$AAAAAAAAAAAAAAAAAAAAAA==$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
     readonly NpgsqlDataSource data;
-    readonly byte[] key;
+    readonly byte[] key;       // signs session cookies only, derived from AUTH_SIGNING_KEY (KEEP IN STEP with SAMSync's TokenKeys)
+    readonly byte[] legacy;    // AUTH_SIGNING_KEY itself: cookies from before are accepted while this isn't null
     readonly SemaphoreSlim busy = new SemaphoreSlim(4);   // checking a password is slow on purpose, so only a few at once
 
     // signingKey: AUTH_SIGNING_KEY, the same one SAMSync has. Anybody who has it can sign in as anybody, so it's kept as an Azure secret
-    public SamSyncLogin(NpgsqlDataSource data, string signingKey)
+    public SamSyncLogin(NpgsqlDataSource data, string signingKey, bool acceptLegacy = true)
     {
         if (string.IsNullOrWhiteSpace(signingKey) || signingKey.Length < 32) throw new InvalidOperationException("AUTH_SIGNING_KEY must be at least 32 characters");
-        this.data = data; key = Encoding.UTF8.GetBytes(signingKey);
+        this.data = data; byte[] master = Encoding.UTF8.GetBytes(signingKey);
+        key = HKDF.DeriveKey(HashAlgorithmName.SHA256, master, 32, info: Encoding.UTF8.GetBytes("samsync:session:v1")); if (acceptLegacy) legacy = master;
     }
 
     // Who a cookie belongs to, or null. Looked up every time, so turning somebody off in SAMSync turns them off here at once.
-    // A cookie from before their latest password change is refused, so changing or resetting it signs out every other session,
+    // A cookie with an old session version is refused: signing out, a password change or reset, a new role or turning them off
+    // adds one (KEEP IN STEP with SessionVersion in SAMSync). So is one from before their latest password change,
     // and so is one for a temporary password. The cookie has no issue time, so it's worked out from its expiry
     public Visitor Who(string cookie)
     {
@@ -35,7 +38,8 @@ public sealed class SamSyncLogin
         string[] p = cookie.Split('.'); if (p.Length != 2) return null;
         byte[] mark, body;
         try { mark = From64(p[1]); body = From64(p[0]); } catch (FormatException) { return null; }
-        if (!CryptographicOperations.FixedTimeEquals(mark, HMACSHA256.HashData(key, Encoding.UTF8.GetBytes(p[0])))) return null;
+        byte[] signed = Encoding.UTF8.GetBytes(p[0]);
+        if (!CryptographicOperations.FixedTimeEquals(mark, HMACSHA256.HashData(key, signed)) && (legacy == null || !CryptographicOperations.FixedTimeEquals(mark, HMACSHA256.HashData(legacy, signed)))) return null;
         Dictionary<string, object> d; long until; Guid id;
         try { d = Json.Read(Encoding.UTF8.GetString(body)) as Dictionary<string, object>; } catch (Exception) { return null; }
         if (!long.TryParse(Json.Str(d, "ExpiresAtUnix"), NumberStyles.None, CultureInfo.InvariantCulture, out until) || until <= DateTimeOffset.UtcNow.ToUnixTimeSeconds()) return null;
@@ -44,9 +48,10 @@ public sealed class SamSyncLogin
         // 5 seconds of slack: the change is stamped with the database's clock, the cookie with this server's
         // Issue #12: no cookie for a temporary password until it's changed. KEEP IN STEP with SamSync.Api/Auth/MustChangePasswordMiddleware.cs
         long issued = until - (long)(Json.Bool(d, "RememberMe") ? RememberedLasts : Lasts).TotalSeconds + 5;
-        using (var ask = data.CreateCommand("SELECT u.email::text, u.full_name, u.app_role, u.team_name FROM shared.users u LEFT JOIN shared.local_credentials c ON c.user_id = u.id WHERE u.id = @id AND u.is_active AND u.archived_at IS NULL AND (c.user_id IS NULL OR (NOT c.must_change_password AND floor(extract(epoch FROM c.password_updated_at)) <= @issued))"))
+        int version; int.TryParse(Json.Str(d, "SessionVersion"), NumberStyles.None, CultureInfo.InvariantCulture, out version);   // none means 0
+        using (var ask = data.CreateCommand("SELECT u.email::text, u.full_name, u.app_role, u.team_name FROM shared.users u LEFT JOIN shared.local_credentials c ON c.user_id = u.id WHERE u.id = @id AND u.is_active AND u.archived_at IS NULL AND u.session_version = @version AND (c.user_id IS NULL OR (NOT c.must_change_password AND floor(extract(epoch FROM c.password_updated_at)) <= @issued))"))
         {
-            ask.Parameters.AddWithValue("id", id); ask.Parameters.AddWithValue("issued", issued);
+            ask.Parameters.AddWithValue("id", id); ask.Parameters.AddWithValue("issued", issued); ask.Parameters.AddWithValue("version", version);
             using (var r = ask.ExecuteReader()) return r.Read() ? Person(id, r.GetString(0), r.GetString(1), r.GetString(2), r.IsDBNull(3) ? "" : r.GetString(3)) : null;
         }
     }
@@ -63,14 +68,14 @@ public sealed class SamSyncLogin
         cookie = null; error = wrong; code = "wrong"; email = (email ?? "").Trim();
         if (email == "" || string.IsNullOrEmpty(pass)) { error = "Type your email and password."; return null; }
         if (email.Length > 200 || pass.Length > 500 || email.Contains('\0')) return null;
-        Guid id; string name, hash, role, team; bool locked, change;
-        using (var ask = data.CreateCommand("SELECT u.id, u.email::text, u.full_name, c.password_hash, coalesce(c.locked_until > now(), false), c.must_change_password, u.app_role, u.team_name FROM shared.users u JOIN shared.local_credentials c ON c.user_id = u.id WHERE u.email = @email::citext AND u.is_active AND u.archived_at IS NULL"))
+        Guid id; string name, hash, role, team; bool locked, change; int session;
+        using (var ask = data.CreateCommand("SELECT u.id, u.email::text, u.full_name, c.password_hash, coalesce(c.locked_until > now(), false), c.must_change_password, u.app_role, u.team_name, u.session_version FROM shared.users u JOIN shared.local_credentials c ON c.user_id = u.id WHERE u.email = @email::citext AND u.is_active AND u.archived_at IS NULL"))
         {
             ask.Parameters.AddWithValue("email", email);
             using (var r = ask.ExecuteReader())
             {
                 if (!r.Read()) { r.Close(); Matches(Nobody, pass); return null; }
-                id = r.GetGuid(0); email = r.GetString(1); name = r.GetString(2); hash = r.GetString(3); locked = r.GetBoolean(4); change = r.GetBoolean(5); role = r.GetString(6); team = r.IsDBNull(7) ? "" : r.GetString(7);
+                id = r.GetGuid(0); email = r.GetString(1); name = r.GetString(2); hash = r.GetString(3); locked = r.GetBoolean(4); change = r.GetBoolean(5); role = r.GetString(6); team = r.IsDBNull(7) ? "" : r.GetString(7); session = r.GetInt32(8);
             }
         }
         if (locked) { Log(id, "LoginLocked"); error = "Too many wrong tries. Try again in 15 minutes."; return null; }
@@ -98,16 +103,30 @@ public sealed class SamSyncLogin
                 ask.Parameters.AddWithValue("id", id); ask.Parameters.AddWithValue("hash", Hash(newPass));
                 if (ask.ExecuteNonQuery() != 1) { code = "wrong"; error = "That password has just been changed. Sign in again."; return null; }
             }
+            session = Revoke(id);
             Log(id, "PasswordChanged");
         }
         Log(id, "LoginSuccess");
-        cookie = Bake(id, email); error = null;
+        cookie = Bake(id, email, session); error = null;
         return Person(id, email, name, role, team);
     }
 
-    string Bake(Guid id, string email)
+    // Signs them out everywhere, so a copied cookie stops working. Gives the version a new cookie must carry
+    int Revoke(Guid id)
     {
-        string body = To64(Encoding.UTF8.GetBytes(Json.Write(new Dictionary<string, object> { { "UserId", id.ToString() }, { "Email", email }, { "ExpiresAtUnix", DateTimeOffset.UtcNow.Add(Lasts).ToUnixTimeSeconds() }, { "RememberMe", false }, { "ImpersonatingUserId", null }, { "ImpersonationSessionId", null } })));
+        using (var ask = data.CreateCommand("UPDATE shared.users SET session_version = session_version + 1 WHERE id = @id RETURNING session_version"))
+        { ask.Parameters.AddWithValue("id", id); return (int)ask.ExecuteScalar(); }
+    }
+
+    public void SignOut(string cookie)
+    {
+        var who = Who(cookie);
+        if (who != null) Revoke(Guid.Parse(who.Id.Substring("samsync:".Length)));
+    }
+
+    string Bake(Guid id, string email, int version)
+    {
+        string body = To64(Encoding.UTF8.GetBytes(Json.Write(new Dictionary<string, object> { { "UserId", id.ToString() }, { "Email", email }, { "ExpiresAtUnix", DateTimeOffset.UtcNow.Add(Lasts).ToUnixTimeSeconds() }, { "RememberMe", false }, { "ImpersonatingUserId", null }, { "ImpersonationSessionId", null }, { "SessionVersion", version } })));
         return body + "." + To64(HMACSHA256.HashData(key, Encoding.UTF8.GetBytes(body)));
     }
 
@@ -144,7 +163,8 @@ public sealed class SamSyncLogin
             ask.Parameters.AddWithValue("id", id); ask.Parameters.AddWithValue("new", Hash(pass)); ask.Parameters.AddWithValue("old", hash);
             if (ask.ExecuteNonQuery() != 1) { code = "wrong"; error = "Your password was just changed somewhere else. Try again."; return false; }
         }
-        Log(id, "PasswordChanged"); error = null; code = null; fresh = Bake(id, who.Email);
+        int version = Revoke(id);
+        Log(id, "PasswordChanged"); error = null; code = null; fresh = Bake(id, who.Email, version);
         return true;
     }
 

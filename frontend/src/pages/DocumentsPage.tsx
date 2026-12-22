@@ -9,6 +9,7 @@ import { PublishedTemplateSummary, SamDocument } from '../types';
 import { SortFilterHead } from '../components/TableControls';
 import { useTableControls } from '../components/useTableControls';
 import { TableColumn } from '../utils/tableControls';
+import { localDate } from '../utils/localDate';
 
 const FALLBACK_TEMPLATES: PublishedTemplateSummary[] = [
   {
@@ -196,7 +197,7 @@ export const DocumentsPage: React.FC = () => {
   const [formTemplateId, setFormTemplateId] = useState('');
   const [formDocumentName, setFormDocumentName] = useState('');
   const [formConsultant, setFormConsultant] = useState('');
-  const [formDate, setFormDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [formDate, setFormDate] = useState(() => localDate());
 
   useEffect(() => {
     let cancelled = false;
@@ -234,8 +235,8 @@ export const DocumentsPage: React.FC = () => {
     setFormAccountId(defaultAccount?.id ?? '');
     setFormProjectId(matchingProjects[0]?.id ?? '');
     setFormTemplateId(defaultTemplate?.id ?? '');
-    setFormConsultant(user?.fullName ?? 'Owen Harrison');
-    setFormDate(new Date().toISOString().slice(0, 10));
+    setFormConsultant(user?.fullName ?? 'Sam Taylor');
+    setFormDate(localDate());
     setFormDocumentName(
       defaultAccount && defaultTemplate ? `${defaultAccount.name} — ${defaultTemplate.name}` : ''
     );
@@ -282,7 +283,7 @@ export const DocumentsPage: React.FC = () => {
         projectId: proj?.id ?? '',
         projectName: proj?.projectName ?? '',
         consultant: formConsultant.trim() || user?.fullName || 'SAM Consultant',
-        documentDate: formDate || new Date().toISOString().slice(0, 10),
+        documentDate: formDate || localDate(),
         template: tpl,
       });
       const created = await addDocument(newDoc);

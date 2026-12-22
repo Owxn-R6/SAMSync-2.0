@@ -14,7 +14,7 @@ namespace SamSync.Api.Tests;
 /// </summary>
 public sealed class VendorCaseTests
 {
-    private const string Actor = "owenha@softcat.com";
+    private const string Actor = "sam.taylor@example.com";
 
     [Fact]
     public async Task Vendor_cases_have_no_servicenow_fields_and_are_never_pushed_to_servicenow()

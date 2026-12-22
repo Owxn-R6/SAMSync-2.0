@@ -125,7 +125,7 @@ SAMSync 2.0/
 │   ├── 001_schemas_and_roles.sql                # pgcrypto, citext, 4 schemas, 6 least-privilege roles
 │   ├── 002_init_40_tables.sql                   # 40 core tables + shared.v_contacts_with_hc_flag + indexes + grants
 │   ├── 003_seed_dev_data.sql                    # Synthetic dev accounts, users, connections, cases, servers, ORBIT metrics
-│   ├── 004_auth_credentials.sql                 # shared.local_credentials + seeded Admins (Owen Harrison, Robin Higgins)
+│   ├── 004_auth_credentials.sql                 # shared.local_credentials + (admins come from Bootstrap:AdminEmails)
 │   ├── 005_access_requests.sql                  # shared.access_requests + grants
 │   ├── 006_automation_rules.sql                 # platform.automation_rules (also auto-bootstrapped by SamSync.Automation)
 │   └── apply-db.ps1                             # Applies 001..005 via psql or az postgres flexible-server execute
@@ -148,11 +148,11 @@ SAMSync 2.0/
   - **PostgreSQL Mode** (when `ConnectionStrings:Default` is set): wires `PlatformDbContext`, `NotifyingOutboxMessageBus`, `PostgresSamSyncRepository`, `CredentialBootstrapService`, and `SignedCookieAuthHandler` (`samsync_session`).
   - **Local Demo Mode** (when `ConnectionStrings:Default` is empty): wires `InMemorySamSyncRepository` and `DevAuthHandler` so frontend/local dev runs with zero database dependencies.
   - **Auth, Security & 6-Role RBAC:**
-    - HMAC-SHA256 signed `HttpOnly`, `SameSite=Strict`, `Secure` (on HTTPS) cookie (`samsync_session`) using `AUTH_SIGNING_KEY` (>= 32 chars); 8-hour default lifetime or 30-day Remember Me.
+    - HMAC-SHA256 signed `HttpOnly`, `SameSite=Strict`, `Secure` (on HTTPS) cookie (`samsync_session`) using `AUTH_SIGNING_KEY` (>= 32 chars; each token type is signed with its own key derived from it, and `AUTH_ACCEPT_LEGACY_SIGNATURES=false` stops accepting the old form); 8-hour default lifetime or 30-day Remember Me.
     - Brute-force lockout (5 failed attempts -> 15-minute lockout), forced password change flag (`must_change_password`), forgot-password alert, self-service access requests (`/api/auth/request-access`, admin approve/decline), and audited Admin impersonation (`/api/auth/impersonate/start`, `/stop`, `/impersonation-logs`).
     - 6 canonical roles in `SamSync.Api/Auth/Roles.cs`: `Admin`, `Lead`, `Consultant`, `Support`, `CJT`, `ReadOnly`.
     - 9 authorization policies in `AuthorizationPolicies.cs`: `AnyAuthenticated`, `AccountsWrite`, `ConsultancyWrite`, `DocumentsWrite`, `CasesWrite`, `MappingsWrite`, `BugsWrite`, `UsersManage`, `AutomationManage`.
-    - Seeded Admins in `db/004_auth_credentials.sql`: Owen Harrison (`OwenHa@softcat.com`) and Robin Higgins (`RobinHi@softcat.com`).
+    - First admin accounts come from the `Bootstrap:AdminEmails` setting.
   - **Implemented API Controllers:**
     - `AuthController` (`/api/auth/*`), `AutomationController` (`/api/automation/*`), `NotificationsController` (`/api/notifications/*`), plus `SamSyncControllers.cs`: `HealthController`, `AccountsController`, `RenewalsController`, `ConsultancyController`, `TasksController`, `DocumentsController`, `ServersController`, `CasesController`, `MappingsController`, `BugsController`, `FeaturesController`, `UsersController`, `PagesController`, `NotesController`.
 - **`SamSync.Notifications` (v2.1.0):**
@@ -376,7 +376,7 @@ Read these baseline files before writing code:
 
 ### Step 4 — Wire Unified Auth, 6-Role RBAC & Internal S2S Auth
 
-1. **Session Cookie Compatibility:** Reuse the `SignedCookieAuthHandler` scheme (`CookieName = "samsync_session"`, `AUTH_SIGNING_KEY`, `shared.users`, `shared.local_credentials`) so both apps recognize the same Softcat users (`OwenHa@softcat.com`, `RobinHi@softcat.com`, etc.) and 6 roles (`Admin`, `Lead`, `Consultant`, `Support`, `CJT`, `ReadOnly`).
+1. **Session Cookie Compatibility:** Reuse the `SignedCookieAuthHandler` scheme (`CookieName = "samsync_session"`, `AUTH_SIGNING_KEY`, `shared.users`, `shared.local_credentials`) so both apps recognize the same Softcat users and 6 roles (`Admin`, `Lead`, `Consultant`, `Support`, `CJT`, `ReadOnly`).
 2. **Service-to-Service Auth:** Include `X-Internal-Key` header (`INTERNAL_SERVICE_KEY`) on outbound calls to `NOTIFY_ENGINE_URL` and `AUTO_ENGINE_URL`, and validate `X-Internal-Key` on any internal endpoints that `SamSync.Automation` calls on `Orbit.Api`.
 3. **Enterprise Target:** Both APIs are designed to swap cookie auth to **Microsoft Entra ID OIDC SSO + Managed Identity App-Role JWTs** when promoted to the corporate subscription.
 
@@ -412,7 +412,7 @@ Read these baseline files before writing code:
    - `/api/notifications/stream` -> `${API_UPSTREAM_URL}` (`proxy_buffering off`, `proxy_read_timeout 3600s`)
    - `/api/` -> `${API_UPSTREAM_URL}`
    - `/` -> `try_files $uri $uri/ /index.html;`
-3. Add `orbit-frontend/Dockerfile` building static assets and serving via Nginx on port `80`.
+3. Add `orbit-frontend/Dockerfile` building static assets and serving via Nginx on port `8080`.
 4. Align styling with `frontend/DESIGN.md` (Softcat Corporate Purple `#22103b`/`#291347` shell, `#7a3ff1`/`#6628d9` accent, `IBM Plex Sans` + `IBM Plex Mono`, Dark Mode default) and connect a Notification Bell component to `/api/notifications/stream`.
 
 ### Step 8 — Provision Parallel ORBIT Container Apps in `infra/main.bicep` (Zero Conflict with SAMSync)
@@ -439,7 +439,7 @@ Update `infra/main.bicep` cleanly **without altering any existing SAMSync resour
    - `env`: `ASPNETCORE_URLS=http://+:8080`, `ASPNETCORE_ENVIRONMENT`, `STORAGE_ACCOUNT_URL`, `NOTIFY_ENGINE_URL`, `AUTO_ENGINE_URL`, `SAMSYNC_API_URL=https://${samsyncApiApp.properties.configuration.ingress.fqdn}`, `ConnectionStrings__Default` (`secretRef: 'pg-conn'`), `AUTH_SIGNING_KEY`, `INTERNAL_SERVICE_KEY`
    - `scale`: `minReplicas: minReplicas`, `maxReplicas: environmentName == 'dev' ? 1 : 3`
 3. **Add `ca-orbit-site-${environmentName}`** (`if (enableOrbit)`):
-   - `ingress`: `external: true`, `targetPort: 80`, `transport: 'auto'`, same `ipSecurityRestrictions` (`allowedClientIp` Softcat VPN allowlist) as `samsyncSiteApp`
+   - `ingress`: `external: true`, `targetPort: 8080`, `transport: 'auto'`, same `ipSecurityRestrictions` (`allowedClientIp` Softcat VPN allowlist) as `samsyncSiteApp`
    - `env`: `API_UPSTREAM_URL=https://ca-orbit-api-${environmentName}.internal.${acaEnv.properties.defaultDomain}` *(or `orbitApiApp.properties.configuration.ingress.fqdn`)*
    - `scale`: `minReplicas: minReplicas`, `maxReplicas: environmentName == 'dev' ? 1 : 3`
 4. **Wire `ORBIT_API_URL` into `autoEngineApp`** (when `enableOrbit` is true) so `SamSync.Automation` can call ORBIT's API.

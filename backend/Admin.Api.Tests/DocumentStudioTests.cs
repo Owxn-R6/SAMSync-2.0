@@ -27,7 +27,7 @@ public sealed class DocumentStudioTests(WebApplicationFactory<Program> factory) 
     [Fact]
     public async Task Variables_Returns211LegacyTagsAndDotPathCatalog()
     {
-        var client = factory.CreateClient();
+        var client = factory.CreateBrowserClient();
         var res = await client.GetAsync("/api/document-studio/variables");
         Assert.Equal(HttpStatusCode.OK, res.StatusCode);
 
@@ -50,7 +50,7 @@ public sealed class DocumentStudioTests(WebApplicationFactory<Program> factory) 
     [Fact]
     public async Task Templates_ReturnsSeeded6_PreviewReturnsHtml_AndTestPdfReturnsPdfBytes()
     {
-        var client = factory.CreateClient();
+        var client = factory.CreateBrowserClient();
         var listRes = await client.GetAsync("/api/document-studio/templates");
         Assert.Equal(HttpStatusCode.OK, listRes.StatusCode);
 
@@ -99,9 +99,33 @@ public sealed class DocumentStudioTests(WebApplicationFactory<Program> factory) 
     }
 
     [Fact]
+    public async Task Templates_SaveShowWhenRulesRoundTrip_AndRejectUnknownOps()
+    {
+        var client = factory.CreateBrowserClient(); // #236: writes need the X-Requested-With header
+        const string schemaJson = """
+            { "sections": [ { "sectionKey": "scope", "moduleKey": "Sow", "title": "Scope",
+              "blocks": [ { "type": "HeadingNarrative", "title": "On-site",
+                            "showWhen": { "any": [ { "field": "deliveryMode", "op": "equals", "value": "On-site" } ] } } ] } ] }
+            """;
+
+        var created = await client.PostAsJsonAsync("/api/document-studio/templates",
+            new { name = $"SOW rules {Guid.NewGuid():N}", documentType = "Standard Consultancy", targetApp = "samsync", schemaJson });
+        Assert.True(created.IsSuccessStatusCode, await created.Content.ReadAsStringAsync());
+        var body = await created.Content.ReadFromJsonAsync<JsonObject>();
+        var rule = body!["schema"]!["sections"]![0]!["blocks"]![0]!["showWhen"]!["any"]![0]!;
+        Assert.Equal("deliveryMode", (string?)rule["field"]);
+        Assert.Equal("On-site", (string?)rule["value"]);
+
+        var bad = await client.PostAsJsonAsync("/api/document-studio/templates",
+            new { name = "SOW bad rule", documentType = "Standard Consultancy", targetApp = "samsync",
+                  schemaJson = schemaJson.Replace("\"equals\"", "\"eval\"") });
+        Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
+    }
+
+    [Fact]
     public async Task Assets_AcceptsValidPng_RejectsSvgAndOversizedPayloads()
     {
-        var client = factory.CreateClient();
+        var client = factory.CreateBrowserClient();
 
         // 1. Valid PNG upload
         using (var form = new MultipartFormDataContent())
@@ -172,13 +196,13 @@ public sealed class DocumentStudioTests(WebApplicationFactory<Program> factory) 
     [Fact]
     public async Task CloneAndPublish_WorkAndEnforceAdminOnlyAuthorization()
     {
-        var adminClient = factory.CreateClient();
+        var adminClient = factory.CreateBrowserClient();
         var listBody = await adminClient.GetFromJsonAsync<JsonObject>("/api/document-studio/templates");
         var sourceId = (string?)listBody!["templates"]!.AsArray()[0]!["id"];
         Assert.False(string.IsNullOrWhiteSpace(sourceId));
 
         // Non-admin role (Consultant) rejected with 403 across Document Studio endpoints
-        var nonAdminClient = factory.CreateClient();
+        var nonAdminClient = factory.CreateBrowserClient();
         nonAdminClient.DefaultRequestHeaders.Add("X-Demo-Role", "Consultant");
 
         Assert.Equal(HttpStatusCode.Forbidden, (await nonAdminClient.GetAsync("/api/document-studio/variables")).StatusCode);

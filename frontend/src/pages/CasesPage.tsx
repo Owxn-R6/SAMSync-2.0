@@ -1,23 +1,33 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Search, Ticket } from 'lucide-react';
 import { SortFilterHead } from '../components/TableControls';
 import { useTableControls } from '../components/useTableControls';
 import { useSamSyncData } from '../context/SamSyncDataContext';
-import { caseCategory, caseLastUpdated, caseListColumns, caseNextAction, isUnmappedServiceNowCase } from '../data/caseColumns';
+import { caseCategory, caseLastUpdated, caseListColumns, caseNextAction, casePriorityTone, isUnmappedServiceNowCase } from '../data/caseColumns';
 import { VendorRef } from '../components/VendorRef';
 import { formatTableDate } from '../utils/tableControls';
 import { SavedViews } from '../components/SavedViews';
 import { ClosedCasesRow } from '../components/ClosedCasesRow';
 import { SupportCase } from '../types';
+import { MineToggle } from '../components/MineToggle';
+import { isMyCase, useMe } from '../data/mine';
 
 export const CasesPage: React.FC = () => {
-  const { cases } = useSamSyncData();
+  const { cases, loadClosedCases, allCasesLoaded } = useSamSyncData();
   const [search, setSearch] = useState('');
   const [showClosed, setShowClosed] = useState(false);
   const [vendorFilter, setVendorFilter] = useState<'all' | 'vendor' | 'ours'>('all');
 
-  const hasFilters = search.trim() !== '' || showClosed || vendorFilter !== 'all';
+  const [mineOnly, setMineOnly] = useState(false);
+  const me = useMe();
+
+  useEffect(() => {
+    if (showClosed) void loadClosedCases().catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per tick, not on every context change
+  }, [showClosed]);
+
+  const hasFilters = search.trim() !== '' || showClosed || vendorFilter !== 'all' || mineOnly;
 
   // Every case the other filters let through, closed or not, so hidden closed cases can be counted.
   const matching = cases.filter((c) => {
@@ -27,13 +37,13 @@ export const CasesPage: React.FC = () => {
       c.caseNumber.toLowerCase().includes(search.toLowerCase()) ||
       c.accountName.toLowerCase().includes(search.toLowerCase()) ||
       c.shortDescription.toLowerCase().includes(search.toLowerCase());
-    return matchesVendor && matchesText;
+    return matchesVendor && matchesText && (!mineOnly || isMyCase(me, c));
   });
   const filtered = matching.filter((c) => showClosed || c.isActive);
   const closedHidden = (unmapped: boolean) =>
     showClosed ? 0 : matching.filter((c) => !c.isActive && isUnmappedServiceNowCase(c) === unmapped).length;
   const showClosedRow = (unmapped: boolean) => (
-    <ClosedCasesRow count={closedHidden(unmapped)} colSpan={caseListColumns.length} onShow={() => setShowClosed(true)} />
+    <ClosedCasesRow recentOnly={!allCasesLoaded} count={closedHidden(unmapped)} colSpan={caseListColumns.length} onShow={() => setShowClosed(true)} />
   );
   const mapped = filtered.filter((c) => !isUnmappedServiceNowCase(c));
   const notMapped = filtered.filter(isUnmappedServiceNowCase);
@@ -62,7 +72,7 @@ export const CasesPage: React.FC = () => {
       <td>{c.assignedUser}</td>
       <td>{c.state}</td>
       <td>
-        <span className={`badge ${c.priority === 'P1' ? 'badge-red' : 'badge-amber'}`}>{c.priority}</span>
+        <span className={`badge badge-${casePriorityTone(c.priority)}`}>{c.priority}</span>
       </td>
       <td>
         <span className={`badge ${c.isActive ? 'badge-green' : 'badge-gray'}`}>{c.isActive ? 'Active' : 'Closed'}</span>
@@ -119,13 +129,15 @@ export const CasesPage: React.FC = () => {
                 <option value="ours">ServiceNow / our cases</option>
                 <option value="vendor">Vendor cases</option>
               </select>
+              <MineToggle id="my-cases" label="Mine" checked={mineOnly} onChange={setMineOnly} />
               <SavedViews
                 page="cases"
-                current={{ search, showClosed, vendorFilter, columns: table.filters, sort: table.sort }}
+                current={{ search, showClosed, vendorFilter, mineOnly, columns: table.filters, sort: table.sort }}
                 onApply={(v) => {
                   setSearch(v.search);
                   setShowClosed(v.showClosed ?? false);
                   setVendorFilter(v.vendorFilter);
+                  setMineOnly(v.mineOnly ?? false);
                   table.restore(v.columns, v.sort);
                 }}
               />
@@ -137,6 +149,7 @@ export const CasesPage: React.FC = () => {
                     setSearch('');
                     setShowClosed(false);
                     setVendorFilter('all');
+                    setMineOnly(false);
                   }}
                 >
                   Clear filters
@@ -160,6 +173,7 @@ export const CasesPage: React.FC = () => {
                     setSearch('');
                     setShowClosed(false);
                     setVendorFilter('all');
+                    setMineOnly(false);
                   }}
                 >
                   Clear filters

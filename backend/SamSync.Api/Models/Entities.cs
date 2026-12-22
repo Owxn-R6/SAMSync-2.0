@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -100,7 +101,38 @@ public sealed class AccountRenewal
     public bool Expired { get; set; }
     public bool NoticeServed { get; set; }
     public string Note { get; set; } = string.Empty;
-    public List<string> ApplicableProductIds { get; set; } = [];
+    /// <summary>Issue #136: the accountable SAMSync user (their id), or empty.</summary>
+    public string OwnerUserId { get; set; } = string.Empty;
+    /// <summary>The owner's name. Read-only.</summary>
+    public string OwnerName { get; set; } = string.Empty;
+    public string NextAction { get; set; } = string.Empty;
+    /// <summary>yyyy-MM-dd, or empty.</summary>
+    public string NextActionDue { get; set; } = string.Empty;
+    /// <summary>Open, Renewed, At risk, Lost or Deferred.</summary>
+    public string Outcome { get; set; } = "Open";
+
+    // Both lists remember whether they were sent: on an edit, a missing or null list means "leave as saved".
+    private List<string>? _applicableProductIds;
+    private List<RenewalProductAllocation>? _productAllocations;
+
+    [AllowNull]
+    public List<string> ApplicableProductIds { get => _applicableProductIds ?? []; set => _applicableProductIds = value; }
+    /// <summary>Licences per applicable product. A product with no entry has no split recorded.</summary>
+    [AllowNull]
+    public List<RenewalProductAllocation> ProductAllocations { get => _productAllocations ?? []; set => _productAllocations = value; }
+
+    /// <summary>Fills the lists an edit didn't send from the saved renewal.</summary>
+    public void KeepOmittedProducts(AccountRenewal saved)
+    {
+        _applicableProductIds ??= saved.ApplicableProductIds;
+        _productAllocations ??= saved.ProductAllocations.Where(a => ApplicableProductIds.Contains(a.ProductId)).ToList();
+    }
+}
+
+public sealed class RenewalProductAllocation
+{
+    public string ProductId { get; set; } = string.Empty;
+    public int LicenseCount { get; set; }
 }
 
 public sealed class ConsultancyProject
@@ -309,9 +341,26 @@ public sealed class DocumentSections
     }
 }
 
+/// <summary>Issue #137: a document's review state and sign-off.</summary>
+public sealed class DocumentReview
+{
+    /// <summary>In review, Changes requested or Approved.</summary>
+    public string Status { get; set; } = string.Empty;
+    public string? SubmittedBy { get; set; }
+    public Guid? SubmittedByUserId { get; set; }
+    public string? SubmittedAt { get; set; }
+    public string? ReviewedBy { get; set; }
+    public string? ReviewedAt { get; set; }
+    public string? Note { get; set; }
+    /// <summary>The generated version that was submitted; when approved, the frozen version signed off.</summary>
+    public Guid? SnapshotId { get; set; }
+}
+
 public sealed class SamDocument
 {
     public string Id { get; set; } = string.Empty;
+    /// <summary>Issue #137: the review state and sign-off, changed only through /api/documents/{id}/review. Read-only here.</summary>
+    public DocumentReview? Review { get; set; }
     public string DocumentName { get; set; } = string.Empty;
     public string AccountId { get; set; } = string.Empty;
     public string AccountName { get; set; } = string.Empty;
@@ -389,27 +438,6 @@ public sealed class MasterServer
     public List<ServerAutomation> Automations { get; set; } = [];
 }
 
-public sealed class BugReport
-{
-    public string Id { get; set; } = string.Empty;
-    public string Title { get; set; } = string.Empty;
-    public string Description { get; set; } = string.Empty;
-    public bool Repeatable { get; set; }
-    public string Severity { get; set; } = "Medium";
-    public string CreatedBy { get; set; } = string.Empty;
-    public string CreatedOn { get; set; } = string.Empty;
-}
-
-public sealed class FeatureRequest
-{
-    public string Id { get; set; } = string.Empty;
-    public string Title { get; set; } = string.Empty;
-    public string Description { get; set; } = string.Empty;
-    public string Priority { get; set; } = "Medium";
-    public string RequestedBy { get; set; } = string.Empty;
-    public string CreatedOn { get; set; } = string.Empty;
-}
-
 public sealed class SupportCase
 {
     public string Id { get; set; } = string.Empty;
@@ -421,6 +449,8 @@ public sealed class SupportCase
     public string CustomerReference { get; set; } = string.Empty;
     public string ContactName { get; set; } = string.Empty;
     public string AssignedUser { get; set; } = string.Empty;
+    /// <summary>The linked SAMSync user, when the assignee is one. Read-only: writes resolve it from AssignedUser.</summary>
+    public Guid? AssignedUserId { get; set; }
     public bool IsActive { get; set; }
     public string Priority { get; set; } = "P3";
     public string State { get; set; } = "Open";
@@ -437,6 +467,8 @@ public sealed class SupportCase
     /// when SAMSync last saved it. Read-only; shown as "Updated" in the case tables.
     /// </summary>
     public string LastUpdatedAt { get; set; } = string.Empty;
+    /// <summary>The day a resolved or closed case was closed, else resolved (yyyy-MM-dd, UTC). Null while open. Read-only. Used by case analytics (#174) and the timeline (#178).</summary>
+    public string? ClosedAt { get; set; }
     /// <summary>Issue #141: support category and subcategory, from GET /api/cases/categories. Null on a save means unchanged.</summary>
     public string? Category { get; set; }
     public string? Subcategory { get; set; }
@@ -564,9 +596,34 @@ public sealed class TimelineNote
     public string EntityId { get; set; } = string.Empty;
     public string AuthorName { get; set; } = string.Empty;
     public string AuthorRole { get; set; } = "ReadOnly";
+    /// <summary>In-memory data only, for the delete check. Never sent to or read from the browser.</summary>
+    [JsonIgnore]
+    public string? AuthorEmail { get; set; }
     public string Body { get; set; } = string.Empty;
     public string CreatedAt { get; set; } = string.Empty;
     public List<NoteAttachment> Attachments { get; set; } = [];
+}
+
+/// <summary>Issue #173: one interaction with a customer.</summary>
+public sealed class AccountActivity
+{
+    public string Id { get; set; } = string.Empty;
+    public string AccountId { get; set; } = string.Empty;
+    public string Type { get; set; } = "Call";
+    /// <summary>The day it happened, yyyy-MM-dd.</summary>
+    public string Date { get; set; } = string.Empty;
+    public string Attendees { get; set; } = string.Empty;
+    public string Summary { get; set; } = string.Empty;
+    public string Outcome { get; set; } = string.Empty;
+    public string? FollowUpDate { get; set; }
+    public string? FollowUpOwner { get; set; }
+    public bool FollowUpDone { get; set; }
+    /// <summary>Read-only: who logged it.</summary>
+    public string AuthorName { get; set; } = string.Empty;
+    /// <summary>Read-only: whether the caller may edit or delete it.</summary>
+    public bool CanEdit { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string AuthorEmail { get; set; } = string.Empty;
 }
 
 public sealed record PageStudioStateDto(

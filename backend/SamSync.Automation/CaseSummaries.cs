@@ -285,9 +285,11 @@ public sealed class CaseSummaryWorker(
     ICaseNotesReader notesReader,
     ICaseSummarizer summarizer,
     ILogger<CaseSummaryWorker> logger,
-    TimeProvider? timeProvider = null) : BackgroundService
+    TimeProvider? timeProvider = null,
+    IJobLock? jobLock = null) : BackgroundService
 {
     private readonly TimeProvider _time = timeProvider ?? TimeProvider.System;
+    private readonly IJobLock _jobLock = jobLock ?? new LocalJobLock();
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -310,6 +312,10 @@ public sealed class CaseSummaryWorker(
     /// <summary>One pass. Returns the number of model calls made.</summary>
     public async Task<int> RunOnceAsync(PlatformDbContext db, CancellationToken ct)
     {
+        // Issue #27: another replica's pass would pay for the same summaries twice
+        await using var turn = await _jobLock.AcquireAsync("automation:case-summaries", wait: false, ct);
+        if (turn is null) return 0;
+
         var settings = await db.AppSettings.AsNoTracking()
             .Where(s => s.Key == AiSummaries.ModeKey || s.Key == AiSummaries.DailyLimitKey)
             .ToDictionaryAsync(s => s.Key, s => s.Value, ct);

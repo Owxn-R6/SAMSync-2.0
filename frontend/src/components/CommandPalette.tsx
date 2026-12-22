@@ -39,10 +39,17 @@ const ROUTE_ENTRIES: PaletteEntry[] = [
 ];
 
 export const CommandPalette: React.FC<CommandPaletteProps> = ({ open, onClose }) => {
-  const { accounts, projects, documents, cases } = useSamSyncData();
+  const { accounts, projects, documents, cases, loadClosedCases, allCasesLoaded } = useSamSyncData();
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
+  const searching = open && query.trim() !== '';
+
+  // Search covers old closed cases too, which the regular load leaves out.
+  useEffect(() => {
+    if (searching && !allCasesLoaded) void loadClosedCases().catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once when a search starts
+  }, [searching]);
 
   const allEntries = useMemo<PaletteEntry[]>(() => {
     const accItems: PaletteEntry[] = accounts.map((a) => ({

@@ -9,6 +9,10 @@ import { SortFilterHead } from '../components/TableControls';
 import { useTableControls } from '../components/useTableControls';
 import { TableColumn } from '../utils/tableControls';
 import { SavedViews } from '../components/SavedViews';
+import { MineToggle } from '../components/MineToggle';
+import { isMyProject, useMe } from '../data/mine';
+import { LitBar } from '../components/LitBar';
+import { localDate } from '../utils/localDate';
 
 
 const projectColumns = (showFinance: boolean): TableColumn<ConsultancyProject>[] => [
@@ -32,6 +36,9 @@ export const ConsultancyPage: React.FC = () => {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
 
+  const [mineOnly, setMineOnly] = useState(false);
+  const me = useMe();
+
   const [showCreate, setShowCreate] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
@@ -53,7 +60,9 @@ export const ConsultancyPage: React.FC = () => {
   }, [showCreate]);
 
   const showFinance = can('consultancy:finance');
-  const hasFilters = search.trim() !== '' || statusFilter !== 'All';
+  const chargeableProjects = projects.filter((p) => p.chargeable);
+  const pendingInvoice = chargeableProjects.filter((p) => !p.invoiced);
+  const hasFilters = search.trim() !== '' || statusFilter !== 'All' || mineOnly;
 
   const filtered = projects
     .filter((p) => {
@@ -63,7 +72,7 @@ export const ConsultancyPage: React.FC = () => {
         p.consultant.toLowerCase().includes(search.toLowerCase()) ||
         p.orderReference.toLowerCase().includes(search.toLowerCase());
       const matchesStatus = statusFilter === 'All' || p.status === statusFilter;
-      return matchesText && matchesStatus;
+      return matchesText && matchesStatus && (!mineOnly || isMyProject(me, p));
     });
 
 
@@ -97,7 +106,7 @@ export const ConsultancyPage: React.FC = () => {
         orderReference: chargeable ? orderReference.trim() : '',
         purchaseOrderReference: '',
         statementOfWorkName: '',
-        bookedDate: new Date().toISOString().slice(0, 10),
+        bookedDate: localDate(),
         description: '',
       };
       const created = await addProject(payload);
@@ -143,13 +152,15 @@ export const ConsultancyPage: React.FC = () => {
         </div>
         <div className="kpi-card">
           <div className="kpi-label">Chargeable</div>
-          <div className="kpi-value">{projects.filter((p) => p.chargeable).length}</div>
+          <div className="kpi-value">{chargeableProjects.length}</div>
+          <LitBar value={chargeableProjects.length} total={projects.length} />
+          <div className="kpi-sub">Of {projects.length} projects</div>
         </div>
         <div className="kpi-card">
           <div className="kpi-label">Pending Invoice</div>
-          <div className="kpi-value">
-            {projects.filter((p) => p.chargeable && !p.invoiced).length}
-          </div>
+          <div className="kpi-value">{pendingInvoice.length}</div>
+          <LitBar value={pendingInvoice.length} total={chargeableProjects.length} />
+          <div className="kpi-sub">Of {chargeableProjects.length} chargeable</div>
         </div>
         {showFinance && (
           <div className="kpi-card">
@@ -187,12 +198,14 @@ export const ConsultancyPage: React.FC = () => {
                 <option value="Awaiting Sign-Off">Awaiting Sign-Off</option>
                 <option value="Completed">Completed</option>
               </select>
+              <MineToggle id="my-projects" label="Mine" checked={mineOnly} onChange={setMineOnly} />
               <SavedViews
                 page="consultancy"
-                current={{ search, statusFilter, columns: table.filters, sort: table.sort }}
+                current={{ search, statusFilter, mineOnly, columns: table.filters, sort: table.sort }}
                 onApply={(v) => {
                   setSearch(v.search);
                   setStatusFilter(v.statusFilter);
+                  setMineOnly(v.mineOnly ?? false);
                   table.restore(v.columns, v.sort);
                 }}
               />
@@ -203,6 +216,7 @@ export const ConsultancyPage: React.FC = () => {
                   onClick={() => {
                     setSearch('');
                     setStatusFilter('All');
+                    setMineOnly(false);
                   }}
                 >
                   Clear filters
@@ -225,6 +239,7 @@ export const ConsultancyPage: React.FC = () => {
                   onClick={() => {
                     setSearch('');
                     setStatusFilter('All');
+                    setMineOnly(false);
                   }}
                 >
                   Clear filters

@@ -38,7 +38,11 @@ public enum DocumentMutationStatus
 {
     Success,
     NotFound,
-    FrozenConflict
+    FrozenConflict,
+    /// <summary>Issue #137: the document is with a reviewer, so it can't change until it's approved or returned.</summary>
+    InReview,
+    /// <summary>The document has had a Final version, so it's the record of what was sent and can't be deleted.</summary>
+    Issued
 }
 
 public sealed record DocumentUpdateResult(
@@ -67,6 +71,8 @@ public sealed record ContactMutationResult(AccountItemMutationStatus Status, Acc
 
 public sealed record AccountProductMutationResult(AccountItemMutationStatus Status, AccountProduct? Product = null);
 
+public enum NoteDeleteResult { NotFound, NotAllowed, Deleted }
+
 public interface ISamSyncRepository
 {
     Task<(string DataMode, bool DbConnected)> GetHealthAsync(CancellationToken ct = default);
@@ -92,6 +98,8 @@ public interface ISamSyncRepository
     Task<OrbitIndicators?> GetOrbitIndicatorsAsync(string accountId, CancellationToken ct = default);
     /// <summary>The account's latest Snow Atlas reading, or null when there's no such account.</summary>
     Task<SnowAtlasSummary?> GetSnowAtlasAsync(string accountId, CancellationToken ct = default);
+    /// <summary>A shared.app_settings value (edited in the admin console), or null when unset or there's no database.</summary>
+    Task<string?> GetAppSettingAsync(string key, CancellationToken ct = default);
 
     Task<IReadOnlyList<AccountRenewal>> GetRenewalsAsync(string? accountId, CancellationToken ct = default);
     Task<AccountRenewal> CreateRenewalAsync(AccountRenewal renewal, string actorEmail, CancellationToken ct = default);
@@ -125,7 +133,7 @@ public interface ISamSyncRepository
     Task<AccountProductMutationResult> CreateAccountProductAsync(AccountProduct product, string actorEmail, CancellationToken ct = default);
     Task<AccountProductMutationResult> UpdateAccountProductAsync(string id, AccountProduct updated, string actorEmail, CancellationToken ct = default);
 
-    Task<IReadOnlyList<SupportCase>> GetCasesAsync(CancellationToken ct = default);
+    Task<IReadOnlyList<SupportCase>> GetCasesAsync(int? closedSinceDays = null, string? accountId = null, CancellationToken ct = default);
     Task<SupportCase> CreateCaseAsync(SupportCase supportCase, string actorEmail, CancellationToken ct = default);
     Task<SupportCase?> UpdateCaseAsync(string id, SupportCase updated, string actorEmail, CancellationToken ct = default);
     Task<bool> DeleteCaseAsync(string id, string actorEmail, CancellationToken ct = default);
@@ -137,15 +145,7 @@ public interface ISamSyncRepository
     Task<ServiceNowAccountMapping?> UpdateMappingAsync(string id, ServiceNowAccountMapping updated, string actorEmail, CancellationToken ct = default);
     Task<bool> DeleteMappingAsync(string id, string actorEmail, CancellationToken ct = default);
 
-    Task<IReadOnlyList<BugReport>> GetBugsAsync(CancellationToken ct = default);
-    Task<BugReport> CreateBugAsync(BugReport bug, string actorEmail, CancellationToken ct = default);
-    Task<BugReport?> UpdateBugAsync(string id, BugReport updated, string actorEmail, CancellationToken ct = default);
-    Task<bool> DeleteBugAsync(string id, string actorEmail, CancellationToken ct = default);
 
-    Task<IReadOnlyList<FeatureRequest>> GetFeaturesAsync(CancellationToken ct = default);
-    Task<FeatureRequest> CreateFeatureAsync(FeatureRequest feature, string actorEmail, CancellationToken ct = default);
-    Task<FeatureRequest?> UpdateFeatureAsync(string id, FeatureRequest updated, string actorEmail, CancellationToken ct = default);
-    Task<bool> DeleteFeatureAsync(string id, string actorEmail, CancellationToken ct = default);
 
     Task<PageStudioStateDto> GetPageStudioAsync(CancellationToken ct = default);
     Task<PageOverride> SavePageOverrideAsync(PageOverride pageOverride, string actorEmail, CancellationToken ct = default);
@@ -160,7 +160,17 @@ public interface ISamSyncRepository
 
     Task<IReadOnlyList<TimelineNote>> GetNotesAsync(string? entityType, string? entityId, CancellationToken ct = default);
     Task<TimelineNote> CreateNoteAsync(TimelineNote note, string actorEmail, CancellationToken ct = default);
-    Task<bool> DeleteNoteAsync(string id, CancellationToken ct = default);
+    Task<NoteDeleteResult> DeleteNoteAsync(string id, string actorEmail, bool canDeleteAny, CancellationToken ct = default);
+
+    /// <summary>Newest first. followUpDueBy (yyyy-MM-dd) keeps only open follow-ups due on or before that day.</summary>
+    Task<IReadOnlyList<AccountActivity>> GetActivitiesAsync(string? accountId, string? followUpDueBy, CancellationToken ct = default);
+    /// <summary>Account id to the date of its latest activity.</summary>
+    Task<IReadOnlyDictionary<string, string>> GetLastTouchAsync(CancellationToken ct = default);
+    /// <summary>Null when the account doesn't exist.</summary>
+    Task<AccountActivity?> CreateActivityAsync(AccountActivity activity, string actorEmail, CancellationToken ct = default);
+    Task<AccountActivity?> UpdateActivityAsync(string id, AccountActivity activity, string actorEmail, CancellationToken ct = default);
+    Task<AccountActivity?> GetActivityAsync(string id, CancellationToken ct = default);
+    Task<bool> DeleteActivityAsync(string id, string actorEmail, CancellationToken ct = default);
 
     Task<IReadOnlyList<NotificationDto>> GetNotificationsAsync(Guid? recipientUserId, bool unreadOnly = false, CancellationToken ct = default);
     Task<NotificationSummaryDto> GetNotificationSummaryAsync(Guid? recipientUserId, CancellationToken ct = default);

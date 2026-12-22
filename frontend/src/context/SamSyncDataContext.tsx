@@ -11,11 +11,9 @@ import { useRole } from '../auth/RoleContext';
 import {
   mockAccountProducts,
   mockAccounts,
-  mockBugs,
   mockCases,
   mockContacts,
   mockDocuments,
-  mockFeatures,
   mockMappings,
   mockNotes,
   mockProjects,
@@ -30,10 +28,8 @@ import {
   AccountProduct,
   AccountRenewal,
   AppUser,
-  BugReport,
   ConsultancyProject,
   ConsultancyTask,
-  FeatureRequest,
   MasterServer,
   SamDocument,
   ServiceNowAccountMapping,
@@ -43,6 +39,16 @@ import {
 } from '../types';
 
 const STORAGE_KEY = 'samsync_workspace_data_v2';
+
+// The regular load brings open cases and those closed this recently; older ones are fetched when a page asks.
+const RECENT_CLOSED_DAYS = 90;
+
+/** The fetched cases, plus any older closed ones already fetched on demand that this response leaves out. */
+function keepOlderCases(fetched: SupportCase[], previous: SupportCase[], olderIds: Set<string>): SupportCase[] {
+  const fetchedIds = new Set(fetched.map((c) => c.id));
+  const kept = previous.filter((c) => olderIds.has(c.id) && !fetchedIds.has(c.id));
+  return kept.length === 0 ? fetched : [...fetched, ...kept].sort((a, b) => b.openedAt.localeCompare(a.openedAt));
+}
 
 function ensureDocumentShape(doc: SamDocument): SamDocument {
   const rawSections = (doc.sections ?? {}) as Partial<SamDocument['sections']> & Record<string, boolean | undefined>;
@@ -136,8 +142,6 @@ interface DataState {
   servers: MasterServer[];
   cases: SupportCase[];
   mappings: ServiceNowAccountMapping[];
-  bugs: BugReport[];
-  features: FeatureRequest[];
   users: AppUser[];
   notes: TimelineNote[];
 }
@@ -159,8 +163,6 @@ function loadInitialData(): DataState {
           servers: parsed.servers ?? mockServers,
           cases: parsed.cases ?? mockCases,
           mappings: parsed.mappings ?? mockMappings,
-          bugs: parsed.bugs ?? mockBugs,
-          features: parsed.features ?? mockFeatures,
           users: parsed.users ?? mockUsers,
           notes: parsed.notes ?? mockNotes,
         };
@@ -180,14 +182,33 @@ function loadInitialData(): DataState {
     servers: mockServers,
     cases: mockCases,
     mappings: mockMappings,
-    bugs: mockBugs,
-    features: mockFeatures,
     users: mockUsers,
     notes: mockNotes,
   };
 }
 
+// A signed-in user starts with nothing: sample or cached records must never pass for live ones (issue #211)
+const emptyData = (): DataState => ({
+  accounts: [],
+  contacts: [],
+  accountProducts: [],
+  renewals: [],
+  projects: [],
+  tasks: [],
+  documents: [],
+  servers: [],
+  cases: [],
+  mappings: [],
+  users: [],
+  notes: [],
+});
+
 interface SamSyncDataContextValue extends DataState {
+  /** True until the first load from the API has finished. Never true in Local Demo Mode. */
+  loading: boolean;
+  /** 'load': live data never arrived. 'refresh': it did, but the latest update failed. */
+  loadError: 'load' | 'refresh' | null;
+  retryLoad: () => void;
   addAccount: (account: Account) => Promise<Account>;
   updateAccount: (account: Account) => Promise<void>;
   /** Retire (customer left, data kept for reporting) or reinstate an account. Admin, Lead and CJT. */
@@ -199,7 +220,7 @@ interface SamSyncDataContextValue extends DataState {
   upsertRenewal: (renewal: AccountRenewal) => Promise<void>;
   addProject: (project: ConsultancyProject) => Promise<ConsultancyProject>;
   updateProject: (project: ConsultancyProject) => Promise<void>;
-  upsertTask: (task: ConsultancyTask) => void;
+  upsertTask: (task: ConsultancyTask) => Promise<void>;
   deleteTask: (taskId: string) => Promise<void>;
   addDocument: (doc: SamDocument) => Promise<SamDocument>;
   updateDocument: (doc: SamDocument) => Promise<SamDocument>;
@@ -208,18 +229,22 @@ interface SamSyncDataContextValue extends DataState {
   patchLocalDocument: (docId: string, fields: Partial<SamDocument>) => void;
   documentError: string | null;
   clearDocumentError: () => void;
+  /** Servers are only shown on a document's Snow Servers tab, so they're fetched when it opens. */
+  loadServers: () => Promise<void>;
   addServer: (server: MasterServer) => Promise<MasterServer>;
   updateServer: (server: MasterServer) => Promise<MasterServer>;
+  /** Fetch closed cases older than the regular load: one customer's, or everyone's when no account is given. */
+  loadClosedCases: (accountId?: string) => Promise<void>;
+  /** True once everyone's closed cases have been fetched. */
+  allCasesLoaded: boolean;
   addCase: (supportCase: SupportCase) => Promise<SupportCase>;
-  updateCase: (supportCase: SupportCase) => void;
+  updateCase: (supportCase: SupportCase) => Promise<void>;
   deleteCase: (caseId: string) => Promise<void>;
   addMapping: (mapping: ServiceNowAccountMapping) => Promise<ServiceNowAccountMapping>;
-  updateMapping: (mappingId: string, accountId: string) => void;
+  updateMapping: (mappingId: string, accountId: string) => Promise<void>;
   deleteMapping: (mappingId: string) => Promise<void>;
-  addBug: (bug: BugReport) => Promise<void>;
-  addFeature: (feature: FeatureRequest) => Promise<void>;
   addNote: (note: TimelineNote) => Promise<void>;
-  deleteNote: (noteId: string) => void;
+  deleteNote: (noteId: string) => Promise<void>;
   resetDemoData: () => void;
 }
 
@@ -229,9 +254,17 @@ const SamSyncDataContext = createContext<SamSyncDataContextValue | undefined>(un
 
 export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { role, authStatus } = useRole();
-  const [data, setData] = useState<DataState>(loadInitialData);
+  const isDemo = authStatus === 'local_demo';
+  const [data, setData] = useState<DataState>(() => (isDemo ? loadInitialData() : emptyData()));
+  const [loading, setLoading] = useState(!isDemo);
+  const [loadError, setLoadError] = useState<'load' | 'refresh' | null>(null);
+  const loadRef = useRef<() => void>(() => {});
+  const hasLoaded = useRef(false);
+  const hasDocuments = useRef(false);
   const [documentError, setDocumentError] = useState<string | null>(null);
   const isFirstRender = useRef(true);
+  const olderCaseIds = useRef(new Set<string>());
+  const [allCasesLoaded, setAllCasesLoaded] = useState(false);
 
   useEffect(() => {
     if (authStatus !== 'authenticated' && !(authStatus === 'local_demo' && isLocalDevHost())) {
@@ -241,7 +274,7 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
     let cancelled = false;
     // background: a refresh while the app is open. Documents are left alone then, so it can't overwrite unsaved editor changes.
     const load = (background: boolean) =>
-      void Promise.all([
+      void Promise.allSettled([
         fetchWithFallback<Account[]>('/accounts', role, data.accounts),
         fetchWithFallback<AccountRenewal[]>('/renewals', role, data.renewals),
         fetchWithFallback<AccountContact[]>('/contacts', role, data.contacts),
@@ -249,39 +282,47 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
         fetchWithFallback<ConsultancyProject[]>('/consultancy', role, data.projects),
         fetchWithFallback<ConsultancyTask[]>('/tasks', role, data.tasks),
         fetchWithFallback<SamDocument[]>('/documents', role, data.documents),
-        fetchWithFallback<MasterServer[]>('/servers', role, data.servers),
-        fetchWithFallback<SupportCase[]>('/cases', role, data.cases),
+        fetchWithFallback<SupportCase[]>(`/cases?closedSinceDays=${RECENT_CLOSED_DAYS}`, role, data.cases),
         fetchWithFallback<ServiceNowAccountMapping[]>('/mappings', role, data.mappings),
-        fetchWithFallback<BugReport[]>('/bugs', role, data.bugs),
-        fetchWithFallback<FeatureRequest[]>('/features', role, data.features),
         fetchWithFallback<AppUser[]>('/users', role, data.users),
         fetchWithFallback<TimelineNote[]>('/notes', role, data.notes),
       ])
-        .then((results) => {
+        .then((settled) => {
           if (cancelled) return;
-          const [acc, ren, con, apr, prj, tsk, doc, srv, cas, map, bug, ftr, usr, nte] = results;
+          // One failed request no longer discards the others
+          const ok = <T,>(r: PromiseSettledResult<{ data: T; fromApi: boolean }>, prev: T): T =>
+            r.status === 'fulfilled' && r.value.fromApi ? r.value.data : prev;
+          const [acc, ren, con, apr, prj, tsk, doc, cas, map, usr, nte] = settled;
+          const failed = !isDemo && settled.some((r) => r.status === 'rejected' || !r.value.fromApi);
+          const takeDocuments =
+            (!background || !hasDocuments.current) && doc.status === 'fulfilled' && doc.value.fromApi;
+          if (takeDocuments) hasDocuments.current = true;
+          if (!failed) hasLoaded.current = true;
           setData((prev) => ({
             ...prev,
-            accounts: acc.fromApi ? acc.data : prev.accounts,
-            renewals: ren.fromApi ? ren.data : prev.renewals,
-            contacts: con.fromApi ? con.data : prev.contacts,
-            accountProducts: apr.fromApi ? apr.data : prev.accountProducts,
-            projects: prj.fromApi ? prj.data : prev.projects,
-            tasks: tsk.fromApi ? tsk.data : prev.tasks,
-            documents: doc.fromApi && !background ? doc.data.map(ensureDocumentShape) : prev.documents,
-            servers: srv.fromApi ? srv.data : prev.servers,
-            cases: cas.fromApi ? cas.data : prev.cases,
-            mappings: map.fromApi ? map.data : prev.mappings,
-            bugs: bug.fromApi ? bug.data : prev.bugs,
-            features: ftr.fromApi ? ftr.data : prev.features,
-            users: usr.fromApi ? usr.data : prev.users,
-            notes: nte.fromApi ? nte.data : prev.notes,
+            accounts: ok(acc, prev.accounts),
+            renewals: ok(ren, prev.renewals),
+            contacts: ok(con, prev.contacts),
+            accountProducts: ok(apr, prev.accountProducts),
+            projects: ok(prj, prev.projects),
+            tasks: ok(tsk, prev.tasks),
+            documents: takeDocuments ? ok(doc, prev.documents).map(ensureDocumentShape) : prev.documents,
+            cases:
+              cas.status === 'fulfilled' && cas.value.fromApi
+                ? keepOlderCases(cas.value.data, prev.cases, olderCaseIds.current)
+                : prev.cases,
+            mappings: ok(map, prev.mappings),
+            users: ok(usr, prev.users),
+            notes: ok(nte, prev.notes),
           }));
-        })
-        .catch(() => {
-          // Keep cached/mock state in local offline dev mode
+          setLoadError(failed ? (hasLoaded.current ? 'refresh' : 'load') : null);
+          setLoading(false);
         });
 
+    loadRef.current = () => {
+      if (!hasLoaded.current) setLoading(true);
+      load(true);
+    };
     load(false);
     // Pick up changes made elsewhere (the ServiceNow sync, other users) without a hard refresh: when the tab comes back
     // into view, and every couple of minutes while it's showing.
@@ -303,12 +344,14 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
       isFirstRender.current = false;
       return;
     }
+    // Only sample data is kept in the browser, never a signed-in user's (issue #213)
+    if (!isDemo) return;
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
     } catch {
       // Ignore storage quota errors
     }
-  }, [data]);
+  }, [data, isDemo]);
 
   const addAccount = async (account: Account): Promise<Account> => {
     const res = await postWithFallback<Account, Account>('/accounts', role, account, () => account);
@@ -481,35 +524,23 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
     }));
   };
 
-  const upsertTask = (task: ConsultancyTask) => {
+  // These saves update the screen only once the server has accepted them, and reject if it doesn't (issue #212)
+  const upsertTask = async (task: ConsultancyTask) => {
     const exists = data.tasks.some((t) => t.id === task.id);
-    setData((prev) => ({
-      ...prev,
-      tasks: exists
-        ? prev.tasks.map((t) => (t.id === task.id ? task : t))
-        : [task, ...prev.tasks],
-    }));
-
-    const req = exists
-      ? putWithFallback<ConsultancyTask, ConsultancyTask>(
+    const res = exists
+      ? await putWithFallback<ConsultancyTask, ConsultancyTask>(
           `/tasks/${encodeURIComponent(task.id)}`,
           role,
           task,
           () => task
         )
-      : postWithFallback<ConsultancyTask, ConsultancyTask>('/tasks', role, task, () => task);
-
-    void req
-      .then((res) => {
-        if (!res.fromApi) return;
-        setData((prev) => ({
-          ...prev,
-          tasks: exists
-            ? prev.tasks.map((t) => (t.id === task.id ? res.data : t))
-            : [res.data, ...prev.tasks.filter((t) => t.id !== task.id)],
-        }));
-      })
-      .catch(() => {});
+      : await postWithFallback<ConsultancyTask, ConsultancyTask>('/tasks', role, task, () => task);
+    setData((prev) => ({
+      ...prev,
+      tasks: exists
+        ? prev.tasks.map((t) => (t.id === task.id ? res.data : t))
+        : [res.data, ...prev.tasks],
+    }));
   };
 
   const deleteTask = async (taskId: string) => {
@@ -612,6 +643,11 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
   const clearDocumentError = () => setDocumentError(null);
 
+  const loadServers = async () => {
+    const res = await fetchWithFallback<MasterServer[]>('/servers', role, data.servers);
+    if (res.fromApi) setData((prev) => ({ ...prev, servers: res.data }));
+  };
+
   const addServer = async (server: MasterServer): Promise<MasterServer> => {
     const res = await postWithFallback<MasterServer, MasterServer>(
       '/servers',
@@ -639,6 +675,23 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
     return saved;
   };
 
+  const loadClosedCases = async (accountId?: string) => {
+    const path = accountId ? `/cases?accountId=${encodeURIComponent(accountId)}` : '/cases';
+    const res = await fetchWithFallback<SupportCase[]>(path, role, []);
+    if (!res.fromApi) return;
+    res.data.filter((c) => !c.isActive).forEach((c) => olderCaseIds.current.add(c.id));
+    setData((prev) => ({
+      ...prev,
+      // A customer's response only speaks for that customer, so everyone else's cases stay as they were.
+      cases: accountId
+        ? [...res.data, ...prev.cases.filter((c) => c.accountId !== accountId)].sort((a, b) =>
+            b.openedAt.localeCompare(a.openedAt)
+          )
+        : res.data,
+    }));
+    if (!accountId) setAllCasesLoaded(true);
+  };
+
   const addCase = async (supportCase: SupportCase): Promise<SupportCase> => {
     const res = await postWithFallback<SupportCase, SupportCase>(
       '/cases',
@@ -651,25 +704,17 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
     return saved;
   };
 
-  const updateCase = (supportCase: SupportCase) => {
-    setData((prev) => ({
-      ...prev,
-      cases: prev.cases.map((c) => (c.id === supportCase.id ? supportCase : c)),
-    }));
-    void putWithFallback<SupportCase, SupportCase>(
+  const updateCase = async (supportCase: SupportCase) => {
+    const res = await putWithFallback<SupportCase, SupportCase>(
       `/cases/${encodeURIComponent(supportCase.id)}`,
       role,
       supportCase,
       () => supportCase
-    )
-      .then((res) => {
-        if (!res.fromApi) return;
-        setData((prev) => ({
-          ...prev,
-          cases: prev.cases.map((c) => (c.id === supportCase.id ? res.data : c)),
-        }));
-      })
-      .catch(() => {});
+    );
+    setData((prev) => ({
+      ...prev,
+      cases: prev.cases.map((c) => (c.id === supportCase.id ? res.data : c)),
+    }));
   };
 
   const deleteCase = async (caseId: string) => {
@@ -695,7 +740,7 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
     return saved;
   };
 
-  const updateMapping = (mappingId: string, accountId: string) => {
+  const updateMapping = async (mappingId: string, accountId: string) => {
     const existing = data.mappings.find((m) => m.id === mappingId);
     const createAccount = accountId === NEW_ACCOUNT_FROM_MAPPING;
     const acc = data.accounts.find((a) => a.id === accountId);
@@ -712,28 +757,23 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
       status: acc || createAccount ? 'Mapped' : 'Pending',
     };
 
-    setData((prev) => ({
-      ...prev,
-      mappings: prev.mappings.map((m) => (m.id === mappingId ? optimistic : m)),
-    }));
-
-    void putWithFallback<ServiceNowAccountMapping, ServiceNowAccountMapping>(
+    const res = await putWithFallback<ServiceNowAccountMapping, ServiceNowAccountMapping>(
       `/mappings/${encodeURIComponent(mappingId)}`,
       role,
       { ...optimistic, createAccount },
       () => optimistic
-    )
-      .then(async (res) => {
-        if (!res.fromApi) return;
-        // A customer created from the mapping has to appear in the accounts list too.
-        const accounts = createAccount ? await fetchWithFallback<Account[]>('/accounts', role, data.accounts) : null;
-        setData((prev) => ({
-          ...prev,
-          accounts: accounts?.fromApi ? accounts.data : prev.accounts,
-          mappings: prev.mappings.map((m) => (m.id === mappingId ? res.data : m)),
-        }));
-      })
-      .catch(() => {});
+    );
+    // A customer created from the mapping has to appear in the accounts list too. The mapping is saved
+    // either way, so a failed reload isn't a failed save.
+    const accounts =
+      createAccount && res.fromApi
+        ? await fetchWithFallback<Account[]>('/accounts', role, data.accounts).catch(() => null)
+        : null;
+    setData((prev) => ({
+      ...prev,
+      accounts: accounts?.fromApi ? accounts.data : prev.accounts,
+      mappings: prev.mappings.map((m) => (m.id === mappingId ? res.data : m)),
+    }));
   };
 
   const deleteMapping = async (mappingId: string) => {
@@ -745,33 +785,18 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
     setData((prev) => ({ ...prev, mappings: prev.mappings.filter((m) => m.id !== mappingId) }));
   };
 
-  const addBug = async (bug: BugReport) => {
-    const res = await postWithFallback<BugReport, BugReport>('/bugs', role, bug, () => bug);
-    setData((prev) => ({ ...prev, bugs: [res.data, ...prev.bugs] }));
-  };
-
-  const addFeature = async (feature: FeatureRequest) => {
-    const res = await postWithFallback<FeatureRequest, FeatureRequest>(
-      '/features',
-      role,
-      feature,
-      () => feature
-    );
-    setData((prev) => ({ ...prev, features: [res.data, ...prev.features] }));
-  };
-
   const addNote = async (note: TimelineNote) => {
     const res = await postWithFallback<TimelineNote, TimelineNote>('/notes', role, note, () => note);
     setData((prev) => ({ ...prev, notes: [res.data, ...prev.notes] }));
   };
 
-  const deleteNote = (noteId: string) => {
-    setData((prev) => ({ ...prev, notes: prev.notes.filter((n) => n.id !== noteId) }));
-    void deleteWithFallback<{ removed?: boolean }>(
+  const deleteNote = async (noteId: string) => {
+    await deleteWithFallback<{ removed?: boolean }>(
       `/notes/${encodeURIComponent(noteId)}`,
       role,
       () => ({ removed: true })
-    ).catch(() => {});
+    );
+    setData((prev) => ({ ...prev, notes: prev.notes.filter((n) => n.id !== noteId) }));
   };
 
   const resetDemoData = () => {
@@ -786,8 +811,6 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
       servers: mockServers,
       cases: mockCases,
       mappings: mockMappings,
-      bugs: mockBugs,
-      features: mockFeatures,
       users: mockUsers,
       notes: mockNotes,
     };
@@ -798,6 +821,9 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
     <SamSyncDataContext.Provider
       value={{
         ...data,
+        loading,
+        loadError,
+        retryLoad: () => loadRef.current(),
         addAccount,
         updateAccount,
         setAccountRetired,
@@ -816,16 +842,17 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
         patchLocalDocument,
         documentError,
         clearDocumentError,
+        loadServers,
         addServer,
         updateServer,
+        loadClosedCases,
+        allCasesLoaded,
         addCase,
         updateCase,
         deleteCase,
         addMapping,
         updateMapping,
         deleteMapping,
-        addBug,
-        addFeature,
         addNote,
         deleteNote,
         resetDemoData,

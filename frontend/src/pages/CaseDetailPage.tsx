@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useUnsavedWarning } from '../hooks/useUnsavedWarning';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, RotateCcw, Save, Trash2 } from 'lucide-react';
 import { useRole } from '../auth/RoleContext';
@@ -6,6 +7,8 @@ import { useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
 import { SupportCase } from '../types';
 import { CommentThread } from '../components/CommentThread';
+import { useRecordDraft } from '../components/useRecordDraft';
+import { CopyButton } from '../components/CopyButton';
 import { CaseAiSummaryPanel } from '../components/CaseAiSummaryPanel';
 import { apiJson } from '../api/client';
 import { findVendorCase, vendorRefsIn } from '../data/caseColumns';
@@ -22,19 +25,26 @@ export const CaseDetailPage: React.FC = () => {
   }, [role]);
   const { showToast } = useToast();
   const navigate = useNavigate();
-  const { cases, accounts, updateCase, deleteCase, notes, addNote, deleteNote } = useSamSyncData();
+  const { cases, accounts, updateCase, deleteCase, notes, addNote, deleteNote, loadClosedCases, allCasesLoaded } =
+    useSamSyncData();
 
   const source = cases.find((c) => c.id === id);
-  const [draft, setDraft] = useState<SupportCase | undefined>(source);
-  const [dirty, setDirty] = useState(false);
+  const { draft, setDraft, dirty, setDirty, markSaved, changedElsewhere } = useRecordDraft(source);
+  useUnsavedWarning(dirty);
   const [savedNotice, setSavedNotice] = useState(false);
+  const [lookedUp, setLookedUp] = useState(false);
 
+  // A case closed long ago isn't in the regular load, so look through the older ones before saying it doesn't exist.
+  const missing = !source;
   useEffect(() => {
-    if (source) {
-      setDraft({ ...source });
-      setDirty(false);
+    if (missing && !allCasesLoaded) {
+      void loadClosedCases()
+        .catch(() => {})
+        .finally(() => setLookedUp(true));
     }
-  }, [source]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per missing case
+  }, [id, missing]);
+
 
   const canWrite = can('cases:write');
   const canDelete = can('cases:delete');
@@ -44,11 +54,16 @@ export const CaseDetailPage: React.FC = () => {
     source?.caseSource === 'Flexera' || source?.caseSource === 'ServiceNow' || !!source?.serviceNowId;
 
   // Declared before the not-found return below so the hooks run in the same order on every render.
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!canWrite || !draft) return;
     const acc = accounts.find((a) => a.id === draft.accountId);
-    updateCase({ ...draft, accountName: acc?.name ?? draft.accountName });
-    setDirty(false);
+    try {
+      await updateCase({ ...draft, accountName: acc?.name ?? draft.accountName });
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to save case.', 'error');
+      return;
+    }
+    markSaved(draft);
     setSavedNotice(true);
     showToast(`Saved case ${draft.caseNumber}`);
   };
@@ -57,7 +72,7 @@ export const CaseDetailPage: React.FC = () => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && dirty && canWrite) {
         e.preventDefault();
-        handleSave();
+        void handleSave();
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -68,7 +83,7 @@ export const CaseDetailPage: React.FC = () => {
     return (
       <div className="card">
         <div className="card-body">
-          <h3>Case not found</h3>
+          <h3>{source || (!allCasesLoaded && !lookedUp) ? 'Loading case…' : 'Case not found'}</h3>
           <Link className="btn" to="/cases">
             <ArrowLeft size={14} /> Back to Cases
           </Link>
@@ -111,11 +126,17 @@ export const CaseDetailPage: React.FC = () => {
           </Link>
           <span style={{ color: 'var(--muted)' }}>/</span>
           <strong style={{ fontSize: 15 }}>{draft.caseNumber}</strong>
+          <CopyButton value={draft.caseNumber} label="Copy case number" />
           <span className={`badge ${draft.isActive ? 'badge-green' : 'badge-gray'}`}>
             {draft.isActive ? 'Active' : 'Closed'}
           </span>
           {draft.isVendorCase && <span className="badge badge-amber">Vendor Case</span>}
           {dirty && <span className="badge badge-amber">Unsaved Changes</span>}
+          {changedElsewhere && (
+            <span className="badge badge-red" role="status" title="Someone else or a sync updated this record. Saving will overwrite their change; Discard shows it.">
+              Changed elsewhere
+            </span>
+          )}
           {savedNotice && !dirty && <span className="badge badge-green">Saved</span>}
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
@@ -140,8 +161,8 @@ export const CaseDetailPage: React.FC = () => {
         <div className="card-body">
           <div className="form-grid">
             <div className="form-group">
-              <label>Case Number</label>
-              <input className="input" disabled value={draft.caseNumber} />
+              <label htmlFor="case-number">Case Number</label>
+              <input id="case-number" className="input" disabled value={draft.caseNumber} />
             </div>
             <div className="form-group" style={{ justifyContent: 'flex-end' }}>
               <label
@@ -165,13 +186,16 @@ export const CaseDetailPage: React.FC = () => {
             </div>
             {/* ServiceNow ID hidden for now (Owen, ServiceNow test). The sync still saves it. */}
             <div className="form-group">
-              <label>Customer</label>
+              <label htmlFor="case-customer">Customer</label>
               <select
+                id="case-customer"
                 className="select"
                 disabled={!canWrite}
-                value={draft.accountId}
+                value={draft.accountId ?? ''}
                 onChange={(e) => patch({ accountId: e.target.value })}
               >
+                {/* Without this, an unmapped case showed the first account in the list as its customer */}
+                {!draft.accountId && <option value="">Not mapped</option>}
                 {accounts.map((a) => (
                   <option key={a.id} value={a.id}>
                     {a.name}
@@ -180,8 +204,8 @@ export const CaseDetailPage: React.FC = () => {
               </select>
             </div>
             <div className="form-group">
-              <label>Contact</label>
-              <input
+              <label htmlFor="case-contact">Contact</label>
+              <input id="case-contact"
                 className="input"
                 disabled={!canWrite}
                 value={draft.contactName}
@@ -189,8 +213,8 @@ export const CaseDetailPage: React.FC = () => {
               />
             </div>
             <div className="form-group">
-              <label>Assigned User</label>
-              <input
+              <label htmlFor="case-assigned-user">Assigned User</label>
+              <input id="case-assigned-user"
                 className="input"
                 disabled={!canWrite}
                 value={draft.assignedUser}
@@ -198,8 +222,8 @@ export const CaseDetailPage: React.FC = () => {
               />
             </div>
             <div className="form-group">
-              <label>Priority</label>
-              <select
+              <label htmlFor="case-priority">Priority</label>
+              <select id="case-priority"
                 className="select"
                 disabled={!canWrite}
                 value={draft.priority}
@@ -215,8 +239,8 @@ export const CaseDetailPage: React.FC = () => {
               </select>
             </div>
             <div className="form-group">
-              <label>State</label>
-              <select
+              <label htmlFor="case-state">State</label>
+              <select id="case-state"
                 className="select"
                 disabled={!canWrite}
                 value={draft.state}
@@ -287,8 +311,8 @@ export const CaseDetailPage: React.FC = () => {
               </select>
             </div>
             <div className="form-group full">
-              <label>Short Description</label>
-              <input
+              <label htmlFor="case-short-description">Short Description</label>
+              <input id="case-short-description"
                 className="input"
                 disabled={!canWrite}
                 value={draft.shortDescription}
@@ -296,8 +320,8 @@ export const CaseDetailPage: React.FC = () => {
               />
             </div>
             <div className="form-group full">
-              <label>Description</label>
-              <textarea
+              <label htmlFor="case-description">Description</label>
+              <textarea id="case-description"
                 className="textarea"
                 rows={3}
                 disabled={!canWrite}
@@ -306,8 +330,8 @@ export const CaseDetailPage: React.FC = () => {
               />
             </div>
             <div className="form-group full">
-              <label>Close Notes</label>
-              <textarea
+              <label htmlFor="case-close-notes">Close Notes</label>
+              <textarea id="case-close-notes"
                 className="textarea"
                 rows={3}
                 disabled={!canWrite}
@@ -316,8 +340,8 @@ export const CaseDetailPage: React.FC = () => {
               />
             </div>
             <div className="form-group">
-              <label>Vendor Reference</label>
-              <input className="input" disabled value={draft.customerReference ?? ''} placeholder="Not raised with a vendor" />
+              <label htmlFor="case-vendor-reference">Vendor Reference</label>
+              <input id="case-vendor-reference" className="input" disabled value={draft.customerReference ?? ''} placeholder="Not raised with a vendor" />
               {vendorRefsIn(draft.customerReference)
                 .map((ref) => findVendorCase(cases, ref))
                 .filter((vendorCase) => vendorCase !== undefined)
@@ -333,12 +357,12 @@ export const CaseDetailPage: React.FC = () => {
                 ))}
             </div>
             <div className="form-group">
-              <label>Opened At</label>
-              <input className="input" disabled value={draft.openedAt} />
+              <label htmlFor="case-opened-at">Opened At</label>
+              <input id="case-opened-at" className="input" disabled value={draft.openedAt} />
             </div>
             <div className="form-group">
-              <label>Updated On SN</label>
-              <input
+              <label htmlFor="case-updated-on-sn">Updated On SN</label>
+              <input id="case-updated-on-sn"
                 className="input"
                 disabled
                 value={draft.isVendorCase ? '' : draft.updatedOnSn}

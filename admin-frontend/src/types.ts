@@ -409,6 +409,19 @@ export interface VisibilityRule {
   negateFlag?: boolean;
 }
 
+/**
+ * Answer-based rule on a block or section (#202). No UI editor yet: authors set it in the
+ * blocks JSON. KEEP IN STEP with backend/SamSyncOrbit.Documents/ShowWhenRule.cs.
+ */
+export interface ShowWhenRule {
+  field?: string | null;
+  op?: 'equals' | 'notEquals' | 'in' | 'contains' | 'isSet' | null;
+  value?: string | null;
+  values?: string[] | null;
+  all?: ShowWhenRule[] | null;
+  any?: ShowWhenRule[] | null;
+}
+
 export interface CustomFieldDefinition {
   key: string;
   label: string;
@@ -452,6 +465,7 @@ export interface DocumentBlock {
   id: string;
   type: DocumentBlockType;
   title?: string | null;
+  showWhen?: ShowWhenRule | null;
   subtitle?: string | null;
   htmlContent?: string | null;
   bodyTemplate?: string | null;
@@ -471,6 +485,8 @@ export interface DocumentBlock {
   nestedColumns?: RepeatingTableColumn[] | null;
   nestedTitleTemplate?: string | null;
   rowFooterTemplate?: string | null;
+  totalField?: string | null;
+  totalLabel?: string | null;
   items?: KpiGridItem[] | null;
   includeSeverities?: string[] | null;
   showSignatureLine?: boolean;
@@ -489,6 +505,7 @@ export interface DocumentSectionInstance {
   title: string;
   legacyTag?: string | null;
   visibilityRule: VisibilityRule;
+  showWhen?: ShowWhenRule | null;
   pageBreakBefore: boolean;
   includeInToc: boolean;
   blocks: DocumentBlock[];

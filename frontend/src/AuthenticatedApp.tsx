@@ -14,6 +14,7 @@ import {
   loadConsultancyDetailPage,
   loadConsultancyPage,
   loadCustomPageView,
+  loadDataQualityPage,
   loadDocumentDetailPage,
   loadDocumentsPage,
   loadHomePage,
@@ -63,6 +64,7 @@ const ProductReleasesPage = lazy(() =>
 const ProductReleaseDetailPage = lazy(() =>
   loadProductReleasesPage().then((m) => ({ default: m.ProductReleaseDetailPage }))
 );
+const DataQualityPage = lazy(() => loadDataQualityPage().then((m) => ({ default: m.DataQualityPage })));
 const CustomPageView = lazy(() =>
   loadCustomPageView().then((m) => ({ default: m.CustomPageView }))
 );
@@ -87,6 +89,7 @@ export const AuthenticatedApp: React.FC = () => {
               <Route path="/cases" element={<CasesPage />} />
               <Route path="/cases/:id" element={<CaseDetailPage />} />
               <Route path="/mappings" element={<ServiceNowMappingPage />} />
+              <Route path="/data-quality" element={<DataQualityPage />} />
               <Route path="/calendar" element={<CalendarPage />} />
               <Route path="/calendar-admin" element={<CalendarAdminPage />} />
               <Route path="/releases/capture" element={<ReleaseCapturePage />} />

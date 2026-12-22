@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Http.Resilience;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Authentication;
 using SamSync.Api.Auth;
@@ -10,6 +11,7 @@ using SamSyncOrbit.SharedData.Messaging;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers();
+builder.Services.AddProblemDetails();
 builder.Services.AddResponseCompression(options =>
 {
     options.EnableForHttps = true;
@@ -21,7 +23,12 @@ builder.Services.AddDocumentGenerator(builder.Configuration);
 builder.Services.AddHttpClient(NotifyEngineClient.HttpClientName, client =>
 {
     client.Timeout = Timeout.InfiniteTimeSpan;
+}).AddStandardResilienceHandler(o =>
+{
+    o.Retry.DisableForUnsafeHttpMethods(); // a repeated POST could notify people twice
+    o.AttemptTimeout.Timeout = TimeSpan.FromSeconds(15); // a scaled-to-zero engine is slow to wake
 });
+builder.Services.AddHttpClient(NotifyEngineClient.SseHttpClientName, client => client.Timeout = Timeout.InfiniteTimeSpan);
 builder.Services.AddSingleton<NotifyEngineClient>();
 builder.Services.AddSingleton<ApiClientAuthService>();
 builder.Services.AddHttpContextAccessor();
@@ -32,6 +39,10 @@ builder.Services.ConfigureDbContext<PlatformDbContext>((sp, options) =>
 
 var pgConnection = builder.Configuration.GetConnectionString("Default");
 var usePostgres = !string.IsNullOrWhiteSpace(pgConnection);
+// Without a database, sign-in is only the local stand-in, so never start that way outside a developer's machine.
+// Azure Container Apps sets CONTAINER_APP_NAME; the dev environment there also runs as Development.
+if (!usePostgres && (!builder.Environment.IsDevelopment() || !string.IsNullOrEmpty(builder.Configuration["CONTAINER_APP_NAME"])))
+    throw new InvalidOperationException("ConnectionStrings:Default must be set. Running without a database is only allowed in local Development.");
 
 var corsOrigins = (builder.Configuration["CORS_ORIGINS"] ?? "http://localhost:5173")
     .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
@@ -76,6 +87,16 @@ builder.Services.AddAuthRateLimits();
 
 var app = builder.Build();
 
+// Without a shared key each process would sign API tokens with its own random one and sign-in cookies could not be issued,
+// so only a developer's PC may start without it. Deployed dev environments also run as Development, hence CONTAINER_APP_NAME.
+if ((!app.Environment.IsDevelopment() || !string.IsNullOrWhiteSpace(app.Configuration["CONTAINER_APP_NAME"])) &&
+    (app.Configuration["AUTH_SIGNING_KEY"]?.Length ?? 0) < 32)
+{
+    throw new InvalidOperationException("AUTH_SIGNING_KEY must be set and at least 32 characters.");
+}
+// Issue #29: an unhandled error answers with RFC 7807 ProblemDetails, never the exception text
+app.UseExceptionHandler();
+
 var enableSwagger = app.Environment.IsDevelopment() &&
     string.Equals(builder.Configuration["ENABLE_SWAGGER"], "true", StringComparison.OrdinalIgnoreCase);
 if (enableSwagger)
@@ -87,11 +108,11 @@ if (enableSwagger)
 app.UseResponseCompression();
 app.UseCors("LocalFrontend");
 app.UseMiddleware<CsrfHeaderMiddleware>();
+app.UseRateLimiter(); // before authentication: API client secrets are checked there, and that check is slow
 app.UseAuthentication();
 app.UseMiddleware<DataModeMiddleware>();
 app.UseMiddleware<MustChangePasswordMiddleware>();
 app.UseAuthorization();
-app.UseRateLimiter();
 app.MapControllers();
 
 app.Run();

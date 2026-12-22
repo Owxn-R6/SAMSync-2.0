@@ -17,9 +17,9 @@ using static Program;
 
 static class PostgresTests
 {
-    // KEEP IN STEP with db/001, 002, 004 and 032 in SAMSync's repository. Only the parts ORBIT uses
+    // KEEP IN STEP with db/001, 002, 004, 032 and 040 in SAMSync's repository. Only the parts ORBIT uses
     const string Tables = @"CREATE EXTENSION IF NOT EXISTS citext; CREATE SCHEMA shared; CREATE SCHEMA orbit;
-CREATE TABLE shared.users (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), entra_oid uuid UNIQUE, full_name text NOT NULL, email citext NOT NULL UNIQUE, app_role text NOT NULL DEFAULT 'ReadOnly', team_name text, is_active boolean NOT NULL DEFAULT true, updated_at timestamptz NOT NULL DEFAULT now(), archived_at timestamptz);
+CREATE TABLE shared.users (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), entra_oid uuid UNIQUE, full_name text NOT NULL, email citext NOT NULL UNIQUE, app_role text NOT NULL DEFAULT 'ReadOnly', team_name text, is_active boolean NOT NULL DEFAULT true, updated_at timestamptz NOT NULL DEFAULT now(), archived_at timestamptz, session_version integer NOT NULL DEFAULT 0);
 CREATE TABLE shared.local_credentials (user_id uuid PRIMARY KEY REFERENCES shared.users(id) ON DELETE CASCADE, password_hash text NOT NULL, must_change_password boolean NOT NULL DEFAULT true, failed_attempts integer NOT NULL DEFAULT 0, locked_until timestamptz, last_login_at timestamptz, password_updated_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now());
 CREATE TABLE shared.audit_log (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), actor_user_id uuid REFERENCES shared.users(id), source_app text NOT NULL CHECK (source_app IN ('samsync', 'orbit', 'automation', 'notification')), action text NOT NULL, entity_schema text NOT NULL, entity_table text NOT NULL, entity_id uuid, diff_json jsonb NOT NULL DEFAULT '{}'::jsonb, occurred_at timestamptz NOT NULL DEFAULT now());
 CREATE TABLE orbit.configurations (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), config_key text NOT NULL, environment_stage text NOT NULL DEFAULT 'Production' CHECK (environment_stage IN ('Staging', 'Production')), is_active boolean NOT NULL DEFAULT true, value_json jsonb NOT NULL DEFAULT '{}'::jsonb, updated_by_user_id uuid REFERENCES shared.users(id), updated_at timestamptz NOT NULL DEFAULT now(), UNIQUE (config_key, environment_stage));
@@ -28,17 +28,19 @@ CREATE TABLE shared.app_settings (key text PRIMARY KEY, value text NOT NULL, upd
 INSERT INTO shared.app_settings (key, value) VALUES ('data_mode', 'live');";
 
     // What SAMSync puts in its cookie (SessionTokenPayload), so both are checked against the real shape
-    sealed record Theirs(Guid UserId, string Email, long ExpiresAtUnix, bool RememberMe = false, Guid? ImpersonatingUserId = null, Guid? ImpersonationSessionId = null);
+    sealed record Theirs(Guid UserId, string Email, long ExpiresAtUnix, bool RememberMe = false, Guid? ImpersonatingUserId = null, Guid? ImpersonationSessionId = null, int SessionVersion = 0);
 
     static readonly string signingKey = Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N"), pw = "T-" + Guid.NewGuid().ToString("N");
     static readonly HttpClient http = new HttpClient(new HttpClientHandler { UseCookies = false, CheckCertificateRevocationList = true });
     static string at, raw, cookie, setCookie;
+    static int asked;
 
     static Answer Ask(string withCookie, params object[] pairs)
     {
         using (var ask = new HttpRequestMessage(HttpMethod.Post, at + "/api") { Content = new StringContent(Json.Write(With(pairs)), Encoding.UTF8, "application/json") })
         {
             if (withCookie != null) ask.Headers.TryAddWithoutValidation("Cookie", "samsync_session=" + withCookie);
+            ask.Headers.Add("X-Forwarded-For", "203.0." + (++asked / 250) + "." + (asked % 250 + 1));   // a new address each time, so these don't meet the sign-in limit
             using (var r = http.Send(ask))
             {
                 IEnumerable<string> set; setCookie = r.Headers.TryGetValues("Set-Cookie", out set) ? set.First() : ""; cookie = Regex.Match(setCookie, "samsync_session=([^;]*)").Groups[1].Value;
@@ -49,11 +51,12 @@ INSERT INTO shared.app_settings (key, value) VALUES ('data_mode', 'live');";
     }
     static Answer SignIn(string email, string pass) { return Ask(null, "op", "signin", "email", email, "pass", pass); }
 
-    static string Bake(Theirs t, string key)
+    // As SAMSync signs it: a key derived for session cookies (TokenKeys). legacy: signed with the key itself, as before
+    static string Bake(Theirs t, string key, bool legacy = false)
     {
         Func<byte[], string> b64 = b => Convert.ToBase64String(b).TrimEnd('=').Replace('+', '-').Replace('/', '_');
         string body = b64(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(t)));
-        return body + "." + b64(HMACSHA256.HashData(Encoding.UTF8.GetBytes(key), Encoding.UTF8.GetBytes(body)));
+        return body + "." + b64(HMACSHA256.HashData(legacy ? Encoding.UTF8.GetBytes(key) : HKDF.DeriveKey(HashAlgorithmName.SHA256, Encoding.UTF8.GetBytes(key), 32, info: Encoding.UTF8.GetBytes("samsync:session:v1")), Encoding.UTF8.GetBytes(body)));
     }
 
     // Returns false when there's no PostgreSQL to test with
@@ -71,7 +74,7 @@ INSERT INTO shared.app_settings (key, value) VALUES ('data_mode', 'live');";
                 {
                     Do(owner, Tables);
                     // The least ORBIT can work with. Give its real login this and no more
-                    Do(owner, "GRANT USAGE ON SCHEMA shared, orbit TO " + login + "; GRANT SELECT ON shared.users TO " + login + "; GRANT SELECT, UPDATE ON shared.local_credentials TO " + login + "; GRANT INSERT ON shared.audit_log TO " + login + "; GRANT SELECT, INSERT, UPDATE ON orbit.configurations TO " + login + "; GRANT SELECT ON shared.app_settings TO " + login);
+                    Do(owner, "GRANT USAGE ON SCHEMA shared, orbit TO " + login + "; GRANT SELECT, UPDATE (session_version) ON shared.users TO " + login + "; GRANT SELECT, UPDATE ON shared.local_credentials TO " + login + "; GRANT INSERT ON shared.audit_log TO " + login + "; GRANT SELECT, INSERT, UPDATE ON orbit.configurations TO " + login + "; GRANT SELECT ON shared.app_settings TO " + login);
                     Modes(owner, asOrbit);
                     Saving(owner, asOrbit); Everything(owner, asOrbit); Stored(owner, asOrbit, login); Papers(owner, asOrbit, login);
                 }
@@ -224,6 +227,7 @@ GRANT SELECT ON shared.accounts, orbit.platform_checks TO " + login);
             long later = DateTimeOffset.UtcNow.AddHours(8).ToUnixTimeSeconds();
             Check("and ORBIT can read SAMSync's", Ask(Bake(new Theirs(rob, "rob@softcat.example", later), signingKey), "op", "enter").Ok
                 && Ask(Bake(new Theirs(rob, "rob@softcat.example", DateTimeOffset.UtcNow.AddDays(30).ToUnixTimeSeconds(), true), signingKey), "op", "enter").Ok);
+            Check("and one signed the old way, for one more release", Ask(Bake(new Theirs(rob, "rob@softcat.example", later), signingKey, true), "op", "enter").Ok);
             Check("a forged, changed, or run-out cookie is refused", Ask(Bake(new Theirs(rob, "rob@softcat.example", later), new string('k', 40)), "op", "enter").Code == "signin" && Ask(eves.Split('.')[0] + "." + robs.Split('.')[1], "op", "enter").Code == "signin"
                 && Ask(Bake(new Theirs(rob, "rob@softcat.example", DateTimeOffset.UtcNow.AddSeconds(-1).ToUnixTimeSeconds()), signingKey), "op", "enter").Code == "signin" && Ask("rubbish", "op", "enter").Code == "signin" && Ask("a.b", "op", "enter").Code == "signin");
             Check("viewing SAMSync as somebody else doesn't work here", Ask(Bake(new Theirs(eve, "eve@softcat.example", later, false, rob, Guid.NewGuid()), signingKey), "op", "enter").Code == "signin");
@@ -241,7 +245,8 @@ GRANT SELECT ON shared.accounts, orbit.platform_checks TO " + login);
             Check("a wrong temporary password changes nothing", swap("nope", mine).Code == "wrong" && cookie == "" && (bool)One(owner, stillTemp));
             a = swap(pw, mine); Check("the right one swaps it for their own, and lets them in", a.Ok && a.Text("me", "name") == "New Test" && cookie != "" && !(bool)One(owner, stillTemp));
             // One SAMSync issues after the change (8 hours); an older one is signed out by the change
-            Check("and then their SAMSync cookie works here too", Ask(Bake(new Theirs(newbie, "new@softcat.example", DateTimeOffset.UtcNow.AddHours(8).ToUnixTimeSeconds()), signingKey), "op", "enter").Ok);
+            Check("and then their SAMSync cookie works here too", Ask(Bake(new Theirs(newbie, "new@softcat.example", DateTimeOffset.UtcNow.AddHours(8).ToUnixTimeSeconds(), SessionVersion: 1), signingKey), "op", "enter").Ok);
+            Check("but not one from before it", Ask(Bake(new Theirs(newbie, "new@softcat.example", DateTimeOffset.UtcNow.AddHours(8).ToUnixTimeSeconds()), signingKey), "op", "enter").Code == "signin");
             Check("their own password now works, and the temporary one doesn't", SignIn("new@softcat.example", mine).Ok && SignIn("new@softcat.example", pw).Code == "wrong");
             Check("it's stored the way SAMSync stores it, so SAMSync accepts it too", ((string)One(owner, "SELECT c.password_hash FROM shared.local_credentials c JOIN shared.users u ON u.id = c.user_id WHERE u.email = 'new@softcat.example'")).StartsWith("pbkdf2-sha256$310000$"));
             Check("sending a new password again after that changes nothing", swap(mine, "Another-one-123456").Ok && SignIn("new@softcat.example", mine).Ok);
@@ -293,6 +298,7 @@ GRANT SELECT ON shared.accounts, orbit.platform_checks TO " + login);
             Check("and a page left open is told to come back in, not that it worked", Ask(robs, "op", "sync", "token", "from-before").Code == "signin");
             Check("and it still leaves reading Snow Atlas to the admin console", Ask(robs, "op", "conn.check", "token", token, "name", "Adventure Works").Code == "stored");
             Ask(robs, "op", "signout"); Check("signing out clears the cookie", cookie == "" && setCookie.Contains("1970"));
+            Check("and a copy of it stops working", Ask(robs, "op", "enter").Code == "signin");
         });
         // The same people later sign in with Microsoft instead
         using (var db = PostgresWork.Open(asOrbit))

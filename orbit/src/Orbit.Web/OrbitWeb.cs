@@ -14,6 +14,7 @@
 //   ConnectionStrings__Default *  the PostgreSQL database shared with SAMSync. Needed for samsync. Without it, ORBIT saves to a file
 //   ConnectionStrings__Demo *     the separate demo database (made-up customers only). The admin console's live/demo switch picks which one ORBIT shows (DataMode.cs)
 //   AUTH_SIGNING_KEY *   needed for samsync: the same one SAMSync has
+//   AUTH_ACCEPT_LEGACY_SIGNATURES  set to false to stop accepting cookies signed the old way (see TokenKeys in SAMSync)
 //   ORBIT_LOCK_KEY *     locks customers' keys during development (SecretKeyLocker.cs). Made-up customers only
 //   ORBIT_VAULT_KEY      https://<vault>.vault.azure.net/keys/<name>. Locks them properly, and is used instead of ORBIT_LOCK_KEY when both are there
 //   ORBIT_TENANT         needed for microsoft: Softcat's Microsoft tenant ID
@@ -73,7 +74,7 @@ public static class OrbitWeb
         {
             ISavedWork work;
             if (saved) work = new PostgresWork(open = PostgresWork.Open(database)); else { held.Take(data); work = new FileWork(data); }
-            if (samsync) login = new SamSyncLogin(open, signingKey);
+            if (samsync) login = new SamSyncLogin(open, signingKey, !string.Equals(setting("AUTH_ACCEPT_LEGACY_SIGNATURES")?.Trim(), "false", StringComparison.OrdinalIgnoreCase));
             if (locker == null && !string.IsNullOrWhiteSpace(vault)) locker = new KeyVaultLocker(vault.Trim(), setting("IDENTITY_ENDPOINT"), setting("IDENTITY_HEADER"), setting("AZURE_CLIENT_ID"));
             if (locker == null && !string.IsNullOrWhiteSpace(lockKey)) locker = new SecretKeyLocker(lockKey);
             var engine = new OrbitEngine(engineFolder, Path.Combine(web, "data", "tech-health.json"));
@@ -156,6 +157,8 @@ public static class OrbitWeb
             c.Response.ContentType = kind; if (HttpMethods.IsGet(c.Request.Method)) await c.Response.WriteAsync(body);   // HEAD: the headers only
         });
 
+        var tries = SignInLimit.Make();
+        app.Lifetime.ApplicationStopped.Register(tries.Dispose);
         app.MapGet("/", () => Results.Redirect("/northstar/index.html"));
         app.MapPost("/api", async (HttpContext c) =>
         {
@@ -163,6 +166,16 @@ public static class OrbitWeb
             // Only ORBIT's own pages can send this kind of request. Another website's page is stopped by the browser
             if (!(c.Request.ContentType ?? "").StartsWith("application/json", StringComparison.OrdinalIgnoreCase)) { await Say(c, 415, "That request wasn't understood."); return; }
             string body = await Body(c); if (body == null) { await Say(c, 413, "That's too big to save."); return; }
+            // Before anything that costs a slow password check
+            if (samsync && IsPasswordTry(body))
+            {
+                using (var lease = tries.AttemptAcquire(SignInLimit.CallerAddress(c)))
+                    if (!lease.IsAcquired)
+                    {
+                        c.Response.StatusCode = 429; c.Response.Headers.RetryAfter = "60"; c.Response.ContentType = "application/json; charset=utf-8";
+                        await c.Response.WriteAsync("{\"ok\":false,\"code\":\"rate_limited\",\"error\":\"Too many attempts from here. Wait a minute and try again.\"}"); return;
+                    }
+            }
             // Issue #140: live or demo, as the admin console says. Not knowing, or demo without a demo database, shows neither
             var mode = modes == null ? DataMode.Live : modes.Now();
             var chosen = mode == DataMode.Live ? store : mode == DataMode.Demo ? demoStore : null;
@@ -175,6 +188,12 @@ public static class OrbitWeb
         return app;
     }
 
+    static bool IsPasswordTry(string body)
+    {
+        try { string op = Json.Str(Json.Read(body) as Dictionary<string, object>, "op"); return op == "signin" || op == "samsync.password"; }
+        catch (Exception) { return false; }
+    }
+
     // The same requests, with who's asking taken from SAMSync's cookie. Signing in and out are the two it handles itself
     static string WithSamSync(HttpContext c, string body, OrbitStore store, SamSyncLogin login)
     {
@@ -184,7 +203,7 @@ public static class OrbitWeb
             string op = Json.Str(q, "op");
             // Out of reach of the page's own code, never sent to another site, and never over an unprotected connection (except on this PC, for testing)
             var rules = new CookieOptions { HttpOnly = true, Secure = c.Request.Host.Host != "localhost", SameSite = SameSiteMode.Strict, Path = "/", IsEssential = true };
-            if (op == "signout") { c.Response.Cookies.Delete(SamSyncLogin.Cookie, rules); return "{\"ok\":true}"; }
+            if (op == "signout") { c.Response.Cookies.Delete(SamSyncLogin.Cookie, rules); login.SignOut(c.Request.Cookies[SamSyncLogin.Cookie]); return "{\"ok\":true}"; }
             // Changing your own password from the menu. It's SAMSync's password, so ORBIT's service never sees it
             if (op == "samsync.password")
             {

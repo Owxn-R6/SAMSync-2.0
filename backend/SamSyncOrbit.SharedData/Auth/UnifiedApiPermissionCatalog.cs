@@ -39,7 +39,6 @@ public static class UnifiedApiPermissionCatalog
         new("servers", "Servers", "Master server specs, RAG status and telemetry", "samsync", SupportsWrite: true, SupportsDelete: false),
         new("cases", "Support Cases", "Support cases and assignment state", "samsync"),
         new("mappings", "ServiceNow Mappings", "ServiceNow account crosswalk mappings", "samsync"),
-        new("bugs", "Bugs & Features", "Bug reports and feature requests", "samsync"),
         new("notes", "Timeline Notes", "Entity activity notes & timeline items", "samsync"),
 
         // ORBIT domain resources

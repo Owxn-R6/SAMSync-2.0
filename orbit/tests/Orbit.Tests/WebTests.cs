@@ -50,7 +50,30 @@ static class WebTests
         }
     }
 
-    public static void Run() { Doors(); Vault(); }
+    public static void Run() { Doors(); Vault(); SignInTries(); }
+
+    // No database needed: the limit is checked before anything reaches it
+    static void SignInTries()
+    {
+        var s = With("ORBIT_SIGNIN", "samsync", "ConnectionStrings__Default", "Host=127.0.0.1;Port=1;Username=x;Password=x;Database=x;Timeout=1", "AUTH_SIGNING_KEY", new string('k', 40));
+        Section("The Azure version: how often one address may try a password");
+        Open(s, null, () =>
+        {
+            Func<string, string, int> tryFrom = (op, address) =>
+            {
+                using (var ask = new HttpRequestMessage(HttpMethod.Post, at + "/api") { Content = new StringContent(Json.Write(With("op", op, "email", "x@example.test", "pass", "wrong")), Encoding.UTF8, "application/json") })
+                {
+                    ask.Headers.Add("X-Forwarded-For", address);
+                    using (var r = http.Send(ask)) return (int)r.StatusCode;
+                }
+            };
+            bool allowed = true; for (int i = 0; i < SignInLimit.PerMinute; i++) allowed &= tryFrom("signin", "203.0.113.5") != 429;
+            Check("sign-in tries up to the limit are answered", allowed);
+            Check("the next is refused, password changes too", tryFrom("signin", "203.0.113.5") == 429 && tryFrom("samsync.password", "203.0.113.5") == 429);
+            Check("a made-up address in front doesn't get round it", tryFrom("signin", "198.51.100.1, 203.0.113.5, 10.0.0.4") == 429);
+            Check("somebody else, and other requests, aren't held up", tryFrom("signin", "203.0.113.6") != 429 && tryFrom("status", "203.0.113.5") != 429);
+        });
+    }
 
     static void Doors()
     {

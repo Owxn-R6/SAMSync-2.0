@@ -13,7 +13,7 @@ public sealed class AdversarialAdminLoginLimitTests(WebApplicationFactory<Progra
     [Fact]
     public async Task Sign_in_is_limited_per_address()
     {
-        var client = factory.CreateClient();
+        var client = factory.CreateBrowserClient();
         client.DefaultRequestHeaders.Add("X-Forwarded-For", "203.0.113.77");
         for (var i = 0; i < AuthRateLimits.LoginPerMinute; i++)
         {
