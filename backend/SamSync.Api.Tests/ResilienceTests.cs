@@ -80,10 +80,11 @@ public sealed class ResilienceTests(WebApplicationFactory<Program> factory) : IC
             .UseInMemoryDatabase($"outbox-{Guid.NewGuid():N}").AddInterceptors(saved).Options);
         var repo = new PostgresSamSyncRepository(db, new PostgresOutboxMessageBus(db), null!);
 
-        await repo.CreateBugAsync(new BugReport { Title = "t", Description = "d" }, "lead@example.test");
+        // #193 removed bugs and features, so this uses project create, which publishes the same way
+        await repo.CreateProjectAsync(new ConsultancyProject { AccountId = Guid.NewGuid().ToString(), ProjectName = "p" }, "lead@example.test");
 
         var only = Assert.Single(saved.Saves);
-        Assert.Contains(typeof(SamFeedbackItem), only);
+        Assert.Contains(typeof(SamConsultancyProject), only);
         Assert.Contains(typeof(PlatformOutboxEvent), only);
     }
 }

@@ -27,7 +27,7 @@ public static class DataQuality
         await repo.GetAccountsAsync(ct),
         await repo.GetRenewalsAsync(null, ct),
         await repo.GetContactsAsync(ct),
-        await repo.GetCasesAsync(ct),
+        await repo.GetCasesAsync(ct: ct),
         await repo.GetMappingsAsync(ct),
         DateOnly.FromDateTime(DateTime.UtcNow));
 

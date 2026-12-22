@@ -95,7 +95,7 @@ public sealed class AccountsController(ISamSyncRepository repo) : ControllerBase
         var accounts = (await repo.GetAccountsAsync(ct)).Where(a => accountId is null || a.Id == accountId).ToList();
         if (accounts.Count == 0) return [];
         var settings = HealthScoreSettings.Parse(await repo.GetAppSettingAsync(HealthScoreSettings.Key, ct));
-        return AccountHealthRules.Compute(accounts, await repo.GetCasesAsync(ct), await repo.GetRenewalsAsync(accountId, ct),
+        return AccountHealthRules.Compute(accounts, await repo.GetCasesAsync(ct: ct), await repo.GetRenewalsAsync(accountId, ct),
             await repo.GetContactsAsync(ct), await repo.GetHotHistoryAsync(ct), settings, DateTimeOffset.UtcNow);
     }
 
@@ -640,7 +640,7 @@ public sealed class ReportsController(ISamSyncRepository repo) : ControllerBase
         if (start > end) return BadRequest(new { error = "'from' must be on or before 'to'." });
         if (end.DayNumber - start.DayNumber > MaxRangeDays) return BadRequest(new { error = "Pick a range of five years or less." });
 
-        var cases = await repo.GetCasesAsync(ct);
+        var cases = await repo.GetCasesAsync(ct: ct);
         return Ok(Data.CaseAnalytics.Compute(cases, new Data.CaseAnalytics.Filters(start, end, accountId, owner, source, category), today));
     }
 }
