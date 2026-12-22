@@ -7,7 +7,7 @@ RUN npm ci
 COPY . ./
 RUN npm run build
 
-FROM public.ecr.aws/nginx/nginx-unprivileged:1.27-alpine AS runtime
+FROM public.ecr.aws/nginx/nginx-unprivileged:1.30-alpine@sha256:b21a4fb0c5ab736b3f6f6f268d1b99880a1e5b3d45bab58791280ec317aaa25d AS runtime
 ENV API_UPSTREAM_URL=http://localhost:5000
 
 COPY nginx.conf.template /etc/nginx/templates/default.conf.template
