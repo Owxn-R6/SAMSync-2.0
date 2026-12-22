@@ -29,6 +29,7 @@ import {
 import { SortFilterHead } from '../components/TableControls';
 import { useTableControls } from '../components/useTableControls';
 import { TableColumn } from '../utils/tableControls';
+import { localDate } from '../utils/localDate';
 
 type TimeScale = '7d' | '14d' | '1m' | '3m' | '6m';
 
@@ -52,13 +53,6 @@ const ALL_EVENT_TYPES: { key: CalendarEventType; label: string; colorClass: stri
 ];
 
 const LOCAL_FALLBACK_EVENTS_KEY = 'samsync_calendar_local_events_v1';
-
-function toIsoDate(d: Date): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
-}
 
 function parseIsoDate(iso: string): Date {
   const [y, m, d] = iso.split('-').map(Number);
@@ -214,13 +208,13 @@ export const CalendarPage: React.FC = () => {
   const [newAccountId, setNewAccountId] = useState('');
   const [newTitle, setNewTitle] = useState('');
   const [newEventType, setNewEventType] = useState<CalendarRuleEventType>('Healthcheck');
-  const [newDate, setNewDate] = useState(() => toIsoDate(new Date()));
+  const [newDate, setNewDate] = useState(() => localDate(new Date()));
   const [newNotes, setNewNotes] = useState('');
   const [creating, setCreating] = useState(false);
 
   const range = useMemo(() => getRangeWindow(anchorDate, scale), [anchorDate, scale]);
-  const fromIso = useMemo(() => toIsoDate(range.from), [range.from]);
-  const toIso = useMemo(() => toIsoDate(range.to), [range.to]);
+  const fromIso = useMemo(() => localDate(range.from), [range.from]);
+  const toIso = useMemo(() => localDate(range.to), [range.to]);
 
   const buildLocalFallbackEvents = useCallback((): CalendarEventItem[] => {
     const items: CalendarEventItem[] = [];
@@ -440,7 +434,7 @@ export const CalendarPage: React.FC = () => {
     const totalDays = scale === '7d' ? 7 : 14;
     return Array.from({ length: totalDays }, (_, idx) => {
       const dt = addDays(range.from, idx);
-      return { date: dt, iso: toIsoDate(dt) };
+      return { date: dt, iso: localDate(dt) };
     });
   }, [scale, range.from]);
 
@@ -452,7 +446,7 @@ export const CalendarPage: React.FC = () => {
       const dt = addDays(start, idx);
       return {
         date: dt,
-        iso: toIsoDate(dt),
+        iso: localDate(dt),
         inMonth: dt.getMonth() === range.from.getMonth(),
       };
     });
@@ -464,8 +458,8 @@ export const CalendarPage: React.FC = () => {
     return Array.from({ length: count }, (_, idx) => {
       const mStart = new Date(range.from.getFullYear(), range.from.getMonth() + idx, 1);
       const mEnd = new Date(range.from.getFullYear(), range.from.getMonth() + idx + 1, 0);
-      const mFrom = toIsoDate(mStart);
-      const mTo = toIsoDate(mEnd);
+      const mFrom = localDate(mStart);
+      const mTo = localDate(mEnd);
       const monthEvents = filteredEvents.filter(
         (ev) => ev.scheduledDate >= mFrom && ev.scheduledDate <= mTo
       );
@@ -622,7 +616,7 @@ export const CalendarPage: React.FC = () => {
     }
   };
 
-  const todayIso = toIsoDate(new Date());
+  const todayIso = localDate(new Date());
 
   return (
     <div className="page-stack">

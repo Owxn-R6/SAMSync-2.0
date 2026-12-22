@@ -9,6 +9,7 @@ import { ConsultancyProject, ConsultancyTask, SamDocument } from '../types';
 import { SortFilterHead } from '../components/TableControls';
 import { useTableControls } from '../components/useTableControls';
 import { TableColumn } from '../utils/tableControls';
+import { localDate } from '../utils/localDate';
 
 const projectTaskColumns: TableColumn<ConsultancyTask>[] = [
   { key: 'task', label: 'Task Name', value: (t) => t.taskName },
@@ -128,7 +129,7 @@ export const ConsultancyDetailPage: React.FC = () => {
       taskName: newTaskName.trim(),
       status: 'New',
       estimatedHours: 4,
-      bookedDate: new Date().toISOString().slice(0, 10),
+      bookedDate: localDate(),
       assignedTo: activeDraft.consultant,
     };
     upsertTask(task);

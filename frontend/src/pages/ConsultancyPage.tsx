@@ -9,6 +9,7 @@ import { SortFilterHead } from '../components/TableControls';
 import { useTableControls } from '../components/useTableControls';
 import { TableColumn } from '../utils/tableControls';
 import { SavedViews } from '../components/SavedViews';
+import { localDate } from '../utils/localDate';
 
 
 const projectColumns = (showFinance: boolean): TableColumn<ConsultancyProject>[] => [
@@ -97,7 +98,7 @@ export const ConsultancyPage: React.FC = () => {
         orderReference: chargeable ? orderReference.trim() : '',
         purchaseOrderReference: '',
         statementOfWorkName: '',
-        bookedDate: new Date().toISOString().slice(0, 10),
+        bookedDate: localDate(),
         description: '',
       };
       const created = await addProject(payload);
