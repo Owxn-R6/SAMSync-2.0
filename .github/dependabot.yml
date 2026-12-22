@@ -12,3 +12,7 @@ updates:
     groups:
       base-images:
         patterns: ['*']
+    ignore:
+      # The projects target net10.0, so a new major .NET image is a planned upgrade, not a weekly bump
+      - dependency-name: 'dotnet/*'
+        update-types: ['version-update:semver-major']
