@@ -145,7 +145,8 @@ public sealed class ConnectorSyncWorker(
     IHttpClientFactory httpClientFactory,
     IConfiguration configuration,
     ILogger<ConnectorSyncWorker> logger,
-    TimeProvider? timeProvider = null)
+    TimeProvider? timeProvider = null,
+    IJobLock? jobLock = null)
 {
     public const int CircuitOpenFailureThreshold = 5;
     public const int MaxPushedRecords = 5000;
@@ -254,8 +255,8 @@ public sealed class ConnectorSyncWorker(
 
     private readonly ConcurrentDictionary<Guid, ConnectionRateLimiter> _rateLimiters = new();
     private readonly SemaphoreSlim _outboundClaimLock = new(1, 1);
-    private readonly SemaphoreSlim _pollDueLock = new(1, 1);
     private readonly TimeProvider _time = timeProvider ?? TimeProvider.System;
+    private readonly IJobLock _jobLock = jobLock ?? new LocalJobLock();
     private readonly string? _notifyEngineUrl = configuration["NOTIFY_ENGINE_URL"]?.Trim().TrimEnd('/');
     private readonly string? _internalKey = configuration["INTERNAL_SERVICE_KEY"]?.Trim();
 
@@ -607,19 +608,13 @@ public sealed class ConnectorSyncWorker(
     {
         // A run that outlasts the poller job's curl carries on, and the retry finds it still busy: one run at a time, so no
         // dataset is read twice at once.
-        if (!await _pollDueLock.WaitAsync(0, ct))
+        await using var turn = await _jobLock.AcquireAsync("automation:poll-due", wait: false, ct);
+        if (turn is null)
         {
             return new PollDueResponse(_time.GetUtcNow(), 0, 0, 0, 0, []);
         }
 
-        try
-        {
-            return await PollDueLockedAsync(triggeredBy, ct);
-        }
-        finally
-        {
-            _pollDueLock.Release();
-        }
+        return await PollDueLockedAsync(triggeredBy, ct);
     }
 
     private async Task<PollDueResponse> PollDueLockedAsync(string? triggeredBy, CancellationToken ct)

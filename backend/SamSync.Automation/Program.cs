@@ -26,6 +26,8 @@ builder.Services.AddSingleton<ConnectorSyncWorker>();
 
 var pgConnection = builder.Configuration.GetConnectionString("Default");
 var dbConfigured = !string.IsNullOrWhiteSpace(pgConnection);
+// Issue #27: scheduled jobs run on one replica at a time
+builder.Services.AddSingleton<IJobLock>(dbConfigured ? new PostgresJobLock(pgConnection!) : new LocalJobLock());
 
 if (dbConfigured)
 {
