@@ -15,11 +15,8 @@
 //   ConnectionStrings__Demo *     the separate demo database (made-up customers only). The admin console's live/demo switch picks which one ORBIT shows (DataMode.cs)
 //   AUTH_SIGNING_KEY *   needed for samsync: the same one SAMSync has
 //   AUTH_ACCEPT_LEGACY_SIGNATURES  set to false to stop accepting cookies signed the old way (see TokenKeys in SAMSync)
-//   ORBIT_LOCK_KEY *     locks customers' keys during development (SecretKeyLocker.cs). Made-up customers only
-//   ORBIT_VAULT_KEY      https://<vault>.vault.azure.net/keys/<name>. Locks them properly, and is used instead of ORBIT_LOCK_KEY when both are there
 //   ORBIT_TENANT         needed for microsoft: Softcat's Microsoft tenant ID
 //   ORBIT_DATA           the folder for the saved file, when there's no database. CAREFUL: only one copy can use a file, so run one instance
-// With neither key setting ORBIT works, but won't save any customer's key
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -46,12 +43,12 @@ public static class OrbitWeb
     public static void Main() { using (var held = new SavedFile()) Make(Environment.GetEnvironmentVariable, held).Run(); }
 
     // Everything the app is, ready to run. The tests make one too, with their own settings
-    public static WebApplication Make(Func<string, string> setting, SavedFile held, IKeyLocker locker = null)
+    public static WebApplication Make(Func<string, string> setting, SavedFile held)
     {
         string here = AppContext.BaseDirectory, web = Path.Combine(here, "web"), engineFolder = Path.Combine(here, "engine");
         string home = setting("HOME"), data = setting("ORBIT_DATA");
         if (string.IsNullOrWhiteSpace(data)) data = string.IsNullOrWhiteSpace(home) ? null : Path.Combine(home, "data", "orbit");
-        string tenant = (setting("ORBIT_TENANT") ?? "").Trim(), vault = setting("ORBIT_VAULT_KEY"), lockKey = setting("ORBIT_LOCK_KEY"), signIn = (setting("ORBIT_SIGNIN") ?? "").Trim().ToLowerInvariant();
+        string tenant = (setting("ORBIT_TENANT") ?? "").Trim(), signIn = (setting("ORBIT_SIGNIN") ?? "").Trim().ToLowerInvariant();
         string database = setting("ConnectionStrings__Default"), demoDatabase = setting("ConnectionStrings__Demo"), signingKey = setting("AUTH_SIGNING_KEY"); bool samsync = signIn == "samsync", saved = !string.IsNullOrWhiteSpace(database);
 
         // Anything here means ORBIT stays shut. The reason goes in Azure's log, not on the page
@@ -75,15 +72,10 @@ public static class OrbitWeb
             ISavedWork work;
             if (saved) work = new PostgresWork(open = PostgresWork.Open(database)); else { held.Take(data); work = new FileWork(data); }
             if (samsync) login = new SamSyncLogin(open, signingKey, !string.Equals(setting("AUTH_ACCEPT_LEGACY_SIGNATURES")?.Trim(), "false", StringComparison.OrdinalIgnoreCase));
-            if (locker == null && !string.IsNullOrWhiteSpace(vault)) locker = new KeyVaultLocker(vault.Trim(), setting("IDENTITY_ENDPOINT"), setting("IDENTITY_HEADER"), setting("AZURE_CLIENT_ID"));
-            if (locker == null && !string.IsNullOrWhiteSpace(lockKey)) locker = new SecretKeyLocker(lockKey);
-            var engine = new OrbitEngine(engineFolder, Path.Combine(web, "data", "tech-health.json"));
             Func<ISavedWork, Npgsql.NpgsqlDataSource, OrbitStore> make = (saving, from) =>
             {
-                var made = new OrbitStore(saving, engine.Run, Path.Combine(engineFolder, "customers.demo.json"), locker, signIn, setting("ORBIT_FIRST_ADMIN")) { AdminSite = Https(setting("ORBIT_ADMIN_SITE")), SamSyncSite = Https(setting("ORBIT_SAMSYNC_SITE")) };
+                var made = new OrbitStore(saving, signIn, setting("ORBIT_FIRST_ADMIN")) { AdminSite = Https(setting("ORBIT_ADMIN_SITE")), SamSyncSite = Https(setting("ORBIT_SAMSYNC_SITE")) };
                 if (from != null) { var feed = new SamSyncCustomers(from); feeds.Add(feed); made.SamSync = feed; }   // SAMSync's customers, read every 5 minutes. Only reads
-                // Issue #91: next to SAMSync's database, Snow Atlas readings come from the connector platform (StoredReadings), not from ORBIT itself
-                if (from != null) made.StoredReadingsOnly = true;
                 // CAREFUL: practice cases are never raised next to SAMSync's real customers. Until Softcat lets ORBIT write to the real ServiceNow, there's nowhere to raise them there
                 else made.Cases = ServiceNow.Practice(engineFolder);
                 return made;
@@ -97,10 +89,10 @@ public static class OrbitWeb
         if (shut != null) app.Logger.LogError("ORBIT is shut: {Reason}", shut);
         else
         {
-            // The 7am reading, and how the cases ORBIT raised are getting on. MorningRead decides whether anybody is due. Turn on Always On in Azure, or the app may be asleep at 7
+            // How the cases ORBIT raised are getting on. Turn on Always On in Azure, or the app may be asleep
             var stores = demoStore == null ? new[] { store } : new[] { store, demoStore };
-            var morning = new Timer(_ => { foreach (var one in stores) { try { one.MorningRead(DateTime.UtcNow); } catch (Exception) { } try { one.FollowCases(DateTime.UtcNow); } catch (Exception) { } } }, null, TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(5));
-            app.Lifetime.ApplicationStopping.Register(() => morning.Dispose());
+            var following = new Timer(_ => { foreach (var one in stores) { try { one.FollowCases(DateTime.UtcNow); } catch (Exception) { } } }, null, TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(5));
+            app.Lifetime.ApplicationStopping.Register(() => following.Dispose());
             // Issue #91: scores the Snow Atlas readings the connector platform stored, every 15 minutes. Only once per reading
             if (open != null)
             {

@@ -129,26 +129,17 @@ $orbitSiteImage = "ghcr.io/$GhcrOwner/orbit-site:$Tag"
 $orbitApiInternalUrl = "https://$ApiAppName.internal.$defaultDomain"
 $orbitSiteUrl = "https://$SiteAppName.$defaultDomain"
 
-# What locks the made-up customers' keys. Made once, then kept: a new one would mean connecting every customer again
-$lockKey = $null; $others = @()
+# Azure replaces the whole list of secrets at once, so any this script doesn't know about are carried over. ORBIT's old
+# lock key is left behind: ORBIT keeps no keys any more
+$others = @()
 $oldApp = az containerapp show -g $ResourceGroup -n $ApiAppName --only-show-errors --query "{env:properties.template.containers[0].env, secrets:properties.configuration.secrets[].name}" -o json 2>$null
 if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($oldApp)) {
     $old = $oldApp | ConvertFrom-Json
-    # Azure replaces the whole list of secrets at once, so any this script doesn't know about are carried over
     foreach ($n in @($old.secrets | Where-Object { $_ -and $_ -notin 'pg-conn', 'pg-demo-conn', 'auth-signing-key', 'orbit-lock-key', $ghcrSecretName })) {
         $v = az containerapp secret show -g $ResourceGroup -n $ApiAppName --secret-name $n --only-show-errors --query "value" -o tsv 2>$null
         if ($LASTEXITCODE -ne 0) { throw "Could not read ORBIT's secret '$n', so nothing has been changed. Try again." }
         $others += @{ name = $n; value = [string]$v }
     }
-    if ($old.secrets -contains 'orbit-lock-key') {
-        $lockKey = az containerapp secret show -g $ResourceGroup -n $ApiAppName --secret-name 'orbit-lock-key' --only-show-errors --query "value" -o tsv 2>$null
-        if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($lockKey)) { throw "Could not read ORBIT's lock key, so nothing has been changed. Try again." }
-    }
-}
-if (-not $lockKey) {
-    $random = New-Object byte[] 32
-    $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create(); $rng.GetBytes($random); $rng.Dispose()
-    $lockKey = [Convert]::ToBase64String($random)
 }
 
 # 2. Deploy ca-orbit-api-dev
@@ -169,7 +160,6 @@ $apiEnvVars = @(
     "ORBIT_ADMIN_SITE=https://$AdminAppName.$defaultDomain"
     # KEEP IN STEP with ORBIT_SAMSYNC_SITE in main.bicep. Without it ORBIT hides Open in SAMSync and the switcher
     "ORBIT_SAMSYNC_SITE=https://$SamSyncSiteAppName.$defaultDomain"
-    'ORBIT_LOCK_KEY=secretref:orbit-lock-key'
 )
 if (-not [string]::IsNullOrWhiteSpace($storageUrl)) { $apiEnvVars += "STORAGE_ACCOUNT_URL=$storageUrl" }
 if ($miInfo -and $miInfo.clientId) { $apiEnvVars += "AZURE_CLIENT_ID=$($miInfo.clientId)" }
@@ -178,7 +168,6 @@ $apiSecretsPayload = @(
     @{ name = 'pg-conn'; value = $pgConn }
     @{ name = 'pg-demo-conn'; value = $pgDemoConn }
     @{ name = 'auth-signing-key'; value = $signingKey }
-    @{ name = 'orbit-lock-key'; value = $lockKey }
 ) + $others
 if (-not [string]::IsNullOrWhiteSpace($ghcrPat)) {
     $apiSecretsPayload += @{ name = $ghcrSecretName; value = $ghcrPat }
@@ -199,7 +188,7 @@ if ([string]::IsNullOrWhiteSpace($apiExists)) {
         '--min-replicas', '0',
         '--max-replicas', '1',
         '--only-show-errors',
-        '--secrets', 'pg-conn=pending-sync', 'pg-demo-conn=pending-sync', 'auth-signing-key=pending-sync', 'orbit-lock-key=pending-sync'
+        '--secrets', 'pg-conn=pending-sync', 'pg-demo-conn=pending-sync', 'auth-signing-key=pending-sync'
     )
     if ($miInfo -and $miInfo.id) {
         $createApiArgs += @('--user-assigned', $miInfo.id)
@@ -286,7 +275,7 @@ if ([string]::IsNullOrWhiteSpace($siteExists)) {
 # Clear sensitive variables immediately
 $pgConn = $null
 $signingKey = $null
-$lockKey = $null; $others = $null; $v = $null
+$others = $null; $v = $null
 $ghcrPat = $null
 $apiSecretsPayload = $null
 

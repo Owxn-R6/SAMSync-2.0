@@ -44,9 +44,7 @@ document.addEventListener('click', (e) => {
     if (a === 'raiseprev') { showPreview(true); return; }
     if (a === 'raiseedit') { showPreview(false); return; }
     if (a === 'raisego') { doRaise(act.dataset.c, act.dataset.k); return; }
-    if (a === 'settest') { runTest(); return; }
     if (a === 'setfind') { findSn(); return; }
-    if (a === 'setsecret') { const w = act.closest('.secret'); setTimeout(() => document.getElementById('as')?.focus()); w.outerHTML = '<input id="as" type="password" autocomplete="off" placeholder="Paste the new secret: the old one is replaced on save">'; return; }
     e.stopPropagation(); toast(MSG[a] || 'Prototype', 'hint'); return;
   }
   // data-tf, data-tv, data-tfold and data-tmore: SAM Technical's filter, list or table, the healthy customers' fold, and Show all
@@ -59,7 +57,7 @@ document.addEventListener('click', (e) => {
   // A team in the menu, or one of the choices under it (data-tt). Its filters and search start again
   const tg = t.closest('[data-team-go]'); if (tg && !ME.areas.includes(tg.dataset.teamGo)) { toast('Your account can\'t see that team. Ask your ORBIT admin.', 'hint'); return; } if (tg) { go(() => { S.home = S.view === 'brief' && !S.cust && !!tg.closest('.canvas'); S.view = 'team'; S.tt = tg.dataset.tt || null; S.team = tg.dataset.teamGo; S.lf = null; S.lq = ''; S.lok = false; S.ep = null; S.cust = null; S.set = null; }); return; }
   // Moving to another page clears the searches and filters, so a page never opens already filtered
-  const v = t.closest('[data-view]'); if (v) { if (v.dataset.view === 'sources') loadConns().then(showConns); go(() => { S.view = v.dataset.view; S.home = false; S.at = null; S.cust = null; S.set = null; S.cp = v.dataset.cp || null; S.cq = ''; S.call = false; S.srcv = null; S.sf = ''; S.sq = ''; }); return; }
+  const v = t.closest('[data-view]'); if (v) { go(() => { S.view = v.dataset.view; S.home = false; S.at = null; S.cust = null; S.set = null; S.cp = v.dataset.cp || null; S.cq = ''; S.call = false; S.srcv = null; S.sf = ''; S.sq = ''; }); return; }
   const o = t.closest('[data-open]'); if (o && o.dataset.c && find(o.dataset.c)) go(() => { S.ask = null; S.cust = o.dataset.c; });
 });
 // Escape closes one thing at a time, whatever is on top first. Changing the order changes which one that is

@@ -6,7 +6,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Orbit.Core\Orbit.Core.csproj" />
-    <Compile Include="..\..\src\Orbit.Desktop\WindowsKeyLocker.cs" Link="WindowsKeyLocker.cs" />
     <Compile Include="..\..\src\Orbit.Web\PasswordRules.cs" Link="PasswordRules.cs" />
     <Compile Include="..\..\src\Orbit.Web\PageBundle.cs" Link="PageBundle.cs" />
   </ItemGroup>

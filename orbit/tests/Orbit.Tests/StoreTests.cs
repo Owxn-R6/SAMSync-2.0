@@ -10,7 +10,7 @@ using static Program;
 static class StoreTests
 {
     static OrbitStore store;
-    static readonly string engineFolder = Path.Combine(AppContext.BaseDirectory, "engine"), samples = Path.Combine(engineFolder, "customers.demo.json"), fleet = Path.Combine(AppContext.BaseDirectory, "tech-health.json");
+    static readonly string engineFolder = Path.Combine(AppContext.BaseDirectory, "engine"), fleet = Path.Combine(AppContext.BaseDirectory, "tech-health.json");
     static readonly string pw = NewPass(), pw2 = NewPass(), pw3 = NewPass();
 
     static string NewPass() { return "T-" + Guid.NewGuid().ToString("N").Substring(0, 16); }
@@ -20,7 +20,7 @@ static class StoreTests
     static string[] List(params string[] l) { return l; }
     static string FiveWrong(string user) { return string.Join(",", Enumerable.Range(0, 5).Select(i => Ask("op", "login", "user", user, "pass", "wrong wrong").Code)); }
 
-    public static void Run() { People(); Console(); Connections(); Morning(); Stored(); OneScore(); Past(); Looks(); Packs(); Cases(); }
+    public static void Run() { People(); Console(); Connections(); Stored(); OneScore(); Past(); Looks(); Packs(); Cases(); }
 
     // Stands in for the shared database: keeps the work in memory, and the log lines that came with it
     class Shared : ISavedWork
@@ -41,7 +41,7 @@ static class StoreTests
         Visitor eve = who("eve", "Consultant", "SAM Technical"), oli = who("oli", "Admin", "Delivery"), ann = who("ann", "ReadOnly", "SAM Technical");
         Func<Visitor, object[], Answer> ask = (v, q) => { raw = s.Handle(Json.Write(With(q)), v); return new Answer(raw); };
         // Opens ORBIT again on the same saved work, with a ServiceNow that remembers nothing, as after a restart
-        Action open = () => { var desk = ServiceNow.Practice(engineFolder); sn = desk.IsPractice; sn.Clock = () => at; s = new OrbitStore(work, null, null, null, "samsync") { Cases = desk };
+        Action open = () => { var desk = ServiceNow.Practice(engineFolder); sn = desk.IsPractice; sn.Clock = () => at; s = new OrbitStore(work, "samsync") { Cases = desk };
             eves = ask(eve, new object[] { "op", "enter" }).Text("token"); olis = ask(oli, new object[] { "op", "enter" }).Text("token"); anns = ask(ann, new object[] { "op", "enter" }).Text("token"); };
         open();
         Func<string, string, Dictionary<string, object>> form = (name, issue) => With("op", "case.raise", "token", eves, "key", name, "issue", issue, "title", "It broke", "kind", "Snow Atlas", "priority", "2 - High", "group", "SAM Technical", "assign", "eve", "contact", "Sarah Jones", "msg", "Hi Sarah,\n\nIt broke.", "notes", "Details");
@@ -112,7 +112,7 @@ static class StoreTests
     static void Packs()
     {
         Section("Review packs");
-        var work = new Shared(); var s = new OrbitStore(work, null, null, null, "samsync");
+        var work = new Shared(); var s = new OrbitStore(work, "samsync");
         Func<string, string, Visitor> who = (n, role) => new Visitor { Id = "samsync:" + n, Email = n + "@x.example", Name = n, Role = role, Team = "Delivery" };
         Visitor ann = who("ann", "Consultant"), eve = who("eve", "ReadOnly");
         Func<Visitor, object[], Answer> ask = (v, q) => { raw = s.Handle(Json.Write(With(q)), v); return new Answer(raw); };
@@ -145,7 +145,7 @@ static class StoreTests
         int had = kept().Count; work.Fail = true; bool no = save(ann, anns, good()).Code == "disk"; work.Fail = false; Check("a pack that couldn't be saved says so, and changes nothing", no && kept().Count == had);
         // Reviews on other days: only the latest few are kept
         var db = (Dictionary<string, object>)Json.Read(work.Kept); Json.Dict(db, "packs")["X <i>Ltd"] = Enumerable.Range(1, 4).Select(i => { var p = new Dictionary<string, object>(kept()[0]); p["id"] = Guid.NewGuid().ToString(); p["at"] = "2026-0" + (9 - i) + "-01T09:00:00Z"; return p; }).ToList();
-        work.Kept = Json.Write(db); s = new OrbitStore(work, null, null, null, "samsync"); anns = ask(ann, new object[] { "op", "enter" }).Text("token"); save(ann, anns, good());
+        work.Kept = Json.Write(db); s = new OrbitStore(work, "samsync"); anns = ask(ann, new object[] { "op", "enter" }).Text("token"); save(ann, anns, good());
         Check("only the latest four are kept, newest first", kept().Count == 4 && !Json.Str(kept()[0], "at").StartsWith("2026-08") && Json.Str(kept()[1], "at").StartsWith("2026-08") && Json.Str(kept()[3], "at").StartsWith("2026-06"));
     }
 
@@ -153,7 +153,7 @@ static class StoreTests
     static void Stored()
     {
         Section("Scoring the readings the connector platform stored");
-        var work = new Shared(); var s = new OrbitStore(work, null, null, null, "samsync");
+        var work = new Shared(); var s = new OrbitStore(work, "samsync");
         var engine = new OrbitEngine(engineFolder, fleet);
         Func<int, int, Dictionary<string, object>> reading = (total, reporting) => With("total", total, "reporting", reporting, "reportingDays", 7, "errors", With(),
             "agents", With("26.1", reporting), "checkedAt", "2026-12-16T07:00:00Z");
@@ -214,7 +214,7 @@ static class StoreTests
             && TechHealth.Rescore(plain, With("target", 85, "days", 3)) == plain && TechHealth.Rescore(null, With("target", 85)) == null && Json.Write(plain) == before);
 
         // From the slider to the shared database, and back
-        var work = new Shared(); var s = new OrbitStore(work, null, null, null, "samsync"); var engine = new OrbitEngine(engineFolder, fleet);
+        var work = new Shared(); var s = new OrbitStore(work, "samsync"); var engine = new OrbitEngine(engineFolder, fleet);
         var eve = new Visitor { Id = "samsync:eve", Email = "eve@x.example", Name = "eve", Role = "Consultant", Team = "SAM Technical" };
         Func<object[], Answer> ask = q => { raw = s.Handle(Json.Write(With(q)), eve); return new Answer(raw); };
         string token = ask(new object[] { "op", "enter" }).Text("token");
@@ -238,7 +238,7 @@ static class StoreTests
     static void Past()
     {
         Section("A customer's score over time");
-        var work = new Shared(); var s = new OrbitStore(work, null, null, null, "samsync"); var engine = new OrbitEngine(engineFolder, fleet); Visitor ann = Someone("ann", "ReadOnly", "SAM Technical");
+        var work = new Shared(); var s = new OrbitStore(work, "samsync"); var engine = new OrbitEngine(engineFolder, fleet); Visitor ann = Someone("ann", "ReadOnly", "SAM Technical");
         Func<object[], Answer> ask = q => { raw = s.Handle(Json.Write(With(q)), ann); return new Answer(raw); };
         Func<DateTime, int, StoredReading> read = (at, reporting) => new StoredReading { CheckId = at.ToString("dd"), Name = "Northwind Ltd", CheckedAt = at, Reading = With("total", 400, "reporting", reporting, "reportingDays", 7, "seen", With("7", reporting, "14", 390, "30", 395), "errors", With(), "agents", With("26.1", reporting)) };
         DateTime monday = new DateTime(2026, 12, 14, 7, 0, 0, DateTimeKind.Utc);
@@ -255,7 +255,7 @@ static class StoreTests
     static void Looks()
     {
         Section("Team colours, changed by an admin for everyone");
-        var work = new Shared(); var s = new OrbitStore(work, null, null, null, "samsync"); Visitor oli = Someone("oli", "Admin", "Delivery"), eve = Someone("eve", "Consultant", "SAM Technical");
+        var work = new Shared(); var s = new OrbitStore(work, "samsync"); Visitor oli = Someone("oli", "Admin", "Delivery"), eve = Someone("eve", "Consultant", "SAM Technical");
         Func<Visitor, object[], Answer> ask = (v, q) => { raw = s.Handle(Json.Write(With(q)), v); return new Answer(raw); };
         string olis = ask(oli, new object[] { "op", "enter" }).Text("token"), eves = ask(eve, new object[] { "op", "enter" }).Text("token");
         Func<string, string, object, Answer> look = (store, key, value) => ask(oli, new object[] { "op", "save", "token", olis, "store", store, "key", key, "value", value });
@@ -275,7 +275,7 @@ static class StoreTests
 
     static void Console()
     {
-        var work = new Shared(); store = new OrbitStore(work, null, null, null, "samsync") { AdminSite = "https://admin.example/" };
+        var work = new Shared(); store = new OrbitStore(work, "samsync") { AdminSite = "https://admin.example/" };
         Func<string, string, string, Visitor> who = (n, role, team) => new Visitor { Id = "samsync:" + n, Email = n + "@softcat.example", Name = n + " Test", Role = role, Team = team };
         Func<Visitor, object[], Answer> ask = (v, pairs) => { raw = store.Handle(Json.Write(With(pairs)), v); return new Answer(raw); };
         Func<Visitor, Answer> enter = v => ask(v, new object[] { "op", "enter" });
@@ -405,100 +405,16 @@ static class StoreTests
 
     static Answer Save(string token, string where, string key, object value) { return Ask("op", "save", "token", token, "store", where, "key", key, "value", value); }
     static Answer Sync(string token) { return Ask("op", "sync", "token", token, "rev", 0); }
-    static Answer Conn(string op, string token, params object[] change)
-    {
-        var q = With("op", op, "token", token, "name", "Redwood Housing", "region", "demo", "tenant", "t-redwood", "client", "demo-redwood", "secret", "demo-secret-redwood");
-        foreach (var c in With(change)) q[c.Key] = c.Value;
-        return Ask(q);
-    }
-
     static void Connections()
     {
-        Section("Customer connections");
-        string dir = TempFolder(); var locker = new WindowsKeyLocker(); var engine = new OrbitEngine(engineFolder, fleet);
-        store = new OrbitStore(dir, engine.Run, samples, locker);
+        Section("Connections are the admin console's, not ORBIT's");
+        string dir = TempFolder(), file = Path.Combine(dir, "orbit-store.json"); store = new OrbitStore(dir);
         string rob = Ask("op", "setup", "name", "Rob", "user", "rob", "pass", pw).Text("token");
-        var p = Ask("op", "person", "token", rob, "name", "Alex Reed", "user", "areed", "home", "tech", "areas", List(), "admin", false);
-        string alex = Ask("op", "login", "user", "areed", "pass", p.Text("temp")).Text("token"); Ask("op", "password", "token", alex, "pass", pw2);
-        foreach (string op in List("conns", "conn.save", "conn.test", "conn.check")) Check("only admins: " + op, Conn(op, alex).Code == "denied");
-        Check("and not without signing in", Conn("conn.test", "x").Code == "signin");
-        var c = Ask("op", "conns", "token", rob);
-        Check("a key is never sent to a page", !Regex.IsMatch(raw, "demo-secret|\"key\""));
-        Check("the nine sample customers start connected", c.Size("conns") == 9 && c.Text("conns", "Contoso Ltd", "state") == "ok" && c.Yes("conns", "Contoso Ltd", "hasKey"));
-        Check("or kept readable in the file", !File.ReadAllText(Path.Combine(dir, "orbit-store.json")).Contains("demo-secret"));
-        Check("a real Snow Atlas is refused here", Conn("conn.test", rob, "region", "uksouth").Code == "region" && Conn("conn.save", rob, "region", "uksouth").Code == "region");
-        Check("a made-up region is refused", Conn("conn.save", rob, "region", "evil.example/?").Code == "region");
-        Check("missing details are named", Conn("conn.save", rob, "tenant", "").Code == "tenant" && Conn("conn.save", rob, "secret", "").Code == "secret");
-        var x = Conn("conn.test", rob);
-        Check("a good connection passes", x.Ok && x.Text("state") == "ok" && x.Size("steps") == 6);
-        Check("testing saves nothing", Ask("op", "conns", "token", rob)["conns", "Redwood Housing"] == null);
-        x = Conn("conn.test", rob, "secret", "wrong"); Check("a wrong key says so", x.Text("state") == "bad" && x.Text("msg").Contains("not accepted"));
-        x = Conn("conn.test", rob, "tenant", "t-nope"); Check("a wrong tenant says so", x.Text("state") == "part" && x.Text("msg").Contains("tenant ID"));
-        Func<string, Answer> check = n => Ask("op", "conn.check", "token", rob, "name", n);
-        Check("nothing to check before saving", check("Redwood Housing").Code == "bad");
-        Check("saved", Conn("conn.save", rob).Text("conn", "state") == "new");
-        x = check("Redwood Housing");
-        Check("checking brings the health in for everybody", x.Text("state") == "ok" && Sync(alex).Number("data", "health", "Redwood Housing", "score") > 90);
-        Check("the saved key is used when none is typed", Conn("conn.test", rob, "secret", "").Text("state") == "ok");
-        Check("nobody can write a health score themselves", Save(rob, "health", "Redwood Housing", With("score", 1)).Code == "bad");
-        Conn("conn.save", rob, "secret", "wrong"); x = check("Redwood Housing");
-        Check("a failed check keeps the last good health", x.Text("state") == "bad" && Sync(rob).Number("data", "health", "Redwood Housing", "score") > 90);
-        Save(rob, "plats", "Redwood Housing", List("Xensam"));
-        Check("taking Snow Atlas off deletes the key and health", Ask("op", "conns", "token", rob)["conns", "Redwood Housing"] == null && Sync(rob)["data", "health", "Redwood Housing"] == null);
-        Conn("conn.save", rob); Save(rob, "cust", "Redwood Housing", null);
-        Check("removing the customer deletes the key", Ask("op", "conns", "token", rob)["conns", "Redwood Housing"] == null);
-        store = new OrbitStore(dir, engine.Run, samples, locker); rob = Ask("op", "login", "user", "rob", "pass", pw).Text("token");
-        Check("saved keys still work after reopening", check("Contoso Ltd").Text("state") == "ok");
-        var off = new List<string>();
-        foreach (var f in Json.List((Dictionary<string, object>)Json.Read(File.ReadAllText(fleet)), "customers"))
-        {
-            string n = Json.Str(f, "name"); check(n); var s = Sync(rob);
-            if (s.Number("data", "health", n, "score") != Json.Int(f, "score") || s.Number("data", "health", n, "target") != Json.Int(f, "target")) off.Add(n + " " + s["data", "health", n, "score"] + " not " + Json.Str(f, "score"));
-        }
-        Check("a fresh reading scores all nine the same, own targets included " + string.Join(", ", off), off.Count == 0);
-        store = new OrbitStore(dir, d => null, null, locker); rob = Ask("op", "login", "user", "rob", "pass", pw).Text("token"); x = check("Contoso Ltd");
-        Check("an engine that fails is reported, not hidden", x.Text("state") == "bad" && x.Text("msg").Contains("couldn't finish"));
-        store = new OrbitStore(dir, engine.Run, samples); rob = Ask("op", "login", "user", "rob", "pass", pw).Text("token");
-        Check("with nowhere safe to keep a key, none is kept", Conn("conn.save", rob).Code == "engine" && check("Contoso Ltd").Code == "secret");
-        Directory.Delete(dir, true);
-    }
-
-    static void Morning()
-    {
-        Section("The morning reading");
-        string dir = TempFolder(); var asked = new List<string>(); var mood = new Dictionary<string, string>(); int score = 60;
-        Func<Dictionary<string, object>, string> pretend = d =>
-        {
-            string n = (string)d["name"], m; asked.Add(n); mood.TryGetValue(n, out m);
-            if (m == "garbled") return "{oops";
-            if (m != null) return "{\"ok\":false,\"steps\":[{\"name\":\"Sign in\",\"state\":\"bad\",\"text\":\"" + m + "\"}]}";
-            return "{\"ok\":true,\"steps\":[{\"name\":\"Sign in\",\"state\":\"ok\",\"text\":\"ok\"}],\"health\":{\"score\":" + score + ",\"parts\":[]}}";
-        };
-        store = new OrbitStore(dir, pretend, samples, new WindowsKeyLocker());
-        Func<string, int> readAt = t => { asked.Clear(); store.MorningRead(DateTime.SpecifyKind(DateTime.ParseExact(t, "yyyy-MM-dd HH:mm", null), DateTimeKind.Utc)); return asked.Count; };
-        Check("nothing happens before ORBIT is set up", readAt("2027-01-11 09:00") == 0);
-        string rob = Ask("op", "setup", "name", "Rob", "user", "rob", "pass", pw).Text("token");
-        Check("opened late: catches up on everyone", readAt("2027-01-11 09:00") == 9);
-        Check("only once a day", readAt("2027-01-11 23:00") == 0);
-        Check("not before 7 the next day", readAt("2027-01-12 06:59") == 0);
-        Check("at 7 it reads them all, with nobody needing to sign in", readAt("2027-01-12 07:00") == 9);
-        Check("a weekend off is one catch-up, not three", readAt("2027-01-15 10:00") == 9 && readAt("2027-01-15 10:05") == 0);
-        Check("no trend until there is a week to compare", Sync(rob)["data", "health", "Contoso Ltd", "trend"] == null);
-        score = 72; readAt("2027-01-18 08:00"); var s = Sync(rob);
-        Check("then the change since a week ago", s.Number("data", "health", "Contoso Ltd", "score") == 72 && s.Number("data", "health", "Contoso Ltd", "trend") == 12);
-        Check("and the score before this week began (Monday 18th: the Friday before)", s.Number("data", "health", "Contoso Ltd", "past", "week") == 60);
-        Check("no start-of-month score when history doesn't go back that far", s["data", "health", "Contoso Ltd", "past", "month"] == null);
-        readAt("2027-03-29 05:00"); Check("7am UK in summer time", readAt("2027-03-29 05:59") == 0 && readAt("2027-03-29 06:00") == 9);
-        s = Sync(rob); Check("later, the score from before the 1st of the month", s.Number("data", "health", "Contoso Ltd", "past", "month") == 72);
-        mood["Contoso Ltd"] = "Couldn't reach Snow Atlas."; mood["Litware Inc"] = "Client ID or secret not accepted."; mood["Proseware"] = "garbled";
-        Check("one failing customer does not stop the rest", readAt("2027-06-02 06:00") == 9);
-        Func<Answer, bool> totals = m => m.Number("morning", "read") == 6 && m.Number("morning", "failed") == 3;
-        var c = Ask("op", "conns", "token", rob); Check("the result is kept for Sources", totals(c) && c.Text("conns", "Contoso Ltd", "state") == "bad");
-        Check("no second try within the hour", readAt("2027-06-02 06:30") == 0);
-        Check("unreachable ones are tried again, a wrong key is not", readAt("2027-06-02 07:10") == 2 && !asked.Contains("Litware Inc"));
-        Check("three tries a day at most", readAt("2027-06-02 08:20") == 2 && readAt("2027-06-02 12:00") == 0);
-        Check("a retry does not hide the morning's totals", totals(Ask("op", "conns", "token", rob)));
-        Check("and a fresh start the next morning", readAt("2027-06-03 06:00") == 9);
+        Check("ORBIT has no way to save or test a connection", new[] { "conns", "conn.save", "conn.test", "conn.check" }.All(op => Ask("op", op, "token", rob, "name", "Redwood Housing", "secret", "s-x").Code == "bad"));
+        var saved = (Dictionary<string, object>)Json.Read(File.ReadAllText(file));
+        saved["conns"] = With("Redwood Housing", With("key", "an-old-locked-key")); File.WriteAllText(file, Json.Write(saved));
+        store = new OrbitStore(dir); rob = Ask("op", "login", "user", "rob", "pass", pw).Text("token");
+        Check("a key an older ORBIT saved goes at the next save", Save(rob, "am", "Redwood Housing", "Sam").Ok && !File.ReadAllText(file).Contains("an-old-locked-key"));
         Directory.Delete(dir, true);
     }
 }
