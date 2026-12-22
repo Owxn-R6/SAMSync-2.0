@@ -1,6 +1,6 @@
 # Next deploy checklist
 
-Deploys current `main` to the existing dev environment (`rg-samsync-orbit-dev-eu`), which runs `sha-fb16c08`. Covers PRs #245 to #298. Do the steps in order and stop at the first failure.
+Deploys current `main` to the existing dev environment (`rg-samsync-orbit-dev-eu`), which runs `sha-fb16c08`. Covers PRs #245 to #302. Do the steps in order and stop at the first failure.
 
 **Never run the full `infra/deploy-dev.ps1`**: it drops keys, uses the wrong region and resets images to `:latest`.
 
@@ -16,7 +16,7 @@ Set `$rg`, `$server` and `$db` as in [runbooks/README.md](runbooks/README.md#bef
 
 ## Database
 
-Scripts are forward-only. **046, 047, 048 and 051 must run before the new images.** 043, 044, 045 and 049 are safe before them too, so apply the lot now.
+Scripts are forward-only. **046, 047, 048, 051, 052 and 053 must run before the new images.** 043, 044, 045 and 049 are safe before them too, so apply the lot now.
 
 | Script | Does | Note |
 |---|---|---|
@@ -29,8 +29,10 @@ Scripts are forward-only. **046, 047, 048 and 051 must run before the new images
 | 049 | Email, webhook and Azure OpenAI connection types | |
 | 050 | **Drops `orbit.read_snapshots`. Cannot be undone** | Only held demo data |
 | 051 | ServiceNow codes and ORBIT case requests | Before images |
+| 052 | Weekly digest grants for the automation engine | Before images |
+| 053 | Rule builder: cron schedule and per-rule run history | Before images |
 
-- [ ] 4. Dry run both databases. Expect exactly 043 to 051 as `Run`, everything else `Skip`. Anything else: stop.
+- [ ] 4. Dry run both databases. Expect exactly 043 to 053 as `Run`, everything else `Skip`. Anything else: stop.
   `.\db\apply-db.ps1 -PostgresServerName $server -ResourceGroupName $rg -DryRun`, then again with `-Demo`.
 - [ ] 5. Apply to live, then demo: the same two commands without `-DryRun`.
 
@@ -46,9 +48,18 @@ finally { Remove-SecretArgFiles; $key = $null }
 az containerapp update -g $rg -n ca-notify-engine-dev --set-env-vars CONNECTOR_ENCRYPTION_KEY=secretref:connector-encryption-key -o none
 ```
 
+- [ ] 7. Give the automation engine the SAMSync site address, or links in weekly digest emails are paths only:
+
+```powershell
+$site = az containerapp show -g $rg -n ca-samsync-site-dev --query properties.configuration.ingress.fqdn -o tsv
+az containerapp update -g $rg -n ca-auto-engine-dev --set-env-vars "SAMSYNC_SITE_URL=https://$site" -o none
+```
+
 ## Images, all on the same sha
 
-- [ ] 7. SAMSync API, engines, Admin console, SAMSync site:
+If PR #303 has been merged, `.\infra\deploy.ps1 -Environment dev -ImageTag "sha-$sha"` previews pinning every app and job to the commit, and adding `-Apply` does it, in place of steps 8 to 11. It does not replace steps 6 and 7 (without `-Infrastructure` it only changes images).
+
+- [ ] 8. SAMSync API, engines, Admin console, SAMSync site:
 
 ```powershell
 $apps = @{ 'ca-samsync-api-dev' = 'samsync-api'; 'ca-auto-engine-dev' = 'samsync-automation'; 'ca-notify-engine-dev' = 'samsync-notifications'; 'ca-admin-dev' = 'samsync-admin'; 'ca-samsync-site-dev' = 'samsync-site' }
@@ -58,15 +69,15 @@ foreach ($app in 'ca-samsync-api-dev', 'ca-auto-engine-dev', 'ca-notify-engine-d
 }
 ```
 
-- [ ] 8. ORBIT API and site. The script also sets the new ORBIT-to-SAMSync link. It needs `$env:ALLOWED_CLIENT_IP`, and its default resource group is wrong for this environment, so pass it:
+- [ ] 9. ORBIT API and site. The script also sets the new ORBIT-to-SAMSync link. It needs `$env:ALLOWED_CLIENT_IP`, and its default resource group is wrong for this environment, so pass it:
   `.\infra\deploy-orbit-dev.ps1 -ResourceGroup $rg -Tag "sha-$sha"`
-- [ ] 9. Flexera case job (also gives it the database and encryption key): `.\infra\add-flexera-cases-job-dev.ps1 -ImageTag "sha-$sha"`
-- [ ] 10. Flexera release notes job: `az containerapp job update -g $rg -n job-flexera-release-notes-dev --image "ghcr.io/owxn-r6/samsync-flexera-cases:sha-$sha" -o none`
+- [ ] 10. Flexera case job (also gives it the database and encryption key): `.\infra\add-flexera-cases-job-dev.ps1 -ImageTag "sha-$sha"`
+- [ ] 11. Flexera release notes job: `az containerapp job update -g $rg -n job-flexera-release-notes-dev --image "ghcr.io/owxn-r6/samsync-flexera-cases:sha-$sha" -o none`
 
 ## After
 
-- [ ] 11. Restart the Admin console so it seeds document templates into live and demo (see [runbooks/demo-reset.md](runbooks/demo-reset.md#fix) for the restart commands).
-- [ ] 12. Remove the forced page breaks from the Statement of Work template already in the database (the seeder never overwrites it). Run on live, and on demo if it had the template before this deploy. Or untick "Page break before" on the four sections in Document Studio.
+- [ ] 12. Restart the Admin console so it seeds document templates into live and demo (see [runbooks/demo-reset.md](runbooks/demo-reset.md#fix) for the restart commands).
+- [ ] 13. Remove the forced page breaks from the Statement of Work template already in the database (the seeder never overwrites it). Run on live, and on demo if it had the template before this deploy. Or untick "Page break before" on the four sections in Document Studio.
 
 ```powershell
 @'
@@ -80,20 +91,22 @@ WHERE template_key = 'statement-of-work';
 
 Expect `UPDATE 1`. This replaces any other choice made for those four page breaks.
 
-- [ ] 13. In the Admin console, Connections, add and **Test** each:
+- [ ] 14. In the Admin console, Connections, add and **Test** each:
   - Flexera, Support cases (on the existing Flexera Community connection: username and password)
   - Email, alerts and AI: Email, Chat alerts, Azure OpenAI
   An added connection that is switched off turns that feature off; it does not fall back to the old setting.
-- [ ] 14. Only when step 13 passes and you no longer expect to roll back, remove the old settings and their secrets: `SMTP_*` and `NOTIFICATION_WEBHOOK_URL` (notification engine), `AzureOpenAI__Endpoint` and `AzureOpenAI__Deployment` (wherever set; keep `AZURE_CLIENT_ID`), `FLEXERA_COMMUNITY_USERNAME` and `_PASSWORD` (case job). List a container's variables with `az containerapp show -g $rg -n <app> --query "properties.template.containers[0].env[].name" -o tsv`.
+- [ ] 15. Only when step 14 passes and you no longer expect to roll back, remove the old settings and their secrets: `SMTP_*` and `NOTIFICATION_WEBHOOK_URL` (notification engine), `AzureOpenAI__Endpoint` and `AzureOpenAI__Deployment` (wherever set; keep `AZURE_CLIENT_ID`), `FLEXERA_COMMUNITY_USERNAME` and `_PASSWORD` (case job). List a container's variables with `az containerapp show -g $rg -n <app> --query "properties.template.containers[0].env[].name" -o tsv`.
 
 ## Smoke checks
 
-- [ ] 15. Every app is on `sha-$sha` and `Healthy`; both Flexera jobs show the new image.
-- [ ] 16. Sign in to SAMSync, ORBIT and the Admin console, and switch between SAMSync and ORBIT.
-- [ ] 17. Open an account (health signals, trend line, contacts), a case and Reports, Case analytics. Generate a Statement of Work PDF.
-- [ ] 18. Start the poller and Flexera case jobs once; both succeed. Admin, Connections shows no new failures.
-- [ ] 19. Switch to demo mode and back.
-- [ ] 20. Record sha, scripts applied, time and who.
+- [ ] 16. Every app is on `sha-$sha` and `Healthy`; both Flexera jobs show the new image.
+- [ ] 17. Sign in to SAMSync, ORBIT and the Admin console, and switch between SAMSync and ORBIT.
+- [ ] 18. Open an account (health signals, trend line, contacts), a case and Reports, Case analytics. Generate a Statement of Work PDF.
+- [ ] 19. Start the poller and Flexera case jobs once; both succeed. Admin, Connections shows no new failures.
+- [ ] 20. Switch to demo mode and back.
+- [ ] 21. Admin, Automation: **Weekly Owner Digest** shows Mondays 07:30, and **Test run** lists who would get one without sending. Do not try it with "Run now": that sends to every owner.
+- [ ] 22. Sync a Snow Atlas customer (#300, not yet checked on a real tenant). If the computer list has no agent versions, they are read from up to 100 devices, stopping after 60 seconds: check they appear and the card says they are a sample.
+- [ ] 23. Record sha, scripts applied, time and who.
 
 ## Rollback
 
@@ -107,3 +120,6 @@ Put the images from step 3 back ([runbooks/rollback.md](runbooks/rollback.md)). 
 - ServiceNow changes and new cases are listed under "Outbound to ServiceNow (not sent)"; nothing is sent.
 - ORBIT no longer has its own connection screens; health readings come from Admin console connections.
 - Closing a dialog with unsaved changes now asks first; tidied pages in SAMSync and ORBIT.
+- Automation has a new rule builder: When, If and Then fields, a test run and a history for each rule.
+- New weekly digest for account owners, first sent the first Monday 07:30 (UK) after the deploy. It shows in the app; email goes only to people with "Email alerts" on, once an email connection is set up. "Daily morning summary" in notification preferences is now "Weekly digest": anyone who had turned it off gets no digest.
+- Snow Atlas agent versions may be a sample of up to 100 devices. Upgrade counts then cover the sample, and that customer weighs less in ORBIT's judgement of the current version.
