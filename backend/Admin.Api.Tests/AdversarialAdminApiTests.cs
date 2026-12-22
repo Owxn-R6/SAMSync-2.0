@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Hosting;
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Claims;
@@ -22,6 +23,36 @@ namespace Admin.Api.Tests;
 
 public sealed class AdversarialAdminApiTests(WebApplicationFactory<Program> factory) : IClassFixture<WebApplicationFactory<Program>>
 {
+    [Theory]
+    [InlineData("Production", null)]
+    [InlineData("Staging", null)]
+    [InlineData("Development", "ca-samsync-dev")] // Azure dev runs as Development
+    public void Startup_without_a_database_is_refused_outside_local_development(string environment, string? containerAppName)
+    {
+        using var app = factory.WithWebHostBuilder(b =>
+        {
+            b.UseEnvironment(environment);
+            b.UseSetting("ConnectionStrings:Default", "");
+            b.UseSetting("CONTAINER_APP_NAME", containerAppName);
+        });
+
+        var error = Assert.Throws<InvalidOperationException>(() => app.CreateClient());
+        Assert.Contains("ConnectionStrings:Default must be set", error.Message);
+    }
+
+    [Fact]
+    public async Task Local_development_still_starts_without_a_database()
+    {
+        using var app = factory.WithWebHostBuilder(b =>
+        {
+            b.UseEnvironment("Development");
+            b.UseSetting("ConnectionStrings:Default", "");
+        });
+
+        var res = await app.CreateClient().GetAsync("/api/auth/me");
+        Assert.Equal(System.Net.HttpStatusCode.OK, res.StatusCode);
+    }
+
     private const string TestSigningKey = "test-signing-key-at-least-32-chars-0123456789";
 
     [Fact]

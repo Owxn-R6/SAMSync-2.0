@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Hosting;
 using SamSyncOrbit.SharedData.Auth;
 using System.Net;
 using System.Net.Http.Json;
@@ -20,6 +21,36 @@ namespace SamSync.Api.Tests;
 /// <summary>Issue #14: rate limits on the sign-in endpoints, API client secret lockout, and no email enumeration.</summary>
 public sealed class AdversarialAuthAbuseTests(WebApplicationFactory<Program> factory) : IClassFixture<WebApplicationFactory<Program>>
 {
+    [Theory]
+    [InlineData("Production", null)]
+    [InlineData("Staging", null)]
+    [InlineData("Development", "ca-samsync-dev")] // Azure dev runs as Development
+    public void Startup_without_a_database_is_refused_outside_local_development(string environment, string? containerAppName)
+    {
+        using var app = factory.WithWebHostBuilder(b =>
+        {
+            b.UseEnvironment(environment);
+            b.UseSetting("ConnectionStrings:Default", "");
+            b.UseSetting("CONTAINER_APP_NAME", containerAppName);
+        });
+
+        var error = Assert.Throws<InvalidOperationException>(() => app.CreateClient());
+        Assert.Contains("ConnectionStrings:Default must be set", error.Message);
+    }
+
+    [Fact]
+    public async Task Local_development_still_starts_without_a_database()
+    {
+        using var app = factory.WithWebHostBuilder(b =>
+        {
+            b.UseEnvironment("Development");
+            b.UseSetting("ConnectionStrings:Default", "");
+        });
+
+        var res = await app.CreateClient().GetAsync("/api/auth/me");
+        Assert.Equal(System.Net.HttpStatusCode.OK, res.StatusCode);
+    }
+
     private static int _nextAddress = 10;
 
     /// <summary>A client that looks like it comes from its own public address, so tests don't share a limit.</summary>
