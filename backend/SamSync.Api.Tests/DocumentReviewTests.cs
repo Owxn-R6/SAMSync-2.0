@@ -77,9 +77,39 @@ public sealed class DocumentReviewTests
     [Fact]
     public void Snapshot_diff_lists_changed_added_and_removed_fields()
     {
-        var changes = SnapshotDiff.ChangedPaths("""{"a":1,"b":[1,2],"c":{"d":"x"}}""", """{"a":1,"b":[1,3],"c":{"e":"x"}}""", 10);
-        Assert.Equal(["b[1]", "c.d", "c.e"], changes);
-        Assert.Empty(SnapshotDiff.ChangedPaths("not json", "not json", 10));
+        var changes = SnapshotDiff.ChangedFields("""{"a":1,"b":[1,2],"c":{"d":"x"}}""", """{"a":1,"b":[1,3],"c":{"e":"x"}}""", 10);
+        Assert.Equal([new("b[1]", "2", "3"), new("c.d", "\"x\"", null), new("c.e", null, "\"x\"")], changes);
+        Assert.Empty(SnapshotDiff.ChangedFields("not json", "not json", 10));
+    }
+
+    [Fact]
+    public async Task Changes_compares_any_two_versions_of_the_same_document_only()
+    {
+        await using var db = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>()
+            .UseInMemoryDatabase($"doc-changes-{Guid.NewGuid():N}").Options);
+        var doc = new SamDocumentEntity { Id = Guid.NewGuid(), DocumentName = "Healthcheck" };
+        db.Documents.Add(doc);
+        DocumentSnapshot Version(int n, Guid docId) => new()
+        {
+            Id = Guid.NewGuid(), DocumentId = docId, VersionNumber = n, DataSnapshotJson = $$"""{"a":{{n}}}""", RenderedHtml = $"<p>{n}</p>",
+        };
+        var v1 = Version(1, doc.Id);
+        var v2 = Version(2, doc.Id);
+        var v3 = Version(3, doc.Id);
+        var foreign = Version(1, Guid.NewGuid());
+        db.DocumentSnapshots.AddRange(v1, v2, v3, foreign);
+        await db.SaveChangesAsync();
+        var controller = new DocumentReviewController(new ServiceCollection().AddSingleton(db).BuildServiceProvider());
+        async Task<DocumentReviewController.ChangesResponse> Get(Guid to, Guid? from) => Assert.IsType<DocumentReviewController.ChangesResponse>(
+            Assert.IsType<OkObjectResult>(await controller.Changes(doc.Id.ToString(), to, from, default)).Value);
+
+        var previous = await Get(v3.Id, null);
+        Assert.Equal((2, "<p>2</p>", "<p>3</p>"), (previous.ComparedWith, previous.FromHtml, previous.ToHtml));
+        var chosen = await Get(v3.Id, v1.Id);
+        Assert.Equal([new("a", "1", "3")], chosen.Fields);
+        Assert.Null((await Get(v1.Id, null)).FromHtml);
+        Assert.IsType<NotFoundResult>(await controller.Changes(doc.Id.ToString(), v3.Id, foreign.Id, default));
+        Assert.IsType<NotFoundResult>(await controller.Changes(doc.Id.ToString(), foreign.Id, null, default));
     }
 }
 

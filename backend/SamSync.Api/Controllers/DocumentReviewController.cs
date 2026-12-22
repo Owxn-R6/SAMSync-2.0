@@ -123,26 +123,30 @@ public sealed class DocumentReviewController(IServiceProvider services) : Contro
         }));
     }
 
-    /// <summary>What changed in a version compared with the one before it: the data fields that differ.</summary>
+    /// <summary>
+    /// What changed in a version compared with <paramref name="from"/> (default: the one before it): the data fields
+    /// that differ, and both rendered documents so the site can show a text diff.
+    /// </summary>
     [HttpGet("snapshots/{snapshotId:guid}/changes")]
     [Authorize(Policy = AuthorizationPolicies.DocumentsRead)]
-    public async Task<IActionResult> Changes(string id, Guid snapshotId, CancellationToken ct)
+    public async Task<IActionResult> Changes(string id, Guid snapshotId, [FromQuery] Guid? from, CancellationToken ct)
     {
         var db = services.GetService<PlatformDbContext>();
         if (db is null || !Guid.TryParse(id, out var docId)) return NotFound();
-        var snap = await db.DocumentSnapshots.AsNoTracking().FirstOrDefaultAsync(s => s.Id == snapshotId && s.DocumentId == docId, ct);
+        if (!await db.Documents.AsNoTracking().AnyAsync(d => d.Id == docId && d.ArchivedAt == null, ct)) return NotFound();
+        var versions = db.DocumentSnapshots.AsNoTracking().Where(s => s.SourceApp == "samsync" && s.DocumentId == docId);
+        var snap = await versions.FirstOrDefaultAsync(s => s.Id == snapshotId, ct);
         if (snap is null) return NotFound();
-        var previous = await db.DocumentSnapshots.AsNoTracking()
-            .Where(s => s.SourceApp == snap.SourceApp && s.DocumentId == docId && s.VersionNumber < snap.VersionNumber)
-            .OrderByDescending(s => s.VersionNumber)
-            .FirstOrDefaultAsync(ct);
-        return Ok(new
-        {
-            version = snap.VersionNumber,
-            comparedWith = previous?.VersionNumber,
-            changes = previous is null ? [] : SnapshotDiff.ChangedPaths(previous.DataSnapshotJson, snap.DataSnapshotJson, 200),
-        });
+        var other = from is Guid fromId
+            ? await versions.FirstOrDefaultAsync(s => s.Id == fromId, ct)
+            : await versions.Where(s => s.VersionNumber < snap.VersionNumber).OrderByDescending(s => s.VersionNumber).FirstOrDefaultAsync(ct);
+        if (from is not null && other is null) return NotFound();
+        var fields = other is null ? [] : SnapshotDiff.ChangedFields(other.DataSnapshotJson, snap.DataSnapshotJson, 200);
+        return Ok(new ChangesResponse(snap.VersionNumber, other?.VersionNumber, fields, other?.RenderedHtml, snap.RenderedHtml));
     }
+
+    public sealed record ChangesResponse(
+        int Version, int? ComparedWith, IReadOnlyList<SnapshotDiff.Field> Fields, string? FromHtml, string ToHtml);
 
     private async Task<(PlatformDbContext? Db, SamDocumentEntity? Doc, SharedUser? Actor, IActionResult? Problem)> LoadAsync(string id, CancellationToken ct)
     {
@@ -201,8 +205,11 @@ public sealed class DocumentReviewController(IServiceProvider services) : Contro
 /// <summary>Issue #137: compares two snapshot data documents field by field.</summary>
 public static class SnapshotDiff
 {
+    /// <summary>A value that differs, as JSON text; null when the path isn't in that version.</summary>
+    public sealed record Field(string Path, string? Before, string? After);
+
     /// <summary>The JSON paths whose values differ (added, removed or changed), up to max.</summary>
-    public static IReadOnlyList<string> ChangedPaths(string? beforeJson, string? afterJson, int max)
+    public static IReadOnlyList<Field> ChangedFields(string? beforeJson, string? afterJson, int max)
     {
         var before = Flatten(Parse(beforeJson));
         var after = Flatten(Parse(afterJson));
@@ -210,6 +217,7 @@ public static class SnapshotDiff
             .Where(k => !before.TryGetValue(k, out var b) || !after.TryGetValue(k, out var a) || b != a)
             .OrderBy(k => k, StringComparer.Ordinal)
             .Take(max)
+            .Select(k => new Field(k, before.GetValueOrDefault(k), after.GetValueOrDefault(k)))
             .ToList();
     }
 
