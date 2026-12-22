@@ -102,6 +102,11 @@ export const CaseAiSummaryPanel: React.FC<{ supportCase: SupportCase }> = ({
               <span>
                 <strong>Waiting on:</strong> {s.waiting_on}
               </span>
+              {s.category && (
+                <span>
+                  <strong>Category:</strong> {s.category}
+                </span>
+              )}
               <span>
                 <strong>Risk:</strong>{" "}
                 <span className={`badge ${RISK_BADGE[s.risk.level]}`}>

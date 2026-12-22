@@ -488,6 +488,8 @@ export interface CaseAiSummary {
     waiting_on: 'Us' | 'Customer' | 'Vendor' | 'Unknown';
     risk: { level: 'Low' | 'Medium' | 'High'; reason: string };
     key_facts: string[];
+    /** "Category > Subcategory" from the fixed list. Missing on summaries made before categories. */
+    category?: string;
   } | null;
 }
 
@@ -504,8 +506,11 @@ export interface SupportCase {
   isActive: boolean;
   priority: 'P1' | 'P2' | 'P3' | 'P4';
   state: 'Open' | 'Awaiting Customer' | 'Resolved' | 'Closed';
+  /** Issue #141: support category from GET /cases/categories, set by the AI summary or a user. */
   category: string;
   subcategory: string;
+  /** Who set the category: the AI summary or a user (whose choice the AI never changes). */
+  categorySetBy?: 'AI' | 'User' | null;
   shortDescription: string;
   description: string;
   closeNotes: string;

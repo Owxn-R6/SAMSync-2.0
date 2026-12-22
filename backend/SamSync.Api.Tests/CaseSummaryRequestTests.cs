@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using SamSync.Api.Data;
+using SamSync.Api.Models;
 using SamSyncOrbit.SharedData;
 using SamSyncOrbit.SharedData.Entities;
 using SamSyncOrbit.SharedData.Messaging;
@@ -50,6 +51,32 @@ public sealed class CaseSummaryRequestTests
         ai = (await repo.GetCasesAsync()).Single(c => c.Id == sn.Id.ToString()).AiSummary!;
         Assert.Equal(("Ready", true, false), (ai.Status, ai.Stale, ai.Queued));
         Assert.Equal("Chase", ai.Summary!.Value.GetProperty("next_actions")[0].GetProperty("action").GetString());
+    }
+
+    [Fact]
+    public async Task A_users_category_is_marked_as_theirs_and_clearing_it_hands_it_back_to_the_AI()
+    {
+        await using var db = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>()
+            .UseInMemoryDatabase($"case-category-{Guid.NewGuid():N}").Options);
+        var c = new SharedCase { Id = Guid.NewGuid(), CaseSource = "ServiceNow", Category = "Other", Subcategory = "Uncategorised", CategorySetBy = "AI" };
+        db.Cases.Add(c);
+        await db.SaveChangesAsync();
+        var repo = new PostgresSamSyncRepository(db, new StubMessageBus(), null!);
+        SupportCase Save(string? cat, string? sub) => new() { State = "Open", Category = cat, Subcategory = sub };
+
+        // Saving other fields with the same category leaves it the AI's
+        await repo.UpdateCaseAsync(c.Id.ToString(), Save("Other", "Uncategorised"), Actor);
+        Assert.Equal("AI", (await db.Cases.AsNoTracking().SingleAsync()).CategorySetBy);
+        // An older page that doesn't send a category changes nothing
+        await repo.UpdateCaseAsync(c.Id.ToString(), Save(null, null), Actor);
+        Assert.Equal("Other", (await db.Cases.AsNoTracking().SingleAsync()).Category);
+
+        var saved = (await repo.UpdateCaseAsync(c.Id.ToString(), Save("User access", "SSO or certificate"), Actor))!;
+        Assert.Equal(("User access", "SSO or certificate", "User"), (saved.Category, saved.Subcategory, saved.CategorySetBy));
+
+        await repo.UpdateCaseAsync(c.Id.ToString(), Save("", ""), Actor);
+        var cleared = await db.Cases.AsNoTracking().SingleAsync();
+        Assert.Equal((null, null, null), (cleared.Category, cleared.Subcategory, cleared.CategorySetBy));
     }
 
     private sealed class StubMessageBus : IMessageBus

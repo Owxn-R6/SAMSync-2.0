@@ -122,7 +122,7 @@ public static class CaseSummaryJson
         {
           "type": "object",
           "additionalProperties": false,
-          "required": ["what_has_been_done", "next_actions", "waiting_on", "risk", "key_facts"],
+          "required": ["what_has_been_done", "next_actions", "waiting_on", "risk", "key_facts", "category"],
           "properties": {
             "what_has_been_done": { "type": "array", "items": { "type": "string" } },
             "next_actions": { "type": "array", "items": {
@@ -134,7 +134,17 @@ public static class CaseSummaryJson
             "key_facts": { "type": "array", "items": { "type": "string" } }
           }
         }
-        """)!.AsObject();
+        """)!.AsObject().WithCategory();
+
+    private static JsonObject WithCategory(this JsonObject schema)
+    {
+        schema["properties"]!["category"] = new JsonObject
+        {
+            ["type"] = "string",
+            ["enum"] = new JsonArray(CaseCategories.Pairs.Select(p => (JsonNode)p).ToArray()),
+        };
+        return schema;
+    }
 
     /// <summary>The normalised summary JSON, or null if the reply isn't a valid summary.</summary>
     public static string? Normalise(string? reply)
@@ -160,6 +170,7 @@ public static class CaseSummaryJson
                     ["reason"] = Text(risk?["reason"]),
                 },
                 ["key_facts"] = Strings(o["key_facts"], 10),
+                ["category"] = OneOf(o["category"], CaseCategories.Pairs.ToArray()),
             };
             return result.ToJsonString();
         }
@@ -201,6 +212,12 @@ public sealed class AzureOpenAiCaseSummarizer(IHttpClientFactory httpClientFacto
         - waiting_on: who the case is waiting on right now (Us = Softcat, Customer, Vendor such as Flexera, or Unknown).
         - risk: Low, Medium or High risk of customer frustration or escalation, with a one-sentence reason.
         - key_facts: products, versions, environments, error messages and vendor case numbers mentioned.
+        - category: exactly one "Category > Subcategory" from the allowed list, for support trend reports. The team
+          resolves functionality issues and helps customers use the tool well; it does not judge compliance. A report
+          that compliance or licence numbers look wrong is a data or calculation problem (Licence management features
+          or Reporting & data), unless it only asks for a compliance opinion: that, quotes and purchases are
+          "Other > Out of scope (quotes, purchases, compliance positions)". Use "Other > Uncategorised" only if
+          nothing fits. Pick by what the case is about, not by how it ended.
         Use only facts from the case. If something isn't stated, leave it out. Write in UK English.
         """;
 
@@ -330,7 +347,7 @@ public sealed class CaseSummaryWorker(
         foreach (var caseId in candidateIds)
         {
             if (calls >= remaining) break;
-            var c = await db.Cases.AsNoTracking().FirstOrDefaultAsync(x => x.Id == caseId, ct);
+            var c = await db.Cases.FirstOrDefaultAsync(x => x.Id == caseId, ct);
             if (c?.ServicenowCaseId is null || c.CaseSource != "ServiceNow") continue;
             if (!summaries.TryGetValue(caseId, out var summary))
             {
@@ -357,7 +374,8 @@ public sealed class CaseSummaryWorker(
 
         var text = CaseText.Build(c.ShortDescription, c.Description, notes);
         var hash = CaseText.Hash(text);
-        if (summary.Status == "Ready" && summary.HistoryHash == hash)
+        // A summary from before categories existed is redone once, to pick up a category.
+        if (summary.Status == "Ready" && summary.HistoryHash == hash && summary.SummaryJson?.Contains("\"category\"") == true)
         {
             summary.GeneratedAt = now; // nothing new to read: the summary is current again
             return false;
@@ -374,6 +392,7 @@ public sealed class CaseSummaryWorker(
             summary.Model = result.Model;
             summary.GeneratedAt = now;
             summary.Error = null;
+            SetCategory(c, result.SummaryJson);
             audit = new { outcome = "Ready", model = result.Model, promptTokens = result.PromptTokens, completionTokens = result.CompletionTokens };
             logger.LogInformation("Summarised case {CaseId}: {PromptTokens}+{CompletionTokens} tokens in {Ms} ms.",
                 c.Id, result.PromptTokens, result.CompletionTokens, (int)_time.GetElapsedTime(started).TotalMilliseconds);
@@ -398,6 +417,18 @@ public sealed class CaseSummaryWorker(
             OccurredAt = now,
         });
         return true;
+    }
+
+    /// <summary>The AI's category goes on the case, unless a user has chosen one.</summary>
+    private static void SetCategory(SharedCase c, string summaryJson)
+    {
+        if (c.CategorySetBy == CaseCategories.SetByUser) return;
+        var pair = JsonNode.Parse(summaryJson)?["category"]?.GetValue<string>();
+        var at = pair?.IndexOf(CaseCategories.Separator, StringComparison.Ordinal) ?? -1;
+        if (at < 0) return;
+        c.Category = pair![..at];
+        c.Subcategory = pair[(at + CaseCategories.Separator.Length)..];
+        c.CategorySetBy = CaseCategories.SetByAi;
     }
 
     // The previous summary, if any, stays visible alongside the failure.
