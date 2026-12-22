@@ -24,7 +24,7 @@ SAMSync covers accounts and their health score, a Mine / Team home page, renewal
 | `backend/SamSyncOrbit.Documents` | Document generator: block schema, HTML rendering, sanitising, PDF through Gotenberg, Azure Blob storage |
 | `backend/*.Tests` | xUnit tests for each of the projects above |
 | `orbit/`, `orbit-frontend/` | ORBIT (its own solution, `orbit/Orbit.slnx`) and the nginx front door for its Azure version |
-| `db/` | Numbered PostgreSQL scripts (`001`–`039`) and `apply-db.ps1` |
+| `db/` | Numbered PostgreSQL scripts (`001`–`040`) and `apply-db.ps1` |
 | `infra/` | Azure Bicep (`main.bicep`) and the dev deploy and rollback scripts |
 | `.github/workflows/` | CI and container builds (see below) |
 

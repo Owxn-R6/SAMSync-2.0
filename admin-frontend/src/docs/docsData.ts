@@ -858,15 +858,28 @@ foreach ($app in "ca-admin-dev", "ca-samsync-site-dev", "ca-orbit-site-dev") {
     id: 'release-order',
     category: 'Deploy & Build',
     title: 'Release Order: Database Scripts, Settings, Then Images',
-    description: 'Run new db scripts on live and demo before deploying code that needs them (035 to 040 for the pending release). apply-db.ps1 asks for the database password. -DryRun and -Baseline are pending release. Do not use -Baseline for this release: it marks every script as run without running it, so 035 to 040 would be skipped. A normal run applies and records everything. -Baseline is only for a database that already has every script. Before the first admin sign-in on a new database, set Bootstrap__AdminEmails on the SAMSync API (pending release).',
+    description: 'Run new db scripts on live and demo before deploying code that needs them (035 to 040 for the pending release). apply-db.ps1 asks for the database password. -DryRun and -Baseline are pending release. -Baseline marks every listed script as run without running any, so for this release run 035 to 040 on each database first, check they are there, then -Baseline, then -DryRun (every line Skip). Never -Baseline a database that is missing a listed script. After that, a normal run applies only new scripts. Before the first admin sign-in on a new database, set Bootstrap__AdminEmails on the SAMSync API (pending release).',
     language: 'PowerShell 5.1',
     code: `$server = "<postgres-server-name>"
 $rg = "rg-samsync-orbit-dev-eu"
 
-# Pending release: see what would run
+# This release only (first run of migration tracking): 035 to 040 straight onto each database (needs psql),
+# then record every script, then check nothing is pending. Full steps and a check query: PR #216.
+$sec = Read-Host -AsSecureString 'pgadmin password'
+$env:PGPASSWORD = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($sec))
+foreach ($db in 'samsync_orbit_dev', 'samsync_orbit_demo') {
+  foreach ($n in '035','036','037','038','039','040') {
+    psql "host=$server.postgres.database.azure.com port=5432 dbname=$db user=pgadmin sslmode=require" -v ON_ERROR_STOP=1 -f (Get-Item ".\\db\\$($n)_*.sql").FullName
+    if ($LASTEXITCODE) { throw "$n failed on $db" }
+  }
+}
+Remove-Item Env:PGPASSWORD
+.\\db\\apply-db.ps1 -PostgresServerName $server -ResourceGroupName $rg -Baseline
+.\\db\\apply-db.ps1 -PostgresServerName $server -ResourceGroupName $rg -Demo -Baseline
 .\\db\\apply-db.ps1 -PostgresServerName $server -ResourceGroupName $rg -DryRun
+.\\db\\apply-db.ps1 -PostgresServerName $server -ResourceGroupName $rg -Demo -DryRun
 
-# Apply scripts: live, then demo
+# Later releases: apply new scripts, live then demo
 .\\db\\apply-db.ps1 -PostgresServerName $server -ResourceGroupName $rg
 .\\db\\apply-db.ps1 -PostgresServerName $server -ResourceGroupName $rg -Demo
 
