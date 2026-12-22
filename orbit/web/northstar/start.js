@@ -2,7 +2,7 @@
 /* ============================================================ after render: animations + listeners */
 // Runs after every draw(): starts the moving parts, such as numbers counting up, the rings and the charts
 function after(quiet) {
-  runway(); countUp(quiet); drawFlows(); setTimeout(drawFlows, 700); // redraw once the reveal animation has settled
+  setLight(); runway(); countUp(quiet); drawFlows(); setTimeout(drawFlows, 700); // redraw once the reveal animation has settled
   document.querySelectorAll('.ring .fg').forEach((c) => (quiet ? (c.style.strokeDashoffset = c.dataset.off) : requestAnimationFrame(() => setTimeout(() => (c.style.strokeDashoffset = c.dataset.off), 60))));
   document.getElementById('cq')?.focus({ preventScroll: true });
 }
@@ -28,6 +28,7 @@ document.addEventListener('click', (e) => {
     const a = act.dataset.act;
     if (a === 'closeask') { closeAsk(); return; }
     if (a === 'out') { const gone = api({ op: 'logout' }); leave(''); if (OUTSIDE === 'samsync') api({ op: 'signout' }); if (OUTSIDE === 'microsoft') gone.then(() => (location.href = '/.auth/logout')); return; }   // in Azure, end their SAMSync or Microsoft sign-in here too
+    if (a === 'gohome') { stepBack(); return; }
     if (a === 'back') { go(() => (S.cust = null)); return; }
     if (a === 'story') { go(() => (S.cust = act.dataset.c)); return; }
     if (a === 'settings') { go(() => { S.set = act.dataset.c; S.mode = null; S.tgt = null; S.logo = undefined; }); return; }
@@ -47,7 +48,7 @@ document.addEventListener('click', (e) => {
     if (a === 'settest') { runTest(); return; }
     if (a === 'setfind') { findSn(); return; }
     if (a === 'setsecret') { const w = act.closest('.secret'); setTimeout(() => document.getElementById('as')?.focus()); w.outerHTML = '<input id="as" type="password" autocomplete="off" placeholder="Paste the new secret: the old one is replaced on save">'; return; }
-    e.stopPropagation(); toast(MSG[a] || 'Prototype'); return;
+    e.stopPropagation(); toast(MSG[a] || 'Prototype', 'hint'); return;
   }
   // data-tf, data-tv and data-tfold: SAM Technical's filter, list or table, and the healthy customers' fold
   const tf = t.closest('[data-tf]'); if (tf) { S.tf = S.tf === tf.dataset.tf ? 'all' : tf.dataset.tf; redrawTech(); return; }
@@ -56,9 +57,9 @@ document.addEventListener('click', (e) => {
   // data-peek opens SAM Technical's side panel. It has to come before data-open, which opens the full customer page
   const pk = t.closest('[data-peek]'); if (pk) { openPeek(pk.dataset.peek); return; }
   // A team in the menu, or one of the choices under it (data-tt). Its filters and search start again
-  const tg = t.closest('[data-team-go]'); if (tg && !ME.areas.includes(tg.dataset.teamGo)) { toast('Your account can\'t see that team. Ask your ORBIT admin.'); return; } if (tg) { go(() => { S.view = 'team'; S.tt = tg.dataset.tt || null; S.team = tg.dataset.teamGo; S.lf = null; S.lq = ''; S.lok = false; S.ep = null; S.cust = null; S.set = null; }); return; }
+  const tg = t.closest('[data-team-go]'); if (tg && !ME.areas.includes(tg.dataset.teamGo)) { toast('Your account can\'t see that team. Ask your ORBIT admin.', 'hint'); return; } if (tg) { go(() => { S.home = S.view === 'brief' && !S.cust && !!tg.closest('.canvas'); S.view = 'team'; S.tt = tg.dataset.tt || null; S.team = tg.dataset.teamGo; S.lf = null; S.lq = ''; S.lok = false; S.ep = null; S.cust = null; S.set = null; }); return; }
   // Moving to another page clears the searches and filters, so a page never opens already filtered
-  const v = t.closest('[data-view]'); if (v) { if (v.dataset.view === 'sources') loadConns().then(showConns); go(() => { S.view = v.dataset.view; S.at = null; S.cust = null; S.set = null; S.cp = v.dataset.cp || null; S.cq = ''; S.srcv = null; S.sf = ''; S.sq = ''; }); return; }
+  const v = t.closest('[data-view]'); if (v) { if (v.dataset.view === 'sources') loadConns().then(showConns); go(() => { S.view = v.dataset.view; S.home = false; S.at = null; S.cust = null; S.set = null; S.cp = v.dataset.cp || null; S.cq = ''; S.srcv = null; S.sf = ''; S.sq = ''; }); return; }
   const o = t.closest('[data-open]'); if (o && o.dataset.c && find(o.dataset.c)) go(() => { S.ask = null; S.askRes = null; S.cust = o.dataset.c; });
 });
 // Escape closes one thing at a time, whatever is on top first. Changing the order changes which one that is
@@ -68,7 +69,10 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && document.getElementById('peek') && !document.getElementById('askwrap')) { closePeek(); return; }
   if (e.key === 'Escape' && isFS() && !document.getElementById('askwrap')) { win('fs-off'); return; }
   if (!S.in) return;
-  if (e.key === 'Escape' && document.getElementById('askwrap')) closeAsk();
+  if (e.key === 'Escape' && document.getElementById('askwrap')) { closeAsk(); return; }
+  // Nothing open on top: one step back, unless they're typing or something else is using the key
+  const a = document.activeElement, on = '#ideawrap, #pmodal, #packview, #present, details.plat-switch[open]';
+  if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector(on) && !(a && a.matches('input:not([type="checkbox"]), textarea, select') && a.value)) stepBack();
 });
 // The customers' health data
 // SAMPLE: made by the scripts in the demo folder. A customer read through a real connection replaces their line here (linkTH in technical-health.js)

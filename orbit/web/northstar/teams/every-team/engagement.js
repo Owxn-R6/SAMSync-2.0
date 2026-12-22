@@ -2,10 +2,10 @@
 /* ============================================================ ENGAGEMENT, brought over from the first ORBIT with the same points.
    Each platform is scored its own way, because each can tell us different things. Snow Atlas and SLM / SPE have scores. The rest say "coming soon" until the teams agree what counts.
    A team only sees the platforms in eng: in its team.js. */
-// The key is the platform's name (PLAT in shared/platforms.js), or Aternity, which isn't a platform customers can be marked with yet
+// The key is the platform's name (PLAT in shared/platforms.js)
 // TO ADD A SCORE for a platform: write its parts as a function like atlasParts, put it here in place of null, and make up what it measures in sampleUse until it's connected
 const ENG_HOW = { 'Snow Atlas': (m, inv) => atlasParts(m, inv), 'SLM / SPE': (m, inv) => slmParts(m, inv), 'IT Visibility': null, 'Flexera CCO': null, Xensam: null, Aternity: null };
-const ENG_COL = { ...PLAT, Aternity: '#20c4b5' };
+const ENG_COL = PLAT;
 const ENG_WORDS = ['Low engagement', 'Need attention', 'Engaged'];
 // The parts of Snow Atlas a customer can own, and what to do when one has no data in it
 const ENG_MODULES = [['SAM', 'start a licence import so their compliance position shows'], ['SaaS Management', 'connect their SaaS sources (Microsoft 365, single sign-on, expenses)'], ['Cloud', 'connect their cloud accounts (Azure, AWS) for cloud licensing'], ['Datacenter', 'set up their datacenters and clusters']];

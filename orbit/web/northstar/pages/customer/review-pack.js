@@ -26,7 +26,7 @@ function packOf(n, x) {
 let PACKING = false;
 async function makePack(n) {
   const c = find(n); if (PACKING) return;
-  if (!canPack(c)) { toast(ME.view ? 'Your account can look but not change anything.' : 'A review pack needs a technical health score first.'); return; }
+  if (!canPack(c)) { toast(ME.view ? 'Your account can look but not change anything.' : 'A review pack needs a technical health score first.', 'hint'); return; }
   PACKING = true; const r = await api({ op: 'pack.save', key: n, pack: packOf(n, c.th) }).finally(() => { PACKING = false; });
   if (!r.ok) { if (r.code !== 'signin') toast(`Not saved. ${r.error}`); return; }
   if (r.before === REV) REV = r.rev;   // as keep() does in saving.js

@@ -1,17 +1,17 @@
 // SAM Technical: everything this team's page, its door on the Briefing and its Team actions show
-// n: name, c: colour, job: the line under the title, kpis: the four numbers, areas: the three lists,
+// n: name, c: colour, c2: the second colour in the light behind its pages (shared/light.js), job: the line under the title, kpis: the four numbers, areas: the three lists,
 // cols: the columns in the customer table, sort: its order. A list row is [title, detail, pill, pill colour, customer it opens]
-// A number in kpis is [words, number, how to show it ('' plain, 'pct', 'gbp'), small words, colour (good green, up red)]. Pill colours: r red, a amber, g green, '' grey
+// A number in kpis is [words, number, how to show it ('' plain, 'pct', 'gbp'), small words, colour (good green, up red), who makes it up (every-team/open-numbers.js)]. Pill colours: r red, a amber, g green, '' grey
 // A row in actions has c customer, t what to do, s small line, src colour of the dot, when or pill on the right, who it's with, act: 1 for a Reply button, score for a health score in place of the dot
 // This team has its own page (team-page.js), so kpis, areas and cols below only show if the health data hasn't loaded. The door and actions always come from here
 // Uses: checkin, avg, bar and hasCase from every-team/team-numbers.js, snCases and caseRow from pages/team-actions.js, PROJ, stage and nextTask from projects.js, dujActions from duj.js
-const TEAM_TECHNICAL = { k: 'tech', n: 'SAM Technical', c: '#3aa0ff',
+const TEAM_TECHNICAL = { k: 'tech', n: 'SAM Technical', c: '#3aa0ff', c2: '#3b3bff',
   job: "Implements every platform for customers, then keeps the data flowing: check-ins, connectors, Extenders and agents, fixed before anyone else notices.",
   // Its boxes on How ORBIT works: its line, the sources that feed it, and what it does with them
   how: { line: 'Implements every platform, then keeps it healthy', feeds: ['atlas', 'slm', 'fxone', 'itv', 'cco', 'xensam', 'aternity', 'snow', 'samsync'], does: ['Implement the platforms', 'then raise and fix cases'] },
   // The choices under its name in the menu (every-team/team-menu.js), and the platforms its Engagement page shows, in order (every-team/engagement.js)
   menu: ['health', 'impl', 'eng'], eng: ['Snow Atlas', 'SLM / SPE', 'IT Visibility', 'Flexera CCO', 'Xensam', 'Aternity'],
-  kpis: () => [['Average check-in', Math.round(avg(CUST.map(checkin))), 'pct', 'target 70%', 'good'], ['Below check-in target', CUST.filter((c) => checkin(c) < 70).length, '', 'customers'], ['Connector & Extender problems', CUST.reduce((s, c) => s + c.err.length, 0), '', 'across every customer', 'up'], ['Open cases', CASES.length, '', `${CASES.filter((k) => k.you).length} need you`]],
+  kpis: () => { const all = averages(CUST, checkin), low = counts(CUST.filter((c) => checkin(c) < 70), checkin, 'pct'), bad = adds(CUST, (c) => c.err.length); return [['Average check-in', total(all), 'pct', 'target 70%', 'good', all], ['Below check-in target', total(low), '', 'customers', '', low], ['Connector & Extender problems', total(bad), '', 'across every customer', 'up', bad], ['Open cases', CASES.length, '', `${CASES.filter((k) => k.you).length} need you`]]; },
   areas: () => [
     ['Below check-in target', 'fewer than 70% of devices checking in', CUST.filter((c) => checkin(c) < 70).sort((a, b) => checkin(a) - checkin(b)).slice(0, 5).map((c) => [c.n, `${c.dev.toLocaleString('en-GB')} devices`, checkin(c) + '%', 'r'])],
     ['Connectors & Extenders', 'not reporting, or out of date', CUST.filter((c) => c.err.length).slice(0, 5).map((c) => [c.n, c.err[0], hasCase(c) ? 'Case open' : 'No case', hasCase(c) ? 'a' : 'r'])],
