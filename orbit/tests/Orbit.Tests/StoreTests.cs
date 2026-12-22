@@ -20,7 +20,7 @@ static class StoreTests
     static string[] List(params string[] l) { return l; }
     static string FiveWrong(string user) { return string.Join(",", Enumerable.Range(0, 5).Select(i => Ask("op", "login", "user", user, "pass", "wrong wrong").Code)); }
 
-    public static void Run() { People(); Console(); Connections(); Morning(); Stored(); Packs(); Cases(); }
+    public static void Run() { People(); Console(); Connections(); Morning(); Stored(); OneScore(); Packs(); Cases(); }
 
     // Stands in for the shared database: keeps the work in memory, and the log lines that came with it
     class Shared : ISavedWork
@@ -186,6 +186,49 @@ static class StoreTests
         work.Fail = false;
         Check("if it can't be saved, nothing is kept, so it's tried again", refused && s.TakeStored(new List<StoredReading> { one("e1", "Late Ltd", tuesday, reading(10, 10)) }, engine.ScoreStored, tuesday) == 1);
         Check("a stored reading isn't trusted as JSON unless it is an object", StoredReadings.Parse("[1,2]") == null && StoredReadings.Parse("not json") == null && StoredReadings.Parse("") == null && StoredReadings.Parse("{\"total\":1}") != null);
+    }
+
+    // There's only one score (Rob, 22 Dec 2026): what ORBIT saves, which SAMSync shows, is what ORBIT's own pages show, even for a customer with their own target
+    static void OneScore()
+    {
+        Section("One health score, the same in ORBIT and SAMSync");
+        Func<int, double, Dictionary<string, object>> health = (reporting, connectors) => With("devices", 400, "reporting", reporting, "days", 7, "target", 70, "trend", 3, "past", With("week", 60), "seen", With("7", reporting, "14", 300, "30", 392),
+            "parts", new[] { With("key", "coverage", "max", 40, "got", 0, "note", ""), With("key", "arriving", "max", 10, "got", 8), With("key", "extenders", "max", 20, "got", 20), With("key", "connectors", "max", 15, "got", connectors), With("key", "agents", "max", 15, "got", null) },
+            "fixes", new[] { With("text", "old", "key", "coverage|inventory", "points", 1), With("text", "c", "key", "connector|CRM", "points", 9) });
+        Func<Dictionary<string, object>, string> show = h => string.Join(" ", new[] { Json.Str(h, "score"), Json.Str(h, "band"), Json.Bool(h, "capped") ? "held" : "free", Json.Str(h, "reportingPct"), Json.Str(Json.List(h, "parts")[0], "got"),
+            string.Join(",", Json.List(h, "fixes").Select(f => Json.Str(f, "key") + ":" + Json.Str(f, "points"))), Json.Str(h, "trend") == "" ? "none" : Json.Str(h, "trend") });
+        // What rescore() in technical-health.js answers for: devices reporting, connector points, target, days. KEEP IN STEP: if the sums change there, these change too
+        var page = new Dictionary<string, string> {
+            { "240 7.5 85 7", "56 amber free 60 12.4 coverage|inventory:21,connector|CRM:9 none" },
+            { "240 7.5 50 7", "79 green free 60 32 coverage|unscanned:9,connector|CRM:9 none" },
+            { "240 7.5 60 14", "82 green free 75 33.8 connector|CRM:9,coverage|unscanned:7 none" },
+            { "240 15 80 14", "74 amber held 75 26.2 connector|CRM:9,coverage|inventory:4 none" },
+            { "240 15 90 30", "95 green free 98 38 connector|CRM:9,coverage|unscanned:2 none" },
+            { "240 15 100 30", "74 amber held 98 28.8 connector|CRM:9,coverage|inventory:1 none" },
+            { "133 0 65 7", "34 red free 33.2 0.7 coverage|inventory:34,connector|CRM:9 none" },
+            { "397 15 95 7", "96 green free 99.2 38.5 connector|CRM:9,coverage|unscanned:2 none" } };
+        var wrong = page.Where(x => { var a = x.Key.Split(' '); return show(TechHealth.Rescore(health(int.Parse(a[0]), double.Parse(a[1], System.Globalization.CultureInfo.InvariantCulture)), With("target", int.Parse(a[2]), "days", int.Parse(a[3])))) != x.Value; }).Select(x => x.Key).ToList();
+        Check("a customer's own target gives the same score as the page does" + (wrong.Count > 0 ? ": not for " + string.Join("; ", wrong) : ""), wrong.Count == 0);
+        var plain = health(240, 7.5); string before = Json.Write(plain); TechHealth.Rescore(plain, With("target", 85, "days", 7));
+        Check("the standard rules, silly ones and a reading with no devices change nothing", TechHealth.Rescore(plain, null) == plain && TechHealth.Rescore(plain, With("target", 0, "days", 7)) == plain && TechHealth.Rescore(plain, With("target", 900)) == plain
+            && TechHealth.Rescore(plain, With("target", 85, "days", 3)) == plain && TechHealth.Rescore(null, With("target", 85)) == null && Json.Write(plain) == before);
+
+        // From the slider to the shared database, and back
+        var work = new Shared(); var s = new OrbitStore(work, null, null, null, "samsync"); var engine = new OrbitEngine(engineFolder, fleet);
+        var eve = new Visitor { Id = "samsync:eve", Email = "eve@x.example", Name = "eve", Role = "Consultant", Team = "SAM Technical" };
+        Func<object[], Answer> ask = q => { raw = s.Handle(Json.Write(With(q)), eve); return new Answer(raw); };
+        string token = ask(new object[] { "op", "enter" }).Text("token");
+        Func<object, Answer> rule = v => ask(new object[] { "op", "save", "token", token, "store", "rules", "key", "Northwind Ltd", "value", v });
+        Func<string, string> kept = k => Json.Str(Json.Dict(Json.Dict(Json.Dict((Dictionary<string, object>)Json.Read(work.Kept), "data"), "health"), "Northwind Ltd"), k);
+        Func<string, DateTime, int, StoredReading> read = (id, at, reporting) => new StoredReading { CheckId = id, Name = "Northwind Ltd", CheckedAt = at, Reading = With("total", 400, "reporting", reporting, "reportingDays", 7, "seen", With("7", reporting, "14", 390, "30", 395), "errors", With(), "agents", With("26.1", reporting)) };
+        DateTime monday = new DateTime(2026, 12, 14, 7, 0, 0, DateTimeKind.Utc);
+        s.TakeStored(new List<StoredReading> { read("r1", monday, 300) }, engine.ScoreStored, monday); string standard = kept("score");
+        bool saved = rule(With("target", 95, "days", 7)).Ok; string own = kept("score");
+        Check("changing a customer's target changes the score that's saved", saved && int.Parse(own) < int.Parse(standard) && kept("target") == "95");
+        s.TakeStored(new List<StoredReading> { read("r2", monday.AddDays(1), 300) }, engine.ScoreStored, monday.AddDays(1));
+        var history = Json.List(Json.Dict((Dictionary<string, object>)Json.Read(work.Kept), "history"), "Northwind Ltd");
+        Check("the next reading is scored with it too, but the history isn't, so it never looks like the customer changed", kept("score") == own && kept("target") == "95" && history.Count == 2 && history.All(d => Json.Str(d, "s") == standard));
+        Check("taking it off puts the standard score back", rule(null).Ok && kept("score") == standard && kept("target") == "70" && kept("base") == "");
     }
 
     static void Console()

@@ -81,7 +81,7 @@ public sealed class AccountsController(ISamSyncRepository repo) : ControllerBase
     [Authorize(Policy = AuthorizationPolicies.AccountsRead)]
     public async Task<ActionResult<IEnumerable<HotCustomerPeriod>>> GetHotHistory(CancellationToken ct) => Ok(await repo.GetHotHistoryAsync(ct));
 
-    /// <summary>Issue #172: every account's Red/Amber/Green health and the signals behind it. Everyone can read it.</summary>
+    /// <summary>Every account's health: ORBIT's score as ORBIT saved it, and SAMSync's warning signs (issue #172). Everyone can read it.</summary>
     [HttpGet("health")]
     [Authorize(Policy = AuthorizationPolicies.AccountsRead)]
     public async Task<ActionResult<IEnumerable<AccountHealth>>> GetHealth(CancellationToken ct) => Ok(await ComputeHealthAsync(null, ct));
@@ -97,7 +97,7 @@ public sealed class AccountsController(ISamSyncRepository repo) : ControllerBase
         if (accounts.Count == 0) return [];
         var settings = HealthScoreSettings.Parse(await repo.GetAppSettingAsync(HealthScoreSettings.Key, ct));
         return AccountHealthRules.Compute(accounts, await repo.GetCasesAsync(ct: ct), await repo.GetRenewalsAsync(accountId, ct),
-            await repo.GetContactsAsync(ct), await repo.GetHotHistoryAsync(ct), settings, DateTimeOffset.UtcNow);
+            await repo.GetContactsAsync(ct), await repo.GetHotHistoryAsync(ct), await repo.GetOrbitIndicatorRowsAsync(ct), settings, DateTimeOffset.UtcNow);
     }
 
     /// <summary>

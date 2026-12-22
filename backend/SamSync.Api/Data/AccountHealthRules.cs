@@ -4,15 +4,19 @@ using SamSyncOrbit.SharedData;
 
 namespace SamSync.Api.Data;
 
-/// <summary>One signal behind an account's health: whether it fired, what was measured and the points it took off.</summary>
-public sealed record HealthSignal(string Key, string Label, bool Fired, string Value, int Points);
-
-public sealed record AccountHealth(string AccountId, int Score, string Rag, IReadOnlyList<HealthSignal> Signals);
+/// <summary>One warning sign on an account, from data SAMSync holds: whether it fired and what was measured.</summary>
+public sealed record HealthSignal(string Key, string Label, bool Fired, string Value);
 
 /// <summary>
-/// Issue #172: a Red/Amber/Green health score per account from data SAMSync already holds. Thresholds and weights come
-/// from <see cref="HealthScoreSettings"/> (defaults documented there). A person still decides when a customer is HOT.
-/// shortcut: ORBIT and Snow Atlas scores are left out because they're read one account at a time; add a bulk read when wanted.
+/// An account's health. Score, Rag and CheckedAt are ORBIT's, exactly as ORBIT saved them, and all null until ORBIT has scored
+/// the customer. Signals are SAMSync's warning signs beside it; they never change the score.
+/// </summary>
+public sealed record AccountHealth(string AccountId, int? Score, string? Rag, string? CheckedAt, IReadOnlyList<HealthSignal> Signals);
+
+/// <summary>
+/// There is one health score and it's ORBIT's (Rob, 22 Dec 2026): SAMSync shows it everywhere and never works out its own.
+/// Issue #172's signals stay as warning signs, from data SAMSync already holds. Their thresholds come from
+/// <see cref="HealthScoreSettings"/> (defaults documented there). A person still decides when a customer is HOT.
 /// </summary>
 public static class AccountHealthRules
 {
@@ -20,18 +24,22 @@ public static class AccountHealthRules
 
     public static IReadOnlyList<AccountHealth> Compute(
         IReadOnlyList<Account> accounts, IReadOnlyList<SupportCase> cases, IReadOnlyList<AccountRenewal> renewals,
-        IReadOnlyList<AccountContact> contacts, IReadOnlyList<HotCustomerPeriod> hotPeriods, HealthScoreSettings s, DateTimeOffset now)
+        IReadOnlyList<AccountContact> contacts, IReadOnlyList<HotCustomerPeriod> hotPeriods, IReadOnlyList<OrbitIndicatorRow> orbit,
+        HealthScoreSettings s, DateTimeOffset now)
     {
+        var orbitFor = OrbitIndicatorReader.ByName(orbit);
         var casesBy = cases.ToLookup(c => c.AccountId);
         var renewalsBy = renewals.ToLookup(r => r.AccountId);
         var contactsBy = contacts.ToLookup(c => c.AccountId);
         var hotBy = hotPeriods.ToLookup(p => p.AccountId);
-        return accounts.Select(a => ComputeOne(a, casesBy[a.Id].ToList(), renewalsBy[a.Id].ToList(), contactsBy[a.Id].ToList(), hotBy[a.Id].ToList(), s, now)).ToList();
+        return accounts.Select(a => ComputeOne(a, casesBy[a.Id].ToList(), renewalsBy[a.Id].ToList(), contactsBy[a.Id].ToList(), hotBy[a.Id].ToList(),
+            OrbitIndicatorReader.Map(orbitFor(a.Name)).TechnicalHealth, s, now)).ToList();
     }
 
     public static AccountHealth ComputeOne(
         Account account, IReadOnlyList<SupportCase> cases, IReadOnlyList<AccountRenewal> renewals,
-        IReadOnlyList<AccountContact> contacts, IReadOnlyList<HotCustomerPeriod> hotPeriods, HealthScoreSettings s, DateTimeOffset now)
+        IReadOnlyList<AccountContact> contacts, IReadOnlyList<HotCustomerPeriod> hotPeriods, OrbitTechnicalHealth? orbit,
+        HealthScoreSettings s, DateTimeOffset now)
     {
         var today = DateOnly.FromDateTime(now.UtcDateTime);
         var open = cases.Where(c => c.IsActive).ToList();
@@ -61,25 +69,24 @@ public static class AccountHealthRules
 
         var signals = new List<HealthSignal>
         {
-            Signal("highPriorityCases", "Open P1/P2 cases", highPriority > 0, $"{highPriority} open", s.WeightHighPriorityCases),
-            Signal("agedCases", $"Cases open {s.AgedCaseDays}+ days", aged > 0, $"{aged} open", s.WeightAgedCases),
+            Signal("highPriorityCases", "Open P1/P2 cases", highPriority > 0, $"{highPriority} open"),
+            Signal("agedCases", $"Cases open {s.AgedCaseDays}+ days", aged > 0, $"{aged} open"),
             Signal("caseSpike", "Case spike this month", spike,
-                $"{thisMonth} this month vs {average.ToString("0.#", CultureInfo.InvariantCulture)} a month", s.WeightCaseSpike),
+                $"{thisMonth} this month vs {average.ToString("0.#", CultureInfo.InvariantCulture)} a month"),
             Signal("renewalNoNotice", "Renewal due, no notice served", renewalFires,
-                renewalDays is null ? "No upcoming renewal" : $"{renewalDays} days to renewal{(nextRenewal!.NoticeServed ? ", notice served" : "")}", s.WeightRenewalNoNotice),
+                renewalDays is null ? "No upcoming renewal" : $"{renewalDays} days to renewal{(nextRenewal!.NoticeServed ? ", notice served" : "")}"),
             Signal("inactiveContact", "Main contact inactive", inactiveDays >= s.InactiveContactDays,
-                main is null ? "No main contact" : inactiveDays is null ? $"{main.FullName}: no activity date" : $"{main.FullName}: {inactiveDays} days", s.WeightInactiveContact),
-            Signal("currentlyHot", "Currently HOT", account.IsHotCustomer, account.IsHotCustomer ? account.HotEscalationLevel ?? "HOT" : "No", s.WeightCurrentlyHot),
-            Signal("repeatHot", "HOT repeatedly in 12 months", hotSpells >= s.RepeatHotCount, $"{hotSpells} times", s.WeightRepeatHot),
+                main is null ? "No main contact" : inactiveDays is null ? $"{main.FullName}: no activity date" : $"{main.FullName}: {inactiveDays} days"),
+            Signal("currentlyHot", "Currently HOT", account.IsHotCustomer, account.IsHotCustomer ? account.HotEscalationLevel ?? "HOT" : "No"),
+            Signal("repeatHot", "HOT repeatedly in 12 months", hotSpells >= s.RepeatHotCount, $"{hotSpells} times"),
         };
 
-        var score = Math.Max(0, 100 - signals.Sum(x => x.Points));
-        var rag = score < s.RedBelow ? Red : score < s.AmberBelow ? Amber : Green;
-        return new AccountHealth(account.Id, score, rag, signals);
+        // The score and its colour come together or not at all, so a number never shows without ORBIT's own band beside it
+        var rag = orbit?.Score is null ? null : orbit.Band switch { "green" => Green, "amber" => Amber, "red" => Red, _ => null };
+        return new AccountHealth(account.Id, rag is null ? null : orbit!.Score, rag, rag is null ? null : orbit!.CheckedAt, signals);
     }
 
-    private static HealthSignal Signal(string key, string label, bool fired, string value, int weight)
-        => new(key, label, fired, value, fired ? weight : 0);
+    private static HealthSignal Signal(string key, string label, bool fired, string value) => new(key, label, fired, value);
 
     private static DateOnly? Date(string? value)
         => DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var d)

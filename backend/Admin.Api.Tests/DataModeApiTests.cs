@@ -143,8 +143,8 @@ public sealed class DataModeApiTests(WebApplicationFactory<Program> factory) : I
         var initial = await client.GetFromJsonAsync<JsonObject>("/api/health-score");
         Assert.Equal(30, (int)initial!["settings"]!["agedCaseDays"]!);
 
-        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync("/api/health-score", new HealthScoreSettings { RedBelow = 90, AmberBelow = 80 })).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync("/api/health-score", new HealthScoreSettings { WeightCurrentlyHot = 101 })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync("/api/health-score", new HealthScoreSettings { AgedCaseDays = 0 })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync("/api/health-score", new HealthScoreSettings { SpikePercent = 50 })).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.PutAsJsonAsync("/api/health-score", new HealthScoreSettings { AgedCaseDays = 14 })).StatusCode);
 
         var state = await client.GetFromJsonAsync<JsonObject>("/api/health-score");

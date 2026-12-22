@@ -256,7 +256,7 @@ export interface ReleaseNote {
 }
 
 export const RELEASE_NOTES: ReleaseNote[] = [
-  { status: 'Pending release', title: 'Customer health score', detail: 'Red, Amber or Green with a score out of 100 and the signals behind it. Admins tune the weights on the Admin console Overview.' },
+  { status: 'Pending release', title: 'Customer health score', detail: 'The score out of 100 and its colour come from ORBIT, so both apps always show the same one. SAMSync lists its own warning signs beside it; admins set when those show on the Admin console Overview.' },
   { status: 'Pending release', title: 'My work', detail: 'Mine / Team switch on Home and "Mine" filters on Accounts, Cases, Tasks and Consultancy, remembered in saved views.' },
   { status: 'Pending release', title: 'Activity log and last touch', detail: 'Log calls, meetings, emails and QBRs on an account with follow-ups; Accounts shows Last Touch. Needs db script 039.' },
   { status: 'Pending release', title: 'Customer timeline', detail: 'One newest-first history of cases, HOT, renewals, projects, final documents and notes on each account.' },
@@ -283,7 +283,7 @@ export const RELEASE_NOTES: ReleaseNote[] = [
 
 export const FEATURE_ROWS: { area: string; what: string; who: string }[] = [
   { area: 'Home and My work', what: 'Dashboard with Mine / Team switch, renewal follow-ups, my follow-ups and at-risk accounts. "Mine" matches your account roles, assigned cases and tasks.', who: 'Everyone. Support, Consultant and CJT start on Mine.' },
-  { area: 'Customer health score', what: 'Starts at 100 and takes points off for urgent or old cases, case spikes, near renewals, quiet contacts and HOT. Below 85 is Amber, below 60 Red.', who: 'Everyone reads; Admin sets the weights.' },
+  { area: 'Customer health score', what: 'ORBIT\'s score: 75 and up is Green, 50 to 74 Amber, below 50 Red. Not scored until ORBIT has a Snow Atlas reading. Warning signs beside it: urgent or old cases, case spikes, near renewals, quiet contacts and HOT.', who: 'Everyone reads; Admin sets when warning signs show.' },
   { area: 'Activity log', what: 'Calls, meetings, emails, QBRs, workshops and site visits with follow-ups. Drives Last Touch.', who: 'Account editors log; the author, Admin or Lead change or delete.' },
   { area: 'Timeline', what: 'Account tab listing cases, HOT, renewals, projects, final documents and notes, with type and date filters. Activity log entries are not included yet.', who: 'Everyone.' },
   { area: 'Renewal workbench', what: 'Owner, next action and due date, outcome (Open, Renewed, At risk, Lost, Deferred) and a follow-up thread.', who: 'Renewal editors.' },

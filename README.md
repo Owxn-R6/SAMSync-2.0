@@ -5,7 +5,7 @@ One repository for two internal web apps that share a PostgreSQL database and ar
 - **SAMSync 2.0** replaces the `new_SAMSync` Power Platform app. It covers accounts, cases, projects, renewals and documents for the SAM teams.
 - **ORBIT** covers customer health, cases and projects across the SAM teams. It has a Windows desktop version and an Azure web version. See [`orbit/README.md`](orbit/README.md).
 
-SAMSync covers accounts and their health score, a Mine / Team home page, renewals, HOT customers, cases with analytics, consultancy projects and tasks, documents with review and versions, an activity log and customer timeline, and data quality checks. It works on phones and tablets. The Admin console manages users, API clients, connections, automation, pages, documents, the audit log and the in-app documentation (**Docs**), which has the change list, roles and permissions, architecture and runbooks.
+SAMSync covers accounts with ORBIT's health score and SAMSync's own warning signs, a Mine / Team home page, renewals, HOT customers, cases with analytics, consultancy projects and tasks, documents with review and versions, an activity log and customer timeline, and data quality checks. It works on phones and tablets. The Admin console manages users, API clients, connections, automation, pages, documents, the audit log and the in-app documentation (**Docs**), which has the change list, roles and permissions, architecture and runbooks.
 
 ## What's here
 

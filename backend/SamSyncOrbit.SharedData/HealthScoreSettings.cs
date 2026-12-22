@@ -3,10 +3,10 @@ using System.Text.Json;
 namespace SamSyncOrbit.SharedData;
 
 /// <summary>
-/// Issue #172: the thresholds and weights behind each account's health score, stored as one JSON row in
-/// shared.app_settings (key <see cref="Key"/>). Admins change them in the admin console; SAMSync's API reads them.
-/// A missing or unreadable row means these defaults. The score starts at 100 and each signal that fires takes
-/// its weight off; below <see cref="AmberBelow"/> is Amber and below <see cref="RedBelow"/> is Red.
+/// Issue #172: when each of an account's warning signs shows, stored as one JSON row in shared.app_settings
+/// (key <see cref="Key"/>, named when these made a score). Admins change them in the admin console; SAMSync's API reads them.
+/// A missing or unreadable row means these defaults. Nothing here is a score: the one health score is ORBIT's
+/// (orbit/src/Orbit.Core/TechHealth.cs). Weights and colour cut-offs saved before that are ignored.
 /// </summary>
 public sealed record HealthScoreSettings
 {
@@ -24,17 +24,6 @@ public sealed record HealthScoreSettings
     public int InactiveContactDays { get; init; } = 90;
     /// <summary>This many HOT spells in the last 12 months fires.</summary>
     public int RepeatHotCount { get; init; } = 2;
-
-    public int WeightHighPriorityCases { get; init; } = 25;
-    public int WeightAgedCases { get; init; } = 15;
-    public int WeightCaseSpike { get; init; } = 15;
-    public int WeightRenewalNoNotice { get; init; } = 20;
-    public int WeightInactiveContact { get; init; } = 10;
-    public int WeightCurrentlyHot { get; init; } = 50;
-    public int WeightRepeatHot { get; init; } = 15;
-
-    public int AmberBelow { get; init; } = 85;
-    public int RedBelow { get; init; } = 60;
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -62,9 +51,6 @@ public sealed record HealthScoreSettings
         if (SpikePercent is < 100 or > 1000) return "The spike percentage must be between 100 and 1000.";
         if (SpikeMinCases is < 1 or > 100) return "The spike minimum must be between 1 and 100 cases.";
         if (RepeatHotCount is < 1 or > 20) return "The repeat HOT count must be between 1 and 20.";
-        int[] weights = [WeightHighPriorityCases, WeightAgedCases, WeightCaseSpike, WeightRenewalNoNotice, WeightInactiveContact, WeightCurrentlyHot, WeightRepeatHot];
-        if (weights.Any(w => w is < 0 or > 100)) return "Weights must be between 0 and 100.";
-        if (RedBelow is < 1 or > 100 || AmberBelow is < 1 or > 100 || RedBelow > AmberBelow) return "Red must be below Amber, both between 1 and 100.";
         return null;
     }
 }

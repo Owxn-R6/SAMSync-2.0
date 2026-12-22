@@ -65,10 +65,11 @@ public static class OrbitIndicatorReader
 {
     public const string Ok = "ok", NotInOrbit = "not-in-orbit", Unavailable = "unavailable";
 
-    private const string Query =
+    private const string Everyone =
         "SELECT customer_name, health_score, health_band, health_checked_at, health_trend, health_capped, health_target, health_reporting_pct, health_top_fix,"
         + " own_target, engagement_score, engagement_band, engagement_checked_at"
-        + " FROM orbit.account_indicators WHERE lower(btrim(customer_name)) = lower(btrim(@name)) ORDER BY (customer_name = @name) DESC LIMIT 1";
+        + " FROM orbit.account_indicators";
+    private const string Query = Everyone + " WHERE lower(btrim(customer_name)) = lower(btrim(@name)) ORDER BY (customer_name = @name) DESC LIMIT 1";
 
     /// <summary>
     /// ORBIT files a customer under their name, and a SAMSync customer arrives in ORBIT under its account name
@@ -90,10 +91,7 @@ public static class OrbitIndicatorReader
             cmd.Parameters.Add(p);
             await using var r = await cmd.ExecuteReaderAsync(ct);
             if (!await r.ReadAsync(ct)) return new OrbitIndicators { Status = NotInOrbit };
-            return Map(new OrbitIndicatorRow(
-                r.GetString(0),
-                Int(r, 1), Str(r, 2), Str(r, 3), Int(r, 4), !r.IsDBNull(5) && r.GetBoolean(5), Int(r, 6),
-                r.IsDBNull(7) ? null : r.GetDecimal(7), Str(r, 8), Int(r, 9), Int(r, 10), Str(r, 11), Str(r, 12)));
+            return Map(Row(r));
         }
         catch (PostgresException e) when (NotSetUp(e.SqlState))
         {
@@ -104,6 +102,48 @@ public static class OrbitIndicatorReader
             if (opened) await connection.CloseAsync();
         }
     }
+
+    /// <summary>Every customer ORBIT has saved something for, in one go, for the health column. Empty when ORBIT's data can't be read here yet.</summary>
+    public static async Task<IReadOnlyList<OrbitIndicatorRow>> ReadAllAsync(DbConnection connection, CancellationToken ct)
+    {
+        var opened = connection.State != System.Data.ConnectionState.Open;
+        try
+        {
+            if (opened) await connection.OpenAsync(ct);
+            await using var cmd = connection.CreateCommand();
+            cmd.CommandText = Everyone;
+            await using var r = await cmd.ExecuteReaderAsync(ct);
+            var rows = new List<OrbitIndicatorRow>();
+            while (await r.ReadAsync(ct)) rows.Add(Row(r));
+            return rows;
+        }
+        catch (PostgresException e) when (NotSetUp(e.SqlState))
+        {
+            return [];
+        }
+        finally
+        {
+            if (opened) await connection.CloseAsync();
+        }
+    }
+
+    /// <summary>Finds a customer's row by account name, the way the query above does: an exact match wins over one that only differs in case.</summary>
+    public static Func<string, OrbitIndicatorRow?> ByName(IReadOnlyList<OrbitIndicatorRow> rows)
+    {
+        var exact = new Dictionary<string, OrbitIndicatorRow>(StringComparer.Ordinal);
+        var close = new Dictionary<string, OrbitIndicatorRow>(StringComparer.OrdinalIgnoreCase);
+        foreach (var row in rows)
+        {
+            exact.TryAdd(row.CustomerName, row);
+            close.TryAdd(row.CustomerName.Trim(), row);
+        }
+        return name => string.IsNullOrWhiteSpace(name) ? null : exact.GetValueOrDefault(name) ?? close.GetValueOrDefault(name.Trim());
+    }
+
+    private static OrbitIndicatorRow Row(DbDataReader r) => new(
+        r.GetString(0),
+        Int(r, 1), Str(r, 2), Str(r, 3), Int(r, 4), !r.IsDBNull(5) && r.GetBoolean(5), Int(r, 6),
+        r.IsDBNull(7) ? null : r.GetDecimal(7), Str(r, 8), Int(r, 9), Int(r, 10), Str(r, 11), Str(r, 12));
 
     /// <summary>No such view (42P01) or no permission (42501): db/017 hasn't been run on this database yet.</summary>
     public static bool NotSetUp(string sqlState) => sqlState is "42P01" or "42501" or "3F000";

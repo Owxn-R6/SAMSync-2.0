@@ -9,7 +9,7 @@ using SamSyncOrbit.SharedData.Entities;
 
 namespace Admin.Api.Controllers;
 
-/// <summary>Issue #172: the customer health score's thresholds and weights. Admins only; every change is audited.</summary>
+/// <summary>Issue #172: when each customer warning sign shows in SAMSync. Admins only; every change is audited. The health score itself is ORBIT's.</summary>
 [ApiController]
 [Route("api/health-score")]
 [Authorize(Policy = AdminPolicies.AdminOnly)]
@@ -29,7 +29,7 @@ public sealed class HealthScoreSettingsController(IServiceProvider services) : C
     {
         if (payload.Validate() is { } error) return BadRequest(new { error });
         var db = services.GetService<PlatformDbContext>();
-        if (db is null) return Conflict(new { error = "Health score settings need the PostgreSQL database." });
+        if (db is null) return Conflict(new { error = "Warning sign settings need the PostgreSQL database." });
 
         var actorId = Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : (Guid?)null;
         var now = DateTimeOffset.UtcNow;

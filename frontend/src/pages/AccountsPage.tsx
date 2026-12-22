@@ -16,7 +16,8 @@ import { apiJson } from '../api/client';
 import { NO_TOUCH_DAYS, noTouchSince } from '../data/activities';
 import { MineToggle } from '../components/MineToggle';
 import { isMyAccount, useMe } from '../data/mine';
-import { HEALTH_DOT, healthSummary, useAccountHealth } from '../components/accountHealth';
+import { HealthDot } from '../components/HealthDot';
+import { useAccountHealth } from '../components/accountHealth';
 import { LitBar } from '../components/LitBar';
 
 /** Open cases per account id: active, not vendor cases (those are counted under our own case). */
@@ -60,7 +61,7 @@ export const AccountsPage: React.FC = () => {
       .then(setLastTouch)
       .catch(() => setLastTouch(null));
   }, [role]);
-  // Health sorts by score, so ascending puts Red first; the filter matches the words, e.g. "red"
+  // Health is ORBIT's score. It sorts by number, so ascending puts Red first; the filter matches the words, e.g. "red" or "not scored"
   const columns = useMemo<TableColumn<Account>[]>(
     () => [
       ...accountColumns(openCases),
@@ -69,8 +70,8 @@ export const AccountsPage: React.FC = () => {
         key: 'health',
         label: 'Health',
         type: 'number',
-        value: (a) => health[a.id]?.score,
-        filterValue: (a) => (health[a.id] ? `${health[a.id].rag} ${health[a.id].score}` : ''),
+        value: (a) => health[a.id]?.score ?? undefined,
+        filterValue: (a) => (health[a.id] ? (health[a.id].rag ? `${health[a.id].rag} ${health[a.id].score}` : 'Not scored') : ''),
       },
     ],
     [openCases, lastTouch, health]
@@ -365,11 +366,7 @@ export const AccountsPage: React.FC = () => {
                       <td className="mono-id">{lastTouch?.[acc.id] ?? '—'}</td>
                       <td>
                         {health[acc.id] ? (
-                          <span className="status-inline" title={healthSummary(health[acc.id])}>
-                            <span className={`status-dot ${HEALTH_DOT[health[acc.id].rag]}`} aria-hidden="true" />
-                            <span>{health[acc.id].rag}</span>
-                            <span className="mono-id">{health[acc.id].score}</span>
-                          </span>
+                          <HealthDot health={health[acc.id]} />
                         ) : (
                           <span style={{ color: 'var(--muted)' }}>—</span>
                         )}
