@@ -507,6 +507,14 @@ public sealed class SamDocumentEntity
     public Guid? TemplateId { get; set; }
     public string CustomFieldsJson { get; set; } = "{}";
     public Guid? FrozenSnapshotId { get; set; }
+    /// <summary>Issue #137 (db/036): null when the document isn't in the review workflow.</summary>
+    public string? ReviewStatus { get; set; }
+    public Guid? ReviewSnapshotId { get; set; }
+    public DateTimeOffset? ReviewSubmittedAt { get; set; }
+    public Guid? ReviewSubmittedByUserId { get; set; }
+    public DateTimeOffset? ReviewedAt { get; set; }
+    public Guid? ReviewedByUserId { get; set; }
+    public string? ReviewNote { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public Guid? CreatedByUserId { get; set; }
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;

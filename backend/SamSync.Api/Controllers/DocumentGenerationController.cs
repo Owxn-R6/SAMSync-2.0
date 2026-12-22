@@ -259,6 +259,11 @@ public sealed partial class DocumentGenerationController(
                     frozenSnapshotId = docEntity.FrozenSnapshotId
                 });
             }
+            // Issue #137: while a reviewer has it, the submitted version must stay the latest, and Final comes only from approval
+            if (docEntity.ReviewStatus == DocumentReviewController.InReview)
+            {
+                return Conflict(new { error = "The document is with a reviewer. Generate again once it's approved or returned." });
+            }
 
             var template = await ResolveTemplateFromDbAsync(db, request?.TemplateId ?? docEntity.TemplateId, docEntity.DocumentFormat, request?.TemplateId is not null, ct);
             if (template is null)
@@ -738,6 +743,7 @@ public sealed partial class DocumentGenerationController(
 
             docEntity.FrozenSnapshotId = null;
             docEntity.Status = "Draft";
+            docEntity.ReviewStatus = null; // a new revision starts outside review; the sign-off stays in the audit log
             docEntity.UpdatedAt = now;
             docEntity.UpdatedByUserId = actor?.Id;
 

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { DocumentReviewPanel } from '../components/DocumentReviewPanel';
 import { Link, useParams } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -658,6 +659,17 @@ export const DocumentDetailPage: React.FC = () => {
       )}
 
       {/* Dynamic Tab Bar Driven by Document Modules + Preview & History */}
+      <DocumentReviewPanel
+        documentId={draft.id}
+        review={draft.review}
+        frozen={!!draft.frozenSnapshotId}
+        canWrite={canWrite}
+        onChanged={async () => {
+          await refreshDocuments().catch(() => {});
+          await loadSnapshots();
+        }}
+      />
+
       <div className="tabs">
         <button className={`tab-btn ${tab === 'details' ? 'active' : ''}`} onClick={() => setTab('details')}>
           Document Details

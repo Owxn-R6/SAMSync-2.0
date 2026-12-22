@@ -47,7 +47,8 @@ $sqlFiles = @(
     (Join-Path $scriptDir '031_user_sub_role.sql'),
     (Join-Path $scriptDir '032_app_data_mode.sql'),
     (Join-Path $scriptDir '033_case_ai_summaries.sql'),
-    (Join-Path $scriptDir '034_case_categories.sql')
+    (Join-Path $scriptDir '034_case_categories.sql'),
+    (Join-Path $scriptDir '036_document_review.sql')   # 035 is in the renewal workbench PR (#168)
 )
 
 # Made-up customers, cases, renewals and projects go only into the demo database (issue #140).

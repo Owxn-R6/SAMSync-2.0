@@ -318,6 +318,7 @@ public sealed class DocumentsController(ISamSyncRepository repo) : ControllerBas
                 error = "Document is frozen at a Final snapshot. Create a new revision before editing.",
                 frozenSnapshotId = res.FrozenSnapshotId
             }),
+            DocumentMutationStatus.InReview => Conflict(new { error = "The document is with a reviewer. It can be edited again once it's approved or returned." }),
             _ => Ok(res.Document)
         };
     }

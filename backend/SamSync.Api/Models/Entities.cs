@@ -309,9 +309,26 @@ public sealed class DocumentSections
     }
 }
 
+/// <summary>Issue #137: a document's review state and sign-off.</summary>
+public sealed class DocumentReview
+{
+    /// <summary>In review, Changes requested or Approved.</summary>
+    public string Status { get; set; } = string.Empty;
+    public string? SubmittedBy { get; set; }
+    public Guid? SubmittedByUserId { get; set; }
+    public string? SubmittedAt { get; set; }
+    public string? ReviewedBy { get; set; }
+    public string? ReviewedAt { get; set; }
+    public string? Note { get; set; }
+    /// <summary>The generated version that was submitted; when approved, the frozen version signed off.</summary>
+    public Guid? SnapshotId { get; set; }
+}
+
 public sealed class SamDocument
 {
     public string Id { get; set; } = string.Empty;
+    /// <summary>Issue #137: the review state and sign-off, changed only through /api/documents/{id}/review. Read-only here.</summary>
+    public DocumentReview? Review { get; set; }
     public string DocumentName { get; set; } = string.Empty;
     public string AccountId { get; set; } = string.Empty;
     public string AccountName { get; set; } = string.Empty;
