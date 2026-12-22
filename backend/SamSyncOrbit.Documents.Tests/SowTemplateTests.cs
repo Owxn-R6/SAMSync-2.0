@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Microsoft.Extensions.Configuration;
 using SamSyncOrbit.Documents;
 using Xunit;
 
@@ -9,11 +10,11 @@ public class SowTemplateTests
     private static readonly DocumentTemplateSchema Schema = DocumentSchemaJson.DeserializeTemplate(
         DefaultPowerAppsTemplateSeeder.BuildDefaultSeedData().Templates.Single(t => t.TemplateKey == "statement-of-work").SchemaJson);
 
-    private static RenderedDocumentBundle Render(Dictionary<string, List<string>> answers)
+    private static RenderedDocumentBundle Render(Dictionary<string, List<string>> answers, SupplierDetails? supplier = null)
     {
         var input = new DocumentModelInput();
         foreach (var kv in answers) input.Answers[kv.Key] = kv.Value;
-        return new DocumentHtmlRenderer().Render(Schema, null, new DocumentDataResolver().ResolveFromModel(input));
+        return new DocumentHtmlRenderer(supplier).Render(Schema, null, new DocumentDataResolver().ResolveFromModel(input));
     }
 
     [Fact]
@@ -24,7 +25,7 @@ public class SowTemplateTests
         var json = DocumentSchemaJson.SerializeTemplate(Schema);
         var used = Regex.Matches(json, @"answers\.(\w+)|""field"":""(products|connectors|\w+_\w+|agents)""")
             .Select(m => m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value);
-        Assert.All(used, key => Assert.Contains(key, keys));
+        Assert.All(used.Where(k => !k.StartsWith("supplier_")), key => Assert.Contains(key, keys));
     }
 
     [Fact]
@@ -58,6 +59,26 @@ public class SowTemplateTests
 
         answers["ooh_work"] = ["Yes"];
         Assert.Contains("Out of hours (days)", Render(answers).IndexHtml);
+    }
+
+    [Fact]
+    public void Supplier_details_come_from_configuration_and_unset_lines_are_left_out()
+    {
+        // An answer can't stand in for a missing setting.
+        var answers = new Dictionary<string, List<string>> { ["supplier_company_number"] = ["typed"] };
+        var none = Render(answers).IndexHtml;
+        Assert.DoesNotContain("Supplier details", none);
+        Assert.DoesNotContain("typed", none);
+
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["SUPPLIER_REGISTERED_NAME"] = "Example <Supplier> Ltd",
+            ["Supplier:RegisteredAddress"] = "1 Example Street\nExampletown"
+        }).Build();
+        var html = Render(answers, SupplierDetails.From(config)).IndexHtml;
+        Assert.Contains("Example &lt;Supplier&gt; Ltd", html);
+        Assert.Contains("1 Example Street<br />Exampletown", html);
+        Assert.DoesNotContain("Company number", html);
     }
 
     [Fact]

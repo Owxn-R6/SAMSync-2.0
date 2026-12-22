@@ -15,8 +15,10 @@ public sealed record RenderedDocumentBundle(
     IReadOnlyList<TocEntry> TocEntries,
     string CombinedPreviewHtml);
 
-public sealed partial class DocumentHtmlRenderer
+public sealed partial class DocumentHtmlRenderer(SupplierDetails? supplier = null)
 {
+    private readonly SupplierDetails _supplier = supplier ?? new SupplierDetails();
+
     public RenderedDocumentBundle Render(
         DocumentTemplateSchema schema,
         DocumentTheme? theme,
@@ -24,6 +26,8 @@ public sealed partial class DocumentHtmlRenderer
     {
         var palette = ResolvePalette(theme);
         var page = schema.PageSettings ?? new PageSettings();
+
+        _supplier.ApplyTo(context);
 
         // Unanswered questions with a default print and match as that default.
         foreach (var question in schema.CustomFields.Where(f => f.Answer && !string.IsNullOrWhiteSpace(f.DefaultValue)))

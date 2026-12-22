@@ -9,6 +9,7 @@ public static class DocumentsServiceCollectionExtensions
     public static IServiceCollection AddDocumentGenerator(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddSingleton<DocumentDataResolver>();
+        services.AddSingleton(SupplierDetails.From(configuration));
         services.AddSingleton<DocumentHtmlRenderer>();
 
         var pdfRendererUrl = configuration["PDF_RENDERER_URL"] ?? configuration["PdfRenderer:Url"];
