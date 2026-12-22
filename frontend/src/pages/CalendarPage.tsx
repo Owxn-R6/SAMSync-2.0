@@ -9,7 +9,6 @@ import {
   ExternalLink,
   RefreshCw,
   Search,
-  Settings,
   Trash2,
   X,
 } from 'lucide-react';
@@ -177,7 +176,6 @@ export const CalendarPage: React.FC = () => {
   const { showToast } = useToast();
 
   const canWrite = can('calendar:write');
-  const canManage = can('calendar:manage');
 
   const [scale, setScale] = useState<TimeScale>('1m');
   const [anchorDate, setAnchorDate] = useState<Date>(() => new Date());
@@ -631,12 +629,6 @@ export const CalendarPage: React.FC = () => {
           </p>
         </div>
         <div className="header-actions">
-          {canManage && (
-            <Link to="/calendar-admin" className="btn btn-ghost">
-              <Settings size={15} />
-              Preplanning Rules
-            </Link>
-          )}
           {canWrite && (
             <button type="button" className="btn btn-primary" onClick={() => setShowCreate(true)}>
               <CalendarPlus size={15} />

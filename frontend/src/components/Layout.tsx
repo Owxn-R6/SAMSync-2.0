@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { NavLink, Outlet, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import {
   BarChart3,
   Briefcase,
@@ -130,11 +130,18 @@ export const Layout: React.FC = () => {
   const { showToast } = useToast();
   const location = useLocation();
   const navigate = useNavigate();
+  const navigationType = useNavigationType();
   const canManageUsers = can('users:manage');
   const canManageCalendar = can('calendar:manage');
 
   useEffect(() => {
     setMobileNavOpen(false);
+  }, [location.pathname]);
+
+  // A new page starts at the top. Back and forward (POP) are left to the browser's own scroll restoration
+  useEffect(() => {
+    if (navigationType !== 'POP') window.scrollTo(0, 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the page changes, not the query string
   }, [location.pathname]);
 
   useEffect(() => {
@@ -367,11 +374,13 @@ export const Layout: React.FC = () => {
             <span className="nav-label">Help</span>
             <span
               className="status-inline nav-label sidebar-live"
-              title={apiConnected ? 'Connected to API' : 'Offline demo mode'}
+              title={dataSource === 'demo' ? 'Demo data' : apiConnected ? 'Connected to API' : 'Offline demo mode'}
             >
-              <span className={`status-dot ${apiConnected ? 'dot-green' : 'dot-amber'}`} aria-hidden="true" />
+              <span className={`status-dot ${apiConnected && dataSource !== 'demo' ? 'dot-green' : 'dot-amber'}`} aria-hidden="true" />
               <span>
-                {isAuthenticatedMode
+                {dataSource === 'demo'
+                  ? 'Demo'
+                  : isAuthenticatedMode
                   ? apiConnected
                     ? 'Live'
                     : 'Reconnecting'
