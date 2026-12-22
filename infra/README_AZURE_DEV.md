@@ -6,6 +6,29 @@ This guide provisions the **$0.00 Azure Dev Essentials** foundation in `uksouth`
 
 ---
 
+## Deploying (`infra/deploy.ps1`)
+
+One script for dev, test and prod. `infra/main.bicep` plus `infra/env/<environment>.bicepparam` describe an environment; `infra/env/environments.psd1` says which resource group it is. Sign in with `az login`, then:
+
+```powershell
+.\infra\deploy.ps1 -Environment dev -ImageTag sha-1234567                          # preview: changes nothing
+.\infra\deploy.ps1 -Environment dev -ImageTag sha-1234567 -ApplyDatabase -Apply    # release
+.\infra\deploy.ps1 -Environment dev -ImageTag sha-1234567 -Infrastructure          # also preview Bicep changes
+```
+
+- A normal release only changes images: every app and job is pinned to the commit. Settings and secrets are untouched.
+- `-Infrastructure` applies the Bicep too. It reads secrets and hand-set values from the running apps (or `-KeyVaultName`) and never generates any. It stops if the what-if would remove a setting, secret, registry or IP rule; put it in the Bicep or parameter file, or pass `-AllowRemove`.
+- The database is dry-run on live and demo first. New scripts run only with `-ApplyDatabase` (it connects from your machine, so your address must be allowed on the server).
+- Smoke checks: SAMSync and Admin `/` and `/api/health` give 200, ORBIT `/` gives 302, and each new revision is ready.
+- Rollback: run the command the script prints (the previous images). The database is not rolled back.
+- A new environment: confirm its names in `environments.psd1`, create the resource group, set the secrets as `$env:` variables (the script names any that are missing), then run with `-Infrastructure`.
+- Before the first `-Infrastructure -Apply` on dev, read the what-if line by line: the dev parameter file has not yet been compared with the live environment.
+- Not in Bicep yet: the Azure OpenAI account (`add-ai-summaries-dev.ps1`).
+
+The other `deploy-*`, `add-*-job` and `rollback-dev` scripts are deprecated. The steps below are the old first-time setup, kept for reference.
+
+---
+
 ## Step 1: Install Azure CLI & Sign In
 
 ```powershell
@@ -34,7 +57,7 @@ $env:ALLOWED_CLIENT_IP = '<corporate VPN IP>/32'
 From `SAMSync 2.0\`:
 
 ```powershell
-.\infra\deploy-dev.ps1
+.\infra\deploy-dev.ps1 -RunDeprecated
 ```
 
 What this does:

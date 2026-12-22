@@ -1,12 +1,17 @@
+# DEPRECATED (issue #280): use infra/deploy.ps1 (see README_AZURE_DEV.md). Kept for reference until a release has gone through it.
 [CmdletBinding()]
 param(
     [string]$ResourceGroupName = 'rg-samsync-orbit-dev',
     [string]$Location = 'uksouth',
     [string]$AllowedClientIp = $env:ALLOWED_CLIENT_IP,
-    [switch]$WhatIfOnly
+    [switch]$WhatIfOnly,
+    [switch]$RunDeprecated
 )
 
 $ErrorActionPreference = 'Stop'
+
+# On the running environment this drops the sign-in and connector keys, targets the wrong group and region, and resets images to :latest
+if (-not $RunDeprecated) { throw 'deploy-dev.ps1 is deprecated and can break a running environment. Use infra\deploy.ps1.' }
 
 # The corporate VPN range isn't kept in the repo (issue #18). Set it once, e.g. in your PowerShell profile:
 #   $env:ALLOWED_CLIENT_IP = '<vpn-ip>/32'

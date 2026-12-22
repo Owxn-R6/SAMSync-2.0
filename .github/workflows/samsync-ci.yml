@@ -115,8 +115,13 @@ jobs:
           POSTGRES_ADMIN_PASSWORD: ci-placeholder-not-a-secret
           ALLOWED_CLIENT_IP: 192.0.2.1/32
           INTERNAL_SERVICE_KEY: ci-placeholder-not-a-secret
+          AUTH_SIGNING_KEY: ci-placeholder-not-a-secret
+          CONNECTOR_ENCRYPTION_KEY: ci-placeholder-not-a-secret
+          IMAGE_TAG: sha-0000000
         run: |
-          for f in infra/*.bicepparam; do
+          for f in infra/*.bicepparam infra/env/*.bicepparam; do
             echo "Building $f"
             bicep build-params "$f" --stdout > /dev/null
           done
+      - name: Check the deploy script against a pretend Azure
+        run: pwsh -NoProfile -File infra/test-deploy.ps1

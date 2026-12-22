@@ -827,46 +827,19 @@ foreach ($app in "ca-admin-dev", "ca-samsync-site-dev", "ca-orbit-site-dev") {
     id: 'release-order',
     category: 'Deploy & Build',
     title: 'Release Order: Database Scripts, Settings, Then Images',
-    description: 'Run new db scripts on live and demo before deploying code that needs them (035 to 040 for the pending release). apply-db.ps1 asks for the database password. -DryRun and -Baseline are pending release. -Baseline marks every listed script as run without running any, so for this release run 035 to 040 on each database first, check they are there, then -Baseline, then -DryRun (every line Skip). Never -Baseline a database that is missing a listed script. After that, a normal run applies only new scripts. Before the first admin sign-in on a new database, set Bootstrap__AdminEmails on the SAMSync API (pending release).',
+    description: 'infra/deploy.ps1 does the release in order for dev, test or prod: checks the images exist, previews, dry-runs the database on live and demo, runs new scripts, pins every app and job to the commit, runs smoke checks and prints the rollback command. It changes nothing without -Apply, and never generates or changes a secret. Add -Infrastructure to apply main.bicep as well: read the what-if first. Never use deploy-dev.ps1 on a running environment.',
     language: 'PowerShell 5.1',
-    code: `$server = "<postgres-server-name>"
-$rg = "rg-samsync-orbit-dev-eu"
+    code: `$tag = "sha-<commit>"
+# Preview
+.\\infra\\deploy.ps1 -Environment dev -ImageTag $tag
+# Release
+.\\infra\\deploy.ps1 -Environment dev -ImageTag $tag -ApplyDatabase -Apply
+# Preview Bicep changes as well
+.\\infra\\deploy.ps1 -Environment dev -ImageTag $tag -Infrastructure
 
-# This release only (first run of migration tracking): 035 to 040 straight onto each database (needs psql),
-# then record every script, then check nothing is pending. Full steps and a check query: PR #216.
-$sec = Read-Host -AsSecureString 'pgadmin password'
-$env:PGPASSWORD = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($sec))
-foreach ($db in 'samsync_orbit_dev', 'samsync_orbit_demo') {
-  foreach ($n in '035','036','037','038','039','040') {
-    psql "host=$server.postgres.database.azure.com port=5432 dbname=$db user=pgadmin sslmode=require" -v ON_ERROR_STOP=1 -f (Get-Item ".\\db\\$($n)_*.sql").FullName
-    if ($LASTEXITCODE) { throw "$n failed on $db" }
-  }
-}
-Remove-Item Env:PGPASSWORD
-.\\db\\apply-db.ps1 -PostgresServerName $server -ResourceGroupName $rg -Baseline
-.\\db\\apply-db.ps1 -PostgresServerName $server -ResourceGroupName $rg -Demo -Baseline
-.\\db\\apply-db.ps1 -PostgresServerName $server -ResourceGroupName $rg -DryRun
-.\\db\\apply-db.ps1 -PostgresServerName $server -ResourceGroupName $rg -Demo -DryRun
-
-# Later releases: apply new scripts, live then demo
-.\\db\\apply-db.ps1 -PostgresServerName $server -ResourceGroupName $rg
-.\\db\\apply-db.ps1 -PostgresServerName $server -ResourceGroupName $rg -Demo
-
-# Pending release: first admin accounts for a new database
-az containerapp update -g $rg -n ca-samsync-api-dev --set-env-vars "Bootstrap__AdminEmails=<comma-separated admin addresses>"
-
-# Before the new images: AUTH_SIGNING_KEY (32+ characters) must be set on the SAMSync API, admin console and ORBIT,
-# or the first two will not start. Then deploy the SAMSync API before the admin console, then ORBIT and the engines.
-# Deploy the API and web app together.
-
-# The site images now listen on 8080: change the port in the same step as the image
-az containerapp ingress update -g $rg -n ca-samsync-site-dev --target-port 8080
-az containerapp ingress update -g $rg -n ca-orbit-site-dev --target-port 8080
-
-# One release later (at least 30 days): stop accepting old-style tokens on the SAMSync API, admin console and ORBIT
-az containerapp update -g $rg -n ca-samsync-api-dev --set-env-vars "AUTH_ACCEPT_LEGACY_SIGNATURES=false"
-az containerapp update -g $rg -n ca-admin-dev --set-env-vars "AUTH_ACCEPT_LEGACY_SIGNATURES=false"
-az containerapp update -g $rg -n ca-orbit-api-dev --set-env-vars "AUTH_ACCEPT_LEGACY_SIGNATURES=false"`,
+# Still to do by hand, at least 30 days after the release that changed sign-in tokens:
+# set AUTH_ACCEPT_LEGACY_SIGNATURES=false on the SAMSync API, admin console and ORBIT API.
+# (-Infrastructure then flags it as a setting it would remove: add it to main.bicep at the same time.)`,
   },
   {
     id: 'probes-alerts',
@@ -936,11 +909,9 @@ az containerapp update -g $rg -n ca-admin-dev --image "ghcr.io/owxn-r6/samsync-a
     id: 'rollback',
     category: 'Rollback',
     title: 'Roll Container Apps Back to an Earlier Commit',
-    description: 'rollback-dev.ps1 points the SAMSync site, API and both engines at the sha- images of an earlier commit. Roll the Admin console back with az. Database changes are not undone.',
+    description: 'Deploy the earlier commit again: deploy.ps1 prints this command before it changes anything. It moves every app and job. Database changes are not undone.',
     language: 'PowerShell 5.1',
-    code: `$sha = "<last-good-short-sha>"
-.\\infra\\rollback-dev.ps1 -Sha $sha -ResourceGroupName rg-samsync-orbit-dev-eu
-az containerapp update -g rg-samsync-orbit-dev-eu -n ca-admin-dev --image "ghcr.io/owxn-r6/samsync-admin:sha-$sha"`,
+    code: `.\\infra\\deploy.ps1 -Environment dev -ImageTag sha-<last-good-commit> -SkipDatabase -Apply`,
   },
 ];
 
