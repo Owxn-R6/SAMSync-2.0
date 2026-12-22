@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
@@ -17,6 +17,7 @@ import { useToast } from '../context/ToastContext';
 import { MyFollowUps } from '../components/MyFollowUps';
 import { RoleName, renewalNeedsFollowUp } from '../types';
 import { casePriorityRank, casePriorityTone, isUnmappedServiceNowCase } from '../data/caseColumns';
+import { defaultHomeScope, HomeScope, isMyAccount, isMyCase, isMyProject, useMe } from '../data/mine';
 
 /** Open cases listed on Home before "Open all" takes over. */
 export const HOME_CASE_LIMIT = 6;
@@ -80,9 +81,33 @@ const Panel: React.FC<{ title: string; to: string; linkText: string; empty: stri
 );
 
 export const HomePage: React.FC = () => {
-  const { isAuthenticatedMode, currentUserName, role } = useRole();
-  const { accounts, renewals, projects, cases, mappings, resetDemoData } = useSamSyncData();
+  const { isAuthenticatedMode, currentUserName, role, user } = useRole();
+  const data = useSamSyncData();
+  const { mappings, resetDemoData } = data;
   const { showToast } = useToast();
+  const me = useMe();
+
+  // The Mine / Team choice is kept per user in this browser.
+  const scopeKey = `samsync_home_scope:${user?.id ?? 'local'}`;
+  const [picked, setPicked] = useState<HomeScope | null>(null);
+  const stored = window.localStorage.getItem(scopeKey);
+  const scope = picked ?? (stored === 'mine' || stored === 'team' ? stored : defaultHomeScope(role));
+  const pickScope = (next: HomeScope) => {
+    setPicked(next);
+    try {
+      window.localStorage.setItem(scopeKey, next);
+    } catch {
+      // Storage blocked: the choice still applies until the page is left.
+    }
+  };
+
+  // Everything below reads these lists, so filtering here makes the whole page follow the switch.
+  const mine = scope === 'mine';
+  const accounts = mine ? data.accounts.filter((a) => isMyAccount(me, a)) : data.accounts;
+  const myAccountIds = new Set(accounts.map((a) => a.id));
+  const renewals = mine ? data.renewals.filter((r) => myAccountIds.has(r.accountId)) : data.renewals;
+  const cases = mine ? data.cases.filter((c) => isMyCase(me, c)) : data.cases;
+  const projects = mine ? data.projects.filter((p) => isMyProject(me, p)) : data.projects;
 
   const now = new Date();
   const today = now.toISOString().slice(0, 10);
@@ -124,7 +149,7 @@ export const HomePage: React.FC = () => {
   };
 
   const kpis = [
-    { section: 'escalations', to: '/hot', label: 'HOT escalations', value: hotAccounts.length, sub: `Of ${accounts.length} managed accounts`, alert: 'dot-red' },
+    { section: 'escalations', to: '/hot', label: 'HOT escalations', value: hotAccounts.length, sub: `Of ${accounts.length} ${mine ? 'of your' : 'managed'} accounts`, alert: 'dot-red' },
     { section: 'renewals', to: '/reporting', label: 'Renewals to watch', value: flaggedRenewals.length, sub: 'Expired or notice served', alert: 'dot-amber' },
     { section: 'cases', to: '/cases', label: 'Open support cases', value: openCases.length, sub: `${pendingMappings.length} ServiceNow mappings pending`, alert: 'dot-amber' },
     { section: 'projects', to: '/consultancy', label: 'Active projects', value: activeProjects.length, sub: `${projects.length} projects in total`, alert: null },
@@ -142,12 +167,27 @@ export const HomePage: React.FC = () => {
             {attention === 0 ? 'Nothing needs your attention right now.' : `${attention} item${attention === 1 ? '' : 's'} need attention across ${attentionAreas}.`}
           </p>
         </div>
-        {!isAuthenticatedMode && (
-          <button type="button" className="btn" onClick={handleReset} title="Reset local browser edits back to initial sample data">
-            <RotateCcw size={16} strokeWidth={1.5} aria-hidden="true" />
-            <span>Reset demo data</span>
-          </button>
-        )}
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+          <div role="group" aria-label="Whose work to show" style={{ display: 'flex', gap: 4 }}>
+            {(['mine', 'team'] as const).map((s) => (
+              <button
+                key={s}
+                type="button"
+                className={`btn${scope === s ? ' btn-primary' : ''}`}
+                aria-pressed={scope === s}
+                onClick={() => pickScope(s)}
+              >
+                {s === 'mine' ? 'Mine' : 'Team'}
+              </button>
+            ))}
+          </div>
+          {!isAuthenticatedMode && (
+            <button type="button" className="btn" onClick={handleReset} title="Reset local browser edits back to initial sample data">
+              <RotateCcw size={16} strokeWidth={1.5} aria-hidden="true" />
+              <span>Reset demo data</span>
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="kpi-grid">

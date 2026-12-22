@@ -14,6 +14,8 @@ import { Account, SupportCase } from '../types';
 import { SavedViews } from '../components/SavedViews';
 import { apiJson } from '../api/client';
 import { NO_TOUCH_DAYS, noTouchSince } from '../data/activities';
+import { MineToggle } from '../components/MineToggle';
+import { isMyAccount, useMe } from '../data/mine';
 
 /** Open cases per account id: active, not vendor cases (those are counted under our own case). */
 export const openCaseCounts = (cases: SupportCase[]): Map<string, number> => {
@@ -59,6 +61,8 @@ export const AccountsPage: React.FC = () => {
     () => [...accountColumns(openCases), { key: 'lastTouch', label: 'Last Touch', value: (a) => lastTouch?.[a.id], type: 'date' }],
     [openCases, lastTouch]
   );
+  const [mineOnly, setMineOnly] = useState(false);
+  const me = useMe();
 
   const [showCreate, setShowCreate] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -83,7 +87,8 @@ export const AccountsPage: React.FC = () => {
 
   const platforms = ['All', ...Array.from(new Set(accounts.map((a) => a.platform)))];
 
-  const hasFilters = search.trim() !== '' || platformFilter !== 'All' || statusFilter !== 'active' || noTouchDays !== 0;
+  const hasFilters =
+    search.trim() !== '' || platformFilter !== 'All' || statusFilter !== 'active' || noTouchDays !== 0 || mineOnly;
   const activeAccounts = accounts.filter((a) => !a.isRetired);
   const retiredCount = accounts.length - activeAccounts.length;
   const clearFilters = () => {
@@ -91,6 +96,7 @@ export const AccountsPage: React.FC = () => {
     setPlatformFilter('All');
     setStatusFilter('active');
     setNoTouchDays(0);
+    setMineOnly(false);
   };
 
   const filtered = accounts
@@ -100,7 +106,8 @@ export const AccountsPage: React.FC = () => {
         (a.serviceNowId ?? '').toLowerCase().includes(search.toLowerCase());
       const matchesPlatform = platformFilter === 'All' || a.platform === platformFilter;
       const matchesTouch = !noTouchDays || !lastTouch || noTouchSince(lastTouch[a.id], noTouchDays);
-      return matchesSearch && matchesPlatform && matchesStatus(a, statusFilter) && matchesTouch;
+      const matchesMine = !mineOnly || isMyAccount(me, a);
+      return matchesSearch && matchesPlatform && matchesStatus(a, statusFilter) && matchesTouch && matchesMine;
     });
 
   const table = useTableControls(filtered, columns, { key: 'name', direction: 'asc' });
@@ -250,14 +257,16 @@ export const AccountsPage: React.FC = () => {
                   </option>
                 ))}
               </select>
+              <MineToggle id="my-accounts" label="My accounts" checked={mineOnly} onChange={setMineOnly} />
               <SavedViews
                 page="accounts"
-                current={{ search, platformFilter, statusFilter, noTouchDays, columns: table.filters, sort: table.sort }}
+                current={{ search, platformFilter, statusFilter, noTouchDays, mineOnly, columns: table.filters, sort: table.sort }}
                 onApply={(v) => {
                   setSearch(v.search);
                   setPlatformFilter(v.platformFilter);
                   setStatusFilter(v.statusFilter);
                   setNoTouchDays(v.noTouchDays ?? 0);
+                  setMineOnly(v.mineOnly ?? false);
                   table.restore(v.columns, v.sort);
                 }}
               />

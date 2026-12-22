@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const data = {
-  accounts: [{ id: 'a1', name: 'Contoso', isHotCustomer: true, samSupportOwner: 'Sam' }],
+  accounts: [{ id: 'a1', name: 'Contoso', isHotCustomer: true, samSupportOwner: 'Owen Example' }],
   renewals: [
     { id: 'r1', accountId: 'a1', accountName: 'Old Co', endDate: '2020-01-01', expired: true, noticeServed: false, licenseCount: 10 },
     { id: 'r2', accountId: 'a1', accountName: 'Soon Co', endDate: '2099-01-01', expired: false, noticeServed: true, licenseCount: 20 },
@@ -15,15 +15,15 @@ const data = {
     { id: 'r4', accountId: 'a1', accountName: 'Done Co', endDate: '2099-01-01', licenseCount: 5, nextAction: 'Nothing to do', nextActionDue: '2020-06-01', outcome: 'Renewed' },
   ],
   projects: [
-    { id: 'p1', projectName: 'Upgrade project', accountName: 'Contoso', workType: 'Upgrade', consultant: 'Sam', status: 'In Progress' },
-    { id: 'p2', projectName: 'Finished project', accountName: 'Contoso', workType: 'Scoping', consultant: 'Sam', status: 'Completed' },
+    { id: 'p1', projectName: 'Upgrade project', accountName: 'Contoso', workType: 'Upgrade', consultant: 'Owen Example', status: 'In Progress' },
+    { id: 'p2', projectName: 'Finished project', accountName: 'Contoso', workType: 'Scoping', consultant: 'Owen Example', status: 'Completed' },
   ],
   cases: Array.from({ length: 8 }, (_, i) => ({
     id: `c${i}`,
     caseNumber: `CS00${i}`,
     shortDescription: `Case ${i}`,
     accountName: 'Contoso',
-    assignedUser: 'Sam',
+    assignedUser: i === 0 ? 'Someone Else' : 'Owen Example',
     priority: i === 7 ? '1 - Critical' : 'P2',
     isActive: true,
     openedAt: `2026-12-0${i + 1}`,
@@ -55,6 +55,7 @@ describe('HomePage', () => {
   }
 
   beforeEach(() => {
+    window.localStorage.clear();
     container = document.createElement('div');
     root = createRoot(container);
   });
@@ -100,5 +101,20 @@ describe('HomePage', () => {
     expect(container.textContent).toContain('Upgrade project');
     expect(container.textContent).not.toContain('Finished project');
     expect(container.textContent).not.toContain('Open support cases');
+  });
+
+  it('switches between my work and the team, and remembers the choice', () => {
+    const button = (name: string) => [...container.querySelectorAll('button')].find((b) => b.textContent === name)!;
+    show('Support');
+    expect(button('Mine').getAttribute('aria-pressed')).toBe('true');
+    expect(container.textContent).toContain('Open all 7 cases');
+
+    act(() => button('Team').click());
+    expect(container.textContent).toContain('Open all 8 cases');
+
+    act(() => root.unmount());
+    root = createRoot(container);
+    show('Support');
+    expect(button('Team').getAttribute('aria-pressed')).toBe('true');
   });
 });

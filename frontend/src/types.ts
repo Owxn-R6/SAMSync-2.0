@@ -519,6 +519,8 @@ export interface SupportCase {
   customerReference?: string;
   contactName: string;
   assignedUser: string;
+  /** The linked SAMSync user, when the assignee is one. Read-only. */
+  assignedUserId?: string | null;
   isActive: boolean;
   priority: 'P1' | 'P2' | 'P3' | 'P4';
   state: 'Open' | 'Awaiting Customer' | 'Resolved' | 'Closed';

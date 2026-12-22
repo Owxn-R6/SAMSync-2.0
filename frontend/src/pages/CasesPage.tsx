@@ -10,6 +10,8 @@ import { formatTableDate } from '../utils/tableControls';
 import { SavedViews } from '../components/SavedViews';
 import { ClosedCasesRow } from '../components/ClosedCasesRow';
 import { SupportCase } from '../types';
+import { MineToggle } from '../components/MineToggle';
+import { isMyCase, useMe } from '../data/mine';
 
 export const CasesPage: React.FC = () => {
   const { cases, loadClosedCases, allCasesLoaded } = useSamSyncData();
@@ -17,12 +19,15 @@ export const CasesPage: React.FC = () => {
   const [showClosed, setShowClosed] = useState(false);
   const [vendorFilter, setVendorFilter] = useState<'all' | 'vendor' | 'ours'>('all');
 
+  const [mineOnly, setMineOnly] = useState(false);
+  const me = useMe();
+
   useEffect(() => {
     if (showClosed) void loadClosedCases().catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per tick, not on every context change
   }, [showClosed]);
 
-  const hasFilters = search.trim() !== '' || showClosed || vendorFilter !== 'all';
+  const hasFilters = search.trim() !== '' || showClosed || vendorFilter !== 'all' || mineOnly;
 
   // Every case the other filters let through, closed or not, so hidden closed cases can be counted.
   const matching = cases.filter((c) => {
@@ -32,7 +37,7 @@ export const CasesPage: React.FC = () => {
       c.caseNumber.toLowerCase().includes(search.toLowerCase()) ||
       c.accountName.toLowerCase().includes(search.toLowerCase()) ||
       c.shortDescription.toLowerCase().includes(search.toLowerCase());
-    return matchesVendor && matchesText;
+    return matchesVendor && matchesText && (!mineOnly || isMyCase(me, c));
   });
   const filtered = matching.filter((c) => showClosed || c.isActive);
   const closedHidden = (unmapped: boolean) =>
@@ -124,13 +129,15 @@ export const CasesPage: React.FC = () => {
                 <option value="ours">ServiceNow / our cases</option>
                 <option value="vendor">Vendor cases</option>
               </select>
+              <MineToggle id="my-cases" label="Mine" checked={mineOnly} onChange={setMineOnly} />
               <SavedViews
                 page="cases"
-                current={{ search, showClosed, vendorFilter, columns: table.filters, sort: table.sort }}
+                current={{ search, showClosed, vendorFilter, mineOnly, columns: table.filters, sort: table.sort }}
                 onApply={(v) => {
                   setSearch(v.search);
                   setShowClosed(v.showClosed ?? false);
                   setVendorFilter(v.vendorFilter);
+                  setMineOnly(v.mineOnly ?? false);
                   table.restore(v.columns, v.sort);
                 }}
               />
@@ -142,6 +149,7 @@ export const CasesPage: React.FC = () => {
                     setSearch('');
                     setShowClosed(false);
                     setVendorFilter('all');
+                    setMineOnly(false);
                   }}
                 >
                   Clear filters
@@ -165,6 +173,7 @@ export const CasesPage: React.FC = () => {
                     setSearch('');
                     setShowClosed(false);
                     setVendorFilter('all');
+                    setMineOnly(false);
                   }}
                 >
                   Clear filters
