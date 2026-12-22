@@ -1,4 +1,5 @@
 import { AccountRenewal, ConsultancyProject, HotCustomerPeriod, SamDocument, SupportCase, TimelineNote } from '../types';
+import { formatNoteTime } from '../utils/noteTime';
 
 export const TIMELINE_TYPES = ['Cases', 'HOT', 'Renewals', 'Projects', 'Documents', 'Notes'] as const;
 export type TimelineType = (typeof TIMELINE_TYPES)[number];
@@ -67,7 +68,7 @@ export function buildAccountTimeline(accountId: string, src: TimelineSources, to
   }
   for (const n of src.notes) {
     if (n.entityType === 'Account' && n.entityId === accountId) {
-      add(`note-${n.id}`, 'Notes', n.createdAt, `Note by ${n.authorName}`, n.body, { tab: 'summary' });
+      add(`note-${n.id}`, 'Notes', formatNoteTime(n.createdAt), `Note by ${n.authorName}`, n.body, { tab: 'summary' });
     }
   }
 
