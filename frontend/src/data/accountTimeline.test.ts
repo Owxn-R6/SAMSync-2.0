@@ -24,6 +24,10 @@ const src = {
     { id: 'n1', entityType: 'Account', entityId: 'a1', authorName: 'Sam', body: 'Called', createdAt: '2026-08-01 09:00' },
     { id: 'n2', entityType: 'Case', entityId: 'a1', authorName: 'Sam', body: 'x', createdAt: '2026-08-02 09:00' },
   ],
+  activities: [
+    { id: 'a1', accountId: 'a1', type: 'Call', date: '2026-09-01', authorName: 'Sam', summary: 'Rang', outcome: 'Agreed' },
+    { id: 'a2', accountId: 'other', type: 'Call', date: '2026-09-02', authorName: 'Sam', summary: 'x', outcome: '' },
+  ],
 } as unknown as TimelineSources;
 
 describe('buildAccountTimeline', () => {
@@ -31,6 +35,7 @@ describe('buildAccountTimeline', () => {
 
   it('merges every event type, newest first, skipping missing and future dates, drafts and other records', () => {
     expect(entries.map((e) => e.key)).toEqual([
+      'activity-a1',
       'note-n1',
       'doc-d1',
       'project-p1',
@@ -46,6 +51,7 @@ describe('buildAccountTimeline', () => {
 
   it('carries the reason, resolution, notice and record link, and no money', () => {
     const by = Object.fromEntries(entries.map((e) => [e.key, e]));
+    expect(by['activity-a1'].detail).toBe('Rang\nOutcome: Agreed');
     expect(by['hot-on-h1'].detail).toBe('Outage');
     expect(by['hot-off-h1'].detail).toBe('Fixed');
     expect(by['renewal-end-r1'].detail).toContain('Notice served');

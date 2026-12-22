@@ -1,8 +1,10 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { apiJson } from '../api/client';
+import { useRole } from '../auth/RoleContext';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { buildAccountTimeline, TIMELINE_TYPES, TimelineEntry, TimelineType } from '../data/accountTimeline';
-import { HotCustomerPeriod } from '../types';
+import { AccountActivity, HotCustomerPeriod } from '../types';
 import { formatTableDate } from '../utils/tableControls';
 import { localDate } from '../utils/localDate';
 
@@ -19,6 +21,17 @@ const muted = { color: 'var(--muted)' } as const;
 /** Everything that happened to one customer, newest first. */
 export const AccountTimeline: React.FC<Props> = ({ accountId, hotHistory, onOpenTab }) => {
   const { cases, renewals, projects, documents, notes } = useSamSyncData();
+  const { role } = useRole();
+  const [activities, setActivities] = useState<AccountActivity[]>([]);
+  const [activitiesFailed, setActivitiesFailed] = useState(false);
+  useEffect(() => {
+    apiJson<AccountActivity[]>(`/activities?accountId=${encodeURIComponent(accountId)}`, role)
+      .then((rows) => {
+        setActivities(rows);
+        setActivitiesFailed(false);
+      })
+      .catch(() => setActivitiesFailed(true));
+  }, [accountId, role]);
   const [hidden, setHidden] = useState<TimelineType[]>([]);
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
@@ -28,10 +41,10 @@ export const AccountTimeline: React.FC<Props> = ({ accountId, hotHistory, onOpen
     () =>
       buildAccountTimeline(
         accountId,
-        { cases, hotHistory, renewals, projects, documents, notes },
+        { cases, hotHistory, renewals, projects, documents, notes, activities },
         localDate(),
       ),
-    [accountId, cases, hotHistory, renewals, projects, documents, notes],
+    [accountId, cases, hotHistory, renewals, projects, documents, notes, activities],
   );
   const matching = entries.filter((e) => {
     const day = e.date.slice(0, 10);
@@ -96,6 +109,11 @@ export const AccountTimeline: React.FC<Props> = ({ accountId, hotHistory, onOpen
             </label>
           ))}
         </div>
+        {activitiesFailed && (
+          <div className="alert-error" role="alert" style={{ marginBottom: 10 }}>
+            Couldn't load activities.
+          </div>
+        )}
         {matching.length === 0 ? (
           <p className="page-desc">{entries.length === 0 ? 'Nothing recorded for this customer yet.' : 'Nothing matches these filters.'}</p>
         ) : (
