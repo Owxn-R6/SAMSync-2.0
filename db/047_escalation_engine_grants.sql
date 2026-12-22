@@ -1,5 +1,5 @@
 -- =============================================================================
--- 045_escalation_engine_grants.sql
+-- 047_escalation_engine_grants.sql
 -- Issue #150: the automation engine reads HOT customers and who owns them.
 -- Cases, notes, users and the audit log are already readable (002). Safe to re-run.
 -- =============================================================================
