@@ -63,6 +63,19 @@ public sealed class AdminApiTests(WebApplicationFactory<Program> factory) : ICla
     }
 
     [Fact]
+    public async Task Responses_CarrySecurityHeaders()
+    {
+        var res = await factory.CreateClient().GetAsync("/api/health");
+
+        Assert.Equal("nosniff", res.Headers.GetValues("X-Content-Type-Options").Single());
+        Assert.Equal("DENY", res.Headers.GetValues("X-Frame-Options").Single());
+        Assert.Equal("strict-origin-when-cross-origin", res.Headers.GetValues("Referrer-Policy").Single());
+        Assert.Contains("max-age=31536000", res.Headers.GetValues("Strict-Transport-Security").Single());
+        Assert.True(res.Headers.Contains("Permissions-Policy"));
+        Assert.True(res.Headers.Contains("Content-Security-Policy-Report-Only"));
+    }
+
+    [Fact]
     public async Task Health_returns_200_in_demo_mode()
     {
         var client = factory.CreateClient();
