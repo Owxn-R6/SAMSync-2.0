@@ -6,6 +6,7 @@ import { useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
 import { SupportCase } from '../types';
 import { CommentThread } from '../components/CommentThread';
+import { CopyButton } from '../components/CopyButton';
 import { CaseAiSummaryPanel } from '../components/CaseAiSummaryPanel';
 import { apiJson } from '../api/client';
 import { findVendorCase, vendorRefsIn } from '../data/caseColumns';
@@ -111,6 +112,7 @@ export const CaseDetailPage: React.FC = () => {
           </Link>
           <span style={{ color: 'var(--muted)' }}>/</span>
           <strong style={{ fontSize: 15 }}>{draft.caseNumber}</strong>
+          <CopyButton value={draft.caseNumber} label="Copy case number" />
           <span className={`badge ${draft.isActive ? 'badge-green' : 'badge-gray'}`}>
             {draft.isActive ? 'Active' : 'Closed'}
           </span>
