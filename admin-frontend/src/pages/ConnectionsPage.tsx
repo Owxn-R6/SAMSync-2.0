@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Navigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   Activity,
-  Cable,
   Database,
   KeyRound,
   Pencil,
@@ -9,8 +9,6 @@ import {
   Plus,
   RefreshCw,
   RotateCcw,
-  ShieldAlert,
-  ShieldCheck,
   Trash2,
   X,
   Zap,
@@ -22,7 +20,6 @@ import {
   BulkTestResponse,
   ConnectionDataset,
   ConnectionPollResponse,
-  ConnectorCredentialsInput,
   ConnectorDatasetDefinition,
   ConnectorTestLog,
   ConnectorTestPreview,
@@ -33,17 +30,10 @@ import {
   PlatformConnection,
 } from '../types';
 import { readOnlyByDefault } from './connectionDirection';
-import {
-  baseUrlFor,
-  DEMO_REGION,
-  DEMO_TENANTS,
-  demoDetails,
-  PERMISSIONS,
-  regionFor,
-  regionLabel,
-  SNOW_ATLAS_REGIONS,
-  SnowAtlasStep,
-} from './snowAtlas';
+import { regionFor, regionLabel, SnowAtlasStep } from './snowAtlas';
+import { ConnectionForm } from './ConnectionForm';
+import { PlatformDoors, Trail, VendorDoors } from './VendorCards';
+import { connectionState, isPlatform, platformFor, STATE_TEXT, vendorBySlug } from './vendors';
 import { ReadPreviewOverlay, StepList, TestOutcome } from './SnowAtlasParts';
 
 const SNOW_ATLAS = 'SnowAtlas';
@@ -53,6 +43,9 @@ interface ConnectionsPageProps {
 }
 
 type ControlPlaneTab = 'connections' | 'datasets' | 'operations';
+
+// With more connections than this, a platform's page gets a search box
+const SEARCH_FROM = 7;
 
 function formatTimestamp(iso: string | null | undefined): string {
   if (!iso) return '—';
@@ -82,15 +75,22 @@ function statusPillClass(status: string | null | undefined): string {
 }
 
 export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => {
-  const [activeTab, setActiveTab] = useState<ControlPlaneTab>('connections');
+  // Where we are comes from the address: /connections, then a vendor, then one of its platforms, and ?tab= for the tab
+  const params = useParams();
+  const vendor = vendorBySlug(params.vendor);
+  const platform = platformFor(vendor, params.platform);
+  const [query, setQuery] = useSearchParams();
+  const tabAsked = query.get('tab');
+  const activeTab: ControlPlaneTab = (tabAsked === 'datasets' && !platform?.signInOnly) || (tabAsked === 'operations' && !vendor) ? tabAsked : 'connections';
+  const setActiveTab = (tab: ControlPlaneTab) => setQuery(tab === 'connections' ? {} : { tab });
 
   // Shared connection registry & catalog
   const [connections, setConnections] = useState<PlatformConnection[]>([]);
   const [accounts, setAccounts] = useState<AccountOption[]>([]);
-  const [platformTypes, setPlatformTypes] = useState<string[]>([]);
-  const [authModes, setAuthModes] = useState<string[]>([]);
   const [catalog, setCatalog] = useState<ConnectorDatasetDefinition[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [search, setSearch] = useState('');
 
   // Tab 1: Connections & Credentials + Force Test state
   const [testingId, setTestingId] = useState<string | null>(null);
@@ -98,46 +98,20 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
   const [bulkTestResult, setBulkTestResult] = useState<BulkTestResponse | null>(null);
   const [lastSingleTest, setLastSingleTest] = useState<ConnectorTestResponse | null>(null);
 
-  // Add/Edit Connection modal
-  const [modalOpen, setModalOpen] = useState(false);
-  const [editing, setEditing] = useState<PlatformConnection | null>(null);
-  const [accountId, setAccountId] = useState('');
-  const [platformType, setPlatformType] = useState('SnowAtlas');
-  const [displayName, setDisplayName] = useState('');
-  const [baseUrl, setBaseUrl] = useState('');
-  const [tenantOrSiteKey, setTenantOrSiteKey] = useState('');
-  const [authMode, setAuthMode] = useState('OAuthClientCredentials');
-  const [keyVaultSecretRef, setKeyVaultSecretRef] = useState('');
-  const [rateLimitRpm, setRateLimitRpm] = useState(60);
-  const [metadataJson, setMetadataJson] = useState('{}');
-  const [isSpeShared, setIsSpeShared] = useState(false);
-  const [isEnabled, setIsEnabled] = useState(true);
+  // The add or edit form: null when closed
+  const [form, setForm] = useState<{ editing: PlatformConnection | null } | null>(null);
 
-  // Write-only credential inputs
-  const [credClientId, setCredClientId] = useState('');
-  const [credClientSecret, setCredClientSecret] = useState('');
-  const [credApiKey, setCredApiKey] = useState('');
-  const [credUsername, setCredUsername] = useState('');
-  const [credPassword, setCredPassword] = useState('');
-  const [credBearerToken, setCredBearerToken] = useState('');
-  const [credTokenUrl, setCredTokenUrl] = useState('');
-  const [credScope, setCredScope] = useState('');
-  const [testingDraft, setTestingDraft] = useState(false);
-  const [draftTestResult, setDraftTestResult] = useState<ConnectorTestResponse | null>(null);
-
-  // Snow Atlas connections: a region instead of a typed address, and the step-by-step permission test.
+  // Snow Atlas connections have a step-by-step permission test.
   // The admin console only confirms the connection works: ORBIT scores the data the engine stores
-  const [atlasRegion, setAtlasRegion] = useState<string>(SNOW_ATLAS_REGIONS[0][0]);
   const [atlasSteps, setAtlasSteps] = useState<Record<string, TestOutcome>>({});
   const [openStepsId, setOpenStepsId] = useState<string | null>(null);
   // What a Snow Atlas test read, by connection id, and the one shown in the overlay
   const [atlasPreviews, setAtlasPreviews] = useState<Record<string, ConnectorTestPreview>>({});
   const [previewShown, setPreviewShown] = useState<{ title: string; preview: ConnectorTestPreview } | null>(null);
   const closePreview = useCallback(() => setPreviewShown(null), []);
-  const isAtlas = platformType === SNOW_ATLAS;
 
   // Tab 2: Polling, Datasets & Table Mapping
-  const [selectedConnectionId, setSelectedConnectionId] = useState('');
+  const [pickedConnectionId, setPickedConnectionId] = useState('');
   const [datasets, setDatasets] = useState<ConnectionDataset[]>([]);
   const [datasetsLoading, setDatasetsLoading] = useState(false);
   const [pollingConnection, setPollingConnection] = useState(false);
@@ -172,24 +146,16 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
         adminApi.get<{
           connections: PlatformConnection[];
           accounts: AccountOption[];
-          platformTypes: string[];
-          authModes: string[];
         }>('/api/connections'),
         adminApi.get<{ datasets: ConnectorDatasetDefinition[] }>('/api/connections/catalog'),
       ]);
 
       setConnections(connRes.connections ?? []);
       setAccounts(connRes.accounts ?? []);
-      setPlatformTypes(connRes.platformTypes ?? []);
-      setAuthModes(connRes.authModes ?? []);
       setCatalog(catRes.datasets ?? []);
-      setSelectedConnectionId((prev) => {
-        if (prev && (connRes.connections ?? []).some((c) => c.id === prev)) {
-          return prev;
-        }
-        return connRes.connections?.[0]?.id ?? '';
-      });
+      setLoadFailed(false);
     } catch (err) {
+      setLoadFailed(true);
       onToast(err instanceof ApiError ? err.message : 'Failed to load connections.', 'error');
     } finally {
       setLoading(false);
@@ -233,12 +199,17 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
     }
   }, [jobStatusFilter, logModeFilter, logStatusFilter, onToast]);
 
+  // On a platform's page, only its connections can be picked
+  const shown = useMemo(() => (platform ? connections.filter((c) => isPlatform(c, platform)) : connections), [connections, platform]);
+  const selectedConnection = shown.find((c) => c.id === pickedConnectionId) ?? shown[0] ?? null;
+  const selectedConnectionId = selectedConnection?.id ?? '';
+
   useEffect(() => {
     void loadConnections();
   }, [loadConnections]);
 
   useEffect(() => {
-    if (activeTab === 'datasets' && selectedConnectionId) {
+    if (activeTab === 'datasets') {
       void loadDatasets(selectedConnectionId);
     }
   }, [activeTab, selectedConnectionId, loadDatasets]);
@@ -248,163 +219,6 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
       void loadOperations();
     }
   }, [activeTab, loadOperations]);
-
-  const resetCredentialInputs = () => {
-    setCredClientId('');
-    setCredClientSecret('');
-    setCredApiKey('');
-    setCredUsername('');
-    setCredPassword('');
-    setCredBearerToken('');
-    setCredTokenUrl('');
-    setCredScope('');
-  };
-
-  const buildCredentialsInput = (): ConnectorCredentialsInput | null => {
-    const creds: ConnectorCredentialsInput = {};
-    if (credClientId.trim()) creds.clientId = credClientId.trim();
-    if (credClientSecret.trim()) creds.clientSecret = credClientSecret.trim();
-    if (credApiKey.trim()) creds.apiKey = credApiKey.trim();
-    if (credUsername.trim()) creds.username = credUsername.trim();
-    if (credPassword.trim()) creds.password = credPassword.trim();
-    if (credBearerToken.trim()) creds.bearerToken = credBearerToken.trim();
-    if (credTokenUrl.trim()) creds.tokenUrl = credTokenUrl.trim();
-    if (credScope.trim()) creds.scope = credScope.trim();
-    return Object.keys(creds).length > 0 ? creds : null;
-  };
-
-  const openCreate = () => {
-    setEditing(null);
-    setAccountId('');
-    setPlatformType(platformTypes[0] ?? 'SnowAtlas');
-    setDisplayName('');
-    setBaseUrl('');
-    setTenantOrSiteKey('');
-    setAuthMode(authModes[0] ?? 'OAuthClientCredentials');
-    setKeyVaultSecretRef('');
-    setRateLimitRpm(60);
-    setMetadataJson('{}');
-    setIsSpeShared(false);
-    setIsEnabled(true);
-    resetCredentialInputs();
-    setDraftTestResult(null);
-    setAtlasRegion(SNOW_ATLAS_REGIONS[0][0]);
-    setModalOpen(true);
-  };
-
-  const openEdit = (c: PlatformConnection) => {
-    setEditing(c);
-    setAccountId(c.accountId ?? '');
-    setPlatformType(c.platformType);
-    setDisplayName(c.displayName);
-    setBaseUrl(c.baseUrl);
-    setTenantOrSiteKey(c.tenantOrSiteKey);
-    setAuthMode(c.authMode);
-    setKeyVaultSecretRef(c.keyVaultSecretRef);
-    setRateLimitRpm(c.rateLimitRpm || 60);
-    setMetadataJson(c.metadataJson || '{}');
-    setIsSpeShared(c.isSpeShared);
-    setIsEnabled(c.isEnabled);
-    resetCredentialInputs();
-    setDraftTestResult(null);
-    setAtlasRegion(regionFor(c.baseUrl) ?? SNOW_ATLAS_REGIONS[0][0]);
-    setModalOpen(true);
-  };
-
-  // A Snow Atlas connection's address and sign-in come from the region; its metadata is kept as it was
-  const effective = () =>
-    isAtlas
-      ? { baseUrl: baseUrlFor(atlasRegion), authMode: 'OAuthClientCredentials', metadataJson: metadataJson || '{}' }
-      : { baseUrl, authMode, metadataJson };
-
-  const fillDemo = (key: string) => {
-    const d = demoDetails(key);
-    setAtlasRegion(DEMO_REGION);
-    setTenantOrSiteKey(d.tenantId);
-    setCredClientId(d.clientId);
-    setCredClientSecret(d.clientSecret);
-    if (!displayName.trim()) setDisplayName(`Snow Atlas (${key}, made up)`);
-  };
-
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
-    try {
-      const credentials = buildCredentialsInput();
-      const eff = effective();
-      const payload = {
-        accountId: accountId || null,
-        platformType,
-        displayName,
-        baseUrl: eff.baseUrl,
-        tenantOrSiteKey: tenantOrSiteKey.trim(),
-        authMode: eff.authMode,
-        keyVaultSecretRef,
-        isSpeShared,
-        isEnabled,
-        rateLimitRpm: Number(rateLimitRpm) || 60,
-        metadataJson: eff.metadataJson,
-        credentials,
-      };
-      if (editing) {
-        await adminApi.put(`/api/connections/${editing.id}`, payload);
-        onToast(`Updated "${displayName}"`);
-      } else {
-        await adminApi.post('/api/connections', payload);
-        onToast(`Created "${displayName}"`);
-      }
-      setModalOpen(false);
-      await loadConnections();
-    } catch (err) {
-      onToast(err instanceof ApiError ? err.message : 'Save failed.', 'error');
-    }
-  };
-
-  const handleClearCredentials = async () => {
-    if (!editing) return;
-    if (!window.confirm(`Clear stored credentials for "${editing.displayName}"?`)) return;
-    try {
-      const updated = await adminApi.del<PlatformConnection>(`/api/connections/${editing.id}/credentials`);
-      setEditing(updated);
-      resetCredentialInputs();
-      onToast(`Cleared credentials for "${editing.displayName}"`);
-      await loadConnections();
-    } catch (err) {
-      onToast(err instanceof ApiError ? err.message : 'Failed to clear credentials.', 'error');
-    }
-  };
-
-  const handleTestDraft = async () => {
-    if (!isAtlas && !baseUrl.trim()) {
-      onToast('Enter a Base URL before running Test Draft.', 'error');
-      return;
-    }
-    setTestingDraft(true);
-    setDraftTestResult(null);
-    try {
-      const eff = effective();
-      const res = await adminApi.post<ConnectorTestResponse>('/api/connections/test-draft', {
-        connectionId: editing?.id ?? null,
-        platformType,
-        baseUrl: eff.baseUrl,
-        authMode: eff.authMode,
-        tenantOrSiteKey: tenantOrSiteKey.trim(),
-        metadataJson: eff.metadataJson,
-        credentials: buildCredentialsInput(),
-      });
-      setDraftTestResult(res);
-      if (isAtlas && res.preview) setPreviewShown({ title: displayName.trim() || 'new connection', preview: res.preview });
-      onToast(
-        res.succeeded
-          ? `Draft check succeeded (${res.latencyMs} ms)`
-          : `Draft check ${res.status}: ${res.message}`,
-        res.succeeded ? 'info' : 'error'
-      );
-    } catch (err) {
-      onToast(err instanceof ApiError ? err.message : 'Draft test failed.', 'error');
-    } finally {
-      setTestingDraft(false);
-    }
-  };
 
   const handleSignIn = async (c: PlatformConnection) => {
     try {
@@ -432,13 +246,13 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
       }
       onToast(
         res.succeeded
-          ? `Force Test succeeded for "${c.displayName}" (${res.latencyMs} ms)`
-          : `Force Test ${res.status} for "${c.displayName}": ${res.message}`,
+          ? `"${c.displayName}" works (${res.latencyMs} ms)`
+          : `"${c.displayName}" didn't work: ${res.message}`,
         res.succeeded ? 'info' : 'error'
       );
       await loadConnections();
     } catch (err) {
-      onToast(err instanceof ApiError ? err.message : 'Force Test failed.', 'error');
+      onToast(err instanceof ApiError ? err.message : 'The test failed.', 'error');
     } finally {
       setTestingId(null);
     }
@@ -476,7 +290,7 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
   const handleToggle = async (c: PlatformConnection) => {
     try {
       await adminApi.post(`/api/connections/${c.id}/toggle`);
-      onToast(`${c.isEnabled ? 'Disabled' : 'Enabled'} "${c.displayName}"`);
+      onToast(`Switched ${c.isEnabled ? 'off' : 'on'} "${c.displayName}"`);
       await loadConnections();
     } catch (err) {
       onToast(err instanceof ApiError ? err.message : 'Toggle failed.', 'error');
@@ -495,11 +309,6 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
   };
 
   // Tab 2 helpers
-  const selectedConnection = useMemo(
-    () => connections.find((c) => c.id === selectedConnectionId) ?? null,
-    [connections, selectedConnectionId]
-  );
-
   const platformCatalogEntries = useMemo(() => {
     if (!selectedConnection) return [];
     return catalog.filter(
@@ -697,66 +506,88 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
     }
   };
 
+  if (params.vendor && !vendor) return <Navigate to="/connections" replace />;
+  if (vendor && params.platform && !platform) return <Navigate to={`/connections/${vendor.slug}`} replace />;
+
+  const loadState = connections.length > 0 ? 'ready' : loading ? 'loading' : loadFailed ? 'failed' : 'ready';
+  const words = search.trim().toLowerCase();
+  const rows =
+    words && shown.length >= SEARCH_FROM
+      ? shown.filter((c) => `${c.displayName} ${c.accountName ?? ''} ${c.baseUrl}`.toLowerCase().includes(words))
+      : shown;
+
   return (
     <div>
+      {vendor && <Trail vendor={vendor} platform={platform} />}
       <div className="page-header">
         <div>
-          <h1>Connector Control Plane</h1>
-          <p>
-            Manage platform connections, write-only vaulted credentials, Force Test alive validation,
-            dataset polling, and outbound sync queues.
-          </p>
+          <h1>{platform?.name ?? vendor?.name ?? 'Connections'}</h1>
+          <p>{platform?.about ?? (vendor ? 'Pick a platform to see its connections or add one.' : 'Pick a vendor to see its connections or add one.')}</p>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <button type="button" className="btn" onClick={() => void loadConnections()} disabled={loading}>
             <RefreshCw size={14} />
             <span>Refresh</span>
           </button>
-          <button type="button" className="btn" onClick={() => void handleForceTestAll()} disabled={testingAll}>
-            <Zap size={14} />
-            <span>{testingAll ? 'Testing All...' : 'Force Test All'}</span>
-          </button>
-          <button type="button" className="btn btn-primary" onClick={openCreate}>
-            <Plus size={15} />
-            <span>Add Connection</span>
-          </button>
+          {!vendor && (
+            <button type="button" className="btn" onClick={() => void handleForceTestAll()} disabled={testingAll}>
+              <Zap size={14} />
+              <span>{testingAll ? 'Testing all…' : 'Test all'}</span>
+            </button>
+          )}
+          {platform && (
+            <button type="button" className="btn btn-primary" onClick={() => setForm({ editing: null })}>
+              <Plus size={15} />
+              <span>Add a connection</span>
+            </button>
+          )}
         </div>
       </div>
 
-      <div className="tabs">
-        <button
-          type="button"
-          className={`tab-btn ${activeTab === 'connections' ? 'active' : ''}`}
-          onClick={() => setActiveTab('connections')}
-        >
-          Connections &amp; Credentials ({connections.length})
-        </button>
-        <button
-          type="button"
-          className={`tab-btn ${activeTab === 'datasets' ? 'active' : ''}`}
-          onClick={() => setActiveTab('datasets')}
-        >
-          Polling, Datasets &amp; Table Mapping
-        </button>
-        <button
-          type="button"
-          className={`tab-btn ${activeTab === 'operations' ? 'active' : ''}`}
-          onClick={() => setActiveTab('operations')}
-        >
-          Outbound Queue &amp; Test Logs
-        </button>
-      </div>
+      {(!vendor || platform) && (
+        <div className="tabs">
+          <button
+            type="button"
+            className={`tab-btn ${activeTab === 'connections' ? 'active' : ''}`}
+            onClick={() => setActiveTab('connections')}
+          >
+            {platform ? `Connections (${shown.length})` : 'Vendors'}
+          </button>
+          {!platform?.signInOnly && (
+            <button
+              type="button"
+              className={`tab-btn ${activeTab === 'datasets' ? 'active' : ''}`}
+              onClick={() => setActiveTab('datasets')}
+            >
+              Data it reads
+            </button>
+          )}
+          {!vendor && (
+            <button
+              type="button"
+              className={`tab-btn ${activeTab === 'operations' ? 'active' : ''}`}
+              onClick={() => setActiveTab('operations')}
+            >
+              Outbound queue and test logs
+            </button>
+          )}
+        </div>
+      )}
+
+      {vendor && !platform && <PlatformDoors vendor={vendor} connections={connections} state={loadState} />}
 
       {/* =================================================================== */}
       {/* TAB 1: CONNECTIONS & CREDENTIALS                                    */}
       {/* =================================================================== */}
-      {activeTab === 'connections' && (
+      {activeTab === 'connections' && !vendor && <VendorDoors connections={connections} state={loadState} />}
+
+      {activeTab === 'connections' && (platform || !vendor) && (
         <div>
-          {lastSingleTest && (
+          {platform && lastSingleTest && lastSingleTest.platformType === platform.type && (
             <div className={`banner ${lastSingleTest.succeeded ? 'banner-info' : 'banner-error'}`}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
                 <div>
-                  <strong>{lastSingleTest.connectionName}</strong> ({lastSingleTest.platformType}) —{' '}
+                  <strong>{lastSingleTest.connectionName}</strong>{' '}
                   <span className={`pill ${statusPillClass(lastSingleTest.status)}`}>{lastSingleTest.status}</span>{' '}
                   {lastSingleTest.httpStatusCode !== null && <span className="mono">HTTP {lastSingleTest.httpStatusCode}</span>}{' '}
                   <span className="mono">({lastSingleTest.latencyMs} ms)</span>: {lastSingleTest.message}
@@ -768,7 +599,7 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
             </div>
           )}
 
-          {bulkTestResult && (
+          {!vendor && bulkTestResult && (
             <div
               className={`banner ${
                 bulkTestResult.failed > 0 || bulkTestResult.blocked > 0 ? 'banner-warn' : 'banner-info'
@@ -776,7 +607,7 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                 <div>
-                  <strong>Force Test All Summary</strong> ({formatTimestamp(bulkTestResult.testedAt)}):{' '}
+                  <strong>Test all</strong> ({formatTimestamp(bulkTestResult.testedAt)}):{' '}
                   <span className="mono">
                     {bulkTestResult.succeeded}/{bulkTestResult.total} succeeded, {bulkTestResult.failed} failed,{' '}
                     {bulkTestResult.blocked} blocked
@@ -798,205 +629,176 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
             </div>
           )}
 
-          <div className="card">
-            <div className="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Connection</th>
-                    <th>Platform</th>
-                    <th>Account Scope</th>
-                    <th>Circuit</th>
-                    <th>Last Test</th>
-                    <th>Credentials</th>
-                    <th>Status</th>
-                    <th>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {loading && (
-                    <tr>
-                      <td colSpan={8} style={{ color: 'var(--muted)' }}>
-                        Loading connections...
-                      </td>
-                    </tr>
-                  )}
-                  {!loading && connections.length === 0 && (
-                    <tr>
-                      <td colSpan={8} style={{ color: 'var(--muted)' }}>
-                        No platform connections registered.
-                      </td>
-                    </tr>
-                  )}
-                  {connections.map((c) => {
-                    return (
-                    <React.Fragment key={c.id}>
-                    <tr>
-                      <td>
-                        <div>
-                          <strong>{c.displayName}</strong>
-                          {c.isSpeShared && (
-                            <span className="pill pill-info" style={{ marginLeft: 8 }}>
-                              SPE Shared
-                            </span>
-                          )}
-                        </div>
-                        <div className="mono" style={{ fontSize: 11.5, color: 'var(--muted)', marginTop: 2 }}>
-                          {c.baseUrl}
-                        </div>
-                      </td>
-                      <td>
-                        <span className="pill pill-muted">{c.platformType}</span>
-                        <div style={{ fontSize: 11.5, color: 'var(--text-secondary)', marginTop: 3 }}>
-                          {c.platformType === SNOW_ATLAS
-                            ? `${regionLabel(regionFor(c.baseUrl))} · ${c.tenantOrSiteKey || 'no tenant'}`
-                            : `${c.authMode} · ${c.rateLimitRpm} RPM`}
-                        </div>
-                        {c.platformType === SNOW_ATLAS && atlasSteps[c.id] && atlasSteps[c.id] !== 'waiting' && (
-                          <div style={{ marginTop: 4 }}>
-                            <button
-                              type="button"
-                              className="link-button"
-                              onClick={() => setOpenStepsId(openStepsId === c.id ? null : c.id)}
-                              aria-expanded={openStepsId === c.id}
-                            >
-                              <small>{openStepsId === c.id ? 'Hide test steps' : 'Show test steps'}</small>
-                            </button>
-                            {atlasPreviews[c.id] && (
-                              <>
-                                {' · '}
-                                <button
-                                  type="button"
-                                  className="link-button"
-                                  onClick={() => setPreviewShown({ title: c.displayName, preview: atlasPreviews[c.id] })}
-                                >
-                                  <small>What it read</small>
-                                </button>
-                              </>
-                            )}
-                          </div>
-                        )}
-                      </td>
-                      <td>{c.accountName || 'Global / Shared'}</td>
-                      <td>
-                        <span className={`pill ${statusPillClass(c.circuitState)}`}>
-                          {c.circuitState === 'Open' ? <ShieldAlert size={11} /> : <ShieldCheck size={11} />}
-                          {c.circuitState}
-                          {c.consecutiveFailures > 0 ? ` (${c.consecutiveFailures})` : ''}
-                        </span>
-                        {c.lastError && (
-                          <div
-                            style={{ fontSize: 11, color: 'var(--red-fg)', marginTop: 3, maxWidth: 200 }}
-                            title={c.lastError}
-                          >
-                            {c.lastError.length > 48 ? `${c.lastError.slice(0, 48)}…` : c.lastError}
-                          </div>
-                        )}
-                      </td>
-                      <td>
-                        {c.lastTestStatus ? (
-                          <div>
-                            <span className={`pill ${statusPillClass(c.lastTestStatus)}`}>{c.lastTestStatus}</span>
-                            <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 3 }}>
-                              {formatTimestamp(c.lastTestedAt)}
-                            </div>
-                          </div>
-                        ) : (
-                          <span style={{ color: 'var(--muted)', fontSize: 12 }}>Never tested</span>
-                        )}
-                      </td>
-                      <td>
-                        {c.hasCredentials ? (
-                          <div>
-                            <span className="pill pill-green">
-                              <KeyRound size={11} />
-                              Vaulted
-                            </span>
-                            <div className="mono" style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 3 }}>
-                              {c.clientIdDisplay ? `${c.clientIdDisplay} ` : ''}
-                              {c.secretHint ?? ''}
-                            </div>
-                          </div>
-                        ) : (
-                          <span className="pill pill-muted">No Credentials</span>
-                        )}
-                      </td>
-                      <td>
-                        <span className={`pill ${c.isEnabled ? 'pill-green' : 'pill-red'}`}>
-                          {c.isEnabled ? 'Enabled' : 'Disabled'}
-                        </span>
-                      </td>
-                      <td>
-                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                          {c.authMode === AUTHORIZATION_CODE_AUTH_MODE && (
-                            <button
-                              type="button"
-                              className="btn btn-sm"
-                              onClick={() => void handleSignIn(c)}
-                              title="Sign in to the platform as a user. Polls then run as that account."
-                            >
-                              <span>Sign in</span>
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            className="btn btn-sm"
-                            onClick={() => void handleForceTest(c)}
-                            disabled={testingId === c.id}
-                            title="Force Test alive check"
-                          >
-                            <Zap size={12} />
-                            <span>{testingId === c.id ? 'Testing...' : 'Force Test'}</span>
-                          </button>
-                          {(c.circuitState !== 'Closed' || c.consecutiveFailures > 0) && (
-                            <button
-                              type="button"
-                              className="btn btn-sm"
-                              onClick={() => void handleResetCircuit(c)}
-                              title="Reset Circuit Breaker"
-                            >
-                              <RotateCcw size={12} />
-                              <span>Reset Circuit</span>
-                            </button>
-                          )}
-                          <button type="button" className="btn btn-sm" onClick={() => openEdit(c)} title="Edit">
-                            <Pencil size={13} />
-                          </button>
-                          <button type="button" className="btn btn-sm" onClick={() => void handleToggle(c)}>
-                            {c.isEnabled ? 'Disable' : 'Enable'}
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-sm btn-danger"
-                            onClick={() => void handleDelete(c)}
-                            title="Delete"
-                          >
-                            <Trash2 size={13} />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                    {c.platformType === SNOW_ATLAS && openStepsId === c.id && atlasSteps[c.id] && (
-                      <tr className="atlas-detail-row">
-                        <td colSpan={8}>
-                          <StepList outcome={atlasSteps[c.id]} />
-                        </td>
+          {platform && (
+            <div className="card">
+              {shown.length >= SEARCH_FROM && (
+                <input
+                  type="search"
+                  className="conn-search"
+                  aria-label={`Search ${platform.name} connections`}
+                  placeholder="Search by name, customer or address"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
+              )}
+              {rows.length === 0 ? (
+                <p className="conn-empty">
+                  {loadState === 'loading'
+                    ? 'Loading…'
+                    : loadState === 'failed'
+                      ? "The connections didn't load. Use Refresh to try again."
+                      : shown.length > 0
+                        ? 'No connection matches that search.'
+                        : `No ${platform.name} connections yet. Use Add a connection to set up the first one.`}
+                </p>
+              ) : (
+                <div className="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Connection</th>
+                        <th>Customer</th>
+                        <th>Status</th>
+                        <th>Sign-in</th>
+                        <th>Actions</th>
                       </tr>
-                    )}
-                    </React.Fragment>
-                    );
-                  })}
-                </tbody>
-              </table>
+                    </thead>
+                    <tbody>
+                      {rows.map((c) => {
+                        const isAtlas = c.platformType === SNOW_ATLAS;
+                        const [stateText, statePill] = STATE_TEXT[connectionState(c)];
+                        return (
+                          <React.Fragment key={c.id}>
+                            <tr>
+                              <td>
+                                <strong>{c.displayName}</strong>
+                                {c.isSpeShared && (
+                                  <span className="pill pill-info" style={{ marginLeft: 8 }}>
+                                    SPE
+                                  </span>
+                                )}
+                                <div className="conn-sub">
+                                  {isAtlas ? `${regionLabel(regionFor(c.baseUrl))} · ${c.tenantOrSiteKey || 'no tenant'}` : c.baseUrl}
+                                </div>
+                              </td>
+                              <td>{c.accountName || 'Shared'}</td>
+                              <td>
+                                <span className={`pill ${statePill}`}>{stateText}</span>
+                                {c.lastTestedAt && <div className="conn-sub">Tested {formatTimestamp(c.lastTestedAt)}</div>}
+                                {c.lastError && (
+                                  <div className="conn-sub conn-error" title={c.lastError}>
+                                    {c.lastError.length > 80 ? `${c.lastError.slice(0, 80)}…` : c.lastError}
+                                  </div>
+                                )}
+                                {isAtlas && atlasSteps[c.id] && atlasSteps[c.id] !== 'waiting' && (
+                                  <div style={{ marginTop: 4 }}>
+                                    <button
+                                      type="button"
+                                      className="link-button"
+                                      onClick={() => setOpenStepsId(openStepsId === c.id ? null : c.id)}
+                                      aria-expanded={openStepsId === c.id}
+                                    >
+                                      <small>{openStepsId === c.id ? 'Hide test steps' : 'Show test steps'}</small>
+                                    </button>
+                                    {atlasPreviews[c.id] && (
+                                      <>
+                                        {' · '}
+                                        <button
+                                          type="button"
+                                          className="link-button"
+                                          onClick={() => setPreviewShown({ title: c.displayName, preview: atlasPreviews[c.id] })}
+                                        >
+                                          <small>What it read</small>
+                                        </button>
+                                      </>
+                                    )}
+                                  </div>
+                                )}
+                              </td>
+                              <td>
+                                {c.hasCredentials ? (
+                                  <>
+                                    <span className="pill pill-green">
+                                      <KeyRound size={11} />
+                                      Saved
+                                    </span>
+                                    <div className="conn-sub mono">
+                                      {c.clientIdDisplay ?? ''} {c.secretHint ?? ''}
+                                    </div>
+                                  </>
+                                ) : (
+                                  <span className="pill pill-muted">{c.authMode === 'None' ? 'Not needed' : 'None saved'}</span>
+                                )}
+                              </td>
+                              <td>
+                                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                                  {c.authMode === AUTHORIZATION_CODE_AUTH_MODE && (
+                                    <button
+                                      type="button"
+                                      className="btn btn-sm"
+                                      onClick={() => void handleSignIn(c)}
+                                      title="Sign in to the platform as a user. Reads then run as that account."
+                                    >
+                                      <span>Sign in</span>
+                                    </button>
+                                  )}
+                                  <button type="button" className="btn btn-sm" onClick={() => void handleForceTest(c)} disabled={testingId === c.id}>
+                                    <Zap size={12} />
+                                    <span>{testingId === c.id ? 'Testing…' : 'Test'}</span>
+                                  </button>
+                                  {(c.circuitState !== 'Closed' || c.consecutiveFailures > 0) && (
+                                    <button
+                                      type="button"
+                                      className="btn btn-sm"
+                                      onClick={() => void handleResetCircuit(c)}
+                                      title="After repeated failures it stops trying for a while. This lets it try again now."
+                                    >
+                                      <RotateCcw size={12} />
+                                      <span>Try again</span>
+                                    </button>
+                                  )}
+                                  <button type="button" className="btn btn-sm" onClick={() => setForm({ editing: c })}>
+                                    <Pencil size={12} />
+                                    <span>Edit</span>
+                                  </button>
+                                  <button type="button" className="btn btn-sm" onClick={() => void handleToggle(c)}>
+                                    {c.isEnabled ? 'Switch off' : 'Switch on'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="btn btn-sm btn-danger"
+                                    onClick={() => void handleDelete(c)}
+                                    aria-label={`Delete ${c.displayName}`}
+                                    title="Delete"
+                                  >
+                                    <Trash2 size={13} />
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                            {isAtlas && openStepsId === c.id && atlasSteps[c.id] && (
+                              <tr className="atlas-detail-row">
+                                <td colSpan={5}>
+                                  <StepList outcome={atlasSteps[c.id]} />
+                                </td>
+                              </tr>
+                            )}
+                          </React.Fragment>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
-          </div>
+          )}
         </div>
       )}
 
       {/* =================================================================== */}
       {/* TAB 2: POLLING, DATASETS & TABLE MAPPING                            */}
       {/* =================================================================== */}
-      {activeTab === 'datasets' && (
+      {activeTab === 'datasets' && (platform || !vendor) && (
         <div>
           <div className="card" style={{ marginBottom: 16 }}>
             <div className="card-header" style={{ marginBottom: 0 }}>
@@ -1006,12 +808,12 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
                     aria-label="Select connection"
                     value={selectedConnectionId}
                     onChange={(e) => {
-                      setSelectedConnectionId(e.target.value);
+                      setPickedConnectionId(e.target.value);
                       setLastPollBanner(null);
                     }}
                   >
-                    {connections.length === 0 && <option value="">No connections available</option>}
-                    {connections.map((c) => (
+                    {shown.length === 0 && <option value="">No connections available</option>}
+                    {shown.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.displayName} ({c.platformType})
                       </option>
@@ -1377,364 +1179,21 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
 
       {previewShown && <ReadPreviewOverlay title={previewShown.title} preview={previewShown.preview} onClose={closePreview} />}
 
-      {/* =================================================================== */}
-      {/* MODAL 1: ADD / EDIT CONNECTION + WRITE-ONLY CREDENTIALS + DRAFT TEST */}
-      {/* =================================================================== */}
-      {modalOpen && (
-        <div className="modal-backdrop">
-          <div className="modal modal-wide">
-            <div className="modal-header">
-              <h2>
-                <Cable size={16} style={{ verticalAlign: 'middle', marginRight: 8 }} />
-                {editing ? `Edit ${editing.displayName}` : 'Add Platform Connection'}
-              </h2>
-              <button type="button" className="btn btn-sm" onClick={() => setModalOpen(false)}>
-                <X size={14} />
-              </button>
-            </div>
-            <form onSubmit={(e) => void handleSave(e)}>
-              <div className="form-grid">
-                <div className="field">
-                  <label>Connection Name</label>
-                  <input
-                    type="text"
-                    required
-                    value={displayName}
-                    onChange={(e) => setDisplayName(e.target.value)}
-                  />
-                </div>
-                <div className="field">
-                  <label>Platform Type</label>
-                  <select value={platformType} onChange={(e) => setPlatformType(e.target.value)}>
-                    {platformTypes.map((t) => (
-                      <option key={t} value={t}>
-                        {t}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="field">
-                  <label>Customer Account (optional)</label>
-                  <select value={accountId} onChange={(e) => setAccountId(e.target.value)}>
-                    <option value="">Global / Shared Platform</option>
-                    {accounts.map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {a.name}
-                        {a.code ? ` (${a.code})` : ''}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                {isAtlas ? (
-                  <>
-                    <div className="field">
-                      <label htmlFor="atlas-region">Snow Atlas region</label>
-                      <select id="atlas-region" value={atlasRegion} onChange={(e) => setAtlasRegion(e.target.value)}>
-                        {SNOW_ATLAS_REGIONS.map(([r, n]) => (
-                          <option key={r} value={r}>
-                            {n} · {r}.snowsoftware.io
-                          </option>
-                        ))}
-                        <option value={DEMO_REGION}>Made-up Snow Atlas (demo data)</option>
-                      </select>
-                    </div>
-                    <div className="field">
-                      <label htmlFor="atlas-tenant">Tenant ID</label>
-                      <input
-                        id="atlas-tenant"
-                        type="text"
-                        required
-                        autoComplete="off"
-                        spellCheck={false}
-                        value={tenantOrSiteKey}
-                        onChange={(e) => setTenantOrSiteKey(e.target.value)}
-                        placeholder="From Snow Atlas › Settings › Tenant"
-                      />
-                    </div>
-                  </>
-                ) : (
-                <>
-                <div className="field">
-                  <label>Auth Mode</label>
-                  <select value={authMode} onChange={(e) => setAuthMode(e.target.value)}>
-                    {authModes.map((m) => (
-                      <option key={m} value={m}>
-                        {m}
-                      </option>
-                    ))}
-                  </select>
-                  {authMode === AUTHORIZATION_CODE_AUTH_MODE && (
-                    <small className="muted">
-                      Save the client ID and secret, then use Sign in on the connection. The platform&apos;s OAuth app must
-                      list this console&apos;s address ({window.location.origin}/) as its redirect URL.
-                    </small>
-                  )}
-                </div>
-                <div className="field" style={{ gridColumn: '1 / -1' }}>
-                  <label>Base URL (HTTPS required for live calls)</label>
-                  <input
-                    type="url"
-                    required
-                    value={baseUrl}
-                    onChange={(e) => setBaseUrl(e.target.value)}
-                    placeholder="https://eu.snowsoftware.io/api"
-                  />
-                </div>
-                <div className="field">
-                  <label>Tenant / Site Key</label>
-                  <input
-                    type="text"
-                    value={tenantOrSiteKey}
-                    onChange={(e) => setTenantOrSiteKey(e.target.value)}
-                  />
-                </div>
-                <div className="field">
-                  <label>Key Vault Secret Ref (optional, alphanumeric + hyphens)</label>
-                  <input
-                    type="text"
-                    value={keyVaultSecretRef}
-                    onChange={(e) => setKeyVaultSecretRef(e.target.value)}
-                    placeholder="kv-snowatlas-tenant-secret"
-                  />
-                </div>
-                <div className="field">
-                  <label>Rate Limit (Requests / Minute)</label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={6000}
-                    value={rateLimitRpm}
-                    onChange={(e) => setRateLimitRpm(Number(e.target.value) || 60)}
-                  />
-                </div>
-                <div className="field">
-                  <label>Connector Metadata JSON</label>
-                  <input
-                    type="text"
-                    className="mono"
-                    value={metadataJson}
-                    onChange={(e) => setMetadataJson(e.target.value)}
-                    placeholder="{}"
-                  />
-                </div>
-                </>
-                )}
-              </div>
-
-              {isAtlas && (
-                <>
-                  <p className="atlas-hint">
-                    In the customer's Snow Atlas: <strong>Settings › Application registrations › New</strong>, give it the read
-                    permissions below, then put its client ID and secret in the credentials. Test Draft checks each permission.
-                    Read only: once a Snow Atlas reading dataset is added, the engine stores counts and statuses (never device names or
-                    users) and ORBIT works out the health score from them.
-                  </p>
-                  <details className="atlas-more">
-                    <summary>Read permissions it needs</summary>
-                    <div className="atlas-perms">
-                      {PERMISSIONS.map(([perm, what]) => (
-                        <div key={perm}>
-                          <code>{perm}</code> <small>{what}</small>
-                        </div>
-                      ))}
-                    </div>
-                  </details>
-                  {atlasRegion === DEMO_REGION && (
-                    <div className="atlas-demo">
-                      <small>Fill in a made-up customer:</small>
-                      {DEMO_TENANTS.map((k) => (
-                        <button key={k} type="button" className="btn btn-sm" onClick={() => fillDemo(k)}>
-                          {k}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </>
-              )}
-
-              <div style={{ display: 'flex', gap: 18, marginTop: 12 }}>
-                {!isAtlas && (
-                  <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
-                    <input type="checkbox" checked={isSpeShared} onChange={(e) => setIsSpeShared(e.target.checked)} />
-                    SPE Shared Tenant
-                  </label>
-                )}
-                <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
-                  <input type="checkbox" checked={isEnabled} onChange={(e) => setIsEnabled(e.target.checked)} />
-                  Enabled
-                </label>
-              </div>
-
-              <div className="modal-section">
-                <div className="modal-section-title">
-                  <span>
-                    <KeyRound size={14} style={{ verticalAlign: 'middle', marginRight: 6 }} />
-                    Write-Only Vault Credentials
-                  </span>
-                  {editing?.hasCredentials && (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <span className="pill pill-green">
-                        Stored: {editing.clientIdDisplay || 'Configured'} {editing.secretHint ?? ''}
-                      </span>
-                      <button
-                        type="button"
-                        className="btn btn-sm btn-danger"
-                        onClick={() => void handleClearCredentials()}
-                      >
-                        Clear Credentials
-                      </button>
-                    </div>
-                  )}
-                </div>
-                {editing?.hasCredentials && (
-                  <p style={{ fontSize: 12, color: 'var(--text-secondary)', margin: '0 0 10px' }}>
-                    Stored secrets are write-only and never returned by the API. Leave all credential fields blank to
-                    preserve existing stored credentials during metadata edits.
-                  </p>
-                )}
-
-                <div className="form-grid">
-                  <div className="field">
-                    <label>Client ID</label>
-                    <input
-                      type="text"
-                      autoComplete="off"
-                      value={credClientId}
-                      onChange={(e) => setCredClientId(e.target.value)}
-                      placeholder={editing?.hasCredentials ? editing.clientIdDisplay || '(leave blank to keep)' : 'OAuth2 Client ID'}
-                    />
-                  </div>
-                  <div className="field">
-                    <label>Client Secret</label>
-                    <input
-                      type="password"
-                      autoComplete="new-password"
-                      value={credClientSecret}
-                      onChange={(e) => setCredClientSecret(e.target.value)}
-                      placeholder={editing?.hasCredentials ? '•••• (leave blank to keep)' : 'OAuth2 Client Secret'}
-                    />
-                  </div>
-                  {!isAtlas && (
-                  <>
-                  <div className="field">
-                    <label>API Key</label>
-                    <input
-                      type="password"
-                      autoComplete="new-password"
-                      value={credApiKey}
-                      onChange={(e) => setCredApiKey(e.target.value)}
-                      placeholder={editing?.hasCredentials ? '•••• (leave blank to keep)' : 'X-API-Key secret'}
-                    />
-                  </div>
-                  <div className="field">
-                    <label>Bearer Token</label>
-                    <input
-                      type="password"
-                      autoComplete="new-password"
-                      value={credBearerToken}
-                      onChange={(e) => setCredBearerToken(e.target.value)}
-                      placeholder={editing?.hasCredentials ? '•••• (leave blank to keep)' : 'Static / PAT Bearer token'}
-                    />
-                  </div>
-                  <div className="field">
-                    <label>Username</label>
-                    <input
-                      type="text"
-                      autoComplete="off"
-                      value={credUsername}
-                      onChange={(e) => setCredUsername(e.target.value)}
-                      placeholder={editing?.hasCredentials ? '(leave blank to keep)' : 'Basic Auth username'}
-                    />
-                  </div>
-                  <div className="field">
-                    <label>Password</label>
-                    <input
-                      type="password"
-                      autoComplete="new-password"
-                      value={credPassword}
-                      onChange={(e) => setCredPassword(e.target.value)}
-                      placeholder={editing?.hasCredentials ? '•••• (leave blank to keep)' : 'Basic Auth password'}
-                    />
-                  </div>
-                  <div className="field">
-                    <label>OAuth2 Token URL (optional)</label>
-                    <input
-                      type="url"
-                      value={credTokenUrl}
-                      onChange={(e) => setCredTokenUrl(e.target.value)}
-                      placeholder="https://idp.example.com/oauth/token"
-                    />
-                  </div>
-                  <div className="field">
-                    <label>OAuth2 Scope (optional)</label>
-                    <input
-                      type="text"
-                      value={credScope}
-                      onChange={(e) => setCredScope(e.target.value)}
-                      placeholder="read:devices write:cases"
-                    />
-                  </div>
-                  </>
-                  )}
-                </div>
-              </div>
-
-              {isAtlas && draftTestResult?.steps && draftTestResult.steps.length > 0 && (
-                <StepList
-                  outcome={{ steps: draftTestResult.steps as SnowAtlasStep[], succeeded: draftTestResult.succeeded, message: draftTestResult.message }}
-                />
-              )}
-              {isAtlas && draftTestResult?.preview && (
-                <button
-                  type="button"
-                  className="link-button"
-                  onClick={() => draftTestResult.preview && setPreviewShown({ title: displayName.trim() || 'new connection', preview: draftTestResult.preview })}
-                >
-                  <small>What it read</small>
-                </button>
-              )}
-              {draftTestResult && !(isAtlas && draftTestResult.steps && draftTestResult.steps.length > 0) && (
-                <div
-                  className={`banner ${draftTestResult.succeeded ? 'banner-info' : 'banner-error'}`}
-                  style={{ marginTop: 14, marginBottom: 0 }}
-                >
-                  <strong>Test Draft ({draftTestResult.status}):</strong>{' '}
-                  {draftTestResult.httpStatusCode !== null && <span className="mono">HTTP {draftTestResult.httpStatusCode} · </span>}
-                  <span className="mono">{draftTestResult.latencyMs} ms</span> — {draftTestResult.message}
-                  {draftTestResult.blockedBySsrf && (
-                    <span className="pill pill-red" style={{ marginLeft: 8 }}>
-                      SSRF Blocked
-                    </span>
-                  )}
-                </div>
-              )}
-
-              <div className="modal-footer" style={{ justifyContent: 'space-between' }}>
-                <button
-                  type="button"
-                  className="btn"
-                  disabled={testingDraft}
-                  onClick={() => void handleTestDraft()}
-                >
-                  <Zap size={13} />
-                  <span>{testingDraft ? 'Testing Draft...' : 'Test Draft'}</span>
-                </button>
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <button type="button" className="btn" onClick={() => setModalOpen(false)}>
-                    Cancel
-                  </button>
-                  <button type="submit" className="btn btn-primary">
-                    {editing ? 'Save Connection' : 'Create Connection'}
-                  </button>
-                </div>
-              </div>
-            </form>
-          </div>
-        </div>
+      {form && platform && (
+        <ConnectionForm
+          key={`${platform.type}:${form.editing?.id ?? 'new'}`}
+          platform={platform}
+          editing={form.editing}
+          accounts={accounts}
+          onToast={onToast}
+          onPreview={(title, preview) => setPreviewShown({ title, preview })}
+          onChanged={loadConnections}
+          onClose={() => setForm(null)}
+        />
       )}
 
       {/* =================================================================== */}
-      {/* MODAL 2: ADD / EDIT DATASET + FIELD PICKER + FIXED MAPPING PREVIEW  */}
+      {/* ADD / EDIT DATASET + FIELD PICKER + FIXED MAPPING PREVIEW  */}
       {/* =================================================================== */}
       {datasetModalOpen && selectedConnection && (
         <div className="modal-backdrop">

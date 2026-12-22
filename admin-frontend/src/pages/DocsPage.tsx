@@ -66,6 +66,8 @@ const PLATFORM_FILTERS = [
   'FlexeraOne',
   'FlexeraDocs',
   'FlexeraCommunity',
+  'FlexeraCCO',
+  'Xensam',
   'CustomRest',
   'MicrosoftGraph',
 ] as const;

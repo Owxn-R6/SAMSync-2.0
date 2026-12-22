@@ -24,7 +24,8 @@ export const ConnectionSignInReturn: React.FC<Props> = ({ onToast }) => {
 
     const pending = parsePendingSignIn(sessionStorage.getItem(SIGN_IN_STORAGE_KEY));
     sessionStorage.removeItem(SIGN_IN_STORAGE_KEY);
-    navigate('/connections', { replace: true });
+    // ServiceNow is the only platform with this kind of sign-in (IOAuthAuthorizationCodeAdapter)
+    navigate('/connections/servicenow', { replace: true });
 
     if (ret.kind === 'error') {
       onToast(`Sign-in was not completed: ${ret.description || ret.error}`, 'error');

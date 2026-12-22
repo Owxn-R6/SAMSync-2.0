@@ -1434,3 +1434,148 @@ textarea:focus {
   font-size: 13px;
   margin: 14px 0 6px;
 }
+
+/* Connections: big vendor and platform buttons. The look follows ORBIT's team doors */
+.vendor-doors {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.vendor-door {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 22px 20px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--text);
+  text-decoration: none;
+  transition: background 0.18s, border-color 0.18s, transform 0.18s;
+}
+
+.vendor-door:hover {
+  background: var(--surface-raised);
+  border-color: color-mix(in srgb, var(--vendor) 55%, transparent);
+  transform: translateY(-2px);
+}
+
+.vendor-door:focus-visible {
+  outline: 2px solid var(--vendor);
+  outline-offset: 2px;
+}
+
+.vendor-door.main {
+  grid-column: 1 / -1;
+  padding: 28px 22px;
+  border-color: color-mix(in srgb, var(--vendor) 40%, transparent);
+  background: linear-gradient(100deg, color-mix(in srgb, var(--vendor) 14%, var(--surface)), var(--surface) 65%);
+}
+
+.vendor-dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--vendor);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--vendor) 25%, transparent);
+}
+
+.vendor-door-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.vendor-door-text b {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.vendor-door.main .vendor-door-text b {
+  font-size: 21px;
+}
+
+.vendor-door-text em {
+  margin-left: 10px;
+  font-size: 12px;
+  font-style: normal;
+  color: var(--text-secondary);
+}
+
+.vendor-door-text small {
+  display: block;
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.vendor-door-text strong {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.vendor-chevron {
+  flex: none;
+  color: var(--muted);
+}
+
+.vendor-trail {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.vendor-trail a {
+  color: var(--text-secondary);
+}
+
+.conn-search {
+  max-width: 360px;
+  margin-bottom: 12px;
+}
+
+.conn-empty {
+  margin: 0;
+  padding: 18px 4px;
+  color: var(--muted);
+}
+
+.conn-sub {
+  margin-top: 3px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.conn-error {
+  max-width: 280px;
+  color: var(--red-fg);
+}
+
+.field-hint {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.check-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+@media (max-width: 760px) {
+  .vendor-doors {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vendor-door:hover {
+    transform: none;
+  }
+}
