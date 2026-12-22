@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CheckSquare } from 'lucide-react';
 import { useSamSyncData } from '../context/SamSyncDataContext';
-import { SortFilterHead } from '../components/TableControls';
+import { FiltersToggle, SortFilterHead } from '../components/TableControls';
 import { useTableControls } from '../components/useTableControls';
 import { TableColumn } from '../utils/tableControls';
 import { ConsultancyTask } from '../types';
@@ -39,7 +39,7 @@ export const TasksPage: React.FC = () => {
   );
   const overdueCount = tasks.filter((t) => isTaskOverdue(t, today)).length;
 
-  const table = useTableControls(filtered, taskColumns);
+  const table = useTableControls(filtered, taskColumns, null, 'tasks');
 
   return (
     <div>
@@ -69,6 +69,7 @@ export const TasksPage: React.FC = () => {
                 <option value="Completed">Completed</option>
                 <option value="Overdue">Overdue</option>
               </select>
+              <FiltersToggle table={table} />
               <MineToggle id="my-tasks" label="Mine" checked={mineOnly} onChange={setMineOnly} />
               <SavedViews
                 page="tasks"

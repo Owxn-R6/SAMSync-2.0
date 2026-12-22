@@ -6,7 +6,7 @@ import { useRole } from '../auth/RoleContext';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
 import { PublishedTemplateSummary, SamDocument } from '../types';
-import { SortFilterHead } from '../components/TableControls';
+import { FiltersToggle, SortFilterHead } from '../components/TableControls';
 import { useTableControls } from '../components/useTableControls';
 import { TableColumn } from '../utils/tableControls';
 import { localDate } from '../utils/localDate';
@@ -226,7 +226,7 @@ export const DocumentsPage: React.FC = () => {
     return matchesText && matchesStatus;
   });
 
-  const table = useTableControls(filtered, documentColumns);
+  const table = useTableControls(filtered, documentColumns, null, 'documents');
 
   const openCreateModal = () => {
     const defaultAccount = accounts[0];
@@ -337,6 +337,7 @@ export const DocumentsPage: React.FC = () => {
                 <option value="Draft">Draft</option>
                 <option value="Final">Final</option>
               </select>
+              <FiltersToggle table={table} />
               {hasFilters && (
                 <button
                   type="button"

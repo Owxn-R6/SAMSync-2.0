@@ -3833,9 +3833,10 @@ table.data-table tbody tr:focus-within {
 }
 
 .cal-chip-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .cal-more-btn {
@@ -4038,6 +4039,71 @@ table.data-table tbody tr:focus-within {
 .atlas-lists h4 { margin: 0 0 6px; font-size: 13px; }
 .atlas-lists ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
 .atlas-problems { color: var(--amber-fg); font-size: 13px; margin: 12px 0 0; }
+
+/* List and calendar pages: one slim row of small stats, so the data starts higher */
+.kpi-grid.kpi-compact {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.kpi-compact .kpi-card {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 10px;
+}
+.kpi-compact .kpi-value {
+  font-size: 17px;
+  margin: 0;
+}
+.kpi-compact .lit-bar,
+.kpi-compact .kpi-sub {
+  display: none;
+}
+
+/* Calendar search and customer filter share one row, phones included */
+.cal-toolbar-row.cal-search-row {
+  flex-wrap: nowrap;
+}
+.cal-search-row .search-box {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.cal-search-row .search-box input {
+  width: 100%;
+  min-width: 0;
+}
+.cal-search-row .select {
+  flex: 1 1 0;
+  max-width: 260px;
+  width: auto;
+  min-width: 0;
+}
+
+/* Home panels flow down columns, so a short card doesn't leave a hole beside a tall one */
+.home-panels {
+  columns: 380px;
+  column-gap: 20px;
+}
+.home-panels > .card {
+  break-inside: avoid;
+}
+
+/* HOT card header controls stay together on one row, wrapping among themselves only on phones */
+.hot-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+}
+@media (max-width: 640px) {
+  .hot-actions {
+    flex-wrap: wrap;
+    margin-left: 0;
+  }
+}
 
 /* Sortable headings and per-column filters (components/TableControls.tsx) */
 table.data-table th .th-sort {
@@ -4267,5 +4333,13 @@ table.data-table input.input.th-filter {
   .select,
   .textarea {
     font-size: 16px;
+  }
+}
+
+/* List pages: two-word headings may wrap, which fits more columns in without smaller text */
+@media (min-width: 961px) {
+  table.data-table thead[data-cols] th {
+    white-space: normal;
+    vertical-align: bottom;
   }
 }
