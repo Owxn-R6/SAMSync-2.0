@@ -77,6 +77,24 @@ public sealed class VendorCaseGapTests(WebApplicationFactory<Program> factory) :
     }
 
     [Fact]
+    public async Task A_resolved_or_closed_case_is_saved_inactive_whatever_the_request_says()
+    {
+        var (db, repo) = await RepoWithServiceNowWriteBack();
+        await using var _ = db;
+
+        var created = await repo.CreateCaseAsync(new SupportCase { ShortDescription = "x", State = "Closed", IsActive = true }, "support@softcat.com");
+        Assert.False(created.IsActive);
+        Assert.False((await db.Cases.SingleAsync()).IsActive);
+
+        var reopened = await repo.UpdateCaseAsync(created.Id, new SupportCase { ShortDescription = "x", State = "Open", IsActive = true }, "support@softcat.com");
+        Assert.True(reopened!.IsActive);
+
+        var resolved = await repo.UpdateCaseAsync(created.Id, new SupportCase { ShortDescription = "x", State = "Resolved", IsActive = true }, "support@softcat.com");
+        Assert.False(resolved!.IsActive);
+        Assert.False((await db.Cases.SingleAsync()).IsActive);
+    }
+
+    [Fact]
     public async Task A_case_raised_in_SAMSync_can_be_ticked_and_unticked()
     {
         var (db, repo) = await RepoWithServiceNowWriteBack();

@@ -1,3 +1,4 @@
+using SamSyncOrbit.SharedData.Entities;
 using SamSyncOrbit.SharedData;
 using System.Security.Cryptography;
 using SamSync.Api.Auth;
@@ -477,6 +478,7 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         }
         // ServiceNow details only come from the ServiceNow sync (CaseRules).
         supportCase.CaseSource = CaseRules.Internal;
+        supportCase.IsActive = SharedCase.ActiveFor(supportCase.State, supportCase.IsActive);
         supportCase.ServiceNowId = string.Empty;
         supportCase.UpdatedOnSn = string.Empty;
         supportCase.LastUpdatedAt = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ");
@@ -492,6 +494,7 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         updated.Id = id;
         // The server owns where a case came from and its ServiceNow details (CaseRules).
         updated.CaseSource = existing.CaseSource;
+        updated.IsActive = SharedCase.ActiveFor(updated.State, updated.IsActive);
         updated.ServiceNowId = existing.ServiceNowId;
         updated.UpdatedOnSn = existing.UpdatedOnSn;
         updated.CustomerReference = existing.CustomerReference;

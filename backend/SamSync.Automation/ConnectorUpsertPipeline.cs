@@ -395,7 +395,7 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
         entity.Description = GetString(root, "description") ?? entity.Description;
         entity.State = Clip(status, 200) ?? (string.IsNullOrWhiteSpace(entity.State) ? "Open" : entity.State);
         entity.Priority = Clip(GetString(root, "priority", "severity"), 200) ?? entity.Priority;
-        if (isClosed.HasValue) entity.IsActive = !isClosed.Value;
+        entity.IsActive = SharedCase.ActiveFor(entity.State, !isClosed ?? entity.IsActive);
         entity.OpenedAt = GetDateTimeOffset(root, "createdDate") ?? entity.OpenedAt;
         entity.ClosedAt = GetDateTimeOffset(root, "closedDate") ?? (isClosed == true ? entity.ClosedAt ?? sourceUpdatedAt ?? now : entity.ClosedAt);
         entity.UpdatedAt = now;
@@ -728,7 +728,7 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
         entity.Priority = MapServiceNowPriority(GetString(root, "priority")) ?? entity.Priority;
         entity.State = MapServiceNowCaseState(GetDisplayString(root, "state"))
             ?? (string.IsNullOrWhiteSpace(entity.State) ? "Open" : entity.State);
-        entity.IsActive = GetBool(root, "active") ?? entity.IsActive;
+        entity.IsActive = SharedCase.ActiveFor(entity.State, GetBool(root, "active") ?? entity.IsActive);
         entity.AssignmentGroup = GetDisplayString(root, "assignment_group") ?? entity.AssignmentGroup;
         entity.ShortDescription = GetString(root, "short_description") ?? entity.ShortDescription;
         entity.Description = GetString(root, "description") ?? entity.Description;
