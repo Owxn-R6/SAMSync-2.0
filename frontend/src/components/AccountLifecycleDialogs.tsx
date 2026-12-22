@@ -39,7 +39,7 @@ export const RetireAccountDialog: React.FC<RetireProps> = ({ accountName, onConf
   };
 
   return (
-    <div className="overlay-center" onClick={onClose}>
+    <div className="overlay-center" data-dismiss onClick={onClose}>
       <div
         className="modal"
         role="dialog"
@@ -120,7 +120,7 @@ export const DeleteAccountDialog: React.FC<DeleteProps> = ({ accountName, onConf
   };
 
   return (
-    <div className="overlay-center" onClick={onClose}>
+    <div className="overlay-center" data-dismiss onClick={onClose}>
       <div
         className="modal"
         role="dialog"
@@ -202,7 +202,7 @@ export const HotChangeDialog: React.FC<HotChangeProps> = ({ accountName, mode, o
   };
 
   return (
-    <div className="overlay-center" onClick={onClose}>
+    <div className="overlay-center" data-dismiss onClick={onClose}>
       <div className="modal" role="dialog" aria-modal="true" aria-labelledby="hot-change-title" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <h3 id="hot-change-title">{on ? `Make ${accountName} HOT` : `Take ${accountName} off HOT`}</h3>

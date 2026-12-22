@@ -76,7 +76,7 @@ export const PeopleListsDialog: React.FC<Props> = ({ role, onClose, onChanged })
     run(() => apiJson(`/account-field-lists/${key}/${encodeURIComponent(item.id)}`, role, { method: 'DELETE' }));
 
   return (
-    <div className="overlay-center" onClick={onClose}>
+    <div className="overlay-center" data-dismiss onClick={onClose}>
       <div className="modal" role="dialog" aria-label="Manage people lists" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <h3>Manage people lists</h3>

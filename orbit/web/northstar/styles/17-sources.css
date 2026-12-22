@@ -5,7 +5,7 @@
 @media (max-width: 1000px) { .crow { grid-template-columns: minmax(0, 1fr) minmax(0, .7fr) 135px 14px; } }
 /* Anything marked hidden stays hidden, whatever other styles say. Several pages rely on this */
 [hidden] { display: none !important; }
-.askfor { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 20px 0; } .askfor span { padding: 5px 11px; border-radius: 8px; border: 1px dashed var(--line-2); font-size: 12.5px; color: var(--text-2); } .hint.last { margin-bottom: 18px; }
+.hint.last { margin-bottom: 18px; }
 /* Sources: a customer's connections */
 .connset { display: grid; gap: 18px; } .set .form.twof { grid-template-columns: 1fr 1fr; align-items: start; } .hint.bad { color: var(--red); }
 #platpick { padding: 14px 20px 18px; } .pon { display: flex; flex-wrap: wrap; gap: 8px; } .pon p { margin: 4px 0; }

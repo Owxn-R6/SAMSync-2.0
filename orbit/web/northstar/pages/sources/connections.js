@@ -3,14 +3,8 @@
    ORBIT never asks which platforms a customer has. It knows from what is connected here, and everything else (the Customers list, filters,
    customer pages) reads c.plats. Saved: names and platforms only, never anything typed into a connection. */
 const PLAT_WHAT = { 'Snow Atlas': 'Snow in the cloud', 'SLM / SPE': 'Snow License Manager', 'Flexera One': 'The wider Flexera platform', 'IT Visibility': 'Hardware and software inventory', 'Flexera CCO': 'Cloud costs', Xensam: 'Software and licences', Aternity: 'How devices and apps feel to use' };
-// Platforms ORBIT can't connect to yet, grouped by how they sign in: [section, platforms it covers, colour, what ORBIT will ask for, note]
-const CONN = [
-  ['Snow License Manager', ['SLM / SPE'], PLAT['SLM / SPE'], ['Server address', 'API user name', 'API password'], 'Next in line after Snow Atlas.'],
-  ['Flexera One', ['Flexera One', 'IT Visibility', 'Flexera CCO'], '#ffa347', ['Region', 'Organisation ID', 'Client ID', 'Client secret'], 'One sign-in covers Flexera One, IT Visibility and CCO.'],
-  ['Xensam', ['Xensam'], '#F0569A', ['Web address', 'API account email', 'API password', 'API key'], 'Each customer has their own Xensam address.'],
-  ['Riverbed Aternity', ['Aternity'], '#20c4b5', ['Web address', 'API account email', 'API password'], 'Each customer has their own Aternity address.'],
-];
-// ATLAS: the one platform ORBIT can really connect to so far. When another is built, take it out of CONN and give it its own form, the way Snow Atlas has one below
+// ATLAS: the one platform ORBIT reads so far. Every other connection is set up in the admin console under Connections, never here:
+// ORBIT has no form, settings or sign-in for them
 const ATLAS = ['Snow Atlas'];
 // data-needs lists the platforms a section belongs to: it shows while any of them is on the customer
 const needs = (list, on) => `data-needs="${list.join('|')}" ${list.some((p) => on.includes(p)) ? '' : 'hidden'}`;
@@ -60,8 +54,8 @@ function connections() {
       <section class="card reveal src-card" ${needs(ATLAS, P)} style="--i:2"><div class="card-h"><span class="tdot" style="background:#3aa0ff"></span><h3>Snow Atlas</h3><small>API connection</small><span class="sp">${k && k.checkedAt ? `<small class="cwhen">read ${dayAgo(k.checkedAt)} at ${new Date(k.checkedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</small>` : ''}<span class="pill ${on || (CONNSTORED && cs) ? cs[0] : ''}" id="apill">${on || (CONNSTORED && cs) ? cs[1] : 'Not connected'}</span></span></div>
         ${CONNSTORED ? atlasStored(c) : atlasForm_(k, on, isNew, c, did)}</section>
 
-      ${CONN.map(([n, list, k, ask, note]) => `<section class="card src-card" ${needs(list, P)}><div class="card-h"><span class="tdot" style="background:${k}"></span><h3>${n}</h3><small>API connection</small><span class="sp"><span class="pill">Coming</span></span></div>
-        <p class="hint">ORBIT can't connect to this yet. When it can, it will ask for:</p><div class="askfor">${ask.map((a) => `<span>${a}</span>`).join('')}</div><p class="hint last">${note}</p></section>`).join('')}
+      <section class="card reveal src-card" ${needs(Object.keys(PLAT).filter((p) => !ATLAS.includes(p)), P)}><div class="card-h"><h3>Other platforms</h3><small>API connections</small><span class="sp"><span class="pill">Coming</span></span></div>
+        <p class="hint last">ORBIT doesn't show data from these yet. Connections are set up in the admin console, under <b>Connections</b>${ME.console ? ` (<a href="${E(ME.console)}" target="_blank" rel="noopener noreferrer">open it</a>)` : ''}, never here.</p></section>
 
       ${isNew ? '' : `<section class="card reveal src-card" style="--i:3"><div class="card-h"><span class="tdot" style="background:#62d84e"></span><h3>ServiceNow</h3><small>cases, for every customer</small><span class="sp"><span class="pill ${sn ? 'g' : 'a'}">${sn ? 'Linked' : 'Not linked'}</span></span></div>
         <div class="form">${fld('ServiceNow ID', `<div class="inrow"><input id="snid" autocomplete="off" spellcheck="false" value="${sn ? E(sn.id) : ''}" placeholder="Account number (ACC…) or the account's sys_id"><button type="button" class="btn sm q" data-act="setfind">Find</button></div>`, 'Comes from SAMSync with the customer. ORBIT uses it to match their ServiceNow cases.')}</div>

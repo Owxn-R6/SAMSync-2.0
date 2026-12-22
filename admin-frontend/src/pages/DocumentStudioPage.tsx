@@ -2343,7 +2343,7 @@ export const DocumentStudioPage: React.FC<DocumentStudioPageProps> = ({ onToast 
       {/* MODAL: NEW TEMPLATE                                               */}
       {/* ================================================================= */}
       {showNewTemplateModal && (
-        <div className="modal-backdrop" onClick={() => setShowNewTemplateModal(false)}>
+        <div className="modal-backdrop" data-dismiss onClick={() => setShowNewTemplateModal(false)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <h2>Create Document Template</h2>
@@ -2408,7 +2408,7 @@ export const DocumentStudioPage: React.FC<DocumentStudioPageProps> = ({ onToast 
       {/* MODAL: CREATE / EDIT LIBRARY SECTION                              */}
       {/* ================================================================= */}
       {showSectionModal && (
-        <div className="modal-backdrop" onClick={() => setShowSectionModal(false)}>
+        <div className="modal-backdrop" data-dismiss onClick={() => setShowSectionModal(false)}>
           <div className="modal modal-wide" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <h2>{editingSection ? `Edit Section: ${editingSection.title}` : 'Create Reusable Section'}</h2>

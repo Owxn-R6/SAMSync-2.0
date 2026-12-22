@@ -223,6 +223,7 @@ public sealed class ScheduledAutomationWorker(
             "consultancy.task_spawner" => await RunConsultancyTaskSpawnerAsync(conditionsJson, db, bus, ct),
             "consultancy.project_chaser" => await RunConsultancyChaserAsync(conditionsJson, db, bus, ct),
             "consultancy.project_closer" => await RunConsultancyCloserAsync(db, ct),
+            Escalations.JobKey => await RunEscalationCheckAsync(conditionsJson, db, bus, ct),
             _ => await RunSyncWatermarkAsync(jobKey, runId, db, ct)
         };
     }
@@ -462,6 +463,74 @@ public sealed class ScheduledAutomationWorker(
         }
 
         return (new { readyToCloseCount = readyToClose.Count }, false);
+    }
+
+    /// <summary>Issue #150: tell the owner first; if it is still quiet some days later, tell the Leads. One message per person per run.</summary>
+    private static async Task<(object Summary, bool PublishedNotification)> RunEscalationCheckAsync(
+        string conditionsJson,
+        PlatformDbContext db,
+        IMessageBus bus,
+        CancellationToken ct)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var thresholds = EscalationThresholds.Parse(conditionsJson);
+        var items = await Escalations.ReadAsync(db, thresholds, now, ct);
+
+        var forOwners = items.Where(i => i.OwnerUserId is not null && i.OwnerNotifiedAt is null && i.EscalatedAt is null).ToList();
+        // Nobody to tell first: straight to the Leads
+        var forLeads = items.Where(i => i.EscalatedAt is null
+            && (i.OwnerUserId is null || i.OwnerNotifiedAt <= now.AddDays(-thresholds.EscalateAfterDays))).ToList();
+
+        void Record(IEnumerable<EscalationItem> sent, string action)
+        {
+            foreach (var item in sent)
+            {
+                db.AuditLogs.Add(new SharedAuditLog
+                {
+                    Id = Guid.NewGuid(),
+                    SourceApp = "samsync",
+                    Action = action,
+                    EntitySchema = item.Kind == "Case" ? "shared" : "samsync",
+                    EntityTable = item.Kind == "Case" ? "cases" : "account_profiles",
+                    EntityId = item.Id,
+                    DiffJson = JsonSerializer.Serialize(new { item.LastUpdate, item.IdleDays, item.OwnerUserId }, JsonOptions),
+                    OccurredAt = now
+                });
+            }
+        }
+
+        static string Describe(IReadOnlyList<EscalationItem> list) => list.Count == 1
+            ? $"{list[0].AccountName}: {(list[0].Kind == "Case" ? list[0].Title : "HOT customer")} has had no update for {list[0].IdleDays} days."
+            : $"{list.Count(i => i.Kind == "Case")} open case(s) and {list.Count(i => i.Kind != "Case")} HOT customer(s) have gone without an update.";
+
+        // Issue #28: publishing saves, so the record of what was sent is written with its notification
+        foreach (var group in forOwners.GroupBy(i => i.OwnerUserId!.Value))
+        {
+            var list = group.ToList();
+            Record(list, Escalations.OwnerNotified);
+            await bus.PublishAsync("samsync", "samsync.escalation.owner", new
+            {
+                recipientUserId = group.Key,
+                title = "Needs an update",
+                message = Describe(list),
+                deepLinkUrl = list.Count == 1 ? list[0].Link : list.All(i => i.Kind != "Case") ? "/hot" : "/cases"
+            }, ct: ct);
+        }
+
+        if (forLeads.Count > 0)
+        {
+            Record(forLeads, Escalations.LeadNotified);
+            await bus.PublishAsync("samsync", "samsync.escalation.lead", new
+            {
+                recipientRoles = new[] { "Lead" },
+                title = "Escalations",
+                message = Describe(forLeads),
+                deepLinkUrl = "/reporting?tab=escalations"
+            }, ct: ct);
+        }
+
+        await db.SaveChangesAsync(ct);
+        return (new { quiet = items.Count, ownerNotices = forOwners.Count, escalated = forLeads.Count }, forOwners.Count + forLeads.Count > 0);
     }
 
     private static async Task<(object Summary, bool PublishedNotification)> RunSyncWatermarkAsync(

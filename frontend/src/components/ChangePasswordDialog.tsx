@@ -55,7 +55,7 @@ export const ChangePasswordDialog: React.FC<{ onClose: () => void }> = ({ onClos
   };
 
   return (
-    <div className="overlay-center" onClick={() => !saving && onClose()}>
+    <div className="overlay-center" data-dismiss onClick={() => !saving && onClose()}>
       <div
         className="modal pw-modal"
         role="dialog"
