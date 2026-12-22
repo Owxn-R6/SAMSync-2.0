@@ -456,8 +456,6 @@ public sealed class SupportCase
     public string State { get; set; } = "Open";
     public string ShortDescription { get; set; } = string.Empty;
     public string OpenedAt { get; set; } = string.Empty;
-    /// <summary>Issue #174: when the case closed (yyyy-MM-dd, UTC), or resolved if it has no closed date; empty while open. Read-only.</summary>
-    public string ClosedAt { get; set; } = string.Empty;
     /// <summary>A case raised with a vendor (e.g. Flexera): no ServiceNow ID, never pushed to ServiceNow.</summary>
     public bool IsVendorCase { get; set; }
     /// <summary>Where the case came from (ServiceNow, Flexera, Internal, ...). Read-only.</summary>
@@ -469,7 +467,7 @@ public sealed class SupportCase
     /// when SAMSync last saved it. Read-only; shown as "Updated" in the case tables.
     /// </summary>
     public string LastUpdatedAt { get; set; } = string.Empty;
-    /// <summary>The day a resolved or closed case was closed (yyyy-MM-dd). Null while open. Read-only.</summary>
+    /// <summary>The day a resolved or closed case was closed, else resolved (yyyy-MM-dd, UTC). Null while open. Read-only. Used by case analytics (#174) and the timeline (#178).</summary>
     public string? ClosedAt { get; set; }
     /// <summary>Issue #141: support category and subcategory, from GET /api/cases/categories. Null on a save means unchanged.</summary>
     public string? Category { get; set; }
