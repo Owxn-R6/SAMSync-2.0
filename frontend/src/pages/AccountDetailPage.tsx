@@ -19,6 +19,7 @@ import { fetchWithFallback } from '../api/client';
 import { useRole } from '../auth/RoleContext';
 import { DeleteAccountDialog, HotChangeDialog, RetireAccountDialog } from '../components/AccountLifecycleDialogs';
 import { HotHistoryTable } from '../components/HotHistoryTable';
+import { AccountTimeline } from '../components/AccountTimeline';
 import { daysBetween, MAX_HOT_TEXT_LENGTH } from '../data/hotCustomers';
 import { CommentThread } from '../components/CommentThread';
 import { PeopleListsDialog } from '../components/PeopleListsDialog';
@@ -61,7 +62,8 @@ type AccountTab =
   | 'snowatlas'
   | 'documents'
   | 'cases'
-  | 'hot';
+  | 'hot'
+  | 'timeline';
 
 const accountContactColumns: TableColumn<AccountContact>[] = [
   { key: 'name', label: 'Name', value: (c) => `${c.fullName} ${c.email ?? ''}` },
@@ -608,7 +610,17 @@ export const AccountDetailPage: React.FC = () => {
             HOT
           </button>
         )}
+        <button
+          className={`tab-btn ${tab === 'timeline' ? 'active' : ''}`}
+          onClick={() => setTab('timeline')}
+        >
+          Timeline
+        </button>
       </div>
+
+      {tab === 'timeline' && (
+        <AccountTimeline key={sourceAccount.id} accountId={sourceAccount.id} hotHistory={hotHistory} onOpenTab={setTab} />
+      )}
 
       {/* TAB 1: 3-Column Account Summary matching SAMSync_1.0.mp4 */}
       {tab === 'summary' && (

@@ -437,6 +437,8 @@ public sealed class SupportCase
     /// when SAMSync last saved it. Read-only; shown as "Updated" in the case tables.
     /// </summary>
     public string LastUpdatedAt { get; set; } = string.Empty;
+    /// <summary>The day a resolved or closed case was closed (yyyy-MM-dd). Null while open. Read-only.</summary>
+    public string? ClosedAt { get; set; }
     /// <summary>Issue #141: support category and subcategory, from GET /api/cases/categories. Null on a save means unchanged.</summary>
     public string? Category { get; set; }
     public string? Subcategory { get; set; }

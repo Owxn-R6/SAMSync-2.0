@@ -1530,6 +1530,7 @@ public sealed class PostgresSamSyncRepository(
                 ? string.Empty
                 : c.ServicenowUpdatedAt.Value.UtcDateTime.ToString("yyyy-MM-dd HH:mm"),
             LastUpdatedAt = LastActioned(c),
+            ClosedAt = ClosedOn(c),
             Category = c.Category,
             Subcategory = c.Subcategory,
             CategorySetBy = c.CategorySetBy,
@@ -1571,6 +1572,12 @@ public sealed class PostgresSamSyncRepository(
     private static string LastActioned(SharedCase c)
         => (!c.IsVendorCase && c.ServicenowUpdatedAt is { } sn ? sn : c.UpdatedAt)
             .UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>The day a resolved or closed case was closed (else resolved). Null while open, so a reopened case keeps no stale date.</summary>
+    public static string? ClosedOn(SharedCase c) =>
+        string.Equals(c.State, "Closed", StringComparison.OrdinalIgnoreCase) || string.Equals(c.State, "Resolved", StringComparison.OrdinalIgnoreCase)
+            ? (c.ClosedAt ?? c.ResolvedAt)?.ToString("yyyy-MM-dd")
+            : null;
 
     public async Task<SupportCase> CreateCaseAsync(SupportCase supportCase, string actorEmail, CancellationToken ct = default)
     {
@@ -1708,6 +1715,7 @@ public sealed class PostgresSamSyncRepository(
             ? string.Empty
             : entity.ServicenowUpdatedAt.Value.UtcDateTime.ToString("yyyy-MM-dd HH:mm");
         updated.LastUpdatedAt = LastActioned(entity);
+        updated.ClosedAt = ClosedOn(entity);
         updated.Category = entity.Category;
         updated.Subcategory = entity.Subcategory;
         updated.CategorySetBy = entity.CategorySetBy;
