@@ -975,7 +975,12 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
           <div className="card">
             <div className="card-header">
-              <h2 className="card-title">Outbound Sync Job Queue (platform.outbound_sync_jobs)</h2>
+              <div>
+                <h2 className="card-title">Outbound to ServiceNow (not sent)</h2>
+                <p style={{ fontSize: 12, color: 'var(--muted)', margin: 0 }}>
+                  Sending is disabled. These are the requests SAMSync would make, kept for review.
+                </p>
+              </div>
               <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                 <select
                   aria-label="Filter outbound job status"
@@ -983,7 +988,7 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
                   value={jobStatusFilter}
                   onChange={(e) => setJobStatusFilter(e.target.value)}
                 >
-                  {['All', 'Pending', 'Processing', 'Succeeded', 'Failed', 'DeadLetter'].map((s) => (
+                  {['All', 'Pending', 'Processing', 'Succeeded', 'Failed', 'DeadLetter', 'NotSent'].map((s) => (
                     <option key={s} value={s}>
                       {s}
                     </option>
@@ -1052,9 +1057,15 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
                         <div className="mono" style={{ fontSize: 11.5, color: 'var(--muted)' }}>
                           {j.externalId || 'Pending ID'}
                         </div>
+                        <details>
+                          <summary>Payload</summary>
+                          <pre style={{ fontSize: 11.5, whiteSpace: 'pre-wrap', maxWidth: 360 }}>{j.payloadJson}</pre>
+                        </details>
                       </td>
                       <td>
-                        <span className={`pill ${statusPillClass(j.status)}`}>{j.status}</span>
+                        <span className={`pill ${statusPillClass(j.status)}`}>
+                          {j.status === 'NotSent' ? 'Not sent: sending disabled' : j.status}
+                        </span>
                       </td>
                       <td className="mono tabular">
                         {j.retryCount} / {j.maxRetries}

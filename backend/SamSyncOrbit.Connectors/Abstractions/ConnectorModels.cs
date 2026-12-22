@@ -91,7 +91,8 @@ public sealed record ConnectorOutboundResult(
     int? HttpStatusCode,
     string? ResponseJson,
     string? Message = null,
-    bool BlockedBySsrf = false);
+    bool BlockedBySsrf = false,
+    bool SendingDisabled = false);
 
 /// <summary>Outcome of swapping a sign-in code for tokens. Only the refresh token is kept; the message never holds a token.</summary>
 public sealed record OAuthCodeExchangeResult(

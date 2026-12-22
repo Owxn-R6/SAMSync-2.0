@@ -842,6 +842,7 @@ export const DB_MIGRATIONS: MigrationRow[] = [
   { script: 'db/045_one_built_in_rule_per_job.sql', scope: 'Pending release', summary: 'Allows one built-in automation rule per job; any duplicate is switched off and kept as a custom rule. Safe to re-run.' },
   { script: 'db/046_contact_stakeholders.sql', scope: 'Pending release', summary: 'Stakeholder role and influence on contacts. Run before the new code.' },
   { script: 'db/047_escalation_engine_grants.sql', scope: 'Pending release', summary: 'Lets the automation engine read HOT customers and their owners for escalations (issue #150). Grants only; safe to re-run.' },
+  { script: 'db/048_servicenow_not_sent.sql', scope: 'Pending release', summary: 'ServiceNow requests are kept as NotSent (nothing is sent) and the placeholder servicenow.cases job is removed. Run before the new code.' },
   { script: 'AdminSchemaBootstrapService.cs', scope: 'Startup Safety Net', summary: 'Idempotently verifies 011 and 012 objects + role grants on Admin.Api PostgreSQL startup.' },
 ];
 
