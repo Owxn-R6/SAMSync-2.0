@@ -258,6 +258,8 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
         {
             e.ToTable("documents", "samsync");
             e.HasKey(x => x.Id);
+            // Declared so EF inserts the generated file before rows that point at it (FK in db/002, db/013).
+            e.HasOne<PlatformGeneratedFile>().WithMany().HasForeignKey(x => x.GeneratedFileId).OnDelete(DeleteBehavior.SetNull);
             e.Property(x => x.TotalConsultancyDays).HasComputedColumnSql("in_hours_days + out_of_hours_days", stored: true);
             e.Property(x => x.SupportCases12m).HasColumnName("support_cases_12m");
             e.Property(x => x.IncludedProductIdsJson).HasColumnType("jsonb");
@@ -480,6 +482,8 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
         {
             e.ToTable("document_snapshots", "shared");
             e.HasKey(x => x.Id);
+            // Declared so EF inserts the generated file before rows that point at it (FK in db/002, db/013).
+            e.HasOne<PlatformGeneratedFile>().WithMany().HasForeignKey(x => x.GeneratedFileId).OnDelete(DeleteBehavior.SetNull);
             e.Property(x => x.DataSnapshotJson).HasColumnType("jsonb");
             e.Property(x => x.RenderedHtmlSha256).HasColumnName("rendered_html_sha256");
             e.Ignore(x => x.VersionLabel);
