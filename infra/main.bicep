@@ -35,6 +35,12 @@ param devClientIp string = ''
 @description('Minimum container replicas (0 = scale to zero for $0 Dev)')
 param minReplicas int = 0
 
+@description('vCPU for each SAMSync, ORBIT, admin console and engine app. Container Apps pairs it with memory at 1 vCPU : 2 GiB')
+param appCpu string = '0.25'
+
+@description('Memory for the same apps')
+param appMemory string = '0.5Gi'
+
 @description('Keep the user-facing apps (SAMSync API and site, ORBIT API and site, admin console) at one warm replica during working hours, so the first visit of the day does not wait for a cold start. Outside these hours they still scale to zero.')
 param keepWarmDuringWorkHours bool = false
 
@@ -171,10 +177,18 @@ var ghcrSecrets = !empty(ghcrPassword) ? [
   }
 ] : []
 
-// Liveness and readiness for an app. No startup probe is listed, so Container Apps keeps its own, which allows for a slow first start.
+// Startup, liveness and readiness for an app. Liveness and readiness wait until startup has passed.
+// Container Apps caps failureThreshold at 10, so periodSeconds sets how long a slow start may take (about 100 seconds).
 // An empty path means a plain port check: for liveness where health needs the database (a restart wouldn't fix that),
 // and for readiness where a request would be passed on to another app and stop it scaling to zero.
-func appProbes(port int, readinessPath string, livenessPath string) array => [
+func appProbes(port int, readinessPath string, livenessPath string, startupPeriodSeconds int) array => [
+  {
+    type: 'Startup'
+    tcpSocket: { port: port }
+    initialDelaySeconds: 1
+    periodSeconds: startupPeriodSeconds
+    failureThreshold: 10
+  }
   union(
     {
       type: 'Liveness'
@@ -571,11 +585,11 @@ resource samsyncApiApp 'Microsoft.App/containerApps@2024-03-01' = {
       containers: [
         {
           name: 'samsync-api'
-          probes: appProbes(8080, '/api/health', '')
+          probes: appProbes(8080, '/api/health', '', 10)
           image: samsyncApiImage
           resources: {
-            cpu: json('0.25')
-            memory: '0.5Gi'
+            cpu: json(appCpu)
+            memory: appMemory
           }
           env: concat(
             [
@@ -697,11 +711,11 @@ resource samsyncSiteApp 'Microsoft.App/containerApps@2024-03-01' = {
       containers: [
         {
           name: 'samsync-site'
-          probes: appProbes(8080, '/', '/')
+          probes: appProbes(8080, '/', '/', 10)
           image: samsyncSiteImage
           resources: {
-            cpu: json('0.25')
-            memory: '0.5Gi'
+            cpu: json(appCpu)
+            memory: appMemory
           }
           env: [
             {
@@ -784,11 +798,11 @@ resource notifyEngineApp 'Microsoft.App/containerApps@2024-03-01' = {
       containers: [
         {
           name: 'notify-engine'
-          probes: appProbes(8080, '/health', '')
+          probes: appProbes(8080, '/health', '', 10)
           image: notifyEngineImage
           resources: {
-            cpu: json('0.25')
-            memory: '0.5Gi'
+            cpu: json(appCpu)
+            memory: appMemory
           }
           env: concat(
             [
@@ -921,11 +935,11 @@ resource autoEngineApp 'Microsoft.App/containerApps@2024-03-01' = {
       containers: [
         {
           name: 'auto-engine'
-          probes: appProbes(8080, '/health', '')
+          probes: appProbes(8080, '/health', '', 10)
           image: autoEngineImage
           resources: {
-            cpu: json('0.25')
-            memory: '0.5Gi'
+            cpu: json(appCpu)
+            memory: appMemory
           }
           env: concat(
             [
@@ -1060,12 +1074,18 @@ resource pdfRendererApp 'Microsoft.App/containerApps@2024-03-01' = {
             cpu: json('1.0')
             memory: '2.0Gi'
           }
-          probes: appProbes(3000, '/health', '/health')
+          probes: appProbes(3000, '/health', '/health', 10)
         }
       ]
       scale: {
         minReplicas: minReplicas
         maxReplicas: environmentName == 'dev' ? 1 : 3
+        rules: [
+          {
+            name: 'http-requests'
+            http: { metadata: { concurrentRequests: '5' } } // each request is a Chromium render
+          }
+        ]
       }
     }
   }
@@ -1329,10 +1349,10 @@ resource orbitApiApp 'Microsoft.App/containerApps@2024-03-01' = if (enableOrbit)
           name: 'orbit-api'
           image: orbitApiImage
           resources: {
-            cpu: json('0.25')
-            memory: '0.5Gi'
+            cpu: json(appCpu)
+            memory: appMemory
           }
-          probes: appProbes(8080, '/health', '/health')
+          probes: appProbes(8080, '/health', '/health', 10)
           env: concat(
             [
               {
@@ -1456,11 +1476,11 @@ resource orbitSiteApp 'Microsoft.App/containerApps@2024-03-01' = if (enableOrbit
       containers: [
         {
           name: 'orbit-site'
-          probes: appProbes(8080, '', '')
+          probes: appProbes(8080, '', '', 10)
           image: orbitSiteImage
           resources: {
-            cpu: json('0.25')
-            memory: '0.5Gi'
+            cpu: json(appCpu)
+            memory: appMemory
           }
           env: [
             {
@@ -1519,7 +1539,7 @@ resource n8nApp 'Microsoft.App/containerApps@2024-03-01' = if (enableVisualWorkf
       containers: [
         {
           name: 'n8n'
-          probes: appProbes(5678, '/healthz/readiness', '/healthz')
+          probes: appProbes(5678, '/healthz/readiness', '/healthz', 30)
           image: n8nImage
           resources: {
             cpu: json('0.5')
@@ -1722,10 +1742,10 @@ resource adminApp 'Microsoft.App/containerApps@2024-03-01' = if (enableAdminCons
           name: 'samsync-admin'
           image: adminImage
           resources: {
-            cpu: json('0.25')
-            memory: '0.5Gi'
+            cpu: json(appCpu)
+            memory: appMemory
           }
-          probes: appProbes(8080, '/api/health', '/api/health')
+          probes: appProbes(8080, '/api/health', '/api/health', 10)
           env: concat(
             [
               {

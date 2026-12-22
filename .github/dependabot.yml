@@ -1,0 +1,14 @@
+# The base images are pinned by digest, so something has to move the pins when they're patched
+version: 2
+updates:
+  - package-ecosystem: docker
+    directories:
+      - /backend/*
+      - /frontend
+      - /orbit
+      - /orbit-frontend
+    schedule:
+      interval: weekly
+    groups:
+      base-images:
+        patterns: ['*']

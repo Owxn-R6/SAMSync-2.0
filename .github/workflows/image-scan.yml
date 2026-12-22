@@ -1,0 +1,60 @@
+name: Image scan (Trivy)
+
+# Issue #39. Builds each container image and reports HIGH/CRITICAL vulnerabilities in it. Nothing is pushed.
+# Report-only for now: findings never fail the run (exit-code 0). An image that doesn't build, or runs as root, does.
+# Only on pull requests that change how an image is built, and weekly for newly published vulnerabilities.
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - '**/Dockerfile'
+      - '**/.dockerignore'
+      - .github/workflows/image-scan.yml
+  schedule:
+    - cron: '0 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: image-scan-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scan:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # KEEP IN STEP with the image lists in build-containers.yml and orbit-build.yml
+        include:
+          - { name: samsync-api, context: backend, dockerfile: backend/SamSync.Api/Dockerfile }
+          - { name: samsync-notifications, context: backend, dockerfile: backend/SamSync.Notifications/Dockerfile }
+          - { name: samsync-automation, context: ., dockerfile: backend/SamSync.Automation/Dockerfile }
+          - { name: samsync-flexera-cases, context: backend, dockerfile: backend/SamSync.FlexeraCases/Dockerfile }
+          - { name: samsync-site, context: frontend, dockerfile: frontend/Dockerfile }
+          - { name: samsync-admin, context: ., dockerfile: backend/Admin.Api/Dockerfile }
+          - { name: orbit-api, context: orbit, dockerfile: orbit/Dockerfile }
+          - { name: orbit-site, context: orbit-frontend, dockerfile: orbit-frontend/Dockerfile }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build
+        run: docker build -f ${{ matrix.dockerfile }} -t scan ${{ matrix.context }}
+      - name: Check it doesn't run as root
+        run: |
+          user=$(docker image inspect -f '{{.Config.User}}' scan)
+          echo "User: '$user'"
+          case "$user" in ''|0|root|0:*|root:*) echo "::error::The image runs as root"; exit 1 ;; esac
+      # Pinned to a commit: this action's version tags were hijacked in March 2026
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: scan
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          exit-code: '0'
