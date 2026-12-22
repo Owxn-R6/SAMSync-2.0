@@ -69,7 +69,20 @@ public sealed partial class ShowWhenRule
 
     /// <summary>Checks every block's rule; returns the first problem or null.</summary>
     public static string? ValidateBlocks(IEnumerable<DocumentBlock>? blocks, string where)
-        => (blocks ?? []).Select((b, i) => Validate(b?.ShowWhen, $"{where} block {i + 1}")).FirstOrDefault(e => e is not null);
+        => (blocks ?? []).Select((b, i) => ValidateBlock(b, $"{where} block {i + 1}")).FirstOrDefault(e => e is not null);
+
+    private static string? ValidateBlock(DocumentBlock? block, string where)
+    {
+        if (block is null) return null;
+        if (block.StaticRows?.Any(r => r is null || r.Cells is null) ?? false)
+            return $"{where}: staticRows can't hold empty entries.";
+
+        return new[] { block.ShowWhen }
+            .Concat((block.StaticRows ?? []).Select(r => r.ShowWhen))
+            .Concat((block.Columns ?? []).Select(c => c?.ShowWhen))
+            .Select(rule => Validate(rule, where))
+            .FirstOrDefault(e => e is not null);
+    }
 
     /// <summary>Checks every section and block rule in a template; returns the first problem or null.</summary>
     public static string? ValidateSchema(DocumentTemplateSchema schema)

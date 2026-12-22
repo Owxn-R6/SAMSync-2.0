@@ -38,7 +38,7 @@ public sealed partial class DocumentHtmlRenderer
             }
 
             // A section whose blocks are all hidden by their rules is left out, TOC entry included.
-            var blocks = section.Blocks.Where(b => ShowWhenRule.Matches(b.ShowWhen, context.Answers)).ToList();
+            var blocks = section.Blocks.Where(b => b.IsShown(context.Answers)).ToList();
             if (section.Blocks.Count > 0 && blocks.Count == 0)
             {
                 continue;
@@ -386,6 +386,13 @@ public sealed partial class DocumentHtmlRenderer
             sb.Append($"<h2>{InterpolateEncoded(block.Title, ctx)}</h2>");
         }
 
+        // Columns with a failing rule are dropped from the header, cells and totals alike.
+        var columns = (block.Columns ?? []).Where(c => ShowWhenRule.Matches(c.ShowWhen, ctx.Answers)).ToList();
+        if (block.StaticRows is { Count: > 0 })
+        {
+            return sb.Append(RenderTemplateRows(block, columns, ctx)).ToString();
+        }
+
         var rows = ctx.GetCollection(block.CollectionPath);
         if (rows.Count == 0)
         {
@@ -394,7 +401,6 @@ public sealed partial class DocumentHtmlRenderer
             return sb.ToString();
         }
 
-        var columns = block.Columns ?? [];
         if (columns.Count == 0)
         {
             return sb.ToString();
@@ -404,16 +410,7 @@ public sealed partial class DocumentHtmlRenderer
         var nestedPath = block.NestedCollectionPath;
         var nestedCols = block.NestedColumns;
 
-        sb.Append("<table class=\"doc-table repeating-table\"><thead><tr>");
-        foreach (var col in columns)
-        {
-            var trimmedWidth = col.Width?.Trim();
-            var styleAttr = !string.IsNullOrEmpty(trimmedWidth) && SafeColumnWidthRegex().IsMatch(trimmedWidth)
-                ? $" style=\"width:{trimmedWidth};\""
-                : string.Empty;
-            sb.Append($"<th{styleAttr}>{WebUtility.HtmlEncode(col.Header)}</th>");
-        }
-        sb.Append("</tr></thead><tbody>");
+        AppendTableHead(sb, columns);
 
         foreach (var row in rows)
         {
@@ -473,6 +470,70 @@ public sealed partial class DocumentHtmlRenderer
             {
                 var cell = i == totalIdx
                     ? total.ToString("0.##", CultureInfo.InvariantCulture)
+                    : i == 0 ? WebUtility.HtmlEncode(label) : string.Empty;
+                sb.Append($"<td><strong>{cell}</strong></td>");
+            }
+            sb.Append("</tr>");
+        }
+
+        sb.Append("</tbody></table>");
+        return sb.ToString();
+    }
+
+    private static void AppendTableHead(StringBuilder sb, IReadOnlyList<RepeatingTableColumn> columns)
+    {
+        sb.Append("<table class=\"doc-table repeating-table\"><thead><tr>");
+        foreach (var col in columns)
+        {
+            var trimmedWidth = col.Width?.Trim();
+            var styleAttr = !string.IsNullOrEmpty(trimmedWidth) && SafeColumnWidthRegex().IsMatch(trimmedWidth)
+                ? $" style=\"width:{trimmedWidth};\""
+                : string.Empty;
+            sb.Append($"<th{styleAttr}>{WebUtility.HtmlEncode(col.Header)}</th>");
+        }
+        sb.Append("</tr></thead><tbody>");
+    }
+
+    private string RenderTemplateRows(DocumentBlock block, IReadOnlyList<RepeatingTableColumn> columns, DocumentRenderContext ctx)
+    {
+        if (columns.Count == 0) return string.Empty;
+
+        var sb = new StringBuilder();
+        AppendTableHead(sb, columns);
+        var totals = new decimal[columns.Count];
+        var number = 0;
+
+        foreach (var row in block.StaticRows!.Where(r => r is not null && ShowWhenRule.Matches(r.ShowWhen, ctx.Answers)))
+        {
+            if (row.Band is not null)
+            {
+                sb.Append($"<tr class=\"band-row\"><td colspan=\"{columns.Count}\"><strong>{InterpolateEncoded(row.Band, ctx)}</strong></td></tr>");
+                continue;
+            }
+
+            number++;
+            sb.Append("<tr>");
+            for (var i = 0; i < columns.Count; i++)
+            {
+                var field = columns[i].Field;
+                var value = !string.IsNullOrWhiteSpace(block.RefPrefix) && field == "ref"
+                    ? $"{block.RefPrefix}{number:000}"
+                    : InterpolatePlain(row.Cells?.GetValueOrDefault(field), ctx);
+                if (decimal.TryParse(value, NumberStyles.Number, CultureInfo.InvariantCulture, out var d)) totals[i] += d;
+                sb.Append($"<td>{WebUtility.HtmlEncode(value).Replace("\n", "<br />")}</td>");
+            }
+            sb.Append("</tr>");
+        }
+
+        bool IsTotalled(RepeatingTableColumn c) => c.Total || string.Equals(c.Field, block.TotalField, StringComparison.OrdinalIgnoreCase);
+        if (columns.Any(IsTotalled))
+        {
+            var label = string.IsNullOrWhiteSpace(block.TotalLabel) ? "Total" : block.TotalLabel;
+            sb.Append("<tr class=\"total-row\">");
+            for (var i = 0; i < columns.Count; i++)
+            {
+                var cell = IsTotalled(columns[i])
+                    ? totals[i].ToString("0.##", CultureInfo.InvariantCulture)
                     : i == 0 ? WebUtility.HtmlEncode(label) : string.Empty;
                 sb.Append($"<td><strong>{cell}</strong></td>");
             }
@@ -969,6 +1030,7 @@ public sealed partial class DocumentHtmlRenderer
             .nested-subtable { margin: 4px 0 0 0; font-size: 10.5px; }
             .nested-subtable th { background-color: {{palette.Secondary}}; }
             .nested-title { font-weight: 600; color: {{palette.Primary}}; margin-bottom: 4px; font-size: 11px; }
+            .band-row td { background-color: #f3f4f6; }
             .row-footer td { background-color: #f8fafc; font-size: 11px; color: {{palette.Muted}}; }
             .kpi-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
             .kpi-card { border: 1px solid #d1d5db; border-top: 3px solid {{palette.Primary}}; padding: 8px 10px; background: #f9fafb; page-break-inside: avoid; break-inside: avoid; }

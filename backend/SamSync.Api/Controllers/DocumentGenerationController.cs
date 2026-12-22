@@ -1219,11 +1219,20 @@ public sealed partial class DocumentGenerationController(
         {
             // Hidden blocks don't print, so their tokens can't be missing.
             if (!ShowWhenRule.Matches(section.ShowWhen, ctx.Answers)) continue;
-            foreach (var block in section.Blocks.Where(b => ShowWhenRule.Matches(b.ShowWhen, ctx.Answers)))
+            foreach (var block in section.Blocks.Where(b => b.IsShown(ctx.Answers)))
             {
                 CheckTokens(block.Title, ctx, missing);
                 CheckTokens(block.Subtitle, ctx, missing);
                 CheckTokens(block.BodyTemplate, ctx, missing);
+
+                var shownFields = (block.Columns ?? []).Where(c => ShowWhenRule.Matches(c.ShowWhen, ctx.Answers)).Select(c => c.Field).ToHashSet();
+                foreach (var row in (block.StaticRows ?? []).Where(r => r is not null && ShowWhenRule.Matches(r.ShowWhen, ctx.Answers)))
+                {
+                    foreach (var cell in (row.Cells ?? []).Where(c => shownFields.Contains(c.Key)))
+                    {
+                        CheckTokens(cell.Value, ctx, missing);
+                    }
+                }
                 if (block.MetadataPairs is not null)
                 {
                     foreach (var pair in block.MetadataPairs)
