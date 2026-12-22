@@ -290,7 +290,7 @@ export const DatabaseSchemaDiagram: React.FC<DatabaseSchemaDiagramProps> = ({
 
         {schemaCard('shared', 'shared.* (30 tables + views)', 'accounts · cases · renewals · document versions', 270, 22, 340, 86, 'var(--green-fg)')}
         {schemaCard('samsync', 'samsync.* (20 tables)', 'documents · tasks · calendar · activities', 28, 142, 276, 80, 'var(--info-fg)')}
-        {schemaCard('orbit', 'orbit.* (11 tables)', 'platform_checks · signals · metrics_daily · qbr', 576, 142, 276, 80, 'var(--amber-fg)')}
+        {schemaCard('orbit', 'orbit.* (9 tables)', 'platform_checks · signals · metrics_daily · qbr', 576, 142, 276, 80, 'var(--amber-fg)')}
         {schemaCard('platform', 'platform.* (10 tables)', 'connection_secrets (isolated) · outbound_sync_jobs · test_logs', 250, 230, 380, 72, 'var(--accent)')}
       </svg>
     </div>
