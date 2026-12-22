@@ -142,7 +142,7 @@ export const HomePage: React.FC = () => {
     .sort((a, b) => a.endDate.localeCompare(b.endDate))
     .slice(0, 4);
   // Issue #136: renewal follow-ups due in the next 14 days or overdue, most overdue first
-  const soon = new Date(now.getTime() + 14 * 86_400_000).toISOString().slice(0, 10);
+  const soon = localDate(new Date(now.getTime() + 14 * 86_400_000));
   const renewalActions = renewals
     .filter((r) => renewalNeedsFollowUp(r) && r.nextActionDue! <= soon)
     .sort((a, b) => a.nextActionDue!.localeCompare(b.nextActionDue!));

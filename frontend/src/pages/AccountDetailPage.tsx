@@ -1006,7 +1006,7 @@ export const AccountDetailPage: React.FC = () => {
                             {ren.nextActionDue && (
                               <>
                                 {' '}by{' '}
-                                <span className={ren.nextActionDue < new Date().toISOString().slice(0, 10) ? 'badge badge-red' : 'mono-id'}>
+                                <span className={ren.nextActionDue < localDate() ? 'badge badge-red' : 'mono-id'}>
                                   {ren.nextActionDue}
                                 </span>
                               </>

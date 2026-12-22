@@ -8,6 +8,7 @@ import { ConsultancyTask } from '../types';
 import { SavedViews } from '../components/SavedViews';
 import { MineToggle } from '../components/MineToggle';
 import { isMyTask, useMe } from '../data/mine';
+import { localDate } from '../utils/localDate';
 
 const taskColumns: TableColumn<ConsultancyTask>[] = [
   { key: 'task', label: 'Task Name', value: (t) => t.taskName },
@@ -25,7 +26,7 @@ export const isTaskOverdue = (t: ConsultancyTask, today: string): boolean =>
 export const TasksPage: React.FC = () => {
   const { tasks } = useSamSyncData();
   const [statusFilter, setStatusFilter] = useState('All');
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localDate();
 
   const [mineOnly, setMineOnly] = useState(false);
   const me = useMe();

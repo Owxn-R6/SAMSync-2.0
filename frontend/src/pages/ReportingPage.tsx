@@ -11,6 +11,7 @@ import { SavedViews } from '../components/SavedViews';
 import { escapeCsvCell } from '../utils/csv';
 import { daysUntil, primaryRenewal } from '../utils/renewals';
 import { CaseAnalyticsReport } from './CaseAnalyticsReport';
+import { localDate } from '../utils/localDate';
 
 interface ReportRow {
   accountId: string;
@@ -49,7 +50,7 @@ export const ReportingPage: React.FC = () => {
   const [expiredFilter, setExpiredFilter] = useState<'All' | 'Expired' | 'Active'>('All');
 
   const rows = useMemo((): ReportRow[] => {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = localDate();
     return accounts.map((acc) => {
       const prods = accountProducts.filter((p) => p.accountId === acc.id);
       const accRenewals = renewals.filter((r) => r.accountId === acc.id);

@@ -4,6 +4,7 @@ import { useSamSyncData } from '../context/SamSyncDataContext';
 import { buildAccountTimeline, TIMELINE_TYPES, TimelineEntry, TimelineType } from '../data/accountTimeline';
 import { HotCustomerPeriod } from '../types';
 import { formatTableDate } from '../utils/tableControls';
+import { localDate } from '../utils/localDate';
 
 export const TIMELINE_PAGE = 50;
 
@@ -28,7 +29,7 @@ export const AccountTimeline: React.FC<Props> = ({ accountId, hotHistory, onOpen
       buildAccountTimeline(
         accountId,
         { cases, hotHistory, renewals, projects, documents, notes },
-        new Date().toISOString().slice(0, 10),
+        localDate(),
       ),
     [accountId, cases, hotHistory, renewals, projects, documents, notes],
   );

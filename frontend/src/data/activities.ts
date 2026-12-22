@@ -1,4 +1,5 @@
 import { AccountActivity } from '../types';
+import { localDate } from '../utils/localDate';
 
 /** KEEP IN STEP with AccountItemValidation.ActivityTypes and the check in db/039. */
 export const ACTIVITY_TYPES = ['Call', 'Meeting', 'Email', 'QBR', 'Workshop', 'Site visit', 'Other'] as const;
@@ -9,7 +10,7 @@ export const NO_TOUCH_DAYS = [30, 60, 90] as const;
 export const FOLLOW_UP_WINDOW_DAYS = 7;
 
 export function isoDay(now: Date, offsetDays = 0): string {
-  return new Date(now.getTime() + offsetDays * 86_400_000).toISOString().slice(0, 10);
+  return localDate(new Date(now.getTime() + offsetDays * 86_400_000));
 }
 
 /** True when the last activity is at least `days` old, or there has never been one. */
