@@ -940,6 +940,17 @@ public sealed class PostgresSamSyncRepository(
             TemplateId = d.TemplateId,
             CustomFieldsJson = string.IsNullOrWhiteSpace(d.CustomFieldsJson) ? "{}" : d.CustomFieldsJson,
             FrozenSnapshotId = d.FrozenSnapshotId,
+            Review = d.ReviewStatus is null ? null : new DocumentReview
+            {
+                Status = d.ReviewStatus,
+                SubmittedByUserId = d.ReviewSubmittedByUserId,
+                SubmittedBy = d.ReviewSubmittedByUserId is Guid sb && users.TryGetValue(sb, out var sbn) ? sbn : null,
+                SubmittedAt = d.ReviewSubmittedAt?.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture),
+                ReviewedBy = d.ReviewedByUserId is Guid rb && users.TryGetValue(rb, out var rbn) ? rbn : null,
+                ReviewedAt = d.ReviewedAt?.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture),
+                Note = d.ReviewNote,
+                SnapshotId = d.ReviewSnapshotId,
+            },
             Sections = DeserializeObject<DocumentSections>(d.SectionFlagsJson) ?? new DocumentSections(),
             Content = DocumentContentMapper.ToContent(d, recsByDoc[d.Id])
         }).ToList();
@@ -1033,6 +1044,7 @@ public sealed class PostgresSamSyncRepository(
         {
             return new DocumentUpdateResult(DocumentMutationStatus.FrozenConflict, null, entity.FrozenSnapshotId);
         }
+        if (entity.ReviewStatus == "In review") return new DocumentUpdateResult(DocumentMutationStatus.InReview);
 
         DocumentContentMapper.NormalizeAliases(updated);
         var actor = await FindUserByEmailAsync(actorEmail, ct);

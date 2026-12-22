@@ -332,6 +332,18 @@ export interface AtlasSettings {
   historicSoftwareUsageMeteringMonths: number;
 }
 
+/** Issue #137: a document's review state and sign-off. */
+export interface DocumentReview {
+  status: 'In review' | 'Changes requested' | 'Approved';
+  submittedBy?: string | null;
+  submittedByUserId?: string | null;
+  submittedAt?: string | null;
+  reviewedBy?: string | null;
+  reviewedAt?: string | null;
+  note?: string | null;
+  snapshotId?: string | null;
+}
+
 export interface SamDocument {
   id: string;
   documentName: string;
@@ -353,6 +365,8 @@ export interface SamDocument {
   templateId?: string | null;
   customFieldsJson?: string;
   frozenSnapshotId?: string | null;
+  /** Issue #137: review state and sign-off. Read-only; changed through the review endpoints. */
+  review?: DocumentReview | null;
   generatedFileName: string;
   orderReference: string;
   purchaseOrderNumber: string;

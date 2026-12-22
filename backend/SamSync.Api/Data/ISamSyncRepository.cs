@@ -38,7 +38,9 @@ public enum DocumentMutationStatus
 {
     Success,
     NotFound,
-    FrozenConflict
+    FrozenConflict,
+    /// <summary>Issue #137: the document is with a reviewer, so it can't change until it's approved or returned.</summary>
+    InReview
 }
 
 public sealed record DocumentUpdateResult(
