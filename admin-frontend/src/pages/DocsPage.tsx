@@ -671,7 +671,7 @@ export const DocsPage: React.FC<DocsPageProps> = ({ health, onToast }) => {
                   <div className="doc-callout info">
                     <Terminal size={16} />
                     <div>
-                      <strong>Windows PowerShell 5.1 &amp; Secret Hygiene:</strong> All snippets use PowerShell 5.1 syntax (semicolons instead of <code>&amp;&amp;</code>, and <code>RandomNumberGenerator.Create().GetBytes(...)</code> instead of <code>.Fill(...)</code>). Never echo secrets into logs or chat.
+                      <strong>Windows PowerShell 5.1 &amp; Secret Hygiene:</strong> All snippets use PowerShell 5.1 syntax (semicolons instead of <code>&amp;&amp;</code>, and <code>RandomNumberGenerator.Create().GetBytes(...)</code> instead of <code>.Fill(...)</code>). Never echo secrets into logs or chat. Step-by-step <a href="https://github.com/Owxn-R6/SAMSync-2.0/tree/main/docs/runbooks" target="_blank" rel="noreferrer">operations runbooks</a> cover outages, rollback, restore and key rotation.
                     </div>
                   </div>
                   {RUNBOOK_COMMANDS.map((item) => (
