@@ -97,7 +97,7 @@ export const ReleaseCapturePage: React.FC = () => {
             <ArrowLeft size={15} /> Home
           </Link>
           <span style={{ color: 'var(--muted)' }}>/</span>
-          <strong style={{ fontSize: 15 }}>Sync release notes</strong>
+          <h1 style={{ fontSize: 15, margin: 0 }}>Sync release notes</h1>
           {saved && <span className="badge badge-green">Saved</span>}
         </div>
         {preview && (

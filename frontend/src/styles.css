@@ -32,9 +32,9 @@
   --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.06);
   --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.12);
   --green-bg: rgba(22, 163, 74, 0.1);
-  --green-fg: #15803d;
+  --green-fg: #126e34;
   --amber-bg: rgba(217, 119, 6, 0.11);
-  --amber-fg: #b45309;
+  --amber-fg: #a34a07;
   --red-bg: rgba(220, 38, 38, 0.1);
   --red-fg: #b91c1c;
   --blue-bg: rgba(20, 21, 26, 0.06);
@@ -164,6 +164,53 @@ textarea {
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+
+/* The purple outline is too faint on the purple sidebar */
+.sidebar :focus-visible {
+  outline-color: var(--sidebar-text);
+}
+
+/* Text inputs that drop their own outline: show focus on the box around them */
+.cmdk-input:focus-visible,
+.notif-picker-search input:focus-visible {
+  box-shadow: 0 0 0 2px var(--accent-secondary);
+}
+
+button.table-link {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+}
+
+.skip-link {
+  position: absolute;
+  left: -999px;
+  z-index: 1000;
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: var(--surface-solid);
+  color: var(--text);
+}
+
+.skip-link:focus {
+  left: 8px;
+  top: 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 .sr-only {
@@ -421,7 +468,7 @@ abbr[title] {
 }
 
 .nav-item.active svg {
-  color: var(--accent);
+  color: var(--accent-secondary);
 }
 
 .sidebar.collapsed .nav-item {
@@ -774,7 +821,6 @@ abbr[title] {
 a.plat-item:hover,
 a.plat-item:focus-visible {
   background: var(--nav-hover);
-  outline: none;
 }
 
 .plat-item.here {
@@ -788,7 +834,7 @@ a.plat-item:focus-visible {
 }
 
 .plat-item.here > svg {
-  color: var(--accent);
+  color: var(--accent-secondary);
 }
 
 /* Each platform's own logo, as a 32px tile */
@@ -1041,7 +1087,7 @@ a.plat-item:focus-visible {
 }
 
 .breadcrumb-link:hover {
-  color: var(--accent);
+  color: var(--accent-secondary);
   text-decoration: underline;
 }
 
@@ -1360,7 +1406,8 @@ a.kpi-card:has(.kpi-value):hover {
 .select:focus,
 .textarea:focus {
   border-color: var(--accent);
-  outline: none;
+  /* Transparent outline still shows in Windows high contrast */
+  outline: 2px solid transparent;
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
@@ -1481,7 +1528,7 @@ a.kpi-card:has(.kpi-value):hover {
 }
 
 .table-link:hover {
-  color: var(--accent);
+  color: var(--accent-secondary);
   text-decoration: underline;
 }
 
@@ -2266,7 +2313,7 @@ table.data-table tbody tr:focus-within {
 }
 
 .auth-link-btn:hover:not(:disabled) {
-  color: var(--accent);
+  color: var(--accent-secondary);
   text-decoration: underline;
 }
 
@@ -2803,7 +2850,7 @@ table.data-table tbody tr:focus-within {
 
 .notif-tab.active {
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-secondary);
   border-color: var(--accent);
 }
 
@@ -2972,7 +3019,7 @@ table.data-table tbody tr:focus-within {
 .notif-audience-btn.active {
   border-color: var(--accent);
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-secondary);
 }
 
 .notif-picker-box {
@@ -3074,7 +3121,7 @@ table.data-table tbody tr:focus-within {
 .notif-role-chip.active {
   border-color: var(--accent);
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-secondary);
 }
 
 .notif-channels-row {
@@ -3106,7 +3153,7 @@ table.data-table tbody tr:focus-within {
 
 .auto-tab.active {
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-secondary);
   border-color: var(--accent);
 }
 
@@ -3635,11 +3682,14 @@ table.data-table tbody tr:focus-within {
 .cal-tone-red { color: var(--red-fg); background: var(--red-bg); border-color: rgba(220, 38, 38, 0.25); }
 .cal-tone-amber { color: var(--amber-fg); background: var(--amber-bg); border-color: rgba(217, 119, 6, 0.28); }
 .cal-tone-accent { color: var(--accent-secondary); background: var(--accent-soft); border-color: rgba(122, 63, 241, 0.35); }
-.cal-tone-indigo { color: #6366f1; background: rgba(99, 102, 241, 0.12); border-color: rgba(99, 102, 241, 0.28); }
+.cal-tone-indigo { color: #4338ca; background: rgba(99, 102, 241, 0.12); border-color: rgba(99, 102, 241, 0.28); }
 .cal-tone-green { color: var(--green-fg); background: var(--green-bg); border-color: rgba(22, 163, 74, 0.28); }
-.cal-tone-blue { color: #38bdf8; background: rgba(56, 189, 248, 0.12); border-color: rgba(56, 189, 248, 0.28); }
-.cal-tone-pink { color: var(--logo-signal-chrome); background: rgba(224, 82, 179, 0.12); border-color: rgba(224, 82, 179, 0.3); }
+.cal-tone-blue { color: #0369a1; background: rgba(56, 189, 248, 0.12); border-color: rgba(56, 189, 248, 0.28); }
+.cal-tone-pink { color: #9d1a75; background: rgba(224, 82, 179, 0.12); border-color: rgba(224, 82, 179, 0.3); }
 .cal-tone-gray { color: var(--gray-fg); background: var(--gray-bg); border-color: var(--border-strong); }
+[data-theme='dark'] .cal-tone-indigo { color: #a5b4fc; }
+[data-theme='dark'] .cal-tone-blue { color: #38bdf8; }
+[data-theme='dark'] .cal-tone-pink { color: #f07cc8; }
 
 .cal-columns-grid {
   display: grid;
@@ -3789,8 +3839,12 @@ table.data-table tbody tr:focus-within {
 }
 
 .cal-month-cell.out-month {
-  opacity: 0.45;
   background: var(--surface-alt);
+}
+
+/* Muted rather than faded, so the date still meets contrast */
+.cal-month-cell.out-month .mono-id {
+  color: var(--muted);
 }
 
 .cal-month-cell.is-today {

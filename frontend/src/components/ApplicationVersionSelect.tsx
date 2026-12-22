@@ -9,10 +9,11 @@ import { LatestProductRelease, LatestReleases } from '../types';
  * releases it is a plain text box, so a version can still be entered.
  */
 export const ApplicationVersionSelect: React.FC<{
+  id?: string;
   value: string;
   disabled?: boolean;
   onChange: (value: string) => void;
-}> = ({ value, disabled, onChange }) => {
+}> = ({ id, value, disabled, onChange }) => {
   const { role, authStatus } = useRole();
   const [products, setProducts] = useState<LatestProductRelease[] | null>(null);
 
@@ -28,12 +29,12 @@ export const ApplicationVersionSelect: React.FC<{
   }, [role, authStatus]);
 
   if (!products || products.length === 0) {
-    return <input className="input" disabled={disabled} value={value} onChange={(e) => onChange(e.target.value)} />;
+    return <input id={id} className="input" disabled={disabled} value={value} onChange={(e) => onChange(e.target.value)} />;
   }
 
   const known = products.some((p) => (p.versions ?? [{ version: p.version }]).some((v) => v.version === value));
   return (
-    <select className="select" disabled={disabled} value={value} onChange={(e) => onChange(e.target.value)}>
+    <select id={id} className="select" disabled={disabled} value={value} onChange={(e) => onChange(e.target.value)}>
       <option value="">Not set</option>
       {value && !known && <option value={value}>{value} (not in Product Releases)</option>}
       {products.map((p) => (

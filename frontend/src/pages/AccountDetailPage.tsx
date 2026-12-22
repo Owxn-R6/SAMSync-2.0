@@ -675,8 +675,8 @@ export const AccountDetailPage: React.FC = () => {
             <div className="card-body">
               <div className="form-grid">
                 <div className="form-group full">
-                  <label>Account Name *</label>
-                  <input
+                  <label htmlFor="acc-account-name">Account Name *</label>
+                  <input id="acc-account-name"
                     className="input"
                     disabled={!canWrite}
                     value={draft.name}
@@ -684,8 +684,8 @@ export const AccountDetailPage: React.FC = () => {
                   />
                 </div>
                 <div className="form-group">
-                  <label>Customer Type</label>
-                  <select
+                  <label htmlFor="acc-customer-type">Customer Type</label>
+                  <select id="acc-customer-type"
                     className="select"
                     disabled={!canWrite}
                     value={draft.customerType}
@@ -740,8 +740,8 @@ export const AccountDetailPage: React.FC = () => {
                   </select>
                 </div>
                 <div className="form-group">
-                  <label>Account Manager</label>
-                  <input
+                  <label htmlFor="acc-account-manager">Account Manager</label>
+                  <input id="acc-account-manager"
                     className="input"
                     disabled={!canWrite}
                     value={draft.accountManager}
@@ -766,8 +766,8 @@ export const AccountDetailPage: React.FC = () => {
                   </select>
                 </div>
                 <div className="form-group">
-                  <label>Renewal Date</label>
-                  <input
+                  <label htmlFor="acc-renewal-date">Renewal Date</label>
+                  <input id="acc-renewal-date"
                     className="input"
                     type="date"
                     disabled={!canWrite}
@@ -776,8 +776,8 @@ export const AccountDetailPage: React.FC = () => {
                   />
                 </div>
                 <div className="form-group">
-                  <label>Device Count</label>
-                  <input
+                  <label htmlFor="acc-device-count">Device Count</label>
+                  <input id="acc-device-count"
                     className="input"
                     type="number"
                     disabled={!canWrite}
@@ -786,8 +786,8 @@ export const AccountDetailPage: React.FC = () => {
                   />
                 </div>
                 <div className="form-group">
-                  <label>ServiceNow ID</label>
-                  <input
+                  <label htmlFor="acc-servicenow-id">ServiceNow ID</label>
+                  <input id="acc-servicenow-id"
                     className="input"
                     disabled={!canWrite}
                     value={draft.serviceNowId ?? ''}
@@ -1052,7 +1052,7 @@ export const AccountDetailPage: React.FC = () => {
               <tbody>
                 {projectTable.rows.map((p) => (
                   <tr key={p.id}>
-                    <td style={{ fontWeight: 600, color: 'var(--accent)' }}>
+                    <td style={{ fontWeight: 600, color: 'var(--accent-secondary)' }}>
                       <Link to={`/consultancy/${p.id}`} className="table-link">
                         {p.projectName}
                       </Link>
@@ -1155,8 +1155,8 @@ export const AccountDetailPage: React.FC = () => {
                   </select>
                 </div>
                 <div className="form-group full">
-                  <label>Vendors</label>
-                  <textarea
+                  <label htmlFor="acc-vendors">Vendors</label>
+                  <textarea id="acc-vendors"
                     className="textarea"
                     rows={3}
                     disabled={!canWrite}
@@ -1245,7 +1245,7 @@ export const AccountDetailPage: React.FC = () => {
               <tbody>
                 {docTable.rows.map((d) => (
                   <tr key={d.id}>
-                    <td style={{ fontWeight: 600, color: 'var(--accent)' }}>
+                    <td style={{ fontWeight: 600, color: 'var(--accent-secondary)' }}>
                       <Link to={`/documents/${d.id}`} className="table-link">
                         {d.documentName}
                       </Link>
@@ -1286,7 +1286,7 @@ export const AccountDetailPage: React.FC = () => {
                 <tbody>
                   {caseTable.rows.map((c) => (
                     <tr key={c.id}>
-                      <td style={{ fontWeight: 600, color: 'var(--accent)' }}>
+                      <td style={{ fontWeight: 600, color: 'var(--accent-secondary)' }}>
                         <Link to={`/cases/${c.id}`} className="table-link">
                           {c.caseNumber}
                         </Link>
@@ -1443,8 +1443,8 @@ export const AccountDetailPage: React.FC = () => {
               <div className="drawer-body">
                 <div className="form-grid" style={{ marginBottom: 14 }}>
                   <div className="form-group">
-                    <label>Deal Length</label>
-                    <select
+                    <label htmlFor="acc-deal-length">Deal Length</label>
+                    <select id="acc-deal-length"
                       className="select"
                       value={editingRenewal.dealLength}
                       onChange={(e) =>
@@ -1476,8 +1476,8 @@ export const AccountDetailPage: React.FC = () => {
                     </select>
                   </div>
                   <div className="form-group">
-                    <label>Start Date</label>
-                    <input
+                    <label htmlFor="acc-start-date">Start Date</label>
+                    <input id="acc-start-date"
                       className="input"
                       type="date"
                       required
@@ -1488,8 +1488,8 @@ export const AccountDetailPage: React.FC = () => {
                     />
                   </div>
                   <div className="form-group">
-                    <label>End Date</label>
-                    <input
+                    <label htmlFor="acc-end-date">End Date</label>
+                    <input id="acc-end-date"
                       className="input"
                       type="date"
                       required
@@ -1500,8 +1500,8 @@ export const AccountDetailPage: React.FC = () => {
                     />
                   </div>
                   <div className="form-group">
-                    <label>Total License Count</label>
-                    <input
+                    <label htmlFor="acc-total-license-count">Total License Count</label>
+                    <input id="acc-total-license-count"
                       className="input"
                       type="number"
                       required
@@ -1542,8 +1542,8 @@ export const AccountDetailPage: React.FC = () => {
                     </div>
                   </div>
                   <div className="form-group full">
-                    <label>Notes</label>
-                    <input
+                    <label htmlFor="acc-notes">Notes</label>
+                    <input id="acc-notes"
                       className="input"
                       value={editingRenewal.note}
                       onChange={(e) =>
@@ -1668,8 +1668,8 @@ export const AccountDetailPage: React.FC = () => {
               <div className="drawer-body">
                 <div className="form-grid">
                   <div className="form-group">
-                    <label>Full Name *</label>
-                    <input
+                    <label htmlFor="acc-full-name">Full Name *</label>
+                    <input id="acc-full-name"
                       className="input"
                       required
                       disabled={!canWrite}
@@ -1680,8 +1680,8 @@ export const AccountDetailPage: React.FC = () => {
                     />
                   </div>
                   <div className="form-group">
-                    <label>Email</label>
-                    <input
+                    <label htmlFor="acc-email">Email</label>
+                    <input id="acc-email"
                       className="input"
                       disabled={!canWrite}
                       value={editingContact.email}
@@ -1691,8 +1691,8 @@ export const AccountDetailPage: React.FC = () => {
                     />
                   </div>
                   <div className="form-group">
-                    <label>Application Username</label>
-                    <input
+                    <label htmlFor="acc-application-username">Application Username</label>
+                    <input id="acc-application-username"
                       className="input"
                       disabled={!canWrite}
                       value={editingContact.applicationUsername}
@@ -1705,8 +1705,8 @@ export const AccountDetailPage: React.FC = () => {
                     />
                   </div>
                   <div className="form-group">
-                    <label>Account Permission</label>
-                    <select
+                    <label htmlFor="acc-account-permission">Account Permission</label>
+                    <select id="acc-account-permission"
                       className="select"
                       disabled={!canWrite}
                       value={editingContact.accountPermission}
@@ -1812,8 +1812,8 @@ export const AccountDetailPage: React.FC = () => {
                     />
                   </div>
                   <div className="form-group">
-                    <label>Order Reference</label>
-                    <input
+                    <label htmlFor="acc-order-reference">Order Reference</label>
+                    <input id="acc-order-reference"
                       className="input"
                       value={addingProduct.orderReference}
                       onChange={(e) =>

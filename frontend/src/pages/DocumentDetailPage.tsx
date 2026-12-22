@@ -815,8 +815,8 @@ export const DocumentDetailPage: React.FC = () => {
             <div className="card-body">
               <div className="form-grid">
                 <div className="form-group">
-                  <label>Document Status</label>
-                  <select
+                  <label htmlFor="doc-document-status">Document Status</label>
+                  <select id="doc-document-status"
                     className="select"
                     disabled={!canEdit}
                     value={draft.status}
@@ -827,12 +827,12 @@ export const DocumentDetailPage: React.FC = () => {
                   </select>
                 </div>
                 <div className="form-group">
-                  <label>Customer</label>
-                  <input className="input" disabled value={draft.accountName} />
+                  <label htmlFor="doc-customer">Customer</label>
+                  <input id="doc-customer" className="input" disabled value={draft.accountName} />
                 </div>
                 <div className="form-group">
-                  <label>Document Name</label>
-                  <input
+                  <label htmlFor="doc-document-name">Document Name</label>
+                  <input id="doc-document-name"
                     className="input"
                     disabled={!canEdit}
                     value={draft.documentName}
@@ -840,8 +840,8 @@ export const DocumentDetailPage: React.FC = () => {
                   />
                 </div>
                 <div className="form-group">
-                  <label>Consultant</label>
-                  <input
+                  <label htmlFor="doc-consultant">Consultant</label>
+                  <input id="doc-consultant"
                     className="input"
                     disabled={!canEdit}
                     value={draft.consultant}
@@ -849,8 +849,8 @@ export const DocumentDetailPage: React.FC = () => {
                   />
                 </div>
                 <div className="form-group">
-                  <label>Document Date</label>
-                  <input
+                  <label htmlFor="doc-document-date">Document Date</label>
+                  <input id="doc-document-date"
                     className="input"
                     type="date"
                     disabled={!canEdit}
@@ -859,12 +859,12 @@ export const DocumentDetailPage: React.FC = () => {
                   />
                 </div>
                 <div className="form-group">
-                  <label>Project</label>
-                  <input className="input" disabled value={draft.projectName} />
+                  <label htmlFor="doc-project">Project</label>
+                  <input id="doc-project" className="input" disabled value={draft.projectName} />
                 </div>
                 <div className="form-group">
-                  <label>Published Template</label>
-                  <select
+                  <label htmlFor="doc-published-template">Published Template</label>
+                  <select id="doc-published-template"
                     className="select"
                     aria-label="Published Template"
                     disabled={!canEdit}
@@ -887,8 +887,8 @@ export const DocumentDetailPage: React.FC = () => {
                   </select>
                 </div>
                 <div className="form-group">
-                  <label>Document Type</label>
-                  <select
+                  <label htmlFor="doc-document-type">Document Type</label>
+                  <select id="doc-document-type"
                     className="select"
                     disabled={!canEdit}
                     value={draft.format}
@@ -905,8 +905,8 @@ export const DocumentDetailPage: React.FC = () => {
                   </select>
                 </div>
                 <div className="form-group full">
-                  <label>Generated Document Filename</label>
-                  <input
+                  <label htmlFor="doc-generated-document-filename">Generated Document Filename</label>
+                  <input id="doc-generated-document-filename"
                     className="input"
                     disabled={!canEdit}
                     value={draft.generatedFileName}
@@ -935,12 +935,13 @@ export const DocumentDetailPage: React.FC = () => {
                 <div className="form-grid">
                   {plainFields.map((cf) => (
                     <div key={cf.key} className="form-group">
-                      <label>
+                      <label htmlFor={`doc-cf-${cf.key}`}>
                         {cf.label || cf.key}
                         {cf.required ? ' *' : ''}
                       </label>
                       {cf.options && cf.options.length > 0 ? (
                         <select
+                          id={`doc-cf-${cf.key}`}
                           className="select"
                           disabled={!canEdit}
                           value={customFieldsMap[cf.key] ?? cf.defaultValue ?? ''}
@@ -958,6 +959,7 @@ export const DocumentDetailPage: React.FC = () => {
                         </select>
                       ) : (
                         <input
+                          id={`doc-cf-${cf.key}`}
                           className="input"
                           disabled={!canEdit}
                           value={customFieldsMap[cf.key] ?? cf.defaultValue ?? ''}
@@ -1200,8 +1202,8 @@ export const DocumentDetailPage: React.FC = () => {
             <div className="card-body">
               <div className="form-grid">
                 <div className="form-group">
-                  <label>Order Ref</label>
-                  <input
+                  <label htmlFor="doc-order-ref">Order Ref</label>
+                  <input id="doc-order-ref"
                     className="input"
                     disabled={!canEdit}
                     value={draft.orderReference}
@@ -1209,8 +1211,8 @@ export const DocumentDetailPage: React.FC = () => {
                   />
                 </div>
                 <div className="form-group">
-                  <label>PO Number</label>
-                  <input
+                  <label htmlFor="doc-po-number">PO Number</label>
+                  <input id="doc-po-number"
                     className="input"
                     disabled={!canEdit}
                     value={draft.purchaseOrderNumber}
@@ -1218,8 +1220,8 @@ export const DocumentDetailPage: React.FC = () => {
                   />
                 </div>
                 <div className="form-group full">
-                  <label>Name of Scope of Work</label>
-                  <input
+                  <label htmlFor="doc-name-of-scope-of-work">Name of Scope of Work</label>
+                  <input id="doc-name-of-scope-of-work"
                     className="input"
                     disabled={!canEdit}
                     value={draft.scopeOfWorkName}
@@ -1227,8 +1229,8 @@ export const DocumentDetailPage: React.FC = () => {
                   />
                 </div>
                 <div className="form-group">
-                  <label>Number of Days (In Hours)</label>
-                  <input
+                  <label htmlFor="doc-number-of-days-in-hours">Number of Days (In Hours)</label>
+                  <input id="doc-number-of-days-in-hours"
                     className="input"
                     type="number"
                     step="0.5"
@@ -1238,8 +1240,8 @@ export const DocumentDetailPage: React.FC = () => {
                   />
                 </div>
                 <div className="form-group">
-                  <label>Number of Days (Out of Hours)</label>
-                  <input
+                  <label htmlFor="doc-number-of-days-out-of-hours">Number of Days (Out of Hours)</label>
+                  <input id="doc-number-of-days-out-of-hours"
                     className="input"
                     type="number"
                     step="0.5"
@@ -1249,12 +1251,12 @@ export const DocumentDetailPage: React.FC = () => {
                   />
                 </div>
                 <div className="form-group">
-                  <label>Consultancy Days (Computed)</label>
-                  <input className="input" disabled value={draft.totalConsultancyDays} />
+                  <label htmlFor="doc-consultancy-days-computed">Consultancy Days (Computed)</label>
+                  <input id="doc-consultancy-days-computed" className="input" disabled value={draft.totalConsultancyDays} />
                 </div>
                 <div className="form-group full">
-                  <label>Details of Work</label>
-                  <textarea
+                  <label htmlFor="doc-details-of-work">Details of Work</label>
+                  <textarea id="doc-details-of-work"
                     className="textarea"
                     rows={3}
                     disabled={!canEdit}
@@ -1340,8 +1342,8 @@ export const DocumentDetailPage: React.FC = () => {
           <div className="card-body">
             <div className="form-grid">
               <div className="form-group">
-                <label>Inventoried Devices</label>
-                <input
+                <label htmlFor="doc-inventoried-devices">Inventoried Devices</label>
+                <input id="doc-inventoried-devices"
                   className="input"
                   type="number"
                   disabled={!canEdit}
@@ -1350,8 +1352,8 @@ export const DocumentDetailPage: React.FC = () => {
                 />
               </div>
               <div className="form-group">
-                <label>Licensed Devices</label>
-                <input
+                <label htmlFor="doc-licensed-devices">Licensed Devices</label>
+                <input id="doc-licensed-devices"
                   className="input"
                   type="number"
                   disabled={!canEdit}
@@ -1360,8 +1362,8 @@ export const DocumentDetailPage: React.FC = () => {
                 />
               </div>
               <div className="form-group">
-                <label>Renewal Date</label>
-                <input
+                <label htmlFor="doc-renewal-date">Renewal Date</label>
+                <input id="doc-renewal-date"
                   className="input"
                   type="date"
                   disabled={!canEdit}
@@ -1370,8 +1372,8 @@ export const DocumentDetailPage: React.FC = () => {
                 />
               </div>
               <div className="form-group">
-                <label>Support Cases (Last 12 Months)</label>
-                <input
+                <label htmlFor="doc-support-cases-last-12-months">Support Cases (Last 12 Months)</label>
+                <input id="doc-support-cases-last-12-months"
                   className="input"
                   type="number"
                   disabled={!canEdit}
@@ -1479,7 +1481,9 @@ export const DocumentDetailPage: React.FC = () => {
                     className="clickable"
                     onClick={() => setEditingServer({ ...s })}
                   >
-                    <td style={{ fontWeight: 600, color: 'var(--accent)' }}>{s.serverName}</td>
+                    <td style={{ fontWeight: 600, color: 'var(--accent-secondary)' }}>
+                      <button type="button" className="table-link">{s.serverName}</button>
+                    </td>
                     <td>{s.purpose}</td>
                     <td>{s.applicationVersion}</td>
                     <td>{s.operatingSystem}</td>
@@ -1510,8 +1514,8 @@ export const DocumentDetailPage: React.FC = () => {
             <div className="settings-3col">
               <div className="form-grid" style={{ gridTemplateColumns: '1fr' }}>
                 <div className="form-group">
-                  <label>SLM Portal URL</label>
-                  <input
+                  <label htmlFor="doc-slm-portal-url">SLM Portal URL</label>
+                  <input id="doc-slm-portal-url"
                     className="input"
                     disabled={!canEdit}
                     value={draft.smaccSettings.portalUrl}
@@ -1523,8 +1527,8 @@ export const DocumentDetailPage: React.FC = () => {
                   />
                 </div>
                 <div className="form-group">
-                  <label>Portal Authentication Method</label>
-                  <select
+                  <label htmlFor="doc-portal-authentication-method">Portal Authentication Method</label>
+                  <select id="doc-portal-authentication-method"
                     className="select"
                     disabled={!canEdit}
                     value={draft.smaccSettings.portalAuthMethod}
@@ -1593,8 +1597,8 @@ export const DocumentDetailPage: React.FC = () => {
                   />
                 </label>
                 <div className="form-group">
-                  <label>Device Quarantine Days</label>
-                  <input
+                  <label htmlFor="doc-device-quarantine-days">Device Quarantine Days</label>
+                  <input id="doc-device-quarantine-days"
                     className="input"
                     type="number"
                     disabled={!canEdit}
@@ -1610,8 +1614,8 @@ export const DocumentDetailPage: React.FC = () => {
                   />
                 </div>
                 <div className="form-group">
-                  <label>Quarantine Delete Action</label>
-                  <select
+                  <label htmlFor="doc-quarantine-delete-action">Quarantine Delete Action</label>
+                  <select id="doc-quarantine-delete-action"
                     className="select"
                     disabled={!canEdit}
                     value={draft.smaccSettings.quarantineAction}
@@ -1649,8 +1653,8 @@ export const DocumentDetailPage: React.FC = () => {
                   />
                 </label>
                 <div className="form-group">
-                  <label>User Quarantine Days</label>
-                  <input
+                  <label htmlFor="doc-user-quarantine-days">User Quarantine Days</label>
+                  <input id="doc-user-quarantine-days"
                     className="input"
                     type="number"
                     disabled={!canEdit}
@@ -1666,8 +1670,8 @@ export const DocumentDetailPage: React.FC = () => {
                   />
                 </div>
                 <div className="form-group">
-                  <label>Compliance Cleanup Months</label>
-                  <input
+                  <label htmlFor="doc-compliance-cleanup-months">Compliance Cleanup Months</label>
+                  <input id="doc-compliance-cleanup-months"
                     className="input"
                     type="number"
                     disabled={!canEdit}
@@ -1698,8 +1702,8 @@ export const DocumentDetailPage: React.FC = () => {
             <div className="settings-3col">
               <div className="form-grid" style={{ gridTemplateColumns: '1fr' }}>
                 <div className="form-group">
-                  <label>Portal Authentication Method</label>
-                  <select
+                  <label htmlFor="doc-portal-authentication-method-2">Portal Authentication Method</label>
+                  <select id="doc-portal-authentication-method-2"
                     className="select"
                     disabled={!canEdit}
                     value={draft.atlasSettings.portalAuthMethod}
@@ -1717,8 +1721,8 @@ export const DocumentDetailPage: React.FC = () => {
                   </select>
                 </div>
                 <div className="form-group">
-                  <label>External Access</label>
-                  <input
+                  <label htmlFor="doc-external-access">External Access</label>
+                  <input id="doc-external-access"
                     className="input"
                     disabled={!canEdit}
                     value={draft.atlasSettings.externalAccess}
@@ -1730,8 +1734,8 @@ export const DocumentDetailPage: React.FC = () => {
                   />
                 </div>
                 <div className="form-group">
-                  <label>Allowlist File Extensions</label>
-                  <input
+                  <label htmlFor="doc-allowlist-file-extensions">Allowlist File Extensions</label>
+                  <input id="doc-allowlist-file-extensions"
                     className="input"
                     disabled={!canEdit}
                     value={draft.atlasSettings.allowlistFileExtensions}
@@ -1749,8 +1753,8 @@ export const DocumentDetailPage: React.FC = () => {
 
               <div className="form-grid" style={{ gridTemplateColumns: '1fr' }}>
                 <div className="form-group">
-                  <label>Device Quarantine Days</label>
-                  <input
+                  <label htmlFor="doc-device-quarantine-days-2">Device Quarantine Days</label>
+                  <input id="doc-device-quarantine-days-2"
                     className="input"
                     type="number"
                     disabled={!canEdit}
@@ -1766,8 +1770,8 @@ export const DocumentDetailPage: React.FC = () => {
                   />
                 </div>
                 <div className="form-group">
-                  <label>Quarantine Delete Action</label>
-                  <select
+                  <label htmlFor="doc-quarantine-delete-action-2">Quarantine Delete Action</label>
+                  <select id="doc-quarantine-delete-action-2"
                     className="select"
                     disabled={!canEdit}
                     value={draft.atlasSettings.deviceQuarantineDeleteAction}
@@ -1808,8 +1812,8 @@ export const DocumentDetailPage: React.FC = () => {
 
               <div className="form-grid" style={{ gridTemplateColumns: '1fr' }}>
                 <div className="form-group">
-                  <label>Historic Software Usage Metering (Months)</label>
-                  <input
+                  <label htmlFor="doc-historic-software-usage-metering-months">Historic Software Usage Metering (Months)</label>
+                  <input id="doc-historic-software-usage-metering-months"
                     className="input"
                     type="number"
                     disabled={!canEdit}
@@ -1825,8 +1829,8 @@ export const DocumentDetailPage: React.FC = () => {
                   />
                 </div>
                 <div className="form-group">
-                  <label>User Quarantine Days</label>
-                  <input
+                  <label htmlFor="doc-user-quarantine-days-2">User Quarantine Days</label>
+                  <input id="doc-user-quarantine-days-2"
                     className="input"
                     type="number"
                     disabled={!canEdit}
@@ -1890,7 +1894,9 @@ export const DocumentDetailPage: React.FC = () => {
                     className="clickable"
                     onClick={() => canEdit && setEditingCurrency({ ...c })}
                   >
-                    <td style={{ fontWeight: 600 }}>{c.currencyName}</td>
+                    <td style={{ fontWeight: 600 }}>
+                      {canEdit ? <button type="button" className="table-link">{c.currencyName}</button> : c.currencyName}
+                    </td>
                     <td>{c.description}</td>
                     <td>{c.currencyRate}</td>
                     <td>{c.isBaseCurrency ? 'Yes' : 'No'}</td>
@@ -2070,7 +2076,9 @@ export const DocumentDetailPage: React.FC = () => {
                     className={canEdit ? 'clickable' : undefined}
                     onClick={() => canEdit && setAddingAgent({ ...a })}
                   >
-                    <td style={{ fontWeight: 600 }}>{a.agentName}</td>
+                    <td style={{ fontWeight: 600 }}>
+                      {canEdit ? <button type="button" className="table-link">{a.agentName}</button> : a.agentName}
+                    </td>
                     <td>{a.operatingSystem}</td>
                     <td>{a.endpointAddress}</td>
                     <td>{a.agentVersion}</td>
@@ -2110,8 +2118,8 @@ export const DocumentDetailPage: React.FC = () => {
             <form onSubmit={handleSaveRec} style={{ display: 'flex', flexDirection: 'column', flex: 1 }}>
               <div className="drawer-body">
                 <div className="form-group" style={{ marginBottom: 12 }}>
-                  <label>Severity</label>
-                  <select
+                  <label htmlFor="doc-severity">Severity</label>
+                  <select id="doc-severity"
                     className="select"
                     value={editingRec.severity}
                     onChange={(e) =>
@@ -2127,8 +2135,8 @@ export const DocumentDetailPage: React.FC = () => {
                   </select>
                 </div>
                 <div className="form-group">
-                  <label>Comment *</label>
-                  <textarea
+                  <label htmlFor="doc-comment">Comment *</label>
+                  <textarea id="doc-comment"
                     className="textarea"
                     rows={4}
                     required
@@ -2164,8 +2172,8 @@ export const DocumentDetailPage: React.FC = () => {
               <div className="drawer-body">
                 <div className="form-grid">
                   <div className="form-group">
-                    <label>Currency Name *</label>
-                    <input
+                    <label htmlFor="doc-currency-name">Currency Name *</label>
+                    <input id="doc-currency-name"
                       className="input"
                       required
                       value={editingCurrency.currencyName}
@@ -2175,8 +2183,8 @@ export const DocumentDetailPage: React.FC = () => {
                     />
                   </div>
                   <div className="form-group">
-                    <label>Rate</label>
-                    <input
+                    <label htmlFor="doc-rate">Rate</label>
+                    <input id="doc-rate"
                       className="input"
                       type="number"
                       step="0.01"
@@ -2190,8 +2198,8 @@ export const DocumentDetailPage: React.FC = () => {
                     />
                   </div>
                   <div className="form-group full">
-                    <label>Description</label>
-                    <input
+                    <label htmlFor="doc-description">Description</label>
+                    <input id="doc-description"
                       className="input"
                       value={editingCurrency.description}
                       onChange={(e) =>
@@ -2200,8 +2208,8 @@ export const DocumentDetailPage: React.FC = () => {
                     />
                   </div>
                   <div className="form-group">
-                    <label>HC State</label>
-                    <select
+                    <label htmlFor="doc-hc-state">HC State</label>
+                    <select id="doc-hc-state"
                       className="select"
                       value={editingCurrency.healthcheckState}
                       onChange={(e) =>
@@ -2217,8 +2225,8 @@ export const DocumentDetailPage: React.FC = () => {
                     </select>
                   </div>
                   <div className="form-group full">
-                    <label>HC Comment</label>
-                    <textarea
+                    <label htmlFor="doc-hc-comment">HC Comment</label>
+                    <textarea id="doc-hc-comment"
                       className="textarea"
                       rows={3}
                       value={editingCurrency.comment}
@@ -2256,8 +2264,8 @@ export const DocumentDetailPage: React.FC = () => {
               <div className="drawer-body">
                 <div className="form-grid">
                   <div className="form-group full">
-                    <label>Server Name</label>
-                    <input
+                    <label htmlFor="doc-server-name">Server Name</label>
+                    <input id="doc-server-name"
                       className="input"
                       disabled={!canEdit}
                       required
@@ -2268,8 +2276,8 @@ export const DocumentDetailPage: React.FC = () => {
                     />
                   </div>
                   <div className="form-group">
-                    <label>Owner</label>
-                    <select
+                    <label htmlFor="doc-owner">Owner</label>
+                    <select id="doc-owner"
                       className="select"
                       disabled={!canEdit}
                       value={editingServer.owner}
@@ -2282,8 +2290,8 @@ export const DocumentDetailPage: React.FC = () => {
                     </select>
                   </div>
                   <div className="form-group">
-                    <label>Purpose</label>
-                    <select
+                    <label htmlFor="doc-purpose">Purpose</label>
+                    <select id="doc-purpose"
                       className="select"
                       disabled={!canEdit}
                       value={editingServer.purpose}
@@ -2299,8 +2307,8 @@ export const DocumentDetailPage: React.FC = () => {
                     </select>
                   </div>
                   <div className="form-group">
-                    <label>Operating System</label>
-                    <input
+                    <label htmlFor="doc-operating-system">Operating System</label>
+                    <input id="doc-operating-system"
                       className="input"
                       disabled={!canEdit}
                       value={editingServer.operatingSystem}
@@ -2308,8 +2316,8 @@ export const DocumentDetailPage: React.FC = () => {
                     />
                   </div>
                   <div className="form-group">
-                    <label>CPU</label>
-                    <input
+                    <label htmlFor="doc-cpu">CPU</label>
+                    <input id="doc-cpu"
                       className="input"
                       disabled={!canEdit}
                       placeholder="e.g. 8 vCPU"
@@ -2318,8 +2326,8 @@ export const DocumentDetailPage: React.FC = () => {
                     />
                   </div>
                   <div className="form-group">
-                    <label>RAM (GB)</label>
-                    <input
+                    <label htmlFor="doc-ram-gb">RAM (GB)</label>
+                    <input id="doc-ram-gb"
                       className="input"
                       type="number"
                       min={0}
@@ -2332,8 +2340,8 @@ export const DocumentDetailPage: React.FC = () => {
                     />
                   </div>
                   <div className="form-group">
-                    <label>Disk Storage</label>
-                    <input
+                    <label htmlFor="doc-disk-storage">Disk Storage</label>
+                    <input id="doc-disk-storage"
                       className="input"
                       disabled={!canEdit}
                       placeholder="e.g. C: 120 GB, D: 500 GB"
@@ -2342,8 +2350,8 @@ export const DocumentDetailPage: React.FC = () => {
                     />
                   </div>
                   <div className="form-group">
-                    <label>Backup Method</label>
-                    <select
+                    <label htmlFor="doc-backup-method">Backup Method</label>
+                    <select id="doc-backup-method"
                       className="select"
                       disabled={!canEdit}
                       value={editingServer.backupMethod}
@@ -2360,8 +2368,8 @@ export const DocumentDetailPage: React.FC = () => {
                     </select>
                   </div>
                   <div className="form-group">
-                    <label>Backup Frequency</label>
-                    <input
+                    <label htmlFor="doc-backup-frequency">Backup Frequency</label>
+                    <input id="doc-backup-frequency"
                       className="input"
                       disabled={!canEdit}
                       placeholder="e.g. Daily"
@@ -2370,8 +2378,8 @@ export const DocumentDetailPage: React.FC = () => {
                     />
                   </div>
                   <div className="form-group">
-                    <label>Backup Retention</label>
-                    <input
+                    <label htmlFor="doc-backup-retention">Backup Retention</label>
+                    <input id="doc-backup-retention"
                       className="input"
                       disabled={!canEdit}
                       placeholder="e.g. 30 days"
@@ -2382,16 +2390,17 @@ export const DocumentDetailPage: React.FC = () => {
                     />
                   </div>
                   <div className="form-group">
-                    <label>Application Version</label>
+                    <label htmlFor="doc-application-version">Application Version</label>
                     <ApplicationVersionSelect
+                      id="doc-application-version"
                       disabled={!canEdit}
                       value={editingServer.applicationVersion}
                       onChange={(applicationVersion) => setEditingServer({ ...editingServer, applicationVersion })}
                     />
                   </div>
                   <div className="form-group">
-                    <label>Spec RAG</label>
-                    <select
+                    <label htmlFor="doc-spec-rag">Spec RAG</label>
+                    <select id="doc-spec-rag"
                       className="select"
                       disabled={!canEdit}
                       value={editingServer.hardwareSpecStatus}
@@ -2408,8 +2417,8 @@ export const DocumentDetailPage: React.FC = () => {
                     </select>
                   </div>
                   <div className="form-group">
-                    <label>Version RAG</label>
-                    <select
+                    <label htmlFor="doc-version-rag">Version RAG</label>
+                    <select id="doc-version-rag"
                       className="select"
                       disabled={!canEdit}
                       value={editingServer.applicationVersionStatus}
@@ -2426,8 +2435,8 @@ export const DocumentDetailPage: React.FC = () => {
                     </select>
                   </div>
                   <div className="form-group full">
-                    <label>Spec Comment</label>
-                    <input
+                    <label htmlFor="doc-spec-comment">Spec Comment</label>
+                    <input id="doc-spec-comment"
                       className="input"
                       disabled={!canEdit}
                       value={editingServer.hardwareSpecComment}
@@ -2437,8 +2446,8 @@ export const DocumentDetailPage: React.FC = () => {
                     />
                   </div>
                   <div className="form-group full">
-                    <label>Version Comment</label>
-                    <input
+                    <label htmlFor="doc-version-comment">Version Comment</label>
+                    <input id="doc-version-comment"
                       className="input"
                       disabled={!canEdit}
                       value={editingServer.applicationVersionComment}
@@ -2481,8 +2490,8 @@ export const DocumentDetailPage: React.FC = () => {
               <div className="drawer-body">
                 <div className="form-grid">
                   <div className="form-group full">
-                    <label>Agent Name *</label>
-                    <input
+                    <label htmlFor="doc-agent-name">Agent Name *</label>
+                    <input id="doc-agent-name"
                       className="input"
                       required
                       value={addingAgent.agentName}
@@ -2490,8 +2499,8 @@ export const DocumentDetailPage: React.FC = () => {
                     />
                   </div>
                   <div className="form-group">
-                    <label>Operating System</label>
-                    <select
+                    <label htmlFor="doc-operating-system-2">Operating System</label>
+                    <select id="doc-operating-system-2"
                       className="select"
                       value={addingAgent.operatingSystem}
                       onChange={(e) =>
@@ -2509,8 +2518,8 @@ export const DocumentDetailPage: React.FC = () => {
                     </select>
                   </div>
                   <div className="form-group">
-                    <label>Agent Version</label>
-                    <input
+                    <label htmlFor="doc-agent-version">Agent Version</label>
+                    <input id="doc-agent-version"
                       className="input"
                       value={addingAgent.agentVersion}
                       onChange={(e) =>
@@ -2519,8 +2528,8 @@ export const DocumentDetailPage: React.FC = () => {
                     />
                   </div>
                   <div className="form-group full">
-                    <label>Endpoint Address</label>
-                    <input
+                    <label htmlFor="doc-endpoint-address">Endpoint Address</label>
+                    <input id="doc-endpoint-address"
                       className="input"
                       value={addingAgent.endpointAddress}
                       onChange={(e) =>

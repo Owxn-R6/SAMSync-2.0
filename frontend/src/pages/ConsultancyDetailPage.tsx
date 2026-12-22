@@ -209,8 +209,8 @@ export const ConsultancyDetailPage: React.FC = () => {
               <div className="card-body">
                 <div className="form-grid">
                   <div className="form-group">
-                    <label>Customer</label>
-                    <select
+                    <label htmlFor="prj-customer">Customer</label>
+                    <select id="prj-customer"
                       className="select"
                       disabled={!canWrite}
                       value={activeDraft.accountId}
@@ -224,8 +224,8 @@ export const ConsultancyDetailPage: React.FC = () => {
                     </select>
                   </div>
                   <div className="form-group">
-                    <label>Project Name *</label>
-                    <input
+                    <label htmlFor="prj-project-name">Project Name *</label>
+                    <input id="prj-project-name"
                       className="input"
                       disabled={!canWrite}
                       value={activeDraft.projectName}
@@ -233,8 +233,8 @@ export const ConsultancyDetailPage: React.FC = () => {
                     />
                   </div>
                   <div className="form-group">
-                    <label>Consultancy Type</label>
-                    <select
+                    <label htmlFor="prj-consultancy-type">Consultancy Type</label>
+                    <select id="prj-consultancy-type"
                       className="select"
                       disabled={!canWrite}
                       value={activeDraft.workType}
@@ -250,8 +250,8 @@ export const ConsultancyDetailPage: React.FC = () => {
                     </select>
                   </div>
                   <div className="form-group">
-                    <label>Consultancy Status</label>
-                    <select
+                    <label htmlFor="prj-consultancy-status">Consultancy Status</label>
+                    <select id="prj-consultancy-status"
                       className="select"
                       disabled={!canWrite}
                       value={activeDraft.status}
@@ -266,8 +266,8 @@ export const ConsultancyDetailPage: React.FC = () => {
                     </select>
                   </div>
                   <div className="form-group full">
-                    <label>Project Description</label>
-                    <textarea
+                    <label htmlFor="prj-project-description">Project Description</label>
+                    <textarea id="prj-project-description"
                       className="textarea"
                       rows={3}
                       disabled={!canWrite}
@@ -316,8 +316,8 @@ export const ConsultancyDetailPage: React.FC = () => {
               <div className="card-body">
                 <div className="form-grid">
                   <div className="form-group">
-                    <label>Owner</label>
-                    <input
+                    <label htmlFor="prj-owner">Owner</label>
+                    <input id="prj-owner"
                       className="input"
                       disabled={!canWrite}
                       value={activeDraft.ownerName ?? ''}
@@ -325,8 +325,8 @@ export const ConsultancyDetailPage: React.FC = () => {
                     />
                   </div>
                   <div className="form-group">
-                    <label>Consultant</label>
-                    <input
+                    <label htmlFor="prj-consultant">Consultant</label>
+                    <input id="prj-consultant"
                       className="input"
                       disabled={!canWrite}
                       value={activeDraft.consultant}
@@ -334,8 +334,8 @@ export const ConsultancyDetailPage: React.FC = () => {
                     />
                   </div>
                   <div className="form-group">
-                    <label>Total Time Required (Hours)</label>
-                    <input
+                    <label htmlFor="prj-total-time-required-hours">Total Time Required (Hours)</label>
+                    <input id="prj-total-time-required-hours"
                       className="input"
                       type="number"
                       disabled={!canWrite}
@@ -344,8 +344,8 @@ export const ConsultancyDetailPage: React.FC = () => {
                     />
                   </div>
                   <div className="form-group">
-                    <label>Project Booked Date</label>
-                    <input
+                    <label htmlFor="prj-project-booked-date">Project Booked Date</label>
+                    <input id="prj-project-booked-date"
                       className="input"
                       type="date"
                       disabled={!canWrite}
@@ -376,8 +376,8 @@ export const ConsultancyDetailPage: React.FC = () => {
                       </label>
                     </div>
                     <div className="form-group">
-                      <label>Order Reference (OREF)</label>
-                      <input
+                      <label htmlFor="prj-order-reference-oref">Order Reference (OREF)</label>
+                      <input id="prj-order-reference-oref"
                         className="input"
                         disabled={!canWrite}
                         value={activeDraft.orderReference}
@@ -385,8 +385,8 @@ export const ConsultancyDetailPage: React.FC = () => {
                       />
                     </div>
                     <div className="form-group">
-                      <label>PO Ref</label>
-                      <input
+                      <label htmlFor="prj-po-ref">PO Ref</label>
+                      <input id="prj-po-ref"
                         className="input"
                         disabled={!canWrite}
                         value={activeDraft.purchaseOrderReference}
@@ -394,8 +394,8 @@ export const ConsultancyDetailPage: React.FC = () => {
                       />
                     </div>
                     <div className="form-group">
-                      <label>SOW Name</label>
-                      <input
+                      <label htmlFor="prj-sow-name">SOW Name</label>
+                      <input id="prj-sow-name"
                         className="input"
                         disabled={!canWrite}
                         value={activeDraft.statementOfWorkName}
@@ -405,8 +405,8 @@ export const ConsultancyDetailPage: React.FC = () => {
                     {showFinance && (
                       <>
                         <div className="form-group">
-                          <label>Revenue (£)</label>
-                          <input
+                          <label htmlFor="prj-revenue">Revenue (£)</label>
+                          <input id="prj-revenue"
                             className="input"
                             type="number"
                             disabled={!canWrite}
@@ -415,8 +415,8 @@ export const ConsultancyDetailPage: React.FC = () => {
                           />
                         </div>
                         <div className="form-group">
-                          <label>Gross Profit (£)</label>
-                          <input
+                          <label htmlFor="prj-gross-profit">Gross Profit (£)</label>
+                          <input id="prj-gross-profit"
                             className="input"
                             type="number"
                             disabled={!canWrite}
@@ -500,7 +500,7 @@ export const ConsultancyDetailPage: React.FC = () => {
               <tbody>
                 {docTable.rows.map((d) => (
                   <tr key={d.id}>
-                    <td style={{ fontWeight: 600, color: 'var(--accent)' }}>
+                    <td style={{ fontWeight: 600, color: 'var(--accent-secondary)' }}>
                       <Link to={`/documents/${d.id}`} className="table-link">
                         {d.documentName}
                       </Link>

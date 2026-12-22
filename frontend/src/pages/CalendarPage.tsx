@@ -159,7 +159,8 @@ const EventTable: React.FC<{ events: CalendarEventItem[]; onSelect: (ev: Calenda
               <td>
                 <span className={`cal-inline-badge ${getToneClass(ev.eventType)}`}>{getEventTypeLabel(ev.eventType)}</span>
               </td>
-              <td>{ev.title}</td>
+              {/* The click bubbles to the row; the button is there so the keyboard can open an event */}
+              <td><button type="button" className="table-link">{ev.title}</button></td>
               <td>{ev.status}</td>
               <td style={{ color: 'var(--muted)' }}>{ev.ownerName ?? '—'}</td>
             </tr>

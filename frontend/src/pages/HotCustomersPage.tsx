@@ -232,7 +232,7 @@ const HotCustomerCard: React.FC<CardProps> = ({
                           className="btn"
                           style={compactBtn}
                           aria-expanded={open}
-                          aria-label={`Notes for ${c.caseNumber}`}
+                          aria-label={`${caseNotes.length} Notes for ${c.caseNumber}`}
                           onClick={() => setOpenCaseNotes(open ? null : c.id)}
                         >
                           <MessageSquare size={12} aria-hidden="true" /> {caseNotes.length}
