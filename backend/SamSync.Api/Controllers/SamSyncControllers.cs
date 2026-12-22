@@ -229,24 +229,55 @@ public sealed class RenewalsController(ISamSyncRepository repo) : ControllerBase
 [Authorize]
 public sealed class ConsultancyController(ISamSyncRepository repo) : ControllerBase
 {
+    // Revenue and gross profit are for Admin, Lead and CJT (and API clients with consultancy:finance), matching the
+    // site's consultancy:finance permission. Other roles get them as 0 and can't change them.
+    private bool CanSeeFinance =>
+        User.HasClaim(ApiClientAuthService.AuthTypeClaim, ApiClientAuthService.AuthTypeApiClient)
+            ? User.HasClaim(ApiClientAuthService.ScopeClaim, "consultancy:finance")
+            : User.IsInRole(Roles.Admin) || User.IsInRole(Roles.Lead) || User.IsInRole(Roles.Cjt);
+
+    // A copy, so the in-memory store's own objects are never changed.
+    private ConsultancyProject Shown(ConsultancyProject p) => CanSeeFinance ? p : new ConsultancyProject
+    {
+        Id = p.Id, ProjectName = p.ProjectName, AccountId = p.AccountId, AccountName = p.AccountName,
+        Consultant = p.Consultant, Status = p.Status, WorkType = p.WorkType, EstimatedHours = p.EstimatedHours,
+        Chargeable = p.Chargeable, Invoiced = p.Invoiced, OrderReference = p.OrderReference,
+        PurchaseOrderReference = p.PurchaseOrderReference, StatementOfWorkName = p.StatementOfWorkName,
+        BookedDate = p.BookedDate, Description = p.Description,
+    };
+
     [HttpGet]
     [Authorize(Policy = AuthorizationPolicies.ConsultancyRead)]
-    public async Task<ActionResult<IEnumerable<ConsultancyProject>>> GetAll(CancellationToken ct) => Ok(await repo.GetProjectsAsync(ct));
+    public async Task<ActionResult<IEnumerable<ConsultancyProject>>> GetAll(CancellationToken ct)
+        => Ok((await repo.GetProjectsAsync(ct)).Select(Shown).ToList());
 
     [HttpPost]
     [Authorize(Policy = AuthorizationPolicies.ConsultancyWrite)]
     public async Task<ActionResult<ConsultancyProject>> Create([FromBody] ConsultancyProject project, CancellationToken ct)
     {
+        if (!CanSeeFinance)
+        {
+            project.Revenue = 0;
+            project.GrossProfit = 0;
+        }
         var created = await repo.CreateProjectAsync(project, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
-        return CreatedAtAction(nameof(GetAll), new { id = created.Id }, created);
+        return CreatedAtAction(nameof(GetAll), new { id = created.Id }, Shown(created));
     }
 
     [HttpPut("{id}")]
     [Authorize(Policy = AuthorizationPolicies.ConsultancyWrite)]
     public async Task<ActionResult<ConsultancyProject>> Update(string id, [FromBody] ConsultancyProject updated, CancellationToken ct)
     {
+        if (!CanSeeFinance)
+        {
+            // Keep the saved figures: this user was sent 0s and must not overwrite them.
+            var existing = (await repo.GetProjectsAsync(ct)).FirstOrDefault(p => p.Id == id);
+            if (existing is null) return NotFound();
+            updated.Revenue = existing.Revenue;
+            updated.GrossProfit = existing.GrossProfit;
+        }
         var res = await repo.UpdateProjectAsync(id, updated, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
-        return res is null ? NotFound() : Ok(res);
+        return res is null ? NotFound() : Ok(Shown(res));
     }
 
     [HttpDelete("{id}")]
