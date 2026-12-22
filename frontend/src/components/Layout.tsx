@@ -237,6 +237,12 @@ export const Layout: React.FC = () => {
       <aside
         className={`sidebar ${collapsed ? 'collapsed' : ''} ${mobileNavOpen ? 'mobile-open' : ''}`}
         aria-label="Main navigation"
+        // Picking anything closes the phone drawer, including the page you are already on
+        onClick={(e) => {
+          if ((e.target as HTMLElement).closest('a, .nav-item, .sidebar-search, .sidebar-me-btn')) {
+            setMobileNavOpen(false);
+          }
+        }}
       >
         {/* No top bar: everything that was in it now lives in this menu, the way ORBIT does it */}
         <div className="sidebar-brand">

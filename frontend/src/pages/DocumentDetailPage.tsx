@@ -1047,7 +1047,7 @@ export const DocumentDetailPage: React.FC = () => {
               )}
 
               {preview ? (
-                <div style={{ display: 'grid', gridTemplateColumns: '240px 1fr', gap: 16, alignItems: 'start' }}>
+                <div className="doc-preview-grid">
                   <div className="card" style={{ margin: 0 }}>
                     <div className="card-header">
                       <h3 style={{ fontSize: 13.5 }}>Table of Contents ({preview.tocEntries.length})</h3>
