@@ -1,7 +1,7 @@
 namespace SamSync.FlexeraCases;
 
 /// <summary>
-/// The job's settings, all from environment variables (Container Apps secrets for the sign-in).
+/// The job's settings, from environment variables; the sign-in from the Admin console's connection (AdminSignIn.cs).
 /// The sign-in is never logged, never sent anywhere but the Flexera sign-in page, and never typed into any other host.
 /// </summary>
 public sealed record JobSettings(
@@ -24,13 +24,15 @@ public sealed record JobSettings(
     public const string DefaultCasesUrl = "https://community.flexera.com/s/case/Case/Default";
     public const string DefaultSignInHosts = "community.flexera.com,flexerasoftware.my.site.com";
 
-    public static (JobSettings? Settings, string? Error) FromEnvironment(Func<string, string?> env)
+    public static (JobSettings? Settings, string? Error) FromEnvironment(
+        Func<string, string?> env, AdminSignIn? admin = null)
     {
-        var username = env("FLEXERA_COMMUNITY_USERNAME")?.Trim();
-        var password = env("FLEXERA_COMMUNITY_PASSWORD");
+        // The Admin console connection's sign-in; the variables only while it has none (deprecated)
+        var username = admin?.Username ?? env("FLEXERA_COMMUNITY_USERNAME")?.Trim();
+        var password = admin?.Password ?? env("FLEXERA_COMMUNITY_PASSWORD");
         if (string.IsNullOrEmpty(username) || string.IsNullOrEmpty(password))
         {
-            return (null, "FLEXERA_COMMUNITY_USERNAME and FLEXERA_COMMUNITY_PASSWORD must be set (as Container Apps secrets).");
+            return (null, "No Flexera Community sign-in: add it to the Support cases connection in the Admin console.");
         }
 
         var engine = env("AUTO_ENGINE_URL")?.Trim();
@@ -53,7 +55,7 @@ public sealed record JobSettings(
             return (null, "FLEXERA_CASES_URL must be an https address on one of the sign-in hosts.");
         }
 
-        Guid? connectionId = Guid.TryParse(env("FLEXERA_CONNECTION_ID"), out var id) ? id : null;
+        Guid? connectionId = Guid.TryParse(env("FLEXERA_CONNECTION_ID"), out var id) ? id : admin?.ConnectionId;
         var timeoutMinutes = int.TryParse(env("FLEXERA_TIMEOUT_MINUTES"), out var t) ? Math.Clamp(t, 2, 25) : 10;
         var maxScrolls = int.TryParse(env("FLEXERA_MAX_SCROLLS"), out var m) ? Math.Clamp(m, 0, 100) : 20;
         var debugDir = env("FLEXERA_DEBUG_DIR")?.Trim();

@@ -76,6 +76,10 @@ public static class ConnectorPlatformServiceCollectionExtensions
                 sp.GetRequiredService<IConnectorHttpClientFactory>(),
                 "FlexeraOne"));
 
+        services.AddSingleton<IConnectorAdapter, SmtpConnectorAdapter>();
+        services.AddSingleton<IConnectorAdapter, NotificationWebhookConnectorAdapter>();
+        services.AddSingleton<IConnectorAdapter, AzureOpenAiConnectorAdapter>();
+
         services.TryAddSingleton<IConnectorAdapterRegistry, ConnectorAdapterRegistry>();
 
         return services;

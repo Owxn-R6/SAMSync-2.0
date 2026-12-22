@@ -496,7 +496,7 @@ Before opening a Pull Request from `SAMSync-Orbit-Combi` -> `main`, verify:
 | `SAMSYNC_API_URL` | — | `ca-samsync-api` FQDN | — | `ca-samsync-api` FQDN | — |
 | `ORBIT_API_URL` | Optional | — | — | `ca-orbit-api` FQDN | — |
 | `API_UPSTREAM_URL` | — | — | — | — | `https://<respective-api-fqdn>` |
-| `NOTIFICATION_WEBHOOK_URL` | — | — | Optional Teams/Slack webhook | — | — |
+| `NOTIFICATION_WEBHOOK_URL` | — | — | Deprecated: use the Admin console connection. Optional Teams/Slack webhook | — | — |
 
 ### 6.2 Existing Shared Endpoints Available to ORBIT
 

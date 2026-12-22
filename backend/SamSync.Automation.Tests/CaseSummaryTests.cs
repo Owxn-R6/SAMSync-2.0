@@ -251,7 +251,7 @@ public sealed class CaseSummaryTests
     private sealed class FakeSummarizer(string? reply) : ICaseSummarizer
     {
         public List<string> Texts { get; } = [];
-        public bool IsConfigured => true;
+        public Task<bool> IsConfiguredAsync(CancellationToken ct = default) => Task.FromResult(true);
         public Task<CaseSummaryResult> SummariseAsync(string caseText, CancellationToken ct)
         {
             Texts.Add(caseText);

@@ -18,7 +18,18 @@ if (args.Length > 0 && args[0] == "release-notes")
     return await ReleaseNotesJob.RunAsync(Environment.GetEnvironmentVariable);
 }
 
-var (settings, configError) = JobSettings.FromEnvironment(Environment.GetEnvironmentVariable);
+var (signIn, signInError) = await AdminSignIn.FromEnvironmentAsync(CancellationToken.None);
+if (signInError is not null)
+{
+    Console.Error.WriteLine(signInError);
+    return 2;
+}
+
+var (settings, configError) = JobSettings.FromEnvironment(Environment.GetEnvironmentVariable, signIn);
+if (signIn is null && settings is not null)
+{
+    Log("warning", "FLEXERA_COMMUNITY_USERNAME and FLEXERA_COMMUNITY_PASSWORD are deprecated: add the sign-in to the Support cases connection in the Admin console.", 0, 0);
+}
 if (settings is null)
 {
     Console.Error.WriteLine(configError);

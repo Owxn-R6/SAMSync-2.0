@@ -2,10 +2,12 @@ FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 
 COPY SamSyncOrbit.SharedData/SamSyncOrbit.SharedData.csproj SamSyncOrbit.SharedData/
+COPY SamSyncOrbit.Connectors/SamSyncOrbit.Connectors.csproj SamSyncOrbit.Connectors/
 COPY SamSync.Notifications/SamSync.Notifications.csproj SamSync.Notifications/
 RUN dotnet restore SamSync.Notifications/SamSync.Notifications.csproj
 
 COPY SamSyncOrbit.SharedData/ SamSyncOrbit.SharedData/
+COPY SamSyncOrbit.Connectors/ SamSyncOrbit.Connectors/
 COPY SamSync.Notifications/ SamSync.Notifications/
 RUN dotnet publish SamSync.Notifications/SamSync.Notifications.csproj -c Release -o /app/publish /p:UseAppHost=false
 

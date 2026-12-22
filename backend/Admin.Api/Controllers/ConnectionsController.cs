@@ -7,6 +7,7 @@ using Admin.Api.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using SamSyncOrbit.Connectors.Adapters;
 using SamSyncOrbit.Connectors.Catalog;
 using SamSyncOrbit.Connectors.Secrets;
 using SamSyncOrbit.SharedData;
@@ -22,7 +23,7 @@ public sealed partial class ConnectionsController(IServiceProvider services) : C
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     private static readonly string[] ValidPlatformTypes =
-        ["SnowAtlas", "SnowSLM", "Aternity", "ServiceNow", "MicrosoftGraph", "FlexeraOne", "CustomRest", "FlexeraDocs", "FlexeraCommunity", "FlexeraCCO", "Xensam"];
+        ["SnowAtlas", "SnowSLM", "Aternity", "ServiceNow", "MicrosoftGraph", "FlexeraOne", "CustomRest", "FlexeraDocs", "FlexeraCommunity", "FlexeraCCO", "Xensam", "Smtp", "NotificationWebhook", "AzureOpenAI"];
 
     private static readonly string[] ValidAuthModes =
         ["OAuthClientCredentials", "OAuthAuthorizationCode", "BasicApiKey", "BearerToken", "ManagedIdentity", "OBO", "None"];
@@ -740,9 +741,14 @@ public sealed partial class ConnectionsController(IServiceProvider services) : C
         }
 
         if (!Uri.TryCreate(payload.BaseUrl.Trim(), UriKind.Absolute, out var uri) ||
-            (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp))
+            !IsAllowedScheme(uri))
         {
-            return BadRequest(new { error = "Base URL must be a valid HTTP or HTTPS URL." });
+            return BadRequest(new { error = "Base URL must be a valid HTTP or HTTPS URL (smtp:// for email)." });
+        }
+
+        if (!TryValidateOutboundService(matchedPlatform, payload.BaseUrl, payload.TenantOrSiteKey, payload.Credentials, out var serviceError))
+        {
+            return BadRequest(new { error = serviceError });
         }
 
         if (!TryValidateSnowAtlas(matchedPlatform, payload.BaseUrl, payload.TenantOrSiteKey, out var atlasError))
@@ -781,7 +787,7 @@ public sealed partial class ConnectionsController(IServiceProvider services) : C
         }
 
         var now = DateTimeOffset.UtcNow;
-        var blockedBySsrf = uri.Scheme != Uri.UriSchemeHttps || !string.IsNullOrEmpty(uri.UserInfo);
+        var blockedBySsrf = (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != "smtp") || !string.IsNullOrEmpty(uri.UserInfo);
         var succeeded = !blockedBySsrf;
         var status = succeeded ? "Succeeded" : "Blocked";
         var message = blockedBySsrf
@@ -1841,6 +1847,36 @@ public sealed partial class ConnectionsController(IServiceProvider services) : C
     /// A Snow Atlas connection names a region (never a free-typed address) and a tenant ID, the same rules ORBIT uses,
     /// so a customer's key can only be sent to Snow Atlas itself. See SnowAtlasRegions.
     /// </summary>
+    // smtp is for email connections only, and email connections only take smtp (TryValidateOutboundService)
+    private static bool IsAllowedScheme(Uri uri)
+        => uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == "smtp";
+
+    // Email, webhook and Azure OpenAI: what each needs, and nothing secret or risky in the plain address
+    private static bool TryValidateOutboundService(
+        string platformType, string baseUrl, string? tenant, SaveCredentialsPayload? credentials, out string? error)
+    {
+        var smtp = Uri.TryCreate(baseUrl.Trim(), UriKind.Absolute, out var address) && address.Scheme == "smtp";
+        error = platformType switch
+        {
+            SmtpConnectorAdapter.Platform when !smtp => "The address must look like smtp://smtp.example.com:587.",
+            not SmtpConnectorAdapter.Platform when smtp => "Base URL must be a valid HTTP or HTTPS URL.",
+            SmtpConnectorAdapter.Platform when !System.Net.Mail.MailAddress.TryCreate(tenant?.Trim(), out _)
+                => "Fill in the address emails are sent from.",
+            // The full webhook address is a secret: only its host may be kept (and shown) as the connection's address
+            NotificationWebhookConnectorAdapter.Platform when Uri.TryCreate(baseUrl.Trim(), UriKind.Absolute, out var u) && u.PathAndQuery != "/"
+                => "Put the webhook address in its own secret box, not in the address.",
+            NotificationWebhookConnectorAdapter.Platform when !string.IsNullOrWhiteSpace(credentials?.ApiKey)
+                && !(Uri.TryCreate(credentials.ApiKey.Trim(), UriKind.Absolute, out var hook) && hook.Scheme == Uri.UriSchemeHttps)
+                => "The webhook address must be an https URL.",
+            AzureOpenAiConnectorAdapter.Platform when !AzureOpenAiConnectorAdapter.IsAllowedEndpoint(baseUrl)
+                => "The address must be an Azure OpenAI endpoint (https://<name>.openai.azure.com).",
+            AzureOpenAiConnectorAdapter.Platform when string.IsNullOrWhiteSpace(tenant)
+                => "Fill in the deployment name.",
+            _ => null,
+        };
+        return error is null;
+    }
+
     private static bool TryValidateSnowAtlas(string platformType, string? baseUrl, string? tenant, out string? error)
     {
         error = null;
@@ -1884,7 +1920,7 @@ public sealed partial class ConnectionsController(IServiceProvider services) : C
         }
 
         if (!Uri.TryCreate(payload.BaseUrl.Trim(), UriKind.Absolute, out var uri) ||
-            (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp) ||
+            !IsAllowedScheme(uri) ||
             !string.IsNullOrEmpty(uri.UserInfo))
         {
             error = "Base URL must be a valid HTTP or HTTPS URL without embedded user credentials.";
@@ -1899,6 +1935,11 @@ public sealed partial class ConnectionsController(IServiceProvider services) : C
             return false;
         }
         platformType = matchedPlatform;
+
+        if (!TryValidateOutboundService(matchedPlatform, payload.BaseUrl, payload.TenantOrSiteKey, payload.Credentials, out error))
+        {
+            return false;
+        }
 
         if (!TryValidateSnowAtlas(matchedPlatform, payload.BaseUrl, payload.TenantOrSiteKey, out error))
         {
