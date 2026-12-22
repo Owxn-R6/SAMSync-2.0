@@ -573,20 +573,6 @@ public sealed class SamServerPerformanceLog
     public decimal RamUsageGb { get; set; }
 }
 
-public sealed class SamFeedbackItem
-{
-    public Guid Id { get; set; }
-    public string ItemType { get; set; } = "Bug";
-    public string Title { get; set; } = string.Empty;
-    public string Description { get; set; } = string.Empty;
-    public bool IsRepeatable { get; set; }
-    public string SeverityOrPriority { get; set; } = "Medium";
-    public Guid? CreatedByUserId { get; set; }
-    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
-    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
-    public DateTimeOffset? ArchivedAt { get; set; }
-}
-
 // =============================================================================
 // orbit.* entities
 // =============================================================================

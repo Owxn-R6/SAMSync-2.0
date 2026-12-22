@@ -43,7 +43,6 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
     public DbSet<SamDocumentRecommendation> DocumentRecommendations => Set<SamDocumentRecommendation>();
     public DbSet<SamMasterServer> MasterServers => Set<SamMasterServer>();
     public DbSet<SamServerPerformanceLog> ServerPerformanceLogs => Set<SamServerPerformanceLog>();
-    public DbSet<SamFeedbackItem> FeedbackItems => Set<SamFeedbackItem>();
 
     // orbit.*
     public DbSet<OrbitAccountSetting> OrbitAccountSettings => Set<OrbitAccountSetting>();
@@ -280,12 +279,6 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
         modelBuilder.Entity<SamServerPerformanceLog>(e =>
         {
             e.ToTable("server_performance_logs", "samsync");
-            e.HasKey(x => x.Id);
-        });
-
-        modelBuilder.Entity<SamFeedbackItem>(e =>
-        {
-            e.ToTable("feedback_items", "samsync");
             e.HasKey(x => x.Id);
         });
 

@@ -31,6 +31,11 @@ describe('SamSyncDataProvider', () => {
     vi.useRealTimers();
   });
 
+  it('leaves servers to the Snow Servers tab and no longer asks for bugs or features', () => {
+    const paths = fetchWithFallback.mock.calls.map(([path]) => path);
+    expect(paths.filter((p) => ['/servers', '/bugs', '/features'].includes(p))).toEqual([]);
+  });
+
   it('reloads in the background every couple of minutes and when the tab comes back into view', () => {
     expect(mappingLoads()).toBe(1);
 

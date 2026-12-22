@@ -34,7 +34,6 @@ public static class ApiPermissionCatalog
         new("servers", "Servers", "Master server specs, RAG status and telemetry", SupportsWrite: true, SupportsDelete: false),
         new("cases", "Support Cases", "Support cases and assignment state"),
         new("mappings", "ServiceNow Mappings", "ServiceNow account crosswalk mappings"),
-        new("bugs", "Bugs & Features", "Bug reports and feature requests"),
         new("pages", "Page Studio", "Built-in page overrides and custom HTML pages", SupportsWrite: true, SupportsDelete: true),
         new("notes", "Timeline Notes", "Entity activity notes & timeline items"),
         new("automation", "Automation Engine", "Automation rules, job triggers, and run logs", SupportsWrite: true, SupportsDelete: false),

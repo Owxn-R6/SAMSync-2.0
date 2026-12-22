@@ -559,62 +559,6 @@ public sealed class MappingsController(ISamSyncRepository repo) : ControllerBase
 }
 
 [ApiController]
-[Route("api/bugs")]
-[Authorize]
-public sealed class BugsController(ISamSyncRepository repo) : ControllerBase
-{
-    [HttpGet]
-    [Authorize(Policy = AuthorizationPolicies.BugsRead)]
-    public async Task<ActionResult<IEnumerable<BugReport>>> GetAll(CancellationToken ct) => Ok(await repo.GetBugsAsync(ct));
-
-    [HttpPost]
-    [Authorize(Policy = AuthorizationPolicies.BugsWrite)]
-    public async Task<ActionResult<BugReport>> Create([FromBody] BugReport bug, CancellationToken ct)
-        => Ok(await repo.CreateBugAsync(bug, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct));
-
-    [HttpPut("{id}")]
-    [Authorize(Policy = AuthorizationPolicies.BugsWrite)]
-    public async Task<ActionResult<BugReport>> Update(string id, [FromBody] BugReport updated, CancellationToken ct)
-    {
-        var res = await repo.UpdateBugAsync(id, updated, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
-        return res is null ? NotFound() : Ok(res);
-    }
-
-    [HttpDelete("{id}")]
-    [Authorize(Policy = AuthorizationPolicies.BugsDelete)]
-    public async Task<IActionResult> Delete(string id, CancellationToken ct)
-        => await repo.DeleteBugAsync(id, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct) ? NoContent() : NotFound();
-}
-
-[ApiController]
-[Route("api/features")]
-[Authorize]
-public sealed class FeaturesController(ISamSyncRepository repo) : ControllerBase
-{
-    [HttpGet]
-    [Authorize(Policy = AuthorizationPolicies.BugsRead)]
-    public async Task<ActionResult<IEnumerable<FeatureRequest>>> GetAll(CancellationToken ct) => Ok(await repo.GetFeaturesAsync(ct));
-
-    [HttpPost]
-    [Authorize(Policy = AuthorizationPolicies.BugsWrite)]
-    public async Task<ActionResult<FeatureRequest>> Create([FromBody] FeatureRequest feature, CancellationToken ct)
-        => Ok(await repo.CreateFeatureAsync(feature, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct));
-
-    [HttpPut("{id}")]
-    [Authorize(Policy = AuthorizationPolicies.BugsWrite)]
-    public async Task<ActionResult<FeatureRequest>> Update(string id, [FromBody] FeatureRequest updated, CancellationToken ct)
-    {
-        var res = await repo.UpdateFeatureAsync(id, updated, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
-        return res is null ? NotFound() : Ok(res);
-    }
-
-    [HttpDelete("{id}")]
-    [Authorize(Policy = AuthorizationPolicies.BugsDelete)]
-    public async Task<IActionResult> Delete(string id, CancellationToken ct)
-        => await repo.DeleteFeatureAsync(id, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct) ? NoContent() : NotFound();
-}
-
-[ApiController]
 [Route("api/users")]
 [Authorize(Policy = AuthorizationPolicies.AnyAuthenticated)]
 public sealed class UsersController(ISamSyncRepository repo) : ControllerBase

@@ -137,15 +137,7 @@ public interface ISamSyncRepository
     Task<ServiceNowAccountMapping?> UpdateMappingAsync(string id, ServiceNowAccountMapping updated, string actorEmail, CancellationToken ct = default);
     Task<bool> DeleteMappingAsync(string id, string actorEmail, CancellationToken ct = default);
 
-    Task<IReadOnlyList<BugReport>> GetBugsAsync(CancellationToken ct = default);
-    Task<BugReport> CreateBugAsync(BugReport bug, string actorEmail, CancellationToken ct = default);
-    Task<BugReport?> UpdateBugAsync(string id, BugReport updated, string actorEmail, CancellationToken ct = default);
-    Task<bool> DeleteBugAsync(string id, string actorEmail, CancellationToken ct = default);
 
-    Task<IReadOnlyList<FeatureRequest>> GetFeaturesAsync(CancellationToken ct = default);
-    Task<FeatureRequest> CreateFeatureAsync(FeatureRequest feature, string actorEmail, CancellationToken ct = default);
-    Task<FeatureRequest?> UpdateFeatureAsync(string id, FeatureRequest updated, string actorEmail, CancellationToken ct = default);
-    Task<bool> DeleteFeatureAsync(string id, string actorEmail, CancellationToken ct = default);
 
     Task<PageStudioStateDto> GetPageStudioAsync(CancellationToken ct = default);
     Task<PageOverride> SavePageOverrideAsync(PageOverride pageOverride, string actorEmail, CancellationToken ct = default);

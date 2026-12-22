@@ -11,11 +11,9 @@ import { useRole } from '../auth/RoleContext';
 import {
   mockAccountProducts,
   mockAccounts,
-  mockBugs,
   mockCases,
   mockContacts,
   mockDocuments,
-  mockFeatures,
   mockMappings,
   mockNotes,
   mockProjects,
@@ -30,10 +28,8 @@ import {
   AccountProduct,
   AccountRenewal,
   AppUser,
-  BugReport,
   ConsultancyProject,
   ConsultancyTask,
-  FeatureRequest,
   MasterServer,
   SamDocument,
   ServiceNowAccountMapping,
@@ -136,8 +132,6 @@ interface DataState {
   servers: MasterServer[];
   cases: SupportCase[];
   mappings: ServiceNowAccountMapping[];
-  bugs: BugReport[];
-  features: FeatureRequest[];
   users: AppUser[];
   notes: TimelineNote[];
 }
@@ -159,8 +153,6 @@ function loadInitialData(): DataState {
           servers: parsed.servers ?? mockServers,
           cases: parsed.cases ?? mockCases,
           mappings: parsed.mappings ?? mockMappings,
-          bugs: parsed.bugs ?? mockBugs,
-          features: parsed.features ?? mockFeatures,
           users: parsed.users ?? mockUsers,
           notes: parsed.notes ?? mockNotes,
         };
@@ -180,8 +172,6 @@ function loadInitialData(): DataState {
     servers: mockServers,
     cases: mockCases,
     mappings: mockMappings,
-    bugs: mockBugs,
-    features: mockFeatures,
     users: mockUsers,
     notes: mockNotes,
   };
@@ -208,6 +198,8 @@ interface SamSyncDataContextValue extends DataState {
   patchLocalDocument: (docId: string, fields: Partial<SamDocument>) => void;
   documentError: string | null;
   clearDocumentError: () => void;
+  /** Servers are only shown on a document's Snow Servers tab, so they're fetched when it opens. */
+  loadServers: () => Promise<void>;
   addServer: (server: MasterServer) => Promise<MasterServer>;
   updateServer: (server: MasterServer) => Promise<MasterServer>;
   addCase: (supportCase: SupportCase) => Promise<SupportCase>;
@@ -216,8 +208,6 @@ interface SamSyncDataContextValue extends DataState {
   addMapping: (mapping: ServiceNowAccountMapping) => Promise<ServiceNowAccountMapping>;
   updateMapping: (mappingId: string, accountId: string) => void;
   deleteMapping: (mappingId: string) => Promise<void>;
-  addBug: (bug: BugReport) => Promise<void>;
-  addFeature: (feature: FeatureRequest) => Promise<void>;
   addNote: (note: TimelineNote) => Promise<void>;
   deleteNote: (noteId: string) => void;
   resetDemoData: () => void;
@@ -249,17 +239,14 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
         fetchWithFallback<ConsultancyProject[]>('/consultancy', role, data.projects),
         fetchWithFallback<ConsultancyTask[]>('/tasks', role, data.tasks),
         fetchWithFallback<SamDocument[]>('/documents', role, data.documents),
-        fetchWithFallback<MasterServer[]>('/servers', role, data.servers),
         fetchWithFallback<SupportCase[]>('/cases', role, data.cases),
         fetchWithFallback<ServiceNowAccountMapping[]>('/mappings', role, data.mappings),
-        fetchWithFallback<BugReport[]>('/bugs', role, data.bugs),
-        fetchWithFallback<FeatureRequest[]>('/features', role, data.features),
         fetchWithFallback<AppUser[]>('/users', role, data.users),
         fetchWithFallback<TimelineNote[]>('/notes', role, data.notes),
       ])
         .then((results) => {
           if (cancelled) return;
-          const [acc, ren, con, apr, prj, tsk, doc, srv, cas, map, bug, ftr, usr, nte] = results;
+          const [acc, ren, con, apr, prj, tsk, doc, cas, map, usr, nte] = results;
           setData((prev) => ({
             ...prev,
             accounts: acc.fromApi ? acc.data : prev.accounts,
@@ -269,11 +256,8 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
             projects: prj.fromApi ? prj.data : prev.projects,
             tasks: tsk.fromApi ? tsk.data : prev.tasks,
             documents: doc.fromApi && !background ? doc.data.map(ensureDocumentShape) : prev.documents,
-            servers: srv.fromApi ? srv.data : prev.servers,
             cases: cas.fromApi ? cas.data : prev.cases,
             mappings: map.fromApi ? map.data : prev.mappings,
-            bugs: bug.fromApi ? bug.data : prev.bugs,
-            features: ftr.fromApi ? ftr.data : prev.features,
             users: usr.fromApi ? usr.data : prev.users,
             notes: nte.fromApi ? nte.data : prev.notes,
           }));
@@ -612,6 +596,11 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
   const clearDocumentError = () => setDocumentError(null);
 
+  const loadServers = async () => {
+    const res = await fetchWithFallback<MasterServer[]>('/servers', role, data.servers);
+    if (res.fromApi) setData((prev) => ({ ...prev, servers: res.data }));
+  };
+
   const addServer = async (server: MasterServer): Promise<MasterServer> => {
     const res = await postWithFallback<MasterServer, MasterServer>(
       '/servers',
@@ -745,21 +734,6 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
     setData((prev) => ({ ...prev, mappings: prev.mappings.filter((m) => m.id !== mappingId) }));
   };
 
-  const addBug = async (bug: BugReport) => {
-    const res = await postWithFallback<BugReport, BugReport>('/bugs', role, bug, () => bug);
-    setData((prev) => ({ ...prev, bugs: [res.data, ...prev.bugs] }));
-  };
-
-  const addFeature = async (feature: FeatureRequest) => {
-    const res = await postWithFallback<FeatureRequest, FeatureRequest>(
-      '/features',
-      role,
-      feature,
-      () => feature
-    );
-    setData((prev) => ({ ...prev, features: [res.data, ...prev.features] }));
-  };
-
   const addNote = async (note: TimelineNote) => {
     const res = await postWithFallback<TimelineNote, TimelineNote>('/notes', role, note, () => note);
     setData((prev) => ({ ...prev, notes: [res.data, ...prev.notes] }));
@@ -786,8 +760,6 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
       servers: mockServers,
       cases: mockCases,
       mappings: mockMappings,
-      bugs: mockBugs,
-      features: mockFeatures,
       users: mockUsers,
       notes: mockNotes,
     };
@@ -816,6 +788,7 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
         patchLocalDocument,
         documentError,
         clearDocumentError,
+        loadServers,
         addServer,
         updateServer,
         addCase,
@@ -824,8 +797,6 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
         addMapping,
         updateMapping,
         deleteMapping,
-        addBug,
-        addFeature,
         addNote,
         deleteNote,
         resetDemoData,

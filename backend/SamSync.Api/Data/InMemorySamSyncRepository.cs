@@ -525,50 +525,6 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
     public Task<bool> DeleteMappingAsync(string id, string actorEmail, CancellationToken ct = default)
         => Task.FromResult(store.Mappings.RemoveAll(m => m.Id == id) > 0);
 
-    public Task<IReadOnlyList<BugReport>> GetBugsAsync(CancellationToken ct = default)
-        => Task.FromResult<IReadOnlyList<BugReport>>(store.Bugs);
-
-    public Task<BugReport> CreateBugAsync(BugReport bug, string actorEmail, CancellationToken ct = default)
-    {
-        bug.Id = string.IsNullOrWhiteSpace(bug.Id) ? $"bug-{Guid.NewGuid():N}"[..12] : bug.Id;
-        store.Bugs.Insert(0, bug);
-        return Task.FromResult(bug);
-    }
-
-    public Task<BugReport?> UpdateBugAsync(string id, BugReport updated, string actorEmail, CancellationToken ct = default)
-    {
-        var idx = store.Bugs.FindIndex(b => b.Id == id);
-        if (idx < 0) return Task.FromResult<BugReport?>(null);
-        updated.Id = id;
-        store.Bugs[idx] = updated;
-        return Task.FromResult<BugReport?>(updated);
-    }
-
-    public Task<bool> DeleteBugAsync(string id, string actorEmail, CancellationToken ct = default)
-        => Task.FromResult(store.Bugs.RemoveAll(b => b.Id == id) > 0);
-
-    public Task<IReadOnlyList<FeatureRequest>> GetFeaturesAsync(CancellationToken ct = default)
-        => Task.FromResult<IReadOnlyList<FeatureRequest>>(store.Features);
-
-    public Task<FeatureRequest> CreateFeatureAsync(FeatureRequest feature, string actorEmail, CancellationToken ct = default)
-    {
-        feature.Id = string.IsNullOrWhiteSpace(feature.Id) ? $"ftr-{Guid.NewGuid():N}"[..12] : feature.Id;
-        store.Features.Insert(0, feature);
-        return Task.FromResult(feature);
-    }
-
-    public Task<FeatureRequest?> UpdateFeatureAsync(string id, FeatureRequest updated, string actorEmail, CancellationToken ct = default)
-    {
-        var idx = store.Features.FindIndex(f => f.Id == id);
-        if (idx < 0) return Task.FromResult<FeatureRequest?>(null);
-        updated.Id = id;
-        store.Features[idx] = updated;
-        return Task.FromResult<FeatureRequest?>(updated);
-    }
-
-    public Task<bool> DeleteFeatureAsync(string id, string actorEmail, CancellationToken ct = default)
-        => Task.FromResult(store.Features.RemoveAll(f => f.Id == id) > 0);
-
     public Task<PageStudioStateDto> GetPageStudioAsync(CancellationToken ct = default)
         => Task.FromResult(new PageStudioStateDto(
             new Dictionary<string, PageOverride>(store.PageOverrides),

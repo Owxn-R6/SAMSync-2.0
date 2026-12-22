@@ -514,7 +514,7 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
                 <tr><td><strong>Admin</strong></td><td>Full domain + finance + automation</td><td>Full ORBIT + settings + exports</td><td>Full Access (Exclusive)</td></tr>
                 <tr><td><strong>Lead</strong></td><td>Accounts, Consultancy, Finance, Documents, Mappings</td><td>Read + Write (notes, plans, mutes)</td><td>No Access (403)</td></tr>
                 <tr><td><strong>Consultant</strong></td><td>Accounts, Consultancy, Tasks, Documents, Cases</td><td>Read + Write</td><td>No Access (403)</td></tr>
-                <tr><td><strong>Support</strong></td><td>Cases, Servers, Tasks, Mappings, Bugs</td><td>Read + Write</td><td>No Access (403)</td></tr>
+                <tr><td><strong>Support</strong></td><td>Cases, Servers, Tasks, Mappings</td><td>Read + Write</td><td>No Access (403)</td></tr>
                 <tr><td><strong>CJT</strong></td><td>Accounts (read/write), Renewals, Reporting</td><td>Read + Write</td><td>No Access (403)</td></tr>
                 <tr><td><strong>ReadOnly</strong></td><td>Read-only operational visibility</td><td>Read-only</td><td>No Access (403)</td></tr>
               </tbody>

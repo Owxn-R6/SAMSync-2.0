@@ -112,6 +112,7 @@ export const DocumentDetailPage: React.FC = () => {
   const {
     documents,
     servers,
+    loadServers,
     accountProducts,
     contacts,
     updateDocument,
@@ -188,6 +189,11 @@ export const DocumentDetailPage: React.FC = () => {
   useEffect(() => {
     void loadSnapshots();
   }, [loadSnapshots]);
+
+  useEffect(() => {
+    if (tab === 'servers') void loadServers().catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per visit to the tab, not on every context change
+  }, [tab]);
 
   const loadPreview = useCallback(
     async (overrideTemplateId?: string | null) => {
