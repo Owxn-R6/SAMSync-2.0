@@ -98,7 +98,7 @@ INSERT INTO shared.app_settings (key, value) VALUES ('data_mode', 'live');";
             Do(owner, "INSERT INTO shared.app_settings (key, value) VALUES ('data_mode', 'demo')");
         }
         var s = With("ORBIT_SIGNIN", "samsync", "ConnectionStrings__Default", asOrbit, "AUTH_SIGNING_KEY", signingKey);
-        WebTests.Open(s, null, () =>
+        WebTests.Open(s, () =>
         {
             using (var r = http.Send(new HttpRequestMessage(HttpMethod.Post, WebTests.Address + "/api") { Content = new StringContent("{\"op\":\"status\"}", Encoding.UTF8, "application/json") }))
             {
@@ -203,13 +203,13 @@ GRANT SELECT ON shared.accounts, orbit.platform_checks TO " + login);
     {
         Guid kim = Person(owner, "kim@softcat.example", "Kim Test", pw), eve = Person(owner, "eve@softcat.example", "Eve Test", pw, false, "ReadOnly", "Delivery");
         Guid newbie = Person(owner, "new@softcat.example", "New Test", pw, true); Person(owner, "guess@softcat.example", "Guess Test", pw);
-        var s = With("ORBIT_SIGNIN", "samsync", "ConnectionStrings__Default", asOrbit, "AUTH_SIGNING_KEY", signingKey, "ORBIT_ADMIN_SITE", "https://admin.example", "ORBIT_SAMSYNC_SITE", "https://samsync.example", "ORBIT_LOCK_KEY", Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
-        Action<Action> open = run => WebTests.Open(s, null, () => { at = WebTests.Address; run(); });
+        var s = With("ORBIT_SIGNIN", "samsync", "ConnectionStrings__Default", asOrbit, "AUTH_SIGNING_KEY", signingKey, "ORBIT_ADMIN_SITE", "https://admin.example", "ORBIT_SAMSYNC_SITE", "https://samsync.example");
+        Action<Action> open = run => WebTests.Open(s, () => { at = WebTests.Address; run(); });
         Section("Signing in with SAMSync's email and password");
         foreach (string missing in new[] { "ConnectionStrings__Default", "AUTH_SIGNING_KEY" })
         {
             var less = new Dictionary<string, object>(s); less.Remove(missing); less["ORBIT_DATA"] = TempFolder();
-            WebTests.Open(less, null, () => { using (var r = http.Send(new HttpRequestMessage(HttpMethod.Get, WebTests.Address + "/northstar/index.html"))) Check("without " + missing + " ORBIT stays shut", (int)r.StatusCode == 503); });
+            WebTests.Open(less, () => { using (var r = http.Send(new HttpRequestMessage(HttpMethod.Get, WebTests.Address + "/northstar/index.html"))) Check("without " + missing + " ORBIT stays shut", (int)r.StatusCode == 503); });
         }
         string kims = "", eves = "", token = "";
         open(() =>
@@ -284,10 +284,8 @@ GRANT SELECT ON shared.accounts, orbit.platform_checks TO " + login);
             Check("if it can't be logged, it isn't saved", Ask(eves, "op", "save", "token", evesToken, "store", "am", "key", "Unlogged Ltd", "value", "Eve").Code == "disk" && !((string)One(owner, "SELECT value_json::text FROM orbit.configurations WHERE config_key = 'orbit.workspace'")).Contains("Unlogged"));
             Do(owner, "GRANT INSERT ON shared.audit_log TO " + new NpgsqlConnectionStringBuilder(asOrbit).Username);
             Check("work is saved in the database", Ask(kims, "op", "save", "token", token, "store", "am", "key", "X Ltd", "value", "Zoë £ 日本").Ok && ((string)One(owner, "SELECT value_json::text FROM orbit.configurations WHERE config_key = 'orbit.workspace'")).Contains("Zoë £ 日本"));
-            Check("customers are connected, with their keys locked", Ask(kims, "op", "conns", "token", token).Size("conns") == 9 && !((string)One(owner, "SELECT value_json::text FROM orbit.configurations WHERE config_key = 'orbit.workspace'")).Contains("demo-secret"));
-            Check("but next to SAMSync ORBIT doesn't read Snow Atlas itself: the admin console's connections do (issue #91)", Ask(kims, "op", "conns", "token", token).Yes("stored")
-                && new[] { "conn.check", "conn.test", "conn.save" }.All(op => Ask(kims, "op", op, "token", token, "name", "Adventure Works", "region", "demo", "tenant", "t-x", "client", "c-x", "secret", "s-x").Code == "stored")
-                && !((string)One(owner, "SELECT value_json::text FROM orbit.configurations WHERE config_key = 'orbit.workspace'")).Contains("t-x"));
+            Check("ORBIT connects to nothing itself: the admin console's connections do", Ask(kims, "op", "conn.save", "token", token, "name", "Adventure Works", "secret", "s-x").Code == "bad"
+                && !((string)One(owner, "SELECT value_json::text FROM orbit.configurations WHERE config_key = 'orbit.workspace'")).Contains("s-x"));
             Do(owner, "UPDATE shared.users SET is_active = false WHERE email = 'eve@softcat.example'");
             Check("turned off in SAMSync means out of ORBIT at once", Ask(eves, "op", "enter").Code == "signin");
         });
@@ -296,14 +294,13 @@ GRANT SELECT ON shared.accounts, orbit.platform_checks TO " + login);
             var a = Ask(kims, "op", "enter"); token = a.Text("token");
             Check("after a restart the work is still there, and so is the sign-in", a.Text("data", "am", "X Ltd") == "Zoë £ 日本");
             Check("and a page left open is told to come back in, not that it worked", Ask(kims, "op", "sync", "token", "from-before").Code == "signin");
-            Check("and it still leaves reading Snow Atlas to the admin console", Ask(kims, "op", "conn.check", "token", token, "name", "Adventure Works").Code == "stored");
             Ask(kims, "op", "signout"); Check("signing out clears the cookie", cookie == "" && setCookie.Contains("1970"));
             Check("and a copy of it stops working", Ask(kims, "op", "enter").Code == "signin");
         });
         // The same people later sign in with Microsoft instead
         using (var db = PostgresWork.Open(asOrbit))
         {
-            var store = new OrbitStore(new PostgresWork(db), null, null, null, "microsoft"); var v = new Visitor { Id = "ms-kim", Email = "kim@softcat.example", Name = "Kim" };
+            var store = new OrbitStore(new PostgresWork(db), "microsoft"); var v = new Visitor { Id = "ms-kim", Email = "kim@softcat.example", Name = "Kim" };
             Check("moving to Microsoft sign-in later keeps everybody's account", new Answer(store.Handle("{\"op\":\"enter\"}", v)).Yes("me", "admin"));
             Check("and is tied to them from then on", new Answer(store.Handle("{\"op\":\"enter\"}", new Visitor { Id = "ms-other", Email = "kim@softcat.example" })).Code == "nobody");
         }

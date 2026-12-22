@@ -10,7 +10,7 @@ function redrawSrc() { document.getElementById('slist').innerHTML = srcList(); d
 /* Sources opens calm: how adding a customer works, then three doors (S.srcv: null = this front page, 'cust' = customer connections, 'src' = source health,
    'data' = the Data check: what came across from SAMSync, in samsync.js) */
 // The steps shown on the front page: [step, what to do]
-const SRC_STEPS = [['Find the customer', 'Pick them from SAMSync. Their name and ServiceNow ID come too.'], ['Choose their platforms', 'Snow Atlas, SLM / SPE, Flexera, Xensam: whatever they have.'], ['Connect them', 'Paste in the API details and test them. ORBIT does the rest.']];
+const SRC_STEPS = [['Find the customer', 'Pick them from SAMSync. Their name and ServiceNow ID come too.'], ['Choose their platforms', 'Snow Atlas, SLM / SPE, Flexera, Xensam: whatever they have.'], ['Connect them', 'In the admin console, under Connections. ORBIT scores each reading it stores.']];
 // Only admins reach this page. The service refuses everyone else, whatever the menu shows
 function srcFront() {
   const todo = allCust().filter((c) => connState(c)[2] === 'todo').length, fix = allCust().filter((c) => connState(c)[2] === 'fix').length, bad = SOURCES.filter((s) => s.state === 'a').length;
@@ -25,7 +25,7 @@ function sources() {
   if (S.srcv === 'data') return dataCheck();
   const by = S.srcv === 'src', n = (k) => allCust().filter((c) => !k || connState(c)[2] === k).length;
   return `<div class="wpage cpage"><div class="crumb"><button data-srcv="">Sources</button> / ${by ? 'Source health' : 'Customer connections'}</div>
-    <div class="ph reveal"><div><h1 class="display">${by ? 'Source health' : 'Customer connections'}</h1><p>${by ? 'Is each system sending ORBIT its data?' : 'Choose a customer to see or change what they have connected'}</p></div>${by ? '' : '<button class="btn q sp" data-act="conn">＋ Add a customer</button>'}</div>${by ? '' : `<p class="mline" id="mline">${morningLine()}</p>`}
+    <div class="ph reveal"><div><h1 class="display">${by ? 'Source health' : 'Customer connections'}</h1><p>${by ? 'Is each system sending ORBIT its data?' : 'Choose a customer to see or change what they have connected'}</p></div>${by ? '' : '<button class="btn q sp" data-act="conn">＋ Add a customer</button>'}</div>${by ? '' : `<p class="mline">Snow Atlas is connected in the admin console${ME.console ? ` (<a href="${E(ME.console)}" target="_blank" rel="noopener noreferrer">Connections</a>)` : ''}. ORBIT scores each reading it stores there.</p>`}
     ${by ? `<div class="tiles">${SOURCES.map((s, i) => `<section class="card tile reveal" style="--i:${i + 1}"><div class="h"><span class="dot" style="background:${s.c};width:10px;height:10px"></span><b>${s.n}</b><span class="pill ${s.state === 'off' ? '' : s.state}">${{ g: 'Healthy', a: 'Needs attention', off: 'Not connected' }[s.state]}</span></div><p>${s.what}</p><div class="k">${s.k.map((k) => `<div><b>${k[0]}</b>${k[1]}</div>`).join('')}</div></section>`).join('')}</div>`
     : `<div class="tbar reveal" style="--i:1;--tc:var(--pink)"><div class="chips">${SFILT.filter(([k]) => !k || n(k)).map(([k, l]) => `<button data-sf="${k}" class="${(S.sf || '') === k ? 'on' : ''}">${l}<small>${n(k)}</small></button>`).join('')}</div><input class="filter" id="sq" placeholder="Find a customer…" aria-label="Find a customer" value="${E(S.sq || '')}"></div>
       <div class="card wcard reveal" id="slist" style="--i:2">${srcList()}</div>`}</div>`;

@@ -40,24 +40,24 @@ static class WebTests
     static Answer Ask(string person, params object[] pairs) { int code = Send(HttpMethod.Post, "/api", person, Json.Write(With(pairs))); return new Answer(code == 200 ? raw : "{\"code\":\"http " + code + "\"}"); }
 
     public static string Address { get { return at; } }
-    public static void Open(Dictionary<string, object> settings, IKeyLocker locker, Action run)
+    public static void Open(Dictionary<string, object> settings, Action run)
     {
         using (var held = new SavedFile())
         {
-            var app = OrbitWeb.Make(k => settings.ContainsKey(k) ? (string)settings[k] : null, held, locker);
+            var app = OrbitWeb.Make(k => settings.ContainsKey(k) ? (string)settings[k] : null, held);
             app.Urls.Add("http://127.0.0.1:0"); app.StartAsync().GetAwaiter().GetResult(); at = app.Urls.First();
             try { run(); } finally { app.StopAsync().GetAwaiter().GetResult(); ((IDisposable)app).Dispose(); }
         }
     }
 
-    public static void Run() { Doors(); Vault(); SignInTries(); }
+    public static void Run() { Doors(); SignInTries(); }
 
     // No database needed: the limit is checked before anything reaches it
     static void SignInTries()
     {
         var s = With("ORBIT_SIGNIN", "samsync", "ConnectionStrings__Default", "Host=127.0.0.1;Port=1;Username=x;Password=x;Database=x;Timeout=1", "AUTH_SIGNING_KEY", new string('k', 40));
         Section("The Azure version: how often one address may try a password");
-        Open(s, null, () =>
+        Open(s, () =>
         {
             Func<string, string, int> tryFrom = (op, address) =>
             {
@@ -83,11 +83,11 @@ static class WebTests
         foreach (string missing in new[] { "ORBIT_SIGNIN", "WEBSITE_AUTH_ENABLED", "ORBIT_TENANT", "ORBIT_DATA" })
         {
             var s = new Dictionary<string, object>(good); s.Remove(missing);
-            Open(s, null, () => Check("without " + missing + " nobody gets in, even with a sign-in", Get("/northstar/index.html", kim) == 503 && Ask(kim, "op", "status").Code == "http 503" && !raw.Contains(missing)));
+            Open(s, () => Check("without " + missing + " nobody gets in, even with a sign-in", Get("/northstar/index.html", kim) == 503 && Ask(kim, "op", "status").Code == "http 503" && !raw.Contains(missing)));
         }
 
         Section("The Azure version: who gets in");
-        Open(good, null, () =>
+        Open(good, () =>
         {
             Check("no sign-in, no pages and no answers", Get("/northstar/index.html") == 401 && Get("/data/tech-health.json") == 401 && Ask(null, "op", "status").Code == "http 401");
             Check("someone from another company is refused", Get("/northstar/index.html", Person("id-kim", "kim@softcat.example", Other)) == 401);
@@ -98,7 +98,7 @@ static class WebTests
             Check("and they become its admin", a.Ok && a.Yes("me", "admin") && a.Text("me", "user") == "kim@softcat.example");
             Check("there are no passwords to guess or set", new[] { "login", "setup", "password", "reset" }.All(op => Ask(kim, "op", op, "token", token, "name", "Eve", "user", "eve", "pass", "three random words").Code == "denied"));
             Check("being at Softcat isn't enough", Ask(eve, "op", "enter").Code == "nobody");
-            Check("someone else can't use a stolen token", Ask(eve, "op", "sync", "token", token).Code == "signin" && Ask(eve, "op", "conn.check", "token", token, "name", "Contoso Ltd").Code == "signin" && Ask(kim, "op", "sync", "token", token).Ok);
+            Check("someone else can't use a stolen token", Ask(eve, "op", "sync", "token", token).Code == "signin" && Ask(eve, "op", "history", "token", token, "key", "Contoso Ltd").Code == "signin" && Ask(kim, "op", "sync", "token", token).Ok);
             Check("people are added by email", Ask(kim, "op", "person", "token", token, "name", "Eve", "user", "eve", "home", "dex").Code == "user");
             var p = Ask(kim, "op", "person", "token", token, "name", "Eve Adams", "user", "Eve@softcat.example", "home", "dex"); string id = p.Text("person", "id");
             Check("with no one-time password", p.Ok && p["temp"] == null && p.Yes("person", "waiting"));
@@ -109,7 +109,6 @@ static class WebTests
             Ask(kim, "op", "active", "token", token, "id", id, "on", false);
             Check("turning somebody off works at once", Ask(eve, "op", "sync", "token", evesToken).Code == "signin" && Ask(eve, "op", "enter").Code == "off");
             Ask(kim, "op", "people", "token", token); Check("Microsoft IDs stay in the service", raw.Contains("Eve Adams") && !raw.Contains("id-eve") && !raw.Contains("msId"));
-            Check("without Key Vault no customer key is kept", Ask(kim, "op", "conns", "token", token).Code == "engine");
 
             Section("The Azure version: requests it shouldn't trust");
             Check("another website's form is refused", Send(HttpMethod.Post, "/api", kim, "{\"op\":\"enter\"}", "text/plain") == 415);
@@ -189,59 +188,9 @@ static class WebTests
             bool second = false; try { using (var h = new SavedFile()) h.Take(dir, 0); } catch (InvalidOperationException) { second = true; }
             Check("a second copy can't use the same saved file", second);
         });
-        Open(good, null, () => Check("accounts are still there after a restart, and old sign-ins aren't", Ask(kim, "op", "enter").Ok));
+        Open(good, () => Check("accounts are still there after a restart, and old sign-ins aren't", Ask(kim, "op", "enter").Ok));
 
-        Section("The Azure version: reading customers");
-        Open(good, new WindowsKeyLocker(), () =>
-        {
-            string token = Ask(kim, "op", "enter").Text("token"); var c = Ask(kim, "op", "conns", "token", token);
-            Check("the sample customers are connected, with no key sent", c.Size("conns") == 9 && !Regex.IsMatch(raw, "demo-secret|\"key\""));
-            Check("and can be read", Ask(kim, "op", "conn.check", "token", token, "name", "Contoso Ltd").Text("state") != "");
-            Check("a real Snow Atlas is refused", Ask(kim, "op", "conn.test", "token", token, "name", "X", "region", "uksouth", "tenant", "t-x", "client", "cc", "secret", "s").Code == "region");
-        });
         Directory.Delete(dir, true);
     }
 
-    // Plays Azure's identity service and Key Vault, with a real RSA key, so the locking is really tested
-    class PretendVault : HttpMessageHandler
-    {
-        public RSA Key = RSA.Create(2048); public int Calls; public string Sent = ""; public bool Down;
-        const string Id = "https://orbit-test.vault.azure.net/keys/customers/v1";
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage ask, CancellationToken stop) { return Task.FromResult(Send(ask, stop)); }
-        protected override HttpResponseMessage Send(HttpRequestMessage ask, CancellationToken stop)
-        {
-            string url = ask.RequestUri.GetLeftPart(UriPartial.Path), body = ""; Calls++; object answer = null;
-            if (ask.Content != null) using (var r = new StreamReader(ask.Content.ReadAsStream())) body = r.ReadToEnd();
-            Sent += body; bool known = ask.Headers.Authorization != null && ask.Headers.Authorization.Parameter == "azure-token";
-            if (url == "http://identity.test/token") { if (ask.Headers.GetValues("X-IDENTITY-HEADER").First() == "h") answer = With("access_token", "azure-token", "expires_on", DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeSeconds().ToString()); }
-            else if (Down || !known) { }
-            else if (url == "https://orbit-test.vault.azure.net/keys/customers") answer = With("key", With("kid", Id));
-            else if (url == Id + "/wrapkey") answer = With("kid", Id, "value", To64(Key.Encrypt(From64(body), RSAEncryptionPadding.OaepSHA256)));
-            else if (url == Id + "/unwrapkey") answer = With("kid", Id, "value", To64(Key.Decrypt(From64(body), RSAEncryptionPadding.OaepSHA256)));
-            return new HttpResponseMessage(answer == null ? HttpStatusCode.Forbidden : HttpStatusCode.OK) { Content = new StringContent(Json.Write(answer)) };
-        }
-        static byte[] From64(string body) { string s = Json.Str((Dictionary<string, object>)Json.Read(body), "value").Replace('-', '+').Replace('_', '/'); return Convert.FromBase64String(s.PadRight((s.Length + 3) / 4 * 4, '=')); }
-        static string To64(byte[] b) { return Convert.ToBase64String(b).TrimEnd('=').Replace('+', '-').Replace('/', '_'); }
-    }
-
-    static void Vault()
-    {
-        Section("Locking customer keys with Key Vault");
-        const string url = "https://orbit-test.vault.azure.net/keys/customers", secret = "a made up key, with £ and 日本";
-        Func<Action, bool> fails = a => { try { a(); return false; } catch (Exception) { return true; } };
-        using (var vault = new PretendVault()) using (var locker = new KeyVaultLocker(url, "http://identity.test/token", "h", null, vault))
-        {
-            string one = locker.Lock(secret), two = locker.Lock(secret);
-            Check("a locked key can be unlocked", locker.Unlock(one) == secret && locker.Unlock(two) == secret);
-            Check("a long one too", locker.Unlock(locker.Lock(new string('k', 2000))).Length == 2000);
-            Check("it can't be read in the file, and no two look the same", one != two && !one.Contains("made") && !Encoding.UTF8.GetString(Convert.FromBase64String(Convert.ToBase64String(Encoding.UTF8.GetBytes(one)))).Contains("made up"));
-            Check("the customer's key itself is never sent to Key Vault", !vault.Sent.Contains("made up"));
-            string[] p = one.Split('.'); char swap = p[4][0] == 'A' ? 'B' : 'A'; p[4] = swap + p[4].Substring(1);
-            Check("a changed one is refused", fails(() => locker.Unlock(string.Join(".", p))));
-            string[] q = one.Split('.'); q[1] = Convert.ToBase64String(Encoding.UTF8.GetBytes("https://evil.vault.azure.net/keys/customers/v1")).TrimEnd('='); int before = vault.Calls;
-            Check("a file can't point ORBIT at somebody else's vault", fails(() => locker.Unlock(string.Join(".", q))) && vault.Calls == before);
-            vault.Down = true; Check("if Key Vault says no, nothing is locked or unlocked", fails(() => locker.Lock(secret)) && fails(() => locker.Unlock(one)));
-        }
-        Check("only a real Key Vault address is accepted", new[] { "http://orbit-test.vault.azure.net/keys/x", "https://vault.azure.net.evil.example/keys/x", "https://orbit-test.vault.azure.net/secrets/x", "rubbish" }.All(u => fails(() => new KeyVaultLocker(u, "", "").Dispose())));
-    }
 }

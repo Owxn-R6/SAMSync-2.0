@@ -24,55 +24,10 @@ if ($Baseline -and $Force) { throw 'Use -Baseline or -Force, not both.' }
 if (-not $DatabaseName) { $DatabaseName = if ($Demo) { 'samsync_orbit_demo' } else { 'samsync_orbit_dev' } }
 if ($Demo -and $DatabaseName -notlike '*demo*') { throw "With -Demo the database name must contain 'demo', so made-up data never lands in a live database." }
 if (-not $Demo -and $DatabaseName -like '*demo*') { throw "'$DatabaseName' looks like the demo database. Add -Demo." }
-$sqlFiles = @(
-    (Join-Path $scriptDir '001_schemas_and_roles.sql'),
-    (Join-Path $scriptDir '002_init_40_tables.sql'),
-    (Join-Path $scriptDir '003_seed_dev_data.sql'),   # made-up data: demo database only (filtered below)
-    (Join-Path $scriptDir '004_auth_credentials.sql'),
-    (Join-Path $scriptDir '005_access_requests.sql'),
-    (Join-Path $scriptDir '006_automation_rules.sql'),
-    (Join-Path $scriptDir '007_orbit_seed_demo.sql'),   # ORBIT's fictional sample customers (Dev only)
-    (Join-Path $scriptDir '008_api_clients_and_pages.sql'),
-    (Join-Path $scriptDir '009_orbit_read_snapshots.sql'),
-    (Join-Path $scriptDir '010_samsync_calendar.sql'),
-    (Join-Path $scriptDir '011_admin_console_and_shared_pages.sql'),
-    (Join-Path $scriptDir '012_connector_platform.sql'),
-    (Join-Path $scriptDir '013_document_generator.sql'),
-    (Join-Path $scriptDir '015_account_dropdown_lookups.sql'),   # 014 is a one-off, run by hand
-    (Join-Path $scriptDir '016_account_people_lists.sql'),
-    (Join-Path $scriptDir '017_orbit_account_indicators.sql'),
-    (Join-Path $scriptDir '018_orbit_reads_samsync.sql'),
-    (Join-Path $scriptDir '019_account_retirement.sql'),
-    (Join-Path $scriptDir '020_admin_reads_snow_atlas_health.sql'),
-    (Join-Path $scriptDir '021_flexera_release_notes.sql'),
-    (Join-Path $scriptDir '022_flexera_community_cases.sql'),
-    (Join-Path $scriptDir '023_samsync_reads_snow_atlas.sql'),
-    (Join-Path $scriptDir '024_case_vendor_flag.sql'),
-    (Join-Path $scriptDir '025_samsync_saves_release_notes.sql'),
-    (Join-Path $scriptDir '026_case_customer_reference.sql'),
-    (Join-Path $scriptDir '027_case_servicenow_assignee.sql'),
-    (Join-Path $scriptDir '028_hot_customer_history.sql'),
-    (Join-Path $scriptDir '029_hot_customer_reasons.sql'),
-    (Join-Path $scriptDir '030_orbit_reads_hot_customers.sql'),
-    (Join-Path $scriptDir '031_user_sub_role.sql'),
-    (Join-Path $scriptDir '032_app_data_mode.sql'),
-    (Join-Path $scriptDir '033_case_ai_summaries.sql'),
-    (Join-Path $scriptDir '034_case_categories.sql'),
-    (Join-Path $scriptDir '035_renewal_workbench.sql'),
-    (Join-Path $scriptDir '036_document_review.sql'),
-    (Join-Path $scriptDir '037_document_versions.sql'),
-    (Join-Path $scriptDir '038_renewal_product_allocations.sql'),
-    (Join-Path $scriptDir '039_account_activities.sql'),
-    (Join-Path $scriptDir '040_user_session_version.sql'),
-    (Join-Path $scriptDir '041_statement_of_work_type.sql'),
-    (Join-Path $scriptDir '042_xensam_and_cco_connections.sql'),
-    (Join-Path $scriptDir '043_orbit_account_score_history.sql'),
-    (Join-Path $scriptDir '044_resolved_closed_cases_inactive.sql'),
-    (Join-Path $scriptDir '045_one_built_in_rule_per_job.sql'),
-    (Join-Path $scriptDir '046_contact_stakeholders.sql'),
-    (Join-Path $scriptDir '047_escalation_engine_grants.sql'),
-    (Join-Path $scriptDir '048_servicenow_not_sent.sql')
-)
+# Every db\NNN_*.sql, in number order, so a new script needs no edit here.
+# Run by hand only, never from here: 014 asks everyone to choose a new password.
+$manualScripts = @('014_password_rules_everyone_rechooses.sql')
+$sqlFiles = @(Get-NumberedScripts $scriptDir | Where-Object { $manualScripts -notcontains (Split-Path -Leaf $_) })
 
 # Made-up customers, cases, renewals and projects go only into the demo database (issue #140).
 $seedFiles = @('003_seed_dev_data.sql', '007_orbit_seed_demo.sql')

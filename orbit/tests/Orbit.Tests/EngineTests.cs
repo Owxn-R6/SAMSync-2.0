@@ -1,10 +1,11 @@
-// Checks how ORBIT's engine copes when Snow Atlas misbehaves. Uses a small pretend server on this PC only, and no real details.
+// Checks how the Snow Atlas reader copes when Snow Atlas misbehaves. Uses a small pretend server on this PC only, and no real details.
 using System;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Net;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using static Program;
 
@@ -14,10 +15,18 @@ static class EngineTests
     static int slow, stolen;
     static string raw;
 
-    static Answer Ask(OrbitEngine engine, string address)
+    // Snow Atlas reader (SnowAtlas.cs), which the shared connector library runs: its steps, then a reading if the required ones pass
+    static Answer Ask(string address)
     {
-        raw = engine.Run(With("mode", "check", "name", "Test", "baseUrl", address, "tenantId", "t", "clientId", "c", "secret", "not-a-real-secret", "demo", true));
-        return new Answer(raw ?? "{}");
+        using (var limit = new CancellationTokenSource(TimeSpan.FromMinutes(1)))
+        using (var atlas = new SnowAtlas(address, "t", "c", "not-a-real-secret", address + "/extender/Extender_version.json", 0, limit.Token, null))
+        {
+            var steps = atlas.Test(); bool ok = !steps.Any(x => (bool)x["must"] && (string)x["state"] != "ok");
+            var a = With("ok", ok, "steps", steps);
+            if (ok) try { var snap = atlas.Snapshot("Test", "Test", 7); if (!Json.Dict(snap, "errors").ContainsKey("inventory")) a["health"] = snap; } catch (Exception) { a["ok"] = false; }
+            raw = Json.Write(a);
+            return new Answer(raw);
+        }
     }
     static string FirstStep(Answer a) { var s = a["steps"] as object[]; return s == null ? "" : Json.Str((System.Collections.Generic.Dictionary<string, object>)s[0], "text"); }
 
@@ -27,17 +36,16 @@ static class EngineTests
         Section("When Snow Atlas misbehaves");
         var server = new HttpListener(); string at = "http://localhost:" + Port; server.Prefixes.Add(at + "/"); server.Start();
         Task.Run(() => { while (server.IsListening) { HttpListenerContext c; try { c = server.GetContext(); } catch (Exception) { return; } try { Reply(c); } catch (Exception) { } } });
-        var engine = new OrbitEngine(Path.Combine(AppContext.BaseDirectory, "engine"), "no-such-file.json");
-        var r = Ask(engine, at + "/html"); Check("a page that is not Snow Atlas is recognised", !r.Ok && FirstStep(r).Contains("isn't Snow Atlas"));
-        r = Ask(engine, at + "/down"); Check("a server error is reported", !r.Ok && FirstStep(r).Contains("HTTP 503"));
-        r = Ask(engine, at + "/redirect"); Check("a redirect is refused, and the key is not sent on", !r.Ok && FirstStep(r).Contains("HTTP 307") && stolen == 0);
-        var w = Stopwatch.StartNew(); r = Ask(engine, at + "/busy"); Check("\"slow down\" is waited out, then it carries on", r.Ok && r["health"] != null && w.Elapsed.TotalSeconds >= 2);
-        r = Ask(engine, at + "/page"); Check("a maintenance page half-way is not read as health", !r.Ok && r["health"] == null);
-        r = Ask(engine, at + "/odd"); Check("odd or empty entries do not break it", r.Ok && r["health"] != null);
+        var r = Ask(at + "/html"); Check("a page that is not Snow Atlas is recognised", !r.Ok && FirstStep(r).Contains("isn't Snow Atlas"));
+        r = Ask(at + "/down"); Check("a server error is reported", !r.Ok && FirstStep(r).Contains("HTTP 503"));
+        r = Ask(at + "/redirect"); Check("a redirect is refused, and the key is not sent on", !r.Ok && FirstStep(r).Contains("HTTP 307") && stolen == 0);
+        var w = Stopwatch.StartNew(); r = Ask(at + "/busy"); Check("\"slow down\" is waited out, then it carries on", r.Ok && r["health"] != null && w.Elapsed.TotalSeconds >= 2);
+        r = Ask(at + "/page"); Check("a maintenance page half-way is not read as health", !r.Ok && r["health"] == null);
+        r = Ask(at + "/odd"); Check("odd or empty entries do not break it", r.Ok && r["health"] != null);
         Check("the key is never in an answer", raw != null && !raw.Contains("not-a-real-secret"));
         server.Stop();
         // Port 1 has nobody listening
-        r = Ask(new OrbitEngine(Path.GetTempPath(), "no-such-file.json"), "http://localhost:1"); Check("nobody answering is reported plainly", !r.Ok && FirstStep(r).StartsWith("Couldn't reach Snow Atlas"));
+        r = Ask("http://localhost:1"); Check("nobody answering is reported plainly", !r.Ok && FirstStep(r).StartsWith("Couldn't reach Snow Atlas"));
     }
 
     // 100 devices on each of four versions: two current, one a step behind (half the points), one old (none). 200 need upgrading

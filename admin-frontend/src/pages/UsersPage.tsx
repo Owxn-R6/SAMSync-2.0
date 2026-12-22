@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { copyText } from '../utils/copyText';
 import { Copy, ExternalLink, KeyRound, Pencil, Trash2, UserCheck, UserPlus, X } from 'lucide-react';
 import { adminApi, ApiError } from '../api/adminApi';
@@ -8,7 +8,7 @@ const ROLES: RoleName[] = ['Admin', 'Lead', 'Consultant', 'Support', 'CJT', 'Rea
 // ORBIT's teams. Keep in step with TeamNames in orbit/src/Orbit.Core/OrbitStore.cs, which turns these names into a home team.
 const TEAMS = ['SAM Technical', 'SAM Intelligence', 'Delivery', 'Aternity DEX', 'Customer Journey', 'FinOps'];
 // Sub-roles describe a user's function and grant no permissions. KEEP IN STEP with TeamSubRoles in backend/Admin.Api/Controllers/UsersController.cs
-export const TEAM_SUB_ROLES: Record<string, string[]> = { 'SAM Technical': ['Consultant', 'Support Analyst'] };
+const TEAM_SUB_ROLES: Record<string, string[]> = { 'SAM Technical': ['Consultant', 'Support Analyst'] };
 
 interface UsersPageProps {
   currentUserId: string;
@@ -51,32 +51,35 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
     expiresAt: string;
   } | null>(null);
 
-  const loadAll = async () => {
-    setLoading(true);
-    try {
-      const [u, r, l] = await Promise.all([
+  const fetchAll = useCallback(
+    () =>
+      Promise.all([
         adminApi.get<AdminUser[]>('/api/users'),
         adminApi.get<{ requests: AccessRequest[] }>('/api/users/access-requests'),
         adminApi.get<ImpersonationLogEntry[]>('/api/users/impersonation-logs'),
-      ]);
-      setUsers(u);
-      setRequests(r.requests);
-      setImpLogs(l);
-      const roleDefaults: Record<string, RoleName> = {};
-      r.requests.forEach((req) => {
-        roleDefaults[req.id] = req.requestedRole;
-      });
-      setApproveRoles(roleDefaults);
-    } catch (err) {
-      onToast(err instanceof ApiError ? err.message : 'Failed to load users.', 'error');
-    } finally {
-      setLoading(false);
-    }
+      ])
+        .then(([u, r, l]) => {
+          setUsers(u);
+          setRequests(r.requests);
+          setImpLogs(l);
+          const roleDefaults: Record<string, RoleName> = {};
+          r.requests.forEach((req) => {
+            roleDefaults[req.id] = req.requestedRole;
+          });
+          setApproveRoles(roleDefaults);
+        })
+        .catch((err) => onToast(err instanceof ApiError ? err.message : 'Failed to load users.', 'error'))
+        .finally(() => setLoading(false)),
+    [onToast]
+  );
+  const loadAll = () => {
+    setLoading(true);
+    return fetchAll();
   };
 
   useEffect(() => {
-    void loadAll();
-  }, []);
+    void fetchAll();
+  }, [fetchAll]);
 
   const openCreate = () => {
     setEditing(null);

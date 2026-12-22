@@ -26,11 +26,11 @@ function settings() {
 }
 // What ORBIT reads, and where it's used: [source, what, when, which part of the score, the permission it needs]. Only words for people to read: the reading itself is in SnowAtlas.cs. Change both together
 const PULLS = [
-  ['Snow Atlas', 'Active devices, and how many scanned in the last 7, 14 and 30 days', 'Every morning', 'Inventory coverage', 'sam.computer.r'],
-  ['Snow Atlas', 'Newest scan received', 'Every morning', 'Data arriving', 'sam.computer.r'],
-  ['Snow Atlas', 'Extenders: status, release, last heartbeat', 'Every morning', 'Extenders', 'appmanagement + id.applications.r'],
-  ['Snow Atlas', 'SaaS, cloud and container connectors: checks and last sync', 'Every morning', 'Connectors', 'saas.connectors.r + sam.containers.health.r'],
-  ['Snow Atlas', 'Snow agent version on each device (counts only)', 'Every morning', 'Agent versions', 'sam.computer.r'],
+  ['Snow Atlas', 'Active devices, and how many scanned in the last 7, 14 and 30 days', 'Each reading', 'Inventory coverage', 'sam.computer.r'],
+  ['Snow Atlas', 'Newest scan received', 'Each reading', 'Data arriving', 'sam.computer.r'],
+  ['Snow Atlas', 'Extenders: status, release, last heartbeat', 'Each reading', 'Extenders', 'appmanagement + id.applications.r'],
+  ['Snow Atlas', 'SaaS, cloud and container connectors: checks and last sync', 'Each reading', 'Connectors', 'saas.connectors.r + sam.containers.health.r'],
+  ['Snow Atlas', 'Snow agent version on each device (counts only)', 'Each reading', 'Agent versions', 'sam.computer.r'],
   ['ServiceNow', 'Open cases on the customer\'s account', 'On a schedule', 'Cases', 'Read on customer cases'],
 ];
 // Shows what a new target would do to the score before saving. It works on a copy, so nothing changes until then
