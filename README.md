@@ -64,7 +64,7 @@ To build and test ORBIT, run `orbit/build.ps1` on Windows. See [`orbit/README.md
 
 ## Database
 
-`db/apply-db.ps1 -PostgresServerName <server>` applies the numbered scripts in order (all but `014`) to the Azure dev database. Script `014` is a one-off that you run by hand, as explained at the top of the file. Add a new script as the next number and add it to `apply-db.ps1`.
+`db/apply-db.ps1 -PostgresServerName <server>` applies the numbered scripts in order (all but `014`) to the Azure dev database. Script `014` is a one-off that you run by hand, as explained at the top of the file. Add a new script as the next number and add it to `apply-db.ps1`. Which scripts have run is recorded in `public.schema_migrations`, and recorded ones are skipped. `-DryRun` lists what would happen, `-Force` runs recorded scripts again, and `-Baseline` records them all without running them (once, for a database that already has them all).
 
 ## CI and deployment
 
