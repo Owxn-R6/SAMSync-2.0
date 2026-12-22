@@ -6,12 +6,16 @@ export class ApiError extends Error {
   }
 }
 
+// Admin.Api refuses a POST, PUT, PATCH or DELETE without this. KEEP IN STEP with its CsrfHeaderMiddleware.
+const CSRF_HEADER = { 'X-Requested-With': 'SamSync' };
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const isFormData = typeof FormData !== 'undefined' && init?.body instanceof FormData;
   const res = await fetch(path, {
     credentials: 'include',
     ...init,
     headers: {
+      ...CSRF_HEADER,
       ...(init?.body && !isFormData ? { 'Content-Type': 'application/json' } : {}),
       ...init?.headers,
     },
@@ -47,6 +51,7 @@ async function requestBlob(path: string, init?: RequestInit): Promise<Blob> {
     credentials: 'include',
     ...init,
     headers: {
+      ...CSRF_HEADER,
       ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
       ...init?.headers,
     },
