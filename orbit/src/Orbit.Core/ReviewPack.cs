@@ -1,4 +1,4 @@
-// A customer's review pack: Present's slides as a document to send or print (Rob, 18 Dec 2026). The page works the numbers out from their reading
+// A customer's review pack: Present's slides as a document to send or print (18 Dec 2026). The page works the numbers out from their reading
 // (review-pack.js). This checks what it sent, and turns it into the finished document. OrbitStore keeps it, and PostgresWork files a copy for SAMSync.
 using System;
 using System.Collections.Generic;

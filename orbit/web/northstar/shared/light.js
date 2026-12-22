@@ -1,5 +1,5 @@
 // The soft moving light behind every page, drawn on the graphics chip. The glass panels that sit on it are in styles/24-new-look.css
-/* ============================================================ THE LIGHT (Rob, 22 Dec 2026)
+/* ============================================================ THE LIGHT (22 Dec 2026)
    One sheet of light behind the whole of ORBIT. Its colour means something:
      ORBIT's pink and purple     Home, Customers and anything that isn't about one team
      a team's two colours        that team's pages: c: and c2: in its team.js, unless an admin has changed them (pages/team-colours.js)

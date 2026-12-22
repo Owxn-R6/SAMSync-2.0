@@ -1,4 +1,4 @@
-/* The new look (Rob, 22 Dec 2026): one sheet of soft moving light behind everything, and glass panels sitting on it.
+/* The new look (22 Dec 2026): one sheet of soft moving light behind everything, and glass panels sitting on it.
    The light itself is shared/light.js. How panels open into pages is go() in shared/motion.js.
    How the glass works: inside the page, --surface and --surface-2 are see-through, so everything that already uses them turns to glass by itself.
    Boxes that open on top of the page (panels from the side, Present, forms) are outside .canvas, so they stay solid and easy to read.

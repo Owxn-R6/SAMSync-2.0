@@ -23,7 +23,7 @@ function team() {
       <table class="tbl"><tr><th>Customer</th>${cols.map((c) => `<th>${c[0]}</th>`).join('')}</tr>${rows.map((c) => { const nm = c.n || c.name; return `<tr class="go" data-c="${E(nm)}" data-open="1"><td><b>${E(nm)}</b>${c.platform ? `<br><small style="color:var(--muted)">${c.platform}</small>` : ''}</td>${cols.map((k) => `<td>${k[1](c)}</td>`).join('')}</tr>`; }).join('')}</table></div></details></div>`;
 }
 
-/* ---------- its three lists, one at a time (Rob, 22 Dec 2026: "clean, not messy") ---------- */
+/* ---------- its three lists, one at a time (22 Dec 2026: "clean, not messy") ---------- */
 // at: the list that's showing · all: the customer table is unfolded. It starts again for each team
 const teamView = () => (S.tw && S.tw.k === S.team ? S.tw : (S.tw = { k: S.team, at: null, all: false }));
 // Until somebody chooses, it's the first list with anything in it

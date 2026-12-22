@@ -4,7 +4,7 @@ namespace SamSync.Api.Models;
 public sealed record CatalogProduct(string ProductName, string ProductSet, string ProductVendor);
 
 /// <summary>
-/// The products offered in the account screen's Product Name dropdown (list supplied by Owen, 2026-12-15).
+/// The products offered in the account screen's Product Name dropdown (list supplied 2026-12-15).
 /// Product names must be unique (shared.products.uq_products_product_name), so a product that is sold as
 /// both an Atlas Connector and a SIM Connector carries its set in brackets.
 /// To add a product, add a line here; the frontend reads this list from GET /api/account-products/catalog.

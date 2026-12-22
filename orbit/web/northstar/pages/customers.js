@@ -1,6 +1,6 @@
 // Customers: a panel for each vendor with its platforms inside, who to look at first in each, the search and the full list
 /* ============================================================ other pages */
-/* ============================================================ CUSTOMERS: pick a vendor or a platform, and see the few customers to look at first (Rob, 22 Dec 2026: "clean, not messy").
+/* ============================================================ CUSTOMERS: pick a vendor or a platform, and see the few customers to look at first (22 Dec 2026: "clean, not messy").
    Everybody is one click further on, in the address book: search it, or sort any column up or down. The search looks at the customer, its contacts, the account manager and the platform. */
 // The columns: [key, heading, what to sort by]. A new one also needs its value in the row below and its width in .crow (styles/17-sources.css)
 const CCOLS = [['n', 'Customer', (c) => c.n], ['contact', 'Contact', (c) => (c.contacts[0] || [''])[0]], ['am', 'Account manager', (c) => c.am], ['plat', 'Platforms', (c) => c.plats.join()]];

@@ -1,5 +1,5 @@
 // A customer's page: their name, the main problem, the score, and four tabs. The same page for every team
-/* ============================================================ A CUSTOMER'S PAGE (Rob, 22 Dec 2026: "clean, not messy")
+/* ============================================================ A CUSTOMER'S PAGE (22 Dec 2026: "clean, not messy")
    The top says how they are in one sentence. Everything else is behind four tabs, one job each:
      fix     What to fix: tick a job to see the score they'd have, click it for the detail and to raise a case
      trail   How it got here: their score over time, and what happened along the way

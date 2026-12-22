@@ -186,7 +186,7 @@ public sealed class SnowAtlasHealthTests
         Assert.False((await adapter.PushOutboundAsync(DemoCtx("contoso"), new(Guid.NewGuid(), "shared.cases", Guid.NewGuid(), "Create", null, "{}"))).Succeeded);
     }
 
-    // Owen 2026-12-16: the connector platform stores Snow Atlas's data; ORBIT works out the scores from it
+    // 2026-12-16: the connector platform stores Snow Atlas's data; ORBIT works out the scores from it
     [Fact]
     public async Task Pipeline_StoresTheRawReading_ForOrbit_WithoutScoringIt()
     {

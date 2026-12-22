@@ -1,9 +1,11 @@
+# Usage: .\deploy-n8n-dev.ps1 -PgServerName <your-postgres-server-name>
 [CmdletBinding()]
 param(
     [string]$ResourceGroup = 'rg-samsync-orbit-dev',
     [string]$AcaEnv = 'cae-samsyncorbit-dev',
     [string]$AppName = 'ca-n8n-dev',
-    [string]$PgServerName = 'samsyncorbit-pg-dev-p7rdrk',
+    [Parameter(Mandatory = $true)]
+    [string]$PgServerName,
     [string]$PgDatabase = 'n8n_dev',
     [string]$PgAdminUser = 'pgadmin',
     [string]$AllowedClientIp = $env:ALLOWED_CLIENT_IP,

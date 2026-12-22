@@ -87,7 +87,7 @@ function wanted() {
 }
 
 /* ---------- The Data check page (Sources): what came across from SAMSync for each customer, and what's missing */
-// [heading, what it reads for a customer, which part of the read it needs]. needs: '' always readable, 'profiles' or 'projects' only once Owen's grant is in,
+// [heading, what it reads for a customer, which part of the read it needs]. needs: '' always readable, 'profiles' or 'projects' only once the database grant is in,
 // 'none' for something SAMSync doesn't hold yet
 const DCOLS = [['ServiceNow ID', (r) => r.sn, ''], ['Account manager', (r) => r.am, ''], ['Main contact', (r) => ((r.contacts || []).find((p) => p[2]) || (r.contacts || [])[0] || [])[0], ''],
   ['Platforms', (r) => (r.plats || []).join(', '), ''], ['Renews', (r) => r.renews, ''], ['Customer type', (r) => r.type, 'profiles'], ['Intelligence', (r) => r.intel, 'profiles'],

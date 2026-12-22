@@ -122,7 +122,7 @@ INSERT INTO shared.app_settings (key, value) VALUES ('data_mode', 'live');";
         using (var db = PostgresWork.Open(asOrbit))
         {
             var work = new PostgresWork(db); work.Read();
-            Func<string, int, Done> line = (customer, version) => new Done { Who = "samsync:nobody", Name = "Rob", Action = "PackSaved", What = "Saved a review pack", Customer = customer, Paper = new Paper { Id = new Guid("44444444-4444-4444-4444-444444444444"), Version = version, Title = "T", Html = "<p>hi</p>", Data = "{\"score\": 72}" } };
+            Func<string, int, Done> line = (customer, version) => new Done { Who = "samsync:nobody", Name = "Kim", Action = "PackSaved", What = "Saved a review pack", Customer = customer, Paper = new Paper { Id = new Guid("44444444-4444-4444-4444-444444444444"), Version = version, Title = "T", Html = "<p>hi</p>", Data = "{\"score\": 72}" } };
             var d = line("Northwind Ltd", 1); work.Write("{\"n\": 1}", new[] { d });
             Check("before there's anywhere to file it, everything else still saves", !d.Paper.Filed && work.Read()[0].Contains("1") && (long)One(owner, "SELECT count(*) FROM shared.audit_log WHERE action = 'PackSaved'") == 1);
             Do(owner, @"CREATE TABLE shared.document_snapshots (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), source_app text NOT NULL DEFAULT 'samsync' CHECK (source_app IN ('samsync', 'orbit', 'admin')), document_id uuid, account_id uuid REFERENCES shared.accounts(id) ON DELETE SET NULL, version_number int NOT NULL DEFAULT 1,
@@ -201,7 +201,7 @@ GRANT SELECT ON shared.accounts, orbit.platform_checks TO " + login);
 
     static void Everything(NpgsqlDataSource owner, string asOrbit)
     {
-        Guid rob = Person(owner, "rob@softcat.example", "Rob Test", pw), eve = Person(owner, "eve@softcat.example", "Eve Test", pw, false, "ReadOnly", "Delivery");
+        Guid kim = Person(owner, "kim@softcat.example", "Kim Test", pw), eve = Person(owner, "eve@softcat.example", "Eve Test", pw, false, "ReadOnly", "Delivery");
         Guid newbie = Person(owner, "new@softcat.example", "New Test", pw, true); Person(owner, "guess@softcat.example", "Guess Test", pw);
         var s = With("ORBIT_SIGNIN", "samsync", "ConnectionStrings__Default", asOrbit, "AUTH_SIGNING_KEY", signingKey, "ORBIT_ADMIN_SITE", "https://admin.example", "ORBIT_SAMSYNC_SITE", "https://samsync.example", "ORBIT_LOCK_KEY", Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
         Action<Action> open = run => WebTests.Open(s, null, () => { at = WebTests.Address; run(); });
@@ -211,28 +211,28 @@ GRANT SELECT ON shared.accounts, orbit.platform_checks TO " + login);
             var less = new Dictionary<string, object>(s); less.Remove(missing); less["ORBIT_DATA"] = TempFolder();
             WebTests.Open(less, null, () => { using (var r = http.Send(new HttpRequestMessage(HttpMethod.Get, WebTests.Address + "/northstar/index.html"))) Check("without " + missing + " ORBIT stays shut", (int)r.StatusCode == 503); });
         }
-        string robs = "", eves = "", token = "";
+        string kims = "", eves = "", token = "";
         open(() =>
         {
             var a = Ask(null, "op", "status"); Check("the page is told which sign-in to show", a.Ok && a.Text("outside") == "samsync" && !a.Yes("setup"));
             Check("nothing works without signing in", Ask(null, "op", "enter").Code == "signin" && Ask(null, "op", "sync", "token", "x").Code == "signin");
             a = SignIn("eve@softcat.example", pw); eves = cookie;
             Check("somebody in the admin console can open ORBIT, with the role and team it gives them", a.Ok && a.Yes("me", "view") && !a.Yes("me", "admin") && a.Text("me", "home") == "deliv");
-            a = SignIn(" ROB@softcat.example ", pw); robs = cookie; token = a.Text("token");
-            Check("the same email and password work here", a.Ok && a.Text("me", "name") == "Rob Test" && a.Yes("me", "admin") && a.Text("me", "console") == "https://admin.example/");
+            a = SignIn(" KIM@softcat.example ", pw); kims = cookie; token = a.Text("token");
+            Check("the same email and password work here", a.Ok && a.Text("me", "name") == "Kim Test" && a.Yes("me", "admin") && a.Text("me", "console") == "https://admin.example/");
             Check("the cookie is kept from page code and other sites", setCookie.Contains("httponly", StringComparison.OrdinalIgnoreCase) && setCookie.Contains("secure", StringComparison.OrdinalIgnoreCase) && setCookie.Contains("samesite=strict", StringComparison.OrdinalIgnoreCase));
-            var theirs = JsonSerializer.Deserialize<Theirs>(Convert.FromBase64String(Pad(robs.Split('.')[0])));
-            Check("SAMSync can read ORBIT's cookie", theirs.UserId == rob && theirs.Email == "rob@softcat.example" && theirs.ExpiresAtUnix > DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+            var theirs = JsonSerializer.Deserialize<Theirs>(Convert.FromBase64String(Pad(kims.Split('.')[0])));
+            Check("SAMSync can read ORBIT's cookie", theirs.UserId == kim && theirs.Email == "kim@softcat.example" && theirs.ExpiresAtUnix > DateTimeOffset.UtcNow.ToUnixTimeSeconds());
             // A cookie SAMSync has just issued: 8 hours, or 30 days with "remember me"
             long later = DateTimeOffset.UtcNow.AddHours(8).ToUnixTimeSeconds();
-            Check("and ORBIT can read SAMSync's", Ask(Bake(new Theirs(rob, "rob@softcat.example", later), signingKey), "op", "enter").Ok
-                && Ask(Bake(new Theirs(rob, "rob@softcat.example", DateTimeOffset.UtcNow.AddDays(30).ToUnixTimeSeconds(), true), signingKey), "op", "enter").Ok);
-            Check("and one signed the old way, for one more release", Ask(Bake(new Theirs(rob, "rob@softcat.example", later), signingKey, true), "op", "enter").Ok);
-            Check("a forged, changed, or run-out cookie is refused", Ask(Bake(new Theirs(rob, "rob@softcat.example", later), new string('k', 40)), "op", "enter").Code == "signin" && Ask(eves.Split('.')[0] + "." + robs.Split('.')[1], "op", "enter").Code == "signin"
-                && Ask(Bake(new Theirs(rob, "rob@softcat.example", DateTimeOffset.UtcNow.AddSeconds(-1).ToUnixTimeSeconds()), signingKey), "op", "enter").Code == "signin" && Ask("rubbish", "op", "enter").Code == "signin" && Ask("a.b", "op", "enter").Code == "signin");
-            Check("viewing SAMSync as somebody else doesn't work here", Ask(Bake(new Theirs(eve, "eve@softcat.example", later, false, rob, Guid.NewGuid()), signingKey), "op", "enter").Code == "signin");
-            Check("somebody else's cookie can't use a stolen token", Ask(eves, "op", "sync", "token", token).Code == "signin" && Ask(robs, "op", "sync", "token", token).Ok);
-            Check("a wrong password and an unknown email get the same answer", SignIn("rob@softcat.example", "nope").Text("error") == SignIn("nobody@softcat.example", "nope").Text("error") && raw.Contains("\"ok\":false"));
+            Check("and ORBIT can read SAMSync's", Ask(Bake(new Theirs(kim, "kim@softcat.example", later), signingKey), "op", "enter").Ok
+                && Ask(Bake(new Theirs(kim, "kim@softcat.example", DateTimeOffset.UtcNow.AddDays(30).ToUnixTimeSeconds(), true), signingKey), "op", "enter").Ok);
+            Check("and one signed the old way, for one more release", Ask(Bake(new Theirs(kim, "kim@softcat.example", later), signingKey, true), "op", "enter").Ok);
+            Check("a forged, changed, or run-out cookie is refused", Ask(Bake(new Theirs(kim, "kim@softcat.example", later), new string('k', 40)), "op", "enter").Code == "signin" && Ask(eves.Split('.')[0] + "." + kims.Split('.')[1], "op", "enter").Code == "signin"
+                && Ask(Bake(new Theirs(kim, "kim@softcat.example", DateTimeOffset.UtcNow.AddSeconds(-1).ToUnixTimeSeconds()), signingKey), "op", "enter").Code == "signin" && Ask("rubbish", "op", "enter").Code == "signin" && Ask("a.b", "op", "enter").Code == "signin");
+            Check("viewing SAMSync as somebody else doesn't work here", Ask(Bake(new Theirs(eve, "eve@softcat.example", later, false, kim, Guid.NewGuid()), signingKey), "op", "enter").Code == "signin");
+            Check("somebody else's cookie can't use a stolen token", Ask(eves, "op", "sync", "token", token).Code == "signin" && Ask(kims, "op", "sync", "token", token).Ok);
+            Check("a wrong password and an unknown email get the same answer", SignIn("kim@softcat.example", "nope").Text("error") == SignIn("nobody@softcat.example", "nope").Text("error") && raw.Contains("\"ok\":false"));
             Check("typing database code as an email does nothing", SignIn("' OR 1=1 --", pw).Code == "wrong");
             a = SignIn("new@softcat.example", pw); Check("a temporary password from the admin console asks for a new one, and doesn't let them in yet", !a.Ok && a.Code == "change" && cookie == "");
             Check("nor does a SAMSync cookie of theirs, until they've chosen their own (issue #12)", Ask(Bake(new Theirs(newbie, "new@softcat.example", DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeSeconds()), signingKey), "op", "enter").Code == "signin");
@@ -273,7 +273,7 @@ GRANT SELECT ON shared.accounts, orbit.platform_checks TO " + login);
             Check("the old password can't be used to change it again", change(news, mine, "Third-" + Guid.NewGuid().ToString("N")).Code == "wrong");
             var guesses = Enumerable.Range(0, 12).Select(i => Task.Run(() => { using (var ask = new HttpRequestMessage(HttpMethod.Post, at + "/api") { Content = new StringContent("{\"op\":\"signin\",\"email\":\"guess@softcat.example\",\"pass\":\"wrong" + i + "\"}", Encoding.UTF8, "application/json") }) using (http.Send(ask)) { } })).ToArray(); Task.WaitAll(guesses);
             Check("guessing locks the account, even 12 at once", (int)One(owner, "SELECT failed_attempts FROM shared.local_credentials c JOIN shared.users u ON u.id = c.user_id WHERE u.email = 'guess@softcat.example'") == 5 && SignIn("guess@softcat.example", pw).Text("error").Contains("15 minutes"));
-            Check("SAMSync's record shows who signed in, through ORBIT", (long)One(owner, "SELECT count(*) FROM shared.audit_log WHERE source_app = 'orbit' AND action = 'LoginSuccess' AND actor_user_id = '" + rob + "'") == 1);
+            Check("SAMSync's record shows who signed in, through ORBIT", (long)One(owner, "SELECT count(*) FROM shared.audit_log WHERE source_app = 'orbit' AND action = 'LoginSuccess' AND actor_user_id = '" + kim + "'") == 1);
 
             Section("ORBIT next to SAMSync");
             string evesToken = Ask(eves, "op", "enter").Text("token"); Check("ReadOnly in the admin console can't change anything", Ask(eves, "op", "save", "token", evesToken, "store", "am", "key", "X Ltd", "value", "No").Code == "denied");
@@ -283,29 +283,29 @@ GRANT SELECT ON shared.accounts, orbit.platform_checks TO " + login);
             Do(owner, "REVOKE INSERT ON shared.audit_log FROM " + new NpgsqlConnectionStringBuilder(asOrbit).Username);
             Check("if it can't be logged, it isn't saved", Ask(eves, "op", "save", "token", evesToken, "store", "am", "key", "Unlogged Ltd", "value", "Eve").Code == "disk" && !((string)One(owner, "SELECT value_json::text FROM orbit.configurations WHERE config_key = 'orbit.workspace'")).Contains("Unlogged"));
             Do(owner, "GRANT INSERT ON shared.audit_log TO " + new NpgsqlConnectionStringBuilder(asOrbit).Username);
-            Check("work is saved in the database", Ask(robs, "op", "save", "token", token, "store", "am", "key", "X Ltd", "value", "Zoë £ 日本").Ok && ((string)One(owner, "SELECT value_json::text FROM orbit.configurations WHERE config_key = 'orbit.workspace'")).Contains("Zoë £ 日本"));
-            Check("customers are connected, with their keys locked", Ask(robs, "op", "conns", "token", token).Size("conns") == 9 && !((string)One(owner, "SELECT value_json::text FROM orbit.configurations WHERE config_key = 'orbit.workspace'")).Contains("demo-secret"));
-            Check("but next to SAMSync ORBIT doesn't read Snow Atlas itself: the admin console's connections do (issue #91)", Ask(robs, "op", "conns", "token", token).Yes("stored")
-                && new[] { "conn.check", "conn.test", "conn.save" }.All(op => Ask(robs, "op", op, "token", token, "name", "Adventure Works", "region", "demo", "tenant", "t-x", "client", "c-x", "secret", "s-x").Code == "stored")
+            Check("work is saved in the database", Ask(kims, "op", "save", "token", token, "store", "am", "key", "X Ltd", "value", "Zoë £ 日本").Ok && ((string)One(owner, "SELECT value_json::text FROM orbit.configurations WHERE config_key = 'orbit.workspace'")).Contains("Zoë £ 日本"));
+            Check("customers are connected, with their keys locked", Ask(kims, "op", "conns", "token", token).Size("conns") == 9 && !((string)One(owner, "SELECT value_json::text FROM orbit.configurations WHERE config_key = 'orbit.workspace'")).Contains("demo-secret"));
+            Check("but next to SAMSync ORBIT doesn't read Snow Atlas itself: the admin console's connections do (issue #91)", Ask(kims, "op", "conns", "token", token).Yes("stored")
+                && new[] { "conn.check", "conn.test", "conn.save" }.All(op => Ask(kims, "op", op, "token", token, "name", "Adventure Works", "region", "demo", "tenant", "t-x", "client", "c-x", "secret", "s-x").Code == "stored")
                 && !((string)One(owner, "SELECT value_json::text FROM orbit.configurations WHERE config_key = 'orbit.workspace'")).Contains("t-x"));
             Do(owner, "UPDATE shared.users SET is_active = false WHERE email = 'eve@softcat.example'");
             Check("turned off in SAMSync means out of ORBIT at once", Ask(eves, "op", "enter").Code == "signin");
         });
         open(() =>
         {
-            var a = Ask(robs, "op", "enter"); token = a.Text("token");
+            var a = Ask(kims, "op", "enter"); token = a.Text("token");
             Check("after a restart the work is still there, and so is the sign-in", a.Text("data", "am", "X Ltd") == "Zoë £ 日本");
-            Check("and a page left open is told to come back in, not that it worked", Ask(robs, "op", "sync", "token", "from-before").Code == "signin");
-            Check("and it still leaves reading Snow Atlas to the admin console", Ask(robs, "op", "conn.check", "token", token, "name", "Adventure Works").Code == "stored");
-            Ask(robs, "op", "signout"); Check("signing out clears the cookie", cookie == "" && setCookie.Contains("1970"));
-            Check("and a copy of it stops working", Ask(robs, "op", "enter").Code == "signin");
+            Check("and a page left open is told to come back in, not that it worked", Ask(kims, "op", "sync", "token", "from-before").Code == "signin");
+            Check("and it still leaves reading Snow Atlas to the admin console", Ask(kims, "op", "conn.check", "token", token, "name", "Adventure Works").Code == "stored");
+            Ask(kims, "op", "signout"); Check("signing out clears the cookie", cookie == "" && setCookie.Contains("1970"));
+            Check("and a copy of it stops working", Ask(kims, "op", "enter").Code == "signin");
         });
         // The same people later sign in with Microsoft instead
         using (var db = PostgresWork.Open(asOrbit))
         {
-            var store = new OrbitStore(new PostgresWork(db), null, null, null, "microsoft"); var v = new Visitor { Id = "ms-rob", Email = "rob@softcat.example", Name = "Rob" };
+            var store = new OrbitStore(new PostgresWork(db), null, null, null, "microsoft"); var v = new Visitor { Id = "ms-kim", Email = "kim@softcat.example", Name = "Kim" };
             Check("moving to Microsoft sign-in later keeps everybody's account", new Answer(store.Handle("{\"op\":\"enter\"}", v)).Yes("me", "admin"));
-            Check("and is tied to them from then on", new Answer(store.Handle("{\"op\":\"enter\"}", new Visitor { Id = "ms-other", Email = "rob@softcat.example" })).Code == "nobody");
+            Check("and is tied to them from then on", new Answer(store.Handle("{\"op\":\"enter\"}", new Visitor { Id = "ms-other", Email = "kim@softcat.example" })).Code == "nobody");
         }
     }
     static string Pad(string s) { s = s.Replace('-', '+').Replace('_', '/'); return s.PadRight((s.Length + 3) / 4 * 4, '='); }

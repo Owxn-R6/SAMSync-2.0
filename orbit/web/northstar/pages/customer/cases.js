@@ -17,7 +17,7 @@ function casesCard(c, i) {
   const x = c.th, fx = fxOpen(c), sn = snOpen(c);
   // Priority colour: 1 is red, 2 is amber
   const pr = (p) => (/^1/.test(p || '') ? 'r' : /^2/.test(p || '') ? 'a' : '');
-  // Just the cases (Rob, 18 Dec 2026). The account they're matched to is only mentioned when something looks wrong with it
+  // Just the cases (18 Dec 2026). The account they're matched to is only mentioned when something looks wrong with it
   const odd = x && x.serviceNowId && x.serviceNowName && x.serviceNowName.toLowerCase() !== c.n.toLowerCase();
   // Made-up cases have no page to open, so clicking one says so
   const open = (k) => (TH && TH.demo ? `<button type="button" data-act="samplecase">${E(k.number)}</button>` : /^https:/.test(k.url || '') ? `<a href="${E(k.url)}" target="_blank" rel="noopener noreferrer" title="Opens this case in ServiceNow, in a new tab">${E(k.number)}</a>` : E(k.number));

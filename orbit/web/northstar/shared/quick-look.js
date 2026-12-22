@@ -1,5 +1,5 @@
 // Quick Look: rest on any customer's name and a small card shows how they're doing, without leaving the page
-/* ============================================================ QUICK LOOK (Rob, 22 Dec 2026)
+/* ============================================================ QUICK LOOK (22 Dec 2026)
    Rest the pointer on a customer's name for a moment, or press Space on their row. Escape or moving away closes it. Clicking or Enter still opens their page.
    It works everywhere by itself: any bold text on a page that is exactly a customer's name. Nothing has to be marked.
    Only what ORBIT really has is shown. A line it has nothing for is left out, never shown as a dash or a nought.

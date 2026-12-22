@@ -94,7 +94,7 @@ public class OrbitStore
     public ServiceNow Cases;   // where cases are raised (ServiceNow.cs). Null when ORBIT has nowhere to raise them, and the pages then hide the buttons
     public string SamSyncSite = "";   // where SAMSync is, for the switcher on the logo (everybody next to SAMSync)
     public ISamSyncFeed SamSync;   // SAMSync's customers (SamSyncFeed.cs). Null on a PC
-    // Issue #91 (Owen, 17 Dec 2026): next to SAMSync, Snow Atlas is connected in the admin console and the connector platform stores each reading,
+    // Issue #91 (17 Dec 2026): next to SAMSync, Snow Atlas is connected in the admin console and the connector platform stores each reading,
     // which ORBIT scores (TakeStored). ORBIT then doesn't read Snow Atlas itself: no saved keys, no morning reading, no Read now. False on a PC
     public bool StoredReadingsOnly;
     const string StoredSay = "Snow Atlas is connected in the admin console now, under Connections. ORBIT scores each reading it stores.";
@@ -248,7 +248,7 @@ public class OrbitStore
         Open(p, a);
     }
 
-    // WHAT A ROLE AND TEAM IN THE ADMIN CONSOLE MEAN HERE. Change these with Rob and Owen's agreement, and add a test
+    // WHAT A ROLE AND TEAM IN THE ADMIN CONSOLE MEAN HERE. Change these only if both developers agree, and add a test
     //   Admin      ORBIT admin            ReadOnly, or a role ORBIT doesn't know   can look at everything and change nothing
     //   the rest   everyday work          team   their home team. Everybody can look at every team's pages
     static void Follow(Dictionary<string, object> p, Visitor v)
@@ -441,7 +441,7 @@ public class OrbitStore
         object value; q.TryGetValue("value", out value);
         if (!Stores.Contains(store) || key.Trim() == "" || key.Length > 200) throw new Refused("bad", "That request wasn't understood.");
         if (Bool(me, "view")) throw new Refused("denied", "Your account can look but not change anything.");
-        // WHO MAY SAVE WHAT. Anyone signed in can save the ones not named here. Change these with Rob or Owen's agreement, and add a test
+        // WHO MAY SAVE WHAT. Anyone signed in can save the ones not named here. Change these only with a developer's agreement, and add a test
         bool admin = Bool(me, "admin"), tech = Str(me, "home") == "tech";
         if ((store == "cust" || store == "plats") && !admin) throw new Refused("denied", "Only an ORBIT admin can change customers and their connections.");
         if (store == "looks" && !admin) throw new Refused("denied", "Only an ORBIT admin can change the team colours.");
@@ -491,7 +491,7 @@ public class OrbitStore
     }
 
     // ------------------------------------------------------------ cases (ServiceNow.cs)
-    // One open case per problem. ORBIT raises it, follows it until it closes, then uses the next reading to see whether the problem has really gone (Rob, 18 Dec 2026).
+    // One open case per problem. ORBIT raises it, follows it until it closes, then uses the next reading to see whether the problem has really gone (18 Dec 2026).
     // data.raised[customer][problem key]: number, id (ServiceNow's), title, state, priority, assignedTo, contact, group, raisedAt, by, updatedAt, url, closedAt ("" while it's open),
     //   check  once it's closed: waiting (no reading since), fixed, or still (the problem is still there). "" for our own servers' cases, which have no reading
     //   gone   true while it's open but the problem isn't there any more, so somebody can close it
@@ -882,7 +882,7 @@ public class OrbitStore
     }
 
     // ------------------------------------------------------------ stored readings (issue #91)
-    // The connector platform reads each SAMSync customer's Snow Atlas and stores the reading in orbit.platform_checks, with no score (Owen, 16 Dec 2026).
+    // The connector platform reads each SAMSync customer's Snow Atlas and stores the reading in orbit.platform_checks, with no score (16 Dec 2026).
     // ORBIT scores them here, with its own targets, and keeps them as it keeps its own readings: data.health and its history, so the pages,
     // the trend and SAMSync's account screen (db/017) all work as before. A customer ORBIT also reads itself keeps whichever reading is newer.
     // readings: the latest one per customer. score: OrbitEngine.ScoreStored. Returns how many customers got a new score
@@ -925,7 +925,7 @@ public class OrbitStore
         Trend(name, health, when); Bag(data, "health")[name] = TechHealth.Rescore(health, Json.Dict(Bag(data, "rules"), name));
     }
 
-    // One score per customer per UK day, kept for a year (Rob, 15 Dec 2026). The trend is the change since about a week ago.
+    // One score per customer per UK day, kept for a year (15 Dec 2026). The trend is the change since about a week ago.
     // past.week and past.month are the scores just before this Monday and before the 1st, for SAM Technical's health card and Present (null until history goes back that far)
     public const int HistoryDays = 366;
     void Trend(string name, Dictionary<string, object> health, DateTime when)

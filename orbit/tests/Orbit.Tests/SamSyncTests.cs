@@ -62,7 +62,7 @@ static class SamSyncTests
         Check("their next renewal is the soonest one still to come", Json.Str(fab, "renews") == "2027-03-31");
         Check("without the profile and project grant it says so, and sends no guesses", !Json.Bool(Json.Dict(only, "access"), "profiles") && !Json.Bool(Json.Dict(only, "access"), "projects") && !fab.ContainsKey("intel") && !fab.ContainsKey("projects") && Json.Bool(only, "ok"));
 
-        // Rob, 18 Dec 2026: each ServiceNow case opens in ServiceNow. Never a guess: https only, a real ServiceNow id, and only when there's one ServiceNow
+        // 18 Dec 2026: each ServiceNow case opens in ServiceNow. Never a guess: https only, a real ServiceNow id, and only when there's one ServiceNow
             string caseId = "0123456789abcdef0123456789abcdef", caseAt = "https://example.service-now.com/nav_to.do?uri=sn_customerservice_case.do%3Fsys_id%3D" + caseId;
             Func<string[], string, string> caseUrl = (at, id) => SamSyncCustomers.CaseUrl(at == null ? null : at.Select(x => new object[] { x }).ToList(), id);
             Check("a ServiceNow case has its own address in ServiceNow", caseUrl(new[] { "https://example.service-now.com" }, caseId) == caseAt && caseUrl(new[] { "https://example.service-now.com/", "https://example.service-now.com/api" }, caseId) == caseAt);
@@ -78,7 +78,7 @@ static class SamSyncTests
         Check("with no renewal row, the date on their profile is used", Json.Str(alp, "renews") == "2027-06-01");
         var pj = Json.List(alp, "projects");
         Check("projects come with their consultant, and finished ones are marked closed", pj.Count == 2 && Json.Str(pj[0], "who") == "Carl Consultant" && Json.Bool(pj[0], "open") && !Json.Bool(pj[1], "open"));
-        // Main and backup contacts (Rob, 18 Dec 2026): ServiceNow's primary contact is the main one, the most recently changed of the rest is the backup
+        // Main and backup contacts (18 Dec 2026): ServiceNow's primary contact is the main one, the most recently changed of the rest is the backup
         var older = new DateTime(2026, 11, 1, 0, 0, 0, DateTimeKind.Utc); var newer = new DateTime(2026, 12, 10, 0, 0, 0, DateTimeKind.Utc);
         var snContacts = Rows(new object[] { "a1", "Lee Lead", "IT Manager", true, true, "sn-lee", older }, new object[] { "a1", "Pat Primary", "Head of IT", false, true, "sn-pat", older },
             new object[] { "a1", "Bea Recent", "SAM Lead", false, true, "sn-bea", older }, new object[] { "a1", "Al Old", "Buyer", false, false, "", older });
@@ -101,7 +101,7 @@ static class SamSyncTests
             .First(c => Json.Str(c, "n") == "Fabrikam Ltd")["contacts"];
         Check("with no primary and no lead nobody is called main or backup", !noLead.Any(p => (bool)p[2] || (bool)p[4]));
 
-        // HOT customers, as SAMSync has them (Rob, 18 Dec 2026)
+        // HOT customers, as SAMSync has them (18 Dec 2026)
         var hotStart = new DateTime(2026, 12, 1, 8, 0, 0, DateTimeKind.Utc);
         var hotProfiles = Rows(new object[] { "a2", "Intelligence", "Xensam", 1200, new DateTime(2027, 6, 1), true, "Ivy Analyst", "Sue Support", null, null, true, "Amber" },
             new object[] { "a1", "Platform", null, 0, null, false, null, null, null, null, true, null }, new object[] { "a3", "Platform", null, 0, null, false, null, null, null, null, false, "Red" });
@@ -119,8 +119,8 @@ static class SamSyncTests
 
         Section("Handing them to the pages");
         var feed = new Feed(); var store = new OrbitStore(new Nowhere(), null, null, null, "samsync") { SamSync = feed };
-        var rob = new Visitor { Id = "samsync:rob", Email = "rob@softcat.example", Name = "Rob Test", Role = "Admin", Team = "SAM Technical" };
-        Func<object[], Answer> ask = pairs => new Answer(store.Handle(Json.Write(With(pairs)), rob));
+        var kim = new Visitor { Id = "samsync:kim", Email = "kim@softcat.example", Name = "Kim Test", Role = "Admin", Team = "SAM Technical" };
+        Func<object[], Answer> ask = pairs => new Answer(store.Handle(Json.Write(With(pairs)), kim));
         var e = ask(new object[] { "op", "enter" }); string t = e.Text("token");
         Check("before the first read, nothing is sent", e.Ok && e["samsync"] == null && ask(new object[] { "op", "sync", "token", t })["samsync"] == null);
         only["v"] = 1; feed.Latest = only;

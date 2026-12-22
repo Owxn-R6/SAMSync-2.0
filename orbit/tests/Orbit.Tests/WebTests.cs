@@ -77,64 +77,64 @@ static class WebTests
 
     static void Doors()
     {
-        string dir = TempFolder(), rob = Person("id-rob", "Rob@softcat.example"), eve = Person("id-eve", "eve@softcat.example");
-        var good = With("ORBIT_SIGNIN", "microsoft", "WEBSITE_AUTH_ENABLED", "True", "ORBIT_TENANT", Softcat, "ORBIT_DATA", dir, "ORBIT_FIRST_ADMIN", "rob@softcat.example");
+        string dir = TempFolder(), kim = Person("id-kim", "Kim@softcat.example"), eve = Person("id-eve", "eve@softcat.example");
+        var good = With("ORBIT_SIGNIN", "microsoft", "WEBSITE_AUTH_ENABLED", "True", "ORBIT_TENANT", Softcat, "ORBIT_DATA", dir, "ORBIT_FIRST_ADMIN", "kim@softcat.example");
         Section("The Azure version: when it isn't set up safely");
         foreach (string missing in new[] { "ORBIT_SIGNIN", "WEBSITE_AUTH_ENABLED", "ORBIT_TENANT", "ORBIT_DATA" })
         {
             var s = new Dictionary<string, object>(good); s.Remove(missing);
-            Open(s, null, () => Check("without " + missing + " nobody gets in, even with a sign-in", Get("/northstar/index.html", rob) == 503 && Ask(rob, "op", "status").Code == "http 503" && !raw.Contains(missing)));
+            Open(s, null, () => Check("without " + missing + " nobody gets in, even with a sign-in", Get("/northstar/index.html", kim) == 503 && Ask(kim, "op", "status").Code == "http 503" && !raw.Contains(missing)));
         }
 
         Section("The Azure version: who gets in");
         Open(good, null, () =>
         {
             Check("no sign-in, no pages and no answers", Get("/northstar/index.html") == 401 && Get("/data/tech-health.json") == 401 && Ask(null, "op", "status").Code == "http 401");
-            Check("someone from another company is refused", Get("/northstar/index.html", Person("id-rob", "rob@softcat.example", Other)) == 401);
-            Check("so is a sign-in that isn't Microsoft's, or is nonsense", Get("/northstar/index.html", Person("id-rob", "rob@softcat.example", Softcat, "google")) == 401 && Get("/", "rubbish!") == 401 && Get("/", Convert.ToBase64String(Encoding.UTF8.GetBytes("[1]"))) == 401);
+            Check("someone from another company is refused", Get("/northstar/index.html", Person("id-kim", "kim@softcat.example", Other)) == 401);
+            Check("so is a sign-in that isn't Microsoft's, or is nonsense", Get("/northstar/index.html", Person("id-kim", "kim@softcat.example", Softcat, "google")) == 401 && Get("/", "rubbish!") == 401 && Get("/", Convert.ToBase64String(Encoding.UTF8.GetBytes("[1]"))) == 401);
             Check("the health address says nothing but ok", Get("/healthz") == 200 && raw == "ok");
             Check("only the named person can set it up", Ask(eve, "op", "enter").Code == "nobody");
-            var a = Ask(rob, "op", "enter"); string token = a.Text("token");
-            Check("and they become its admin", a.Ok && a.Yes("me", "admin") && a.Text("me", "user") == "rob@softcat.example");
-            Check("there are no passwords to guess or set", new[] { "login", "setup", "password", "reset" }.All(op => Ask(rob, "op", op, "token", token, "name", "Eve", "user", "eve", "pass", "three random words").Code == "denied"));
+            var a = Ask(kim, "op", "enter"); string token = a.Text("token");
+            Check("and they become its admin", a.Ok && a.Yes("me", "admin") && a.Text("me", "user") == "kim@softcat.example");
+            Check("there are no passwords to guess or set", new[] { "login", "setup", "password", "reset" }.All(op => Ask(kim, "op", op, "token", token, "name", "Eve", "user", "eve", "pass", "three random words").Code == "denied"));
             Check("being at Softcat isn't enough", Ask(eve, "op", "enter").Code == "nobody");
-            Check("someone else can't use a stolen token", Ask(eve, "op", "sync", "token", token).Code == "signin" && Ask(eve, "op", "conn.check", "token", token, "name", "Contoso Ltd").Code == "signin" && Ask(rob, "op", "sync", "token", token).Ok);
-            Check("people are added by email", Ask(rob, "op", "person", "token", token, "name", "Eve", "user", "eve", "home", "dex").Code == "user");
-            var p = Ask(rob, "op", "person", "token", token, "name", "Eve Adams", "user", "Eve@softcat.example", "home", "dex"); string id = p.Text("person", "id");
+            Check("someone else can't use a stolen token", Ask(eve, "op", "sync", "token", token).Code == "signin" && Ask(eve, "op", "conn.check", "token", token, "name", "Contoso Ltd").Code == "signin" && Ask(kim, "op", "sync", "token", token).Ok);
+            Check("people are added by email", Ask(kim, "op", "person", "token", token, "name", "Eve", "user", "eve", "home", "dex").Code == "user");
+            var p = Ask(kim, "op", "person", "token", token, "name", "Eve Adams", "user", "Eve@softcat.example", "home", "dex"); string id = p.Text("person", "id");
             Check("with no one-time password", p.Ok && p["temp"] == null && p.Yes("person", "waiting"));
             string evesToken = Ask(eve, "op", "enter").Text("token");
             Check("then they get in, as themselves", evesToken != "" && !Ask(eve, "op", "sync", "token", evesToken).Yes("me", "admin") && Ask(eve, "op", "people", "token", evesToken).Code == "denied");
             Check("a new person given the same email doesn't inherit the account", Ask(Person("id-new", "eve@softcat.example"), "op", "enter").Code == "nobody");
             Check("a changed email still finds the same person", Ask(Person("id-eve", "eve.jones@softcat.example"), "op", "enter").Text("me", "name") == "Eve Adams");
-            Ask(rob, "op", "active", "token", token, "id", id, "on", false);
+            Ask(kim, "op", "active", "token", token, "id", id, "on", false);
             Check("turning somebody off works at once", Ask(eve, "op", "sync", "token", evesToken).Code == "signin" && Ask(eve, "op", "enter").Code == "off");
-            Ask(rob, "op", "people", "token", token); Check("Microsoft IDs stay in the service", raw.Contains("Eve Adams") && !raw.Contains("id-eve") && !raw.Contains("msId"));
-            Check("without Key Vault no customer key is kept", Ask(rob, "op", "conns", "token", token).Code == "engine");
+            Ask(kim, "op", "people", "token", token); Check("Microsoft IDs stay in the service", raw.Contains("Eve Adams") && !raw.Contains("id-eve") && !raw.Contains("msId"));
+            Check("without Key Vault no customer key is kept", Ask(kim, "op", "conns", "token", token).Code == "engine");
 
             Section("The Azure version: requests it shouldn't trust");
-            Check("another website's form is refused", Send(HttpMethod.Post, "/api", rob, "{\"op\":\"enter\"}", "text/plain") == 415);
-            Check("a huge request is refused", Send(HttpMethod.Post, "/api", rob, new string('x', 2 * 1024 * 1024)) == 413);
-            Check("nonsense gets a polite no", Send(HttpMethod.Post, "/api", rob, "{oops") == 200 && raw.Contains("\"ok\":false"));
-            Check("the saved file, keys and code can't be fetched", new[] { "/orbit-store.json", "/../orbit-store.json", "/..%2f..%2forbit-store.json", "/engine/customers.demo.json", "/%2e%2e/engine/customers.demo.json", "/Orbit.Web.dll", "/..%5cOrbit.Web.dll", "/web/northstar/index.html" }.All(x => Get(x, rob) == 404));
-            Check("pages load, and say no other site may frame or script them", Get("/northstar/index.html", rob) == 200 && last.Headers.GetValues("Content-Security-Policy").First().Contains("frame-ancestors 'none'") && last.Headers.GetValues("X-Content-Type-Options").First() == "nosniff");
-            Check("the front address leads to ORBIT", Get("/", rob) == 302 && last.Headers.Location.ToString() == "/northstar/index.html");
+            Check("another website's form is refused", Send(HttpMethod.Post, "/api", kim, "{\"op\":\"enter\"}", "text/plain") == 415);
+            Check("a huge request is refused", Send(HttpMethod.Post, "/api", kim, new string('x', 2 * 1024 * 1024)) == 413);
+            Check("nonsense gets a polite no", Send(HttpMethod.Post, "/api", kim, "{oops") == 200 && raw.Contains("\"ok\":false"));
+            Check("the saved file, keys and code can't be fetched", new[] { "/orbit-store.json", "/../orbit-store.json", "/..%2f..%2forbit-store.json", "/engine/customers.demo.json", "/%2e%2e/engine/customers.demo.json", "/Orbit.Web.dll", "/..%5cOrbit.Web.dll", "/web/northstar/index.html" }.All(x => Get(x, kim) == 404));
+            Check("pages load, and say no other site may frame or script them", Get("/northstar/index.html", kim) == 200 && last.Headers.GetValues("Content-Security-Policy").First().Contains("frame-ancestors 'none'") && last.Headers.GetValues("X-Content-Type-Options").First() == "nosniff");
+            Check("the front address leads to ORBIT", Get("/", kim) == 302 && last.Headers.Location.ToString() == "/northstar/index.html");
 
             Section("The Azure version: pages that load quickly");
-            Get("/northstar/index.html", rob); string page = raw, tag = last.Headers.ETag?.Tag ?? "";
+            Get("/northstar/index.html", kim); string page = raw, tag = last.Headers.ETag?.Tag ?? "";
             var js = Regex.Match(page, "<script src=\"(orbit-[0-9a-f]{12}\\.js)\"></script>").Groups[1].Value; var css = Regex.Match(page, "<link rel=\"stylesheet\" href=\"(orbit-[0-9a-f]{12}\\.css)\">").Groups[1].Value;
             Check("the page asks for one script and one stylesheet, not seventy", js != "" && css != "" && Regex.Matches(page, "<script ").Count == 1 && Regex.Matches(page, "rel=\"stylesheet\"").Count == 1);
             Check("and says which sign-in to use, so it needn't ask", page.Contains("<meta name=\"orbit-signin\" content=\"microsoft\">"));
             Check("the page itself is checked every time", last.Headers.CacheControl.NoCache && tag != "");
-            Func<string, int> having = t => { using (var again = new HttpRequestMessage(HttpMethod.Get, at + "/northstar/index.html")) { again.Headers.TryAddWithoutValidation("X-MS-CLIENT-PRINCIPAL", rob); again.Headers.TryAddWithoutValidation("If-None-Match", t); using (var r = http.Send(again)) return (int)r.StatusCode; } };
+            Func<string, int> having = t => { using (var again = new HttpRequestMessage(HttpMethod.Get, at + "/northstar/index.html")) { again.Headers.TryAddWithoutValidation("X-MS-CLIENT-PRINCIPAL", kim); again.Headers.TryAddWithoutValidation("If-None-Match", t); using (var r = http.Send(again)) return (int)r.StatusCode; } };
             Check("but a browser that has it just hears it hasn't changed", having(tag) == 304);
             Check("also with the weak tag the front door hands out, or among others", having("W/" + tag) == 304 && having("\"old\", W/" + tag) == 304);
             Check("an older page's tag gets the new page", having("W/\"000000000000-microsoft-00000000\"") == 200);
-            Check("the script is every script, in index.html's order, and browsers keep it", Get("/northstar/" + js, rob) == 200 && last.Headers.CacheControl.ToString().Contains("immutable") && last.Content.Headers.ContentType.MediaType == "text/javascript"
+            Check("the script is every script, in index.html's order, and browsers keep it", Get("/northstar/" + js, kim) == 200 && last.Headers.CacheControl.ToString().Contains("immutable") && last.Content.Headers.ContentType.MediaType == "text/javascript"
                 && raw.IndexOf("// shared/sample-data.js", StringComparison.Ordinal) == 0 && raw.IndexOf("// shared/helpers.js", StringComparison.Ordinal) < raw.IndexOf("// start.js", StringComparison.Ordinal) && raw.Contains("function draw("));
-            // Owen, 16 Dec 2026: a new SAMSync account with nobody set still shows, in Customers' Unassigned door. Rob, 18 Dec 2026: not on Home
-            // Rob, 18 Dec 2026: HOT customers from SAMSync are marked wherever they're listed and have a door in Customers; the backup contact is labelled
+            // 16 Dec 2026: a new SAMSync account with nobody set still shows, in Customers' Unassigned door. 18 Dec 2026: not on Home
+            // 18 Dec 2026: HOT customers from SAMSync are marked wherever they're listed and have a door in Customers; the backup contact is labelled
             Check("HOT customers are marked in lists and on their page, and have their own door", raw.Contains("${hotTag(c)}") && raw.Contains("<div class=\"meta\">${hotPill(c)}") && raw.Contains("door('hot', 'HOT customers'") && raw.Contains("if (S.cp === 'hot') { list = hotCust();") && raw.Contains("(!here || here.has(c))"));
-            // Rob, 18 Dec 2026: customer pages power up, HOT customers glow everywhere, and signing in launches into Home
+            // 18 Dec 2026: customer pages power up, HOT customers glow everywhere, and signing in launches into Home
             Check("a customer's page has a ring in their health colour, and none when there's no score", raw.Contains("${scored(c) ? ringBox(c) : ''}") && raw.Contains("arc(100, 88, healthLvl(v), v,") && raw.Contains("so there's no health score."));
             Check("a HOT customer's page glows along the top, also while they're being set up, and the HOT door has sparks", raw.Contains("${emberTop(c)}<div class=\"cl-page\"><div class=\"crumb\">") && raw.Contains("${emberTop(c)}<div class=\"crumb\">") && raw.Contains("key === 'hot' ? SPARKS : '<u></u>'"));
             Check("signing in launches from the sign-in page only, and never with less movement", raw.Contains("from = launchFrom(); go(") && raw.Contains("if (!hero || calm()) return null;"));
@@ -149,9 +149,9 @@ static class WebTests
             Check("a customer's cases are just the cases: no account or record ID, and each opens", !raw.Contains("Linked to ServiceNow account") && !raw.Contains("so cases always match this one account") && raw.Contains("h = sn ? k.url : samsyncCase(k.id)"));
             Check("contacts after Main and Backup wait behind the Others button, and a refresh doesn't close it", raw.Contains("const shown = order ? [] : rest.slice(0, 3)") && raw.Contains("open = S.others === c.n") && raw.Contains("${open ? '' : 'hidden'}>${others.map(row)"));
             Check("the backup contact is labelled, for when the main contact can't be reached", raw.Contains("key(backup, 2, 'backup', 'Backup')") &&raw.Contains("!!p[2], !!p[3], !!p[4]]"));
-            Check("SAMSync customers nobody looks after yet are under Customers, not on Home", Get("/northstar/" + js, rob) == 200 && !raw.Contains("unassignedCard(") && raw.Contains("${myCard()}${newsCard()}") && raw.Contains("if (S.cp === 'unassigned') { list = unassigned();"));
+            Check("SAMSync customers nobody looks after yet are under Customers, not on Home", Get("/northstar/" + js, kim) == 200 && !raw.Contains("unassignedCard(") && raw.Contains("${myCard()}${newsCard()}") && raw.Contains("if (S.cp === 'unassigned') { list = unassigned();"));
             Check("no page asks for another platform's keys: connections are set up in the admin console", !raw.Contains("API password") && !raw.Contains("Organisation ID") && raw.Contains("Connections are set up in the admin console"));
-            // Rob, 22 Dec 2026: the new look, the Live pill, Quick Look, numbers that open, and customers by vendor
+            // 22 Dec 2026: the new look, the Live pill, Quick Look, numbers that open, and customers by vendor
             var plat = Regex.Match(raw, @"const PLAT = \{([^}]*)\}").Groups[1].Value; var vendors = Regex.Match(raw, @"const VENDORS = \[([\s\S]*?)\n\];").Groups[1].Value;
             var platNames = Regex.Matches(plat, @"(?:'([^']+)'|(\w+)):\s*'#").Cast<Match>().Select(m => m.Groups[1].Value + m.Groups[2].Value).ToList();
             Check("every platform is under exactly one vendor, or its customers couldn't be found in Customers", platNames.Count == 7 && Regex.Matches(string.Join(",", Regex.Matches(vendors, @"', \[([^\]]*)\]").Cast<Match>().Select(m => m.Groups[1].Value)), "'([^']+)'").Cast<Match>().Select(m => m.Groups[1].Value).OrderBy(x => x, StringComparer.Ordinal).SequenceEqual(platNames.OrderBy(x => x, StringComparer.Ordinal)));
@@ -159,7 +159,7 @@ static class WebTests
             Check("signing out empties the Live pill, so the next person never sees it", raw.Contains("WAS = []; liveClear(); closeLook(true); takeSamSync(null);") && raw.Contains("log: [], next: [] }); liveSaid.textContent = ''; UNDO = null;"));
             Check("the light stays still for less movement, and stops when nobody can see it", raw.Contains("lightSlow()) || matchMedia('(prefers-reduced-motion: reduce)').matches") && raw.Contains("!document.hidden && !document.body.matches('.pr-open, .pack-open')"));
             Check("a number that opens is always the sum of who's behind it", Regex.Matches(raw, @"const total = \(w\) =>").Count == 1 && raw.Contains("total(save), 'gbp', 'spare licences at renewal', 'good', save]") && !Regex.IsMatch(raw, @"kpis: \(\) => [^\n]*CUST\.reduce"));
-            // Rob, 22 Dec 2026: clean pages ("not messy"), the Ask box, and Team colours for admins
+            // 22 Dec 2026: clean pages ("not messy"), the Ask box, and Team colours for admins
             Func<string, string> file = name => { int from = raw.IndexOf("// " + name + "\n", StringComparison.Ordinal); if (from < 0) return ""; var next = new Regex(@"^// (shared|pages|teams)/\S+\.js$|^// start\.js$", RegexOptions.Multiline).Match(raw, from + 5); return raw.Substring(from, (next.Success ? next.Index : raw.Length) - from); };
             string ask = file("pages/ask-rules.js") + file("pages/search.js"), paint = file("pages/team-colours.js"), light = file("shared/light.js");
             Check("what's typed in the Ask box never leaves the page: it isn't sent, saved or remembered", file("pages/ask-rules.js") != "" && file("pages/search.js") != "" && !Regex.IsMatch(ask, @"\b(api|slowApi|send|ask|keep|fetch|toast|win)\(|localStorage|sessionStorage|sendBeacon|XMLHttpRequest"));
@@ -173,7 +173,7 @@ static class WebTests
             Check("next to SAMSync there's no People & access or Sources: the admin console and SAMSync do those jobs", raw.Contains("const adminPages = () => ME.admin && OUTSIDE !== 'samsync';")
                 && raw.Contains("${adminPages() ? `${nav('people', 'shield', 'People & access')}${nav('sources', 'plug', 'Sources')}` : ''}${canPaint() ? paintNav() : ''}")
                 && raw.Contains("!adminPages() && (S.view === 'people' || S.view === 'sources')") && raw.Contains("if (adminPages()) S.view = 'sources';"));
-            Check("the stylesheet is every stylesheet, and browsers keep it", Get("/northstar/" + css, rob) == 200 && last.Headers.CacheControl.ToString().Contains("immutable") && raw.StartsWith("/* styles/01-base.css */") && raw.Contains("/* styles/22-motion.css */"));
+            Check("the stylesheet is every stylesheet, and browsers keep it", Get("/northstar/" + css, kim) == 200 && last.Headers.CacheControl.ToString().Contains("immutable") && raw.StartsWith("/* styles/01-base.css */") && raw.Contains("/* styles/22-motion.css */"));
             Check("pages have no glow of their own: the moving light behind them does that", !raw.Contains(".cpage::before") && !raw.Contains(".teampage::before") && raw.Contains("#light { position: fixed;"));
             Check("the Live pill never shows over Present, where a customer may be looking", raw.Contains("body.pr-open #live,"));
             Check("a printed review pack is white A4, even when ORBIT is dark", raw.Contains("@page { size: A4;") && raw.Contains("html:has(body.pack-open) { color-scheme: light !important; background: #fff !important; }"));
@@ -182,22 +182,22 @@ static class WebTests
             Check("the glowing bars come after every older stylesheet, and the newer ones leave them alone, so nothing undoes them", raw.IndexOf("/* styles/23-glowing-bars.css */", StringComparison.Ordinal) > raw.IndexOf("/* styles/22-review-pack.css */", StringComparison.Ordinal)
                 && Regex.Matches(afterBars, @"/\* (styles|teams)/").Count == 6 && !Regex.IsMatch(afterBars, @"\.fill\b|\.arc\b|\.litdot|--(glow|mid|lo|hi):"));
             Check("they still need a sign-in", Get("/northstar/" + js) == 401 && Get("/northstar/" + css) == 401);
-            Check("asking for just the headers works, and sends no body", Send(HttpMethod.Head, "/northstar/" + js, rob) == 200 && last.Headers.CacheControl.ToString().Contains("immutable") && raw == "");
-            Check("a made-up bundle name isn't found", Get("/northstar/orbit-000000000000.js", rob) == 404);
-            Check("the separate files still work, for anybody with the old page open", Get("/northstar/start.js", rob) == 200);
+            Check("asking for just the headers works, and sends no body", Send(HttpMethod.Head, "/northstar/" + js, kim) == 200 && last.Headers.CacheControl.ToString().Contains("immutable") && raw == "");
+            Check("a made-up bundle name isn't found", Get("/northstar/orbit-000000000000.js", kim) == 404);
+            Check("the separate files still work, for anybody with the old page open", Get("/northstar/start.js", kim) == 200);
             Check("nothing says what it's built with", !last.Headers.Contains("Server") && !last.Headers.Contains("X-Powered-By"));
             bool second = false; try { using (var h = new SavedFile()) h.Take(dir, 0); } catch (InvalidOperationException) { second = true; }
             Check("a second copy can't use the same saved file", second);
         });
-        Open(good, null, () => Check("accounts are still there after a restart, and old sign-ins aren't", Ask(rob, "op", "enter").Ok));
+        Open(good, null, () => Check("accounts are still there after a restart, and old sign-ins aren't", Ask(kim, "op", "enter").Ok));
 
         Section("The Azure version: reading customers");
         Open(good, new WindowsKeyLocker(), () =>
         {
-            string token = Ask(rob, "op", "enter").Text("token"); var c = Ask(rob, "op", "conns", "token", token);
+            string token = Ask(kim, "op", "enter").Text("token"); var c = Ask(kim, "op", "conns", "token", token);
             Check("the sample customers are connected, with no key sent", c.Size("conns") == 9 && !Regex.IsMatch(raw, "demo-secret|\"key\""));
-            Check("and can be read", Ask(rob, "op", "conn.check", "token", token, "name", "Contoso Ltd").Text("state") != "");
-            Check("a real Snow Atlas is refused", Ask(rob, "op", "conn.test", "token", token, "name", "X", "region", "uksouth", "tenant", "t-x", "client", "cc", "secret", "s").Code == "region");
+            Check("and can be read", Ask(kim, "op", "conn.check", "token", token, "name", "Contoso Ltd").Text("state") != "");
+            Check("a real Snow Atlas is refused", Ask(kim, "op", "conn.test", "token", token, "name", "X", "region", "uksouth", "tenant", "t-x", "client", "cc", "secret", "s").Code == "region");
         });
         Directory.Delete(dir, true);
     }

@@ -1,5 +1,5 @@
 // Team colours (admins): the colour of each team, and the shape and movement of the light behind its pages
-/* ============================================================ TEAM COLOURS (Rob, 22 Dec 2026: "something that no one but the admin can see")
+/* ============================================================ TEAM COLOURS (22 Dec 2026: "something that no one but the admin can see")
    Opened from Admin in the menu. The panel sits beside the page, and the page and the light behind it change as you choose. Nothing is saved until Save for everyone, and Cancel or Esc puts it all back.
    What's saved is looks in OrbitStore.cs: { c, c2, fl, sp } for each team, by its k. The service checks that the person is an admin and that it's a real colour.
    A team nobody has changed uses c: and c2: from its team.js. Health colours (green, amber, red) can't be changed here, because they mean something */

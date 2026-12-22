@@ -1,5 +1,5 @@
 // SAM Technical: Present, full-screen slides for the stand-up, started from the Technical health card (book-health.js).
-/* Rob, 15 Dec 2026: brought over from the old ORBIT (Dave's favourite), redesigned in ORBIT's new look. Four slides:
+/* 15 Dec 2026: brought over from the old ORBIT, redesigned in ORBIT's new look. Four slides:
    Today (the book's score and who changed band), Most improved (this week, then this month), ServiceNow cases (this month, then this week)
    One fix, many customers, and Engagement (today, then the renewal radar). → or a click moves on, ← goes back, A hides names (Customer A, B, C), Esc leaves. */
 
@@ -27,7 +27,7 @@ const prStart = (month) => { const n = new Date(); return month ? new Date(n.get
 const prSince = (month) => 'Since ' + prStart(month).toLocaleDateString('en-GB', month ? { day: 'numeric', month: 'long' } : { weekday: 'long', day: 'numeric', month: 'long' });
 // ServiceNow writes times in UTC without the T and Z
 const prTime = (s) => (s ? new Date(s.replace(' ', 'T') + 'Z') : null);
-// Everything here uses ORBIT's own look (Rob, 15 Dec 2026: "stick to the new orbit theming for everything"): eyebrow, display, card, seg, pill and btn
+// Everything here uses ORBIT's own look (15 Dec 2026: "stick to the new orbit theming for everything"): eyebrow, display, card, seg, pill and btn
 const psHead = (eyebrow, title, extra = '') => `<header class="ps-h"><div class="eyebrow tc">${eyebrow}</div><h2 class="display">${title}</h2>${extra}</header>`;
 // This week / This month, for the slides with two steps. step is which one is showing
 const psSeg = (labels, step) => `<div class="seg ps-seg">${labels.map((l, i) => `<button data-prstep="${i}" class="${i === step ? 'on' : ''}">${l}</button>`).join('')}</div>`;

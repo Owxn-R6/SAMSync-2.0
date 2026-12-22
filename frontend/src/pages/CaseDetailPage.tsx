@@ -215,7 +215,7 @@ export const CaseDetailPage: React.FC = () => {
                 Is Vendor Case
               </label>
             </div>
-            {/* ServiceNow ID hidden for now (Owen, ServiceNow test). The sync still saves it. */}
+            {/* ServiceNow ID hidden for now (ServiceNow test). The sync still saves it. */}
             <div className="form-group">
               <label htmlFor="case-customer">Customer</label>
               <select

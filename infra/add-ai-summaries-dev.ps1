@@ -6,7 +6,8 @@ param(
     [string]$ResourceGroupName = 'rg-samsync-orbit-dev-eu',
     [string]$EnvironmentName = 'dev',
     # Globally unique: it becomes https://<name>.openai.azure.com
-    [string]$AccountName = 'oai-samsyncorbit-dev-oym2b2',
+    [Parameter(Mandatory = $true)]
+    [string]$AccountName,
     # Sweden Central with a regional (Standard) deployment keeps case text in Sweden. The Free Trial subscription has
     # no North Europe or EU Data Zone quota (checked 2026-12-21), and gpt-4o-mini can no longer be deployed regionally
     # (retired for new deployments 2026-03-31), so dev uses gpt-4o. Production will likely move to a UK region.
@@ -24,6 +25,7 @@ param(
 #   2. Lets the automation engine's managed identity (mi-auto-engine-<env>) call it.
 #   3. Points the automation engine at it (AzureOpenAI__Endpoint, AzureOpenAI__Deployment, AZURE_CLIENT_ID).
 #   4. A monthly budget on the resource group, emailing at 80% and 100%.
+# Usage: .\add-ai-summaries-dev.ps1 -AlertEmail <address> -AccountName <globally-unique-name>
 # Safe to run again. Summaries stay off until an Admin picks Manual or Automatic in the admin console
 # (db/033 starts them on Manual), and only run on cases someone asks for until then.
 # Works in Windows PowerShell 5.1 and PowerShell 7.

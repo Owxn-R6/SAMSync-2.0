@@ -26,7 +26,7 @@ static class Program
     public static void Check(string what, bool pass) { count++; if (!pass) failed++; Console.WriteLine((pass ? "  ok    " : "  FAIL  ") + what); }
     public static string TempFolder() { return Path.Combine(Path.GetTempPath(), "orbit-test-" + Guid.NewGuid().ToString("N")); }
 
-    // With("op", "login", "user", "rob") makes a request
+    // With("op", "login", "user", "kim") makes a request
     public static Dictionary<string, object> With(params object[] pairs)
     {
         var d = new Dictionary<string, object>();

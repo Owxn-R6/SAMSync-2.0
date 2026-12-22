@@ -514,7 +514,7 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
 
         if (account is null)
         {
-            // ServiceNow never creates SAMSync customers (Owen, 2026-12-21). The account waits on the ServiceNow account
+            // ServiceNow never creates SAMSync customers (2026-12-21). The account waits on the ServiceNow account
             // mappings page, where someone maps it to an existing customer or creates one from it.
             await UpsertAccountIdentifierAsync(db, null, "servicenow_account_id", sysId, name, connection.TenantOrSiteKey, isPrimary: true, now, ct);
             return (null, null, null, false, true);
@@ -762,7 +762,7 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
     /// A Snow Atlas reading (technical_health) is stored as Snow Atlas returned it, for ORBIT to score: one orbit.platform_checks row per
     /// read with the whole reading in detail_json, the raw counts in summary_json and the Extenders in extender_agents_json, plus the tenant
     /// ID in shared.account_identifiers, and that day's device counts in orbit.account_metrics_daily (scores left for ORBIT).
-    /// Nothing is scored, trended or raised here (Owen, 2026-12-16): ORBIT works the scores out.
+    /// Nothing is scored, trended or raised here (2026-12-16): ORBIT works the scores out.
     /// The connection's own account wins, because each Snow Atlas connection belongs to one customer.
     /// </summary>
     private async Task<(Guid? AccountId, string? CanonicalEntityTable, Guid? CanonicalEntityId, bool Projected, bool UnmappedAccount)> ProjectSnowAtlasTechnicalHealthAsync(

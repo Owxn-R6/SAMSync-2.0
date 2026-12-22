@@ -1,8 +1,8 @@
-// SERVICENOW CASES: raises a case for a problem ORBIT found, and reads how it's getting on (Rob, 18 Dec 2026). OrbitStore decides who may, and keeps what comes back.
+// SERVICENOW CASES: raises a case for a problem ORBIT found, and reads how it's getting on (18 Dec 2026). OrbitStore decides who may, and keeps what comes back.
 // Every case ORBIT raises has "ORBIT|<problem key>" in its correlation_id. That, with the customer's account, is how ORBIT finds its own cases again.
 // It's built the way the real ServiceNow works (the Table API), but only talks to the practice one (MadeUpServiceNow.cs) until Softcat lets ORBIT write to the real one.
 // TO MAKE IT REAL: RealCases, a way to sign in that keeps its key with IKeyLocker, the team's group and contacts by their ServiceNow IDs instead of names, and
-// the customer's account ID from SAMSync (shared.accounts.servicenow_account_id). Agree all of it with Rob and Owen first: the customer gets an email for every case
+// the customer's account ID from SAMSync (shared.accounts.servicenow_account_id). Agree all of it with both developers first: the customer gets an email for every case
 using System;
 using System.Collections.Generic;
 using System.Globalization;

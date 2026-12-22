@@ -1,7 +1,7 @@
 namespace SamSync.Api.Data;
 
 /// <summary>
-/// Each account's Main and Backup contact (Rob, 18 Dec 2026). Shown on SAMSync's account page and on ORBIT's customer page.
+/// Each account's Main and Backup contact (18 Dec 2026). Shown on SAMSync's account page and on ORBIT's customer page.
 /// Main: the contact ServiceNow has as the account's primary contact; when ServiceNow has none (or SAMSync doesn't have that contact),
 /// the one ticked as lead contact in SAMSync. Backup: of the others, the one changed most recently (ServiceNow's time when the sync has it,
 /// otherwise when SAMSync last saved them), so there's someone else to try when the main contact can't be reached. Never picked by hand.

@@ -14,7 +14,7 @@ public sealed record HealthSignal(string Key, string Label, bool Fired, string V
 public sealed record AccountHealth(string AccountId, int? Score, string? Rag, string? CheckedAt, IReadOnlyList<HealthSignal> Signals);
 
 /// <summary>
-/// There is one health score and it's ORBIT's (Rob, 22 Dec 2026): SAMSync shows it everywhere and never works out its own.
+/// There is one health score and it's ORBIT's (22 Dec 2026): SAMSync shows it everywhere and never works out its own.
 /// Issue #172's signals stay as warning signs, from data SAMSync already holds. Their thresholds come from
 /// <see cref="HealthScoreSettings"/> (defaults documented there). A person still decides when a customer is HOT.
 /// </summary>

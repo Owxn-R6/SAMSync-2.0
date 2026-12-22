@@ -9,7 +9,7 @@
 ---
 
 > [!IMPORTANT]
-> **Directives for Rob's AI Agent — Read First**
+> **Directives for the ORBIT developer's AI agent — Read First**
 >
 > 1. **Work ONLY on `SAMSync-Orbit-Combi`** (never commit directly to `main`).
 > 2. **Use the new 4-schema shared PostgreSQL database (`samsync_orbit_{env}`):** ORBIT must read and write canonical shared entities in `shared.*` (via `SamSyncOrbit.SharedData` / `PlatformDbContext`) alongside ORBIT's own independent domain tables in `orbit.*` and shared engine tables in `platform.*`. Do **not** store operational data in local JSON/XML files (`config.json`, `engagement.json`, `last-results.json`, `techhealth.json`, DPAPI `.xml`) and do **not** duplicate customer/contact/product/renewal/case tables inside `orbit.*`.
@@ -272,7 +272,7 @@ All 9 `orbit.*` tables **already exist** in `db/002_init_40_tables.sql` with con
 | 9 | `orbit.campaign_accounts` | **NOT YET mapped in EF Core** | ORBIT Campaigns enrollment join (`campaign_id`, `account_id`, `status`, `notes`) |
 
 > [!NOTE]
-> **Action Required by Rob's Agent:** Create an `OrbitDbContext` inside `backend/Orbit.Api` (or add the 5 missing entities to `SamSyncOrbit.SharedData` if shared with `SamSync.Automation`) so all 9 `orbit.*` tables are mapped cleanly. See Section 4.2 for the `EFCore.NamingConventions` digit-column rule.
+> **Action Required by the ORBIT developer's agent:** Create an `OrbitDbContext` inside `backend/Orbit.Api` (or add the 5 missing entities to `SamSyncOrbit.SharedData` if shared with `SamSync.Automation`) so all 9 `orbit.*` tables are mapped cleanly. See Section 4.2 for the `EFCore.NamingConventions` digit-column rule.
 
 ### 3.3 `samsync.*` Schema — SAMSync Exclusive (13 Tables)
 
@@ -335,7 +335,7 @@ All 9 `orbit.*` tables **already exist** in `db/002_init_40_tables.sql` with con
 
 ---
 
-## 5. Step-by-Step Integration Playbook for Rob's AI Agent
+## 5. Step-by-Step Integration Playbook for the ORBIT developer's AI agent
 
 ### Step 1 — Checkout `SAMSync-Orbit-Combi` & Inspect Baseline
 

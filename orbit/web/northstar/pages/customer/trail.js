@@ -1,5 +1,5 @@
 // How a customer got here: their score over time, and what happened along the way. The second tab on their page (customer-page.js)
-/* ============================================================ HOW IT GOT HERE (Rob, 22 Dec 2026)
+/* ============================================================ HOW IT GOT HERE (22 Dec 2026)
    ORBIT keeps one score a day for each customer, for a year (Trend in OrbitStore.cs). They're only fetched when somebody opens this tab, because it's a lot of numbers most people never look at.
    Only what ORBIT saved is drawn. It never fills a gap with a guess: the line stays level until the next score it has.
    SAMPLE: a made-up customer has no saved scores, so madeUp below draws one, and the page says so */

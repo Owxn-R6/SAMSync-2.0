@@ -1,6 +1,6 @@
 // The Ask box: find a customer, or ask a question. It answers as you type. What the words mean is worked out in ask-rules.js
 
-/* ============================================================ ASK ORBIT (Rob, 22 Dec 2026)
+/* ============================================================ ASK ORBIT (22 Dec 2026)
    Opened by the box on Home, by / and by Ctrl+K, from any page. Enter opens the first customer, the arrows move through the list and Esc closes it.
    It sits outside the page itself, so a redraw behind it doesn't close it, and nothing typed in it leaves this page */
 const ASK_TRY = () => { const c = mine()[0] || allCust().find(scored) || allCust()[0]; return ['What should I do first?', 'Renewing in 60 days', hotCust().length ? 'HOT customers' : 'Who dropped this week?', c && `Who looks after ${c.n}?`].filter(Boolean); };
