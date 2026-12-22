@@ -4,6 +4,7 @@ import { adminApi, ApiError } from '../api/adminApi';
 import { useReconnectCount } from '../api/connection';
 import { AuditLogItem } from '../types';
 import { useOnChange } from '../hooks/useOnChange';
+import { auditTarget } from '../utils/auditTarget';
 
 interface AuditLogPageProps {
   onToast: (msg: string, kind?: 'info' | 'error') => void;
@@ -70,7 +71,7 @@ export const AuditLogPage: React.FC<AuditLogPageProps> = ({ onToast }) => {
     <div>
       <div className="page-header">
         <div>
-          <h1>{log ? LOGS.find((l) => l.app === log)?.label : 'Unified Platform Audit Log'}</h1>
+          <h1>Audit Log</h1>
           <p>{LOGS.find((l) => l.app === log)?.intro}</p>
         </div>
         <button type="button" className="btn" onClick={() => void load(offset)}>
@@ -156,7 +157,7 @@ export const AuditLogPage: React.FC<AuditLogPageProps> = ({ onToast }) => {
                     {item.actorEmail && <div className="mono" style={{ fontSize: 11, color: 'var(--muted)' }}>{item.actorEmail}</div>}
                   </td>
                   <td className="mono">{item.action}</td>
-                  <td className="mono">{item.entitySchema}.{item.entityTable}</td>
+                  <td title={`${item.entitySchema}.${item.entityTable}`}>{auditTarget(item)}</td>
                   <td>
                     <button type="button" className="btn btn-sm" onClick={() => setSelected(item)}>Inspect</button>
                   </td>

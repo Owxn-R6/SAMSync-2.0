@@ -247,8 +247,8 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
     <div>
       <div className="page-header">
         <div>
-          <h1>Users, Roles &amp; Access</h1>
-          <p>Single canonical staff directory (`shared.users`) governing both SAMSync 2.0 and ORBIT.</p>
+          <h1>Users &amp; Access</h1>
+          <p>One staff list for both SAMSync 2.0 and ORBIT.</p>
         </div>
         <button type="button" className="btn btn-primary" onClick={openCreate}>
           <UserPlus size={15} />
@@ -338,7 +338,12 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
               </thead>
               <tbody>
                 {loading && (
-                  <tr><td colSpan={7} style={{ color: 'var(--muted)' }}>Loading users...</td></tr>
+                  <>
+                    <tr><td colSpan={7} style={{ color: 'var(--muted)' }}>Loading users...</td></tr>
+                    {[0, 1, 2, 3].map((i) => (
+                      <tr key={i} aria-hidden="true"><td colSpan={7}><div className="skeleton-row" /></td></tr>
+                    ))}
+                  </>
                 )}
                 {!loading && filteredUsers.map((u) => {
                   const isSelf = u.id === currentUserId;
