@@ -11,6 +11,7 @@ using SamSyncOrbit.Connectors.Catalog;
 using SamSyncOrbit.Connectors.Secrets;
 using SamSyncOrbit.SharedData;
 using SamSyncOrbit.SharedData.Entities;
+using SamSyncOrbit.SharedData.Messaging;
 
 namespace Admin.Api.Controllers;
 
@@ -1454,7 +1455,8 @@ public sealed partial class ConnectionsController(IServiceProvider services) : C
                     .Select(j => ToOutboundJobDto(
                         j,
                         connInfo.TryGetValue(j.ConnectionId, out var c) ? c.ConnectionName : null,
-                        connInfo.TryGetValue(j.ConnectionId, out var c2) ? c2.PlatformType : null))
+                        connInfo.TryGetValue(j.ConnectionId, out var c2) ? c2.PlatformType : null,
+                        store.ServiceNowCodeMappings))
                     .ToList();
 
                 return Ok(new { jobs });
@@ -1477,12 +1479,14 @@ public sealed partial class ConnectionsController(IServiceProvider services) : C
                 .ToDictionaryAsync(c => c.Id, c => new { c.ConnectionName, c.PlatformType }, ct)
             : [];
 
+        var codes = await db.ServiceNowCodeMappings.AsNoTracking().ToListAsync(ct);
         return Ok(new
         {
             jobs = rows.Select(j => ToOutboundJobDto(
                 j,
                 connMap.TryGetValue(j.ConnectionId, out var c) ? c.ConnectionName : null,
-                connMap.TryGetValue(j.ConnectionId, out var c2) ? c2.PlatformType : null)).ToList()
+                connMap.TryGetValue(j.ConnectionId, out var c2) ? c2.PlatformType : null,
+                codes)).ToList()
         });
     }
 
@@ -2111,8 +2115,13 @@ public sealed partial class ConnectionsController(IServiceProvider services) : C
         };
     }
 
-    private static object ToOutboundJobDto(PlatformOutboundSyncJob j, string? connectionName, string? platformType)
-        => new
+    private static object ToOutboundJobDto(PlatformOutboundSyncJob j, string? connectionName, string? platformType,
+        IReadOnlyCollection<ServiceNowCodeMapping>? codes = null)
+    {
+        var (payloadJson, unmapped) = platformType == "ServiceNow" && codes is not null
+            ? ServiceNowCodes.Apply(j.PayloadJson, codes)
+            : (j.PayloadJson, []);
+        return new
         {
             id = j.Id,
             connectionId = j.ConnectionId,
@@ -2124,7 +2133,8 @@ public sealed partial class ConnectionsController(IServiceProvider services) : C
             operation = j.Operation,
             externalId = j.ExternalId,
             idempotencyKey = j.IdempotencyKey,
-            payloadJson = j.PayloadJson,
+            payloadJson,
+            unmapped,
             status = j.Status,
             retryCount = j.RetryCount,
             maxRetries = j.MaxRetries,
@@ -2134,4 +2144,5 @@ public sealed partial class ConnectionsController(IServiceProvider services) : C
             createdAt = j.CreatedAt.ToString("O"),
             processedAt = j.ProcessedAt?.ToString("O"),
         };
+    }
 }

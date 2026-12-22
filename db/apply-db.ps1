@@ -71,7 +71,8 @@ $sqlFiles = @(
     (Join-Path $scriptDir '045_one_built_in_rule_per_job.sql'),
     (Join-Path $scriptDir '046_contact_stakeholders.sql'),
     (Join-Path $scriptDir '047_escalation_engine_grants.sql'),
-    (Join-Path $scriptDir '048_servicenow_not_sent.sql')
+    (Join-Path $scriptDir '048_servicenow_not_sent.sql'),
+    (Join-Path $scriptDir '051_servicenow_codes_orbit_requests.sql')
 )
 
 # Made-up customers, cases, renewals and projects go only into the demo database (issue #140).

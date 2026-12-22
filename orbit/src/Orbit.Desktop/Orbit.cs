@@ -181,7 +181,7 @@ class MainForm : Form
             string dataFolder = Path.Combine(home, "WebView2");
             string engineFolder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "engine");
             var engine = new OrbitEngine(engineFolder, Path.Combine(webFolder, "data", "tech-health.json"));
-            store = new OrbitStore(Path.Combine(home, "data"), engine.Run, Path.Combine(engineFolder, "customers.demo.json"), new WindowsKeyLocker()) { Cases = ServiceNow.Practice(engineFolder) };
+            store = new OrbitStore(Path.Combine(home, "data"), engine.Run, Path.Combine(engineFolder, "customers.demo.json"), new WindowsKeyLocker()) { Cases = MadeUpServiceNow.Practice(engineFolder) };
             // First look 20 seconds after opening, then every 5 minutes. MorningRead itself decides whether anybody is due
             morning = new System.Threading.Timer(_ => { try { store.MorningRead(DateTime.UtcNow); } catch (Exception) { } try { store.FollowCases(DateTime.UtcNow); } catch (Exception) { } }, null, TimeSpan.FromSeconds(20), TimeSpan.FromMinutes(5));
             var env = await CoreWebView2Environment.CreateAsync(null, dataFolder);

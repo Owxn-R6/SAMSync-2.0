@@ -84,8 +84,9 @@ public static class OrbitWeb
                 if (from != null) { var feed = new SamSyncCustomers(from); feeds.Add(feed); made.SamSync = feed; }   // SAMSync's customers, read every 5 minutes. Only reads
                 // Issue #91: next to SAMSync's database, Snow Atlas readings come from the connector platform (StoredReadings), not from ORBIT itself
                 if (from != null) made.StoredReadingsOnly = true;
-                // CAREFUL: practice cases are never raised next to SAMSync's real customers. Until Softcat lets ORBIT write to the real ServiceNow, there's nowhere to raise them there
-                else made.Cases = ServiceNow.Practice(engineFolder);
+                // CAREFUL: practice cases are never raised next to SAMSync's real customers. There a case is only saved for review, never sent (issue #21)
+                if (from != null) made.NotSent = new NotSentList(from).Add;
+                else made.Cases = MadeUpServiceNow.Practice(engineFolder);
                 return made;
             };
             store = make(work, open);
