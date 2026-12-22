@@ -148,8 +148,10 @@ GRANT SELECT, INSERT, UPDATE ON shared.document_snapshots TO " + login);
         Do(owner, @"CREATE SCHEMA platform; ALTER TABLE shared.accounts ADD COLUMN servicenow_account_id text;
 UPDATE shared.accounts SET servicenow_account_id = 'abc123' WHERE name = 'Northwind Ltd';
 CREATE TABLE shared.platform_connections (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), account_id uuid, platform_type text NOT NULL, is_enabled boolean NOT NULL DEFAULT true, created_at timestamptz NOT NULL DEFAULT now(), archived_at timestamptz);
+CREATE TABLE shared.connection_datasets (connection_id uuid NOT NULL, dataset_key text NOT NULL, filter_config_json jsonb NOT NULL);
 CREATE TABLE platform.outbound_sync_jobs (id uuid PRIMARY KEY, connection_id uuid NOT NULL, source_app text NOT NULL, entity_table text NOT NULL, entity_id uuid NOT NULL, operation text NOT NULL, idempotency_key text NOT NULL UNIQUE, payload_json jsonb NOT NULL, status text NOT NULL DEFAULT 'Pending')");
         Do(owner, File.ReadAllText(Path.Combine(folder.FullName, "db", "051_servicenow_codes_orbit_requests.sql")));
+        Do(owner, File.ReadAllText(Path.Combine(folder.FullName, "db", "054_orbit_servicenow_default_group.sql")));
         Do(owner, "GRANT role_orbit_api TO " + login);
         using (var orbit = NpgsqlDataSource.Create(asOrbit))
         {
@@ -161,6 +163,10 @@ CREATE TABLE platform.outbound_sync_jobs (id uuid PRIMARY KEY, connection_id uui
             list.Add("Northwind Ltd", asked); asked.Title = "Still broken"; list.Add("Northwind Ltd", asked);
             Check("a request is kept once, as not sent, with the customer's account and the latest words",
                 (string)One(owner, "SELECT string_agg(status || source_app || (payload_json->>'account') || (payload_json->>'priority') || (payload_json->>'short_description'), ',') FROM platform.outbound_sync_jobs") == "NotSentorbitabc1232Still broken");
+            Do(owner, @"INSERT INTO shared.connection_datasets SELECT id, 'cases', '{""query"": ""active=true^assignment_group.nameINAsset Intelligence: SAM Technical,Other^ORassignment_group=third""}' FROM shared.platform_connections");
+            string Group() => (string)One(owner, "SELECT payload_json->>'assignment_group' FROM platform.outbound_sync_jobs");
+            list.Add("Northwind Ltd", asked); Check("a group that was picked is kept", Group() == "SAM Technical");
+            asked.Group = ""; list.Add("Northwind Ltd", asked); Check("with none picked, the connector's first group is used", Group() == "Asset Intelligence: SAM Technical");
             bool refused = false; try { Do(orbit, "UPDATE platform.outbound_sync_jobs SET status = 'Pending'"); } catch (PostgresException) { refused = true; }
             Check("and ORBIT can't make it sendable", refused);
         }

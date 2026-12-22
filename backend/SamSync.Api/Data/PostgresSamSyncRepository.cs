@@ -1889,6 +1889,25 @@ public sealed class PostgresSamSyncRepository(
 
         // Raising again shows the case as it is now, not as it was the first time
         var job = await db.OutboundSyncJobs.FirstAsync(j => j.Id == jobId, ct);
+        // A case with no group of its own gets the connector's: the first one its cases dataset is filtered to
+        string? groupNote = null;
+        if (all["assignment_group"] == "")
+        {
+            var groups = ServiceNowCaseFields.ConfiguredGroups(await db.ConnectionDatasets.AsNoTracking()
+                .Where(d => d.ConnectionId == job.ConnectionId && d.DatasetKey == "cases")
+                .Select(d => d.FilterConfigJson)
+                .FirstOrDefaultAsync(ct));
+            if (groups.Count == 0)
+            {
+                groupNote = "No assignment group is configured on the ServiceNow connector's cases dataset.";
+            }
+            else
+            {
+                all["assignment_group"] = fields["assignment_group"] = groups[0];
+                groupNote = "Assignment group taken from the ServiceNow connector's case settings."
+                    + (groups.Count > 1 ? $" {groups.Count} groups are configured there; the first is used." : "");
+            }
+        }
         job.PayloadJson = JsonSerializer.Serialize(fields, JsonOptions);
         job.Status = "NotSent";
         await db.SaveChangesAsync(ct);
@@ -1897,7 +1916,7 @@ public sealed class PostgresSamSyncRepository(
         var missing = all.Where(f => f.Value == "" && f.Key != "u_customer_ref").Select(f => f.Key).ToList();
         var codes = await db.ServiceNowCodeMappings.AsNoTracking().ToListAsync(ct);
         var (mapped, unmapped) = ServiceNowCodes.Apply(fields, codes);
-        return new(200, Preview: new ServiceNowPreview("NotSent", "Create", mapped, missing, unmapped));
+        return new(200, Preview: new ServiceNowPreview("NotSent", "Create", mapped, missing, unmapped, groupNote));
     }
 
     public async Task<bool> DeleteCaseAsync(string id, string actorEmail, CancellationToken ct = default)

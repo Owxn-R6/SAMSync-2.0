@@ -72,7 +72,7 @@ function openRaise(cn, key) {
       <label class="fld"><span>Subject (short description)</span><input id="r-short" maxlength="160" value="${E(d.short)}"></label>
       <div class="row2"><label class="fld"><span>Category</span><div class="ro">${E(d.kind)}</div></label>
         <label class="fld"><span>Priority</span><select id="r-pri">${['1 - Critical', '2 - High', '3 - Moderate', '4 - Low'].map((p) => `<option ${p === d.priority ? 'selected' : ''}>${p}</option>`).join('')}</select></label></div>
-      <div class="row2"><label class="fld"><span>Assignment group</span><select id="r-group">${GROUPS.map((g) => `<option>${g}</option>`).join('')}</select></label>
+      <div class="row2"><label class="fld"><span>Assignment group</span><select id="r-group">${ME.raw && ME.raw.notSent ? '<option value="">ServiceNow connector\'s group</option>' : ''}${GROUPS.map((g) => `<option>${g}</option>`).join('')}</select></label>
         <label class="fld"><span>Assigned to</span><input id="r-assign" value="${E(ME.name)}"></label></div>
       <label class="fld"><span>Message to the customer <em class="vis">customer can see this</em></span><textarea id="r-msg" rows="8">${E(d.msg)}</textarea></label>
       <label class="fld"><span>Technical details <em class="vis int">internal work notes</em></span><textarea id="r-desc" rows="8">${E(d.desc)}</textarea></label>
@@ -99,7 +99,7 @@ function showPreview(on) {
   const f2 = (a, b) => `<div class="pf"><span>${a}</span><b>${b}</b></div>`;
   pv.innerHTML = `<div class="sncase"><div class="snbar"><b>Case</b><span>New record</span><span class="sp"></span><span class="snpill">${E(r.pri)}</span></div>
     <div class="sngrid">${f2('Number', 'Assigned on save')}${f2('State', 'New')}${f2('Account', E(r.x.serviceNowName) + ` <small>${E(r.x.serviceNowId)}</small>`)}${f2('Priority', E(r.pri))}
-      ${f2('Contact', `${E(r.contact[0])} <small>${E(r.contact[1])}</small>`)}${f2('Category', E(r.kind))}${f2('Assignment group', E(r.group))}${f2('Assigned to', E(r.assign) || '—')}
+      ${f2('Contact', `${E(r.contact[0])} <small>${E(r.contact[1])}</small>`)}${f2('Category', E(r.kind))}${f2('Assignment group', E(r.group) || 'From the ServiceNow connector\'s case settings (the first, if it has several)')}${f2('Assigned to', E(r.assign) || '—')}
       ${f2('Opened by', `${E(ME.name)} <small>via ORBIT</small>`)}${f2('Correlation ID', `<code>${E(r.corr)}</code>`)}</div>
     <div class="snsec"><span>Short description</span><p class="snshort">${E(r.short)}</p></div>
     <div class="snsec"><span>Additional comments <em class="vis">customer visible</em></span><div class="snnote cust"><small>${E(ME.name)} · ${now}</small><pre>${E(r.msg)}</pre></div></div>

@@ -57,6 +57,14 @@ function formatTimestamp(iso: string | null | undefined): string {
   return d.toLocaleString();
 }
 
+function hasAssignmentGroup(payloadJson: string): boolean {
+  try {
+    return !!(JSON.parse(payloadJson) as { assignment_group?: string }).assignment_group;
+  } catch {
+    return false;
+  }
+}
+
 function statusPillClass(status: string | null | undefined): string {
   switch ((status ?? '').toLowerCase()) {
     case 'succeeded':
@@ -1000,7 +1008,8 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
               <div>
                 <h2 className="card-title">Outbound to ServiceNow (not sent)</h2>
                 <p style={{ fontSize: 12, color: 'var(--muted)', margin: 0 }}>
-                  Sending is disabled. These are the requests SAMSync would make, kept for review.
+                  Sending is disabled. These are the requests SAMSync would make, kept for review. A new case with no
+                  assignment group of its own gets the first one in the ServiceNow cases dataset filter.
                 </p>
               </div>
               <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -1083,6 +1092,11 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
                           <summary>Payload</summary>
                           <pre style={{ fontSize: 11.5, whiteSpace: 'pre-wrap', maxWidth: 360 }}>{j.payloadJson}</pre>
                         </details>
+                        {j.status === 'NotSent' && j.operation === 'Create' && !hasAssignmentGroup(j.payloadJson) && (
+                          <div style={{ fontSize: 11.5, color: 'var(--red-fg)', maxWidth: 360 }}>
+                            No assignment group: none is configured on the ServiceNow cases dataset.
+                          </div>
+                        )}
                         {!!j.unmapped?.length && (
                           <div style={{ fontSize: 11.5, color: 'var(--red-fg)', maxWidth: 360 }}>
                             No ServiceNow code: {j.unmapped.join(', ')}
