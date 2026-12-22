@@ -932,7 +932,8 @@ a.plat-item:focus-visible {
   display: flex;
   flex-direction: column;
   min-height: calc(100vh - 24px);
-  background: var(--canvas);
+  /* From ORBIT's team pages: one soft Softcat purple glow behind the page heading. It's a background, so it can't overflow */
+  background: radial-gradient(600px 220px at 18% 0%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 70%) no-repeat, var(--canvas);
   border: 1px solid var(--border);
   border-radius: 18px;
   box-shadow: var(--canvas-shadow);
@@ -1093,9 +1094,73 @@ a.plat-item:focus-visible {
   transition: border-color 0.15s var(--ease), transform 0.15s var(--ease), box-shadow 0.15s var(--ease);
 }
 
+/* From ORBIT's team pages: a purple rule along the top of a number tile (not the plain link tiles, which have no number) */
+.kpi-card:has(.kpi-value) {
+  border-top: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
 a.kpi-card:hover {
   border-color: var(--accent-border);
   transform: translateY(-1px);
+  /* ORBIT's hover: a soft purple ring round the tile */
+  box-shadow: var(--card-shadow), 0 0 0 4px color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+a.kpi-card:has(.kpi-value):hover {
+  border-top-color: var(--accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  a.kpi-card:hover {
+    transform: none;
+  }
+}
+
+/* A count out of a total under a number (LitBar). KEEP IN STEP: .fill and its lit tip in orbit/web/northstar/styles/23-glowing-bars.css */
+.lit-bar {
+  --glow: 0.55;
+  --white: 20%;
+  --off: 0px;
+  display: block;
+  height: 6px;
+  margin: 10px 0 8px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+}
+
+.lit-bar-fill {
+  --lo: #3d1585;
+  --c: var(--accent);
+  --hi: #9b6bff;
+  display: block;
+  position: relative;
+  height: 100%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, var(--lo), var(--c) 70%, var(--hi));
+}
+
+/* Dark has a stronger glow and a near-white tip; light keeps it soft, or the tip would look like a hole */
+[data-theme='dark'] .lit-bar {
+  --glow: 1;
+  --white: 88%;
+  --off: 3px;
+}
+
+[data-theme='dark'] .lit-bar-fill {
+  --lo: #4a1fa6;
+  --hi: #c4a5ff;
+}
+
+.lit-bar-fill::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: min(16px, 100%);
+  border-radius: 99px;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, #fff var(--white), var(--hi)) 85%);
+  box-shadow: var(--off) 0 calc(8px * var(--glow)) var(--hi), calc(var(--off) + 2px) 0 calc(18px * var(--glow)) var(--c);
 }
 
 .kpi-label {
@@ -1172,10 +1237,15 @@ a.kpi-card:hover {
   align-items: stretch;
 }
 
+/* ORBIT's list rows: hairlines between rows rather than a box round each, and a purple wash on hover */
 .triage-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+}
+
+/* The rows bring their own side padding, so the card gives less, and the text still lines up with the heading */
+.card-body:has(> .triage-list) {
+  padding: 2px 10px 10px;
 }
 
 .triage-item {
@@ -1183,18 +1253,24 @@ a.kpi-card:hover {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 13px 16px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--surface-alt);
+  padding: 11px 10px;
+  border-top: 1px solid var(--border);
+  border-radius: 10px;
   text-decoration: none;
   color: var(--text);
-  transition: border-color 0.15s var(--ease), background-color 0.15s var(--ease);
+  transition: background 0.18s var(--ease);
+}
+
+.triage-item:first-child {
+  border-top-color: transparent;
 }
 
 .triage-item:hover {
-  border-color: var(--accent-border);
-  background: var(--hover-row);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 12%, transparent), transparent 75%);
+}
+
+.triage-item:focus-visible {
+  outline-offset: -2px;
 }
 
 .triage-item-title {

@@ -49,7 +49,7 @@
 ---
 
 ## Structural Rules
-1. **Prominent Corporate Purple Navigation Frame, Calm Workspace:** Rich Softcat purple defines the topbar + sidebar L-frame and primary actions/charts, while content cards stay calm and readable without background blobs, blur haze, or neon glows.
+1. **Prominent Corporate Purple Navigation Frame, Calm Workspace:** Rich Softcat purple defines the topbar + sidebar L-frame and primary actions/charts, while content cards stay calm and readable without background blobs, blur haze, or neon glows. Borrowed from ORBIT (keep these few and subtle): one soft purple glow at the top of `.workspace-canvas`, a `2px` purple top rule on number tiles (`.kpi-card`), hairline-separated list rows (`.triage-item`), and a lit-tip bar (`LitBar`, `.lit-bar`) for a count out of a total.
 2. **Consistent Lucide Iconography:** `16px` line icons with `1.5` stroke inheriting text role colors.
 3. **Asymmetric Content Grids:** `1.35fr / 1fr` triage grid (`HomePage.tsx`) and `1.5fr / 1fr` priority comparison + queue summary (`BugsFeaturesPage.tsx`).
 4. **Responsive Shell:** Sidebar collapses to a `256px` off-canvas drawer with backdrop at `<= 960px`, while verbose topbar utilities fold gracefully so mobile screens (`390px`) keep zero horizontal overflow.

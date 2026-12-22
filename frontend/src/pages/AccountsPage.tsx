@@ -12,6 +12,7 @@ import { BILLING_SCHEDULES, PLATFORMS, locationAfterPlatformChange, locationsFor
 import { ACCOUNT_STATUS_FILTERS, AccountStatusFilter, matchesStatus, retiredSummary } from '../data/accountStatus';
 import { Account } from '../types';
 import { SavedViews } from '../components/SavedViews';
+import { LitBar } from '../components/LitBar';
 
 const accountColumns: TableColumn<Account>[] = [
   { key: 'name', label: 'Account Name', value: (a) => a.name },
@@ -159,10 +160,14 @@ export const AccountsPage: React.FC = () => {
         <div className="kpi-card">
           <div className="kpi-label">Managed Service</div>
           <div className="kpi-value">{activeAccounts.filter((a) => a.isManagedService).length}</div>
+          <LitBar value={activeAccounts.filter((a) => a.isManagedService).length} total={activeAccounts.length} />
+          <div className="kpi-sub">Of {activeAccounts.length} active</div>
         </div>
         <div className="kpi-card">
           <div className="kpi-label">HOT Customers</div>
           <div className="kpi-value">{activeAccounts.filter((a) => a.isHotCustomer).length}</div>
+          <LitBar value={activeAccounts.filter((a) => a.isHotCustomer).length} total={activeAccounts.length} />
+          <div className="kpi-sub">Of {activeAccounts.length} active</div>
         </div>
         <div className="kpi-card">
           <div className="kpi-label">Tracked Renewals</div>
