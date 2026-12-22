@@ -4,6 +4,7 @@ import { useRole } from '../auth/RoleContext';
 import { useToast } from '../context/ToastContext';
 import { NoteAttachment, TimelineNote } from '../types';
 import { ATTACHMENT_ACCEPT, attachmentType, isSafeAttachmentUrl, MAX_ATTACHMENT_BYTES, toAttachmentUrl } from '../utils/attachments';
+import { localDate } from '../utils/localDate';
 
 interface CommentThreadProps {
   entityType: TimelineNote['entityType'];
@@ -77,7 +78,7 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
     if (!body.trim() && pendingAttachments.length === 0) return;
 
     const now = new Date();
-    const stamp = `${now.toISOString().slice(0, 10)} ${now.toTimeString().slice(0, 5)}`;
+    const stamp = `${localDate(now)} ${now.toTimeString().slice(0, 5)}`;
 
     onAddNote({
       id: `note-${Date.now()}`,

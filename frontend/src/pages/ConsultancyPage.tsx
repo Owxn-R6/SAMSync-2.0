@@ -12,6 +12,7 @@ import { SavedViews } from '../components/SavedViews';
 import { MineToggle } from '../components/MineToggle';
 import { isMyProject, useMe } from '../data/mine';
 import { LitBar } from '../components/LitBar';
+import { localDate } from '../utils/localDate';
 
 
 const projectColumns = (showFinance: boolean): TableColumn<ConsultancyProject>[] => [
@@ -105,7 +106,7 @@ export const ConsultancyPage: React.FC = () => {
         orderReference: chargeable ? orderReference.trim() : '',
         purchaseOrderReference: '',
         statementOfWorkName: '',
-        bookedDate: new Date().toISOString().slice(0, 10),
+        bookedDate: localDate(),
         description: '',
       };
       const created = await addProject(payload);

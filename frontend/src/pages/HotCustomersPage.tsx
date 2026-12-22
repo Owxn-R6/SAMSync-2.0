@@ -13,8 +13,8 @@ import { casePriorityTone } from '../data/caseColumns';
 import { HOT_LEVELS, hotLevelBadgeClass } from '../data/accountFieldOptions';
 import { daysBetween, ragColour, sortHotAccounts } from '../data/hotCustomers';
 import { Account, HotCustomerPeriod, SupportCase, TimelineNote } from '../types';
+import { localDate } from '../utils/localDate';
 
-const today = () => new Date().toISOString().slice(0, 10);
 const muted = { fontSize: 12, color: 'var(--muted)' } as const;
 const compactBtn = { padding: '2px 8px', fontSize: 12 } as const;
 
@@ -144,7 +144,7 @@ const HotCustomerCard: React.FC<CardProps> = ({
           title="HOT since"
           style={{ width: 'auto', padding: '2px 6px', fontSize: 12 }}
           disabled={!canWrite}
-          max={today()}
+          max={localDate()}
           value={account.hotSince?.slice(0, 10) ?? ''}
           onChange={(e) => e.target.value && void onSave({ ...account, hotSince: e.target.value })}
         />

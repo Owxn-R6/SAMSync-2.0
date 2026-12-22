@@ -65,6 +65,7 @@ import {
   SamDocument,
 } from '../types';
 import { TableColumn } from '../utils/tableControls';
+import { localDate } from '../utils/localDate';
 
 type AccountTab =
   | 'summary'
@@ -340,7 +341,7 @@ export const AccountDetailPage: React.FC = () => {
   };
 
   const startNewRenewal = () => {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = localDate();
     setEditingRenewal({
       id: `ren-${Date.now()}`,
       accountId: sourceAccount.id,
@@ -401,7 +402,7 @@ export const AccountDetailPage: React.FC = () => {
   };
 
   const startNewContact = () => {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = localDate();
     setEditingContact({
       id: `cnt-${Date.now()}`,
       accountId: sourceAccount.id,
@@ -1437,7 +1438,7 @@ export const AccountDetailPage: React.FC = () => {
                       type="date"
                       className="input"
                       disabled={!canWrite || !sourceAccount.isHotCustomer}
-                      max={new Date().toISOString().slice(0, 10)}
+                      max={localDate()}
                       value={draft.hotSince?.slice(0, 10) ?? ''}
                       onChange={(e) => e.target.value && patch({ hotSince: e.target.value })}
                     />

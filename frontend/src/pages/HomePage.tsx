@@ -21,6 +21,7 @@ import { casePriorityRank, casePriorityTone, isUnmappedServiceNowCase } from '..
 import { defaultHomeScope, HomeScope, isMyAccount, isMyCase, isMyProject, useMe } from '../data/mine';
 import { HEALTH_DOT, firedSignals, useAccountHealth } from '../components/accountHealth';
 import { LitBar } from '../components/LitBar';
+import { localDate } from '../utils/localDate';
 
 /** Open cases listed on Home before "Open all" takes over. */
 export const HOME_CASE_LIMIT = 6;
@@ -130,7 +131,7 @@ export const HomePage: React.FC = () => {
   const health = useAccountHealth(role);
 
   const now = new Date();
-  const today = now.toISOString().slice(0, 10);
+  const today = localDate(now);
   const firstName = currentUserName.split(' ')[0];
 
   const hotAccounts = accounts.filter((a) => a.isHotCustomer);
