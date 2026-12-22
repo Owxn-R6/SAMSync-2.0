@@ -1310,63 +1310,66 @@ public sealed class ConnectorSyncWorker(
     {
         if (db.Database.IsNpgsql())
         {
-            await using var tx = await db.Database.BeginTransactionAsync(ct);
-            var conn = db.Database.GetDbConnection();
-            if (conn.State != ConnectionState.Open)
+            return await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
             {
-                await conn.OpenAsync(ct);
-            }
-
-            var claimedIds = new List<Guid>(batchSize);
-            await using (var cmd = conn.CreateCommand())
-            {
-                cmd.Transaction = tx.GetDbTransaction();
-                cmd.CommandText = """
-                    UPDATE platform.outbound_sync_jobs
-                    SET status = 'Processing'
-                    WHERE id IN (
-                        SELECT id
-                        FROM platform.outbound_sync_jobs
-                        WHERE status IN ('Pending', 'Failed')
-                          AND next_attempt_at <= @now
-                        ORDER BY next_attempt_at ASC, created_at ASC
-                        LIMIT @batchSize
-                        FOR UPDATE SKIP LOCKED
-                    )
-                    RETURNING id;
-                    """;
-
-                var pNow = cmd.CreateParameter();
-                pNow.ParameterName = "@now";
-                pNow.Value = now;
-                cmd.Parameters.Add(pNow);
-
-                var pBatch = cmd.CreateParameter();
-                pBatch.ParameterName = "@batchSize";
-                pBatch.Value = batchSize;
-                cmd.Parameters.Add(pBatch);
-
-                await using var reader = await cmd.ExecuteReaderAsync(ct);
-                while (await reader.ReadAsync(ct))
+                await using var tx = await db.Database.BeginTransactionAsync(ct);
+                var conn = db.Database.GetDbConnection();
+                if (conn.State != ConnectionState.Open)
                 {
-                    claimedIds.Add(reader.GetGuid(0));
+                    await conn.OpenAsync(ct);
                 }
-            }
 
-            if (claimedIds.Count == 0)
-            {
+                var claimedIds = new List<Guid>(batchSize);
+                await using (var cmd = conn.CreateCommand())
+                {
+                    cmd.Transaction = tx.GetDbTransaction();
+                    cmd.CommandText = """
+                        UPDATE platform.outbound_sync_jobs
+                        SET status = 'Processing'
+                        WHERE id IN (
+                            SELECT id
+                            FROM platform.outbound_sync_jobs
+                            WHERE status IN ('Pending', 'Failed')
+                              AND next_attempt_at <= @now
+                            ORDER BY next_attempt_at ASC, created_at ASC
+                            LIMIT @batchSize
+                            FOR UPDATE SKIP LOCKED
+                        )
+                        RETURNING id;
+                        """;
+
+                    var pNow = cmd.CreateParameter();
+                    pNow.ParameterName = "@now";
+                    pNow.Value = now;
+                    cmd.Parameters.Add(pNow);
+
+                    var pBatch = cmd.CreateParameter();
+                    pBatch.ParameterName = "@batchSize";
+                    pBatch.Value = batchSize;
+                    cmd.Parameters.Add(pBatch);
+
+                    await using var reader = await cmd.ExecuteReaderAsync(ct);
+                    while (await reader.ReadAsync(ct))
+                    {
+                        claimedIds.Add(reader.GetGuid(0));
+                    }
+                }
+
+                if (claimedIds.Count == 0)
+                {
+                    await tx.CommitAsync(ct);
+                    return [];
+                }
+
+                var jobs = await db.OutboundSyncJobs
+                    .Where(j => claimedIds.Contains(j.Id))
+                    .OrderBy(j => j.NextAttemptAt)
+                    .ThenBy(j => j.CreatedAt)
+                    .ToListAsync(ct);
+
                 await tx.CommitAsync(ct);
-                return [];
-            }
-
-            var jobs = await db.OutboundSyncJobs
-                .Where(j => claimedIds.Contains(j.Id))
-                .OrderBy(j => j.NextAttemptAt)
-                .ThenBy(j => j.CreatedAt)
-                .ToListAsync(ct);
-
-            await tx.CommitAsync(ct);
-            return jobs;
+                return jobs;
+            });
         }
 
         // InMemory EF Core fallback (synchronized via _outboundClaimLock)

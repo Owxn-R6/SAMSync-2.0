@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Http.Resilience;
 using Microsoft.EntityFrameworkCore;
 using Admin.Api.Auth;
 using Admin.Api.Data;
@@ -10,10 +11,17 @@ using SamSyncOrbit.SharedData;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers();
+builder.Services.AddProblemDetails();
 builder.Services.AddResponseCompression(o => o.EnableForHttps = true);
 builder.Services.AddHttpClient(AdminAutoEngineClient.HttpClientName, client =>
 {
     client.Timeout = TimeSpan.FromSeconds(150);
+}).AddStandardResilienceHandler(o =>
+{
+    o.Retry.DisableForUnsafeHttpMethods(); // a repeated POST could run a job twice
+    // Connector polls run for minutes; each call sets its own shorter deadline
+    o.AttemptTimeout.Timeout = o.TotalRequestTimeout.Timeout = TimeSpan.FromSeconds(150);
+    o.CircuitBreaker.SamplingDuration = TimeSpan.FromSeconds(300);
 });
 builder.Services.AddSingleton<AdminAutoEngineClient>();
 builder.Services.AddSingleton<AdminInMemoryStore>();
@@ -42,7 +50,7 @@ if (usePostgres)
     var demoConnection = builder.Configuration.GetConnectionString("Demo");
     if (!string.IsNullOrWhiteSpace(demoConnection))
         builder.Services.AddSingleton(new Admin.Api.Controllers.DemoDatabase(() => new PlatformDbContext(
-            new DbContextOptionsBuilder<PlatformDbContext>().UseNpgsql(demoConnection).UseSnakeCaseNamingConvention().Options)));
+            new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(demoConnection).Options)));
     builder.Services.AddHostedService<AdminSchemaBootstrapService>();
     builder.Services.AddHostedService<DocumentStudioSeederHostedService>();
     builder.Services.AddAuthentication(AdminSignedCookieAuthHandler.SchemeName)
@@ -59,6 +67,9 @@ builder.Services.AddAuthorization(AdminPolicies.Configure);
 builder.Services.AddAuthRateLimits();
 
 var app = builder.Build();
+
+// Issue #29: an unhandled error answers with RFC 7807 ProblemDetails, never the exception text
+app.UseExceptionHandler();
 
 app.Logger.LogInformation("Platform Admin Console API starting in {Mode} mode.", usePostgres ? "PostgreSQL" : "local demo");
 
