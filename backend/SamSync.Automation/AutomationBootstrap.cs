@@ -20,6 +20,7 @@ public static class AutomationBootstrap
             trigger_type              text NOT NULL DEFAULT 'Schedule',
             schedule_interval_minutes int NOT NULL DEFAULT 60,
             trigger_event_type        text,
+            schedule_cron             text,
             conditions_json           jsonb NOT NULL DEFAULT '{{}}'::jsonb,
             actions_json              jsonb NOT NULL DEFAULT '[]'::jsonb,
             is_enabled                boolean NOT NULL DEFAULT true,
@@ -174,12 +175,14 @@ public static class AutomationBootstrap
             {
                 Id = Guid.NewGuid(),
                 Name = "Weekly Owner Digest",
-                Description = "Sends each owner what needs action on their customers, on dayOfWeek at time (UK). Renewals ending within renewalDays with no notice served are listed.",
+                Description = "Sends each owner what needs action on their customers. Renewals ending within renewalDays with no notice served are listed.",
                 TargetApp = "samsync",
                 JobKey = WeeklyDigest.JobKey,
                 TriggerType = "Schedule",
                 ScheduleIntervalMinutes = 10080,
-                ConditionsJson = JsonSerializer.Serialize(new { dayOfWeek = "Monday", time = "07:30", renewalDays = 60 }, JsonOptions),
+                // Mondays 07:30 UK
+                ScheduleCron = "30 7 * * 1",
+                ConditionsJson = JsonSerializer.Serialize(new DigestSettings(), JsonOptions),
                 ActionsJson = JsonSerializer.Serialize(new object[]
                 {
                     new { type = "notify", label = "Send each owner their digest", deepLinkUrl = "/" }

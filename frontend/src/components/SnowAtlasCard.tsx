@@ -98,7 +98,7 @@ export const SnowAtlasCard: React.FC<{ data: SnowAtlasSummary | null }> = ({ dat
           <div data-testid="atlas-agents">
             <h4>Agent versions</h4>
             {r.agents.length === 0 ? (
-              <p className="orbit-empty">Snow Atlas didn't return agent versions.</p>
+              <p className="orbit-empty">{r.agentsNote ?? "Snow Atlas didn't return agent versions."}</p>
             ) : (
               <ul>
                 {r.agents.map((a) => (
@@ -108,6 +108,7 @@ export const SnowAtlasCard: React.FC<{ data: SnowAtlasSummary | null }> = ({ dat
                 ))}
               </ul>
             )}
+            {r.agents.length > 0 && r.agentsNote && <div className="atlas-note">{r.agentsNote}</div>}
           </div>
         </div>
 

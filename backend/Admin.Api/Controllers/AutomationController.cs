@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SamSyncOrbit.SharedData;
+using SamSyncOrbit.SharedData.Automation;
 using SamSyncOrbit.SharedData.Entities;
 
 namespace Admin.Api.Controllers;
@@ -31,7 +32,8 @@ public sealed class AutomationController(
         string? TriggerEventType,
         string? ConditionsJson,
         string? ActionsJson,
-        bool IsEnabled);
+        bool IsEnabled,
+        string? ScheduleCron = null);
 
     private Guid? CurrentAdminId()
         => Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : null;
@@ -145,6 +147,7 @@ public sealed class AutomationController(
                     JobKey = payload.JobKey?.Trim() ?? "custom.rule",
                     TriggerType = string.IsNullOrWhiteSpace(payload.TriggerType) ? "Schedule" : payload.TriggerType.Trim(),
                     ScheduleIntervalMinutes = Math.Max(5, payload.ScheduleIntervalMinutes),
+                    ScheduleCron = string.IsNullOrWhiteSpace(payload.ScheduleCron) ? null : payload.ScheduleCron.Trim(),
                     TriggerEventType = payload.TriggerEventType?.Trim(),
                     ConditionsJson = string.IsNullOrWhiteSpace(payload.ConditionsJson) ? "{}" : payload.ConditionsJson,
                     ActionsJson = string.IsNullOrWhiteSpace(payload.ActionsJson) ? "[]" : payload.ActionsJson,
@@ -177,6 +180,7 @@ public sealed class AutomationController(
                 payload.ConditionsJson,
                 payload.ActionsJson,
                 payload.IsEnabled,
+                payload.ScheduleCron,
                 actorEmail = CurrentEmail(),
             };
             var json = await autoClient.CreateRuleJsonAsync(forward, ct);
@@ -196,7 +200,8 @@ public sealed class AutomationController(
     [HttpPut("rules/{id:guid}")]
     public async Task<IActionResult> UpdateRule(Guid id, [FromBody] SaveAutomationRulePayload payload, CancellationToken ct)
     {
-        if (ValidateRulePayload(payload) is { } invalid) return BadRequest(new { error = invalid });
+        // With an engine, it validates: only it knows the stored actions of a built-in rule
+        if (!autoClient.IsConfigured && ValidateRulePayload(payload) is { } invalid) return BadRequest(new { error = invalid });
         if (!autoClient.IsConfigured)
         {
             var db = serviceProvider.GetService<PlatformDbContext>();
@@ -213,6 +218,7 @@ public sealed class AutomationController(
                     rule.JobKey = payload.JobKey?.Trim() ?? rule.JobKey;
                     rule.TriggerType = string.IsNullOrWhiteSpace(payload.TriggerType) ? rule.TriggerType : payload.TriggerType.Trim();
                     rule.ScheduleIntervalMinutes = Math.Max(5, payload.ScheduleIntervalMinutes);
+                    rule.ScheduleCron = string.IsNullOrWhiteSpace(payload.ScheduleCron) ? null : payload.ScheduleCron.Trim();
                     rule.TriggerEventType = payload.TriggerEventType?.Trim();
                     rule.ConditionsJson = string.IsNullOrWhiteSpace(payload.ConditionsJson) ? "{}" : payload.ConditionsJson;
                     rule.ActionsJson = string.IsNullOrWhiteSpace(payload.ActionsJson) ? "[]" : payload.ActionsJson;
@@ -238,6 +244,7 @@ public sealed class AutomationController(
                 payload.ConditionsJson,
                 payload.ActionsJson,
                 payload.IsEnabled,
+                payload.ScheduleCron,
                 actorEmail = CurrentEmail(),
             };
             var json = await autoClient.UpdateRuleJsonAsync(id, forward, ct);
@@ -374,6 +381,73 @@ public sealed class AutomationController(
         }
     }
 
+    [HttpPost("rules/test-run")]
+    public async Task<IActionResult> TestRun([FromBody] SaveAutomationRulePayload payload, [FromQuery] Guid? ruleId, CancellationToken ct)
+    {
+        if (!autoClient.IsConfigured)
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "A test run needs the automation engine." });
+        }
+
+        try
+        {
+            var json = await autoClient.TestRunJsonAsync(ruleId, new
+            {
+                payload.Name,
+                payload.ConditionsJson,
+                payload.ActionsJson,
+                payload.ScheduleCron,
+                payload.ScheduleIntervalMinutes,
+                payload.IsEnabled,
+            }, ct);
+            return Content(json ?? "{}", "application/json");
+        }
+        catch (AdminAutoEngineHttpException ex)
+        {
+            return StatusCode(ex.StatusCode, TryParseErrorBody(ex.ResponseBody));
+        }
+        catch (Exception ex)
+        {
+            return StatusCode(StatusCodes.Status502BadGateway, new { error = ex.Message });
+        }
+    }
+
+    [HttpGet("rules/{id:guid}/runs")]
+    public async Task<IActionResult> GetRuleRuns(Guid id, CancellationToken ct)
+    {
+        if (!autoClient.IsConfigured)
+        {
+            var db = serviceProvider.GetService<PlatformDbContext>();
+            if (db is not null)
+            {
+                return Ok(await db.AutomationJobRuns.AsNoTracking()
+                    .Where(r => r.RuleId == id).OrderByDescending(r => r.StartedAt).Take(30).ToListAsync(ct));
+            }
+
+            var store = serviceProvider.GetRequiredService<AdminInMemoryStore>();
+            lock (store.SyncRoot)
+            {
+                var rule = store.AutomationRules.FirstOrDefault(r => r.Id == id);
+                if (rule is null) return NotFound(new { error = "Rule not found." });
+                return Ok(store.JobRuns.Where(r => r.RuleId == id || r.JobName == rule.JobKey)
+                    .OrderByDescending(r => r.StartedAt).Take(30).ToList());
+            }
+        }
+
+        try
+        {
+            return Content(await autoClient.GetRuleRunsJsonAsync(id, ct) ?? "[]", "application/json");
+        }
+        catch (AdminAutoEngineHttpException ex)
+        {
+            return StatusCode(ex.StatusCode, TryParseErrorBody(ex.ResponseBody));
+        }
+        catch (Exception ex)
+        {
+            return StatusCode(StatusCodes.Status502BadGateway, new { error = ex.Message });
+        }
+    }
+
     [HttpPost("jobs/trigger/{jobName}")]
     public async Task<IActionResult> TriggerJob(string jobName, CancellationToken ct)
     {
@@ -439,31 +513,8 @@ public sealed class AutomationController(
         await db.SaveChangesAsync(ct);
     }
 
-    // KEEP IN STEP: SamSync.Automation/Program.cs ValidateRuleRequest, so demo mode answers like the engine.
     private static string? ValidateRulePayload(SaveAutomationRulePayload payload)
-    {
-        if (string.IsNullOrWhiteSpace(payload.Name) || payload.Name.Trim().Length > 120)
-            return "Rule name is required and must be 120 characters or fewer.";
-        if (!IsJsonOfKind(payload.ConditionsJson, JsonValueKind.Object))
-            return "ConditionsJson must be a valid JSON object.";
-        if (!IsJsonOfKind(payload.ActionsJson, JsonValueKind.Array))
-            return "ActionsJson must be a valid JSON array.";
-        return null;
-    }
-
-    private static bool IsJsonOfKind(string? raw, JsonValueKind kind)
-    {
-        if (string.IsNullOrWhiteSpace(raw)) return true;
-        try
-        {
-            using var doc = JsonDocument.Parse(raw);
-            return doc.RootElement.ValueKind == kind;
-        }
-        catch (JsonException)
-        {
-            return false;
-        }
-    }
+        => RuleValidation.Validate(payload.Name, payload.ConditionsJson, payload.ActionsJson, payload.ScheduleCron);
 
     private static object TryParseErrorBody(string body)
     {

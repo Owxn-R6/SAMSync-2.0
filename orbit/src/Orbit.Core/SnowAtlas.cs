@@ -249,27 +249,6 @@ public class SnowAtlas : IDisposable
             catch (AtlasException e) when (e.Status == 400) { }
         });
 
-        // 5. Agent versions: counts per major.minor from the most recently scanned active devices, up to 5,000
-        Part(errors, "agents", () =>
-        {
-            var versions = new Dictionary<string, object>(); int n = 0;
-            // 500 devices at a time, 10 pages at most. A larger customer is judged on its 5,000 most recently seen
-            for (int page = 1; page <= 10; page++)
-            {
-                var list = Items(Get("/api/sam/estate/v1/computers?page_size=500&page_number=" + page + "&sort=lastScanDate:desc&filter=" + Uri.EscapeDataString("status -eq \"Active\"")));
-                foreach (var x in list)
-                {
-                    var m = Regex.Match(Json.Str(x, "clientVersion"), @"^\s*(\d+)\.(\d+)");
-                    if (!m.Success) continue;
-                    // Unix agents have their own support dates, so they're counted apart (key "unix 7.3")
-                    string key = (Regex.IsMatch(Json.Str(x, "operatingSystem"), @"\b(aix|solaris|hp-?ux|unix)\b", RegexOptions.IgnoreCase) ? "unix " : "") + m.Groups[1].Value + "." + m.Groups[2].Value;
-                    versions[key] = (versions.ContainsKey(key) ? (int)versions[key] : 0) + 1; n++;
-                }
-                if (list.Count < 500) break;
-            }
-            s["agents"] = versions; s["agentsChecked"] = n;
-        });
-
         // 3. Extenders (the console's own API, undocumented): status, release and last heartbeat; named from the application registrations
         var apps = new List<Dictionary<string, object>>();
         Part(errors, "names", () => { apps = Apps(); });
@@ -303,7 +282,87 @@ public class SnowAtlas : IDisposable
             }
             s["connectors"] = all;
         });
+
+        // 5. Agent versions. Last, because it can take the most calls
+        Part(errors, "agents", () => ReadAgents(s));
         return s;
+    }
+
+    // ------------------------------------------------------------ agent versions
+
+    const int ListPages = 10, ListSize = 500, Lookups = 100, LookupSeconds = 60;
+
+    // Counts per major.minor. Snow Atlas's published computer list has no agent version, only a device's own record does
+    // (GET computers/{id}), so unless the list sends one, up to 100 devices spread across it are looked up one by one.
+    // agentsNote says in words how complete the result is; agentsSampled that the counts are not the whole estate
+    void ReadAgents(Dictionary<string, object> s)
+    {
+        var devices = ActiveDevices();
+        var versions = new Dictionary<string, object>(); int found = 0, missing = 0;
+        Action<Dictionary<string, object>, string> add = (device, version) =>
+        {
+            var m = Regex.Match(version, @"^\s*(\d+)\.(\d+)");
+            if (!m.Success) { missing++; return; }
+            // Unix agents have their own support dates, so they're counted apart (key "unix 7.3")
+            string key = (Regex.IsMatch(Json.Str(device, "operatingSystem"), @"\b(aix|solaris|hp-?ux|unix)\b", RegexOptions.IgnoreCase) ? "unix " : "") + m.Groups[1].Value + "." + m.Groups[2].Value;
+            versions[key] = (versions.ContainsKey(key) ? (int)versions[key] : 0) + 1; found++;
+        };
+
+        if (devices.Any(x => VersionOf(x) != "")) foreach (var x in devices) add(x, VersionOf(x));
+        else
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            int step = Math.Max(1, (devices.Count + Lookups - 1) / Lookups);
+            for (int i = 0; i < devices.Count && clock.Elapsed.TotalSeconds < LookupSeconds; i += step)
+            {
+                string id = Json.Str(devices[i], "id");
+                if (id == "") { missing++; continue; }
+                try
+                {
+                    var one = Get("/api/sam/estate/v1/computers/" + Uri.EscapeDataString(id)) as Dictionary<string, object>;
+                    add(one, VersionOf(one));
+                }
+                catch (AtlasException e) when (e.Status == 404) { }                    // removed since it was listed
+                catch (AtlasException) when (found + missing > 0) { break; }          // keep what has been read
+            }
+        }
+
+        int looked = found + missing, total = Math.Max(Json.Int(s, "total") ?? 0, devices.Count);
+        bool sampled = looked < total;
+        var note = new List<string>();
+        if (found == 0 && looked > 0) note.Add("Agent versions unknown: Snow Atlas gave none for the " + Words.Number(looked) + " devices checked.");
+        else
+        {
+            if (sampled) note.Add("Agent versions come from a sample of " + Words.Number(looked) + " of " + Words.Number(total) + " active devices.");
+            if (missing > 0) note.Add(Words.Number(missing) + " of the devices checked had no agent version.");
+        }
+        s["agents"] = versions; s["agentsChecked"] = found; s["agentsSampled"] = sampled;
+        s["agentsNote"] = note.Count == 0 ? null : string.Join(" ", note);
+    }
+
+    // The most recently scanned active devices, up to 5,000
+    List<Dictionary<string, object>> ActiveDevices()
+    {
+        var all = new List<Dictionary<string, object>>(); string sort = "&sort=lastScanDate:desc";
+        for (int page = 1; page <= ListPages; page++)
+        {
+            Func<object> read = () => Get("/api/sam/estate/v1/computers?page_size=" + ListSize + "&page_number=" + page + sort + "&filter=" + Uri.EscapeDataString("status -eq \"Active\""));
+            object r;
+            // Sorting isn't in the published API, so if it's refused the list is read in Snow Atlas's own order
+            try { r = read(); } catch (AtlasException e) when (e.Status == 400 && sort != "") { sort = ""; r = read(); }
+            var list = Items(r); all.AddRange(list);
+            // Snow Atlas may give smaller pages than asked for, so its own page count comes first
+            int? pages = Json.Int(Json.Dict(r as Dictionary<string, object>, "pagination"), "total_pages");
+            if (list.Count == 0 || (pages != null ? page >= pages : list.Count < ListSize)) break;
+        }
+        return all;
+    }
+
+    static string VersionOf(Dictionary<string, object> device)
+    {
+        string v = Json.Str(device, "clientVersion");
+        if (v == "") v = Json.Str(device, "agentVersion");
+        return v != "" ? v : Json.Str(Json.Dict(device, "client"), "clientVersion");
     }
 
     // Snow Atlas sends these as numbers, counted from 0. CAREFUL: the order is the meaning, so never sort them

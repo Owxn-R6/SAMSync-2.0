@@ -150,6 +150,7 @@ public sealed class SnowAtlasHealthAdapter : IConnectorAdapter
         // ORBIT's own wording for a part it couldn't read (never the address, a key or Snow Atlas's reply)
         var errors = Json.Dict(snapshot, "errors") ?? new Dictionary<string, object>();
         var problems = errors.Select(e => $"{e.Key}: {Convert.ToString(e.Value, System.Globalization.CultureInfo.InvariantCulture)}").ToList();
+        if (Json.Str(snapshot, "agentsNote") is { Length: > 0 } note) problems.Add(note);
         return new ConnectorTestPreview(figures, tables, problems);
     }
 

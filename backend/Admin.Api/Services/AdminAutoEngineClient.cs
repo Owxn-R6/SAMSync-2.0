@@ -37,6 +37,12 @@ public sealed class AdminAutoEngineClient(
     public Task<string?> RunRuleJsonAsync(Guid id, CancellationToken ct)
         => SendJsonRequestAsync(HttpMethod.Post, $"/api/rules/{id}/run", null, ct);
 
+    public Task<string?> TestRunJsonAsync(Guid? ruleId, object payload, CancellationToken ct)
+        => SendJsonRequestAsync(HttpMethod.Post, ruleId is null ? "/api/rules/test-run" : $"/api/rules/test-run?ruleId={ruleId}", payload, ct);
+
+    public Task<string?> GetRuleRunsJsonAsync(Guid id, CancellationToken ct)
+        => SendJsonRequestAsync(HttpMethod.Get, $"/api/rules/{id}/runs", null, ct);
+
     public Task<string?> TestConnectorJsonAsync(Guid id, string? triggeredBy, CancellationToken ct)
         => SendJsonRequestAsync(HttpMethod.Post, $"/api/connectors/{id}/test", new { triggeredBy }, ct);
 

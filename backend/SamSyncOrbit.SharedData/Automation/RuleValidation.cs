@@ -1,0 +1,94 @@
+using System.Text.Json;
+
+namespace SamSyncOrbit.SharedData.Automation;
+
+/// <summary>Issue #292: server-side checks for a saved or tested rule, shared by the engine and the Admin API.</summary>
+public static class RuleValidation
+{
+    private static readonly string[] Roles = ["Admin", "Lead", "Consultant", "Support", "CJT", "ReadOnly"];
+
+    public static string? Validate(string? name, string? conditionsJson, string? actionsJson, string? scheduleCron, bool isBuiltInEscalation = false)
+    {
+        if (string.IsNullOrWhiteSpace(name) || name.Trim().Length > 120)
+            return "Rule name is required and must be 120 characters or fewer.";
+        if (!string.IsNullOrWhiteSpace(scheduleCron) && (scheduleCron.Length > 100 || CronSchedule.TryParse(scheduleCron) is null))
+            return "The cron expression must have five valid fields: minute hour day month weekday.";
+
+        using var conditions = Parse(conditionsJson, "{}");
+        if (conditions?.RootElement.ValueKind != JsonValueKind.Object) return "ConditionsJson must be a valid JSON object.";
+        using var actions = Parse(actionsJson, "[]");
+        if (actions?.RootElement.ValueKind != JsonValueKind.Array) return "ActionsJson must be a valid JSON array.";
+        if (actions.RootElement.GetArrayLength() > 10) return "A rule can have at most 10 actions.";
+
+        var recordFields = new List<IReadOnlyDictionary<string, RuleFilter.Kind>>();
+        if (isBuiltInEscalation) recordFields.Add(RuleFilter.Escalation);
+        foreach (var action in actions.RootElement.EnumerateArray())
+        {
+            if (action.ValueKind != JsonValueKind.Object) return "Each action must be an object.";
+            switch (Text(action, "type")?.ToLowerInvariant())
+            {
+                case "mark_expired_renewals":
+                    recordFields.Add(RuleFilter.Renewal);
+                    break;
+                case "spawn_tasks" or "project_chaser" or "project_closer":
+                    recordFields.Add(RuleFilter.Project);
+                    break;
+                case "sync_watermark":
+                    if (Text(action, "integrationName") is { Length: > 100 }) return "The integration name must be 100 characters or fewer.";
+                    break;
+                case "notify":
+                    if (ValidateNotify(action) is { } error) return error;
+                    break;
+                default:
+                    return $"'{Text(action, "type")}' is not an action the engine knows.";
+            }
+        }
+
+        foreach (var prop in conditions.RootElement.EnumerateObject())
+        {
+            var value = prop.Value;
+            var valid = prop.Name.ToLowerInvariant() switch
+            {
+                "includeaccountrollup" or "onlychargeable" or "onlymissingtasks" => value.ValueKind is JsonValueKind.True or JsonValueKind.False,
+                "worktype" => value.ValueKind == JsonValueKind.String,
+                "casestaledays" or "hotnotedays" or "escalateafterdays" =>
+                    value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var days) && days is >= 1 and <= 3650,
+                "renewaldays" => value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var window) && window is >= 1 and <= 730,
+                "filter" => true,
+                _ => false
+            };
+            if (!valid) return $"'{prop.Name}' is not a condition the engine knows, or its value is wrong.";
+            if (!prop.Name.Equals("filter", StringComparison.OrdinalIgnoreCase)) continue;
+            if (recordFields.Count == 0) return "These actions do not work on records, so they cannot be filtered.";
+            foreach (var fields in recordFields)
+            {
+                if (RuleFilter.Validate(value, fields) is { } error) return error;
+            }
+        }
+        return null;
+    }
+
+    private static string? ValidateNotify(JsonElement action)
+    {
+        if (Text(action, "title") is { Length: > 200 }) return "The notification title must be 200 characters or fewer.";
+        if (Text(action, "message") is { Length: > 2000 }) return "The notification message must be 2000 characters or fewer.";
+        if (Text(action, "audience")?.ToLowerInvariant() is not (null or "all" or "roles")) return "Notify 'roles' or 'all'.";
+        // In-app links only: a rule must not be able to send people to an outside site
+        if (Text(action, "deepLinkUrl") is { Length: > 0 } link && (!link.StartsWith('/') || link.StartsWith("//") || link.Contains('\\')))
+            return "The notification link must be a page in the app, starting with '/'.";
+        if (action.TryGetProperty("roles", out var roles)
+            && (roles.ValueKind != JsonValueKind.Array
+                || roles.EnumerateArray().Any(r => r.ValueKind != JsonValueKind.String || !Roles.Contains(r.GetString()))))
+            return "Notification roles must be existing roles.";
+        return null;
+    }
+
+    private static JsonDocument? Parse(string? raw, string fallback)
+    {
+        try { return JsonDocument.Parse(string.IsNullOrWhiteSpace(raw) ? fallback : raw); }
+        catch (JsonException) { return null; }
+    }
+
+    private static string? Text(JsonElement obj, string name)
+        => obj.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+}

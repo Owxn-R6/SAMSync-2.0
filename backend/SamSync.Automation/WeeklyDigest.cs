@@ -9,7 +9,7 @@ using SamSyncOrbit.SharedData.Entities;
 namespace SamSync.Automation;
 
 /// <summary>Issue #176. Set on the "digest.weekly" rule's conditions; anything missing or unreadable uses the default.</summary>
-public sealed record DigestSettings(DayOfWeek Day = DayOfWeek.Monday, int Minutes = 7 * 60 + 30, int RenewalDays = 60)
+public sealed record DigestSettings(int RenewalDays = 90)
 {
     public static DigestSettings Parse(string? conditionsJson)
     {
@@ -18,15 +18,9 @@ public sealed record DigestSettings(DayOfWeek Day = DayOfWeek.Monday, int Minute
         try
         {
             using var doc = JsonDocument.Parse(conditionsJson);
-            var root = doc.RootElement;
-            if (root.ValueKind != JsonValueKind.Object) return result;
-            string? Text(string name) => root.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
-            if (Enum.TryParse<DayOfWeek>(Text("dayOfWeek"), true, out var day) && Enum.IsDefined(day)) result = result with { Day = day };
-            if (TimeOnly.TryParseExact(Text("time"), "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var time))
-                result = result with { Minutes = time.Hour * 60 + time.Minute };
-            if (root.TryGetProperty("renewalDays", out var r) && r.ValueKind == JsonValueKind.Number && r.TryGetInt32(out var days) && days is >= 1 and <= 730)
-                result = result with { RenewalDays = days };
-            return result;
+            return doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("renewalDays", out var r)
+                && r.ValueKind == JsonValueKind.Number && r.TryGetInt32(out var days) && days is >= 1 and <= 730
+                    ? new(days) : result;
         }
         catch (JsonException)
         {
@@ -46,15 +40,14 @@ public static class WeeklyDigest
 
     private static readonly TimeZoneInfo Uk = TimeZoneInfo.FindSystemTimeZoneById("Europe/London");
 
-    /// <summary>True once the latest weekly slot (UK time) has passed since the last run, so a missed one is caught up.</summary>
-    public static bool IsDue(DigestSettings s, DateTimeOffset lastRun, DateTimeOffset now)
+    /// <summary>The rule's own settings, with the quiet thresholds of the escalation rule.</summary>
+    public static async Task<IReadOnlyList<OwnerDigest>> BuildForRuleAsync(
+        PlatformDbContext db, string? conditionsJson, DateTimeOffset now, CancellationToken ct)
     {
-        var local = TimeZoneInfo.ConvertTime(now, Uk).DateTime;
-        var slot = local.Date.AddDays(-(((int)local.DayOfWeek - (int)s.Day + 7) % 7)).AddMinutes(s.Minutes);
-        if (slot > local) slot = slot.AddDays(-7);
-        // A time the clocks skip in spring is taken an hour later
-        if (Uk.IsInvalidTime(slot)) slot = slot.AddHours(1);
-        return lastRun < new DateTimeOffset(slot, Uk.GetUtcOffset(slot));
+        var escalationRule = await db.AutomationRules.AsNoTracking()
+            .FirstOrDefaultAsync(r => r.IsBuiltIn && r.JobKey == Escalations.JobKey, ct);
+        return await BuildAsync(db, DigestSettings.Parse(conditionsJson),
+            EscalationThresholds.Parse(escalationRule?.ConditionsJson), now, ct);
     }
 
     /// <summary>One digest per active user who has something to report and hasn't opted out.</summary>

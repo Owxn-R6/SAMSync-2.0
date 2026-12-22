@@ -1,0 +1,26 @@
+import { describe, expect, it } from 'vitest';
+import { blankForm, filterFields, fromCron, parseJson, TEMPLATES, toCron, toPayload } from './ruleBuilder';
+
+describe('rule builder', () => {
+  it('round trips the schedule presets and keeps anything else as cron', () => {
+    for (const cron of ['30 6 * * *', '0 9 * * 1', '15 17 28 * *', '*/5 8-17 * * 1-5', '0 9 1 * 1']) {
+      expect(toCron(fromCron(cron, 60))).toBe(cron);
+    }
+    expect(fromCron('0 9 * * 1', 60).mode).toBe('weekly');
+    expect(toCron(fromCron(null, 15))).toBeNull();
+  });
+
+  it('only offers condition fields every record action understands', () => {
+    const form = { ...blankForm(), actions: [{ type: 'mark_expired_renewals' }, { type: 'spawn_tasks' }, { type: 'notify' }] };
+    expect(filterFields(form, false).map((f) => f.key)).toEqual(['customer']);
+    expect(filterFields({ ...form, actions: [{ type: 'notify' }] }, false)).toEqual([]);
+  });
+
+  it('keeps options and the filter through the saved JSON', () => {
+    const payload = toPayload({ ...blankForm(), ...TEMPLATES[1].form, options: { onlyChargeable: false } });
+    const back = parseJson(payload.conditionsJson, payload.actionsJson);
+    expect(back.options).toEqual({ onlyChargeable: false });
+    expect(back.filter).toEqual(TEMPLATES[1].form.filter);
+    expect(() => parseJson('[]', '[]')).toThrow();
+  });
+});

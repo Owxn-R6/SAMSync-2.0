@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using SamSyncOrbit.SharedData;
+using SamSyncOrbit.SharedData.Automation;
 using SamSyncOrbit.SharedData.Entities;
 using SamSyncOrbit.SharedData.Messaging;
 
@@ -72,9 +73,9 @@ public sealed class ScheduledAutomationWorker(
         foreach (var rule in scheduledRules)
         {
             var intervalMinutes = Math.Max(1, rule.ScheduleIntervalMinutes);
-            // The digest goes at a set day and time, not every so many minutes; a new rule waits for its first slot
-            var isDue = rule.IsBuiltIn && rule.JobKey == WeeklyDigest.JobKey
-                ? WeeklyDigest.IsDue(DigestSettings.Parse(rule.ConditionsJson), rule.LastRunAt ?? rule.CreatedAt, now)
+            // Cron counts from the last run or edit (both set UpdatedAt), so saving a rule never fires a past slot
+            var isDue = !string.IsNullOrWhiteSpace(rule.ScheduleCron)
+                ? CronSchedule.TryParse(rule.ScheduleCron)?.IsDue(rule.UpdatedAt, now) == true
                 : !rule.LastRunAt.HasValue || (now - rule.LastRunAt.Value).TotalMinutes >= intervalMinutes;
             if (isDue)
             {
@@ -165,6 +166,7 @@ public sealed class ScheduledAutomationWorker(
             Id = Guid.NewGuid(),
             JobName = rule.IsBuiltIn ? rule.JobKey : $"rule:{rule.Name}",
             TargetApp = rule.TargetApp,
+            RuleId = rule.Id,
             TriggerSource = triggerSource,
             Status = "Running",
             StartedAt = DateTimeOffset.UtcNow
@@ -219,10 +221,7 @@ public sealed class ScheduledAutomationWorker(
         IMessageBus bus,
         CancellationToken ct)
     {
-        var escalationRule = await db.AutomationRules.AsNoTracking()
-            .FirstOrDefaultAsync(r => r.IsBuiltIn && r.JobKey == Escalations.JobKey, ct);
-        var digests = await WeeklyDigest.BuildAsync(db, DigestSettings.Parse(conditionsJson),
-            EscalationThresholds.Parse(escalationRule?.ConditionsJson), DateTimeOffset.UtcNow, ct);
+        var digests = await WeeklyDigest.BuildForRuleAsync(db, conditionsJson, DateTimeOffset.UtcNow, ct);
 
         var siteUrl = configuration["SAMSYNC_SITE_URL"];
         foreach (var digest in digests)
@@ -257,7 +256,7 @@ public sealed class ScheduledAutomationWorker(
             "renewals.expiry_check" => await RunRenewalsExpiryCheckAsync(conditionsJson, db, bus, ct),
             "consultancy.task_spawner" => await RunConsultancyTaskSpawnerAsync(conditionsJson, db, bus, ct),
             "consultancy.project_chaser" => await RunConsultancyChaserAsync(conditionsJson, db, bus, ct),
-            "consultancy.project_closer" => await RunConsultancyCloserAsync(db, ct),
+            "consultancy.project_closer" => await RunConsultancyCloserAsync(conditionsJson, db, ct),
             Escalations.JobKey => await RunEscalationCheckAsync(conditionsJson, db, bus, ct),
             WeeklyDigest.JobKey => await RunWeeklyDigestAsync(conditionsJson, db, bus, ct),
             _ => await RunSyncWatermarkAsync(jobKey, runId, db, ct)
@@ -273,9 +272,7 @@ public sealed class ScheduledAutomationWorker(
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         var now = DateTimeOffset.UtcNow;
 
-        var due = await db.AccountRenewals
-            .Where(r => !r.IsExpired && r.ArchivedAt == null && r.EndDate < today)
-            .ToListAsync(ct);
+        var due = await RuleRecords.DueRenewalsAsync(db, conditionsJson, ct);
 
         foreach (var renewal in due)
         {
@@ -355,34 +352,14 @@ public sealed class ScheduledAutomationWorker(
         IMessageBus bus,
         CancellationToken ct)
     {
-        TryReadStringCondition(conditionsJson, "workType", out var filterWorkType);
-
-        var projects = await db.ConsultancyProjects.AsNoTracking()
-            .Where(p => p.ArchivedAt == null && p.StatusCode != "Completed")
-            .ToListAsync(ct);
-
-        if (!string.IsNullOrWhiteSpace(filterWorkType))
-        {
-            projects = projects
-                .Where(p => string.Equals(p.WorkTypeCode, filterWorkType, StringComparison.OrdinalIgnoreCase))
-                .ToList();
-        }
-
-        var existingProjectIds = (await db.ConsultancyTasks.AsNoTracking()
-                .Where(t => t.ArchivedAt == null && t.ProjectId != null)
-                .Select(t => t.ProjectId!.Value)
-                .Distinct()
-                .ToListAsync(ct))
-            .ToHashSet();
+        var (projects, toSeed) = await ProjectsToSeedAsync(db, conditionsJson, ct);
 
         var now = DateTimeOffset.UtcNow;
         var spawnedTasks = 0;
         var touchedProjects = 0;
 
-        foreach (var project in projects)
+        foreach (var project in toSeed)
         {
-            if (existingProjectIds.Contains(project.Id)) continue;
-
             var templates = GetTaskTemplates(project.WorkTypeCode);
             foreach (var (taskName, hours) in templates)
             {
@@ -420,11 +397,26 @@ public sealed class ScheduledAutomationWorker(
 
         return (new
         {
-            scannedProjects = projects.Count,
+            scannedProjects = projects,
             projectsSeeded = touchedProjects,
             tasksCreated = spawnedTasks
         }, spawnedTasks > 0);
     }
+
+    internal static async Task<(int Scanned, List<SamConsultancyProject> ToSeed)> ProjectsToSeedAsync(
+        PlatformDbContext db, string conditionsJson, CancellationToken ct)
+    {
+        TryReadStringCondition(conditionsJson, "workType", out var workType);
+        var projects = (await RuleRecords.ProjectsAsync(db, conditionsJson, ct))
+            .Where(p => p.StatusCode != "Completed"
+                && (string.IsNullOrWhiteSpace(workType) || string.Equals(p.WorkTypeCode, workType, StringComparison.OrdinalIgnoreCase)))
+            .ToList();
+        var seeded = await RuleRecords.ProjectsWithTasksAsync(db, ct);
+        return (projects.Count, projects.Where(p => !seeded.Contains(p.Id)).ToList());
+    }
+
+    internal static bool OnlyChargeable(string conditionsJson)
+        => !TryReadBoolCondition(conditionsJson, "onlyChargeable", out var flag) || flag;
 
     private static async Task<(object Summary, bool PublishedNotification)> RunConsultancyChaserAsync(
         string conditionsJson,
@@ -433,21 +425,9 @@ public sealed class ScheduledAutomationWorker(
         CancellationToken ct)
     {
         var now = DateTimeOffset.UtcNow;
-        var onlyChargeable = !TryReadBoolCondition(conditionsJson, "onlyChargeable", out var flag) || flag;
-
-        var projects = await db.ConsultancyProjects.AsNoTracking()
-            .Where(p => p.ArchivedAt == null)
-            .ToListAsync(ct);
-
-        var overdueBooked = projects.Count(p =>
-            p.StatusCode != "Completed" &&
-            p.BookedAt.HasValue &&
-            p.BookedAt.Value <= now);
-
-        var uninvoicedCompleted = projects.Count(p =>
-            p.StatusCode == "Completed" &&
-            !p.IsInvoiced &&
-            (!onlyChargeable || p.IsChargeable));
+        var projects = await RuleRecords.ProjectsAsync(db, conditionsJson, ct);
+        var (overdue, uninvoiced) = RuleRecords.Chase(projects, OnlyChargeable(conditionsJson), now);
+        var (overdueBooked, uninvoicedCompleted) = (overdue.Count, uninvoiced.Count);
 
         var notified = false;
         if (overdueBooked > 0 || uninvoicedCompleted > 0)
@@ -473,15 +453,11 @@ public sealed class ScheduledAutomationWorker(
     }
 
     private static async Task<(object Summary, bool PublishedNotification)> RunConsultancyCloserAsync(
+        string conditionsJson,
         PlatformDbContext db,
         CancellationToken ct)
     {
-        var readyToClose = await db.ConsultancyProjects.AsNoTracking()
-            .Where(p => p.ArchivedAt == null &&
-                        p.StatusCode == "Completed" &&
-                        (p.IsInvoiced || !p.IsChargeable))
-            .Select(p => p.Id)
-            .ToListAsync(ct);
+        var readyToClose = RuleRecords.ReadyToClose(await RuleRecords.ProjectsAsync(db, conditionsJson, ct)).ToList();
 
         if (readyToClose.Count > 0)
         {
@@ -509,13 +485,7 @@ public sealed class ScheduledAutomationWorker(
         CancellationToken ct)
     {
         var now = DateTimeOffset.UtcNow;
-        var thresholds = EscalationThresholds.Parse(conditionsJson);
-        var items = await Escalations.ReadAsync(db, thresholds, now, ct);
-
-        var forOwners = items.Where(i => i.OwnerUserId is not null && i.OwnerNotifiedAt is null && i.EscalatedAt is null).ToList();
-        // Nobody to tell first: straight to the Leads
-        var forLeads = items.Where(i => i.EscalatedAt is null
-            && (i.OwnerUserId is null || i.OwnerNotifiedAt <= now.AddDays(-thresholds.EscalateAfterDays))).ToList();
+        var (items, forOwners, forLeads) = await RuleRecords.EscalationsAsync(db, conditionsJson, now, ct);
 
         void Record(IEnumerable<EscalationItem> sent, string action)
         {
@@ -640,7 +610,7 @@ public sealed class ScheduledAutomationWorker(
                     }
                     case "project_closer":
                     {
-                        var (res, notified) = await RunConsultancyCloserAsync(db, ct);
+                        var (res, notified) = await RunConsultancyCloserAsync(rule.ConditionsJson, db, ct);
                         publishedNotification |= notified;
                         actionResults.Add(new { type, result = res });
                         break;
@@ -711,7 +681,7 @@ public sealed class ScheduledAutomationWorker(
         });
     }
 
-    private static IReadOnlyList<(string TaskName, int EstimatedHours)> GetTaskTemplates(string? workType)
+    internal static IReadOnlyList<(string TaskName, int EstimatedHours)> GetTaskTemplates(string? workType)
     {
         return (workType ?? string.Empty).Trim().ToLowerInvariant() switch
         {

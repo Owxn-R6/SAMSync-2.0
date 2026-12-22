@@ -738,6 +738,7 @@ public sealed class PlatformAutomationJobRun
     public DateTimeOffset StartedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? FinishedAt { get; set; }
     public string SummaryJson { get; set; } = "{}";
+    public Guid? RuleId { get; set; }
 }
 
 public sealed class PlatformSyncWatermark
@@ -763,6 +764,8 @@ public sealed class PlatformAutomationRule
     public string JobKey { get; set; } = "custom.rule";
     public string TriggerType { get; set; } = "Schedule";
     public int ScheduleIntervalMinutes { get; set; } = 60;
+    /// <summary>Issue #292 (db/053): when set, decides the schedule instead of the interval.</summary>
+    public string? ScheduleCron { get; set; }
     public string? TriggerEventType { get; set; }
     public string ConditionsJson { get; set; } = "{}";
     public string ActionsJson { get; set; } = "[]";

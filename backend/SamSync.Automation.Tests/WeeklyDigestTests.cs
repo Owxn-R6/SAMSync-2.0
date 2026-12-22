@@ -1,6 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using SamSyncOrbit.SharedData;
+using SamSyncOrbit.SharedData.Automation;
 using SamSyncOrbit.SharedData.Entities;
 using Xunit;
 
@@ -9,25 +11,21 @@ namespace SamSync.Automation.Tests;
 /// <summary>Issue #176: one weekly digest per owner, on time, only when there is something to say.</summary>
 public sealed class WeeklyDigestTests
 {
-    private static DateTimeOffset Utc(string s) => DateTimeOffset.Parse(s + "Z", System.Globalization.CultureInfo.InvariantCulture);
-
     [Fact]
-    public void Due_once_a_week_at_UK_time_in_summer_and_winter()
+    public async Task Seeded_as_Monday_0730_with_a_90_day_window_and_the_rule_builder_can_save_it()
     {
-        var s = DigestSettings.Parse("{\"dayOfWeek\":\"Monday\",\"time\":\"07:30\"}");
-        var lastWeek = Utc("2026-06-22T06:30:00");
-        // 29 June is a Monday: 07:30 BST is 06:30 UTC
-        Assert.False(WeeklyDigest.IsDue(s, lastWeek, Utc("2026-06-29T06:29:00")));
-        Assert.True(WeeklyDigest.IsDue(s, lastWeek, Utc("2026-06-29T06:30:00")));
-        Assert.False(WeeklyDigest.IsDue(s, Utc("2026-06-29T06:30:00"), Utc("2026-07-05T23:00:00")));
-        // 4 January 2027 is a Monday in GMT
-        Assert.False(WeeklyDigest.IsDue(s, Utc("2026-12-28T07:30:00"), Utc("2027-01-04T07:29:00")));
-        Assert.True(WeeklyDigest.IsDue(s, Utc("2026-12-28T07:30:00"), Utc("2027-01-04T07:30:00")));
-        // A missed Monday is caught up later in the week
-        Assert.True(WeeklyDigest.IsDue(s, lastWeek, Utc("2026-07-02T12:00:00")));
-        Assert.Equal(new DigestSettings(), DigestSettings.Parse("{\"dayOfWeek\":\"9\",\"time\":\"late\",\"renewalDays\":0}"));
-        Assert.Equal(new DigestSettings(DayOfWeek.Friday, 9 * 60, 90),
-            DigestSettings.Parse("{\"dayOfWeek\":\"friday\",\"time\":\"09:00\",\"renewalDays\":90}"));
+        await using var factory = new AutomationTestHostFactory(_ => new HttpResponseMessage());
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        await AutomationBootstrap.EnsureSchemaAndSeedAsync(db, NullLogger.Instance, CancellationToken.None);
+        var rule = await db.AutomationRules.SingleAsync(r => r.JobKey == WeeklyDigest.JobKey);
+        Assert.Equal("30 7 * * 1", rule.ScheduleCron);
+        Assert.Equal(new DigestSettings(90), DigestSettings.Parse(rule.ConditionsJson));
+        Assert.Null(RuleValidation.Validate(rule.Name, rule.ConditionsJson, rule.ActionsJson, rule.ScheduleCron));
+        Assert.NotNull(RuleValidation.Validate(rule.Name, "{\"renewalDays\":0}", rule.ActionsJson, rule.ScheduleCron));
+        Assert.Equal(new DigestSettings(), DigestSettings.Parse("{\"renewalDays\":0}"));
+        var step = Assert.Single(await RulePreview.RunAsync(db, rule, CancellationToken.None));
+        Assert.Equal("digest", step.Action);
     }
 
     [Fact]
@@ -54,7 +52,7 @@ public sealed class WeeklyDigestTests
         db.AccountRenewals.AddRange(
             new SharedAccountRenewal { Id = Guid.NewGuid(), AccountId = mine.Id, EndDate = today.AddDays(30) },
             new SharedAccountRenewal { Id = Guid.NewGuid(), AccountId = mine.Id, EndDate = today.AddDays(40), IsNoticeServed = true },
-            new SharedAccountRenewal { Id = Guid.NewGuid(), AccountId = mine.Id, EndDate = today.AddDays(120) });
+            new SharedAccountRenewal { Id = Guid.NewGuid(), AccountId = mine.Id, EndDate = today.AddDays(91) });
         db.Contacts.Add(new SharedContact
         {
             Id = Guid.NewGuid(), AccountId = mine.Id, FullName = "Chris Champion", StakeholderRole = "Champion",
@@ -71,7 +69,7 @@ public sealed class WeeklyDigestTests
         Assert.Equal(owner.Id, digest.UserId);
         var lines = digest.Sections.ToDictionary(s => s.Title, s => s.Lines);
         Assert.Single(lines["HOT customers"]);
-        Assert.Single(lines["Renewals due in 60 days, notice not served"]);
+        Assert.Single(lines["Renewals due in 90 days, notice not served"]);
         Assert.Equal(2, lines["Warning signs"].Count);
         Assert.Equal(2, lines["Tasks and follow-ups"].Count);
         Assert.DoesNotContain(digest.Sections.SelectMany(s => s.Lines), l => l.Text.Contains("Fabrikam"));
