@@ -1,10 +1,10 @@
 // Delivery: everything this team's page, its door on the Briefing and its Team actions show
-// n: name, c: colour, src: what feeds it, job: the line under the title, kpis: the four numbers, areas: the three lists,
+// n: name, c: colour, job: the line under the title, kpis: the four numbers, areas: the three lists,
 // cols: the columns in the customer table, sort: its order. A list row is [title, detail, pill, pill colour, customer it opens]
 // A number in kpis is [words, number, how to show it ('' plain, 'pct', 'gbp'), small words, colour (good green, up red)]. Pill colours: r red, a amber, g green, '' grey
 // A row in actions has c customer, t what to do, s small line, src colour of the dot, when or pill on the right, who it's with, act: 1 for a Reply button
 // Uses: bar and renPill from every-team/team-numbers.js, with ren (days to renewal) and rd (report readiness) from the customer
-const TEAM_DELIVERY = { k: 'deliv', n: 'Delivery', c: '#5fc36b', src: ['Snow Atlas', 'Snow License Manager', 'Flexera One', 'IT Visibility', 'Xensam', 'ServiceNow'],
+const TEAM_DELIVERY = { k: 'deliv', n: 'Delivery', c: '#5fc36b',
   job: "Creates each customer's licence position (ELP) and sends it before they renew.",
   // Its boxes on How ORBIT works: its line, the sources that feed it, and what it does with them
   how: { line: 'Licence positions (ELP) for customers', feeds: ['atlas', 'slm', 'fxone', 'itv', 'xensam', 'snow'], does: ['Create the ELP', 'and send the licence position'] },

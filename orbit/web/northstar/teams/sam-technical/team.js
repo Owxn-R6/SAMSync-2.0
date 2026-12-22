@@ -1,11 +1,11 @@
 // SAM Technical: everything this team's page, its door on the Briefing and its Team actions show
-// n: name, c: colour, src: what feeds it, job: the line under the title, kpis: the four numbers, areas: the three lists,
+// n: name, c: colour, job: the line under the title, kpis: the four numbers, areas: the three lists,
 // cols: the columns in the customer table, sort: its order. A list row is [title, detail, pill, pill colour, customer it opens]
 // A number in kpis is [words, number, how to show it ('' plain, 'pct', 'gbp'), small words, colour (good green, up red)]. Pill colours: r red, a amber, g green, '' grey
 // A row in actions has c customer, t what to do, s small line, src colour of the dot, when or pill on the right, who it's with, act: 1 for a Reply button, score for a health score in place of the dot
 // This team has its own page (team-page.js), so kpis, areas and cols below only show if the health data hasn't loaded. The door and actions always come from here
 // Uses: checkin, avg, bar and hasCase from every-team/team-numbers.js, snCases and caseRow from pages/team-actions.js, PROJ, stage and nextTask from projects.js, dujActions from duj.js
-const TEAM_TECHNICAL = { k: 'tech', n: 'SAM Technical', c: '#3aa0ff', src: ['Snow Atlas', 'Snow License Manager', 'Xensam', 'ServiceNow', 'Flexera'],
+const TEAM_TECHNICAL = { k: 'tech', n: 'SAM Technical', c: '#3aa0ff',
   job: "Implements every platform for customers, then keeps the data flowing: check-ins, connectors, Extenders and agents, fixed before anyone else notices.",
   // Its boxes on How ORBIT works: its line, the sources that feed it, and what it does with them
   how: { line: 'Implements every platform, then keeps it healthy', feeds: ['atlas', 'slm', 'fxone', 'itv', 'cco', 'xensam', 'aternity', 'snow', 'samsync'], does: ['Implement the platforms', 'then raise and fix cases'] },

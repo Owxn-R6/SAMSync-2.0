@@ -1,10 +1,10 @@
 // Customer Journey: everything this team's page, its door on the Briefing and its Team actions show
-// n: name, c: colour, src: what feeds it, job: the line under the title, kpis: the four numbers, areas: the three lists,
+// n: name, c: colour, job: the line under the title, kpis: the four numbers, areas: the three lists,
 // cols: the columns in the customer table, sort: its order. A list row is [title, detail, pill, pill colour, customer it opens]
 // A number in kpis is [words, number, how to show it ('' plain, 'pct', 'gbp'), small words, colour (good green, up red)]. Pill colours: r red, a amber, g green, '' grey
 // A row in actions has c customer, t what to do, s small line, src colour of the dot, when or pill on the right, who it's with, act: 1 for a Reply button
 // Uses: e (engagement), ren (days to renewal) and val (contract value) from the customer, PROJ and stage from sam-technical/projects.js, snCases from pages/team-actions.js
-const TEAM_JOURNEY = { k: 'cjt', n: 'Customer Journey', c: '#F06BC8', src: ['Snow Atlas', 'Aternity', 'ServiceNow', 'SAMSync'],
+const TEAM_JOURNEY = { k: 'cjt', n: 'Customer Journey', c: '#F06BC8',
   job: 'Owns the relationship: engagement, renewals, QBR and health packs, and the people at each customer.',
   // Its boxes on How ORBIT works: its line, the sources that feed it, and what it does with them
   how: { line: 'Engagement, renewals, QBRs, and what stage each project is at', feeds: ['atlas', 'aternity', 'snow', 'samsync'], does: ['Update the customer', 'and take the report to the QBR'] },
