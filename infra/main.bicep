@@ -142,6 +142,28 @@ param connectorAllowedPrivateHosts string = ''
 @description('Container image for Gotenberg PDF renderer')
 param pdfRendererImage string = 'docker.io/gotenberg/gotenberg:8.15.2'
 
+// Liveness and readiness for an app. No startup probe is listed, so Container Apps keeps its own, which allows for a slow first start.
+// An empty path means a plain port check: for liveness where health needs the database (a restart wouldn't fix that),
+// and for readiness where a request would be passed on to another app and stop it scaling to zero.
+func appProbes(port int, readinessPath string, livenessPath string) array => [
+  union(
+    {
+      type: 'Liveness'
+      initialDelaySeconds: 10
+      periodSeconds: 30
+    },
+    empty(livenessPath) ? { tcpSocket: { port: port } } : { httpGet: { path: livenessPath, port: port } }
+  )
+  union(
+    {
+      type: 'Readiness'
+      periodSeconds: 30
+      timeoutSeconds: 10
+    },
+    empty(readinessPath) ? { tcpSocket: { port: port } } : { httpGet: { path: readinessPath, port: port } }
+  )
+]
+
 var uniqueSuffix = take(uniqueString(resourceGroup().id, environmentName), 6)
 var cleanPrefix = toLower(replace(namePrefix, '-', ''))
 var storageAccountName = take('${cleanPrefix}${environmentName}${uniqueSuffix}', 24)
@@ -508,6 +530,7 @@ resource samsyncApiApp 'Microsoft.App/containerApps@2024-03-01' = {
       containers: [
         {
           name: 'samsync-api'
+          probes: appProbes(8080, '/api/health', '')
           image: samsyncApiImage
           resources: {
             cpu: json('0.25')
@@ -621,6 +644,7 @@ resource samsyncSiteApp 'Microsoft.App/containerApps@2024-03-01' = {
       containers: [
         {
           name: 'samsync-site'
+          probes: appProbes(80, '/', '/')
           image: samsyncSiteImage
           resources: {
             cpu: json('0.25')
@@ -700,6 +724,7 @@ resource notifyEngineApp 'Microsoft.App/containerApps@2024-03-01' = {
       containers: [
         {
           name: 'notify-engine'
+          probes: appProbes(8080, '/health', '')
           image: notifyEngineImage
           resources: {
             cpu: json('0.25')
@@ -806,6 +831,7 @@ resource autoEngineApp 'Microsoft.App/containerApps@2024-03-01' = {
       containers: [
         {
           name: 'auto-engine'
+          probes: appProbes(8080, '/health', '')
           image: autoEngineImage
           resources: {
             cpu: json('0.25')
@@ -926,17 +952,7 @@ resource pdfRendererApp 'Microsoft.App/containerApps@2024-03-01' = {
             cpu: json('1.0')
             memory: '2.0Gi'
           }
-          probes: [
-            {
-              type: 'Liveness'
-              httpGet: {
-                path: '/health'
-                port: 3000
-              }
-              initialDelaySeconds: 10
-              periodSeconds: 30
-            }
-          ]
+          probes: appProbes(3000, '/health', '/health')
         }
       ]
       scale: {
@@ -1086,17 +1102,7 @@ resource orbitApiApp 'Microsoft.App/containerApps@2024-03-01' = if (enableOrbit)
             cpu: json('0.25')
             memory: '0.5Gi'
           }
-          probes: [
-            {
-              type: 'Liveness'
-              httpGet: {
-                path: '/health'
-                port: 8080
-              }
-              initialDelaySeconds: 10
-              periodSeconds: 30
-            }
-          ]
+          probes: appProbes(8080, '/health', '/health')
           env: concat(
             [
               {
@@ -1222,6 +1228,7 @@ resource orbitSiteApp 'Microsoft.App/containerApps@2024-03-01' = if (enableOrbit
       containers: [
         {
           name: 'orbit-site'
+          probes: appProbes(80, '', '')
           image: orbitSiteImage
           resources: {
             cpu: json('0.25')
@@ -1284,6 +1291,7 @@ resource n8nApp 'Microsoft.App/containerApps@2024-03-01' = if (enableVisualWorkf
       containers: [
         {
           name: 'n8n'
+          probes: appProbes(5678, '/healthz/readiness', '/healthz')
           image: n8nImage
           resources: {
             cpu: json('0.5')
@@ -1489,17 +1497,7 @@ resource adminApp 'Microsoft.App/containerApps@2024-03-01' = if (enableAdminCons
             cpu: json('0.25')
             memory: '0.5Gi'
           }
-          probes: [
-            {
-              type: 'Liveness'
-              httpGet: {
-                path: '/api/health'
-                port: 8080
-              }
-              initialDelaySeconds: 10
-              periodSeconds: 30
-            }
-          ]
+          probes: appProbes(8080, '/api/health', '/api/health')
           env: concat(
             [
               {

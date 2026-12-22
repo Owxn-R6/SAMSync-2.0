@@ -4,6 +4,7 @@ server {
     listen 80;
     server_name _;
     server_tokens off;
+    add_header Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()" always;   # the one ORBIT doesn't send itself
 
     gzip on;
     gzip_vary on;
