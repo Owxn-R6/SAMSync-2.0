@@ -527,6 +527,36 @@ public sealed class CasesController(ISamSyncRepository repo) : ControllerBase
         => await repo.DeleteCaseAsync(id, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct) ? NoContent() : NotFound();
 }
 
+/// <summary>Issue #174: case analytics for the Reports page. Anyone who can read cases can read the figures.</summary>
+[ApiController]
+[Route("api/reports")]
+[Authorize]
+public sealed class ReportsController(ISamSyncRepository repo) : ControllerBase
+{
+    private const int MaxRangeDays = 366 * 5;
+
+    [HttpGet("case-analytics")]
+    [Authorize(Policy = AuthorizationPolicies.CasesRead)]
+    public async Task<IActionResult> CaseAnalytics(
+        [FromQuery] string? from, [FromQuery] string? to, [FromQuery] string? accountId,
+        [FromQuery] string? owner, [FromQuery] string? source, [FromQuery] string? category, CancellationToken ct)
+    {
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        // Default: the last 12 calendar months, this one included
+        var end = today;
+        var start = new DateOnly(today.Year, today.Month, 1).AddMonths(-11);
+        if (!string.IsNullOrWhiteSpace(to) && !DateOnly.TryParseExact(to, "yyyy-MM-dd", out end))
+            return BadRequest(new { error = "Give 'to' as yyyy-MM-dd." });
+        if (!string.IsNullOrWhiteSpace(from) && !DateOnly.TryParseExact(from, "yyyy-MM-dd", out start))
+            return BadRequest(new { error = "Give 'from' as yyyy-MM-dd." });
+        if (start > end) return BadRequest(new { error = "'from' must be on or before 'to'." });
+        if (end.DayNumber - start.DayNumber > MaxRangeDays) return BadRequest(new { error = "Pick a range of five years or less." });
+
+        var cases = await repo.GetCasesAsync(ct);
+        return Ok(Data.CaseAnalytics.Compute(cases, new Data.CaseAnalytics.Filters(start, end, accountId, owner, source, category), today));
+    }
+}
+
 [ApiController]
 [Route("api/mappings")]
 [Authorize]

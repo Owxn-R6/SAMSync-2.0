@@ -426,6 +426,8 @@ public sealed class SupportCase
     public string State { get; set; } = "Open";
     public string ShortDescription { get; set; } = string.Empty;
     public string OpenedAt { get; set; } = string.Empty;
+    /// <summary>Issue #174: when the case closed (yyyy-MM-dd, UTC), or resolved if it has no closed date; empty while open. Read-only.</summary>
+    public string ClosedAt { get; set; } = string.Empty;
     /// <summary>A case raised with a vendor (e.g. Flexera): no ServiceNow ID, never pushed to ServiceNow.</summary>
     public bool IsVendorCase { get; set; }
     /// <summary>Where the case came from (ServiceNow, Flexera, Internal, ...). Read-only.</summary>

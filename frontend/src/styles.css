@@ -4004,3 +4004,16 @@ table.data-table input.input.th-filter {
 
 /* Issue #141: the AI summary's top next action, cut to one line in case tables. */
 .ai-next-action { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Case analytics bars (CaseAnalyticsReport): SAMSync purple building to a lit tip, like ScoreRing */
+.ca-bars { display: grid; gap: 8px; margin-bottom: 16px; }
+.ca-legend { display: flex; gap: 16px; font-size: 12.5px; color: var(--muted); }
+.ca-swatch { display: inline-block; width: 10px; height: 10px; border-radius: 3px; vertical-align: -1px; }
+.ca-row { display: grid; grid-template-columns: minmax(90px, 180px) 1fr; gap: 12px; align-items: center; font-size: 12.5px; }
+.ca-label { color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ca-tracks { display: grid; gap: 3px; }
+.ca-track { display: flex; align-items: center; gap: 8px; }
+.ca-bar { height: 10px; min-width: 2px; border-radius: 5px; }
+.ca-value { font-variant-numeric: tabular-nums; color: var(--muted); }
+.ca-s0 { background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 55%, transparent), var(--accent)); box-shadow: 0 0 8px var(--accent-glow); }
+.ca-s1 { background: color-mix(in srgb, var(--text) 22%, transparent); }

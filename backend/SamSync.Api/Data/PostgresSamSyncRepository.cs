@@ -1524,6 +1524,7 @@ public sealed class PostgresSamSyncRepository(
             State = c.State,
             ShortDescription = c.ShortDescription ?? string.Empty,
             OpenedAt = c.OpenedAt.ToString("yyyy-MM-dd"),
+            ClosedAt = ClosedDate(c),
             IsVendorCase = c.IsVendorCase,
             CaseSource = c.CaseSource,
             UpdatedOnSn = c.IsVendorCase || c.ServicenowUpdatedAt is null
@@ -1636,6 +1637,7 @@ public sealed class PostgresSamSyncRepository(
         supportCase.LastUpdatedAt = now.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture);
         supportCase.CaseNumber = caseNumber;
         supportCase.OpenedAt = entity.OpenedAt.ToString("yyyy-MM-dd");
+        supportCase.ClosedAt = ClosedDate(entity);
         return supportCase;
     }
 
@@ -1711,8 +1713,11 @@ public sealed class PostgresSamSyncRepository(
         updated.Category = entity.Category;
         updated.Subcategory = entity.Subcategory;
         updated.CategorySetBy = entity.CategorySetBy;
+        updated.ClosedAt = ClosedDate(entity);
         return updated;
     }
+
+    private static string ClosedDate(SharedCase c) => (c.ClosedAt ?? c.ResolvedAt)?.UtcDateTime.ToString("yyyy-MM-dd") ?? string.Empty;
 
     private async Task TryEnqueueCaseOutboundAsync(
         SharedCase entity,

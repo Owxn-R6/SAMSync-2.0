@@ -482,6 +482,9 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         updated.ServiceNowId = existing.ServiceNowId;
         updated.UpdatedOnSn = existing.UpdatedOnSn;
         updated.CustomerReference = existing.CustomerReference;
+        updated.ClosedAt = updated.State is "Closed" or "Resolved"
+            ? (string.IsNullOrEmpty(existing.ClosedAt) ? DateTime.UtcNow.ToString("yyyy-MM-dd") : existing.ClosedAt)
+            : existing.ClosedAt;
         updated.LastUpdatedAt = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ");
         if (CaseRules.VendorTickLocked(existing.CaseSource, existing.ServiceNowId))
         {

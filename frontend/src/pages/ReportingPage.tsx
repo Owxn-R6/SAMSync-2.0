@@ -9,6 +9,7 @@ import { useToast } from '../context/ToastContext';
 import { TableColumn } from '../utils/tableControls';
 import { SavedViews } from '../components/SavedViews';
 import { escapeCsvCell } from '../utils/csv';
+import { CaseAnalyticsReport } from './CaseAnalyticsReport';
 
 interface ReportRow {
   accountId: string;
@@ -40,6 +41,7 @@ export const ReportingPage: React.FC = () => {
   const { accounts, accountProducts, renewals } = useSamSyncData();
   const { showToast } = useToast();
 
+  const [tab, setTab] = useState<'renewals' | 'cases'>('renewals');
   const [search, setSearch] = useState('');
   const [expiredFilter, setExpiredFilter] = useState<'All' | 'Expired' | 'Active'>('All');
 
@@ -121,17 +123,28 @@ export const ReportingPage: React.FC = () => {
             Joined Customer, Product, and Renewal exposure view across all managed accounts.
           </p>
         </div>
-        <button
-          type="button"
-          className="btn btn-primary"
-          disabled={!can('reporting:export') || table.rows.length === 0}
-          onClick={exportCsv}
-        >
-          <Download size={15} aria-hidden="true" /> Export CSV
+        {tab === 'renewals' && (
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={!can('reporting:export') || table.rows.length === 0}
+            onClick={exportCsv}
+          >
+            <Download size={15} aria-hidden="true" /> Export CSV
+          </button>
+        )}
+      </div>
+
+      <div className="tabs" role="tablist">
+        <button type="button" role="tab" aria-selected={tab === 'renewals'} className={`tab-btn ${tab === 'renewals' ? 'active' : ''}`} onClick={() => setTab('renewals')}>
+          Renewals
+        </button>
+        <button type="button" role="tab" aria-selected={tab === 'cases'} className={`tab-btn ${tab === 'cases' ? 'active' : ''}`} onClick={() => setTab('cases')}>
+          Case analytics
         </button>
       </div>
 
-      <div className="card">
+      {tab === 'cases' ? <CaseAnalyticsReport /> : <div className="card">
         <div className="card-body">
           <div className="toolbar">
             <div className="toolbar-left">
@@ -234,7 +247,7 @@ export const ReportingPage: React.FC = () => {
             </div>
           )}
         </div>
-      </div>
+      </div>}
     </div>
   );
 };
