@@ -1,0 +1,50 @@
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { MemoryRouter } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ConsultancyTask } from '../types';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const task = (id: string, status: ConsultancyTask['status'], bookedDate: string) =>
+  ({ id, projectId: 'p1', projectName: 'Upgrade', taskName: id, status, bookedDate, estimatedHours: 1, assignedTo: 'Sam' }) as ConsultancyTask;
+const data = { tasks: [task('late', 'In Progress', '2020-01-01'), task('done', 'Completed', '2020-01-01'), task('future', 'New', '2099-01-01')] };
+vi.mock('../context/SamSyncDataContext', () => ({ useSamSyncData: () => data }));
+
+const { TasksPage, isTaskOverdue } = await import('./TasksPage');
+
+describe('isTaskOverdue', () => {
+  it('is an open task past its booked date', () => {
+    expect(isTaskOverdue(task('a', 'New', '2026-12-21'), '2026-12-22')).toBe(true);
+    expect(isTaskOverdue(task('a', 'New', '2026-12-22'), '2026-12-22')).toBe(false);
+    expect(isTaskOverdue(task('a', 'Completed', '2020-01-01'), '2026-12-22')).toBe(false);
+    expect(isTaskOverdue(task('a', 'New', ''), '2026-12-22')).toBe(false);
+  });
+});
+
+describe('TasksPage', () => {
+  let container: HTMLDivElement;
+  let root: Root;
+  beforeEach(() => {
+    container = document.createElement('div');
+    root = createRoot(container);
+    act(() => root.render(<MemoryRouter><TasksPage /></MemoryRouter>));
+  });
+  afterEach(() => act(() => root.unmount()));
+
+  it('links each task to its project and flags overdue ones', () => {
+    expect(container.querySelectorAll('a[href="/consultancy/p1"]')).toHaveLength(3);
+    expect(container.querySelectorAll('.badge-red')).toHaveLength(1);
+    expect(container.textContent).toContain('1 overdue');
+  });
+
+  it('filters to overdue tasks', () => {
+    const select = container.querySelector('select[aria-label="Filter by task status"]') as HTMLSelectElement;
+    act(() => {
+      select.value = 'Overdue';
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    const names = [...container.querySelectorAll('tbody tr td:first-child')].map((td) => td.textContent);
+    expect(names).toEqual(['late']);
+  });
+});
