@@ -101,6 +101,8 @@ public sealed class DocumentSectionInstance
     public ShowWhenRule? ShowWhen { get; set; }
     public bool PageBreakBefore { get; set; }
     public bool IncludeInToc { get; set; } = true;
+    /// <summary>1 to 3 numbers the heading (1, 2.1, 3.4.1) and the renderer prints it; 0 leaves headings to the blocks.</summary>
+    public int Level { get; set; }
     public List<DocumentBlock> Blocks { get; set; } = [];
 }
 
@@ -120,6 +122,8 @@ public sealed class CustomFieldDefinition
     public string? DefaultValue { get; set; }
     public bool Required { get; set; }
     public List<string>? Options { get; set; }
+    /// <summary>A guided question: its value is saved in the document's answers, not its custom fields.</summary>
+    public bool Answer { get; set; }
 }
 
 public sealed class DocumentBlock

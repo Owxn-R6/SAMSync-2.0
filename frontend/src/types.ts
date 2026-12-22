@@ -364,6 +364,7 @@ export interface SamDocument {
     | 'Atlas Buildsheet'
     | 'Atlas Healthcheck'
     | 'Standard Consultancy'
+    | 'Statement of Work'
     | 'ORBIT QBR Pack'
     | 'Custom';
   templateId?: string | null;

@@ -332,7 +332,25 @@ public static class DefaultPowerAppsTemplateSeeder
                     "recommendations-advice",
                     "project-checklist-signoff"
                 ],
-                byKey: byKey)
+                byKey: byKey),
+
+            // Its sections aren't in the reusable library: that has no section rules or heading levels.
+            new()
+            {
+                Id = DeterministicGuid(0x73, 7),
+                TemplateKey = "statement-of-work",
+                Name = "Statement of Work",
+                DocumentType = "Statement of Work",
+                TargetApp = "samsync",
+                Description = "Question-driven Statement of Work with effort in days and no prices.",
+                ThemeId = SoftcatThemeId,
+                Version = 1,
+                Status = "Published",
+                SchemaJson = DocumentSchemaJson.SerializeTemplate(SowTemplate.Build()),
+                PublishedAt = now,
+                CreatedAt = now,
+                UpdatedAt = now
+            }
         };
 
         return new DefaultSeedBundle([logoAsset, bgAsset], theme, sectionEntities, templates);

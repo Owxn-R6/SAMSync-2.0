@@ -895,6 +895,7 @@ export const DocumentDetailPage: React.FC = () => {
                     <option value="Atlas Buildsheet">Atlas Buildsheet</option>
                     <option value="Atlas Healthcheck">Atlas Healthcheck</option>
                     <option value="Standard Consultancy">Standard Consultancy</option>
+                    <option value="Statement of Work">Statement of Work</option>
                     <option value="ORBIT QBR Pack">ORBIT QBR Pack</option>
                     <option value="Custom">Custom</option>
                   </select>

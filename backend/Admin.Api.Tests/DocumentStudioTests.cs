@@ -66,6 +66,7 @@ public sealed class DocumentStudioTests(WebApplicationFactory<Program> factory) 
                      "Atlas Healthcheck",
                      "Atlas Buildsheet",
                      "Standard Consultancy",
+                     "Statement of Work",
                      "ORBIT QBR Pack"
                  })
         {

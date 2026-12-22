@@ -19,7 +19,7 @@ public sealed class DocumentGenerationTests(WebApplicationFactory<Program> facto
 
         var templates = await res.Content.ReadFromJsonAsync<JsonArray>();
         Assert.NotNull(templates);
-        Assert.Equal(5, templates!.Count);
+        Assert.Equal(6, templates!.Count);
 
         var names = templates.Select(t => (string?)t!["name"]).ToList();
         Assert.Contains("Classic Snow Healthcheck", names);
@@ -27,13 +27,14 @@ public sealed class DocumentGenerationTests(WebApplicationFactory<Program> facto
         Assert.Contains("Atlas Healthcheck", names);
         Assert.Contains("Atlas Buildsheet", names);
         Assert.Contains("Standard Consultancy", names);
+        Assert.Contains("Statement of Work", names);
 
         // ?targetApp=all includes ORBIT QBR Pack as well
         var allRes = await client.GetAsync("/api/documents/templates?targetApp=all");
         Assert.Equal(HttpStatusCode.OK, allRes.StatusCode);
         var allTemplates = await allRes.Content.ReadFromJsonAsync<JsonArray>();
         Assert.NotNull(allTemplates);
-        Assert.Equal(6, allTemplates!.Count);
+        Assert.Equal(7, allTemplates!.Count);
         Assert.Contains("ORBIT QBR Pack", allTemplates.Select(t => (string?)t!["name"]).ToList());
     }
 

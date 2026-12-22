@@ -6,7 +6,7 @@ using SamSyncOrbit.SharedData.Entities;
 
 namespace SamSyncOrbit.Documents;
 
-public sealed record TocEntry(int Index, string Id, string Title, string ModuleKey);
+public sealed record TocEntry(int Index, string Id, string Title, string ModuleKey, int Level = 0);
 
 public sealed record RenderedDocumentBundle(
     string IndexHtml,
@@ -15,8 +15,10 @@ public sealed record RenderedDocumentBundle(
     IReadOnlyList<TocEntry> TocEntries,
     string CombinedPreviewHtml);
 
-public sealed partial class DocumentHtmlRenderer
+public sealed partial class DocumentHtmlRenderer(SupplierDetails? supplier = null)
 {
+    private readonly SupplierDetails _supplier = supplier ?? new SupplierDetails();
+
     public RenderedDocumentBundle Render(
         DocumentTemplateSchema schema,
         DocumentTheme? theme,
@@ -25,10 +27,21 @@ public sealed partial class DocumentHtmlRenderer
         var palette = ResolvePalette(theme);
         var page = schema.PageSettings ?? new PageSettings();
 
+        _supplier.ApplyTo(context);
+
+        // Unanswered questions with a default print and match as that default.
+        foreach (var question in schema.CustomFields.Where(f => f.Answer && !string.IsNullOrWhiteSpace(f.DefaultValue)))
+        {
+            if (context.Answers.TryGetValue(question.Key, out var given) && given.Count > 0) continue;
+            context.Answers[question.Key] = [question.DefaultValue!];
+            context.Scalars[$"answers.{question.Key}"] = question.DefaultValue!;
+        }
+
         // 1. Evaluate section visibility BEFORE building Auto-TOC
         var visibleSections = new List<(DocumentSectionInstance Section, List<DocumentBlock> Blocks, string AnchorId, string ResolvedTitle)>();
         var tocEntries = new List<TocEntry>();
         var tocIndex = 1;
+        var numbers = new int[3];
 
         foreach (var section in schema.Sections)
         {
@@ -45,6 +58,14 @@ public sealed partial class DocumentHtmlRenderer
             }
 
             var resolvedTitle = InterpolatePlain(section.Title, context);
+            // Numbered after filtering, so hidden sections leave no gaps.
+            var level = Math.Clamp(section.Level, 0, numbers.Length);
+            if (level > 0)
+            {
+                numbers[level - 1]++;
+                Array.Clear(numbers, level, numbers.Length - level);
+                resolvedTitle = $"{string.Join('.', numbers.Take(level))} {resolvedTitle}";
+            }
             var anchorId = $"sec-{visibleSections.Count + 1}-{Slugify(string.IsNullOrWhiteSpace(section.SectionKey) ? resolvedTitle : section.SectionKey)}";
             visibleSections.Add((section, blocks, anchorId, resolvedTitle));
 
@@ -53,7 +74,7 @@ public sealed partial class DocumentHtmlRenderer
 
             if (section.IncludeInToc && !isCoverOrTocOnly && !string.IsNullOrWhiteSpace(resolvedTitle))
             {
-                tocEntries.Add(new TocEntry(tocIndex++, anchorId, resolvedTitle, section.ModuleKey));
+                tocEntries.Add(new TocEntry(tocIndex++, anchorId, resolvedTitle, section.ModuleKey, level));
             }
         }
 
@@ -63,7 +84,7 @@ public sealed partial class DocumentHtmlRenderer
         var coverSb = new StringBuilder();
         var bodySb = new StringBuilder();
 
-        foreach (var (section, blocks, anchorId, _) in visibleSections)
+        foreach (var (section, blocks, anchorId, title) in visibleSections)
         {
             var sectionHasCover = blocks.Any(b => b.Type == DocumentBlockType.CoverPage);
             if (sectionHasCover)
@@ -88,6 +109,11 @@ public sealed partial class DocumentHtmlRenderer
             }
 
             bodySb.Append($"<section id=\"{WebUtility.HtmlEncode(anchorId)}\" class=\"doc-section\" data-section-key=\"{WebUtility.HtmlEncode(section.SectionKey)}\">");
+            var heading = Math.Clamp(section.Level, 0, numbers.Length);
+            if (heading > 0)
+            {
+                bodySb.Append($"<h{heading}>{WebUtility.HtmlEncode(title)}</h{heading}>");
+            }
             foreach (var block in blocks)
             {
                 bodySb.Append(RenderBlock(block, context, palette, tocEntries));
@@ -288,6 +314,16 @@ public sealed partial class DocumentHtmlRenderer
         if (tocEntries.Count == 0)
         {
             sb.Append("<p class=\"muted\">No active sections in this document.</p>");
+        }
+        else if (tocEntries.Any(e => e.Level > 0))
+        {
+            // Numbered documents: indented, linked headings, no page numbers or module column.
+            sb.Append("<ul class=\"toc-list\">");
+            foreach (var entry in tocEntries)
+            {
+                sb.Append($"<li class=\"toc-level-{entry.Level}\"><a href=\"#{WebUtility.HtmlEncode(entry.Id)}\" class=\"toc-link\">{WebUtility.HtmlEncode(entry.Title)}</a></li>");
+            }
+            sb.Append("</ul>");
         }
         else
         {
@@ -1045,6 +1081,11 @@ public sealed partial class DocumentHtmlRenderer
             .rag-green { background-color: #00cc00; color: #111827; }
             .rag-neutral { background-color: #e5e7eb; color: #374151; }
             .toc-link { color: {{palette.Primary}}; text-decoration: none; font-weight: 500; }
+            .toc-list { list-style: none; margin: 0; padding: 0; }
+            .toc-list li { margin: 3px 0; }
+            .toc-level-1 { font-weight: 700; margin-top: 8px !important; }
+            .toc-level-2 { padding-left: 18px; }
+            .toc-level-3 { padding-left: 36px; }
             .page-break { page-break-after: always; break-after: page; height: 0; }
             .doc-divider { border: 0; border-top: 1.5px solid {{palette.Accent}}; margin: 14px 0; }
             .signoff-block { page-break-inside: avoid; break-inside: avoid; }

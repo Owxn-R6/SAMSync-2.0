@@ -426,6 +426,7 @@ export interface CustomFieldDefinition {
   key: string;
   label: string;
   fieldType: string;
+  answer?: boolean;
   defaultValue?: string | null;
   required?: boolean;
   options?: string[] | null;
@@ -512,6 +513,7 @@ export interface DocumentSectionInstance {
   showWhen?: ShowWhenRule | null;
   pageBreakBefore: boolean;
   includeInToc: boolean;
+  level?: number;
   blocks: DocumentBlock[];
 }
 

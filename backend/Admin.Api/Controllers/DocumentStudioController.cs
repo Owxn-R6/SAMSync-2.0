@@ -36,6 +36,7 @@ public sealed partial class DocumentStudioController(
         "Atlas Healthcheck",
         "Atlas Buildsheet",
         "Standard Consultancy",
+        "Statement of Work",
         "ORBIT QBR Pack",
         "Custom"
     };
