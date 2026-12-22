@@ -4,7 +4,7 @@ import { Search, Ticket } from 'lucide-react';
 import { FiltersToggle, SortFilterHead } from '../components/TableControls';
 import { useTableControls } from '../components/useTableControls';
 import { useSamSyncData } from '../context/SamSyncDataContext';
-import { caseCategory, caseLastUpdated, caseListColumns, caseNextAction, casePriorityTone, isUnmappedServiceNowCase } from '../data/caseColumns';
+import { caseCategory, caseLastUpdated, caseListColumns, caseNextAction, casePriorityTone, isClosedState, isUnmappedServiceNowCase } from '../data/caseColumns';
 import { VendorRef } from '../components/VendorRef';
 import { formatTableDate } from '../utils/tableControls';
 import { SavedViews } from '../components/SavedViews';
@@ -70,12 +70,16 @@ export const CasesPage: React.FC = () => {
       <td>{c.contactName}</td>
       <td>{c.shortDescription}</td>
       <td>{c.assignedUser}</td>
-      <td>{c.state}</td>
       <td>
-        <span className={`badge badge-${casePriorityTone(c.priority)}`}>{c.priority}</span>
+        {c.state}
+        {!c.isActive && !isClosedState(c.state) && (
+          <span className="badge badge-gray" style={{ marginLeft: 6 }}>
+            Closed
+          </span>
+        )}
       </td>
       <td>
-        <span className={`badge ${c.isActive ? 'badge-green' : 'badge-gray'}`}>{c.isActive ? 'Active' : 'Closed'}</span>
+        <span className={`badge badge-${casePriorityTone(c.priority)}`}>{c.priority}</span>
       </td>
       <td>{caseCategory(c)}</td>
       <td className="ai-next-action" title={caseNextAction(c)}>{caseNextAction(c)}</td>

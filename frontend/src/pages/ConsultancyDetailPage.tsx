@@ -292,7 +292,7 @@ export const ConsultancyDetailPage: React.FC = () => {
 
             <div className="card">
               <div className="card-header">
-                <h3>Timeline ({myNotes.length})</h3>
+                <h3>Notes ({myNotes.length})</h3>
               </div>
               <div className="card-body">
                 <CommentThread

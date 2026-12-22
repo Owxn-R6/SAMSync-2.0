@@ -14,6 +14,9 @@ const col = (
 export const caseNumberColumn = col('caseNumber', 'Case Number', (c) => c.caseNumber);
 export const caseCreatedColumn = col('created', 'Created', (c) => c.openedAt, 'date');
 export const caseUpdatedColumn = col('updated', 'Updated', caseLastUpdated, 'date');
+/** The States that close a case. */
+export const isClosedState = (state: string): boolean => state === 'Resolved' || state === 'Closed';
+
 /**
  * A ServiceNow case whose customer isn't mapped on the ServiceNow account mappings page yet. These stay out of the
  * main case lists until the account is mapped. Flexera cases have no per-customer mapping, so they always show.
@@ -97,7 +100,6 @@ export const caseListColumns: TableColumn<SupportCase>[] = [
   col('assigned', 'Assigned User', (c) => c.assignedUser),
   col('state', 'State', (c) => c.state),
   col('priority', 'Priority', (c) => c.priority),
-  col('status', 'Status', (c) => (c.isActive ? 'Active' : 'Closed')),
   caseCategoryColumn,
   caseNextActionColumn,
   caseCreatedColumn,

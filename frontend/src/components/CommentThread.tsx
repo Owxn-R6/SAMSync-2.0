@@ -96,7 +96,7 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
     try {
       await onAddNote(note);
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Failed to post comment.', 'error');
+      showToast(err instanceof Error ? err.message : 'Failed to post note.', 'error');
       return;
     } finally {
       setPosting(false);
@@ -106,7 +106,7 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
     setBody((now) => (now === sentBody ? '' : now));
     setPendingAttachments((now) => now.filter((a) => !sentAttachments.includes(a)));
     setUploadError('');
-    showToast('Comment posted');
+    showToast('Note posted');
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -122,12 +122,12 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
   };
 
   const handleDelete = async (noteId: string) => {
-    if (!window.confirm('Delete this comment and its attachments?')) return;
+    if (!window.confirm('Delete this note and its attachments?')) return;
     try {
       await onDeleteNote(noteId);
-      showToast('Comment deleted', 'info');
+      showToast('Note deleted', 'info');
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Failed to delete comment.', 'error');
+      showToast(err instanceof Error ? err.message : 'Failed to delete note.', 'error');
     }
   };
 
@@ -138,7 +138,7 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
           <div className="card-body">
             <div className="form-group" style={{ marginBottom: 10 }}>
               <label htmlFor={`comment-input-${entityId}`}>
-                Add Comment or Timeline Note <span style={{ fontWeight: 400 }}>(Ctrl+Enter to post)</span>
+                Add a note <span style={{ fontWeight: 400 }}>(Ctrl+Enter to post)</span>
               </label>
               <textarea
                 id={`comment-input-${entityId}`}
@@ -201,21 +201,21 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
                 className="btn btn-primary"
                 disabled={!body.trim() && pendingAttachments.length === 0}
               >
-                <Send size={14} /> Post Comment
+                <Send size={14} /> Post note
               </button>
             </div>
           </div>
         </form>
       ) : (
         <div className="alert-info">
-          Switch role from <code>ReadOnly</code> to post comments or upload attachments.
+          Switch role from <code>ReadOnly</code> to post notes or upload attachments.
         </div>
       )}
 
       {notes.length === 0 ? (
         <div className="empty-state">
           <MessageSquare size={24} style={{ opacity: 0.45 }} aria-hidden="true" />
-          <p>No comments or attachments yet.</p>
+          <p>No notes or attachments yet.</p>
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -251,8 +251,8 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
                       className="btn-icon"
                       style={{ color: 'var(--muted)' }}
                       onClick={() => handleDelete(note.id)}
-                      aria-label={`Delete comment by ${note.authorName}`}
-                      title="Delete comment"
+                      aria-label={`Delete note by ${note.authorName}`}
+                      title="Delete note"
                     >
                       <Trash2 size={14} />
                     </button>

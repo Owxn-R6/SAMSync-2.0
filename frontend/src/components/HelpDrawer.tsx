@@ -62,7 +62,7 @@ export const HelpDrawer: React.FC<HelpDrawerProps> = ({ open, onClose }) => {
                   <span className="kbd">Ctrl + S</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span>Post comment in timeline</span>
+                  <span>Post a note</span>
                   <span className="kbd">Ctrl + Enter</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>

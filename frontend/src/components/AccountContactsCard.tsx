@@ -5,6 +5,7 @@ import type { TableControls } from './useTableControls';
 import type { AccountContact } from '../types';
 
 const PREVIEW_COUNT = 5;
+const roleRank = (c: AccountContact) => (c.contactRole === 'Main' ? 0 : c.contactRole === 'Backup' ? 1 : 2);
 
 interface Props {
   /** All of the account's contacts, sorted and column-filtered. */
@@ -20,13 +21,15 @@ export function AccountContactsCard({ table, canWrite, onAdd, onEdit }: Props) {
   const [showAll, setShowAll] = useState(false);
 
   const needle = search.trim().toLowerCase();
+  // Until a column is sorted, Main and Backup lead so they are never behind "Show all"
+  const rows = table.sort ? table.rows : [...table.rows].sort((a, b) => roleRank(a) - roleRank(b));
   const matches = needle
-    ? table.rows.filter((c) =>
+    ? rows.filter((c) =>
         [c.fullName, c.email, c.applicationUsername, c.applicationRole, c.accountPermission, c.contactRole].some((v) =>
           v?.toLowerCase().includes(needle),
         ),
       )
-    : table.rows;
+    : rows;
   const shown = showAll ? matches : matches.slice(0, PREVIEW_COUNT);
 
   return (
@@ -40,6 +43,13 @@ export function AccountContactsCard({ table, canWrite, onAdd, onEdit }: Props) {
         )}
       </div>
       <div className="card-body" style={{ padding: 0 }}>
+        {table.total > 0 && (
+          <div style={{ fontSize: 11.5, color: 'var(--muted)', padding: '10px 10px 0' }}>
+            {table.rows.some((c) => c.contactRole === 'Main') || table.isFiltered
+              ? "Main is ServiceNow's primary contact, or the lead contact if ServiceNow has none. Backup is the contact updated most recently after them."
+              : 'No main contact yet. Tick a lead contact, or bring contacts in from ServiceNow.'}
+          </div>
+        )}
         <div className="search-box" style={{ margin: 10 }}>
           <Search size={16} strokeWidth={1.5} aria-hidden="true" />
           <input
