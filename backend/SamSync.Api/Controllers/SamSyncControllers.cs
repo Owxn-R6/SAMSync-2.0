@@ -212,6 +212,7 @@ public sealed class RenewalsController(ISamSyncRepository repo) : ControllerBase
     {
         var existing = (await repo.GetRenewalsAsync(null, ct)).FirstOrDefault(r => r.Id == id);
         if (existing is null) return NotFound();
+        updated.KeepOmittedProducts(existing);
         var errors = AccountFieldOptions.ValidateRenewal(updated, existing);
         await CheckProducts(errors, updated, existing.AccountId, existing.ApplicableProductIds, ct);
         if (errors.Count > 0) return ValidationProblem(new ValidationProblemDetails(errors));

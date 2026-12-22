@@ -1,5 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using SamSync.Api.Data;
@@ -50,6 +52,40 @@ public sealed class RenewalAllocationTests(WebApplicationFactory<Program> factor
         created.ProductAllocations = [Alloc("ap-001", 75)];
         Assert.Equal(HttpStatusCode.OK, (await client.PutAsJsonAsync($"/api/renewals/{created.Id}", created)).StatusCode);
         Assert.Equal([("ap-001", 75)], Split(await Get()));
+    }
+
+    [Theory]
+    [InlineData(false)] // left out of the JSON
+    [InlineData(true)]  // sent as null
+    public async Task Edit_keeps_omitted_lists_and_clears_empty_ones(bool asNull)
+    {
+        var client = Client();
+        var renewal = Renewal("acc-001", "ap-001", "ap-002");
+        renewal.ProductAllocations = [Alloc("ap-001", 60)];
+        var created = (await (await client.PostAsJsonAsync("/api/renewals", renewal)).Content.ReadFromJsonAsync<AccountRenewal>())!;
+        async Task<AccountRenewal> Put(Action<JsonObject> change)
+        {
+            var body = JsonSerializer.SerializeToNode(created, JsonSerializerOptions.Web)!.AsObject();
+            change(body);
+            Assert.Equal(HttpStatusCode.OK, (await client.PutAsJsonAsync($"/api/renewals/{created.Id}", body)).StatusCode);
+            return (await client.GetFromJsonAsync<List<AccountRenewal>>("/api/renewals"))!.Single(r => r.Id == created.Id);
+        }
+
+        var kept = await Put(body =>
+        {
+            foreach (var name in new[] { "applicableProductIds", "productAllocations" })
+                if (asNull) body[name] = null; else body.Remove(name);
+        });
+        Assert.Equal(["ap-001", "ap-002"], kept.ApplicableProductIds);
+        Assert.Equal([("ap-001", 60)], Split(kept));
+
+        var unsplit = await Put(body => { body.Remove("applicableProductIds"); body["productAllocations"] = new JsonArray(); });
+        Assert.Equal(["ap-001", "ap-002"], unsplit.ApplicableProductIds);
+        Assert.Empty(unsplit.ProductAllocations);
+
+        var cleared = await Put(body => { body["applicableProductIds"] = new JsonArray(); body["productAllocations"] = new JsonArray(); });
+        Assert.Empty(cleared.ApplicableProductIds);
+        Assert.Empty(cleared.ProductAllocations);
     }
 
     [Theory]
