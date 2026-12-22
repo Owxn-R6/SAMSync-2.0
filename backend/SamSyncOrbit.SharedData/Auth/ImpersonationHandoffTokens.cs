@@ -1,5 +1,4 @@
 using System.Buffers.Text;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 
@@ -25,8 +24,7 @@ public static class ImpersonationHandoffTokens
         var payloadBytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(payload));
         var payloadB64 = Base64Url.EncodeToString(payloadBytes);
 
-        using var hmac = new HMACSHA256(keyBytes);
-        var sigBytes = hmac.ComputeHash(Encoding.UTF8.GetBytes(payloadB64));
+        var sigBytes = TokenKeys.Sign(keyBytes, TokenKeys.Handoff, payloadB64);
         return $"{payloadB64}.{Base64Url.EncodeToString(sigBytes)}";
     }
 
@@ -34,7 +32,8 @@ public static class ImpersonationHandoffTokens
         string signingKey,
         string? token,
         string expectedTargetApp,
-        out ImpersonationHandoffPayload? payload)
+        out ImpersonationHandoffPayload? payload,
+        bool acceptLegacy = true)
     {
         payload = null;
         if (string.IsNullOrWhiteSpace(token) || string.IsNullOrWhiteSpace(signingKey) || signingKey.Length < 32)
@@ -60,9 +59,7 @@ public static class ImpersonationHandoffTokens
             return false;
         }
 
-        using var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(signingKey));
-        var expectedSig = hmac.ComputeHash(Encoding.UTF8.GetBytes(parts[0]));
-        if (!CryptographicOperations.FixedTimeEquals(providedSig, expectedSig))
+        if (!TokenKeys.Verify(Encoding.UTF8.GetBytes(signingKey), TokenKeys.Handoff, parts[0], providedSig, acceptLegacy))
         {
             return false;
         }

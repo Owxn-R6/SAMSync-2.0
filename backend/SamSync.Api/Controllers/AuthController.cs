@@ -746,7 +746,7 @@ public sealed class AuthController(
         }
 
         var signingKey = configuration["AUTH_SIGNING_KEY"] ?? string.Empty;
-        if (!ImpersonationHandoffTokens.TryValidateToken(signingKey, token, "samsync", out var payload) || payload is null)
+        if (!ImpersonationHandoffTokens.TryValidateToken(signingKey, token, "samsync", out var payload, TokenKeys.AcceptsLegacy(configuration[TokenKeys.AcceptLegacySetting])) || payload is null)
         {
             return Unauthorized(new { error = "Invalid or expired impersonation handoff token." });
         }

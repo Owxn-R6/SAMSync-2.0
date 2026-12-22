@@ -1,6 +1,5 @@
 using System.Buffers.Text;
 using System.Security.Claims;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -63,8 +62,7 @@ public sealed class SignedCookieAuthHandler(
         var payloadBytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(payload));
         var payloadB64 = Base64Url.EncodeToString(payloadBytes);
 
-        using var hmac = new HMACSHA256(keyBytes);
-        var sigBytes = hmac.ComputeHash(Encoding.UTF8.GetBytes(payloadB64));
+        var sigBytes = TokenKeys.Sign(keyBytes, TokenKeys.Session, payloadB64);
         var token = $"{payloadB64}.{Base64Url.EncodeToString(sigBytes)}";
 
         httpContext.Response.Cookies.Append(
@@ -121,9 +119,7 @@ public sealed class SignedCookieAuthHandler(
             return AuthenticateResult.NoResult();
         }
 
-        using var hmac = new HMACSHA256(keyBytes);
-        var expectedSig = hmac.ComputeHash(Encoding.UTF8.GetBytes(parts[0]));
-        if (!CryptographicOperations.FixedTimeEquals(providedSig, expectedSig))
+        if (!TokenKeys.Verify(keyBytes, TokenKeys.Session, parts[0], providedSig, TokenKeys.AcceptsLegacy(configuration[TokenKeys.AcceptLegacySetting])))
         {
             return AuthenticateResult.NoResult();
         }

@@ -24,6 +24,7 @@ public sealed class ApiClientAuthService(
     public const string ScopeClaim = "api_scope";
     public const int AccessTokenLifetimeSeconds = 3600;
 
+    // Only reachable in Development: Program.cs refuses to start anywhere else without AUTH_SIGNING_KEY.
     private static readonly byte[] FallbackDevKeyBytes = RandomNumberGenerator.GetBytes(32);
 
     /// <summary>Issue #14: wrong secrets allowed per client within <see cref="SecretFailureWindow"/> before it is locked.</summary>
@@ -136,8 +137,7 @@ public sealed class ApiClientAuthService(
         var payloadBytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(payload));
         var payloadB64 = Base64Url.EncodeToString(payloadBytes);
 
-        using var hmac = new HMACSHA256(GetSigningKeyBytes());
-        var sigBytes = hmac.ComputeHash(Encoding.UTF8.GetBytes(payloadB64));
+        var sigBytes = TokenKeys.Sign(GetSigningKeyBytes(), TokenKeys.ApiToken, payloadB64);
         return $"v1.{payloadB64}.{Base64Url.EncodeToString(sigBytes)}";
     }
 
@@ -242,9 +242,7 @@ public sealed class ApiClientAuthService(
             return null;
         }
 
-        using var hmac = new HMACSHA256(GetSigningKeyBytes());
-        var expectedSig = hmac.ComputeHash(Encoding.UTF8.GetBytes(parts[1]));
-        if (!CryptographicOperations.FixedTimeEquals(providedSig, expectedSig))
+        if (!TokenKeys.Verify(GetSigningKeyBytes(), TokenKeys.ApiToken, parts[1], providedSig, TokenKeys.AcceptsLegacy(configuration[TokenKeys.AcceptLegacySetting])))
         {
             return null;
         }

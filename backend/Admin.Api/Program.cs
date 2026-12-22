@@ -73,6 +73,12 @@ builder.Services.AddAuthRateLimits();
 
 var app = builder.Build();
 
+// Fail at startup, not at the first sign-in. KEEP IN STEP with SamSync.Api/Program.cs.
+if (usePostgres && (!app.Environment.IsDevelopment() || !string.IsNullOrWhiteSpace(app.Configuration["CONTAINER_APP_NAME"])) &&
+    (app.Configuration["AUTH_SIGNING_KEY"]?.Length ?? 0) < 32)
+{
+    throw new InvalidOperationException("AUTH_SIGNING_KEY must be set and at least 32 characters.");
+}
 // Issue #29: an unhandled error answers with RFC 7807 ProblemDetails, never the exception text
 app.UseExceptionHandler();
 
