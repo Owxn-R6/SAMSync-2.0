@@ -448,7 +448,7 @@ export const CalendarAdminPage: React.FC = () => {
               <FiltersToggle table={ruleAccountTable} />
               <div className="search-input-wrap" style={{ minWidth: 220 }}>
                 <Search size={14} aria-hidden="true" />
-                <input
+                <input aria-label="Search accounts"
                   className="input"
                   value={accountSearch}
                   onChange={(e) => setAccountSearch(e.target.value)}

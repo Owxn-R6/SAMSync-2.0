@@ -492,7 +492,7 @@ export const AccountDetailPage: React.FC = () => {
             <ArrowLeft size={15} /> Accounts
           </Link>
           <span style={{ color: 'var(--muted)' }}>/</span>
-          <strong style={{ fontSize: 15 }}>{draft.name}</strong>
+          <h1 className="record-title">{draft.name}</h1>
           <span className="badge badge-blue">{draft.customerType}</span>
           {draft.isHotCustomer && (
             <span
@@ -1436,7 +1436,7 @@ export const AccountDetailPage: React.FC = () => {
                   ? 'Edit Account Renewal'
                   : 'New Account Renewal'}
               </h3>
-              <button className="btn-icon" onClick={() => setEditingRenewal(null)}>
+              <button className="btn-icon" aria-label="Close" onClick={() => setEditingRenewal(null)}>
                 <X size={18} />
               </button>
             </div>
@@ -1624,7 +1624,7 @@ export const AccountDetailPage: React.FC = () => {
                             <span style={{ fontWeight: 600 }}>{prod.productName}</span>
                           </label>
                           {checked && (
-                            <input
+                            <input aria-label={`Licence count for ${prod.productName}`}
                               className="input"
                               style={{ width: 120 }}
                               type="number"
@@ -1661,7 +1661,7 @@ export const AccountDetailPage: React.FC = () => {
           <div className="drawer" onClick={(e) => e.stopPropagation()}>
             <div className="drawer-header">
               <h3>{contacts.some((c) => c.id === editingContact.id) ? 'Edit Contact' : 'New Contact'}</h3>
-              <button className="btn-icon" onClick={() => setEditingContact(null)}>
+              <button className="btn-icon" aria-label="Close" onClick={() => setEditingContact(null)}>
                 <X size={18} />
               </button>
             </div>
@@ -1786,7 +1786,7 @@ export const AccountDetailPage: React.FC = () => {
           <div className="drawer" onClick={(e) => e.stopPropagation()}>
             <div className="drawer-header">
               <h3>Add Account Product</h3>
-              <button className="btn-icon" onClick={() => setAddingProduct(null)}>
+              <button className="btn-icon" aria-label="Close" onClick={() => setAddingProduct(null)}>
                 <X size={18} />
               </button>
             </div>

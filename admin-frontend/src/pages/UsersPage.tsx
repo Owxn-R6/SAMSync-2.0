@@ -269,7 +269,7 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
               <Copy size={13} />
               <span>Copy</span>
             </button>
-            <button type="button" className="btn btn-sm" onClick={() => setSecretNotice(null)}>
+            <button aria-label="Close" type="button" className="btn btn-sm" onClick={() => setSecretNotice(null)}>
               <X size={13} />
             </button>
           </div>
@@ -310,7 +310,7 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
       {tab === 'users' && (
         <div className="card">
           <div className="card-header">
-            <input
+            <input aria-label="Search name, email, role, or team..."
               type="text"
               placeholder="Search name, email, role, or team..."
               value={search}
@@ -429,7 +429,7 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
                     <td style={{ maxWidth: 280 }}>{req.justification || '—'}</td>
                     <td>
                       {req.status === 'Pending' ? (
-                        <select
+                        <select aria-label={`Role for ${req.fullName}`}
                           value={approveRoles[req.id] ?? req.requestedRole}
                           onChange={(e) => setApproveRoles({ ...approveRoles, [req.id]: e.target.value as RoleName })}
                         >
@@ -534,15 +534,15 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
               <div className="form-grid">
                 <div className="field">
                   <label>Full name</label>
-                  <input type="text" required value={fullName} onChange={(e) => setFullName(e.target.value)} />
+                  <input aria-label="Full name" type="text" required value={fullName} onChange={(e) => setFullName(e.target.value)} />
                 </div>
                 <div className="field">
                   <label>Email</label>
-                  <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+                  <input aria-label="Email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
                 </div>
                 <div className="field">
                   <label>App role</label>
-                  <select value={role} onChange={(e) => setRole(e.target.value as RoleName)}>
+                  <select aria-label="App role" value={role} onChange={(e) => setRole(e.target.value as RoleName)}>
                     {ROLES.map((r) => <option key={r} value={r}>{r}</option>)}
                   </select>
                 </div>
@@ -571,11 +571,11 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
                 )}
                 <div className="field">
                   <label>Specialties</label>
-                  <input type="text" value={specialties} onChange={(e) => setSpecialties(e.target.value)} />
+                  <input aria-label="Specialties" type="text" value={specialties} onChange={(e) => setSpecialties(e.target.value)} />
                 </div>
                 <div className="field">
                   <label>ServiceNow User ID</label>
-                  <input type="text" value={serviceNowId} onChange={(e) => setServiceNowId(e.target.value)} />
+                  <input aria-label="ServiceNow User ID" type="text" value={serviceNowId} onChange={(e) => setServiceNowId(e.target.value)} />
                 </div>
               </div>
               <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 12, fontSize: 13 }}>
