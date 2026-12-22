@@ -36,6 +36,7 @@ import { ServiceNowCodes } from './ServiceNowCodes';
 import { PlatformDoors, Trail, VendorDoors } from './VendorCards';
 import { connectionState, isPlatform, platformFor, STATE_TEXT, vendorBySlug } from './vendors';
 import { ReadPreviewOverlay, StepList, TestOutcome } from './SnowAtlasParts';
+import { useOnChange } from '../hooks/useOnChange';
 
 const SNOW_ATLAS = 'SnowAtlas';
 
@@ -133,93 +134,109 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
   // Tab 3: Outbound Queue & Test Logs
   const [testLogs, setTestLogs] = useState<ConnectorTestLog[]>([]);
   const [outboundJobs, setOutboundJobs] = useState<OutboundSyncJob[]>([]);
-  const [opsLoading, setOpsLoading] = useState(false);
+  const [opsLoading, setOpsLoading] = useState(activeTab === 'operations');
   const [jobStatusFilter, setJobStatusFilter] = useState('All');
   const [logStatusFilter, setLogStatusFilter] = useState('All');
   const [logModeFilter, setLogModeFilter] = useState('All');
   const [processingOutbound, setProcessingOutbound] = useState(false);
   const [retryingJobId, setRetryingJobId] = useState<string | null>(null);
 
-  const loadConnections = useCallback(async () => {
-    setLoading(true);
-    try {
-      const [connRes, catRes] = await Promise.all([
+  const fetchConnections = useCallback(
+    () =>
+      Promise.all([
         adminApi.get<{
           connections: PlatformConnection[];
           accounts: AccountOption[];
         }>('/api/connections'),
         adminApi.get<{ datasets: ConnectorDatasetDefinition[] }>('/api/connections/catalog'),
-      ]);
+      ])
+        .then(([connRes, catRes]) => {
+          setConnections(connRes.connections ?? []);
+          setAccounts(connRes.accounts ?? []);
+          setCatalog(catRes.datasets ?? []);
+          setLoadFailed(false);
+        })
+        .catch((err) => {
+          setLoadFailed(true);
+          onToast(err instanceof ApiError ? err.message : 'Failed to load connections.', 'error');
+        })
+        .finally(() => setLoading(false)),
+    [onToast]
+  );
+  const loadConnections = () => {
+    setLoading(true);
+    return fetchConnections();
+  };
 
-      setConnections(connRes.connections ?? []);
-      setAccounts(connRes.accounts ?? []);
-      setCatalog(catRes.datasets ?? []);
-      setLoadFailed(false);
-    } catch (err) {
-      setLoadFailed(true);
-      onToast(err instanceof ApiError ? err.message : 'Failed to load connections.', 'error');
-    } finally {
-      setLoading(false);
-    }
-  }, [onToast]);
-
-  const loadDatasets = useCallback(async (connId: string) => {
+  const fetchDatasets = useCallback(
+    (connId: string) =>
+      adminApi
+        .get<{ datasets: ConnectionDataset[] }>(`/api/connections/${connId}/datasets`)
+        .then((res) => setDatasets(res.datasets ?? []))
+        .catch((err) => onToast(err instanceof ApiError ? err.message : 'Failed to load connection datasets.', 'error'))
+        .finally(() => setDatasetsLoading(false)),
+    [onToast]
+  );
+  const loadDatasets = async (connId: string) => {
     if (!connId) {
       setDatasets([]);
       return;
     }
     setDatasetsLoading(true);
-    try {
-      const res = await adminApi.get<{ datasets: ConnectionDataset[] }>(`/api/connections/${connId}/datasets`);
-      setDatasets(res.datasets ?? []);
-    } catch (err) {
-      onToast(err instanceof ApiError ? err.message : 'Failed to load connection datasets.', 'error');
-    } finally {
-      setDatasetsLoading(false);
-    }
-  }, [onToast]);
+    await fetchDatasets(connId);
+  };
 
-  const loadOperations = useCallback(async () => {
-    setOpsLoading(true);
-    try {
-      const jobQuery = jobStatusFilter !== 'All' ? `?status=${encodeURIComponent(jobStatusFilter)}&limit=50` : '?limit=50';
-      const logParams = new URLSearchParams({ limit: '50' });
-      if (logStatusFilter !== 'All') logParams.set('status', logStatusFilter);
-      if (logModeFilter !== 'All') logParams.set('testMode', logModeFilter);
+  const fetchOperations = useCallback(() => {
+    const jobQuery = jobStatusFilter !== 'All' ? `?status=${encodeURIComponent(jobStatusFilter)}&limit=50` : '?limit=50';
+    const logParams = new URLSearchParams({ limit: '50' });
+    if (logStatusFilter !== 'All') logParams.set('status', logStatusFilter);
+    if (logModeFilter !== 'All') logParams.set('testMode', logModeFilter);
 
-      const [logsRes, jobsRes] = await Promise.all([
-        adminApi.get<{ logs: ConnectorTestLog[] }>(`/api/connections/test-logs?${logParams.toString()}`),
-        adminApi.get<{ jobs: OutboundSyncJob[] }>(`/api/connections/outbound-jobs${jobQuery}`),
-      ]);
-      setTestLogs(logsRes.logs ?? []);
-      setOutboundJobs(jobsRes.jobs ?? []);
-    } catch (err) {
-      onToast(err instanceof ApiError ? err.message : 'Failed to load test logs and outbound jobs.', 'error');
-    } finally {
-      setOpsLoading(false);
-    }
+    return Promise.all([
+      adminApi.get<{ logs: ConnectorTestLog[] }>(`/api/connections/test-logs?${logParams.toString()}`),
+      adminApi.get<{ jobs: OutboundSyncJob[] }>(`/api/connections/outbound-jobs${jobQuery}`),
+    ])
+      .then(([logsRes, jobsRes]) => {
+        setTestLogs(logsRes.logs ?? []);
+        setOutboundJobs(jobsRes.jobs ?? []);
+      })
+      .catch((err) => onToast(err instanceof ApiError ? err.message : 'Failed to load test logs and outbound jobs.', 'error'))
+      .finally(() => setOpsLoading(false));
   }, [jobStatusFilter, logModeFilter, logStatusFilter, onToast]);
+  const loadOperations = () => {
+    setOpsLoading(true);
+    return fetchOperations();
+  };
 
   // On a platform's page, only its connections can be picked
   const shown = useMemo(() => (platform ? connections.filter((c) => isPlatform(c, platform)) : connections), [connections, platform]);
   const selectedConnection = shown.find((c) => c.id === pickedConnectionId) ?? shown[0] ?? null;
   const selectedConnectionId = selectedConnection?.id ?? '';
 
-  useEffect(() => {
-    void loadConnections();
-  }, [loadConnections]);
+  useOnChange(activeTab === 'datasets' ? selectedConnectionId : null, () => {
+    if (activeTab !== 'datasets') return;
+    if (selectedConnectionId) setDatasetsLoading(true);
+    else setDatasets([]);
+  });
+  useOnChange(activeTab === 'operations' ? fetchOperations : null, () => {
+    if (activeTab === 'operations') setOpsLoading(true);
+  });
 
   useEffect(() => {
-    if (activeTab === 'datasets') {
-      void loadDatasets(selectedConnectionId);
+    void fetchConnections();
+  }, [fetchConnections]);
+
+  useEffect(() => {
+    if (activeTab === 'datasets' && selectedConnectionId) {
+      void fetchDatasets(selectedConnectionId);
     }
-  }, [activeTab, selectedConnectionId, loadDatasets]);
+  }, [activeTab, selectedConnectionId, fetchDatasets]);
 
   useEffect(() => {
     if (activeTab === 'operations') {
-      void loadOperations();
+      void fetchOperations();
     }
-  }, [activeTab, loadOperations]);
+  }, [activeTab, fetchOperations]);
 
   const handleSignIn = async (c: PlatformConnection) => {
     try {

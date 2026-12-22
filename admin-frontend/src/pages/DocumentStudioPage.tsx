@@ -357,10 +357,15 @@ export const DocumentStudioPage: React.FC<DocumentStudioPageProps> = ({ onToast 
     setThemeIsDefault(t.isDefault);
   }, []);
 
-  const loadAll = useCallback(async (keepTemplateId?: string) => {
-    setLoading(true);
-    try {
-      const [varsRes, acctsRes, themesRes, assetsRes, secRes, tplRes, histRes] = await Promise.all([
+  // Read through a ref so picking a theme doesn't reload the whole page
+  const themeIdRef = useRef(selectedThemeId);
+  useEffect(() => {
+    themeIdRef.current = selectedThemeId;
+  }, [selectedThemeId]);
+
+  const fetchAll = useCallback(
+    (keepTemplateId?: string) =>
+      Promise.all([
         adminApi.get<DocumentVariableCatalog>('/api/document-studio/variables'),
         adminApi.get<{ accounts: AccountOption[] }>('/api/document-studio/accounts'),
         adminApi.get<{ themes: DocumentThemeItem[] }>('/api/document-studio/themes'),
@@ -368,38 +373,41 @@ export const DocumentStudioPage: React.FC<DocumentStudioPageProps> = ({ onToast 
         adminApi.get<{ sections: DocumentSectionLibraryItem[] }>('/api/document-studio/sections'),
         adminApi.get<{ templates: DocumentTemplateItem[] }>('/api/document-studio/templates'),
         adminApi.get<DocumentHistoryResponse>('/api/document-studio/history'),
-      ]);
+      ])
+        .then(([varsRes, acctsRes, themesRes, assetsRes, secRes, tplRes, histRes]) => {
+          setVariables(varsRes);
+          setAccounts(acctsRes.accounts ?? []);
+          setThemes(themesRes.themes ?? []);
+          setAssets(assetsRes.assets ?? []);
+          setSections(secRes.sections ?? []);
+          setTemplates(tplRes.templates ?? []);
+          setHistory(histRes);
 
-      setVariables(varsRes);
-      setAccounts(acctsRes.accounts ?? []);
-      setThemes(themesRes.themes ?? []);
-      setAssets(assetsRes.assets ?? []);
-      setSections(secRes.sections ?? []);
-      setTemplates(tplRes.templates ?? []);
-      setHistory(histRes);
+          const tpls = tplRes.templates ?? [];
+          if (tpls.length > 0) {
+            const target =
+              (keepTemplateId && tpls.find((t) => t.id === keepTemplateId)) ||
+              tpls[0];
+            loadTemplateIntoComposer(target);
+          }
 
-      const tpls = tplRes.templates ?? [];
-      if (tpls.length > 0) {
-        const target =
-          (keepTemplateId && tpls.find((t) => t.id === keepTemplateId)) ||
-          tpls[0];
-        loadTemplateIntoComposer(target);
-      }
-
-      const thms = themesRes.themes ?? [];
-      if (thms.length > 0 && !selectedThemeId) {
-        loadThemeIntoForm(thms[0]);
-      }
-    } catch (err) {
-      onToast(err instanceof ApiError ? err.message : 'Failed to load Document Studio data.', 'error');
-    } finally {
-      setLoading(false);
-    }
-  }, [loadTemplateIntoComposer, loadThemeIntoForm, onToast, selectedThemeId]);
+          const thms = themesRes.themes ?? [];
+          if (thms.length > 0 && !themeIdRef.current) {
+            loadThemeIntoForm(thms[0]);
+          }
+        })
+        .catch((err) => onToast(err instanceof ApiError ? err.message : 'Failed to load Document Studio data.', 'error'))
+        .finally(() => setLoading(false)),
+    [loadTemplateIntoComposer, loadThemeIntoForm, onToast]
+  );
+  const loadAll = (keepTemplateId?: string) => {
+    setLoading(true);
+    return fetchAll(keepTemplateId);
+  };
 
   useEffect(() => {
-    void loadAll();
-  }, []);
+    void fetchAll();
+  }, [fetchAll]);
 
   const refreshHistory = async () => {
     try {

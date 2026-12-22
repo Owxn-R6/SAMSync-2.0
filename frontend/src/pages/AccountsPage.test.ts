@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { SupportCase } from '../types';
 
 vi.mock('../context/SamSyncDataContext', () => ({ useSamSyncData: () => ({}) }));
-const { openCaseCounts } = await import('./AccountsPage');
+const { openCaseCounts } = await import('../data/openCaseCounts');
 
 const c = (accountId: string, isActive: boolean, isVendorCase = false) => ({ accountId, isActive, isVendorCase }) as SupportCase;
 

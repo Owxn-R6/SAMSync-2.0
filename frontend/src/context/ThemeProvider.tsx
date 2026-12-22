@@ -1,15 +1,7 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
-
-export type ThemeMode = 'light' | 'dark';
+import React, { useEffect, useState } from 'react';
+import { ThemeContext, type ThemeMode } from './ThemeContext';
 
 const STORAGE_KEY = 'samsync_theme_v2';
-
-interface ThemeContextValue {
-  theme: ThemeMode;
-  toggleTheme: () => void;
-}
-
-const ThemeContext = createContext<ThemeContextValue | undefined>(undefined);
 
 export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [theme, setTheme] = useState<ThemeMode>(() => {
@@ -35,9 +27,3 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   return <ThemeContext.Provider value={{ theme, toggleTheme }}>{children}</ThemeContext.Provider>;
 };
-
-export function useTheme(): ThemeContextValue {
-  const ctx = useContext(ThemeContext);
-  if (!ctx) throw new Error('useTheme must be used within ThemeProvider');
-  return ctx;
-}

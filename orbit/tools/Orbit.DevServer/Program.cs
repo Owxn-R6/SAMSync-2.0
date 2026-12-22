@@ -17,8 +17,7 @@ static class Program
         string web = Path.GetFullPath(args[0]), data = Path.GetFullPath(args[1]), engineFolder = Path.Combine(AppContext.BaseDirectory, "engine");
         int port = args.Length > 2 ? int.Parse(args[2]) : 8795;
         string email = args.Length > 3 ? args[3] : null;
-        var engine = new OrbitEngine(engineFolder, Path.Combine(web, "data", "tech-health.json"));
-        var store = new OrbitStore(data, engine.Run, Path.Combine(engineFolder, "customers.demo.json"), new WindowsKeyLocker(), email == null ? null : args.Length > 4 ? "samsync" : "microsoft", email) { AdminSite = "https://admin.example/", SamSyncSite = "http://localhost:5173/", Cases = MadeUpServiceNow.Practice(engineFolder) };   // SAMSync's own test server, for the switcher on the logo
+        var store = new OrbitStore(data, email == null ? null : args.Length > 4 ? "samsync" : "microsoft", email) { AdminSite = "https://admin.example/", SamSyncSite = "http://localhost:5173/", Cases = MadeUpServiceNow.Practice(engineFolder) };   // SAMSync's own test server, for the switcher on the logo
         var visitor = email == null ? null : new Visitor { Id = "dev-" + email, Email = email, Name = email.Split('@')[0], Role = args.Length > 4 ? args[4] : null, Team = args.Length > 5 ? args[5] : null };
         // ORBIT_BUNDLE=1 serves the pages bundled, the way Azure does (PageBundle.cs). Off by default, so edits show without restarting
         if (Environment.GetEnvironmentVariable("ORBIT_BUNDLE") == "1") pages = PageBundle.Make(Path.Combine(web, "northstar"), email == null ? "" : args.Length > 4 ? "samsync" : "microsoft");
@@ -50,7 +49,6 @@ static class Program
             }
             // Moves the practice ServiceNow on by three days, so its cases close, then looks at them. /follow only looks
             else if (path == "/later" || path == "/follow") { if (path == "/later") { ahead += 3; store.Cases.Clock = () => DateTime.UtcNow.AddDays(ahead); } body = Encoding.UTF8.GetBytes(store.FollowCases(DateTime.UtcNow).ToString()); }
-            // Runs the daily reading now, without waiting for 7am
             else if (pages != null && (path == "/northstar/index.html" || path == "/northstar/" + pages.ScriptName || path == "/northstar/" + pages.StyleName))
             {
                 bool html = path.EndsWith(".html"), script = path.EndsWith(".js");
@@ -58,7 +56,6 @@ static class Program
                 c.Response.ContentType = html ? "text/html; charset=utf-8" : script ? "text/javascript; charset=utf-8" : "text/css; charset=utf-8";
                 c.Response.Headers["Cache-Control"] = html ? "no-cache" : "public, max-age=31536000, immutable";
             }
-            else if (path == "/morning") body = Encoding.UTF8.GetBytes(store.MorningRead(DateTime.UtcNow).ToString());   // what the app's timer does
             else
             {
                 string file = Path.GetFullPath(Path.Combine(web, Uri.UnescapeDataString(path).TrimStart('/')));

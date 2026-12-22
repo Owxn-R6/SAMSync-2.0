@@ -1,8 +1,9 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import { dbScripts } from './db-scripts-plugin';
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), dbScripts()],
   build: {
     rollupOptions: {
       output: {

@@ -1,7 +1,8 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { RefreshCw, X } from 'lucide-react';
 import { adminApi, ApiError } from '../api/adminApi';
 import { AuditLogItem } from '../types';
+import { useOnChange } from '../hooks/useOnChange';
 
 interface AuditLogPageProps {
   onToast: (msg: string, kind?: 'info' | 'error') => void;
@@ -25,29 +26,33 @@ export const AuditLogPage: React.FC<AuditLogPageProps> = ({ onToast }) => {
   const limit = 50;
   const latest = useRef(0);
 
-  const load = async (nextOffset = offset) => {
+  const searchRef = useRef(search);
+  const fetchPage = useCallback((nextOffset: number) => {
     const request = ++latest.current; // a slow answer for one log must never show under another
-    try {
-      const qs = new URLSearchParams();
-      if (sourceApp) qs.set('sourceApp', sourceApp);
-      if (search.trim()) qs.set('search', search.trim());
-      qs.set('limit', String(limit));
-      qs.set('offset', String(nextOffset));
+    const qs = new URLSearchParams();
+    if (sourceApp) qs.set('sourceApp', sourceApp);
+    if (searchRef.current.trim()) qs.set('search', searchRef.current.trim());
+    qs.set('limit', String(limit));
+    qs.set('offset', String(nextOffset));
 
-      const res = await adminApi.get<{ total: number; items: AuditLogItem[] }>(`/api/audit?${qs.toString()}`);
-      if (request !== latest.current) return;
-      setItems(res.items);
-      setTotal(res.total);
-    } catch (err) {
-      if (request !== latest.current) return;
-      onToast(err instanceof ApiError ? err.message : 'Failed to load audit log.', 'error');
-    }
-  };
+    return adminApi
+      .get<{ total: number; items: AuditLogItem[] }>(`/api/audit?${qs.toString()}`)
+      .then((res) => {
+        if (request !== latest.current) return;
+        setItems(res.items);
+        setTotal(res.total);
+      })
+      .catch((err) => {
+        if (request !== latest.current) return;
+        onToast(err instanceof ApiError ? err.message : 'Failed to load audit log.', 'error');
+      });
+  }, [sourceApp, onToast]);
+  const load = (nextOffset = offset) => fetchPage(nextOffset);
 
+  useOnChange(sourceApp, () => setOffset(0));
   useEffect(() => {
-    void load(0);
-    setOffset(0);
-  }, [sourceApp]);
+    void fetchPage(0);
+  }, [fetchPage]);
 
   const openLog = (app: string) => {
     if (app === log) return;
@@ -96,7 +101,10 @@ export const AuditLogPage: React.FC<AuditLogPageProps> = ({ onToast }) => {
               type="text"
               placeholder="Search action, table, or diff JSON..."
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => {
+                searchRef.current = e.target.value;
+                setSearch(e.target.value);
+              }}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
                   setOffset(0);

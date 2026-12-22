@@ -56,7 +56,7 @@ class MainForm : Form
     readonly WebView2 web = new WebView2();
     readonly bool dark = WindowsUsesDarkMode();
     OrbitStore store;   // accounts and saved work (OrbitStore.cs)
-    System.Threading.Timer morning;   // looks every 5 minutes for customers whose daily reading is due
+    System.Threading.Timer following;   // looks every 5 minutes at how the raised cases are getting on
 
     public MainForm()
     {
@@ -180,10 +180,9 @@ class MainForm : Form
             string home = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ORBIT-Next");
             string dataFolder = Path.Combine(home, "WebView2");
             string engineFolder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "engine");
-            var engine = new OrbitEngine(engineFolder, Path.Combine(webFolder, "data", "tech-health.json"));
-            store = new OrbitStore(Path.Combine(home, "data"), engine.Run, Path.Combine(engineFolder, "customers.demo.json"), new WindowsKeyLocker()) { Cases = MadeUpServiceNow.Practice(engineFolder) };
-            // First look 20 seconds after opening, then every 5 minutes. MorningRead itself decides whether anybody is due
-            morning = new System.Threading.Timer(_ => { try { store.MorningRead(DateTime.UtcNow); } catch (Exception) { } try { store.FollowCases(DateTime.UtcNow); } catch (Exception) { } }, null, TimeSpan.FromSeconds(20), TimeSpan.FromMinutes(5));
+                        store = new OrbitStore(Path.Combine(home, "data")) { Cases = MadeUpServiceNow.Practice(engineFolder) };
+            // How the raised cases are getting on: first 20 seconds after opening, then every 5 minutes
+            following = new System.Threading.Timer(_ => { try { store.FollowCases(DateTime.UtcNow); } catch (Exception) { } }, null, TimeSpan.FromSeconds(20), TimeSpan.FromMinutes(5));
             var env = await CoreWebView2Environment.CreateAsync(null, dataFolder);
             await web.EnsureCoreWebView2Async(env);
             var core = web.CoreWebView2;

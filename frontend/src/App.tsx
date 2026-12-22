@@ -1,7 +1,8 @@
 import React, { Suspense, lazy } from 'react';
-import { RoleProvider, useRole } from './auth/RoleContext';
-import { ThemeProvider } from './context/ThemeContext';
-import { ToastProvider } from './context/ToastContext';
+import { useRole } from './auth/RoleContext';
+import { RoleProvider } from './auth/RoleProvider';
+import { ThemeProvider } from './context/ThemeProvider';
+import { ToastProvider } from './context/ToastProvider';
 import { loadAuthenticatedApp } from './routePrefetch';
 
 const LoginPage = lazy(() => import('./pages/LoginPage').then((m) => ({ default: m.LoginPage })));

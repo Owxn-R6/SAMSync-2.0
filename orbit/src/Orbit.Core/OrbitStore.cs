@@ -6,7 +6,8 @@
 //  - Passwords are never stored. Only a salted PBKDF2-SHA256 hash is kept, so nobody (admins included) can read one back.
 //  - 5 wrong tries locks that username for 5 minutes.
 //  - New and reset accounts get a one-time password that must be changed at first sign-in, and runs out after 7 days.
-//  - A customer's key is locked by whatever IKeyLocker ORBIT is given (Windows on a PC, Key Vault in Azure) and is never sent back to a page.
+//  - ORBIT connects to nothing of its own: external connections and their keys are set up in the admin console (Connections).
+//    It scores the Snow Atlas readings the connector platform stores (TakeStored).
 //  - In Azure, SAMSync or Microsoft signs people in instead. ORBIT has no passwords there.
 //  - With SAMSync, people are managed in the admin console both apps share: its role and team decide what somebody can do here (Follow), read again on every request.
 //    With Microsoft, an ORBIT admin still has to add each person first.
@@ -17,10 +18,8 @@
 //    people          everyone who can sign in, with their scrambled password
 //    data            the shared work, one list for each name in Stores below, plus health. Everyone signed in gets all of it, so nothing secret goes here
 //    packs           each customer's review packs, the latest few, in full. data.packs has the short version for the pages (ReviewPack.Short)
-//    conns           each customer's Snow Atlas connection, with its key locked. Admins see these, without the key
 //    history         each customer's daily score, for the trend
 //    log             who changed what, the latest 2,000 lines. In the shared database the log is shared.audit_log instead
-//    morning, seeded how the last daily reading went, and whether the demo connections have been added
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -30,16 +29,13 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 
-// Locks and unlocks customer keys. The desktop app uses Windows (WindowsKeyLocker.cs), and Azure uses Key Vault (KeyVaultLocker.cs)
-public interface IKeyLocker { string Lock(string secret); string Unlock(string locked); }
-
 // Who Microsoft or SAMSync says is asking. Id never changes for a person, even if their email does
 // Role and Team: what the admin console says, with SAMSync only
 public class Visitor { public string Id, Email, Name, Role, Team; }
 
 public class OrbitStore
 {
-    // Throw this to say no. The page shows msg to the person, and uses code to decide what to do (signin signs them out; region, tenant, client and secret point at that box)
+    // Throw this to say no. The page shows msg to the person, and uses code to decide what to do (signin signs them out)
     class Refused : Exception { public readonly string Code; public Refused(string code, string msg) : base(msg) { Code = code; } }
     // Somebody signed in. Kept in memory only, so restarting ORBIT signs everybody out
     class Session { public string PersonId; public DateTime Until; }
@@ -69,24 +65,14 @@ public class OrbitStore
     static readonly TimeSpan LockFor = TimeSpan.FromMinutes(5), SessionFor = TimeSpan.FromHours(12), TempFor = TimeSpan.FromDays(7);
 
     readonly ISavedWork work;
-    // Only one request changes the saved data at a time. Anything touching db or sessions has to be inside lock (gate). Never wait for Snow Atlas inside it, or everybody waits
+    // Only one request changes the saved data at a time. Anything touching db or sessions has to be inside lock (gate).
     readonly object gate = new object();
     readonly Dictionary<string, Session> sessions = new Dictionary<string, Session>();
     readonly Dictionary<string, Miss> strangers = new Dictionary<string, Miss>();   // wrong tries on usernames that don't exist
     // The whole saved file, in memory. Always change it and then Commit: nothing is really saved until that works
     Dictionary<string, object> db;
-    readonly Func<Dictionary<string, object>, string> engine;   // tests or reads one customer's Snow Atlas (OrbitEngine.cs)
-    readonly Dictionary<string, object>[] samples;              // the made-up customers' connections, added once so the demo starts connected
-    readonly HashSet<string> checking = new HashSet<string>();
-    // Where each region lives. A page can only name one of these, so a key can never be sent anywhere else
-    static readonly string[] Regions = { "westeurope", "uksouth", "eastus2", "australiasoutheast" };
-    const string DemoRegion = "demo", DemoUrl = MadeUpAtlas.Address;
-    // This copy is for made-up data. Turning this on is a deliberate change, after Softcat's security sign-off
-    // CAREFUL: also check who can reach this copy, where its data file is, and that the made-up customers have been taken out
-    const bool RealConnections = false;
     string broken;   // set when the saved file can't be read: ORBIT then refuses to start afresh over the top of it
 
-    readonly IKeyLocker locker;
     readonly string outside;      // who signs people in, in Azure: "microsoft" or "samsync". Null on a PC, where ORBIT does it itself
     bool Outside { get { return outside != null; } }
     bool Console { get { return outside == "samsync"; } }   // people are managed in the admin console, not here
@@ -96,10 +82,6 @@ public class OrbitStore
     public Action<string, NewCase> NotSent;
     public string SamSyncSite = "";   // where SAMSync is, for the switcher on the logo (everybody next to SAMSync)
     public ISamSyncFeed SamSync;   // SAMSync's customers (SamSyncFeed.cs). Null on a PC
-    // Issue #91 (Owen, 17 Dec 2026): next to SAMSync, Snow Atlas is connected in the admin console and the connector platform stores each reading,
-    // which ORBIT scores (TakeStored). ORBIT then doesn't read Snow Atlas itself: no saved keys, no morning reading, no Read now. False on a PC
-    public bool StoredReadingsOnly;
-    const string StoredSay = "Snow Atlas is connected in the admin console now, under Connections. ORBIT scores each reading it stores.";
     // Adds SAMSync's customers to an answer, unless the page already has this read (srev is the v it last got)
     void SamSyncTo(Dictionary<string, object> q, Dictionary<string, object> a)
     {
@@ -108,19 +90,13 @@ public class OrbitStore
     }
     readonly List<Done> done = new List<Done>();   // log lines waiting for the next Commit, when the log is kept outside the saved file
     readonly string firstAdmin;   // the email allowed to set a new ORBIT up in Azure. Otherwise it would be whoever found the address first
-    // folder: where the saved file goes. engine, samplesFile and locker can be left out in tests that don't need them
-    public OrbitStore(string folder, Func<Dictionary<string, object>, string> engine = null, string samplesFile = null, IKeyLocker locker = null, string outside = null, string firstAdmin = null)
-        : this(new FileWork(folder), engine, samplesFile, locker, outside, firstAdmin) { }
+    // folder: where the saved file goes
+    public OrbitStore(string folder, string outside = null, string firstAdmin = null)
+        : this(new FileWork(folder), outside, firstAdmin) { }
 
-    public OrbitStore(ISavedWork work, Func<Dictionary<string, object>, string> engine = null, string samplesFile = null, IKeyLocker locker = null, string outside = null, string firstAdmin = null)
+    public OrbitStore(ISavedWork work, string outside = null, string firstAdmin = null)
     {
-        this.engine = engine; this.locker = locker; this.outside = outside; this.work = work; this.firstAdmin = (firstAdmin ?? "").Trim().ToLowerInvariant();
-        samples = new Dictionary<string, object>[0];
-        if (samplesFile != null && File.Exists(samplesFile))
-        {
-            var s = (Dictionary<string, object>)Json.Read(File.ReadAllText(samplesFile, Encoding.UTF8));
-            samples = ((IEnumerable)s["customers"]).Cast<Dictionary<string, object>>().ToArray();
-        }
+        this.outside = outside; this.work = work; this.firstAdmin = (firstAdmin ?? "").Trim().ToLowerInvariant();
         Load();
     }
 
@@ -134,8 +110,7 @@ public class OrbitStore
             var q = Json.Read(request) as Dictionary<string, object>;
             if (q == null) throw new Refused("bad", "That request wasn't understood.");
             string op = Str(q, "op");
-            if (op == "conn.test" || op == "conn.check") Check(op == "conn.test", q, answer, visitor);   // slow, so it mustn't hold everybody else up
-            else if (op == "case.raise") RaiseCase(q, answer, visitor);   // waits for ServiceNow, so the same
+            if (op == "case.raise") RaiseCase(q, answer, visitor);   // waits for ServiceNow, so it mustn't hold everybody else up
             else lock (gate) { Run(op, q, answer, visitor); }
             answer["ok"] = true;
         }
@@ -192,8 +167,6 @@ public class OrbitStore
         if (op == "person") { SavePerson(me, q, a); return; }
         if (op == "reset") { Reset(me, q, a); return; }
         if (op == "active") { SetActive(me, q, a); return; }
-        if (op == "conns") { Seed(); a["conns"] = Conns.ToDictionary(c => c.Key, c => (object)Shown(c.Key, (Dictionary<string, object>)c.Value)); a["demo"] = !RealConnections; a["morning"] = Bag(db, "morning"); a["stored"] = StoredReadingsOnly; return; }
-        if (op == "conn.save") { SaveConn(me, q, a); return; }
         throw new Refused("bad", "That request wasn't understood.");
     }
 
@@ -468,11 +441,10 @@ public class OrbitStore
         else Bag(data, store)[key] = value;
         // Their own target or window changed: their score changes with it, here and in SAMSync
         if (store == "rules") { var h = Json.Dict(Bag(data, "health"), key); if (h != null) Bag(data, "health")[key] = TechHealth.Rescore(h, Json.Dict(Bag(data, "rules"), key)); }
-        // Snow Atlas taken off a customer, or the customer removed: their key and health go too
+        // Snow Atlas taken off a customer, or the customer removed: their health goes too
         object plats = store == "plats" ? value : store == "cust" && value != null ? (((Dictionary<string, object>)value).ContainsKey("plats") ? ((Dictionary<string, object>)value)["plats"] : null) : null;
         if ((store == "cust" || store == "plats") && !(plats is IList && ((IList)plats).OfType<string>().Contains("Snow Atlas")) && !(store == "plats" && value == null))
         {
-            if (Conns.Remove(key)) Log(me, "KeyDeleted", "Deleted the Snow Atlas key for " + key, key);
             Bag(data, "health").Remove(key); Bag(db, "history").Remove(key);
         }
         string[] said = Said[store];
@@ -682,219 +654,14 @@ public class OrbitStore
         a["html"] = ReviewPack.Inside(key, pack);
     }
 
-    // ------------------------------------------------------------ customer connections (admins only)
-    Dictionary<string, object> Conns { get { return Bag(db, "conns"); } }
-
-    // SAMPLE: the made-up customers' connections, added the first time only. They come from demo/customers.demo.json: leave that file out of a real copy
-    void Seed()
-    {
-        if (samples.Length == 0 || Bool(db, "seeded")) return;
-        foreach (var s in samples)
-        {
-            string name = Str(s, "name");
-            if (Conns.ContainsKey(name)) continue;
-            Conns[name] = new Dictionary<string, object> { { "region", DemoRegion }, { "tenant", Str(s, "tenantId") }, { "client", Str(s, "clientId") }, { "key", Lock(MadeUpAtlas.KeyFor(Str(s, "clientId"))) }, { "state", "ok" }, { "msg", "" }, { "ver", Hex(Random(8)) } };
-        }
-        db["seeded"] = true;
-        Commit(false);
-    }
-
-    // What a page may know about a connection: everything except the key itself
-    Dictionary<string, object> Shown(string name, Dictionary<string, object> c)
-    {
-        var d = new Dictionary<string, object>();
-        foreach (var k in new[] { "region", "tenant", "client", "msg", "checkedAt" }) d[k] = Str(c, k);
-        d["state"] = checking.Contains(name) ? "checking" : Str(c, "state"); d["hasKey"] = Str(c, "key") != "";
-        object steps; if (c.TryGetValue("steps", out steps)) d["steps"] = steps;
-        return d;
-    }
-
-    // Checks the typed details. A blank key means "use the one already saved"
-    Dictionary<string, object> Details(string name, Dictionary<string, object> q, out string secret)
-    {
-        string region = Str(q, "region"), tenant = Str(q, "tenant").Trim(), client = Str(q, "client").Trim();
-        secret = Str(q, "secret").Trim();
-        if (region != DemoRegion && !Regions.Contains(region)) throw new Refused("region", "Choose the region.");
-        if (region != DemoRegion && !RealConnections) throw new Refused("region", "This copy of ORBIT only connects to the made-up Snow Atlas. Real ones are switched on after the security sign-off.");
-        if (!Regex.IsMatch(tenant, @"\A[A-Za-z0-9._-]{2,100}\z")) throw new Refused("tenant", tenant == "" ? "Fill in the tenant ID." : "That tenant ID has characters it shouldn't.");
-        if (client.Length < 2 || client.Length > 200 || client.Any(char.IsControl)) throw new Refused("client", "Fill in the client ID.");
-        if (secret.Length > 2000) throw new Refused("secret", "That client secret is too long.");
-        if (secret == "")
-        {
-            object had; string key = name != "" && Conns.TryGetValue(name, out had) ? Str((Dictionary<string, object>)had, "key") : "";
-            if (key == "") throw new Refused("secret", "Paste the client secret.");
-            // Nothing typed, so the saved key is used with whatever region and tenant are on screen. Only admins reach this, and only the addresses above can be chosen
-            secret = Unlock(key);
-        }
-        return new Dictionary<string, object> { { "region", region }, { "tenant", tenant }, { "client", client } };
-    }
-
-    void SaveConn(Dictionary<string, object> me, Dictionary<string, object> q, Dictionary<string, object> a)
-    {
-        if (StoredReadingsOnly) throw new Refused("stored", StoredSay);
-        string name = Str(q, "name"), secret;
-        if (name.Trim() == "" || name.Length > 200) throw new Refused("bad", "That request wasn't understood.");
-        Seed();
-        var c = Details(name, q, out secret);
-        // ver changes with every save. Read uses it to notice that the details changed while it was busy
-        c["key"] = Lock(secret); c["state"] = "new"; c["msg"] = ""; c["by"] = Str(me, "name"); c["ver"] = Hex(Random(8));
-        Conns[name] = c;
-        Log(me, "ConnectionSaved", "Saved the Snow Atlas connection for " + name + (Str(q, "secret").Trim() == "" ? "" : ", with a new key"), name);
-        Commit(false);
-        a["conn"] = Shown(name, c);
-    }
-
-    // Test = try the details on screen and change nothing. Check = use the saved ones, then keep the result and the customer's health
-    void Check(bool test, Dictionary<string, object> q, Dictionary<string, object> a, Visitor visitor)
-    {
-        string name = Str(q, "name"), secret = "";
-        Dictionary<string, object> c = null, me;
-        // The same checks as Run, because this one doesn't go through it. KEEP IN STEP with Run
-        lock (gate)
-        {
-            if (broken != null) throw new Refused("broken", broken);
-            me = Who(Str(q, "token"), visitor);
-            if (Bool(me, "mustChange")) throw new Refused("change", "Choose your own password first.");
-            if (!Bool(me, "admin")) throw new Refused("denied", "Only an ORBIT admin can do that.");
-            if (StoredReadingsOnly) throw new Refused("stored", StoredSay);
-            if (engine == null) throw new Refused("engine", "ORBIT's engine isn't installed here.");
-            Seed();
-            if (test) c = Details(name, q, out secret);
-        }
-        if (test) Result(Ask(true, name, c, secret), a); else Read(name, DateTime.UtcNow, a, me);
-    }
-
-    // Reads one saved connection, then keeps the result and shares the customer's health. Used by "Read now" and by the morning reading
-    // me: who pressed it, for the log. Null in the morning, which has a line of its own
-    void Read(string name, DateTime when, Dictionary<string, object> a, Dictionary<string, object> me = null)
-    {
-        string secret, ver;
-        Dictionary<string, object> c;
-        // Take what's needed, then let go of the lock: reading Snow Atlas takes seconds
-        lock (gate)
-        {
-            object had;
-            if (!Conns.TryGetValue(name, out had)) throw new Refused("bad", "Nothing is saved for that customer yet.");
-            c = (Dictionary<string, object>)had; ver = Str(c, "ver"); secret = Unlock(Str(c, "key"));
-            if (!RealConnections && Str(c, "region") != DemoRegion) throw new Refused("region", "This copy of ORBIT only connects to the made-up Snow Atlas.");
-            if (!checking.Add(name)) throw new Refused("busy", "ORBIT is already checking that one.");
-        }
-        Dictionary<string, object> r;
-        try { r = Ask(false, name, c, secret); }
-        finally { lock (gate) checking.Remove(name); }
-        Result(r, a);
-        var steps = (List<Dictionary<string, object>>)a["steps"];
-        string state = (string)a["state"], msg = (string)a["msg"];
-
-        lock (gate)
-        {
-            object now;
-            // Changed or removed while ORBIT was reading: this answer is about the old details, so drop it
-            if (!Conns.TryGetValue(name, out now) || Str((Dictionary<string, object>)now, "ver") != ver) throw new Refused("changed", "The connection changed while ORBIT was checking it.");
-            c = (Dictionary<string, object>)now;
-            c["tries"] = Date(c, "triedAt") < LastSeven(when) ? 1 : Num(c, "tries") + 1; c["triedAt"] = when.ToString("o");
-            c["again"] = r == null || (steps.Count > 0 && Str(steps[0], "text").StartsWith("Couldn't reach"));   // worth another go today; a wrong key isn't
-            c["state"] = state; c["msg"] = msg; c["steps"] = steps; c["checkedAt"] = Now();
-            object health;
-            bool got = r != null && r.TryGetValue("health", out health) && health is Dictionary<string, object>;
-            if (got) Keep(name, (Dictionary<string, object>)r["health"], when);   // a failed read keeps the last good one
-            if (me != null) Log(me, "ConnectionRead", "Read " + name + "'s Snow Atlas" + (got ? "" : ", but it didn't work"), name);
-            Commit(got);
-            a["conn"] = Shown(name, c); a["health"] = got;
-        }
-    }
-
-    // Asks the engine. Null means it couldn't finish
-    Dictionary<string, object> Ask(bool test, string name, Dictionary<string, object> c, string secret)
-    {
-        Dictionary<string, object> r = null;
-        bool demo = Str(c, "region") == DemoRegion;
-        string json = engine(new Dictionary<string, object> { { "mode", test ? "test" : "check" }, { "name", name == "" ? "New customer" : name }, { "baseUrl", demo ? DemoUrl : "https://" + Str(c, "region") + ".snowsoftware.io" },
-            { "tenantId", Str(c, "tenant") }, { "clientId", Str(c, "client") }, { "secret", secret }, { "demo", demo } });
-        try { if (json != null) r = Json.Read(json) as Dictionary<string, object>; }
-        catch (Exception) { }   // a garbled answer counts as no answer
-        return r != null && Str(r, "error") != "" ? null : r;
-    }
-
-    // Turns the steps into one answer: ok all fine, part some failed, bad can't connect
-    static void Result(Dictionary<string, object> r, Dictionary<string, object> a)
-    {
-        var steps = r != null && r.ContainsKey("steps") ? ((IEnumerable)r["steps"]).OfType<Dictionary<string, object>>().ToList() : new List<Dictionary<string, object>>();
-        var wrong = steps.Where(s => Str(s, "state") == "bad").ToList();
-        string state = r == null || !Bool(r, "ok") ? "bad" : wrong.Count > 0 ? "part" : "ok";
-        string msg = r == null ? "ORBIT couldn't finish the check. Try again." : wrong.Count > 0 ? Str(wrong[0], "name") + ": " + Str(wrong[0], "text") : "";
-        a["state"] = state; a["msg"] = msg; a["steps"] = steps;
-    }
-
-    // ------------------------------------------------------------ the morning reading
-    // Every connected customer is read once a day, at 7am UK time, summer and winter. If ORBIT was closed then, it catches up when it's next opened.
-    // Orbit.exe calls this every few minutes; in Azure, Orbit.Web does. One customer at a time, so nobody's Snow Atlas is rushed
+    // The one time zone the trend counts days in
     static readonly TimeZoneInfo Uk = Find("Europe/London", "GMT Standard Time");
     static TimeZoneInfo Find(string everywhere, string windows) { TimeZoneInfo z; return TimeZoneInfo.TryFindSystemTimeZoneById(everywhere, out z) ? z : TimeZoneInfo.FindSystemTimeZoneById(windows); }
-    const int MorningHour = 7, TriesADay = 3;
-    bool reading;
-
-    // The most recent 7am in the UK, in UTC. Uk includes summer time
-    static DateTime LastSeven(DateTime utc)
-    {
-        var uk = TimeZoneInfo.ConvertTimeFromUtc(utc, Uk);
-        var seven = uk.Date.AddHours(MorningHour);
-        if (uk < seven) seven = seven.AddDays(-1);
-        return TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(seven, DateTimeKind.Unspecified), Uk);
-    }
-
-    // Returns how many customers it read
-    public int MorningRead(DateTime utc)
-    {
-        List<string> due;
-        // Who's due: nobody has tried since 7am, or it failed in a way worth trying again, an hour apart and 3 times a day at most
-        lock (gate)
-        {
-            if (StoredReadingsOnly || reading || broken != null || engine == null || People.Count == 0) return 0;
-            try { Seed(); } catch (Refused) { return 0; }
-            DateTime seven = LastSeven(utc);
-            due = Conns.Where(x => { var c = (Dictionary<string, object>)x.Value; DateTime tried = Date(c, "triedAt");
-                return tried < seven || (Bool(c, "again") && Num(c, "tries") < TriesADay && tried < utc.AddHours(-1)); }).Select(x => x.Key).OrderBy(x => x).ToList();
-            if (due.Count == 0) return 0;
-            reading = true;
-        }
-        int read = 0, failed = 0;
-        try
-        {
-            foreach (string name in due)
-            {
-                var a = new Dictionary<string, object>();
-                try { Read(name, utc, a); if ((string)a["state"] == "bad") failed++; else read++; }
-                catch (Refused r)
-                {
-                    if (r.Code == "busy" || r.Code == "changed" || r.Code == "bad" || r.Code == "broken") continue;
-                    failed++;
-                    lock (gate)   // its key can't be unlocked, or its address isn't allowed: say so in Sources, and don't keep trying today
-                    {
-                        object had; if (!Conns.TryGetValue(name, out had)) continue;
-                        var c = (Dictionary<string, object>)had; c["state"] = "bad"; c["msg"] = r.Message; c["triedAt"] = utc.ToString("o"); c["again"] = false; c.Remove("steps");
-                        try { Commit(false); } catch (Refused) { return read; }
-                    }
-                }
-            }
-            lock (gate)
-            {
-                // Counted across everybody, so a later retry of one or two doesn't hide the rest
-                var today = Conns.Values.Cast<Dictionary<string, object>>().Where(c => Date(c, "triedAt") >= LastSeven(utc)).ToList();
-                int bad = today.Count(c => Str(c, "state") == "bad");
-                db["morning"] = new Dictionary<string, object> { { "at", Now() }, { "read", today.Count - bad }, { "failed", bad } };
-                Log(new Dictionary<string, object> { { "name", "ORBIT" } }, "MorningReading", "Morning reading: " + read + " read, " + failed + " couldn't be read");
-                try { Commit(false); } catch (Refused) { }
-            }
-        }
-        finally { lock (gate) reading = false; }
-        return read;
-    }
 
     // ------------------------------------------------------------ stored readings (issue #91)
     // The connector platform reads each SAMSync customer's Snow Atlas and stores the reading in orbit.platform_checks, with no score (Owen, 16 Dec 2026).
-    // ORBIT scores them here, with its own targets, and keeps them as it keeps its own readings: data.health and its history, so the pages,
-    // the trend and SAMSync's account screen (db/017) all work as before. A customer ORBIT also reads itself keeps whichever reading is newer.
+    // ORBIT scores them here, with its own targets, and keeps them in data.health and its history, so the pages,
+    // the trend and SAMSync's account screen (db/017) all work as before. A customer keeps whichever reading is newer.
     // readings: the latest one per customer. score: OrbitEngine.ScoreStored. Returns how many customers got a new score
     public int TakeStored(IList<StoredReading> readings, Func<IDictionary<string, Dictionary<string, object>>, DateTime, Dictionary<string, Dictionary<string, object>>> score, DateTime utc)
     {
@@ -953,19 +720,6 @@ public class OrbitStore
         object week = at(day.AddDays(-6));
         if (week != null) health["trend"] = (int)score - (int)week;
         health["past"] = new Dictionary<string, object> { { "week", at(day.AddDays(-(((int)day.DayOfWeek + 6) % 7) - 1)) }, { "month", at(new DateTime(day.Year, day.Month, 1).AddDays(-1)) } };
-    }
-
-    // The only two places a customer's key is locked or unlocked. An unlocked key is never saved, logged or sent back
-    string Lock(string secret)
-    {
-        if (locker == null) throw new Refused("engine", "ORBIT has nowhere safe to keep keys here.");
-        try { return locker.Lock(secret); }
-        catch (Exception) { throw new Refused("engine", "ORBIT couldn't reach the place it keeps keys, so nothing was saved. Try again."); }
-    }
-    string Unlock(string key)
-    {
-        try { return locker.Unlock(key); }
-        catch (Exception) { throw new Refused("secret", "ORBIT can't unlock the saved key. Paste the client secret again."); }
     }
 
     // One list from the saved data, made if it isn't there yet. That's why a new list needs no change to old files
@@ -1033,6 +787,8 @@ public class OrbitStore
                 d["people"] = new ArrayList((ICollection)d["people"]); d["log"] = new ArrayList((ICollection)d["log"]);
                 if (!(d["data"] is Dictionary<string, object>)) continue;
                 foreach (Dictionary<string, object> p in (ArrayList)d["people"]) if (Str(p, "id") == "") throw new InvalidDataException();
+                // ORBIT once connected to Snow Atlas itself: what it kept for that, locked keys included, goes at the next save
+                d.Remove("conns"); d.Remove("morning"); d.Remove("seeded");
                 db = d; return;
             }
             catch (Exception) { }
@@ -1040,7 +796,7 @@ public class OrbitStore
         broken = "ORBIT can't read its saved information, so it has stopped to keep it safe. Don't delete anything: ask whoever looks after ORBIT.";
     }
 
-    // Saves everything. true when the shared work changed, so everyone's page fetches it. false for sign-ins, people and connections
+    // Saves everything. true when the shared work changed, so everyone's page fetches it. false for sign-ins and people
     void Commit(bool dataChanged)
     {
         if (dataChanged) db["rev"] = Rev + 1;

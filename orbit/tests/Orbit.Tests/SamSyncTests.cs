@@ -118,7 +118,7 @@ static class SamSyncTests
             && SamSyncCustomers.Platform("Flexera One IT Visibility") == "IT Visibility" && SamSyncCustomers.Platform("Xensam") == "Xensam" && SamSyncCustomers.Platform("Aternity") == "Aternity" && SamSyncCustomers.Platform("Riverbed Aternity DEX") == "Aternity" && SamSyncCustomers.Platform("Microsoft 365 SIM Connector") == null && SamSyncCustomers.Platform(null) == null);
 
         Section("Handing them to the pages");
-        var feed = new Feed(); var store = new OrbitStore(new Nowhere(), null, null, null, "samsync") { SamSync = feed };
+        var feed = new Feed(); var store = new OrbitStore(new Nowhere(), "samsync") { SamSync = feed };
         var rob = new Visitor { Id = "samsync:rob", Email = "rob@softcat.example", Name = "Rob Test", Role = "Admin", Team = "SAM Technical" };
         Func<object[], Answer> ask = pairs => new Answer(store.Handle(Json.Write(With(pairs)), rob));
         var e = ask(new object[] { "op", "enter" }); string t = e.Text("token");

@@ -1,6 +1,6 @@
 // The platforms a customer can be on, and their colours
 // Every platform a customer can be on. A customer can have several, e.g. Snow Atlas for licences and Flexera CCO for cloud costs
-// TO ADD A PLATFORM: add its name and colour here, then put it under its vendor in VENDORS below, then what it is in PLAT_WHAT and how it connects in CONN (both in pages/sources/connections.js), then a box in P_SRC (pages/how-orbit-works.js).
+// TO ADD A PLATFORM: add its name and colour here, then put it under its vendor in VENDORS below, then what it is in PLAT_WHAT (pages/sources/connections.js), then a box in P_SRC (pages/how-orbit-works.js).
 // KEEP IN STEP: Order and Platform in src/Orbit.Web/SamSyncCustomers.cs, which reads them from SAMSync
 // The name is saved with each customer, so changing one later means old saves need converting, the way newNames does below
 const PLAT = { 'Snow Atlas': '#3aa0ff', 'SLM / SPE': '#8f9bff', 'Flexera One': '#ff6f5e', 'IT Visibility': '#ffa347', 'Flexera CCO': '#f2d230', Xensam: '#F0569A', Aternity: '#20c4b5' };
