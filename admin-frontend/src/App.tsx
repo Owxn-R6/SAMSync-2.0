@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { adminApi, ApiError } from './api/adminApi';
 import { useReconnectCount } from './api/connection';
+import { draftKeeper } from './utils/draftKeeper';
 import { ConnectionSignInReturn } from './components/ConnectionSignInReturn';
 import { Layout } from './components/Layout';
 import { ApiClientsPage } from './pages/ApiClientsPage';
@@ -92,6 +93,7 @@ export const App: React.FC = () => {
   useEffect(() => {
     // The browser stays on the same address, so signing in again comes back to the same page
     const onUnauthorized = () => {
+      draftKeeper.keep(); // before the sign-in screen replaces the page
       setSessionExpired(true);
       setMe(null);
     };
@@ -109,6 +111,11 @@ export const App: React.FC = () => {
     };
   }, [pushToast]);
 
+  const signedInAs = me && !me.mustChangePassword ? me.email : undefined;
+  useEffect(() => {
+    if (signedInAs) draftKeeper.signedIn(signedInAs);
+  }, [signedInAs]);
+
   // Not signed in only because the API couldn't be asked: keep asking
   useEffect(() => {
     if (!unreachable || me) return;
@@ -118,6 +125,7 @@ export const App: React.FC = () => {
 
   const handleLogout = async () => {
     await adminApi.post('/api/auth/logout', {}).catch(() => undefined);
+    draftKeeper.clear();
     setSessionExpired(false);
     setMe(null);
   };

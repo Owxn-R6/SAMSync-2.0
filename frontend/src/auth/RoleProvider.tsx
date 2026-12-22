@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { CSRF_HEADER, fetchWithTimeout, isLocalDevHost } from '../api/client';
 import { AppUser, AuthUser, ImpersonationInfo, RoleName } from '../types';
 import { clearCustomerData } from './clearCustomerData';
+import { draftKeeper } from '../utils/draftKeeper';
 import { RoleContext, type PermissionAction, type AuthStatus } from './RoleContext';
 
 const ROLE_PERMISSIONS: Record<RoleName, PermissionAction[]> = {
@@ -187,6 +188,7 @@ export const RoleProvider: React.FC<{ children: React.ReactNode }> = ({ children
     });
 
     const onUnauthorized = () => {
+      draftKeeper.keep(); // before the sign-in screen replaces the page
       setSessionExpired(true);
       clearCustomerData();
       setUser(null);
@@ -202,6 +204,11 @@ export const RoleProvider: React.FC<{ children: React.ReactNode }> = ({ children
       window.removeEventListener('samsync:unauthorized', onUnauthorized);
     };
   }, []);
+
+  const signedInAs = authStatus === 'authenticated' && !user?.mustChangePassword ? user?.email : undefined;
+  useEffect(() => {
+    if (signedInAs) draftKeeper.signedIn(signedInAs);
+  }, [signedInAs]);
 
   const login = useCallback(async (email: string, password: string, rememberMe = false): Promise<AuthUser> => {
     const res = await fetchWithTimeout('/api/auth/login', {
@@ -239,6 +246,7 @@ export const RoleProvider: React.FC<{ children: React.ReactNode }> = ({ children
       });
     } finally {
       clearCustomerData();
+      draftKeeper.clear();
       setUser(null);
       setDemoImpersonation(null);
       setDemoImpersonatedUser(null);

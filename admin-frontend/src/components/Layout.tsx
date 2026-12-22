@@ -18,6 +18,7 @@ import {
 import { AuthMeResponse, HealthResponse } from '../types';
 import { useApiDown } from '../api/connection';
 import { ConnectionBanner } from './ConnectionBanner';
+import { KeptTextNotice } from './KeptTextNotice';
 import { ErrorBoundary } from './ErrorBoundary';
 import { useOnChange } from '../hooks/useOnChange';
 
@@ -171,6 +172,7 @@ export const Layout: React.FC<LayoutProps> = ({ me, health, pendingRequests, onL
 
         <main className="page-content">
           {apiDown && <ConnectionBanner />}
+          <KeptTextNotice />
           <ErrorBoundary resetKey={location.pathname}>
             <Outlet />
           </ErrorBoundary>

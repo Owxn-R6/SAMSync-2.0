@@ -35,6 +35,7 @@ import { usePageContent } from '../context/PageContentContext';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { LoadErrorBanner } from './LoadErrorBanner';
 import { ConnectionBanner } from './ConnectionBanner';
+import { KeptTextNotice } from './KeptTextNotice';
 import { ErrorBoundary } from './ErrorBoundary';
 import { useApiDown } from '../api/connection';
 import { useTheme } from '../context/ThemeContext';
@@ -523,6 +524,7 @@ export const Layout: React.FC = () => {
               <PageOverrideBanner routePath={location.pathname} />
             )}
             {apiDown && <ConnectionBanner />}
+            <KeptTextNotice />
             {loadError && !apiDown && <LoadErrorBanner kind={loadError} onRetry={retryLoad} />}
             {loading ? (
               pageSkeleton
