@@ -86,6 +86,32 @@ public sealed class AppEventTests
     }
 
     [Fact]
+    public async Task An_event_rule_changes_the_case_it_fired_for_and_its_own_change_does_not_start_it_again()
+    {
+        await using var factory = new AutomationTestHostFactory(_ => new HttpResponseMessage());
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var account = new SharedAccount { Id = Guid.NewGuid(), Name = "Contoso" };
+        var c = new SharedCase { Id = Guid.NewGuid(), AccountId = account.Id, CaseNumber = "CS300", State = "Open", Priority = "P3" };
+        var rule = EventRule(AppEvents.CaseUpdated, actions: """[{"type":"set_field","field":"priority","value":"P1"},{"type":"add_note","body":"Raised by a rule"}]""");
+        Assert.Null(RuleValidation.Validate(rule.Name, rule.ConditionsJson, rule.ActionsJson, null, eventType: AppEvents.CaseUpdated));
+        db.AddRange(account, c, rule);
+        await db.SaveChangesAsync();
+        c.State = "Awaiting Customer";
+        await db.SaveChangesAsync();
+
+        var worker = ActivatorUtilities.CreateInstance<ScheduledAutomationWorker>(scope.ServiceProvider);
+        await worker.DispatchAppEventsAsync(CancellationToken.None);
+        await worker.DispatchAppEventsAsync(CancellationToken.None);
+
+        Assert.Equal("P1", (await db.Cases.AsNoTracking().SingleAsync()).Priority);
+        Assert.Equal("Raised by a rule", (await db.TimelineNotes.AsNoTracking().SingleAsync(n => n.EntityId == c.Id)).Body);
+        Assert.Equal("Succeeded", Assert.Single(await db.AutomationJobRuns.AsNoTracking().Where(r => r.RuleId == rule.Id).ToListAsync()).Status);
+        var own = await db.AppEvents.AsNoTracking().SingleAsync(e => e.EventType == AppEvents.CaseUpdated && e.CausedByRuleId == rule.Id);
+        Assert.Equal(1, own.Depth);
+    }
+
+    [Fact]
     public async Task A_rule_never_runs_for_its_own_changes_and_chains_stop()
     {
         await using var factory = new AutomationTestHostFactory(_ => new HttpResponseMessage());
@@ -170,10 +196,10 @@ public sealed class AppEventTests
 
         Assert.Null(await AppEventRecords.ForRecordAsync(db, AppEvents.CaseUpdated, "CS999", CancellationToken.None));
         var lowRecord = await AppEventRecords.ForRecordAsync(db, AppEvents.CaseUpdated, "CS200", CancellationToken.None);
-        Assert.Equal("conditions", Assert.Single(await RulePreview.RunAsync(db, rule, CancellationToken.None, lowRecord)).Action);
+        Assert.Equal("conditions", Assert.Single(await RulePreview.RunAsync(db, rule, CancellationToken.None, record: lowRecord)).Action);
 
         var record = await AppEventRecords.ForRecordAsync(db, AppEvents.CaseUpdated, critical.Id.ToString(), CancellationToken.None);
-        var step = Assert.Single(await RulePreview.RunAsync(db, rule, CancellationToken.None, record));
+        var step = Assert.Single(await RulePreview.RunAsync(db, rule, CancellationToken.None, record: record));
         Assert.Contains("CS201 for Fabrikam", step.Summary);
         Assert.Equal(0, await db.OutboxEvents.CountAsync());
 

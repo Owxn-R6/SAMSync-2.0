@@ -91,6 +91,47 @@ public sealed class NotificationWebhookConnectorAdapter(OutboundUrlValidator url
 }
 
 /// <summary>
+/// Issue #292: an outside system that automation rules call. Like the chat webhook, the whole address is a secret (ApiKey) and the
+/// connection's address holds only the host. Every call is signed with the signing secret (ClientSecret) so the receiver can check it.
+/// Calls go to https only, through the outbound URL checks, and redirects are never followed.
+/// </summary>
+public sealed class OutgoingWebhookConnectorAdapter(OutboundUrlValidator urlValidator, IConnectorHttpClientFactory? httpClientFactory = null)
+    : OutboundServiceConnectorAdapter(urlValidator, httpClientFactory)
+{
+    public const string Platform = "OutgoingWebhook";
+    public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
+    public override string PlatformType => Platform;
+
+    /// <summary>A POST of the JSON body with X-SAMSync-Timestamp and X-SAMSync-Signature: sha256=HMAC(secret, "timestamp.body") in hex.</summary>
+    public static HttpRequestMessage SignedPost(Uri uri, string body, string secret, DateTimeOffset now)
+    {
+        var timestamp = now.ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var signature = Convert.ToHexStringLower(System.Security.Cryptography.HMACSHA256.HashData(
+            Encoding.UTF8.GetBytes(secret), Encoding.UTF8.GetBytes($"{timestamp}.{body}")));
+        var request = new HttpRequestMessage(HttpMethod.Post, uri) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+        request.Headers.Add("X-SAMSync-Timestamp", timestamp);
+        request.Headers.Add("X-SAMSync-Signature", $"sha256={signature}");
+        return request;
+    }
+
+    protected override async Task<(bool Ok, int? Status, string Message)> CheckAsync(ConnectorConnectionContext ctx, CancellationToken ct)
+    {
+        var url = ctx.Credentials?.ApiKey;
+        var secret = ctx.Credentials?.ClientSecret;
+        if (string.IsNullOrWhiteSpace(url) || string.IsNullOrWhiteSpace(secret)) return (false, null, "Type the webhook address and the signing secret first.");
+
+        var validated = await UrlValidator.ValidateAsync(url, ct);
+        using var http = Http.CreateClient(validated, Timeout);
+        using var request = SignedPost(validated.Uri, JsonSerializer.Serialize(new { test = true, text = "SAMSync test call" }), secret, DateTimeOffset.UtcNow);
+        using var response = await http.SendAsync(request, ct);
+        var status = (int)response.StatusCode;
+        return response.IsSuccessStatusCode
+            ? (true, status, "A signed test call was accepted.")
+            : (false, status, $"The webhook answered HTTP {status}.");
+    }
+}
+
+/// <summary>
 /// Azure OpenAI for AI case summaries. Address = the resource's endpoint, TenantOrSiteKey = deployment name.
 /// No key: the automation engine signs in with its managed identity, so only Azure's own hosts are accepted.
 /// </summary>

@@ -42,7 +42,7 @@ const ESCALATION_FIELDS: FieldDef[] = [
 
 // KEEP IN STEP: backend/SamSyncOrbit.SharedData/Automation/AppEvents.cs
 const owner: FieldDef = { key: 'owner', label: 'Owner name', kind: 'text' };
-const CASE_FIELDS: FieldDef[] = [
+const CASE_EVENT_FIELDS: FieldDef[] = [
   customer,
   { key: 'caseNumber', label: 'Case number', kind: 'text' },
   { key: 'priority', label: 'Priority', kind: 'text' },
@@ -63,9 +63,9 @@ const EVENT_RENEWAL_FIELDS: FieldDef[] = [
 
 /** The app events a rule can start from, with the fields its conditions and {{field}} text can use. */
 export const EVENTS: Record<string, { label: string; fields: FieldDef[] }> = {
-  'case.created': { label: 'A case is created', fields: CASE_FIELDS },
-  'case.updated': { label: 'A case is updated', fields: [...CASE_FIELDS, { key: 'changed', label: 'Fields changed', kind: 'text' }] },
-  'case.closed': { label: 'A case is closed', fields: CASE_FIELDS },
+  'case.created': { label: 'A case is created', fields: CASE_EVENT_FIELDS },
+  'case.updated': { label: 'A case is updated', fields: [...CASE_EVENT_FIELDS, { key: 'changed', label: 'Fields changed', kind: 'text' }] },
+  'case.closed': { label: 'A case is closed', fields: CASE_EVENT_FIELDS },
   'renewal.due': { label: 'A renewal is due (90, 60, 30, 14 and 7 days before)', fields: [...EVENT_RENEWAL_FIELDS, { key: 'daysLeft', label: 'Days left', kind: 'number' }] },
   'renewal.expired': { label: 'A renewal has expired', fields: [...EVENT_RENEWAL_FIELDS, { key: 'daysOverdue', label: 'Days overdue', kind: 'number' }] },
   'customer.hot': { label: 'A customer is flagged HOT', fields: [customer, { key: 'hotLevel', label: 'HOT level', kind: 'text' }, { key: 'customerType', label: 'Customer type', kind: 'text' }] },
@@ -84,7 +84,32 @@ export const ACTIONS: Record<string, { label: string; fields?: FieldDef[] }> = {
   project_closer: { label: 'Log projects ready to close', fields: PROJECT_FIELDS },
   notify: { label: 'Send a notification' },
   sync_watermark: { label: 'Update a sync watermark' },
+  create_task: { label: 'Create a task' },
+  set_field: { label: 'Set a case field' },
+  add_note: { label: 'Add a note' },
+  escalate: { label: 'Escalate to the Leads' },
+  flag_hot: { label: 'Make the customer HOT' },
+  send_email: { label: 'Send an email' },
+  call_webhook: { label: 'Call an outgoing webhook' },
 };
+
+// KEEP IN STEP: RecordActions and CaseFields in backend/SamSyncOrbit.SharedData/Automation/RuleValidation.cs
+/** Actions that change the record the rule fired for, so only an app event rule has them. */
+export const RECORD_ACTIONS = ['create_task', 'set_field', 'add_note', 'escalate', 'flag_hot'];
+/** The case fields a rule may set; no options means a person. */
+export const CASE_FIELDS: Record<string, { label: string; options?: string[] }> = {
+  priority: { label: 'Priority', options: ['P1', 'P2', 'P3', 'P4'] },
+  state: { label: 'State', options: ['Open', 'Awaiting Customer', 'Resolved', 'Closed'] },
+  assignedUserId: { label: 'Assigned to' },
+};
+/** The rule's trigger hands it a record (an app event). */
+export const hasRecord = (form: RuleForm) => form.triggerType === 'Event';
+/** The actions the "Add an action" list offers for this rule. */
+export const offeredActions = (form: RuleForm) =>
+  Object.keys(ACTIONS).filter((type) => type !== 'sync_watermark'
+    && (form.triggerType === 'Api' ? ['notify', 'send_email', 'call_webhook'].includes(type)
+      // An event acts on one record, not on all records at once
+      : hasRecord(form) ? !BATCH_ACTIONS.includes(type) : !RECORD_ACTIONS.includes(type)));
 
 export const OPERATORS: Record<FieldKind, [string, string][]> = {
   text: [['eq', 'is'], ['ne', 'is not'], ['contains', 'contains']],

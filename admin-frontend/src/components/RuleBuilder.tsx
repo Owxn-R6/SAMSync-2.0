@@ -3,9 +3,10 @@ import { X } from 'lucide-react';
 import { adminApi, ApiError } from '../api/adminApi';
 import { AutomationRule } from '../types';
 import {
-  Action, ACTIONS, BATCH_ACTIONS, blankForm, conditionsOf, EVENTS, filterFields, formFromRule, newCondition, parseJson, parseSample, ROLES, RuleForm,
-  Schedule, TEMPLATES, toPayload, WEEKDAYS, WORK_TYPES,
+  Action, ACTIONS, blankForm, conditionsOf, EVENTS, filterFields, formFromRule, hasRecord, newCondition, offeredActions, parseJson, parseSample, ROLES,
+  RuleForm, Schedule, TEMPLATES, toPayload, WEEKDAYS, WORK_TYPES,
 } from '../utils/ruleBuilder';
+import { ActionFields, NotifyPerson } from './ActionFields';
 import { ConditionGroup } from './ConditionGroup';
 import { InboundEndpoint } from './InboundEndpoint';
 
@@ -84,10 +85,9 @@ export const RuleBuilder: React.FC<Props> = ({ rule, onClose, onSaved, onToast }
   const trigger = (triggerType: string) => {
     setSampleText('');
     setSampleBad(false);
-    // The kinds of rule share no conditions; an API call can only notify, and an event acts on one record, not all at once
-    const actions = triggerType === 'Api'
-      ? form.actions.filter((a) => a.type === 'notify')
-      : triggerType === 'Event' ? form.actions.filter((a) => !BATCH_ACTIONS.includes(a.type)) : form.actions;
+    // The kinds of rule share no conditions, and each allows its own actions
+    const offered = offeredActions({ ...form, triggerType });
+    const actions = form.actions.filter((a) => a.type === 'sync_watermark' || offered.includes(a.type));
     change({ triggerType, triggerEventType: triggerType === 'Event' ? Object.keys(EVENTS)[0] : null, actions, options: {}, filter: null });
   };
 
@@ -345,10 +345,10 @@ export const RuleBuilder: React.FC<Props> = ({ rule, onClose, onSaved, onToast }
                           <strong>{ACTIONS[a.type]?.label ?? a.type}</strong>
                           <button type="button" className="btn btn-sm" onClick={() => action(i, null)} aria-label={`Remove action: ${ACTIONS[a.type]?.label ?? a.type}`}><X size={13} /></button>
                         </div>
-                        {a.type === 'notify' && (
+                        {(a.type === 'notify' || a.type === 'send_email') && (
                           <div className="form-grid">
                             <div className="field">
-                              <label htmlFor={`rb-title-${i}`}>Title</label>
+                              <label htmlFor={`rb-title-${i}`}>{a.type === 'send_email' ? 'Subject' : 'Title'}</label>
                               <input type="text" id={`rb-title-${i}`} maxLength={200} value={String(a.title ?? '')} onChange={(e) => action(i, { title: e.target.value })} />
                             </div>
                             <div className="field">
@@ -356,13 +356,16 @@ export const RuleBuilder: React.FC<Props> = ({ rule, onClose, onSaved, onToast }
                               <select id={`rb-audience-${i}`} value={String(a.audience ?? 'roles')} onChange={(e) => action(i, { audience: e.target.value })}>
                                 <option value="roles">Chosen roles</option>
                                 <option value="all">Everyone</option>
+                                <option value="user">A person</option>
+                                {hasRecord(form) && <option value="owner">The record&apos;s owner</option>}
                               </select>
                             </div>
                             <div className="field" style={{ gridColumn: '1 / -1' }}>
                               <label htmlFor={`rb-message-${i}`}>Message</label>
                               <input type="text" id={`rb-message-${i}`} maxLength={2000} value={String(a.message ?? '')} onChange={(e) => action(i, { message: e.target.value })} />
                             </div>
-                            {a.audience !== 'all' && (
+                            {a.audience === 'user' && <NotifyPerson action={a} index={i} onChange={(patch) => action(i, patch)} />}
+                            {(a.audience ?? 'roles') === 'roles' && (
                               <div style={{ gridColumn: '1 / -1', display: 'flex', gap: 12, flexWrap: 'wrap' }} role="group" aria-label="Roles (none ticked means Admin and Lead)">
                                 {ROLES.map((role) => {
                                   const roles = Array.isArray(a.roles) ? (a.roles as string[]) : [];
@@ -376,11 +379,14 @@ export const RuleBuilder: React.FC<Props> = ({ rule, onClose, onSaved, onToast }
                             )}
                           </div>
                         )}
+                        <ActionFields action={a} index={i} onChange={(patch) => action(i, patch)} />
                       </div>
                     ))}
                     <select aria-label="Add action" value="" onChange={(e) => e.target.value && change({ actions: [...form.actions, { type: e.target.value }] })}>
                       <option value="">Add an action...</option>
-                      {Object.entries(ACTIONS).filter(([type]) => type !== 'sync_watermark' && !has(type) && (!isApi || type === 'notify') && !(isEvent && BATCH_ACTIONS.includes(type))).map(([type, a]) => <option key={type} value={type}>{a.label}</option>)}
+                      {offeredActions(form).filter((type) => !has(type)).map((type) => <option key={type} value={type}>{ACTIONS[type].label}</option>)}
+                      {/* Owner decision (#21): shown so people know it is coming, never sent */}
+                      <option disabled>Raise or update a ServiceNow case (switched off for now)</option>
                     </select>
                   </>
                 )}

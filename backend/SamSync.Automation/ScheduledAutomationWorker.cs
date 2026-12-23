@@ -61,11 +61,16 @@ public sealed partial class ScheduledAutomationWorker(
         }
     }
 
+    // Set once the schema and built-in rules are in place: the DDL and GRANTs are not repeated on every run and request
+    private volatile bool _bootstrapped;
+
     public async Task EnsureBootstrappedAsync(CancellationToken ct)
     {
+        if (_bootstrapped) return;
         using var scope = scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
         await AutomationBootstrap.EnsureSchemaAndSeedAsync(db, logger, ct, jobLock);
+        _bootstrapped = true;
     }
 
     public async Task RunDueScheduledRulesAsync(CancellationToken ct)
@@ -76,7 +81,7 @@ public sealed partial class ScheduledAutomationWorker(
 
         using var scope = scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
-        await AutomationBootstrap.EnsureSchemaAndSeedAsync(db, logger, ct, jobLock);
+        await EnsureBootstrappedAsync(ct);
 
         var now = DateTimeOffset.UtcNow;
         var scheduledRules = await db.AutomationRules.AsNoTracking()
@@ -103,7 +108,7 @@ public sealed partial class ScheduledAutomationWorker(
     {
         using var scope = scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
-        await AutomationBootstrap.EnsureSchemaAndSeedAsync(db, logger, ct, jobLock);
+        await EnsureBootstrappedAsync(ct);
 
         var matchingRule = await db.AutomationRules.AsNoTracking()
             .FirstOrDefaultAsync(r => r.JobKey == jobName, ct);
@@ -172,7 +177,7 @@ public sealed partial class ScheduledAutomationWorker(
         var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
         try
         {
-            return await RunRuleWithAsync(db, scope.ServiceProvider.GetRequiredService<IMessageBus>(), ruleId, triggerSource, record, depth, ct);
+            return await RunRuleWithAsync(db, scope.ServiceProvider.GetRequiredService<IMessageBus>(), scope.ServiceProvider, ruleId, triggerSource, record, depth, ct);
         }
         finally
         {
@@ -183,9 +188,9 @@ public sealed partial class ScheduledAutomationWorker(
     }
 
     private async Task<PlatformAutomationJobRun> RunRuleWithAsync(
-        PlatformDbContext db, IMessageBus bus, Guid ruleId, string triggerSource, RuleRecord? record, int depth, CancellationToken ct)
+        PlatformDbContext db, IMessageBus bus, IServiceProvider services, Guid ruleId, string triggerSource, RuleRecord? record, int depth, CancellationToken ct)
     {
-        await AutomationBootstrap.EnsureSchemaAndSeedAsync(db, logger, ct, jobLock);
+        await EnsureBootstrappedAsync(ct);
 
         var rule = await db.AutomationRules.FirstOrDefaultAsync(r => r.Id == ruleId, ct)
             ?? throw new KeyNotFoundException($"Automation rule '{ruleId}' was not found.");
@@ -213,7 +218,7 @@ public sealed partial class ScheduledAutomationWorker(
 
             var (summary, publishedNotification) = rule.IsBuiltIn
                 ? await ExecuteBuiltInHandlerAsync(rule.JobKey, run.Id, rule.ConditionsJson, db, bus, ct)
-                : await ExecuteCustomActionsAsync(rule, run.Id, db, bus, ct, record);
+                : await ExecuteCustomActionsAsync(rule, run.Id, db, bus, ct, services: services, record: record);
 
             var now = DateTimeOffset.UtcNow;
             run.Status = "Succeeded";
@@ -603,19 +608,22 @@ public sealed partial class ScheduledAutomationWorker(
         return (new { integration = integrationName, watermarkUpdatedAt = now }, false);
     }
 
-    internal static async Task<(object Summary, bool PublishedNotification)> ExecuteCustomActionsAsync(
+    public static async Task<(object Summary, bool PublishedNotification)> ExecuteCustomActionsAsync(
         PlatformAutomationRule rule,
         Guid runId,
         PlatformDbContext db,
         IMessageBus bus,
         CancellationToken ct,
+        RuleSubject? subject = null,
+        IServiceProvider? services = null,
         RuleRecord? record = null)
     {
         var actionResults = new List<object>();
         var publishedNotification = false;
 
         var actionsJson = string.IsNullOrWhiteSpace(rule.ActionsJson) ? "[]" : rule.ActionsJson;
-        // Issue #30: {{customer}}, {{caseNumber}}... from the record the run is about
+        // Issue #30: {{customer}}, {{caseNumber}}... from the record the run is about, whose case or customer the record actions change
+        subject ??= record?.Subject;
         if (record is not null) actionsJson = InboundPayload.Render(actionsJson, record.Values);
         using var doc = JsonDocument.Parse(actionsJson);
         if (doc.RootElement.ValueKind == JsonValueKind.Array)
@@ -671,18 +679,45 @@ public sealed partial class ScheduledAutomationWorker(
                         var deepLink = ReadJsonString(actionEl, "deepLinkUrl");
                         var audience = ReadJsonString(actionEl, "audience")?.ToLowerInvariant() ?? "roles";
                         var roles = ReadJsonStringArray(actionEl, "roles");
+                        Guid? person = audience switch
+                        {
+                            "user" => Guid.TryParse(ReadJsonString(actionEl, "userId"), out var id) ? id : null,
+                            "owner" => subject is null ? null : (await RuleActions.OwnerOfAsync(db, subject, ct))?.Id,
+                            _ => null
+                        };
+                        if (audience is "user" or "owner" && person is null)
+                        {
+                            actionResults.Add(new { type, audience, status = "Skipped (nobody to notify)" });
+                            break;
+                        }
 
                         await bus.PublishAsync(rule.TargetApp, "samsync.automation.rule_triggered", new
                         {
                             broadcastAll = audience == "all",
-                            recipientRoles = audience == "all" ? null : (roles.Length > 0 ? roles : new[] { "Admin", "Lead" }),
+                            recipientUserId = person,
+                            recipientRoles = audience == "all" || person is not null ? null : (roles.Length > 0 ? roles : new[] { "Admin", "Lead" }),
                             title,
                             message,
-                            deepLinkUrl = deepLink
+                            deepLinkUrl = deepLink,
+                            causedByRuleId = rule.Id
                         }, ct: ct);
 
                         publishedNotification = true;
                         actionResults.Add(new { type, title, audience });
+                        break;
+                    }
+                    case "send_email" or "call_webhook":
+                    {
+                        var (result, notified) = await RuleOutsideActions.RunAsync(db, bus, services, rule, runId, actionEl, subject, dryRun: false, ct);
+                        publishedNotification |= notified;
+                        actionResults.Add(new { type, result });
+                        break;
+                    }
+                    case "create_task" or "set_field" or "add_note" or "escalate" or "flag_hot":
+                    {
+                        var (result, notified) = await RuleActions.RunAsync(db, bus, rule, actionEl, subject, dryRun: false, ct);
+                        publishedNotification |= notified;
+                        actionResults.Add(new { type, result });
                         break;
                     }
                     default:
