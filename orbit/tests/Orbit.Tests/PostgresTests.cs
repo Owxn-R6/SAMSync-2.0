@@ -169,6 +169,11 @@ CREATE TABLE platform.outbound_sync_jobs (id uuid PRIMARY KEY, connection_id uui
             asked.Group = ""; list.Add("Northwind Ltd", asked); Check("with none picked, the connector's first group is used", Group() == "Asset Intelligence: SAM Technical");
             bool refused = false; try { Do(orbit, "UPDATE platform.outbound_sync_jobs SET status = 'Pending'"); } catch (PostgresException) { refused = true; }
             Check("and ORBIT can't make it sendable", refused);
+            // Once sent, the job's external_id is the new case's ServiceNow id, and the feed gives that case the problem it was raised for
+            Do(owner, @"ALTER TABLE platform.outbound_sync_jobs ADD COLUMN external_id text; UPDATE platform.outbound_sync_jobs SET external_id = 'sys1';
+CREATE TABLE shared.cases (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), case_number text, servicenow_case_id text, is_active boolean NOT NULL DEFAULT true, archived_at timestamptz);
+INSERT INTO shared.cases (case_number, servicenow_case_id) VALUES ('CS1', 'sys1'), ('CS2', 'sys2')");
+            Check("a sent request's case carries its ORBIT problem", (string)One(owner, "SELECT string_agg(c.case_number || '=' || x.issue, ',') FROM (" + SamSyncCustomers.CaseIssues + ") x(id, issue) JOIN shared.cases c ON c.id::text = x.id") == "CS1=connector|CRM");
         }
     }
 
