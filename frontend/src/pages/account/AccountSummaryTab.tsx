@@ -97,7 +97,15 @@ export function AccountSummaryTab({ account, draft, patch, canWrite, itxmNames, 
               </select>
             </div>
             <div className="form-group">
-              <label htmlFor="acc-account-manager">Account Manager</label>
+              <label htmlFor="acc-account-manager">
+                Account Manager
+                {account.accountManagerSetLocallyAt && (
+                  <span style={{ fontSize: 12, color: 'var(--muted)', marginLeft: 6 }}
+                    title={`Set ${new Date(account.accountManagerSetLocallyAt).toLocaleString()}. ServiceNow no longer changes it.`}>
+                    (set by hand)
+                  </span>
+                )}
+              </label>
               <input id="acc-account-manager"
                 className="input"
                 disabled={!canWrite}
@@ -105,6 +113,12 @@ export function AccountSummaryTab({ account, draft, patch, canWrite, itxmNames, 
                 onChange={(e) => patch({ accountManager: e.target.value })}
               />
             </div>
+            {account.cjtContact && (
+              <div className="form-group">
+                <label htmlFor="acc-cjt-contact">CJT Contact</label>
+                <input id="acc-cjt-contact" className="input" disabled value={account.cjtContact} title="Set in ORBIT" />
+              </div>
+            )}
             <div className="form-group">
               <label htmlFor="acc-itxm">ITXM Specialist</label>
               <select

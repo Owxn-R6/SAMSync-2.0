@@ -174,7 +174,7 @@ public static class OrbitWeb
             var chosen = mode == DataMode.Live ? store : mode == DataMode.Demo ? demoStore : null;
             if (modes != null) c.Response.Headers[DataModeHeader] = mode ?? "unknown";
             string answer = chosen == null ? DataModeUnavailable
-                : await Task.Run(() => samsync ? WithSamSync(c, body, chosen, login) : chosen.Handle(body, (Visitor)c.Items["visitor"]));
+                : await Task.Run(() => samsync ? WithSamSync(c, body, chosen, login, chosen == demoStore ? demoOpen : open) : chosen.Handle(body, (Visitor)c.Items["visitor"]));
             c.Response.ContentType = "application/json; charset=utf-8"; await c.Response.WriteAsync(answer);
         });
         app.UseStaticFiles(new StaticFileOptions { FileProvider = new PhysicalFileProvider(web) });
@@ -187,8 +187,8 @@ public static class OrbitWeb
         catch (Exception) { return false; }
     }
 
-    // The same requests, with who's asking taken from SAMSync's cookie. Signing in and out are the two it handles itself
-    static string WithSamSync(HttpContext c, string body, OrbitStore store, SamSyncLogin login)
+    // The same requests, with who's asking taken from SAMSync's cookie. Signing in and out are the two it handles itself, and Source health (from, the database it reads)
+    static string WithSamSync(HttpContext c, string body, OrbitStore store, SamSyncLogin login, Npgsql.NpgsqlDataSource from)
     {
         try
         {
@@ -203,6 +203,13 @@ public static class OrbitWeb
                 string why, kind, fresh; bool done = login.ChangePassword(c.Request.Cookies[SamSyncLogin.Cookie], Json.Str(q, "old"), Json.Str(q, "pass"), out why, out kind, out fresh);
                 if (done) c.Response.Cookies.Append(SamSyncLogin.Cookie, fresh, rules);
                 return done ? "{\"ok\":true}" : Json.Write(new Dictionary<string, object> { { "ok", false }, { "code", kind }, { "error", why } });
+            }
+            // Source health: admins only, as everywhere else in ORBIT (role Admin, see Follow in OrbitStore.cs)
+            if (op == "sources")
+            {
+                var asking = login.Who(c.Request.Cookies[SamSyncLogin.Cookie]);
+                return asking == null ? "{\"ok\":false,\"code\":\"signin\",\"error\":\"You've been signed out. Sign in again.\"}"
+                    : asking.Role != "Admin" ? "{\"ok\":false,\"code\":\"denied\",\"error\":\"Only an ORBIT admin can do that.\"}" : SourceHealth.Read(from, DateTime.UtcNow);
             }
             if (op != "signin") return store.Handle(body, op == "status" ? null : login.Who(c.Request.Cookies[SamSyncLogin.Cookie]));
             // newPass is only sent when they're swapping a temporary password for their own (code "change" asks the page for it)

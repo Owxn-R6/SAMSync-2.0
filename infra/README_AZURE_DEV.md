@@ -1,8 +1,8 @@
 # SAMSync 2.0 + ORBIT — $0.00 Azure Dev Environment Runbook
 
-This guide provisions the **$0.00 Azure Dev Essentials** foundation in `uksouth` using **Azure Container Apps (Consumption, scale-to-zero)**, **Azure Database for PostgreSQL Flexible Server (`Standard_B1ms`)**, **Azure Blob Storage (`Standard_LRS`)**, and **GitHub Container Registry (`ghcr.io`)**.
+This guide provisions the **$0.00 Azure Dev Essentials** foundation in `northeurope` using **Azure Container Apps (Consumption, scale-to-zero)**, **Azure Database for PostgreSQL Flexible Server (`Standard_B1ms`)**, **Azure Blob Storage (`Standard_LRS`)**, and **GitHub Container Registry (`ghcr.io`)**.
 
-> **Important:** Stick to synthetic/demo data in your Dev Essentials subscription until migrating to your corporate Enterprise subscription (`enterprise.bicepparam`).
+> **Important:** Stick to synthetic/demo data in your Dev Essentials subscription until migrating to your corporate Enterprise subscription.
 
 ---
 
@@ -25,7 +25,7 @@ One script for dev, test and prod. `infra/main.bicep` plus `infra/env/<environme
 - Before the first `-Infrastructure -Apply` on dev, read the what-if line by line: the dev parameter file has not yet been compared with the live environment.
 - Not in Bicep yet: the Azure OpenAI account (`add-ai-summaries-dev.ps1`).
 
-The other `deploy-*`, `add-*-job` and `rollback-dev` scripts are deprecated. The steps below are the old first-time setup, kept for reference.
+The other `deploy-orbit-dev`, `add-*-job` and `rollback-dev` scripts are deprecated. The steps below are the old first-time setup, kept for reference.
 
 ---
 
@@ -46,31 +46,15 @@ az account show
 
 ---
 
-## Step 2: Deploy the $0 Azure Foundation (`infra/deploy-dev.ps1`)
+## Step 2: Deploy the Azure foundation
 
-The VPN range that the apps are locked to is not kept in the repo. Set it once before you run any `deploy-*.ps1` script (adding it to your PowerShell profile saves doing it every time). The scripts stop if it's missing, so they never deploy an app that is open to the internet:
-
-```powershell
-$env:ALLOWED_CLIENT_IP = '<corporate VPN IP>/32'
-```
-
-From `SAMSync 2.0\`:
-
-```powershell
-.\infra\deploy-dev.ps1 -RunDeprecated
-```
-
-What this does:
-1. Detects your current public IP for a temporary Dev PostgreSQL firewall rule.
-2. Prompts securely for a PostgreSQL admin password.
-3. Runs `az deployment group what-if` so you can preview every resource before creation.
-4. Deploys `main.bicep` with `dev-free.bicepparam` (`enableAcr = false`, `enableServiceBus = false`, `enableKeyVault = false`, `enablePrivateEndpoints = false`, `minReplicas = 0`).
+Run `.\infra\deploy.ps1 -Environment dev -ImageTag <tag> -Infrastructure` (see [Deploying](#deploying-infradeployps1) above). Set `$env:ALLOWED_CLIENT_IP = '<corporate VPN IP>/32'` first for a new environment: the script stops without it, so it never deploys a site that is open to the internet.
 
 ---
 
 ## Step 3: Bootstrap the 40-Table Shared PostgreSQL Database (`db/apply-db.ps1`)
 
-Using the `Postgres Host` printed at the end of Step 2:
+Using the Postgres server created in Step 2:
 
 ```powershell
 .\db\apply-db.ps1 -PostgresServerName "<your-postgres-server-name>"
@@ -87,13 +71,13 @@ This applies:
 
 1. Push the `SAMSync 2.0\` folder to a GitHub repository and wait for `.github/workflows/build-containers.yml` to publish `samsync-api:latest` and `samsync-site:latest` to `ghcr.io/<your-github-username>/`.
    *(Ensure package visibility allows ACA pull, or configure a GHCR PAT secret on the ACA apps if the repo/packages are private.)*
-2. Update `infra/dev-free.bicepparam` (`samsyncApiImage` & `samsyncSiteImage`) to point to your `ghcr.io` images and re-run `.\infra\deploy-dev.ps1`.
+2. Release the images with `.\infra\deploy.ps1 -Environment dev -ImageTag sha-<short> -Apply`.
 
 ---
 
 ## Alerts
 
-`monitoring.bicep` adds alerts for app restarts and 5xx responses, Postgres CPU, storage and failed connections, and the log daily cap at 80%. Set `$env:ALERT_EMAIL` before `deploy-dev.ps1` to have them emailed; without it they only show in the portal. To add them to an existing environment without redeploying the apps (this watches the four SAMSync apps; pass `appNames` to watch others):
+`monitoring.bicep` adds alerts for app restarts and 5xx responses, Postgres CPU, storage and failed connections, and the log daily cap at 80%. Set `$env:ALERT_EMAIL` before `deploy.ps1 -Infrastructure` to have them emailed; without it they only show in the portal. To add them to an existing environment without redeploying the apps (this watches the four SAMSync apps; pass `appNames` to watch others):
 
 ```powershell
 az deployment group create -g <resource-group> --template-file infra/monitoring.bicep `
@@ -106,7 +90,7 @@ az deployment group create -g <resource-group> --template-file infra/monitoring.
 
 On the Consumption plan every app scales to zero when nobody uses it, so the first visit of the day waits for a cold start. The user-facing apps (`ca-samsync-api-dev`, `ca-samsync-site-dev`, `ca-orbit-api-dev`, `ca-orbit-site-dev`, `ca-admin-dev`) have a cron scale rule that holds one replica from 7am to 7pm UK time, Monday to Friday. Outside that window they still scale to zero, and a request still wakes them.
 
-- **Bicep:** `keepWarmDuringWorkHours = true` in `dev-free.bicepparam`. Change the window with `workHoursStart`, `workHoursEnd` and `workHoursTimeZone`.
+- **Bicep:** `keepWarmDuringWorkHours = true` in `env/dev.bicepparam`. Change the window with `workHoursStart`, `workHoursEnd` and `workHoursTimeZone`.
 - **Live apps, no full redeploy:** run `.\infra\set-work-hours-dev.ps1`. It only changes the scale rules (each app gets a new revision). Use `-Start '0 7 * * *' -End '0 19 * * *'` to include weekends, or `-Off` to go back to scale to zero all day.
 
 A replica held up by the cron rule is billed at the active rate. One 0.25 vCPU / 0.5 GiB app warm for 12 hours on weekdays is roughly 240,000 vCPU-seconds and 475,000 GiB-seconds a month, before the monthly free grant of 180,000 vCPU-seconds and 360,000 GiB-seconds per subscription. The PDF renderer (1 vCPU / 2 GiB) and the background workers stay scale to zero.

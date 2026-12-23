@@ -67,7 +67,7 @@ function psImproved(step) {
 const CASE_DONE = /^(closed|resolved|cancel)/i;
 function psCases(step) {
   const month = step === 0, since = prStart(month);
-  const all = TH.customers.flatMap((x) => (x.cases || []).map((c) => ({ ...c, cust: x.name })));
+  const all = snCases();
   const open = all.filter((c) => !CASE_DONE.test(c.state || '')), opened = all.filter((c) => prTime(c.openedAt) >= since), closed = all.filter((c) => CASE_DONE.test(c.state || '') && prTime(c.updatedAt) >= since);
   const p1 = open.filter((c) => /^1/.test(c.priority || '')).length, oldest = open.slice().sort((a, b) => String(a.openedAt).localeCompare(String(b.openedAt))).slice(0, 5);
   // With names hidden, a case's title can still give the customer away (Extender names), so it shows the kind of problem instead

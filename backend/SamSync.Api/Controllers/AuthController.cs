@@ -26,7 +26,6 @@ public sealed class AuthController(
         "Thanks. If this email doesn't already have access, SAMSync Admins have been asked to approve it. " +
         "If you already have an account, use Sign In or Forgot password.";
     public sealed record LoginRequest(string Email, string Password, bool RememberMe = false);
-    public sealed record ClientTokenRequest(string? GrantType, string? ClientId, string? ClientSecret);
     public sealed record ChangePasswordRequest(string CurrentPassword, string NewPassword);
     public sealed record ForgotPasswordRequest(string Email);
     public sealed record SubmitAccessRequest(string FullName, string Email, string? TeamName, string RequestedRole, string? Justification);

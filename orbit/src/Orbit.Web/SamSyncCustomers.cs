@@ -41,20 +41,22 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
             try
             {
                 using (var db = data.OpenConnection())
-                    next = Build(Rows(db, Accounts), Rows(db, Contacts), Rows(db, Products), Rows(db, Ids), Rows(db, Renewals), Maybe(db, Profiles), Maybe(db, Projects), DateTime.UtcNow, Rows(db, Consultants), Maybe(db, Cases), Maybe(db, Primaries), Maybe(db, ContactTimes), Maybe(db, Hot), Maybe(db, CaseSites), Maybe(db, Cjts), Maybe(db, LocalAm));
+                    next = Build(Rows(db, Accounts), Rows(db, Contacts), Rows(db, Products), Rows(db, Ids), Rows(db, Renewals), Maybe(db, Profiles), Maybe(db, Projects), DateTime.UtcNow, Rows(db, Users), Maybe(db, Cases), Maybe(db, Primaries), Maybe(db, ContactTimes), Maybe(db, Hot), Maybe(db, CaseSites), Maybe(db, Cjts), Maybe(db, LocalAm), Maybe(db, Analysts), Maybe(db, CaseIssues));
             }
             catch (Exception e)
             {
                 var last = Latest;
                 next = new Dictionary<string, object> { { "at", last == null ? "" : last["at"] }, { "ok", false }, { "error", e is NpgsqlException ? "offline" : "fault" },
                     { "access", last == null ? new Dictionary<string, object>() : last["access"] }, { "customers", last == null ? new List<object>() : last["customers"] },
-                    { "consultants", last != null && last.ContainsKey("consultants") ? last["consultants"] : new List<object>() } };
+                    { "consultants", Kept(last, "consultants") }, { "people", Kept(last, "people") }, { "analysts", Kept(last, "analysts") } };
             }
             next["v"] = Interlocked.Increment(ref v);
             Volatile.Write(ref latest, next);
         }
         finally { Volatile.Write(ref busy, 0); }
     }
+
+    static object Kept(Dictionary<string, object> last, string key) { object o; return last != null && last.TryGetValue(key, out o) ? o : new List<object>(); }
 
     const string Accounts = "SELECT id::text, name, servicenow_account_id, account_manager, is_active, is_lapsed FROM shared.accounts WHERE archived_at IS NULL";
     // The lead contact is the one picked as primary on SAMSync's account page. servicenow_contact_id is set on those that came from ServiceNow
@@ -78,10 +80,17 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
         + " c.customer_reference, c.case_source, c.is_hot_case, c.servicenow_case_id FROM shared.cases c LEFT JOIN shared.users u ON u.id = c.assigned_user_id"
         + " WHERE c.archived_at IS NULL AND c.is_active AND (c.account_id IS NOT NULL OR c.is_vendor_case)"
         + " ORDER BY COALESCE(c.servicenow_updated_at, c.updated_at) DESC";
+    // The ORBIT problem each case was raised for: ORBIT's request (platform.record_orbit_servicenow_request, db/054) carries correlation_id 'ORBIT|<problem>',
+    // and once sent its job's external_id is the case's ServiceNow id. Separate, so without the platform grant only this is missing
+    public const string CaseIssues = "SELECT c.id::text, substring(j.payload_json ->> 'correlation_id' FROM '^ORBIT\\|(.+)$') FROM shared.cases c"
+        + " JOIN platform.outbound_sync_jobs j ON j.source_app = 'orbit' AND j.external_id IN (c.servicenow_case_id, c.case_number)"
+        + " WHERE c.archived_at IS NULL AND c.is_active AND j.payload_json ->> 'correlation_id' LIKE 'ORBIT|_%'";
     // ServiceNow's web address, from its connection in the admin console, so each case can open there. Only the address: ORBIT never reads the connection's keys
     const string CaseSites = "SELECT DISTINCT base_url FROM shared.platform_connections WHERE platform_type = 'ServiceNow' AND is_enabled AND archived_at IS NULL AND base_url IS NOT NULL";
-    // Who can be an aligned consultant: SAMSync's active Consultants and Leads, with their team
-    const string Consultants = "SELECT full_name, app_role, COALESCE(team_name, '') FROM shared.users WHERE is_active AND archived_at IS NULL AND app_role IN ('Consultant', 'Lead') ORDER BY full_name";
+    // SAMSync's active people, with their role and team: the CJT contact picker lists them all, the aligned consultant picker its Consultants and Leads
+    const string Users = "SELECT full_name, app_role, COALESCE(team_name, '') FROM shared.users WHERE is_active AND archived_at IS NULL ORDER BY full_name";
+    // Who can be a customer's Intelligence contact: SAMSync's IntelligenceAnalyst list, the one its account page and ORBIT's save (PostgresWork.Share) use
+    const string Analysts = "SELECT display_name FROM samsync.lookup_catalog WHERE category = 'IntelligenceAnalyst' AND is_active ORDER BY display_name";
     const string Products = "SELECT ap.account_id::text, p.product_name FROM shared.account_products ap JOIN shared.products p ON p.id = ap.product_id WHERE ap.archived_at IS NULL AND p.archived_at IS NULL ORDER BY p.product_name";
     const string Ids = "SELECT account_id::text, identifier_type FROM shared.account_identifiers WHERE archived_at IS NULL AND account_id IS NOT NULL AND mapping_status <> 'Ignored'";
     const string Renewals = "SELECT account_id::text, end_date FROM shared.account_renewals WHERE archived_at IS NULL AND NOT is_expired AND end_date IS NOT NULL";
@@ -131,21 +140,23 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
 
     // SAMSync's rows as ORBIT's customers. profiles and projects are null when ORBIT can't read them yet. Separate from the database, so the tests can check it
     public static Dictionary<string, object> Build(List<object[]> accounts, List<object[]> contacts, List<object[]> products, List<object[]> ids, List<object[]> renewals,
-        List<object[]> profiles, List<object[]> projects, DateTime now, List<object[]> consultants = null, List<object[]> cases = null,
+        List<object[]> profiles, List<object[]> projects, DateTime now, List<object[]> users = null, List<object[]> cases = null,
         List<object[]> primaries = null, List<object[]> contactTimes = null, List<object[]> hot = null, List<object[]> caseSites = null,
-        List<object[]> cjts = null, List<object[]> localAm = null)
+        List<object[]> cjts = null, List<object[]> localAm = null, List<object[]> analysts = null, List<object[]> caseIssues = null)
     {
         Func<object, string> s = o => (Convert.ToString(o, CultureInfo.InvariantCulture) ?? "").Trim();
         Func<object, bool> yes = o => o is bool && (bool)o;
+        Func<List<object[]>, IEnumerable<object[]>> named = rows => (rows ?? new List<object[]>()).Where(r => s(r[0]) != "");
         Func<object, string> day = o => o is DateTime ? ((DateTime)o).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : o is DateOnly ? ((DateOnly)o).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : "";
         Func<List<object[]>, ILookup<string, object[]>> by = rows => (rows ?? new List<object[]>()).ToLookup(r => s(r[0]));
         var con = by(contacts); var prod = by(products); var id = by(ids); var ren = by(renewals); var prof = by(profiles); var proj = by(projects);
         string today = now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         Func<object, string> when = o => o is DateTime ? ((DateTime)o).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture) : o is DateTimeOffset ? ((DateTimeOffset)o).UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture) : "";
         // Each open case as ORBIT shows it. Vendor cases are found by their number, which is what a ServiceNow case gives as its customer reference
+        var issueOf = named(caseIssues).Where(r => s(r[1]) != "").GroupBy(r => s(r[0])).ToDictionary(g => g.Key, g => s(g.First()[1]));
         Func<object[], Dictionary<string, object>> kase = r => new Dictionary<string, object> { { "id", s(r[1]) }, { "number", s(r[2]) }, { "title", s(r[3]) }, { "state", s(r[4]) },
             { "priority", s(r[5]) }, { "opened", when(r[6]) }, { "updated", when(r[7]) }, { "who", s(r[8]) }, { "vendor", yes(r[9]) }, { "vname", s(r[10]) }, { "ref", s(r[11]) }, { "src", s(r[12]) }, { "hot", yes(r[13]) },
-            { "url", yes(r[9]) || r.Length < 15 ? "" : CaseUrl(caseSites, s(r[14])) } };
+            { "url", yes(r[9]) || r.Length < 15 ? "" : CaseUrl(caseSites, s(r[14])) }, { "issue", issueOf.TryGetValue(s(r[1]), out var issue) ? issue : "" } };
         var open = (cases ?? new List<object[]>()).Where(r => s(r[2]) != "").ToList();
         var vendorByNumber = open.Where(r => yes(r[9])).GroupBy(r => s(r[2]), StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
         var caseBy = open.Where(r => s(r[0]) != "").ToLookup(r => s(r[0]));
@@ -209,7 +220,8 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
         }
         return new Dictionary<string, object> { { "at", now.ToString("o", CultureInfo.InvariantCulture) }, { "ok", true }, { "error", "" },
             { "access", new Dictionary<string, object> { { "profiles", profiles != null }, { "projects", projects != null }, { "cases", cases != null } } }, { "customers", list },
-            { "consultants", (consultants ?? new List<object[]>()).Where(r => s(r[0]) != "").Select(r => new object[] { s(r[0]), s(r[2]) }).ToList() } };
+            { "consultants", named(users).Where(r => s(r[1]) == "Consultant" || s(r[1]) == "Lead").Select(r => new object[] { s(r[0]), s(r[2]) }).ToList() },
+            { "people", named(users).Select(r => new object[] { s(r[0]), s(r[2]) }).ToList() }, { "analysts", named(analysts).Select(r => s(r[0])).ToList() } };
     }
 
     static readonly HashSet<string> Closed = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Completed", "Closed", "Cancelled", "Canceled", "Signed off" };

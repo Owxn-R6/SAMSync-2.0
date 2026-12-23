@@ -13,6 +13,8 @@ public static class AuthorizationPolicies
     public const string AccountsRetire = "AccountsRetire";
     /// <summary>Add or remove names on the account people lists (Intelligence Analyst, ITXM Specialist).</summary>
     public const string AccountListsManage = "AccountListsManage";
+    /// <summary>Delete an activity on an account. AccountsWrite without CJT, who never delete.</summary>
+    public const string ActivitiesDelete = "ActivitiesDelete";
 
     public const string RenewalsRead = "RenewalsRead";
     public const string RenewalsWrite = "RenewalsWrite";
@@ -52,6 +54,8 @@ public static class AuthorizationPolicies
     public const string CalendarRead = "CalendarRead";
     public const string CalendarWrite = "CalendarWrite";
     public const string CalendarManage = "CalendarManage";
+    /// <summary>Delete a calendar event. CalendarWrite without CJT, who never delete.</summary>
+    public const string CalendarDelete = "CalendarDelete";
 
     public const string UsersManage = "UsersManage";
     public const string DataQualityRead = "DataQualityRead";
@@ -110,15 +114,18 @@ public static class AuthorizationPolicies
             !ctx.User.HasClaim(ApiClientAuthService.AuthTypeClaim, ApiClientAuthService.AuthTypeApiClient)
             && (ctx.User.IsInRole(Roles.Admin) || ctx.User.IsInRole(Roles.Lead))));
 
+        // CJT (Customer Journey) manage the whole customer journey: they create and update everything, but never delete,
+        // retire or reach anything admin-only (owner decision, 23 Dec). ORBIT follows the same rule (OrbitStore.SaveEntry).
         RequireRoleOrScope(options, AccountsRead, Roles.All, "accounts:read");
-        RequireRoleOrScope(options, AccountsWrite, [Roles.Admin, Roles.Lead, Roles.Consultant, Roles.Support], "accounts:write");
+        RequireRoleOrScope(options, AccountsWrite, [Roles.Admin, Roles.Lead, Roles.Consultant, Roles.Support, Roles.Cjt], "accounts:write");
         // Deleting an account removes it from both apps, so only Admins. Retiring keeps everything for reporting.
         RequireRoleOrScope(options, AccountsDelete, [Roles.Admin], "accounts:delete");
-        RequireRoleOrScope(options, AccountsRetire, [Roles.Admin, Roles.Lead, Roles.Cjt], "accounts:retire");
+        RequireRoleOrScope(options, AccountsRetire, [Roles.Admin, Roles.Lead], "accounts:retire");
         RequireRoleOrScope(options, AccountListsManage, [Roles.Admin, Roles.Lead], "accounts:lists");
+        RequireRoleOrScope(options, ActivitiesDelete, [Roles.Admin, Roles.Lead, Roles.Consultant, Roles.Support], "accounts:write");
 
         RequireRoleOrScope(options, RenewalsRead, Roles.All, "renewals:read");
-        RequireRoleOrScope(options, RenewalsWrite, [Roles.Admin, Roles.Lead, Roles.Consultant, Roles.Support], "renewals:write");
+        RequireRoleOrScope(options, RenewalsWrite, [Roles.Admin, Roles.Lead, Roles.Consultant, Roles.Support, Roles.Cjt], "renewals:write");
         RequireRoleOrScope(options, RenewalsDelete, [Roles.Admin, Roles.Lead], "renewals:delete");
 
         RequireRoleOrScope(options, ConsultancyRead, Roles.All, "consultancy:read");
@@ -126,23 +133,23 @@ public static class AuthorizationPolicies
         RequireRoleOrScope(options, ConsultancyDelete, [Roles.Admin, Roles.Lead], "consultancy:delete");
 
         RequireRoleOrScope(options, TasksRead, Roles.All, "tasks:read");
-        RequireRoleOrScope(options, TasksWrite, [Roles.Admin, Roles.Lead, Roles.Consultant], "tasks:write");
+        RequireRoleOrScope(options, TasksWrite, [Roles.Admin, Roles.Lead, Roles.Consultant, Roles.Cjt], "tasks:write");
         RequireRoleOrScope(options, TasksDelete, [Roles.Admin, Roles.Lead], "tasks:delete");
 
         RequireRoleOrScope(options, DocumentsRead, Roles.All, "documents:read");
-        RequireRoleOrScope(options, DocumentsWrite, [Roles.Admin, Roles.Lead, Roles.Consultant], "documents:write");
+        RequireRoleOrScope(options, DocumentsWrite, [Roles.Admin, Roles.Lead, Roles.Consultant, Roles.Cjt], "documents:write");
         RequireRoleOrScope(options, DocumentsDelete, [Roles.Admin, Roles.Lead], "documents:delete");
 
         RequireRoleOrScope(options, ServersRead, Roles.All, "servers:read");
         // Servers are edited from a document's Servers tab, so the same roles as DocumentsWrite.
-        RequireRoleOrScope(options, ServersWrite, [Roles.Admin, Roles.Lead, Roles.Consultant], "servers:write");
+        RequireRoleOrScope(options, ServersWrite, [Roles.Admin, Roles.Lead, Roles.Consultant, Roles.Cjt], "servers:write");
 
         RequireRoleOrScope(options, CasesRead, Roles.All, "cases:read");
-        RequireRoleOrScope(options, CasesWrite, [Roles.Admin, Roles.Lead, Roles.Support], "cases:write");
+        RequireRoleOrScope(options, CasesWrite, [Roles.Admin, Roles.Lead, Roles.Support, Roles.Cjt], "cases:write");
         RequireRoleOrScope(options, CasesDelete, [Roles.Admin, Roles.Lead], "cases:delete");
 
         RequireRoleOrScope(options, MappingsRead, Roles.All, "mappings:read");
-        RequireRoleOrScope(options, MappingsWrite, [Roles.Admin, Roles.Lead, Roles.Support], "mappings:write");
+        RequireRoleOrScope(options, MappingsWrite, [Roles.Admin, Roles.Lead, Roles.Support, Roles.Cjt], "mappings:write");
         RequireRoleOrScope(options, MappingsDelete, [Roles.Admin, Roles.Lead], "mappings:delete");
 
 
@@ -152,11 +159,12 @@ public static class AuthorizationPolicies
         RequireRoleOrScope(options, NotesRead, Roles.All, "notes:read");
         RequireRoleOrScope(options, NotesWrite, [Roles.Admin, Roles.Lead, Roles.Consultant, Roles.Support, Roles.Cjt], "notes:write");
         // Which note can be deleted (own, or any for Admin and Lead) is checked in the repository.
-        RequireRoleOrScope(options, NotesDelete, Roles.All, "notes:delete");
+        RequireRoleOrScope(options, NotesDelete, [.. Roles.All.Except([Roles.Cjt])], "notes:delete");
 
         RequireRoleOrScope(options, CalendarRead, Roles.All, "calendar:read");
         RequireRoleOrScope(options, CalendarWrite, [Roles.Admin, Roles.Lead, Roles.Consultant, Roles.Support, Roles.Cjt], "calendar:write");
         RequireRoleOrScope(options, CalendarManage, [Roles.Admin, Roles.Lead], "calendar:manage");
+        RequireRoleOrScope(options, CalendarDelete, [Roles.Admin, Roles.Lead, Roles.Consultant, Roles.Support], "calendar:write");
 
         RequireRoleOrScope(options, AutomationManage, [Roles.Admin, Roles.Lead], "automation:write");
         RequireRoleOrScope(options, NotificationsSend, [Roles.Admin], "notifications:write");
@@ -164,6 +172,6 @@ public static class AuthorizationPolicies
         // Vendor product versions (Home page). Anyone signed in reads them; the roles that work with customers' estates
         // can sync a page from docs.flexera.com.
         RequireRoleOrScope(options, ReleasesRead, Roles.All, "releases:read");
-        RequireRoleOrScope(options, ReleasesWrite, [Roles.Admin, Roles.Lead, Roles.Consultant, Roles.Support], "releases:write");
+        RequireRoleOrScope(options, ReleasesWrite, [Roles.Admin, Roles.Lead, Roles.Consultant, Roles.Support, Roles.Cjt], "releases:write");
     }
 }

@@ -61,6 +61,8 @@ static class StoreTests
         Check("only SAM Technical can raise one, not even another team's admin or somebody who can only look", send(bad, oli).Code == "denied" && send(look, ann).Code == "denied" && send(form("Contoso Ltd", crm), oli).Code == "signin" && sn.Made == 0);
         Func<string, object, bool> refused = (k, v) => { var q = form("Contoso Ltd", crm); q[k] = v; return send(q, eve).Code == "bad"; };
         Check("a form that isn't right is refused before anything is sent", refused("priority", "9 - Whatever") && refused("group", "Everyone") && refused("title", "  ") && refused("msg", "") && refused("issue", "<script>") && refused("issue", "connector|") && refused("key", "") && sn.Made == 0);
+        var cy = who("cy", "CJT", "Customer Journey"); var cq = form("Contoso Ltd", crm); cq["token"] = ask(cy, new object[] { "op", "enter" }).Text("token"); cq["priority"] = "9 - Whatever";
+        Check("CJT may raise one too: only the form stops this one", send(cq, cy).Code == "bad" && sn.Made == 0);
         Check("a customer ORBIT has no ServiceNow account for is refused", raise("Nobody Ltd", crm).Code == "account" && sn.Made == 0);
         var a = raise("Contoso Ltd", crm); string first = a.Text("case", "number");
         Check("a case is raised and kept with ServiceNow's own number", a.Ok && Regex.IsMatch(first, "^CS[0-9]{7}$") && a.Text("case", "state") == "New" && a.Yes("practice") && !a.Yes("linked") && Json.Str(kept("Contoso Ltd", crm), "by") == "eve" && sn.Made == 1);
@@ -385,6 +387,11 @@ static class StoreTests
         Check("a team ORBIT doesn't know gives nobody SAM Technical's rights", new[] { "", null, "SAM Technicall", "Not SAM Technical", "SAM Technical, Delivery" }.All(x => enter(who("t", "Support", x)).Text("me", "home") == ""));
         var eve = who("eve", "Consultant", "Delivery"); string eves = enter(eve).Text("token");
         Check("everyday roles can do everyday work, and no more", !enter(eve).Yes("me", "view") && save(eve, eves, "am", "X Ltd", "Zoe").Ok && save(eve, eves, "cust", "X Ltd", With()).Code == "denied" && save(eve, eves, "rules", "X Ltd", With()).Code == "denied" && save(eve, eves, "raised", "X Ltd", With("k", "1")).Code == "denied");
+        var cy = who("cy", "CJT", "Customer Journey"); string cys = enter(cy).Text("token");
+        Check("CJT change every team's customer work, but not customers, connections, colours or people", !enter(cy).Yes("me", "view") && !enter(cy).Yes("me", "admin")
+            && save(cy, cys, "rules", "X Ltd", With("target", 80, "days", 30)).Ok && save(cy, cys, "align", "X Ltd", "Cy").Ok && save(cy, cys, "am", "X Ltd", "Zoe").Ok
+            && new[] { "cust", "plats", "looks" }.All(s => save(cy, cys, s, "X Ltd", With()).Code == "denied") && save(cy, cys, "cust", "X Ltd", null).Code == "denied"
+            && ask(cy, new object[] { "op", "people", "token", cys }).Code == "denied");
         eve = who("eve", "Consultant", "SAM Technical"); Check("a new team there works here straight away, without signing in again", save(eve, eves, "align", "X Ltd", "Eve").Ok);
         eve = who("eve", "Admin", "SAM Technical"); Check("so does becoming an admin", ask(eve, new object[] { "op", "sync", "token", eves }).Yes("me", "admin") && save(eve, eves, "cust", "Y Ltd", With("plats", new string[0])).Ok);
         eve = who("eve", "ReadOnly", "SAM Technical"); Check("and losing it", save(eve, eves, "cust", "Y Ltd", null).Code == "denied" && !ask(eve, new object[] { "op", "sync", "token", eves }).Yes("me", "admin"));
@@ -455,9 +462,10 @@ static class StoreTests
         foreach (string op in List("people", "person", "reset", "active")) Check("non-admin refused: " + op, Ask("op", op, "token", pri, "id", id, "name", "Priya Shah", "user", "pshah", "home", "cjt", "admin", true, "on", true).Code == "denied");
         Check("non-admin cannot add customers", Save(pri, "cust", "X Ltd", With("am", "")).Code == "denied");
         Check("non-admin cannot change platforms", Save(pri, "plats", "X Ltd", List("a")).Code == "denied");
-        Check("other teams cannot change health rules", Save(pri, "rules", "X Ltd", With("target", 10, "days", 30)).Code == "denied");
-        Check("other teams cannot change the consultant", Save(pri, "align", "X Ltd", "Me").Code == "denied");
-        Check("other teams cannot raise cases", Save(pri, "raised", "X Ltd", With("a", With())).Code == "denied");
+        // Priya is CJT, who may change every team's customer work (owner decision, 23 Dec). Other teams can't: see Console
+        Check("CJT can change health rules", Save(pri, "rules", "X Ltd", With("target", 10, "days", 30)).Ok);
+        Check("CJT can change the consultant", Save(pri, "align", "X Ltd", "Me").Ok);
+        Check("a page can't save a case, CJT included", Save(pri, "raised", "X Ltd", With("a", With())).Code == "denied");
         Check("anybody can change the account manager", Save(pri, "am", "X Ltd", "Jo Bell").Ok);
         Check("made-up store refused", Save(kim, "people", "x", "y").Code == "bad");
         Check("a logo must be a picture", Save(kim, "logos", "x", "javascript:alert(1)").Code == "bad");

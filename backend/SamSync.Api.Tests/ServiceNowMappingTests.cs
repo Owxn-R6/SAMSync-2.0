@@ -27,7 +27,7 @@ public sealed class ServiceNowMappingTests
         var pendingId = Guid.NewGuid();
         db.AccountIdentifiers.Add(new SharedAccountIdentifier
         {
-            Id = pendingId, IdentifierType = "servicenow_account_id", IdentifierValue = "sn-acct-1", ExternalName = "Jaguar Land Rover", MappingStatus = "Pending"
+            Id = pendingId, IdentifierType = "servicenow_account_id", IdentifierValue = "sn-acct-1", ExternalName = "Fabrikam", MappingStatus = "Pending"
         });
         await db.SaveChangesAsync();
         var repo = new PostgresSamSyncRepository(db, new StubMessageBus(), new NoOpOutboundSyncDispatcher());
@@ -35,8 +35,8 @@ public sealed class ServiceNowMappingTests
         var result = (await repo.UpdateMappingAsync(pendingId.ToString(), new ServiceNowAccountMapping { CreateAccount = true }, Actor))!;
 
         var account = await db.Accounts.AsNoTracking().SingleAsync();
-        Assert.Equal(("Jaguar Land Rover", "sn-acct-1", true), (account.Name, account.ServicenowAccountId, account.IsActive));
-        Assert.Equal(("Mapped", account.Id.ToString(), "Jaguar Land Rover"), (result.Status, result.MappedAccountId, result.MappedAccountName));
+        Assert.Equal(("Fabrikam", "sn-acct-1", true), (account.Name, account.ServicenowAccountId, account.IsActive));
+        Assert.Equal(("Mapped", account.Id.ToString(), "Fabrikam"), (result.Status, result.MappedAccountId, result.MappedAccountName));
         Assert.Equal(account.Id, (await db.AccountIdentifiers.AsNoTracking().SingleAsync()).AccountId);
         Assert.Null((await db.ConnectionDatasets.AsNoTracking().SingleAsync()).LastPolledAt);
         Assert.Equal(1, await db.AuditLogs.CountAsync(a => a.Action == "AccountCreatedFromMapping"));
@@ -57,31 +57,31 @@ public sealed class ServiceNowMappingTests
         db.PlatformConnections.Add(sn);
         db.ConnectorRecords.Add(new SharedConnectorRecord
         {
-            Id = Guid.NewGuid(), ConnectionId = sn.Id, PlatformType = "ServiceNow", DatasetKey = "accounts", ExternalId = "9647d67a",
-            PayloadJson = """{"sys_id":{"value":"9647d67a","display_value":"9647d67a"},"number":{"value":"ACCT0082272","display_value":"ACCT0082272"}}"""
+            Id = Guid.NewGuid(), ConnectionId = sn.Id, PlatformType = "ServiceNow", DatasetKey = "accounts", ExternalId = "sn-sys-0001",
+            PayloadJson = """{"sys_id":{"value":"sn-sys-0001","display_value":"sn-sys-0001"},"number":{"value":"ACCT0000001","display_value":"ACCT0000001"}}"""
         });
-        var oldCustomer = new SharedAccount { Id = Guid.NewGuid(), Name = "JLR (old)", IsActive = true };
-        var newCustomer = new SharedAccount { Id = Guid.NewGuid(), Name = "Jaguar Land Rover", IsActive = true };
+        var oldCustomer = new SharedAccount { Id = Guid.NewGuid(), Name = "Fabrikam (old)", IsActive = true };
+        var newCustomer = new SharedAccount { Id = Guid.NewGuid(), Name = "Fabrikam", IsActive = true };
         db.Accounts.AddRange(oldCustomer, newCustomer);
-        var sysIdRow = new SharedAccountIdentifier { Id = Guid.NewGuid(), AccountId = oldCustomer.Id, IdentifierType = "servicenow_account_id", IdentifierValue = "9647d67a", ExternalName = "Jaguar Land Rover Ltd", MappingStatus = "Mapped" };
+        var sysIdRow = new SharedAccountIdentifier { Id = Guid.NewGuid(), AccountId = oldCustomer.Id, IdentifierType = "servicenow_account_id", IdentifierValue = "sn-sys-0001", ExternalName = "Fabrikam Ltd", MappingStatus = "Mapped" };
         db.AccountIdentifiers.AddRange(
             sysIdRow,
-            new SharedAccountIdentifier { Id = Guid.NewGuid(), AccountId = oldCustomer.Id, IdentifierType = "servicenow_acct_number", IdentifierValue = "ACCT0082272", ExternalName = "Jaguar Land Rover Ltd", MappingStatus = "Mapped" },
+            new SharedAccountIdentifier { Id = Guid.NewGuid(), AccountId = oldCustomer.Id, IdentifierType = "servicenow_acct_number", IdentifierValue = "ACCT0000001", ExternalName = "Fabrikam Ltd", MappingStatus = "Mapped" },
             // Another platform's ID for another customer: never on the ServiceNow page
-            new SharedAccountIdentifier { Id = Guid.NewGuid(), AccountId = newCustomer.Id, IdentifierType = "snow_atlas_tenant_id", IdentifierValue = "8b671476", ExternalName = "Eco-Online", MappingStatus = "Mapped" });
+            new SharedAccountIdentifier { Id = Guid.NewGuid(), AccountId = newCustomer.Id, IdentifierType = "snow_atlas_tenant_id", IdentifierValue = "tenant-0001", ExternalName = "Northwind Traders", MappingStatus = "Mapped" });
         await db.SaveChangesAsync();
         var repo = new PostgresSamSyncRepository(db, new StubMessageBus(), new NoOpOutboundSyncDispatcher());
 
         var row = Assert.Single(await repo.GetMappingsAsync());
-        Assert.Equal(("ACCT0082272", "Jaguar Land Rover Ltd"), (row.ServiceNowId, row.ServiceNowAccountName));
+        Assert.Equal(("ACCT0000001", "Fabrikam Ltd"), (row.ServiceNowId, row.ServiceNowAccountName));
 
         // The page sends back the number it shows: the row stays keyed on the sys_id, and the hidden number follows the mapping
         row.MappedAccountId = newCustomer.Id.ToString();
         var saved = (await repo.UpdateMappingAsync(row.Id, row, Actor))!;
-        Assert.Equal("ACCT0082272", saved.ServiceNowId);
+        Assert.Equal("ACCT0000001", saved.ServiceNowId);
         db.ChangeTracker.Clear();
         var ids = await db.AccountIdentifiers.AsNoTracking().Where(i => i.IdentifierType.StartsWith("servicenow_")).ToListAsync();
-        Assert.Equal("9647d67a", ids.Single(i => i.Id == sysIdRow.Id).IdentifierValue);
+        Assert.Equal("sn-sys-0001", ids.Single(i => i.Id == sysIdRow.Id).IdentifierValue);
         Assert.All(ids, i => Assert.Equal(newCustomer.Id, i.AccountId));
     }
 
