@@ -169,14 +169,25 @@ public class SnowAtlas : IDisposable
         return Items(Get("/api/appmanagement/tenants/" + TenantPath + "/clients")).Where(x => { string t = Json.Str(x, "applicationType"); return t == "" || t == "0" || Same(t, "extender"); }).ToList();
     }
     List<Dictionary<string, object>> Connectors() { return Items(Get("/api/saas/system-management/v1/connectors")); }
-    // The customer's own Snow Atlas platform licences, for SAMSync's account products (issue #435).
-    // CAREFUL: Flexera documents no API for these (checked 23 Dec 2026: https://docs-snow.flexera.com/snow-atlas-api/resources/sam-core-apis
-    // has /api/sam/v1/licenses, but that is the software licences a customer manages in SAM, not what they bought from Snow).
-    // So this address is a placeholder only the made-up Snow Atlas answers, and it is only asked when ReadLicences is on
-    public const string LicencesPath = "/api/sam/platform/v1/licenses";
+    // Licences, for SAMSync's account products (issue #435). Flexera's "SAM: Licenses" API v1.8.0, scope sam.license.r:
+    // https://github.com/SnowSoftware/snowatlas-integrations/blob/main/api_specifications/licenses.yaml
+    // CAREFUL: these are every licence record the customer manages in SAM, not only their Snow Atlas platform subscription,
+    // which Flexera documents no API for. So it's only read when ReadLicences is on
+    public const string LicencesPath = "/api/sam/v1/licenses";
+    List<Dictionary<string, object>> Licences()
+    {
+        var all = new List<Dictionary<string, object>>();
+        for (int page = 1; page <= ListPages; page++)
+        {
+            var r = Get(LicencesPath + "?page_size=" + ListSize + "&page_number=" + page);
+            var list = Items(r); all.AddRange(list);
+            int? pages = Json.Int(Json.Dict(r as Dictionary<string, object>, "pagination"), "total_pages");
+            if (list.Count == 0 || (pages != null ? page >= pages : list.Count < ListSize)) break;
+        }
+        return all;
+    }
     // Off unless the caller turns it on: SAMSync's connector does for the made-up Snow Atlas, and for real tenants only with SNOW_ATLAS_LICENCES_ENABLED
     public bool ReadLicences;
-    List<Dictionary<string, object>> Licences() { return Items(Get(LicencesPath)); }
     string ContainerHealth(Dictionary<string, object> app) { return Json.Str(Get("/api/sam/containers/health/v1/connectors/" + Uri.EscapeDataString(Json.Str(app, "clientId"))) as Dictionary<string, object>, "status"); }
     static bool IsContainer(Dictionary<string, object> app) { return Same(Json.Str(app, "applicationType"), "containeragent"); }
     // The first of these fields that has a value, or null
@@ -333,8 +344,8 @@ public class SnowAtlas : IDisposable
         // 5. Platform licences: reference, product, quantity and dates only. SAMSync turns each into a product on the account
         if (ReadLicences) Part(errors, "licences", () =>
         {
-            s["licences"] = Licences().Select(x => new Dictionary<string, object> { { "ref", First(x, "licenseKey", "reference", "id") }, { "product", First(x, "productName", "name") },
-                { "quantity", Json.Int(x, "quantity") ?? Json.Int(x, "capacity") }, { "start", First(x, "startDate") }, { "end", First(x, "endDate", "expiryDate") } }).ToList();
+            s["licences"] = Licences().Select(x => new Dictionary<string, object> { { "ref", First(x, "id") }, { "product", First(x, "productDescription", "sku") },
+                { "quantity", Json.Int(x, "quantity") }, { "start", First(x, "subscriptionValidFrom", "purchaseDate") }, { "end", First(x, "subscriptionValidTo") } }).ToList();
         });
 
         // 6. Agent versions. Last, because it can take the most calls

@@ -6,6 +6,9 @@
 --   - samsync.account_profiles: where the device count came from (device_count_source, 'SnowAtlas'
 --     or empty for typed by hand) and when (device_count_set_at). A count typed by hand is never
 --     replaced by Snow Atlas.
+--   - Owner decision (23 Dec): device counts of exactly 1000 that were never set by hand or by Snow
+--     Atlas (no source, no set date) are the old New account form's default, so they are cleared and
+--     Snow Atlas fills them where it can. A 1000 typed by hand after this script has a set date and stays.
 --   - The automation engine may write the products, renewals and profile fields it fills.
 -- =============================================================================
 
@@ -20,6 +23,10 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_account_products_source_ref
 
 ALTER TABLE samsync.account_profiles ADD COLUMN IF NOT EXISTS device_count_source text;
 ALTER TABLE samsync.account_profiles ADD COLUMN IF NOT EXISTS device_count_set_at timestamptz;
+
+UPDATE samsync.account_profiles
+SET device_count = NULL, updated_at = now()
+WHERE device_count = 1000 AND device_count_source IS NULL AND device_count_set_at IS NULL;
 
 DO $$
 BEGIN
