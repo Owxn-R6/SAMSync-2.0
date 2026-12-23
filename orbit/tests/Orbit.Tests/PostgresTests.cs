@@ -280,6 +280,7 @@ GRANT SELECT ON shared.accounts, orbit.platform_checks TO " + login);
 total_device_count int NOT NULL DEFAULT 0, tech_health_score numeric(5,2), breakdown_json jsonb NOT NULL DEFAULT '{}'::jsonb, health_json jsonb, UNIQUE (account_id, metric_date, source_platform));
 CREATE TABLE orbit.account_settings (account_id uuid PRIMARY KEY REFERENCES shared.accounts(id), target_pct int, reporting_days int, logo_png text, updated_by_user_id uuid, updated_at timestamptz NOT NULL DEFAULT now());
 CREATE TABLE orbit.intel_service (account_id uuid NOT NULL REFERENCES shared.accounts(id), month text NOT NULL, record jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now(), updated_by_user_id uuid, PRIMARY KEY (account_id, month));
+INSERT INTO shared.accounts (name) VALUES ('Pair Ltd'), ('Pair Ltd');
 INSERT INTO orbit.account_metrics_daily (account_id, metric_date, source_platform, total_device_count, breakdown_json) VALUES ('11111111-1111-1111-1111-111111111111', '2026-12-15', 'SnowAtlas', 400, '{""platformCheckId"": ""p""}');
 GRANT SELECT, INSERT, UPDATE ON orbit.account_metrics_daily, orbit.account_settings TO " + login + "; GRANT SELECT, INSERT, UPDATE, DELETE ON orbit.intel_service TO " + login);
             Do(owner, "DELETE FROM orbit.configurations WHERE config_key = 'orbit.workspace'");   // Moved leaves only part of one: start afresh
@@ -308,8 +309,8 @@ GRANT SELECT, INSERT, UPDATE ON orbit.account_metrics_daily, orbit.account_setti
             work.Write(blob, new[] { own("rules", null, null), own("logos", "\"\"", null), own("service", null, null) });
             owned = work.ReadOwned();
             Check("and each can be cleared", Json.Dict(owned, "rules").Count == 0 && Json.Dict(owned, "logos").Count == 0 && Json.Dict(owned, "service").Count == 0);
-            bool refused = false; try { work.Write(blob, new[] { new Done { Action = "Saved", What = "a test", Customer = "Twin Ltd", Own = new OwnChange { Store = "logos", Value = "\"\"" } } }); } catch (NotShared) { refused = true; }
-            Check("a name two SAMSync customers share saves nothing", refused && (long)One(owner, "SELECT count(*) FROM orbit.account_settings s JOIN shared.accounts a ON a.id = s.account_id WHERE a.name = 'Twin Ltd'") == 0);
+            bool refused = false; try { work.Write(blob, new[] { new Done { Action = "Saved", What = "a test", Customer = "Pair Ltd", Own = new OwnChange { Store = "logos", Value = "\"\"" } } }); } catch (NotShared) { refused = true; }
+            Check("a name two SAMSync customers share saves nothing", refused && (long)One(owner, "SELECT count(*) FROM orbit.account_settings s JOIN shared.accounts a ON a.id = s.account_id WHERE a.name = 'Pair Ltd'") == 0);
         }
     }
 
