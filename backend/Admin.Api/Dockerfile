@@ -23,6 +23,9 @@ COPY backend/SamSyncOrbit.Auth/ backend/SamSyncOrbit.Auth/
 COPY backend/SamSyncOrbit.Connectors/ backend/SamSyncOrbit.Connectors/
 COPY backend/SamSyncOrbit.Documents/ backend/SamSyncOrbit.Documents/
 COPY backend/Admin.Api/ backend/Admin.Api/
+# Import (#403) compiles SAMSync's own validation rules in (see Admin.Api.csproj), so copy just those files.
+COPY backend/SamSync.Api/Models/Entities.cs backend/SamSync.Api/Models/AccountFieldOptions.cs backend/SamSync.Api/Models/
+COPY backend/SamSync.Api/Data/AccountItemValidation.cs backend/SamSync.Api/Data/HotCustomerRules.cs backend/SamSync.Api/Data/
 RUN RID=$([ "$TARGETARCH" = "arm64" ] && echo "linux-arm64" || echo "linux-x64") && \
     dotnet publish backend/Admin.Api/Admin.Api.csproj -c Release -r "$RID" --no-self-contained -o /app/publish /p:UseAppHost=false /p:PublishReadyToRun=true
 
