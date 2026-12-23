@@ -41,20 +41,22 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
             try
             {
                 using (var db = data.OpenConnection())
-                    next = Build(Rows(db, Accounts), Rows(db, Contacts), Rows(db, Products), Rows(db, Ids), Rows(db, Renewals), Maybe(db, Profiles), Maybe(db, Projects), DateTime.UtcNow, Rows(db, Consultants), Maybe(db, Cases), Maybe(db, Primaries), Maybe(db, ContactTimes), Maybe(db, Hot), Maybe(db, CaseSites), Maybe(db, Cjts), Maybe(db, LocalAm));
+                    next = Build(Rows(db, Accounts), Rows(db, Contacts), Rows(db, Products), Rows(db, Ids), Rows(db, Renewals), Maybe(db, Profiles), Maybe(db, Projects), DateTime.UtcNow, Rows(db, Users), Maybe(db, Cases), Maybe(db, Primaries), Maybe(db, ContactTimes), Maybe(db, Hot), Maybe(db, CaseSites), Maybe(db, Cjts), Maybe(db, LocalAm), Maybe(db, Analysts));
             }
             catch (Exception e)
             {
                 var last = Latest;
                 next = new Dictionary<string, object> { { "at", last == null ? "" : last["at"] }, { "ok", false }, { "error", e is NpgsqlException ? "offline" : "fault" },
                     { "access", last == null ? new Dictionary<string, object>() : last["access"] }, { "customers", last == null ? new List<object>() : last["customers"] },
-                    { "consultants", last != null && last.ContainsKey("consultants") ? last["consultants"] : new List<object>() } };
+                    { "consultants", Kept(last, "consultants") }, { "people", Kept(last, "people") }, { "analysts", Kept(last, "analysts") } };
             }
             next["v"] = Interlocked.Increment(ref v);
             Volatile.Write(ref latest, next);
         }
         finally { Volatile.Write(ref busy, 0); }
     }
+
+    static object Kept(Dictionary<string, object> last, string key) { object o; return last != null && last.TryGetValue(key, out o) ? o : new List<object>(); }
 
     const string Accounts = "SELECT id::text, name, servicenow_account_id, account_manager, is_active, is_lapsed FROM shared.accounts WHERE archived_at IS NULL";
     // The lead contact is the one picked as primary on SAMSync's account page. servicenow_contact_id is set on those that came from ServiceNow
@@ -80,8 +82,10 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
         + " ORDER BY COALESCE(c.servicenow_updated_at, c.updated_at) DESC";
     // ServiceNow's web address, from its connection in the admin console, so each case can open there. Only the address: ORBIT never reads the connection's keys
     const string CaseSites = "SELECT DISTINCT base_url FROM shared.platform_connections WHERE platform_type = 'ServiceNow' AND is_enabled AND archived_at IS NULL AND base_url IS NOT NULL";
-    // Who can be an aligned consultant: SAMSync's active Consultants and Leads, with their team
-    const string Consultants = "SELECT full_name, app_role, COALESCE(team_name, '') FROM shared.users WHERE is_active AND archived_at IS NULL AND app_role IN ('Consultant', 'Lead') ORDER BY full_name";
+    // SAMSync's active people, with their role and team: the CJT contact picker lists them all, the aligned consultant picker its Consultants and Leads
+    const string Users = "SELECT full_name, app_role, COALESCE(team_name, '') FROM shared.users WHERE is_active AND archived_at IS NULL ORDER BY full_name";
+    // Who can be a customer's Intelligence contact: SAMSync's IntelligenceAnalyst list, the one its account page and ORBIT's save (PostgresWork.Share) use
+    const string Analysts = "SELECT display_name FROM samsync.lookup_catalog WHERE category = 'IntelligenceAnalyst' AND is_active ORDER BY display_name";
     const string Products = "SELECT ap.account_id::text, p.product_name FROM shared.account_products ap JOIN shared.products p ON p.id = ap.product_id WHERE ap.archived_at IS NULL AND p.archived_at IS NULL ORDER BY p.product_name";
     const string Ids = "SELECT account_id::text, identifier_type FROM shared.account_identifiers WHERE archived_at IS NULL AND account_id IS NOT NULL AND mapping_status <> 'Ignored'";
     const string Renewals = "SELECT account_id::text, end_date FROM shared.account_renewals WHERE archived_at IS NULL AND NOT is_expired AND end_date IS NOT NULL";
@@ -131,12 +135,13 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
 
     // SAMSync's rows as ORBIT's customers. profiles and projects are null when ORBIT can't read them yet. Separate from the database, so the tests can check it
     public static Dictionary<string, object> Build(List<object[]> accounts, List<object[]> contacts, List<object[]> products, List<object[]> ids, List<object[]> renewals,
-        List<object[]> profiles, List<object[]> projects, DateTime now, List<object[]> consultants = null, List<object[]> cases = null,
+        List<object[]> profiles, List<object[]> projects, DateTime now, List<object[]> users = null, List<object[]> cases = null,
         List<object[]> primaries = null, List<object[]> contactTimes = null, List<object[]> hot = null, List<object[]> caseSites = null,
-        List<object[]> cjts = null, List<object[]> localAm = null)
+        List<object[]> cjts = null, List<object[]> localAm = null, List<object[]> analysts = null)
     {
         Func<object, string> s = o => (Convert.ToString(o, CultureInfo.InvariantCulture) ?? "").Trim();
         Func<object, bool> yes = o => o is bool && (bool)o;
+        Func<List<object[]>, IEnumerable<object[]>> named = rows => (rows ?? new List<object[]>()).Where(r => s(r[0]) != "");
         Func<object, string> day = o => o is DateTime ? ((DateTime)o).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : o is DateOnly ? ((DateOnly)o).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : "";
         Func<List<object[]>, ILookup<string, object[]>> by = rows => (rows ?? new List<object[]>()).ToLookup(r => s(r[0]));
         var con = by(contacts); var prod = by(products); var id = by(ids); var ren = by(renewals); var prof = by(profiles); var proj = by(projects);
@@ -209,7 +214,8 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
         }
         return new Dictionary<string, object> { { "at", now.ToString("o", CultureInfo.InvariantCulture) }, { "ok", true }, { "error", "" },
             { "access", new Dictionary<string, object> { { "profiles", profiles != null }, { "projects", projects != null }, { "cases", cases != null } } }, { "customers", list },
-            { "consultants", (consultants ?? new List<object[]>()).Where(r => s(r[0]) != "").Select(r => new object[] { s(r[0]), s(r[2]) }).ToList() } };
+            { "consultants", named(users).Where(r => s(r[1]) == "Consultant" || s(r[1]) == "Lead").Select(r => new object[] { s(r[0]), s(r[2]) }).ToList() },
+            { "people", named(users).Select(r => new object[] { s(r[0]), s(r[2]) }).ToList() }, { "analysts", named(analysts).Select(r => s(r[0])).ToList() } };
     }
 
     static readonly HashSet<string> Closed = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Completed", "Closed", "Cancelled", "Canceled", "Signed off" };

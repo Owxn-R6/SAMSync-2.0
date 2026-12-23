@@ -38,8 +38,10 @@ static class SamSyncTests
         Check("with their ServiceNow ID, account manager and contacts, lead contact first", fab != null && Json.Str(fab, "sn") == "ACC0020001" && Json.Str(fab, "am") == "Sam Hill" && ((List<object[]>)fab["contacts"]).Select(p => (string)p[0]).SequenceEqual(new[] { "Lee Lead", "Ann Other" }));
         var lead = ((List<object[]>)fab["contacts"])[0];
         Check("the main contact is marked, and so is a contact that came from ServiceNow", (bool)lead[2] && (bool)lead[3] && !(bool)((List<object[]>)fab["contacts"])[1][3]);
-        var cons = (List<object[]>)SamSyncCustomers.Build(accounts, contacts, products, ids, renewals, null, null, now,
-            Rows(new object[] { "Carl Consultant", "Consultant", "SAM Technical" }, new object[] { "", "Lead", "" }, new object[] { "Lena Lead", "Lead", null }))["consultants"];
+        var pickers = SamSyncCustomers.Build(accounts, contacts, products, ids, renewals, null, null, now,
+            Rows(new object[] { "Carl Consultant", "Consultant", "SAM Technical" }, new object[] { "", "Lead", "" }, new object[] { "Lena Lead", "Lead", null }, new object[] { "Cara Journey", "User", "Customer Journey" }),
+            analysts: Rows(new object[] { "Ivy Analyst" }, new object[] { " " }));
+        var cons = (List<object[]>)pickers["consultants"];
         // Open cases: Fabrikam's own ServiceNow case pointing at a Flexera case with no account, a vendor case on Alpine's account, and one with no number
         var t1 = new DateTime(2026, 12, 14, 10, 0, 0, DateTimeKind.Utc);
         var cases = Rows(
@@ -58,6 +60,9 @@ static class SamSyncTests
             !Customers(only).Any(c => c.ContainsKey("cases")) && !(bool)((Dictionary<string, object>)only["access"])["cases"]);
         Check("SAMSync's consultants come too, with their team, and nameless ones don't", cons.Count == 2 && (string)cons[0][0] == "Carl Consultant" && (string)cons[0][1] == "SAM Technical" && (string)cons[1][1] == ""
             && ((List<object[]>)only["consultants"]).Count == 0);
+        var ppl = (List<object[]>)pickers["people"];
+        Check("the pickers come from SAMSync: every active person with their team, and its Intelligence analysts (F0)", ppl.Count == 3 && ppl.Any(p => (string)p[0] == "Cara Journey" && (string)p[1] == "Customer Journey")
+            && ((List<string>)pickers["analysts"]).SequenceEqual(new[] { "Ivy Analyst" }) && ((List<object[]>)only["people"]).Count == 0 && ((List<string>)only["analysts"]).Count == 0);
         Check("products and IDs become ORBIT's platforms, and connectors don't", string.Join(",", (List<string>)fab["plats"]) == "Snow Atlas" && string.Join(",", (List<string>)list[0]["plats"]) == "SLM / SPE,Flexera One");
         Check("their next renewal is the soonest one still to come", Json.Str(fab, "renews") == "2027-03-31");
         Check("without the profile and project grant it says so, and sends no guesses", !Json.Bool(Json.Dict(only, "access"), "profiles") && !Json.Bool(Json.Dict(only, "access"), "projects") && !fab.ContainsKey("intel") && !fab.ContainsKey("projects") && Json.Bool(only, "ok"));

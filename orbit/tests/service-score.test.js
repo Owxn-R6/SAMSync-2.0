@@ -3,7 +3,7 @@ const assert = require('assert'), fs = require('fs'), path = require('path'), vm
 
 const E = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const names = ['Fabrikam Inc', 'Contoso Ltd', 'Proseware', 'Woodgrove Bank', 'Tailspin Toys', 'Northwind Traders', 'Wide World Importers', 'Adventure Works'];
-const all = names.map((n) => ({ n, th: { devices: 200, reporting: 180, reportingPct: 90 } }));
+const all = names.map((n) => ({ n, th: { devices: 200, reporting: 180, reportingPct: 90 }, contacts: [['Lee Lead', 'IT Manager', true]] }));
 const page = {
   E, S: {}, ME: { name: 'Marcus Lee', home: 'intel', areas: ['intel'], admin: false, view: false }, CSET: {}, CSET0: {}, RBANDS: ['r', 'a', 'g'], EASE: '', console,
   allCust: () => all, isManaged: (c) => !!(page.CSET[c.n] || {}).intel, healthLvl: (s) => (s >= 75 ? 'g' : s >= 50 ? 'a' : 'r'), plural: (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`, ic: () => '',
@@ -74,6 +74,11 @@ for (const low of [false, true]) for (const n of open) {
     assert(!low || (w.list.length === 1 && !deck.some((s) => s.k === 'risk') && deck.some((s) => s.k === 'trust')), `${n}: no licence numbers while too few devices are reporting`);
   }
   c.th = th;
+}
+{ // Who can be given a job: the customer's own contacts (SAMSync's, F0) and the analyst, never made-up people
+  const c = page.find(open[0]), w = { list: null, picks: {}, next: '', held: false, i: 0, step: 0 }, d = run('wsDeck(c0, w0)', { c0: c, w0: w }).find((s) => s.k === 'decide');
+  w.picks[w.list[0].k] = { yes: true, who: '', when: '' }; const html = d.html(0);
+  assert(html.includes('data-v="Lee Lead"') && !html.includes('Priya Shah'), "the workshop offers the customer's contacts");
 }
 // Settled only with a name and a date, or a no
 for (const [p, want] of [[undefined, false], [{ yes: true, who: 'A', when: '' }, false], [{ yes: true, who: '', when: today }, false], [{ yes: true, who: 'A', when: today }, true], [{ yes: false }, true]]) assert.strictEqual(run('wsSet(p0)', { p0: p }), want);

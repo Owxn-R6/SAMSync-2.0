@@ -10,13 +10,13 @@
    The frame, headings and lists are Present's (present.js and present.css) */
 
 // SAMPLE: everything in WS_DATA and WS_WORDS is made up, until ORBIT reads licences from Snow
-// people: who the customer can give a job to · saved: [months ago, what, how much], oldest first, each confirmed by the customer · cost: what each agreement costs a year
+// saved: [months ago, what, how much], oldest first, each confirmed by the customer · cost: what each agreement costs a year
 const WS_DATA = {
-  'Fabrikam Inc': { people: ['Priya Shah', 'Daniel Brooks'], saved: [[9, 'Microsoft 365 E3', 9600], [6, 'Creative Cloud', 7400], [3, 'Visio Plan 2', 5200], [1, 'Power BI Pro', 9200]], cost: { 'Microsoft Enterprise Agreement': 186000, 'Adobe VIP': 41200 } },
-  'Contoso Ltd': { people: ['Sarah Jones', 'Tom Becker'], saved: [[10, 'Acrobat Pro', 6100], [4, 'Microsoft 365 E3', 12800]], cost: { 'Adobe VIP': 64000 } },
-  Proseware: { people: ['Amira Khan', 'Josh Reid'], saved: [[8, 'Visio Plan 2', 4300], [2, 'Microsoft 365 E5', 11900]], cost: { 'VMware Enterprise Plus': 52000, 'Microsoft Enterprise Agreement': 148000 } },
-  'Woodgrove Bank': { people: ['Helen Marsh', 'Omar Aziz'], saved: [[10, 'Oracle Database', 38000], [7, 'Microsoft 365 E5', 21500], [4, 'Creative Cloud', 8200], [1, 'IBM MQ', 14600]], cost: {} },
-  'Adventure Works': { people: ['Leah Grant', 'Paul Whitley'], saved: [[7, 'Microsoft 365 E3', 5400], [2, 'Acrobat Pro', 2100]], cost: { 'Adobe VIP': 23500 } },
+  'Fabrikam Inc': { saved: [[9, 'Microsoft 365 E3', 9600], [6, 'Creative Cloud', 7400], [3, 'Visio Plan 2', 5200], [1, 'Power BI Pro', 9200]], cost: { 'Microsoft Enterprise Agreement': 186000, 'Adobe VIP': 41200 } },
+  'Contoso Ltd': { saved: [[10, 'Acrobat Pro', 6100], [4, 'Microsoft 365 E3', 12800]], cost: { 'Adobe VIP': 64000 } },
+  Proseware: { saved: [[8, 'Visio Plan 2', 4300], [2, 'Microsoft 365 E5', 11900]], cost: { 'VMware Enterprise Plus': 52000, 'Microsoft Enterprise Agreement': 148000 } },
+  'Woodgrove Bank': { saved: [[10, 'Oracle Database', 38000], [7, 'Microsoft 365 E5', 21500], [4, 'Creative Cloud', 8200], [1, 'IBM MQ', 14600]], cost: {} },
+  'Adventure Works': { saved: [[7, 'Microsoft 365 E3', 5400], [2, 'Acrobat Pro', 2100]], cost: { 'Adobe VIP': 23500 } },
 };
 // Each product in the customer's words: [why it matters, the question, what goes in the notes]
 const WS_WORDS = {
@@ -111,7 +111,7 @@ function wsEnding(r, d, step) {
 const wsPick = (on, k, v, l) => `<button class="ws-chip" data-wspick="${k}" data-v="${E(v)}" aria-pressed="${on}">${E(l)}</button>`;
 const wsDateBox = (k, v) => `<input class="ws-in" type="date" data-wsin="${k}" min="${svIso()}" aria-label="Another date" value="${E(v)}">`;
 function wsDecide(r, d, w, s) {
-  const x = w.list[s], p = w.picks[x.k], who = [...d.people, r.who], by = wsBy();
+  const x = w.list[s], p = w.picks[x.k], who = [...new Set((r.c.contacts || []).map((p) => p[0]).concat(r.who))], by = wsBy();
   return `${psHead(`Decision ${s + 1} of ${w.list.length}`, E(x.ask))}<p class="ws-why"><span class="pill ${E(x.tag[1])}">${E(x.tag[0])}</span>${E(x.why)}</p>
     <div class="ws-ans"><button data-wsans="1" class="yes" aria-pressed="${!!(p && p.yes)}">Yes, let's do it</button><button data-wsans="" aria-pressed="${!!(p && !p.yes)}">No, leave it</button></div>
     <div class="ws-then">${!p ? '' : p.yes ? `<div class="card ws-plan"><div><h3>Who will do it?</h3><div class="ws-chips">${who.map((v) => wsPick(p.who === v, 'who', v, v === r.who ? `${v}, Softcat` : v)).join('')}<input class="ws-in" data-wsin="who" placeholder="Someone else" aria-label="Someone else" maxlength="60" value="${who.includes(p.who) ? '' : E(p.who)}"></div></div>
