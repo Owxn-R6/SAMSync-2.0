@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { ClosedCasesRow } from '../../components/ClosedCasesRow';
+import { MineToggle } from '../../components/MineToggle';
 import { SortFilterHead } from '../../components/TableControls';
 import { VendorRef } from '../../components/VendorRef';
 import { useSamSyncData } from '../../context/SamSyncDataContext';
@@ -10,12 +11,22 @@ import { useAccountCases } from './accountHooks';
 /** All of the customer's cases; closed ones behind a row that shows them. */
 export function AccountCasesTab({ cases: accountCases }: { cases: ReturnType<typeof useAccountCases> }) {
   const { cases } = useSamSyncData();
-  const { myCases, shownCases, showClosed, setShowClosed, table } = accountCases;
+  const { myCases, listed, shownCases, showClosed, setShowClosed, showVendor, setShowVendor, vendorHidden, table } = accountCases;
   return (
     <div className="card">
       <div className="card-header">
         <h3>Cases</h3>
-        {showClosed && myCases.some((c) => !c.isActive) && (
+        {myCases.some((c) => c.isVendorCase) && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            {vendorHidden > 0 && (
+              <span style={{ fontSize: 12.5, color: 'var(--muted)' }}>
+                {vendorHidden} vendor case{vendorHidden === 1 ? '' : 's'} hidden
+              </span>
+            )}
+            <MineToggle id="account-show-vendor-cases" label="Show vendor cases" checked={showVendor} onChange={setShowVendor} />
+          </div>
+        )}
+        {showClosed && listed.some((c) => !c.isActive) && (
           <button type="button" className="btn" onClick={() => setShowClosed(false)}>
             Hide closed cases
           </button>
@@ -56,7 +67,7 @@ export function AccountCasesTab({ cases: accountCases }: { cases: ReturnType<typ
                 </tr>
               ))}
               <ClosedCasesRow
-                count={showClosed ? 0 : myCases.length - shownCases.length}
+                count={showClosed ? 0 : listed.length - shownCases.length}
                 colSpan={accountCaseColumns.length}
                 onShow={() => setShowClosed(true)}
               />

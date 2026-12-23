@@ -6,6 +6,7 @@ import type { SupportCase } from '../../types';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const fetchWithFallback = vi.fn();
+vi.mock('../../auth/RoleContext', () => ({ useRole: () => ({ user: { id: 'u1' } }) }));
 vi.mock('../../api/client', () => ({ fetchWithFallback: (...args: unknown[]) => fetchWithFallback(...args) }));
 
 const { useAccountCases, useHotHistory, usePeopleLists, useProductCatalog, useSaveShortcut } = await import('./accountHooks');
@@ -134,6 +135,21 @@ describe('useAccountCases', () => {
     expect(h.latest().table.rows.map((c) => c.id)).toEqual(['c1']);
     await act(async () => h.latest().setShowClosed(true));
     expect(h.latest().table.rows.map((c) => c.id).sort()).toEqual(['c1', 'c2']);
+    h.unmount();
+  });
+
+  it('hides vendor cases until shown, counting the hidden open ones (#419)', async () => {
+    window.localStorage.clear();
+    const vendor = { ...kase('v1', 'a1', true), isVendorCase: true } as SupportCase;
+    const closedVendor = { ...kase('v2', 'a1', false), isVendorCase: true } as SupportCase;
+    const h = renderHook(() => useAccountCases([...cases, vendor, closedVendor], 'a1'), {});
+    await h.ready;
+    expect(h.latest().table.rows.map((c) => c.id)).toEqual(['c1']);
+    expect(h.latest().vendorHidden).toBe(1);
+    await act(async () => h.latest().setShowVendor(true));
+    expect(h.latest().table.rows.map((c) => c.id).sort()).toEqual(['c1', 'v1']);
+    expect(h.latest().vendorHidden).toBe(0);
+    expect(window.localStorage.getItem('samsync_show_vendor_cases:u1')).toBe('1');
     h.unmount();
   });
 });
