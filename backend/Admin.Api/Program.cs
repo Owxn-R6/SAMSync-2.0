@@ -58,6 +58,7 @@ if (usePostgres)
         builder.Services.AddSingleton(new Admin.Api.Controllers.DemoDatabase(() => new PlatformDbContext(
             new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(demoConnection).Options)));
     builder.Services.AddHostedService<DocumentStudioSeederHostedService>();
+    builder.Services.AddHostedService<DatasetPollRunWorker>();
     builder.Services.AddAuthentication(AdminSignedCookieAuthHandler.SchemeName)
         .AddScheme<AuthenticationSchemeOptions, AdminSignedCookieAuthHandler>(AdminSignedCookieAuthHandler.SchemeName, _ => { });
 }

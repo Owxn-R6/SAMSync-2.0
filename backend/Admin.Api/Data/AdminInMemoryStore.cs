@@ -39,6 +39,8 @@ public sealed class AdminInMemoryStore
     public List<PlatformOutboundSyncJob> OutboundSyncJobs { get; }
     public List<ServiceNowCodeMapping> ServiceNowCodeMappings { get; } = [];
     public List<ServiceNowAutoRaise> ServiceNowAutoRaise { get; } = [];
+    public List<PlatformDatasetPollRun> DatasetPollRuns { get; } = [];
+    public List<PlatformDatasetPollRunItem> DatasetPollRunItems { get; } = [];
     /// <summary>Made-up case records in the shape the ServiceNow connector stores.</summary>
     public List<string> ServiceNowCaseRecords { get; } =
     [

@@ -989,6 +989,38 @@ public sealed class PlatformBulkImportBatch
     public Guid? UndoneByUserId { get; set; }
 }
 
+/// <summary>Issue #451 (db/078): one "Poll all now" run, done in the background by DatasetPollRunWorker.</summary>
+public sealed class PlatformDatasetPollRun
+{
+    public Guid Id { get; set; }
+    /// <summary>queued, running, finished or failed.</summary>
+    public string Status { get; set; } = "queued";
+    public Guid? ActorUserId { get; set; }
+    public string TriggeredBy { get; set; } = string.Empty;
+    public int Attempts { get; set; }
+    public string? ErrorMessage { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset? StartedAt { get; set; }
+    public DateTimeOffset? HeartbeatAt { get; set; }
+    public DateTimeOffset? FinishedAt { get; set; }
+}
+
+/// <summary>Issue #451 (db/078): one data set in a poll run, in polling order.</summary>
+public sealed class PlatformDatasetPollRunItem
+{
+    public Guid RunId { get; set; }
+    public int Position { get; set; }
+    public Guid DatasetId { get; set; }
+    public string? DatasetKey { get; set; }
+    public Guid? ConnectionId { get; set; }
+    /// <summary>queued, running, succeeded, failed or skipped.</summary>
+    public string Status { get; set; } = "queued";
+    public int RecordCount { get; set; }
+    public string? Message { get; set; }
+    public DateTimeOffset? StartedAt { get; set; }
+    public DateTimeOffset? FinishedAt { get; set; }
+}
+
 public sealed class ServiceNowCodeMapping
 {
     public string Field { get; set; } = string.Empty;

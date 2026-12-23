@@ -371,13 +371,11 @@ public sealed class ConnectionDatasetsController(IServiceProvider services) : Co
 
     public sealed record PollAllPayload(List<Guid>? DatasetIds);
 
-    public sealed record PollAllItem(Guid DatasetId, string? DatasetKey, Guid? ConnectionId, bool Succeeded, string Status, int PolledCount, string Message);
-
     public const int MaxPollAll = 200;
 
     /// <summary>
-    /// "Poll all now" for the data sets on screen (issue #421). One at a time through the engine's own per-dataset poll, so its
-    /// rate limit and circuit breaker apply to each; a connection that hits either is left alone for the rest of the run.
+    /// "Poll all now" for the data sets on screen (issues #421, #451). Answers at once: DatasetPollRunWorker polls them one at a
+    /// time in the background, in this order. Only one run at a time; asking again while one is going returns that run.
     /// Polling only reads: nothing is sent to ServiceNow (outbound jobs are a separate, blocked path).
     /// </summary>
     [HttpPost("datasets/poll-all")]
@@ -392,110 +390,110 @@ public sealed class ConnectionDatasetsController(IServiceProvider services) : Co
         if (db is not null && !autoClient.IsConfigured) return AutoEngineUnavailable();
 
         var now = DateTimeOffset.UtcNow;
+        var run = new PlatformDatasetPollRun { Id = Guid.NewGuid(), ActorUserId = CurrentAdminId(), TriggeredBy = CurrentActor(), CreatedAt = now };
+        var items = ids.Select((id, i) => new PlatformDatasetPollRunItem { RunId = run.Id, Position = i, DatasetId = id }).ToList();
         var audit = new SharedAuditLog
         {
             Id = Guid.NewGuid(),
-            ActorUserId = CurrentAdminId(),
+            ActorUserId = run.ActorUserId,
             SourceApp = "admin",
             Action = "ConnectionDatasetsPollAll",
             EntitySchema = "shared",
             EntityTable = "connection_datasets",
-            DiffJson = JsonSerializer.Serialize(new { count = ids.Count, datasetIds = ids }, JsonOptions),
+            DiffJson = JsonSerializer.Serialize(new { runId = run.Id, count = ids.Count, datasetIds = ids }, JsonOptions),
             OccurredAt = now,
         };
-        var results = new List<PollAllItem>();
 
+        if (db is null)
+        {
+            // Local demo store: the simulated polls are instant, so the run is finished before this answers
+            var store = services.GetRequiredService<AdminInMemoryStore>();
+            lock (store.SyncRoot)
+            {
+                store.AuditLogs.Insert(0, audit);
+                foreach (var item in items)
+                {
+                    var ds = store.ConnectionDatasets.FirstOrDefault(d => d.Id == item.DatasetId);
+                    var conn = ds is null ? null : store.Connections.FirstOrDefault(c => c.Id == ds.ConnectionId && c.ArchivedAt == null);
+                    (item.DatasetKey, item.ConnectionId, item.StartedAt) = (ds?.DatasetKey, conn?.Id, now);
+                    var skip = DatasetPollRunWorker.SkipReason(ds?.IsEnabled, conn?.IsEnabled, conn?.CircuitState);
+                    if (skip is not null)
+                    {
+                        DatasetPollRunWorker.Done(item, "skipped", 0, skip);
+                        continue;
+                    }
+                    var r = SimulateDemoDatasetPoll(conn!, ds!, now);
+                    DatasetPollRunWorker.Done(item, r.Succeeded ? "succeeded" : "failed", r.PolledCount, r.Message);
+                }
+                run.StartedAt = now;
+                DatasetPollRunWorker.Close(run, items, "finished", null);
+                store.DatasetPollRuns.Add(run);
+                store.DatasetPollRunItems.AddRange(items);
+            }
+            return Accepted(new { alreadyRunning = false, run = PollRunView(run, items) });
+        }
+
+        if (await ActivePollRunAsync(db, ct) is { } active) return Ok(new { alreadyRunning = true, run = active });
+
+        db.DatasetPollRuns.Add(run);
+        db.DatasetPollRunItems.AddRange(items);
+        db.AuditLogs.Add(audit);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is Npgsql.PostgresException { SqlState: Npgsql.PostgresErrorCodes.UniqueViolation })
+        {
+            // Another admin (or replica) started one a moment ago: the one-active-run index refused this one
+            db.ChangeTracker.Clear();
+            return Ok(new { alreadyRunning = true, run = await ActivePollRunAsync(db, ct) });
+        }
+        return Accepted(new { alreadyRunning = false, run = PollRunView(run, items) });
+    }
+
+    /// <summary>The latest poll-all run with each data set's progress, or null when there has never been one.</summary>
+    [HttpGet("datasets/poll-all")]
+    public async Task<IActionResult> GetPollAll(CancellationToken ct)
+    {
+        var db = services.GetService<PlatformDbContext>();
         if (db is null)
         {
             var store = services.GetRequiredService<AdminInMemoryStore>();
             lock (store.SyncRoot)
             {
-                store.AuditLogs.Insert(0, audit);
-                foreach (var id in ids)
-                {
-                    var ds = store.ConnectionDatasets.FirstOrDefault(d => d.Id == id);
-                    var conn = ds is null ? null : store.Connections.FirstOrDefault(c => c.Id == ds.ConnectionId && c.ArchivedAt == null);
-                    var skip = SkipReason(ds?.IsEnabled, conn?.IsEnabled, conn?.CircuitState);
-                    if (skip is not null)
-                    {
-                        results.Add(new PollAllItem(id, ds?.DatasetKey, conn?.Id, false, "Skipped", 0, skip));
-                        continue;
-                    }
-                    var r = SimulateDemoDatasetPoll(conn!, ds!, now);
-                    results.Add(new PollAllItem(id, r.DatasetKey, r.ConnectionId, r.Succeeded, r.Status, r.PolledCount, r.Message));
-                }
-            }
-            return Ok(PollAllSummary(results));
-        }
-
-        // Saved first, so the request is on record even if the polls take a while
-        db.AuditLogs.Add(audit);
-        await db.SaveChangesAsync(ct);
-
-        var rows = (await db.ConnectionDatasets.AsNoTracking()
-                .Where(d => ids.Contains(d.Id))
-                .Join(db.PlatformConnections.AsNoTracking().Where(c => c.ArchivedAt == null), d => d.ConnectionId, c => c.Id,
-                    (d, c) => new { d.Id, d.DatasetKey, d.IsEnabled, d.ConnectionId, ConnEnabled = c.IsEnabled, c.CircuitState })
-                .ToListAsync(ct))
-            .ToDictionary(r => r.Id);
-        var leftAlone = new Dictionary<Guid, string>();
-        string? engineDown = null;
-
-        foreach (var id in ids)
-        {
-            rows.TryGetValue(id, out var row);
-            var skip = engineDown
-                ?? (row is not null && leftAlone.TryGetValue(row.ConnectionId, out var why) ? why : null)
-                ?? SkipReason(row?.IsEnabled, row?.ConnEnabled, row?.CircuitState);
-            if (skip is not null)
-            {
-                results.Add(new PollAllItem(id, row?.DatasetKey, row?.ConnectionId, false, "Skipped", 0, skip));
-                continue;
-            }
-
-            try
-            {
-                var json = await autoClient.PollDatasetJsonAsync(id, CurrentActor(), ct);
-                var node = string.IsNullOrWhiteSpace(json) ? null : JsonNode.Parse(json) as JsonObject;
-                var item = new PollAllItem(id, row!.DatasetKey, row.ConnectionId,
-                    (bool?)node?["succeeded"] ?? false,
-                    (string?)node?["status"] ?? "Unknown",
-                    (int?)node?["polledCount"] ?? 0,
-                    (string?)node?["message"] ?? "");
-                results.Add(item);
-                if ((bool?)node?["rateLimited"] == true)
-                    leftAlone[row.ConnectionId] = "Skipped: this connection reached its rate limit.";
-                else if (string.Equals((string?)node?["circuitState"], "Open", StringComparison.OrdinalIgnoreCase))
-                    leftAlone[row.ConnectionId] = "Skipped: this connection's circuit breaker opened.";
-            }
-            catch (AdminAutoEngineHttpException ex)
-            {
-                results.Add(new PollAllItem(id, row!.DatasetKey, row.ConnectionId, false, "Failed", 0, $"The engine answered HTTP {ex.StatusCode}."));
-            }
-            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
-            {
-                // The engine can't be reached: trying the rest would only wait out the same timeout again and again
-                engineDown = "Skipped: the engine could not be reached.";
-                results.Add(new PollAllItem(id, row!.DatasetKey, row.ConnectionId, false, "Failed", 0, "The engine could not be reached."));
+                var last = store.DatasetPollRuns.MaxBy(r => r.CreatedAt);
+                return Ok(new { run = last is null ? null : PollRunView(last, store.DatasetPollRunItems.Where(i => i.RunId == last.Id).OrderBy(i => i.Position).ToList()) });
             }
         }
 
-        return Ok(PollAllSummary(results));
+        var run = await db.DatasetPollRuns.AsNoTracking().OrderByDescending(r => r.CreatedAt).FirstOrDefaultAsync(ct);
+        return Ok(new { run = run is null ? null : await PollRunViewAsync(db, run, ct) });
     }
 
-    private static string? SkipReason(bool? datasetEnabled, bool? connectionEnabled, string? circuitState) =>
-        datasetEnabled is null || connectionEnabled is null ? "Skipped: data set not found."
-        : datasetEnabled == false || connectionEnabled == false ? "Skipped: switched off."
-        : string.Equals(circuitState, "Open", StringComparison.OrdinalIgnoreCase) ? "Skipped: circuit breaker is open; test the connection first."
-        : null;
-
-    private static object PollAllSummary(List<PollAllItem> results) => new
+    private static async Task<object?> ActivePollRunAsync(PlatformDbContext db, CancellationToken ct)
     {
-        requested = results.Count,
-        succeeded = results.Count(r => r.Succeeded),
-        failed = results.Count(r => !r.Succeeded && r.Status != "Skipped"),
-        skipped = results.Count(r => r.Status == "Skipped"),
-        results,
+        var run = await db.DatasetPollRuns.AsNoTracking().FirstOrDefaultAsync(r => r.Status == "queued" || r.Status == "running", ct);
+        return run is null ? null : await PollRunViewAsync(db, run, ct);
+    }
+
+    private static async Task<object> PollRunViewAsync(PlatformDbContext db, PlatformDatasetPollRun run, CancellationToken ct) =>
+        PollRunView(run, await db.DatasetPollRunItems.AsNoTracking().Where(i => i.RunId == run.Id).OrderBy(i => i.Position).ToListAsync(ct));
+
+    private static object PollRunView(PlatformDatasetPollRun run, List<PlatformDatasetPollRunItem> items) => new
+    {
+        run.Id,
+        run.Status,
+        run.TriggeredBy,
+        run.ErrorMessage,
+        run.CreatedAt,
+        run.StartedAt,
+        run.FinishedAt,
+        requested = items.Count,
+        done = items.Count(i => i.Status is "succeeded" or "failed" or "skipped"),
+        succeeded = items.Count(i => i.Status == "succeeded"),
+        failed = items.Count(i => i.Status == "failed"),
+        skipped = items.Count(i => i.Status == "skipped"),
+        results = items.Select(i => new { i.DatasetId, i.DatasetKey, i.ConnectionId, i.Status, polledCount = i.RecordCount, i.Message, i.StartedAt, i.FinishedAt }),
     };
 
     [HttpPost("{id:guid}/poll")]

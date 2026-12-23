@@ -68,6 +68,8 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
     public DbSet<ServiceNowCodeMapping> ServiceNowCodeMappings => Set<ServiceNowCodeMapping>();
     public DbSet<ServiceNowAutoRaise> ServiceNowAutoRaise => Set<ServiceNowAutoRaise>();
     public DbSet<PlatformBulkImportBatch> BulkImportBatches => Set<PlatformBulkImportBatch>();
+    public DbSet<PlatformDatasetPollRun> DatasetPollRuns => Set<PlatformDatasetPollRun>();
+    public DbSet<PlatformDatasetPollRunItem> DatasetPollRunItems => Set<PlatformDatasetPollRunItem>();
 
     /// <summary>Issue #30: set by the automation engine while a rule runs, so the events its changes raise carry the rule (loop protection).
     /// The context is pooled: whoever sets these clears them.</summary>
@@ -436,6 +438,18 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
             e.ToTable("bulk_import_batches", "platform");
             e.HasKey(x => x.Id);
             e.Property(x => x.ChangesJson).HasColumnType("jsonb");
+        });
+
+        modelBuilder.Entity<PlatformDatasetPollRun>(e =>
+        {
+            e.ToTable("dataset_poll_runs", "platform");
+            e.HasKey(x => x.Id);
+        });
+
+        modelBuilder.Entity<PlatformDatasetPollRunItem>(e =>
+        {
+            e.ToTable("dataset_poll_run_items", "platform");
+            e.HasKey(x => new { x.RunId, x.Position });
         });
 
         modelBuilder.Entity<PlatformOutboundSyncJob>(e =>
