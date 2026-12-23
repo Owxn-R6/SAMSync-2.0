@@ -218,7 +218,7 @@ ALTER TABLE shared.accounts ADD COLUMN account_manager text, ADD COLUMN created_
 CREATE TABLE samsync.lookup_catalog (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), category text NOT NULL, code text NOT NULL, display_name text NOT NULL, is_active boolean NOT NULL DEFAULT true, UNIQUE (category, code));
 CREATE TABLE samsync.account_profiles (account_id uuid PRIMARY KEY REFERENCES shared.accounts(id) ON DELETE CASCADE, is_managed_service boolean NOT NULL DEFAULT false, intel_analyst_user_id uuid REFERENCES shared.users(id), intel_analyst_lookup_id uuid REFERENCES samsync.lookup_catalog(id),
  created_by_user_id uuid REFERENCES shared.users(id), updated_at timestamptz NOT NULL DEFAULT now(), updated_by_user_id uuid REFERENCES shared.users(id), archived_at timestamptz);
-CREATE TABLE samsync.consultancy_projects (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), account_id uuid NOT NULL REFERENCES shared.accounts(id), consultant_user_id uuid REFERENCES shared.users(id), project_name text NOT NULL, status_code text NOT NULL DEFAULT 'New',
+CREATE TABLE samsync.consultancy_projects (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), account_id uuid NOT NULL REFERENCES shared.accounts(id), consultant_user_id uuid REFERENCES shared.users(id), project_name text NOT NULL, status_code text NOT NULL DEFAULT 'New', work_type_code text,
  created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(), updated_by_user_id uuid REFERENCES shared.users(id), archived_at timestamptz);
 INSERT INTO shared.accounts (name) VALUES ('Twin Ltd'), ('Twin Ltd');
 INSERT INTO samsync.lookup_catalog (category, code, display_name) VALUES ('IntelligenceAnalyst', 'ian', 'Ian Analyst'), ('IntelligenceAnalyst', 'kim', 'Kim Test');
