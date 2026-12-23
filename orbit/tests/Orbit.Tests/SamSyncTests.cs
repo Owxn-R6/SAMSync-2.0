@@ -129,6 +129,14 @@ static class SamSyncTests
         Check("and not again once it has", ask(new object[] { "op", "sync", "token", t, "srev", 1 })["samsync"] == null);
         Check("nobody signed out gets it", ask(new object[] { "op", "sync", "token", "nope", "srev", 0 })["samsync"] == null);
         Check("the reader only ever reads", !File.ReadAllText(Source("src", "Orbit.Web", "SamSyncCustomers.cs")).Split('"').Where((s, i) => i % 2 == 1).Any(s => System.Text.RegularExpressions.Regex.IsMatch(s, @"\b(INSERT|UPDATE|DELETE|TRUNCATE|DROP|ALTER|GRANT|CREATE)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)));
+
+        Section("Source health from the admin console's connections");
+        var none = SourceHealth.Build(null, now);
+        Check("when ORBIT can't read the connections yet, it says so with nothing made up", Json.Bool(none, "ok") && !Json.Bool(none, "read") && Json.List(none, "sources").Count == 0);
+        var health = Json.List(SourceHealth.Build(Rows(new object[] { "ServiceNow", true, false, now.AddHours(-1) }, new object[] { "ServiceNow", true, true, null }, new object[] { "SnowAtlas", false, true, now }), now), "sources");
+        Check("per type, in name order: turned on, failing (only those on) and the newest sync",
+            string.Join("|", health.Select(x => Json.Str(x, "type") + Json.Str(x, "on") + Json.Str(x, "off") + Json.Str(x, "failing") + Json.Str(x, "last"))) == "ServiceNow2012026-12-15T08:00:00Z|SnowAtlas010");
+        Check("Source health only ever reads", !File.ReadAllText(Source("src", "Orbit.Web", "SourceHealth.cs")).Split('"').Where((s, i) => i % 2 == 1).Any(s => System.Text.RegularExpressions.Regex.IsMatch(s, @"\b(INSERT|UPDATE|DELETE|DROP|ALTER|GRANT|TRUNCATE)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)));
     }
 
     // A file in ORBIT's source, found by walking up from where the tests run

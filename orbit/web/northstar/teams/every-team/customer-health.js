@@ -42,7 +42,8 @@ document.addEventListener('click', (e) => {
    tags(c) what's wrong · side(c) the words on the right */
 function healthPage(T) {
   const H = T.health, way = H.worst === 'high' ? -1 : 1;
-  const rows = CUST.slice().sort((a, b) => way * (H.score(a) - H.score(b))).map((c) => ({ n: c.n, show: H.show ? H.show(c) : H.score(c), band: H.band(c), tags: H.tags(c), side: H.side(c), open: 'data-open' }));
+  // Only those this team has a number for: a real customer has none until their source is connected
+  const rows = allCust().filter((c) => H.score(c) != null).sort((a, b) => way * (H.score(a) - H.score(b))).map((c) => ({ n: c.n, show: H.show ? H.show(c) : H.score(c), band: H.band(c), tags: H.tags(c), side: H.side(c), open: 'data-open' }));
   return `<div class="teampage" style="--tc:${T.c}">${menuHead(T, 'health', H.line)}
     ${T.note ? `<div class="note reveal" style="--i:1">${ic('plug')}<span>${T.note}</span></div>` : ''}
     ${ranked(rows, H.words)}</div>`;
