@@ -94,7 +94,7 @@
                                         },
                                         {
                                             "key":  "connectors",
-                                            "name":  "Connectors",
+                                            "name":  "SaaS and cloud connectors",
                                             "max":  15,
                                             "got":  15,
                                             "note":  "1 connector working"
@@ -291,7 +291,7 @@
                                         },
                                         {
                                             "key":  "connectors",
-                                            "name":  "Connectors",
+                                            "name":  "SaaS and cloud connectors",
                                             "max":  15,
                                             "got":  15,
                                             "note":  "1 connector working"
@@ -513,7 +513,7 @@
                                         },
                                         {
                                             "key":  "connectors",
-                                            "name":  "Connectors",
+                                            "name":  "SaaS and cloud connectors",
                                             "max":  15,
                                             "got":  5,
                                             "note":  "2 of 3 not working fully"
@@ -727,7 +727,7 @@
                                         },
                                         {
                                             "key":  "connectors",
-                                            "name":  "Connectors",
+                                            "name":  "SaaS and cloud connectors",
                                             "max":  15,
                                             "got":  15,
                                             "note":  "1 connector working"
@@ -877,7 +877,7 @@
                                         },
                                         {
                                             "key":  "connectors",
-                                            "name":  "Connectors",
+                                            "name":  "SaaS and cloud connectors",
                                             "max":  15,
                                             "got":  11.2,
                                             "note":  "1 of 2 not working fully"
@@ -1109,7 +1109,7 @@
                                         },
                                         {
                                             "key":  "connectors",
-                                            "name":  "Connectors",
+                                            "name":  "SaaS and cloud connectors",
                                             "max":  15,
                                             "got":  null,
                                             "note":  "No connectors: not counted"
@@ -1255,7 +1255,7 @@
                                         },
                                         {
                                             "key":  "connectors",
-                                            "name":  "Connectors",
+                                            "name":  "SaaS and cloud connectors",
                                             "max":  15,
                                             "got":  11.2,
                                             "note":  "1 of 2 not working fully"
@@ -1443,7 +1443,7 @@
                                         },
                                         {
                                             "key":  "connectors",
-                                            "name":  "Connectors",
+                                            "name":  "SaaS and cloud connectors",
                                             "max":  15,
                                             "got":  13.1,
                                             "note":  "1 of 4 not working fully"
@@ -1651,7 +1651,7 @@
                                         },
                                         {
                                             "key":  "connectors",
-                                            "name":  "Connectors",
+                                            "name":  "SaaS and cloud connectors",
                                             "max":  15,
                                             "got":  15,
                                             "note":  "3 connectors working"

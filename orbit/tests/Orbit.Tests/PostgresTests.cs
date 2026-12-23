@@ -330,6 +330,9 @@ GRANT SELECT ON shared.products, shared.account_identifiers TO " + login + "; GR
             Check("a platform SAMSync has no product for is refused, and nothing is saved", save("Fabrikam Ltd", new List<string> { "Aternity" }).Contains("no product for Aternity") && (string)One(owner, Has) == "Flexera One,Snow Atlas Core");
             Do(owner, "INSERT INTO shared.account_identifiers (account_id, identifier_type) VALUES ('22222222-2222-2222-2222-222222222222', 'snow_atlas_tenant_id')");
             Check("one that comes from an ID SAMSync keeps can't be taken off here", save("Fabrikam Ltd", new List<string> { "Flexera One" }).Contains("comes from an ID kept in SAMSync") && (string)One(owner, Has) == "Flexera One,Snow Atlas Core");
+            Do(owner, "INSERT INTO shared.platform_connections (account_id, platform_type) VALUES ('22222222-2222-2222-2222-222222222222', 'FlexeraCCO'), (NULL, 'SnowSLM'); INSERT INTO shared.platform_connections (account_id, platform_type, archived_at) VALUES ('22222222-2222-2222-2222-222222222222', 'Aternity', now())");
+            Check("a customer's own connection in the admin console counts, but not a shared or removed one", (string)One(owner, "SELECT string_agg(x.id || '=' || x.kind, ',') FROM (" + SamSyncCustomers.Connected + ") x(id, kind)") == "22222222-2222-2222-2222-222222222222=FlexeraCCO");
+            Check("a connected platform needs no product to be kept, and can't be taken off here", save("Fabrikam Ltd", new List<string> { "Flexera One", "Snow Atlas", "Flexera CCO" }) == "" && save("Fabrikam Ltd", new List<string> { "Flexera One", "Snow Atlas" }).Contains("Flexera CCO is connected in the admin console") && (string)One(owner, Has) == "Flexera One,Snow Atlas Core");
         }
     }
 
