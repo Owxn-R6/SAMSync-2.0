@@ -5,6 +5,7 @@ import {
   BookOpen,
   Cable,
   Code2,
+  Database,
   FileText,
   KeyRound,
   LogOut,
@@ -41,6 +42,7 @@ const NAV_ITEMS = [
   { to: '/connections', label: 'Connections', icon: Cable },
   { to: '/import', label: 'Import', icon: Upload },
   { to: '/settings', label: 'Settings', icon: Settings },
+  { to: '/database', label: 'Database', icon: Database },
   { to: '/audit', label: 'Audit Log', icon: Activity },
   { to: '/docs', label: 'Documentation', icon: BookOpen },
 ];

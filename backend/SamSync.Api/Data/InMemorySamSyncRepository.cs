@@ -332,6 +332,14 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         return Task.FromResult(DocumentMutationStatus.Success);
     }
 
+    public Task<AdviceCases?> GetAdviceCasesAsync(string documentId, CancellationToken ct = default)
+        => Task.FromResult(store.Documents.FirstOrDefault(d => d.Id == documentId) is { } doc
+            ? new AdviceCases(doc.AccountName, store.Accounts.FirstOrDefault(a => a.Id == doc.AccountId)?.ServiceNowId ?? string.Empty, [])
+            : null);
+
+    public Task<AdviceCaseResult> RaiseAdviceCaseAsync(string documentId, string recommendationId, AdviceCaseRequest request, string actorEmail, CancellationToken ct = default)
+        => Task.FromResult(new AdviceCaseResult(409, "ServiceNow case requests need the database."));
+
     public Task<IReadOnlyList<MasterServer>> GetServersAsync(CancellationToken ct = default)
         => Task.FromResult<IReadOnlyList<MasterServer>>(store.Servers);
 
@@ -489,6 +497,7 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         }
         // ServiceNow details only come from the ServiceNow sync (CaseRules).
         supportCase.CaseSource = CaseRules.Internal;
+        supportCase.RaisedVia = supportCase.IsVendorCase ? CaseOrigin.Vendor : CaseOrigin.SamSync;
         supportCase.IsActive = SharedCase.ActiveFor(supportCase.State, supportCase.IsActive);
         supportCase.ServiceNowId = string.Empty;
         supportCase.UpdatedOnSn = string.Empty;
@@ -505,6 +514,7 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         updated.Id = id;
         // The server owns where a case came from and its ServiceNow details (CaseRules).
         updated.CaseSource = existing.CaseSource;
+        updated.RaisedVia = existing.RaisedVia;
         updated.IsActive = SharedCase.ActiveFor(updated.State, updated.IsActive);
         updated.ServiceNowId = existing.ServiceNowId;
         updated.UpdatedOnSn = existing.UpdatedOnSn;

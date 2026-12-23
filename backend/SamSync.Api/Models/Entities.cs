@@ -469,6 +469,8 @@ public sealed class SupportCase
     public bool IsVendorCase { get; set; }
     /// <summary>Where the case came from (ServiceNow, Flexera, Internal, ...). Read-only.</summary>
     public string CaseSource { get; set; } = string.Empty;
+    /// <summary>Issue #439: where the case was raised (SAMSync, ORBIT, ServiceNowCustomer, ServiceNowTeam, Vendor, Unknown; CaseOrigin). Read-only.</summary>
+    public string RaisedVia { get; set; } = string.Empty;
     /// <summary>When ServiceNow last updated the case (yyyy-MM-dd HH:mm, UTC), filled by the sync. Read-only.</summary>
     public string UpdatedOnSn { get; set; } = string.Empty;
     /// <summary>
@@ -491,6 +493,17 @@ public sealed class SupportCase
 public sealed record ServiceNowPreview(string Status, string Operation, IReadOnlyDictionary<string, string> Payload, IReadOnlyList<string> Missing, IReadOnlyList<string> Unmapped, string? GroupNote = null);
 
 public sealed record ServiceNowPreviewResult(int StatusCode, string? Error = null, ServiceNowPreview? Preview = null);
+
+/// <summary>Issue #434: a ServiceNow case asked for from one health check advice item. Priority is one of CaseRaising.Priorities.</summary>
+public sealed record AdviceCaseRequest(string? ShortDescription, string? Details, string? Priority, string? Category, string? Subcategory);
+
+/// <summary>Issue #434: the case request for one advice item. Status is the outbound queue's, so "NotSent" until sending is allowed.</summary>
+public sealed record AdviceCaseStatus(string RecommendationId, string Status, string RaisedBy, string RaisedAt);
+
+/// <summary>Issue #434: a health check's customer, its ServiceNow account, and the advice items that have a case request.</summary>
+public sealed record AdviceCases(string Customer, string ServiceNowAccount, IReadOnlyList<AdviceCaseStatus> Items);
+
+public sealed record AdviceCaseResult(int StatusCode, string? Error = null, AdviceCaseStatus? Item = null);
 
 /// <summary>Issue #141: an AI summary of a ServiceNow case. Advisory only.</summary>
 public sealed class CaseAiSummary

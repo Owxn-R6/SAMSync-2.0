@@ -12,7 +12,7 @@ Set `$rg`, `$server` and `$db` as in [runbooks/README.md](runbooks/README.md#bef
 
 ## Database
 
-Scripts are forward-only and safe to run more than once. **063, 065, 068 and 069 must run before the new images**: without 063, every case, note, HOT or document save fails.
+Scripts are forward-only and safe to run more than once. **063, 065, 068, 069 and 070 must run before the new images**: without 063, every case, note, HOT or document save fails.
 
 | Script | Does | Note |
 |---|---|---|
@@ -22,6 +22,7 @@ Scripts are forward-only and safe to run more than once. **063, 065, 068 and 069
 | 067 | Retired Managed Service Types on demo accounts become Tier 1 / Tier 2 | Changes demo data only |
 | 068 | `platform.bulk_import_batches` and Admin console grants for Import | Before images |
 | 069 | ServiceNow automatic raising settings (off), ServiceNow ids on ORBIT requests | Before images |
+| 070 | Health check "Create case": ORBIT's case request rules shared with SAMSync, still only `NotSent` | Before images |
 
 - [ ] 4. Dry run, live then demo: `.\db\apply-db.ps1 -PostgresServerName $server -ResourceGroupName $rg -DryRun`, then again with `-Demo`. Expect exactly the scripts above as `Run`. Anything else: stop.
 - [ ] 5. Apply: `infra\deploy.ps1` with `-ApplyDatabase` does live and demo in step 6, or run the two commands without `-DryRun`.

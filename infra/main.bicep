@@ -81,7 +81,7 @@ param ghcrPassword string = ''
 @description('Enterprise feature flag: provision Azure Key Vault')
 param enableKeyVault bool = false
 
-@description('Optional CIDR IP allowed to access ca-samsync-site ingress (e.g. Softcat VPN egress IP)')
+@description('Optional CIDR IP allowed to access ca-samsync-site ingress (e.g. office VPN egress IP)')
 param allowedClientIp string = ''
 
 @description('HMAC-SHA256 signing key (>= 32 chars) for signed session cookies')
@@ -633,8 +633,8 @@ resource samsyncSiteApp 'Microsoft.App/containerApps@2024-03-01' = {
         transport: 'auto'
         ipSecurityRestrictions: empty(allowedClientIp) ? [] : [
           {
-            name: 'AllowSoftcatVpn'
-            description: 'Softcat VPN egress IP'
+            name: 'AllowOfficeVpn'
+            description: 'Office VPN egress IP'
             ipAddressRange: allowedClientIp
             action: 'Allow'
           }
@@ -1263,26 +1263,6 @@ resource orbitApiApp 'Microsoft.App/containerApps@2024-03-01' = if (enableOrbit)
                 value: environmentName == 'prod' ? 'Production' : 'Development'
               }
               {
-                name: 'AZURE_CLIENT_ID'
-                value: miOrbitApi.properties.clientId
-              }
-              {
-                name: 'STORAGE_ACCOUNT_URL'
-                value: storageAccount.properties.primaryEndpoints.blob
-              }
-              {
-                name: 'PDF_RENDERER_URL'
-                value: 'https://${pdfRendererApp.properties.configuration.ingress.fqdn}'
-              }
-              {
-                name: 'NOTIFY_ENGINE_URL'
-                value: 'https://${notifyEngineApp.properties.configuration.ingress.fqdn}'
-              }
-              {
-                name: 'AUTO_ENGINE_URL'
-                value: 'https://ca-auto-engine-${environmentName}.internal.${acaEnv.properties.defaultDomain}'
-              }
-              {
                 name: 'ORBIT_SIGNIN'
                 value: 'samsync'
               }
@@ -1353,8 +1333,8 @@ resource orbitSiteApp 'Microsoft.App/containerApps@2024-03-01' = if (enableOrbit
         transport: 'auto'
         ipSecurityRestrictions: empty(allowedClientIp) ? [] : [
           {
-            name: 'AllowSoftcatVpn'
-            description: 'Softcat VPN egress IP'
+            name: 'AllowOfficeVpn'
+            description: 'Office VPN egress IP'
             ipAddressRange: allowedClientIp
             action: 'Allow'
           }

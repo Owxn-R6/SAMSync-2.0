@@ -208,6 +208,7 @@ export interface DocumentRecommendation {
     | 'PRIORITY IMPROVEMENTS REQUIRED'
     | 'ENHANCED UTILISATION OPPORTUNITIES'
     | 'BEST PRACTICE ADJUSTMENTS';
+  title?: string;
   comment: string;
 }
 
@@ -523,6 +524,8 @@ export interface SupportCase {
   aiSummary?: CaseAiSummary | null;
   /** Where the case came from: ServiceNow, Flexera, Internal, ... Read-only. */
   caseSource?: string;
+  /** Issue #439: where the case was raised (SAMSync, ORBIT, ServiceNowCustomer, ServiceNowTeam, Vendor, Unknown). Read-only. */
+  raisedVia?: string;
   resolvedAt?: string;
   closedAt?: string;
 }

@@ -187,6 +187,7 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
         if (string.Equals(connection.PlatformType, "ServiceNow", StringComparison.OrdinalIgnoreCase) && datasetKey == "cases")
         {
             await LinkCaseAssigneesAsync(db, ct);
+            await ResolveCaseOriginsAsync(db, ct);
         }
 
         await OrbitDbContext.SaveChangesTogetherAsync(db, orbit, ct);
@@ -266,6 +267,48 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
         foreach (var c in unlinked)
         {
             if (users.TryGetValue(c.ServicenowAssignedToId!, out var userId)) c.AssignedUserId = userId;
+        }
+    }
+
+    /// <summary>Issue #439: the case's "Raised via" from what ServiceNow and SAMSync know (rule: <see cref="CaseOrigin.ForServiceNow"/>).</summary>
+    private static async Task<string> ServiceNowCaseOriginAsync(PlatformDbContext db, SharedCase entity, JsonElement root, CancellationToken ct)
+    {
+        if (entity.RaisedVia is CaseOrigin.SamSync or CaseOrigin.Orbit) return entity.RaisedVia;
+        var sysId = entity.ServicenowCaseId;
+        var number = entity.CaseNumber;
+        // ORBIT's own request is the proof; ServiceNow's correlation_id is a fallback, as a later update could replace it
+        var askedByOrbit = (GetString(root, "correlation_id") ?? "").StartsWith("ORBIT|", StringComparison.Ordinal)
+            || await db.OutboundSyncJobs.AsNoTracking().AnyAsync(j => j.SourceApp == "orbit" && j.ExternalId != null && (j.ExternalId == sysId || j.ExternalId == number), ct);
+        var openedBy = entity.ServicenowOpenedById;
+        var byUser = openedBy != null && (db.Users.Local.Any(u => u.ServicenowUserId == openedBy)
+            || await db.Users.AsNoTracking().AnyAsync(u => u.ServicenowUserId == openedBy && u.ArchivedAt == null, ct));
+        var byContact = openedBy != null && (db.Contacts.Local.Any(c => c.ServicenowContactId == openedBy)
+            || await db.Contacts.AsNoTracking().AnyAsync(c => c.ServicenowContactId == openedBy, ct));
+        return CaseOrigin.ForServiceNow(entity.RaisedVia, askedByOrbit, byUser, byContact, GetString(root, "contact_type"));
+    }
+
+    /// <summary>
+    /// Issue #439: a ServiceNow case whose opener only later becomes known (a user given their ServiceNow ID, or a contact
+    /// synced after the case) gets its "Raised via" without a re-sync. Same order as <see cref="CaseOrigin.ForServiceNow"/>.
+    /// </summary>
+    private static async Task ResolveCaseOriginsAsync(PlatformDbContext db, CancellationToken ct)
+    {
+        var open = await db.Cases
+            .Where(c => c.ServicenowOpenedById != null && c.ArchivedAt == null
+                        && (c.RaisedVia == CaseOrigin.Unknown || c.RaisedVia == CaseOrigin.ServiceNowCustomer))
+            .ToListAsync(ct);
+        if (open.Count == 0) return;
+
+        var ids = open.Select(c => c.ServicenowOpenedById!).Distinct().ToList();
+        var users = (await db.Users.AsNoTracking().Where(u => u.ArchivedAt == null && u.ServicenowUserId != null && ids.Contains(u.ServicenowUserId))
+            .Select(u => u.ServicenowUserId!).ToListAsync(ct)).ToHashSet();
+        var contacts = (await db.Contacts.AsNoTracking().Where(c => c.ServicenowContactId != null && ids.Contains(c.ServicenowContactId))
+            .Select(c => c.ServicenowContactId!).ToListAsync(ct)).ToHashSet();
+
+        foreach (var c in open)
+        {
+            if (users.Contains(c.ServicenowOpenedById!)) c.RaisedVia = CaseOrigin.ServiceNowTeam;
+            else if (contacts.Contains(c.ServicenowOpenedById!)) c.RaisedVia = CaseOrigin.ServiceNowCustomer;
         }
     }
 
@@ -395,6 +438,7 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
 
         entity.VendorName = "Flexera";
         entity.IsVendorCase = true;
+        entity.RaisedVia = CaseOrigin.Vendor;
         entity.ShortDescription = Clip(GetString(root, "subject"), 1000) ?? entity.ShortDescription;
         entity.Description = GetString(root, "description") ?? entity.Description;
         entity.State = Clip(status, 200) ?? (string.IsNullOrWhiteSpace(entity.State) ? "Open" : entity.State);
@@ -730,6 +774,7 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
         entity.ServicenowCaseId = sysId;
         if (!string.IsNullOrWhiteSpace(number)) entity.CaseNumber = number;
         entity.ServicenowOpenedById = GetString(root, "opened_by") ?? entity.ServicenowOpenedById;
+        entity.RaisedVia = await ServiceNowCaseOriginAsync(db, entity, root, ct);
         entity.Priority = MapServiceNowPriority(GetString(root, "priority")) ?? entity.Priority;
         entity.State = MapServiceNowCaseState(GetDisplayString(root, "state"))
             ?? (string.IsNullOrWhiteSpace(entity.State) ? "Open" : entity.State);

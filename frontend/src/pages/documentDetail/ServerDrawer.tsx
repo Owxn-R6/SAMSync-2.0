@@ -38,7 +38,7 @@ export const ServerDrawer: React.FC<Props> = ({
                 disabled={!canEdit}
                 required
                 maxLength={200}
-                placeholder="e.g. SC-SLM-CP01.softcat.local"
+                placeholder="e.g. SC-SLM-CP01.dev.internal"
                 value={editingServer.serverName}
                 onChange={(e) => setEditingServer({ ...editingServer, serverName: e.target.value })}
               />

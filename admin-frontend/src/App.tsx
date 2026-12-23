@@ -10,6 +10,7 @@ import { AuditLogPage } from './pages/AuditLogPage';
 import { AutomationPage } from './pages/AutomationPage';
 import { ChangeTemporaryPasswordPage } from './pages/ChangeTemporaryPasswordPage';
 import { ConnectionsPage } from './pages/ConnectionsPage';
+import { DatabaseExplorerPage } from './pages/DatabaseExplorerPage';
 import { DocsPage } from './pages/DocsPage';
 import { DocumentStudioPage } from './pages/DocumentStudioPage';
 import { ImportPage } from './pages/ImportPage';
@@ -204,6 +205,7 @@ export const App: React.FC = () => {
           <Route path="/snow-atlas" element={<Navigate to="/connections" replace />} />
           <Route path="/import" element={<ImportPage onToast={pushToast} />} />
           <Route path="/settings" element={<SettingsPage />} />
+          <Route path="/database" element={<DatabaseExplorerPage />} />
           <Route path="/audit" element={<AuditLogPage onToast={pushToast} />} />
           <Route path="/docs" element={<DocsPage health={health} onToast={pushToast} />} />
           <Route path="*" element={<Navigate to="/" replace />} />

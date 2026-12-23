@@ -439,6 +439,34 @@ public sealed class DocumentsController(ISamSyncRepository repo) : ControllerBas
             _ => NoContent()
         };
     }
+
+    /// <summary>Issue #434: which advice items have a ServiceNow case request, and the customer's ServiceNow account.</summary>
+    [HttpGet("{id}/advice-cases")]
+    [Authorize(Policy = AuthorizationPolicies.DocumentsRead)]
+    public async Task<IActionResult> AdviceCases(string id, CancellationToken ct)
+        => await repo.GetAdviceCasesAsync(id, ct) is { } cases ? Ok(cases) : NotFound();
+
+    /// <summary>Issue #434: "Create case" on an advice item. Kept as 'NotSent' on the outbound list, the same way as ORBIT's. Nothing is sent.</summary>
+    [HttpPost("{id}/advice/{recommendationId}/case")]
+    [Authorize(Policy = AuthorizationPolicies.CasesWrite)]
+    public async Task<IActionResult> RaiseAdviceCase(string id, string recommendationId, [FromBody] AdviceCaseRequest request, CancellationToken ct)
+    {
+        if (HttpContext.RequestServices.GetService<ActiveDataMode>() is { IsResolved: true, IsDemo: true })
+            return Conflict(new { error = "Cases can only be raised from live data." });
+        if (ValidateAdviceCase(request) is { } error) return BadRequest(new { error });
+        var res = await repo.RaiseAdviceCaseAsync(id, recommendationId, request, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
+        return res.Item is { } item ? Ok(item) : res.StatusCode == 404 ? NotFound() : StatusCode(res.StatusCode, new { error = res.Error });
+    }
+
+    // The same limits and rules as a case raised in ORBIT (Ready in OrbitStore.cs)
+    public static string? ValidateAdviceCase(AdviceCaseRequest r)
+    {
+        if (string.IsNullOrWhiteSpace(r.ShortDescription) || r.ShortDescription.Trim().Length > 160) return "Give the case a subject of up to 160 characters.";
+        if (string.IsNullOrWhiteSpace(r.Details) || r.Details.Trim().Length > 4000) return "Write a message to the customer of up to 4000 characters.";
+        if (r.Priority is null || !CaseRaising.Priorities.Contains(r.Priority)) return "Pick a priority from the list.";
+        if (!CaseCategories.IsValid(r.Category, r.Subcategory)) return "Pick a category and subcategory from the list.";
+        return CaseRaising.MentionsHealthScore(r.ShortDescription, r.Details) ? CaseRaising.HealthScoreRefused : null;
+    }
 }
 
 [ApiController]
