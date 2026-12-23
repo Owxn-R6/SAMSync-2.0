@@ -33,24 +33,6 @@ public sealed class SchemaBootstrapService(
         CREATE INDEX IF NOT EXISTS ix_api_clients_active_client_id
             ON shared.api_clients (is_active, client_id);
 
-        CREATE TABLE IF NOT EXISTS samsync.page_overrides (
-            route_path  text PRIMARY KEY,
-            title       text NOT NULL DEFAULT '',
-            description text NOT NULL DEFAULT '',
-            custom_html text NOT NULL DEFAULT '',
-            updated_by  text NOT NULL DEFAULT '',
-            updated_at  timestamptz NOT NULL DEFAULT now()
-        );
-
-        CREATE TABLE IF NOT EXISTS samsync.custom_pages (
-            slug         text PRIMARY KEY,
-            title        text NOT NULL,
-            description  text NOT NULL DEFAULT '',
-            html_content text NOT NULL DEFAULT '',
-            updated_by   text NOT NULL DEFAULT '',
-            updated_at   timestamptz NOT NULL DEFAULT now()
-        );
-
         CREATE TABLE IF NOT EXISTS samsync.calendar_schedule_rules (
             id                   uuid PRIMARY KEY DEFAULT gen_random_uuid(),
             name                 text NOT NULL,
