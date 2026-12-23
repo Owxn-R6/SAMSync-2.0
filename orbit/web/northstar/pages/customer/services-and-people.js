@@ -53,7 +53,7 @@ document.addEventListener('click', (e) => { const b = e.target.closest('[data-al
 // The Softcat people on a customer page: aligned consultant, account manager, plus Intelligence and CJT contacts when the customer has them
 // alone: without the customer's own heading underneath, when their people are somewhere else on the page
 function softcatTeam(c, alone) {
-  const v = CSET[c.n] || {}, con = alignedTo(c), edit = canAlign() ? `<button class="plink" data-align="${E(c.n)}" aria-label="${con ? 'Change' : 'Choose'} the aligned consultant">${con ? 'Change' : 'Choose'}</button>` : '', rows = (hasJob(c) ? [['Aligned consultant, SAM Technical', con || 'Not aligned yet', teamOf('tech').c, edit]] : []).concat([['Account manager', c.am || NOAM, '#7d8499', `${ME.view ? '' : `<button class="plink" data-align="${E(c.n)}" data-field="acctmgr" aria-label="Change the account manager">Change</button>`}`]], SVC.filter(([k]) => v[k]).map(([k, , , , team]) => [team, v[k + 'Name'] || 'No contact set', teamOf(k).c]));
+  const v = CSET[c.n] || {}, con = alignedTo(c), edit = canAlign() ? `<button class="plink" data-align="${E(c.n)}" aria-label="${con ? 'Change' : 'Choose'} the aligned consultant">${con ? 'Change' : 'Choose'}</button>` : '', rows = (hasJob(c) ? [['Aligned consultant, SAM Technical', con || 'Not aligned yet', teamOf('tech').c, edit]] : []).concat([[c.ss && c.ss.amLocal ? 'Account manager, set by hand (ServiceNow no longer changes it)' : 'Account manager', c.am || NOAM, '#7d8499', `${ME.view ? '' : `<button class="plink" data-align="${E(c.n)}" data-field="acctmgr" aria-label="Change the account manager">Change</button>`}`]], SVC.filter(([k]) => v[k]).map(([k, , , , team]) => [team, v[k + 'Name'] || 'No contact set', teamOf(k).c]));
   return `<div class="steam"><h4>At Softcat</h4>${rows.map(([r, n, col, more]) => `<div class="person"><span class="av" style="width:30px;height:30px;font-size:11px;background:${col}">${E(n).split(' ').map((w) => w[0]).join('').slice(0, 2)}</span><div><b>${E(n)}</b><small>${r}</small></div>${more || ''}</div>`).join('')}${alone ? '' : `<h4>At ${E(c.n)}</h4>`}</div>`;
 }
 // The customer's own people, under "At <customer>". From SAMSync they come as [name, job, main contact?, from ServiceNow?, backup?]: the main contact
@@ -86,6 +86,6 @@ function saveAm() {
   const el = document.getElementById('acctmgr'), c = el && find(S.set); if (!c) return;
   const v = el.value.trim().replace(/\s+/g, ' '), am = amList().find((p) => p.toLowerCase() === v.toLowerCase()) || v || NOAM;
   if (am === (c.am || NOAM)) return;
-  c.am = am; keep('am', c.n, am);
+  c.am = am; keep('am', c.n, am === NOAM && fromSamSync(c) ? null : am);   // SAMSync is told nobody, never the words "Not set"
 }
 const amField = (c) => fld('Account manager', `<input id="acctmgr" list="ppl-am" autocomplete="off" value="${E(c.am === NOAM ? '' : c.am)}" placeholder="Who owns the account at Softcat">`) + `<datalist id="ppl-am">${amList().map((p) => `<option value="${E(p)}">`).join('')}</datalist>`;

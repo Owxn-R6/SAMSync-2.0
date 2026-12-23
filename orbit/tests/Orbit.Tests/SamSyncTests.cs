@@ -8,7 +8,7 @@ using static Program;
 
 static class SamSyncTests
 {
-    class Feed : ISamSyncFeed { public Dictionary<string, object> Latest { get; set; } }
+    class Feed : ISamSyncFeed { public Dictionary<string, object> Latest { get; set; } public int Reads; public void Read() { Reads++; } }
     class Nowhere : ISavedWork
     {
         public bool KeepsLog { get { return true; } }
