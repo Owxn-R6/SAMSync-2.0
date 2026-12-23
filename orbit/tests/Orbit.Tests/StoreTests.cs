@@ -20,7 +20,7 @@ static class StoreTests
     static string[] List(params string[] l) { return l; }
     static string FiveWrong(string user) { return string.Join(",", Enumerable.Range(0, 5).Select(i => Ask("op", "login", "user", user, "pass", "wrong wrong").Code)); }
 
-    public static void Run() { People(); Console(); Connections(); Stored(); OneScore(); Past(); Looks(); Service(); Packs(); Cases(); }
+    public static void Run() { People(); Console(); Connections(); Stored(); Owned(); OneScore(); Past(); Looks(); Service(); Packs(); Cases(); }
 
     // Stands in for the shared database: keeps the work in memory, and the log lines that came with it
     class Shared : ISavedWork
@@ -30,6 +30,9 @@ static class StoreTests
         public List<string> Read() { return Kept == null ? new List<string>() : new List<string> { Kept }; }
         public void Write(string json, IList<Done> done = null) { if (Fail) throw new IOException(); Kept = json; Lines.AddRange(done); }
     }
+
+    // Next to SAMSync with db/060: ORBIT's own tables, by account
+    class Tables : Shared, IOwnedTables { public Dictionary<string, object> Have; public Dictionary<string, object> ReadOwned() { return Have; } }
 
     // Cases raised in ServiceNow and followed to the end (RaiseCase and FollowCases in OrbitStore.cs), against the practice one
     static void Cases()
@@ -190,6 +193,36 @@ static class StoreTests
         work.Fail = false;
         Check("if it can't be saved, nothing is kept, so it's tried again", refused && s.TakeStored(new List<StoredReading> { one("e1", "Late Ltd", tuesday, reading(10, 10)) }, engine.ScoreStored, tuesday) == 1);
         Check("a stored reading isn't trusted as JSON unless it is an object", StoredReadings.Parse("[1,2]") == null && StoredReadings.Parse("not json") == null && StoredReadings.Parse("") == null && StoredReadings.Parse("{\"total\":1}") != null);
+    }
+
+    // F2 (issue #24): scores go on each account's row in orbit.account_metrics_daily, and health and history come back from there under the account's name today
+    static void Owned()
+    {
+        Section("Scores kept by account in ORBIT's own table");
+        string a1 = Guid.NewGuid().ToString(), a2 = Guid.NewGuid().ToString();
+        var work = new Tables { Have = With("health", With(), "history", With("Twin Ltd", new List<object> { With("d", "2026-12-07", "s", 50) })) };
+        var s = new OrbitStore(work, "samsync"); var engine = new OrbitEngine(engineFolder);
+        DateTime monday = new DateTime(2026, 12, 14, 7, 0, 0, DateTimeKind.Utc);
+        Func<string, string, int, StoredReading> one = (id, account, reporting) => new StoredReading { CheckId = id, AccountId = account, Name = "Twin Ltd", CheckedAt = monday,
+            Reading = With("total", 100, "reporting", reporting, "reportingDays", 7, "errors", With(), "agents", With("26.1", reporting)) };
+        int n = s.TakeStored(new List<StoredReading> { one("k1", a1, 100), one("k2", a2, 10) }, engine.ScoreStored, monday);
+        var scores = work.Lines.Where(d => d.Score != null).Select(d => d.Score).ToList();
+        Check("two accounts with one name each get their own score, on their own row for the UK day", n == 2 && scores.Count == 2 && scores.Select(x => x.Account.ToString()).OrderBy(x => x).SequenceEqual(new[] { a1, a2 }.OrderBy(x => x))
+            && scores.All(x => x.Day == new DateTime(2026, 12, 14) && x.Value != null) && scores[0].Value != scores[1].Value && work.Lines.All(d => d.Action == null));
+        var shown = (Dictionary<string, object>)Json.Read(scores.First(x => x.Account.ToString() == a1).Health);
+        Check("the trend counts from the table's history, and the page name is the customer's", Json.Int(shown, "trend") == scores.First(x => x.Account.ToString() == a1).Value - 50 && Json.Str(shown, "name") == "Twin Ltd");
+        var saved = (Dictionary<string, object>)Json.Read(work.Kept);
+        Check("the saved work's own health and history are left as they were", !Json.Dict(saved, "data").ContainsKey("health") && !saved.ContainsKey("history"));
+        var bare = new OrbitEngine(engineFolder).ScoreStored(new Dictionary<string, Dictionary<string, object>> { { "x", With("total", 400, "reporting", 390) } }, monday);
+        Check("a reading with only its device counts still scores (PostgresTests relies on it)", Json.Int(bare["x"], "score") != null);
+        Check("without the tables (a PC, or before db/060) nothing goes to them", new Shared().Lines.Count == 0 && Stores(new Shared()));
+    }
+    static bool Stores(Shared work)
+    {
+        var s = new OrbitStore(work, "samsync");
+        s.TakeStored(new List<StoredReading> { new StoredReading { CheckId = "x", AccountId = Guid.NewGuid().ToString(), Name = "Solo Ltd", CheckedAt = DateTime.UtcNow, Reading = With("total", 10, "reporting", 10, "reportingDays", 7, "errors", With(), "agents", With("26.1", 10)) } },
+            new OrbitEngine(engineFolder).ScoreStored, DateTime.UtcNow);
+        return !work.Lines.Any(d => d.Score != null) && Json.Dict(Json.Dict((Dictionary<string, object>)Json.Read(work.Kept), "data"), "health").ContainsKey("Solo Ltd");
     }
 
     // There's only one score (22 Dec 2026): what ORBIT saves, which SAMSync shows, is what ORBIT's own pages show, even for a customer with their own target
