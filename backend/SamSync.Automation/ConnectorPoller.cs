@@ -1,0 +1,586 @@
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using SamSyncOrbit.Connectors.Abstractions;
+using SamSyncOrbit.Connectors.Secrets;
+using SamSyncOrbit.SharedData;
+using SamSyncOrbit.SharedData.Entities;
+using SamSyncOrbit.SharedData.Messaging;
+
+
+namespace SamSync.Automation;
+
+/// <summary>Inbound reads: polls by connection, dataset or schedule, and records a push-only job sent in, all saved the same way.</summary>
+public sealed class ConnectorPoller(ConnectorSyncSupport support, ConnectorUpsertPipeline upsertPipeline, IJobLock jobLock)
+{
+    /// <summary>
+    /// Saves records a push-only job read (see PushOnlyPlatforms) through the same pipeline and bookkeeping as a poll:
+    /// staging in connector_records, projection, the dataset's last status, and the connection's failure count and circuit.
+    /// A failed run (Succeeded false) is recorded as a failed poll, so the Connections tab shows it.
+    /// </summary>
+    public async Task<PushedRecordsResult> IngestPushedAsync(PushedRecordsRequest request, CancellationToken ct = default)
+    {
+        if (!ConnectorSyncWorker.IsPushOnlyPlatform(request.PlatformType))
+        {
+            return new PushedRecordsResult(400, "Only push-only platforms can send records in.", null);
+        }
+        if (string.IsNullOrWhiteSpace(request.DatasetKey))
+        {
+            return new PushedRecordsResult(400, "datasetKey is required.", null);
+        }
+
+        var records = request.Records ?? [];
+        if (records.Count > ConnectorSyncWorker.MaxPushedRecords)
+        {
+            return new PushedRecordsResult(413, $"At most {ConnectorSyncWorker.MaxPushedRecords} records can be sent at once.", null);
+        }
+        if (records.Any(r => string.IsNullOrWhiteSpace(r.ExternalId) || r.ExternalId.Length > 256 ||
+                             string.IsNullOrWhiteSpace(r.PayloadJson) || r.PayloadJson.Length > ConnectorSyncWorker.MaxPushedPayloadChars))
+        {
+            return new PushedRecordsResult(400, "Every record needs an externalId (at most 256 characters) and a payloadJson (at most 256 KB).", null);
+        }
+
+        foreach (var r in records)
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(r.PayloadJson);
+                if (doc.RootElement.ValueKind != JsonValueKind.Object)
+                {
+                    return new PushedRecordsResult(400, "Every payloadJson must be a JSON object.", null);
+                }
+            }
+            catch (JsonException)
+            {
+                return new PushedRecordsResult(400, "Every payloadJson must be a JSON object.", null);
+            }
+        }
+
+        using var scope = support.ScopeFactory.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var bus = scope.ServiceProvider.GetService<IMessageBus>();
+
+        var platform = request.PlatformType.Trim();
+        var candidates = await db.PlatformConnections
+            .Where(c => c.PlatformType == platform && c.IsEnabled && c.ArchivedAt == null)
+            .ToListAsync(ct);
+        if (request.ConnectionId.HasValue)
+        {
+            candidates = candidates.Where(c => c.Id == request.ConnectionId.Value).ToList();
+        }
+        if (candidates.Count != 1)
+        {
+            return new PushedRecordsResult(
+                candidates.Count == 0 ? 404 : 409,
+                candidates.Count == 0
+                    ? $"No enabled {platform} connection was found."
+                    : $"{candidates.Count} enabled {platform} connections were found; send connectionId.",
+                null);
+        }
+
+        var conn = candidates[0];
+        var datasetKey = request.DatasetKey.Trim();
+        var dataset = await db.ConnectionDatasets
+            .FirstOrDefaultAsync(d => d.ConnectionId == conn.Id && d.DatasetKey == datasetKey && d.IsEnabled, ct);
+        if (dataset is null)
+        {
+            return new PushedRecordsResult(404, $"The {platform} connection has no enabled '{datasetKey}' dataset.", null);
+        }
+
+        var pollResult = new ConnectorPollResult(
+            Succeeded: request.Succeeded,
+            Records: request.Succeeded
+                ? records.Select(r => new ConnectorPolledRecord(r.ExternalId.Trim(), r.PayloadJson, r.SourceUpdatedAt)).ToList()
+                : [],
+            NextWatermark: dataset.LastWatermark,
+            HttpStatusCode: request.Succeeded ? 200 : null,
+            Message: Truncate(request.Message, 1000));
+
+        var result = await CompletePollAsync(db, bus, conn, dataset, pollResult, null, request.TriggeredBy ?? "PushedJob", support.Time.GetUtcNow(), ct);
+        return new PushedRecordsResult(200, null, result);
+    }
+
+    private static string? Truncate(string? value, int max)
+        => value is null || value.Length <= max ? value : value[..max];
+
+    public async Task<ConnectionPollResponse?> PollConnectionAsync(
+        Guid connectionId,
+        string? triggeredBy = null,
+        CancellationToken ct = default)
+    {
+        using var scope = support.ScopeFactory.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var secretStore = scope.ServiceProvider.GetRequiredService<IConnectorSecretStore>();
+        var bus = scope.ServiceProvider.GetService<IMessageBus>();
+
+        var conn = await db.PlatformConnections
+            .FirstOrDefaultAsync(c => c.Id == connectionId && c.ArchivedAt == null, ct);
+        if (conn is null)
+        {
+            return null;
+        }
+
+        var now = support.Time.GetUtcNow();
+        if (!conn.IsEnabled)
+        {
+            return new ConnectionPollResponse(
+                conn.Id, conn.ConnectionName, conn.PlatformType, false, "Blocked", conn.CircuitState,
+                0, 0, 0, 0, 0, 0, 0, [], "Connection is disabled.", now);
+        }
+
+        if (string.Equals(conn.CircuitState, "Open", StringComparison.OrdinalIgnoreCase))
+        {
+            return new ConnectionPollResponse(
+                conn.Id, conn.ConnectionName, conn.PlatformType, false, "Blocked", conn.CircuitState,
+                0, 0, 0, 0, 0, 0, 0, [], "Connection circuit is Open; run Force Test to verify recovery.", now);
+        }
+
+        var datasets = await db.ConnectionDatasets
+            .Where(d => d.ConnectionId == conn.Id && d.IsEnabled)
+            .OrderBy(d => d.DatasetKey)
+            .ToListAsync(ct);
+
+        if (datasets.Count == 0)
+        {
+            return new ConnectionPollResponse(
+                conn.Id, conn.ConnectionName, conn.PlatformType, true, "Succeeded", conn.CircuitState,
+                0, 0, 0, 0, 0, 0, 0, [], "No enabled datasets configured for this connection.", now);
+        }
+
+        var datasetResults = new List<DatasetPollResultDto>(datasets.Count);
+        foreach (var ds in datasets)
+        {
+            if (string.Equals(conn.CircuitState, "Open", StringComparison.OrdinalIgnoreCase))
+            {
+                datasetResults.Add(new DatasetPollResultDto(
+                    ds.Id, conn.Id, conn.PlatformType, ds.DatasetKey,
+                    false, "Blocked", null, 0, 0, 0, 0, 0, 0, 0, ds.LastWatermark,
+                    conn.CircuitState, false, false, "Skipped: connection circuit opened during poll.", support.Time.GetUtcNow()));
+                continue;
+            }
+
+            var res = await PollDatasetInternalAsync(db, secretStore, bus, conn, ds, triggeredBy, ct);
+            datasetResults.Add(res);
+        }
+
+        var allOk = datasetResults.All(r => r.Succeeded);
+        var anyBlocked = datasetResults.Any(r => r.Status == "Blocked");
+        var status = allOk ? "Succeeded" : (anyBlocked ? "Blocked" : "Failed");
+
+        return new ConnectionPollResponse(
+            ConnectionId: conn.Id,
+            ConnectionName: conn.ConnectionName,
+            PlatformType: conn.PlatformType,
+            Succeeded: allOk,
+            Status: status,
+            CircuitState: conn.CircuitState,
+            TotalPolledRecords: datasetResults.Sum(r => r.PolledCount),
+            InsertedCount: datasetResults.Sum(r => r.InsertedCount),
+            UpdatedCount: datasetResults.Sum(r => r.UpdatedCount),
+            UnchangedCount: datasetResults.Sum(r => r.UnchangedCount),
+            CanonicalProjectedCount: datasetResults.Sum(r => r.CanonicalProjectedCount),
+            UnmappedAccountCount: datasetResults.Sum(r => r.UnmappedAccountCount),
+            SkippedEchoCount: datasetResults.Sum(r => r.SkippedEchoCount),
+            Datasets: datasetResults,
+            Message: $"Polled {datasetResults.Count} dataset(s) on '{conn.ConnectionName}'.",
+            PolledAt: support.Time.GetUtcNow());
+    }
+
+    public async Task<DatasetPollResultDto?> PollDatasetAsync(
+        Guid datasetId,
+        string? triggeredBy = null,
+        CancellationToken ct = default)
+    {
+        using var scope = support.ScopeFactory.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var secretStore = scope.ServiceProvider.GetRequiredService<IConnectorSecretStore>();
+        var bus = scope.ServiceProvider.GetService<IMessageBus>();
+
+        var dataset = await db.ConnectionDatasets
+            .FirstOrDefaultAsync(d => d.Id == datasetId, ct);
+        if (dataset is null)
+        {
+            return null;
+        }
+
+        var conn = await db.PlatformConnections
+            .FirstOrDefaultAsync(c => c.Id == dataset.ConnectionId && c.ArchivedAt == null, ct);
+        if (conn is null)
+        {
+            return null;
+        }
+
+        if (!conn.IsEnabled || !dataset.IsEnabled)
+        {
+            return new DatasetPollResultDto(
+                dataset.Id, conn.Id, conn.PlatformType, dataset.DatasetKey,
+                false, "Blocked", null, 0, 0, 0, 0, 0, 0, 0, dataset.LastWatermark,
+                conn.CircuitState, false, false, "Connection or dataset is disabled.", support.Time.GetUtcNow());
+        }
+
+        if (string.Equals(conn.CircuitState, "Open", StringComparison.OrdinalIgnoreCase))
+        {
+            return new DatasetPollResultDto(
+                dataset.Id, conn.Id, conn.PlatformType, dataset.DatasetKey,
+                false, "Blocked", null, 0, 0, 0, 0, 0, 0, 0, dataset.LastWatermark,
+                conn.CircuitState, false, false, "Connection circuit is Open; run Force Test to verify recovery.", support.Time.GetUtcNow());
+        }
+
+        return await PollDatasetInternalAsync(db, secretStore, bus, conn, dataset, triggeredBy, ct);
+    }
+
+    public async Task<PollDueResponse> PollDueAsync(
+        string? triggeredBy = null,
+        CancellationToken ct = default)
+    {
+        // A run that outlasts the poller job's curl carries on, and the retry finds it still busy: one run at a time, so no
+        // dataset is read twice at once.
+        await using var turn = await jobLock.AcquireAsync("automation:poll-due", wait: false, ct);
+        if (turn is null)
+        {
+            return new PollDueResponse(support.Time.GetUtcNow(), 0, 0, 0, 0, []);
+        }
+
+        return await PollDueLockedAsync(triggeredBy, ct);
+    }
+
+    private async Task<PollDueResponse> PollDueLockedAsync(string? triggeredBy, CancellationToken ct)
+    {
+        using var scope = support.ScopeFactory.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var secretStore = scope.ServiceProvider.GetRequiredService<IConnectorSecretStore>();
+        var bus = scope.ServiceProvider.GetService<IMessageBus>();
+
+        var now = support.Time.GetUtcNow();
+        var connections = await db.PlatformConnections
+            .Where(c => c.IsEnabled && c.ArchivedAt == null)
+            .OrderBy(c => c.PlatformType)
+            .ThenBy(c => c.ConnectionName)
+            .ToListAsync(ct);
+
+        var connMap = connections.ToDictionary(c => c.Id);
+        var connIds = connMap.Keys.ToList();
+
+        var datasets = await db.ConnectionDatasets
+            .Where(d => d.IsEnabled && connIds.Contains(d.ConnectionId))
+            // Never-read datasets first: PostgreSQL would otherwise sort their empty LastPolledAt last.
+            .OrderBy(d => d.LastPolledAt == null ? 0 : 1)
+            .ThenBy(d => d.LastPolledAt)
+            .ThenBy(d => d.DatasetKey)
+            .ToListAsync(ct);
+
+        var results = new List<DatasetPollResultDto>();
+
+        foreach (var ds in datasets)
+        {
+            if (!connMap.TryGetValue(ds.ConnectionId, out var conn)) continue;
+            if (ConnectorSyncWorker.IsPushOnlyPlatform(conn.PlatformType)) continue;
+
+            var intervalMinutes = Math.Clamp(ds.PollingIntervalMinutes, 1, 43_200);
+            var isDue = !ds.LastPolledAt.HasValue || ds.LastPolledAt.Value.AddMinutes(intervalMinutes) <= now;
+            if (!isDue) continue;
+
+            if (string.Equals(conn.CircuitState, "Open", StringComparison.OrdinalIgnoreCase))
+            {
+                results.Add(new DatasetPollResultDto(
+                    ds.Id, conn.Id, conn.PlatformType, ds.DatasetKey,
+                    false, "Blocked", null, 0, 0, 0, 0, 0, 0, 0, ds.LastWatermark,
+                    conn.CircuitState, false, false, "Skipped: connection circuit breaker is Open.", support.Time.GetUtcNow()));
+                continue;
+            }
+
+            var res = await PollDatasetInternalAsync(db, secretStore, bus, conn, ds, triggeredBy ?? "ScheduledPoller", ct);
+            results.Add(res);
+        }
+
+        return new PollDueResponse(
+            CheckedAt: now,
+            DueDatasetCount: results.Count,
+            SucceededCount: results.Count(r => r.Status == "Succeeded"),
+            FailedCount: results.Count(r => r.Status == "Failed"),
+            BlockedCount: results.Count(r => r.Status == "Blocked"),
+            Results: results);
+    }
+
+    private async Task<DatasetPollResultDto> PollDatasetInternalAsync(
+        PlatformDbContext db,
+        IConnectorSecretStore secretStore,
+        IMessageBus? bus,
+        SharedPlatformConnection conn,
+        SharedConnectionDataset dataset,
+        string? triggeredBy,
+        CancellationToken ct)
+    {
+        var now = support.Time.GetUtcNow();
+
+        if (ConnectorSyncWorker.IsPushOnlyPlatform(conn.PlatformType))
+        {
+            return new DatasetPollResultDto(
+                dataset.Id, conn.Id, conn.PlatformType, dataset.DatasetKey,
+                false, "Blocked", null, 0, 0, 0, 0, 0, 0, 0, dataset.LastWatermark,
+                conn.CircuitState, false, false,
+                $"{conn.PlatformType} data is sent in by its own scheduled job, not read by the poller.", now);
+        }
+
+        if (!support.TryAcquireRateLimit(conn))
+        {
+            var rateMsg = $"Local rate limit exceeded ({Math.Clamp(conn.RateLimitRpm, 1, 6000)} RPM).";
+            return new DatasetPollResultDto(
+                dataset.Id, conn.Id, conn.PlatformType, dataset.DatasetKey,
+                Succeeded: false, Status: "Blocked", HttpStatusCode: 429,
+                0, 0, 0, 0, 0, 0, 0, dataset.LastWatermark,
+                conn.CircuitState, BlockedBySsrf: false, RateLimited: true,
+                Message: rateMsg, PolledAt: now);
+        }
+
+        var adapter = support.AdapterRegistry.Resolve(conn.PlatformType);
+        if (adapter is null)
+        {
+            var err = $"No connector adapter registered for platform '{conn.PlatformType}'.";
+            await FailDatasetPollAsync(db, bus, conn, dataset, err, blockedBySsrf: false, creds: null, now, ct);
+            return new DatasetPollResultDto(
+                dataset.Id, conn.Id, conn.PlatformType, dataset.DatasetKey,
+                false, "Failed", null, 0, 0, 0, 0, 0, 0, 0, dataset.LastWatermark,
+                conn.CircuitState, false, false, err, now);
+        }
+
+        ConnectorCredentials? creds = null;
+        try
+        {
+            creds = await secretStore.GetAsync(conn.Id, conn.KeyVaultSecretRef, ct);
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            var err = support.ScrubMessage($"Failed to load connector credentials: {ex.Message}", null);
+            await FailDatasetPollAsync(db, bus, conn, dataset, err, blockedBySsrf: false, creds: null, now, ct);
+            return new DatasetPollResultDto(
+                dataset.Id, conn.Id, conn.PlatformType, dataset.DatasetKey,
+                false, "Failed", null, 0, 0, 0, 0, 0, 0, 0, dataset.LastWatermark,
+                conn.CircuitState, false, false, err, now);
+        }
+
+        var ctx = support.BuildContext(conn, creds);
+        var selectedFields = ParseSelectedFields(dataset.SelectedFieldsJson);
+        var pollRequest = new ConnectorPollRequest(
+            DatasetKey: dataset.DatasetKey,
+            SelectedFields: selectedFields,
+            Watermark: dataset.LastWatermark,
+            FilterConfigJson: dataset.FilterConfigJson);
+
+        // ServiceNow accounts and contacts are read from the cases out: exactly the records the cases point at (ServiceNowCaseScope).
+        var scopedIds = string.Equals(conn.PlatformType, "ServiceNow", StringComparison.OrdinalIgnoreCase)
+            ? await ServiceNowCaseScope.SysIdsAsync(db, conn.Id, dataset.DatasetKey, now, ct)
+            : null;
+
+        ConnectorPollResult pollResult;
+        try
+        {
+            pollResult = scopedIds is null
+                ? await adapter.PollDatasetAsync(ctx, pollRequest, ct)
+                : await PollBySysIdsAsync(adapter, ctx, pollRequest, scopedIds, ct);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            pollResult = new ConnectorPollResult(
+                Succeeded: false,
+                Records: [],
+                NextWatermark: dataset.LastWatermark,
+                HttpStatusCode: null,
+                Message: support.ScrubMessage(ex.Message, creds));
+        }
+
+        return await CompletePollAsync(db, bus, conn, dataset, pollResult, creds, triggeredBy, now, ct);
+    }
+
+    /// <summary>
+    /// Reads the given sys_ids in batches, with no watermark: a record a case has only just started pointing at may not
+    /// have changed in ServiceNow for years. Unchanged records cost nothing past the read (the upsert skips them).
+    /// </summary>
+    private static async Task<ConnectorPollResult> PollBySysIdsAsync(
+        IConnectorAdapter adapter, ConnectorConnectionContext ctx, ConnectorPollRequest request, IReadOnlyList<string> sysIds, CancellationToken ct)
+    {
+        var records = new List<ConnectorPolledRecord>();
+        var skippedEcho = 0;
+        foreach (var batch in sysIds.Chunk(ServiceNowCaseScope.BatchSize))
+        {
+            var result = await adapter.PollDatasetAsync(
+                ctx, request with { Watermark = null, FilterConfigJson = ServiceNowCaseScope.FilterFor(request.FilterConfigJson, batch) }, ct);
+            if (!result.Succeeded) return result with { NextWatermark = request.Watermark };
+            records.AddRange(result.Records);
+            skippedEcho += result.SkippedEchoCount;
+        }
+
+        return new ConnectorPollResult(true, records, request.Watermark, 200, SkippedEchoCount: skippedEcho);
+    }
+
+    /// <summary>Saves a dataset read, whether the poller made it or a push-only job sent it in (see IngestPushedAsync).</summary>
+    private async Task<DatasetPollResultDto> CompletePollAsync(
+        PlatformDbContext db,
+        IMessageBus? bus,
+        SharedPlatformConnection conn,
+        SharedConnectionDataset dataset,
+        ConnectorPollResult pollResult,
+        ConnectorCredentials? creds,
+        string? triggeredBy,
+        DateTimeOffset now,
+        CancellationToken ct)
+    {
+        var scrubbedMsg = support.ScrubMessage(pollResult.Message, creds);
+        if (!pollResult.Succeeded)
+        {
+            await FailDatasetPollAsync(db, bus, conn, dataset, scrubbedMsg, pollResult.BlockedBySsrf, creds, now, ct);
+            return new DatasetPollResultDto(
+                dataset.Id, conn.Id, conn.PlatformType, dataset.DatasetKey,
+                Succeeded: false,
+                Status: pollResult.BlockedBySsrf ? "Blocked" : "Failed",
+                HttpStatusCode: pollResult.HttpStatusCode,
+                PolledCount: 0, InsertedCount: 0, UpdatedCount: 0, UnchangedCount: 0,
+                CanonicalProjectedCount: 0, UnmappedAccountCount: 0, SkippedEchoCount: pollResult.SkippedEchoCount,
+                NextWatermark: dataset.LastWatermark,
+                CircuitState: conn.CircuitState,
+                BlockedBySsrf: pollResult.BlockedBySsrf,
+                RateLimited: false,
+                Message: scrubbedMsg,
+                PolledAt: now);
+        }
+
+        var summary = await upsertPipeline.UpsertAndProjectAsync(
+            db,
+            conn,
+            dataset,
+            dataset.DatasetKey,
+            pollResult.Records,
+            ct);
+
+        dataset.LastPolledAt = now;
+        dataset.LastPollStatus = "Succeeded";
+        dataset.LastRecordCount = pollResult.Records.Count;
+        dataset.LastError = null;
+        if (!string.IsNullOrWhiteSpace(pollResult.NextWatermark))
+        {
+            dataset.LastWatermark = pollResult.NextWatermark;
+        }
+        dataset.UpdatedAt = now;
+
+        conn.LastTestedAt = now;
+        conn.LastTestStatus = "Succeeded";
+        conn.UpdatedAt = now;
+        ConnectorSyncSupport.RecordSuccess(db, conn, now);
+
+        await db.SaveChangesAsync(ct);
+
+        support.Logger.LogInformation(
+            "Polled {Platform}/{Dataset} for connection {ConnectionId} ({TriggeredBy}): {Count} polled ({Inserted} new, {Updated} updated, {Unchanged} unchanged).",
+            conn.PlatformType, dataset.DatasetKey, conn.Id, triggeredBy ?? "Manual",
+            pollResult.Records.Count, summary.InsertedCount, summary.UpdatedCount, summary.UnchangedCount);
+
+        return new DatasetPollResultDto(
+            DatasetId: dataset.Id,
+            ConnectionId: conn.Id,
+            PlatformType: conn.PlatformType,
+            DatasetKey: dataset.DatasetKey,
+            Succeeded: true,
+            Status: "Succeeded",
+            HttpStatusCode: pollResult.HttpStatusCode ?? 200,
+            PolledCount: pollResult.Records.Count,
+            InsertedCount: summary.InsertedCount,
+            UpdatedCount: summary.UpdatedCount,
+            UnchangedCount: summary.UnchangedCount,
+            CanonicalProjectedCount: summary.CanonicalProjectedCount,
+            UnmappedAccountCount: summary.UnmappedAccountCount,
+            SkippedEchoCount: pollResult.SkippedEchoCount + summary.SkippedEchoCount,
+            NextWatermark: dataset.LastWatermark,
+            CircuitState: conn.CircuitState,
+            BlockedBySsrf: false,
+            RateLimited: false,
+            Message: string.IsNullOrWhiteSpace(scrubbedMsg)
+                ? $"Polled {pollResult.Records.Count} record(s)."
+                : scrubbedMsg,
+            PolledAt: now);
+    }
+
+    private async Task FailDatasetPollAsync(
+        PlatformDbContext db,
+        IMessageBus? bus,
+        SharedPlatformConnection conn,
+        SharedConnectionDataset dataset,
+        string scrubbedError,
+        bool blockedBySsrf,
+        ConnectorCredentials? creds,
+        DateTimeOffset now,
+        CancellationToken ct)
+    {
+        var finalMsg = support.ScrubMessage(scrubbedError, creds);
+        var status = blockedBySsrf ? "Blocked" : "Failed";
+
+        dataset.LastPolledAt = now;
+        dataset.LastPollStatus = status;
+        dataset.LastError = finalMsg;
+        dataset.UpdatedAt = now;
+
+        conn.UpdatedAt = now;
+        var opened = await ConnectorSyncSupport.RecordFailureAsync(db, bus, conn, finalMsg, now, ct);
+
+        await db.SaveChangesAsync(ct);
+
+        if (opened)
+        {
+            support.WakeNotifyEngineFireAndForget();
+        }
+    }
+
+    /// <summary>
+    /// Issue #141: reads one ServiceNow case's "comments and work notes" for its AI summary, through the connection
+    /// that synced the case. The text is returned, never stored. Null if ServiceNow couldn't be read.
+    /// </summary>
+    public async Task<string?> ReadServiceNowCaseNotesAsync(PlatformDbContext db, string caseSysId, CancellationToken ct)
+    {
+        var connectionId = await db.ConnectorRecords.AsNoTracking()
+            .Where(r => r.PlatformType == "ServiceNow" && r.DatasetKey == "cases" && r.ExternalId == caseSysId)
+            .Select(r => (Guid?)r.ConnectionId)
+            .FirstOrDefaultAsync(ct);
+        var conn = connectionId is null ? null : await db.PlatformConnections.AsNoTracking().FirstOrDefaultAsync(c => c.Id == connectionId, ct);
+        if (conn is null || support.AdapterRegistry.Resolve(conn.PlatformType) is not { } adapter) return null;
+
+        using var scope = support.ScopeFactory.CreateScope();
+        var creds = await scope.ServiceProvider.GetRequiredService<IConnectorSecretStore>().GetAsync(conn.Id, conn.KeyVaultSecretRef, ct);
+        // "case_notes" isn't a catalog dataset, so the adapter asks for exactly these fields.
+        var result = await adapter.PollDatasetAsync(support.BuildContext(conn, creds), new ConnectorPollRequest(
+            DatasetKey: "case_notes",
+            SelectedFields: ["sys_id", "comments_and_work_notes"],
+            FilterConfigJson: JsonSerializer.Serialize(new { table = "sn_customerservice_case", query = $"sys_id={caseSysId}" }),
+            PageSize: 1,
+            MaxPages: 1), ct);
+        if (!result.Succeeded || result.Records.Count == 0) return null;
+
+        using var doc = JsonDocument.Parse(result.Records[0].PayloadJson);
+        // With display_value=all the journal text is only in display_value; value is empty.
+        return doc.RootElement.TryGetProperty("comments_and_work_notes", out var f)
+            ? f.ValueKind == JsonValueKind.Object && f.TryGetProperty("display_value", out var dv) ? dv.GetString() ?? "" : f.ToString()
+            : "";
+    }
+
+    public static IReadOnlyList<string>? ParseSelectedFields(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return null;
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.ValueKind != JsonValueKind.Array) return null;
+            var list = doc.RootElement.EnumerateArray()
+                .Where(e => e.ValueKind == JsonValueKind.String)
+                .Select(e => e.GetString()?.Trim())
+                .Where(s => !string.IsNullOrWhiteSpace(s))
+                .Cast<string>()
+                .ToList();
+            return list.Count > 0 ? list : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+}
