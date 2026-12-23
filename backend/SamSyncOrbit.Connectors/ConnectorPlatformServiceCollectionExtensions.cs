@@ -78,6 +78,7 @@ public static class ConnectorPlatformServiceCollectionExtensions
 
         services.AddSingleton<IConnectorAdapter, SmtpConnectorAdapter>();
         services.AddSingleton<IConnectorAdapter, NotificationWebhookConnectorAdapter>();
+        services.AddSingleton<IConnectorAdapter, OutgoingWebhookConnectorAdapter>();
         services.AddSingleton<IConnectorAdapter, AzureOpenAiConnectorAdapter>();
 
         services.TryAddSingleton<IConnectorAdapterRegistry, ConnectorAdapterRegistry>();
