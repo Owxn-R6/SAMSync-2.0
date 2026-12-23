@@ -324,7 +324,7 @@ export const TOPOLOGY_NODES: Record<string, TopologyNodeDetail> = {
     keyConfig: ['ConnectionStrings__Default', 'AUTO_ENGINE_URL', 'NOTIFY_ENGINE_URL', 'CONNECTOR_ENCRYPTION_KEY / KEY_VAULT_URL'],
     healthPath: '/api/health',
     cliCommand: 'az containerapp show -g rg-samsync-orbit-dev-eu -n ca-admin-dev -o table\naz containerapp logs show -g rg-samsync-orbit-dev-eu -n ca-admin-dev --tail 60 --type console',
-    summary: 'Single-container Admin.Api + React SPA serving Users, Unified API Clients, Automation/n8n, Page Studio, Connector Control Plane, Audit Log, and Documentation.',
+    summary: 'Single-container Admin.Api + React SPA serving Users, Unified API Clients, Automation, Page Studio, Connector Control Plane, Audit Log, and Documentation.',
   },
   'ca-samsync-site': {
     id: 'ca-samsync-site',
