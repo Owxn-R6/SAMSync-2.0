@@ -58,6 +58,8 @@ public static class AuthorizationPolicies
     public const string CalendarDelete = "CalendarDelete";
 
     public const string UsersManage = "UsersManage";
+    /// <summary>Issue #403: change many records at once from a list page. Admins only, never API clients.</summary>
+    public const string BulkData = "BulkData";
     public const string DataQualityRead = "DataQualityRead";
     public const string EscalationsRead = "EscalationsRead";
     public const string AutomationManage = "AutomationManage";
@@ -103,6 +105,10 @@ public static class AuthorizationPolicies
                 ApiClientAuthService.AuthTypeApiClient);
             return !isApiClient && ctx.User.IsInRole(Roles.Admin);
         }));
+
+        options.AddPolicy(BulkData, p => p.RequireAssertion(ctx =>
+            !ctx.User.HasClaim(ApiClientAuthService.AuthTypeClaim, ApiClientAuthService.AuthTypeApiClient)
+            && ctx.User.IsInRole(Roles.Admin)));
 
         // Issue #177: people only, no API clients.
         options.AddPolicy(DataQualityRead, p => p.RequireAssertion(ctx =>

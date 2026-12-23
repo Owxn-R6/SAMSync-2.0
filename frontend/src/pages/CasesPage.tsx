@@ -12,6 +12,8 @@ import { ClosedCasesRow } from '../components/ClosedCasesRow';
 import { SupportCase } from '../types';
 import { MineToggle } from '../components/MineToggle';
 import { isMyCase, useMe } from '../data/mine';
+import { useRole } from '../auth/RoleContext';
+import { BulkCheckboxCell, BulkEditBar } from '../components/BulkEditBar';
 
 export const CasesPage: React.FC = () => {
   const { cases, loadClosedCases, allCasesLoaded } = useSamSyncData();
@@ -20,6 +22,8 @@ export const CasesPage: React.FC = () => {
   const [vendorFilter, setVendorFilter] = useState<'all' | 'vendor' | 'ours'>('all');
 
   const [mineOnly, setMineOnly] = useState(false);
+  const bulk = useRole().can('bulk:data');
+  const [selected, setSelected] = useState<Set<string>>(new Set());
   const me = useMe();
 
   useEffect(() => {
@@ -43,7 +47,7 @@ export const CasesPage: React.FC = () => {
   const closedHidden = (unmapped: boolean) =>
     showClosed ? 0 : matching.filter((c) => !c.isActive && isUnmappedServiceNowCase(c) === unmapped).length;
   const showClosedRow = (unmapped: boolean) => (
-    <ClosedCasesRow recentOnly={!allCasesLoaded} count={closedHidden(unmapped)} colSpan={caseListColumns.length} onShow={() => setShowClosed(true)} />
+    <ClosedCasesRow recentOnly={!allCasesLoaded} count={closedHidden(unmapped)} colSpan={caseListColumns.length + (bulk ? 1 : 0)} onShow={() => setShowClosed(true)} />
   );
   const mapped = filtered.filter((c) => !isUnmappedServiceNowCase(c));
   const notMapped = filtered.filter(isUnmappedServiceNowCase);
@@ -85,6 +89,7 @@ export const CasesPage: React.FC = () => {
       <td className="ai-next-action" title={caseNextAction(c)}>{caseNextAction(c)}</td>
       <td>{formatTableDate(c.openedAt)}</td>
       <td title={caseLastUpdated(c)}>{formatTableDate(caseLastUpdated(c))}</td>
+      {bulk && <BulkCheckboxCell id={c.id} label={c.caseNumber} selected={selected} onSelect={setSelected} />}
     </tr>
   );
 
@@ -166,6 +171,9 @@ export const CasesPage: React.FC = () => {
             </span>
           </div>
 
+          {bulk && (
+            <BulkEditBar recordType="cases" noun="cases" shownIds={table.rows.map((c) => c.id)} selected={selected} onSelect={setSelected} />
+          )}
           {mapped.length === 0 && closedHidden(false) === 0 ? (
             <div className="empty-state">
               <Ticket size={28} style={{ opacity: 0.45 }} aria-hidden="true" />
@@ -188,7 +196,7 @@ export const CasesPage: React.FC = () => {
           ) : (
             <div className="table-wrap">
               <table className="data-table">
-                <SortFilterHead table={table} />
+                <SortFilterHead table={table} trailingCells={bulk ? 1 : 0} />
                 <tbody>
                   {table.rows.map(caseRow)}
                   {showClosedRow(false)}
@@ -208,7 +216,7 @@ export const CasesPage: React.FC = () => {
               </p>
               <div className="table-wrap">
                 <table className="data-table">
-                  <SortFilterHead table={{ ...notMappedTable, showFilters: table.showFilters || notMappedTable.isFiltered }} />
+                  <SortFilterHead table={{ ...notMappedTable, showFilters: table.showFilters || notMappedTable.isFiltered }} trailingCells={bulk ? 1 : 0} />
                   <tbody>
                     {notMappedTable.rows.map(caseRow)}
                     {showClosedRow(true)}

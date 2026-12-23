@@ -28,6 +28,34 @@ public sealed partial class PostgresSamSyncRepository(
         return ("PostgreSQL", connected);
     }
 
+    public Task<bool> InTransactionAsync(Func<Task<bool>> work, CancellationToken ct = default)
+        // A transaction of our own has to run inside the retrying execution strategy, or Npgsql refuses it.
+        => db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            db.ChangeTracker.Clear();
+            await using var tx = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(ct) : null;
+            // Returning without a commit rolls the transaction back when it's disposed.
+            if (!await work()) return false;
+            if (tx is not null) await tx.CommitAsync(ct);
+            return true;
+        });
+
+    private static readonly Dictionary<string, (string Schema, string Table)> BulkTables = new()
+    {
+        ["accounts"] = ("shared", "accounts"),
+        ["contacts"] = ("shared", "contacts"),
+        ["consultancy"] = ("samsync", "consultancy_projects"),
+        ["cases"] = ("shared", "cases"),
+    };
+
+    public async Task AuditBulkUpdateAsync(string recordType, string id, object diff, string actorEmail, CancellationToken ct = default)
+    {
+        var actor = await FindUserByEmailAsync(actorEmail, ct);
+        var (schema, table) = BulkTables[recordType];
+        AddAuditLog(actor?.Id, actorEmail, "BulkUpdated", schema, table, Guid.TryParse(id, out var entityId) ? entityId : null, diff, DateTimeOffset.UtcNow);
+        await db.SaveChangesAsync(ct);
+    }
+
     private void AddAuditLog(
         Guid? actorUserId,
         string actorEmail,

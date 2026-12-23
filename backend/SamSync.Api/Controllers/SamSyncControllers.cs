@@ -597,11 +597,15 @@ public sealed class CasesController(ISamSyncRepository repo) : ControllerBase
     [Authorize(Policy = AuthorizationPolicies.CasesWrite)]
     public async Task<ActionResult<SupportCase>> Update(string id, [FromBody] SupportCase updated, CancellationToken ct)
     {
-        if (updated.Category is not null && !CaseCategories.IsValid(updated.Category, updated.Subcategory))
-            return BadRequest(new { error = "Pick a category and subcategory from the list." });
+        if (ValidateUpdate(updated) is { } error) return BadRequest(new { error });
         var res = await repo.UpdateCaseAsync(id, updated, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
         return res is null ? NotFound() : Ok(res);
     }
+
+    /// <summary>Shared with the bulk update (issue #403).</summary>
+    internal static string? ValidateUpdate(SupportCase updated)
+        => updated.Category is not null && !CaseCategories.IsValid(updated.Category, updated.Subcategory)
+            ? "Pick a category and subcategory from the list." : null;
 
     /// <summary>Issue #21: build the "raise in ServiceNow" request and keep it for review. Nothing is sent.</summary>
     [HttpPost("{id}/servicenow/raise")]
