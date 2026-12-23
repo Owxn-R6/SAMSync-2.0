@@ -76,7 +76,7 @@ INSERT INTO shared.app_settings (key, value) VALUES ('data_mode', 'live');";
                     // The least ORBIT can work with. Give its real login this and no more
                     Do(owner, "GRANT USAGE ON SCHEMA shared, orbit TO " + login + "; GRANT SELECT, UPDATE (session_version) ON shared.users TO " + login + "; GRANT SELECT, UPDATE ON shared.local_credentials TO " + login + "; GRANT INSERT ON shared.audit_log TO " + login + "; GRANT SELECT, INSERT, UPDATE ON orbit.configurations TO " + login + "; GRANT SELECT ON shared.app_settings TO " + login);
                     Modes(owner, asOrbit);
-                    Saving(owner, asOrbit); Everything(owner, asOrbit); Stored(owner, asOrbit, login); Papers(owner, asOrbit, login); Unsent(owner, asOrbit, login);
+                    Saving(owner, asOrbit); Everything(owner, asOrbit); Stored(owner, asOrbit, login); Papers(owner, asOrbit, login); Unsent(owner, asOrbit, login); Moved(owner, asOrbit);
                 }
             }
             finally { NpgsqlConnection.ClearAllPools(); Do(all, "DROP DATABASE " + name + " WITH (FORCE)"); Do(all, "DROP ROLE " + login); }
@@ -169,6 +169,77 @@ CREATE TABLE platform.outbound_sync_jobs (id uuid PRIMARY KEY, connection_id uui
             asked.Group = ""; list.Add("Northwind Ltd", asked); Check("with none picked, the connector's first group is used", Group() == "Asset Intelligence: SAM Technical");
             bool refused = false; try { Do(orbit, "UPDATE platform.outbound_sync_jobs SET status = 'Pending'"); } catch (PostgresException) { refused = true; }
             Check("and ORBIT can't make it sendable", refused);
+        }
+    }
+
+    // Issue #24: customers, account managers, contacts and aligned consultants go in SAMSync's tables too. db/056 copies what ORBIT already had, and every save after
+    // that writes both. Runs after Unsent, which makes ORBIT's login a member of role_orbit_api. Only the parts used. KEEP IN STEP with db/002, 016 and 056
+    static void Moved(NpgsqlDataSource owner, string asOrbit)
+    {
+        Section("Customers and their people in SAMSync's tables");
+        var folder = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(folder.FullName, "db", "056_orbit_onto_shared_data.sql"))) folder = folder.Parent;
+        string script = File.ReadAllText(Path.Combine(folder.FullName, "db", "056_orbit_onto_shared_data.sql"));
+        Do(owner, @"CREATE SCHEMA samsync; GRANT USAGE ON SCHEMA samsync TO role_orbit_api;
+ALTER TABLE shared.accounts ADD COLUMN account_manager text, ADD COLUMN created_by_user_id uuid REFERENCES shared.users(id), ADD COLUMN updated_at timestamptz NOT NULL DEFAULT now(), ADD COLUMN updated_by_user_id uuid REFERENCES shared.users(id);
+CREATE TABLE samsync.lookup_catalog (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), category text NOT NULL, code text NOT NULL, display_name text NOT NULL, is_active boolean NOT NULL DEFAULT true, UNIQUE (category, code));
+CREATE TABLE samsync.account_profiles (account_id uuid PRIMARY KEY REFERENCES shared.accounts(id) ON DELETE CASCADE, is_managed_service boolean NOT NULL DEFAULT false, intel_analyst_user_id uuid REFERENCES shared.users(id), intel_analyst_lookup_id uuid REFERENCES samsync.lookup_catalog(id),
+ created_by_user_id uuid REFERENCES shared.users(id), updated_at timestamptz NOT NULL DEFAULT now(), updated_by_user_id uuid REFERENCES shared.users(id), archived_at timestamptz);
+CREATE TABLE samsync.consultancy_projects (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), account_id uuid NOT NULL REFERENCES shared.accounts(id), consultant_user_id uuid REFERENCES shared.users(id), project_name text NOT NULL, status_code text NOT NULL DEFAULT 'New',
+ created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(), updated_by_user_id uuid REFERENCES shared.users(id), archived_at timestamptz);
+INSERT INTO shared.accounts (name) VALUES ('Twin Ltd'), ('Twin Ltd');
+INSERT INTO samsync.lookup_catalog (category, code, display_name) VALUES ('IntelligenceAnalyst', 'ian', 'Ian Analyst'), ('IntelligenceAnalyst', 'kim', 'Kim Test');
+INSERT INTO samsync.consultancy_projects (account_id, project_name, created_at) VALUES ('11111111-1111-1111-1111-111111111111', 'Old', now() - interval '2 days'), ('11111111-1111-1111-1111-111111111111', 'New', now()),
+ ('22222222-2222-2222-2222-222222222222', 'Done', now());
+UPDATE samsync.consultancy_projects SET status_code = 'Completed' WHERE project_name = 'Done';
+UPDATE orbit.configurations SET value_json = jsonb_set(value_json, '{work}', '{""data"": {""cust"": {""Contoso New"": {""am"": ""Cy Ray"", ""sn"": {""sys"": ""abc999""}}}, ""am"": {""Northwind Ltd"": ""Alan AM"", ""Twin Ltd"": ""X""},
+ ""svc"": {""Northwind Ltd"": {""intel"": true, ""intelName"": ""Ian Analyst"", ""cjt"": true, ""cjtName"": ""Kim Test""}}, ""align"": {""Northwind Ltd"": ""Kim Test"", ""Fabrikam Ltd"": ""Kim Test""}, ""raised"": {""Northwind Ltd"": [1]}}}') WHERE config_key = 'orbit.workspace'");
+        const string All = "SELECT md5(string_agg(t, ',' ORDER BY t)) FROM (SELECT a::text AS t FROM shared.accounts a UNION ALL SELECT p::text FROM samsync.account_profiles p UNION ALL SELECT c::text FROM samsync.consultancy_projects c) x";
+        Do(owner, script); string once = (string)One(owner, All);
+        Check("the copy fills an empty account manager, marked as set by hand", (string)One(owner, "SELECT account_manager || (account_manager_set_locally_at IS NOT NULL) FROM shared.accounts WHERE name = 'Northwind Ltd'") == "Alan AMtrue");
+        Check("the Intelligence contact from SAMSync's list, the CJT contact, and the consultant of the newest open project",
+            (string)One(owner, "SELECT l.display_name || u.full_name FROM samsync.account_profiles p JOIN samsync.lookup_catalog l ON l.id = p.intel_analyst_lookup_id JOIN shared.users u ON u.id = p.cjt_contact_user_id WHERE p.account_id = '11111111-1111-1111-1111-111111111111'") == "Ian AnalystKim Test"
+            && (string)One(owner, "SELECT string_agg(c.project_name || ':' || COALESCE(u.full_name, '-'), ',' ORDER BY c.project_name) FROM samsync.consultancy_projects c LEFT JOIN shared.users u ON u.id = c.consultant_user_id") == "Done:-,New:Kim Test,Old:-");
+        Check("a customer added in ORBIT is added, with its ServiceNow account and manager", (string)One(owner, "SELECT servicenow_account_id || account_manager FROM shared.accounts WHERE name = 'Contoso New'") == "abc999Cy Ray");
+        Check("a name two customers share is left alone, and no case is copied", (long)One(owner, "SELECT count(*) FROM shared.accounts WHERE name = 'Twin Ltd' AND account_manager IS NOT NULL") == 0);
+        Do(owner, script); Check("running it again changes nothing", (string)One(owner, All) == once);
+
+        using (var db = PostgresWork.Open(asOrbit))
+        {
+            var work = new PostgresWork(db); work.Read();
+            int n = 0; Func<string, SharedChange, string> save = (customer, change) =>
+            {
+                try { work.Write("{\"n\": " + (++n) + "}", new[] { new Done { Who = "samsync:" + One(owner, "SELECT id FROM shared.users WHERE full_name = 'Kim Test'"), Name = "Kim", Action = "Saved", What = "Saved", Customer = customer, Shared = change } }); return ""; }
+                catch (NotShared e) { work.Read(); return e.Message; }
+            };
+            Check("an account manager saved in ORBIT lands in SAMSync, by whom and marked as set by hand", save("Fabrikam Ltd", new SharedChange { Am = "Fay Lee" }) == ""
+                && (string)One(owner, "SELECT a.account_manager || (a.account_manager_set_locally_at IS NOT NULL) || u.full_name FROM shared.accounts a JOIN shared.users u ON u.id = a.updated_by_user_id WHERE a.name = 'Fabrikam Ltd'") == "Fay Leetrue" + "Kim Test");
+            string before = work.Read()[0];
+            Check("a name two customers share is refused, saying so, and nothing is saved", save("Twin Ltd", new SharedChange { Am = "X" }).Contains("more than one customer called Twin Ltd") && work.Read()[0] == before);
+            Check("as is a customer SAMSync doesn't have, or a person it doesn't know", save("Nobody Ltd", new SharedChange { Am = "X" }).Contains("no customer called Nobody Ltd")
+                && save("Fabrikam Ltd", new SharedChange { Am = "Not Saved", Cjt = "Nobody Here" }).Contains("nobody called Nobody Here") && (string)One(owner, "SELECT account_manager FROM shared.accounts WHERE name = 'Fabrikam Ltd'") == "Fay Lee");
+            Check("contacts land on the customer's profile, made if they had none", save("Fabrikam Ltd", new SharedChange { Intel = "Kim Test", Cjt = "Kim Test" }) == ""
+                && (string)One(owner, "SELECT l.display_name || u.full_name FROM samsync.account_profiles p JOIN samsync.lookup_catalog l ON l.id = p.intel_analyst_lookup_id JOIN shared.users u ON u.id = p.cjt_contact_user_id WHERE p.account_id = '22222222-2222-2222-2222-222222222222'") == "Kim TestKim Test");
+            Check("a consultant with no open project in SAMSync stays ORBIT's alone", save("Fabrikam Ltd", new SharedChange { Align = "Kim Test" }) == "" && One(owner, "SELECT consultant_user_id FROM samsync.consultancy_projects WHERE project_name = 'Done'") is DBNull);
+            Check("a customer added in ORBIT is added to SAMSync once", save("Brand New Ltd", new SharedChange { Add = true, Am = "Bo" }) == "" && save("Brand New Ltd", new SharedChange { Add = true }) == ""
+                && (long)One(owner, "SELECT count(*) FROM shared.accounts WHERE name = 'Brand New Ltd' AND account_manager = 'Bo'") == 1);
+            bool refused = false; try { Do(db, "UPDATE shared.accounts SET name = 'Renamed' WHERE name = 'Fabrikam Ltd'"); } catch (PostgresException) { refused = true; }
+            Check("and ORBIT can change nothing else about a customer", refused);
+
+            // db/058 takes ORBIT's own copy out, but only once every entry in it matches the shared tables
+            string drop = File.ReadAllText(Path.Combine(folder.FullName, "db", "058_drop_orbit_own_customer_tables.sql"));
+            const string Kept = "SELECT value_json::text FROM orbit.configurations WHERE config_key = 'orbit.workspace'";
+            Do(owner, @"UPDATE orbit.configurations SET value_json = jsonb_build_object('save', 50, 'work', '{""data"": {""cust"": {""Contoso New"": {""am"": ""Cy Ray""}}, ""am"": {""Northwind Ltd"": ""Alan AM"", ""Twin Ltd"": ""X""},
+ ""svc"": {""Northwind Ltd"": {""intel"": true, ""intelName"": ""Ian Analyst"", ""cjt"": true, ""cjtName"": ""Kim Test""}, ""Fabrikam Ltd"": {""intel"": false, ""cjt"": false}}, ""align"": {""Northwind Ltd"": ""Kim Test""}, ""rules"": {""Northwind Ltd"": {""t"": 1}}}}'::jsonb) WHERE config_key = 'orbit.workspace'");
+            string held = (string)One(owner, Kept);
+            Do(owner, drop); Check("with one entry SAMSync can't match, nothing is taken out", (string)One(owner, Kept) == held);
+            Do(owner, "UPDATE shared.accounts SET archived_at = now() WHERE id = (SELECT min(id::text)::uuid FROM shared.accounts WHERE name = 'Twin Ltd'); UPDATE shared.accounts SET account_manager = 'X' WHERE name = 'Twin Ltd' AND archived_at IS NULL");
+            work.Read(); Do(owner, drop); string after = (string)One(owner, Kept);
+            Check("once everything matches, ORBIT's customers, people and cases go, and the rest of its work stays", !after.Contains("Contoso New") && !after.Contains("\"am\"") && !after.Contains("Kim Test") && after.Contains("\"rules\"")
+                && (long)One(owner, "SELECT (value_json->>'save')::bigint FROM orbit.configurations WHERE config_key = 'orbit.workspace'") == 51);
+            Do(owner, drop); Check("running it again changes nothing", (string)One(owner, Kept) == after);
+            bool stale = false; try { work.Write("{}"); } catch (SavedElsewhere) { stale = true; }
+            Check("an ORBIT still holding the old copy can't save it back", stale);
         }
     }
 
@@ -313,12 +384,12 @@ GRANT SELECT ON shared.accounts, orbit.platform_checks TO " + login);
             Section("ORBIT next to SAMSync");
             string evesToken = Ask(eves, "op", "enter").Text("token"); Check("ReadOnly in the admin console can't change anything", Ask(eves, "op", "save", "token", evesToken, "store", "am", "key", "X Ltd", "value", "No").Code == "denied");
             Do(owner, "UPDATE shared.users SET app_role = 'Lead', team_name = 'FinOps' WHERE email = 'eve@softcat.example'");
-            Check("a new role and team there work here straight away", Ask(eves, "op", "save", "token", evesToken, "store", "am", "key", "W Ltd", "value", "Eve").Ok && Ask(eves, "op", "sync", "token", evesToken).Text("me", "home") == "finops");
-            Check("and what they did is in the shared log, under their name", (long)One(owner, "SELECT count(*) FROM shared.audit_log WHERE source_app = 'orbit' AND action = 'AccountManagerSaved' AND actor_user_id = '" + eve + "' AND diff_json->>'customer' = 'W Ltd'") == 1);
+            Check("a new role and team there work here straight away", Ask(eves, "op", "save", "token", evesToken, "store", "logos", "key", "W Ltd", "value", "").Ok && Ask(eves, "op", "sync", "token", evesToken).Text("me", "home") == "finops");
+            Check("and what they did is in the shared log, under their name", (long)One(owner, "SELECT count(*) FROM shared.audit_log WHERE source_app = 'orbit' AND action = 'LogoSaved' AND actor_user_id = '" + eve + "' AND diff_json->>'customer' = 'W Ltd'") == 1);
             Do(owner, "REVOKE INSERT ON shared.audit_log FROM " + new NpgsqlConnectionStringBuilder(asOrbit).Username);
-            Check("if it can't be logged, it isn't saved", Ask(eves, "op", "save", "token", evesToken, "store", "am", "key", "Unlogged Ltd", "value", "Eve").Code == "disk" && !((string)One(owner, "SELECT value_json::text FROM orbit.configurations WHERE config_key = 'orbit.workspace'")).Contains("Unlogged"));
+            Check("if it can't be logged, it isn't saved", Ask(eves, "op", "save", "token", evesToken, "store", "logos", "key", "Unlogged Ltd", "value", "").Code == "disk" && !((string)One(owner, "SELECT value_json::text FROM orbit.configurations WHERE config_key = 'orbit.workspace'")).Contains("Unlogged"));
             Do(owner, "GRANT INSERT ON shared.audit_log TO " + new NpgsqlConnectionStringBuilder(asOrbit).Username);
-            Check("work is saved in the database", Ask(kims, "op", "save", "token", token, "store", "am", "key", "X Ltd", "value", "Zoë £ 日本").Ok && ((string)One(owner, "SELECT value_json::text FROM orbit.configurations WHERE config_key = 'orbit.workspace'")).Contains("Zoë £ 日本"));
+            Check("work is saved in the database", Ask(kims, "op", "save", "token", token, "store", "rules", "key", "X Ltd", "value", With("note", "Zoë £ 日本")).Ok && ((string)One(owner, "SELECT value_json::text FROM orbit.configurations WHERE config_key = 'orbit.workspace'")).Contains("Zoë £ 日本"));
             Check("ORBIT connects to nothing itself: the admin console's connections do", Ask(kims, "op", "conn.save", "token", token, "name", "Adventure Works", "secret", "s-x").Code == "bad"
                 && !((string)One(owner, "SELECT value_json::text FROM orbit.configurations WHERE config_key = 'orbit.workspace'")).Contains("s-x"));
             Do(owner, "UPDATE shared.users SET is_active = false WHERE email = 'eve@softcat.example'");
@@ -327,7 +398,7 @@ GRANT SELECT ON shared.accounts, orbit.platform_checks TO " + login);
         open(() =>
         {
             var a = Ask(kims, "op", "enter"); token = a.Text("token");
-            Check("after a restart the work is still there, and so is the sign-in", a.Text("data", "am", "X Ltd") == "Zoë £ 日本");
+            Check("after a restart the work is still there, and so is the sign-in", a.Text("data", "rules", "X Ltd", "note") == "Zoë £ 日本");
             Check("and a page left open is told to come back in, not that it worked", Ask(kims, "op", "sync", "token", "from-before").Code == "signin");
             Ask(kims, "op", "signout"); Check("signing out clears the cookie", cookie == "" && setCookie.Contains("1970"));
             Check("and a copy of it stops working", Ask(kims, "op", "enter").Code == "signin");
