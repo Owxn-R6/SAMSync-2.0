@@ -536,28 +536,6 @@ public sealed class AppUser
     public bool IsActive { get; set; } = true;
 }
 
-public sealed record CreateUserPayload(
-    string FullName,
-    string Email,
-    string Role,
-    string? TeamName,
-    string? Specialties,
-    string? ServiceNowId,
-    bool IsActive = true,
-    string? TemporaryPassword = null,
-    bool MustChangePassword = true);
-
-public sealed record UpdateUserPayload(
-    string FullName,
-    string Email,
-    string Role,
-    string? TeamName,
-    string? Specialties,
-    string? ServiceNowId,
-    bool IsActive);
-
-public sealed record CreateUserResult(AppUser User, string TemporaryPassword);
-
 public sealed record ImpersonationLogEntry(
     string Id,
     string Action,
