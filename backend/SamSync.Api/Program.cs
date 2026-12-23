@@ -66,7 +66,6 @@ if (usePostgres)
     builder.Services.AddScoped<ISamSyncRepository, PostgresSamSyncRepository>();
     builder.Services.AddScoped<IVendorReleaseStore, PostgresVendorReleaseStore>();
     builder.Services.AddScoped<ICalendarService, PostgresCalendarService>();
-    builder.Services.AddHostedService<SchemaBootstrapService>();
     builder.Services.AddHostedService<CredentialBootstrapService>();
     builder.Services.AddAuthentication(SignedCookieAuthHandler.SchemeName)
         .AddScheme<AuthenticationSchemeOptions, SignedCookieAuthHandler>(SignedCookieAuthHandler.SchemeName, _ => { });
