@@ -7,10 +7,16 @@ namespace SamSync.Api.Data;
 // Master servers on the Servers tab.
 public sealed partial class PostgresSamSyncRepository
 {
-    public async Task<IReadOnlyList<MasterServer>> GetServersAsync(CancellationToken ct = default)
+    public Task<IReadOnlyList<MasterServer>> GetServersAsync(CancellationToken ct = default) => ListServersAsync(null, ct);
+
+    // onlyId lets create/update return the saved server without reading the whole table.
+    private async Task<IReadOnlyList<MasterServer>> ListServersAsync(Guid? onlyId, CancellationToken ct)
     {
-        var servers = await db.MasterServers.AsNoTracking().Where(s => s.ArchivedAt == null).ToListAsync(ct);
-        var accounts = await db.Accounts.AsNoTracking().ToDictionaryAsync(a => a.Id, a => a.Name, ct);
+        var servers = await db.MasterServers.AsNoTracking()
+            .Where(s => s.ArchivedAt == null && (onlyId == null || s.Id == onlyId))
+            .ToListAsync(ct);
+        var accountIds = servers.Select(s => s.AccountId).OfType<Guid>().Distinct().ToList();
+        var accounts = await db.Accounts.AsNoTracking().Where(a => accountIds.Contains(a.Id)).ToDictionaryAsync(a => a.Id, a => a.Name, ct);
 
         return servers.Select(s => new MasterServer
         {
@@ -73,7 +79,7 @@ public sealed partial class PostgresSamSyncRepository
         AddAuditLog(actor?.Id, actorEmail, "ServerCreated", "samsync", "master_servers", entity.Id, new { entity.ServerName, entity.AccountId }, now);
         await db.SaveChangesAsync(ct);
 
-        return new ServerMutationResult(ServerMutationStatus.Success, (await GetServersAsync(ct)).First(s => s.Id == entity.Id.ToString()));
+        return new ServerMutationResult(ServerMutationStatus.Success, (await ListServersAsync(entity.Id, ct)).Single());
     }
 
     public async Task<ServerMutationResult> UpdateServerAsync(string id, MasterServer updated, string actorEmail, CancellationToken ct = default)
@@ -99,7 +105,7 @@ public sealed partial class PostgresSamSyncRepository
             new { entity.ServerName, entity.AppVersion, entity.HwSpecRag, entity.AppVersionRag }, now);
         await db.SaveChangesAsync(ct);
 
-        return new ServerMutationResult(ServerMutationStatus.Success, (await GetServersAsync(ct)).First(s => s.Id == id));
+        return new ServerMutationResult(ServerMutationStatus.Success, (await ListServersAsync(serverId, ct)).Single());
     }
 
     /// <summary>

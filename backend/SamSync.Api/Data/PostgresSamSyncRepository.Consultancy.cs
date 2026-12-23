@@ -13,8 +13,10 @@ public sealed partial class PostgresSamSyncRepository
             .Where(p => p.ArchivedAt == null)
             .OrderByDescending(p => p.CreatedAt)
             .ToListAsync(ct);
-        var accounts = await db.Accounts.AsNoTracking().ToDictionaryAsync(a => a.Id, a => a.Name, ct);
-        var users = await db.Users.AsNoTracking().ToDictionaryAsync(u => u.Id, u => u.FullName, ct);
+        var accountIds = projects.Select(p => p.AccountId).Distinct().ToList();
+        var userIds = projects.Select(p => p.ConsultantUserId).OfType<Guid>().Distinct().ToList();
+        var accounts = await db.Accounts.AsNoTracking().Where(a => accountIds.Contains(a.Id)).ToDictionaryAsync(a => a.Id, a => a.Name, ct);
+        var users = await db.Users.AsNoTracking().Where(u => userIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.FullName, ct);
 
         return projects.Select(p => new ConsultancyProject
         {
@@ -137,8 +139,10 @@ public sealed partial class PostgresSamSyncRepository
     public async Task<IReadOnlyList<ConsultancyTask>> GetTasksAsync(CancellationToken ct = default)
     {
         var tasks = await db.ConsultancyTasks.AsNoTracking().Where(t => t.ArchivedAt == null).ToListAsync(ct);
-        var projects = await db.ConsultancyProjects.AsNoTracking().ToDictionaryAsync(p => p.Id, p => p.ProjectName, ct);
-        var users = await db.Users.AsNoTracking().ToDictionaryAsync(u => u.Id, u => u.FullName, ct);
+        var projectIds = tasks.Select(t => t.ProjectId).OfType<Guid>().Distinct().ToList();
+        var userIds = tasks.Select(t => t.AssignedUserId).OfType<Guid>().Distinct().ToList();
+        var projects = await db.ConsultancyProjects.AsNoTracking().Where(p => projectIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p.ProjectName, ct);
+        var users = await db.Users.AsNoTracking().Where(u => userIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.FullName, ct);
 
         return tasks.Select(t => new ConsultancyTask
         {

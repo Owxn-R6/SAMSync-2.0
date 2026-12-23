@@ -11,9 +11,13 @@ public sealed partial class PostgresSamSyncRepository
     public async Task<IReadOnlyList<SamDocument>> GetDocumentsAsync(CancellationToken ct = default)
     {
         var docs = await db.Documents.AsNoTracking().Where(d => d.ArchivedAt == null).ToListAsync(ct);
-        var accounts = await db.Accounts.AsNoTracking().ToDictionaryAsync(a => a.Id, a => a.Name, ct);
-        var projects = await db.ConsultancyProjects.AsNoTracking().ToDictionaryAsync(p => p.Id, p => p.ProjectName, ct);
-        var users = await db.Users.AsNoTracking().ToDictionaryAsync(u => u.Id, u => u.FullName, ct);
+        var accountIds = docs.Select(d => d.AccountId).Distinct().ToList();
+        var projectIds = docs.Select(d => d.ProjectId).OfType<Guid>().Distinct().ToList();
+        var userIds = docs.SelectMany(d => new[] { d.ConsultantUserId, d.ReviewSubmittedByUserId, d.ReviewedByUserId })
+            .OfType<Guid>().Distinct().ToList();
+        var accounts = await db.Accounts.AsNoTracking().Where(a => accountIds.Contains(a.Id)).ToDictionaryAsync(a => a.Id, a => a.Name, ct);
+        var projects = await db.ConsultancyProjects.AsNoTracking().Where(p => projectIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p.ProjectName, ct);
+        var users = await db.Users.AsNoTracking().Where(u => userIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.FullName, ct);
         var docIds = docs.Select(d => d.Id).ToList();
         var recsByDoc = (await db.DocumentRecommendations.AsNoTracking()
                 .Where(r => r.ArchivedAt == null && docIds.Contains(r.DocumentId))
