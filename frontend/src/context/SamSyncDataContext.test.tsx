@@ -78,14 +78,84 @@ describe('SamSyncDataProvider', () => {
     expect(ids()).toEqual(['open', 'other', 'old']);
   });
 
-  it('reloads in the background every couple of minutes and when the tab comes back into view', () => {
+  it('reloads everything in the background when the API cannot say what changed', async () => {
     expect(mappingLoads()).toBe(1);
 
-    act(() => vi.advanceTimersByTime(2 * 60 * 1000));
+    await act(async () => vi.advanceTimersByTime(2 * 60 * 1000));
     expect(mappingLoads()).toBe(2);
 
-    act(() => document.dispatchEvent(new Event('visibilitychange')));
+    await act(async () => document.dispatchEvent(new Event('visibilitychange')));
     expect(mappingLoads()).toBe(3);
+  });
+});
+
+// Issue #181: the background refresh asks /data-versions first and fetches only the lists that changed.
+describe('SamSyncDataProvider change detection', () => {
+  const LISTS = 11;
+  let versions: Record<string, number>;
+  let failing: string | null;
+  let root: Root;
+  const paths = () => fetchWithFallback.mock.calls.map(([path]) => path);
+  const lists = () => paths().filter((p) => p !== '/data-versions');
+  const tick = () => act(async () => vi.advanceTimersByTime(2 * 60 * 1000));
+
+  beforeEach(async () => {
+    vi.useFakeTimers();
+    versions = { accounts: 1, notes: 1, cases: 1 };
+    failing = null;
+    fetchWithFallback.mockReset();
+    fetchWithFallback.mockImplementation(async (path: string) => {
+      if (path === failing) throw new Error('API error 500');
+      return path === '/data-versions' ? { data: { lists: { ...versions } }, fromApi: true } : { data: [], fromApi: true };
+    });
+    root = createRoot(document.createElement('div'));
+    await act(async () => root.render(<SamSyncDataProvider>{null}</SamSyncDataProvider>));
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    vi.useRealTimers();
+  });
+
+  it('loads every list once, then over 5 idle minutes only checks for changes', async () => {
+    // Before #181: 11 lists on first load and 10 more every 2 minutes (20 in 5 minutes)
+    expect(lists()).toHaveLength(LISTS);
+    fetchWithFallback.mockClear();
+
+    await act(async () => vi.advanceTimersByTime(5 * 60 * 1000));
+    expect(paths()).toEqual(['/data-versions', '/data-versions']);
+  });
+
+  it('fetches only the lists that changed', async () => {
+    fetchWithFallback.mockClear();
+    versions.notes = 2;
+    await tick();
+    expect(lists()).toEqual(['/notes']);
+  });
+
+  it('checks for changes, rather than reloading everything, when the tab comes back into view', async () => {
+    fetchWithFallback.mockClear();
+    await act(async () => document.dispatchEvent(new Event('visibilitychange')));
+    expect(paths()).toEqual(['/data-versions']);
+  });
+
+  it('still revalidates every list every 10 minutes', async () => {
+    fetchWithFallback.mockClear();
+    await act(async () => vi.advanceTimersByTime(10 * 60 * 1000));
+    expect(lists()).toHaveLength(LISTS - 1); // documents are left alone in the background
+  });
+
+  it('tries a list that failed again on the next check', async () => {
+    versions.cases = 2;
+    failing = '/cases?closedSinceDays=90';
+    fetchWithFallback.mockClear();
+    await tick();
+    expect(lists()).toEqual(['/cases?closedSinceDays=90']);
+
+    failing = null;
+    fetchWithFallback.mockClear();
+    await tick();
+    expect(lists()).toHaveLength(LISTS - 1);
   });
 });
 
