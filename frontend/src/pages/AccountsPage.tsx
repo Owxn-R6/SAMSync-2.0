@@ -86,7 +86,8 @@ export const AccountsPage: React.FC = () => {
   const [newType, setNewType] = useState<Account['customerType']>('Platform');
   const [newPlatform, setNewPlatform] = useState<string>(PLATFORMS[0]);
   const [newLocation, setNewLocation] = useState<string>(locationsFor(PLATFORMS[0])[0] ?? '');
-  const [newDevices, setNewDevices] = useState(1000);
+  // Starts empty: a new account has no device count until someone fills it in (issue #435)
+  const [newDevices, setNewDevices] = useState('');
   const [newHot, setNewHot] = useState(false);
   const [newHotReason, setNewHotReason] = useState('');
 
@@ -142,7 +143,7 @@ export const AccountsPage: React.FC = () => {
         platformLocation: locationAfterPlatformChange(newPlatform, newLocation),
         isManagedService: newType !== 'Consultancy only',
         managedServiceType: undefined,
-        deviceCount: Math.max(0, Number(newDevices) || 0),
+        deviceCount: newDevices.trim() === '' ? null : Math.max(0, Number(newDevices) || 0),
         isHotCustomer: newHot,
         hotReason: newHot ? newHotReason.trim() : undefined,
         hotEscalationLevel: undefined,
@@ -163,6 +164,7 @@ export const AccountsPage: React.FC = () => {
 
       const created = await addAccount(payload);
       setNewName('');
+      setNewDevices('');
       setNewHot(false);
       setNewHotReason('');
       setShowCreate(false);
@@ -479,7 +481,7 @@ export const AccountsPage: React.FC = () => {
                       type="number"
                       min={0}
                       value={newDevices}
-                      onChange={(e) => setNewDevices(Math.max(0, Number(e.target.value)))}
+                      onChange={(e) => setNewDevices(e.target.value)}
                     />
                   </div>
                   <div className="form-group full">
