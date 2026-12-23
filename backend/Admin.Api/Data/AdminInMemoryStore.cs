@@ -7,7 +7,7 @@ using SamSyncOrbit.SharedData.Entities;
 
 namespace Admin.Api.Data;
 
-public sealed record DemoAccountSummary(Guid Id, string Name, string? SoftcatAcctCode);
+public sealed record DemoAccountSummary(Guid Id, string Name, string? SoftcatAcctCode, string? ServicenowAccountId = null);
 
 public sealed record DemoImpersonationLog(
     string Id,
