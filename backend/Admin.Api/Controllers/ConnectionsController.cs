@@ -31,7 +31,8 @@ public sealed partial class ConnectionsController(IServiceProvider services) : C
         bool IsEnabled = true,
         int? RateLimitRpm = null,
         string? MetadataJson = null,
-        SaveCredentialsPayload? Credentials = null);
+        SaveCredentialsPayload? Credentials = null,
+        bool CreateDefaultDatasets = false);
 
     [HttpGet]
     public async Task<IActionResult> List(CancellationToken ct)
@@ -126,7 +127,18 @@ public sealed partial class ConnectionsController(IServiceProvider services) : C
             var store = services.GetRequiredService<AdminInMemoryStore>();
             lock (store.SyncRoot)
             {
+                var memDefaults = payload.CreateDefaultDatasets
+                    ? ConnectionDatasetsController.BuildDefaultDatasets(entity, store.ConnectionDatasets
+                        .Where(d => store.Connections.Any(c => c.Id == d.ConnectionId && c.ArchivedAt == null
+                            && c.PlatformType == entity.PlatformType && c.AccountId == entity.AccountId))
+                        .Select(d => d.DatasetKey), now)
+                    : default;
                 store.Connections.Add(entity);
+                foreach (var d in memDefaults.Created ?? [])
+                {
+                    store.ConnectionDatasets.Add(d);
+                    store.AuditLogs.Insert(0, ConnectionDatasetsController.DefaultDatasetCreatedAudit(d, CurrentAdminId(), now));
+                }
                 store.AuditLogs.Insert(0, new SharedAuditLog
                 {
                     Id = Guid.NewGuid(),
@@ -150,7 +162,7 @@ public sealed partial class ConnectionsController(IServiceProvider services) : C
                 var acctName = entity.AccountId.HasValue
                     ? store.Accounts.FirstOrDefault(a => a.Id == entity.AccountId.Value)?.Name
                     : null;
-                return Created($"/api/connections/{entity.Id}", ToDto(entity, acctName));
+                return Created($"/api/connections/{entity.Id}", WithDefaults(ToDto(entity, acctName), memDefaults));
             }
         }
 
@@ -159,6 +171,16 @@ public sealed partial class ConnectionsController(IServiceProvider services) : C
             return BadRequest(new { error = "Referenced accountId was not found." });
         }
 
+        var defaults = payload.CreateDefaultDatasets
+            ? ConnectionDatasetsController.BuildDefaultDatasets(entity, await db.ConnectionDatasets.AsNoTracking()
+                .Where(d => db.PlatformConnections.Any(c => c.Id == d.ConnectionId && c.ArchivedAt == null
+                    && c.PlatformType == entity.PlatformType && c.AccountId == entity.AccountId))
+                .Select(d => d.DatasetKey)
+                .ToListAsync(ct), now)
+            : default;
+        // One SaveChanges below, so the connection and its data sets are saved together or not at all
+        db.ConnectionDatasets.AddRange(defaults.Created ?? []);
+        db.AuditLogs.AddRange((defaults.Created ?? []).Select(d => ConnectionDatasetsController.DefaultDatasetCreatedAudit(d, CurrentAdminId(), now)));
         db.PlatformConnections.Add(entity);
         db.AuditLogs.Add(new SharedAuditLog
         {
@@ -192,7 +214,20 @@ public sealed partial class ConnectionsController(IServiceProvider services) : C
         var accountName = entity.AccountId.HasValue
             ? await db.Accounts.AsNoTracking().Where(a => a.Id == entity.AccountId.Value).Select(a => a.Name).FirstOrDefaultAsync(ct)
             : null;
-        return Created($"/api/connections/{entity.Id}", ToDto(entity, accountName));
+        return Created($"/api/connections/{entity.Id}", WithDefaults(ToDto(entity, accountName), defaults));
+    }
+
+    // The new connection, plus which default data sets were made or skipped when they were asked for
+    private static object WithDefaults(object dto, (List<SharedConnectionDataset>? Created, List<string>? Skipped) defaults)
+    {
+        if (defaults.Created is null) return dto;
+        var node = JsonSerializer.SerializeToNode(dto, JsonOptions)!.AsObject();
+        node["defaultDatasets"] = JsonSerializer.SerializeToNode(new
+        {
+            created = defaults.Created.Select(d => d.DatasetKey),
+            skipped = defaults.Skipped,
+        }, JsonOptions);
+        return node;
     }
 
     public sealed record CreateCustomerPayload(string? Name, string? ServiceNowAccountId);
