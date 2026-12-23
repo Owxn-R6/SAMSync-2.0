@@ -64,6 +64,7 @@ public sealed class DataModeController(IServiceProvider services) : ControllerBa
                 if (!await demo.Accounts.AsNoTracking().AnyAsync(ct))
                     return Conflict(new { error = "The demo database has no customers. Run db/apply-db.ps1 -Demo first." });
                 await DemoUserMirror.SyncAsync(db, demo, ct);
+                await DemoReferenceMirror.SyncAsync(db, demo, ct);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
