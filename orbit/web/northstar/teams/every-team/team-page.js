@@ -14,13 +14,13 @@ function team() {
   if (T.k === 'tech' && TH) return techTeam(T);
   if (T.page) return T.page(T);
   // The table shows the first 12 by that team's own order. The full list is in Customers
-  const cols = T.cols, rows = CUST.slice().sort(T.sort).slice(0, 12);
+  const cols = T.cols, everyone = allCust(), rows = everyone.slice().sort(T.sort).slice(0, 12);
   return `<div class="teampage" style="--tc:${T.c}"><div class="ph reveal"><div><div class="eyebrow tc">Team${T.k === ME.home ? ' · yours' : ''}</div><h1 class="display">${T.n}</h1><p>${T.job}</p></div></div>
     ${T.note ? `<div class="note reveal" style="--i:1">${ic('plug')}<span>${T.note}</span></div>` : ''}
     <div class="kpis">${T.kpis().map((k, i) => kpi(i, ...k)).join('')}</div>
     ${T.extra ? T.extra() : ''}
     ${teamLists(T)}
-    <details class="card cl-fold reveal" style="--i:8" data-ttable="1" ${teamView().all ? 'open' : ''}><summary><h3>Every customer, as ${T.n} sees them</h3><span>${rows.length < CUST.length ? `the first ${rows.length} of ${CUST.length}` : rows.length}</span><i class="chev">›</i></summary><div class="cl-in">
+    <details class="card cl-fold reveal" style="--i:8" data-ttable="1" ${teamView().all ? 'open' : ''}><summary><h3>Every customer, as ${T.n} sees them</h3><span>${rows.length < everyone.length ? `the first ${rows.length} of ${everyone.length}` : rows.length}</span><i class="chev">›</i></summary><div class="cl-in">
       <table class="tbl"><tr><th>Customer</th>${cols.map((c) => `<th>${c[0]}</th>`).join('')}</tr>${rows.map((c) => { const nm = c.n || c.name; return `<tr class="go" data-c="${E(nm)}" data-open="1"><td><b>${E(nm)}</b>${c.platform ? `<br><small style="color:var(--muted)">${c.platform}</small>` : ''}</td>${cols.map((k) => `<td>${k[1](c)}</td>`).join('')}</tr>`; }).join('')}</table></div></details></div>`;
 }
 

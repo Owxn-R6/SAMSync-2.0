@@ -45,11 +45,7 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
     public DbSet<SamMasterServer> MasterServers => Set<SamMasterServer>();
     public DbSet<SamServerPerformanceLog> ServerPerformanceLogs => Set<SamServerPerformanceLog>();
 
-    // orbit.*
-    public DbSet<OrbitAccountSetting> OrbitAccountSettings => Set<OrbitAccountSetting>();
-    public DbSet<OrbitPlatformCheck> OrbitPlatformChecks => Set<OrbitPlatformCheck>();
-    public DbSet<OrbitSignal> OrbitSignals => Set<OrbitSignal>();
-    public DbSet<OrbitAccountMetricDaily> OrbitAccountMetricsDaily => Set<OrbitAccountMetricDaily>();
+    // orbit.* is in OrbitDbContext (issue #33)
 
     // platform.*
     public DbSet<PlatformOutboxEvent> OutboxEvents => Set<PlatformOutboxEvent>();
@@ -290,36 +286,6 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
         {
             e.ToTable("server_performance_logs", "samsync");
             e.HasKey(x => x.Id);
-        });
-
-        // orbit.*
-        modelBuilder.Entity<OrbitAccountSetting>(e =>
-        {
-            e.ToTable("account_settings", "orbit");
-            e.HasKey(x => x.AccountId);
-        });
-
-        modelBuilder.Entity<OrbitPlatformCheck>(e =>
-        {
-            e.ToTable("platform_checks", "orbit");
-            e.HasKey(x => x.Id);
-            e.Property(x => x.SummaryJson).HasColumnType("jsonb");
-            e.Property(x => x.ExtenderAgentsJson).HasColumnType("jsonb");
-            e.Property(x => x.DetailJson).HasColumnType("jsonb");
-        });
-
-        modelBuilder.Entity<OrbitSignal>(e =>
-        {
-            e.ToTable("signals", "orbit");
-            e.HasKey(x => x.Id);
-            e.Property(x => x.PayloadJson).HasColumnType("jsonb");
-        });
-
-        modelBuilder.Entity<OrbitAccountMetricDaily>(e =>
-        {
-            e.ToTable("account_metrics_daily", "orbit");
-            e.HasKey(x => x.Id);
-            e.Property(x => x.BreakdownJson).HasColumnType("jsonb");
         });
 
         // platform.*

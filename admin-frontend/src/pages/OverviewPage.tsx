@@ -109,12 +109,6 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ health, onRefreshGlo
               <ExternalLink size={12} />
             </a>
           )}
-          {health?.visualWorkflowUrl && (
-            <a href={health.visualWorkflowUrl} target="_blank" rel="noreferrer" className="btn btn-sm btn-primary">
-              <span>Open workflow editor</span>
-              <ExternalLink size={12} />
-            </a>
-          )}
         </div>
       </div>
 

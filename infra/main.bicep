@@ -78,17 +78,8 @@ param ghcrUsername string = ''
 @secure()
 param ghcrPassword string = ''
 
-@description('Enterprise feature flag: provision Azure Container Registry')
-param enableAcr bool = false
-
-@description('Enterprise feature flag: provision Azure Service Bus')
-param enableServiceBus bool = false
-
 @description('Enterprise feature flag: provision Azure Key Vault')
 param enableKeyVault bool = false
-
-@description('Enterprise feature flag: disable public access and prepare for Private Endpoints')
-param enablePrivateEndpoints bool = false
 
 @description('Optional CIDR IP allowed to access ca-samsync-site ingress (e.g. Softcat VPN egress IP)')
 param allowedClientIp string = ''
@@ -210,7 +201,6 @@ func appProbes(port int, readinessPath string, livenessPath string, startupPerio
 var uniqueSuffix = take(uniqueString(resourceGroup().id, environmentName), 6)
 var cleanPrefix = toLower(replace(namePrefix, '-', ''))
 var storageAccountName = take('${cleanPrefix}${environmentName}${uniqueSuffix}', 24)
-var acrName = take('${cleanPrefix}acr${environmentName}${uniqueSuffix}', 50)
 var pgServerName = '${namePrefix}-pg-${environmentName}-${uniqueSuffix}'
 var pgDbName = 'samsync_orbit_${environmentName}'
 // Issue #140: the separate demo database (made-up customers only), shown when the admin console switches to demo data.
@@ -243,14 +233,13 @@ var workHoursScaleRule = {
 var userFacingScaleRules = keepWarmDuringWorkHours ? [httpScaleRule, workHoursScaleRule] : [httpScaleRule]
 
 var logAnalyticsName = 'log-${namePrefix}-${environmentName}'
-var serviceBusName = 'sb-${namePrefix}-${environmentName}-${uniqueSuffix}'
 var keyVaultName = take('kv-${namePrefix}-${environmentName}-${uniqueSuffix}', 24)
 var storageBlobDataContributorRoleId = 'ba92f5b4-2d11-453d-a403-e96b0029c9fe'
 var keyVaultSecretsUserRoleId = '4633458b-17de-408a-b874-0445c86b69e6'
 var keyVaultSecretsOfficerRoleId = 'b86a8fe4-44ce-4948-aee5-eccb2c155cd7'
 
 // -----------------------------------------------------------------------------
-// 1. Observability (capped Log Analytics, workspace-based Application Insights; alerts are at the end)
+// 1. Observability (capped Log Analytics; alerts are at the end)
 // -----------------------------------------------------------------------------
 resource logAnalytics 'Microsoft.OperationalInsights/workspaces@2022-10-01' = {
   name: logAnalyticsName
@@ -263,16 +252,6 @@ resource logAnalytics 'Microsoft.OperationalInsights/workspaces@2022-10-01' = {
     workspaceCapping: {
       dailyQuotaGb: json(logDailyCapGb)
     }
-  }
-}
-
-resource appInsights 'Microsoft.Insights/components@2020-02-02' = {
-  name: 'appi-${namePrefix}-${environmentName}'
-  location: location
-  kind: 'web'
-  properties: {
-    Application_Type: 'web'
-    WorkspaceResourceId: logAnalytics.id
   }
 }
 
@@ -320,7 +299,7 @@ resource storageAccount 'Microsoft.Storage/storageAccounts@2023-05-01' = {
     allowSharedKeyAccess: true
     minimumTlsVersion: 'TLS1_2'
     supportsHttpsTrafficOnly: true
-    publicNetworkAccess: enablePrivateEndpoints ? 'Disabled' : 'Enabled'
+    publicNetworkAccess: 'Enabled'
   }
 }
 
@@ -399,7 +378,7 @@ resource postgresServer 'Microsoft.DBforPostgreSQL/flexibleServers@2023-06-01-pr
       mode: 'Disabled'
     }
     network: {
-      publicNetworkAccess: enablePrivateEndpoints ? 'Disabled' : 'Enabled'
+      publicNetworkAccess: 'Enabled'
     }
     authConfig: {
       activeDirectoryAuth: 'Enabled'
@@ -444,7 +423,7 @@ resource pgExtensions 'Microsoft.DBforPostgreSQL/flexibleServers/configurations@
   }
 }
 
-resource pgFirewallAzure 'Microsoft.DBforPostgreSQL/flexibleServers/firewallRules@2023-06-01-preview' = if (!enablePrivateEndpoints) {
+resource pgFirewallAzure 'Microsoft.DBforPostgreSQL/flexibleServers/firewallRules@2023-06-01-preview' = {
   parent: postgresServer
   name: 'AllowAzureServices'
   properties: {
@@ -453,7 +432,7 @@ resource pgFirewallAzure 'Microsoft.DBforPostgreSQL/flexibleServers/firewallRule
   }
 }
 
-resource pgFirewallDevIp 'Microsoft.DBforPostgreSQL/flexibleServers/firewallRules@2023-06-01-preview' = if (!enablePrivateEndpoints && !empty(devClientIp)) {
+resource pgFirewallDevIp 'Microsoft.DBforPostgreSQL/flexibleServers/firewallRules@2023-06-01-preview' = if (!empty(devClientIp)) {
   parent: postgresServer
   name: 'AllowDevClientIp'
   properties: {
@@ -465,39 +444,6 @@ resource pgFirewallDevIp 'Microsoft.DBforPostgreSQL/flexibleServers/firewallRule
 // -----------------------------------------------------------------------------
 // 5. Conditional Enterprise Services (Disabled in $0 Dev)
 // -----------------------------------------------------------------------------
-resource acr 'Microsoft.ContainerRegistry/registries@2023-07-01' = if (enableAcr) {
-  name: acrName
-  location: location
-  sku: {
-    name: 'Basic'
-  }
-  properties: {
-    adminUserEnabled: false
-  }
-}
-
-resource serviceBus 'Microsoft.ServiceBus/namespaces@2022-10-01-preview' = if (enableServiceBus) {
-  name: serviceBusName
-  location: location
-  sku: {
-    name: 'Standard'
-    tier: 'Standard'
-  }
-  properties: {
-    publicNetworkAccess: enablePrivateEndpoints ? 'Disabled' : 'Enabled'
-  }
-}
-
-resource sbNotifyQueue 'Microsoft.ServiceBus/namespaces/queues@2022-10-01-preview' = if (enableServiceBus) {
-  parent: serviceBus
-  name: 'notifications-dispatch'
-}
-
-resource sbAutoQueue 'Microsoft.ServiceBus/namespaces/queues@2022-10-01-preview' = if (enableServiceBus) {
-  parent: serviceBus
-  name: 'automations-trigger'
-}
-
 resource keyVault 'Microsoft.KeyVault/vaults@2023-07-01' = if (enableKeyVault) {
   name: keyVaultName
   location: location
@@ -508,7 +454,7 @@ resource keyVault 'Microsoft.KeyVault/vaults@2023-07-01' = if (enableKeyVault) {
       name: 'standard'
     }
     enableRbacAuthorization: true
-    publicNetworkAccess: enablePrivateEndpoints ? 'Disabled' : 'Enabled'
+    publicNetworkAccess: 'Enabled'
   }
 }
 
@@ -594,10 +540,6 @@ resource samsyncApiApp 'Microsoft.App/containerApps@2024-03-01' = {
           env: concat(
             [
               {
-                name: 'APPLICATIONINSIGHTS_CONNECTION_STRING'
-                value: appInsights.properties.ConnectionString
-              }
-              {
                 name: 'ASPNETCORE_URLS'
                 value: 'http://+:8080'
               }
@@ -644,6 +586,10 @@ resource samsyncApiApp 'Microsoft.App/containerApps@2024-03-01' = {
               {
                 name: 'AUTH_SIGNING_KEY'
                 secretRef: 'auth-signing-key'
+              }
+              {
+                name: 'AUTH_ACCEPT_LEGACY_SIGNATURES'
+                value: 'false'
               }
             ],
             empty(internalServiceKey) ? [] : [
@@ -807,10 +753,6 @@ resource notifyEngineApp 'Microsoft.App/containerApps@2024-03-01' = {
           env: concat(
             [
               {
-                name: 'APPLICATIONINSIGHTS_CONNECTION_STRING'
-                value: appInsights.properties.ConnectionString
-              }
-              {
                 name: 'ASPNETCORE_URLS'
                 value: 'http://+:8080'
               }
@@ -944,10 +886,6 @@ resource autoEngineApp 'Microsoft.App/containerApps@2024-03-01' = {
           env: concat(
             [
               {
-                name: 'APPLICATIONINSIGHTS_CONNECTION_STRING'
-                value: appInsights.properties.ConnectionString
-              }
-              {
                 name: 'ASPNETCORE_URLS'
                 value: 'http://+:8080'
               }
@@ -958,10 +896,6 @@ resource autoEngineApp 'Microsoft.App/containerApps@2024-03-01' = {
               {
                 name: 'AZURE_CLIENT_ID'
                 value: miAutoEngine.properties.clientId
-              }
-              {
-                name: 'SAMSYNC_API_URL'
-                value: 'https://${samsyncApiApp.properties.configuration.ingress.fqdn}'
               }
               {
                 name: 'NOTIFY_ENGINE_URL'
@@ -1014,12 +948,6 @@ resource autoEngineApp 'Microsoft.App/containerApps@2024-03-01' = {
               {
                 name: 'VISUAL_WORKFLOW_URL'
                 value: 'https://ca-n8n-${environmentName}.${acaEnv.properties.defaultDomain}'
-              }
-            ] : [],
-            enableOrbit ? [
-              {
-                name: 'ORBIT_API_URL'
-                value: 'https://ca-orbit-api-${environmentName}.internal.${acaEnv.properties.defaultDomain}'
               }
             ] : []
           )
@@ -1356,10 +1284,6 @@ resource orbitApiApp 'Microsoft.App/containerApps@2024-03-01' = if (enableOrbit)
           env: concat(
             [
               {
-                name: 'APPLICATIONINSIGHTS_CONNECTION_STRING'
-                value: appInsights.properties.ConnectionString
-              }
-              {
                 name: 'ASPNETCORE_URLS'
                 value: 'http://+:8080'
               }
@@ -1388,10 +1312,6 @@ resource orbitApiApp 'Microsoft.App/containerApps@2024-03-01' = if (enableOrbit)
                 value: 'https://ca-auto-engine-${environmentName}.internal.${acaEnv.properties.defaultDomain}'
               }
               {
-                name: 'SAMSYNC_API_URL'
-                value: 'https://${samsyncApiApp.properties.configuration.ingress.fqdn}'
-              }
-              {
                 name: 'ORBIT_SIGNIN'
                 value: 'samsync'
               }
@@ -1417,6 +1337,10 @@ resource orbitApiApp 'Microsoft.App/containerApps@2024-03-01' = if (enableOrbit)
               {
                 name: 'AUTH_SIGNING_KEY'
                 secretRef: 'auth-signing-key'
+              }
+              {
+                name: 'AUTH_ACCEPT_LEGACY_SIGNATURES'
+                value: 'false'
               }
             ],
             empty(internalServiceKey) ? [] : [
@@ -1749,10 +1673,6 @@ resource adminApp 'Microsoft.App/containerApps@2024-03-01' = if (enableAdminCons
           env: concat(
             [
               {
-                name: 'APPLICATIONINSIGHTS_CONNECTION_STRING'
-                value: appInsights.properties.ConnectionString
-              }
-              {
                 name: 'ASPNETCORE_URLS'
                 value: 'http://+:8080'
               }
@@ -1821,6 +1741,10 @@ resource adminApp 'Microsoft.App/containerApps@2024-03-01' = if (enableAdminCons
               {
                 name: 'AUTH_SIGNING_KEY'
                 secretRef: 'auth-signing-key'
+              }
+              {
+                name: 'AUTH_ACCEPT_LEGACY_SIGNATURES'
+                value: 'false'
               }
             ],
             empty(internalServiceKey) ? [] : [

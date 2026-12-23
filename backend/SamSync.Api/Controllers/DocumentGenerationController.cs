@@ -85,7 +85,8 @@ public sealed partial class DocumentGenerationController(
         [FromQuery] string? targetApp = null,
         CancellationToken ct = default)
     {
-        var db = serviceProvider.GetService<PlatformDbContext>();
+        // Issue #319: templates are shared, so demo mode lists live's.
+        var db = serviceProvider.GetReferencePlatformDb();
         IReadOnlyList<DocumentTemplate> templates;
 
         if (db is not null)
@@ -154,13 +155,15 @@ public sealed partial class DocumentGenerationController(
                 return NotFound(new { error = $"Document '{id}' not found." });
             }
 
-            var template = await ResolveTemplateFromDbAsync(db, request?.TemplateId ?? docEntity.TemplateId, docEntity.DocumentFormat, request?.TemplateId is not null, ct);
+            // Templates, themes and assets come from live in demo mode (#319); the document itself from db.
+            var studio = serviceProvider.GetReferencePlatformDb()!;
+            var template = await ResolveTemplateFromDbAsync(studio, request?.TemplateId ?? docEntity.TemplateId, docEntity.DocumentFormat, request?.TemplateId is not null, ct);
             if (template is null)
             {
                 return NotFound(new { error = "Requested document template was not found." });
             }
 
-            var theme = await ResolveThemeFromDbAsync(db, template.ThemeId, ct);
+            var theme = await ResolveThemeFromDbAsync(studio, template.ThemeId, ct);
             var ctx = await dataResolver.ResolveAsync(db, new DocumentResolveRequest
             {
                 DocumentId = docEntity.Id,
@@ -169,7 +172,7 @@ public sealed partial class DocumentGenerationController(
                 SourceApp = "samsync",
                 CustomFieldsOverride = customOverride,
                 FlagsOverride = request?.SectionFlags
-            }, ct);
+            }, ct, studio);
             ctx.Scalars["document_version"] = "Preview"; // the real number is set when the PDF is generated
 
             var schema = DocumentSchemaJson.DeserializeTemplate(template.SchemaJson);
@@ -279,13 +282,15 @@ public sealed partial class DocumentGenerationController(
                 return Conflict(new { error = "The document is with a reviewer. Generate again once it's approved or returned." });
             }
 
-            var template = await ResolveTemplateFromDbAsync(db, request?.TemplateId ?? docEntity.TemplateId, docEntity.DocumentFormat, request?.TemplateId is not null, ct);
+            // Templates, themes and assets come from live in demo mode (#319); the document itself from db.
+            var studio = serviceProvider.GetReferencePlatformDb()!;
+            var template = await ResolveTemplateFromDbAsync(studio, request?.TemplateId ?? docEntity.TemplateId, docEntity.DocumentFormat, request?.TemplateId is not null, ct);
             if (template is null)
             {
                 return NotFound(new { error = "Requested document template was not found." });
             }
 
-            var theme = await ResolveThemeFromDbAsync(db, template.ThemeId, ct);
+            var theme = await ResolveThemeFromDbAsync(studio, template.ThemeId, ct);
             var ctx = await dataResolver.ResolveAsync(db, new DocumentResolveRequest
             {
                 DocumentId = docEntity.Id,
@@ -294,7 +299,7 @@ public sealed partial class DocumentGenerationController(
                 SourceApp = "samsync",
                 CustomFieldsOverride = customOverride,
                 FlagsOverride = request?.SectionFlags
-            }, ct);
+            }, ct, studio);
 
             // Ensure status reflected in cover/footer matches the generated snapshot status
             ctx.Scalars["document_status"] = normalizedStatus;

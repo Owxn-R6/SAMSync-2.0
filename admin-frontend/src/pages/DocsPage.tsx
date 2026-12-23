@@ -402,8 +402,8 @@ export const DocsPage: React.FC<DocsPageProps> = ({ health, onToast }) => {
                         <thead>
                           <tr>
                             <th>Capability</th>
-                            <th>Dev (`dev-free.bicepparam`)</th>
-                            <th>Enterprise (`enterprise.bicepparam`)</th>
+                            <th>Dev (`env/dev.bicepparam`)</th>
+                            <th>Enterprise (planned)</th>
                             <th>Notes</th>
                           </tr>
                         </thead>

@@ -62,7 +62,7 @@ public sealed class ActivitiesController(ISamSyncRepository repo) : ControllerBa
     }
 
     [HttpDelete("{id}")]
-    [Authorize(Policy = AuthorizationPolicies.AccountsWrite)]
+    [Authorize(Policy = AuthorizationPolicies.ActivitiesDelete)]
     public async Task<IActionResult> Delete(string id, CancellationToken ct)
     {
         var existing = await repo.GetActivityAsync(id, ct);
@@ -72,7 +72,7 @@ public sealed class ActivitiesController(ISamSyncRepository repo) : ControllerBa
     }
 
     private bool CanEdit(AccountActivity activity)
-        => User.IsInRole(Roles.Admin) || User.IsInRole(Roles.Lead)
+        => User.IsInRole(Roles.Admin) || User.IsInRole(Roles.Lead) || User.IsInRole(Roles.Cjt)
             || (User.IsInRole(Roles.Consultant) || User.IsInRole(Roles.Support) || User.HasClaim(ApiClientAuthService.ScopeClaim, "accounts:write"))
                 && ActorEmail.Length > 0 && ActorEmail.Equals(activity.AuthorEmail, StringComparison.OrdinalIgnoreCase);
 }

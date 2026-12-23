@@ -49,6 +49,9 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         updated.RetiredAt = current.RetiredAt;
         updated.RetiredBy = current.RetiredBy;
         updated.RetiredReason = current.RetiredReason;
+        updated.CjtContact = current.CjtContact;
+        updated.AccountManagerSetLocallyAt = (current.AccountManager ?? string.Empty).Trim() != (updated.AccountManager ?? string.Empty).Trim()
+            ? DateTimeOffset.UtcNow.ToString("o") : current.AccountManagerSetLocallyAt;
         ApplyHotChange(updated, actorEmail);
         store.Accounts[idx] = updated;
         return Task.FromResult<Account?>(updated);

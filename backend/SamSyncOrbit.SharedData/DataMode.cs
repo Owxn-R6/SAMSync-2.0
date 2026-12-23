@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using SamSyncOrbit.SharedData.Entities;
@@ -160,6 +161,31 @@ public static class DataModeServiceCollectionExtensions
     /// <summary>The live-database context: the keyed one when demo mode is wired up, otherwise the only one there is.</summary>
     public static PlatformDbContext? GetLivePlatformDb(this IServiceProvider services)
         => services.GetKeyedService<PlatformDbContext>(DataModes.LiveDbKey) ?? services.GetService<PlatformDbContext>();
+
+    /// <summary>
+    /// Issue #319: reference data (catalog, lookups, Document Studio, release notes, page overrides, calendar rules) has one
+    /// copy, in live, so in demo mode it is read from and saved to live. Customer data stays on <paramref name="db"/>.
+    /// Returns <paramref name="db"/> itself outside demo mode, so live mode behaves exactly as before.
+    /// </summary>
+    public static PlatformDbContext ReferenceDb(this PlatformDbContext db, PlatformDbContext? live, ActiveDataMode? mode)
+        => live is not null && mode is { IsResolved: true, IsDemo: true } ? live : db;
+
+    /// <summary>The request's context for reference data: see <see cref="ReferenceDb"/>.</summary>
+    public static PlatformDbContext? GetReferencePlatformDb(this IServiceProvider services)
+        => services.GetService<PlatformDbContext>()?.ReferenceDb(
+            services.GetKeyedService<PlatformDbContext>(DataModes.LiveDbKey), services.GetService<ActiveDataMode>());
+
+    /// <summary>
+    /// After a live write that a demo row is about to point at (a new product, lookup or calendar rule), copies reference
+    /// data to demo now rather than at the next 5-minute mirror, or the demo row's foreign key fails. Does nothing outside demo mode.
+    /// </summary>
+    public static async Task MirrorReferenceIfDemoAsync(this PlatformDbContext db, PlatformDbContext reference, CancellationToken ct = default)
+    {
+        if (ReferenceEquals(db, reference)) return;
+        // A second demo context: the mirror clears its context's change tracker, which would drop db's pending changes.
+        await using var demo = new PlatformDbContext((DbContextOptions<PlatformDbContext>)db.GetService<IDbContextOptions>());
+        await DemoReferenceMirror.SyncAsync(reference, demo, ct);
+    }
 }
 
 /// <summary>Issue #141: AI case summary settings, shared by the summary worker, SAMSync's API and the admin console.</summary>
