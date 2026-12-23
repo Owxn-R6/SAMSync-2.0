@@ -371,8 +371,8 @@ public sealed class ApiClientAuthService(
 
     public static ClaimsPrincipal BuildPrincipal(SharedApiClient client, string schemeName)
     {
-        var permissions = ApiPermissionCatalog.DeserializePermissions(client.PermissionsJson);
-        var scopes = ApiPermissionCatalog.ExpandScopes(permissions);
+        var permissions = UnifiedApiPermissionCatalog.DeserializePermissions(client.PermissionsJson);
+        var scopes = UnifiedApiPermissionCatalog.ExpandScopes(permissions);
 
         var claims = new List<Claim>
         {

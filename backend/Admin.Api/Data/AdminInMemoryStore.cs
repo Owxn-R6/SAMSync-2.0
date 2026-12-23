@@ -150,7 +150,7 @@ public sealed class AdminInMemoryStore
         {
             ["accounts"] = "read",
             ["cases"] = "write",
-            ["orbit_signals"] = "read",
+            ["releases"] = "read",
             ["automation"] = "write",
         };
         var dummySecretHash = PasswordHashing.HashPassword("sam_sec_demo_placeholder_0001");

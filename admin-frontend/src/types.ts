@@ -20,7 +20,6 @@ export interface HealthResponse {
   notifyEngineConfigured: boolean;
   samsyncSiteUrl: string | null;
   orbitSiteUrl: string | null;
-  visualWorkflowUrl: string | null;
   timestamp: string;
 }
 
@@ -77,6 +76,8 @@ export interface ApiResourceDescriptor {
   app: 'samsync' | 'orbit' | 'platform';
   supportsWrite: boolean;
   supportsDelete: boolean;
+  /** Set for an on/off grant of this one scope, such as accounts:retire. */
+  grantScope?: string | null;
 }
 
 export interface ApiClientSummary {

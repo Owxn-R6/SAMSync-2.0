@@ -257,7 +257,7 @@ export const ApiClientsPage: React.FC<ApiClientsPageProps> = ({ onToast }) => {
                                   onChange={(e) => setPermissions({ ...permissions, [res.key]: e.target.value })}
                                 >
                                   <option value="none">None</option>
-                                  <option value="read">Read</option>
+                                  <option value="read">{res.grantScope ? 'Granted' : 'Read'}</option>
                                   {res.supportsWrite && <option value="write">Read + Write</option>}
                                   {res.supportsDelete && <option value="admin">Admin (Delete)</option>}
                                 </select>

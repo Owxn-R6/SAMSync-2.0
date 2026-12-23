@@ -64,6 +64,16 @@ public sealed class DbScriptsSchemaTests
         }
     }
 
+    // psql reads a leading byte-order mark as text and fails on the script's first statement
+    [Fact]
+    public void No_db_script_starts_with_a_byte_order_mark()
+    {
+        var withBom = Directory.GetFiles(Path.Combine(RepositoryRoot(), "db"), "*.sql", SearchOption.AllDirectories)
+            .Where(f => File.ReadAllBytes(f) is [0xEF, 0xBB, 0xBF, ..])
+            .Select(Path.GetFileName);
+        Assert.Empty(withBom);
+    }
+
     private static async Task Execute(string connectionString, string sql)
     {
         await using var conn = new NpgsqlConnection(connectionString);

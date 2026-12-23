@@ -150,18 +150,9 @@ public interface ISamSyncRepository
     Task<ServiceNowAccountMapping?> UpdateMappingAsync(string id, ServiceNowAccountMapping updated, string actorEmail, CancellationToken ct = default);
     Task<bool> DeleteMappingAsync(string id, string actorEmail, CancellationToken ct = default);
 
-
-
     Task<PageStudioStateDto> GetPageStudioAsync(CancellationToken ct = default);
-    Task<PageOverride> SavePageOverrideAsync(PageOverride pageOverride, string actorEmail, CancellationToken ct = default);
-    Task<bool> DeletePageOverrideAsync(string routePath, string actorEmail, CancellationToken ct = default);
-    Task<CustomPage> SaveCustomPageAsync(CustomPage customPage, string actorEmail, CancellationToken ct = default);
-    Task<bool> DeleteCustomPageAsync(string slug, string actorEmail, CancellationToken ct = default);
 
     Task<IReadOnlyList<AppUser>> GetUsersAsync(CancellationToken ct = default);
-    Task<CreateUserResult> CreateUserAsync(CreateUserPayload payload, Guid? actorUserId, CancellationToken ct = default);
-    Task<AppUser?> UpdateUserAsync(string id, UpdateUserPayload payload, Guid? actorUserId, CancellationToken ct = default);
-    Task<bool> DeleteUserAsync(string id, Guid? actorUserId, CancellationToken ct = default);
 
     Task<IReadOnlyList<TimelineNote>> GetNotesAsync(string? entityType, string? entityId, CancellationToken ct = default);
     Task<TimelineNote> CreateNoteAsync(TimelineNote note, string actorEmail, CancellationToken ct = default);
