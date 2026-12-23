@@ -1,7 +1,8 @@
 // Keeps ORBIT's saved work in the PostgreSQL database it shares with SAMSync, in a table made for ORBIT: orbit.configurations (db/002 in SAMSync's repository).
 // It's one row holding the same information as the file on a PC. It needs no change to the database.
 // The log goes in shared.audit_log instead, marked orbit, so the admin console shows it next to SAMSync's
-// TO CHANGE, once agreed: move customers, contacts and cases to the shared.* tables, so they're only entered once for both
+// Customers added here, their account manager, Intelligence and CJT contacts and aligned consultant also go in SAMSync's tables (issue #24, db/056), so they're
+// entered once for both. Cases already come from shared.cases
 using System;
 using System.Collections.Generic;
 using Npgsql;
@@ -43,7 +44,7 @@ public sealed class PostgresWork : ISavedWork
                 if (seen != 0) ask.Parameters.AddWithValue("seen", seen);
                 if (ask.ExecuteNonQuery() != 1) throw new SavedElsewhere();
             }
-            foreach (var d in done ?? new Done[0]) { Log(db, both, d); if (d.Paper != null) File(db, both, d); }
+            foreach (var d in done ?? new Done[0]) { Log(db, both, d); if (d.Paper != null) File(db, both, d); if (d.Shared != null) Share(db, both, d); }
             both.Commit(); seen++;
         }
     }
@@ -71,6 +72,64 @@ public sealed class PostgresWork : ISavedWork
             both.Release("paper");
         }
         catch (PostgresException) { d.Paper.Filed = false; both.Rollback("paper"); }
+    }
+
+    // What SAMSync shows too (issue #24), in the same transaction as the work and its log line. Unlike a paper, a failure here stops the whole save:
+    // otherwise ORBIT would show one thing and SAMSync another. A name has to be exactly one customer or person, or the save is refused saying which
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA2100", Justification = "Only the constant queries in this file; names go in as parameters")]
+    static void Share(NpgsqlConnection db, NpgsqlTransaction both, Done d)
+    {
+        var s = d.Shared; string customer = d.Customer ?? ""; object who = Person(d);
+        // A missing value goes as an untyped null, which is why the SQL casts each one that can be missing
+        Func<string, object[], int> run = (sql, pairs) =>
+        {
+            using (var ask = new NpgsqlCommand(sql, db, both))
+            {
+                for (int i = 0; i < pairs.Length; i += 2) ask.Parameters.AddWithValue((string)pairs[i], pairs[i + 1] ?? DBNull.Value);
+                ask.Parameters.AddWithValue("who", NpgsqlDbType.Uuid, who);
+                return ask.ExecuteNonQuery();
+            }
+        };
+        if (s.Add)
+            run("INSERT INTO shared.accounts (name, servicenow_account_id, created_by_user_id, updated_by_user_id) SELECT @c, @sn::text, @who, @who"
+                + " WHERE NOT EXISTS (SELECT 1 FROM shared.accounts WHERE name = @c AND archived_at IS NULL)", new object[] { "c", customer, "sn", s.Sn });
+        Guid account = One(db, both, "SELECT id FROM shared.accounts WHERE name = @n AND archived_at IS NULL", customer,
+            "SAMSync has no customer called " + customer + ", so nothing was saved.", "SAMSync has more than one customer called " + customer + ", so nothing was saved. Ask an admin to sort that out in SAMSync.");
+        Func<string, string, Guid> person = (sql, name) => One(db, both, sql, name, "SAMSync has nobody called " + name + ", so nothing was saved.", "SAMSync has more than one " + name + ", so nothing was saved.");
+        const string Active = "SELECT id FROM shared.users WHERE full_name = @n AND is_active AND archived_at IS NULL";
+        // Marked as set by hand, so the ServiceNow sync leaves it alone from now on (owner decision, 22 Dec). "" clears it
+        if (s.Am != null)
+            run("UPDATE shared.accounts SET account_manager = NULLIF(@am, ''), account_manager_set_locally_at = now(), updated_at = now(), updated_by_user_id = @who WHERE id = @a", new object[] { "am", s.Am, "a", account });
+        if (s.Managed != null || s.Intel != null || s.Cjt != null)
+        {
+            // The Intelligence contact is picked from SAMSync's IntelligenceAnalyst list, as on SAMSync's account page, which then drops the older user link
+            object intel = s.Intel == null ? null : (object)person("SELECT id FROM samsync.lookup_catalog WHERE category = 'IntelligenceAnalyst' AND is_active AND display_name = @n", s.Intel);
+            object cjt = string.IsNullOrEmpty(s.Cjt) ? null : (object)person(Active, s.Cjt);
+            run("INSERT INTO samsync.account_profiles (account_id, created_by_user_id, updated_by_user_id) VALUES (@a, @who, @who) ON CONFLICT (account_id) DO NOTHING", new object[] { "a", account });
+            run("UPDATE samsync.account_profiles SET is_managed_service = COALESCE(@managed::boolean, is_managed_service),"
+                + " intel_analyst_lookup_id = COALESCE(@intel::uuid, intel_analyst_lookup_id), intel_analyst_user_id = CASE WHEN @intel::uuid IS NULL THEN intel_analyst_user_id END,"
+                + " cjt_contact_user_id = CASE WHEN @clearCjt THEN NULL ELSE COALESCE(@cjt::uuid, cjt_contact_user_id) END, updated_at = now(), updated_by_user_id = @who WHERE account_id = @a",
+                new object[] { "a", account, "managed", s.Managed, "intel", intel, "cjt", cjt, "clearCjt", s.Cjt == "" });
+        }
+        // The project ORBIT shows the consultant of. None open in SAMSync: it stays ORBIT's alone. KEEP IN STEP with db/056 and ssProject in services-and-people.js
+        if (s.Align != null)
+            run("UPDATE samsync.consultancy_projects SET consultant_user_id = @u, updated_at = now(), updated_by_user_id = @who WHERE id = (SELECT id FROM samsync.consultancy_projects"
+                + " WHERE account_id = @a AND archived_at IS NULL AND lower(status_code) NOT IN ('completed', 'closed', 'cancelled', 'canceled', 'signed off')"
+                + " ORDER BY consultant_user_id IS NOT NULL DESC, created_at DESC LIMIT 1)", new object[] { "a", account, "u", person(Active, s.Align) });
+    }
+
+    // The one row a name finds, or NotShared saying there were none or several
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA2100", Justification = "Only the constant queries in this file; names go in as parameters")]
+    static Guid One(NpgsqlConnection db, NpgsqlTransaction both, string sql, string name, string none, string several)
+    {
+        var found = new List<Guid>();
+        using (var ask = new NpgsqlCommand(sql + " LIMIT 2", db, both))
+        {
+            ask.Parameters.AddWithValue("n", name);
+            using (var r = ask.ExecuteReader()) while (r.Read()) found.Add(r.GetGuid(0));
+        }
+        if (found.Count != 1) throw new NotShared(found.Count == 0 ? none : several);
+        return found[0];
     }
 
     static void Log(NpgsqlConnection db, NpgsqlTransaction both, Done d)

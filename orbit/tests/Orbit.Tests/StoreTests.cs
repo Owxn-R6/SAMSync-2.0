@@ -342,6 +342,16 @@ static class StoreTests
         eve = who("eve", "Admin", "SAM Technical"); Check("so does becoming an admin", ask(eve, new object[] { "op", "sync", "token", eves }).Yes("me", "admin") && save(eve, eves, "cust", "Y Ltd", With("plats", new string[0])).Ok);
         eve = who("eve", "ReadOnly", "SAM Technical"); Check("and losing it", save(eve, eves, "cust", "Y Ltd", null).Code == "denied" && !ask(eve, new object[] { "op", "sync", "token", eves }).Yes("me", "admin"));
         Check("ReadOnly can look at everything and change nothing", ask(eve, new object[] { "op", "sync", "token", eves }).Yes("me", "view") && new[] { "cust", "plats", "am", "svc", "align", "rules", "logos", "raised", "looks", "service" }.All(s => save(eve, eves, s, "X Ltd", "x").Code == "denied") && save(eve, eves, "am", "X Ltd", null).Code == "denied");
+        // Issue #24: next to SAMSync the account manager and contacts go in its tables too. What SAMSync should get rides on the log line
+        eve = who("eve", "Consultant", "Delivery");
+        Check("next to SAMSync, an account manager goes to SAMSync with the save", save(eve, eves, "am", "X Ltd", "  Zoe   Ray ").Ok && work.Lines.Last().Shared != null && work.Lines.Last().Shared.Am == "Zoe Ray" && work.Lines.Last().Customer == "X Ltd");
+        Check("and only there: ORBIT keeps no copy of its own", !work.Kept.Contains("Zoe Ray"));
+        Check("the Intelligence service is SAMSync's managed service, with its analyst; unticking CJT clears that contact", save(eve, eves, "svc", "X Ltd", With("intel", true, "intelName", "Ian", "cjt", false, "cjtName", "Cy")).Ok
+            && work.Lines.Last().Shared.Managed == true && work.Lines.Last().Shared.Intel == "Ian" && work.Lines.Last().Shared.Cjt == ""
+            && save(eve, eves, "svc", "X Ltd", With("intel", false, "cjt", true, "cjtName", "")).Ok && work.Lines.Last().Shared.Managed == false && work.Lines.Last().Shared.Intel == null && work.Lines.Last().Shared.Cjt == null);
+        Check("clearing the account manager clears SAMSync's; other saves send it nothing", save(eve, eves, "am", "X Ltd", null).Ok && work.Lines.Last().Shared.Am == "" && save(eve, eves, "logos", "X Ltd", "").Ok && work.Lines.Last().Shared == null);
+        int lines = work.Lines.Count; eve = who("eve", "ReadOnly", "SAM Technical");
+        Check("a viewer sends SAMSync nothing", save(eve, eves, "am", "X Ltd", "Zoe").Code == "denied" && save(eve, eves, "svc", "X Ltd", With("intel", true, "intelName", "Ian")).Code == "denied" && work.Lines.Count == lines);
         Check("a role ORBIT doesn't know is treated the same", enter(who("odd", "Owner", "SAM Technical")).Yes("me", "view") && enter(who("odd", null, null)).Yes("me", "view") && enter(who("odd", "admin ", "")).Yes("me", "view") && !enter(who("odd", "admin", "")).Yes("me", "admin"));
         Section("What's New on the Briefing");
         Func<Visitor, string, string, Answer> news = (v, t, s) => ask(v, new object[] { "op", "news.seen", "token", t, "seen", s });
