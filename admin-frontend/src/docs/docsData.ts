@@ -835,7 +835,7 @@ foreach ($app in "ca-admin-dev", "ca-samsync-site-dev", "ca-orbit-site-dev") {
     id: 'release-order',
     category: 'Deploy & Build',
     title: 'Release Order: Database Scripts, Settings, Then Images',
-    description: 'infra/deploy.ps1 does the release in order for dev, test or prod: checks the images exist, previews, dry-runs the database on live and demo, runs new scripts, pins every app and job to the commit, runs smoke checks and prints the rollback command. It changes nothing without -Apply, and never generates or changes a secret. Add -Infrastructure to apply main.bicep as well: read the what-if first. Never use deploy-dev.ps1 on a running environment.',
+    description: 'infra/deploy.ps1 does the release in order for dev, test or prod: checks the images exist, previews, dry-runs the database on live and demo, runs new scripts, pins every app and job to the commit, runs smoke checks and prints the rollback command. It changes nothing without -Apply, and never generates or changes a secret. Add -Infrastructure to apply main.bicep as well: read the what-if first.',
     language: 'PowerShell 5.1',
     code: `$tag = "sha-<commit>"
 # Preview
@@ -939,5 +939,6 @@ Push-Location admin-frontend; npm.cmd run build; Pop-Location
 Push-Location frontend; npm.cmd test; npm.cmd run lint; npm.cmd run build; Pop-Location
 $env:POSTGRES_ADMIN_PASSWORD = 'local-bicep-check'
 az bicep build --file infra/main.bicep --stdout | Out-Null
-az bicep build-params --file infra/dev-free.bicepparam --stdout | Out-Null
-az bicep build-params --file infra/enterprise.bicepparam --stdout | Out-Null`;
+az bicep build-params --file infra/env/dev.bicepparam --stdout | Out-Null
+az bicep build-params --file infra/env/test.bicepparam --stdout | Out-Null
+az bicep build-params --file infra/env/prod.bicepparam --stdout | Out-Null`;
