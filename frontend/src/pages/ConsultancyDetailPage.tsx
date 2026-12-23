@@ -5,7 +5,7 @@ import { ArrowLeft, Plus, RotateCcw, Save } from 'lucide-react';
 import { useRole } from '../auth/RoleContext';
 import { CommentThread } from '../components/CommentThread';
 import { useRecordDraft } from '../components/useRecordDraft';
-import { useSamSyncData } from '../context/SamSyncDataContext';
+import { useRecordNotes, useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
 import { ConsultancyProject, ConsultancyTask, SamDocument } from '../types';
 import { SortFilterHead } from '../components/TableControls';
@@ -45,6 +45,7 @@ export const ConsultancyDetailPage: React.FC = () => {
   } = useSamSyncData();
 
   const source = projects.find((p) => p.id === id);
+  useRecordNotes('Project', [id]);
   const { draft, setDraft, dirty, setDirty, markSaved, changedElsewhere } = useRecordDraft(source);
   useUnsavedWarning(dirty);
   const [savedNotice, setSavedNotice] = useState(false);

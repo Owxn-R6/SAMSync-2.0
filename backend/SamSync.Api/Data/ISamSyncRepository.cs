@@ -162,7 +162,8 @@ public interface ISamSyncRepository
     /// <summary>Issue #181: a change counter per list the app reloads, so it only fetches lists that changed. Null when unknown.</summary>
     Task<IReadOnlyDictionary<string, long>?> GetDataVersionsAsync(CancellationToken ct = default);
 
-    Task<IReadOnlyList<TimelineNote>> GetNotesAsync(string? entityType, string? entityId, CancellationToken ct = default);
+    /// <summary>entityIds: the records whose notes to return (issue #181: loaded per record); every record when null.</summary>
+    Task<IReadOnlyList<TimelineNote>> GetNotesAsync(string? entityType, IReadOnlyCollection<string>? entityIds, CancellationToken ct = default);
     Task<TimelineNote> CreateNoteAsync(TimelineNote note, string actorEmail, CancellationToken ct = default);
     Task<NoteDeleteResult> DeleteNoteAsync(string id, string actorEmail, bool canDeleteAny, CancellationToken ct = default);
 
