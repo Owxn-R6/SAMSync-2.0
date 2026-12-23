@@ -23,6 +23,7 @@ import {
   TopologyDiagram,
 } from '../components/docs/PlatformDiagrams';
 import {
+  APP_LINKS,
   CONNECTOR_TABLE_MAPPINGS,
   CONTAINER_INVENTORY,
   DB_SCHEMAS,
@@ -66,8 +67,6 @@ const PLATFORM_FILTERS = [
   'FlexeraOne',
   'FlexeraDocs',
   'FlexeraCommunity',
-  'FlexeraCCO',
-  'Xensam',
   'CustomRest',
   'MicrosoftGraph',
 ] as const;
@@ -249,7 +248,7 @@ export const DocsPage: React.FC<DocsPageProps> = ({ health, onToast }) => {
                 <>
                   <div className="card">
                     <div className="card-header">
-                      <h3 className="card-title">Features (pending release)</h3>
+                      <h3 className="card-title">Features</h3>
                     </div>
                     <div className="table-wrap">
                       <table>
@@ -356,7 +355,33 @@ export const DocsPage: React.FC<DocsPageProps> = ({ health, onToast }) => {
 
                   <div className="card">
                     <div className="card-header">
-                      <h3 className="card-title">Container Apps &amp; Scheduled Jobs Inventory</h3>
+                      <h3 className="card-title">How the Apps and Jobs Talk</h3>
+                    </div>
+                    <div className="table-wrap">
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>From</th>
+                            <th>To</th>
+                            <th>How</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {APP_LINKS.map((row) => (
+                            <tr key={`${row.from}-${row.to}`}>
+                              <td><strong>{row.from}</strong></td>
+                              <td className="mono" style={{ fontSize: 12 }}>{row.to}</td>
+                              <td style={{ color: 'var(--text-secondary)' }}>{row.how}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+
+                  <div className="card">
+                    <div className="card-header">
+                      <h3 className="card-title">Container Apps, Jobs &amp; Azure Resources</h3>
                     </div>
                     <div className="table-wrap">
                       <table>
@@ -367,8 +392,8 @@ export const DocsPage: React.FC<DocsPageProps> = ({ health, onToast }) => {
                             <th>Ingress</th>
                             <th>Image Repository</th>
                             <th>Identity</th>
-                            <th>Dev ($0)</th>
-                            <th>Enterprise</th>
+                            <th>Dev</th>
+                            <th>Prod</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -390,7 +415,7 @@ export const DocsPage: React.FC<DocsPageProps> = ({ health, onToast }) => {
 
                   <div className="card">
                     <div className="card-header">
-                      <h3 className="card-title">Dev ($0 Free Grant) vs. Enterprise Topology</h3>
+                      <h3 className="card-title">Dev vs. Prod Settings</h3>
                     </div>
                     <div className="table-wrap">
                       <table>
@@ -398,7 +423,7 @@ export const DocsPage: React.FC<DocsPageProps> = ({ health, onToast }) => {
                           <tr>
                             <th>Capability</th>
                             <th>Dev (`env/dev.bicepparam`)</th>
-                            <th>Enterprise (planned)</th>
+                            <th>Prod (`env/prod.bicepparam`, not deployed)</th>
                             <th>Notes</th>
                           </tr>
                         </thead>
@@ -422,7 +447,7 @@ export const DocsPage: React.FC<DocsPageProps> = ({ health, onToast }) => {
                 <>
                   <div className="card">
                     <div className="card-header">
-                      <h3 className="card-title">Four-Schema PostgreSQL Isolation (`samsync_orbit_&#123;env&#125;`)</h3>
+                      <h3 className="card-title">Four-Schema PostgreSQL Layout (`samsync_orbit_&#123;env&#125;` and `samsync_orbit_demo`)</h3>
                       <span className="pill pill-info">Click a schema box to inspect tables &amp; grants</span>
                     </div>
                     <DatabaseSchemaDiagram
@@ -455,6 +480,15 @@ export const DocsPage: React.FC<DocsPageProps> = ({ health, onToast }) => {
                           ))}
                         </div>
                       </div>
+                    </div>
+                  </div>
+
+                  <div className="doc-callout info">
+                    <Database size={16} />
+                    <div>
+                      <strong>Live and demo:</strong> two databases on one server, both built by the same <code>db/*.sql</code> scripts (<code>apply-db.ps1</code>, then <code>-Demo</code>). The admin console Settings switch (<code>shared.app_settings</code> <code>data_mode</code>) picks which one SAMSync and ORBIT show. Only customer data is split: in demo mode, release notes, products, lookups, document templates, Page Studio, calendar rules and ServiceNow codes are still read from and saved to live. The engines, connectors and jobs only ever use live, and so do the admin console's Connections and Import pages.
+                      <br />
+                      <strong>Database logins:</strong> every app currently connects with the server admin login, so the role grants below describe the intended split; they take effect once each app has its own login (production plan, #37).
                     </div>
                   </div>
 
@@ -592,23 +626,33 @@ export const DocsPage: React.FC<DocsPageProps> = ({ health, onToast }) => {
                           </tr>
                           <tr>
                             <td><strong>Internal Service Mesh Auth</strong></td>
-                            <td>Constant-time comparison on <code>X-Internal-Key</code> header (<code>INTERNAL_SERVICE_KEY</code>)</td>
-                            <td>All routes on <code>ca-auto-engine</code> except <code>/health</code></td>
+                            <td>Constant-time comparison on <code>X-Internal-Key</code> header (<code>INTERNAL_SERVICE_KEY</code>, shared <code>SamSyncOrbit.Auth</code> middleware)</td>
+                            <td>All routes on <code>ca-auto-engine</code> and <code>ca-notify-engine</code> except <code>/health</code></td>
                           </tr>
                           <tr>
                             <td><strong>Dev ($0) Secret Vault</strong></td>
                             <td>AES-256-GCM using 32-byte <code>CONNECTOR_ENCRYPTION_KEY</code>, 12B random nonce, <code>connection_id</code> AAD</td>
-                            <td><code>platform.connection_secrets</code> (revoked from app, BI, notify &amp; PUBLIC roles)</td>
+                            <td><code>platform.connection_secrets</code>: written by <code>ca-admin</code>; read by <code>ca-auto-engine</code>, <code>ca-notify-engine</code> and the Flexera cases job, which hold the same key. Grants revoke it from the app, BI, notify and PUBLIC roles, but apps still use the admin login (#37)</td>
                           </tr>
                           <tr>
                             <td><strong>Enterprise Secret Vault</strong></td>
-                            <td>Azure Key Vault + Managed Identity RBAC (<code>miAdminApi</code> Secrets Officer, <code>miAutoEngine</code> Secrets User)</td>
-                            <td>Enabled automatically when <code>KEY_VAULT_URL</code> is present</td>
+                            <td>Azure Key Vault + Managed Identity RBAC (<code>miAdminApi</code> Secrets Officer, <code>miAutoEngine</code> and <code>miNotifyEngine</code> Secrets User)</td>
+                            <td>Enabled automatically when <code>KEY_VAULT_URL</code> is present (<code>enableKeyVault</code> is false in every parameter file today)</td>
                           </tr>
                           <tr>
                             <td><strong>Write-Only Browser Contract</strong></td>
                             <td>Client secret / API key / password accepted on write only; API returns <code>hasCredentials</code>, <code>clientIdDisplay</code>, masked <code>secretHint</code></td>
                             <td><code>ConnectionsController</code> &amp; <code>ConnectionsPage</code></td>
+                          </tr>
+                          <tr>
+                            <td><strong>Bulk Data</strong></td>
+                            <td><code>BulkData</code> policy: Admin only, never API clients. Import and mass update are all or nothing and audited per record</td>
+                            <td><code>Admin.Api</code> Import page; <code>SamSync.Api</code> <code>/api/bulk-update</code></td>
+                          </tr>
+                          <tr>
+                            <td><strong>Outgoing Webhooks</strong></td>
+                            <td>The whole address is a secret; HTTPS only, no private addresses, no redirects, 10 s timeout, signed with <code>X-SAMSync-Signature</code></td>
+                            <td><code>ca-auto-engine</code> rule actions</td>
                           </tr>
                           <tr>
                             <td><strong>SSRF Protection</strong></td>
@@ -647,8 +691,15 @@ export const DocsPage: React.FC<DocsPageProps> = ({ health, onToast }) => {
                     <div className="card">
                       <h3 className="card-title" style={{ marginBottom: 8 }}>ServiceNow changes are not sent</h3>
                       <p style={{ margin: 0, fontSize: 13, color: 'var(--text-secondary)' }}>
-                        SAMSync &amp; ORBIT record changes and new cases for ServiceNow, and they are listed under Outbound to ServiceNow (not sent). Sending is switched off in code (#21); the loop guard (correlation ID and origin tag) only applies once it is switched on.
+                        SAMSync &amp; ORBIT record changes and new cases for ServiceNow, and they are listed under Outbound to ServiceNow (not sent). Sending is switched off in code (#21): the outbound processor marks every job <code>NotSent</code>. Automatic raising (pending release) only adds to that list and is off until an admin switches it on. Automation rules never record ServiceNow requests, and the builder refuses ServiceNow actions. The loop guard (correlation ID and origin tag) only applies once sending is switched on.
                       </p>
+                    </div>
+                  </div>
+
+                  <div className="doc-callout info">
+                    <Cable size={16} />
+                    <div>
+                      <strong>Connections and data sets:</strong> every outside system is set up under Connections in the admin console, shown by category or as one list. Polled platforms have data sets (a new connection can create its defaults; the Data sets tab can show every customer and Poll all now, one at a time under each connection&apos;s rate limit). <code>FlexeraCCO</code> and <code>Xensam</code> are sign-in only for now. <code>Smtp</code>, <code>NotificationWebhook</code>, <code>OutgoingWebhook</code> and <code>AzureOpenAI</code> are only sent to. ORBIT and SAMSync have no connection forms.
                     </div>
                   </div>
 
