@@ -54,7 +54,6 @@ public sealed class PagesController(IServiceProvider services) : ControllerBase
                 new("/engagement", "Customer Engagement", "Engagement scoring, plans, and outcomes"),
                 new("/commercial", "Commercial & Renewals", "License usage vs entitlement and renewal risk"),
                 new("/tech-health", "Technical Health", "Platform check diagnostics and Amber/Red signals"),
-                new("/campaigns", "Campaigns", "Targeted customer outreach campaigns"),
                 new("/cases", "Customer Cases", "Support case trends and Flexera vendor alerts"),
             ],
         };
