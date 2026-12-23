@@ -29,6 +29,7 @@ public sealed class ReleaseNotesCollector(
     Func<TimeSpan, CancellationToken, Task>? delay = null)
 {
     public const int BatchSize = 10;
+    internal const int ChallengeWaitMs = 20_000;
     internal const int MaxPayloadChars = 240_000;
     private const int MaxBodyChars = 8_000_000;
 
@@ -202,8 +203,22 @@ public sealed class ReleaseNotesCollector(
         }
     }
 
+    /// <summary>
+    /// A bot check answers 202 with a script that works for a few seconds and then reloads the page by itself. That quiet
+    /// spell looks like "network idle", so the page is given time to arrive instead of being judged on the challenge alone.
+    /// </summary>
     private static async Task<bool> HasDocContentAsync(IPage page)
-        => await page.Locator("article, main").CountAsync() > 0;
+    {
+        try
+        {
+            await page.Locator("article, main").First.WaitForAsync(new() { State = WaitForSelectorState.Attached, Timeout = ChallengeWaitMs });
+            return true;
+        }
+        catch (TimeoutException)
+        {
+            return false;
+        }
+    }
 
     /// <summary>One same-site request from inside the page, so it carries the visit's cookies. Returns the status and the body.</summary>
     private async Task<Fetched> FetchAsync(IPage page, string url)

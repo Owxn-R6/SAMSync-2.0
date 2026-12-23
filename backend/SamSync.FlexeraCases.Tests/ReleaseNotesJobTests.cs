@@ -131,12 +131,32 @@ public sealed class ReleaseNotesJobTests
         Assert.Equal(3, batches.Sum(b => b.Records.Count));
         Assert.Equal(4, site.PageRequests); // the refused page, and nothing after it
     }
+
+
+    // Issue #431: the live site answered 202 (a bot check that reloads the page itself) and the reader gave up before the reload
+    [Fact]
+    public async Task Collector_WaitsOutABotCheckThatReloadsThePage()
+    {
+        var chromium = Chromium();
+        if (chromium is null) return;
+
+        var site = new FakeDocsSite(pages: 2) { ChallengeFirst = true };
+        var settings = ReleaseNotesSettings.FromEnvironment(Env(Good())).Settings!;
+
+        var result = await new ReleaseNotesCollector(settings, chromium, site.ServeAsync, (_, _) => Task.CompletedTask)
+            .CollectAsync(_ => Task.CompletedTask, CancellationToken.None);
+
+        Assert.True(result.Succeeded, result.Message);
+        Assert.Equal(2, result.PagesRead);
+    }
 }
 
 /// <summary>A fake docs.flexera.com: a landing page, a sitemap (with one off-site address that must be ignored) and release notes pages.</summary>
 internal sealed class FakeDocsSite(int pages)
 {
     public int? RefuseAfter { get; init; }
+    /// <summary>The landing page first answers 202 with a script that sets a cookie after a quiet spell and reloads, like a bot check.</summary>
+    public bool ChallengeFirst { get; init; }
     public int PageRequests { get; private set; }
     public List<string> UserAgents { get; } = [];
 
@@ -168,6 +188,12 @@ internal sealed class FakeDocsSite(int pages)
 
             if (uri.AbsolutePath == "/release-notes/on-premises/")
             {
+                if (ChallengeFirst && !(req.Headers.TryGetValue("cookie", out var cookie) && cookie.Contains("passed=1", StringComparison.Ordinal)))
+                {
+                    await route.FulfillAsync(new() { Status = 202, ContentType = "text/html", Body = "<html><body><script>setTimeout(() => { document.cookie = 'passed=1; path=/'; location.reload(); }, 1500);</script></body></html>" });
+                    return;
+                }
+
                 await route.FulfillAsync(new() { Status = 200, ContentType = "text/html", Body = "<html><body><main><article><h1>Product release notes</h1></article></main></body></html>" });
                 return;
             }
