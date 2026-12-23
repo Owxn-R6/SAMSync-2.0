@@ -118,9 +118,10 @@ BEGIN
         p_fields := p_fields || jsonb_build_object('not_matched', array_to_string(v_unmatched, ', '));
     END IF;
 
-    -- Not sent yet: the same request, with the latest words
+    -- Not sent yet: the same request, with the latest words. Checked again here, in case it started sending since it was looked up
     IF v_id IS NOT NULL THEN
-        UPDATE platform.outbound_sync_jobs SET payload_json = p_fields, connection_id = v_connection WHERE id = v_id;
+        UPDATE platform.outbound_sync_jobs SET payload_json = p_fields, connection_id = v_connection
+         WHERE id = v_id AND status NOT IN ('Processing', 'Succeeded');
         RETURN v_id;
     END IF;
 
