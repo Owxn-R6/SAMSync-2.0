@@ -99,6 +99,31 @@ public sealed class BulkUpdateTests(WebApplicationFactory<Program> factory) : IC
         Assert.DoesNotContain(after, a => a.AccountManager == "Bulk Person");
     }
 
+    [Fact]
+    public async Task A_managed_service_type_is_refused_on_an_account_that_is_not_managed()
+    {
+        await using var app = factory.WithWebHostBuilder(_ => { });
+        var admin = Client(app, Roles.Admin);
+        var accounts = (await admin.GetFromJsonAsync<List<Account>>("/api/accounts"))!;
+        var managed = accounts[0];
+        var notManaged = accounts[1];
+        managed.IsManagedService = true;
+        notManaged.IsManagedService = false;
+        foreach (var a in new[] { managed, notManaged })
+            Assert.Equal(HttpStatusCode.OK, (await admin.PutAsJsonAsync($"/api/accounts/{a.Id}", a)).StatusCode);
+
+        var res = await admin.PostAsJsonAsync("/api/bulk-update", Body("accounts", [managed.Id, notManaged.Id], new { managedServiceType = "Tier 1" }));
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, res.StatusCode);
+        var failures = (await res.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("failures").EnumerateArray().ToList();
+        Assert.Equal(notManaged.Id, Assert.Single(failures).GetProperty("id").GetString());
+        var after = (await admin.GetFromJsonAsync<List<Account>>("/api/accounts"))!;
+        Assert.NotEqual("Tier 1", after.Single(a => a.Id == managed.Id).ManagedServiceType);
+
+        res = await admin.PostAsJsonAsync("/api/bulk-update", Body("accounts", [managed.Id], new { managedServiceType = "Tier 1" }));
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+    }
+
     [Theory]
     [InlineData("cases", "{\"shortDescription\":\"x\"}")] // not on the allow-list
     [InlineData("consultancy", "{\"revenue\":1}")]

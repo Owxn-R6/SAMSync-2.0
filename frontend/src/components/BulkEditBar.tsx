@@ -14,7 +14,7 @@ interface BulkFailure {
 
 interface Props {
   recordType: BulkRecordType;
-  /** Plural, for messages: "accounts". */
+  /** Plural, for messages: "accounts". Dropping the "s" gives the singular, which holds for every list that uses this. */
   noun: string;
   /** The rows the list shows now, for "Select all shown". */
   shownIds: readonly string[];
@@ -28,6 +28,7 @@ export function BulkEditBar({ recordType, noun, shownIds, selected, onSelect }: 
   const { retryLoad } = useSamSyncData();
   const { showToast } = useToast();
   const fields = BULK_FIELDS[recordType];
+  const count = (n: number) => `${n} ${n === 1 ? noun.slice(0, -1) : noun}`;
   const [values, setValues] = useState<Record<string, string>>({});
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -46,7 +47,7 @@ export function BulkEditBar({ recordType, noun, shownIds, selected, onSelect }: 
         method: 'POST',
         body: { recordType, ids: [...selected], changes },
       });
-      showToast(`Updated ${res.updated} ${noun}`);
+      showToast(`Updated ${count(res.updated)}`);
       onSelect(new Set());
       setValues({});
       retryLoad();
@@ -55,7 +56,7 @@ export function BulkEditBar({ recordType, noun, shownIds, selected, onSelect }: 
       const failures = Array.isArray(data?.failures) ? data.failures : [];
       setError({
         message: failures.length
-          ? `Nothing was saved: ${failures.length} of ${selected.size} ${noun} can't take this change.`
+          ? `Nothing was saved: ${failures.length} of ${count(selected.size)} can't take this change.`
           : err instanceof Error ? err.message : 'The bulk update failed. Nothing was saved.',
         failures,
       });
@@ -128,7 +129,7 @@ export function BulkEditBar({ recordType, noun, shownIds, selected, onSelect }: 
           <div className="modal" role="dialog" aria-modal="true" aria-labelledby="bulk-confirm-title" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <h3 id="bulk-confirm-title">
-                Change {selected.size} {noun}?
+                Change {count(selected.size)}?
               </h3>
               <button type="button" className="btn-icon" aria-label="Close" onClick={() => setConfirming(false)}>
                 <X size={18} />
@@ -149,7 +150,7 @@ export function BulkEditBar({ recordType, noun, shownIds, selected, onSelect }: 
                 Cancel
               </button>
               <button type="button" className="btn btn-primary" disabled={busy} onClick={apply}>
-                {busy ? 'Saving...' : `Change ${selected.size} ${noun}`}
+                {busy ? 'Saving...' : `Change ${count(selected.size)}`}
               </button>
             </div>
           </div>

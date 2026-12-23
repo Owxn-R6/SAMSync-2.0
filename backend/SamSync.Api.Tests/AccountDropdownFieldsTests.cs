@@ -47,6 +47,16 @@ public sealed class AccountDropdownFieldsTests(WebApplicationFactory<Program> fa
         Assert.Empty(AccountFieldOptions.Validate(account, existing: null));
     }
 
+    [Fact]
+    public void A_new_managed_service_type_needs_a_managed_account()
+    {
+        var notManaged = new Account { Name = "Example", ManagedServiceType = "Tier 1" };
+        Assert.True(AccountFieldOptions.Validate(notManaged, existing: new Account { Name = "Example" }).ContainsKey(nameof(Account.ManagedServiceType)));
+        Assert.Empty(AccountFieldOptions.Validate(new Account { Name = "Example", ManagedServiceType = "Tier 1", IsManagedService = true }, existing: null));
+        // A type saved before the rule doesn't block other edits.
+        Assert.Empty(AccountFieldOptions.Validate(notManaged, existing: new Account { Name = "Example", ManagedServiceType = "Tier 1" }));
+    }
+
     [Theory]
     [InlineData("Snow Atlas", "Local")]        // SLM location on Atlas
     [InlineData("SLM", "UK South")]            // Atlas location on SLM
