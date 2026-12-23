@@ -312,6 +312,8 @@ public sealed class SharedCase
     public string? EmailMessageId { get; set; }
     /// <summary>A case raised with a vendor (e.g. Flexera). It has no ServiceNow ID and is never pushed to ServiceNow.</summary>
     public bool IsVendorCase { get; set; }
+    /// <summary>Issue #439: where the case was raised, one of <see cref="CaseOrigin"/> (db/074).</summary>
+    public string RaisedVia { get; set; } = CaseOrigin.Unknown;
     /// <summary>ServiceNow's sys_updated_on for the case, set by the ServiceNow sync ("Updated On SN").</summary>
     public DateTimeOffset? ServicenowUpdatedAt { get; set; }
     public bool IsActive { get; set; } = true;
@@ -334,6 +336,38 @@ public sealed class SharedCase
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
     public Guid? UpdatedByUserId { get; set; }
     public DateTimeOffset? ArchivedAt { get; set; }
+}
+
+/// <summary>Issue #439: where a case was raised ("Raised via"). Never a guess: Unknown when the data can't tell. db/074 backfills with the same rule.</summary>
+public static class CaseOrigin
+{
+    public const string SamSync = "SAMSync";
+    public const string Orbit = "ORBIT";
+    public const string ServiceNowCustomer = "ServiceNowCustomer";
+    public const string ServiceNowTeam = "ServiceNowTeam";
+    public const string Vendor = "Vendor";
+    public const string Unknown = "Unknown";
+
+    /// <summary>ServiceNow channels (contact_type) only a customer starts: the portal and email-to-case. Phone, chat and walk-in are typed in by our people, so they tell nothing.</summary>
+    public static readonly IReadOnlySet<string> CustomerChannels = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "web", "email", "self-service" };
+
+    /// <summary>
+    /// A ServiceNow case's origin, first match wins:
+    /// 1. SAMSync or ORBIT already set it (SAMSync made the case; the sync later finds it by number) -> kept.
+    /// 2. ORBIT asked for it (its request, or correlation_id ORBIT|&lt;problem&gt;) -> ORBIT.
+    /// 3. opened_by is a SAMSync user's ServiceNow ID -> ServiceNow: our team.
+    /// 4. opened_by is a customer contact, or the channel is in <see cref="CustomerChannels"/> -> ServiceNow: customer.
+    /// 5. Otherwise Unknown.
+    /// </summary>
+    public static string ForServiceNow(string? current, bool askedByOrbit, bool openedByOurUser, bool openedByContact, string? channel) =>
+        current is SamSync or Orbit ? current
+        : askedByOrbit ? Orbit
+        : openedByOurUser ? ServiceNowTeam
+        : openedByContact || CustomerChannels.Contains(channel?.Trim() ?? "") ? ServiceNowCustomer
+        : Unknown;
+
+    /// <summary>What the case shows: a vendor case is Vendor whoever recorded it (the vendor tick can change in SAMSync).</summary>
+    public static string Shown(SharedCase c) => c.IsVendorCase ? Vendor : c.RaisedVia;
 }
 
 public sealed class SamAccountActivity

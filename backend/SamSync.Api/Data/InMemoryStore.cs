@@ -165,7 +165,7 @@ public sealed class InMemoryStore
             AccountName = "Northbridge Financial Group", ContactName = "David Finch",
             AssignedUser = "Samira Patel", IsActive = true, Priority = "P2", State = "Open",
             ShortDescription = "M365 SIM connector token refresh warning in SLM", OpenedAt = "2026-12-01",
-            CaseSource = "ServiceNow", UpdatedOnSn = "2026-12-02 08:40"
+            CaseSource = "ServiceNow", RaisedVia = CaseOrigin.ServiceNowCustomer, UpdatedOnSn = "2026-12-02 08:40"
         }
     ];
 
