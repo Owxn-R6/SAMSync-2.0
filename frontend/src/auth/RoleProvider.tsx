@@ -65,9 +65,10 @@ const ROLE_PERMISSIONS: Record<RoleName, PermissionAction[]> = {
     'calendar:write',
     'releases:write',
   ],
-  // CJT run the whole customer journey: they create and update everything, but never delete, retire or administer (owner decision, 23 Dec)
+  // CJT run the whole customer journey: they create, update and retire everything, but never delete or administer (owner decision, 23 Dec)
   CJT: [
     'accounts:write',
+    'accounts:retire',
     'consultancy:write',
     'consultancy:finance',
     'tasks:write',
