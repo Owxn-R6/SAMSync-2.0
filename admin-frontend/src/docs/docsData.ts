@@ -623,7 +623,7 @@ export const DEV_VS_ENTERPRISE: DevEnterpriseRow[] = [
     capability: 'Azure Resource Group & Region',
     devFree: 'rg-samsync-orbit-dev-eu (North Europe)',
     enterprise: 'Dedicated prod/ent RG + VNet integration',
-    notes: 'Private endpoints toggle via enablePrivateEndpoints.',
+    notes: 'Private endpoints are not built yet: they need VNet integration first.',
   },
   {
     capability: 'Network & IP Allowlisting',

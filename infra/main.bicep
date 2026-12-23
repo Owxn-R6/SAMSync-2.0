@@ -87,9 +87,6 @@ param enableServiceBus bool = false
 @description('Enterprise feature flag: provision Azure Key Vault')
 param enableKeyVault bool = false
 
-@description('Enterprise feature flag: disable public access and prepare for Private Endpoints')
-param enablePrivateEndpoints bool = false
-
 @description('Optional CIDR IP allowed to access ca-samsync-site ingress (e.g. Softcat VPN egress IP)')
 param allowedClientIp string = ''
 
@@ -320,7 +317,7 @@ resource storageAccount 'Microsoft.Storage/storageAccounts@2023-05-01' = {
     allowSharedKeyAccess: true
     minimumTlsVersion: 'TLS1_2'
     supportsHttpsTrafficOnly: true
-    publicNetworkAccess: enablePrivateEndpoints ? 'Disabled' : 'Enabled'
+    publicNetworkAccess: 'Enabled'
   }
 }
 
@@ -399,7 +396,7 @@ resource postgresServer 'Microsoft.DBforPostgreSQL/flexibleServers@2023-06-01-pr
       mode: 'Disabled'
     }
     network: {
-      publicNetworkAccess: enablePrivateEndpoints ? 'Disabled' : 'Enabled'
+      publicNetworkAccess: 'Enabled'
     }
     authConfig: {
       activeDirectoryAuth: 'Enabled'
@@ -444,7 +441,7 @@ resource pgExtensions 'Microsoft.DBforPostgreSQL/flexibleServers/configurations@
   }
 }
 
-resource pgFirewallAzure 'Microsoft.DBforPostgreSQL/flexibleServers/firewallRules@2023-06-01-preview' = if (!enablePrivateEndpoints) {
+resource pgFirewallAzure 'Microsoft.DBforPostgreSQL/flexibleServers/firewallRules@2023-06-01-preview' = {
   parent: postgresServer
   name: 'AllowAzureServices'
   properties: {
@@ -453,7 +450,7 @@ resource pgFirewallAzure 'Microsoft.DBforPostgreSQL/flexibleServers/firewallRule
   }
 }
 
-resource pgFirewallDevIp 'Microsoft.DBforPostgreSQL/flexibleServers/firewallRules@2023-06-01-preview' = if (!enablePrivateEndpoints && !empty(devClientIp)) {
+resource pgFirewallDevIp 'Microsoft.DBforPostgreSQL/flexibleServers/firewallRules@2023-06-01-preview' = if (!empty(devClientIp)) {
   parent: postgresServer
   name: 'AllowDevClientIp'
   properties: {
@@ -484,7 +481,7 @@ resource serviceBus 'Microsoft.ServiceBus/namespaces@2022-10-01-preview' = if (e
     tier: 'Standard'
   }
   properties: {
-    publicNetworkAccess: enablePrivateEndpoints ? 'Disabled' : 'Enabled'
+    publicNetworkAccess: 'Enabled'
   }
 }
 
@@ -508,7 +505,7 @@ resource keyVault 'Microsoft.KeyVault/vaults@2023-07-01' = if (enableKeyVault) {
       name: 'standard'
     }
     enableRbacAuthorization: true
-    publicNetworkAccess: enablePrivateEndpoints ? 'Disabled' : 'Enabled'
+    publicNetworkAccess: 'Enabled'
   }
 }
 
@@ -960,10 +957,6 @@ resource autoEngineApp 'Microsoft.App/containerApps@2024-03-01' = {
                 value: miAutoEngine.properties.clientId
               }
               {
-                name: 'SAMSYNC_API_URL'
-                value: 'https://${samsyncApiApp.properties.configuration.ingress.fqdn}'
-              }
-              {
                 name: 'NOTIFY_ENGINE_URL'
                 value: 'https://${notifyEngineApp.properties.configuration.ingress.fqdn}'
               }
@@ -1014,12 +1007,6 @@ resource autoEngineApp 'Microsoft.App/containerApps@2024-03-01' = {
               {
                 name: 'VISUAL_WORKFLOW_URL'
                 value: 'https://ca-n8n-${environmentName}.${acaEnv.properties.defaultDomain}'
-              }
-            ] : [],
-            enableOrbit ? [
-              {
-                name: 'ORBIT_API_URL'
-                value: 'https://ca-orbit-api-${environmentName}.internal.${acaEnv.properties.defaultDomain}'
               }
             ] : []
           )
@@ -1386,10 +1373,6 @@ resource orbitApiApp 'Microsoft.App/containerApps@2024-03-01' = if (enableOrbit)
               {
                 name: 'AUTO_ENGINE_URL'
                 value: 'https://ca-auto-engine-${environmentName}.internal.${acaEnv.properties.defaultDomain}'
-              }
-              {
-                name: 'SAMSYNC_API_URL'
-                value: 'https://${samsyncApiApp.properties.configuration.ingress.fqdn}'
               }
               {
                 name: 'ORBIT_SIGNIN'
