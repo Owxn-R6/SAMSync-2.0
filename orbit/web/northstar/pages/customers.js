@@ -3,18 +3,19 @@
 /* ============================================================ CUSTOMERS: pick a vendor or a platform, and see the few customers to look at first (22 Dec 2026: "clean, not messy").
    Everybody is one click further on, in the address book: search it, or sort any column up or down. The search looks at the customer, its contacts, the account manager and the platform. */
 // The columns: [key, heading, what to sort by]. A new one also needs its value in the row below and its width in .crow (styles/17-sources.css)
-const CCOLS = [['n', 'Customer', (c) => c.n], ['contact', 'Contact', (c) => (c.contacts[0] || [''])[0]], ['am', 'Account manager', (c) => c.am], ['plat', 'Platforms', (c) => c.plats.join()]];
+const CCOLS = [['n', 'Customer', (c) => c.n], ['contact', 'Contact', (c) => (c.contacts[0] || [''])[0]], ['am', 'Account manager', (c) => c.am], ['health', 'Health', (c) => (scored(c) ? String(c.th.score).padStart(3, '0') : '')], ['plat', 'Platforms', (c) => c.plats.join()]];
 function custList() {
   // Every word typed has to match something, in any order, so "jones contoso" finds Sarah Jones at Contoso
   const words = (S.cq || '').trim().toLowerCase().split(/\s+/).filter(Boolean), has = (s) => words.some((w) => s.toLowerCase().includes(w));
-  const [key, dir] = S.cs || ['n', 1], val = CCOLS.find((x) => x[0] === key)[2];
   const place = custPlace(), here = place && new Set(place.list);
+  // Health is only a column where ORBIT has measured somebody. Anybody it hasn't is at the bottom, whichever way it's sorted, so no score never looks like the worst or the best
+  const lit = (place ? place.list : allCust()).some(scored), cols = CCOLS.filter(([k]) => k !== 'health' || lit), [key, dir] = S.cs && cols.some(([k]) => k === S.cs[0]) ? S.cs : ['n', 1], val = CCOLS.find((x) => x[0] === key)[2];
   const hit = allCust().filter((c) => { const s = [c.n, ...c.plats, c.am, ...c.contacts.flat(), hotOf(c) ? 'hot' : ''].join(' ').toLowerCase(); return (!here || here.has(c)) && words.every((w) => s.includes(w)); })
-    .sort((a, b) => (words.length && !S.cs ? has(b.n) - has(a.n) : 0) || dir * val(a).localeCompare(val(b)) || a.n.localeCompare(b.n));
-  const head = `<div class="crow chead2">${CCOLS.map(([k, l]) => `<button data-csort="${k}" class="${k === key ? 'on' : ''}" title="Sort ${k === key && dir === 1 ? 'Z to A' : 'A to Z'}">${l}<i>${k === key ? (dir === 1 ? '↑' : '↓') : '↕'}</i></button>`).join('')}<span></span></div>`;
+    .sort((a, b) => (words.length && !S.cs ? has(b.n) - has(a.n) : 0) || (key === 'health' ? scored(b) - scored(a) : 0) || dir * val(a).localeCompare(val(b)) || a.n.localeCompare(b.n));
+  const row = lit ? 'crow lit' : 'crow', way = (k) => { const back = k === key && dir === 1; return k === 'health' ? (back ? 'Best first' : 'Worst first') : `Sort ${back ? 'Z to A' : 'A to Z'}`; }; const head = `<div class="${row} chead2">${cols.map(([k, l]) => `<button data-csort="${k}" class="${k === key ? 'on' : ''}" title="${way(k)}">${l}<i>${k === key ? (dir === 1 ? '↑' : '↓') : '↕'}</i></button>`).join('')}<span></span></div>`;
   if (!hit.length) return `<p class="tnone">${S.cq ? `No ${PLAT[S.cp] || vendorIn() ? place.n + ' ' : ''}customers match that search.` : 'No customers here yet.'}</p>`;
   // Show the contact that matched, or the main one
-  return head + hit.map((c) => { const p = (words.length && c.contacts.find((x) => has(x[0]))) || c.contacts[0]; return `<button class="crow" style="--av:${avCol(c.n)}" data-c="${E(c.n)}" data-open="1"><span class="cname">${custBadge(c)}<b>${E(c.n)}</b>${hotTag(c)}</span><span>${p ? `${E(p[0])}<small>${E(p[1] || '')}</small>` : ''}</span><span>${E(c.am || 'Not set')}</span><span class="cplats">${platPills(c)}</span><span class="chev">›</span></button>`; }).join('');
+  return head + hit.map((c) => { const p = (words.length && c.contacts.find((x) => has(x[0]))) || c.contacts[0]; return `<button class="${row}" style="--av:${avCol(c.n)}" data-c="${E(c.n)}" data-open="1"><span class="cname">${custBadge(c)}<b>${E(c.n)}</b>${hotTag(c)}</span><span>${p ? `${E(p[0])}<small>${E(p[1] || '')}</small>` : ''}</span><span>${E(c.am || 'Not set')}</span>${lit ? `<span>${scoreBar(c) || '<small>Not measured</small>'}</span>` : ''}<span class="cplats">${platPills(c)}</span><span class="chev">›</span></button>`; }).join('');
 }
 /* Customers opens with a panel for each vendor (VENDORS in shared/platforms.js) and a door inside it for each of that vendor's platforms. S.cp is the door you're in:
    null the doors · one platform's name · 'v:' and a vendor's name, for everybody on any of its platforms · 'all' everyone · 'mine' the ones you look after ·
@@ -53,7 +54,7 @@ const custShort = () => !!(PLAT[S.cp] || vendorIn() || S.cp === 'mine' || S.cp =
 function custFirst() {
   const { list } = custPlace(), l = lookFirst(list), hot = S.cp === 'hot', show = few(l.rows), n = list.length;
   const all = n > show.length ? `<button class="cl-more" data-call="1">Show all ${n}</button>` : '';
-  if (!l.rows.length) return l.ok ? `<section class="card cl-list cl-calm"><h2>Nothing needs you here</h2><p>${l.ok === n ? (n === 1 ? 'This customer is healthy' : `All ${n} customers are healthy`) : `${l.ok === 1 ? 'The one customer' : `All ${l.ok} customers`} ORBIT has measured ${l.ok === 1 ? 'is' : 'are'} healthy. ${l.rest} ${l.rest === 1 ? "isn't" : "aren't"} measured yet`}.</p>${all}</section>` : '';
+  if (!l.rows.length) return l.ok ? `<section class="card cl-list cl-calm"><h2>Nothing needs you here</h2><p>${l.ok === n ? (n === 1 ? 'This customer is healthy' : `All ${n} customers are healthy`) : `${l.ok === 1 ? 'The one customer' : `All ${l.ok} customers`} ORBIT has measured ${l.ok === 1 ? 'is' : 'are'} healthy. ${l.rest} ${l.rest === 1 ? "isn't" : "aren't"} measured yet`}.</p>${few(list.filter(scored).sort(worstFirst)).map((c) => fewRow(c)).join('')}${all}</section>` : '';   // the healthy ones, lowest first: who to keep an eye on, and proof they've been looked at
   // Said out loud, so nobody thinks a short list means everybody else was checked and is fine
   const say = hot ? '' : [l.bad.length && `${l.bad.length} need${l.bad.length === 1 ? 's' : ''} attention`, l.hot.length && `${l.hot.length} ${l.bad.length ? 'more ' : ''}${l.hot.length === 1 ? 'is' : 'are'} HOT`, l.rest && `${l.rest} not measured yet`].filter(Boolean).join(' · ');
   return `<section class="card cl-list"><header><h2>${hot && show.length === n ? 'Hottest first' : 'Look at these first'}</h2><small>${say}</small></header>${show.map((c) => fewRow(c, whyThem(c, hot))).join('')}${all}</section>`;

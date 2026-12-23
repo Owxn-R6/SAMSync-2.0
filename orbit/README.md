@@ -26,6 +26,7 @@ This copy uses made-up data only. ORBIT has no connection forms or keys of its o
 | `tests/logos.test.js` | How a customer's logo fills its tile, whatever kind of picture was uploaded. Run the same way |
 | `tests/samsync-page.test.js` | Next to SAMSync: no made-up customers, cases or demo health, and SAMSync's open projects decide who is being set up. Run the same way |
 | `tests/how-it-flows.test.js` | The lights on How ORBIT works: only connected sources send one, and they always join up. Run the same way |
+| `tests/customer-list.test.js` | The customer list: every score is lit, healthy ones too, and it sorts by health. Run the same way |
 | `tools/Orbit.DevServer` | Shows the pages in a browser while working on them |
 | `demo` | The made-up Snow Atlas and ServiceNow, and the scripts that make the demo data |
 | `vendor` | Microsoft's WebView2 and Npgsql (which talks to the database), so building doesn't need the internet |
