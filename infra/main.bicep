@@ -71,7 +71,7 @@ param notifyEngineImage string = 'mcr.microsoft.com/azuredocs/containerapps-hell
 @description('Container image for Shared Automation Engine')
 param autoEngineImage string = 'mcr.microsoft.com/azuredocs/containerapps-helloworld:latest'
 
-@description('Optional GHCR username when pulling private container images')
+@description('Optional GHCR username when pulling private container images. Give the password too')
 param ghcrUsername string = ''
 
 @description('Optional GHCR read:packages PAT when pulling private container images')
@@ -86,11 +86,11 @@ param allowedClientIp string = ''
 
 @description('HMAC-SHA256 signing key (>= 32 chars) for signed session cookies')
 @secure()
-param authSigningKey string = ''
+param authSigningKey string
 
 @description('Shared secret for internal service-to-service calls (X-Internal-Key). The automation and notification engines refuse to start in Azure without it')
 @secure()
-param internalServiceKey string = ''
+param internalServiceKey string
 
 @description('Optional incoming webhook URL (Teams/Slack/dev webhook) for Notification Engine alerts')
 @secure()
@@ -115,9 +115,9 @@ param adminImage string = 'mcr.microsoft.com/azuredocs/containerapps-helloworld:
 @description('Optional CIDR IP allowlist for ca-admin ingress (falls back to allowedClientIp when empty)')
 param adminAllowedClientIp string = ''
 
-@description('32-byte encryption key (Base64 or 64-char hex) for AES-256-GCM connector credential storage when Key Vault is disabled')
+@description('32-byte encryption key (Base64 or 64-char hex) for AES-256-GCM connector credential storage')
 @secure()
-param connectorEncryptionKey string = ''
+param connectorEncryptionKey string
 
 @description('Container image for scheduled connector poller and outbound queue processor job')
 param connectorPollerImage string = 'quay.io/curl/curl:8.11.1'
@@ -143,15 +143,30 @@ param enableFlexeraJobs bool = false
 @description('Container image for both Flexera jobs')
 param flexeraImage string = 'mcr.microsoft.com/azuredocs/containerapps-helloworld:latest'
 
-// GHCR sign-in, for the apps and jobs that pull private images
-var ghcrRegistries = !empty(ghcrUsername) && !empty(ghcrPassword) ? [
+@description('Deprecated Flexera community sign-in for the cases job (the Admin console connection is used first). Empty = not set')
+@secure()
+param flexeraUsername string = ''
+
+@secure()
+param flexeraPassword string = ''
+
+@description('Lets the automation engine read real Snow Atlas tenants (off until the security sign-off)')
+param snowAtlasRealTenants bool = false
+
+@description('ORBIT_FIRST_ADMIN: the email that may set ORBIT up the first time with Microsoft sign-in. Empty = not set')
+param orbitFirstAdmin string = ''
+
+// GHCR sign-in, for the apps and jobs that pull private images.
+// Conditions here and below test only non-secure parameters: what-if can't evaluate secure ones, and then
+// shows the whole secrets or env list as one unreadable expression (issue #388).
+var ghcrRegistries = !empty(ghcrUsername) ? [
   {
     server: 'ghcr.io'
     username: ghcrUsername
     passwordSecretRef: 'ghcr-pat'
   }
 ] : []
-var ghcrSecrets = !empty(ghcrPassword) ? [
+var ghcrSecrets = !empty(ghcrUsername) ? [
   {
     name: 'ghcr-pat'
     value: ghcrPassword
@@ -494,13 +509,13 @@ resource samsyncApiApp 'Microsoft.App/containerApps@2024-03-01' = {
             value: 'Host=${postgresServer.properties.fullyQualifiedDomainName};Database=${pgDemoDbName};Username=${postgresAdminLogin};Password=${postgresAdminPassword};Ssl Mode=Require;'
           }
         ],
-        empty(authSigningKey) ? [] : [
+        [
           {
             name: 'auth-signing-key'
             value: authSigningKey
           }
         ],
-        empty(internalServiceKey) ? [] : [
+        [
           {
             name: 'internal-service-key'
             value: internalServiceKey
@@ -563,7 +578,7 @@ resource samsyncApiApp 'Microsoft.App/containerApps@2024-03-01' = {
                 value: bootstrapAdminEmails
               }
             ],
-            empty(authSigningKey) ? [] : [
+            [
               {
                 name: 'AUTH_SIGNING_KEY'
                 secretRef: 'auth-signing-key'
@@ -573,7 +588,7 @@ resource samsyncApiApp 'Microsoft.App/containerApps@2024-03-01' = {
                 value: 'false'
               }
             ],
-            empty(internalServiceKey) ? [] : [
+            [
               {
                 name: 'INTERNAL_SERVICE_KEY'
                 secretRef: 'internal-service-key'
@@ -674,13 +689,7 @@ resource notifyEngineApp 'Microsoft.App/containerApps@2024-03-01' = {
         targetPort: 8080
         transport: 'auto'
       }
-      registries: !empty(ghcrUsername) && !empty(ghcrPassword) ? [
-        {
-          server: 'ghcr.io'
-          username: ghcrUsername
-          passwordSecretRef: 'ghcr-pat'
-        }
-      ] : []
+      registries: ghcrRegistries
       secrets: concat(
         [
           {
@@ -688,13 +697,8 @@ resource notifyEngineApp 'Microsoft.App/containerApps@2024-03-01' = {
             value: 'Host=${postgresServer.properties.fullyQualifiedDomainName};Database=${pgDbName};Username=${postgresAdminLogin};Password=${postgresAdminPassword};Ssl Mode=Require;'
           }
         ],
-        !empty(ghcrPassword) ? [
-          {
-            name: 'ghcr-pat'
-            value: ghcrPassword
-          }
-        ] : [],
-        empty(internalServiceKey) ? [] : [
+        ghcrSecrets,
+        [
           {
             name: 'internal-service-key'
             value: internalServiceKey
@@ -707,7 +711,7 @@ resource notifyEngineApp 'Microsoft.App/containerApps@2024-03-01' = {
           }
         ],
         // Reads the email and webhook sign-ins saved in the admin console
-        empty(connectorEncryptionKey) ? [] : [
+        [
           {
             name: 'connector-encryption-key'
             value: connectorEncryptionKey
@@ -740,7 +744,7 @@ resource notifyEngineApp 'Microsoft.App/containerApps@2024-03-01' = {
                 secretRef: 'pg-conn'
               }
             ],
-            empty(internalServiceKey) ? [] : [
+            [
               {
                 name: 'INTERNAL_SERVICE_KEY'
                 secretRef: 'internal-service-key'
@@ -756,7 +760,7 @@ resource notifyEngineApp 'Microsoft.App/containerApps@2024-03-01' = {
                 value: miNotifyEngine.properties.clientId
               }
             ] : [],
-            empty(connectorEncryptionKey) ? [] : [
+            [
               {
                 name: 'CONNECTOR_ENCRYPTION_KEY'
                 secretRef: 'connector-encryption-key'
@@ -808,13 +812,7 @@ resource autoEngineApp 'Microsoft.App/containerApps@2024-03-01' = {
         targetPort: 8080
         transport: 'auto'
       }
-      registries: !empty(ghcrUsername) && !empty(ghcrPassword) ? [
-        {
-          server: 'ghcr.io'
-          username: ghcrUsername
-          passwordSecretRef: 'ghcr-pat'
-        }
-      ] : []
+      registries: ghcrRegistries
       secrets: concat(
         [
           {
@@ -822,19 +820,14 @@ resource autoEngineApp 'Microsoft.App/containerApps@2024-03-01' = {
             value: 'Host=${postgresServer.properties.fullyQualifiedDomainName};Database=${pgDbName};Username=${postgresAdminLogin};Password=${postgresAdminPassword};Ssl Mode=Require;'
           }
         ],
-        !empty(ghcrPassword) ? [
-          {
-            name: 'ghcr-pat'
-            value: ghcrPassword
-          }
-        ] : [],
-        empty(internalServiceKey) ? [] : [
+        ghcrSecrets,
+        [
           {
             name: 'internal-service-key'
             value: internalServiceKey
           }
         ],
-        empty(connectorEncryptionKey) ? [] : [
+        [
           {
             name: 'connector-encryption-key'
             value: connectorEncryptionKey
@@ -895,7 +888,7 @@ resource autoEngineApp 'Microsoft.App/containerApps@2024-03-01' = {
                 value: 'https://${keyVaultName}${environment().suffixes.keyvaultDns}/'
               }
             ] : [],
-            empty(connectorEncryptionKey) ? [] : [
+            [
               {
                 name: 'CONNECTOR_ENCRYPTION_KEY'
                 secretRef: 'connector-encryption-key'
@@ -907,7 +900,13 @@ resource autoEngineApp 'Microsoft.App/containerApps@2024-03-01' = {
                 value: connectorAllowedPrivateHosts
               }
             ],
-            empty(internalServiceKey) ? [] : [
+            snowAtlasRealTenants ? [
+              {
+                name: 'SNOW_ATLAS_REAL_TENANTS'
+                value: 'true'
+              }
+            ] : [],
+            [
               {
                 name: 'INTERNAL_SERVICE_KEY'
                 secretRef: 'internal-service-key'
@@ -970,7 +969,7 @@ resource pdfRendererApp 'Microsoft.App/containerApps@2024-03-01' = {
       ]
       scale: {
         minReplicas: minReplicas
-        maxReplicas: environmentName == 'dev' ? 1 : 3
+        maxReplicas: environmentName == 'dev' ? 2 : 3
         rules: [
           {
             name: 'http-requests'
@@ -1000,7 +999,7 @@ resource connectorPollerJob 'Microsoft.App/jobs@2024-03-01' = {
         parallelism: 1
         replicaCompletionCount: 1
       }
-      secrets: empty(internalServiceKey) ? [] : [
+      secrets: [
         {
           name: 'internal-service-key'
           value: internalServiceKey
@@ -1021,7 +1020,7 @@ resource connectorPollerJob 'Microsoft.App/jobs@2024-03-01' = {
             '-c'
           ]
           args: [
-            'set -e; CURL_OPTS="-fsS --connect-timeout 15 --max-time 120 --retry 2 --retry-delay 5 --retry-all-errors -X POST"; if [ -n "$INTERNAL_SERVICE_KEY" ]; then curl $CURL_OPTS -H "X-Internal-Key: $INTERNAL_SERVICE_KEY" "$AUTO_ENGINE_URL/api/connectors/poll-due"; curl $CURL_OPTS -H "X-Internal-Key: $INTERNAL_SERVICE_KEY" "$AUTO_ENGINE_URL/api/connectors/outbound/process"; else curl $CURL_OPTS "$AUTO_ENGINE_URL/api/connectors/poll-due"; curl $CURL_OPTS "$AUTO_ENGINE_URL/api/connectors/outbound/process"; fi'
+            'set -e; CURL_OPTS="-fsS --connect-timeout 15 --max-time 120 --retry 2 --retry-delay 5 --retry-all-errors -X POST"; curl $CURL_OPTS -H "X-Internal-Key: $INTERNAL_SERVICE_KEY" "$AUTO_ENGINE_URL/api/connectors/poll-due"; curl $CURL_OPTS -H "X-Internal-Key: $INTERNAL_SERVICE_KEY" "$AUTO_ENGINE_URL/api/connectors/outbound/process"'
           ]
           env: concat(
             [
@@ -1030,7 +1029,7 @@ resource connectorPollerJob 'Microsoft.App/jobs@2024-03-01' = {
                 value: 'https://ca-auto-engine-${environmentName}.internal.${acaEnv.properties.defaultDomain}'
               }
             ],
-            empty(internalServiceKey) ? [] : [
+            [
               {
                 name: 'INTERNAL_SERVICE_KEY'
                 secretRef: 'internal-service-key'
@@ -1044,7 +1043,7 @@ resource connectorPollerJob 'Microsoft.App/jobs@2024-03-01' = {
 }
 
 // KEEP IN STEP with infra/add-flexera-cases-job-dev.ps1 and add-flexera-release-notes-job-dev.ps1
-var internalKeySecrets = empty(internalServiceKey) ? [] : [
+var internalKeySecrets = [
   {
     name: 'internal-service-key'
     value: internalServiceKey
@@ -1057,7 +1056,7 @@ var flexeraEnv = concat(
       value: 'https://ca-auto-engine-${environmentName}.internal.${acaEnv.properties.defaultDomain}'
     }
   ],
-  empty(internalServiceKey) ? [] : [
+  [
     {
       name: 'INTERNAL_SERVICE_KEY'
       secretRef: 'internal-service-key'
@@ -1093,10 +1092,20 @@ resource flexeraCasesJob 'Microsoft.App/jobs@2024-03-01' = if (enableFlexeraJobs
             value: 'Host=${postgresServer.properties.fullyQualifiedDomainName};Database=${pgDbName};Username=${postgresAdminLogin};Password=${postgresAdminPassword};Ssl Mode=Require;'
           }
         ],
-        empty(connectorEncryptionKey) ? [] : [
+        [
           {
             name: 'connector-encryption-key'
             value: connectorEncryptionKey
+          }
+        ],
+        empty(flexeraUsername) ? [] : [
+          {
+            name: 'flexera-username'
+            value: flexeraUsername
+          }
+          {
+            name: 'flexera-password'
+            value: flexeraPassword
           }
         ]
       )
@@ -1118,10 +1127,20 @@ resource flexeraCasesJob 'Microsoft.App/jobs@2024-03-01' = if (enableFlexeraJobs
                 secretRef: 'pg-conn'
               }
             ],
-            empty(connectorEncryptionKey) ? [] : [
+            [
               {
                 name: 'CONNECTOR_ENCRYPTION_KEY'
                 secretRef: 'connector-encryption-key'
+              }
+            ],
+            empty(flexeraUsername) ? [] : [
+              {
+                name: 'FLEXERA_COMMUNITY_USERNAME'
+                secretRef: 'flexera-username'
+              }
+              {
+                name: 'FLEXERA_COMMUNITY_PASSWORD'
+                secretRef: 'flexera-password'
               }
             ]
           )
@@ -1196,13 +1215,7 @@ resource orbitApiApp 'Microsoft.App/containerApps@2024-03-01' = if (enableOrbit)
         targetPort: 8080
         transport: 'auto'
       }
-      registries: !empty(ghcrUsername) && !empty(ghcrPassword) ? [
-        {
-          server: 'ghcr.io'
-          username: ghcrUsername
-          passwordSecretRef: 'ghcr-pat'
-        }
-      ] : []
+      registries: ghcrRegistries
       secrets: concat(
         [
           {
@@ -1214,19 +1227,14 @@ resource orbitApiApp 'Microsoft.App/containerApps@2024-03-01' = if (enableOrbit)
             value: 'Host=${postgresServer.properties.fullyQualifiedDomainName};Database=${pgDemoDbName};Username=${postgresAdminLogin};Password=${postgresAdminPassword};Ssl Mode=Require;'
           }
         ],
-        !empty(ghcrPassword) ? [
-          {
-            name: 'ghcr-pat'
-            value: ghcrPassword
-          }
-        ] : [],
-        empty(authSigningKey) ? [] : [
+        ghcrSecrets,
+        [
           {
             name: 'auth-signing-key'
             value: authSigningKey
           }
         ],
-        empty(internalServiceKey) ? [] : [
+        [
           {
             name: 'internal-service-key'
             value: internalServiceKey
@@ -1278,6 +1286,7 @@ resource orbitApiApp 'Microsoft.App/containerApps@2024-03-01' = if (enableOrbit)
                 name: 'ORBIT_SIGNIN'
                 value: 'samsync'
               }
+
               {
                 name: 'ORBIT_ADMIN_SITE'
                 value: enableAdminConsole ? 'https://ca-admin-${environmentName}.${acaEnv.properties.defaultDomain}' : ''
@@ -1296,7 +1305,13 @@ resource orbitApiApp 'Microsoft.App/containerApps@2024-03-01' = if (enableOrbit)
                 secretRef: 'pg-demo-conn'
               }
             ],
-            empty(authSigningKey) ? [] : [
+            empty(orbitFirstAdmin) ? [] : [
+              {
+                name: 'ORBIT_FIRST_ADMIN'
+                value: orbitFirstAdmin
+              }
+            ],
+            [
               {
                 name: 'AUTH_SIGNING_KEY'
                 secretRef: 'auth-signing-key'
@@ -1306,7 +1321,7 @@ resource orbitApiApp 'Microsoft.App/containerApps@2024-03-01' = if (enableOrbit)
                 value: 'false'
               }
             ],
-            empty(internalServiceKey) ? [] : [
+            [
               {
                 name: 'INTERNAL_SERVICE_KEY'
                 secretRef: 'internal-service-key'
@@ -1345,19 +1360,8 @@ resource orbitSiteApp 'Microsoft.App/containerApps@2024-03-01' = if (enableOrbit
           }
         ]
       }
-      registries: !empty(ghcrUsername) && !empty(ghcrPassword) ? [
-        {
-          server: 'ghcr.io'
-          username: ghcrUsername
-          passwordSecretRef: 'ghcr-pat'
-        }
-      ] : []
-      secrets: !empty(ghcrPassword) ? [
-        {
-          name: 'ghcr-pat'
-          value: ghcrPassword
-        }
-      ] : []
+      registries: ghcrRegistries
+      secrets: ghcrSecrets
     }
     template: {
       containers: [
@@ -1444,13 +1448,7 @@ resource adminApp 'Microsoft.App/containerApps@2024-03-01' = if (enableAdminCons
           }
         ]
       }
-      registries: !empty(ghcrUsername) && !empty(ghcrPassword) ? [
-        {
-          server: 'ghcr.io'
-          username: ghcrUsername
-          passwordSecretRef: 'ghcr-pat'
-        }
-      ] : []
+      registries: ghcrRegistries
       secrets: concat(
         [
           {
@@ -1462,25 +1460,20 @@ resource adminApp 'Microsoft.App/containerApps@2024-03-01' = if (enableAdminCons
             value: 'Host=${postgresServer.properties.fullyQualifiedDomainName};Database=${pgDemoDbName};Username=${postgresAdminLogin};Password=${postgresAdminPassword};Ssl Mode=Require;'
           }
         ],
-        !empty(ghcrPassword) ? [
-          {
-            name: 'ghcr-pat'
-            value: ghcrPassword
-          }
-        ] : [],
-        empty(authSigningKey) ? [] : [
+        ghcrSecrets,
+        [
           {
             name: 'auth-signing-key'
             value: authSigningKey
           }
         ],
-        empty(internalServiceKey) ? [] : [
+        [
           {
             name: 'internal-service-key'
             value: internalServiceKey
           }
         ],
-        empty(connectorEncryptionKey) ? [] : [
+        [
           {
             name: 'connector-encryption-key'
             value: connectorEncryptionKey
@@ -1491,7 +1484,7 @@ resource adminApp 'Microsoft.App/containerApps@2024-03-01' = if (enableAdminCons
     template: {
       containers: [
         {
-          name: 'samsync-admin'
+          name: 'ca-admin-${environmentName}'
           image: adminImage
           resources: {
             cpu: json(appCpu)
@@ -1547,7 +1540,7 @@ resource adminApp 'Microsoft.App/containerApps@2024-03-01' = if (enableAdminCons
                 value: 'https://${keyVaultName}${environment().suffixes.keyvaultDns}/'
               }
             ] : [],
-            empty(connectorEncryptionKey) ? [] : [
+            [
               {
                 name: 'CONNECTOR_ENCRYPTION_KEY'
                 secretRef: 'connector-encryption-key'
@@ -1559,7 +1552,7 @@ resource adminApp 'Microsoft.App/containerApps@2024-03-01' = if (enableAdminCons
                 value: 'https://ca-orbit-site-${environmentName}.${acaEnv.properties.defaultDomain}'
               }
             ] : [],
-            empty(authSigningKey) ? [] : [
+            [
               {
                 name: 'AUTH_SIGNING_KEY'
                 secretRef: 'auth-signing-key'
@@ -1569,7 +1562,7 @@ resource adminApp 'Microsoft.App/containerApps@2024-03-01' = if (enableAdminCons
                 value: 'false'
               }
             ],
-            empty(internalServiceKey) ? [] : [
+            [
               {
                 name: 'INTERNAL_SERVICE_KEY'
                 secretRef: 'internal-service-key'

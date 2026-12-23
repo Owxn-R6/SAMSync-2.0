@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blankForm, filterFields, fromCron, parseJson, TEMPLATES, toCron, toPayload } from './ruleBuilder';
+import { blankForm, filterFields, fromCron, offeredActions, parseJson, RECORD_ACTIONS, TEMPLATES, toCron, toPayload } from './ruleBuilder';
 
 describe('rule builder', () => {
   it('round trips the schedule presets and keeps anything else as cron', () => {
@@ -22,5 +22,13 @@ describe('rule builder', () => {
     expect(back.options).toEqual({ onlyChargeable: false });
     expect(back.filter).toEqual(TEMPLATES[1].form.filter);
     expect(() => parseJson('[]', '[]')).toThrow();
+  });
+
+  it('offers record actions only to a rule that starts from an app event', () => {
+    const schedule = offeredActions(blankForm());
+    const event = offeredActions({ ...blankForm(), triggerType: 'Event' });
+    expect(RECORD_ACTIONS.filter((t) => schedule.includes(t))).toEqual([]);
+    expect(RECORD_ACTIONS.every((t) => event.includes(t))).toBe(true);
+    expect(offeredActions({ ...blankForm(), triggerType: 'Api' })).toEqual(['notify', 'send_email', 'call_webhook']);
   });
 });

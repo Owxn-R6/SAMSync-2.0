@@ -312,9 +312,9 @@ app.MapPost("/api/rules/{id:guid}/run", async (Guid id, string? record, bool? dr
             target = await AppEventRecords.ForRecordAsync(db, saved.TriggerEventType, record, ct);
             if (target is null) return Results.NotFound(new { error = "No record with that number or ID was found." });
         }
-        if (dryRun == true) return Results.Ok(new { steps = await RulePreview.RunAsync(db, saved, ct, target) });
+        if (dryRun == true) return Results.Ok(new { steps = await RulePreview.RunAsync(db, saved, ct, record: target) });
         // A manual run still respects the rule's conditions for the record it was given
-        if (target is not null && (await RulePreview.RunAsync(db, saved, ct, target)).Any(s => s.Action == "conditions"))
+        if (target is not null && (await RulePreview.RunAsync(db, saved, ct, record: target)).Any(s => s.Action == "conditions"))
             return Results.BadRequest(new { error = "This record does not match the rule's conditions, so nothing was run." });
     }
 
@@ -372,7 +372,7 @@ app.MapPost("/api/rules/test-run", async (SaveAutomationRuleRequest req, Guid? r
         target = await AppEventRecords.ForRecordAsync(db, eventType, record, ct);
         if (target is null) return Results.NotFound(new { error = "No record with that number or ID was found." });
     }
-    return Results.Ok(new { steps = await RulePreview.RunAsync(db, draft, ct, target) });
+    return Results.Ok(new { steps = await RulePreview.RunAsync(db, draft, ct, record: target) });
 });
 
 // Issue #292: "When an API call comes in". The Admin API is the public face; it checks size and type, and audits.
@@ -396,7 +396,7 @@ app.MapPost("/api/rules/{id:guid}/inbound", async (Guid id, InboundCall call, IS
     var services = scope.ServiceProvider;
     var (status, error, notified) = await InboundTrigger.ReceiveAsync(
         services.GetRequiredService<PlatformDbContext>(), services.GetRequiredService<InboundDbContext>(),
-        services.GetRequiredService<IMessageBus>(), services.GetRequiredService<InboundRuleLimiter>(), id, call, ct);
+        services.GetRequiredService<IMessageBus>(), services.GetRequiredService<InboundRuleLimiter>(), id, call, ct, services);
     if (notified) services.GetRequiredService<ScheduledAutomationWorker>().WakeNotifyEngineFireAndForget();
 
     return error is null ? Results.Json(new { accepted = true }, statusCode: status) : Results.Json(new { error }, statusCode: status);
@@ -666,7 +666,7 @@ static string? ValidateRuleRequest(SaveAutomationRuleRequest req, PlatformAutoma
         req.ScheduleCron,
         saved is { IsBuiltIn: true, JobKey: Escalations.JobKey },
         NormalizeTriggerType(req.TriggerType) == InboundPayload.Trigger && saved is not { IsBuiltIn: true },
-        NormalizeTriggerType(req.TriggerType) == AppEvents.Trigger && saved is not { IsBuiltIn: true } ? req.TriggerEventType?.Trim() ?? "" : null);
+        eventType: NormalizeTriggerType(req.TriggerType) == AppEvents.Trigger && saved is not { IsBuiltIn: true } ? req.TriggerEventType?.Trim() ?? "" : null);
 
 static string? NormalizeCron(string? raw) => string.IsNullOrWhiteSpace(raw) ? null : raw.Trim();
 

@@ -724,6 +724,16 @@ public sealed class UsersController(ISamSyncRepository repo) : ControllerBase
 }
 
 [ApiController]
+[Route("api/data-versions")]
+[Authorize(Policy = AuthorizationPolicies.AnyAuthenticated)]
+public sealed class DataVersionsController(ISamSyncRepository repo) : ControllerBase
+{
+    /// <summary>Issue #181: a change counter per list, so the app's background refresh fetches only lists that changed.</summary>
+    [HttpGet]
+    public async Task<IActionResult> Get(CancellationToken ct) => Ok(new { lists = await repo.GetDataVersionsAsync(ct) });
+}
+
+[ApiController]
 [Route("api/pages")]
 [Authorize]
 public sealed class PagesController(ISamSyncRepository repo) : ControllerBase

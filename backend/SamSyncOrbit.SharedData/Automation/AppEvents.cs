@@ -159,4 +159,9 @@ public sealed record RuleRecord(string EventType, Guid EntityId, Guid? AccountId
 {
     /// <summary>case, renewal, account, document, task or note.</summary>
     public string Entity => EventType == AppEvents.CustomerHot ? "account" : EventType[..EventType.IndexOf('.')];
+
+    /// <summary>What the record actions change: the case itself, else the record's customer. Null when the record has no customer.</summary>
+    public RuleSubject? Subject => Entity == "case"
+        ? new RuleSubject("Case", EntityId, AccountId)
+        : AccountId is { } account ? new RuleSubject("Account", account, account) : null;
 }
