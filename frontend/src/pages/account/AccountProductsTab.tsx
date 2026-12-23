@@ -1,0 +1,68 @@
+import { Plus } from 'lucide-react';
+import { SortFilterHead } from '../../components/TableControls';
+import type { TableControls } from '../../components/useTableControls';
+import { AccountProduct, AccountRenewal } from '../../types';
+import { linkedRenewal } from './accountTables';
+
+interface Props {
+  table: TableControls<AccountProduct>;
+  renewals: AccountRenewal[];
+  canWrite: boolean;
+  onNew: () => void;
+}
+
+/** The account's products and the renewal covering each. */
+export function AccountProductsTab({ table, renewals, canWrite, onNew }: Props) {
+  return (
+    <div className="card">
+      <div className="card-header">
+        <h3>Account Products &amp; Renewal Coverage</h3>
+        {canWrite && (
+          <button className="btn btn-primary" onClick={onNew}>
+            <Plus size={14} /> New Account Product
+          </button>
+        )}
+      </div>
+      <div className="card-body">
+        <table className="data-table">
+          <SortFilterHead table={table} />
+          <tbody>
+            {table.rows.map((p) => {
+              const linked = linkedRenewal(renewals, p);
+              const alloc = linked?.productAllocations.find((a) => a.productId === p.id);
+              return (
+                <tr key={p.id}>
+                  <td style={{ fontWeight: 600 }}>{p.productName}</td>
+                  <td>{p.productSet}</td>
+                  <td>{p.orderReference}</td>
+                  <td>
+                    {linked ? (
+                      <span className={`badge ${linked.expired ? 'badge-red' : 'badge-green'}`}>
+                        {linked.startDate} &rarr; {linked.endDate} ({linked.expired ? 'Expired' : 'Active'})
+                      </span>
+                    ) : (
+                      <span className="badge badge-gray">Unlinked</span>
+                    )}
+                  </td>
+                  <td>
+                    {linked
+                      ? (alloc?.licenseCount ?? linked.licenseCount).toLocaleString()
+                      : '—'}
+                  </td>
+                  <td>
+                    <span className={`badge ${p.passedPortalTest ? 'badge-green' : 'badge-amber'}`}>
+                      Portal: {p.passedPortalTest ? 'Yes' : 'No'}
+                    </span>{' '}
+                    <span className={`badge ${p.passedAggregationTest ? 'badge-green' : 'badge-red'}`}>
+                      Agg: {p.passedAggregationTest ? 'Yes' : 'No'}
+                    </span>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
