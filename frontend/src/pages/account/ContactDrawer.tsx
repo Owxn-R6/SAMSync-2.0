@@ -1,0 +1,141 @@
+import React from 'react';
+import { Save, X } from 'lucide-react';
+import { useSamSyncData } from '../../context/SamSyncDataContext';
+import { INFLUENCE_LEVELS, STAKEHOLDER_ROLES } from '../../data/stakeholders';
+import { AccountContact } from '../../types';
+
+interface Props {
+  contact: AccountContact;
+  onChange: (contact: AccountContact) => void;
+  canWrite: boolean;
+  onSubmit: (e: React.FormEvent) => void;
+  onClose: () => void;
+}
+
+/** Slide-over drawer to add or edit one of the account's contacts. */
+export function ContactDrawer({ contact: editingContact, onChange: setEditingContact, canWrite, onSubmit, onClose }: Props) {
+  const { contacts } = useSamSyncData();
+  return (
+    <div className="overlay" data-dismiss onClick={onClose}>
+      <div className="drawer" onClick={(e) => e.stopPropagation()}>
+        <div className="drawer-header">
+          <h3>{contacts.some((c) => c.id === editingContact.id) ? 'Edit Contact' : 'New Contact'}</h3>
+          <button className="btn-icon" aria-label="Close" onClick={onClose}>
+            <X size={18} />
+          </button>
+        </div>
+        <form onSubmit={onSubmit} style={{ display: 'flex', flexDirection: 'column', flex: 1 }}>
+          <div className="drawer-body">
+            <div className="form-grid">
+              <div className="form-group">
+                <label htmlFor="acc-full-name">Full Name *</label>
+                <input id="acc-full-name"
+                  className="input"
+                  required
+                  disabled={!canWrite}
+                  value={editingContact.fullName}
+                  onChange={(e) =>
+                    setEditingContact({ ...editingContact, fullName: e.target.value })
+                  }
+                />
+              </div>
+              <div className="form-group">
+                <label htmlFor="acc-email">Email</label>
+                <input id="acc-email"
+                  className="input"
+                  disabled={!canWrite}
+                  value={editingContact.email}
+                  onChange={(e) =>
+                    setEditingContact({ ...editingContact, email: e.target.value })
+                  }
+                />
+              </div>
+              <div className="form-group">
+                <label htmlFor="acc-application-username">Application Username</label>
+                <input id="acc-application-username"
+                  className="input"
+                  disabled={!canWrite}
+                  value={editingContact.applicationUsername}
+                  onChange={(e) =>
+                    setEditingContact({
+                      ...editingContact,
+                      applicationUsername: e.target.value,
+                    })
+                  }
+                />
+              </div>
+              <div className="form-group">
+                <label htmlFor="acc-account-permission">Account Permission</label>
+                <select id="acc-account-permission"
+                  className="select"
+                  disabled={!canWrite}
+                  value={editingContact.accountPermission}
+                  onChange={(e) =>
+                    setEditingContact({
+                      ...editingContact,
+                      accountPermission: e.target.value as AccountContact['accountPermission'],
+                    })
+                  }
+                >
+                  <option value="Viewer">Viewer</option>
+                  <option value="Viewer with reports">Viewer with reports</option>
+                  <option value="User">User</option>
+                  <option value="Administrator">Administrator</option>
+                  <option value="System Administrator">System Administrator</option>
+                  <option value="Licensing Administrator">Licensing Administrator</option>
+                </select>
+              </div>
+              <div className="form-group">
+                <label htmlFor="acc-stakeholder-role">Stakeholder Role</label>
+                <select id="acc-stakeholder-role"
+                  className="select"
+                  disabled={!canWrite}
+                  value={editingContact.stakeholderRole ?? ''}
+                  onChange={(e) => setEditingContact({ ...editingContact, stakeholderRole: e.target.value })}
+                >
+                  <option value="">Not set</option>
+                  {STAKEHOLDER_ROLES.map((o) => <option key={o} value={o}>{o}</option>)}
+                </select>
+              </div>
+              <div className="form-group">
+                <label htmlFor="acc-influence">Influence</label>
+                <select id="acc-influence"
+                  className="select"
+                  disabled={!canWrite}
+                  value={editingContact.influence ?? ''}
+                  onChange={(e) => setEditingContact({ ...editingContact, influence: e.target.value })}
+                >
+                  <option value="">Not set</option>
+                  {INFLUENCE_LEVELS.map((o) => <option key={o} value={o}>{o}</option>)}
+                </select>
+              </div>
+              <div className="form-group">
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <input
+                    type="checkbox"
+                    disabled={!canWrite}
+                    checked={editingContact.isLeadContact}
+                    onChange={(e) =>
+                      setEditingContact({ ...editingContact, isLeadContact: e.target.checked })
+                    }
+                  />
+                  Lead contact (Main when ServiceNow has no primary contact)
+                </label>
+              </div>
+            </div>
+          </div>
+          <div className="modal-footer">
+            <button type="button" className="btn" onClick={onClose}>
+              Cancel
+            </button>
+            {canWrite && (
+              <button type="submit" className="btn btn-primary">
+                <Save size={14} /> Save Contact
+              </button>
+            )}
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}

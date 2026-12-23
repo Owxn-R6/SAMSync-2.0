@@ -1,44 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useUnsavedWarning } from '../hooks/useUnsavedWarning';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import {
-  Archive,
-  ArchiveRestore,
-  ArrowLeft,
-  CalendarClock,
-  ExternalLink,
-  Flame,
-  Pencil,
-  Plus,
-  RotateCcw,
-  Save,
-  Trash2,
-  X,
-} from 'lucide-react';
-import { fetchWithFallback } from '../api/client';
+import { Archive, ArchiveRestore, ArrowLeft, ExternalLink, Flame, RotateCcw, Save, Trash2 } from 'lucide-react';
 import { useRole } from '../auth/RoleContext';
 import { DeleteAccountDialog, HotChangeDialog, RetireAccountDialog } from '../components/AccountLifecycleDialogs';
-import { HotHistoryTable } from '../components/HotHistoryTable';
 import { AccountTimeline } from '../components/AccountTimeline';
 import { useRecordDraft } from '../components/useRecordDraft';
-import { daysBetween, MAX_HOT_TEXT_LENGTH } from '../data/hotCustomers';
-import { CommentThread } from '../components/CommentThread';
-import { ActivitiesCard } from '../components/ActivitiesCard';
 import { PeopleListsDialog } from '../components/PeopleListsDialog';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
-import {
-  BILLING_SCHEDULES,
-  CatalogProduct,
-  HOT_LEVELS,
-  groupCatalogBySet,
-  MANAGED_SERVICE_TYPES,
-  PLATFORMS,
-  hotLevelBadgeClass,
-  locationAfterPlatformChange,
-  locationsFor,
-  selectOptions,
-} from '../data/accountFieldOptions';
+import { hotLevelBadgeClass } from '../data/accountFieldOptions';
 import { orbitAccountUrl, useOrbitSite } from '../components/orbitLink';
 import { OrbitIndicatorsCard } from '../components/OrbitIndicatorsCard';
 import { useOrbitIndicators } from '../components/orbitIndicators';
@@ -46,104 +17,30 @@ import { AccountHealthBadge } from '../components/AccountHealthBadge';
 import { useAccountHealth } from '../components/accountHealth';
 import { SnowAtlasCard } from '../components/SnowAtlasCard';
 import { useSnowAtlas } from '../components/snowAtlas';
-import { casesForAccount } from '../data/accountCases';
-import { VendorRef } from '../components/VendorRef';
-import { accountCaseColumns, caseLastUpdated, caseNextAction, casePriorityTone } from '../data/caseColumns';
-import { ClosedCasesRow } from '../components/ClosedCasesRow';
-import { AccountContactsCard } from '../components/AccountContactsCard';
-import { INFLUENCE_LEVELS, STAKEHOLDER_ROLES } from '../data/stakeholders';
-import { SortFilterHead } from '../components/TableControls';
 import { useTableControls } from '../components/useTableControls';
-import { formatTableDate } from '../utils/tableControls';
 import { retiredSummary } from '../data/accountStatus';
-import {
-  Account,
-  AccountContact,
-  AccountProduct,
-  AccountRenewal,
-  ConsultancyProject,
-  HotCustomerPeriod,
-  RENEWAL_OUTCOMES,
-  RenewalOutcome,
-  SamDocument,
-} from '../types';
-import { TableColumn } from '../utils/tableControls';
+import { Account, AccountContact, AccountProduct, AccountRenewal } from '../types';
 import { localDate } from '../utils/localDate';
-
-type AccountTab =
-  | 'summary'
-  | 'renewals'
-  | 'products'
-  | 'consultancy'
-  | 'intelligence'
-  | 'snowatlas'
-  | 'documents'
-  | 'cases'
-  | 'hot'
-  | 'timeline';
-
-const accountContactColumns: TableColumn<AccountContact>[] = [
-  { key: 'name', label: 'Name', value: (c) => `${c.fullName} ${c.email ?? ''}` },
-  { key: 'role', label: 'Role', value: (c) => c.accountPermission },
-  { key: 'flag', label: 'Flag', value: (c) => (c.flagOnHealthcheck ? '90d+' : 'Active') },
-];
-
-const OUTCOME_BADGE: Record<RenewalOutcome, string> = {
-  Open: 'badge-blue',
-  Renewed: 'badge-green',
-  'At risk': 'badge-amber',
-  Lost: 'badge-red',
-  Deferred: 'badge-gray',
-};
-
-const linkedRenewal = (renewals: AccountRenewal[], p: AccountProduct) =>
-  renewals.find((r) => r.id === p.renewalId || r.applicableProductIds.includes(p.id));
-
-const accountProductColumns = (renewals: AccountRenewal[]): TableColumn<AccountProduct>[] => [
-  { key: 'product', label: 'Product', value: (p) => p.productName },
-  { key: 'set', label: 'Product Set', value: (p) => p.productSet },
-  { key: 'oref', label: 'Order Reference', value: (p) => p.orderReference },
-  {
-    key: 'renewal',
-    label: 'Covered By Renewal',
-    value: (p) => {
-      const r = linkedRenewal(renewals, p);
-      return r ? `${r.startDate} ${r.endDate} ${r.expired ? 'Expired' : 'Active'}` : 'Unlinked';
-    },
-  },
-  {
-    key: 'licenses',
-    label: 'Allocated Licenses',
-    type: 'number',
-    value: (p) => {
-      const r = linkedRenewal(renewals, p);
-      return r ? r.productAllocations.find((a) => a.productId === p.id)?.licenseCount ?? r.licenseCount : null;
-    },
-  },
-  {
-    key: 'tests',
-    label: 'Portal / Agg Test',
-    value: (p) => `Portal: ${p.passedPortalTest ? 'Yes' : 'No'} Agg: ${p.passedAggregationTest ? 'Yes' : 'No'}`,
-  },
-];
-
-const accountProjectColumns: TableColumn<ConsultancyProject>[] = [
-  { key: 'name', label: 'Project Name', value: (p) => p.projectName },
-  { key: 'type', label: 'Type', value: (p) => p.workType },
-  { key: 'consultant', label: 'Consultant', value: (p) => p.consultant },
-  { key: 'status', label: 'Status', value: (p) => p.status },
-  { key: 'booked', label: 'Booked', value: (p) => p.bookedDate, type: 'date' },
-  { key: 'chargeable', label: 'Chargeable', value: (p) => (p.chargeable ? 'Yes' : 'No') },
-];
-
-const accountDocColumns: TableColumn<SamDocument>[] = [
-  { key: 'name', label: 'Document Name', value: (d) => d.documentName },
-  { key: 'format', label: 'Format', value: (d) => d.format },
-  { key: 'project', label: 'Project', value: (d) => d.projectName },
-  { key: 'consultant', label: 'Consultant', value: (d) => d.consultant },
-  { key: 'status', label: 'Status', value: (d) => d.status },
-  { key: 'date', label: 'Date', value: (d) => d.documentDate, type: 'date' },
-];
+import {
+  AccountTab,
+  accountContactColumns,
+  accountDocColumns,
+  accountProductColumns,
+  accountProjectColumns,
+} from './account/accountTables';
+import { useAccountCases, useHotHistory, usePeopleLists, useProductCatalog, useSaveShortcut } from './account/accountHooks';
+import { newRenewal } from './account/renewalEditing';
+import { AccountSummaryTab } from './account/AccountSummaryTab';
+import { AccountRenewalsTab } from './account/AccountRenewalsTab';
+import { AccountProductsTab } from './account/AccountProductsTab';
+import { AccountConsultancyTab } from './account/AccountConsultancyTab';
+import { AccountIntelligenceTab } from './account/AccountIntelligenceTab';
+import { AccountDocumentsTab } from './account/AccountDocumentsTab';
+import { AccountCasesTab } from './account/AccountCasesTab';
+import { AccountHotTab } from './account/AccountHotTab';
+import { RenewalDrawer } from './account/RenewalDrawer';
+import { ContactDrawer } from './account/ContactDrawer';
+import { ProductDrawer } from './account/ProductDrawer';
 
 export const AccountDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -159,16 +56,12 @@ export const AccountDetailPage: React.FC = () => {
     documents,
     cases,
     loadClosedCases,
-    notes,
-    users,
     updateAccount,
     setAccountRetired,
     deleteAccount,
     upsertContact,
     addAccountProduct,
     upsertRenewal,
-    addNote,
-    deleteNote,
   } = useSamSyncData();
 
   const sourceAccount = accounts.find((a) => a.id === id);
@@ -189,13 +82,9 @@ export const AccountDetailPage: React.FC = () => {
   const [editingRenewal, setEditingRenewal] = useState<AccountRenewal | null>(null);
   const [editingContact, setEditingContact] = useState<AccountContact | null>(null);
   const [addingProduct, setAddingProduct] = useState<AccountProduct | null>(null);
-  const [productCatalog, setProductCatalog] = useState<CatalogProduct[]>([]);
-  const [catalogError, setCatalogError] = useState('');
-  const [analystNames, setAnalystNames] = useState<string[]>([]);
-  const [itxmNames, setItxmNames] = useState<string[]>([]);
+  const { productCatalog, catalogError } = useProductCatalog(addingProduct !== null, role);
+  const { analystNames, itxmNames, reload: reloadPeopleLists } = usePeopleLists(role);
   const [managingLists, setManagingLists] = useState(false);
-  const [peopleListsVersion, setPeopleListsVersion] = useState(0);
-
 
   const canWrite = can('accounts:write');
   const canRetire = can('accounts:retire');
@@ -214,80 +103,17 @@ export const AccountDetailPage: React.FC = () => {
     setSavedNotice(true);
     showToast(`Saved account "${draft.name}"`);
   };
+  useSaveShortcut(dirty && canWrite, () => void handleSave());
 
-  // This customer's HOT spells, reloaded when they go on or off HOT or their HOT details change
-  const [hotHistory, setHotHistory] = useState<HotCustomerPeriod[]>([]);
   const [hotDialog, setHotDialog] = useState<'on' | 'off' | null>(null);
   const hotKey = `${sourceAccount?.isHotCustomer}:${sourceAccount?.hotSince ?? ''}:${sourceAccount?.hotReason ?? ''}`;
   // Re-read after a save that changes HOT, the biggest signal; other changes show on the next visit
   const health = useAccountHealth(role, id ?? '', hotKey);
-  useEffect(() => {
-    if (!id) return;
-    let cancelled = false;
-    void fetchWithFallback<HotCustomerPeriod[]>('/accounts/hot-history', role, [])
-      .then((res) => !cancelled && setHotHistory(res.data.filter((h) => h.accountId === id)))
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, [id, role, hotKey]);
-
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && dirty && canWrite) {
-        e.preventDefault();
-        void handleSave();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  });
-
-  // SAM Support, Analyst Aligned and L3 Escalation pick from the Intelligence Analyst list; ITXM
-  // Specialist from the ITXM Specialist list. Admins and Leads edit the lists (PeopleListsDialog).
-  useEffect(() => {
-    let cancelled = false;
-    Promise.all([
-      fetchWithFallback<{ id: string; name: string }[]>('/account-field-lists/intelligence-analysts', role, []),
-      fetchWithFallback<{ id: string; name: string }[]>('/account-field-lists/itxm-specialists', role, []),
-    ])
-      .then(([analysts, itxm]) => {
-        if (cancelled) return;
-        setAnalystNames(analysts.data.map((i) => i.name));
-        setItxmNames(itxm.data.map((i) => i.name));
-      })
-      .catch(() => {
-        // Leave the dropdowns with just the saved values; saving still works for unchanged fields.
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [role, peopleListsVersion]);
-
-  // The Product Name dropdown's choices come from the API, loaded the first time the drawer opens.
-  const needCatalog = addingProduct !== null && productCatalog.length === 0;
-  useEffect(() => {
-    if (!needCatalog) return;
-    let cancelled = false;
-    fetchWithFallback<CatalogProduct[]>('/account-products/catalog', role, [])
-      .then((res) => {
-        if (cancelled) return;
-        setProductCatalog(res.data);
-        setCatalogError(res.data.length === 0 ? 'The product list could not be loaded.' : '');
-      })
-      .catch(() => {
-        if (!cancelled) setCatalogError('The product list could not be loaded.');
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [needCatalog, role]);
+  const hotHistory = useHotHistory(id, role, hotKey);
 
   // Hooks stay above the early return below.
-  const myCases = useMemo(() => casesForAccount(cases, id ?? ''), [cases, id]);
-  const [showClosedCases, setShowClosedCases] = useState(false);
-  const shownCases = useMemo(() => (showClosedCases ? myCases : myCases.filter((c) => c.isActive)), [myCases, showClosedCases]);
-  const caseTable = useTableControls(shownCases, accountCaseColumns);
+  const accountCases = useAccountCases(cases, id ?? '');
+  const myCases = accountCases.myCases;
   // This tab counts and lists all of the customer's cases, including closed ones the regular load leaves out.
   useEffect(() => {
     if (tab === 'cases' && id) void loadClosedCases(id).catch(() => {});
@@ -321,7 +147,6 @@ export const AccountDetailPage: React.FC = () => {
   const myRenewals = renewals.filter((r) => r.accountId === sourceAccount.id);
   const myProjects = projects.filter((p) => p.accountId === sourceAccount.id);
   const myDocs = documents.filter((d) => d.accountId === sourceAccount.id);
-  const myNotes = notes.filter((n) => n.entityType === 'Account' && n.entityId === sourceAccount.id);
 
   const patch = (fields: Partial<Account>) => {
     setDraft((prev) => (prev ? { ...prev, ...fields } : prev));
@@ -334,60 +159,6 @@ export const AccountDetailPage: React.FC = () => {
     setDirty(false);
     setSavedNotice(false);
     showToast('Discarded unsaved account changes', 'info');
-  };
-
-  const startNewRenewal = () => {
-    const today = localDate();
-    setEditingRenewal({
-      id: `ren-${Date.now()}`,
-      accountId: sourceAccount.id,
-      accountName: sourceAccount.name,
-      billingSchedule: (BILLING_SCHEDULES as readonly string[]).includes(draft.billingSchedule)
-        ? draft.billingSchedule
-        : BILLING_SCHEDULES[0],
-      dealLength: '1 Year',
-      startDate: today,
-      endDate: today,
-      licenseCount: draft.deviceCount,
-      expired: false,
-      noticeServed: false,
-      note: '',
-      applicableProductIds: [],
-      productAllocations: [],
-      ownerUserId: '',
-      nextAction: '',
-      nextActionDue: '',
-      outcome: 'Open',
-    });
-  };
-
-  const toggleProductAllocation = (productId: string) => {
-    if (!editingRenewal) return;
-    const isIncluded = editingRenewal.applicableProductIds.includes(productId);
-    const nextIds = isIncluded
-      ? editingRenewal.applicableProductIds.filter((pid) => pid !== productId)
-      : [...editingRenewal.applicableProductIds, productId];
-    const nextAllocations = isIncluded
-      ? editingRenewal.productAllocations.filter((a) => a.productId !== productId)
-      : [
-          ...editingRenewal.productAllocations,
-          { productId, licenseCount: editingRenewal.licenseCount || 0 },
-        ];
-    setEditingRenewal({
-      ...editingRenewal,
-      applicableProductIds: nextIds,
-      productAllocations: nextAllocations,
-    });
-  };
-
-  const updateProductAllocationCount = (productId: string, count: number) => {
-    if (!editingRenewal) return;
-    setEditingRenewal({
-      ...editingRenewal,
-      productAllocations: editingRenewal.productAllocations.map((a) =>
-        a.productId === productId ? { ...a, licenseCount: count } : a
-      ),
-    });
   };
 
   const handleSaveRenewal = async (e: React.FormEvent) => {
@@ -665,745 +436,56 @@ export const AccountDetailPage: React.FC = () => {
         <AccountTimeline key={sourceAccount.id} accountId={sourceAccount.id} hotHistory={hotHistory} onOpenTab={setTab} />
       )}
 
-      {/* TAB 1: 3-Column Account Summary matching SAMSync_1.0.mp4 */}
       {tab === 'summary' && (
-        <div className="summary-3col">
-          {/* Column 1: Account Information */}
-          <div className="card">
-            <div className="card-header">
-              <h3>Account Information</h3>
-            </div>
-            <div className="card-body">
-              <div className="form-grid">
-                <div className="form-group full">
-                  <label htmlFor="acc-account-name">Account Name *</label>
-                  <input id="acc-account-name"
-                    className="input"
-                    disabled={!canWrite}
-                    value={draft.name}
-                    onChange={(e) => patch({ name: e.target.value })}
-                  />
-                </div>
-                <div className="form-group">
-                  <label htmlFor="acc-customer-type">Customer Type</label>
-                  <select id="acc-customer-type"
-                    className="select"
-                    disabled={!canWrite}
-                    value={draft.customerType}
-                    onChange={(e) =>
-                      patch({ customerType: e.target.value as Account['customerType'] })
-                    }
-                  >
-                    <option value="Platform">Platform</option>
-                    <option value="Intelligence">Intelligence</option>
-                    <option value="Consultancy only">Consultancy only</option>
-                  </select>
-                </div>
-                <div className="form-group">
-                  <label htmlFor="acc-platform">Platform</label>
-                  <select
-                    id="acc-platform"
-                    className="select"
-                    disabled={!canWrite}
-                    value={draft.platform}
-                    onChange={(e) =>
-                      patch({
-                        platform: e.target.value,
-                        platformLocation: locationAfterPlatformChange(e.target.value, draft.platformLocation),
-                      })
-                    }
-                  >
-                    <option value="">Select a platform</option>
-                    {selectOptions(PLATFORMS, draft.platform).map((o) => (
-                      <option key={o.value} value={o.value}>
-                        {o.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="form-group">
-                  <label htmlFor="acc-platform-location">Platform Location</label>
-                  <select
-                    id="acc-platform-location"
-                    className="select"
-                    disabled={!canWrite || locationsFor(draft.platform).length === 0}
-                    value={draft.platformLocation}
-                    onChange={(e) => patch({ platformLocation: e.target.value })}
-                  >
-                    <option value="">
-                      {locationsFor(draft.platform).length === 0 ? 'Not applicable' : 'Select a location'}
-                    </option>
-                    {selectOptions(locationsFor(draft.platform), draft.platformLocation).map((o) => (
-                      <option key={o.value} value={o.value}>
-                        {o.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="form-group">
-                  <label htmlFor="acc-account-manager">Account Manager</label>
-                  <input id="acc-account-manager"
-                    className="input"
-                    disabled={!canWrite}
-                    value={draft.accountManager}
-                    onChange={(e) => patch({ accountManager: e.target.value })}
-                  />
-                </div>
-                <div className="form-group">
-                  <label htmlFor="acc-itxm">ITXM Specialist</label>
-                  <select
-                    id="acc-itxm"
-                    className="select"
-                    disabled={!canWrite}
-                    value={draft.itxmSpecialist}
-                    onChange={(e) => patch({ itxmSpecialist: e.target.value })}
-                  >
-                    <option value="">Not assigned</option>
-                    {selectOptions(itxmNames, draft.itxmSpecialist, 'not on the list').map((o) => (
-                      <option key={o.value} value={o.value}>
-                        {o.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="form-group">
-                  <label htmlFor="acc-renewal-date">Renewal Date</label>
-                  <input id="acc-renewal-date"
-                    className="input"
-                    type="date"
-                    disabled={!canWrite}
-                    value={draft.renewalDate ?? ''}
-                    onChange={(e) => patch({ renewalDate: e.target.value })}
-                  />
-                </div>
-                <div className="form-group">
-                  <label htmlFor="acc-device-count">Device Count</label>
-                  <input id="acc-device-count"
-                    className="input"
-                    type="number"
-                    disabled={!canWrite}
-                    value={draft.deviceCount}
-                    onChange={(e) => patch({ deviceCount: Number(e.target.value) })}
-                  />
-                </div>
-                <div className="form-group">
-                  <label htmlFor="acc-servicenow-id">ServiceNow ID</label>
-                  <input id="acc-servicenow-id"
-                    className="input"
-                    disabled={!canWrite}
-                    value={draft.serviceNowId ?? ''}
-                    onChange={(e) => patch({ serviceNowId: e.target.value })}
-                  />
-                </div>
-                <div className="form-group">
-                  <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <input
-                      type="checkbox"
-                      disabled={!canWrite}
-                      checked={draft.isManagedService}
-                      onChange={(e) => patch({ isManagedService: e.target.checked })}
-                    />
-                    Is Managed Service
-                  </label>
-                </div>
-                <div className="form-group">
-                  <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <input
-                      type="checkbox"
-                      disabled={!canWrite}
-                      checked={draft.isHotCustomer}
-                      onChange={(e) => {
-                        // Going HOT asks why; coming off HOT asks how it was resolved. Undo a change not yet saved without asking.
-                        if (e.target.checked === sourceAccount.isHotCustomer) patch({ isHotCustomer: e.target.checked, hotReason: sourceAccount.hotReason, hotResolution: undefined });
-                        else setHotDialog(e.target.checked ? 'on' : 'off');
-                      }}
-                    />
-                    Is HOT Customer
-                  </label>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Column 2: Activities, then Timeline & Attachments */}
-          <div>
-          <ActivitiesCard key={sourceAccount.id} accountId={sourceAccount.id} canWrite={canWrite} />
-          <div className="card">
-            <div className="card-header">
-              <h3>Notes ({myNotes.length})</h3>
-            </div>
-            <div className="card-body">
-              <CommentThread
-                entityType="Account"
-                entityId={sourceAccount.id}
-                notes={myNotes}
-                onAddNote={addNote}
-                onDeleteNote={deleteNote}
-                canWrite={canWrite}
-              />
-            </div>
-          </div>
-          </div>
-
-          {/* Column 3: Primary Contact + Contacts Subgrid */}
-          <div>
-            <AccountContactsCard
-              key={sourceAccount.id}
-              table={contactTable}
-              canWrite={canWrite}
-              onAdd={startNewContact}
-              onEdit={(c) => setEditingContact({ ...c })}
-            />
-          </div>
-        </div>
+        <AccountSummaryTab
+          account={sourceAccount}
+          draft={draft}
+          patch={patch}
+          canWrite={canWrite}
+          itxmNames={itxmNames}
+          contactTable={contactTable}
+          onHotChange={setHotDialog}
+          onAddContact={startNewContact}
+          onEditContact={(c) => setEditingContact({ ...c })}
+        />
       )}
 
-      {/* TAB 2: Renewals (Many-to-Many with Products & per-product licenses) */}
       {tab === 'renewals' && (
-        <div className="card">
-          <div className="card-header">
-            <h3>Account Renewals &amp; Per-Product License Allocations</h3>
-            {canWrite && (
-              <button className="btn btn-primary" onClick={startNewRenewal}>
-                <Plus size={14} /> New Account Renewal
-              </button>
-            )}
-          </div>
-          <div className="card-body">
-            {myRenewals.length === 0 ? (
-              <div className="alert-info">
-                <CalendarClock size={14} style={{ verticalAlign: 'middle', marginRight: 6 }} />
-                No renewals recorded for this account yet.
-              </div>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                {myRenewals.map((ren) => (
-                  <div
-                    key={ren.id}
-                    className="card"
-                    style={{
-                      marginBottom: 0,
-                      borderColor: ren.expired ? 'rgba(220, 38, 38, 0.45)' : 'var(--border)',
-                    }}
-                  >
-                    <div className="card-body">
-                      <div
-                        style={{
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          alignItems: 'center',
-                          flexWrap: 'wrap',
-                          gap: 8,
-                          marginBottom: 8,
-                        }}
-                      >
-                        <div>
-                          <strong style={{ fontSize: 15 }}>
-                            {ren.dealLength} ({ren.billingSchedule})
-                          </strong>{' '}
-                          &bull; {ren.startDate} &rarr; {ren.endDate}
-                        </div>
-                        <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                          <span className="badge badge-blue">
-                            {ren.licenseCount.toLocaleString()} Total Licenses
-                          </span>
-                          <span className={`badge ${ren.expired ? 'badge-red' : 'badge-green'}`}>
-                            {ren.expired ? 'Expired' : 'Active'}
-                          </span>
-                          {ren.noticeServed && <span className="badge badge-amber">Notice Served</span>}
-                          {canWrite && (
-                            <button
-                              className="btn"
-                              style={{ padding: '4px 9px', fontSize: 12 }}
-                              onClick={() => setEditingRenewal({ ...ren })}
-                            >
-                              <Pencil size={12} /> Edit
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                      {ren.note && (
-                        <div style={{ fontSize: 12.5, color: 'var(--muted)', marginBottom: 8 }}>
-                          {ren.note}
-                        </div>
-                      )}
-                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', fontSize: 12.5, marginBottom: 8 }}>
-                        <span className={`badge ${OUTCOME_BADGE[ren.outcome ?? 'Open']}`}>{ren.outcome ?? 'Open'}</span>
-                        <span>Owner: {ren.ownerName || 'none'}</span>
-                        {ren.nextAction && (
-                          <span>
-                            Next: {ren.nextAction}
-                            {ren.nextActionDue && (
-                              <>
-                                {' '}by{' '}
-                                <span className={ren.nextActionDue < localDate() ? 'badge badge-red' : 'mono-id'}>
-                                  {ren.nextActionDue}
-                                </span>
-                              </>
-                            )}
-                          </span>
-                        )}
-                      </div>
-                      <details style={{ marginBottom: 8 }}>
-                        <summary style={{ cursor: 'pointer', fontSize: 12.5 }}>
-                          Follow-ups ({notes.filter((n) => n.entityType === 'Renewal' && n.entityId === ren.id).length})
-                        </summary>
-                        <CommentThread
-                          entityType="Renewal"
-                          entityId={ren.id}
-                          notes={notes.filter((n) => n.entityType === 'Renewal' && n.entityId === ren.id)}
-                          onAddNote={addNote}
-                          onDeleteNote={deleteNote}
-                          canWrite={canWrite}
-                        />
-                      </details>
-                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                        {ren.applicableProductIds.length === 0 ? (
-                          <span style={{ fontSize: 12, color: 'var(--muted)' }}>
-                            No specific products linked to this renewal.
-                          </span>
-                        ) : (
-                          ren.applicableProductIds.map((pid) => {
-                            const prod = myProducts.find((p) => p.id === pid);
-                            const alloc = ren.productAllocations.find((a) => a.productId === pid);
-                            if (!prod) return null;
-                            return (
-                              <span key={pid} className="badge badge-blue">
-                                {prod.productName} &bull;{' '}
-                                {(alloc?.licenseCount ?? ren.licenseCount).toLocaleString()} lic
-                              </span>
-                            );
-                          })
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
+        <AccountRenewalsTab
+          renewals={myRenewals}
+          products={myProducts}
+          canWrite={canWrite}
+          onNew={() => setEditingRenewal(newRenewal(sourceAccount, draft))}
+          onEdit={setEditingRenewal}
+        />
       )}
 
-      {/* TAB 3: Products (Linked to Renewals) */}
       {tab === 'products' && (
-        <div className="card">
-          <div className="card-header">
-            <h3>Account Products &amp; Renewal Coverage</h3>
-            {canWrite && (
-              <button className="btn btn-primary" onClick={startNewProduct}>
-                <Plus size={14} /> New Account Product
-              </button>
-            )}
-          </div>
-          <div className="card-body">
-            <table className="data-table">
-              <SortFilterHead table={productTable} />
-              <tbody>
-                {productTable.rows.map((p) => {
-                  const linked = myRenewals.find(
-                    (r) => r.id === p.renewalId || r.applicableProductIds.includes(p.id)
-                  );
-                  const alloc = linked?.productAllocations.find((a) => a.productId === p.id);
-                  return (
-                    <tr key={p.id}>
-                      <td style={{ fontWeight: 600 }}>{p.productName}</td>
-                      <td>{p.productSet}</td>
-                      <td>{p.orderReference}</td>
-                      <td>
-                        {linked ? (
-                          <span className={`badge ${linked.expired ? 'badge-red' : 'badge-green'}`}>
-                            {linked.startDate} &rarr; {linked.endDate} ({linked.expired ? 'Expired' : 'Active'})
-                          </span>
-                        ) : (
-                          <span className="badge badge-gray">Unlinked</span>
-                        )}
-                      </td>
-                      <td>
-                        {linked
-                          ? (alloc?.licenseCount ?? linked.licenseCount).toLocaleString()
-                          : '—'}
-                      </td>
-                      <td>
-                        <span className={`badge ${p.passedPortalTest ? 'badge-green' : 'badge-amber'}`}>
-                          Portal: {p.passedPortalTest ? 'Yes' : 'No'}
-                        </span>{' '}
-                        <span className={`badge ${p.passedAggregationTest ? 'badge-green' : 'badge-red'}`}>
-                          Agg: {p.passedAggregationTest ? 'Yes' : 'No'}
-                        </span>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        <AccountProductsTab table={productTable} renewals={myRenewals} canWrite={canWrite} onNew={startNewProduct} />
       )}
 
-      {/* TAB 4: Consultancy Projects */}
-      {tab === 'consultancy' && (
-        <div className="card">
-          <div className="card-header">
-            <h3>Consultancy Projects</h3>
-          </div>
-          <div className="card-body">
-            <table className="data-table">
-              <SortFilterHead table={projectTable} />
-              <tbody>
-                {projectTable.rows.map((p) => (
-                  <tr key={p.id}>
-                    <td style={{ fontWeight: 600, color: 'var(--accent-secondary)' }}>
-                      <Link to={`/consultancy/${p.id}`} className="table-link">
-                        {p.projectName}
-                      </Link>
-                    </td>
-                    <td>{p.workType}</td>
-                    <td>{p.consultant}</td>
-                    <td>
-                      <span className="badge badge-blue">{p.status}</span>
-                    </td>
-                    <td>{p.bookedDate}</td>
-                    <td>{p.chargeable ? 'Yes' : 'No'}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
+      {tab === 'consultancy' && <AccountConsultancyTab table={projectTable} />}
 
-      {/* TAB 5: Intelligence Tab matching SAMSync_1.0.mp4 */}
       {tab === 'intelligence' && (
-        <div className="split-2col">
-          <div className="card">
-            <div className="card-header">
-              <h3>Intelligence &amp; Managed Service Alignment</h3>
-              {can('accounts:lists') && (
-                <button type="button" className="btn btn-sm" onClick={() => setManagingLists(true)}>
-                  Manage people lists
-                </button>
-              )}
-            </div>
-            <div className="card-body">
-              <div className="form-grid">
-                <div className="form-group">
-                  <label htmlFor="acc-analyst">Analyst Aligned</label>
-                  <select
-                    id="acc-analyst"
-                    className="select"
-                    disabled={!canWrite}
-                    value={draft.intelligenceAnalyst}
-                    onChange={(e) => patch({ intelligenceAnalyst: e.target.value })}
-                  >
-                    <option value="">Not assigned</option>
-                    {selectOptions(analystNames, draft.intelligenceAnalyst, 'not on the list').map((o) => (
-                      <option key={o.value} value={o.value}>
-                        {o.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="form-group">
-                  <label htmlFor="acc-sam-support">SAM Support</label>
-                  <select
-                    id="acc-sam-support"
-                    className="select"
-                    disabled={!canWrite}
-                    value={draft.samSupportOwner}
-                    onChange={(e) => patch({ samSupportOwner: e.target.value })}
-                  >
-                    <option value="">Not assigned</option>
-                    {selectOptions(analystNames, draft.samSupportOwner, 'not on the list').map((o) => (
-                      <option key={o.value} value={o.value}>
-                        {o.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="form-group">
-                  <label htmlFor="acc-l3">L3 Escalation</label>
-                  <select
-                    id="acc-l3"
-                    className="select"
-                    disabled={!canWrite}
-                    value={draft.l3Escalation}
-                    onChange={(e) => patch({ l3Escalation: e.target.value })}
-                  >
-                    <option value="">Not assigned</option>
-                    {selectOptions(analystNames, draft.l3Escalation, 'not on the list').map((o) => (
-                      <option key={o.value} value={o.value}>
-                        {o.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="form-group">
-                  <label htmlFor="acc-managed-service-type">Managed Service Type</label>
-                  <select
-                    id="acc-managed-service-type"
-                    className="select"
-                    disabled={!canWrite}
-                    value={draft.managedServiceType ?? ''}
-                    onChange={(e) => patch({ managedServiceType: e.target.value || undefined })}
-                  >
-                    <option value="">Select a type</option>
-                    {selectOptions(MANAGED_SERVICE_TYPES, draft.managedServiceType).map((o) => (
-                      <option key={o.value} value={o.value}>
-                        {o.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="form-group full">
-                  <label htmlFor="acc-vendors">Vendors</label>
-                  <textarea id="acc-vendors"
-                    className="textarea"
-                    rows={3}
-                    disabled={!canWrite}
-                    value={draft.vendors}
-                    onChange={(e) => patch({ vendors: e.target.value })}
-                  />
-                </div>
-                <div className="form-group">
-                  <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <input
-                      type="checkbox"
-                      disabled={!canWrite}
-                      checked={draft.includeAmsInReports}
-                      onChange={(e) => patch({ includeAmsInReports: e.target.checked })}
-                    />
-                    AMs in Reports
-                  </label>
-                </div>
-                <div className="form-group">
-                  <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <input
-                      type="checkbox"
-                      disabled={!canWrite}
-                      checked={draft.enableTier2Uploads}
-                      onChange={(e) => patch({ enableTier2Uploads: e.target.checked })}
-                    />
-                    Tier 2 Uploads
-                  </label>
-                </div>
-                <div className="form-group">
-                  <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <input
-                      type="checkbox"
-                      disabled={!canWrite}
-                      checked={draft.archiveMachines}
-                      onChange={(e) => patch({ archiveMachines: e.target.checked })}
-                    />
-                    Archive Machines
-                  </label>
-                </div>
-                <div className="form-group">
-                  <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <input
-                      type="checkbox"
-                      disabled={!canWrite}
-                      checked={draft.saasReporting}
-                      onChange={(e) => patch({ saasReporting: e.target.checked })}
-                    />
-                    SaaS Reporting
-                  </label>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div className="card">
-            <div className="card-header">
-              <h3>Intelligence notes</h3>
-            </div>
-            <div className="card-body">
-              <CommentThread
-                entityType="Account"
-                entityId={sourceAccount.id}
-                notes={myNotes}
-                onAddNote={addNote}
-                onDeleteNote={deleteNote}
-                canWrite={canWrite}
-              />
-            </div>
-          </div>
-        </div>
+        <AccountIntelligenceTab
+          accountId={sourceAccount.id}
+          draft={draft}
+          patch={patch}
+          canWrite={canWrite}
+          analystNames={analystNames}
+          onManageLists={can('accounts:lists') ? () => setManagingLists(true) : undefined}
+        />
       )}
 
       {/* Snow Atlas: the latest reading the automation engine stored */}
       {tab === 'snowatlas' && <SnowAtlasCard data={snowAtlas} />}
 
-      {/* TAB 6: Documents */}
-      {tab === 'documents' && (
-        <div className="card">
-          <div className="card-header">
-            <h3>Healthchecks &amp; Buildsheets</h3>
-          </div>
-          <div className="card-body">
-            <table className="data-table">
-              <SortFilterHead table={docTable} />
-              <tbody>
-                {docTable.rows.map((d) => (
-                  <tr key={d.id}>
-                    <td style={{ fontWeight: 600, color: 'var(--accent-secondary)' }}>
-                      <Link to={`/documents/${d.id}`} className="table-link">
-                        {d.documentName}
-                      </Link>
-                    </td>
-                    <td>{d.format}</td>
-                    <td>{d.projectName}</td>
-                    <td>{d.consultant}</td>
-                    <td>
-                      <span className={`badge ${d.status === 'Final' ? 'badge-green' : 'badge-amber'}`}>
-                        {d.status}
-                      </span>
-                    </td>
-                    <td>{d.documentDate}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
+      {tab === 'documents' && <AccountDocumentsTab table={docTable} />}
 
-      {tab === 'cases' && (
-        <div className="card">
-          <div className="card-header">
-            <h3>Cases</h3>
-            {showClosedCases && myCases.some((c) => !c.isActive) && (
-              <button type="button" className="btn" onClick={() => setShowClosedCases(false)}>
-                Hide closed cases
-              </button>
-            )}
-          </div>
-          <div className="card-body">
-            {myCases.length === 0 ? (
-              <p className="page-desc">No cases for this customer yet.</p>
-            ) : (
-              <table className="data-table">
-                <SortFilterHead table={caseTable} />
-                <tbody>
-                  {caseTable.rows.map((c) => (
-                    <tr key={c.id}>
-                      <td style={{ fontWeight: 600, color: 'var(--accent-secondary)' }}>
-                        <Link to={`/cases/${c.id}`} className="table-link">
-                          {c.caseNumber}
-                        </Link>
-                        {c.isVendorCase && (
-                          <span className="badge badge-amber" style={{ marginLeft: 6 }} title="Vendor case">
-                            Vendor
-                          </span>
-                        )}
-                      </td>
-                      <td>
-                        <VendorRef supportCase={c} cases={cases} />
-                      </td>
-                      <td>{c.shortDescription}</td>
-                      <td>{c.contactName}</td>
-                      <td>{c.assignedUser}</td>
-                      <td>{c.state}</td>
-                      <td>
-                        <span className={`badge badge-${casePriorityTone(c.priority)}`}>{c.priority}</span>
-                      </td>
-                      <td className="ai-next-action" title={caseNextAction(c)}>{caseNextAction(c)}</td>
-                      <td>{formatTableDate(c.openedAt)}</td>
-                      <td title={caseLastUpdated(c)}>{formatTableDate(caseLastUpdated(c))}</td>
-                    </tr>
-                  ))}
-                  <ClosedCasesRow
-                    count={showClosedCases ? 0 : myCases.length - shownCases.length}
-                    colSpan={accountCaseColumns.length}
-                    onShow={() => setShowClosedCases(true)}
-                  />
-                </tbody>
-              </table>
-            )}
-          </div>
-        </div>
-      )}
+      {tab === 'cases' && <AccountCasesTab cases={accountCases} />}
 
-      {/* TAB 7: HOT: why the customer is HOT now, and every time they have been */}
       {tab === 'hot' && (draft.isHotCustomer || hotHistory.length > 0) && (
-        <div className="card">
-          <div className="card-header">
-            <h3>HOT</h3>
-            <Link to="/hot" className="table-link" style={{ fontSize: 13 }}>
-              All HOT customers
-            </Link>
-          </div>
-          <div className="card-body">
-            {draft.isHotCustomer ? (
-              <div className="form-grid">
-                <div className="form-group">
-                  <label htmlFor="acc-hot-level">HOT Escalation Level</label>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <select
-                      id="acc-hot-level"
-                      className="select"
-                      disabled={!canWrite}
-                      value={draft.hotEscalationLevel ?? ''}
-                      onChange={(e) => patch({ hotEscalationLevel: e.target.value || undefined })}
-                    >
-                      <option value="">Select a level</option>
-                      {selectOptions(HOT_LEVELS, draft.hotEscalationLevel).map((o) => (
-                        <option key={o.value} value={o.value}>
-                          {o.label}
-                        </option>
-                      ))}
-                    </select>
-                    {draft.hotEscalationLevel && (
-                      <span className={`badge ${hotLevelBadgeClass(draft.hotEscalationLevel)}`} data-testid="hot-level-badge">
-                        {draft.hotEscalationLevel}
-                      </span>
-                    )}
-                  </div>
-                </div>
-                <div className="form-group">
-                  <label htmlFor="acc-hot-since">HOT Since</label>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <input
-                      id="acc-hot-since"
-                      type="date"
-                      className="input"
-                      disabled={!canWrite || !sourceAccount.isHotCustomer}
-                      max={localDate()}
-                      value={draft.hotSince?.slice(0, 10) ?? ''}
-                      onChange={(e) => e.target.value && patch({ hotSince: e.target.value })}
-                    />
-                    <span style={{ fontSize: 12.5, color: 'var(--muted)' }}>
-                      {!sourceAccount.isHotCustomer
-                        ? 'Set when saved'
-                        : daysBetween(draft.hotSince, null) === null
-                          ? 'Not recorded'
-                          : `${daysBetween(draft.hotSince, null)} days`}
-                    </span>
-                  </div>
-                </div>
-                <div className="form-group full">
-                  <label htmlFor="acc-hot-reason">Why is this customer HOT?</label>
-                  <textarea
-                    id="acc-hot-reason"
-                    className="input"
-                    rows={2}
-                    disabled={!canWrite}
-                    maxLength={MAX_HOT_TEXT_LENGTH}
-                    value={draft.hotReason ?? ''}
-                    onChange={(e) => patch({ hotReason: e.target.value })}
-                    placeholder="No reason recorded"
-                  />
-                </div>
-              </div>
-            ) : (
-              <p className="page-desc" style={{ marginTop: 0 }}>
-                Not HOT now. Earlier HOT spells are below.
-              </p>
-            )}
-            <h4>HOT history</h4>
-            <HotHistoryTable history={hotHistory} />
-          </div>
-        </div>
+        <AccountHotTab account={sourceAccount} draft={draft} patch={patch} canWrite={canWrite} hotHistory={hotHistory} />
       )}
 
       {hotDialog && (
@@ -1422,443 +504,39 @@ export const AccountDetailPage: React.FC = () => {
         <PeopleListsDialog
           role={role}
           onClose={() => setManagingLists(false)}
-          onChanged={() => setPeopleListsVersion((v) => v + 1)}
+          onChanged={reloadPeopleLists}
         />
       )}
 
-      {/* Slide-over Drawer: Add / Edit Renewal */}
       {editingRenewal && (
-        <div className="overlay" data-dismiss onClick={() => setEditingRenewal(null)}>
-          <div className="drawer" onClick={(e) => e.stopPropagation()}>
-            <div className="drawer-header">
-              <h3>
-                {renewals.some((r) => r.id === editingRenewal.id)
-                  ? 'Edit Account Renewal'
-                  : 'New Account Renewal'}
-              </h3>
-              <button className="btn-icon" aria-label="Close" onClick={() => setEditingRenewal(null)}>
-                <X size={18} />
-              </button>
-            </div>
-            <form onSubmit={handleSaveRenewal} style={{ display: 'flex', flexDirection: 'column', flex: 1 }}>
-              <div className="drawer-body">
-                <div className="form-grid" style={{ marginBottom: 14 }}>
-                  <div className="form-group">
-                    <label htmlFor="acc-deal-length">Deal Length</label>
-                    <select id="acc-deal-length"
-                      className="select"
-                      value={editingRenewal.dealLength}
-                      onChange={(e) =>
-                        setEditingRenewal({ ...editingRenewal, dealLength: e.target.value })
-                      }
-                    >
-                      <option value="1 Year">1 Year</option>
-                      <option value="2 Year">2 Year</option>
-                      <option value="3 Year">3 Year</option>
-                      <option value="4 Year">4 Year</option>
-                      <option value="5 Year">5 Year</option>
-                    </select>
-                  </div>
-                  <div className="form-group">
-                    <label htmlFor="ren-billing-schedule">Billing Schedule</label>
-                    <select
-                      id="ren-billing-schedule"
-                      className="select"
-                      value={editingRenewal.billingSchedule}
-                      onChange={(e) =>
-                        setEditingRenewal({ ...editingRenewal, billingSchedule: e.target.value })
-                      }
-                    >
-                      {selectOptions(BILLING_SCHEDULES, editingRenewal.billingSchedule).map((o) => (
-                        <option key={o.value} value={o.value}>
-                          {o.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="form-group">
-                    <label htmlFor="acc-start-date">Start Date</label>
-                    <input id="acc-start-date"
-                      className="input"
-                      type="date"
-                      required
-                      value={editingRenewal.startDate}
-                      onChange={(e) =>
-                        setEditingRenewal({ ...editingRenewal, startDate: e.target.value })
-                      }
-                    />
-                  </div>
-                  <div className="form-group">
-                    <label htmlFor="acc-end-date">End Date</label>
-                    <input id="acc-end-date"
-                      className="input"
-                      type="date"
-                      required
-                      value={editingRenewal.endDate}
-                      onChange={(e) =>
-                        setEditingRenewal({ ...editingRenewal, endDate: e.target.value })
-                      }
-                    />
-                  </div>
-                  <div className="form-group">
-                    <label htmlFor="acc-total-license-count">Total License Count</label>
-                    <input id="acc-total-license-count"
-                      className="input"
-                      type="number"
-                      required
-                      value={editingRenewal.licenseCount}
-                      onChange={(e) =>
-                        setEditingRenewal({
-                          ...editingRenewal,
-                          licenseCount: Number(e.target.value),
-                        })
-                      }
-                    />
-                  </div>
-                  <div className="form-group" style={{ justifyContent: 'flex-end' }}>
-                    <div style={{ display: 'flex', gap: 14 }}>
-                      <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                        <input
-                          type="checkbox"
-                          checked={editingRenewal.noticeServed}
-                          onChange={(e) =>
-                            setEditingRenewal({
-                              ...editingRenewal,
-                              noticeServed: e.target.checked,
-                            })
-                          }
-                        />
-                        Notice Served
-                      </label>
-                      <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                        <input
-                          type="checkbox"
-                          checked={editingRenewal.expired}
-                          onChange={(e) =>
-                            setEditingRenewal({ ...editingRenewal, expired: e.target.checked })
-                          }
-                        />
-                        Expired
-                      </label>
-                    </div>
-                  </div>
-                  <div className="form-group full">
-                    <label htmlFor="acc-notes">Notes</label>
-                    <input id="acc-notes"
-                      className="input"
-                      value={editingRenewal.note}
-                      onChange={(e) =>
-                        setEditingRenewal({ ...editingRenewal, note: e.target.value })
-                      }
-                    />
-                  </div>
-                  <div className="form-group">
-                    <label htmlFor="renewal-owner">Owner</label>
-                    <select
-                      id="renewal-owner"
-                      className="input"
-                      value={editingRenewal.ownerUserId ?? ''}
-                      onChange={(e) => setEditingRenewal({ ...editingRenewal, ownerUserId: e.target.value })}
-                    >
-                      <option value="">No owner</option>
-                      {users.map((u) => (
-                        <option key={u.id} value={u.id}>
-                          {u.fullName}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="form-group">
-                    <label htmlFor="renewal-outcome">Outcome</label>
-                    <select
-                      id="renewal-outcome"
-                      className="input"
-                      value={editingRenewal.outcome ?? 'Open'}
-                      onChange={(e) => setEditingRenewal({ ...editingRenewal, outcome: e.target.value as RenewalOutcome })}
-                    >
-                      {RENEWAL_OUTCOMES.map((o) => (
-                        <option key={o}>{o}</option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="form-group">
-                    <label htmlFor="renewal-next-action">Next action</label>
-                    <input
-                      id="renewal-next-action"
-                      className="input"
-                      maxLength={500}
-                      value={editingRenewal.nextAction ?? ''}
-                      onChange={(e) => setEditingRenewal({ ...editingRenewal, nextAction: e.target.value })}
-                    />
-                  </div>
-                  <div className="form-group">
-                    <label htmlFor="renewal-next-action-due">Next action due</label>
-                    <input
-                      id="renewal-next-action-due"
-                      type="date"
-                      className="input"
-                      value={editingRenewal.nextActionDue ?? ''}
-                      onChange={(e) => setEditingRenewal({ ...editingRenewal, nextActionDue: e.target.value })}
-                    />
-                  </div>
-                </div>
-
-                <h4 style={{ margin: '12px 0 8px' }}>Applicable Products &amp; License Allocation</h4>
-                {myProducts.length === 0 ? (
-                  <p className="page-desc">Add products on the Products tab first to link them.</p>
-                ) : (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                    {myProducts.map((prod) => {
-                      const checked = editingRenewal.applicableProductIds.includes(prod.id);
-                      const alloc = editingRenewal.productAllocations.find(
-                        (a) => a.productId === prod.id
-                      );
-                      return (
-                        <div key={prod.id} className="toggle-item">
-                          <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              onChange={() => toggleProductAllocation(prod.id)}
-                            />
-                            <span style={{ fontWeight: 600 }}>{prod.productName}</span>
-                          </label>
-                          {checked && (
-                            <input aria-label={`Licence count for ${prod.productName}`}
-                              className="input"
-                              style={{ width: 120 }}
-                              type="number"
-                              value={alloc?.licenseCount ?? editingRenewal.licenseCount}
-                              onChange={(e) =>
-                                updateProductAllocationCount(prod.id, Number(e.target.value))
-                              }
-                              title="Licenses covered for this product"
-                            />
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-
-              <div className="modal-footer">
-                <button type="button" className="btn" onClick={() => setEditingRenewal(null)}>
-                  Cancel
-                </button>
-                <button type="submit" className="btn btn-primary">
-                  <Save size={14} /> Save Renewal
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+        <RenewalDrawer
+          renewal={editingRenewal}
+          onChange={setEditingRenewal}
+          products={myProducts}
+          onSubmit={handleSaveRenewal}
+          onClose={() => setEditingRenewal(null)}
+        />
       )}
 
-      {/* Slide-over Drawer: Add / Edit Contact */}
       {editingContact && (
-        <div className="overlay" data-dismiss onClick={() => setEditingContact(null)}>
-          <div className="drawer" onClick={(e) => e.stopPropagation()}>
-            <div className="drawer-header">
-              <h3>{contacts.some((c) => c.id === editingContact.id) ? 'Edit Contact' : 'New Contact'}</h3>
-              <button className="btn-icon" aria-label="Close" onClick={() => setEditingContact(null)}>
-                <X size={18} />
-              </button>
-            </div>
-            <form onSubmit={handleSaveContact} style={{ display: 'flex', flexDirection: 'column', flex: 1 }}>
-              <div className="drawer-body">
-                <div className="form-grid">
-                  <div className="form-group">
-                    <label htmlFor="acc-full-name">Full Name *</label>
-                    <input id="acc-full-name"
-                      className="input"
-                      required
-                      disabled={!canWrite}
-                      value={editingContact.fullName}
-                      onChange={(e) =>
-                        setEditingContact({ ...editingContact, fullName: e.target.value })
-                      }
-                    />
-                  </div>
-                  <div className="form-group">
-                    <label htmlFor="acc-email">Email</label>
-                    <input id="acc-email"
-                      className="input"
-                      disabled={!canWrite}
-                      value={editingContact.email}
-                      onChange={(e) =>
-                        setEditingContact({ ...editingContact, email: e.target.value })
-                      }
-                    />
-                  </div>
-                  <div className="form-group">
-                    <label htmlFor="acc-application-username">Application Username</label>
-                    <input id="acc-application-username"
-                      className="input"
-                      disabled={!canWrite}
-                      value={editingContact.applicationUsername}
-                      onChange={(e) =>
-                        setEditingContact({
-                          ...editingContact,
-                          applicationUsername: e.target.value,
-                        })
-                      }
-                    />
-                  </div>
-                  <div className="form-group">
-                    <label htmlFor="acc-account-permission">Account Permission</label>
-                    <select id="acc-account-permission"
-                      className="select"
-                      disabled={!canWrite}
-                      value={editingContact.accountPermission}
-                      onChange={(e) =>
-                        setEditingContact({
-                          ...editingContact,
-                          accountPermission: e.target.value as AccountContact['accountPermission'],
-                        })
-                      }
-                    >
-                      <option value="Viewer">Viewer</option>
-                      <option value="Viewer with reports">Viewer with reports</option>
-                      <option value="User">User</option>
-                      <option value="Administrator">Administrator</option>
-                      <option value="System Administrator">System Administrator</option>
-                      <option value="Licensing Administrator">Licensing Administrator</option>
-                    </select>
-                  </div>
-                  <div className="form-group">
-                    <label htmlFor="acc-stakeholder-role">Stakeholder Role</label>
-                    <select id="acc-stakeholder-role"
-                      className="select"
-                      disabled={!canWrite}
-                      value={editingContact.stakeholderRole ?? ''}
-                      onChange={(e) => setEditingContact({ ...editingContact, stakeholderRole: e.target.value })}
-                    >
-                      <option value="">Not set</option>
-                      {STAKEHOLDER_ROLES.map((o) => <option key={o} value={o}>{o}</option>)}
-                    </select>
-                  </div>
-                  <div className="form-group">
-                    <label htmlFor="acc-influence">Influence</label>
-                    <select id="acc-influence"
-                      className="select"
-                      disabled={!canWrite}
-                      value={editingContact.influence ?? ''}
-                      onChange={(e) => setEditingContact({ ...editingContact, influence: e.target.value })}
-                    >
-                      <option value="">Not set</option>
-                      {INFLUENCE_LEVELS.map((o) => <option key={o} value={o}>{o}</option>)}
-                    </select>
-                  </div>
-                  <div className="form-group">
-                    <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <input
-                        type="checkbox"
-                        disabled={!canWrite}
-                        checked={editingContact.isLeadContact}
-                        onChange={(e) =>
-                          setEditingContact({ ...editingContact, isLeadContact: e.target.checked })
-                        }
-                      />
-                      Lead contact (Main when ServiceNow has no primary contact)
-                    </label>
-                  </div>
-                </div>
-              </div>
-              <div className="modal-footer">
-                <button type="button" className="btn" onClick={() => setEditingContact(null)}>
-                  Cancel
-                </button>
-                {canWrite && (
-                  <button type="submit" className="btn btn-primary">
-                    <Save size={14} /> Save Contact
-                  </button>
-                )}
-              </div>
-            </form>
-          </div>
-        </div>
+        <ContactDrawer
+          contact={editingContact}
+          onChange={setEditingContact}
+          canWrite={canWrite}
+          onSubmit={handleSaveContact}
+          onClose={() => setEditingContact(null)}
+        />
       )}
 
-      {/* Slide-over Drawer: Add Product */}
       {addingProduct && (
-        <div className="overlay" data-dismiss onClick={() => setAddingProduct(null)}>
-          <div className="drawer" onClick={(e) => e.stopPropagation()}>
-            <div className="drawer-header">
-              <h3>Add Account Product</h3>
-              <button className="btn-icon" aria-label="Close" onClick={() => setAddingProduct(null)}>
-                <X size={18} />
-              </button>
-            </div>
-            <form onSubmit={handleSaveProduct} style={{ display: 'flex', flexDirection: 'column', flex: 1 }}>
-              <div className="drawer-body">
-                <div className="form-grid">
-                  <div className="form-group full">
-                    <label htmlFor="ap-product-name">Product Name *</label>
-                    <select
-                      id="ap-product-name"
-                      className="select"
-                      required
-                      value={addingProduct.productName}
-                      onChange={(e) => {
-                        const match = productCatalog.find((p) => p.productName === e.target.value);
-                        setAddingProduct({
-                          ...addingProduct,
-                          productName: e.target.value,
-                          productSet: match?.productSet ?? '',
-                          productVendor: match?.productVendor ?? '',
-                        });
-                      }}
-                    >
-                      <option value="">
-                        {productCatalog.length === 0 && !catalogError ? 'Loading products…' : 'Select a product'}
-                      </option>
-                      {groupCatalogBySet(productCatalog).map(([set, products]) => (
-                        <optgroup key={set} label={set}>
-                          {products.map((p) => (
-                            <option key={p.productName} value={p.productName}>
-                              {p.productName}
-                            </option>
-                          ))}
-                        </optgroup>
-                      ))}
-                    </select>
-                    {catalogError && <span style={{ color: 'var(--red-fg)', fontSize: 12 }}>{catalogError}</span>}
-                  </div>
-                  <div className="form-group">
-                    <label htmlFor="ap-product-set">Product Set</label>
-                    <input
-                      id="ap-product-set"
-                      className="input"
-                      readOnly
-                      disabled
-                      placeholder="Set by the product"
-                      value={addingProduct.productSet}
-                    />
-                  </div>
-                  <div className="form-group">
-                    <label htmlFor="acc-order-reference">Order Reference</label>
-                    <input id="acc-order-reference"
-                      className="input"
-                      value={addingProduct.orderReference}
-                      onChange={(e) =>
-                        setAddingProduct({ ...addingProduct, orderReference: e.target.value })
-                      }
-                    />
-                  </div>
-                </div>
-              </div>
-              <div className="modal-footer">
-                <button type="button" className="btn" onClick={() => setAddingProduct(null)}>
-                  Cancel
-                </button>
-                <button type="submit" className="btn btn-primary">
-                  <Save size={14} /> Add Product
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+        <ProductDrawer
+          product={addingProduct}
+          onChange={setAddingProduct}
+          catalog={productCatalog}
+          catalogError={catalogError}
+          onSubmit={handleSaveProduct}
+          onClose={() => setAddingProduct(null)}
+        />
       )}
     </div>
   );
