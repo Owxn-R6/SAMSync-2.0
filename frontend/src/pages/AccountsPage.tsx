@@ -18,6 +18,7 @@ import { NO_TOUCH_DAYS, noTouchSince } from '../data/activities';
 import { MineToggle } from '../components/MineToggle';
 import { isMyAccount, useMe } from '../data/mine';
 import { HealthDot } from '../components/HealthDot';
+import { BulkCheckboxCell, BulkEditBar } from '../components/BulkEditBar';
 import { useAccountHealth } from '../components/accountHealth';
 import { LitBar } from '../components/LitBar';
 import { openCaseCounts } from '../data/openCaseCounts';
@@ -41,6 +42,8 @@ export const AccountsPage: React.FC = () => {
   const openCases = useMemo(() => openCaseCounts(cases), [cases]);
   const health = useAccountHealth(role);
   const { showToast } = useToast();
+  const bulk = can('bulk:data');
+  const [selected, setSelected] = useState<Set<string>>(new Set());
   const navigate = useNavigate();
 
   const [search, setSearch] = useState('');
@@ -301,6 +304,9 @@ export const AccountsPage: React.FC = () => {
             </span>
           </div>
 
+          {bulk && (
+            <BulkEditBar recordType="accounts" noun="accounts" shownIds={table.rows.map((a) => a.id)} selected={selected} onSelect={setSelected} />
+          )}
           {filtered.length === 0 ? (
             <div className="empty-state">
               <Building2 size={28} style={{ opacity: 0.45 }} aria-hidden="true" />
@@ -318,7 +324,7 @@ export const AccountsPage: React.FC = () => {
           ) : (
             <div className="table-wrap">
               <table className="data-table">
-                <SortFilterHead table={table} />
+                <SortFilterHead table={table} trailingCells={bulk ? 1 : 0} />
                 <tbody>
                   {table.rows.map((acc) => (
                     <tr key={acc.id}>
@@ -368,6 +374,7 @@ export const AccountsPage: React.FC = () => {
                           <span style={{ color: 'var(--muted)' }}>—</span>
                         )}
                       </td>
+                      {bulk && <BulkCheckboxCell id={acc.id} label={acc.name} selected={selected} onSelect={setSelected} />}
                     </tr>
                   ))}
                 </tbody>

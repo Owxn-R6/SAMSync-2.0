@@ -442,6 +442,7 @@ export const AccountDetailPage: React.FC = () => {
           draft={draft}
           patch={patch}
           canWrite={canWrite}
+          canBulkEdit={can('bulk:data')}
           itxmNames={itxmNames}
           contactTable={contactTable}
           onHotChange={setHotDialog}

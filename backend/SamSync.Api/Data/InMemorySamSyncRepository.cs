@@ -25,6 +25,13 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
     public Task<(string DataMode, bool DbConnected)> GetHealthAsync(CancellationToken ct = default)
         => Task.FromResult(("InMemory", false));
 
+    // shortcut: no rollback here; the bulk update validates every record before the first write, so only a record
+    // removed mid-save can leave a part-applied batch. Local demo data only.
+    public Task<bool> InTransactionAsync(Func<Task<bool>> work, CancellationToken ct = default) => work();
+
+    // The in-memory store keeps no audit log.
+    public Task AuditBulkUpdateAsync(string recordType, string id, object diff, string actorEmail, CancellationToken ct = default) => Task.CompletedTask;
+
     public Task<IReadOnlyList<Account>> GetAccountsAsync(CancellationToken ct = default)
         => Task.FromResult<IReadOnlyList<Account>>(store.Accounts);
 

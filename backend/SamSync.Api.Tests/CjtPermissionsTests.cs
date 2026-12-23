@@ -28,7 +28,7 @@ public sealed class CjtPermissionsTests(WebApplicationFactory<Program> factory) 
         P.AccountsDelete, P.ActivitiesDelete, P.RenewalsDelete, P.ConsultancyDelete, P.TasksDelete, P.DocumentsDelete,
         P.CasesDelete, P.MappingsDelete, P.NotesDelete, P.CalendarDelete,
         // Admin and Lead only
-        P.UsersManage, P.AccountListsManage, P.CalendarManage, P.AutomationManage, P.NotificationsSend, P.DataQualityRead, P.EscalationsRead, P.PagesWrite,
+        P.UsersManage, P.BulkData, P.AccountListsManage, P.CalendarManage, P.AutomationManage, P.NotificationsSend, P.DataQualityRead, P.EscalationsRead, P.PagesWrite,
     ];
 
     private static ClaimsPrincipal As(string role) => new(new ClaimsIdentity([new Claim(ClaimTypes.Role, role)], "test"));

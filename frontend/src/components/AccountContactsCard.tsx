@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Search, UserPlus } from 'lucide-react';
 import { SortFilterHead } from './TableControls';
+import { BulkCheckboxCell, BulkEditBar } from './BulkEditBar';
 import type { TableControls } from './useTableControls';
 import type { AccountContact } from '../types';
 
@@ -11,13 +12,16 @@ interface Props {
   /** All of the account's contacts, sorted and column-filtered. */
   table: TableControls<AccountContact>;
   canWrite: boolean;
+  /** Issue #403: Admins with Bulk data can tick contacts and change them together. */
+  canBulkEdit?: boolean;
   onAdd: () => void;
   onEdit: (contact: AccountContact) => void;
 }
 
 /** The account page's contacts list: the first few, with a search across all of them. */
-export function AccountContactsCard({ table, canWrite, onAdd, onEdit }: Props) {
+export function AccountContactsCard({ table, canWrite, canBulkEdit = false, onAdd, onEdit }: Props) {
   const [search, setSearch] = useState('');
+  const [selected, setSelected] = useState<Set<string>>(new Set());
   const [showAll, setShowAll] = useState(false);
 
   const needle = search.trim().toLowerCase();
@@ -62,8 +66,13 @@ export function AccountContactsCard({ table, canWrite, onAdd, onEdit }: Props) {
             onChange={(e) => setSearch(e.target.value)}
           />
         </div>
+        {canBulkEdit && (
+          <div style={{ padding: '0 10px' }}>
+            <BulkEditBar recordType="contacts" noun="contacts" shownIds={shown.map((c) => c.id)} selected={selected} onSelect={setSelected} />
+          </div>
+        )}
         <table className="data-table">
-          <SortFilterHead table={table} />
+          <SortFilterHead table={table} trailingCells={canBulkEdit ? 1 : 0} />
           <tbody>
             {shown.map((c) => (
               <tr key={c.id} className="clickable" onClick={() => onEdit(c)}>
@@ -99,6 +108,7 @@ export function AccountContactsCard({ table, canWrite, onAdd, onEdit }: Props) {
                     <span className="badge badge-green">Active</span>
                   )}
                 </td>
+                {canBulkEdit && <BulkCheckboxCell id={c.id} label={c.fullName} selected={selected} onSelect={setSelected} />}
               </tr>
             ))}
           </tbody>
