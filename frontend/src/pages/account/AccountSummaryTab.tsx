@@ -11,6 +11,7 @@ interface Props {
   draft: Account;
   patch: (fields: Partial<Account>) => void;
   canWrite: boolean;
+  canBulkEdit: boolean;
   itxmNames: string[];
   contactTable: TableControls<AccountContact>;
   onHotChange: (mode: 'on' | 'off') => void;
@@ -19,7 +20,7 @@ interface Props {
 }
 
 /** 3-column account summary: details, activities and notes, contacts. */
-export function AccountSummaryTab({ account, draft, patch, canWrite, itxmNames, contactTable, onHotChange, onAddContact, onEditContact }: Props) {
+export function AccountSummaryTab({ account, draft, patch, canWrite, canBulkEdit, itxmNames, contactTable, onHotChange, onAddContact, onEditContact }: Props) {
   const { notes, addNote, deleteNote } = useSamSyncData();
   const myNotes = notes.filter((n) => n.entityType === 'Account' && n.entityId === account.id);
   return (
@@ -221,6 +222,7 @@ export function AccountSummaryTab({ account, draft, patch, canWrite, itxmNames, 
           key={account.id}
           table={contactTable}
           canWrite={canWrite}
+          canBulkEdit={canBulkEdit}
           onAdd={onAddContact}
           onEdit={onEditContact}
         />

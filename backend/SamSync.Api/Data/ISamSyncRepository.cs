@@ -78,6 +78,11 @@ public interface ISamSyncRepository
 {
     Task<(string DataMode, bool DbConnected)> GetHealthAsync(CancellationToken ct = default);
 
+    /// <summary>Issue #403: runs a bulk update in one transaction, committed only when <paramref name="work"/> returns true.</summary>
+    Task<bool> InTransactionAsync(Func<Task<bool>> work, CancellationToken ct = default);
+    /// <summary>Issue #403: one audit row per record a bulk update changed, written inside its transaction.</summary>
+    Task AuditBulkUpdateAsync(string recordType, string id, object diff, string actorEmail, CancellationToken ct = default);
+
     Task<IReadOnlyList<Account>> GetAccountsAsync(CancellationToken ct = default);
     Task<Account> CreateAccountAsync(Account account, string actorEmail, CancellationToken ct = default);
     Task<Account?> UpdateAccountAsync(string id, Account updated, string actorEmail, CancellationToken ct = default);

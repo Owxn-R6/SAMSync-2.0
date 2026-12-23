@@ -12,6 +12,7 @@ import { SavedViews } from '../components/SavedViews';
 import { MineToggle } from '../components/MineToggle';
 import { isMyProject, useMe } from '../data/mine';
 import { LitBar } from '../components/LitBar';
+import { BulkCheckboxCell, BulkEditBar } from '../components/BulkEditBar';
 import { localDate } from '../utils/localDate';
 
 
@@ -42,6 +43,8 @@ export const ConsultancyPage: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState('All');
 
   const [mineOnly, setMineOnly] = useState(false);
+  const bulk = can('bulk:data');
+  const [selected, setSelected] = useState<Set<string>>(new Set());
   const me = useMe();
 
   const [showCreate, setShowCreate] = useState(false);
@@ -234,6 +237,9 @@ export const ConsultancyPage: React.FC = () => {
             </span>
           </div>
 
+          {bulk && (
+            <BulkEditBar recordType="consultancy" noun="projects" shownIds={table.rows.map((p) => p.id)} selected={selected} onSelect={setSelected} />
+          )}
           {filtered.length === 0 ? (
             <div className="empty-state">
               <Briefcase size={28} style={{ opacity: 0.45 }} aria-hidden="true" />
@@ -255,7 +261,7 @@ export const ConsultancyPage: React.FC = () => {
           ) : (
             <div className="table-wrap">
               <table className="data-table">
-                <SortFilterHead table={table} />
+                <SortFilterHead table={table} trailingCells={bulk ? 1 : 0} />
                 <tbody>
                   {table.rows.map((p) => (
                     <tr key={p.id}>
@@ -282,6 +288,7 @@ export const ConsultancyPage: React.FC = () => {
                       </td>
                       <td>{p.orderReference || '—'}</td>
                       {showFinance && <td>£{p.revenue.toLocaleString()}</td>}
+                      {bulk && <BulkCheckboxCell id={p.id} label={p.projectName} selected={selected} onSelect={setSelected} />}
                     </tr>
                   ))}
                 </tbody>
