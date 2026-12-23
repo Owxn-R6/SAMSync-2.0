@@ -265,7 +265,7 @@ public sealed class PostgresWork : ISavedWork, IOwnedTables
     }
 
     // A customer's platforms as their SAMSync products (owner decision H(b)), the way the feed reads them back (SamSyncCustomers.Platform). A platform they don't
-    // have gets SAMSync's product for it, the first by name, and one they no longer have is archived. One that comes from an ID SAMSync keeps can't be taken off here
+    // have gets SAMSync's product for it, the first by name, and one they no longer have is archived. One that comes from an ID SAMSync keeps, or is connected in the admin console, can't be taken off here
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA2100", Justification = "Only the constant queries in this file; values go in as parameters")]
     static void Platforms(NpgsqlConnection db, NpgsqlTransaction both, Guid account, object who, List<string> want, string customer)
     {
@@ -285,10 +285,15 @@ public sealed class PostgresWork : ISavedWork, IOwnedTables
             .Select(r => SamSyncCustomers.Platform(r[0] as string)).Where(x => x != null).ToList();
         var stuck = fromIds.Where(x => !want.Contains(x)).Distinct().ToList();
         if (stuck.Count > 0) throw new NotShared(customer + "'s " + string.Join(" and ", stuck) + " comes from an ID kept in SAMSync, so nothing was saved. Change it on the account there.");
+        // Without leave to read the connections, the feed doesn't count them either (Maybe in SamSyncCustomers.cs)
+        var connected = !(bool)rows("SELECT COALESCE(has_table_privilege(to_regclass('shared.platform_connections'), 'SELECT'), false)", null)[0][0] ? new List<string>()
+            : rows("SELECT platform_type FROM shared.platform_connections WHERE account_id = @a AND archived_at IS NULL", null).Select(r => SamSyncCustomers.Platform(r[0] as string)).Where(x => x != null).ToList();
+        var joined = connected.Where(x => !want.Contains(x)).Distinct().ToList();
+        if (joined.Count > 0) throw new NotShared(customer + "'s " + string.Join(" and ", joined) + (joined.Count == 1 ? " is" : " are") + " connected in the admin console, so nothing was saved. Remove the connection there first.");
         foreach (var x in have.Where(x => !want.Contains(x.Plat)))
             rows("UPDATE shared.account_products SET archived_at = now(), updated_at = now(), updated_by_user_id = @who WHERE id = @id", c => c.Parameters.AddWithValue("id", x.Id));
         var products = rows("SELECT id, product_name FROM shared.products WHERE archived_at IS NULL AND NOT is_connector ORDER BY product_name", null);
-        foreach (var plat in want.Where(p => !have.Any(x => x.Plat == p) && !fromIds.Contains(p)))
+        foreach (var plat in want.Where(p => !have.Any(x => x.Plat == p) && !fromIds.Contains(p) && !connected.Contains(p)))
         {
             var product = products.FirstOrDefault(r => SamSyncCustomers.Platform((string)r[1]) == plat);
             if (product == null) throw new NotShared("SAMSync has no product for " + plat + ", so nothing was saved.");

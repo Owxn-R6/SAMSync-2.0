@@ -19,7 +19,7 @@ let authStatus = 'authenticated';
 vi.mock('../auth/RoleContext', () => ({ useRole: () => ({ role: 'Admin', authStatus }) }));
 
 const { SamSyncDataProvider } = await import('./SamSyncDataProvider');
-const { useSamSyncData } = await import('./SamSyncDataContext');
+const { useRecordNotes, useSamSyncData } = await import('./SamSyncDataContext');
 
 describe('SamSyncDataProvider', () => {
   let container: HTMLDivElement;
@@ -91,7 +91,7 @@ describe('SamSyncDataProvider', () => {
 
 // Issue #181: the background refresh asks /data-versions first and fetches only the lists that changed.
 describe('SamSyncDataProvider change detection', () => {
-  const LISTS = 11;
+  const LISTS = 10; // notes are loaded per record since #181
   let versions: Record<string, number>;
   let failing: string | null;
   let root: Root;
@@ -118,7 +118,7 @@ describe('SamSyncDataProvider change detection', () => {
   });
 
   it('loads every list once, then over 5 idle minutes only checks for changes', async () => {
-    // Before #181: 11 lists on first load and 10 more every 2 minutes (20 in 5 minutes)
+    // Before #181: 11 lists on first load (notes included) and 10 more every 2 minutes (20 in 5 minutes)
     expect(lists()).toHaveLength(LISTS);
     fetchWithFallback.mockClear();
 
@@ -128,9 +128,39 @@ describe('SamSyncDataProvider change detection', () => {
 
   it('fetches only the lists that changed', async () => {
     fetchWithFallback.mockClear();
+    versions.accounts = 2;
+    await tick();
+    expect(lists()).toEqual(['/accounts']);
+  });
+
+  it('loads notes per record, and again when notes change elsewhere', async () => {
+    let api!: ReturnType<typeof useSamSyncData>;
+    const Page = () => {
+      api = useSamSyncData();
+      useRecordNotes('Renewal', ['r1', 'r2']);
+      return null;
+    };
+    const note = (id: string, entityId: string) => ({ id, entityType: 'Renewal', entityId, body: id });
+    let answer = [note('n1', 'r1')];
+    fetchWithFallback.mockImplementation(async (path: string) =>
+      path === '/data-versions'
+        ? { data: { lists: { ...versions } }, fromApi: true }
+        : { data: path.startsWith('/notes') ? answer : [], fromApi: true }
+    );
+    fetchWithFallback.mockClear();
+    await act(async () => root.render(<SamSyncDataProvider><Page /></SamSyncDataProvider>));
+    expect(paths().filter((p) => p.startsWith('/notes'))).toEqual(['/notes?entityType=Renewal&entityId=r1&entityId=r2']);
+    expect(api.notes.map((n) => n.id)).toEqual(['n1']);
+
+    answer = [note('n2', 'r2')];
+    fetchWithFallback.mockClear();
+    await tick(); // nothing changed: notes aren't asked for
+    expect(paths().filter((p) => p.startsWith('/notes'))).toEqual([]);
+
     versions.notes = 2;
     await tick();
-    expect(lists()).toEqual(['/notes']);
+    expect(paths().filter((p) => p.startsWith('/notes'))).toHaveLength(1);
+    expect(api.notes.map((n) => n.id)).toEqual(['n2']); // n1 was deleted elsewhere
   });
 
   it('checks for changes, rather than reloading everything, when the tab comes back into view', async () => {

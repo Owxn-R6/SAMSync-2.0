@@ -9,6 +9,8 @@
 .tcard { padding: 6px; overflow: hidden; } .tscroll { overflow-x: auto; } .tnone { padding: 26px; text-align: center; color: var(--muted); }
 .trow, .tfold { display: flex; align-items: center; width: 100%; text-align: left; gap: 16px; padding: 15px 16px; border-radius: 11px; transition: background .15s; }
 .trow:hover, .tfold:hover { background: var(--hover); } .trow + .trow { box-shadow: 0 -1px 0 var(--line); }
+.tgroup { margin: 10px 0 2px; padding: 18px 16px 8px; border-top: 1px solid var(--line); font-size: 14px; font-weight: 600; } .tgroup:first-child { margin-top: 0; border-top: 0; } .tgroup small { margin-left: 10px; font-size: 12.5px; font-weight: 400; color: var(--muted); } .tgroup + .trow { box-shadow: none; }
+.trow .cplat { font-size: 12px; padding: 3px 10px; } .teampage .tbl .cplat { margin: 2px 5px 2px 0; }
 .trow > b { font-size: 14.5px; font-weight: 600; width: 190px; flex: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tags { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 4px 14px; } .tags i { font-style: normal; font-size: 12.5px; color: var(--muted); }
 .tpct { font-size: 12.5px; color: var(--muted); white-space: nowrap; } .tpct b { color: var(--text); font-weight: 600; } .tpct b.low { color: var(--red); }

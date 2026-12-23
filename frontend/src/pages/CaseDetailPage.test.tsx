@@ -21,7 +21,7 @@ const data = {
   addNote: vi.fn(),
   deleteNote: vi.fn(),
 };
-vi.mock('../context/SamSyncDataContext', () => ({ useSamSyncData: () => data }));
+vi.mock('../context/SamSyncDataContext', () => ({ useSamSyncData: () => data, useRecordNotes: () => {} }));
 vi.mock('../auth/RoleContext', () => ({ useRole: () => ({ can: () => true, role: 'Admin', currentUserName: 'Sam' }) }));
 vi.mock('../context/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined }) }));
 vi.mock('../components/CaseAiSummaryPanel', () => ({ CaseAiSummaryPanel: () => null }));

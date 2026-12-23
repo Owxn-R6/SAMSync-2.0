@@ -51,9 +51,8 @@ public sealed partial class PostgresSamSyncRepository
     {
         var actor = await FindUserByEmailAsync(actorEmail, ct);
         var id = Guid.TryParse(renewal.Id, out var parsed) ? parsed : Guid.NewGuid();
-        var accountId = Guid.TryParse(renewal.AccountId, out var aid)
-            ? aid
-            : await db.Accounts.Select(a => a.Id).FirstAsync(ct);
+        // Issue #410: the controller has checked the account; never attach the renewal to some other one.
+        var accountId = Guid.Parse(renewal.AccountId);
         var now = DateTimeOffset.UtcNow;
 
         var entity = new SharedAccountRenewal

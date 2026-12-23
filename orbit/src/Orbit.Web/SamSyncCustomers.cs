@@ -3,6 +3,7 @@
 //
 // WHAT IT READS
 //   shared.accounts, contacts, account_products + products, account_identifiers, account_renewals   ORBIT's database role can read these now
+//   shared.platform_connections                 the platforms connected for one customer in the admin console: only which, never its address or keys
 //   samsync.account_profiles + lookup_catalog   the customer's type, main platform, devices and their people (Intelligence analyst, SAM support, L3, ITXM)
 //   samsync.consultancy_projects                each project and its consultant
 //   shared.cases + consultancy_projects again   once an hour, the last year of them, for Team Day (Year)
@@ -44,7 +45,7 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
             try
             {
                 using (var db = data.OpenConnection())
-                    next = Build(Rows(db, Accounts), Rows(db, Contacts), Rows(db, Products), Rows(db, Ids), Rows(db, Renewals), Maybe(db, Profiles), Maybe(db, Projects), DateTime.UtcNow, Rows(db, Users), Maybe(db, Cases), Maybe(db, Primaries), Maybe(db, ContactTimes), Maybe(db, Hot), Maybe(db, CaseSites), Maybe(db, Cjts), Maybe(db, LocalAm), Maybe(db, Analysts), Maybe(db, CaseIssues));
+                    next = Build(Rows(db, Accounts), Rows(db, Contacts), Rows(db, Products), Rows(db, Ids), Rows(db, Renewals), Maybe(db, Profiles), Maybe(db, Projects), DateTime.UtcNow, Rows(db, Users), Maybe(db, Cases), Maybe(db, Primaries), Maybe(db, ContactTimes), Maybe(db, Hot), Maybe(db, CaseSites), Maybe(db, Cjts), Maybe(db, LocalAm), Maybe(db, Analysts), Maybe(db, CaseIssues), Maybe(db, Connected));
             }
             catch (Exception e)
             {
@@ -104,6 +105,9 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
     const string Analysts = "SELECT display_name FROM samsync.lookup_catalog WHERE category = 'IntelligenceAnalyst' AND is_active ORDER BY display_name";
     const string Products = "SELECT ap.account_id::text, p.product_name FROM shared.account_products ap JOIN shared.products p ON p.id = ap.product_id WHERE ap.archived_at IS NULL AND p.archived_at IS NULL ORDER BY p.product_name";
     const string Ids = "SELECT account_id::text, identifier_type FROM shared.account_identifiers WHERE archived_at IS NULL AND account_id IS NOT NULL AND mapping_status <> 'Ignored'";
+    // Connecting a customer in the admin console puts them on that platform everywhere in ORBIT, whether or not SAMSync has the product (Rob, 23 Dec 2026). One that's
+    // switched off still counts, because they're still on the platform; a removed one doesn't. A connection several customers share (SLM / SPE) names nobody, so it adds nobody
+    public const string Connected = "SELECT DISTINCT account_id::text, platform_type FROM shared.platform_connections WHERE account_id IS NOT NULL AND archived_at IS NULL";
     const string Renewals = "SELECT account_id::text, end_date FROM shared.account_renewals WHERE archived_at IS NULL AND NOT is_expired AND end_date IS NOT NULL";
     // The four people come from SAMSync's people lists (lookup_catalog, db/016) and fall back to the older user links.
     const string Profiles = "SELECT p.account_id::text, p.customer_type, pl.display_name, p.device_count, p.next_renewal_date, p.is_managed_service,"
@@ -171,14 +175,14 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
     public static Dictionary<string, object> Build(List<object[]> accounts, List<object[]> contacts, List<object[]> products, List<object[]> ids, List<object[]> renewals,
         List<object[]> profiles, List<object[]> projects, DateTime now, List<object[]> users = null, List<object[]> cases = null,
         List<object[]> primaries = null, List<object[]> contactTimes = null, List<object[]> hot = null, List<object[]> caseSites = null,
-        List<object[]> cjts = null, List<object[]> localAm = null, List<object[]> analysts = null, List<object[]> caseIssues = null)
+        List<object[]> cjts = null, List<object[]> localAm = null, List<object[]> analysts = null, List<object[]> caseIssues = null, List<object[]> connected = null)
     {
         Func<object, string> s = o => (Convert.ToString(o, CultureInfo.InvariantCulture) ?? "").Trim();
         Func<object, bool> yes = o => o is bool && (bool)o;
         Func<List<object[]>, IEnumerable<object[]>> named = rows => (rows ?? new List<object[]>()).Where(r => s(r[0]) != "");
         Func<object, string> day = o => o is DateTime ? ((DateTime)o).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : o is DateOnly ? ((DateOnly)o).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : "";
         Func<List<object[]>, ILookup<string, object[]>> by = rows => (rows ?? new List<object[]>()).ToLookup(r => s(r[0]));
-        var con = by(contacts); var prod = by(products); var id = by(ids); var ren = by(renewals); var prof = by(profiles); var proj = by(projects);
+        var con = by(contacts); var prod = by(products); var id = by(ids); var ren = by(renewals); var prof = by(profiles); var proj = by(projects); var live = by(connected);
         string today = now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         Func<object, string> when = o => o is DateTime ? ((DateTime)o).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture) : o is DateTimeOffset ? ((DateTimeOffset)o).UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture) : "";
         // Each open case as ORBIT shows it. Vendor cases are found by their number, which is what a ServiceNow case gives as its customer reference
@@ -216,7 +220,7 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
             var idTypes = id[key].Select(r => s(r[1])).Distinct().OrderBy(x => x, StringComparer.Ordinal).ToList();
             c["products"] = products_; c["ids"] = idTypes;
             var p = prof[key].FirstOrDefault();
-            var plats = products_.Concat(idTypes).Concat(p == null ? new string[0] : new[] { s(p[2]) }).Select(Platform).Where(x => x != null).Distinct().OrderBy(x => Array.IndexOf(Order, x)).ToList();
+            var plats = products_.Concat(idTypes).Concat(live[key].Select(r => s(r[1]))).Concat(p == null ? new string[0] : new[] { s(p[2]) }).Select(Platform).Where(x => x != null).Distinct().OrderBy(x => Array.IndexOf(Order, x)).ToList();
             c["plats"] = plats;
             // The next renewal: the soonest one still to come, otherwise the date on their profile
             string next = ren[key].Select(r => day(r[1])).Where(x => x != "" && string.CompareOrdinal(x, today) >= 0).OrderBy(x => x, StringComparer.Ordinal).FirstOrDefault();
@@ -271,17 +275,17 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
     static readonly HashSet<string> Closed = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Completed", "Closed", "Cancelled", "Canceled", "Signed off" };
     // ORBIT's platforms, in the order its pages show them. KEEP IN STEP with PLAT in web/northstar/shared/platforms.js
     static readonly string[] Order = { "Snow Atlas", "SLM / SPE", "Flexera One", "IT Visibility", "Flexera CCO", "Xensam", "Aternity" };
-    // Which of ORBIT's platforms a SAMSync product, platform name or ID type means. Null for anything else, such as a connector
+    // Which of ORBIT's platforms a SAMSync product, platform name, ID type or connection type (SnowSLM, FlexeraOne) means. Null for anything else, such as a connector
     public static string Platform(string what)
     {
         string w = (what ?? "").ToLowerInvariant();
         if (w.Contains("atlas")) return "Snow Atlas";
-        if (w.Contains("license manager") || w.Contains("snow_slm") || w.Contains("snow slm") || w == "slm" || w.StartsWith("slm ") || w == "spe" || w.Contains("(spe)")) return "SLM / SPE";
+        if (w.Contains("license manager") || w.Contains("snow_slm") || w.Contains("snow slm") || w == "snowslm" || w == "slm" || w.StartsWith("slm ") || w == "spe" || w.Contains("(spe)")) return "SLM / SPE";
         if (w.Contains("xensam")) return "Xensam";
         if (w.Contains("aternity")) return "Aternity";
         if (w.Contains("it visibility") || w == "itv") return "IT Visibility";
-        if (w.Contains("cloud cost") || w == "cco" || w.EndsWith(" cco")) return "Flexera CCO";
-        if (w.Contains("flexera one") || w.StartsWith("flexera_")) return "Flexera One";
+        if (w.Contains("cloud cost") || w == "cco" || w == "flexeracco" || w.EndsWith(" cco")) return "Flexera CCO";
+        if (w.Contains("flexera one") || w == "flexeraone" || w.StartsWith("flexera_")) return "Flexera One";
         return null;
     }
 }

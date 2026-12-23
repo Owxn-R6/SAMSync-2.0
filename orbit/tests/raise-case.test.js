@@ -79,8 +79,11 @@ page.ME.home = 'cjt'; assert(draft(who(reading()), EVERY[13][2]).msg.endsWith('A
   const c = who(reading({ serviceNowSysId: 's1', serviceNowName: 'Northwind Traders', serviceNowId: 'ACC1', fixes: [EVERY[13][2]] }), { contacts: [], open: [{ number: 'CS0000009', title: 'Reports are <b>late</b>', issue: '' }] });
   run('TH = t0', { t0: { customers: [c.th] }, custs: [c] }); run("openRaise('Northwind Traders', 'coverage|inventory')");
   assert(form.innerHTML.includes('No contact yet') && !form.innerHTML.includes('id="r-contact"'), 'the form says when there is no contact, instead of an empty box');
-  assert(form.innerHTML.includes('Who spotted this first?') && /class="on" data-first="us"/.test(form.innerHTML) && form.innerHTML.includes('Team Day counts'), 'it asks who spotted it, starting with us, and says why');
+  assert(form.innerHTML.includes('Who spotted this first?') && !/class="on" data-first/.test(form.innerHTML) && form.dataset.spotted === '' && form.innerHTML.includes('a case of their own open'), 'they have a case of their own open, so it asks who spotted it and never answers for you');
   assert(form.innerHTML.includes('CS0000009') && form.innerHTML.includes('Reports are &lt;b&gt;late&lt;/b&gt;'), 'with their open cases to check against');
+  run("doRaise('Northwind Traders', 'coverage|inventory')"); eq([sent.length, part('r-err').textContent], [0, 'Say who spotted this first.'], 'and it can not be raised until somebody has');
+  c.open = [{ number: 'CS0000010', title: 'Ours', issue: 'connector|A' }]; run("openRaise('Northwind Traders', 'coverage|inventory')");
+  assert(/class="on" data-first="us"/.test(form.innerHTML) && form.innerHTML.includes('Team Day counts'), 'with none of their own open, ORBIT found it, so it starts with us and says why it matters');
   run("doRaise('Northwind Traders', 'coverage|inventory')"); await new Promise(setImmediate);
   eq([sent[0].op, sent[0].first, sent[0].contact, sent[0].priority], ['case.raise', 'us', '', '2 - High'], 'and sends the answer');
   // "The customer told us", and words somebody typed that give their health away

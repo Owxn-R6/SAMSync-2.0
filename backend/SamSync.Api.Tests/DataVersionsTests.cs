@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using SamSync.Api.Data;
+using SamSync.Api.Services;
 using SamSyncOrbit.SharedData;
 using SamSyncOrbit.SharedData.Entities;
 using SamSyncOrbit.SharedData.Messaging;
@@ -38,7 +39,7 @@ public sealed class DataVersionsTests
     [Fact]
     public async Task A_write_moves_only_the_lists_that_read_that_table_on_real_postgres()
     {
-        if (Server is null) return;
+        if (Server is null) { NotSkippedInCi(); return; }
         var name = $"samsync_test_{Guid.NewGuid():N}";
         var connection = new NpgsqlConnectionStringBuilder(Server) { Database = name, Pooling = false }.ConnectionString;
         await Execute(Server, $"CREATE DATABASE {name}");
@@ -72,6 +73,48 @@ public sealed class DataVersionsTests
             await Execute(Server, $"DROP DATABASE IF EXISTS {name} WITH (FORCE)");
         }
     }
+
+    [Fact]
+    public async Task The_list_cache_picks_up_a_change_from_another_writer_on_real_postgres()
+    {
+        if (Server is null) { NotSkippedInCi(); return; }
+        var name = $"samsync_test_{Guid.NewGuid():N}";
+        var connection = new NpgsqlConnectionStringBuilder(Server) { Database = name, Pooling = false }.ConnectionString;
+        await Execute(Server, $"CREATE DATABASE {name}");
+        try
+        {
+            await Execute(connection, "CREATE EXTENSION citext");
+            var options = new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(connection).Options;
+            await using (var setup = new PlatformDbContext(options)) await setup.Database.EnsureCreatedAsync();
+            var cache = new ListCache(TimeProvider.System);
+            async Task<int> CachedNotes()
+            {
+                await using var db = new PlatformDbContext(options);
+                var repo = new PostgresSamSyncRepository(db, new PostgresOutboxMessageBus(db), null);
+                return (await cache.GetAsync("live", "notes", null, () => repo.GetDataVersionsAsync(), () => repo.GetNotesAsync(null, null))).Count;
+            }
+
+            Assert.Equal(0, await CachedNotes());
+            // Like ORBIT or a sync job: straight into the table, nothing in SAMSync clears the cache
+            await Execute(connection, "INSERT INTO shared.timeline_notes (id, entity_type, entity_id, source_app, body, attachments_json, created_at, updated_at) " +
+                $"VALUES ('{Guid.NewGuid()}', 'Account', '{Guid.NewGuid()}', 'orbit', 'from elsewhere', '[]', now(), now())");
+
+            var seen = 0;
+            for (var i = 0; i < 50 && seen == 0; i++)
+            {
+                await Task.Delay(200);
+                seen = await CachedNotes();
+            }
+            Assert.Equal(1, seen);
+        }
+        finally
+        {
+            await Execute(Server, $"DROP DATABASE IF EXISTS {name} WITH (FORCE)");
+        }
+    }
+
+    // CI sets SAMSYNC_TEST_PG for this job; if that ever goes, fail there rather than pass without running
+    private static void NotSkippedInCi() => Assert.Null(Environment.GetEnvironmentVariable("GITHUB_ACTIONS"));
 
     private static async Task<IReadOnlyDictionary<string, long>> Versions(DbContextOptions<PlatformDbContext> options)
     {

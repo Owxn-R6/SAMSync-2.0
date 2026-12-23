@@ -18,7 +18,7 @@ const data = new Proxy<Record<string, unknown>>(
   { cases: [caseRecord], accounts: [account], health: {}, loadClosedCases: () => Promise.resolve(), allCasesLoaded: true },
   { get: (target, key: string) => (key in target ? target[key] : []) }
 );
-vi.mock('../context/SamSyncDataContext', () => ({ useSamSyncData: () => data }));
+vi.mock('../context/SamSyncDataContext', () => ({ useSamSyncData: () => data, useRecordNotes: () => {} }));
 vi.mock('../auth/RoleContext', () => ({ useRole: () => ({ can: () => true, role: 'Admin', currentUserName: 'Sam' }) }));
 vi.mock('../context/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined }) }));
 vi.mock('../context/PageContentContext', () => ({ usePageContent: () => ({ getOverride: () => undefined }) }));

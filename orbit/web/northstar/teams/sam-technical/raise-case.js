@@ -111,9 +111,11 @@ function theirCases(c) {
   const l = snHas(c); if (!l.length) return ''; const some = few(l);
   return `<div class="rcases"><b>Their open cases</b>${some.map((k) => `<p>${c.ss ? ssCaseLink(k, E(k.number)) : snLink(k)} ${E(k.title || '')}${k.issue ? ' <small>raised from ORBIT</small>' : ''}</p>`).join('')}${some.length < l.length ? `<p><small>and ${l.length - some.length} more on their page</small></p>` : ''}</div>`;
 }
+// Has the customer raised one themselves that's still open? Then ORBIT can't say who spotted this first, so it asks. Team Day's biggest number counts the answers, so it's never guessed
+const theirOwn = (c) => snHas(c).some((k) => !k.issue);
 // Opens the form. A customer with no ServiceNow ID can be looked at, but not raised. ready: opened from the Ready to raise list, so it offers the next one afterwards (ready-to-raise.js)
 function openRaise(cn, key, ready) {
-  const c = find(cn), f = (c.th.fixes || []).find((v) => v.key === key); if (!f || !mayRaise(c, key)) return; const d = caseDraft(c, f), last = caseFor(c, key), x = c.th, ok = !!x.serviceNowSysId;
+  const c = find(cn), f = (c.th.fixes || []).find((v) => v.key === key); if (!f || !mayRaise(c, key)) return; const d = caseDraft(c, f), last = caseFor(c, key), x = c.th, ok = !!x.serviceNowSysId, asked = theirOwn(c);
   closeRaise(true); const el = document.createElement('div'); el.id = 'raisewrap';
   el.innerHTML = `<div class="scrim" data-act="raiseclose"></div><div class="rmodal" role="dialog" aria-label="Raise a ServiceNow case">
     <div class="card-h"><span class="tdot" style="background:#62d84e"></span><h3>Raise a ServiceNow case</h3><small>one problem, one case</small>
@@ -123,8 +125,8 @@ function openRaise(cn, key, ready) {
       <div class="row2"><label class="fld"><span>Company (account)</span><div class="ro">${ok ? `${E(x.serviceNowName)} · ${E(x.serviceNowId)}` : '<span style="color:var(--amber)">No ServiceNow ID: add it in Sources first</span>'}</div></label>
         ${c.contacts.length ? `<label class="fld"><span>Customer contact</span><select id="r-contact">${c.contacts.map((p, i) => `<option value="${i}">${E(p[0])}${p[1] ? ` · ${E(p[1])}` : ''}</option>`).join('')}</select></label>`
           : `<div class="fld"><span>Customer contact</span><div class="ro">No contact yet, so nobody is named on this case</div>${fromSamSync(c) ? '<small>You can add one on their account in SAMSync.</small>' : ''}</div>`}</div>
-      <div class="fld rfirst"><span>Who spotted this first?</span><span class="seg mini" role="group" aria-label="Who spotted this first?"><button type="button" class="on" data-first="us" aria-pressed="true">We did</button><button type="button" data-first="customer" aria-pressed="false">The customer told us</button></span>
-        <small>Team Day counts the ones we spotted first, so please check.</small>${theirCases(c)}</div>
+      <div class="fld rfirst"><span>Who spotted this first?</span><span class="seg mini" role="group" aria-label="Who spotted this first?"><button type="button" class="${asked ? '' : 'on'}" data-first="us" aria-pressed="${!asked}">We did</button><button type="button" data-first="customer" aria-pressed="false">The customer told us</button></span>
+        <small>${asked ? "They have a case of their own open. Check if it's about this, then choose." : 'Team Day counts the ones we spotted first, so please check.'}</small>${theirCases(c)}</div>
       <label class="fld"><span>Subject (short description) <em class="vis">customer can see this</em></span><input id="r-short" maxlength="160" value="${E(d.short)}"></label>
       <div class="row2"><label class="fld"><span>Category</span><div class="ro">${E(d.kind)}</div></label>
         <label class="fld"><span>Priority</span><select id="r-pri">${['1 - Critical', '2 - High', '3 - Moderate', '4 - Low'].map((p) => `<option ${p === d.priority ? 'selected' : ''}>${p}</option>`).join('')}</select></label></div>
@@ -137,7 +139,7 @@ function openRaise(cn, key, ready) {
     ${ME.raw && ME.raw.notSent ? '<p class="fine" role="note">Nothing is sent to ServiceNow yet: this is saved for review in the Admin console.</p>' : ''}
     <div class="rprev" hidden></div>
     <div class="ract"><p class="rerr" id="r-err" role="alert" hidden></p><button class="btn q" data-act="raiseclose">Cancel</button><button class="btn q" data-act="raiseprev">Preview</button><button class="btn" data-act="raisego" data-c="${E(c.n)}" data-k="${E(key)}" ${ok ? '' : 'disabled'}>Raise in ServiceNow</button></div></div>`;
-  el.dataset.c = cn; el.dataset.k = key; el.dataset.spotted = 'us'; if (ready) el.dataset.oneByOne = '1';   // not data-first or data-ready: those are the buttons', and a click anywhere in the form would count as one
+  el.dataset.c = cn; el.dataset.k = key; el.dataset.spotted = asked ? '' : 'us'; if (ready) el.dataset.oneByOne = '1';   // not data-first or data-ready: those are the buttons', and a click anywhere in the form would count as one
   document.body.appendChild(el); setTimeout(() => document.getElementById('r-short')?.focus(), 50);
 }
 // What the case will look like once it's in ServiceNow, built from what's in the form right now
@@ -163,11 +165,13 @@ function showPreview(on) {
     <p class="fine" style="padding:0 20px">This is how the case will look in ServiceNow. The customer gets the comment above by email, from ServiceNow.</p>`;
 }
 function closeRaise(now) { shut('raisewrap', now); }
+// Why this can't be raised yet, or ''. r is raiseVals()
+const raiseWrong = (r) => ([r.short, r.msg, r.desc].some((s) => HUSH.test(s)) ? 'Take their technical health out of the words first. Customers never see it.' : r.first ? '' : 'Say who spotted this first.');
 // The service raises the case (RaiseCase in OrbitStore.cs). Next to SAMSync it's only saved for review (not sent). In a demo it goes to the practice ServiceNow
 let RAISING = false;
 function doRaise(cn, key) {
   if (RAISING) return; const r = raiseVals(), b = document.querySelector('#raisewrap [data-act="raisego"]'), err = document.getElementById('r-err'), from = document.getElementById('raisewrap').dataset.oneByOne;
-  err.hidden = ![r.short, r.msg, r.desc].some((s) => HUSH.test(s)); err.textContent = err.hidden ? '' : 'Take their technical health out of the words first. Customers never see it.'; if (!err.hidden) return;
+  err.textContent = raiseWrong(r); err.hidden = !err.textContent; if (!err.hidden) return;
   const next = from ? readyNext(cn, key) : ''; b.disabled = true; b.textContent = 'Raising…';
   // If it didn't work the form stays as it was, so nothing typed is lost
   sendCase(cn, key, { title: r.short, kind: r.kind, priority: r.pri, group: r.group, assign: r.assign, contact: r.contact[0], msg: r.msg, notes: r.desc, first: r.first }).then((k) => {

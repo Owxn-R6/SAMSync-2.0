@@ -27,7 +27,7 @@ const data = {
   loadClosedCases: vi.fn(async () => undefined),
   updateAccount: vi.fn(), setAccountRetired: vi.fn(), deleteAccount: vi.fn(), upsertContact: vi.fn(), addAccountProduct: vi.fn(), upsertRenewal: vi.fn(), addNote: vi.fn(), deleteNote: vi.fn(),
 };
-vi.mock('../context/SamSyncDataContext', () => ({ useSamSyncData: () => data }));
+vi.mock('../context/SamSyncDataContext', () => ({ useSamSyncData: () => data, useRecordNotes: () => {} }));
 vi.mock('../auth/RoleContext', () => ({ useRole: () => ({ role: 'Admin', can: () => true }) }));
 vi.mock('../context/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined }) }));
 vi.mock('../api/client', async (orig) => ({

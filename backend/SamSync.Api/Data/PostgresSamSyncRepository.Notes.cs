@@ -8,11 +8,16 @@ namespace SamSync.Api.Data;
 // Timeline notes; a note on a ServiceNow case is kept as a work-note request for review.
 public sealed partial class PostgresSamSyncRepository
 {
-    public async Task<IReadOnlyList<TimelineNote>> GetNotesAsync(string? entityType, string? entityId, CancellationToken ct = default)
+    public async Task<IReadOnlyList<TimelineNote>> GetNotesAsync(string? entityType, IReadOnlyCollection<string>? entityIds, CancellationToken ct = default)
     {
         var query = db.TimelineNotes.AsNoTracking().Where(n => n.ArchivedAt == null);
         if (!string.IsNullOrWhiteSpace(entityType)) query = query.Where(n => n.EntityType == entityType);
-        if (Guid.TryParse(entityId, out var eid)) query = query.Where(n => n.EntityId == eid);
+        if (entityIds is not null)
+        {
+            // An id that isn't a record id matches nothing (it used to drop the filter and return every note)
+            var ids = entityIds.Select(id => Guid.TryParse(id, out var g) ? g : (Guid?)null).OfType<Guid>().ToList();
+            query = query.Where(n => ids.Contains(n.EntityId));
+        }
 
         var notes = await query.OrderByDescending(n => n.CreatedAt).ToListAsync(ct);
         var authorIds = notes.Where(n => n.AuthorUserId != null).Select(n => n.AuthorUserId!.Value).Distinct().ToList();

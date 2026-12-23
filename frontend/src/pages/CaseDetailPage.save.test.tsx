@@ -17,7 +17,7 @@ const data = {
   addNote: vi.fn(),
   deleteNote: vi.fn(),
 };
-vi.mock('../context/SamSyncDataContext', () => ({ useSamSyncData: () => data }));
+vi.mock('../context/SamSyncDataContext', () => ({ useSamSyncData: () => data, useRecordNotes: () => {} }));
 vi.mock('../auth/RoleContext', () => ({
   useRole: () => ({ role: 'Admin', can: () => true, currentUserName: 'Tester' }),
 }));

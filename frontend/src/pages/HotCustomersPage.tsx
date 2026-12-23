@@ -8,7 +8,7 @@ import { HotChangeDialog } from '../components/AccountLifecycleDialogs';
 import { CommentThread } from '../components/CommentThread';
 import { HotHistoryTable } from '../components/HotHistoryTable';
 import { VendorRef } from '../components/VendorRef';
-import { useSamSyncData } from '../context/SamSyncDataContext';
+import { useRecordNotes, useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
 import { casesForAccount } from '../data/accountCases';
 import { casePriorityTone } from '../data/caseColumns';
@@ -25,6 +25,8 @@ export const HotCustomersPage: React.FC = () => {
   const { accounts, cases, notes, addNote, deleteNote, updateAccount } = useSamSyncData();
   const canWrite = can('accounts:write');
   const hot = useMemo(() => sortHotAccounts(accounts), [accounts]);
+  useRecordNotes('Account', hot.map((a) => a.id));
+  useRecordNotes('Case', hot.flatMap((a) => casesForAccount(cases, a.id).map((c) => c.id)));
   const [history, setHistory] = useState<HotCustomerPeriod[]>([]);
 
   // Reload the log whenever a customer goes on or off HOT, or their HOT since changes

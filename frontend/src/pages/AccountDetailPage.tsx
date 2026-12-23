@@ -7,7 +7,7 @@ import { DeleteAccountDialog, HotChangeDialog, RetireAccountDialog } from '../co
 import { AccountTimeline } from '../components/AccountTimeline';
 import { useRecordDraft } from '../components/useRecordDraft';
 import { PeopleListsDialog } from '../components/PeopleListsDialog';
-import { useSamSyncData } from '../context/SamSyncDataContext';
+import { useRecordNotes, useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
 import { hotLevelBadgeClass } from '../data/accountFieldOptions';
 import { orbitAccountUrl, useOrbitSite } from '../components/orbitLink';
@@ -65,6 +65,9 @@ export const AccountDetailPage: React.FC = () => {
   } = useSamSyncData();
 
   const sourceAccount = accounts.find((a) => a.id === id);
+  // Notes for the summary, timeline, intelligence and renewal follow-ups
+  useRecordNotes('Account', [id]);
+  useRecordNotes('Renewal', renewals.filter((r) => r.accountId === id).map((r) => r.id));
   // The same customer in ORBIT. No button for the demo's made-up accounts, or when ORBIT's address isn't known
   const inOrbit = orbitAccountUrl(useOrbitSite(), id);
   // ORBIT's technical health and engagement for this customer, exactly as ORBIT saved them
@@ -442,6 +445,7 @@ export const AccountDetailPage: React.FC = () => {
           draft={draft}
           patch={patch}
           canWrite={canWrite}
+          canBulkEdit={can('bulk:data')}
           itxmNames={itxmNames}
           contactTable={contactTable}
           onHotChange={setHotDialog}

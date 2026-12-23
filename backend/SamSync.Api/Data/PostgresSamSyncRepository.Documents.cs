@@ -77,7 +77,7 @@ public sealed partial class PostgresSamSyncRepository
         {
             var matchedAccount = await db.Accounts.AsNoTracking()
                 .FirstOrDefaultAsync(a => a.ArchivedAt == null && a.Name == doc.AccountName, ct);
-            accountId = matchedAccount?.Id ?? await db.Accounts.Where(a => a.ArchivedAt == null).Select(a => a.Id).FirstAsync(ct);
+            accountId = matchedAccount?.Id ?? throw new InvalidOperationException("No account matches the document."); // issue #410
         }
 
         Guid? projectId = Guid.TryParse(doc.ProjectId, out var parsedProjId) ? parsedProjId : null;

@@ -40,6 +40,43 @@ const ESCALATION_FIELDS: FieldDef[] = [
   { key: 'daysIdle', label: 'Days without an update', kind: 'number' },
 ];
 
+// KEEP IN STEP: backend/SamSyncOrbit.SharedData/Automation/AppEvents.cs
+const owner: FieldDef = { key: 'owner', label: 'Owner name', kind: 'text' };
+const CASE_EVENT_FIELDS: FieldDef[] = [
+  customer,
+  { key: 'caseNumber', label: 'Case number', kind: 'text' },
+  { key: 'priority', label: 'Priority', kind: 'text' },
+  { key: 'state', label: 'State', kind: 'text' },
+  { key: 'category', label: 'Category', kind: 'text' },
+  { key: 'source', label: 'Source', kind: 'text', options: ['ServiceNow', 'Flexera', 'Internal'] },
+  { key: 'isHotCase', label: 'HOT case', kind: 'bool' },
+  owner,
+  { key: 'shortDescription', label: 'Short description', kind: 'text' },
+];
+const EVENT_RENEWAL_FIELDS: FieldDef[] = [
+  customer,
+  { key: 'licenseCount', label: 'Licence count', kind: 'number' },
+  { key: 'billingSchedule', label: 'Billing schedule', kind: 'text' },
+  { key: 'isNoticeServed', label: 'Notice served', kind: 'bool' },
+  owner,
+];
+
+/** The app events a rule can start from, with the fields its conditions and {{field}} text can use. */
+export const EVENTS: Record<string, { label: string; fields: FieldDef[] }> = {
+  'case.created': { label: 'A case is created', fields: CASE_EVENT_FIELDS },
+  'case.updated': { label: 'A case is updated', fields: [...CASE_EVENT_FIELDS, { key: 'changed', label: 'Fields changed', kind: 'text' }] },
+  'case.closed': { label: 'A case is closed', fields: CASE_EVENT_FIELDS },
+  'renewal.due': { label: 'A renewal is due (90, 60, 30, 14 and 7 days before)', fields: [...EVENT_RENEWAL_FIELDS, { key: 'daysLeft', label: 'Days left', kind: 'number' }] },
+  'renewal.expired': { label: 'A renewal has expired', fields: [...EVENT_RENEWAL_FIELDS, { key: 'daysOverdue', label: 'Days overdue', kind: 'number' }] },
+  'customer.hot': { label: 'A customer is flagged HOT', fields: [customer, { key: 'hotLevel', label: 'HOT level', kind: 'text' }, { key: 'customerType', label: 'Customer type', kind: 'text' }] },
+  'document.signed': { label: 'A document is signed off', fields: [customer, { key: 'documentName', label: 'Document name', kind: 'text' }, { key: 'documentFormat', label: 'Document format', kind: 'text' }, owner] },
+  'task.overdue': { label: 'A task is overdue', fields: [customer, { key: 'taskName', label: 'Task name', kind: 'text' }, { key: 'status', label: 'Task status', kind: 'text', options: STATUSES }, owner, { key: 'daysOverdue', label: 'Days overdue', kind: 'number' }] },
+  'note.added': { label: 'A note is added', fields: [customer, { key: 'about', label: 'Note is on', kind: 'text', options: ['Account', 'Case'] }, { key: 'author', label: 'Author name', kind: 'text' }, { key: 'text', label: 'Note text', kind: 'text' }] },
+};
+
+/** Actions that work on all records at once, so an event cannot start them. */
+export const BATCH_ACTIONS = ['mark_expired_renewals', 'spawn_tasks', 'project_chaser', 'project_closer', 'sync_watermark'];
+
 export const ACTIONS: Record<string, { label: string; fields?: FieldDef[] }> = {
   mark_expired_renewals: { label: 'Mark past-due renewals as expired', fields: RENEWAL_FIELDS },
   spawn_tasks: { label: 'Create checklist tasks for projects without any', fields: PROJECT_FIELDS },
@@ -70,7 +107,9 @@ export const hasRecord = (form: RuleForm) => form.triggerType === 'Event';
 /** The actions the "Add an action" list offers for this rule. */
 export const offeredActions = (form: RuleForm) =>
   Object.keys(ACTIONS).filter((type) => type !== 'sync_watermark'
-    && (form.triggerType === 'Api' ? ['notify', 'send_email', 'call_webhook'].includes(type) : hasRecord(form) || !RECORD_ACTIONS.includes(type)));
+    && (form.triggerType === 'Api' ? ['notify', 'send_email', 'call_webhook'].includes(type)
+      // An event acts on one record, not on all records at once
+      : hasRecord(form) ? !BATCH_ACTIONS.includes(type) : !RECORD_ACTIONS.includes(type)));
 
 export const OPERATORS: Record<FieldKind, [string, string][]> = {
   text: [['eq', 'is'], ['ne', 'is not'], ['contains', 'contains']],
@@ -136,6 +175,8 @@ export function fromCron(cron: string | null | undefined, minutes: number): Sche
 
 export function describeSchedule(rule: AutomationRule): string {
   if (rule.triggerType === 'Api') return 'API call';
+  if (rule.triggerType === 'Event') return EVENTS[rule.triggerEventType ?? '']?.label ?? 'App event';
+  if (rule.triggerType === 'Manual') return 'Run by hand';
   if (rule.triggerType !== 'Schedule') return rule.triggerType;
   const s = fromCron(rule.scheduleCron, rule.scheduleIntervalMinutes);
   if (s.mode === 'interval') return `Every ${s.minutes}m`;
@@ -151,6 +192,8 @@ export interface RuleForm {
   targetApp: string;
   jobKey: string;
   triggerType: string;
+  /** The app event an Event rule starts from */
+  triggerEventType: string | null;
   schedule: Schedule;
   /** Every condition except the filter groups */
   options: Record<string, unknown>;
@@ -165,6 +208,7 @@ export const blankForm = (): RuleForm => ({
   targetApp: 'samsync',
   jobKey: 'custom.rule',
   triggerType: 'Schedule',
+  triggerEventType: null,
   schedule: DEFAULT_SCHEDULE,
   options: {},
   filter: null,
@@ -194,6 +238,7 @@ export const formFromRule = (rule: AutomationRule): RuleForm => ({
   targetApp: rule.targetApp,
   jobKey: rule.jobKey,
   triggerType: rule.triggerType,
+  triggerEventType: rule.triggerEventType ?? null,
   schedule: fromCron(rule.scheduleCron, rule.scheduleIntervalMinutes),
   ...parseJson(rule.conditionsJson, rule.actionsJson),
   isEnabled: rule.isEnabled,
@@ -209,7 +254,7 @@ export const toPayload = (form: RuleForm) => ({
   triggerType: form.triggerType,
   scheduleIntervalMinutes: form.schedule.minutes,
   scheduleCron: form.triggerType === 'Schedule' ? toCron(form.schedule) : null,
-  triggerEventType: null,
+  triggerEventType: form.triggerType === 'Event' ? form.triggerEventType : null,
   conditionsJson: JSON.stringify(conditionsOf(form)),
   actionsJson: JSON.stringify(form.actions),
   isEnabled: form.isEnabled,
@@ -239,6 +284,7 @@ export function parseSample(text: string): Record<string, unknown> | undefined {
 /** The fields every record-based action of the rule understands; none means the rule cannot be filtered. */
 export function filterFields(form: RuleForm, isBuiltIn: boolean): FieldDef[] {
   if (form.triggerType === 'Api') return payloadFields(form.options.sample);
+  if (form.triggerType === 'Event') return EVENTS[form.triggerEventType ?? '']?.fields ?? [];
   if (isBuiltIn && form.jobKey === 'escalations.check') return ESCALATION_FIELDS;
   const sets = form.actions.flatMap((a) => {
     const fields = ACTIONS[a.type]?.fields;

@@ -101,9 +101,12 @@ public sealed class CaseMappingNoteLookupTests
         Assert.Equal("Contoso", mappings["sys-a"].MappedAccountName);
         Assert.Null(mappings["sys-b"].MappedAccountName);
 
-        var notes = (await repo.GetNotesAsync("Account", account.ToString())).ToDictionary(n => n.Body);
+        var notes = (await repo.GetNotesAsync("Account", [account.ToString()])).ToDictionary(n => n.Body);
         Assert.Equal(("Ana Author", "Consultant"), (notes["by Ana"].AuthorName, notes["by Ana"].AuthorRole));
         Assert.Equal(("SAMSync User", "ReadOnly"), (notes["gone author"].AuthorName, notes["gone author"].AuthorRole));
+        // Issue #181: several records at once, and an id that isn't a record id matches nothing
+        Assert.Equal(2, (await repo.GetNotesAsync(null, [account.ToString(), Guid.NewGuid().ToString()])).Count);
+        Assert.Empty(await repo.GetNotesAsync("Account", ["not-a-record-id"]));
         return (repo, snCase, internalCase);
     }
 

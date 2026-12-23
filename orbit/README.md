@@ -19,6 +19,10 @@ This copy uses made-up data only. ORBIT has no connection forms or keys of its o
 | `tests/ask-rules.test.js` | What the Ask box understands. `build.ps1` runs it when Node.js is installed |
 | `tests/service-score.test.js` | SAM Intelligence's service score, and what a customer can see in a workshop. Run the same way |
 | `tests/team-day.test.js` | SAM Technical's Team Day: every sum behind it, and every slide for every period. Run the same way |
+| `tests/raise-case.test.js` | The words in every case ORBIT writes, that none says how a customer scores, and the Ready to raise list. Run the same way |
+| `tests/technical-health.test.js` | Working the score out again on the page keeps when ORBIT found each problem. Run the same way |
+| `tests/customer-health.test.js` | SAM Technical's Customer health lists every Flexera customer, with a score or without, and says why there's none. Run the same way |
+| `tests/logos.test.js` | How a customer's logo fills its tile, whatever kind of picture was uploaded. Run the same way |
 | `tests/samsync-page.test.js` | Next to SAMSync: no made-up customers, cases or demo health, and SAMSync's open projects decide who is being set up. Run the same way |
 | `tools/Orbit.DevServer` | Shows the pages in a browser while working on them |
 | `demo` | The made-up Snow Atlas and ServiceNow, and the scripts that make the demo data |

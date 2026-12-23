@@ -184,6 +184,12 @@ static class SamSyncTests
             SamSyncCustomers.NotYet("42501") && SamSyncCustomers.NotYet("42P01") && SamSyncCustomers.NotYet("42703") && !SamSyncCustomers.NotYet("08006") && !SamSyncCustomers.NotYet("42601") && !SamSyncCustomers.NotYet(null));
         Check("SAMSync's platform words map to ORBIT's, and others to none", SamSyncCustomers.Platform("snow_slm") == "SLM / SPE" && SamSyncCustomers.Platform("Snow Atlas") == "Snow Atlas" && SamSyncCustomers.Platform("Flexera One Cloud Cost Optimization") == "Flexera CCO"
             && SamSyncCustomers.Platform("Flexera One IT Visibility") == "IT Visibility" && SamSyncCustomers.Platform("Xensam") == "Xensam" && SamSyncCustomers.Platform("Aternity") == "Aternity" && SamSyncCustomers.Platform("Riverbed Aternity DEX") == "Aternity" && SamSyncCustomers.Platform("Microsoft 365 SIM Connector") == null && SamSyncCustomers.Platform(null) == null);
+        Check("and so do the admin console's connection types, but not the ones that aren't a customer's platform", new[] { "SnowAtlas", "SnowSLM", "FlexeraOne", "FlexeraCCO", "Xensam", "Aternity" }.Select(SamSyncCustomers.Platform).SequenceEqual(new[] { "Snow Atlas", "SLM / SPE", "Flexera One", "Flexera CCO", "Xensam", "Aternity" })
+            && new[] { "ServiceNow", "FlexeraDocs", "FlexeraCommunity", "MicrosoftGraph", "CustomRest", "Smtp", "NotificationWebhook", "AzureOpenAI", "OutgoingWebhook" }.All(x => SamSyncCustomers.Platform(x) == null));
+        Func<string, List<object[]>, string> platsOf = (n, live) => string.Join("|", (List<string>)Customers(SamSyncCustomers.Build(accounts, contacts, Rows(new object[] { "a1", "Snow Atlas Core" }), Rows(), renewals, null, null, now, connected: live)).First(c => Json.Str(c, "n") == n)["plats"]);
+        var live_ = Rows(new object[] { "a1", "SnowAtlas" }, new object[] { "a1", "FlexeraCCO" }, new object[] { "a2", "FlexeraOne" }, new object[] { "a2", "ServiceNow" });
+        Check("connecting a customer in the admin console puts them on that platform, with no product in SAMSync, and never twice", platsOf("Fabrikam Ltd", live_) == "Snow Atlas|Flexera CCO" && platsOf("Alpine Ski House", live_) == "Flexera One");
+        Check("without leave to read the connections, their products still count", platsOf("Fabrikam Ltd", null) == "Snow Atlas" && platsOf("Alpine Ski House", null) == "");
 
         Section("Handing them to the pages");
         var feed = new Feed(); var store = new OrbitStore(new Nowhere(), "samsync") { SamSync = feed };

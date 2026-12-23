@@ -49,6 +49,7 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
 
     // platform.*
     public DbSet<PlatformOutboxEvent> OutboxEvents => Set<PlatformOutboxEvent>();
+    public DbSet<PlatformAppEvent> AppEvents => Set<PlatformAppEvent>();
     public DbSet<PlatformNotification> Notifications => Set<PlatformNotification>();
     public DbSet<PlatformGeneratedFile> GeneratedFiles => Set<PlatformGeneratedFile>();
     public DbSet<PlatformAutomationJobRun> AutomationJobRuns => Set<PlatformAutomationJobRun>();
@@ -65,6 +66,24 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
     public DbSet<PlatformConnectorTestLog> ConnectorTestLogs => Set<PlatformConnectorTestLog>();
     public DbSet<PlatformOutboundSyncJob> OutboundSyncJobs => Set<PlatformOutboundSyncJob>();
     public DbSet<ServiceNowCodeMapping> ServiceNowCodeMappings => Set<ServiceNowCodeMapping>();
+    public DbSet<PlatformBulkImportBatch> BulkImportBatches => Set<PlatformBulkImportBatch>();
+
+    /// <summary>Issue #30: set by the automation engine while a rule runs, so the events its changes raise carry the rule (loop protection).
+    /// The context is pooled: whoever sets these clears them.</summary>
+    public Guid? AutomationRuleId { get; set; }
+    public int AutomationDepth { get; set; }
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        Automation.AppEventCapture.Capture(this);
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        Automation.AppEventCapture.Capture(this);
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -294,6 +313,13 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
             e.Property(x => x.PayloadJson).HasColumnType("jsonb");
         });
 
+        modelBuilder.Entity<PlatformAppEvent>(e =>
+        {
+            e.ToTable("app_events", "platform");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.PayloadJson).HasColumnType("jsonb");
+        });
+
         modelBuilder.Entity<PlatformNotification>(e =>
         {
             e.ToTable("notifications", "platform");
@@ -391,6 +417,13 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
         {
             e.ToTable("servicenow_code_mappings", "platform");
             e.HasKey(x => new { x.Field, x.Label });
+        });
+
+        modelBuilder.Entity<PlatformBulkImportBatch>(e =>
+        {
+            e.ToTable("bulk_import_batches", "platform");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.ChangesJson).HasColumnType("jsonb");
         });
 
         modelBuilder.Entity<PlatformOutboundSyncJob>(e =>

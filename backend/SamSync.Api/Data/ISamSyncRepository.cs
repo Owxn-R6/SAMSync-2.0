@@ -78,6 +78,11 @@ public interface ISamSyncRepository
 {
     Task<(string DataMode, bool DbConnected)> GetHealthAsync(CancellationToken ct = default);
 
+    /// <summary>Issue #403: runs a bulk update in one transaction, committed only when <paramref name="work"/> returns true.</summary>
+    Task<bool> InTransactionAsync(Func<Task<bool>> work, CancellationToken ct = default);
+    /// <summary>Issue #403: one audit row per record a bulk update changed, written inside its transaction.</summary>
+    Task AuditBulkUpdateAsync(string recordType, string id, object diff, string actorEmail, CancellationToken ct = default);
+
     Task<IReadOnlyList<Account>> GetAccountsAsync(CancellationToken ct = default);
     Task<Account> CreateAccountAsync(Account account, string actorEmail, CancellationToken ct = default);
     Task<Account?> UpdateAccountAsync(string id, Account updated, string actorEmail, CancellationToken ct = default);
@@ -157,7 +162,8 @@ public interface ISamSyncRepository
     /// <summary>Issue #181: a change counter per list the app reloads, so it only fetches lists that changed. Null when unknown.</summary>
     Task<IReadOnlyDictionary<string, long>?> GetDataVersionsAsync(CancellationToken ct = default);
 
-    Task<IReadOnlyList<TimelineNote>> GetNotesAsync(string? entityType, string? entityId, CancellationToken ct = default);
+    /// <summary>entityIds: the records whose notes to return (issue #181: loaded per record); every record when null.</summary>
+    Task<IReadOnlyList<TimelineNote>> GetNotesAsync(string? entityType, IReadOnlyCollection<string>? entityIds, CancellationToken ct = default);
     Task<TimelineNote> CreateNoteAsync(TimelineNote note, string actorEmail, CancellationToken ct = default);
     Task<NoteDeleteResult> DeleteNoteAsync(string id, string actorEmail, bool canDeleteAny, CancellationToken ct = default);
 

@@ -17,6 +17,8 @@ function linkTH() {
   allCust().forEach((c) => { c.th = null; c.held = null; if (START.has(c)) c.t = START.get(c).t; });
   TH.customers = [];
   all.forEach((v, n) => { const c = find(n); if (!c || !c.plats.includes('Snow Atlas')) return; const x = copy(v);
+    // Readings saved before 23 Dec 2026 call this part just Connectors
+    (x.parts || []).forEach((p) => { if (p.key === 'connectors') p.name = 'SaaS and cloud connectors'; });
     // Being set up: keep it in c.held, and show no score until their project is signed off
     if (PROJ.some((p) => p.c === n && p.p === 'Snow Atlas')) { c.held = x; return; }
     c.th = x; if (x.score != null) c.t = x.score; TH.customers.push(x); });
@@ -78,7 +80,7 @@ const thPart = (x, k) => (x.parts || []).find((p) => p.key === k) || {};
 // The table on SAM Technical's page: [heading, what to show]. x is the customer's reading
 const thCols = [['Technical health', (x) => thScore(x) + (x.trend ? ` <small class="trend ${x.trend > 0 ? 'up' : 'down'}">${x.trend > 0 ? '▲' : '▼'}${Math.abs(x.trend)}</small>` : '')],
   ['Reporting / target', (x) => (x.reportingPct == null ? '—' : `${bar(Math.floor(x.reportingPct))} <small style="color:var(--muted)">/ ${x.target}%</small>`)],
-  ['Extenders', (x) => thPart(x, 'extenders').note || '—'], ['Connectors', (x) => thPart(x, 'connectors').note || '—'],
+  ['Extenders', (x) => thPart(x, 'extenders').note || '—'], ['SaaS and cloud connectors', (x) => thPart(x, 'connectors').note || '—'],
   ['Agents', (x) => { const s = x.agentSupport || {}, end = (s.ending || 0) + (s.unsupported || 0), p = thPart(x, 'agents'); return p.got == null ? (p.note || '—') : `${Math.floor((100 * p.got) / p.max)}% current${end ? ` <span class="pill r">${end.toLocaleString('en-GB')} end of support</span>` : ''}`; }]];
 // How a customer's score is made up, on their page: the five parts with their points, then their agent versions. What to fix is the list above it (fixTab in pages/customer/customer-page.js)
 function thMade(c) {

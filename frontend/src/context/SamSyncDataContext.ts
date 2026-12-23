@@ -1,4 +1,4 @@
-import { createContext, useContext } from 'react';
+import { createContext, useContext, useEffect } from 'react';
 import type { Account, AccountContact, AccountProduct, AccountRenewal, AppUser, ConsultancyProject, ConsultancyTask, MasterServer, SamDocument, ServiceNowAccountMapping, SupportCase, TimelineNote } from '../types';
 
 export interface DataState {
@@ -56,6 +56,10 @@ export interface SamSyncDataContextValue extends DataState {
   addMapping: (mapping: ServiceNowAccountMapping) => Promise<ServiceNowAccountMapping>;
   updateMapping: (mappingId: string, accountId: string) => Promise<void>;
   deleteMapping: (mappingId: string) => Promise<void>;
+  /** Fetch the notes of these records (all of one entity type). Pages call useRecordNotes rather than this. */
+  loadNotes: (entityType: string, entityIds: string[]) => Promise<void>;
+  /** Goes up when notes may have changed elsewhere, so pages reload the notes they show. */
+  notesEpoch: number;
   addNote: (note: TimelineNote) => Promise<void>;
   deleteNote: (noteId: string) => Promise<void>;
   resetDemoData: () => void;
@@ -67,4 +71,16 @@ export function useSamSyncData(): SamSyncDataContextValue {
   const ctx = useContext(SamSyncDataContext);
   if (!ctx) throw new Error('useSamSyncData must be used within SamSyncDataProvider');
   return ctx;
+}
+
+/**
+ * Issue #181: notes are no longer loaded all at once. A page showing notes calls this with its records; they arrive in
+ * `notes` and are fetched again whenever notes change elsewhere.
+ */
+export function useRecordNotes(entityType: string, entityIds: (string | undefined)[]): void {
+  const { loadNotes, notesEpoch } = useSamSyncData();
+  const key = entityIds.filter(Boolean).join('\n');
+  useEffect(() => {
+    if (key) void loadNotes(entityType, key.split('\n'));
+  }, [loadNotes, entityType, key, notesEpoch]);
 }
