@@ -183,7 +183,7 @@ internal static class DocumentModelLoader
 
         // The InMemory database has no ORBIT view to read.
         var orbit = account is not null && db.Database.IsRelational()
-            ? await OrbitIndicatorReader.ReadAsync(db.Database.GetDbConnection(), account.Name, ct)
+            ? await OrbitIndicatorReader.ReadAsync(db.Database.GetDbConnection(), account.Id, ct)
             : null;
 
         var input = new DocumentModelInput

@@ -348,12 +348,8 @@ public sealed partial class PostgresSamSyncRepository
     public async Task<OrbitIndicators?> GetOrbitIndicatorsAsync(string accountId, CancellationToken ct = default)
     {
         if (!Guid.TryParse(accountId, out var id)) return null;
-        var name = await db.Accounts.AsNoTracking()
-            .Where(a => a.Id == id && a.ArchivedAt == null)
-            .Select(a => a.Name)
-            .FirstOrDefaultAsync(ct);
-        if (name is null) return null;
-        return await OrbitIndicatorReader.ReadAsync(db.Database.GetDbConnection(), name, ct);
+        if (!await db.Accounts.AsNoTracking().AnyAsync(a => a.Id == id && a.ArchivedAt == null, ct)) return null;
+        return await OrbitIndicatorReader.ReadAsync(db.Database.GetDbConnection(), id, ct);
     }
 
     public Task<IReadOnlyList<OrbitIndicatorRow>> GetOrbitIndicatorRowsAsync(CancellationToken ct = default)
