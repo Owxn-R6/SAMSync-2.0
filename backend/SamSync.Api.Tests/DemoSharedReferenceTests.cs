@@ -216,6 +216,31 @@ public sealed class DemoSharedReferenceTests(WebApplicationFactory<Program> fact
     }
 
     [Fact]
+    public async Task Demo_mode_reads_escalation_thresholds_from_live()
+    {
+        var (liveName, demoName) = ($"live-{Guid.NewGuid():N}", $"demo-{Guid.NewGuid():N}");
+        await using (var live = InMemory(liveName))
+        {
+            live.AutomationRules.Add(new PlatformAutomationRule { Id = Guid.NewGuid(), JobKey = Escalations.JobKey, ConditionsJson = """{"caseStaleDays":30}""" });
+            await live.SaveChangesAsync();
+        }
+        await using var app = factory.WithWebHostBuilder(b => b.ConfigureServices(services =>
+        {
+            services.RemoveAll<DbContextOptions<PlatformDbContext>>();
+            services.RemoveAll<PlatformDbContext>();
+            Register(services, liveName, demoName, DataModes.Demo);
+        }));
+        var client = app.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Requested-With", "SamSync");
+        client.DefaultRequestHeaders.Add("X-Dev-Role", "Lead");
+
+        var res = await client.GetAsync("/api/reports/escalations");
+
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        Assert.Equal(30, (int)(await res.Content.ReadFromJsonAsync<JsonObject>())!["thresholds"]!["caseStaleDays"]!);
+    }
+
+    [Fact]
     public async Task Real_postgres_demo_mode_shares_reference_data_with_live_but_not_customer_data()
     {
         var server = Environment.GetEnvironmentVariable("SAMSYNC_TEST_PG");
