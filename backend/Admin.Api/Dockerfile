@@ -11,6 +11,7 @@ FROM mcr.microsoft.com/dotnet/sdk:10.0@sha256:75e4e163eab3277548a21815b44d3ac4ae
 ARG TARGETARCH=amd64
 WORKDIR /src
 COPY backend/SamSyncOrbit.SharedData/SamSyncOrbit.SharedData.csproj backend/SamSyncOrbit.SharedData/
+COPY backend/SamSyncOrbit.Auth/SamSyncOrbit.Auth.csproj backend/SamSyncOrbit.Auth/
 COPY backend/SamSyncOrbit.Connectors/SamSyncOrbit.Connectors.csproj backend/SamSyncOrbit.Connectors/
 COPY backend/SamSyncOrbit.Documents/SamSyncOrbit.Documents.csproj backend/SamSyncOrbit.Documents/
 COPY backend/Admin.Api/Admin.Api.csproj backend/Admin.Api/
@@ -18,6 +19,7 @@ RUN RID=$([ "$TARGETARCH" = "arm64" ] && echo "linux-arm64" || echo "linux-x64")
     dotnet restore backend/Admin.Api/Admin.Api.csproj -r "$RID"
 
 COPY backend/SamSyncOrbit.SharedData/ backend/SamSyncOrbit.SharedData/
+COPY backend/SamSyncOrbit.Auth/ backend/SamSyncOrbit.Auth/
 COPY backend/SamSyncOrbit.Connectors/ backend/SamSyncOrbit.Connectors/
 COPY backend/SamSyncOrbit.Documents/ backend/SamSyncOrbit.Documents/
 COPY backend/Admin.Api/ backend/Admin.Api/

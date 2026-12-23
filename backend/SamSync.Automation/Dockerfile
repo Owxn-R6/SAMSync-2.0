@@ -4,12 +4,14 @@ FROM mcr.microsoft.com/dotnet/sdk:10.0@sha256:75e4e163eab3277548a21815b44d3ac4ae
 WORKDIR /src
 
 COPY backend/SamSyncOrbit.SharedData/SamSyncOrbit.SharedData.csproj backend/SamSyncOrbit.SharedData/
+COPY backend/SamSyncOrbit.Auth/SamSyncOrbit.Auth.csproj backend/SamSyncOrbit.Auth/
 COPY backend/SamSyncOrbit.Connectors/SamSyncOrbit.Connectors.csproj backend/SamSyncOrbit.Connectors/
 COPY backend/SamSyncOrbit.SnowAtlas/SamSyncOrbit.SnowAtlas.csproj backend/SamSyncOrbit.SnowAtlas/
 COPY backend/SamSync.Automation/SamSync.Automation.csproj backend/SamSync.Automation/
 RUN dotnet restore backend/SamSync.Automation/SamSync.Automation.csproj
 
 COPY backend/SamSyncOrbit.SharedData/ backend/SamSyncOrbit.SharedData/
+COPY backend/SamSyncOrbit.Auth/ backend/SamSyncOrbit.Auth/
 COPY backend/SamSyncOrbit.Connectors/ backend/SamSyncOrbit.Connectors/
 COPY backend/SamSyncOrbit.SnowAtlas/ backend/SamSyncOrbit.SnowAtlas/
 COPY orbit/src/Orbit.Core/Json.cs orbit/src/Orbit.Core/SnowAtlas.cs orbit/src/Orbit.Core/TechHealth.cs orbit/src/Orbit.Core/MadeUpAtlas.cs orbit/src/Orbit.Core/

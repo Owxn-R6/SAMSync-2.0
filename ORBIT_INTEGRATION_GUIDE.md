@@ -150,7 +150,7 @@ SAMSync 2.0/
   - **Auth, Security & 6-Role RBAC:**
     - HMAC-SHA256 signed `HttpOnly`, `SameSite=Strict`, `Secure` (on HTTPS) cookie (`samsync_session`) using `AUTH_SIGNING_KEY` (>= 32 chars; each token type is signed with its own key derived from it, and `AUTH_ACCEPT_LEGACY_SIGNATURES=false` stops accepting the old form); 8-hour default lifetime or 30-day Remember Me.
     - Brute-force lockout (5 failed attempts -> 15-minute lockout), forced password change flag (`must_change_password`), forgot-password alert, self-service access requests (`/api/auth/request-access`, admin approve/decline), and audited Admin impersonation (`/api/auth/impersonate/start`, `/stop`, `/impersonation-logs`).
-    - 6 canonical roles in `SamSync.Api/Auth/Roles.cs`: `Admin`, `Lead`, `Consultant`, `Support`, `CJT`, `ReadOnly`.
+    - 6 canonical roles in `SamSyncOrbit.Auth/Roles.cs`: `Admin`, `Lead`, `Consultant`, `Support`, `CJT`, `ReadOnly`.
     - 9 authorization policies in `AuthorizationPolicies.cs`: `AnyAuthenticated`, `AccountsWrite`, `ConsultancyWrite`, `DocumentsWrite`, `CasesWrite`, `MappingsWrite`, `BugsWrite`, `UsersManage`, `AutomationManage`.
     - First admin accounts come from the `Bootstrap:AdminEmails` setting.
   - **Implemented API Controllers:**
@@ -349,7 +349,7 @@ git checkout -B SAMSync-Orbit-Combi origin/SAMSync-Orbit-Combi
 Read these baseline files before writing code:
 - `SamSync.sln`
 - `backend/SamSyncOrbit.SharedData/PlatformDbContext.cs` & `Entities/SharedEntities.cs`
-- `backend/SamSync.Api/Program.cs`, `Auth/SignedCookieAuthHandler.cs`, `Controllers/NotificationsController.cs`, `Services/NotifyingOutboxMessageBus.cs`
+- `backend/SamSync.Api/Program.cs`, `Auth/SignedCookieAuthHandler.cs` (cookie format in `SamSyncOrbit.Auth/SessionCookie.cs`), `Controllers/NotificationsController.cs`, `Services/NotifyingOutboxMessageBus.cs`
 - `backend/SamSync.Automation/AutomationBootstrap.cs` & `ScheduledAutomationWorker.cs`
 - `db/001_schemas_and_roles.sql`, `db/002_init_40_tables.sql`, `db/006_automation_rules.sql`
 - `infra/main.bicep` & `infra/dev-free.bicepparam`

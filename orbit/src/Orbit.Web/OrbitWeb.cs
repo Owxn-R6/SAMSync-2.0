@@ -97,7 +97,7 @@ public static class OrbitWeb
             // Issue #91: scores the Snow Atlas readings the connector platform stored, every 15 minutes. Only once per reading
             if (open != null)
             {
-                var scorer = new OrbitEngine(engineFolder, Path.Combine(web, "data", "tech-health.json"));
+                var scorer = new OrbitEngine(engineFolder);
                 var stored = new Timer(_ =>
                 {
                     try { store.TakeStored(StoredReadings.Read(open), scorer.ScoreStored, DateTime.UtcNow); } catch (Exception) { }

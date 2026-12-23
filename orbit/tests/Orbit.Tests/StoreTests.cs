@@ -10,7 +10,7 @@ using static Program;
 static class StoreTests
 {
     static OrbitStore store;
-    static readonly string engineFolder = Path.Combine(AppContext.BaseDirectory, "engine"), fleet = Path.Combine(AppContext.BaseDirectory, "tech-health.json");
+    static readonly string engineFolder = Path.Combine(AppContext.BaseDirectory, "engine");
     static readonly string pw = NewPass(), pw2 = NewPass(), pw3 = NewPass();
 
     static string NewPass() { return "T-" + Guid.NewGuid().ToString("N").Substring(0, 16); }
@@ -158,7 +158,7 @@ static class StoreTests
     {
         Section("Scoring the readings the connector platform stored");
         var work = new Shared(); var s = new OrbitStore(work, "samsync");
-        var engine = new OrbitEngine(engineFolder, fleet);
+        var engine = new OrbitEngine(engineFolder);
         Func<int, int, Dictionary<string, object>> reading = (total, reporting) => With("total", total, "reporting", reporting, "reportingDays", 7, "errors", With(),
             "agents", With("26.1", reporting), "checkedAt", "2026-12-16T07:00:00Z");
         DateTime monday = new DateTime(2026, 12, 14, 7, 0, 0, DateTimeKind.Utc), tuesday = monday.AddDays(1);
@@ -218,7 +218,7 @@ static class StoreTests
             && TechHealth.Rescore(plain, With("target", 85, "days", 3)) == plain && TechHealth.Rescore(null, With("target", 85)) == null && Json.Write(plain) == before);
 
         // From the slider to the shared database, and back
-        var work = new Shared(); var s = new OrbitStore(work, "samsync"); var engine = new OrbitEngine(engineFolder, fleet);
+        var work = new Shared(); var s = new OrbitStore(work, "samsync"); var engine = new OrbitEngine(engineFolder);
         var eve = new Visitor { Id = "samsync:eve", Email = "eve@x.example", Name = "eve", Role = "Consultant", Team = "SAM Technical" };
         Func<object[], Answer> ask = q => { raw = s.Handle(Json.Write(With(q)), eve); return new Answer(raw); };
         string token = ask(new object[] { "op", "enter" }).Text("token");
@@ -242,7 +242,7 @@ static class StoreTests
     static void Past()
     {
         Section("A customer's score over time");
-        var work = new Shared(); var s = new OrbitStore(work, "samsync"); var engine = new OrbitEngine(engineFolder, fleet); Visitor ann = Someone("ann", "ReadOnly", "SAM Technical");
+        var work = new Shared(); var s = new OrbitStore(work, "samsync"); var engine = new OrbitEngine(engineFolder); Visitor ann = Someone("ann", "ReadOnly", "SAM Technical");
         Func<object[], Answer> ask = q => { raw = s.Handle(Json.Write(With(q)), ann); return new Answer(raw); };
         Func<DateTime, int, StoredReading> read = (at, reporting) => new StoredReading { CheckId = at.ToString("dd"), Name = "Northwind Ltd", CheckedAt = at, Reading = With("total", 400, "reporting", reporting, "reportingDays", 7, "seen", With("7", reporting, "14", 390, "30", 395), "errors", With(), "agents", With("26.1", reporting)) };
         DateTime monday = new DateTime(2026, 12, 14, 7, 0, 0, DateTimeKind.Utc);
