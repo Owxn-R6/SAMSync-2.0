@@ -46,7 +46,6 @@ export const TopologyDiagram: React.FC<TopologyDiagramProps> = ({
     { id: 'ca-admin', title: 'ca-admin-dev', subtitle: 'Admin UI + API (:8080)', x: 24, y: 54, w: 196, h: 66, statusColor: adminColor },
     { id: 'ca-samsync-site', title: 'ca-samsync-site', subtitle: 'SAMSync Web Proxy (:8080)', x: 24, y: 138, w: 196, h: 66, statusColor: health?.samsyncSiteUrl ? 'var(--green-fg)' : 'var(--muted)' },
     { id: 'ca-orbit-site', title: 'ca-orbit-site', subtitle: 'ORBIT Web Proxy (:8080)', x: 24, y: 222, w: 196, h: 66, statusColor: health?.orbitSiteUrl ? 'var(--green-fg)' : 'var(--muted)' },
-    { id: 'ca-n8n', title: 'ca-n8n-dev', subtitle: 'n8n, being retired (:5678)', x: 24, y: 306, w: 196, h: 66, statusColor: health?.visualWorkflowUrl ? 'var(--amber-fg)' : 'var(--muted)' },
 
     // Zone 2: Internal ACA Mesh (x=270)
     { id: 'ca-samsync-api', title: 'ca-samsync-api', subtitle: 'SAMSync Core API (Internal)', x: 274, y: 138, w: 204, h: 66, statusColor: dbColor },

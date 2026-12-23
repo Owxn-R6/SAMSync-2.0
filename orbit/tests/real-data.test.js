@@ -18,7 +18,7 @@ function open(signin) {
   vm.runInContext('let TH = null;', page);   // technical-health.js
   for (const f of ['shared/sample-data.js', 'shared/helpers.js', 'pages/customer/cases.js', 'teams/sam-technical/raise-case.js', 'pages/customer/in-setup.js', 'pages/sources/find-customer.js',
     'shared/platforms.js', 'teams/sam-technical/projects.js', 'pages/team-actions.js', 'pages/sources/sources.js', 'teams/every-team/team-numbers.js', 'teams/every-team/open-numbers.js',
-    'teams/sam-technical/team.js', 'teams/delivery/team.js', 'teams/aternity-dex/team.js', 'teams/customer-journey/team.js', 'teams/finops/team.js', 'teams/sam-technical/duj.js', 'teams/every-team/engagement.js', 'shared/samsync.js', 'start.js'])
+    'teams/sam-technical/team.js', 'teams/delivery/team.js', 'teams/aternity-dex/team.js', 'teams/customer-journey/team.js', 'teams/finops/team.js', 'teams/sam-technical/duj.js', 'teams/every-team/engagement.js', 'shared/samsync.js', 'pages/briefing.js', 'start.js'])
     vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), page, { filename: f });
   return { page, run: (code, more) => { Object.assign(page, more); return vm.runInContext(code, page); } };
 }
@@ -57,7 +57,10 @@ const feed = { v: 1, ok: true, access: { cases: true, projects: true }, customer
   assert.deepStrictEqual([...run("allCust().slice().sort(TEAM_DELIVERY.sort).map((c) => c.n)")], ['Feed One', 'Feed Two', 'Feed Three'], 'soonest renewal first, no date last');
   assert(run("dx(find('Feed Two')) === null && cloud(find('Feed Two')) === null"), 'no made-up DEX score or cloud spend for a real customer');
   assert(run("TEAM_DEX.kpis().length === 0 && TEAM_FINOPS.kpis().length === 0 && TEAM_DEX.areas().every((a) => !a[2].length) && TEAM_FINOPS.areas().every((a) => !a[2].length)"), 'DEX and FinOps show nothing made up');
-  assert(run("TEAM_FINOPS.door()[0] === 0 && !TEAM_FINOPS.door()[2] && !TEAM_DEX.door()[2]"), 'and their doors are not marked as sample');
+  assert(run("!TEAM_FINOPS.door()[2] && !TEAM_DEX.door()[2]"), 'and their doors are not marked as sample');
+  assert.deepStrictEqual([...run("[TEAM_DEX, TEAM_FINOPS, TEAM_DELIVERY].map((T) => doorLine(T.door()))")], ['Not connected yet', 'Not connected yet', '<strong>1</strong> ELP due in the next 60 days'],
+    'Home says DEX and FinOps have no source, not that nothing needs attention (#346)');
+  assert.strictEqual(run("doorLine([0, 'ELPs due'])"), 'Nothing needs attention', 'a connected team with nothing open');
 
   // Source health from the admin console's connections
   assert.strictEqual(run('srcTiles()'), null, 'nothing until the connections are read');
@@ -74,6 +77,7 @@ const feed = { v: 1, ok: true, access: { cases: true, projects: true }, customer
 {
   const { run } = open('');
   assert(run("typeof dx(find('Contoso Ltd')) === 'number' && TEAM_DEX.kpis().length === 4 && TEAM_FINOPS.door()[0] === 6"), 'sample numbers stay for the made-up customer');
+  assert(run("TEAM_DEX.door()[2] && doorLine(TEAM_DEX.door()) !== 'Not connected yet'"), 'the sample DEX door still counts');
   assert.strictEqual(run("srcTiles().length"), run('SOURCES.length'), 'Source health is the sample');
   assert.strictEqual(run("TEAM_DELIVERY.door()[0]"), 1, "Contoso's made-up renewal still counts");
 }

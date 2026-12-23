@@ -65,7 +65,7 @@ foreach ($app in (az containerapp list -g $rg --query "[].name" -o tsv)) {
 }
 ```
 
-n8n, if used, has its own database settings: update those by hand. Apps using Key Vault: update the Key Vault secret instead.
+Apps using Key Vault: update the Key Vault secret instead.
 
 Then sign in to all three apps and save a small test change. To go back, run the loop again with `$old` and `$next` swapped. Keep the old server until the owner agrees to delete it, and change `$server` in your notes and any Bicep parameters.
 
