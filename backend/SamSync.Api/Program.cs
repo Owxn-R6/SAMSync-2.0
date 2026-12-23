@@ -83,7 +83,7 @@ else
 
 builder.Services.AddAuthorization(AuthorizationPolicies.Configure);
 
-builder.Services.AddAuthRateLimits();
+builder.Services.AddAuthRateLimits(ApiClientRateLimits.Add);
 
 var app = builder.Build();
 
@@ -107,7 +107,7 @@ if (enableSwagger)
 
 app.UseResponseCompression();
 app.UseCors("LocalFrontend");
-app.UseMiddleware<CsrfHeaderMiddleware>();
+app.UseMiddleware<CsrfHeaderMiddleware>((Func<HttpRequest, bool>)ApiClientAuthService.HasApiCredentials);
 app.UseRateLimiter(); // before authentication: API client secrets are checked there, and that check is slow
 app.UseAuthentication();
 app.UseMiddleware<DataModeMiddleware>();

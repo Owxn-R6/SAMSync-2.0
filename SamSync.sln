@@ -37,6 +37,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SamSync.FlexeraCases.Tests"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SamSync.Notifications.Tests", "backend\SamSync.Notifications.Tests\SamSync.Notifications.Tests.csproj", "{A3123560-8972-418D-883D-FD580D2F6487}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SamSyncOrbit.Auth", "backend\SamSyncOrbit.Auth\SamSyncOrbit.Auth.csproj", "{4C4F9028-8777-45AD-9124-165D89684E89}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -239,6 +241,18 @@ Global
 		{A3123560-8972-418D-883D-FD580D2F6487}.Release|x64.Build.0 = Release|Any CPU
 		{A3123560-8972-418D-883D-FD580D2F6487}.Release|x86.ActiveCfg = Release|Any CPU
 		{A3123560-8972-418D-883D-FD580D2F6487}.Release|x86.Build.0 = Release|Any CPU
+		{4C4F9028-8777-45AD-9124-165D89684E89}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{4C4F9028-8777-45AD-9124-165D89684E89}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{4C4F9028-8777-45AD-9124-165D89684E89}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{4C4F9028-8777-45AD-9124-165D89684E89}.Debug|x64.Build.0 = Debug|Any CPU
+		{4C4F9028-8777-45AD-9124-165D89684E89}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{4C4F9028-8777-45AD-9124-165D89684E89}.Debug|x86.Build.0 = Debug|Any CPU
+		{4C4F9028-8777-45AD-9124-165D89684E89}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{4C4F9028-8777-45AD-9124-165D89684E89}.Release|Any CPU.Build.0 = Release|Any CPU
+		{4C4F9028-8777-45AD-9124-165D89684E89}.Release|x64.ActiveCfg = Release|Any CPU
+		{4C4F9028-8777-45AD-9124-165D89684E89}.Release|x64.Build.0 = Release|Any CPU
+		{4C4F9028-8777-45AD-9124-165D89684E89}.Release|x86.ActiveCfg = Release|Any CPU
+		{4C4F9028-8777-45AD-9124-165D89684E89}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -252,5 +266,6 @@ Global
 		{C4EC170B-3C4A-4B60-A7B5-47FE14245051} = {1AE8ACA6-933B-BF2A-3671-3E2EAC007D16}
 		{DBD3BC79-4C46-4BEB-89BC-6A995664B472} = {1AE8ACA6-933B-BF2A-3671-3E2EAC007D16}
 		{A3123560-8972-418D-883D-FD580D2F6487} = {1AE8ACA6-933B-BF2A-3671-3E2EAC007D16}
+		{4C4F9028-8777-45AD-9124-165D89684E89} = {1AE8ACA6-933B-BF2A-3671-3E2EAC007D16}
 	EndGlobalSection
 EndGlobal

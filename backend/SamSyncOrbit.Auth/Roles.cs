@@ -1,4 +1,4 @@
-namespace SamSync.Api.Auth;
+namespace SamSyncOrbit.Auth;
 
 public static class Roles
 {

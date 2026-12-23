@@ -18,6 +18,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Admin.Api\Admin.Api.csproj" />
+    <Using Include="SamSyncOrbit.Auth" />
   </ItemGroup>
 
 </Project>
