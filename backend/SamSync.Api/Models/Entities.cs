@@ -84,7 +84,7 @@ public sealed class AccountContact
     public string AccountPermission { get; set; } = "User";
     public string InviteDate { get; set; } = string.Empty;
     public string LastActivityDate { get; set; } = string.Empty;
-    /// <summary>Read-only: true when the contact hasn't been active for 90 days (same rule as shared.v_contacts_with_hc_flag).</summary>
+    /// <summary>Read-only: true when the contact hasn't been active for 90 days.</summary>
     public bool FlagOnHealthcheck { get; set; }
     public bool IsLeadContact { get; set; }
     public string? ServiceNowId { get; set; }

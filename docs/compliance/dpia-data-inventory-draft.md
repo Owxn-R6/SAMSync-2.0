@@ -19,7 +19,7 @@ PostgreSQL unless stated. Retention figures are **suggestions to discuss**, not 
 | Contact import log | Inside the healthcheck document (`samsync.documents`, `assessment_metrics_json` key `contactImports`) | None expected: import name, file name, status and record counts only, no contact rows | With the document |
 | Cases | `shared.cases` | Contact and assignee links; free text in description and close notes (may hold anything, including sensitive details) | 6 years after closure, or as contracts require |
 | Notes, activities, attachments | `shared.timeline_notes`, `samsync.account_activities` (attachments are inside the database) | Free text, names, files | With the parent record |
-| Work records | `samsync.consultancy_projects`, `consultancy_tasks`, `calendar_events`, `feedback_items`, `account_profiles`, `hot_customer_periods` | Staff user links (assignee, consultant, creator); free text in descriptions and notes | With the parent account or project |
+| Work records | `samsync.consultancy_projects`, `consultancy_tasks`, `calendar_events`, `account_profiles`, `hot_customer_periods` | Staff user links (assignee, consultant, creator); free text in descriptions and notes | With the parent account or project |
 | Admin sign-in handoffs | `shared.impersonation_handoffs` | Admin and target staff user links | Expire after use; delete after 30 days |
 | API clients | `shared.api_clients` | Creator's work email | Until the client is removed |
 | Documents | `samsync.documents`, `shared.document_snapshots`, `platform.generated_files` | Contact and author names inside content | 6 years for issued finals; 1 year for drafts |
@@ -32,7 +32,7 @@ PostgreSQL unless stated. Retention figures are **suggestions to discuss**, not 
 | Database backups | PostgreSQL point-in-time restore | Everything above | 7 days configured; geo-redundant backup off |
 | Demo database | Separate database | Intended to be made-up only | Not applicable |
 
-`samsync.contact_imports` and `samsync.staging_contacts` exist in the schema (`db/002`) but no code reads or writes them, so they are left out of the table above. Confirm they are empty in Azure before they are dropped.
+`samsync.contact_imports` and `samsync.staging_contacts` were never used; `db/061` drops them (and keeps any that still has rows, with a NOTICE in the apply-db output).
 
 Snow Atlas readings are designed to keep counts, Extender and connector names and agent versions only, not device names or users. Microsoft 365 data is planned as live read only; no connector for it is built.
 
