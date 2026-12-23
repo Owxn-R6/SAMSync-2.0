@@ -2,7 +2,7 @@
   "_about": "Demo customers for the fake Snow Atlas API. Fictional names only. Each one shows a different technical situation.",
   "latestExtender": "26.2.0",
   "tenants": [
-    { "tenant": "t-contoso", "name": "Contoso Ltd", "clientId": "demo-contoso",
+    { "tenant": "t-contoso", "licences": [ { "ref": "SA-CON-0001", "product": "Snow Atlas Platform", "quantity": 1500, "startedDaysAgo": 300, "endsInDays": 65 }, { "ref": "SA-CON-0002", "product": "Snow Atlas SaaS Management", "quantity": 800, "startedDaysAgo": 120, "endsInDays": 245 } ], "name": "Contoso Ltd", "clientId": "demo-contoso",
       "devices": 1240, "reportingPct": 64, "newestScanHours": 2, "old90": 38,
       "agents": { "26.1": 0.46, "7.5": 0.30, "7.4": 0.16, "7.2": 0.08 },
       "extenders": [ { "name": "CON-EXT-01", "status": "Running", "release": "26.2.0", "heartbeatHours": 0.4 } ],
@@ -12,7 +12,7 @@
         { "name": "Adobe Admin Console", "type": "Adobe", "settings": 0, "sync": 1, "lastSyncHours": 9 }
       ],
       "containers": [] },
-    { "tenant": "t-litware", "name": "Litware Inc", "clientId": "demo-litware",
+    { "tenant": "t-litware", "licences": [ { "ref": "SA-LIT-0001", "product": "Snow Atlas Platform", "quantity": 400, "startedDaysAgo": 380, "endsInDays": -15 } ], "name": "Litware Inc", "clientId": "demo-litware",
       "devices": 380, "reportingPct": 41, "newestScanHours": 100, "old90": 61,
       "agents": { "7.5": 0.35, "7.4": 0.40, "7.2": 0.15, "6.8": 0.10 },
       "extenders": [ { "name": "LIT-EXT-01", "status": "Stopped with error", "release": "25.3.0", "heartbeatHours": 210 } ],

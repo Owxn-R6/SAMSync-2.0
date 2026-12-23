@@ -57,6 +57,8 @@ public sealed partial class PostgresSamSyncRepository
                 ManagedServiceType = p?.ManagedServiceType,
                 RenewalDate = p?.NextRenewalDate?.ToString("yyyy-MM-dd"),
                 DeviceCount = p?.DeviceCount,
+                DeviceCountSource = p?.DeviceCount is null ? null : p.DeviceCountSource,
+                DeviceCountSetAt = p?.DeviceCount is null ? null : p.DeviceCountSetAt?.ToString("o"),
                 ServiceNowId = a.ServicenowAccountId,
                 IsHotCustomer = p?.IsHotCustomer ?? false,
                 HotEscalationLevel = p?.HotLevelCode,
@@ -118,6 +120,7 @@ public sealed partial class PostgresSamSyncRepository
             IsHotCustomer = account.IsHotCustomer,
             HotLevelCode = account.HotEscalationLevel,
             DeviceCount = account.DeviceCount,
+            DeviceCountSetAt = account.DeviceCount is null ? null : now,
             NextRenewalDate = DateOnly.TryParse(account.RenewalDate, out var rd) ? rd : null,
             IntelVendorsJson = JsonSerializer.Serialize(
                 account.Vendors.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
@@ -156,6 +159,8 @@ public sealed partial class PostgresSamSyncRepository
         await db.SaveChangesAsync(ct);
 
         account.Id = id.ToString();
+        account.DeviceCountSource = null;
+        account.DeviceCountSetAt = profile.DeviceCountSetAt?.ToString("o");
         return account;
     }
 
@@ -204,6 +209,12 @@ public sealed partial class PostgresSamSyncRepository
         profile.IsHotCustomer = updated.IsHotCustomer;
         profile.HotLevelCode = updated.HotEscalationLevel;
         await ApplyHotChangeAsync(accountId, updated, actor?.Id, actorEmail, now, ct);
+        // A count typed by hand is kept from then on: Snow Atlas only refreshes counts it filled itself (issue #435)
+        if (profile.DeviceCount != updated.DeviceCount)
+        {
+            profile.DeviceCountSource = null;
+            profile.DeviceCountSetAt = updated.DeviceCount is null ? null : now;
+        }
         profile.DeviceCount = updated.DeviceCount;
         profile.NextRenewalDate = DateOnly.TryParse(updated.RenewalDate, out var rd) ? rd : profile.NextRenewalDate;
         profile.UpdatedAt = now;
@@ -212,6 +223,8 @@ public sealed partial class PostgresSamSyncRepository
         await db.SaveChangesAsync(ct);
         updated.Id = id;
         updated.AccountManagerSetLocallyAt = entity.AccountManagerSetLocallyAt?.ToString("o");
+        updated.DeviceCountSource = profile.DeviceCount is null ? null : profile.DeviceCountSource;
+        updated.DeviceCountSetAt = profile.DeviceCount is null ? null : profile.DeviceCountSetAt?.ToString("o");
         updated.CjtContact = profile.CjtContactUserId is Guid cjt
             ? await db.Users.AsNoTracking().Where(u => u.Id == cjt).Select(u => u.FullName).FirstOrDefaultAsync(ct)
             : null;

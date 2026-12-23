@@ -16,6 +16,10 @@ public sealed class Account
     public string? RenewalDate { get; set; }
     /// <summary>Empty until someone fills it in (issue #435).</summary>
     public int? DeviceCount { get; set; }
+    /// <summary>Read-only. 'SnowAtlas' when the count was filled from Snow Atlas, empty when typed by hand.</summary>
+    public string? DeviceCountSource { get; set; }
+    /// <summary>Read-only. When the count was last set (ISO 8601): the Snow Atlas reading's date, or the hand edit's.</summary>
+    public string? DeviceCountSetAt { get; set; }
     public string? ServiceNowId { get; set; }
     public bool IsHotCustomer { get; set; }
     public string? HotEscalationLevel { get; set; }
@@ -71,6 +75,10 @@ public sealed class AccountProduct
     public bool PassedAggregationTest { get; set; }
     public bool PassedPortalTest { get; set; }
     public string TestingNote { get; set; } = string.Empty;
+    /// <summary>Read-only. 'SnowAtlas' for a product made from a Snow Atlas licence, empty when added by hand.</summary>
+    public string? Source { get; set; }
+    /// <summary>Read-only. When the licence stopped appearing in Snow Atlas (ISO 8601).</summary>
+    public string? EndedAt { get; set; }
 }
 
 /// <summary>A customer contact, shown on the account and in a document's Users tab.</summary>

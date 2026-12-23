@@ -24,6 +24,7 @@ export const PERMISSIONS: ReadonlyArray<readonly [string, string]> = [
   ['id.applications.r', 'Extender and container names'],
   ['saas.connectors.r', 'SaaS and cloud connectors'],
   ['sam.containers.health.r', 'Container connectors'],
+  ['sam.license.r', 'Licences as account products (only when switched on)'],
 ];
 
 // The made-up Snow Atlas's fictional customers (orbit/demo/fake-atlas/scenarios.json). Only the demo region accepts these

@@ -109,7 +109,8 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
     const string Users = "SELECT full_name, app_role, COALESCE(team_name, '') FROM shared.users WHERE is_active AND archived_at IS NULL ORDER BY full_name";
     // Who can be a customer's Intelligence contact: SAMSync's IntelligenceAnalyst list, the one its account page and ORBIT's save (PostgresWork.Share) use
     const string Analysts = "SELECT display_name FROM samsync.lookup_catalog WHERE category = 'IntelligenceAnalyst' AND is_active ORDER BY display_name";
-    const string Products = "SELECT ap.account_id::text, p.product_name FROM shared.account_products ap JOIN shared.products p ON p.id = ap.product_id WHERE ap.archived_at IS NULL AND p.archived_at IS NULL ORDER BY p.product_name";
+    // A Snow Atlas licence that has ended (db/073, issue #435) isn't a platform any more. Read through to_jsonb so this still works before db/073 has run
+    public const string Products = "SELECT ap.account_id::text, p.product_name FROM shared.account_products ap JOIN shared.products p ON p.id = ap.product_id WHERE ap.archived_at IS NULL AND p.archived_at IS NULL AND to_jsonb(ap) ->> 'ended_at' IS NULL ORDER BY p.product_name";
     const string Ids = "SELECT account_id::text, identifier_type FROM shared.account_identifiers WHERE archived_at IS NULL AND account_id IS NOT NULL AND mapping_status <> 'Ignored'";
     // Connecting a customer in the admin console puts them on that platform everywhere in ORBIT, whether or not SAMSync has the product (Rob, 23 Dec 2026). One that's
     // switched off still counts, because they're still on the platform; a removed one doesn't. A connection several customers share (SLM / SPE) names nobody, so it adds nobody

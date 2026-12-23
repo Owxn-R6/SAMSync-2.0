@@ -37,7 +37,7 @@ See also [runbooks/connector-failure.md](runbooks/connector-failure.md).
 ## Snow Atlas
 
 - **Needs:** region, tenant ID (Snow Atlas, Settings, Tenant), and an application registration's client ID and secret (Settings, Application registrations, New). One connection per customer.
-- **Read permissions:** `sam.computer.r`, `appmanagement.clients.r`, `id.applications.r`, `saas.connectors.r`, `sam.containers.health.r`.
+- **Read permissions:** `sam.computer.r`, `appmanagement.clients.r`, `id.applications.r`, `saas.connectors.r`, `sam.containers.health.r`, and `sam.license.r` for licences as account products (only read when `SNOW_ATLAS_LICENCES_ENABLED=true`).
 - **Test proves:** sign-in and each read, step by step, plus a preview of counts, Extenders, connectors and agent versions.
 - **Good:** "Everything the health score needs is there." A partial result still connects; the step shows the missing permission.
 - **Dataset:** `technical_health` (the only one).
