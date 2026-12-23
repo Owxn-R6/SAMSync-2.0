@@ -4,6 +4,7 @@ import { useTableControls } from '../../components/useTableControls';
 import { casesForAccount } from '../../data/accountCases';
 import { CatalogProduct } from '../../data/accountFieldOptions';
 import { accountCaseColumns } from '../../data/caseColumns';
+import { useShowVendorCases } from '../../data/vendorCases';
 import { HotCustomerPeriod, RoleName, SupportCase } from '../../types';
 
 /** This customer's HOT spells, reloaded when hotKey (their HOT state and details) changes. */
@@ -94,7 +95,10 @@ export function useSaveShortcut(enabled: boolean, onSave: () => void) {
 export function useAccountCases(cases: SupportCase[], accountId: string) {
   const myCases = useMemo(() => casesForAccount(cases, accountId), [cases, accountId]);
   const [showClosed, setShowClosed] = useState(false);
-  const shownCases = useMemo(() => (showClosed ? myCases : myCases.filter((c) => c.isActive)), [myCases, showClosed]);
+  const [showVendor, setShowVendor] = useShowVendorCases();
+  const listed = useMemo(() => (showVendor ? myCases : myCases.filter((c) => !c.isVendorCase)), [myCases, showVendor]);
+  const shownCases = useMemo(() => (showClosed ? listed : listed.filter((c) => c.isActive)), [listed, showClosed]);
+  const vendorHidden = showVendor ? 0 : myCases.filter((c) => c.isVendorCase && (showClosed || c.isActive)).length;
   const table = useTableControls(shownCases, accountCaseColumns);
-  return { myCases, shownCases, showClosed, setShowClosed, table };
+  return { myCases, listed, shownCases, showClosed, setShowClosed, showVendor, setShowVendor, vendorHidden, table };
 }

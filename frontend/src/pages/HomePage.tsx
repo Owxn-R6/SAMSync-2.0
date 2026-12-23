@@ -133,9 +133,9 @@ export const HomePage: React.FC = () => {
   const renewalActions = renewals
     .filter((r) => renewalNeedsFollowUp(r) && r.nextActionDue! <= soon)
     .sort((a, b) => a.nextActionDue!.localeCompare(b.nextActionDue!));
-  // Most urgent first, then the longest open
+  // Most urgent first, then the longest open. Vendor cases are left out like on HOT (#419): they track our own case
   const openCases = cases
-    .filter((c) => c.isActive && !isUnmappedServiceNowCase(c))
+    .filter((c) => c.isActive && !c.isVendorCase && !isUnmappedServiceNowCase(c))
     .sort((a, b) => casePriorityRank(a.priority) - casePriorityRank(b.priority) || (a.openedAt ?? '').localeCompare(b.openedAt ?? ''));
   const shownCases = openCases.slice(0, HOME_CASE_LIMIT);
   const pendingMappings = mappings.filter((m) => m.status === 'Pending');
