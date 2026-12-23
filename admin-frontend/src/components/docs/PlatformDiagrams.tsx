@@ -52,14 +52,20 @@ export const TopologyDiagram: React.FC<TopologyDiagramProps> = ({
     { id: 'ca-orbit-api', title: 'ca-orbit-api', subtitle: 'ORBIT Read/Write API (Internal)', x: 274, y: 222, w: 204, h: 66, statusColor: dbColor },
     { id: 'ca-auto-engine', title: 'ca-auto-engine', subtitle: 'Connectors & Test (:8080)', x: 274, y: 54, w: 204, h: 66, statusColor: autoColor },
     { id: 'ca-notify-engine', title: 'ca-notify-engine', subtitle: 'Alerts & Escalations (Internal)', x: 274, y: 306, w: 204, h: 66, statusColor: notifyColor },
-    { id: 'job-connector-poller', title: 'job-connector-poller', subtitle: 'Cron */5 * * * * ($0 wake)', x: 274, y: 384, w: 204, h: 52, statusColor: 'var(--info-fg)' },
+    { id: 'job-connector-poller', title: 'job-connector-poller', subtitle: 'Cron */5 * * * * (wakes engine)', x: 274, y: 384, w: 204, h: 52, statusColor: 'var(--info-fg)' },
+    { id: 'job-flexera', title: 'job-flexera-*', subtitle: 'Cases */30m, release notes daily', x: 274, y: 448, w: 204, h: 52, statusColor: 'var(--info-fg)' },
+    { id: 'ca-pdf-renderer', title: 'ca-pdf-renderer', subtitle: 'Gotenberg HTML to PDF (:3000)', x: 274, y: 512, w: 204, h: 52, statusColor: 'var(--info-fg)' },
 
     // Zone 3: Shared Data & Secret Vault (x=532)
     { id: 'postgres', title: 'PostgreSQL 16', subtitle: 'shared | samsync | orbit | platform', x: 534, y: 150, w: 200, h: 86, statusColor: dbColor },
-    { id: 'secret-vault', title: 'IConnectorSecretStore', subtitle: 'AES-256-GCM (Dev) / Key Vault (Ent)', x: 534, y: 54, w: 200, h: 74, statusColor: 'var(--accent)' },
+    { id: 'secret-vault', title: 'IConnectorSecretStore', subtitle: 'AES-256-GCM / Key Vault (optional)', x: 534, y: 54, w: 200, h: 74, statusColor: 'var(--accent)' },
+    { id: 'storage', title: 'Blob Storage', subtitle: 'docs | imports | attachments', x: 534, y: 258, w: 200, h: 62, statusColor: 'var(--info-fg)' },
 
     // Zone 4: External Platforms (x=780)
-    { id: 'external-apis', title: 'External Platforms', subtitle: 'ServiceNow | Snow | Aternity | Flexera', x: 774, y: 54, w: 184, h: 112, statusColor: 'var(--info-fg)' },
+    { id: 'external-apis', title: 'External Platforms', subtitle: 'ServiceNow | Snow | Flexera | email', x: 774, y: 54, w: 184, h: 112, statusColor: 'var(--info-fg)' },
+
+    // Monitoring strip across the bottom
+    { id: 'log-analytics', title: 'Log Analytics + alerts (log-samsyncorbit-{env})', subtitle: 'Every app and job logs here; metric alerts and a log cap warning from monitoring.bicep', x: 24, y: 586, w: 934, h: 54, statusColor: 'var(--info-fg)' },
   ];
 
   const renderNode = (n: NodePos) => {
@@ -112,7 +118,7 @@ export const TopologyDiagram: React.FC<TopologyDiagramProps> = ({
   return (
     <div className="diagram-frame">
       <svg
-        viewBox="0 0 980 456"
+        viewBox="0 0 980 656"
         className="diagram-svg"
         role="img"
         aria-label="Platform container architecture and network boundaries diagram"
@@ -135,12 +141,12 @@ export const TopologyDiagram: React.FC<TopologyDiagramProps> = ({
           ZONE 1 · EXTERNAL INGRESS (HTTPS)
         </text>
 
-        <rect x="256" y="16" width="240" height="430" rx="12" fill="var(--surface-alt)" stroke="var(--border)" />
+        <rect x="256" y="16" width="240" height="558" rx="12" fill="var(--surface-alt)" stroke="var(--border)" />
         <text x="270" y="37" fill="var(--accent)" fontSize="11" fontWeight="600">
           ZONE 2 · INTERNAL ACA MESH
         </text>
 
-        <rect x="518" y="16" width="232" height="240" rx="12" fill="var(--surface-alt)" stroke="var(--border)" />
+        <rect x="518" y="16" width="232" height="318" rx="12" fill="var(--surface-alt)" stroke="var(--border)" />
         <text x="532" y="37" fill="var(--green-fg)" fontSize="11" fontWeight="600">
           ZONE 3 · DATA &amp; SECRET VAULT
         </text>
@@ -177,25 +183,31 @@ export const TopologyDiagram: React.FC<TopologyDiagramProps> = ({
         <path d="M 478 410 L 494 410 L 494 98 L 482 98" fill="none" stroke="var(--info-fg)" strokeWidth="1.4" strokeDasharray="4 3" markerEnd="url(#arrow-muted)" />
 
         {/* notify -> postgres */}
-        <path d="M 478 338 L 634 338 L 634 240" fill="none" stroke="var(--muted)" strokeWidth="1.3" markerEnd="url(#arrow-muted)" />
+        <path d="M 478 330 L 522 330 L 522 228 L 530 228" fill="none" stroke="var(--muted)" strokeWidth="1.3" markerEnd="url(#arrow-muted)" />
+
+        {/* flexera jobs -> auto-engine (joins the poller line) */}
+        <path d="M 478 474 L 494 474 L 494 410" fill="none" stroke="var(--info-fg)" strokeWidth="1.4" strokeDasharray="4 3" />
 
         {nodes.map(renderNode)}
 
         {/* Legend bar */}
-        <text x="534" y="294" fill="var(--text-secondary)" fontSize="11" fontWeight="600">
+        <text x="534" y="370" fill="var(--text-secondary)" fontSize="11" fontWeight="600">
           Boundary Rules (Click any node to inspect)
         </text>
-        <text x="534" y="314" fill="var(--muted)" fontSize="10.5">
-          • Only ca-auto-engine initiates external connector HTTPS calls
+        <text x="534" y="390" fill="var(--muted)" fontSize="10.5">
+          • Only ca-auto-engine polls; Flexera jobs send it what they read
         </text>
-        <text x="534" y="332" fill="var(--muted)" fontSize="10.5">
-          • Only ca-admin writes connector secrets; ca-auto-engine reads them
+        <text x="534" y="408" fill="var(--muted)" fontSize="10.5">
+          • Only ca-admin writes secrets; engines and cases job read them
         </text>
-        <text x="534" y="350" fill="var(--muted)" fontSize="10.5">
-          • SamSync &amp; ORBIT have zero secret access; read shared.* &amp; enqueue jobs
+        <text x="534" y="426" fill="var(--muted)" fontSize="10.5">
+          • SAMSync &amp; ORBIT see no secrets; ORBIT talks only to PostgreSQL
         </text>
-        <text x="534" y="368" fill="var(--muted)" fontSize="10.5">
-          • job-connector-poller wakes Dev minReplicas=0 engine every 5 minutes
+        <text x="534" y="444" fill="var(--muted)" fontSize="10.5">
+          • job-connector-poller wakes the engine every 5 minutes
+        </text>
+        <text x="534" y="462" fill="var(--muted)" fontSize="10.5">
+          • Nothing is sent to ServiceNow: outbound jobs end as NotSent
         </text>
       </svg>
     </div>
@@ -287,10 +299,10 @@ export const DatabaseSchemaDiagram: React.FC<DatabaseSchemaDiagramProps> = ({
           NO DIRECT CROSS-SCHEMA FKs
         </text>
 
-        {schemaCard('shared', 'shared.* (30 tables + views)', 'accounts · cases · renewals · document versions', 270, 22, 340, 86, 'var(--green-fg)')}
-        {schemaCard('samsync', 'samsync.* (20 tables)', 'documents · tasks · calendar · activities', 28, 142, 276, 80, 'var(--info-fg)')}
-        {schemaCard('orbit', 'orbit.* (9 tables)', 'platform_checks · signals · metrics_daily · qbr', 576, 142, 276, 80, 'var(--amber-fg)')}
-        {schemaCard('platform', 'platform.* (10 tables)', 'connection_secrets (isolated) · outbound_sync_jobs · test_logs', 250, 230, 380, 72, 'var(--accent)')}
+        {schemaCard('shared', 'shared.* (29 tables)', 'accounts · contacts · cases · renewals · connections', 270, 22, 340, 86, 'var(--green-fg)')}
+        {schemaCard('samsync', 'samsync.* (13 tables)', 'documents · consultancy · calendar · activities', 28, 142, 276, 80, 'var(--info-fg)')}
+        {schemaCard('orbit', 'orbit.* (6 tables + 2 views)', 'platform_checks · signals · metrics_daily · settings', 576, 142, 276, 80, 'var(--amber-fg)')}
+        {schemaCard('platform', 'platform.* (14 tables)', 'connection_secrets · rules · app_events · outbound (not sent)', 250, 230, 380, 72, 'var(--accent)')}
       </svg>
     </div>
   );
@@ -335,11 +347,11 @@ export const SecurityBoundaryDiagram: React.FC = () => (
       <rect x="18" y="146" width="430" height="80" rx="10" fill="var(--surface-alt)" stroke="var(--accent)" />
       <text x="34" y="172" fill="var(--text)" fontSize="12.5" fontWeight="600">IConnectorSecretStore Vault Isolation</text>
       <text x="34" y="191" fill="var(--text-secondary)" fontSize="10.5">Dev ($0): AES-256-GCM + 12B random nonce + connection_id AAD</text>
-      <text x="34" y="209" fill="var(--text-secondary)" fontSize="10.5">Ent: Azure Key Vault (miAdminApi = Officer, miAutoEngine = User)</text>
+      <text x="34" y="209" fill="var(--text-secondary)" fontSize="10.5">Optional Key Vault (miAdminApi = Officer, engines = User); off today</text>
 
       <rect x="472" y="146" width="430" height="80" rx="10" fill="var(--surface-alt)" stroke="var(--red-fg)" />
       <text x="488" y="172" fill="var(--red-fg)" fontSize="12.5" fontWeight="600">Least-Privilege App Isolation</text>
-      <text x="488" y="191" fill="var(--text-secondary)" fontSize="10.5">role_samsync_api, role_orbit_api, role_bi_ro, PUBLIC -&gt; REVOKED</text>
+      <text x="488" y="191" fill="var(--text-secondary)" fontSize="10.5">Grants revoke secrets from app, BI &amp; PUBLIC roles (apps use admin login, #37)</text>
       <text x="488" y="209" fill="var(--text-secondary)" fontSize="10.5">Browser receives hasCredentials + secretHint (e.g. ••••7a2f) only</text>
 
       {/* Arrows */}

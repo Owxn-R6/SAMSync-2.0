@@ -50,7 +50,7 @@
 /* HOT customers, from SAMSync. The colour is SAMSync's level (red, amber or green), and red glows gently */
 .hottag { display: inline-block; margin-left: 7px; padding: 1px 6px; border-radius: 99px; font-family: inherit; font-size: 9.5px; font-weight: 800; letter-spacing: .06em; vertical-align: 2px; color: #fff; background: var(--red); }
 .hottag.a { background: var(--amber); } .hottag.g { background: var(--green); }
-.hottag.r { box-shadow: 0 0 0 1px rgba(229,72,77,.35), 0 0 12px rgba(229,72,77,.35); }
+.hottag.r { box-shadow: 0 0 0 1px rgba(229,72,77,.35), 0 0 12px rgba(229,72,77,.35); } .hottag.a { box-shadow: 0 0 0 1px rgba(255,176,46,.4), 0 0 13px rgba(255,140,40,.5); } .hottag.g { box-shadow: 0 0 10px rgba(47,163,107,.4); }
 .door.hotdoor { border-color: color-mix(in srgb, var(--red) 40%, var(--line)); }
 /* The door has warm light along the bottom, and sparks that drift up and go out. Only position and see-through-ness move, so it costs a laptop nothing */
 .door.hotdoor { position: relative; overflow: hidden; background: linear-gradient(0deg, rgba(255,110,40,.13), rgba(229,72,77,.04) 70%), var(--surface); }

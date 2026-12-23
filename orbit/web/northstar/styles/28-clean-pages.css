@@ -14,10 +14,13 @@
 .cl-row:hover { background: var(--hover); } .cl-row:focus-visible { outline: 2px solid var(--pink); outline-offset: -2px; }
 .cl-why { flex: 1; min-width: 0; } .cl-why b { font-size: 16.5px; font-weight: 650; line-height: 1.25; } .cl-why small { display: block; margin-top: 3px; font-size: 14px; line-height: 1.4; color: var(--text-2); }
 .cl-row .chev { color: var(--muted); font-size: 18px; transition: transform .18s var(--ease); } .cl-row:hover .chev { transform: translateX(3px); }
-.cl-row .sc.sc { min-width: 56px; padding: 7px 13px; font-size: 15px; color: var(--text); background: color-mix(in srgb, var(--mid) 22%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mid) 52%, transparent); }
+.cl-row .sc.sc { min-width: 56px; padding: 7px 13px; font-size: 15px; }
+/* A score as a bar and a pill (scoreBar in pages/customer/fixes.js) */
+.cl-bar { display: flex; align-items: center; gap: 12px; } .cl-bar .hbar { flex: none; width: 56px; margin: 0; } .cl-row .cl-bar { gap: 18px; } .cl-row .cl-bar .hbar { width: clamp(70px, 11vw, 150px); }
+@media (max-width: 760px) { .cl-row .cl-bar .hbar { display: none; } }
 .cl-more { display: block; width: 100%; margin-top: 2px; padding: 15px; border-radius: 14px; font-weight: 600; text-align: center; color: var(--text-2); } .cl-more:hover { background: var(--hover); color: var(--text); }
 .cl-back { padding: 14px 16px; font-weight: 600; color: var(--text-2); } .cl-back:hover { color: var(--text); } :is(.cl-more, .cl-back):focus-visible { outline: 2px solid var(--pink); outline-offset: -2px; border-radius: 14px; }
-.cl-calm { text-align: center; } .cl-calm h2 { padding-top: 34px; font-size: 21px; } .cl-calm > p { margin: 8px auto 22px; max-width: 460px; font-size: 15px; line-height: 1.5; color: var(--text-2); }
+.cl-calm { text-align: center; } .cl-calm h2 { padding-top: 34px; font-size: 21px; } .cl-calm > p { margin: 8px auto 22px; max-width: 460px; text-wrap: balance; font-size: 15px; line-height: 1.5; color: var(--text-2); }
 
 /* ---------- the Ask box: the answer in a sentence, then the few customers behind it ---------- */
 .cl-a { margin: 0; padding: 10px 14px 0; font-size: 22px; font-weight: 650; line-height: 1.28; text-wrap: balance; } .cl-b { margin: 0; padding: 7px 14px 8px; font-size: 15px; line-height: 1.45; color: var(--text-2); } .cl-acts { display: flex; flex-wrap: wrap; gap: 8px; padding: 6px 14px 12px; }

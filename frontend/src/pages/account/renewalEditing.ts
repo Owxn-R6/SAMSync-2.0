@@ -15,7 +15,7 @@ export function newRenewal(account: Account, draft: Account): AccountRenewal {
     dealLength: '1 Year',
     startDate: today,
     endDate: today,
-    licenseCount: draft.deviceCount,
+    licenseCount: draft.deviceCount ?? 0,
     expired: false,
     noticeServed: false,
     note: '',

@@ -153,8 +153,9 @@ export function AccountSummaryTab({ account, draft, patch, canWrite, canBulkEdit
                 className="input"
                 type="number"
                 disabled={!canWrite}
-                value={draft.deviceCount}
-                onChange={(e) => patch({ deviceCount: Number(e.target.value) })}
+                min={0}
+                value={draft.deviceCount ?? ''}
+                onChange={(e) => patch({ deviceCount: e.target.value === '' ? null : Math.max(0, Number(e.target.value)) })}
               />
             </div>
             <div className="form-group">

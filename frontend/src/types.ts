@@ -30,7 +30,8 @@ export interface Account {
   isManagedService: boolean;
   managedServiceType?: string;
   renewalDate?: string;
-  deviceCount: number;
+  /** Empty (null) until someone fills it in (issue #435). */
+  deviceCount: number | null;
   serviceNowId?: string;
   isHotCustomer: boolean;
   hotEscalationLevel?: string;
