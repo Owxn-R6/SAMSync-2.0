@@ -24,6 +24,15 @@
 .thbar, .hbar, .sbar { overflow: visible; background: color-mix(in srgb, var(--text) 8%, transparent); }
 .thbar { height: 9px; border-radius: 99px; } .hbar { height: 7px; border-radius: 99px; } .bh-bar { height: 12px; gap: 5px; } .ps-amt i.fill { height: 9px; margin-top: -4.5px; }
 
+/* Nothing at all out of 10 is the worst there is, so red keeps a point of light at the start instead of an empty groove */
+:is(.thbar, .hbar) .fill.r { min-width: 9px; }
+
+/* The pills with a score in them (thScore) are lit in the same shades. TO CHANGE THEM: here, once. Other files only set their size */
+.pill.sc:is(.r, .a, .g) { color: var(--text); background: linear-gradient(90deg, color-mix(in srgb, var(--lo) 62%, transparent), color-mix(in srgb, var(--mid) 46%, transparent)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mid) 72%, transparent), 0 0 calc(18px * var(--glow)) color-mix(in srgb, var(--mid) 58%, transparent); }
+[data-theme="light"] .pill.sc:is(.r, .a, .g) { background: linear-gradient(90deg, color-mix(in srgb, var(--mid) 34%, transparent), color-mix(in srgb, var(--mid) 20%, transparent)); }
+/* Pills with words in them (Current, End of life, running) have a softer light. KEEP IN STEP: the same as in Present (teams/sam-technical/styles/present.css) */
+:is(.canvas, .ghost) .pill:is(.r, .a, .g):not(.sc) { box-shadow: 0 0 calc(12px * var(--glow)) color-mix(in srgb, currentColor 30%, transparent), inset 0 0 0 1px color-mix(in srgb, currentColor 25%, transparent); }
+
 /* The rings: on a customer's page, in Engagement's panel and in Present (arc in shared/helpers.js) */
 .ring svg { width: 74px; height: 74px; } .ring svg, .ep-ring svg, svg.ps-ring { overflow: visible; }
 .ring .bg { stroke: color-mix(in srgb, var(--text) 8%, transparent); } .arc .win.win { stroke: #fff; filter: none; }
