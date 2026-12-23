@@ -114,13 +114,13 @@ public static class AuthorizationPolicies
             !ctx.User.HasClaim(ApiClientAuthService.AuthTypeClaim, ApiClientAuthService.AuthTypeApiClient)
             && (ctx.User.IsInRole(Roles.Admin) || ctx.User.IsInRole(Roles.Lead))));
 
-        // CJT (Customer Journey) manage the whole customer journey: they create and update everything, but never delete,
-        // retire or reach anything admin-only (owner decision, 23 Dec). ORBIT follows the same rule (OrbitStore.SaveEntry).
+        // CJT (Customer Journey) manage the whole customer journey: they create, update and retire everything, but never
+        // delete or reach anything admin-only (owner decision, 23 Dec). Retiring is soft (SetAccountRetiredAsync keeps the data). ORBIT follows the same rule (OrbitStore.SaveEntry).
         RequireRoleOrScope(options, AccountsRead, Roles.All, "accounts:read");
         RequireRoleOrScope(options, AccountsWrite, [Roles.Admin, Roles.Lead, Roles.Consultant, Roles.Support, Roles.Cjt], "accounts:write");
         // Deleting an account removes it from both apps, so only Admins. Retiring keeps everything for reporting.
         RequireRoleOrScope(options, AccountsDelete, [Roles.Admin], "accounts:delete");
-        RequireRoleOrScope(options, AccountsRetire, [Roles.Admin, Roles.Lead], "accounts:retire");
+        RequireRoleOrScope(options, AccountsRetire, [Roles.Admin, Roles.Lead, Roles.Cjt], "accounts:retire");
         RequireRoleOrScope(options, AccountListsManage, [Roles.Admin, Roles.Lead], "accounts:lists");
         RequireRoleOrScope(options, ActivitiesDelete, [Roles.Admin, Roles.Lead, Roles.Consultant, Roles.Support], "accounts:write");
 

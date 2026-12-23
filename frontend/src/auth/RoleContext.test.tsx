@@ -51,11 +51,11 @@ describe('signing out', () => {
     expectOnlyPreferences();
   });
 
-  it('lets CJT create and update everything, but never delete, retire or administer', () => {
+  it('lets CJT create, update and retire everything, but never delete or administer', () => {
     const cjt = api.roleMatrix.CJT;
-    for (const p of ['accounts:write', 'consultancy:write', 'tasks:write', 'documents:write', 'cases:write', 'mappings:write', 'calendar:write'] as const)
+    for (const p of ['accounts:write', 'accounts:retire', 'consultancy:write', 'tasks:write', 'documents:write', 'cases:write', 'mappings:write', 'calendar:write'] as const)
       expect(cjt).toContain(p);
-    for (const p of ['accounts:retire', 'accounts:delete', 'cases:delete', 'accounts:lists', 'users:manage', 'automation:manage', 'calendar:manage', 'pages:edit', 'dataquality:read', 'escalations:read'] as const)
+    for (const p of ['accounts:delete', 'cases:delete', 'accounts:lists', 'users:manage', 'automation:manage', 'calendar:manage', 'pages:edit', 'dataquality:read', 'escalations:read'] as const)
       expect(cjt).not.toContain(p);
   });
 });

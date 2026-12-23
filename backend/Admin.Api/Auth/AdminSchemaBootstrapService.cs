@@ -56,24 +56,6 @@ public sealed class AdminSchemaBootstrapService(
         CREATE INDEX IF NOT EXISTS ix_impersonation_handoffs_nonce
             ON shared.impersonation_handoffs (nonce);
 
-        DO $$
-        BEGIN
-            IF to_regclass('samsync.page_overrides') IS NOT NULL THEN
-                INSERT INTO shared.page_overrides (app_key, route_path, title, description, custom_html, updated_by, updated_at)
-                SELECT 'samsync', route_path, title, description, custom_html, updated_by, updated_at
-                FROM samsync.page_overrides
-                ON CONFLICT (app_key, route_path) DO NOTHING;
-            END IF;
-
-            IF to_regclass('samsync.custom_pages') IS NOT NULL THEN
-                INSERT INTO shared.custom_pages (app_key, slug, title, description, html_content, updated_by, updated_at)
-                SELECT 'samsync', slug, title, description, html_content, updated_by, updated_at
-                FROM samsync.custom_pages
-                ON CONFLICT (app_key, slug) DO NOTHING;
-            END IF;
-        END
-        $$;
-
         ALTER TABLE shared.audit_log DROP CONSTRAINT IF EXISTS ck_audit_log_source_app;
         ALTER TABLE shared.audit_log
             ADD CONSTRAINT ck_audit_log_source_app

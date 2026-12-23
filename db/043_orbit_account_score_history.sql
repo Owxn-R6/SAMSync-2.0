@@ -11,7 +11,9 @@
 
 BEGIN;
 
-CREATE OR REPLACE VIEW orbit.account_score_history AS
+-- Dropped first: db/060 adds account_id to this view, and CREATE OR REPLACE cannot drop a column on a re-run. 060 puts it back.
+DROP VIEW IF EXISTS orbit.account_score_history;
+CREATE VIEW orbit.account_score_history AS
 SELECT
     k.key                          AS customer_name,
     d.value ->> 'd'                AS score_date,
