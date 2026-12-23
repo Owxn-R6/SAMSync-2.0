@@ -643,34 +643,6 @@ public sealed record PageStudioStateDto(
     Dictionary<string, PageOverride> Overrides,
     List<CustomPage> CustomPages);
 
-public sealed record SaveApiClientPayload(
-    string Name,
-    string? Description,
-    Dictionary<string, string>? Permissions,
-    bool IsActive = true,
-    string? ExpiresAt = null);
-
-public sealed record ApiClientSummary(
-    string Id,
-    string Name,
-    string Description,
-    string ClientId,
-    string SecretPrefix,
-    Dictionary<string, string> Permissions,
-    List<string> Scopes,
-    bool IsActive,
-    string? ExpiresAt,
-    string? LastUsedAt,
-    string? LastUsedIp,
-    string CreatedByEmail,
-    string CreatedAt,
-    string UpdatedAt);
-
-public sealed record ApiClientSecretResult(
-    ApiClientSummary Client,
-    string ClientId,
-    string ClientSecret);
-
 /// <summary>One spell a customer was HOT, for the HOT Customers page's history. Read-only.</summary>
 public sealed class HotCustomerPeriod
 {
