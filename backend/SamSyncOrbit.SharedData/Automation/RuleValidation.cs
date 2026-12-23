@@ -19,7 +19,9 @@ public static class RuleValidation
     };
 
     /// <param name="hasRecord">The trigger hands the rule a record (an app event), so record actions and "notify the owner" can run.</param>
-    public static string? Validate(string? name, string? conditionsJson, string? actionsJson, string? scheduleCron, bool isBuiltInEscalation = false, bool isInbound = false, bool hasRecord = false)
+    /// <param name="eventType">Issue #30: the event an event rule starts from; null for every other rule. An event rule has a record.</param>
+    public static string? Validate(string? name, string? conditionsJson, string? actionsJson, string? scheduleCron, bool isBuiltInEscalation = false, bool isInbound = false, bool hasRecord = false,
+        string? eventType = null)
     {
         if (string.IsNullOrWhiteSpace(name) || name.Trim().Length > 120)
             return "Rule name is required and must be 120 characters or fewer.";
@@ -32,8 +34,13 @@ public static class RuleValidation
         if (actions?.RootElement.ValueKind != JsonValueKind.Array) return "ActionsJson must be a valid JSON array.";
         if (actions.RootElement.GetArrayLength() > 10) return "A rule can have at most 10 actions.";
 
+        var isEvent = eventType is not null;
+        hasRecord |= isEvent;
+        if (isEvent && !AppEvents.Fields.ContainsKey(eventType!)) return "Choose which event starts the rule.";
+
         var recordFields = new List<IReadOnlyDictionary<string, RuleFilter.Kind>>();
         if (isBuiltInEscalation) recordFields.Add(RuleFilter.Escalation);
+        if (isEvent) recordFields.Add(AppEvents.Fields[eventType!]);
         if (isInbound) recordFields.Add(InboundPayload.Fields(InboundPayload.Sample(conditionsJson)));
         foreach (var action in actions.RootElement.EnumerateArray())
         {
@@ -41,6 +48,8 @@ public static class RuleValidation
                 return "A rule started by an API call can only notify, email or call a webhook.";
             if (action.ValueKind != JsonValueKind.Object) return "Each action must be an object.";
             var type = Text(action, "type")?.ToLowerInvariant();
+            if (isEvent && type is "mark_expired_renewals" or "spawn_tasks" or "project_chaser" or "project_closer" or "sync_watermark")
+                return "That action works on all records at once, so an event cannot start it.";
             if (!hasRecord && RecordActions.Contains(type))
                 return $"'{type}' works on the record that starts the rule, so the rule needs an app event trigger.";
             switch (type)
@@ -92,7 +101,7 @@ public static class RuleValidation
             {
                 "sample" => isInbound && prop.Name == "sample" && value.ValueKind == JsonValueKind.Object && value.GetRawText().Length <= 20_000,
                 "includeaccountrollup" or "onlychargeable" or "onlymissingtasks" or "worktype" or "casestaledays" or "hotnotedays"
-                    or "escalateafterdays" or "renewaldays" when isInbound => false,
+                    or "escalateafterdays" or "renewaldays" when isInbound || isEvent => false,
                 "includeaccountrollup" or "onlychargeable" or "onlymissingtasks" => value.ValueKind is JsonValueKind.True or JsonValueKind.False,
                 "worktype" => value.ValueKind == JsonValueKind.String,
                 "casestaledays" or "hotnotedays" or "escalateafterdays" =>
