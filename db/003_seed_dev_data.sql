@@ -103,8 +103,8 @@ ON CONFLICT (id) DO NOTHING;
 -- 6. SAMSync Profile, Consultancy, Document & Master Server Samples
 INSERT INTO samsync.account_profiles (account_id, platform_lookup_id, platform_location_lookup_id, customer_type, is_managed_service, managed_service_type, is_hot_customer, device_count, next_renewal_date, sam_support_user_id, intel_analyst_user_id)
 VALUES
-    ('33333333-3333-3333-3333-333333333101', '22222222-2222-2222-2222-222222222101', '22222222-2222-2222-2222-222222222104', 'Platform', true, 'Managed Atlas', false, 4120, '2028-03-31', '11111111-1111-1111-1111-111111111104', '11111111-1111-1111-1111-111111111102'),
-    ('33333333-3333-3333-3333-333333333102', '22222222-2222-2222-2222-222222222102', '22222222-2222-2222-2222-222222222103', 'Platform', true, 'Hosted SLM',    true,  1790, '2027-01-14', '11111111-1111-1111-1111-111111111104', '11111111-1111-1111-1111-111111111102')
+    ('33333333-3333-3333-3333-333333333101', '22222222-2222-2222-2222-222222222101', '22222222-2222-2222-2222-222222222104', 'Platform', true, 'Tier 1',        false, 4120, '2028-03-31', '11111111-1111-1111-1111-111111111104', '11111111-1111-1111-1111-111111111102'),
+    ('33333333-3333-3333-3333-333333333102', '22222222-2222-2222-2222-222222222102', '22222222-2222-2222-2222-222222222103', 'Platform', true, 'Tier 2',        true,  1790, '2027-01-14', '11111111-1111-1111-1111-111111111104', '11111111-1111-1111-1111-111111111102')
 ON CONFLICT (account_id) DO NOTHING;
 
 INSERT INTO samsync.consultancy_projects (id, account_id, consultant_user_id, project_name, status_code, work_type_code, estimated_hours, is_chargeable, is_invoiced, revenue, gross_profit, order_ref)
