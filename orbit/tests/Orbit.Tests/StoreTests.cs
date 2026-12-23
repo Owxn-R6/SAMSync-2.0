@@ -91,6 +91,11 @@ static class StoreTests
         Check("closed and the problem gone means it's fixed", Json.Str(kept("Contoso Ltd", crm), "check") == "fixed" && !kept("Contoso Ltd", crm).ContainsKey("gone"));
         reading("Contoso Ltd", at.AddDays(1), 5, 80, new[] { crm }); n = s.FollowCases(at);
         Check("if it comes back later that's a new problem, with a new case", n == 0 && Json.Str(kept("Contoso Ltd", crm), "check") == "fixed" && raise("Contoso Ltd", crm).Ok);
+        // Team Day (22 Dec 2026): the page only keeps the newest case for each problem, but all of them were raised
+        ask(ann, new object[] { "op", "teamday", "token", anns }); var counted = ((System.Collections.IEnumerable)((Dictionary<string, object>)Json.Read(raw))["raised"]).Cast<System.Collections.IEnumerable>().Select(c => c.Cast<object>().Select(x => x as string).ToArray()).ToList();
+        int newest = Json.Dict((Dictionary<string, object>)Json.Dict((Dictionary<string, object>)Json.Read(work.Kept), "data"), "raised").Values.OfType<Dictionary<string, object>>().Sum(c => c.Count);
+        Check("Team Day counts every case ORBIT raised, even ones a newer case has replaced", counted.Count == newest + 2 && counted.Count(c => c[2] == "fixed") == 1 && counted.Count(c => c[2] == "still") == 1);
+        Check("with the days they were raised and closed, and nothing else about them", counted.All(c => c.Length == 3 && Regex.IsMatch(c[0], "^\\d{4}-\\d\\d-\\d\\d$") && (c[1] == "" || Regex.IsMatch(c[1], "^\\d{4}-\\d\\d-\\d\\d$"))) && counted.Any(c => c[1] == "") && !raw.Contains("CS0"));
 
         // Their own target decides whether too few devices are reporting, whatever the reading thought
         reading("Contoso Ltd", at.AddDays(1), 5, 80, new string[0]); Check("80% reporting is fine against 70%", raise("Contoso Ltd", "coverage|inventory").Code == "gone");
@@ -253,6 +258,9 @@ static class StoreTests
         Check("a customer with no scores yet, or that isn't there, has an empty list", ask(new object[] { "op", "history", "token", token, "key", "Nobody Ltd" }).Ok && raw.Contains("\"days\":[]") && ask(new object[] { "op", "history", "token", token }).Ok && raw.Contains("\"days\":[]"));
         Check("nobody sees them without signing in", ask(new object[] { "op", "history", "token", "made-up", "key", "Northwind Ltd" }).Code == "signin" && !raw.Contains("days"));
         ask(new object[] { "op", "sync", "token", token, "rev", 0 }); Check("they aren't sent with everything else", raw.Contains("Northwind Ltd") && !raw.Contains("2026-12-14\""));
+        for (int i = 2; i < 5; i++) s.TakeStored(new List<StoredReading> { read(monday.AddDays(i), i == 4 ? 120 : 380) }, engine.ScoreStored, monday.AddDays(i));
+        ask(new object[] { "op", "teamday", "token", token }); var moved = Json.List(Json.Dict((Dictionary<string, object>)Json.Read(raw), "scores"), "Northwind Ltd");
+        Check("Team Day gets only the days a score changed", string.Join(" ", moved.Select(d => Json.Str(d, "d"))) == "2026-12-14 2026-12-15 2026-12-18");
     }
 
     // Team colours (22 Dec 2026: only an admin can see or change them)

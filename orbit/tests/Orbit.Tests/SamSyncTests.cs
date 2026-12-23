@@ -8,7 +8,7 @@ using static Program;
 
 static class SamSyncTests
 {
-    class Feed : ISamSyncFeed { public Dictionary<string, object> Latest { get; set; } }
+    class Feed : ISamSyncFeed { public Dictionary<string, object> Latest { get; set; } public Dictionary<string, object> Year { get; set; } }
     class Nowhere : ISavedWork
     {
         public bool KeepsLog { get { return true; } }
@@ -18,8 +18,35 @@ static class SamSyncTests
     static List<object[]> Rows(params object[][] r) { return r.ToList(); }
     static List<Dictionary<string, object>> Customers(Dictionary<string, object> d) { return Json.List(d, "customers"); }
 
+    // Team Day (22 Dec 2026): a year of cases and projects, and what the page is given to count
+    static void Year()
+    {
+        Section("The year Team Day counts");
+        var now = new DateTime(2026, 12, 22, 9, 0, 0, DateTimeKind.Utc);
+        Func<string, string, string, string, string, object[]> project = (id, name, what, booked, status) => new object[] { id, name, what, "Onboarding", "Carl Consultant", booked, status };
+        var projects = Rows(project("a1", "Fabrikam Ltd", "Second", "2026-11-02", "New"), project("a1", "Fabrikam Ltd", "First", "2026-08-03", "Completed"), project("a2", "Contoso Ltd", "Now", "2026-10-01", "InProgress"), project("a2", "Contoso Ltd", "Years ago", "2023-02-01", "Completed"),
+            project("a3", "Alpine Ski House", "No date yet", null, "New"), project("a4", "Litware Inc", "Has a date", "2026-09-01", "New"), project("a4", "Litware Inc", "Has none", null, "Completed"), project("a5", "Proseware", "Called off", "2026-09-01", "Cancelled"), project("a6", "Tailspin Toys", "Snow", "2026-12-01", "AwaitingSignOff"));
+        var cases = Rows(new object[] { "id1", "2026-12-01", "2026-12-04" }, new object[] { "id2", "2026-12-02", "" }, new object[] { "id3", null, "" });
+        var y = SamSyncCustomers.BuildYear(cases, projects, now); var first = (List<object[]>)y["projects"];
+        Check("a customer is new from the first project they ever had, so a later one never makes them new again", string.Join("|", first.Select(p => p[0] + " " + p[1] + " " + p[4])) == "Fabrikam Ltd First 2026-08-03|Tailspin Toys Snow 2026-12-01");
+        Check("with whether it's finished, and who did it", (bool)first[0][5] && !(bool)first[1][5] && (string)first[0][3] == "Carl Consultant");
+        Check("a project with no booked date could have been their first, so those customers are counted apart", (int)y["undated"] == 2);
+        Check("a case with no date can't be counted", ((List<object[]>)y["cases"]).Count == 2);
+        var none = SamSyncCustomers.BuildYear(null, null, now); Check("what ORBIT can't read is missing, never empty", none["cases"] == null && none["projects"] == null);
+
+        var feed = new Feed(); var store = new OrbitStore(new Nowhere(), "samsync") { SamSync = feed }; var ann = new Visitor { Id = "samsync:ann", Email = "ann@x.example", Name = "ann", Role = "ReadOnly", Team = "SAM Technical" }; string said = "";
+        Func<object[], Answer> ask = q => { said = store.Handle(Json.Write(With(q)), ann); return new Answer(said); };
+        string t = ask(new object[] { "op", "enter" }).Text("token"); var a = ask(new object[] { "op", "teamday", "token", t });
+        Check("before SAMSync has been read, Team Day is told so", a.Ok && a["cases"] == null && a["projects"] == null);
+        feed.Year = y; a = ask(new object[] { "op", "teamday", "token", t });
+        Check("then it has the dates to count, and nothing that says which case is which", a.Size("cases") == 2 && a.Size("projects") == 2 && !said.Contains("id1"));
+        Check("nobody sees it without signing in", ask(new object[] { "op", "teamday", "token", "made-up" }).Code == "signin" && !said.Contains("Fabrikam"));
+        feed.Latest = new Dictionary<string, object> { { "v", 1 }, { "customers", new List<object>() } }; ask(new object[] { "op", "sync", "token", t, "rev", 0 }); Check("and it isn't sent with everything else", !said.Contains("Fabrikam") && !said.Contains("undated"));
+    }
+
     public static void Run()
     {
+        Year();
         Section("Customers from SAMSync");
         var now = new DateTime(2026, 12, 15, 9, 0, 0, DateTimeKind.Utc);
         var accounts = Rows(new object[] { "a1", "Fabrikam Ltd", "ACC0020001", "Sam Hill", true, false }, new object[] { "a2", "Alpine Ski House", "", "", true, false },

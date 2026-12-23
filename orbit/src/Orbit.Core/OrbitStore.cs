@@ -19,6 +19,7 @@
 //    data            the shared work, one list for each name in Stores below, plus health. Everyone signed in gets all of it, so nothing secret goes here
 //    packs           each customer's review packs, the latest few, in full. data.packs has the short version for the pages (ReviewPack.Short)
 //    history         each customer's daily score, for the trend
+//    raisedPast      the dates of cases ORBIT raised that a newer one for the same problem has replaced, for Team Day (TeamDay)
 //    log             who changed what, the latest 2,000 lines. In the shared database the log is shared.audit_log instead
 using System;
 using System.Collections;
@@ -153,6 +154,7 @@ public class OrbitStore
         // One customer's score for each day ORBIT has one, oldest first, for How it got here on their page. Not sent with everything else, because it's long and rarely looked at.
         // Anyone signed in may look, as they can see today's score anyway
         if (op == "history") { a["days"] = Json.List(Bag(db, "history"), Str(q, "key")); return; }
+        if (op == "teamday") { TeamDay(a); return; }
         // What's New on the Briefing: the newest update this person has seen (an id from whats-new.js), so newer ones show as New on any computer.
         // Only about themselves, so look-only accounts can do it too. Ids are a date then a short name: 2026-12-15-switcher
         if (op == "news.seen")
@@ -443,7 +445,7 @@ public class OrbitStore
         // was: what the page thinks it's replacing. If somebody else has changed it since, stop rather than undo theirs
         object was, now; Bag(data, store).TryGetValue(key, out now);
         if (q.TryGetValue("was", out was) && !Same(was, now)) throw new Refused("again", "Somebody else changed that first. Have another look, then try again.");
-        if (store == "cust" && value == null) { foreach (var s in Stores.Where(x => x != "looks")) Bag(data, s).Remove(key); Bag(data, "packs").Remove(key); Bag(db, "packs").Remove(key); }   // removing a customer takes everything saved about them too
+        if (store == "cust" && value == null) { foreach (var s in Stores.Where(x => x != "looks")) Bag(data, s).Remove(key); Bag(data, "packs").Remove(key); Bag(db, "packs").Remove(key); Bag(db, "raisedPast").Remove(key); }   // removing a customer takes everything saved about them too
         else if (value == null) Bag(data, store).Remove(key);
         else Bag(data, store)[key] = value;
         // Their own target or window changed: their score changes with it, here and in SAMSync
@@ -578,7 +580,7 @@ public class OrbitStore
                 int before = Rev; var raised = Bag(Data, "raised"); var old = Json.Dict(Json.Dict(raised, key), issue);
                 var c = new Dictionary<string, object> { { "number", got.Number }, { "id", got.Id }, { "title", n.Title }, { "priority", n.Priority }, { "contact", n.Contact }, { "group", n.Group }, { "issue", issue }, { "raisedAt", Now() }, { "by", Str(me, "name") }, { "closedAt", "" }, { "check", "" } };
                 Copy(got, c);
-                if (old != null && Str(old, "id") != "" && Str(old, "id") != got.Id) c["before"] = List(old, "before").Concat(new[] { Str(old, "number") }).Reverse().Take(5).Reverse().ToList();
+                if (old != null && Str(old, "id") != "" && Str(old, "id") != got.Id) { c["before"] = List(old, "before").Concat(new[] { Str(old, "number") }).Reverse().Take(5).Reverse().ToList(); KeepPast(key, old); }
                 Bag(raised, key)[issue] = c;
                 Log(me, "CaseRaised", (linked ? "Linked " : "Raised ") + got.Number + " for " + key, key);
                 Commit(true);
@@ -672,6 +674,35 @@ public class OrbitStore
     List<KeyValuePair<string, Dictionary<string, object>>> Raised()
     {
         return Bag(Data, "raised").Where(w => w.Value is Dictionary<string, object>).SelectMany(w => ((Dictionary<string, object>)w.Value).Values.OfType<Dictionary<string, object>>().Where(c => Str(c, "id") != "").Select(c => new KeyValuePair<string, Dictionary<string, object>>(w.Key, c))).ToList();
+    }
+
+    // ------------------------------------------------------------ Team Day (team-day.js)
+    // A case for the same problem takes the old one's place in data.raised, so the old one's dates are kept here. Without them, a year of cases would come out short
+    void KeepPast(string key, Dictionary<string, object> old)
+    {
+        DateTime since = DateTime.UtcNow.AddDays(-400);
+        Bag(db, "raisedPast")[key] = Json.List(Bag(db, "raisedPast"), key).Where(x => Date(x, "raisedAt") > since).Concat(new[] { new Dictionary<string, object> { { "id", Str(old, "id") }, { "raisedAt", Str(old, "raisedAt") }, { "closedAt", Str(old, "closedAt") }, { "check", Str(old, "check") } } }).ToList();
+    }
+    // What Team Day counts, for the last year. Sent only when somebody opens it. Anyone signed in may look: it's no more than they can see customer by customer
+    //   scores    each customer's score on the days it changed: { customer: [{ d, s }] }
+    //   raised    the cases ORBIT raised: [day raised, day closed or "", check (see RaiseCase)]. practice: they were raised in the practice ServiceNow
+    //   cases, projects, undated   from SAMSync (SamSyncFeed.cs), without the cases ORBIT raised itself. Null when there's nothing to read them from
+    void TeamDay(Dictionary<string, object> a)
+    {
+        Func<Dictionary<string, object>, string, string> day = (c, k) => { DateTime t = Date(c, k); return Str(c, k) == "" || t == DateTime.MinValue ? "" : TimeZoneInfo.ConvertTimeFromUtc(t.ToUniversalTime(), Uk).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture); };
+        var scores = new Dictionary<string, object>();
+        foreach (var name in Bag(db, "history").Keys.ToList())
+        {
+            var days = Json.List(Bag(db, "history"), name);
+            scores[name] = days.Where((d, i) => i == 0 || Num(d, "s") != Num(days[i - 1], "s")).ToList();
+        }
+        var raised = Raised().Select(x => x.Value).Concat(Bag(db, "raisedPast").Keys.ToList().SelectMany(k => Json.List(Bag(db, "raisedPast"), k))).ToList();
+        a["scores"] = scores; a["practice"] = Cases != null;
+        a["raised"] = raised.Select(c => new object[] { day(c, "raisedAt"), day(c, "closedAt"), Str(c, "check") }).Where(c => (string)c[0] != "").ToList();
+        var year = SamSync == null ? null : SamSync.Year; var ours = new HashSet<string>(raised.Select(c => Str(c, "id")));
+        var cases = year == null ? null : year["cases"] as List<object[]>;
+        a["cases"] = cases == null ? null : cases.Where(c => !ours.Contains((string)c[0])).Select(c => new object[] { c[1], c[2] }).ToList();
+        a["projects"] = year == null ? null : year["projects"]; a["undated"] = year == null ? 0 : year["undated"];
     }
 
     // ------------------------------------------------------------ review packs (ReviewPack.cs)

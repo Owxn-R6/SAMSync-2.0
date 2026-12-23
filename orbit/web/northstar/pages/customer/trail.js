@@ -10,19 +10,22 @@ const dayWords = (d, o = { day: 'numeric', month: 'long' }) => new Date(d).toLoc
 // Their own target or window? Every day was scored with the standard rules, so that the days can be compared with each other (Trend is called before Rescore in OrbitStore.cs)
 const ownRules = (x) => !!x.base && (x.target !== x.base.target || x.days !== x.base.days);
 
-// Each day ORBIT has a score for, oldest first: [{ d: '2026-12-22', s: 72 }]. The last one is always today
-function trailDays(c) {
-  const x = c.th, today = ukDate.format(new Date()), l = (custView().hist || []).filter((h) => h && /^\d{4}-\d\d-\d\d$/.test(h.d) && Number.isFinite(h.s) && h.d < today);
+// Each day ORBIT has a score for, oldest first: [{ d: '2026-12-22', s: 72 }]. The last one is always today. hist: their saved scores, when it isn't for the page that's open (Team Day)
+function trailDays(c, hist = custView().hist || []) {
+  const x = c.th, today = ukDate.format(new Date()), l = hist.filter((h) => h && /^\d{4}-\d\d-\d\d$/.test(h.d) && Number.isFinite(h.s) && h.d < today);
   if (x.samplePast && !l.length) return madeUp(x, today);
-  const now = (custView().hist || []).find((h) => h && h.d === today && Number.isFinite(h.s));
+  const now = hist.find((h) => h && h.d === today && Number.isFinite(h.s));
   return ownRules(x) ? l.concat(now ? { d: today, s: now.s } : l.length ? { d: today, s: l[l.length - 1].s } : []) : l.concat({ d: today, s: x.score });
 }
-// SAMPLE: about five months for a demo customer, the same every time for the same name. It ends in the same week and month as samplePast (book-health.js), so the page never disagrees with itself
-function madeUp(x, today) {
-  let h = 7; for (const ch of x.name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  const t = new Date(today), n = dayNo(today), first = Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), 1) / DAY, l = new Map([[n, x.score], [n - ((t.getUTCDay() + 6) % 7) - 1, x.past.week]]); if (!l.has(first - 1)) l.set(first - 1, x.past.month);
+// SAMPLE: a year for a demo customer, the same every time for the same name. It ends in the same week and month as samplePast (book-health.js), so the page never disagrees with itself
+const madeUp = (x, today) => madeUpLine(x.name, x.score, x.past.week, x.past.month, today);
+// Any made-up score: name picks the line, and it ends at now, by way of week (last Sunday) and month (the last day of last month). Team Day uses it for engagement too
+function madeUpLine(name, now, week, month, today) {
+  let h = 7; for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  const t = new Date(today), n = dayNo(today), first = Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), 1) / DAY, sun = n - ((t.getUTCDay() + 6) % 7) - 1, l = new Map([[n, now], [sun, week]]); if (!l.has(first - 1)) l.set(first - 1, month);
+  if (sun - first > 8) l.set(Math.round((sun + first) / 2), Math.round((week + month) / 2));   // halfway, so a month isn't one big jump
   let at = Math.min(...l.keys()), s = l.get(at);
-  for (let i = 0; i < 8; i++) { h = (Math.imul(h, 1103515245) + 12345) >>> 0; at -= 9 + ((h >>> 8) % 17); s = Math.min(97, Math.max(12, s + ((h >>> 16) % 19) - 9)); l.set(at, s); }
+  while (at > n - 366) { h = (Math.imul(h, 1103515245) + 12345) >>> 0; at -= 9 + ((h >>> 8) % 17); s = Math.min(97, Math.max(12, s + ((h >>> 16) % 19) - 10)); l.set(at, s); }
   return [...l].sort((a, b) => a[0] - b[0]).map(([d, v]) => ({ d: dayOn(d), s: v }));
 }
 

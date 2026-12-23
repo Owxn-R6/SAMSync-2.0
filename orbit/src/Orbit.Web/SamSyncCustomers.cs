@@ -5,6 +5,7 @@
 //   shared.accounts, contacts, account_products + products, account_identifiers, account_renewals   ORBIT's database role can read these now
 //   samsync.account_profiles + lookup_catalog   the customer's type, main platform, devices and their people (Intelligence analyst, SAM support, L3, ITXM)
 //   samsync.consultancy_projects                each project and its consultant
+//   shared.cases + consultancy_projects again   once an hour, the last year of them, for Team Day (Year)
 // The two samsync ones need read access: db/018 grants it to role_orbit_api, and in Azure ORBIT currently uses SAMSync's own login. Without it they're skipped, access says
 // so, and the Data check page under Sources shows it. Once granted they fill in at the next read, with no change here.
 // Plan and field list: the "SAMSync to ORBIT data bridge" doc
@@ -17,10 +18,11 @@ using Npgsql;
 
 public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
 {
-    public static readonly TimeSpan Every = TimeSpan.FromMinutes(5);
+    public static readonly TimeSpan Every = TimeSpan.FromMinutes(5), EveryYear = TimeSpan.FromHours(1);
     readonly NpgsqlDataSource data;
     readonly Timer timer;
-    Dictionary<string, object> latest;
+    Dictionary<string, object> latest, year;
+    DateTime yearAt;
     int v, busy;
 
     public SamSyncCustomers(NpgsqlDataSource data, bool start = true)
@@ -29,6 +31,7 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
         if (start) timer = new Timer(_ => Read(), null, TimeSpan.FromSeconds(5), Every);
     }
     public Dictionary<string, object> Latest { get { return Volatile.Read(ref latest); } }
+    public Dictionary<string, object> Year { get { return Volatile.Read(ref year); } }
     public void Dispose() { if (timer != null) timer.Dispose(); }
 
     // One read. A failed one keeps the customers from the last good read, and says it failed. The reason is a code only: an error's text could hold a customer's name
@@ -52,6 +55,14 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
             }
             next["v"] = Interlocked.Increment(ref v);
             Volatile.Write(ref latest, next);
+            // Apart from the read above, so that a problem here never costs anybody their customers. It keeps the last good one and tries again in 5 minutes
+            if (DateTime.UtcNow - yearAt >= EveryYear)
+                try
+                {
+                    using (var db = data.OpenConnection()) Volatile.Write(ref year, BuildYear(Maybe(db, YearCases), Maybe(db, YearProjects), DateTime.UtcNow));
+                    yearAt = DateTime.UtcNow;
+                }
+                catch (Exception) { }
         }
         finally { Volatile.Write(ref busy, 0); }
     }
@@ -96,6 +107,18 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
         + " WHERE p.archived_at IS NULL";
     const string Projects = "SELECT cp.account_id::text, cp.project_name, cp.status_code, cp.work_type_code, u.full_name FROM samsync.consultancy_projects cp"
         + " LEFT JOIN shared.users u ON u.id = cp.consultant_user_id WHERE cp.archived_at IS NULL ORDER BY cp.created_at DESC";
+
+    // SAM Technical's ServiceNow cases from the last 13 months, finished ones too. Days are UK days. Only the dates and ServiceNow's id: no customer, title or person, because Team Day only counts them.
+    // Finished means not active any more (SharedCase.ActiveFor). SAMSync files a cancelled case as Closed, so those count as finished too
+    // CAREFUL: a case only gets its finish date if the ServiceNow connection's filter in the admin console lets finished cases through. With active=true in it, they'd look open for ever
+    const string YearCases = "SELECT COALESCE(c.servicenow_case_id, ''), to_char(c.opened_at AT TIME ZONE 'Europe/London', 'YYYY-MM-DD'),"
+        + " CASE WHEN c.is_active THEN '' ELSE to_char(COALESCE(c.resolved_at, c.closed_at, c.servicenow_updated_at, c.updated_at) AT TIME ZONE 'Europe/London', 'YYYY-MM-DD') END"
+        + " FROM shared.cases c WHERE c.archived_at IS NULL AND NOT c.is_vendor_case AND c.case_source = 'ServiceNow' AND c.assignment_group ILIKE '%SAM Technical%'"
+        + " AND c.opened_at >= now() - interval '13 months'";
+    // Every project, because a customer is only new if there wasn't an earlier one. booked_at is the day the work is booked for. created_at can't stand in for it: that's only when somebody typed it in
+    const string YearProjects = "SELECT cp.account_id::text, a.name, cp.project_name, cp.work_type_code, u.full_name, to_char(cp.booked_at AT TIME ZONE 'Europe/London', 'YYYY-MM-DD'), cp.status_code"
+        + " FROM samsync.consultancy_projects cp JOIN shared.accounts a ON a.id = cp.account_id LEFT JOIN shared.users u ON u.id = cp.consultant_user_id"
+        + " WHERE cp.archived_at IS NULL AND a.archived_at IS NULL";
 
     // A case's own page in ServiceNow, or "" when ORBIT can't be sure of it: the address has to be https and the case's ServiceNow id the usual 32 letters and numbers.
     // With more than one ServiceNow connected there's no telling which one a case is in, so none is given and the page opens it in SAMSync instead
@@ -203,6 +226,20 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
         return new Dictionary<string, object> { { "at", now.ToString("o", CultureInfo.InvariantCulture) }, { "ok", true }, { "error", "" },
             { "access", new Dictionary<string, object> { { "profiles", profiles != null }, { "projects", projects != null }, { "cases", cases != null } } }, { "customers", list },
             { "consultants", (consultants ?? new List<object[]>()).Where(r => s(r[0]) != "").Select(r => new object[] { s(r[0]), s(r[2]) }).ToList() } };
+    }
+
+    // The year for Team Day (what's in it: SamSyncFeed.cs). Separate from the database, so the tests can check it
+    public static Dictionary<string, object> BuildYear(List<object[]> cases, List<object[]> projects, DateTime now)
+    {
+        Func<object, string> s = o => (Convert.ToString(o, CultureInfo.InvariantCulture) ?? "").Trim();
+        var real = (projects ?? new List<object[]>()).Where(r => s(r[1]) != "" && !s(r[6]).StartsWith("cancel", StringComparison.OrdinalIgnoreCase)).GroupBy(r => s(r[0])).ToList();
+        // One project with no date is enough: it may have been their first
+        var known = real.Where(g => g.All(r => s(r[5]) != "")).Select(g => g.OrderBy(r => s(r[5]), StringComparer.Ordinal).First()).ToList();
+        string since = now.AddMonths(-13).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        return new Dictionary<string, object> {
+            { "cases", cases == null ? null : cases.Where(r => s(r[1]) != "").Select(r => new object[] { s(r[0]), s(r[1]), s(r[2]) }).ToList() },
+            { "projects", projects == null ? null : known.Where(r => string.CompareOrdinal(s(r[5]), since) >= 0).OrderBy(r => s(r[5]), StringComparer.Ordinal).Select(r => new object[] { s(r[1]), s(r[2]), s(r[3]), s(r[4]), s(r[5]), Closed.Contains(s(r[6])) }).ToList() },
+            { "undated", real.Count - known.Count } };
     }
 
     static readonly HashSet<string> Closed = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Completed", "Closed", "Cancelled", "Canceled", "Signed off" };
