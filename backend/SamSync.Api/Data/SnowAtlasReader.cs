@@ -56,7 +56,8 @@ public sealed class SnowAtlasReading
 }
 
 public sealed record SnowAtlasAgentVersion(string Version, int Devices);
-public sealed record SnowAtlasExtender(string Name, string? Status, string? Release, string? LastHeartbeat, bool Disabled);
+/// <summary>State: green, amber or red as the connector worked it out when it read Snow Atlas (TechHealth.ExtenderState); null on older readings.</summary>
+public sealed record SnowAtlasExtender(string Name, string? Status, string? Release, string? LastHeartbeat, bool Disabled, string? State = null);
 public sealed record SnowAtlasConnector(string Name, string? Type, string? Kind, string? Settings, string? Sync, string? LastSync, string? Message);
 
 public static class SnowAtlasReader
@@ -119,7 +120,8 @@ public static class SnowAtlasReader
                 : [],
             AgentsNote = Str(r, "agentsNote", 300),
             Extenders = Objects(r["extenders"])
-                .Select(x => new SnowAtlasExtender(Str(x, "name", 120) ?? "Extender", Str(x, "status", 40), Str(x, "release", 20), Str(x, "lastHeartbeat", 40), x["disabled"] is JsonValue dv && dv.TryGetValue<bool>(out var dis) && dis))
+                .Select(x => new SnowAtlasExtender(Str(x, "name", 120) ?? "Extender", Str(x, "status", 40), Str(x, "release", 20), Str(x, "lastHeartbeat", 40), x["disabled"] is JsonValue dv && dv.TryGetValue<bool>(out var dis) && dis,
+                    Str(x, "state", 10) is "green" or "amber" or "red" ? Str(x, "state", 10) : null))
                 .ToList(),
             LatestExtender = Str(r, "latestExtender", 20),
             Connectors = Objects(r["connectors"])

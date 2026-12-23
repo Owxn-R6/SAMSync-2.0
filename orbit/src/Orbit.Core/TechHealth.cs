@@ -54,6 +54,17 @@ public static class TechHealth
     static bool IsUnix(string key) { return key.StartsWith("unix "); }
     static string AgentVer(string key) { return IsUnix(key) ? key.Substring(5) : key; }
     static bool Has(string text, string pattern) { return Regex.IsMatch(text ?? "", pattern, RegexOptions.IgnoreCase); }
+
+    /// <summary>One Extender's RAG: red = not running (switched off, no heartbeat for 24 h or never, or its status says error/stopped),
+    /// amber = running with problems (status says warning/started), green = running. now: when it was read.
+    /// The one rule for every page that colours an Extender (ORBIT, SAMSync's account page, the admin console's read preview).
+    /// KEEP IN STEP: the Extenders part in demo/TechHealth.psm1.</summary>
+    public static string ExtenderState(string status, string lastHeartbeat, bool disabled, DateTime now)
+    {
+        double? beat = HoursSince(lastHeartbeat, now);
+        if (disabled || beat == null || beat > 24 || Has(status, "error|stopped")) return "red";
+        return Has(status, "warning|started") ? "amber" : "green";
+    }
     static string S(int n) { return n == 1 ? "" : "s"; }
 
     // The two newest major.minor releases on at least 5% of all devices are current (full credit), the next one in wide use gets half, anything older none
@@ -171,7 +182,8 @@ public static class TechHealth
                 string name = Json.Str(e, "name"), status = Json.Str(e, "status"), release = Json.Str(e, "release"), says = status == "" ? "not reporting" : status.ToLowerInvariant();
                 double? beat = HoursSince(Json.Str(e, "lastHeartbeat"), now); int? gap = ReleaseGap(release, latest, releasesSeen);
                 // Running is worth 70% of an Extender's points, and its release the other 30%. One release behind is still fine
-                double running = beat == null || beat > 24 || Has(status, "error|stopped") ? 0 : Has(status, "warning|started") ? 0.5 : 1;
+                string state = ExtenderState(status, Json.Str(e, "lastHeartbeat"), false, now);
+                double running = state == "red" ? 0 : state == "amber" ? 0.5 : 1;
                 double upToDate = gap == null || gap <= 1 ? 1 : gap == 2 ? 0.5 : 0;
                 sum += each * (0.7 * running + 0.3 * upToDate);
                 if (running < 1)
@@ -260,7 +272,7 @@ public static class TechHealth
             { "target", target }, { "reportingPct", pct == null ? (object)null : Math.Round(pct.Value, 1) }, { "devices", total }, { "reporting", reporting }, { "days", days }, { "seen", Json.Dict(snap, "seen") }, { "old90", old90 },
             { "measured", (int)possible }, { "parts", parts },
             { "fixes", fixes.OrderByDescending(f => f.Points).Select(f => new Dictionary<string, object> { { "text", f.Text }, { "level", f.Level }, { "points", (int)Math.Round(f.Points * scale) }, { "key", f.Key }, { "title", f.Title } }).ToList() },
-            { "extenders", extenders }, { "connectors", connectors }, { "agents", agents }, { "agentsChecked", Json.Int(snap, "agentsChecked") }, { "agentVersions", versions }, { "agentSupport", support }, { "latestExtender", latest }
+            { "extenders", extenders.Select(x => new Dictionary<string, object>(x) { ["state"] = ExtenderState(Json.Str(x, "status"), Json.Str(x, "lastHeartbeat"), Json.Bool(x, "disabled"), now) }).ToList() }, { "connectors", connectors }, { "agents", agents }, { "agentsChecked", Json.Int(snap, "agentsChecked") }, { "agentVersions", versions }, { "agentSupport", support }, { "latestExtender", latest }
         };
     }
 

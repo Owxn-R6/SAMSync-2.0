@@ -39,12 +39,26 @@ import { PlatformDoors, Trail, VendorDoors } from './VendorCards';
 import { connectionState, isPlatform, platformFor, STATE_TEXT, vendorBySlug } from './vendors';
 import { ReadPreviewOverlay, StepList, TestOutcome } from './SnowAtlasParts';
 import { useOnChange } from '../hooks/useOnChange';
+import { ConnectionListView, ViewSwitch } from './ConnectionListView';
+import { Area, ConnectionsView, groupByArea, loadView, saveView } from './connectionAreas';
 
 const SNOW_ATLAS = 'SnowAtlas';
 
 interface ConnectionsPageProps {
   onToast: (msg: string, kind?: 'info' | 'error') => void;
+  // Keeps the chosen view per admin
+  currentUserId?: string;
 }
+
+interface PollAllResponse {
+  requested: number;
+  succeeded: number;
+  failed: number;
+  skipped: number;
+}
+
+// Stands for "every shown connection" where a connection id goes
+const ALL = 'all';
 
 type ControlPlaneTab = 'connections' | 'datasets' | 'operations';
 
@@ -86,7 +100,7 @@ function statusPillClass(status: string | null | undefined): string {
   }
 }
 
-export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => {
+export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast, currentUserId }) => {
   // Where we are comes from the address: /connections, then a vendor, then one of its platforms, and ?tab= for the tab
   const params = useParams();
   const vendor = vendorBySlug(params.vendor);
@@ -103,6 +117,11 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
   const [search, setSearch] = useState('');
+  const [view, setView] = useState<ConnectionsView>(() => loadView(currentUserId));
+  const changeView = (v: ConnectionsView) => {
+    setView(v);
+    saveView(currentUserId, v);
+  };
 
   // Tab 1: Connections & Credentials + Force Test state
   const [testingId, setTestingId] = useState<string | null>(null);
@@ -129,6 +148,8 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
   const [pollingConnection, setPollingConnection] = useState(false);
   const [pollingDatasetId, setPollingDatasetId] = useState<string | null>(null);
   const [lastPollBanner, setLastPollBanner] = useState<string | null>(null);
+  const [allCustomers, setAllCustomers] = useState(false);
+  const [pollingAll, setPollingAll] = useState(false);
 
   // Dataset modal
   const [datasetModalOpen, setDatasetModalOpen] = useState(false);
@@ -181,7 +202,7 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
   const fetchDatasets = useCallback(
     (connId: string) =>
       adminApi
-        .get<{ datasets: ConnectionDataset[] }>(`/api/connections/${connId}/datasets`)
+        .get<{ datasets: ConnectionDataset[] }>(connId === ALL ? '/api/connections/datasets' : `/api/connections/${connId}/datasets`)
         .then((res) => setDatasets(res.datasets ?? []))
         .catch((err) => onToast(err instanceof ApiError ? err.message : 'Failed to load connection datasets.', 'error'))
         .finally(() => setDatasetsLoading(false)),
@@ -222,10 +243,11 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
   const shown = useMemo(() => (platform ? connections.filter((c) => isPlatform(c, platform)) : connections), [connections, platform]);
   const selectedConnection = shown.find((c) => c.id === pickedConnectionId) ?? shown[0] ?? null;
   const selectedConnectionId = selectedConnection?.id ?? '';
+  const datasetSource = allCustomers ? ALL : selectedConnectionId;
 
-  useOnChange(activeTab === 'datasets' ? selectedConnectionId : null, () => {
+  useOnChange(activeTab === 'datasets' ? datasetSource : null, () => {
     if (activeTab !== 'datasets') return;
-    if (selectedConnectionId) setDatasetsLoading(true);
+    if (datasetSource) setDatasetsLoading(true);
     else setDatasets([]);
   });
   useOnChange(activeTab === 'operations' ? fetchOperations : null, () => {
@@ -238,10 +260,10 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
   }, [fetchConnections, reconnects]);
 
   useEffect(() => {
-    if (activeTab === 'datasets' && selectedConnectionId) {
-      void fetchDatasets(selectedConnectionId);
+    if (activeTab === 'datasets' && datasetSource) {
+      void fetchDatasets(datasetSource);
     }
-  }, [activeTab, selectedConnectionId, fetchDatasets]);
+  }, [activeTab, datasetSource, fetchDatasets]);
 
   useEffect(() => {
     if (activeTab === 'operations') {
@@ -371,6 +393,8 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
   };
 
   const openEditDataset = (ds: ConnectionDataset) => {
+    // The form reads the connection's catalog, so in the all-customers view it switches to the data set's connection
+    setPickedConnectionId(ds.connectionId);
     setEditingDataset(ds);
     setDsKey(ds.datasetKey);
     setDsDisplayName(ds.displayName);
@@ -429,7 +453,7 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
         onToast(`Added dataset "${dsKey}"`);
       }
       setDatasetModalOpen(false);
-      await loadDatasets(selectedConnection.id);
+      await loadDatasets(datasetSource);
     } catch (err) {
       onToast(err instanceof ApiError ? err.message : 'Failed to save dataset.', 'error');
     }
@@ -445,7 +469,7 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
         filterConfigJson: ds.filterConfigJson,
       });
       onToast(`${ds.isEnabled ? 'Disabled' : 'Enabled'} dataset "${ds.datasetKey}"`);
-      if (selectedConnectionId) await loadDatasets(selectedConnectionId);
+      await loadDatasets(datasetSource);
     } catch (err) {
       onToast(err instanceof ApiError ? err.message : 'Dataset update failed.', 'error');
     }
@@ -456,7 +480,7 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
     try {
       await adminApi.del(`/api/connections/datasets/${ds.id}`);
       onToast(`Deleted dataset "${ds.datasetKey}"`);
-      if (selectedConnectionId) await loadDatasets(selectedConnectionId);
+      await loadDatasets(datasetSource);
     } catch (err) {
       onToast(err instanceof ApiError ? err.message : 'Delete dataset failed.', 'error');
     }
@@ -473,7 +497,7 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
         res.succeeded ? `Polled "${ds.datasetKey}" (${res.polledCount} records)` : `Poll ${res.status}: ${res.message}`,
         res.succeeded ? 'info' : 'error'
       );
-      if (selectedConnectionId) await loadDatasets(selectedConnectionId);
+      await loadDatasets(datasetSource);
       await loadConnections();
     } catch (err) {
       onToast(err instanceof ApiError ? err.message : 'Dataset poll failed.', 'error');
@@ -494,12 +518,29 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
         res.succeeded ? `Polled "${res.connectionName}"` : `Poll ${res.status}: ${res.message}`,
         res.succeeded ? 'info' : 'error'
       );
-      await loadDatasets(selectedConnection.id);
+      await loadDatasets(datasetSource);
       await loadConnections();
     } catch (err) {
       onToast(err instanceof ApiError ? err.message : 'Connection poll failed.', 'error');
     } finally {
       setPollingConnection(false);
+    }
+  };
+
+  const handlePollAll = async (ids: string[]) => {
+    if (!window.confirm(`Poll ${ids.length} data set(s) now? They are read one at a time, within each connection's rate limit.`)) return;
+    setPollingAll(true);
+    try {
+      const res = await adminApi.post<PollAllResponse>('/api/connections/datasets/poll-all', { datasetIds: ids });
+      const summary = `Poll all: ${res.succeeded} of ${res.requested} succeeded, ${res.failed} failed, ${res.skipped} skipped.`;
+      setLastPollBanner(summary);
+      onToast(summary, res.failed > 0 ? 'error' : 'info');
+      await loadDatasets(datasetSource);
+      await loadConnections();
+    } catch (err) {
+      onToast(err instanceof ApiError ? err.message : 'Poll all failed.', 'error');
+    } finally {
+      setPollingAll(false);
     }
   };
 
@@ -539,6 +580,11 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
   if (vendor && params.platform && !platform) return <Navigate to={`/connections/${vendor.slug}`} replace />;
 
   const loadState = connections.length > 0 ? 'ready' : loading ? 'loading' : loadFailed ? 'failed' : 'ready';
+  const byId = new Map(shown.map((c) => [c.id, c]));
+  const shownDatasets = allCustomers ? datasets.filter((d) => byId.has(d.connectionId)) : datasets;
+  const pollable = shownDatasets.filter((d) => d.isEnabled).map((d) => d.id);
+  const datasetGroups: [Area | null, ConnectionDataset[]][] = allCustomers ? groupByArea(shownDatasets, (d) => byId.get(d.connectionId)) : [[null, datasets]];
+  const datasetCols = allCustomers ? 9 : 8;
   const words = search.trim().toLowerCase();
   const rows =
     words && shown.length >= SEARCH_FROM
@@ -608,7 +654,12 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
       {/* =================================================================== */}
       {/* TAB 1: CONNECTIONS & CREDENTIALS                                    */}
       {/* =================================================================== */}
-      {activeTab === 'connections' && !vendor && <VendorDoors connections={connections} state={loadState} />}
+      {activeTab === 'connections' && !vendor && (
+        <>
+          <ViewSwitch view={view} onChange={changeView} />
+          {view === 'list' ? <ConnectionListView connections={connections} state={loadState} /> : <VendorDoors connections={connections} state={loadState} />}
+        </>
+      )}
 
       {activeTab === 'connections' && (platform || !vendor) && (
         <div>
@@ -834,48 +885,70 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
           <div className="card" style={{ marginBottom: 16 }}>
             <div className="card-header" style={{ marginBottom: 0 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', flex: 1 }}>
-                <div style={{ minWidth: 280, flex: '0 1 360px' }}>
-                  <select
-                    aria-label="Select connection"
-                    value={selectedConnectionId}
+                <label className="check-line">
+                  <input
+                    type="checkbox"
+                    checked={allCustomers}
                     onChange={(e) => {
-                      setPickedConnectionId(e.target.value);
+                      setAllCustomers(e.target.checked);
                       setLastPollBanner(null);
                     }}
-                  >
-                    {shown.length === 0 && <option value="">No connections available</option>}
-                    {shown.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.displayName} ({c.platformType})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                {selectedConnection && (
+                  />
+                  All customers
+                </label>
+                {!allCustomers && (
+                  <div style={{ minWidth: 280, flex: '0 1 360px' }}>
+                    <select
+                      aria-label="Select connection"
+                      value={selectedConnectionId}
+                      onChange={(e) => {
+                        setPickedConnectionId(e.target.value);
+                        setLastPollBanner(null);
+                      }}
+                    >
+                      {shown.length === 0 && <option value="">No connections available</option>}
+                      {shown.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.displayName} ({c.platformType})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+                {!allCustomers && selectedConnection && (
                   <span className={`pill ${statusPillClass(selectedConnection.circuitState)}`}>
                     Circuit: {selectedConnection.circuitState}
                   </span>
                 )}
               </div>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                <button
-                  type="button"
-                  className="btn"
-                  disabled={!selectedConnection || pollingConnection}
-                  onClick={() => void handlePollConnection()}
-                >
-                  <Play size={13} />
-                  <span>{pollingConnection ? 'Polling...' : 'Poll Connection Now'}</span>
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  disabled={!selectedConnection}
-                  onClick={openCreateDataset}
-                >
-                  <Plus size={14} />
-                  <span>Add Dataset</span>
-                </button>
+                {allCustomers ? (
+                  <button type="button" className="btn" disabled={pollable.length === 0 || pollingAll} onClick={() => void handlePollAll(pollable)}>
+                    <Play size={13} />
+                    <span>{pollingAll ? 'Polling all…' : `Poll all now (${pollable.length})`}</span>
+                  </button>
+                ) : (
+                  <>
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled={!selectedConnection || pollingConnection}
+                    onClick={() => void handlePollConnection()}
+                  >
+                    <Play size={13} />
+                    <span>{pollingConnection ? 'Polling...' : 'Poll Connection Now'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    disabled={!selectedConnection}
+                    onClick={openCreateDataset}
+                  >
+                    <Plus size={14} />
+                    <span>Add Dataset</span>
+                  </button>
+                  </>
+                )}
               </div>
             </div>
           </div>
@@ -897,6 +970,7 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
                 <thead>
                   <tr>
                     <th>Dataset</th>
+                    {allCustomers && <th>Connection</th>}
                     <th>Direction</th>
                     <th>Canonical Target</th>
                     <th>Interval</th>
@@ -909,88 +983,105 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
                 <tbody>
                   {datasetsLoading && (
                     <tr>
-                      <td colSpan={8} style={{ color: 'var(--muted)' }}>
+                      <td colSpan={datasetCols} style={{ color: 'var(--muted)' }}>
                         Loading datasets...
                       </td>
                     </tr>
                   )}
-                  {!datasetsLoading && datasets.length === 0 && (
+                  {!datasetsLoading && shownDatasets.length === 0 && (
                     <tr>
-                      <td colSpan={8} style={{ color: 'var(--muted)' }}>
-                        No datasets configured for this connection yet.
+                      <td colSpan={datasetCols} style={{ color: 'var(--muted)' }}>
+                        {allCustomers ? 'No datasets configured yet.' : 'No datasets configured for this connection yet.'}
                       </td>
                     </tr>
                   )}
-                  {datasets.map((ds) => (
-                    <tr key={ds.id}>
-                      <td>
-                        <strong>{ds.datasetKey}</strong>
-                        <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{ds.displayName}</div>
-                        <div className="mono" style={{ fontSize: 11, color: 'var(--muted)', marginTop: 2 }}>
-                          Fields ({ds.selectedFields.length}): {ds.selectedFields.slice(0, 5).join(', ')}
-                          {ds.selectedFields.length > 5 ? ` +${ds.selectedFields.length - 5} more` : ''}
-                        </div>
-                      </td>
-                      <td>
-                        <span className="pill pill-info">{ds.direction}</span>
-                      </td>
-                      <td className="mono" style={{ fontSize: 12 }}>
-                        {ds.targetSchema}.{ds.targetTable}
-                      </td>
-                      <td className="tabular">{ds.pollingIntervalMinutes} min</td>
-                      <td className="mono" style={{ fontSize: 11.5 }}>
-                        {ds.lastWatermark || '—'}
-                      </td>
-                      <td>
-                        {ds.lastPollStatus ? (
-                          <div>
-                            <span className={`pill ${statusPillClass(ds.lastPollStatus)}`}>
-                              {ds.lastPollStatus} ({ds.lastRecordCount})
-                            </span>
-                            <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 3 }}>
-                              {formatTimestamp(ds.lastPolledAt)}
+                  {datasetGroups.map(([area, list]) => (
+                    <React.Fragment key={area?.key ?? 'one'}>
+                      {area && (
+                        <tr className="group-row">
+                          <th colSpan={datasetCols} scope="colgroup">
+                            {area.name} <small>({list.length})</small>
+                          </th>
+                        </tr>
+                      )}
+                      {list.map((ds) => (
+                        <tr key={ds.id}>
+                          <td>
+                            <strong>{ds.datasetKey}</strong>
+                            <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{ds.displayName}</div>
+                            <div className="mono" style={{ fontSize: 11, color: 'var(--muted)', marginTop: 2 }}>
+                              Fields ({ds.selectedFields.length}): {ds.selectedFields.slice(0, 5).join(', ')}
+                              {ds.selectedFields.length > 5 ? ` +${ds.selectedFields.length - 5} more` : ''}
                             </div>
-                          </div>
-                        ) : (
-                          <span style={{ color: 'var(--muted)', fontSize: 12 }}>Not polled</span>
-                        )}
-                        {ds.lastError && (
-                          <div style={{ fontSize: 11, color: 'var(--red-fg)', marginTop: 2 }}>{ds.lastError}</div>
-                        )}
-                      </td>
-                      <td>
-                        <span className={`pill ${ds.isEnabled ? 'pill-green' : 'pill-red'}`}>
-                          {ds.isEnabled ? 'Enabled' : 'Disabled'}
-                        </span>
-                      </td>
-                      <td>
-                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                          <button
-                            type="button"
-                            className="btn btn-sm"
-                            disabled={pollingDatasetId === ds.id || !ds.isEnabled}
-                            onClick={() => void handlePollDataset(ds)}
-                          >
-                            <Play size={12} />
-                            <span>{pollingDatasetId === ds.id ? 'Polling...' : 'Poll Now'}</span>
-                          </button>
-                          <button type="button" className="btn btn-sm" onClick={() => openEditDataset(ds)} title="Edit">
-                            <Pencil size={13} />
-                          </button>
-                          <button type="button" className="btn btn-sm" onClick={() => void handleToggleDataset(ds)}>
-                            {ds.isEnabled ? 'Disable' : 'Enable'}
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-sm btn-danger"
-                            onClick={() => void handleDeleteDataset(ds)}
-                            title="Delete"
-                          >
-                            <Trash2 size={13} />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
+                          </td>
+                          {allCustomers && (
+                            <td>
+                              {byId.get(ds.connectionId)?.displayName}
+                              <div className="conn-sub">{byId.get(ds.connectionId)?.accountName || 'Shared'}</div>
+                            </td>
+                          )}
+                          <td>
+                            <span className="pill pill-info">{ds.direction}</span>
+                          </td>
+                          <td className="mono" style={{ fontSize: 12 }}>
+                            {ds.targetSchema}.{ds.targetTable}
+                          </td>
+                          <td className="tabular">{ds.pollingIntervalMinutes} min</td>
+                          <td className="mono" style={{ fontSize: 11.5 }}>
+                            {ds.lastWatermark || '—'}
+                          </td>
+                          <td>
+                            {ds.lastPollStatus ? (
+                              <div>
+                                <span className={`pill ${statusPillClass(ds.lastPollStatus)}`}>
+                                  {ds.lastPollStatus} ({ds.lastRecordCount})
+                                </span>
+                                <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 3 }}>
+                                  {formatTimestamp(ds.lastPolledAt)}
+                                </div>
+                              </div>
+                            ) : (
+                              <span style={{ color: 'var(--muted)', fontSize: 12 }}>Not polled</span>
+                            )}
+                            {ds.lastError && (
+                              <div style={{ fontSize: 11, color: 'var(--red-fg)', marginTop: 2 }}>{ds.lastError}</div>
+                            )}
+                          </td>
+                          <td>
+                            <span className={`pill ${ds.isEnabled ? 'pill-green' : 'pill-red'}`}>
+                              {ds.isEnabled ? 'Enabled' : 'Disabled'}
+                            </span>
+                          </td>
+                          <td>
+                            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                              <button
+                                type="button"
+                                className="btn btn-sm"
+                                disabled={pollingDatasetId === ds.id || !ds.isEnabled}
+                                onClick={() => void handlePollDataset(ds)}
+                              >
+                                <Play size={12} />
+                                <span>{pollingDatasetId === ds.id ? 'Polling...' : 'Poll Now'}</span>
+                              </button>
+                              <button type="button" className="btn btn-sm" onClick={() => openEditDataset(ds)} title="Edit">
+                                <Pencil size={13} />
+                              </button>
+                              <button type="button" className="btn btn-sm" onClick={() => void handleToggleDataset(ds)}>
+                                {ds.isEnabled ? 'Disable' : 'Enable'}
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-sm btn-danger"
+                                onClick={() => void handleDeleteDataset(ds)}
+                                title="Delete"
+                              >
+                                <Trash2 size={13} />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </React.Fragment>
                   ))}
                 </tbody>
               </table>

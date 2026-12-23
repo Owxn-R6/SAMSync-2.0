@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Admin.Api.Auth;
 using Admin.Api.Data;
 using Admin.Api.Services;
@@ -43,6 +44,28 @@ public sealed class ConnectionDatasetsController(IServiceProvider services) : Co
             : ConnectorDatasetCatalog.GetForPlatform(platformType);
 
         return Ok(new { datasets = items });
+    }
+
+    // Every live connection's data sets, for the "All customers" view (issue #421)
+    [HttpGet("datasets")]
+    public async Task<IActionResult> ListAllDatasets(CancellationToken ct)
+    {
+        var db = services.GetService<PlatformDbContext>();
+        if (db is null)
+        {
+            var store = services.GetRequiredService<AdminInMemoryStore>();
+            lock (store.SyncRoot)
+            {
+                var live = store.Connections.Where(c => c.ArchivedAt == null).Select(c => c.Id).ToHashSet();
+                return Ok(new { datasets = store.ConnectionDatasets.Where(d => live.Contains(d.ConnectionId)).OrderBy(d => d.DatasetKey).Select(ToDatasetDto).ToList() });
+            }
+        }
+
+        var rows = await db.ConnectionDatasets.AsNoTracking()
+            .Where(d => db.PlatformConnections.Any(c => c.Id == d.ConnectionId && c.ArchivedAt == null))
+            .OrderBy(d => d.DatasetKey)
+            .ToListAsync(ct);
+        return Ok(new { datasets = rows.Select(ToDatasetDto).ToList() });
     }
 
     [HttpGet("{id:guid}/datasets")]
@@ -346,6 +369,135 @@ public sealed class ConnectionDatasetsController(IServiceProvider services) : Co
         }
     }
 
+    public sealed record PollAllPayload(List<Guid>? DatasetIds);
+
+    public sealed record PollAllItem(Guid DatasetId, string? DatasetKey, Guid? ConnectionId, bool Succeeded, string Status, int PolledCount, string Message);
+
+    public const int MaxPollAll = 200;
+
+    /// <summary>
+    /// "Poll all now" for the data sets on screen (issue #421). One at a time through the engine's own per-dataset poll, so its
+    /// rate limit and circuit breaker apply to each; a connection that hits either is left alone for the rest of the run.
+    /// Polling only reads: nothing is sent to ServiceNow (outbound jobs are a separate, blocked path).
+    /// </summary>
+    [HttpPost("datasets/poll-all")]
+    public async Task<IActionResult> PollAllDatasets([FromBody] PollAllPayload payload, CancellationToken ct)
+    {
+        var ids = (payload.DatasetIds ?? []).Distinct().ToList();
+        if (ids.Count == 0) return BadRequest(new { error = "datasetIds is required." });
+        if (ids.Count > MaxPollAll) return BadRequest(new { error = $"At most {MaxPollAll} data sets can be polled at once." });
+
+        var autoClient = services.GetRequiredService<AdminAutoEngineClient>();
+        var db = services.GetService<PlatformDbContext>();
+        if (db is not null && !autoClient.IsConfigured) return AutoEngineUnavailable();
+
+        var now = DateTimeOffset.UtcNow;
+        var audit = new SharedAuditLog
+        {
+            Id = Guid.NewGuid(),
+            ActorUserId = CurrentAdminId(),
+            SourceApp = "admin",
+            Action = "ConnectionDatasetsPollAll",
+            EntitySchema = "shared",
+            EntityTable = "connection_datasets",
+            DiffJson = JsonSerializer.Serialize(new { count = ids.Count, datasetIds = ids }, JsonOptions),
+            OccurredAt = now,
+        };
+        var results = new List<PollAllItem>();
+
+        if (db is null)
+        {
+            var store = services.GetRequiredService<AdminInMemoryStore>();
+            lock (store.SyncRoot)
+            {
+                store.AuditLogs.Insert(0, audit);
+                foreach (var id in ids)
+                {
+                    var ds = store.ConnectionDatasets.FirstOrDefault(d => d.Id == id);
+                    var conn = ds is null ? null : store.Connections.FirstOrDefault(c => c.Id == ds.ConnectionId && c.ArchivedAt == null);
+                    var skip = SkipReason(ds?.IsEnabled, conn?.IsEnabled, conn?.CircuitState);
+                    if (skip is not null)
+                    {
+                        results.Add(new PollAllItem(id, ds?.DatasetKey, conn?.Id, false, "Skipped", 0, skip));
+                        continue;
+                    }
+                    var r = SimulateDemoDatasetPoll(conn!, ds!, now);
+                    results.Add(new PollAllItem(id, r.DatasetKey, r.ConnectionId, r.Succeeded, r.Status, r.PolledCount, r.Message));
+                }
+            }
+            return Ok(PollAllSummary(results));
+        }
+
+        // Saved first, so the request is on record even if the polls take a while
+        db.AuditLogs.Add(audit);
+        await db.SaveChangesAsync(ct);
+
+        var rows = (await db.ConnectionDatasets.AsNoTracking()
+                .Where(d => ids.Contains(d.Id))
+                .Join(db.PlatformConnections.AsNoTracking().Where(c => c.ArchivedAt == null), d => d.ConnectionId, c => c.Id,
+                    (d, c) => new { d.Id, d.DatasetKey, d.IsEnabled, d.ConnectionId, ConnEnabled = c.IsEnabled, c.CircuitState })
+                .ToListAsync(ct))
+            .ToDictionary(r => r.Id);
+        var leftAlone = new Dictionary<Guid, string>();
+        string? engineDown = null;
+
+        foreach (var id in ids)
+        {
+            rows.TryGetValue(id, out var row);
+            var skip = engineDown
+                ?? (row is not null && leftAlone.TryGetValue(row.ConnectionId, out var why) ? why : null)
+                ?? SkipReason(row?.IsEnabled, row?.ConnEnabled, row?.CircuitState);
+            if (skip is not null)
+            {
+                results.Add(new PollAllItem(id, row?.DatasetKey, row?.ConnectionId, false, "Skipped", 0, skip));
+                continue;
+            }
+
+            try
+            {
+                var json = await autoClient.PollDatasetJsonAsync(id, CurrentActor(), ct);
+                var node = string.IsNullOrWhiteSpace(json) ? null : JsonNode.Parse(json) as JsonObject;
+                var item = new PollAllItem(id, row!.DatasetKey, row.ConnectionId,
+                    (bool?)node?["succeeded"] ?? false,
+                    (string?)node?["status"] ?? "Unknown",
+                    (int?)node?["polledCount"] ?? 0,
+                    (string?)node?["message"] ?? "");
+                results.Add(item);
+                if ((bool?)node?["rateLimited"] == true)
+                    leftAlone[row.ConnectionId] = "Skipped: this connection reached its rate limit.";
+                else if (string.Equals((string?)node?["circuitState"], "Open", StringComparison.OrdinalIgnoreCase))
+                    leftAlone[row.ConnectionId] = "Skipped: this connection's circuit breaker opened.";
+            }
+            catch (AdminAutoEngineHttpException ex)
+            {
+                results.Add(new PollAllItem(id, row!.DatasetKey, row.ConnectionId, false, "Failed", 0, $"The engine answered HTTP {ex.StatusCode}."));
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
+            {
+                // The engine can't be reached: trying the rest would only wait out the same timeout again and again
+                engineDown = "Skipped: the engine could not be reached.";
+                results.Add(new PollAllItem(id, row!.DatasetKey, row.ConnectionId, false, "Failed", 0, "The engine could not be reached."));
+            }
+        }
+
+        return Ok(PollAllSummary(results));
+    }
+
+    private static string? SkipReason(bool? datasetEnabled, bool? connectionEnabled, string? circuitState) =>
+        datasetEnabled is null || connectionEnabled is null ? "Skipped: data set not found."
+        : datasetEnabled == false || connectionEnabled == false ? "Skipped: switched off."
+        : string.Equals(circuitState, "Open", StringComparison.OrdinalIgnoreCase) ? "Skipped: circuit breaker is open; test the connection first."
+        : null;
+
+    private static object PollAllSummary(List<PollAllItem> results) => new
+    {
+        requested = results.Count,
+        succeeded = results.Count(r => r.Succeeded),
+        failed = results.Count(r => !r.Succeeded && r.Status != "Skipped"),
+        skipped = results.Count(r => r.Status == "Skipped"),
+        results,
+    };
+
     [HttpPost("{id:guid}/poll")]
     public async Task<IActionResult> PollConnection(Guid id, CancellationToken ct)
     {
@@ -483,6 +635,42 @@ public sealed class ConnectionDatasetsController(IServiceProvider services) : Co
             Message: $"Demo poll completed for {conn.PlatformType}/{ds.DatasetKey}.",
             PolledAt: now.ToString("O"));
     }
+
+    /// <summary>
+    /// The connector type's catalog data sets for a new connection (issue #420), minus any key the same customer already has
+    /// on another connection of that type, so the two would not poll the same records twice. Two-way ones start read-only.
+    /// </summary>
+    internal static (List<SharedConnectionDataset> Created, List<string> Skipped) BuildDefaultDatasets(
+        SharedPlatformConnection conn, IEnumerable<string> existingKeys, DateTimeOffset now)
+    {
+        var existing = new HashSet<string>(existingKeys, StringComparer.OrdinalIgnoreCase);
+        var created = new List<SharedConnectionDataset>();
+        var skipped = new List<string>();
+        foreach (var def in ConnectorDatasetCatalog.GetForPlatform(conn.PlatformType))
+        {
+            if (!existing.Add(def.DatasetKey))
+            {
+                skipped.Add(def.DatasetKey);
+                continue;
+            }
+            var entity = BuildDatasetEntity(conn, def.DatasetKey, new SaveDatasetPayload(def.DatasetKey), "{}", now, out _);
+            if (entity is not null) created.Add(entity);
+        }
+        return (created, skipped);
+    }
+
+    internal static SharedAuditLog DefaultDatasetCreatedAudit(SharedConnectionDataset d, Guid? actor, DateTimeOffset now) => new()
+    {
+        Id = Guid.NewGuid(),
+        ActorUserId = actor,
+        SourceApp = "admin",
+        Action = "ConnectionDatasetCreated",
+        EntitySchema = "shared",
+        EntityTable = "connection_datasets",
+        EntityId = d.Id,
+        DiffJson = JsonSerializer.Serialize(new { connectionId = d.ConnectionId, d.DatasetKey, d.PollingIntervalMinutes, defaultSet = true }, JsonOptions),
+        OccurredAt = now,
+    };
 
     private static SharedConnectionDataset? BuildDatasetEntity(
         SharedPlatformConnection conn,

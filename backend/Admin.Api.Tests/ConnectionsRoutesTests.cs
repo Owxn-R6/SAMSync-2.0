@@ -39,6 +39,8 @@ public sealed class ConnectionsRoutesTests(WebApplicationFactory<Program> factor
         { "PUT", "api/connections/datasets/{datasetId:guid}" },
         { "DELETE", "api/connections/datasets/{datasetId:guid}" },
         { "POST", "api/connections/datasets/{datasetId:guid}/poll" },
+        { "GET", "api/connections/datasets" },
+        { "POST", "api/connections/datasets/poll-all" },
         { "POST", "api/connections/{id:guid}/poll" },
         { "GET", "api/connections/outbound-jobs" },
         { "POST", "api/connections/outbound-jobs/{jobId:guid}/retry" },

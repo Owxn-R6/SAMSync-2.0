@@ -77,10 +77,13 @@ function saveRules() {
 const thBand = (x) => ({ green: 'g', amber: 'a', red: 'r' }[x.band] || '');
 const thScore = (x) => (x.score == null ? '<span class="pill">Not measured</span>' : `<span class="pill ${thBand(x)} sc">${x.score}</span>`);
 const thPart = (x, k) => (x.parts || []).find((p) => p.key === k) || {};
+// Each Extender by name, coloured by the state TechHealth.ExtenderState() gave it, with the words too so it isn't colour alone
+const TH_HOST = { green: ['g', 'running'], amber: ['a', 'running with errors'], red: ['r', 'not running'] };
+const thHosts = (x) => (x.extenders || []).filter((e) => TH_HOST[e.state]).map((e) => `<span class="pill ${TH_HOST[e.state][0]}">${E(e.name || 'Extender')}: ${TH_HOST[e.state][1]}</span>`).join(' ');
 // The table on SAM Technical's page: [heading, what to show]. x is the customer's reading
 const thCols = [['Technical health', (x) => thScore(x) + (x.trend ? ` <small class="trend ${x.trend > 0 ? 'up' : 'down'}">${x.trend > 0 ? '▲' : '▼'}${Math.abs(x.trend)}</small>` : '')],
   ['Reporting / target', (x) => (x.reportingPct == null ? '—' : `${bar(Math.floor(x.reportingPct))} <small style="color:var(--muted)">/ ${x.target}%</small>`)],
-  ['Extenders', (x) => thPart(x, 'extenders').note || '—'], ['SaaS and cloud connectors', (x) => thPart(x, 'connectors').note || '—'],
+  ['Extenders', (x) => thHosts(x) || thPart(x, 'extenders').note || '—'], ['SaaS and cloud connectors', (x) => thPart(x, 'connectors').note || '—'],
   ['Agents', (x) => { const s = x.agentSupport || {}, end = (s.ending || 0) + (s.unsupported || 0), p = thPart(x, 'agents'); return p.got == null ? (p.note || '—') : `${Math.floor((100 * p.got) / p.max)}% current${end ? ` <span class="pill r">${end.toLocaleString('en-GB')} end of support</span>` : ''}`; }]];
 // How a customer's score is made up, on their page: the five parts with their points, then their agent versions. What to fix is the list above it (fixTab in pages/customer/customer-page.js)
 function thMade(c) {

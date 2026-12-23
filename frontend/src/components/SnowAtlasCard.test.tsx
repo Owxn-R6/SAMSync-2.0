@@ -19,8 +19,10 @@ const reading: SnowAtlasReading = {
   agentsChecked: 700,
   agents: [{ version: '7.3', devices: 600 }],
   extenders: [
-    { name: 'London DC', status: 'Healthy', release: '2.4.1', lastHeartbeat: '2026-12-16T06:50:00Z', disabled: false },
-    { name: 'Leeds DC', status: 'Offline', release: null, lastHeartbeat: null, disabled: false },
+    { name: 'London DC', status: 'Healthy', release: '2.4.1', lastHeartbeat: '2026-12-16T06:50:00Z', disabled: false, state: 'green' },
+    { name: 'Leeds DC', status: 'Running with warning', release: null, lastHeartbeat: null, disabled: false, state: 'amber' },
+    { name: 'York DC', status: 'Stopped', release: null, lastHeartbeat: null, disabled: false, state: 'red' },
+    { name: 'Hull DC', status: 'Running', release: null, lastHeartbeat: null, disabled: false },
   ],
   latestExtender: '2.5.0',
   connectors: [
@@ -62,12 +64,25 @@ describe('SnowAtlasCard', () => {
     expect(text).toContain('Reporting (last 14 days)905');
     expect(text).toContain('90.5% of active devices (target 90%)');
     expect(text).toContain('Not seen for 90+ days38');
-    expect(container.querySelector('[data-testid="atlas-extenders"]')!.textContent).toContain('1 of 2 not reporting as healthy');
     expect(container.querySelector('[data-testid="atlas-connectors"]')!.textContent).toContain('Microsoft 365 Succeeded');
     expect(container.querySelector('[data-testid="atlas-agents"]')!.textContent).toContain('7.3: 600 devices');
     expect(text).toContain('Read from Contoso Snow Atlas on 16 Dec 2026');
     // No score here: ORBIT works that out
     expect(container.querySelector('.orbit-score')).toBeNull();
+  });
+
+  // Issue #422: each host by name, coloured by the connector's state, with the words too (not colour alone)
+  it('shows each Extender coloured by its state, with words', () => {
+    render({ status: 'ok', connection, reading });
+    const badges = [...container.querySelectorAll('[data-testid="atlas-extenders"] .badge')];
+    expect(badges.map((b) => [b.className, b.textContent])).toEqual([
+      ['badge badge-green', 'London DC: Running'],
+      ['badge badge-amber', 'Leeds DC: Running with errors'],
+      ['badge badge-red', 'York DC: Not running'],
+      ['badge badge-gray', 'Hull DC: Health not known yet'],
+    ]);
+    // The old count worked out on the page is gone
+    expect(container.textContent).not.toContain('not reporting as healthy');
   });
 
   it('shows a dash for figures Snow Atlas did not return, and names failed parts', () => {

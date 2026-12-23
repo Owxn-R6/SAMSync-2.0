@@ -1,10 +1,11 @@
 import React from 'react';
 import { Server } from 'lucide-react';
 import { SnowAtlasSummary } from '../types';
-import { atlasTime } from './snowAtlas';
+import { atlasTime, extenderHealth } from './snowAtlas';
 
 // The customer's latest Snow Atlas reading, as the automation engine stored it (GET /api/accounts/{id}/snow-atlas).
-// Figures only: nothing is scored, banded or coloured as good or bad here. ORBIT works out the scores.
+// Figures only: nothing is scored or banded here. ORBIT works out the scores. Each Extender's colour is the state the
+// connector saved with the reading (TechHealth.ExtenderState), never worked out again on this page.
 
 const n = (v: number | null) => (v === null ? '–' : v.toLocaleString('en-GB'));
 
@@ -37,7 +38,6 @@ export const SnowAtlasCard: React.FC<{ data: SnowAtlasSummary | null }> = ({ dat
     );
   } else {
     const r = data.reading;
-    const extendersDown = r.extenders.filter((x) => x.disabled || (x.status && !/^(healthy|ok|running)$/i.test(x.status)));
     body = (
       <>
         <div className="atlas-figures">
@@ -62,21 +62,22 @@ export const SnowAtlasCard: React.FC<{ data: SnowAtlasSummary | null }> = ({ dat
               <p className="orbit-empty">None reported.</p>
             ) : (
               <ul>
-                {r.extenders.map((x, i) => (
-                  <li key={`${x.name}-${i}`}>
-                    <strong>{x.name}</strong> {x.disabled ? 'Disabled' : (x.status ?? 'Status unknown')}
+                {r.extenders.map((x, i) => {
+                  const h = extenderHealth(x.state);
+                  return (
+                    <li key={`${x.name}-${i}`}>
+                      <span className={`badge ${h.badge}`}>
+                        <strong>{x.name}</strong>: {h.label}
+                      </span>{' '}
+                      {x.disabled ? 'Disabled' : (x.status ?? 'Status unknown')}
                     {x.release ? `, release ${x.release}` : ''}
-                    {atlasTime(x.lastHeartbeat) ? `, last heartbeat ${atlasTime(x.lastHeartbeat)}` : ''}
-                  </li>
-                ))}
+                      {atlasTime(x.lastHeartbeat) ? `, last heartbeat ${atlasTime(x.lastHeartbeat)}` : ''}
+                    </li>
+                  );
+                })}
               </ul>
             )}
             {r.latestExtender && <div className="atlas-note">Latest Extender release: {r.latestExtender}</div>}
-            {extendersDown.length > 0 && (
-              <div className="atlas-note">
-                {extendersDown.length} of {r.extenders.length} not reporting as healthy
-              </div>
-            )}
           </div>
           <div data-testid="atlas-connectors">
             <h4>Connectors ({r.connectors.length})</h4>

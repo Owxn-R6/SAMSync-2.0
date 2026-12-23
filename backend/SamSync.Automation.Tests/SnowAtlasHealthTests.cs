@@ -158,6 +158,40 @@ public sealed class SnowAtlasHealthTests
         Assert.Contains(expected, result.Message);
     }
 
+    // Issue #422: green = running, amber = running with errors, red = not running. The heartbeat counts as well as the words
+    [Theory]
+    [InlineData("Running", 1.0, false, "green")]
+    [InlineData("Healthy", 1.0, false, "green")]
+    [InlineData("Running with warning", 1.0, false, "amber")]
+    [InlineData("Started", 1.0, false, "amber")]
+    [InlineData("Stopped with error", 1.0, false, "red")]
+    [InlineData("Running", 25.0, false, "red")]        // silent for over a day, whatever its last status said
+    [InlineData("Running", null, false, "red")]        // never reported a heartbeat
+    [InlineData("Running", 1.0, true, "red")]          // switched off in Snow Atlas
+    [InlineData("", 1.0, false, "green")]              // a fresh heartbeat with no status words is still running
+    public void ExtenderState_FollowsTheRule(string status, double? hoursAgo, bool disabled, string expected)
+    {
+        var now = new DateTime(2026, 12, 23, 12, 0, 0, DateTimeKind.Utc);
+        var beat = hoursAgo is double h ? now.AddHours(-h).ToString("O") : null;
+        Assert.Equal(expected, TechHealth.ExtenderState(status, beat, disabled, now));
+    }
+
+    [Theory]
+    [InlineData("northwind", "green,amber")]   // Running, Running with warning: one is fine, only one has problems
+    [InlineData("litware", "red")]             // Stopped with error, heartbeat 210 hours ago
+    public async Task Poll_StoresEachExtendersState_AndThePreviewSaysItInWords(string tenant, string states)
+    {
+        var poll = await Adapter().PollDatasetAsync(DemoCtx(tenant), new ConnectorPollRequest(SnowAtlasDatasets.TechnicalHealth));
+        Assert.True(poll.Succeeded, poll.Message);
+        var snap = JsonNode.Parse(Assert.Single(poll.Records).PayloadJson)!.AsObject();
+        Assert.Equal(states, string.Join(",", snap["extenders"]!.AsArray().Select(x => (string?)x!["state"])));
+
+        var test = await Adapter().TestConnectionAsync(DemoCtx(tenant));
+        var table = Assert.Single(test.Preview!.Tables, t => t.Title == "Extenders");
+        Assert.Equal("Health", table.Columns[1]);
+        Assert.Equal(states.Split(',').Select(SnowAtlasHealthAdapter.HealthWords), table.Rows.Select(r => r[1]));
+    }
+
     [Fact]
     public async Task Poll_ReadsOneSnapshot_AndRefusesTheOldFictionalDatasets()
     {

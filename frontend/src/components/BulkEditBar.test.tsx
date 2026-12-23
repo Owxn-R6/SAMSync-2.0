@@ -104,10 +104,11 @@ describe('BulkEditBar', () => {
     await click(q('input[aria-label="Select Two"]'));
     await pick('Status', 'Completed');
     await click(button('Review changes'));
-    await click(button('Change 1 projects'));
+    expect(q('[role="dialog"]').textContent).toContain('Change 1 project?'); // singular for one (#425)
+    await click(button('Change 1 project'));
 
     const alert = q('[role="alert"]');
-    expect(alert.textContent).toContain('Nothing was saved: 1 of 1 projects');
+    expect(alert.textContent).toContain('Nothing was saved: 1 of 1 project can');
     expect(alert.textContent).toContain('Two: Status must be one of: New.');
     expect(retryLoad).not.toHaveBeenCalled();
     expect(container.textContent).toContain('1 selected');

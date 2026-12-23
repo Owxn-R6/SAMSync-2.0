@@ -1709,3 +1709,15 @@ textarea:focus {
 @media (prefers-reduced-motion: reduce) {
   .skeleton-row { animation: none; }
 }
+
+/* Connections: the view switch and the area rows of the grouped lists (issue #421) */
+.view-switch {
+  border-bottom: none;
+  margin-bottom: 10px;
+}
+
+tr.group-row th {
+  text-align: left;
+  background: var(--surface-alt);
+  font-weight: 600;
+}

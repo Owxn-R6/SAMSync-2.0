@@ -113,6 +113,16 @@ public sealed class SnowAtlasHealthAdapter : IConnectorAdapter
             Preview: snapshot is null ? null : Preview(snapshot, days));
     }
 
+    /// <summary>An Extender's RAG state (TechHealth.ExtenderState) in words, so it never relies on colour alone.
+    /// KEEP IN STEP: extenderHealth in frontend/src/components/snowAtlas.ts and TH_HOST in ORBIT's technical-health.js.</summary>
+    public static string HealthWords(string? state) => state switch
+    {
+        "green" => "Green: running",
+        "amber" => "Amber: running with errors",
+        "red" => "Red: not running",
+        _ => "Unknown",
+    };
+
     /// <summary>What the read found, in a few figures and short lists. Counts, Extender and connector names, and agent versions only.</summary>
     internal static ConnectorTestPreview Preview(Dictionary<string, object> snapshot, int days)
     {
@@ -136,8 +146,8 @@ public sealed class SnowAtlasHealthAdapter : IConnectorAdapter
 
         var tables = new List<ConnectorPreviewTable>();
         var extenders = Json.List(snapshot, "extenders");
-        tables.Add(new("Extenders", ["Name", "Status", "Release", "Last heartbeat"], extenders.Take(MaxRows).Select(x => (IReadOnlyList<string>)
-            [Json.Str(x, "name"), Json.Bool(x, "disabled") ? "Switched off" : (Json.Str(x, "status") is { Length: > 0 } st ? st : "Not reporting"), Json.Str(x, "release"), When(Json.Str(x, "lastHeartbeat"))]).ToList()));
+        tables.Add(new("Extenders", ["Name", "Health", "Status", "Release", "Last heartbeat"], extenders.Take(MaxRows).Select(x => (IReadOnlyList<string>)
+            [Json.Str(x, "name"), HealthWords(Json.Str(x, "state")), Json.Bool(x, "disabled") ? "Switched off" : (Json.Str(x, "status") is { Length: > 0 } st ? st : "Not reporting"), Json.Str(x, "release"), When(Json.Str(x, "lastHeartbeat"))]).ToList()));
         var connectors = Json.List(snapshot, "connectors");
         tables.Add(new("Connectors", ["Name", "Kind", "Sync", "Last sync"], connectors.Take(MaxRows).Select(x => (IReadOnlyList<string>)
             [Json.Str(x, "name"), Json.Str(x, "kind"), Json.Str(x, "sync"), When(Json.Str(x, "lastSync"))]).ToList()));
