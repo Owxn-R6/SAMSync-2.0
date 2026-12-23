@@ -92,7 +92,8 @@ public sealed class BulkUpdateController(ISamSyncRepository repo) : ControllerBa
                     break;
                 case "consultancy":
                     // Bulk data is Admin only, and Admins see the finance figures, so they go back unchanged.
-                    Plan(await repo.GetProjectsAsync(ct), p => p.Id, p => p.ProjectName, (_, _) => [],
+                    Plan(await repo.GetProjectsAsync(ct), p => p.Id, p => p.ProjectName,
+                        (u, e) => AccountFieldOptions.ValidateProject(u, e).SelectMany(x => x.Value),
                         async (id, u) => await repo.UpdateProjectAsync(id, u, actor, ct) is not null);
                     break;
                 case "cases":

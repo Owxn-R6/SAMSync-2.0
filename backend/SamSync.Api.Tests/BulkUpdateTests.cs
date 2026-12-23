@@ -117,6 +117,16 @@ public sealed class BulkUpdateTests(WebApplicationFactory<Program> factory) : IC
     }
 
     [Fact]
+    public async Task A_consultancy_status_not_in_the_list_is_refused()
+    {
+        await using var app = factory.WithWebHostBuilder(_ => { });
+        var admin = Client(app, Roles.Admin);
+        var project = (await admin.GetFromJsonAsync<List<ConsultancyProject>>("/api/consultancy"))!.First();
+        var res = await admin.PostAsJsonAsync("/api/bulk-update", Body("consultancy", [project.Id], new { status = "Bogus" }));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, res.StatusCode);
+    }
+
+    [Fact]
     public async Task An_unknown_id_is_reported_and_nothing_is_saved()
     {
         await using var app = factory.WithWebHostBuilder(_ => { });
