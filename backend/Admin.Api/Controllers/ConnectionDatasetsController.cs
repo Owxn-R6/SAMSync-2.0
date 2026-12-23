@@ -484,6 +484,42 @@ public sealed class ConnectionDatasetsController(IServiceProvider services) : Co
             PolledAt: now.ToString("O"));
     }
 
+    /// <summary>
+    /// The connector type's catalog data sets for a new connection (issue #420), minus any key the same customer already has
+    /// on another connection of that type, so the two would not poll the same records twice. Two-way ones start read-only.
+    /// </summary>
+    internal static (List<SharedConnectionDataset> Created, List<string> Skipped) BuildDefaultDatasets(
+        SharedPlatformConnection conn, IEnumerable<string> existingKeys, DateTimeOffset now)
+    {
+        var existing = new HashSet<string>(existingKeys, StringComparer.OrdinalIgnoreCase);
+        var created = new List<SharedConnectionDataset>();
+        var skipped = new List<string>();
+        foreach (var def in ConnectorDatasetCatalog.GetForPlatform(conn.PlatformType))
+        {
+            if (!existing.Add(def.DatasetKey))
+            {
+                skipped.Add(def.DatasetKey);
+                continue;
+            }
+            var entity = BuildDatasetEntity(conn, def.DatasetKey, new SaveDatasetPayload(def.DatasetKey), "{}", now, out _);
+            if (entity is not null) created.Add(entity);
+        }
+        return (created, skipped);
+    }
+
+    internal static SharedAuditLog DefaultDatasetCreatedAudit(SharedConnectionDataset d, Guid? actor, DateTimeOffset now) => new()
+    {
+        Id = Guid.NewGuid(),
+        ActorUserId = actor,
+        SourceApp = "admin",
+        Action = "ConnectionDatasetCreated",
+        EntitySchema = "shared",
+        EntityTable = "connection_datasets",
+        EntityId = d.Id,
+        DiffJson = JsonSerializer.Serialize(new { connectionId = d.ConnectionId, d.DatasetKey, d.PollingIntervalMinutes, defaultSet = true }, JsonOptions),
+        OccurredAt = now,
+    };
+
     private static SharedConnectionDataset? BuildDatasetEntity(
         SharedPlatformConnection conn,
         string datasetKey,

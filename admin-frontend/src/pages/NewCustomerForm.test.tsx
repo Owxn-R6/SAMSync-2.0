@@ -119,3 +119,45 @@ describe('NewCustomerForm', () => {
     expect(host.textContent).toContain('Use Tailspin');
   });
 });
+
+describe('default data sets (issue #420)', () => {
+  const submit = async (host: HTMLElement) => {
+    act(() => type(host.querySelector<HTMLInputElement>('#conn-name')!, 'Aternity one'));
+    act(() => type(host.querySelector<HTMLInputElement>('#conn-url')!, 'https://api.example.test'));
+    await act(async () => host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+  };
+  const sent = (fetchMock: ReturnType<typeof vi.fn>) =>
+    JSON.parse((fetchMock.mock.calls.find((c) => c[0] === '/api/connections')![1] as RequestInit).body as string) as { createDefaultDatasets: boolean };
+
+  it('is on by default, says what was made and skipped, and can be switched off', async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ id: 'c1', defaultDatasets: { created: ['device_health'], skipped: [] } }), { status: 201 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const onToast = vi.fn();
+    const { host } = mount(
+      <ConnectionForm platform={def('Aternity')} editing={null} accounts={accounts} onToast={onToast} onPreview={noop} onChanged={async () => undefined} onClose={noop} />
+    );
+    const box = [...host.querySelectorAll('label')].find((l) => l.textContent === 'Create the default data sets')!.querySelector('input')!;
+    expect(box.checked).toBe(true);
+    await submit(host);
+    expect(sent(fetchMock).createDefaultDatasets).toBe(true);
+    expect(onToast).toHaveBeenCalledWith('Added "Aternity one", with data sets: device_health');
+
+    fetchMock.mockClear();
+    act(() => box.click());
+    await submit(host);
+    expect(sent(fetchMock).createDefaultDatasets).toBe(false);
+  });
+
+  it('is not offered when editing or for sign-in-only platforms', () => {
+    const editing = { id: 'c1', platformType: 'Aternity', displayName: 'x', baseUrl: 'https://a.test', authMode: 'BasicApiKey' } as never;
+    const edit = renderToStaticMarkup(
+      <ConnectionForm platform={def('Aternity')} editing={editing} accounts={accounts} onToast={noop} onPreview={noop} onChanged={async () => undefined} onClose={noop} />
+    );
+    expect(edit).not.toContain('Create the default data sets');
+    const signInOnly = VENDORS.flatMap((v) => v.platforms).find((p) => p.signInOnly)!;
+    const html = renderToStaticMarkup(
+      <ConnectionForm platform={signInOnly} editing={null} accounts={accounts} onToast={noop} onPreview={noop} onChanged={async () => undefined} onClose={noop} />
+    );
+    expect(html).not.toContain('Create the default data sets');
+  });
+});
