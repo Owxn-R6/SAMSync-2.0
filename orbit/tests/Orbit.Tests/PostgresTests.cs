@@ -225,10 +225,13 @@ INSERT INTO samsync.lookup_catalog (category, code, display_name) VALUES ('Intel
 INSERT INTO samsync.consultancy_projects (account_id, project_name, created_at) VALUES ('11111111-1111-1111-1111-111111111111', 'Old', now() - interval '2 days'), ('11111111-1111-1111-1111-111111111111', 'New', now()),
  ('22222222-2222-2222-2222-222222222222', 'Done', now());
 UPDATE samsync.consultancy_projects SET status_code = 'Completed' WHERE project_name = 'Done';
+INSERT INTO samsync.lookup_catalog (category, code, display_name) VALUES ('ConsultancyStatus', 'InProgress', 'In Progress');
+UPDATE samsync.consultancy_projects SET status_code = 'InProgress' WHERE project_name = 'Old';
 UPDATE orbit.configurations SET value_json = jsonb_set(value_json, '{work}', '{""data"": {""cust"": {""Contoso New"": {""am"": ""Cy Ray"", ""sn"": {""sys"": ""abc999""}}}, ""am"": {""Northwind Ltd"": ""Alan AM"", ""Twin Ltd"": ""X""},
  ""svc"": {""Northwind Ltd"": {""intel"": true, ""intelName"": ""Ian Analyst"", ""cjt"": true, ""cjtName"": ""Kim Test""}}, ""align"": {""Northwind Ltd"": ""Kim Test"", ""Fabrikam Ltd"": ""Kim Test""}, ""raised"": {""Northwind Ltd"": [1]}}}') WHERE config_key = 'orbit.workspace'");
         const string All = "SELECT md5(string_agg(t, ',' ORDER BY t)) FROM (SELECT a::text AS t FROM shared.accounts a UNION ALL SELECT p::text FROM samsync.account_profiles p UNION ALL SELECT c::text FROM samsync.consultancy_projects c) x";
         Do(owner, script); string once = (string)One(owner, All);
+        Check("a project shows SAMSync's status words, and an unknown code as it is", (string)One(owner, "SELECT string_agg(x.s, ',' ORDER BY x.s) FROM (" + SamSyncCustomers.Projects + ") x(a, n, s, w, u)") == "Completed,In Progress,New");
         Check("the copy fills an empty account manager, marked as set by hand", (string)One(owner, "SELECT account_manager || (account_manager_set_locally_at IS NOT NULL) FROM shared.accounts WHERE name = 'Northwind Ltd'") == "Alan AMtrue");
         Check("the Intelligence contact from SAMSync's list, the CJT contact, and the consultant of the newest open project",
             (string)One(owner, "SELECT l.display_name || u.full_name FROM samsync.account_profiles p JOIN samsync.lookup_catalog l ON l.id = p.intel_analyst_lookup_id JOIN shared.users u ON u.id = p.cjt_contact_user_id WHERE p.account_id = '11111111-1111-1111-1111-111111111111'") == "Ian AnalystKim Test"

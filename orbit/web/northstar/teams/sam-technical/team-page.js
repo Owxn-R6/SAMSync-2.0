@@ -10,11 +10,11 @@ const TBANDS = [['red', 'Critical', 'r'], ['amber', 'Need attention', 'a'], ['gr
 // The page. TH is the health data, and S.tf is the filter: all, a band, or an area
 function techTeam(T) {
   const a = (k) => TH.customers.filter((x) => tAreas(x).some((t) => t[0] === k)).length;
-  const when = new Date(TH.generatedAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const at = new Date(TH.generatedAt), when = isNaN(at) ? 'no readings yet' : 'last reading ' + at.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   const f = S.tf || 'all';
   // Customers counts everyone on the platform, this page only those with a reading: say both when they differ
   const read = TH.customers.length, on = onPlat('Snow Atlas').length;
-  return `<div class="teampage" style="--tc:${T.c}">${menuHead(T, 'health', `${on > read ? `${read} of ${on} Snow Atlas customers set up` : plural(TH.customers.length, 'Snow Atlas customer')} · last reading ${when}${TH.demo ? smp('demo data') : ''}`)}
+  return `<div class="teampage" style="--tc:${T.c}">${menuHead(T, 'health', `${on > read ? `${read} of ${on} Snow Atlas customers set up` : plural(TH.customers.length, 'Snow Atlas customer')} · ${when}${TH.demo ? smp('demo data') : ''}`)}
     ${dujStrip()}
     ${bookHealth()}
     <div class="tbar reveal" style="--i:2"><div class="chips"><button data-tf="all" class="${f === 'all' ? 'on' : ''}" aria-pressed="${f === 'all'}">All customers</button>${TAREAS.filter(([k]) => a(k)).map(([k, l]) => `<button data-tf="${k}" class="${f === k ? 'on' : ''}" aria-pressed="${f === k}">${l}<small>${a(k)}</small></button>`).join('')}</div>
