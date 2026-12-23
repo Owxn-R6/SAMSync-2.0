@@ -71,6 +71,11 @@ public static class AccountFieldOptions
 
         Check(errors, nameof(Account.Platform), account.Platform, existing?.Platform, Platforms);
         Check(errors, nameof(Account.ManagedServiceType), account.ManagedServiceType, existing?.ManagedServiceType, ManagedServiceTypes);
+        // Issue #425: a type only means something on a managed account. Only a new value is refused, so older data still saves.
+        if (!account.IsManagedService && !string.IsNullOrEmpty(account.ManagedServiceType) && account.ManagedServiceType != existing?.ManagedServiceType)
+        {
+            errors[nameof(Account.ManagedServiceType)] = ["Only a managed service account can have a managed service type. Tick Is Managed Service first."];
+        }
         Check(errors, nameof(Account.HotEscalationLevel), account.HotEscalationLevel, existing?.HotEscalationLevel, HotLevels);
         if (account.IsHotCustomer && existing?.IsHotCustomer != true && string.IsNullOrWhiteSpace(account.HotReason))
         {
