@@ -13,6 +13,7 @@ import {
   Settings,
   ShieldCheck,
   Sun,
+  Upload,
   Users,
   Workflow,
 } from 'lucide-react';
@@ -38,6 +39,7 @@ const NAV_ITEMS = [
   { to: '/pages', label: 'Page Studio', icon: Code2 },
   { to: '/document-studio', label: 'Document Studio', icon: FileText },
   { to: '/connections', label: 'Connections', icon: Cable },
+  { to: '/import', label: 'Import', icon: Upload },
   { to: '/settings', label: 'Settings', icon: Settings },
   { to: '/audit', label: 'Audit Log', icon: Activity },
   { to: '/docs', label: 'Documentation', icon: BookOpen },

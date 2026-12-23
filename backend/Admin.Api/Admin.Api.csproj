@@ -14,7 +14,16 @@
     <ProjectReference Include="..\SamSyncOrbit.Documents\SamSyncOrbit.Documents.csproj" />
   </ItemGroup>
 
+  <!-- Issue #403: the bulk import checks rows with SAMSync's own record rules, so these files are compiled here too, never copied -->
   <ItemGroup>
+    <Compile Include="..\SamSync.Api\Models\Entities.cs" Link="SamSyncRules\Entities.cs" />
+    <Compile Include="..\SamSync.Api\Models\AccountFieldOptions.cs" Link="SamSyncRules\AccountFieldOptions.cs" />
+    <Compile Include="..\SamSync.Api\Data\AccountItemValidation.cs" Link="SamSyncRules\AccountItemValidation.cs" />
+    <Compile Include="..\SamSync.Api\Data\HotCustomerRules.cs" Link="SamSyncRules\HotCustomerRules.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="DocumentFormat.OpenXml" Version="3.5.1" />
     <PackageReference Include="Microsoft.Extensions.Http.Resilience" Version="10.11.1" />
   </ItemGroup>
 

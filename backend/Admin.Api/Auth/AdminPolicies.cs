@@ -11,5 +11,6 @@ public static class AdminPolicies
     public static void Configure(AuthorizationOptions options)
     {
         options.AddPolicy(AdminOnly, policy => policy.RequireRole(Roles.Admin));
+        options.AddPolicy(BulkData.Policy, policy => policy.RequireAssertion(ctx => BulkData.IsGranted(ctx.User)));
     }
 }

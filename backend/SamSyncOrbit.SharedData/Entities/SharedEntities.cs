@@ -910,6 +910,23 @@ public sealed class PlatformConnectorTestLog
     public DateTimeOffset TestedAt { get; set; } = DateTimeOffset.UtcNow;
 }
 
+/// <summary>Issue #403 (db/068): one import applied from the Admin console, kept so it can be undone.</summary>
+public sealed class PlatformBulkImportBatch
+{
+    public Guid Id { get; set; }
+    public string RecordType { get; set; } = string.Empty;
+    public string FileName { get; set; } = string.Empty;
+    public Guid? ActorUserId { get; set; }
+    public int CreatedCount { get; set; }
+    public int UpdatedCount { get; set; }
+    public int SkippedCount { get; set; }
+    /// <summary>Each record created or changed: its id, the fields' values before (none for a created record) and after.</summary>
+    public string ChangesJson { get; set; } = "[]";
+    public DateTimeOffset AppliedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset? UndoneAt { get; set; }
+    public Guid? UndoneByUserId { get; set; }
+}
+
 public sealed class ServiceNowCodeMapping
 {
     public string Field { get; set; } = string.Empty;

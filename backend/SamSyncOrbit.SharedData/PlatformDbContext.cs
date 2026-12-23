@@ -65,6 +65,7 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
     public DbSet<PlatformConnectorTestLog> ConnectorTestLogs => Set<PlatformConnectorTestLog>();
     public DbSet<PlatformOutboundSyncJob> OutboundSyncJobs => Set<PlatformOutboundSyncJob>();
     public DbSet<ServiceNowCodeMapping> ServiceNowCodeMappings => Set<ServiceNowCodeMapping>();
+    public DbSet<PlatformBulkImportBatch> BulkImportBatches => Set<PlatformBulkImportBatch>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -391,6 +392,13 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
         {
             e.ToTable("servicenow_code_mappings", "platform");
             e.HasKey(x => new { x.Field, x.Label });
+        });
+
+        modelBuilder.Entity<PlatformBulkImportBatch>(e =>
+        {
+            e.ToTable("bulk_import_batches", "platform");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.ChangesJson).HasColumnType("jsonb");
         });
 
         modelBuilder.Entity<PlatformOutboundSyncJob>(e =>
