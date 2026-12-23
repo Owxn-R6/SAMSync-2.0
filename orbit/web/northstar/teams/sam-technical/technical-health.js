@@ -17,6 +17,8 @@ function linkTH() {
   allCust().forEach((c) => { c.th = null; c.held = null; if (START.has(c)) c.t = START.get(c).t; });
   TH.customers = [];
   all.forEach((v, n) => { const c = find(n); if (!c || !c.plats.includes('Snow Atlas')) return; const x = copy(v);
+    // Readings saved before 23 Dec 2026 call this part just Connectors
+    (x.parts || []).forEach((p) => { if (p.key === 'connectors') p.name = 'SaaS and cloud connectors'; });
     // Being set up: keep it in c.held, and show no score until their project is signed off
     if (PROJ.some((p) => p.c === n && p.p === 'Snow Atlas')) { c.held = x; return; }
     c.th = x; if (x.score != null) c.t = x.score; TH.customers.push(x); });

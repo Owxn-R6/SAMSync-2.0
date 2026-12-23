@@ -22,7 +22,7 @@ const feed = { v: 1, ok: true, customers: [
   cust('Xensam Only', ['Xensam']), cust('Dex Only', ['Aternity']), cust('Nothing Yet', []), cust('Left Us', ['Snow Atlas'], { active: false }),
 ] };
 const reading = (score, band, keys) => ({ checkedAt: '2026-12-23T06:00:00Z', devices: 100, reporting: 90, reportingPct: 90, target: 70, days: 7, score, band, parts: [], fixes: keys.map((key) => ({ key, level: 'red', points: 5, text: key })) });
-Object.assign(page.HEALTH, { 'Atlas Poor': reading(40, 'red', ['connector|Microsoft 365']), 'Atlas Good': reading(90, 'green', []), 'Xensam Only': reading(10, 'red', []) });
+Object.assign(page.HEALTH, { 'Atlas Poor': { ...reading(40, 'red', ['connector|Microsoft 365']), parts: [{ key: 'extenders', name: 'Extenders', max: 15, got: 15 }, { key: 'connectors', name: 'Connectors', max: 15, got: 0 }] }, 'Atlas Good': reading(90, 'green', []), 'Xensam Only': reading(10, 'red', []) });
 run('takeSamSync(f0); linkTH()', { f0: feed });
 
 const html = () => run('techList()'), has = (n) => html().includes(`>${n}<`), S = (o) => { for (const k of Object.keys(page.S)) delete page.S[k]; Object.assign(page.S, o); };
@@ -59,6 +59,8 @@ S({ tv: 'table' }); assert(has('Spe Only') && has('Atlas Poor') && html().includ
 // "Connectors" on its own said nothing: it's Extenders & connectors here, and SaaS and cloud connectors in the score (the old ORBIT's words)
 S({ tok: true, tnone: true }); assert(html().includes('<i>Extenders &amp; connectors</i>') && !/>Connectors</.test(html() + run('techChips()')));
 assert(!/>Connectors</.test(run("(S.tv = 'table', techList())")) && !/"Connectors"/.test(fs.readFileSync(path.join(dir, '..', 'data', 'tech-health.json'), 'utf8')), 'nor in the table or the demo');
+
+assert.deepStrictEqual([...run("find('Atlas Poor').th.parts.map((p) => p.name)")], ['Extenders', 'SaaS and cloud connectors'], 'a reading saved with the old name shows the new one');
 
 // Nobody at all, and one platform only
 run('takeSamSync(f0); linkTH()', { f0: { ...feed, v: 3, customers: [cust('Atlas Good', ['Snow Atlas'])] } }); S({}); assert.strictEqual(run('techPlats()'), '', 'nothing to pick when everybody is on one platform');
