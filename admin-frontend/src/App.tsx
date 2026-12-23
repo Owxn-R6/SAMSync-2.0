@@ -200,7 +200,7 @@ export const App: React.FC = () => {
           <Route path="/automation" element={<AutomationPage onToast={pushToast} />} />
           <Route path="/pages" element={<PageStudioPage onToast={pushToast} />} />
           <Route path="/document-studio" element={<DocumentStudioPage onToast={pushToast} />} />
-          <Route path="/connections/:vendor?/:platform?" element={<ConnectionsPage onToast={pushToast} />} />
+          <Route path="/connections/:vendor?/:platform?" element={<ConnectionsPage onToast={pushToast} currentUserId={me.id} />} />
           <Route path="/snow-atlas" element={<Navigate to="/connections" replace />} />
           <Route path="/import" element={<ImportPage onToast={pushToast} />} />
           <Route path="/settings" element={<SettingsPage />} />
