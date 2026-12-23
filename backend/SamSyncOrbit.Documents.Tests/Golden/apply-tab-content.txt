@@ -1,0 +1,677 @@
+[scalars]
+Agent_AdditionalPackagesRequired=
+Agent_ConfigName=Mac agent
+Agent_EndpointAddress=
+Agent_LoggingLevel=
+Agent_MeteringDays=
+Agent_MeteringTimings=
+Agent_OS_Name=macOS
+Agent_ProxyAddress=
+Agent_SSLCertificate=
+Agent_SSLVerify=Enabled
+Agent_SaaSMetering=
+Agent_SiteName=
+Agent_SpecificExcludeLocations=
+Agent_SpecificIncludeFileType=
+Agent_SpecificIncludeLocations=
+Atlas_ADDiscoveryPeriod=Daily
+Atlas_AllowlistFileExtensions=
+Atlas_CheckIfExternalLicenseIDUnique=Enabled
+Atlas_DataVisibilityBasedOnOrgStructure=Enabled
+Atlas_DataVisibilityBasedOnOrganizationStructure=Enabled
+Atlas_DaysBeforeRemovingInactiveDatacenters=
+Atlas_DenylistFileExtensions=
+Atlas_DeviceQuarantineDays=90
+Atlas_DeviceQuarantineDeleteAction=
+Atlas_DeviceQuarantineDeleteActive=
+Atlas_DeviceQuarantineDeleteDays=
+Atlas_EnableAllowListApplications=
+Atlas_EnableAnonymousUserManagement=
+Atlas_ExcludeMostFrequentUser=
+Atlas_ExcludeMostRecentUser=
+Atlas_ExternalAccessEnabled=
+Atlas_ExternalLicenseIDUnique=Enabled
+Atlas_HistoricSoftwareUsageMetering=
+Atlas_HistoricUserLoginDataRetentionPeriod=
+Atlas_PortalAuthentication=Entra ID OIDC
+Atlas_RemoteDeviceDeleteDays=
+Atlas_RemoteDeviceQuarantineDays=
+Atlas_RemoteDeviceQuarantineDelete=
+Atlas_SaveIncompleteLicenses=
+Atlas_UserAccountExclusions=
+Atlas_UserQuarantineDays=90
+Atlas_UserQuarantineDeleteActive=
+Atlas_UserQuarantineDeleteDays=
+BuildServerSpec=
+Customer_Name=Contoso Health NHS Trust
+Device_Count=8500
+Document_AddressAndPort=
+Document_AgentInstallationsCount=40
+Document_AgentName=Mac agent
+Document_AggregationTest=Green
+Document_AllowlistedApplicationsUsage=
+Document_AllowlistedApplicationsUsageCount=
+Document_ApplicationVersion=9.34.0
+Document_ApplicationsInstalledOnDenylistCount=
+Document_ApplicationsShownWithinPortalCount=
+Document_CloudApplicationMeteringUsage=
+Document_CloudApplicationMeteringUsageCount=
+Document_CloudBasedApplicationsCount=
+Document_Comment=Monthly update
+Document_CompliantApplicationsCount=412
+Document_ConnectorComment=Last import synced 8,492 subscriptions.
+Document_ConnectorName=Microsoft 365 SIM
+Document_ConsultantDate=2026-12-14
+Document_ConsultantName=Sam Taylor
+Document_ConsultantSignature=Sam Taylor — Principal SAM Architect
+Document_CurrencyBase=No
+Document_CurrencyDescription=Euro
+Document_CurrencyName=EUR
+Document_CurrencyRAG=Amber
+Document_CurrencyRate=1.17
+Document_CustomCompareValuesUsage=
+Document_CustomCompareValuesUsageCount=
+Document_CustomObjectsUsage=
+Document_CustomObjectsUsageCount=
+Document_DatesActual=2026-12-10 – 2026-12-12
+Document_DaysProjected=3
+Document_DeleteOldFiles=
+Document_DenylistedApplicationsUsage=
+Document_DenylistedApplicationsUsageCount=
+Document_Domain=
+Document_DriveStorage=C: 120GB / D: 500GB
+Document_EnableSoftwareRecognitionUpdates=Enabled
+Document_ExpiredAgreementsCount=
+Document_Header=Contoso Health — Annual Snow Healthcheck
+Document_Introduction=This document summarises the current configuration, technical findings, and recommended next steps.
+Document_InventoriedDataCentresCount=12
+Document_InventoriedDevicesCount=8420
+Document_InventoriedVirtualMachinesCount=1420
+Document_LastRan=2026-12-14 05:00
+Document_LoggingLevel=
+Document_MaxFileSize=
+Document_NonInventoriedDevicesCount=80
+Document_NotInventoriedVirtualMachinesCount=14
+Document_NotificationsUsage=
+Document_NotificationsUsageCount=
+Document_OperatingSystem=Windows Server 2022
+Document_OutOfSupportOperatingSystemsCount=23
+Document_OverLicensedApplicationsCount=18
+Document_ProjectComments=Reviewed everything.
+Document_ProxyAddress=
+Document_RAGColour=Amber
+Document_RAM=32 GB
+Document_SIMVersion=5.39.0
+Document_SLMTest=Green
+Document_SMACCAutoUpdates=Enabled
+Document_Schedule=Daily 03:00 UTC
+Document_SchedulingAggregation=
+Document_ServerApplicationVersion=9.34.0
+Document_ServerName=LON-SLM-APP01
+Document_ServerPurpose=SLM Application & Web
+Document_ServerSpecificationRAG=Green
+Document_ServerSpecifications=Windows Server 2022 | 8 vCPU | 32 GB RAM | 620 GB
+Document_ServerSpecificationsComment=Meets Softcat Tier-2 sizing baseline.
+Document_ServerVersionComment=
+Document_Sitename=
+Document_SnowInventoryServerAutoUpdates=Enabled
+Document_SnowLicenseManagerAutoUpdates=Enabled
+Document_SupportedAgentValue=
+Document_Task=Kick-off
+Document_TaskVersion=1.0
+Document_UnderLicensedApplicationsCount=7
+Document_UniqueAgreementsCount=
+Document_UniqueLicensesCount=
+Document_UseDefaultProxySettings=Disabled
+Document_UseOfflineMode=Disabled
+Document_Username=
+Document_vCPU=8 vCPU
+HealthCheckServerSpec=
+HealthCheckServerSpecComment=
+HighPriority=1 priority item(s)
+HighPriorityImprovements=1 priority item(s)
+Inventoried_Devices=8420
+License_Completeness=100%
+Licensed_Devices=8500
+LowPriority=1 best-practice item(s)
+LowPriorityImprovements=1 best-practice item(s)
+MediumPriority=0 opportunity item(s)
+MediumPriorityImprovements=0 opportunity item(s)
+Platform_Type=Snow License Manager
+Product=Snow License Manager Enterprise
+ProductName=Snow License Manager Enterprise
+ProductState=Active / Healthy
+Product_State=Active / Healthy
+ProductsServices=
+ProjectChecklist=
+ProjectCommentTable=
+ProjectComments=Reviewed everything.
+ProjectSignoff=
+ProjectTasks=
+RecommendationRows=
+RenewalDate=2027-03-31
+Renewal_Date=2027-03-31
+Rows_Currency_Buildtable=
+Rows_Currency_Healthcheck=
+Rows_CurrentServer_VersionComment=
+Rows_CustomerOverview_Products=
+Rows_ProjectChecklist_Tasks=
+Rows_ServerPurposeVersions=
+Rows_ServerSpecificationComment=
+Rows_Server_Buildtable=
+Rows_Server_Healthcheck=
+Rows_Server_PurposeVersion_Build=
+SLMPlatformSettingsBuild=
+SLMPlatformSettingsHeader=
+SLMPortalAuthentication=SAML 2.0 SSO
+SLM_AD_DeviceDiscovery=Enabled
+SLM_AD_Discovery=Enabled
+SLM_AD_DiscoveryPeriod=Daily (02:00 UTC)
+SLM_AD_UserDiscovery=Enabled
+SLM_AutoGenerateDatacenters=Enabled
+SLM_CloudMetering=Enabled
+SLM_ComplianceCleanup_Active=Enabled
+SLM_ComplianceCleanup_Months=12
+SLM_DeviceQuarantine_Active=Enabled
+SLM_DeviceQuarantine_Days=90
+SLM_DeviceQuarantine_ManagementAction=Archive
+SLM_DeviceQuarantine_ManagementActionDays=180
+SLM_MinimumHostsToAutoGenerateAsDataCentre=2
+SLM_PortalAuthentication=SAML 2.0 SSO
+SLM_PortalURL=https://slm.contoso-health.local
+SLM_Quarantine_Active=Enabled
+SLM_Quarantine_Days=90
+SLM_Quarantine_DeleteAction=Archive
+SLM_Quarantine_DeleteActive=Enabled
+SLM_Quarantine_DeleteDays=180
+SLM_UserQuarantine_Active=Enabled
+SLM_UserQuarantine_Days=90
+SLM_UserQuarantine_DeleteActive=Enabled
+SLM_UserQuarantine_DeleteDays=180
+ServerAppVersion=9.34.0
+ServerCPU=8 vCPU
+ServerOS=Windows Server 2022
+ServerRAM=32 GB
+ServerStorage=C: 120GB / D: 500GB
+ServerUse=SLM Application & Web
+Support_Cases=4
+TotalInventory=8420
+TotalLicensed=8500
+account.accountManager=Claire Bennett
+account.deviceCount=8500
+account.id=
+account.inventoriedDevices=8420
+account.licenseCompleteness=100%
+account.licensedDevices=8500
+account.name=Contoso Health NHS Trust
+account.platformType=Snow License Manager
+account.renewalDate=2027-03-31
+account.supportCases12m=4
+agentName=Mac agent
+agent_rows=
+answers.scope=slm, atlas
+atlas.portalAuthentication=SAML 2.0 SSO
+atlas.portalUrl=https://slm.contoso-health.local
+connector_rows=
+consultant.date=2026-12-14
+consultant.name=Sam Taylor
+consultant.signature=Sam Taylor — Principal SAM Architect
+consultant_name=Sam Taylor
+document.date=2026-12-14
+document.format=Classic Snow Healthcheck
+document.id=
+document.introduction=This document summarises the current configuration, technical findings, and recommended next steps.
+document.sensitivity=External
+document.status=Draft
+document.title=Contoso Health — Annual Snow Healthcheck
+document.type=Classic Snow Healthcheck
+document.version=1.0
+document_date=2026-12-14
+document_sensitivity=External
+document_status=Draft
+document_title=Contoso Health — Annual Snow Healthcheck
+document_version=1.0
+installationsCount=40
+introduction_text=This document summarises the current configuration, technical findings, and recommended next steps.
+operatingSystem=macOS
+orbit.latestCheck.checkedAt=2026-12-14 07:38
+orbit.latestCheck.quarantineCount=18
+orbit.latestCheck.rag=Green
+orbit.latestCheck.sourcePlatform=SnowAtlas
+orbit.latestCheck.staleDeviceCount=42
+orbit.latestCheck.status=Healthy
+orbit.metrics.activeDeviceCount=8190
+orbit.metrics.engagementScore=88
+orbit.metrics.metricDate=2026-12-14
+orbit.metrics.staleDeviceCount=42
+orbit.metrics.techHealthScore=91
+orbit.metrics.totalDeviceCount=8420
+orbit.openSignalsCount=1
+project.comments=Reviewed everything.
+project.datesActual=2026-12-10 – 2026-12-12
+project.daysProjected=3
+project.orderRef=ORD-1
+smacc.portalAuthentication=SAML 2.0 SSO
+smacc.portalUrl=https://slm.contoso-health.local
+sslVerify=true
+users_role=Administrator
+users_rows=
+users_status=Active
+users_username=slm.admin@contoso.local
+[flags]
+includeAdditionalModules=True
+includeAtlasPlatformSettings=True
+includeCurrencyManagement=True
+includeCustomerOverview=True
+includeHealthcheckAdvice=True
+includeOrbitSummary=True
+includePlatformOverview=True
+includePlatformUtilisation=True
+includeServerSpecs=True
+includeSignOff=True
+includeSimConnectors=True
+includeSmaccSettings=True
+includeSnowAgents=True
+includeSnowServers=True
+includeUsers=True
+[customFields]
+[answers]
+scope=slm|atlas
+[recommendations]
+0|Low|Tidy users|Remove leavers
+1|High|Fix SIM|Connector failing
+[collections]
+BuildServerSpec (1)
+  #0
+    Document_ApplicationVersion=9.34.0
+    Document_DriveStorage=C: 120GB / D: 500GB
+    Document_OperatingSystem=Windows Server 2022
+    Document_RAM=32 GB
+    Document_ServerName=LON-SLM-APP01
+    Document_ServerPurpose=SLM Application & Web
+    Document_ServerSpecificationRAG=Green
+    Document_ServerSpecifications=Windows Server 2022 | 8 vCPU | 32 GB RAM | 620 GB
+    Document_ServerSpecificationsComment=Meets Softcat Tier-2 sizing baseline.
+    Document_vCPU=8 vCPU
+    Rows_ServerPurposeVersions (2)
+      #0
+        Document_ServerApplicationVersion=9.34.0
+        Document_ServerPurpose=SLM Portal
+        Document_ServerVersionComment=Current supported release
+        rag=Green
+      #1
+        Document_ServerApplicationVersion=2.4.1
+        Document_ServerPurpose=Snow Update Service
+        Document_ServerVersionComment=Minor patch 2.4.3 available
+        rag=Amber
+    purposeVersions (2)
+      #0
+        Document_ServerApplicationVersion=9.34.0
+        Document_ServerPurpose=SLM Portal
+        Document_ServerVersionComment=Current supported release
+        rag=Green
+      #1
+        Document_ServerApplicationVersion=2.4.1
+        Document_ServerPurpose=Snow Update Service
+        Document_ServerVersionComment=Minor patch 2.4.3 available
+        rag=Amber
+HealthCheckServerSpec (1)
+  #0
+    Document_ApplicationVersion=9.34.0
+    Document_DriveStorage=C: 120GB / D: 500GB
+    Document_OperatingSystem=Windows Server 2022
+    Document_RAM=32 GB
+    Document_ServerName=LON-SLM-APP01
+    Document_ServerPurpose=SLM Application & Web
+    Document_ServerSpecificationRAG=Green
+    Document_ServerSpecifications=Windows Server 2022 | 8 vCPU | 32 GB RAM | 620 GB
+    Document_ServerSpecificationsComment=Meets Softcat Tier-2 sizing baseline.
+    Document_vCPU=8 vCPU
+    Rows_ServerPurposeVersions (2)
+      #0
+        Document_ServerApplicationVersion=9.34.0
+        Document_ServerPurpose=SLM Portal
+        Document_ServerVersionComment=Current supported release
+        rag=Green
+      #1
+        Document_ServerApplicationVersion=2.4.1
+        Document_ServerPurpose=Snow Update Service
+        Document_ServerVersionComment=Minor patch 2.4.3 available
+        rag=Amber
+    purposeVersions (2)
+      #0
+        Document_ServerApplicationVersion=9.34.0
+        Document_ServerPurpose=SLM Portal
+        Document_ServerVersionComment=Current supported release
+        rag=Green
+      #1
+        Document_ServerApplicationVersion=2.4.1
+        Document_ServerPurpose=Snow Update Service
+        Document_ServerVersionComment=Minor patch 2.4.3 available
+        rag=Amber
+ProductsServices (2)
+  #0
+    OrderRef=ORD-88241
+    Product=Snow License Manager Enterprise
+    ProductName=Snow License Manager Enterprise
+    Product_State=Active / Healthy
+    QuickStats=8,420 devices
+  #1
+    OrderRef=ORD-88241
+    Product=Snow Inventory Server
+    ProductName=Snow Inventory Server
+    Product_State=Active / Healthy
+    QuickStats=v6.9.2
+ProjectChecklist (1)
+  #0
+    Document_Task=Kick-off
+    Document_TaskVersion=1.0
+    completed=Done
+    status=Done
+    task=Kick-off
+    version=1.0
+ProjectTasks (1)
+  #0
+    Document_Task=Kick-off
+    Document_TaskVersion=1.0
+    completed=Done
+    status=Done
+    task=Kick-off
+    version=1.0
+RecommendationRows (2)
+  #0
+    comment=Remove leavers
+    rag=Green
+    severity=Low
+    title=Tidy users
+  #1
+    comment=Connector failing
+    rag=Red
+    severity=High
+    title=Fix SIM
+Rows_Currency_Buildtable (1)
+  #0
+    Document_Comment=Monthly update
+    Document_CurrencyBase=No
+    Document_CurrencyDescription=Euro
+    Document_CurrencyName=EUR
+    Document_CurrencyRAG=Amber
+    Document_CurrencyRate=1.17
+    base=No
+    comment=Monthly update
+    description=Euro
+    name=EUR
+    rag=Amber
+    rate=1.17
+Rows_Currency_Healthcheck (1)
+  #0
+    Document_Comment=Monthly update
+    Document_CurrencyBase=No
+    Document_CurrencyDescription=Euro
+    Document_CurrencyName=EUR
+    Document_CurrencyRAG=Amber
+    Document_CurrencyRate=1.17
+    base=No
+    comment=Monthly update
+    description=Euro
+    name=EUR
+    rag=Amber
+    rate=1.17
+Rows_CustomerOverview_Products (2)
+  #0
+    OrderRef=ORD-88241
+    Product=Snow License Manager Enterprise
+    ProductName=Snow License Manager Enterprise
+    Product_State=Active / Healthy
+    QuickStats=8,420 devices
+  #1
+    OrderRef=ORD-88241
+    Product=Snow Inventory Server
+    ProductName=Snow Inventory Server
+    Product_State=Active / Healthy
+    QuickStats=v6.9.2
+Rows_ProjectChecklist_Tasks (1)
+  #0
+    Document_Task=Kick-off
+    Document_TaskVersion=1.0
+    completed=Done
+    status=Done
+    task=Kick-off
+    version=1.0
+Rows_Server_Buildtable (1)
+  #0
+    Document_ApplicationVersion=9.34.0
+    Document_DriveStorage=C: 120GB / D: 500GB
+    Document_OperatingSystem=Windows Server 2022
+    Document_RAM=32 GB
+    Document_ServerName=LON-SLM-APP01
+    Document_ServerPurpose=SLM Application & Web
+    Document_ServerSpecificationRAG=Green
+    Document_ServerSpecifications=Windows Server 2022 | 8 vCPU | 32 GB RAM | 620 GB
+    Document_ServerSpecificationsComment=Meets Softcat Tier-2 sizing baseline.
+    Document_vCPU=8 vCPU
+    Rows_ServerPurposeVersions (2)
+      #0
+        Document_ServerApplicationVersion=9.34.0
+        Document_ServerPurpose=SLM Portal
+        Document_ServerVersionComment=Current supported release
+        rag=Green
+      #1
+        Document_ServerApplicationVersion=2.4.1
+        Document_ServerPurpose=Snow Update Service
+        Document_ServerVersionComment=Minor patch 2.4.3 available
+        rag=Amber
+    purposeVersions (2)
+      #0
+        Document_ServerApplicationVersion=9.34.0
+        Document_ServerPurpose=SLM Portal
+        Document_ServerVersionComment=Current supported release
+        rag=Green
+      #1
+        Document_ServerApplicationVersion=2.4.1
+        Document_ServerPurpose=Snow Update Service
+        Document_ServerVersionComment=Minor patch 2.4.3 available
+        rag=Amber
+Rows_Server_Healthcheck (1)
+  #0
+    Document_ApplicationVersion=9.34.0
+    Document_DriveStorage=C: 120GB / D: 500GB
+    Document_OperatingSystem=Windows Server 2022
+    Document_RAM=32 GB
+    Document_ServerName=LON-SLM-APP01
+    Document_ServerPurpose=SLM Application & Web
+    Document_ServerSpecificationRAG=Green
+    Document_ServerSpecifications=Windows Server 2022 | 8 vCPU | 32 GB RAM | 620 GB
+    Document_ServerSpecificationsComment=Meets Softcat Tier-2 sizing baseline.
+    Document_vCPU=8 vCPU
+    Rows_ServerPurposeVersions (2)
+      #0
+        Document_ServerApplicationVersion=9.34.0
+        Document_ServerPurpose=SLM Portal
+        Document_ServerVersionComment=Current supported release
+        rag=Green
+      #1
+        Document_ServerApplicationVersion=2.4.1
+        Document_ServerPurpose=Snow Update Service
+        Document_ServerVersionComment=Minor patch 2.4.3 available
+        rag=Amber
+    purposeVersions (2)
+      #0
+        Document_ServerApplicationVersion=9.34.0
+        Document_ServerPurpose=SLM Portal
+        Document_ServerVersionComment=Current supported release
+        rag=Green
+      #1
+        Document_ServerApplicationVersion=2.4.1
+        Document_ServerPurpose=Snow Update Service
+        Document_ServerVersionComment=Minor patch 2.4.3 available
+        rag=Amber
+agent_rows (1)
+  #0
+    Agent_ConfigName=Mac agent
+    Agent_OS_Name=macOS
+    Agent_SSLVerify=Enabled
+    Document_AgentInstallationsCount=40
+    Document_AgentName=Mac agent
+    agentName=Mac agent
+    installationsCount=40
+    operatingSystem=macOS
+    sslVerify=true
+agents (1)
+  #0
+    Agent_ConfigName=Mac agent
+    Agent_OS_Name=macOS
+    Agent_SSLVerify=Enabled
+    Document_AgentInstallationsCount=40
+    Document_AgentName=Mac agent
+    agentName=Mac agent
+    installationsCount=40
+    operatingSystem=macOS
+    sslVerify=true
+connector_rows (1)
+  #0
+    Document_AggregationTest=Green
+    Document_ConnectorComment=Last import synced 8,492 subscriptions.
+    Document_ConnectorName=Microsoft 365 SIM
+    Document_LastRan=2026-12-14 05:00
+    Document_SLMTest=Green
+    Document_Schedule=Daily 03:00 UTC
+connectors (1)
+  #0
+    Document_AggregationTest=Green
+    Document_ConnectorComment=Last import synced 8,492 subscriptions.
+    Document_ConnectorName=Microsoft 365 SIM
+    Document_LastRan=2026-12-14 05:00
+    Document_SLMTest=Green
+    Document_Schedule=Daily 03:00 UTC
+currencies (1)
+  #0
+    Document_Comment=Monthly update
+    Document_CurrencyBase=No
+    Document_CurrencyDescription=Euro
+    Document_CurrencyName=EUR
+    Document_CurrencyRAG=Amber
+    Document_CurrencyRate=1.17
+    base=No
+    comment=Monthly update
+    description=Euro
+    name=EUR
+    rag=Amber
+    rate=1.17
+orbitMetrics (1)
+  #0
+    activeDeviceCount=8190
+    engagementScore=N/A
+    metricDate=2026-12-14
+    sourcePlatform=SnowAtlas
+    staleDeviceCount=42
+    techHealthScore=N/A
+    totalDeviceCount=8420
+orbitPlatformChecks (1)
+  #0
+    checkedAt=2026-12-14 07:38
+    quarantineCount=18
+    rag=Green
+    sourcePlatform=SnowAtlas
+    staleDeviceCount=42
+    status=Healthy
+orbitSignals (1)
+  #0
+    detectedAt=2026-12-14
+    rag=Amber
+    recommendedAction=Review AD inactive computer accounts and Snow Agent service status.
+    severity=Amber
+    signalKey=stale-devices-threshold
+    status=Open
+    title=42 devices not inventoried within 30 days
+products (2)
+  #0
+    OrderRef=ORD-88241
+    Product=Snow License Manager Enterprise
+    ProductName=Snow License Manager Enterprise
+    Product_State=Active / Healthy
+    QuickStats=8,420 devices
+  #1
+    OrderRef=ORD-88241
+    Product=Snow Inventory Server
+    ProductName=Snow Inventory Server
+    Product_State=Active / Healthy
+    QuickStats=v6.9.2
+recommendations (2)
+  #0
+    comment=Remove leavers
+    rag=Green
+    severity=Low
+    title=Tidy users
+  #1
+    comment=Connector failing
+    rag=Red
+    severity=High
+    title=Fix SIM
+servers (1)
+  #0
+    Document_ApplicationVersion=9.34.0
+    Document_DriveStorage=C: 120GB / D: 500GB
+    Document_OperatingSystem=Windows Server 2022
+    Document_RAM=32 GB
+    Document_ServerName=LON-SLM-APP01
+    Document_ServerPurpose=SLM Application & Web
+    Document_ServerSpecificationRAG=Green
+    Document_ServerSpecifications=Windows Server 2022 | 8 vCPU | 32 GB RAM | 620 GB
+    Document_ServerSpecificationsComment=Meets Softcat Tier-2 sizing baseline.
+    Document_vCPU=8 vCPU
+    Rows_ServerPurposeVersions (2)
+      #0
+        Document_ServerApplicationVersion=9.34.0
+        Document_ServerPurpose=SLM Portal
+        Document_ServerVersionComment=Current supported release
+        rag=Green
+      #1
+        Document_ServerApplicationVersion=2.4.1
+        Document_ServerPurpose=Snow Update Service
+        Document_ServerVersionComment=Minor patch 2.4.3 available
+        rag=Amber
+    purposeVersions (2)
+      #0
+        Document_ServerApplicationVersion=9.34.0
+        Document_ServerPurpose=SLM Portal
+        Document_ServerVersionComment=Current supported release
+        rag=Green
+      #1
+        Document_ServerApplicationVersion=2.4.1
+        Document_ServerPurpose=Snow Update Service
+        Document_ServerVersionComment=Minor patch 2.4.3 available
+        rag=Amber
+tasks (1)
+  #0
+    Document_Task=Kick-off
+    Document_TaskVersion=1.0
+    completed=Done
+    status=Done
+    task=Kick-off
+    version=1.0
+users (2)
+  #0
+    rag=Green
+    users_role=Administrator
+    users_status=Active
+    users_username=slm.admin@contoso.local
+  #1
+    rag=Green
+    users_role=License Analyst
+    users_status=Active
+    users_username=sam.analyst@contoso.local
+users_rows (2)
+  #0
+    rag=Green
+    users_role=Administrator
+    users_status=Active
+    users_username=slm.admin@contoso.local
+  #1
+    rag=Green
+    users_role=License Analyst
+    users_status=Active
+    users_username=sam.analyst@contoso.local
+[assets]
+softcat-cover-bg=00000000-0000-0000-0000-000000000000|softcat-cover-bg|Softcat Cover Background|image/png|41753|4A48EEC7DA1E39EE
+softcat-logo=00000000-0000-0000-0000-000000000000|softcat-logo|Softcat Logo|image/png|4514|7C3A614F10C7B0E4
