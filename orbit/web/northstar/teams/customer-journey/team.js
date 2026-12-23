@@ -36,7 +36,7 @@ const TEAM_JOURNEY = { k: 'cjt', n: 'Customer Journey', c: '#F06BC8', c2: '#ff7a
       todo: [['Update the customer', 'they asked how their project is going', PROJ.filter((p) => p.ask).map((p) => ({ ...proj(p, nextTask(p)), when: `asked ${p.ask}` }))],
         ['Prepare the QBR', 'soonest first', CUST.filter((c) => c.ren > 60 && c.ren <= 90).sort((a, b) => a.ren - b.ren).map((c) => ({ c: c.n, t: 'QBR pack', s: `Technical health ${c.t} · ${c.am}`, pill: [`Due in ${c.ren - 60} days`, c.ren <= 67 ? 'r' : 'a'] }))],
         ['Get in touch', 'going quiet', CUST.filter((c) => c.e < 50).sort((a, b) => a.e - b.e).map((c) => ({ c: c.n, t: `Engagement ${c.e} out of 100`, s: c.am, pill: ['Call', 'a'] }))]],
-      now: [['Projects', 'what stage each one is at', PROJ.slice().sort((a, b) => (a.tasks.length - a.done) - (b.tasks.length - b.done)).map((p) => proj(p, nextTask(p)))],
+      now: [['Projects', 'what stage each one is at', PROJ.slice().sort((a, b) => toGo(a) - toGo(b)).map((p) => proj(p, nextTask(p)))],
         ['Being fixed', 'SAM Technical has cases open', Object.entries(cases).map(([n, k]) => ({ c: n, t: `${k} case${k === 1 ? '' : 's'} open`, s: 'Worth knowing before you ring them' }))]],
     };
   },

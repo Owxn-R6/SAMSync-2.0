@@ -70,12 +70,14 @@ document.addEventListener('keydown', (e) => {
   if (!S.in) return;
   if (e.key === 'Escape' && document.getElementById('askwrap')) { closeAsk(); return; }
   // Nothing open on top: one step back, unless they're typing or something else is using the key
-  const a = document.activeElement, on = '#ideawrap, #pmodal, #packview, #present, details.plat-switch[open]';
+  const a = document.activeElement, on = '#pmodal, #packview, #present, details.plat-switch[open]';
   if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector(on) && !(a && a.matches('input:not([type="checkbox"]), textarea, select') && a.value)) stepBack();
 });
 // The customers' health data
 // SAMPLE: made by the scripts in the demo folder. A customer read through a real connection replaces their line here (linkTH in technical-health.js)
-fetch('../data/tech-health.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((j) => {
+// Next to SAMSync, health comes only from real readings (HEALTH, laid on by linkTH), so the demo file isn't fetched and nothing says "Demo data."
+if (BESIDE_SAMSYNC) TH = { customers: [], base: [] };
+else fetch('../data/tech-health.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((j) => {
   if (!j || !j.customers) return; TH = j; TH.base = j.customers; if (j.demo) samplePast(j.customers);
   linkTH(); if (S.in && !busy()) quietDraw();
 }).catch(() => {});

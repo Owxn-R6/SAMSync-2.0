@@ -34,7 +34,7 @@ export function isLocalDevHost(): boolean {
 
 /**
  * SAMSync.Api refuses a POST, PUT, PATCH or DELETE without this header (CSRF defence, issue #15).
- * KEEP IN STEP with CsrfHeaderMiddleware in backend/SamSync.Api/Auth.
+ * KEEP IN STEP with CsrfHeaderMiddleware in backend/SamSyncOrbit.Auth.
  */
 export const CSRF_HEADER = { 'X-Requested-With': 'SamSync' } as const;
 

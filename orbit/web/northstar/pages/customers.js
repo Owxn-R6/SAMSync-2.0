@@ -37,7 +37,7 @@ function custPlace() {
 }
 function custDoors() {
   // How many, and how many of those are still being set up. keys: the platforms the door is for, or nothing for everybody
-  const num = (list, keys) => { const s = list.filter((c) => inSetup(c) && (!keys || c.added || keys.includes(projOf(c).p))).length; return `<span class="dnum"><b class="display">${list.length}</b><small>${list.length === 1 ? 'customer' : 'customers'}${s ? ` · ${s} in setup` : ''}</small></span>`; };
+  const num = (list, keys) => { const s = list.filter((c) => inSetup(c) && (!keys || (c.added && !c.ss) || keys.includes((projOf(c) || {}).p || c.plat))).length; return `<span class="dnum"><b class="display">${list.length}</b><small>${list.length === 1 ? 'customer' : 'customers'}${s ? ` · ${s} in setup` : ''}</small></span>`; };
   const door = (key, name, what, list, col, cls, keys) => `<button class="door ${cls || ''}" style="--tc:${col}" data-cp="${E(key)}">${key === 'hot' ? SPARKS : '<u></u>'}<span class="dn"><b class="display">${E(name)}</b><small>${what}</small></span>${num(list, keys)}${cls === 'kid' ? '' : '<span class="chev">›</span>'}</button>`;
   const vendor = (v) => (v[3].length === 1 ? door(v[3][0], v[0], v[1], onPlat(v[3][0]), v[2], '', v[3])
     : `<section class="vendor" style="--tc:${v[2]}" aria-label="${v[0]}"><button class="vhead" style="--tc:${v[2]}" data-cp="v:${v[0]}" title="Everyone on any ${v[0]} platform"><span class="dn"><b class="display">${v[0]}</b><small>${v[1]}</small></span>${num(onVendor(v), v[3])}<span class="chev">›</span></button>
@@ -73,7 +73,7 @@ function vendorPills() {
   return `<div class="vpills reveal" style="--i:1" role="group" aria-label="${v[0]} platforms">${pill('v:' + v[0], 'All ' + v[0], onVendor(v).length, v[2])}${v[3].map((p) => pill(p, p, onPlat(p).length, PLAT[p])).join('')}</div>`;
 }
 function customers() {
-  const at = custPlace(), p = PLAT[S.cp] ? S.cp : '', v = p && vendorOf(p), add = ME.admin ? `<button class="btn q sp" data-act="conn">＋ Add a customer</button>` : '';
+  const at = custPlace(), p = PLAT[S.cp] ? S.cp : '', v = p && vendorOf(p), add = ME.admin && !BESIDE_SAMSYNC ? `<button class="btn q sp" data-act="conn">＋ Add a customer</button>` : '';
   return `<div class="wpage cpage">${at ? `<div class="crumb"><button data-cp="">Customers</button> / ${v && v[3].length > 1 ? `<button data-cp="v:${v[0]}">${v[0]}</button> / ` : ''}${E(at.n)}</div>` : ''}
     <div class="ph reveal"><div><h1 class="display">${at ? E(at.n) : 'Customers'}</h1><p>${at ? at.say : 'Choose a vendor or one of its platforms, or search everyone'}</p></div>${add}</div>${vendorPills()}
     <label class="csearch reveal" style="--i:1">${ic('search')}<input id="cq" type="search" autocomplete="off" spellcheck="false" placeholder="${at && at.col ? `Search ${E(at.n)} customers…` : 'Customer, contact or account manager…'}" aria-label="Find a customer" value="${E(S.cq || '')}"></label>

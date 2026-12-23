@@ -1,13 +1,16 @@
-namespace SamSync.Api.Auth;
+using Microsoft.AspNetCore.Http;
+
+namespace SamSyncOrbit.Auth;
 
 /// <summary>
 /// Issue #15: defence in depth against cross-site request forgery, on top of SameSite=Strict cookies.
 /// Every POST, PUT, PATCH or DELETE from the browser must carry <c>X-Requested-With: SamSync</c>. A page on another
 /// site can't add a custom header without a CORS preflight, which only the configured origins pass.
-/// API clients (Bearer token or X-Client-Id / X-Client-Secret) don't use the cookie, so they are exempt.
-/// KEEP IN STEP with CSRF_HEADER in frontend/src/api/client.ts.
+/// <c>usesApiCredentials</c> exempts requests that authenticate without the cookie (SAMSync's API clients);
+/// the Admin API passes none, because there such a request would still be read by its cookie.
+/// KEEP IN STEP with CSRF_HEADER in frontend/src/api/client.ts and admin-frontend/src/api/adminApi.ts.
 /// </summary>
-public sealed class CsrfHeaderMiddleware(RequestDelegate next)
+public sealed class CsrfHeaderMiddleware(RequestDelegate next, Func<HttpRequest, bool>? usesApiCredentials = null)
 {
     public const string HeaderName = "X-Requested-With";
     public const string HeaderValue = "SamSync";
@@ -21,7 +24,7 @@ public sealed class CsrfHeaderMiddleware(RequestDelegate next)
             return next(context);
         }
 
-        if (!request.Path.StartsWithSegments("/api") || ApiClientAuthService.HasApiCredentials(request))
+        if (!request.Path.StartsWithSegments("/api") || usesApiCredentials?.Invoke(request) == true)
         {
             return next(context);
         }
