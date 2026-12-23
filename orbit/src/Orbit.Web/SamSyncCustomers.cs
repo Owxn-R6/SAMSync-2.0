@@ -138,7 +138,7 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
     public const string YearOrbit = "SELECT c.servicenow_case_id, COALESCE(a.name, ''), substring(j.payload_json ->> 'correlation_id' FROM '^ORBIT\\|(.+)$'), COALESCE(j.payload_json ->> 'raised_by_team', ''), " + CaseDays + ", COALESCE(j.payload_json ->> 'found_at', ''), COALESCE(j.payload_json ->> 'found_by', '') FROM shared.cases c"
         + " JOIN platform.outbound_sync_jobs j ON j.source_app = 'orbit' AND j.external_id IN (c.servicenow_case_id, c.case_number) LEFT JOIN shared.accounts a ON a.id = c.account_id"
         + " WHERE c.archived_at IS NULL AND c.servicenow_case_id IS NOT NULL AND c.opened_at >= now() - interval '13 months' AND j.payload_json ->> 'correlation_id' LIKE 'ORBIT|_%'";
-    // Every project, because a customer is only new if there wasn't an earlier one. booked_at is the day the work is booked for. created_at can't stand in for it: that's only when somebody typed it in
+    // Every implementation, because a customer is only new if there wasn't an earlier one (BuildYear leaves out the other kinds of project). booked_at is the day the work is booked for. created_at can't stand in for it: that's only when somebody typed it in
     const string YearProjects = "SELECT cp.account_id::text, a.name, cp.project_name, cp.work_type_code, u.full_name, to_char(cp.booked_at AT TIME ZONE 'Europe/London', 'YYYY-MM-DD'), cp.status_code"
         + " FROM samsync.consultancy_projects cp JOIN shared.accounts a ON a.id = cp.account_id LEFT JOIN shared.users u ON u.id = cp.consultant_user_id"
         + " WHERE cp.archived_at IS NULL AND a.archived_at IS NULL";
@@ -261,7 +261,8 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
     public static Dictionary<string, object> BuildYear(List<object[]> cases, List<object[]> projects, DateTime now, List<object[]> orbit = null)
     {
         Func<object, string> s = o => (Convert.ToString(o, CultureInfo.InvariantCulture) ?? "").Trim();
-        var real = (projects ?? new List<object[]>()).Where(r => s(r[1]) != "" && !s(r[6]).StartsWith("cancel", StringComparison.OrdinalIgnoreCase)).GroupBy(r => s(r[0])).ToList();
+        // Only implementations bring a customer on board. SAMSync's other kinds are Healthcheck, Migration, Scoping and Upgrade (Consultancy type in bulkFields.ts), and a new project starts as a Healthcheck until somebody changes it
+        var real = (projects ?? new List<object[]>()).Where(r => s(r[1]) != "" && s(r[3]).Equals("Implementation", StringComparison.OrdinalIgnoreCase) && !s(r[6]).StartsWith("cancel", StringComparison.OrdinalIgnoreCase)).GroupBy(r => s(r[0])).ToList();
         // One project with no date is enough: it may have been their first
         var known = real.Where(g => g.All(r => s(r[5]) != "")).Select(g => g.OrderBy(r => s(r[5]), StringComparer.Ordinal).First()).ToList();
         string since = now.AddMonths(-13).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);

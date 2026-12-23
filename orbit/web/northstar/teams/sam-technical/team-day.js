@@ -94,7 +94,7 @@ function tdStory(health, problems, r, m, today) {
   theirs.filter((x) => x.e > one.from && x.e < today && TD_KINDS[x.kind]).sort((a, b) => (a.e < b.e ? 1 : -1)).forEach((x) => { const at = (dayNo(x.e) - dayNo(one.from)) / span; if (marks.length < 4 && at > .1 && at < .86 && marks.every((k) => k.at - at > .19)) marks.push({ at, d: x.e, t: TD_KINDS[x.kind][1] }); });
   return { ...one, n: top.n, found: here.length, gone: here.filter((x) => x.e).length, marks: marks.reverse() };
 }
-// Customers whose first implementation was booked for a day in the period, newest first. Implementations are the consultancy projects in SAMSync
+// Customers whose first implementation was booked for a day in the period, newest first. Only consultancy projects of that type in SAMSync count, never a health check, scoping, a migration or an upgrade (BuildYear in SamSyncCustomers.cs)
 const tdNew = (list, m, today) => list.filter((x) => x.on > tdBack(today, m) && x.on <= today).sort((a, b) => (a.on < b.on ? 1 : a.on > b.on ? -1 : a.n.localeCompare(b.n)));
 // What we've built: everything What's New announced in the period. It's real in the sample too. since: the day What's New began, when that's inside the period
 function tdBuilt(m, today) {
@@ -129,7 +129,7 @@ function tdRead(r) {
 }
 /* SAMPLE: a year for the made-up customers, the same every time on the same day. Their health is the history on their own page (trail.js). Everything else is made up here:
    about as many customers' cases as the team really gets, and ORBIT finding more each month as it's used more. Delete this, and the test for it, when every place ORBIT runs has SAMSync beside it */
-const TD_FIRST = [['Contoso Ltd', 'Full Snow Atlas install', 58, 'Alex Reed'], ['Tailspin Toys', 'Move from SLM to Snow Atlas', 139, 'Alex Morgan'], ['Proseware', 'Full Snow Atlas install', 236, 'Alex Reed']];   // [customer, project, days ago it started, consultant]
+const TD_FIRST = [['Contoso Ltd', 'Full Snow Atlas install', 58, 'Alex Reed'], ['Tailspin Toys', 'Snow Atlas for 2,400 devices', 139, 'Alex Morgan'], ['Proseware', 'Full Snow Atlas install', 236, 'Alex Reed']];   // [customer, project, days ago it started, consultant]
 const TD_MADE = { cust: [71, 69, 74, 70, 66, 64, 61, 58, 55, 50, 47, 43], orbit: [0, 0, 0, 2, 3, 5, 7, 10, 14, 17, 21, 25], problems: [0, 0, 2, 5, 8, 12, 15, 19, 22, 24, 27, 29] };   // how many each month, oldest first
 function tdSample(today, orbit, saved) {
   const n0 = dayNo(today), ago = (n) => dayOn(n0 - n), started = new Map(TD_FIRST.map(([n, , a]) => [n, ago(a - 21)]));
@@ -141,7 +141,7 @@ function tdSample(today, orbit, saved) {
   const cases = each(TD_MADE.cust, (a) => { const e = ends(a, 52); return { o: ago(a), e, ok: !!e }; });
   const ours = each(TD_MADE.orbit, (a) => { const e = ends(a, 24), check = !e ? '' : dayNo(today) - dayNo(e) < 3 ? 'waiting' : r() < .95 ? 'fixed' : 'still'; return { o: ago(a), e, check, ok: tdFixed(check), first: r() < .83 ? 'us' : 'customer' }; });
   const problems = each(TD_MADE.problems, (a) => { const there = health.filter((x) => x.days[0].d <= ago(a)), n = there.length && there[Math.floor(r() * there.length)].n; return { n, kind: kinds[Math.floor(r() * kinds.length)], o: ago(a), e: r() < .94 ? ends(a, 34) : '' }; }).filter((x) => x.n);
-  return { today, sample: true, health, cust: cases, orbit: ours.concat(orbit), problems, undated: 0, why: {}, first: TD_FIRST.map(([n, what, a, who]) => ({ n, what, kind: 'Install', who, on: ago(a), done: true })) };
+  return { today, sample: true, health, cust: cases, orbit: ours.concat(orbit), problems, undated: 0, why: {}, first: TD_FIRST.map(([n, what, a, who]) => ({ n, what, kind: 'Implementation', who, on: ago(a), done: true })) };
 }
 
 /* ============================================================ THE PICTURES
