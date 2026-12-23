@@ -854,6 +854,7 @@ export const CalendarPage: React.FC = () => {
                         className={`cal-chip ${getToneClass(ev.eventType)}`}
                         onClick={() => setSelectedEvent(ev)}
                         title={`${ev.accountName} · ${getEventTypeLabel(ev.eventType)}: ${ev.title}`}
+                        aria-label={`${ev.accountName} · ${getEventTypeLabel(ev.eventType)}: ${ev.title}`}
                       >
                         <span className="cal-dot" aria-hidden="true" />
                         <span className="cal-chip-text">

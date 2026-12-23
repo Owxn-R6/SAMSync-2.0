@@ -192,6 +192,8 @@ const emptyData = (): DataState => ({
 });
 
 const BACKGROUND_REFRESH_MS = 2 * 60 * 1000;
+// Every list is revalidated this often anyway, for changes the change counters leave out (issue #181)
+const FULL_REFRESH_MS = 10 * 60 * 1000;
 
 export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { role, authStatus } = useRole();
@@ -217,64 +219,94 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
     const etags: EtagCache = new Map();
     // Fallbacks are empty: only answers from the API are taken below
     // background: a refresh while the app is open. Documents are left alone then, so it can't overwrite unsaved editor changes.
-    const load = (background: boolean) =>
-      void Promise.allSettled([
-        fetchWithFallback<Account[]>('/accounts', role, [], etags),
-        fetchWithFallback<AccountRenewal[]>('/renewals', role, [], etags),
-        fetchWithFallback<AccountContact[]>('/contacts', role, [], etags),
-        fetchWithFallback<AccountProduct[]>('/account-products', role, [], etags),
-        fetchWithFallback<ConsultancyProject[]>('/consultancy', role, [], etags),
-        fetchWithFallback<ConsultancyTask[]>('/tasks', role, [], etags),
+    // only: the lists to fetch (keys of /api/data-versions); every list when left out. Resolves true if a request failed.
+    const load = (background: boolean, only?: Set<string>) => {
+      const get = <T,>(key: string, path: string) =>
+        only && !only.has(key) ? Promise.resolve(null) : fetchWithFallback<T>(path, role, [] as T, etags);
+      return Promise.allSettled([
+        get<Account[]>('accounts', '/accounts'),
+        get<AccountRenewal[]>('renewals', '/renewals'),
+        get<AccountContact[]>('contacts', '/contacts'),
+        get<AccountProduct[]>('account-products', '/account-products'),
+        get<ConsultancyProject[]>('consultancy', '/consultancy'),
+        get<ConsultancyTask[]>('tasks', '/tasks'),
         // Ignored by a background refresh once they've arrived, so not downloaded then
-        background && hasDocuments.current
-          ? Promise.resolve({ data: [] as SamDocument[], fromApi: true })
-          : fetchWithFallback<SamDocument[]>('/documents', role, [], etags),
-        fetchWithFallback<SupportCase[]>(`/cases?closedSinceDays=${RECENT_CLOSED_DAYS}`, role, [], etags),
-        fetchWithFallback<ServiceNowAccountMapping[]>('/mappings', role, [], etags),
-        fetchWithFallback<AppUser[]>('/users', role, [], etags),
-        fetchWithFallback<TimelineNote[]>('/notes', role, [], etags),
-      ])
-        .then((settled) => {
-          if (cancelled) return;
-          // One failed request no longer discards the others
-          const ok = <T,>(r: PromiseSettledResult<{ data: T; fromApi: boolean }>, prev: T): T =>
-            r.status === 'fulfilled' && r.value.fromApi ? r.value.data : prev;
-          const [acc, ren, con, apr, prj, tsk, doc, cas, map, usr, nte] = settled;
-          const failed = !isDemo && settled.some((r) => r.status === 'rejected' || !r.value.fromApi);
-          const takeDocuments =
-            (!background || !hasDocuments.current) && doc.status === 'fulfilled' && doc.value.fromApi;
-          if (takeDocuments) hasDocuments.current = true;
-          if (!failed) hasLoaded.current = true;
-          setData((prev) => ({
-            ...prev,
-            accounts: ok(acc, prev.accounts),
-            renewals: ok(ren, prev.renewals),
-            contacts: ok(con, prev.contacts),
-            accountProducts: ok(apr, prev.accountProducts),
-            projects: ok(prj, prev.projects),
-            tasks: ok(tsk, prev.tasks),
-            documents: takeDocuments ? ok(doc, prev.documents).map(ensureDocumentShape) : prev.documents,
-            cases:
-              cas.status === 'fulfilled' && cas.value.fromApi
-                ? keepOlderCases(cas.value.data, prev.cases, olderCaseIds.current)
-                : prev.cases,
-            mappings: ok(map, prev.mappings),
-            users: ok(usr, prev.users),
-            notes: ok(nte, prev.notes),
-          }));
-          setLoadError(failed ? (hasLoaded.current ? 'refresh' : 'load') : null);
-          setLoading(false);
-        });
+        background && hasDocuments.current ? Promise.resolve(null) : get<SamDocument[]>('documents', '/documents'),
+        get<SupportCase[]>('cases', `/cases?closedSinceDays=${RECENT_CLOSED_DAYS}`),
+        get<ServiceNowAccountMapping[]>('mappings', '/mappings'),
+        get<AppUser[]>('users', '/users'),
+        get<TimelineNote[]>('notes', '/notes'),
+      ]).then((settled) => {
+        if (cancelled) return false;
+        // One failed request no longer discards the others; a list not fetched (null) keeps what's there
+        const ok = <T,>(r: PromiseSettledResult<{ data: T; fromApi: boolean } | null>, prev: T): T =>
+          r.status === 'fulfilled' && r.value?.fromApi ? r.value.data : prev;
+        const [acc, ren, con, apr, prj, tsk, doc, cas, map, usr, nte] = settled;
+        const failed =
+          !isDemo && settled.some((r) => r.status === 'rejected' || (r.value !== null && !r.value.fromApi));
+        const takeDocuments = doc.status === 'fulfilled' && Boolean(doc.value?.fromApi);
+        if (takeDocuments) hasDocuments.current = true;
+        if (!failed) hasLoaded.current = true;
+        setData((prev) => ({
+          ...prev,
+          accounts: ok(acc, prev.accounts),
+          renewals: ok(ren, prev.renewals),
+          contacts: ok(con, prev.contacts),
+          accountProducts: ok(apr, prev.accountProducts),
+          projects: ok(prj, prev.projects),
+          tasks: ok(tsk, prev.tasks),
+          documents: takeDocuments ? ok(doc, prev.documents).map(ensureDocumentShape) : prev.documents,
+          cases:
+            cas.status === 'fulfilled' && cas.value?.fromApi
+              ? keepOlderCases(cas.value.data, prev.cases, olderCaseIds.current)
+              : prev.cases,
+          mappings: ok(map, prev.mappings),
+          users: ok(usr, prev.users),
+          notes: ok(nte, prev.notes),
+        }));
+        setLoadError(failed ? (hasLoaded.current ? 'refresh' : 'load') : null);
+        setLoading(false);
+        return failed;
+      });
+    };
+
+    // Issue #181: a background refresh first asks which lists changed (one small query) and fetches only those.
+    // Null when the API can't tell (older API, in-memory data, an error): then every list is revalidated as before.
+    let seen: Record<string, number> | null = null;
+    let fullAt = Date.now();
+    const readVersions = () =>
+      fetchWithFallback<{ lists: Record<string, number> | null } | null>('/data-versions', role, null)
+        .then((r) => (r.fromApi ? r.data?.lists ?? null : null))
+        .catch(() => null);
+    const refresh = async () => {
+      const next = await readVersions();
+      if (cancelled) return;
+      const prev = seen;
+      seen = next;
+      let only: Set<string> | undefined;
+      if (next && prev && Date.now() - fullAt < FULL_REFRESH_MS) {
+        only = new Set(Object.keys(next).filter((k) => next[k] !== prev[k]));
+        if (only.size === 0) return;
+      } else {
+        fullAt = Date.now();
+      }
+      // A list that failed to load must not count as seen, or it would wait for the next full refresh
+      if (await load(true, only)) seen = null;
+    };
 
     loadRef.current = () => {
       if (!hasLoaded.current) setLoading(true);
-      load(true);
+      fullAt = Date.now();
+      void load(true);
     };
-    load(false);
+    void readVersions().then((v) => {
+      if (!cancelled) seen = v;
+    });
+    void load(false);
     // Pick up changes made elsewhere (the ServiceNow sync, other users) without a hard refresh: when the tab comes back
     // into view, and every couple of minutes while it's showing.
     const refreshIfShowing = () => {
-      if (document.visibilityState === 'visible') load(true);
+      if (document.visibilityState === 'visible') void refresh();
     };
     document.addEventListener('visibilitychange', refreshIfShowing);
     const timer = window.setInterval(refreshIfShowing, BACKGROUND_REFRESH_MS);
