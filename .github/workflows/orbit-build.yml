@@ -19,30 +19,15 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # SAMSync shares this repository, so make sure a change to ORBIT hasn't broken it
+  # samsync-ci.yml already builds SAMSync, the admin console and the Bicep on every pull request
   shared:
-    name: SAMSync builds, Bicep compiles, no secrets
+    name: No secrets committed
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '10.0.x'
-      - name: Build SAMSync
-        run: dotnet build SamSync.sln -c Release
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - name: Build the admin console's pages
-        working-directory: admin-frontend
-        run: npm ci && npm run build
-      - name: Bicep compiles (no Azure sign-in needed)
-        run: |
-          az bicep install
-          az bicep build --file infra/main.bicep --stdout > /dev/null
       - name: No secrets or saved ORBIT work in the repository
         run: |
           bad=$(git ls-files | grep -Ei '(^|/)(config\.json|atlas-.*\.xml|snow-.*\.xml|servicenow-.*\.xml|microsoft-token\.xml|orbit-store\.json.*|.*\.pfx|.*\.env)$' || true)
