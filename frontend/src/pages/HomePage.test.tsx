@@ -32,7 +32,10 @@ const data = {
     priority: i === 7 ? '1 - Critical' : 'P2',
     isActive: true,
     openedAt: `2026-12-0${i + 1}`,
-  })),
+  })).concat([
+    // A vendor case tracks one of ours, so Home leaves it out (#419)
+    { id: 'v1', caseNumber: 'FLX1', shortDescription: 'Vendor', accountName: 'Contoso', assignedUser: 'Kim Example', priority: '1 - Critical', isActive: true, openedAt: '2026-11-01', isVendorCase: true } as never,
+  ]),
   mappings: [],
   resetDemoData: () => undefined,
 };
@@ -97,6 +100,7 @@ describe('HomePage', () => {
     show('Admin');
     const ids = [...container.querySelectorAll('a[href^="/cases/"]')].map((a) => a.getAttribute('href'));
     expect(ids.slice(0, 3)).toEqual(['/cases/c7', '/cases/c0', '/cases/c1']);
+    expect(ids).not.toContain('/cases/v1');
   });
 
   it('shows renewals still to come, not expired ones, and no release notes card', () => {
