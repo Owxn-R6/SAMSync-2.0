@@ -20,7 +20,6 @@ export interface HealthResponse {
   notifyEngineConfigured: boolean;
   samsyncSiteUrl: string | null;
   orbitSiteUrl: string | null;
-  visualWorkflowUrl: string | null;
   timestamp: string;
 }
 
