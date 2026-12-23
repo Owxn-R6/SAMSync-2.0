@@ -311,6 +311,26 @@ GRANT SELECT, INSERT, UPDATE ON orbit.account_metrics_daily, orbit.account_setti
             Check("and each can be cleared", Json.Dict(owned, "rules").Count == 0 && Json.Dict(owned, "logos").Count == 0 && Json.Dict(owned, "service").Count == 0);
             bool refused = false; try { work.Write(blob, new[] { new Done { Action = "Saved", What = "a test", Customer = "Pair Ltd", Own = new OwnChange { Store = "logos", Value = "\"\"" } } }); } catch (NotShared) { refused = true; }
             Check("a name two SAMSync customers share saves nothing", refused && (long)One(owner, "SELECT count(*) FROM orbit.account_settings s JOIN shared.accounts a ON a.id = s.account_id WHERE a.name = 'Pair Ltd'") == 0);
+
+            // F4: review packs come back from shared.document_snapshots, What's New from SAMSync's preferences, and team colours from their own row
+            Do(owner, @"CREATE TABLE shared.user_preferences (user_id uuid PRIMARY KEY REFERENCES shared.users(id) ON DELETE CASCADE, dashboard_prefs_json jsonb NOT NULL DEFAULT '{}'::jsonb, updated_at timestamptz NOT NULL DEFAULT now());
+GRANT SELECT, INSERT, UPDATE ON shared.user_preferences TO " + login + "; GRANT DELETE ON shared.document_snapshots TO " + login + "; DELETE FROM shared.document_snapshots;");
+            var pat = new Visitor { Id = "samsync:" + Person(owner, "pat@softcat.example", "Pat Admin", pw), Email = "pat@softcat.example", Name = "Pat Admin", Role = "Admin", Team = "SAM Technical" };
+            Func<OrbitStore, object[], Answer> ask = (st, q) => new Answer(st.Handle(Json.Write(With(q)), pat));
+            var first = new OrbitStore(new PostgresWork(db), "samsync"); string token = ask(first, new object[] { "op", "enter" }).Text("token");
+            var pack = With("score", 72, "to", 90, "target", 70, "parts", new[] { With("name", "Connectors", "note", "2 of 3", "now", 33, "then", 100) }, "plan", new object[0], "facts", new object[0]);
+            var made = ask(first, new object[] { "op", "pack.save", "token", token, "key", "Northwind Group", "pack", pack });
+            var briefs = made["packs"] as System.Collections.IList; string packId = briefs == null || briefs.Count == 0 ? "" : Json.Str(briefs[0] as Dictionary<string, object>, "id");
+            Check("a review pack is filed in the shared documents", made.Ok && made.Yes("filed") && packId != "");
+            Check("news seen is kept with the person's SAMSync preferences", ask(first, new object[] { "op", "news.seen", "token", token, "seen", "2026-12-20-new" }).Ok
+                && (string)One(owner, "SELECT dashboard_prefs_json->>'orbitNewsSeen' FROM shared.user_preferences") == "2026-12-20-new");
+            Check("team colours are kept in their own row", ask(first, new object[] { "op", "save", "token", token, "store", "looks", "key", "tech", "value", With("c", "#112233", "c2", "#445566", "fl", 1, "sp", 1) }).Ok
+                && ((string)One(owner, "SELECT value_json::text FROM orbit.configurations WHERE config_key = 'orbit.team_looks'")).Contains("#112233"));
+            string blobNow = (string)One(owner, "SELECT value_json->'work'->'packs'::text FROM orbit.configurations WHERE config_key = 'orbit.workspace'");
+            Check("and the saved work doesn't keep the pack or the person", !(blobNow ?? "").Contains("Connectors") && !((string)One(owner, "SELECT value_json->'work'->>'people' FROM orbit.configurations WHERE config_key = 'orbit.workspace'") ?? "").Contains("Pat Admin"));
+            var later = new OrbitStore(new PostgresWork(db), "samsync"); var back = ask(later, new object[] { "op", "enter" }); token = back.Text("token");
+            Check("after a restart: the pack opens from the shared documents, news seen and the colours come back", ask(later, new object[] { "op", "pack.open", "token", token, "key", "Northwind Group", "id", packId }).Text("html").Contains("Connectors")
+                && back.Text("me", "newsSeen") == "2026-12-20-new" && ask(later, new object[] { "op", "sync", "token", token, "rev", 0 }).Text("data", "looks", "tech", "c") == "#112233");
         }
     }
 

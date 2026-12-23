@@ -45,7 +45,7 @@ public sealed class PostgresWork : ISavedWork, IOwnedTables
                 if (seen != 0) ask.Parameters.AddWithValue("seen", seen);
                 if (ask.ExecuteNonQuery() != 1) throw new SavedElsewhere();
             }
-            foreach (var d in done ?? new Done[0]) { if (d.Action != null) Log(db, both, d); if (d.Score != null) Keep(db, both, d.Score); if (d.Own != null) Own(db, both, d); if (d.Paper != null) File(db, both, d); if (d.Shared != null) Share(db, both, d); }
+            foreach (var d in done ?? new Done[0]) { if (d.Action != null) Log(db, both, d); if (d.Score != null) Keep(db, both, d.Score); if (d.Own != null) Own(db, both, d); if (d.NewsSeen != null) Seen(db, both, d); if (d.Paper != null) File(db, both, d); if (d.Shared != null) Share(db, both, d); }
             both.Commit(); seen++;
         }
     }
@@ -84,7 +84,31 @@ public sealed class PostgresWork : ISavedWork, IOwnedTables
         using (var ask = data.CreateCommand(Months))
         using (var r = ask.ExecuteReader())
             while (r.Read()) { var v = StoredReadings.Parse(r.GetString(1)); if (v != null) service[r.GetString(0).Trim()] = v; }
-        return new Dictionary<string, object> { { "health", health }, { "history", history }, { "rules", rules }, { "logos", logos }, { "service", service } };
+        var all = new Dictionary<string, object> { { "health", health }, { "history", history }, { "rules", rules }, { "logos", logos }, { "service", service } };
+        // Each of these only when it can be read: otherwise the saved work's copy stays in use
+        var packs = new Dictionary<string, object>(); Dictionary<string, object> looks = null; var news = new Dictionary<string, object>();
+        if (Each(Packs, r => { var p = StoredReadings.Parse(r.GetString(1)); object l; if (p == null) return; if (!packs.TryGetValue(r.GetString(0).Trim(), out l)) packs[r.GetString(0).Trim()] = l = new List<object>(); ((List<object>)l).Add(p); })) all["packs"] = packs;
+        if (Each(Looks, r => looks = StoredReadings.Parse(r.GetString(0))) && looks != null) all["looks"] = looks;   // no row until the colours are first saved after this
+        if (Each(News, r => news[r.GetString(0)] = r.GetString(1))) all["news"] = news;
+        return all;
+    }
+
+    // Each review pack's latest version, newest first, as SavePack filed it (FilePaper)
+    const string Packs = "SELECT a.name, s.data_snapshot_json::text FROM (SELECT DISTINCT ON (account_id, document_id) account_id, data_snapshot_json, created_at FROM shared.document_snapshots"
+        + " WHERE source_app = 'orbit' AND account_id IS NOT NULL ORDER BY account_id, document_id, version_number DESC) s JOIN shared.accounts a ON a.id = s.account_id WHERE a.archived_at IS NULL ORDER BY s.created_at DESC";
+    const string Looks = "SELECT value_json::text FROM orbit.configurations WHERE config_key = 'orbit.team_looks' AND environment_stage = 'Production'";
+    const string News = "SELECT 'samsync:' || user_id::text, dashboard_prefs_json ->> 'orbitNewsSeen' FROM shared.user_preferences WHERE dashboard_prefs_json ->> 'orbitNewsSeen' IS NOT NULL";
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA2100", Justification = "Only the constant queries in this file")]
+    bool Each(string sql, Action<NpgsqlDataReader> row)
+    {
+        try
+        {
+            using (var ask = data.CreateCommand(sql))
+            using (var r = ask.ExecuteReader())
+                while (r.Read()) row(r);
+            return true;
+        }
+        catch (PostgresException e) when (SamSyncCustomers.NotYet(e.SqlState)) { return false; }
     }
 
     const string Settings = "SELECT a.name, s.target_pct, s.reporting_days, s.logo_png FROM orbit.account_settings s JOIN shared.accounts a ON a.id = s.account_id WHERE a.archived_at IS NULL";
@@ -97,6 +121,16 @@ public sealed class PostgresWork : ISavedWork, IOwnedTables
     static void Own(NpgsqlConnection db, NpgsqlTransaction both, Done d)
     {
         var o = d.Own; string customer = d.Customer ?? ""; object who = Person(d);
+        if (o.Store == "looks")
+        {
+            using (var ask = new NpgsqlCommand("INSERT INTO orbit.configurations (config_key, environment_stage, value_json, updated_by_user_id) VALUES ('orbit.team_looks', 'Production', @v, @who)"
+                + " ON CONFLICT (config_key, environment_stage) DO UPDATE SET value_json = EXCLUDED.value_json, updated_at = now(), updated_by_user_id = EXCLUDED.updated_by_user_id", db, both))
+            {
+                ask.Parameters.AddWithValue("v", NpgsqlDbType.Jsonb, o.Value); ask.Parameters.AddWithValue("who", NpgsqlDbType.Uuid, who);
+                ask.ExecuteNonQuery();
+            }
+            return;
+        }
         Guid account = One(db, both, "SELECT id FROM shared.accounts WHERE name = @n AND archived_at IS NULL", customer,
             "SAMSync has no customer called " + customer + ", so nothing was saved.", "SAMSync has more than one customer called " + customer + ", so nothing was saved. Ask an admin to sort that out in SAMSync.");
         var v = o.Value == null ? null : Json.Read(o.Value);
@@ -131,6 +165,19 @@ public sealed class PostgresWork : ISavedWork, IOwnedTables
             if (v == null) run("DELETE FROM orbit.intel_service WHERE account_id = @a", new object[0]);
             else run("INSERT INTO orbit.intel_service (account_id, month, record, updated_by_user_id) VALUES (@a, @m, @r::jsonb, @who) ON CONFLICT (account_id, month)"
                 + " DO UPDATE SET record = EXCLUDED.record, updated_at = now(), updated_by_user_id = EXCLUDED.updated_by_user_id", new object[] { "m", Json.Str((Dictionary<string, object>)v, "m"), "r", o.Value });
+        }
+    }
+
+    // What's New: the newest update a SAMSync person has seen, with their SAMSync preferences. Never goes backwards
+    static void Seen(NpgsqlConnection db, NpgsqlTransaction both, Done d)
+    {
+        object who = Person(d); if (!(who is Guid)) return;
+        using (var ask = new NpgsqlCommand("INSERT INTO shared.user_preferences (user_id, dashboard_prefs_json) VALUES (@who, jsonb_build_object('orbitNewsSeen', @s::text))"
+            + " ON CONFLICT (user_id) DO UPDATE SET dashboard_prefs_json = shared.user_preferences.dashboard_prefs_json || jsonb_build_object('orbitNewsSeen', @s::text), updated_at = now()"
+            + " WHERE COALESCE(shared.user_preferences.dashboard_prefs_json ->> 'orbitNewsSeen', '') < @s::text", db, both))
+        {
+            ask.Parameters.AddWithValue("who", NpgsqlDbType.Uuid, who); ask.Parameters.AddWithValue("s", d.NewsSeen);
+            ask.ExecuteNonQuery();
         }
     }
 
