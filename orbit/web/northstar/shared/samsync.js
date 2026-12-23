@@ -55,7 +55,7 @@ function joinSamSync() {
   // analyst and CJT contact, and the aligned consultant its open project's. What's chosen here is saved there, and comes back with the next read
   allCust().forEach((c) => { const s = c.ss; if (!s) return;
     CSET[c.n] = { intel: !!s.managed, intelName: s.intel || '', cjt: !!s.cjt, cjtName: s.cjt || '' };
-    if (ssProject(c)) delete ALIGN[c.n]; });
+    if ((s.projects || []).some((x) => x.open && x.who)) delete ALIGN[c.n]; });   // the same project as ssProject (services-and-people.js)
   // Every SAMSync customer arrives by itself, so the made-up ones to pick from in Sources are no longer needed
   if (SAMFEED) SYNCC.splice(0, SYNCC.length);
   // Each SAMSync customer's open project (one each, as projOf expects), without tasks: those are in samsync.consultancy_tasks, which ORBIT doesn't read.

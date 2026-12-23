@@ -9,7 +9,7 @@ function open(signin) {
     document: { querySelector: (s) => (s === 'meta[name="orbit-signin"]' && signin ? { content: signin } : null), addEventListener() {}, getElementById: () => null },
     fetch: (u) => { fetched.push(u); return new Promise(() => {}); }, setTimeout() {},
     // from files this test doesn't load
-    applyAlign() {}, CSET: {}, SYNCC: [['ACC1', '', 'Made-up']], TEAMS: [], S: { view: 'brief' },
+    applyAlign() {}, CSET: {}, ALIGN: {}, SYNCC: [['ACC1', '', 'Made-up']], TEAMS: [], S: { view: 'brief' },
     custBadge: () => '', presentBtn: () => '', softcatTeam: () => '', custPeople: () => '', casesCard: () => '', openRaised: () => [],
     draw() {}, outsideEnter() {}, api: () => new Promise(() => {}),
   };
@@ -22,7 +22,7 @@ function open(signin) {
 const feed = { v: 1, ok: true, customers: [
   { n: 'Feed One', active: true, plats: ['Snow Atlas'], contacts: [], projects: [{ name: 'Snow Atlas install', status: 'InProgress', work: 'Install', who: 'Alex <b>Reed</b>', open: true }] },
   { n: 'Feed Two', active: true, plats: ['Xensam'], contacts: [], projects: [{ name: 'Old job', status: 'Complete', who: 'Sam', open: false }] },
-  { n: 'Feed Three', active: true, plats: ['SLM / SPE'], contacts: [] },
+  { n: 'Feed Three', active: true, plats: ['SLM / SPE'], contacts: [], am: 'Ann Lee', managed: true, intel: 'Ian Analyst', cjt: 'Cara Jones' },
 ] };
 
 /* ---------- next to SAMSync ---------- */
@@ -46,6 +46,12 @@ const feed = { v: 1, ok: true, customers: [
   const html = run("setupPage(find('Feed One'))");
   assert(html.includes('Snow Atlas install') && html.includes('Alex &lt;b&gt;Reed&lt;/b&gt;') && !/undefined|NaN/.test(html), 'the setup page shows the project, safely, without tasks');
   assert(!run("projOf(find('Feed Two'))"), 'a closed project is not open');
+  // Issue #24: the account manager, services, contacts and aligned consultant are only SAMSync's
+  assert.strictEqual(run("find('Feed Three').am"), 'Ann Lee', "the account manager is SAMSync's");
+  assert.deepStrictEqual({ ...run("CSET['Feed Three']") }, { intel: true, intelName: 'Ian Analyst', cjt: true, cjtName: 'Cara Jones' }, 'the managed service and both contacts come from SAMSync');
+  assert.deepStrictEqual({ ...run("CSET['Feed Two']") }, { intel: false, intelName: '', cjt: false, cjtName: '' }, 'nothing in SAMSync means nothing here, whatever was chosen before');
+  run("ALIGN['Feed One'] = 'Old Choice'; ALIGN['Feed Two'] = 'Kept'; takeSamSync(f0)", { f0: feed });
+  assert(!('Feed One' in page.ALIGN) && page.ALIGN['Feed Two'] === 'Kept', "the open project's consultant wins; with no open project ORBIT's choice stays");
   // A second read replaces SAMSync's projects instead of adding them again
   run('takeSamSync(f0)', { f0: { ...feed, v: 2 } }); assert.strictEqual(run('PROJ.length'), 1, 'projects are not joined twice');
   run('takeSamSync(null)'); assert.strictEqual(run('PROJ.length'), 0, 'signing out forgets them');
