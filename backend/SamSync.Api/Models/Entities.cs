@@ -14,7 +14,8 @@ public sealed class Account
     public bool IsManagedService { get; set; }
     public string? ManagedServiceType { get; set; }
     public string? RenewalDate { get; set; }
-    public int DeviceCount { get; set; }
+    /// <summary>Empty until someone fills it in (issue #435).</summary>
+    public int? DeviceCount { get; set; }
     public string? ServiceNowId { get; set; }
     public bool IsHotCustomer { get; set; }
     public string? HotEscalationLevel { get; set; }

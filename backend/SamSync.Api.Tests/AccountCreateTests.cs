@@ -71,6 +71,20 @@ public sealed class AccountCreateTests(WebApplicationFactory<Program> factory)
         Assert.Contains(nameof(Account.IntelligenceAnalyst), await res.Content.ReadAsStringAsync());
     }
 
+    // Issue #435: no default number. Left out, the device count stays empty; given, it's kept.
+    [Theory]
+    [InlineData("", null)]
+    [InlineData(""", "deviceCount": null""", null)]
+    [InlineData(""", "deviceCount": 250""", 250)]
+    public async Task Device_count_starts_empty_unless_filled_in(string extra, int? expected)
+    {
+        await using var isolated = factory.WithWebHostBuilder(_ => { });
+        var res = await Client(isolated).PostAsync("/api/accounts", Json($$"""{ "name": "Empty Devices Co", "platform": "SPE"{{extra}} }"""));
+        Assert.True(res.IsSuccessStatusCode, await res.Content.ReadAsStringAsync());
+        var created = await res.Content.ReadFromJsonAsync<Account>();
+        Assert.Equal(expected, created!.DeviceCount);
+    }
+
     [Fact]
     public async Task Account_needs_a_name()
     {

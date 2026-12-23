@@ -12,6 +12,10 @@ describe('renewal editing', () => {
     expect(newRenewal(account, { ...account, billingSchedule: BILLING_SCHEDULES[1] }).billingSchedule).toBe(BILLING_SCHEDULES[1]);
   });
 
+  it('starts a renewal at 0 licences when the account has no device count yet (issue #435)', () => {
+    expect(newRenewal(account, { ...account, deviceCount: null }).licenseCount).toBe(0);
+  });
+
   it('links a product with the total count, edits its count, and unlinks it', () => {
     let r: AccountRenewal = { ...newRenewal(account, account), licenseCount: 40 };
     r = toggleProductAllocation(r, 'p1');
