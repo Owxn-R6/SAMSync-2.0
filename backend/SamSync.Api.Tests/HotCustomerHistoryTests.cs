@@ -84,7 +84,7 @@ public sealed class HotCustomerHistoryTests
         var options = new DbContextOptionsBuilder<PlatformDbContext>().UseInMemoryDatabase($"hot-np-{Guid.NewGuid():N}").Options;
         await using var db = new PlatformDbContext(options);
         var accountId = Guid.NewGuid();
-        db.Accounts.Add(new SharedAccount { Id = accountId, Name = "Jaguar Land Rover Ltd", IsActive = true });
+        db.Accounts.Add(new SharedAccount { Id = accountId, Name = "Fabrikam Ltd", IsActive = true });
         await db.SaveChangesAsync();
         var repo = new PostgresSamSyncRepository(db, new StubMessageBus(), new NoOpOutboundSyncDispatcher());
 
