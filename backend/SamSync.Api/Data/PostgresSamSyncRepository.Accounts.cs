@@ -362,7 +362,8 @@ public sealed partial class PostgresSamSyncRepository
             var connections = await db.PlatformConnections.AsNoTracking()
                 .Where(c => c.AccountId == id && c.PlatformType == "SnowAtlas")
                 .ToListAsync(ct);
-            var latest = await db.OrbitPlatformChecks.AsNoTracking()
+            await using var orbit = OrbitDbContext.On(db);
+            var latest = await orbit.PlatformChecks.AsNoTracking()
                 .Where(c => c.AccountId == id && c.SourcePlatform == "SnowAtlas")
                 .OrderByDescending(c => c.CheckedAt)
                 .FirstOrDefaultAsync(ct);
