@@ -1,5 +1,5 @@
 import React from 'react';
-import { CheckCircle2, Copy, Download, Plus, Save, Trash2 } from 'lucide-react';
+import { CheckCircle2, Copy, Download, MoreHorizontal, Plus, Save, Settings2, Trash2 } from 'lucide-react';
 import { DocumentTemplateItem, DocumentThemeItem } from '../../types';
 import { DOCUMENT_TYPES, TARGET_APPS } from './studioModel';
 import { TemplateComposer } from './useTemplateComposer';
@@ -74,27 +74,6 @@ export const ComposerToolbar: React.FC<ComposerToolbarProps> = ({ composer, prev
         </div>
 
         <div className="doc-studio-toolbar-group">
-          <button type="button" className="btn btn-sm" onClick={() => onNewTemplate()}>
-            <Plus size={13} />
-            <span>New Template</span>
-          </button>
-          <button
-            type="button"
-            className="btn btn-sm"
-            disabled={!selectedTemplateId}
-            onClick={() => void handleCloneTemplate()}
-          >
-            <Copy size={13} />
-            <span>Clone</span>
-          </button>
-          <button
-            type="button"
-            className="btn btn-sm"
-            disabled={!selectedTemplateId}
-            onClick={() => setShowPageSettings((s) => !s)}
-          >
-            <span>{showPageSettings ? 'Hide Settings' : 'Metadata & Page'}</span>
-          </button>
           <button
             type="button"
             className="btn btn-sm btn-primary"
@@ -122,15 +101,47 @@ export const ComposerToolbar: React.FC<ComposerToolbarProps> = ({ composer, prev
             <Download size={13} />
             <span>{pdfDownloading ? 'Rendering...' : 'Test PDF'}</span>
           </button>
-          <button
-            type="button"
-            className="btn btn-sm btn-danger"
-            disabled={!selectedTemplateId}
-            onClick={() => void handleDeleteTemplate()}
-            title="Archive template"
-          >
-            <Trash2 size={13} />
-          </button>
+          {/* Clicking any item closes the menu */}
+          <details className="toolbar-menu" onClick={(e) => { if ((e.target as HTMLElement).closest('button')) e.currentTarget.open = false; }}>
+            <summary className="btn btn-sm">
+              <MoreHorizontal size={13} />
+              <span>More</span>
+            </summary>
+            <div className="toolbar-menu-list">
+              <button type="button" className="btn btn-sm btn-ghost" onClick={() => onNewTemplate()}>
+                <Plus size={13} />
+                <span>New Template</span>
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost"
+                disabled={!selectedTemplateId}
+                onClick={() => void handleCloneTemplate()}
+              >
+                <Copy size={13} />
+                <span>Clone</span>
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost"
+                disabled={!selectedTemplateId}
+                onClick={() => setShowPageSettings((s) => !s)}
+              >
+                <Settings2 size={13} />
+                <span>{showPageSettings ? 'Hide Settings' : 'Metadata & Page'}</span>
+              </button>
+              <hr />
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost btn-danger"
+                disabled={!selectedTemplateId}
+                onClick={() => void handleDeleteTemplate()}
+              >
+                <Trash2 size={13} />
+                <span>Archive template</span>
+              </button>
+            </div>
+          </details>
         </div>
       </div>
 

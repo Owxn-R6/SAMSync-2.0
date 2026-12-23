@@ -257,7 +257,7 @@ export const RELEASE_NOTES: ReleaseNote[] = [
   { status: 'Pending release', title: 'Stakeholders and escalations', detail: 'Contact role and influence with a champion-at-risk warning, and escalation of quiet cases and HOT customers to owners, then Leads. Needs db scripts 046 and 047.' },
   { status: 'Pending release', title: 'ServiceNow is not sent', detail: 'Changes and new cases for ServiceNow are listed as not sent. Nothing is written to ServiceNow. Needs db scripts 048 and 051.' },
   { status: 'Pending release', title: 'One deploy path', detail: 'infra/deploy.ps1 releases dev, test or prod.' },
-  { status: 'Pending release', title: 'Customer health score', detail: 'The score out of 100 and its colour come from ORBIT, so both apps always show the same one. SAMSync lists its own warning signs beside it; admins set when those show on the Admin console Overview.' },
+  { status: 'Pending release', title: 'Customer health score', detail: 'The score out of 100 and its colour come from ORBIT, so both apps always show the same one. SAMSync lists its own warning signs beside it; admins set when those show on the Admin console Settings page.' },
   { status: 'Pending release', title: 'My work', detail: 'Mine / Team switch on Home and "Mine" filters on Accounts, Cases, Tasks and Consultancy, remembered in saved views.' },
   { status: 'Pending release', title: 'Activity log and last touch', detail: 'Log calls, meetings, emails and QBRs on an account with follow-ups; Accounts shows Last Touch. Needs db script 039.' },
   { status: 'Pending release', title: 'Customer timeline', detail: 'One newest-first history of cases, HOT, renewals, projects, final documents, notes and logged activities on each account.' },
@@ -277,7 +277,7 @@ export const RELEASE_NOTES: ReleaseNote[] = [
   { status: 'Pending release', title: 'Comment times and case number', detail: 'Comment times show in your local time, and a case has a button to copy its number.' },
   { status: 'Pending release', title: 'Monitoring', detail: 'Azure alerts and a warning before the daily log cap (0.5 GB in dev). No app telemetry yet: the unused Application Insights resource was removed.' },
   { status: 'Pending release', title: 'Engines and deploy scripts', detail: 'The automation and notification engines can run as several replicas, and deploy scripts pass secrets to az through short-lived files.' },
-  { status: 'Released', title: 'AI case summaries and categories', detail: 'Optional, controlled from the Admin console Overview with a daily limit.' },
+  { status: 'Released', title: 'AI case summaries and categories', detail: 'Optional, controlled from the Admin console Settings page with a daily limit.' },
   { status: 'Released', title: 'Live / demo data switch', detail: 'Demo data lives in a separate database.' },
   { status: 'Released', title: 'HOT customers, saved views, product releases', detail: 'HOT history with RAG levels, saved list filters, safer CSV export and Flexera release versions.' },
 ];
@@ -586,13 +586,13 @@ export const DEV_VS_ENTERPRISE: DevEnterpriseRow[] = [
   },
   {
     capability: 'Live / demo data',
-    devFree: 'Admin Overview switch (shared.app_settings data_mode) between samsync_orbit_dev and samsync_orbit_demo',
+    devFree: 'Admin Settings switch (shared.app_settings data_mode) between samsync_orbit_dev and samsync_orbit_demo',
     enterprise: 'Planned: live only; the demo database is a development aid',
     notes: 'db scripts must be applied to both databases (apply-db.ps1 -Demo).',
   },
   {
     capability: 'AI case summaries & categories',
-    devFree: 'Open ServiceNow cases of mapped customers; mode off / manual / automatic and a daily limit on Admin Overview; GBP 10 budget alert',
+    devFree: 'Open ServiceNow cases of mapped customers; mode off / manual / automatic and a daily limit on Admin Settings; GBP 10 budget alert',
     enterprise: 'Not enabled: needs privacy, security and cost sign-off (issue #141)',
     notes: 'Case notes are read from ServiceNow only when summarising and are never stored or logged; only the latest summary is kept.',
   },

@@ -15,6 +15,7 @@ import { DocumentStudioPage } from './pages/DocumentStudioPage';
 import { LoginPage } from './pages/LoginPage';
 import { OverviewPage } from './pages/OverviewPage';
 import { PageStudioPage } from './pages/PageStudioPage';
+import { SettingsPage } from './pages/SettingsPage';
 import { UsersPage } from './pages/UsersPage';
 import { AuthMeResponse, HealthResponse } from './types';
 
@@ -200,6 +201,7 @@ export const App: React.FC = () => {
           <Route path="/document-studio" element={<DocumentStudioPage onToast={pushToast} />} />
           <Route path="/connections/:vendor?/:platform?" element={<ConnectionsPage onToast={pushToast} />} />
           <Route path="/snow-atlas" element={<Navigate to="/connections" replace />} />
+          <Route path="/settings" element={<SettingsPage />} />
           <Route path="/audit" element={<AuditLogPage onToast={pushToast} />} />
           <Route path="/docs" element={<DocsPage health={health} onToast={pushToast} />} />
           <Route path="*" element={<Navigate to="/" replace />} />
