@@ -43,7 +43,7 @@ function redrawTech() {
 }
 // The panel: this customer only. Score, the five parts, its own fixes (each with its own case), and the way to the full page.
 function peekBody(c) {
-  const x = c.th, cs = (x.cases || []).length + openRaised(c.n, x.cases).length;
+  const x = c.th, cs = openSn(c).length;
   return `<header>${custBadge(c)}<div><h2 class="display">${E(c.n)}${hotTag(c)}</h2><p>${(x.devices || 0).toLocaleString('en-GB')} devices · ${cs} open ServiceNow case${cs === 1 ? '' : 's'}</p></div>${thScore(x)}<button class="px" data-act="peekclose" aria-label="Close">${ic('x')}</button></header>
     <div class="pscroll"><div class="thparts">${x.parts.map(thBar).join('')}</div>${fixList(c)}</div>
     <footer><button class="btn q" data-act="settings" data-c="${E(c.n)}">${ic('gear')}Settings</button><button class="btn" data-act="story" data-c="${E(c.n)}">Open full page</button></footer>`;

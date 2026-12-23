@@ -49,6 +49,9 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         updated.RetiredAt = current.RetiredAt;
         updated.RetiredBy = current.RetiredBy;
         updated.RetiredReason = current.RetiredReason;
+        updated.CjtContact = current.CjtContact;
+        updated.AccountManagerSetLocallyAt = (current.AccountManager ?? string.Empty).Trim() != (updated.AccountManager ?? string.Empty).Trim()
+            ? DateTimeOffset.UtcNow.ToString("o") : current.AccountManagerSetLocallyAt;
         ApplyHotChange(updated, actorEmail);
         store.Accounts[idx] = updated;
         return Task.FromResult<Account?>(updated);
@@ -131,7 +134,7 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         lock (store.Accounts) account = store.Accounts.FirstOrDefault(a => a.Id == accountId);
         if (account is null) return Task.FromResult<OrbitIndicators?>(null);
         if (store.OrbitIndicatorRows is not { } rows) return Task.FromResult<OrbitIndicators?>(new OrbitIndicators { Status = OrbitIndicatorReader.Unavailable });
-        return Task.FromResult<OrbitIndicators?>(OrbitIndicatorReader.Map(OrbitIndicatorReader.ByName(rows)(account.Name), store.OrbitScoreHistory.GetValueOrDefault(account.Name)));
+        return Task.FromResult<OrbitIndicators?>(OrbitIndicatorReader.Map(OrbitIndicatorReader.ById(rows)(account.Id), store.OrbitScoreHistory.GetValueOrDefault(account.Id)));
     }
 
     public Task<IReadOnlyList<OrbitIndicatorRow>> GetOrbitIndicatorRowsAsync(CancellationToken ct = default)

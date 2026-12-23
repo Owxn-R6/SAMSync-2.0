@@ -41,7 +41,7 @@ public sealed class InMemoryStore
     }
     /// <summary>Stands in for ORBIT's orbit.account_indicators view in tests. Null means ORBIT can't be read, as with no database.</summary>
     public List<OrbitIndicatorRow>? OrbitIndicatorRows { get; set; }
-    /// <summary>Stands in for orbit.account_score_history, keyed by customer name, oldest first.</summary>
+    /// <summary>Stands in for orbit.account_score_history, keyed by account id, oldest first.</summary>
     public Dictionary<string, List<OrbitScorePoint>> OrbitScoreHistory { get; } = [];
     /// <summary>Each account's Snow Atlas connections and stored readings, standing in for shared.platform_connections and
     /// orbit.platform_checks. Null means those tables can't be read.</summary>
@@ -182,10 +182,10 @@ public sealed class InMemoryStore
     public List<AppUser> Users { get; } =
     [
         new() { Id = "usr-001", FullName = "Sam Taylor", Email = "sam.taylor@example.com", Role = Roles.Admin, TeamName = "SAM Technical", Specialties = "Snow SLM, Atlas, Architecture", ServiceNowId = "sn-usr-101", IsActive = true },
-        new() { Id = "usr-002", FullName = "Alex Mercer", Email = "alexme@softcat.com", Role = Roles.Consultant, TeamName = "SAM Consultancy", Specialties = "Snow Healthcheck, Flexera", ServiceNowId = "sn-usr-102", IsActive = true },
-        new() { Id = "usr-003", FullName = "Samira Patel", Email = "samirapa@softcat.com", Role = Roles.Support, TeamName = "SAM Support", Specialties = "SIM Connectors, ServiceNow", ServiceNowId = "sn-usr-103", IsActive = true },
-        new() { Id = "usr-004", FullName = "Jordan Blake", Email = "jordanbl@softcat.com", Role = Roles.Cjt, TeamName = "CJT Operations", Specialties = "SOW, Invoicing", IsActive = true },
-        new() { Id = "usr-005", FullName = "Morgan Reid", Email = "morganre@softcat.com", Role = Roles.ReadOnly, TeamName = "SAM Intelligence", Specialties = "Reporting", IsActive = true }
+        new() { Id = "usr-002", FullName = "Alex Mercer", Email = "alex.mercer@example.com", Role = Roles.Consultant, TeamName = "SAM Consultancy", Specialties = "Snow Healthcheck, Flexera", ServiceNowId = "sn-usr-102", IsActive = true },
+        new() { Id = "usr-003", FullName = "Samira Patel", Email = "samira.patel@example.com", Role = Roles.Support, TeamName = "SAM Support", Specialties = "SIM Connectors, ServiceNow", ServiceNowId = "sn-usr-103", IsActive = true },
+        new() { Id = "usr-004", FullName = "Jordan Blake", Email = "jordan.blake@example.com", Role = Roles.Cjt, TeamName = "CJT Operations", Specialties = "SOW, Invoicing", IsActive = true },
+        new() { Id = "usr-005", FullName = "Morgan Reid", Email = "morgan.reid@example.com", Role = Roles.ReadOnly, TeamName = "SAM Intelligence", Specialties = "Reporting", IsActive = true }
     ];
 
     public List<ImpersonationLogEntry> ImpersonationLogs { get; } = [];

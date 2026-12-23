@@ -54,7 +54,7 @@ flowchart TB
         pg["Azure PostgreSQL 16 Flexible Server (samsync_orbit_{env} | Schemas: shared, samsync, orbit, platform)"]
         blob["Azure Blob Storage (samsync-docs, samsync-imports, orbit-attachments, generated-files)"]
         logs["Log Analytics Workspace (log-samsyncorbit-{env})"]
-        ent["Enterprise Promotion Only: Azure Service Bus + Key Vault + ACR + Private Endpoints"]
+        ent["Enterprise Promotion Only: Key Vault"]
     end
 
     users -->|"HTTPS (VPN Allowlist)"| samsync_site
@@ -131,10 +131,8 @@ SAMSync 2.0/
 │   └── apply-db.ps1                             # Applies 001..005 via psql or az postgres flexible-server execute
 └── infra/
     ├── main.bicep                               # Full Azure ACA + Postgres 16 + Blob + Log Analytics (+ Enterprise flags + n8n)
-    ├── dev-free.bicepparam                      # $0 Dev Essentials profile (uksouth, scale-to-zero, VPN allowlist, n8n enabled)
-    ├── enterprise.bicepparam                    # Prod promotion profile (ACR, Service Bus, Key Vault, Private Endpoints)
-    ├── deploy-dev.ps1                           # Interactive Bicep what-if + deploy for dev-free
-    ├── deploy-n8n-dev.ps1                       # Targeted n8n deployment/sync script (PS 5.1 safe)
+    ├── env/{dev,test,prod}.bicepparam            # One parameter file per environment
+    ├── deploy.ps1                               # The only deploy path: preview, release, rollback command
     ├── rollback-dev.ps1                         # Container revision rollback script
     └── README_AZURE_DEV.md
 ```
@@ -177,7 +175,7 @@ SAMSync 2.0/
 
 ### 2.4 Azure Infrastructure (`infra/`) & CI/CD
 
-- **Dev Essentials Stack (`infra/dev-free.bicepparam` + `infra/main.bicep`):**
+- **Dev Essentials Stack (`infra/env/dev.bicepparam` + `infra/main.bicep`):**
   - Resource Group: `rg-samsync-orbit-dev` in `uksouth`
   - ACA Environment: `cae-samsyncorbit-dev` (Consumption workload profile, `minReplicas = 0` scale-to-zero)
   - Existing ACA Apps:
@@ -192,7 +190,6 @@ SAMSync 2.0/
   - `mi-orbit-api-${environmentName}` (`miOrbitApi`) User-Assigned Managed Identity is **already provisioned**.
   - `orbit-attachments` and `generated-files` Blob containers are **already provisioned**.
   - `Storage Blob Data Contributor` RBAC role assignment (`orbitBlobRole`) for `miOrbitApi` is **already provisioned**.
-- **Enterprise Flags (`infra/enterprise.bicepparam`):** `enableAcr`, `enableServiceBus` (`notifications-dispatch`, `automations-trigger`), `enableKeyVault`, `enablePrivateEndpoints`, `Standard_D2ds_v4`, `minReplicas = 1`.
 - **CI/CD (`.github/workflows/build-containers.yml`):** Builds and pushes `samsync-api`, `samsync-notifications`, `samsync-automation`, and `samsync-site` to `ghcr.io/owxn-r6/*` on push to `main` or `workflow_dispatch`.
 
 ---
@@ -213,7 +210,7 @@ flowchart LR
 
     subgraph db["PostgreSQL 16: samsync_orbit_{env}"]
         s_shared["shared.* (15 tables + 1 view: accounts, account_identifiers, contacts, platform_connections, products, account_products, account_renewals, renewal_products, cases, timeline_notes, users, local_credentials, access_requests, user_preferences, audit_log)"]
-        s_orbit["orbit.* (9 tables: account_settings, configurations, engagement_snapshots, engagement_plans, platform_checks, signals, account_metrics_daily, campaigns, campaign_accounts)"]
+        s_orbit["orbit.* (5 tables: account_settings, configurations, platform_checks, signals, account_metrics_daily)"]
         s_samsync["samsync.* (13 tables: lookup_catalog, account_profiles, software_versions, consultancy_projects, consultancy_tasks, documents, document_recommendations, document_section_definitions, master_servers, server_performance_logs, contact_imports, staging_contacts, feedback_items)"]
         s_platform["platform.* (6 tables: outbox_events, notifications, generated_files, automation_job_runs, sync_watermarks, automation_rules)"]
     end
@@ -255,9 +252,9 @@ All 15 tables + 1 view already exist in PostgreSQL (`db/002_init_40_tables.sql`,
 | `shared.user_preferences` | 1:1 per-user settings (`is_morning_summary_enabled`, `last_summary_sent_at`, `last_seen_whats_new_version`, `channels_json`, `dashboard_prefs_json`) | Store ORBIT morning summary & dashboard preferences alongside notification channel preferences. |
 | `shared.audit_log` | Immutable append-only audit log (`actor_user_id`, `source_app`, `action`, `entity_schema`, `entity_table`, `entity_id`, `diff_json`) | **Mandatory:** Every create/update/delete in ORBIT touching `shared.*` (and key `orbit.*` mutations) must append a row with `source_app = 'orbit'`. |
 
-### 3.2 `orbit.*` Schema — Already Created in PostgreSQL (9 Tables)
+### 3.2 `orbit.*` Schema — Already Created in PostgreSQL (5 Tables)
 
-All 9 `orbit.*` tables **already exist** in `db/002_init_40_tables.sql` with constraints, indexes, and `GRANT SELECT, INSERT, UPDATE, DELETE ... TO role_orbit_api`:
+All 5 `orbit.*` tables **already exist** in `db/002_init_40_tables.sql` (`engagement_snapshots`, `engagement_plans`, `campaigns` and `campaign_accounts` were dropped in `db/059`) with constraints, indexes, and `GRANT SELECT, INSERT, UPDATE, DELETE ... TO role_orbit_api`:
 
 | # | Table | EF Core Status in `PlatformDbContext.cs` | Replaces ORBIT Legacy Store / Purpose |
 |---|---|---|---|
@@ -266,13 +263,9 @@ All 9 `orbit.*` tables **already exist** in `db/002_init_40_tables.sql` with con
 | 3 | `orbit.signals` | **Mapped** (`OrbitSignal`) | `techhealth.json` signals (`signal_key`, `severity` `Green \| Amber \| Red`, `status`, `title`, `recommended_action`, `payload_json`) |
 | 4 | `orbit.account_metrics_daily` | **Mapped** (`OrbitAccountMetricDaily`) | `scan-history.json` + `health-history.json` daily rollups (`metric_date`, `source_platform`, device counts, `tech_health_score`, `engagement_score`, `breakdown_json`) |
 | 5 | `orbit.configurations` | **NOT YET mapped in EF Core** | `config.json` global settings + `/api/engagement/config` (`config_key`, `environment_stage`: `'Staging' \| 'Production'`, `is_active`, `value_json`) |
-| 6 | `orbit.engagement_snapshots` | **NOT YET mapped in EF Core** | `engagement.json` (`data`, `commercial`, `history`) — `(account_id, snapshot_date)` unique, `engagement_score`, `setup_depth_score`, JSON snapshots |
-| 7 | `orbit.engagement_plans` | **NOT YET mapped in EF Core** | `engagement.json` (`plan`, `outcomes`) + `/api/engagement/plan`, `/outcome`, `/plan-case` (`title`, `status`, `generated_case_text`, `plan_items_json`, `outcomes_json`) |
-| 8 | `orbit.campaigns` | **NOT YET mapped in EF Core** | ORBIT Campaigns module (`name`, `campaign_type`, `status`, `owner_user_id`, `target_criteria_json`, `started_at`, `ended_at`) |
-| 9 | `orbit.campaign_accounts` | **NOT YET mapped in EF Core** | ORBIT Campaigns enrollment join (`campaign_id`, `account_id`, `status`, `notes`) |
 
 > [!NOTE]
-> **Action Required by the ORBIT developer's agent:** Create an `OrbitDbContext` inside `backend/Orbit.Api` (or add the 5 missing entities to `SamSyncOrbit.SharedData` if shared with `SamSync.Automation`) so all 9 `orbit.*` tables are mapped cleanly. See Section 4.2 for the `EFCore.NamingConventions` digit-column rule.
+> **Action Required by the ORBIT developer's agent:** Create an `OrbitDbContext` inside `backend/Orbit.Api` (or add the missing entity to `SamSyncOrbit.SharedData` if shared with `SamSync.Automation`) so all 5 `orbit.*` tables are mapped cleanly. See Section 4.2 for the `EFCore.NamingConventions` digit-column rule.
 
 ### 3.3 `samsync.*` Schema — SAMSync Exclusive (13 Tables)
 
@@ -292,7 +285,7 @@ All 9 `orbit.*` tables **already exist** in `db/002_init_40_tables.sql` with con
 |---|---|
 | `config.json` (`customerNotes`, contacts) | `shared.accounts`, `shared.account_identifiers`, `shared.contacts`, `shared.timeline_notes` (`source_app = 'orbit'`) |
 | `config.json` (`muted`, user prefs, global settings) | `orbit.account_settings`, `shared.user_preferences`, `orbit.configurations`, `shared.platform_connections` |
-| `engagement.json` (`data`, `history`, `commercial`, `plan`, `outcomes`, `alerted`) | `orbit.engagement_snapshots`, `orbit.engagement_plans`, `shared.account_renewals`, `platform.notifications` (`dedupe_key`) |
+| `engagement.json` (`data`, `history`, `commercial`, `plan`, `outcomes`, `alerted`) | `orbit.account_metrics_daily` (`engagement_score`), `shared.account_renewals`, `platform.notifications` (`dedupe_key`) |
 | `last-results.json` (`atlas{}`, `snow{}`) | `orbit.platform_checks` |
 | `scan-history.json`, `health-history.json` | `orbit.account_metrics_daily` |
 | `techhealth.json` | `orbit.signals` + `orbit.platform_checks.detail_json` |
@@ -329,7 +322,7 @@ All 9 `orbit.*` tables **already exist** in `db/002_init_40_tables.sql` with con
 ### 4.4 Branch, Container Tag & Dev Security Rules
 
 - **Never overwrite `:latest` from `SAMSync-Orbit-Combi`:** Until `SAMSync-Orbit-Combi` is merged to `main`, `.github/workflows/build-containers.yml` must tag integration builds with branch-scoped tags (e.g. `orbit-combi` and `sha-<short>`) so live `main` containers (`samsync-api:latest`, `samsync-site:latest`, etc.) are never disrupted.
-- **Dev Data Hygiene:** Keep synthetic/demo data in `rg-samsync-orbit-dev` until promoted to Softcat's Enterprise subscription (`enterprise.bicepparam`).
+- **Dev Data Hygiene:** Keep synthetic/demo data in `rg-samsync-orbit-dev` until promoted to Softcat's Enterprise subscription.
 - **VPN Restriction:** Any external-facing ORBIT Container App (`ca-orbit-site-{env}`) must apply the same `ipSecurityRestrictions` (`allowedClientIp`) pattern used on `ca-samsync-site-{env}` and `ca-n8n-{env}`.
 - **Windows PowerShell 5.1:** Use `npm.cmd` (not `npm`) in PowerShell if execution policy blocks `.ps1` wrappers, and keep deploy scripts compatible with Windows PowerShell 5.1.
 
@@ -352,7 +345,7 @@ Read these baseline files before writing code:
 - `backend/SamSync.Api/Program.cs`, `Auth/SignedCookieAuthHandler.cs` (cookie format in `SamSyncOrbit.Auth/SessionCookie.cs`), `Controllers/NotificationsController.cs`, `Services/NotifyingOutboxMessageBus.cs`
 - `backend/SamSync.Automation/AutomationBootstrap.cs` & `ScheduledAutomationWorker.cs`
 - `db/001_schemas_and_roles.sql`, `db/002_init_40_tables.sql`, `db/006_automation_rules.sql`
-- `infra/main.bicep` & `infra/dev-free.bicepparam`
+- `infra/main.bicep` & `infra/env/dev.bicepparam`
 
 ### Step 2 — Create `backend/Orbit.Api` (.NET 8 Web API)
 
@@ -360,7 +353,7 @@ Read these baseline files before writing code:
    ```powershell
    dotnet sln SamSync.sln add backend/Orbit.Api/Orbit.Api.csproj
    ```
-2. Add `OrbitDbContext` inside `backend/Orbit.Api/Data/OrbitDbContext.cs` (configured with `.UseNpgsql(pgConnection).UseSnakeCaseNamingConvention()`) mapping the **5 remaining `orbit.*` tables** (`orbit.configurations`, `orbit.engagement_snapshots`, `orbit.engagement_plans`, `orbit.campaigns`, `orbit.campaign_accounts`) while registering `AddSharedPostgres(pgConnection)` for `PlatformDbContext` (`shared.*`, `platform.*`, and the 4 already-mapped `orbit.*` tables). *(Alternatively, if `SamSync.Automation` also needs direct EF access to `orbit.engagement_snapshots` / `configurations`, add those 5 entities to `SamSyncOrbit.SharedData/PlatformDbContext.cs`.)*
+2. Add `OrbitDbContext` inside `backend/Orbit.Api/Data/OrbitDbContext.cs` (configured with `.UseNpgsql(pgConnection).UseSnakeCaseNamingConvention()`) mapping the **remaining `orbit.configurations` table** while registering `AddSharedPostgres(pgConnection)` for `PlatformDbContext` (`shared.*`, `platform.*`, and the 4 already-mapped `orbit.*` tables). *(Alternatively, if `SamSync.Automation` also needs direct EF access to `orbit.configurations`, add that entity to `SamSyncOrbit.SharedData/PlatformDbContext.cs`.)*
 3. Support the exact same dual-mode startup pattern as `SamSync.Api/Program.cs`:
    - If `ConnectionStrings:Default` is configured -> live PostgreSQL + `SignedCookieAuthHandler` + `NotifyingOutboxMessageBus`.
    - If empty -> local demo / in-memory fallback + `DevAuthHandler`.
@@ -371,7 +364,7 @@ Read these baseline files before writing code:
 
 1. **Accounts & Crosswalks:** Resolve Snow Atlas slugs/tenant IDs and SLM customer IDs via `shared.account_identifiers` -> `shared.accounts`. Create/update `shared.accounts` and `shared.account_identifiers` when onboarding or mapping new tenants.
 2. **Contacts, Products, Renewals, Cases & Notes:** Read and write directly to `shared.contacts`, `shared.platform_connections`, `shared.account_products`, `shared.account_renewals`, `shared.cases` (`case_source = 'VendorEmail'` for Flexera email ingestion), and `shared.timeline_notes` (`source_app = 'orbit'`).
-3. **ORBIT Domain Data:** Read and write all engagement scores, plans, outcomes, platform check snapshots, health signals, daily metrics, account mute/lapsed settings, configs, and campaigns strictly to `orbit.*`.
+3. **ORBIT Domain Data:** Read and write all engagement scores, plans, outcomes, platform check snapshots, health signals, daily metrics, account mute/lapsed settings and configs strictly to `orbit.*`.
 4. **Audit Trail:** On every write to `shared.*` (and key `orbit.*` mutations), insert into `shared.audit_log` with `source_app = "orbit"`, `actor_user_id`, `action`, `entity_schema`, `entity_table`, `entity_id`, and `diff_json`.
 
 ### Step 4 — Wire Unified Auth, 6-Role RBAC & Internal S2S Auth
@@ -419,7 +412,7 @@ Read these baseline files before writing code:
 
 Update `infra/main.bicep` cleanly **without altering any existing SAMSync resources**:
 
-1. **Add parameters** (safe defaults so existing `deploy-dev.ps1` runs keep working):
+1. **Add parameters** (safe defaults so existing deploys keep working):
    ```bicep
    @description('Feature flag: deploy parallel ORBIT API and Site Container Apps')
    param enableOrbit bool = false
@@ -446,7 +439,7 @@ Update `infra/main.bicep` cleanly **without altering any existing SAMSync resour
 5. **Add outputs:** `orbitSiteUrl` and `orbitApiInternalFqdn`.
 6. **Verify zero conflict before deploying:**
    ```powershell
-   .\infra\deploy-dev.ps1 -WhatIfOnly
+   .\infra\deploy.ps1 -Environment dev -ImageTag <tag> -Infrastructure
    ```
    Confirm `what-if` shows **Create** only for `ca-orbit-api-dev` / `ca-orbit-site-dev` (and at most `Modify` on `ca-auto-engine-dev` env vars), with **zero Delete/Recreate** on `ca-samsync-api-dev`, `ca-samsync-site-dev`, `ca-notify-engine-dev`, `ca-n8n-dev`, Postgres, or Storage.
 
@@ -469,7 +462,7 @@ cd orbit-frontend; npm.cmd ci; npm.cmd run build; cd ..
 .\db\apply-db.ps1 -PostgresServerName "<your-postgres-server-name>"
 
 # 4. Preview Bicep changes before deploying parallel ORBIT containers
-.\infra\deploy-dev.ps1 -WhatIfOnly
+.\infra\deploy.ps1 -Environment dev -ImageTag <tag> -Infrastructure
 ```
 
 Before opening a Pull Request from `SAMSync-Orbit-Combi` -> `main`, verify:

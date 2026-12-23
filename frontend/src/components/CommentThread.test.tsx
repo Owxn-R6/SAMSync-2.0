@@ -15,11 +15,11 @@ const note = {
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 /** Renders the thread and returns the note's Delete button, if there is one. */
-function deleteButton() {
+function deleteButton(authorName = note.authorName) {
   const host = document.createElement('div');
   const root = createRoot(host);
   act(() => root.render(
-    <CommentThread entityType="Account" entityId="a1" notes={[note]} onAddNote={vi.fn()} onDeleteNote={vi.fn()} canWrite />,
+    <CommentThread entityType="Account" entityId="a1" notes={[{ ...note, authorName }]} onAddNote={vi.fn()} onDeleteNote={vi.fn()} canWrite />,
   ));
   const button = host.querySelector('button[title="Delete note"]');
   act(() => root.unmount());
@@ -37,5 +37,12 @@ describe('CommentThread delete button', () => {
   it('is hidden from anyone else', () => {
     role = 'Consultant';
     expect(deleteButton()).toBeNull();
+  });
+
+  it('is shown on your own notes, except to CJT, who never delete', () => {
+    role = 'Consultant';
+    expect(deleteButton('Me')).not.toBeNull();
+    role = 'CJT';
+    expect(deleteButton('Me')).toBeNull();
   });
 });

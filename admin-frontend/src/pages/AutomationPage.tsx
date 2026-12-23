@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { ExternalLink, GitBranch, Play, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { Play, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { adminApi, ApiError } from '../api/adminApi';
 import { useReconnectCount } from '../api/connection';
 import { RuleBuilder } from '../components/RuleBuilder';
@@ -12,12 +12,11 @@ interface AutomationPageProps {
 }
 
 export const AutomationPage: React.FC<AutomationPageProps> = ({ onToast }) => {
-  const [tab, setTab] = useState<'rules' | 'runs' | 'visual'>('rules');
+  const [tab, setTab] = useState<'rules' | 'runs'>('rules');
   const [appFilter, setAppFilter] = useState<'all' | 'samsync' | 'orbit'>('all');
   const [engineConfigured, setEngineConfigured] = useState(false);
   // Issue #29: set when the engine didn't answer and the page shows what the database has instead
   const [engineError, setEngineError] = useState<string | null>(null);
-  const [visualWorkflowUrl, setVisualWorkflowUrl] = useState<string | null>(null);
   const [rules, setRules] = useState<AutomationRule[]>([]);
   const [runs, setRuns] = useState<AutomationJobRun[]>([]);
   const [watermarks, setWatermarks] = useState<SyncWatermark[]>([]);
@@ -32,7 +31,6 @@ export const AutomationPage: React.FC<AutomationPageProps> = ({ onToast }) => {
       adminApi.get<{
         engineConfigured: boolean;
         engineError?: string | null;
-        visualWorkflowUrl: string | null;
         rules: AutomationRule[];
         runs: AutomationJobRun[];
         watermarks: SyncWatermark[];
@@ -40,7 +38,6 @@ export const AutomationPage: React.FC<AutomationPageProps> = ({ onToast }) => {
         .then((res) => {
           setEngineConfigured(res.engineConfigured);
           setEngineError(res.engineError ?? null);
-          setVisualWorkflowUrl(res.visualWorkflowUrl);
           setRules(res.rules ?? []);
           setRuns(res.runs ?? []);
           setWatermarks(res.watermarks ?? []);
@@ -97,7 +94,7 @@ export const AutomationPage: React.FC<AutomationPageProps> = ({ onToast }) => {
       <div className="page-header">
         <div>
           <h1>Automation</h1>
-          <p>Scheduled rules and jobs for SAMSync and ORBIT, and visual workflows.</p>
+          <p>Scheduled rules and jobs for SAMSync and ORBIT.</p>
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
           <button type="button" className="btn" onClick={() => void load()}>
@@ -117,9 +114,6 @@ export const AutomationPage: React.FC<AutomationPageProps> = ({ onToast }) => {
         </button>
         <button type="button" className={`tab-btn ${tab === 'runs' ? 'active' : ''}`} onClick={() => setTab('runs')}>
           Job Runs &amp; Watermarks ({runs.length})
-        </button>
-        <button type="button" className={`tab-btn ${tab === 'visual' ? 'active' : ''}`} onClick={() => setTab('visual')}>
-          Visual Workflows
         </button>
       </div>
 
@@ -265,34 +259,6 @@ export const AutomationPage: React.FC<AutomationPageProps> = ({ onToast }) => {
               </table>
             </div>
           </div>
-        </div>
-      )}
-
-      {tab === 'visual' && (
-        <div className="card">
-          <div className="card-header">
-            <h2 className="card-title">
-              <GitBranch size={16} style={{ verticalAlign: 'middle', marginRight: 8 }} />
-              Visual Workflow Server
-            </h2>
-            {visualWorkflowUrl && (
-              <a href={visualWorkflowUrl} target="_blank" rel="noreferrer" className="btn btn-primary">
-                <span>Open workflow editor</span>
-                <ExternalLink size={14} />
-              </a>
-            )}
-          </div>
-          {visualWorkflowUrl ? (
-            <div className="banner banner-info">
-              n8n is configured at <code className="mono">{visualWorkflowUrl}</code> behind Softcat VPN ingress. Use API credentials from the{' '}
-              <strong>API Access</strong> tab (<code>X-Client-Id</code> / <code>X-Client-Secret</code>) when wiring n8n HTTP Request nodes against SAMSync or ORBIT.
-            </div>
-          ) : (
-            <div className="banner banner-warn">
-              <code>VISUAL_WORKFLOW_URL</code> is not set in this environment. Deploy <code>ca-n8n-{'{env}'}</code> via Bicep with{' '}
-              <code>enableVisualWorkflow = true</code> to enable direct launch.
-            </div>
-          )}
         </div>
       )}
 

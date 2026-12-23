@@ -85,9 +85,10 @@ function sampleUse(c, plat, inv) {
   }
   return (ENG_USE[key] = best);
 }
-// One customer's engagement on one platform, or null when there's nothing to score: still being set up, just added, or a platform with no score yet
+// One customer's engagement on one platform, or null when there's nothing to score: still being set up, just added, a platform with no score yet,
+// or a real customer, because what they use is made up (sampleUse) until ORBIT reads it
 function engOf(c, plat) {
-  if (!ENG_HOW[plat] || !c.plats.includes(plat) || c.added || inSetup(c)) return null;
+  if (!ENG_HOW[plat] || !isSample(c) || !c.plats.includes(plat) || c.added || inSetup(c)) return null;
   // Scanned in 30 days: from their health reading when there is one
   const x = c.th, inv = x && x.seen && x.devices ? x.seen[30] / x.devices : checkin(c) / 100;
   return engScore(ENG_HOW[plat](sampleUse(c, plat, inv), inv), inv);
@@ -100,15 +101,15 @@ function linkEng() { CUST.forEach((c) => { const g = engOf(c, c.plat) || Object.
 const engAt = (T) => (T.eng.includes(S.ep) ? S.ep : T.eng.find((p) => ENG_HOW[p]) || T.eng[0]);
 // The hero card, renewal radar, biggest wins and the list are in eng-view.js. The list's tags are the parts where they got under half the points
 function engPage(T) {
-  const p = engAt(T), all = CUST.filter((c) => c.plats.includes(p));
+  const p = engAt(T), all = allCust().filter((c) => c.plats.includes(p));
   const pick = T.eng.length > 1 ? `<div class="engp reveal" style="--i:1" role="group" aria-label="Platform">${T.eng.map((k) => `<button data-ep="${E(k)}" class="${k === p ? 'on' : ''}" aria-pressed="${k === p}" style="--pc:${ENG_COL[k]}"><span class="cdot"></span>${E(k)}${ENG_HOW[k] ? '' : '<small>Soon</small>'}</button>`).join('')}</div>` : '';
   return `<div class="teampage engpage" style="--tc:${T.c}">${menuHead(T, 'eng', 'How well each customer uses what they pay for, out of 100')}${pick}
-    ${ENG_HOW[p] ? engView(T, p) : engSoon(p, all)}</div>`;
+    ${ENG_HOW[p] && engRows(p).length ? engView(T, p) : engSoon(p, all, !!ENG_HOW[p])}</div>`;
 }
-// A platform with no score yet: says so, and lists who will get one
-function engSoon(p, all) {
-  return `<section class="card engsoon reveal" style="--i:2;--pc:${ENG_COL[p]}"><span class="cdot"></span><h2 class="display">${E(p)} is coming soon</h2>
-    <p>There's no engagement score for ${E(p)} yet. First the teams need to agree what using it well looks like.</p>
+// A platform with no score yet, or (scored) whose use ORBIT doesn't read yet: says so, and lists who will get one
+function engSoon(p, all, scored) {
+  return `<section class="card engsoon reveal" style="--i:2;--pc:${ENG_COL[p]}"><span class="cdot"></span><h2 class="display">${E(p)} ${scored ? "isn't connected yet" : 'is coming soon'}</h2>
+    <p>${scored ? `ORBIT doesn't read how customers use ${E(p)} yet, so nobody has an engagement score.` : `There's no engagement score for ${E(p)} yet. First the teams need to agree what using it well looks like.`}</p>
     ${all.length ? `<h4>${all.length === 1 ? 'This customer' : `These ${all.length} customers`} will get a score here</h4><div class="engwho">${all.map((c) => `<button data-c="${E(c.n)}" data-open="1">${E(c.n)}</button>`).join('')}</div>` : ''}</section>`;
 }
 // The panel that slides in (engBody) is in eng-view.js

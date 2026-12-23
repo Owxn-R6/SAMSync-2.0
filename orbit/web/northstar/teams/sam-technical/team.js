@@ -26,11 +26,10 @@ const TEAM_TECHNICAL = { k: 'tech', n: 'SAM Technical', c: '#3aa0ff', c2: '#3b3b
 
   // Its list on Team actions: todo is what to act on, now is what's already moving
   actions() {
-    const all = TH ? TH.customers : [], sn = snCases(), open = sn.filter((k) => !REPLIED[k.number]);
+    const all = TH ? TH.customers : [], open = snCases();
     return {
       todo: [
         ['Reply', 'someone is waiting for us', [
-          ...sn.filter((k) => REPLIED[k.number]).map((k) => ({ ...caseRow(k), s: `ServiceNow ${k.number} · Customer replied`, when: REPLIED[k.number] + ' ago', who: ME.name, act: 1 })),
           ...CASES.filter((k) => k.src === 'Flexera' && k.you).map((k) => ({ c: k.cust, t: k.title, src: '#ff8a3d', s: `Flexera #${k.id} · Flexera is waiting`, when: k.age + ' ago', who: ME.name, act: 1 }))]],
         ['Pick up', 'cases with nobody on them', open.filter((k) => !k.assignedTo).sort((a, b) => (a.priority || '9').localeCompare(b.priority || '9')).map((k) => ({ ...caseRow(k), s: `ServiceNow ${k.number} · ${(k.priority || '').replace(/^\d - /, '')}` }))],
         // What ORBIT found out about its own cases: closed without working, or finished with but still open

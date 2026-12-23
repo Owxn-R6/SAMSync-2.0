@@ -45,8 +45,6 @@ public static class UnifiedApiPermissionCatalog
         new("orbit_state", "ORBIT Overview State", "Live ORBIT dashboard state, analysts, and account summaries", "orbit", SupportsWrite: false, SupportsDelete: false),
         new("orbit_checks", "ORBIT Platform Checks", "Snow Atlas, SLM, and Aternity platform checks & triggers", "orbit", SupportsWrite: true, SupportsDelete: false),
         new("orbit_signals", "ORBIT Tech Health Signals", "Technical health signals, stale devices, and diagnostics", "orbit", SupportsWrite: true, SupportsDelete: false),
-        new("orbit_engagement", "ORBIT Engagement & Plans", "Engagement snapshots, plans, outcomes, and QBR packs", "orbit", SupportsWrite: true, SupportsDelete: false),
-        new("orbit_campaigns", "ORBIT Campaigns", "Campaign definitions and customer enrollments", "orbit", SupportsWrite: true, SupportsDelete: true),
         new("orbit_settings", "ORBIT Settings & Mutes", "ORBIT global config, account mutes, and lapsed archive", "orbit", SupportsWrite: true, SupportsDelete: false),
         new("orbit_exports", "ORBIT Exports & Reports", "Atlas user ZIPs, QBR emails, and PDF reports", "orbit", SupportsWrite: true, SupportsDelete: false),
 
