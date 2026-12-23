@@ -780,10 +780,10 @@ export const mockMappings: ServiceNowAccountMapping[] = [
 
 export const mockUsers: AppUser[] = [
   { id: 'usr-001', fullName: 'Sam Taylor', email: 'sam.taylor@example.com', role: 'Admin', teamName: 'SAM Technical', specialties: 'Snow SLM, Atlas, Architecture', serviceNowId: 'sn-usr-101', isActive: true },
-  { id: 'usr-002', fullName: 'Alex Mercer', email: 'alexme@softcat.com', role: 'Consultant', teamName: 'SAM Consultancy', specialties: 'Snow Healthcheck, Flexera', serviceNowId: 'sn-usr-102', isActive: true },
-  { id: 'usr-003', fullName: 'Samira Patel', email: 'samirapa@softcat.com', role: 'Support', teamName: 'SAM Support', specialties: 'SIM Connectors, ServiceNow', serviceNowId: 'sn-usr-103', isActive: true },
-  { id: 'usr-004', fullName: 'Jordan Blake', email: 'jordanbl@softcat.com', role: 'CJT', teamName: 'CJT Operations', specialties: 'SOW, Invoicing', isActive: true },
-  { id: 'usr-005', fullName: 'Morgan Reid', email: 'morganre@softcat.com', role: 'ReadOnly', teamName: 'SAM Intelligence', specialties: 'Reporting', isActive: true },
+  { id: 'usr-002', fullName: 'Alex Mercer', email: 'alex.mercer@example.com', role: 'Consultant', teamName: 'SAM Consultancy', specialties: 'Snow Healthcheck, Flexera', serviceNowId: 'sn-usr-102', isActive: true },
+  { id: 'usr-003', fullName: 'Samira Patel', email: 'samira.patel@example.com', role: 'Support', teamName: 'SAM Support', specialties: 'SIM Connectors, ServiceNow', serviceNowId: 'sn-usr-103', isActive: true },
+  { id: 'usr-004', fullName: 'Jordan Blake', email: 'jordan.blake@example.com', role: 'CJT', teamName: 'CJT Operations', specialties: 'SOW, Invoicing', isActive: true },
+  { id: 'usr-005', fullName: 'Morgan Reid', email: 'morgan.reid@example.com', role: 'ReadOnly', teamName: 'SAM Intelligence', specialties: 'Reporting', isActive: true },
 ];
 
 export const mockNotes: TimelineNote[] = [

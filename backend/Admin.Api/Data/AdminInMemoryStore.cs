@@ -93,7 +93,7 @@ public sealed class AdminInMemoryStore
             {
                 Id = leadId,
                 FullName = "Claire Bennett",
-                Email = "ClaireBe@softcat.com",
+                Email = "claire.bennett@example.com",
                 AppRole = "Lead",
                 TeamName = "SAM Advisory",
                 Specialties = "Microsoft, Commercial QBR",
@@ -106,7 +106,7 @@ public sealed class AdminInMemoryStore
             {
                 Id = consultantId,
                 FullName = "Liam Patel",
-                Email = "LiamPa@softcat.com",
+                Email = "liam.patel@example.com",
                 AppRole = "Consultant",
                 TeamName = "SAM Delivery",
                 Specialties = "Healthchecks, Flexera",
@@ -119,7 +119,7 @@ public sealed class AdminInMemoryStore
             {
                 Id = supportId,
                 FullName = "Hannah Brooks",
-                Email = "HannahBr@softcat.com",
+                Email = "hannah.brooks@example.com",
                 AppRole = "Support",
                 TeamName = "SAM Support Desk",
                 Specialties = "ServiceNow Cases, Aternity",
@@ -136,7 +136,7 @@ public sealed class AdminInMemoryStore
             {
                 Id = Guid.Parse("20000000-0000-0000-0000-000000000001"),
                 FullName = "Marcus Sterling",
-                Email = "MarcusSt@softcat.com",
+                Email = "marcus.sterling@example.com",
                 TeamName = "Commercial Renewal Desk",
                 RequestedRole = "CJT",
                 Justification = "Needs visibility into SAMSync renewal schedules and ORBIT QBR readiness.",

@@ -182,10 +182,10 @@ public sealed class InMemoryStore
     public List<AppUser> Users { get; } =
     [
         new() { Id = "usr-001", FullName = "Sam Taylor", Email = "sam.taylor@example.com", Role = Roles.Admin, TeamName = "SAM Technical", Specialties = "Snow SLM, Atlas, Architecture", ServiceNowId = "sn-usr-101", IsActive = true },
-        new() { Id = "usr-002", FullName = "Alex Mercer", Email = "alexme@softcat.com", Role = Roles.Consultant, TeamName = "SAM Consultancy", Specialties = "Snow Healthcheck, Flexera", ServiceNowId = "sn-usr-102", IsActive = true },
-        new() { Id = "usr-003", FullName = "Samira Patel", Email = "samirapa@softcat.com", Role = Roles.Support, TeamName = "SAM Support", Specialties = "SIM Connectors, ServiceNow", ServiceNowId = "sn-usr-103", IsActive = true },
-        new() { Id = "usr-004", FullName = "Jordan Blake", Email = "jordanbl@softcat.com", Role = Roles.Cjt, TeamName = "CJT Operations", Specialties = "SOW, Invoicing", IsActive = true },
-        new() { Id = "usr-005", FullName = "Morgan Reid", Email = "morganre@softcat.com", Role = Roles.ReadOnly, TeamName = "SAM Intelligence", Specialties = "Reporting", IsActive = true }
+        new() { Id = "usr-002", FullName = "Alex Mercer", Email = "alex.mercer@example.com", Role = Roles.Consultant, TeamName = "SAM Consultancy", Specialties = "Snow Healthcheck, Flexera", ServiceNowId = "sn-usr-102", IsActive = true },
+        new() { Id = "usr-003", FullName = "Samira Patel", Email = "samira.patel@example.com", Role = Roles.Support, TeamName = "SAM Support", Specialties = "SIM Connectors, ServiceNow", ServiceNowId = "sn-usr-103", IsActive = true },
+        new() { Id = "usr-004", FullName = "Jordan Blake", Email = "jordan.blake@example.com", Role = Roles.Cjt, TeamName = "CJT Operations", Specialties = "SOW, Invoicing", IsActive = true },
+        new() { Id = "usr-005", FullName = "Morgan Reid", Email = "morgan.reid@example.com", Role = Roles.ReadOnly, TeamName = "SAM Intelligence", Specialties = "Reporting", IsActive = true }
     ];
 
     public List<ImpersonationLogEntry> ImpersonationLogs { get; } = [];
