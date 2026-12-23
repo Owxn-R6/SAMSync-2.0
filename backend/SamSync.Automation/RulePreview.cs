@@ -13,9 +13,11 @@ public static class RulePreview
 {
     private const int Shown = 20;
 
+    /// <param name="record">Issue #30: for an event rule, the record to try it on.</param>
     public static async Task<IReadOnlyList<PreviewStep>> RunAsync(PlatformDbContext db, PlatformAutomationRule rule, CancellationToken ct,
-        RuleSubject? subject = null)
+        RuleSubject? subject = null, RuleRecord? record = null)
     {
+        subject ??= record?.Subject;
         var steps = new List<PreviewStep>();
         var names = await RuleRecords.AccountNamesAsync(db, ct);
         string Customer(Guid id) => names.GetValueOrDefault(id, "Unknown customer");
@@ -52,6 +54,19 @@ public static class RulePreview
             }
             actionsJson = InboundPayload.Render(actionsJson, sample);
         }
+        if (rule.TriggerType == AppEvents.Trigger && RuleFilter.Read(rule.ConditionsJson) is { } filter)
+        {
+            if (record is null)
+            {
+                Add("conditions", "Each event is checked against the conditions. Pick a record to try them.");
+            }
+            else if (!RuleFilter.Matches(filter, AppEvents.Fields[record.EventType], record.Values))
+            {
+                Add("conditions", "This record does not match the conditions: nothing would happen.");
+                return steps;
+            }
+        }
+        if (record is not null) actionsJson = InboundPayload.Render(actionsJson, record.Values);
         using var doc = JsonDocument.Parse(actionsJson);
         foreach (var action in doc.RootElement.EnumerateArray())
         {
