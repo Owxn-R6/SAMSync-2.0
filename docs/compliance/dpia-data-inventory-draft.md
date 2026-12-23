@@ -16,7 +16,7 @@ PostgreSQL unless stated. Retention figures are **suggestions to discuss**, not 
 | Sign-in | `shared.local_credentials` | Password hashes | Delete when the account is deactivated |
 | Access requests | `shared.access_requests` | Name, email, team, justification | 12 months after decision |
 | Customer contacts | `shared.contacts` | Name, email, job role, permission, portal username, last activity, stakeholder role and influence | While the customer is active, plus 2 years |
-| Contact imports | `samsync.contact_imports`, `staging_contacts`, source file link | Names, emails, usernames | 30 days after import |
+| Contact imports | Inside document content (`samsync.documents`), source file link | Names, emails, usernames | 30 days after import |
 | Cases | `shared.cases` | Contact and assignee links; free text in description and close notes (may hold anything, including sensitive details) | 6 years after closure, or as contracts require |
 | Notes, activities, attachments | `shared.timeline_notes`, `samsync.account_activities` (attachments are inside the database) | Free text, names, files | With the parent record |
 | Documents | `samsync.documents`, `shared.document_snapshots`, `platform.generated_files` | Contact and author names inside content | 6 years for issued finals; 1 year for drafts |
