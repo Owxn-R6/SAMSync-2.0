@@ -19,57 +19,6 @@ export interface AuthUser {
   impersonation?: ImpersonationInfo | null;
 }
 
-export interface ImpersonationLogEntry {
-  id: string;
-  action: 'ImpersonationStarted' | 'ImpersonationStopped';
-  impersonationSessionId: string;
-  adminUserId: string;
-  adminFullName: string;
-  adminEmail: string;
-  targetUserId: string;
-  targetFullName: string;
-  targetEmail: string;
-  targetRole: RoleName;
-  reason?: string | null;
-  stopReason?: string | null;
-  occurredAt: string;
-}
-
-export interface AccessRequestRecord {
-  id: string;
-  fullName: string;
-  email: string;
-  teamName?: string | null;
-  requestedRole: RoleName;
-  justification?: string | null;
-  status: 'Pending' | 'Approved' | 'Declined';
-  reviewedAt?: string | null;
-  reviewNote?: string | null;
-  createdAt: string;
-}
-
-export interface AdminAlertNotification {
-  id: string;
-  title: string;
-  message: string;
-  createdAt: string;
-}
-
-export interface AccessRequestsResponse {
-  pendingCount: number;
-  requests: AccessRequestRecord[];
-  passwordResetAlerts: AdminAlertNotification[];
-}
-
-export interface ApproveAccessResponse {
-  requestId: string;
-  userId: string;
-  email: string;
-  fullName: string;
-  assignedRole: RoleName;
-  temporaryPassword: string;
-}
-
 export type HealthStatus = 'Green' | 'Amber' | 'Red';
 
 export interface Account {
@@ -600,33 +549,6 @@ export interface AppUser {
   isActive: boolean;
 }
 
-export interface CreateUserPayload {
-  fullName: string;
-  email: string;
-  role: RoleName;
-  teamName?: string | null;
-  specialties?: string | null;
-  serviceNowId?: string | null;
-  isActive: boolean;
-  temporaryPassword?: string | null;
-  mustChangePassword?: boolean;
-}
-
-export interface UpdateUserPayload {
-  fullName: string;
-  email: string;
-  role: RoleName;
-  teamName?: string | null;
-  specialties?: string | null;
-  serviceNowId?: string | null;
-  isActive: boolean;
-}
-
-export interface CreateUserResponse {
-  user: AppUser;
-  temporaryPassword: string;
-}
-
 export interface NoteAttachment {
   id: string;
   fileName: string;
@@ -738,131 +660,6 @@ export interface AdminSendNotificationResponse {
   processedCount: number;
 }
 
-export type AutomationActionType =
-  | 'notify'
-  | 'mark_expired_renewals'
-  | 'spawn_tasks'
-  | 'project_chaser'
-  | 'project_closer'
-  | 'sync_watermark';
-
-export interface AutomationActionStep {
-  type: AutomationActionType;
-  label?: string;
-  title?: string;
-  message?: string;
-  audience?: 'all' | 'roles';
-  roles?: string[];
-  deepLinkUrl?: string;
-  integrationName?: string;
-}
-
-export interface AutomationRule {
-  id: string;
-  name: string;
-  description?: string | null;
-  targetApp: 'samsync' | 'orbit' | 'platform';
-  jobKey: string;
-  triggerType: 'Schedule' | 'Event' | 'Manual';
-  scheduleIntervalMinutes: number;
-  triggerEventType?: string | null;
-  conditionsJson: string;
-  actionsJson: string;
-  isEnabled: boolean;
-  isBuiltIn: boolean;
-  lastRunAt?: string | null;
-  lastRunStatus?: string | null;
-  createdByEmail?: string | null;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface AutomationJobRun {
-  id: string;
-  jobName: string;
-  targetApp: string;
-  triggerSource: string;
-  status: string;
-  startedAt: string;
-  finishedAt?: string | null;
-  summaryJson: string;
-}
-
-export interface SyncWatermark {
-  id: string;
-  integrationName: string;
-  runId?: string | null;
-  status: string;
-  lastAttemptAt?: string | null;
-  lastSuccessfulSyncAt?: string | null;
-  retrievedRecordCount: number;
-  upsertedRecordCount: number;
-  errorDetails?: string | null;
-  updatedAt: string;
-}
-
-export interface AutomationOverviewResponse {
-  engineConfigured: boolean;
-  visualWorkflowUrl?: string | null;
-  rules: AutomationRule[];
-  runs: AutomationJobRun[];
-  watermarks: SyncWatermark[];
-}
-
-export interface SaveAutomationRulePayload {
-  name: string;
-  description?: string | null;
-  targetApp: 'samsync' | 'orbit' | 'platform';
-  jobKey?: string;
-  triggerType: 'Schedule' | 'Event' | 'Manual';
-  scheduleIntervalMinutes: number;
-  triggerEventType?: string | null;
-  conditionsJson: string;
-  actionsJson: string;
-  isEnabled: boolean;
-}
-
-export type ApiPermissionLevel = 'none' | 'read' | 'write' | 'admin';
-
-export interface ApiResourceDescriptor {
-  key: string;
-  label: string;
-  description: string;
-  supportsWrite: boolean;
-  supportsDelete: boolean;
-}
-
-export interface ApiClientSummary {
-  id: string;
-  name: string;
-  description: string;
-  clientId: string;
-  secretPrefix: string;
-  permissions: Record<string, ApiPermissionLevel>;
-  scopes: string[];
-  isActive: boolean;
-  expiresAt?: string | null;
-  lastUsedAt?: string | null;
-  lastUsedIp?: string | null;
-  createdByEmail: string;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface SaveApiClientPayload {
-  name: string;
-  description?: string | null;
-  permissions: Record<string, ApiPermissionLevel>;
-  isActive: boolean;
-  expiresAt?: string | null;
-}
-
-export interface ApiClientSecretResult {
-  client: ApiClientSummary;
-  clientId: string;
-  clientSecret: string;
-}
-
 export type CalendarEventType =
   | 'LicenseEnd'
   | 'Renewal'
@@ -966,13 +763,6 @@ export interface CalendarRuleAccountSetting {
   nextScheduledDate?: string | null;
   missingAnchor: boolean;
   plannedCount: number;
-}
-
-export interface UpdateRuleAccountSettingPayload {
-  isOmitted: boolean;
-  customAnchorDate?: string | null;
-  staggerOffsetDays: number;
-  regenerate: boolean;
 }
 
 export interface CalendarRuleWithAccounts {
