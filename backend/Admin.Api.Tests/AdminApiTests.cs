@@ -697,16 +697,6 @@ public sealed class AdminApiTests(WebApplicationFactory<Program> factory) : ICla
 
             builder.ConfigureTestServices(services =>
             {
-                // Remove schema bootstrapper so no live DB connection is attempted at startup
-                var bootstrapDescriptors = services
-                    .Where(d => d.ServiceType == typeof(IHostedService) &&
-                                d.ImplementationType == typeof(AdminSchemaBootstrapService))
-                    .ToList();
-                foreach (var d in bootstrapDescriptors)
-                {
-                    services.Remove(d);
-                }
-
                 // Replace SignedCookieAuth handler with a test admin auth handler
                 services.AddTransient<TestAdminAuthHandler>();
                 services.PostConfigure<AuthenticationOptions>(opts =>

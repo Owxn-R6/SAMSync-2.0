@@ -10,7 +10,7 @@ public static class AccountItemValidation
     public static readonly IReadOnlyList<string> Permissions =
         ["Viewer", "Viewer with reports", "User", "Administrator", "System Administrator", "Licensing Administrator"];
 
-    /// <summary>Contacts inactive this long are flagged on healthchecks (same rule as shared.v_contacts_with_hc_flag).</summary>
+    /// <summary>Contacts inactive this long are flagged on healthchecks.</summary>
     public const int InactiveDaysForHealthcheckFlag = 90;
 
     public const string Champion = "Champion";
