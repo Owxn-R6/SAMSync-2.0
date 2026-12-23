@@ -88,6 +88,19 @@ export const casePriorityTone = (priority: string | null | undefined): 'red' | '
   return rank === 1 ? 'red' : rank === 2 ? 'amber' : 'gray';
 };
 
+const RAISED_VIA: Record<string, string> = {
+  SAMSync: 'SAMSync',
+  ORBIT: 'ORBIT',
+  ServiceNowCustomer: 'ServiceNow: customer',
+  ServiceNowTeam: 'ServiceNow: our team',
+  Vendor: 'Vendor',
+};
+
+/** Issue #439: "Raised via". A vendor case is Vendor whoever recorded it, as on the server (CaseOrigin.Shown). */
+export const caseRaisedVia = (c: SupportCase): string => (c.isVendorCase ? 'Vendor' : (RAISED_VIA[c.raisedVia ?? ''] ?? 'Unknown'));
+
+export const caseRaisedViaColumn = col('raisedVia', 'Raised Via', caseRaisedVia);
+
 export const caseCustomerRefColumn = col('customerRef', 'Vendor Reference', (c) => c.customerReference ?? '');
 
 /** The Cases page. */
@@ -100,6 +113,7 @@ export const caseListColumns: TableColumn<SupportCase>[] = [
   col('assigned', 'Assigned User', (c) => c.assignedUser),
   col('state', 'State', (c) => c.state),
   col('priority', 'Priority', (c) => c.priority),
+  caseRaisedViaColumn,
   caseCategoryColumn,
   caseNextActionColumn,
   caseCreatedColumn,
@@ -115,6 +129,7 @@ export const accountCaseColumns: TableColumn<SupportCase>[] = [
   col('assigned', 'Assigned User', (c) => c.assignedUser),
   col('state', 'State', (c) => c.state),
   col('priority', 'Priority', (c) => c.priority),
+  caseRaisedViaColumn,
   caseNextActionColumn,
   caseCreatedColumn,
   caseUpdatedColumn,

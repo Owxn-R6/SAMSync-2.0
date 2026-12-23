@@ -497,6 +497,7 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         }
         // ServiceNow details only come from the ServiceNow sync (CaseRules).
         supportCase.CaseSource = CaseRules.Internal;
+        supportCase.RaisedVia = supportCase.IsVendorCase ? CaseOrigin.Vendor : CaseOrigin.SamSync;
         supportCase.IsActive = SharedCase.ActiveFor(supportCase.State, supportCase.IsActive);
         supportCase.ServiceNowId = string.Empty;
         supportCase.UpdatedOnSn = string.Empty;
@@ -513,6 +514,7 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         updated.Id = id;
         // The server owns where a case came from and its ServiceNow details (CaseRules).
         updated.CaseSource = existing.CaseSource;
+        updated.RaisedVia = existing.RaisedVia;
         updated.IsActive = SharedCase.ActiveFor(updated.State, updated.IsActive);
         updated.ServiceNowId = existing.ServiceNowId;
         updated.UpdatedOnSn = existing.UpdatedOnSn;

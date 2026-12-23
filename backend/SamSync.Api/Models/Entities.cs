@@ -469,6 +469,8 @@ public sealed class SupportCase
     public bool IsVendorCase { get; set; }
     /// <summary>Where the case came from (ServiceNow, Flexera, Internal, ...). Read-only.</summary>
     public string CaseSource { get; set; } = string.Empty;
+    /// <summary>Issue #439: where the case was raised (SAMSync, ORBIT, ServiceNowCustomer, ServiceNowTeam, Vendor, Unknown; CaseOrigin). Read-only.</summary>
+    public string RaisedVia { get; set; } = string.Empty;
     /// <summary>When ServiceNow last updated the case (yyyy-MM-dd HH:mm, UTC), filled by the sync. Read-only.</summary>
     public string UpdatedOnSn { get; set; } = string.Empty;
     /// <summary>
