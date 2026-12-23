@@ -17,6 +17,7 @@ function techTeam(T) {
   return `<div class="teampage" style="--tc:${T.c}">${menuHead(T, 'health', `${on > read ? `${read} of ${on} Snow Atlas customers set up` : plural(TH.customers.length, 'Snow Atlas customer')} · ${when}${TH.demo ? smp('demo data') : ''}`)}
     ${dujStrip()}
     ${bookHealth()}
+    ${readyCard()}
     <div class="tbar reveal" style="--i:2"><div class="chips"><button data-tf="all" class="${f === 'all' ? 'on' : ''}" aria-pressed="${f === 'all'}">All customers</button>${TAREAS.filter(([k]) => a(k)).map(([k, l]) => `<button data-tf="${k}" class="${f === k ? 'on' : ''}" aria-pressed="${f === k}">${l}<small>${a(k)}</small></button>`).join('')}</div>
       <input class="filter" id="tq" placeholder="Find a customer…" aria-label="Find a customer" value="${E(S.tq || '')}">
       <span class="seg mini"><button data-tv="list" class="${S.tv !== 'table' ? 'on' : ''}">List</button><button data-tv="table" class="${S.tv === 'table' ? 'on' : ''}">Table</button></span></div>
