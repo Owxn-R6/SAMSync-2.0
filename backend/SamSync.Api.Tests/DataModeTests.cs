@@ -131,4 +131,30 @@ public sealed class DataModeTests
         Assert.Empty(demo.LocalCredentials);
         Assert.EndsWith("@demo.invalid", (await demo.Users.AsNoTracking().SingleAsync(u => u.Id == madeUp.Id)).Email);
     }
+
+    [Fact]
+    public async Task Reference_mirror_copies_and_updates_live_rows_and_keeps_demo_only_ones()
+    {
+        await using var live = InMemory($"live-{Guid.NewGuid():N}");
+        await using var demo = InMemory($"demo-{Guid.NewGuid():N}");
+        var product = new SharedProduct { Id = Guid.NewGuid(), ProductName = "Core" };
+        live.Products.Add(product);
+        live.DocumentTemplates.Add(new DocumentTemplate { Id = Guid.NewGuid(), TemplateKey = "hc", Name = "Healthcheck", DocumentType = "Custom" });
+        live.CalendarScheduleRules.Add(new SamCalendarScheduleRule { Id = Guid.NewGuid(), Name = "QBR" });
+        var demoOnly = new SharedProduct { Id = Guid.NewGuid(), ProductName = "Demo only" };
+        demo.Products.Add(demoOnly);
+        await live.SaveChangesAsync();
+        await demo.SaveChangesAsync();
+
+        Assert.Equal(3, await DemoReferenceMirror.SyncAsync(live, demo));
+        Assert.Equal(0, await DemoReferenceMirror.SyncAsync(live, demo));
+        product.ProductName = "Core 2";
+        live.Products.Update(product);
+        await live.SaveChangesAsync();
+        Assert.Equal(1, await DemoReferenceMirror.SyncAsync(live, demo));
+
+        Assert.Equal(["Core 2", "Demo only"], (await demo.Products.AsNoTracking().Select(p => p.ProductName).ToListAsync()).Order());
+        Assert.Equal("hc", (await demo.DocumentTemplates.AsNoTracking().SingleAsync()).TemplateKey);
+        Assert.Single(demo.CalendarScheduleRules);
+    }
 }

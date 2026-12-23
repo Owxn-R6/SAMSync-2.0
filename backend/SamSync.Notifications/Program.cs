@@ -1,9 +1,9 @@
 using SamSyncOrbit.Connectors;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using SamSync.Notifications;
+using SamSyncOrbit.Auth;
 using SamSyncOrbit.SharedData;
 using SamSyncOrbit.SharedData.Entities;
 
@@ -38,41 +38,7 @@ var app = builder.Build();
 // Issue #29: an unhandled error answers with RFC 7807 ProblemDetails, never the exception text
 app.UseExceptionHandler();
 
-var expectedInternalKey = builder.Configuration["INTERNAL_SERVICE_KEY"]?.Trim();
-// Azure Container Apps sets CONTAINER_APP_NAME. There, no key would leave every endpoint open to the rest of the environment.
-if (string.IsNullOrEmpty(expectedInternalKey) && !string.IsNullOrEmpty(builder.Configuration["CONTAINER_APP_NAME"]))
-{
-    throw new InvalidOperationException("INTERNAL_SERVICE_KEY must be set when running in Azure.");
-}
-if (!string.IsNullOrEmpty(expectedInternalKey))
-{
-    var expectedKeyBytes = Encoding.UTF8.GetBytes(expectedInternalKey);
-    app.Use(async (ctx, next) =>
-    {
-        if (ctx.Request.Path.Equals("/health", StringComparison.OrdinalIgnoreCase))
-        {
-            await next();
-            return;
-        }
-
-        var provided = ctx.Request.Headers["X-Internal-Key"].FirstOrDefault();
-        if (string.IsNullOrEmpty(provided))
-        {
-            ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
-            return;
-        }
-
-        var providedBytes = Encoding.UTF8.GetBytes(provided);
-        if (providedBytes.Length != expectedKeyBytes.Length ||
-            !CryptographicOperations.FixedTimeEquals(providedBytes, expectedKeyBytes))
-        {
-            ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
-            return;
-        }
-
-        await next();
-    });
-}
+app.UseInternalKey(builder.Configuration);
 
 static async Task<List<object>> ChannelsAsync(IEnumerable<INotificationChannel> channels, CancellationToken ct)
 {

@@ -191,7 +191,7 @@ public sealed class AdversarialAuthAbuseTests(WebApplicationFactory<Program> fac
     public async Task Made_up_client_credentials_are_limited_per_address_on_any_route(bool basic)
     {
         var client = ClientFromOwnAddress();
-        for (var i = 0; i < AuthRateLimits.ClientCredentialsPerMinute; i++)
+        for (var i = 0; i < ApiClientRateLimits.ClientCredentialsPerMinute; i++)
         {
             var res = await client.SendAsync(WithCredentials($"made-up-{basic}-{i}", "nope", basic));
             Assert.Equal(HttpStatusCode.Unauthorized, res.StatusCode);
@@ -204,7 +204,7 @@ public sealed class AdversarialAuthAbuseTests(WebApplicationFactory<Program> fac
     [Fact]
     public async Task One_client_id_is_limited_across_addresses()
     {
-        for (var i = 0; i < AuthRateLimits.ClientCredentialsPerMinute; i++)
+        for (var i = 0; i < ApiClientRateLimits.ClientCredentialsPerMinute; i++)
         {
             var res = await ClientFromOwnAddress().SendAsync(WithCredentials("made-up-shared", "nope"));
             Assert.NotEqual(HttpStatusCode.TooManyRequests, res.StatusCode);
@@ -226,7 +226,7 @@ public sealed class AdversarialAuthAbuseTests(WebApplicationFactory<Program> fac
         };
         factory.Services.GetRequiredService<SamSync.Api.Data.InMemoryStore>().ApiClients.Add(entry);
         var client = ClientFromOwnAddress();
-        for (var i = 0; i < AuthRateLimits.ClientCredentialsPerMinute * 2; i++)
+        for (var i = 0; i < ApiClientRateLimits.ClientCredentialsPerMinute * 2; i++)
         {
             var res = await client.SendAsync(WithCredentials("sam_cli_busy", "right"));
             Assert.NotEqual(HttpStatusCode.TooManyRequests, res.StatusCode);
