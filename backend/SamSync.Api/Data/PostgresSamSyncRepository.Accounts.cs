@@ -29,7 +29,7 @@ public sealed partial class PostgresSamSyncRepository
             .ToDictionaryAsync(l => l.Id, l => l.DisplayName, ct);
 
         var userIds = profiles.Values
-            .SelectMany(p => new[] { p.SamSupportUserId, p.IntelAnalystUserId, p.L3EscalationUserId, p.ItxmSpecialistUserId })
+            .SelectMany(p => new[] { p.SamSupportUserId, p.IntelAnalystUserId, p.L3EscalationUserId, p.ItxmSpecialistUserId, p.CjtContactUserId })
             .Concat(accounts.Select(a => a.RetiredByUserId))
             .OfType<Guid>().Distinct().ToList();
         var users = await db.Users.AsNoTracking()
@@ -67,6 +67,8 @@ public sealed partial class PostgresSamSyncRepository
                 L3Escalation = PersonName(p?.L3EscalationLookupId, p?.L3EscalationUserId, lookups, users),
                 ItxmSpecialist = PersonName(p?.ItxmSpecialistLookupId, p?.ItxmSpecialistUserId, lookups, users),
                 AccountManager = a.AccountManager ?? string.Empty,
+                AccountManagerSetLocallyAt = a.AccountManagerSetLocallyAt?.ToString("o"),
+                CjtContact = p?.CjtContactUserId is Guid cjt && users.TryGetValue(cjt, out var cjtName) ? cjtName : null,
                 BillingSchedule = a.BillingSchedule ?? string.Empty,
                 Vendors = p is not null ? string.Join(", ", DeserializeList<string>(p.IntelVendorsJson)) : string.Empty,
                 IsRetired = a.RetiredAt is not null,
@@ -168,6 +170,9 @@ public sealed partial class PostgresSamSyncRepository
 
         entity.Name = updated.Name;
         entity.ServicenowAccountId = updated.ServiceNowId;
+        // A hand edit wins over ServiceNow from now on (owner decision, 22 Dec; see ConnectorUpsertPipeline)
+        if ((entity.AccountManager ?? string.Empty).Trim() != (updated.AccountManager ?? string.Empty).Trim())
+            entity.AccountManagerSetLocallyAt = now;
         entity.AccountManager = updated.AccountManager;
         entity.BillingSchedule = updated.BillingSchedule;
         entity.UpdatedAt = now;
@@ -206,6 +211,10 @@ public sealed partial class PostgresSamSyncRepository
 
         await db.SaveChangesAsync(ct);
         updated.Id = id;
+        updated.AccountManagerSetLocallyAt = entity.AccountManagerSetLocallyAt?.ToString("o");
+        updated.CjtContact = profile.CjtContactUserId is Guid cjt
+            ? await db.Users.AsNoTracking().Where(u => u.Id == cjt).Select(u => u.FullName).FirstOrDefaultAsync(ct)
+            : null;
         // Retirement isn't changed by a save, so send back what's stored rather than what the client sent.
         updated.IsRetired = entity.RetiredAt is not null;
         updated.RetiredAt = entity.RetiredAt?.ToString("o");

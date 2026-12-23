@@ -96,6 +96,10 @@ export interface Account {
   l3Escalation: string;
   itxmSpecialist: string;
   accountManager: string;
+  /** Read-only. Set when the account manager was set by hand in SAMSync or ORBIT; ServiceNow then leaves it alone. */
+  accountManagerSetLocallyAt?: string | null;
+  /** Read-only. The Customer Journey (CJT) contact, set in ORBIT. */
+  cjtContact?: string | null;
   primaryContactId?: string;
   billingSchedule: string;
   vendors: string;
