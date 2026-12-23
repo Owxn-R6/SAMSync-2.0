@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { blankForm, filterFields, fromCron, offeredActions, parseJson, RECORD_ACTIONS, TEMPLATES, toCron, toPayload } from './ruleBuilder';
+import { AutomationRule } from '../types';
+import { blankForm, describeSchedule, filterFields, fromCron, offeredActions, parseJson, RECORD_ACTIONS, TEMPLATES, toCron, toPayload } from './ruleBuilder';
 
 describe('rule builder', () => {
   it('round trips the schedule presets and keeps anything else as cron', () => {
@@ -24,11 +25,22 @@ describe('rule builder', () => {
     expect(() => parseJson('[]', '[]')).toThrow();
   });
 
+  it('sends the event only for an event rule and filters on its fields', () => {
+    const form = { ...blankForm(), triggerType: 'Event', triggerEventType: 'renewal.due' };
+    expect(toPayload(form).triggerEventType).toBe('renewal.due');
+    expect(toPayload({ ...form, triggerType: 'Schedule' }).triggerEventType).toBeNull();
+    expect(filterFields(form, false).map((f) => f.key)).toContain('daysLeft');
+    expect(describeSchedule({ triggerType: 'Event', triggerEventType: 'renewal.due' } as AutomationRule)).toMatch(/renewal is due/);
+    expect(describeSchedule({ triggerType: 'Manual' } as AutomationRule)).toBe('Run by hand');
+  });
+
   it('offers record actions only to a rule that starts from an app event', () => {
     const schedule = offeredActions(blankForm());
     const event = offeredActions({ ...blankForm(), triggerType: 'Event' });
     expect(RECORD_ACTIONS.filter((t) => schedule.includes(t))).toEqual([]);
     expect(RECORD_ACTIONS.every((t) => event.includes(t))).toBe(true);
     expect(offeredActions({ ...blankForm(), triggerType: 'Api' })).toEqual(['notify', 'send_email', 'call_webhook']);
+    expect(event).not.toContain('mark_expired_renewals');
   });
 });
+
