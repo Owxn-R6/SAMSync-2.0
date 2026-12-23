@@ -270,10 +270,12 @@ public sealed partial class ServiceNowConnectorAdapter(
             return new ConnectorOutboundResult(false, request.ExternalId, null, null, null, "Outbound PayloadJson must be a valid JSON object.");
         }
 
-        // Keep the caller's label (ORBIT sends ORBIT|<problem>, issue #369); echoes are spotted by u_samsync_sync_origin instead
+        // Keep the caller's label (ORBIT sends ORBIT|<problem>, issue #369); echoes are spotted by u_samsync_sync_origin instead.
+        // Only a new case gets one: an update without its own would wipe the label the case was raised with (issue #447)
         if (payloadObj["correlation_id"] is not JsonValue given || string.IsNullOrWhiteSpace(given.ToString()))
         {
-            payloadObj["correlation_id"] = $"samsync:{request.JobId:D}";
+            if (isUpdate) payloadObj.Remove("correlation_id");
+            else payloadObj["correlation_id"] = $"samsync:{request.JobId:D}";
         }
         payloadObj["u_samsync_sync_origin"] = SyncOriginTag;
 
