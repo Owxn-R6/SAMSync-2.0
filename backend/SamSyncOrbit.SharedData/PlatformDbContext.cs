@@ -66,6 +66,7 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
     public DbSet<PlatformConnectorTestLog> ConnectorTestLogs => Set<PlatformConnectorTestLog>();
     public DbSet<PlatformOutboundSyncJob> OutboundSyncJobs => Set<PlatformOutboundSyncJob>();
     public DbSet<ServiceNowCodeMapping> ServiceNowCodeMappings => Set<ServiceNowCodeMapping>();
+    public DbSet<PlatformBulkImportBatch> BulkImportBatches => Set<PlatformBulkImportBatch>();
 
     /// <summary>Issue #30: set by the automation engine while a rule runs, so the events its changes raise carry the rule (loop protection).
     /// The context is pooled: whoever sets these clears them.</summary>
@@ -416,6 +417,13 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
         {
             e.ToTable("servicenow_code_mappings", "platform");
             e.HasKey(x => new { x.Field, x.Label });
+        });
+
+        modelBuilder.Entity<PlatformBulkImportBatch>(e =>
+        {
+            e.ToTable("bulk_import_batches", "platform");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.ChangesJson).HasColumnType("jsonb");
         });
 
         modelBuilder.Entity<PlatformOutboundSyncJob>(e =>

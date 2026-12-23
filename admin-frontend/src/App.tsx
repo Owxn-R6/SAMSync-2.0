@@ -12,6 +12,7 @@ import { ChangeTemporaryPasswordPage } from './pages/ChangeTemporaryPasswordPage
 import { ConnectionsPage } from './pages/ConnectionsPage';
 import { DocsPage } from './pages/DocsPage';
 import { DocumentStudioPage } from './pages/DocumentStudioPage';
+import { ImportPage } from './pages/ImportPage';
 import { LoginPage } from './pages/LoginPage';
 import { OverviewPage } from './pages/OverviewPage';
 import { PageStudioPage } from './pages/PageStudioPage';
@@ -201,6 +202,7 @@ export const App: React.FC = () => {
           <Route path="/document-studio" element={<DocumentStudioPage onToast={pushToast} />} />
           <Route path="/connections/:vendor?/:platform?" element={<ConnectionsPage onToast={pushToast} />} />
           <Route path="/snow-atlas" element={<Navigate to="/connections" replace />} />
+          <Route path="/import" element={<ImportPage onToast={pushToast} />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/audit" element={<AuditLogPage onToast={pushToast} />} />
           <Route path="/docs" element={<DocsPage health={health} onToast={pushToast} />} />
