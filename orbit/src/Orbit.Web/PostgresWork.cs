@@ -327,7 +327,7 @@ public sealed class PostgresWork : ISavedWork, IOwnedTables
     // Opens the database. Away from this PC the connection is always encrypted, whatever the setting says
     public static NpgsqlDataSource Open(string connection)
     {
-        var b = new NpgsqlConnectionStringBuilder(connection) { ApplicationName = "orbit", Timeout = 15, CommandTimeout = 20, MaxPoolSize = 10, IncludeErrorDetail = false };
+        var b = new NpgsqlConnectionStringBuilder(connection) { ApplicationName = "orbit", Timeout = 15, CommandTimeout = 20, MaxPoolSize = 5, ConnectionIdleLifetime = 60, IncludeErrorDetail = false };   // the server has 50 connections for every app
         if (b.Host != "localhost" && b.Host != "127.0.0.1" && b.SslMode < SslMode.Require) b.SslMode = SslMode.Require;
         return new NpgsqlDataSourceBuilder(b.ConnectionString).Build();
     }
