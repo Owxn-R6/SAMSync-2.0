@@ -23,7 +23,9 @@
 
 BEGIN;
 
-CREATE OR REPLACE VIEW orbit.account_indicators AS
+-- Dropped first: db/060 adds account_id to this view, and CREATE OR REPLACE cannot drop a column on a re-run. 060 puts it back.
+DROP VIEW IF EXISTS orbit.account_indicators;
+CREATE VIEW orbit.account_indicators AS
 WITH work AS (
     SELECT c.value_json -> 'work' -> 'data' AS d
     FROM orbit.configurations c
