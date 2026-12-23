@@ -59,7 +59,7 @@ public static class AuthorizationPolicies
 
     public const string UsersManage = "UsersManage";
     /// <summary>Issue #403: change many records at once from a list page. Admins only, never API clients.</summary>
-    public const string BulkData = "BulkData";
+    public const string BulkData = SamSyncOrbit.Auth.BulkData.Policy;
     public const string DataQualityRead = "DataQualityRead";
     public const string EscalationsRead = "EscalationsRead";
     public const string AutomationManage = "AutomationManage";
@@ -108,7 +108,7 @@ public static class AuthorizationPolicies
 
         options.AddPolicy(BulkData, p => p.RequireAssertion(ctx =>
             !ctx.User.HasClaim(ApiClientAuthService.AuthTypeClaim, ApiClientAuthService.AuthTypeApiClient)
-            && ctx.User.IsInRole(Roles.Admin)));
+            && SamSyncOrbit.Auth.BulkData.IsGranted(ctx.User)));
 
         // Issue #177: people only, no API clients.
         options.AddPolicy(DataQualityRead, p => p.RequireAssertion(ctx =>
