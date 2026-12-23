@@ -13,8 +13,13 @@ namespace SamSync.Api.Data;
 public sealed partial class PostgresSamSyncRepository(
     PlatformDbContext db,
     IMessageBus bus,
-    IOutboundSyncDispatcher? outboundDispatcher = null) : ISamSyncRepository
+    IOutboundSyncDispatcher? outboundDispatcher = null,
+    [FromKeyedServices(DataModes.LiveDbKey)] PlatformDbContext? liveDb = null,
+    ActiveDataMode? dataMode = null) : ISamSyncRepository
 {
+    // Issue #319: catalog, lookups, page overrides and ServiceNow codes; live even in demo mode.
+    private PlatformDbContext refDb => db.ReferenceDb(liveDb, dataMode);
+
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     public async Task<(string DataMode, bool DbConnected)> GetHealthAsync(CancellationToken ct = default)
@@ -31,9 +36,10 @@ public sealed partial class PostgresSamSyncRepository(
         string entityTable,
         Guid? entityId,
         object diff,
-        DateTimeOffset now)
+        DateTimeOffset now,
+        PlatformDbContext? to = null)
     {
-        db.AuditLogs.Add(new SharedAuditLog
+        (to ?? db).AuditLogs.Add(new SharedAuditLog
         {
             Id = Guid.NewGuid(),
             ActorUserId = actorUserId,

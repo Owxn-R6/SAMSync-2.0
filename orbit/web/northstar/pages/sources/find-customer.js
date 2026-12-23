@@ -4,7 +4,7 @@
 // SAMPLE: until SAMSync is connected
 const SYNCC = [['ACC0010101', 'd41f0c7a9b3e4f5286a1c0e7b25d9101', 'Harbour Lane Foods'], ['ACC0010102', 'd41f0c7a9b3e4f5286a1c0e7b25d9102', 'Oakfield University'], ['ACC0010103', 'd41f0c7a9b3e4f5286a1c0e7b25d9103', 'Penrose Legal'], ['ACC0010104', 'd41f0c7a9b3e4f5286a1c0e7b25d9104', 'Quayside Logistics'], ['ACC0010105', 'd41f0c7a9b3e4f5286a1c0e7b25d9105', 'Redwood Housing']].map(([id, sys, name]) => ({ id, sys, name, cases: 0 }));
 // A customer's ServiceNow account, from their reading or from when they were added
-const snOf = (c) => (c && c.th && c.th.serviceNowSysId ? { id: c.th.serviceNowId, sys: c.th.serviceNowSysId, name: c.th.serviceNowName || '', cases: (c.th.cases || []).length } : (c && c.sn) || null);
+const snOf = (c) => { const s = c && c.th && c.th.serviceNowSysId ? { id: c.th.serviceNowId, sys: c.th.serviceNowSysId, name: c.th.serviceNowName || '' } : c && c.sn; return s ? { ...s, cases: openSn(c).length } : null; };
 // An exact match on the account number (ACC…) or the long record ID
 const snLook = (v) => { const k = v.trim().toLowerCase(); return k ? allCust().map(snOf).filter(Boolean).concat(SYNCC).find((a) => a.id.toLowerCase() === k || a.sys.toLowerCase() === k) : null; };
 // Is that customer in ORBIT already? Matched by record ID or name, so nobody is added twice

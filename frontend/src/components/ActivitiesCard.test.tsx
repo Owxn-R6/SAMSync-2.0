@@ -6,7 +6,8 @@ import { describe, expect, it, vi } from 'vitest';
 
 const row = { id: 'x1', accountId: 'a1', type: 'QBR', date: '2026-05-01', attendees: 'Jo', summary: 'Quarterly review', outcome: '', followUpDone: false, authorName: 'Sam', canEdit: false };
 vi.mock('../api/client', () => ({ apiJson: vi.fn(async () => [row, { ...row, id: 'x2', type: 'Call', canEdit: true }]) }));
-vi.mock('../auth/RoleContext', () => ({ useRole: () => ({ currentUserName: 'Sam', role: 'Consultant' }) }));
+let role = 'Consultant';
+vi.mock('../auth/RoleContext', () => ({ useRole: () => ({ currentUserName: 'Sam', role }) }));
 vi.mock('../context/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined }) }));
 
 const { ActivitiesCard } = await import('./ActivitiesCard');
@@ -21,6 +22,17 @@ describe('ActivitiesCard', () => {
     expect(container.textContent).toContain('Log activity');
     expect(container.querySelector('[aria-label="Edit QBR on 2026-05-01"]')).toBeNull();
     expect(container.querySelector('[aria-label="Edit Call on 2026-05-01"]')).not.toBeNull();
+    expect(container.querySelector('[aria-label="Delete Call on 2026-05-01"]')).not.toBeNull();
+    act(() => root.unmount());
+  });
+
+  it('lets CJT edit but never delete', async () => {
+    role = 'CJT';
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    await act(async () => root.render(<ActivitiesCard accountId="a1" canWrite />));
+    expect(container.querySelector('[aria-label="Edit Call on 2026-05-01"]')).not.toBeNull();
+    expect(container.querySelector('[aria-label="Delete Call on 2026-05-01"]')).toBeNull();
     act(() => root.unmount());
   });
 });

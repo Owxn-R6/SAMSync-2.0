@@ -174,15 +174,16 @@ public class DocumentDataResolverGoldenTests
             new SamDocumentRecommendation { Id = Guid.NewGuid(), DocumentId = docId, Severity = "High", Title = "Patch Inventory Server", Comment = "Upgrade to 6.10", SortOrder = 1 },
             new SamDocumentRecommendation { Id = Guid.NewGuid(), DocumentId = docId, Severity = "Best practice", Title = "Tidy users", Comment = "Remove leavers", SortOrder = 2 });
 
-        db.OrbitPlatformChecks.Add(new OrbitPlatformCheck
+        await using var orbit = OrbitDbContext.On(db);
+        orbit.PlatformChecks.Add(new OrbitPlatformCheck
         {
             Id = Guid.NewGuid(), AccountId = accountId, SourcePlatform = "SnowLicenseManager", Status = "Warning",
             CheckedAt = when, StaleDeviceCount = 15, QuarantineCount = 4
         });
-        db.OrbitSignals.AddRange(
+        orbit.Signals.AddRange(
             new OrbitSignal { Id = Guid.NewGuid(), AccountId = accountId, SignalKey = "stale-agents", Title = "15 stale agents", Severity = "Amber", Status = "Open", DetectedAt = when },
             new OrbitSignal { Id = Guid.NewGuid(), AccountId = accountId, SignalKey = "old", Title = "Old", Severity = "Green", Status = "Resolved", DetectedAt = when.AddDays(-5) });
-        db.OrbitAccountMetricsDaily.Add(new OrbitAccountMetricDaily
+        orbit.AccountMetricsDaily.Add(new OrbitAccountMetricDaily
         {
             Id = Guid.NewGuid(), AccountId = accountId, MetricDate = new DateOnly(2026, 12, 14), SourcePlatform = "SnowLicenseManager",
             TotalDeviceCount = 4200, ActiveDeviceCount = 4150, StaleDeviceCount = 15, TechHealthScore = 94.5m, EngagementScore = 89.0m
@@ -193,7 +194,7 @@ public class DocumentDataResolverGoldenTests
             ContentType = "image/png", ContentBytes = [1, 2, 3]
         });
 
-        await db.SaveChangesAsync();
+        await OrbitDbContext.SaveChangesTogetherAsync(db, orbit);
         return docId;
     }
 

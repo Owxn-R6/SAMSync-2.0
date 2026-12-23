@@ -5,10 +5,15 @@ using SamSyncOrbit.SharedData.Entities;
 
 namespace SamSync.Api.Services;
 
-public sealed class PostgresCalendarService(PlatformDbContext db) : ICalendarService
+public sealed class PostgresCalendarService(
+    PlatformDbContext db,
+    [FromKeyedServices(DataModes.LiveDbKey)] PlatformDbContext? liveDb = null,
+    ActiveDataMode? dataMode = null) : ICalendarService
 {
-    private readonly PostgresCalendarFeed feed = new(db);
-    private readonly PostgresCalendarRulePlanner planner = new(db);
+    // Issue #319: rules are shared, so demo mode reads and saves live's; events and per-account settings stay on db.
+    private readonly PlatformDbContext ruleDb = db.ReferenceDb(liveDb, dataMode);
+    private PostgresCalendarFeed feed => new(db, ruleDb);
+    private PostgresCalendarRulePlanner planner => new(db, ruleDb);
 
     public Task<IReadOnlyList<CalendarEventDto>> GetEventsAsync(
         DateOnly from,
@@ -94,7 +99,7 @@ public sealed class PostgresCalendarService(PlatformDbContext db) : ICalendarSer
 
         var account = await db.Accounts.AsNoTracking().FirstOrDefaultAsync(a => a.Id == entity.AccountId, ct);
         var ruleName = entity.RuleId is Guid rid
-            ? await db.CalendarScheduleRules.AsNoTracking().Where(r => r.Id == rid).Select(r => r.Name).FirstOrDefaultAsync(ct)
+            ? await ruleDb.CalendarScheduleRules.AsNoTracking().Where(r => r.Id == rid).Select(r => r.Name).FirstOrDefaultAsync(ct)
             : null;
 
         var actor = await CalendarAudit.FindActorAsync(db, actorEmail, ct);
@@ -244,10 +249,11 @@ public sealed class PostgresCalendarService(PlatformDbContext db) : ICalendarSer
             UpdatedByUserId = actor?.Id
         };
 
-        db.CalendarScheduleRules.Add(rule);
-        CalendarAudit.Add(db, actor, "CalendarRuleCreated", "calendar_schedule_rules", rule.Id, new { rule.Name, rule.EventType, rule.CadenceType, rule.AnchorSource, rule.OffsetDays }, now);
+        ruleDb.CalendarScheduleRules.Add(rule);
+        CalendarAudit.Add(ruleDb, actor, "CalendarRuleCreated", "calendar_schedule_rules", rule.Id, new { rule.Name, rule.EventType, rule.CadenceType, rule.AnchorSource, rule.OffsetDays }, now);
 
-        await db.SaveChangesAsync(ct);
+        await ruleDb.SaveChangesAsync(ct);
+        await db.MirrorReferenceIfDemoAsync(ruleDb, ct);   // demo events and settings point at it
 
         if (request.AutoGenerate && rule.IsActive)
         {
@@ -265,7 +271,7 @@ public sealed class PostgresCalendarService(PlatformDbContext db) : ICalendarSer
         CancellationToken ct = default)
     {
         CalendarScheduleCalculator.ValidateRuleRequest(request);
-        var rule = await db.CalendarScheduleRules.FirstOrDefaultAsync(r => r.Id == id, ct);
+        var rule = await ruleDb.CalendarScheduleRules.FirstOrDefaultAsync(r => r.Id == id, ct);
         if (rule is null) return null;
 
         var actor = await CalendarAudit.FindActorAsync(db, actorEmail, ct);
@@ -283,9 +289,9 @@ public sealed class PostgresCalendarService(PlatformDbContext db) : ICalendarSer
         rule.UpdatedAt = now;
         rule.UpdatedByUserId = actor?.Id;
 
-        CalendarAudit.Add(db, actor, "CalendarRuleUpdated", "calendar_schedule_rules", rule.Id, new { rule.Name, rule.IsActive, rule.CadenceType, rule.AnchorSource, rule.OffsetDays }, now);
+        CalendarAudit.Add(ruleDb, actor, "CalendarRuleUpdated", "calendar_schedule_rules", rule.Id, new { rule.Name, rule.IsActive, rule.CadenceType, rule.AnchorSource, rule.OffsetDays }, now);
 
-        await db.SaveChangesAsync(ct);
+        await ruleDb.SaveChangesAsync(ct);
 
         if (request.AutoGenerate || !rule.IsActive)
         {
@@ -298,14 +304,20 @@ public sealed class PostgresCalendarService(PlatformDbContext db) : ICalendarSer
 
     public async Task<bool> DeleteRuleAsync(Guid id, string actorEmail, CancellationToken ct = default)
     {
-        var rule = await db.CalendarScheduleRules.FirstOrDefaultAsync(r => r.Id == id, ct);
+        var rule = await ruleDb.CalendarScheduleRules.FirstOrDefaultAsync(r => r.Id == id, ct);
         if (rule is null) return false;
 
         var actor = await CalendarAudit.FindActorAsync(db, actorEmail, ct);
-        db.CalendarScheduleRules.Remove(rule);
-        CalendarAudit.Add(db, actor, "CalendarRuleDeleted", "calendar_schedule_rules", rule.Id, new { rule.Name }, DateTimeOffset.UtcNow);
+        ruleDb.CalendarScheduleRules.Remove(rule);
+        CalendarAudit.Add(ruleDb, actor, "CalendarRuleDeleted", "calendar_schedule_rules", rule.Id, new { rule.Name }, DateTimeOffset.UtcNow);
 
-        await db.SaveChangesAsync(ct);
+        await ruleDb.SaveChangesAsync(ct);
+        // Live's ON DELETE CASCADE can't reach the demo database: drop the demo copy, which takes its events and settings.
+        if (!ReferenceEquals(ruleDb, db) && await db.CalendarScheduleRules.FirstOrDefaultAsync(r => r.Id == id, ct) is { } copy)
+        {
+            db.CalendarScheduleRules.Remove(copy);
+            await db.SaveChangesAsync(ct);
+        }
         return true;
     }
 
@@ -321,7 +333,7 @@ public sealed class PostgresCalendarService(PlatformDbContext db) : ICalendarSer
             throw new ArgumentException("Valid accountId GUID is required.");
         }
 
-        var ruleExists = await db.CalendarScheduleRules.AsNoTracking().AnyAsync(r => r.Id == ruleId, ct);
+        var ruleExists = await ruleDb.CalendarScheduleRules.AsNoTracking().AnyAsync(r => r.Id == ruleId, ct);
         var accExists = await db.Accounts.AsNoTracking().AnyAsync(a => a.Id == accountId && a.ArchivedAt == null, ct);
         if (!ruleExists || !accExists) return null;
 

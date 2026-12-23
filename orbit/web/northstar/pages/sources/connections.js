@@ -73,6 +73,6 @@ document.addEventListener('click', (e) => {
   if (a) { const k = Object.keys(PLAT); S.plats = S.plats.concat(a.dataset.padd).sort((p, q) => k.indexOf(p) - k.indexOf(q)); redrawConn(); }
   if (d) { S.plats = S.plats.filter((p) => p !== d.dataset.pdel); redrawConn(); }
   if (f) { S.sf = f.dataset.sf; redrawSrc(); }
-  if (v) go(() => { S.srcv = v.dataset.srcv || null; S.sf = ''; S.sq = ''; });
+  if (v) go(() => { S.srcv = v.dataset.srcv || null; S.sf = ''; S.sq = ''; if (S.srcv === 'src') SRCLIVE = null; });   // Source health reads afresh each time
 });
 document.addEventListener('input', (e) => { if (e.target.id === 'sq') { S.sq = e.target.value; redrawSrc(); } });

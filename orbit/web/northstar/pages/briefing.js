@@ -1,7 +1,8 @@
 // Briefing, shown to people as "Home" (15 Dec 2026; the view is still 'brief' so saved places keep working): the page people land on. Each door's line comes from that team's own team.js
 /* ============================================================ BRIEFING (home) */
 // The front door: greeting, search, and one door into each team. The detail lives on the team pages, never here.
-// Each door has one quiet line, counted the same way as that team's own page: [number, words, sample data?]
+// Each door has one quiet line, counted the same way as that team's own page: [number, words, sample data?]. A null number: the team's source isn't connected
+const doorLine = ([n, words]) => (n == null ? 'Not connected yet' : n ? `<strong>${n}</strong> ${words}` : 'Nothing needs attention');
 // Where each door sits. Your team is a big square and the rest fill in round it, so however many teams you can see there's never a gap: w2 is two wide, w4 the whole width
 function bento(n, mine) {
   if (!mine) return Array.from({ length: n }, (_, i) => (n % 2 && i === n - 1 ? 'w4' : 'w2'));
@@ -11,7 +12,7 @@ function bento(n, mine) {
 function brief() {
   // mine: your own team's door comes first and stands out. TO CHANGE A DOOR'S LINE: edit door: in that team's team.js, not here
   const door = (T, i) => { const [n, words, sample] = T.door();
-    return `<button class="door reveal ${spots[i]}" style="--tc:${T.c};--i:${2 + i}" data-team-go="${T.k}"><u></u>${T.k === ME.home ? '<em>Your team</em>' : ''}<b class="display">${T.n}</b><small>${n ? `<strong>${n}</strong> ${words}` : 'Nothing needs attention'}${sample ? smp() : ''}</small></button>`; };
+    return `<button class="door reveal ${spots[i]}" style="--tc:${T.c};--i:${2 + i}" data-team-go="${T.k}"><u></u>${T.k === ME.home ? '<em>Your team</em>' : ''}<b class="display">${T.n}</b><small>${doorLine([n, words])}${sample ? smp() : ''}</small></button>`; };
   const order = seen().sort((a, b) => (b.k === ME.home) - (a.k === ME.home)), spots = bento(order.length, !!order[0] && order[0].k === ME.home);
   return `<div class="front"><div class="reveal"><div class="eyebrow">${new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</div>
       <h1 class="hello display">${hello()}, ${E(ME.name.split(' ')[0])}.</h1></div>

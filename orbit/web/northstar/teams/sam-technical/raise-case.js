@@ -3,12 +3,12 @@
    Each problem has a key from the engine (e.g. "connector|Microsoft 365"). ORBIT writes "ORBIT|<key>" into the case's
    correlation_id, so every case is tied to exactly one problem, a problem never gets two open cases, and audits can trace it. */
 // Cases ORBIT raised: customer, then problem key, then the case. What's in each is in OrbitStore.cs (RaiseCase), which also follows them: closedAt, check and gone come from there.
-// ServiceNow's own cases are in c.th.cases. DUJ cases are filed under 'site:<name>'
+// ServiceNow's own cases are snHas (team-actions.js). DUJ cases are filed under 'site:<name>'
 const RAISED = {};
 // Finds the case for a problem, if there is one, so nobody raises it twice
 function caseFor(c, key) {
-  if (!key) return null; const x = c.th || {};
-  const sn = (x.cases || []).find((k) => k.issue === key); if (sn) return sn;
+  if (!key) return null;
+  const sn = snHas(c).find((k) => k.issue === key); if (sn) return sn;
   const r = (RAISED[c.n] || {})[key]; return r && r.id ? { ...r, local: true } : null;   // no id: made up by the prototype, before ORBIT could raise any
 }
 // Does this case stop another being raised? Open ones do, and ones that have just closed, until a reading says whether it worked. KEEP IN STEP: Holds in OrbitStore.cs

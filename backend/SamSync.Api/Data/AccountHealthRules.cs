@@ -28,13 +28,13 @@ public static class AccountHealthRules
         HealthScoreSettings s, DateTimeOffset now,
         IReadOnlyDictionary<string, string> lastTouch)
     {
-        var orbitFor = OrbitIndicatorReader.ByName(orbit);
+        var orbitFor = OrbitIndicatorReader.ById(orbit);
         var casesBy = cases.ToLookup(c => c.AccountId);
         var renewalsBy = renewals.ToLookup(r => r.AccountId);
         var contactsBy = contacts.ToLookup(c => c.AccountId);
         var hotBy = hotPeriods.ToLookup(p => p.AccountId);
         return accounts.Select(a => ComputeOne(a, casesBy[a.Id].ToList(), renewalsBy[a.Id].ToList(), contactsBy[a.Id].ToList(), hotBy[a.Id].ToList(),
-            OrbitIndicatorReader.Map(orbitFor(a.Name)).TechnicalHealth, s, now, lastTouch.GetValueOrDefault(a.Id))).ToList();
+            OrbitIndicatorReader.Map(orbitFor(a.Id)).TechnicalHealth, s, now, lastTouch.GetValueOrDefault(a.Id))).ToList();
     }
 
     public static AccountHealth ComputeOne(

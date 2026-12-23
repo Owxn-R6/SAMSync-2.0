@@ -428,11 +428,12 @@ public class OrbitStore
         if (!Stores.Contains(store) || key.Trim() == "" || key.Length > 200) throw new Refused("bad", "That request wasn't understood.");
         if (Bool(me, "view")) throw new Refused("denied", "Your account can look but not change anything.");
         // WHO MAY SAVE WHAT. Anyone signed in can save the ones not named here. Change these only with a developer's agreement, and add a test
-        bool admin = Bool(me, "admin"), tech = Str(me, "home") == "tech", intel = Str(me, "home") == "intel";
+        // CJT run the whole customer journey, so they may change every team's customer work; never customers, connections or colours (owner decision, 23 Dec; SAMSync's AuthorizationPolicies)
+        bool admin = Bool(me, "admin"), tech = Str(me, "home") == "tech", intel = Str(me, "home") == "intel", cjt = Str(me, "home") == "cjt";
         if ((store == "cust" || store == "plats") && !admin) throw new Refused("denied", "Only an ORBIT admin can change customers and their connections.");
         if (store == "looks" && !admin) throw new Refused("denied", "Only an ORBIT admin can change the team colours.");
-        if ((store == "align" || store == "rules") && !admin && !tech) throw new Refused("denied", "Only SAM Technical can change that.");
-        if (store == "service" && !admin && !intel) throw new Refused("denied", "Only SAM Intelligence can change that.");
+        if ((store == "align" || store == "rules") && !admin && !tech && !cjt) throw new Refused("denied", "Only SAM Technical can change that.");
+        if (store == "service" && !admin && !intel && !cjt) throw new Refused("denied", "Only SAM Intelligence can change that.");
         // A page can never say a case exists: only ServiceNow's own answer is kept (RaiseCase)
         if (store == "raised") throw new Refused("denied", "Cases are raised in ServiceNow, so they can't be changed here.");
         if (store == "looks" && !Teams.Contains(key)) throw new Refused("bad", "ORBIT doesn't have that team.");
@@ -571,7 +572,7 @@ public class OrbitStore
             me = Who(Str(q, "token"), visitor);
             if (Bool(me, "mustChange")) throw new Refused("change", "Choose your own password first.");
             if (Bool(me, "view")) throw new Refused("denied", "Your account can look but not change anything.");
-            if (Str(me, "home") != "tech") throw new Refused("denied", "Only SAM Technical can raise cases.");
+            if (Str(me, "home") != "tech" && Str(me, "home") != "cjt") throw new Refused("denied", "Only SAM Technical and CJT can raise cases.");
             if (Cases == null && NotSent == null) throw new Refused("denied", "ORBIT can't raise ServiceNow cases here.");
             if (key.Trim() == "" || key.Length > 200 || issue.Length > 200 || issue.Any(char.IsControl) || (site ? issue != "duj" : !Regex.IsMatch(issue, @"\A(extender|extender-release|connector|agents|coverage|arriving|housekeeping)\|\S"))) throw new Refused("bad", "That request wasn't understood.");
             n = new NewCase { Issue = issue, Title = Words(q, "title", 160, false), Priority = Str(q, "priority"), Category = Words(q, "kind", 80, false), Group = Str(q, "group"), AssignedTo = Words(q, "assign", 80, false), Contact = Words(q, "contact", 120, false), Message = Words(q, "msg", 4000, true), Notes = Words(q, "notes", 8000, true) };

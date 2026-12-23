@@ -76,7 +76,7 @@ INSERT INTO shared.app_settings (key, value) VALUES ('data_mode', 'live');";
                     // The least ORBIT can work with. Give its real login this and no more
                     Do(owner, "GRANT USAGE ON SCHEMA shared, orbit TO " + login + "; GRANT SELECT, UPDATE (session_version) ON shared.users TO " + login + "; GRANT SELECT, UPDATE ON shared.local_credentials TO " + login + "; GRANT INSERT ON shared.audit_log TO " + login + "; GRANT SELECT, INSERT, UPDATE ON orbit.configurations TO " + login + "; GRANT SELECT ON shared.app_settings TO " + login);
                     Modes(owner, asOrbit);
-                    Saving(owner, asOrbit); Everything(owner, asOrbit); Stored(owner, asOrbit, login); Papers(owner, asOrbit, login); Unsent(owner, asOrbit, login); Moved(owner, asOrbit);
+                    Saving(owner, asOrbit); Everything(owner, asOrbit); Stored(owner, asOrbit, login); Papers(owner, asOrbit, login); Unsent(owner, asOrbit, login); Sources(owner, asOrbit, login); Moved(owner, asOrbit);
                 }
             }
             finally { NpgsqlConnection.ClearAllPools(); Do(all, "DROP DATABASE " + name + " WITH (FORCE)"); Do(all, "DROP ROLE " + login); }
@@ -169,6 +169,39 @@ CREATE TABLE platform.outbound_sync_jobs (id uuid PRIMARY KEY, connection_id uui
             asked.Group = ""; list.Add("Northwind Ltd", asked); Check("with none picked, the connector's first group is used", Group() == "Asset Intelligence: SAM Technical");
             bool refused = false; try { Do(orbit, "UPDATE platform.outbound_sync_jobs SET status = 'Pending'"); } catch (PostgresException) { refused = true; }
             Check("and ORBIT can't make it sendable", refused);
+            // Once sent, the job's external_id is the new case's ServiceNow id, and the feed gives that case the problem it was raised for
+            Do(owner, @"ALTER TABLE platform.outbound_sync_jobs ADD COLUMN external_id text; UPDATE platform.outbound_sync_jobs SET external_id = 'sys1';
+CREATE TABLE shared.cases (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), case_number text, servicenow_case_id text, is_active boolean NOT NULL DEFAULT true, archived_at timestamptz);
+INSERT INTO shared.cases (case_number, servicenow_case_id) VALUES ('CS1', 'sys1'), ('CS2', 'sys2')");
+            Check("a sent request's case carries its ORBIT problem", (string)One(owner, "SELECT string_agg(c.case_number || '=' || x.issue, ',') FROM (" + SamSyncCustomers.CaseIssues + ") x(id, issue) JOIN shared.cases c ON c.id::text = x.id") == "CS1=connector|CRM");
+        }
+    }
+
+    // Owner decision H(c): Source health from the admin console's connections. Runs after Unsent, which makes the two tables. KEEP IN STEP with db/002 and db/012 (only the parts read)
+    static void Sources(NpgsqlDataSource owner, string asOrbit, string login)
+    {
+        Section("Source health from the admin console's connections");
+        using (var orbit = NpgsqlDataSource.Create(asOrbit))
+        {
+            Do(owner, @"ALTER TABLE shared.platform_connections ADD COLUMN consecutive_failures int NOT NULL DEFAULT 0, ADD COLUMN circuit_state text NOT NULL DEFAULT 'Closed';
+ALTER TABLE shared.connection_datasets ADD COLUMN is_enabled boolean NOT NULL DEFAULT true, ADD COLUMN last_polled_at timestamptz, ADD COLUMN last_poll_status text;
+REVOKE ALL ON shared.platform_connections, shared.connection_datasets FROM role_orbit_api;");
+            Check("before ORBIT may read them, it says so instead of failing", Json.Read(SourceHealth.Read(orbit, DateTime.UtcNow)) is Dictionary<string, object> no && !Json.Bool(no, "read"));
+            Do(owner, @"GRANT SELECT ON shared.platform_connections, shared.connection_datasets TO " + login + @";
+UPDATE shared.connection_datasets SET last_polled_at = '2026-12-22T06:00:00Z', last_poll_status = 'Succeeded';
+INSERT INTO shared.platform_connections (id, platform_type) VALUES ('55555555-5555-5555-5555-555555555555', 'SnowAtlas'), ('66666666-6666-6666-6666-666666666666', 'SnowAtlas');
+INSERT INTO shared.platform_connections (platform_type, is_enabled) VALUES ('Aternity', false);
+INSERT INTO shared.platform_connections (platform_type, archived_at) VALUES ('FlexeraOne', now());
+INSERT INTO shared.connection_datasets (connection_id, dataset_key, filter_config_json, last_polled_at, last_poll_status) VALUES
+ ('55555555-5555-5555-5555-555555555555', 'devices', '{}', '2026-12-23T07:00:00Z', 'Succeeded'), ('55555555-5555-5555-5555-555555555555', 'computers', '{}', '2026-12-23T08:00:00Z', 'Failed'),
+ ('66666666-6666-6666-6666-666666666666', 'devices', '{}', '2026-12-23T05:00:00Z', 'Succeeded');");
+            var types = Json.List(Json.Read(SourceHealth.Read(orbit, DateTime.UtcNow)) as Dictionary<string, object>, "sources");
+            Func<string, Dictionary<string, object>> of = t => types.FirstOrDefault(x => Json.Str(x, "type") == t);
+            var atlas = of("SnowAtlas"); var sn = of("ServiceNow"); var at = of("Aternity");
+            Check("a failed data set marks its connection failing, and the last sync is the newest one that worked",
+                atlas != null && Json.Int(atlas, "on") == 2 && Json.Int(atlas, "failing") == 1 && Json.Str(atlas, "last") == "2026-12-23T07:00:00Z");
+            Check("a working one says so, a turned-off one isn't counted as on, and an archived one isn't there",
+                sn != null && Json.Int(sn, "failing") == 0 && Json.Str(sn, "last") == "2026-12-22T06:00:00Z" && at != null && Json.Int(at, "on") == 0 && Json.Int(at, "off") == 1 && of("FlexeraOne") == null);
         }
     }
 

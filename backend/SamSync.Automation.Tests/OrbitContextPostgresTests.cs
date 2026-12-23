@@ -1,0 +1,148 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Npgsql;
+using SamSyncOrbit.SharedData;
+using SamSyncOrbit.SharedData.Entities;
+using Xunit;
+
+namespace SamSync.Automation.Tests;
+
+/// <summary>
+/// Issue #33: the orbit.* tables have their own context, so a write that spans both must still be one transaction.
+/// Runs where SAMSYNC_TEST_PG names a throwaway server (CI does); without it these pass having checked nothing.
+/// </summary>
+public sealed class OrbitContextPostgresTests
+{
+    private static readonly string? Server = Environment.GetEnvironmentVariable("SAMSYNC_TEST_PG");
+
+    private const string Health = """{"customerId":"cust-1","totalDevices":500,"activeDevices":470,"staleDevices":30,"quarantineCount":2,"signals":[{"signalKey":"stale","severity":"Red","title":"Stale agents"}]}""";
+
+    [Fact]
+    public async Task Pipeline_writes_shared_and_orbit_rows_together_from_a_pooled_context()
+    {
+        await WithDatabaseAsync(async connection =>
+        {
+            await using var provider = new ServiceCollection().AddSharedPostgres(connection).BuildServiceProvider();
+            await using var scope = provider.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            var conn = await SeedAsync(db);
+
+            var summary = await new ConnectorUpsertPipeline(NullLogger<ConnectorUpsertPipeline>.Instance)
+                .UpsertAndProjectAsync(db, conn, null, "health_metrics", [new("cust-1", Health, DateTimeOffset.UtcNow)]);
+
+            Assert.Equal(1, summary.CanonicalProjectedCount);
+            await using var fresh = Open(connection);
+            await using var orbit = OrbitDbContext.On(fresh);
+            Assert.Equal(1, await fresh.ConnectorRecords.CountAsync());
+            Assert.Equal(1, await orbit.PlatformChecks.CountAsync());
+            Assert.Equal(1, await orbit.AccountMetricsDaily.CountAsync());
+            Assert.Equal(1, await orbit.Signals.CountAsync());
+        });
+    }
+
+    [Fact]
+    public async Task Pipeline_saves_nothing_when_the_orbit_write_fails()
+    {
+        await WithDatabaseAsync(async connection =>
+        {
+            await using var db = Open(connection);
+            var conn = await SeedAsync(db);
+            await Execute(connection, "ALTER TABLE orbit.signals ADD CONSTRAINT no_signals CHECK (false)");
+
+            await Assert.ThrowsAsync<DbUpdateException>(() => new ConnectorUpsertPipeline(NullLogger<ConnectorUpsertPipeline>.Instance)
+                .UpsertAndProjectAsync(db, conn, null, "health_metrics", [new("cust-1", Health, DateTimeOffset.UtcNow)]));
+
+            await using var fresh = Open(connection);
+            await using var orbit = OrbitDbContext.On(fresh);
+            Assert.Equal(0, await fresh.ConnectorRecords.CountAsync());
+            Assert.Equal(0, await fresh.AuditLogs.CountAsync());
+            Assert.Equal(0, await orbit.PlatformChecks.CountAsync());
+            Assert.Equal(0, await orbit.AccountMetricsDaily.CountAsync());
+        });
+    }
+
+    [Fact]
+    public async Task On_shares_the_connection_and_joins_an_open_transaction()
+    {
+        await WithDatabaseAsync(async connection =>
+        {
+            await using var db = Open(connection);
+            var conn = await SeedAsync(db);
+            await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+            {
+                await using var tx = await db.Database.BeginTransactionAsync();
+                await using var orbit = OrbitDbContext.On(db);
+                Assert.Same(db.Database.GetDbConnection(), orbit.Database.GetDbConnection());
+                db.AuditLogs.Add(new SharedAuditLog { Id = Guid.NewGuid(), Action = "Test", EntityTable = "t", OccurredAt = DateTimeOffset.UtcNow });
+                orbit.PlatformChecks.Add(new OrbitPlatformCheck
+                {
+                    Id = Guid.NewGuid(), AccountId = conn.AccountId!.Value, SourcePlatform = "SnowSLM", Status = "Healthy", CheckedAt = DateTimeOffset.UtcNow
+                });
+                await OrbitDbContext.SaveChangesTogetherAsync(db, orbit);
+                Assert.Equal(1, await orbit.PlatformChecks.CountAsync());
+                await tx.RollbackAsync();
+            });
+
+            await using var fresh = Open(connection);
+            Assert.Equal(0, await fresh.AuditLogs.CountAsync());
+            Assert.Equal(0, await OrbitDbContext.On(fresh).PlatformChecks.CountAsync());
+        });
+    }
+
+    private static PlatformDbContext Open(string connection)
+        => new(new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(connection).Options);
+
+    private static async Task<SharedPlatformConnection> SeedAsync(PlatformDbContext db)
+    {
+        var accountId = Guid.NewGuid();
+        db.Accounts.Add(new SharedAccount { Id = accountId, Name = "SLM Acct", IsActive = true });
+        db.AccountIdentifiers.Add(new SharedAccountIdentifier
+        {
+            Id = Guid.NewGuid(), AccountId = accountId, IdentifierType = "snow_slm_customer_id", IdentifierValue = "cust-1", IsPrimary = true
+        });
+        var conn = new SharedPlatformConnection
+        {
+            Id = Guid.NewGuid(), AccountId = accountId, PlatformType = "SnowSLM", ConnectionName = "SLM", AuthMode = "BasicApiKey"
+        };
+        db.PlatformConnections.Add(conn);
+        await db.SaveChangesAsync();
+        return conn;
+    }
+
+    private static async Task WithDatabaseAsync(Func<string, Task> test)
+    {
+        if (Server is null) return;
+        var name = $"samsync_orbit_{Guid.NewGuid():N}";
+        var connection = new NpgsqlConnectionStringBuilder(Server) { Database = name, Pooling = false }.ConnectionString;
+        await Execute(Server, $"CREATE DATABASE {name}");
+        try
+        {
+            await Execute(connection, "CREATE EXTENSION citext");
+            await using (var db = Open(connection))
+            {
+                await db.Database.EnsureCreatedAsync();
+                // EnsureCreated makes only PlatformDbContext's tables now; the orbit schema comes from its own context
+                await using var orbit = OrbitDbContext.On(db);
+                await Execute(connection, "CREATE SCHEMA IF NOT EXISTS orbit");
+                await orbit.GetService<IRelationalDatabaseCreator>().CreateTablesAsync();
+            }
+            await test(connection);
+        }
+        finally
+        {
+            NpgsqlConnection.ClearAllPools();
+            await Execute(Server, $"DROP DATABASE IF EXISTS {name} WITH (FORCE)");
+        }
+    }
+
+    private static async Task Execute(string connection, string sql)
+    {
+        await using var conn = new NpgsqlConnection(connection);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        await cmd.ExecuteNonQueryAsync();
+    }
+}

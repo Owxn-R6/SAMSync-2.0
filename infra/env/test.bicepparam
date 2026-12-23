@@ -14,11 +14,7 @@ param logDailyCapGb = '0.5'
 param enableOrbit = true
 param enableAdminConsole = true
 param enableFlexeraJobs = true
-param enableVisualWorkflow = false
-param enableAcr = false
-param enableServiceBus = false
 param enableKeyVault = false
-param enablePrivateEndpoints = false
 
 // Secrets and live-only settings come from environment variables that infra/deploy.ps1 fills from the running
 // environment (or Key Vault). It never makes new ones. Nothing secret belongs in this file.
@@ -27,7 +23,6 @@ param authSigningKey = readEnvironmentVariable('AUTH_SIGNING_KEY')
 param internalServiceKey = readEnvironmentVariable('INTERNAL_SERVICE_KEY')
 param connectorEncryptionKey = readEnvironmentVariable('CONNECTOR_ENCRYPTION_KEY')
 param notificationWebhookUrl = readEnvironmentVariable('NOTIFICATION_WEBHOOK_URL', '')
-param n8nEncryptionKey = readEnvironmentVariable('N8N_ENCRYPTION_KEY', '')
 param ghcrUsername = readEnvironmentVariable('GHCR_USERNAME', '')
 param ghcrPassword = readEnvironmentVariable('GHCR_PASSWORD', '')
 param allowedClientIp = readEnvironmentVariable('ALLOWED_CLIENT_IP', '')

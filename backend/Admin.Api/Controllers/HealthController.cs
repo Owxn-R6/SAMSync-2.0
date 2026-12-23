@@ -43,7 +43,6 @@ public sealed class HealthController(
             notifyEngineConfigured = !string.IsNullOrWhiteSpace(configuration["NOTIFY_ENGINE_URL"]),
             samsyncSiteUrl = NormalizeUrl(configuration["SAMSYNC_SITE_URL"]),
             orbitSiteUrl = NormalizeUrl(configuration["ORBIT_SITE_URL"]),
-            visualWorkflowUrl = NormalizeUrl(configuration["VISUAL_WORKFLOW_URL"]),
             timestamp = DateTimeOffset.UtcNow,
         });
     }
