@@ -40,7 +40,7 @@ SELECT d.id,
        CASE WHEN d.n <= 8 THEN '22222222-2222-2222-2222-222222222104'::uuid ELSE '22222222-2222-2222-2222-222222222103'::uuid END,
        CASE WHEN d.n % 7 = 0 THEN 'Intelligence' WHEN d.n % 9 = 0 THEN 'Consultancy only' ELSE 'Platform' END,
        d.n % 3 <> 0,
-       CASE WHEN d.n % 3 = 0 THEN NULL WHEN d.n <= 8 THEN 'Managed Atlas' ELSE 'Hosted SLM' END,
+       CASE WHEN d.n % 3 = 0 THEN NULL WHEN d.n <= 8 THEN 'Tier 1' ELSE 'Tier 2' END, -- only values the Managed Service Type dropdown offers (#264)
        d.n IN (2, 6, 12),
        CASE d.n WHEN 2 THEN 'Red' WHEN 6 THEN 'Amber' WHEN 12 THEN 'Green' END,
        800 + d.n * 437,

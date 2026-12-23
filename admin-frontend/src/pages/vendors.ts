@@ -187,6 +187,18 @@ export const VENDORS: VendorDef[] = [
         signInOnly: true,
       },
       {
+        type: 'OutgoingWebhook',
+        slug: 'outgoing-webhook',
+        name: 'Outgoing webhook',
+        about: 'An outside system that automation rules call',
+        authModes: ['BasicApiKey'],
+        fields: ['apiKey', 'clientSecret'],
+        labels: { apiKey: 'Webhook address (https)', clientSecret: 'Signing secret' },
+        secretUrl: true,
+        help: 'Each call is signed: X-SAMSync-Signature is sha256= the HMAC-SHA256 of "timestamp.body" with the signing secret, and X-SAMSync-Timestamp is the timestamp. Testing sends a signed test call.',
+        signInOnly: true,
+      },
+      {
         type: 'AzureOpenAI',
         slug: 'azure-openai',
         name: 'Azure OpenAI',
