@@ -1,11 +1,14 @@
-namespace Admin.Api.Auth;
+using Microsoft.AspNetCore.Http;
+
+namespace SamSyncOrbit.Auth;
 
 /// <summary>
-/// Issue #12: somebody signed in with a temporary password may only see who they are, change the password
-/// or sign out. Every other API call answers 403 with <c>mustChangePassword: true</c>
+/// Issue #12: somebody signed in with a temporary password may only see who they are, change the password, stop
+/// viewing as somebody else, or sign out. Every other API call answers 403 with <c>mustChangePassword: true</c>
 /// until the password is changed, so the block holds even if the page is bypassed.
-/// Runs after authentication, which sets <see cref="AdminSignedCookieAuthHandler.MustChangePasswordClaim"/>.
-/// KEEP IN STEP with SamSync.Api/Auth/MustChangePasswordMiddleware.cs and SamSyncLogin.Who in orbit/src/Orbit.Web.
+/// Runs after authentication, which sets <see cref="SessionCookie.MustChangePasswordClaim"/>.
+/// One list for SAMSync and the Admin API: the Admin API has no impersonate/stop route, so that entry only 404s there.
+/// KEEP IN STEP with SamSyncLogin.Who in orbit/src/Orbit.Web.
 /// </summary>
 public sealed class MustChangePasswordMiddleware(RequestDelegate next)
 {
@@ -18,6 +21,7 @@ public sealed class MustChangePasswordMiddleware(RequestDelegate next)
         "/api/auth/login",
         "/api/auth/logout",
         "/api/auth/change-password",
+        "/api/auth/impersonate/stop",
     ];
 
     public static bool IsAllowed(PathString path) =>
@@ -26,7 +30,7 @@ public sealed class MustChangePasswordMiddleware(RequestDelegate next)
 
     public Task InvokeAsync(HttpContext context)
     {
-        if (context.User.HasClaim(AdminSignedCookieAuthHandler.MustChangePasswordClaim, "true") &&
+        if (context.User.HasClaim(SessionCookie.MustChangePasswordClaim, "true") &&
             !IsAllowed(context.Request.Path))
         {
             context.Response.StatusCode = StatusCodes.Status403Forbidden;
