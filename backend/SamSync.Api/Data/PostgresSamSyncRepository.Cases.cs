@@ -1,0 +1,369 @@
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using SamSync.Api.Models;
+using SamSyncOrbit.SharedData;
+using SamSyncOrbit.SharedData.Entities;
+using SamSyncOrbit.SharedData.Messaging;
+
+namespace SamSync.Api.Data;
+
+// Support cases, AI summary requests and ServiceNow requests kept for review (never sent).
+public sealed partial class PostgresSamSyncRepository
+{
+    public async Task<IReadOnlyList<SupportCase>> GetCasesAsync(int? closedSinceDays = null, string? accountId = null, CancellationToken ct = default)
+    {
+        var query = db.Cases.AsNoTracking().Where(c => c.ArchivedAt == null);
+        if (!string.IsNullOrEmpty(accountId))
+        {
+            if (!Guid.TryParse(accountId, out var account)) return [];
+            query = query.Where(c => c.AccountId == account);
+        }
+        if (closedSinceDays is { } days)
+        {
+            var cutoff = DateTimeOffset.UtcNow.AddDays(-days);
+            // Resolved and some synced cases have no closed date, so fall back to the next best one.
+            query = query.Where(c => c.IsActive || (c.ClosedAt ?? c.ResolvedAt ?? c.ServicenowUpdatedAt ?? c.UpdatedAt) >= cutoff);
+        }
+        var cases = await query
+            .OrderByDescending(c => c.OpenedAt)
+            .ToListAsync(ct);
+        // Look up only the names these cases use, not whole tables.
+        var accountIds = cases.Where(c => c.AccountId != null).Select(c => c.AccountId!.Value).Distinct().ToList();
+        var contactIds = cases.Where(c => c.ContactId != null).Select(c => c.ContactId!.Value).Distinct().ToList();
+        var userIds = cases.Where(c => c.AssignedUserId != null).Select(c => c.AssignedUserId!.Value).Distinct().ToList();
+        var caseIds = cases.Select(c => c.Id).ToList();
+        var accounts = await db.Accounts.AsNoTracking().Where(a => accountIds.Contains(a.Id)).ToDictionaryAsync(a => a.Id, a => a.Name, ct);
+        var contacts = await db.Contacts.AsNoTracking().Where(c => contactIds.Contains(c.Id)).ToDictionaryAsync(c => c.Id, c => c.FullName, ct);
+        var users = await db.Users.AsNoTracking().Where(u => userIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.FullName, ct);
+        var summaries = await db.CaseSummaries.AsNoTracking().Where(s => caseIds.Contains(s.CaseId)).ToDictionaryAsync(s => s.CaseId, ct);
+
+        return cases.Select(c => new SupportCase
+        {
+            Id = c.Id.ToString(),
+            CaseNumber = c.CaseNumber ?? c.VendorCaseRef ?? string.Empty,
+            ServiceNowId = c.IsVendorCase ? string.Empty : c.ServicenowCaseId ?? string.Empty,
+            AccountId = c.AccountId?.ToString() ?? string.Empty,
+            CustomerReference = c.CustomerReference ?? string.Empty,
+            AccountName = c.AccountId is Guid aid && accounts.TryGetValue(aid, out var an) ? an : string.Empty,
+            ContactName = c.ContactId is Guid cid && contacts.TryGetValue(cid, out var cn) ? cn : string.Empty,
+            // Until ServiceNow's assignee is linked to a SAMSync user, show their ServiceNow name
+            AssignedUser = c.AssignedUserId is Guid uid && users.TryGetValue(uid, out var un) ? un : c.ServicenowAssignedToName ?? string.Empty,
+            AssignedUserId = c.AssignedUserId,
+            IsActive = c.IsActive,
+            Priority = c.Priority ?? "P3",
+            State = c.State,
+            ShortDescription = c.ShortDescription ?? string.Empty,
+            OpenedAt = c.OpenedAt.ToString("yyyy-MM-dd"),
+            IsVendorCase = c.IsVendorCase,
+            CaseSource = c.CaseSource,
+            UpdatedOnSn = c.IsVendorCase || c.ServicenowUpdatedAt is null
+                ? string.Empty
+                : c.ServicenowUpdatedAt.Value.UtcDateTime.ToString("yyyy-MM-dd HH:mm"),
+            LastUpdatedAt = LastActioned(c),
+            ClosedAt = ClosedOn(c),
+            Category = c.Category,
+            Subcategory = c.Subcategory,
+            CategorySetBy = c.CategorySetBy,
+            AiSummary = summaries.TryGetValue(c.Id, out var s) ? ToAiSummary(c, s) : null
+        }).ToList();
+    }
+
+    private static CaseAiSummary ToAiSummary(SharedCase c, SharedCaseSummary s) => new()
+    {
+        Status = s.Status,
+        GeneratedAt = s.GeneratedAt?.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture),
+        Stale = s.GeneratedAt is { } g && c.ServicenowUpdatedAt > g,
+        Queued = s.RequestedAt is { } r && (s.AttemptedAt is null || r > s.AttemptedAt),
+        Error = s.Error,
+        Summary = s.SummaryJson is null ? null : JsonDocument.Parse(s.SummaryJson).RootElement.Clone(),
+    };
+
+    public async Task<SummaryRequestResult> RequestCaseSummaryAsync(string id, string actorEmail, CancellationToken ct = default)
+    {
+        if (!Guid.TryParse(id, out var caseId)) return new(404);
+        var c = await db.Cases.AsNoTracking().FirstOrDefaultAsync(x => x.Id == caseId && x.ArchivedAt == null, ct);
+        if (c is null) return new(404);
+        if (c.CaseSource != "ServiceNow" || c.ServicenowCaseId is null) return new(400, "Only ServiceNow cases can be summarised for now.");
+        var mode = await db.AppSettings.AsNoTracking().Where(x => x.Key == AiSummaries.ModeKey).Select(x => x.Value).FirstOrDefaultAsync(ct);
+        if (mode is null or "off") return new(409, "AI summaries are switched off.");
+
+        var now = DateTimeOffset.UtcNow;
+        var summary = await db.CaseSummaries.FirstOrDefaultAsync(x => x.CaseId == caseId, ct);
+        // One request per case every 5 minutes caps what a busy page can spend.
+        if (summary?.RequestedAt is { } last && now - last < TimeSpan.FromMinutes(5))
+            return new(429, "This case was asked for a summary in the last 5 minutes.");
+        if (summary is null) db.CaseSummaries.Add(summary = new SharedCaseSummary { CaseId = caseId });
+        summary.RequestedAt = now;
+        summary.RequestedByUserId = (await FindUserByEmailAsync(actorEmail, ct))?.Id;
+        await db.SaveChangesAsync(ct);
+        return new(202);
+    }
+
+    private static string LastActioned(SharedCase c)
+        => (!c.IsVendorCase && c.ServicenowUpdatedAt is { } sn ? sn : c.UpdatedAt)
+            .UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>The day a resolved or closed case was closed (else resolved). Null while open, so a reopened case keeps no stale date.</summary>
+    public static string? ClosedOn(SharedCase c) =>
+        string.Equals(c.State, "Closed", StringComparison.OrdinalIgnoreCase) || string.Equals(c.State, "Resolved", StringComparison.OrdinalIgnoreCase)
+            ? (c.ClosedAt ?? c.ResolvedAt)?.ToString("yyyy-MM-dd")
+            : null;
+
+    public async Task<SupportCase> CreateCaseAsync(SupportCase supportCase, string actorEmail, CancellationToken ct = default)
+    {
+        var actor = await FindUserByEmailAsync(actorEmail, ct);
+        var id = Guid.TryParse(supportCase.Id, out var parsed) ? parsed : Guid.NewGuid();
+        var now = DateTimeOffset.UtcNow;
+
+        Guid? accountId = null;
+        if (!string.IsNullOrWhiteSpace(supportCase.AccountName))
+        {
+            var acc = await db.Accounts.AsNoTracking()
+                .FirstOrDefaultAsync(a => a.ArchivedAt == null && a.Name == supportCase.AccountName, ct);
+            accountId = acc?.Id;
+        }
+
+        Guid? assignedUserId = null;
+        if (!string.IsNullOrWhiteSpace(supportCase.AssignedUser))
+        {
+            var assignee = await db.Users.AsNoTracking()
+                .FirstOrDefaultAsync(u => u.ArchivedAt == null && (u.FullName == supportCase.AssignedUser || u.Email == supportCase.AssignedUser), ct);
+            assignedUserId = assignee?.Id;
+        }
+
+        var caseNumber = string.IsNullOrWhiteSpace(supportCase.CaseNumber)
+            ? $"CS-{DateTime.UtcNow:yyyyMMdd}-{Random.Shared.Next(1000, 9999)}"
+            : supportCase.CaseNumber.Trim();
+        var state = string.IsNullOrWhiteSpace(supportCase.State) ? "Open" : supportCase.State.Trim();
+
+        var entity = new SharedCase
+        {
+            Id = id,
+            AccountId = accountId,
+            AssignedUserId = assignedUserId,
+            // A case raised in SAMSync. Its ServiceNow ID comes back from the ServiceNow sync, never from the request (CaseRules).
+            CaseSource = CaseRules.Internal,
+            CaseNumber = caseNumber,
+            IsVendorCase = supportCase.IsVendorCase,
+            ServicenowCaseId = null,
+            IsActive = SharedCase.ActiveFor(state, supportCase.IsActive),
+            Priority = string.IsNullOrWhiteSpace(supportCase.Priority) ? "P3" : supportCase.Priority.Trim(),
+            State = state,
+            ShortDescription = supportCase.ShortDescription,
+            OpenedAt = DateTimeOffset.TryParse(supportCase.OpenedAt, out var oa) ? oa.ToUniversalTime() : now,
+            ResolvedAt = string.Equals(state, "Resolved", StringComparison.OrdinalIgnoreCase) ? now : null,
+            ClosedAt = string.Equals(state, "Closed", StringComparison.OrdinalIgnoreCase) ? now : null,
+            CreatedAt = now,
+            CreatedByUserId = actor?.Id,
+            UpdatedAt = now,
+            UpdatedByUserId = actor?.Id
+        };
+
+        db.Cases.Add(entity);
+        AddAuditLog(actor?.Id, actorEmail, "CaseCreated", "shared", "cases", id, new { caseNumber, state }, now);
+        await db.SaveChangesAsync(ct);
+
+        supportCase.Id = id.ToString();
+        supportCase.IsActive = entity.IsActive;
+        supportCase.AccountId = accountId?.ToString() ?? string.Empty;
+        supportCase.CustomerReference = string.Empty;
+        supportCase.AssignedUserId = assignedUserId;
+        supportCase.CaseSource = entity.CaseSource;
+        supportCase.ServiceNowId = entity.ServicenowCaseId ?? string.Empty;
+        supportCase.UpdatedOnSn = string.Empty;
+        supportCase.LastUpdatedAt = now.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture);
+        supportCase.CaseNumber = caseNumber;
+        supportCase.OpenedAt = entity.OpenedAt.ToString("yyyy-MM-dd");
+        supportCase.ClosedAt = ClosedOn(entity);
+        return supportCase;
+    }
+
+    public async Task<SupportCase?> UpdateCaseAsync(string id, SupportCase updated, string actorEmail, CancellationToken ct = default)
+    {
+        if (!Guid.TryParse(id, out var caseId)) return null;
+        var entity = await db.Cases.FirstOrDefaultAsync(c => c.Id == caseId && c.ArchivedAt == null, ct);
+        if (entity is null) return null;
+
+        var actor = await FindUserByEmailAsync(actorEmail, ct);
+        var now = DateTimeOffset.UtcNow;
+        var before = await ServiceNowFieldsAsync(entity, ct);
+
+        if (!string.IsNullOrWhiteSpace(updated.AccountName))
+        {
+            var acc = await db.Accounts.AsNoTracking()
+                .FirstOrDefaultAsync(a => a.ArchivedAt == null && a.Name == updated.AccountName, ct);
+            if (acc is not null) entity.AccountId = acc.Id;
+        }
+
+        if (!string.IsNullOrWhiteSpace(updated.AssignedUser))
+        {
+            var assignee = await db.Users.AsNoTracking()
+                .FirstOrDefaultAsync(u => u.ArchivedAt == null && (u.FullName == updated.AssignedUser || u.Email == updated.AssignedUser), ct);
+            if (assignee is not null) entity.AssignedUserId = assignee.Id;
+        }
+
+        if (!string.IsNullOrWhiteSpace(updated.CaseNumber)) entity.CaseNumber = updated.CaseNumber.Trim();
+        // A synced case's source decides the tick: Flexera cases stay vendor cases, and a case from or linked to
+        // ServiceNow can't become one. The ServiceNow ID only ever comes from the ServiceNow sync (CaseRules).
+        if (!CaseRules.VendorTickLocked(entity.CaseSource, entity.ServicenowCaseId))
+        {
+            entity.IsVendorCase = updated.IsVendorCase;
+        }
+        else if (string.Equals(entity.CaseSource, "Flexera", StringComparison.OrdinalIgnoreCase))
+        {
+            entity.IsVendorCase = true;
+        }
+        entity.Priority = string.IsNullOrWhiteSpace(updated.Priority) ? entity.Priority : updated.Priority.Trim();
+        entity.State = string.IsNullOrWhiteSpace(updated.State) ? entity.State : updated.State.Trim();
+        entity.IsActive = SharedCase.ActiveFor(entity.State, updated.IsActive);
+        entity.ShortDescription = updated.ShortDescription;
+        // A user's category sticks: the AI never overwrites it. Clearing it hands the case back to the AI.
+        if (updated.Category is not null && (updated.Category != (entity.Category ?? "") || (updated.Subcategory ?? "") != (entity.Subcategory ?? "")))
+        {
+            var cleared = string.IsNullOrWhiteSpace(updated.Category);
+            entity.Category = cleared ? null : updated.Category;
+            entity.Subcategory = cleared ? null : updated.Subcategory;
+            entity.CategorySetBy = cleared ? null : CaseCategories.SetByUser;
+        }
+        if (string.Equals(entity.State, "Resolved", StringComparison.OrdinalIgnoreCase) && entity.ResolvedAt is null)
+            entity.ResolvedAt = now;
+        if (string.Equals(entity.State, "Closed", StringComparison.OrdinalIgnoreCase) && entity.ClosedAt is null)
+            entity.ClosedAt = now;
+        entity.UpdatedAt = now;
+        entity.UpdatedByUserId = actor?.Id;
+
+        AddAuditLog(actor?.Id, actorEmail, "CaseUpdated", "shared", "cases", entity.Id, new { entity.CaseNumber, entity.State, entity.Priority, entity.IsVendorCase }, now);
+        await db.SaveChangesAsync(ct);
+
+        if (IsInServiceNow(entity))
+        {
+            var changed = (await ServiceNowFieldsAsync(entity, ct)).Where(f => before[f.Key] != f.Value).ToDictionary();
+            if (changed.Count > 0)
+                await RecordServiceNowAsync(entity, "Update", $"samsync:case:{entity.Id:N}:update:{now.UtcTicks}", changed, ct);
+        }
+
+        updated.Id = id;
+        updated.AccountId = entity.AccountId?.ToString() ?? string.Empty;
+        updated.CustomerReference = entity.CustomerReference ?? string.Empty;
+        updated.IsActive = entity.IsActive;
+        updated.IsVendorCase = entity.IsVendorCase;
+        updated.CaseSource = entity.CaseSource;
+        updated.ServiceNowId = entity.IsVendorCase ? string.Empty : entity.ServicenowCaseId ?? string.Empty;
+        updated.UpdatedOnSn = entity.IsVendorCase || entity.ServicenowUpdatedAt is null
+            ? string.Empty
+            : entity.ServicenowUpdatedAt.Value.UtcDateTime.ToString("yyyy-MM-dd HH:mm");
+        updated.LastUpdatedAt = LastActioned(entity);
+        updated.ClosedAt = ClosedOn(entity);
+        updated.Category = entity.Category;
+        updated.Subcategory = entity.Subcategory;
+        updated.CategorySetBy = entity.CategorySetBy;
+        return updated;
+    }
+
+    // A vendor case (e.g. a Flexera case) lives with the vendor, not in ServiceNow
+    private static bool IsInServiceNow(SharedCase c) => !c.IsVendorCase && !string.IsNullOrWhiteSpace(c.ServicenowCaseId);
+
+    private async Task<Dictionary<string, string>> ServiceNowFieldsAsync(SharedCase c, CancellationToken ct)
+    {
+        var account = await db.Accounts.AsNoTracking().Where(a => a.Id == c.AccountId).Select(a => a.ServicenowAccountId).FirstOrDefaultAsync(ct);
+        var contact = await db.Contacts.AsNoTracking().Where(x => x.Id == c.ContactId).Select(x => x.ServicenowContactId).FirstOrDefaultAsync(ct);
+        var user = await db.Users.AsNoTracking().Where(u => u.Id == c.AssignedUserId).Select(u => new { u.ServicenowUserId, u.FullName }).FirstOrDefaultAsync(ct);
+        return ServiceNowCaseFields.From(c, account, contact, user is null ? c.ServicenowAssignedToId : user.ServicenowUserId ?? user.FullName);
+    }
+
+    /// <summary>
+    /// Keeps a ServiceNow request for review as "NotSent" (issue #21): the engine never picks that status up. It needs a ServiceNow
+    /// connection from the Admin console (the customer's own first), but not write-back, as nothing is written. Null when there is none.
+    /// </summary>
+    private async Task<Guid?> RecordServiceNowAsync(SharedCase entity, string operation, string key, Dictionary<string, string> fields, CancellationToken ct)
+    {
+        if (outboundDispatcher is null) return null;
+        var connectionId = await db.PlatformConnections.AsNoTracking()
+            .Where(c => c.ArchivedAt == null && c.PlatformType == "ServiceNow"
+                        && (c.AccountId == null || (entity.AccountId != null && c.AccountId == entity.AccountId)))
+            .OrderByDescending(c => entity.AccountId != null && c.AccountId == entity.AccountId)
+            .ThenByDescending(c => c.IsEnabled)
+            .ThenBy(c => c.CreatedAt)
+            .Select(c => (Guid?)c.Id)
+            .FirstOrDefaultAsync(ct);
+        if (connectionId is null) return null;
+
+        return await outboundDispatcher.EnqueueAsync(new OutboundSyncJobRequest(
+            ConnectionId: connectionId.Value,
+            SourceApp: "samsync",
+            EntityTable: "shared.cases",
+            EntityId: entity.Id,
+            Operation: operation,
+            ExternalId: entity.ServicenowCaseId,
+            IdempotencyKey: key,
+            Payload: fields,
+            Status: "NotSent"), ct);
+    }
+
+    public async Task<ServiceNowPreviewResult> RaiseCaseInServiceNowAsync(string id, CancellationToken ct = default)
+    {
+        var entity = Guid.TryParse(id, out var caseId)
+            ? await db.Cases.FirstOrDefaultAsync(c => c.Id == caseId && c.ArchivedAt == null, ct)
+            : null;
+        if (entity is null) return new(404);
+        if (entity.IsVendorCase) return new(400, "Vendor cases are not raised in ServiceNow.");
+        if (IsInServiceNow(entity) || entity.CaseSource == "ServiceNow") return new(400, "This case is already in ServiceNow.");
+
+        var all = await ServiceNowFieldsAsync(entity, ct);
+        // A new case takes its state from ServiceNow, and has nothing to close
+        all.Remove("state");
+        all.Remove("close_notes");
+        var fields = all.Where(f => f.Value != "").ToDictionary();
+
+        var jobId = await RecordServiceNowAsync(entity, "Create", $"samsync:case:{entity.Id:N}:create", fields, ct);
+        if (jobId is null) return new(409, "Add a ServiceNow connection in the Admin console first.");
+
+        // Raising again shows the case as it is now, not as it was the first time
+        var job = await db.OutboundSyncJobs.FirstAsync(j => j.Id == jobId, ct);
+        // A case with no group of its own gets the connector's: the first one its cases dataset is filtered to
+        string? groupNote = null;
+        if (all["assignment_group"] == "")
+        {
+            var groups = ServiceNowCaseFields.ConfiguredGroups(await db.ConnectionDatasets.AsNoTracking()
+                .Where(d => d.ConnectionId == job.ConnectionId && d.DatasetKey == "cases")
+                .Select(d => d.FilterConfigJson)
+                .FirstOrDefaultAsync(ct));
+            if (groups.Count == 0)
+            {
+                groupNote = "No assignment group is configured on the ServiceNow connector's cases dataset.";
+            }
+            else
+            {
+                all["assignment_group"] = fields["assignment_group"] = groups[0];
+                groupNote = "Assignment group taken from the ServiceNow connector's case settings."
+                    + (groups.Count > 1 ? $" {groups.Count} groups are configured there; the first is used." : "");
+            }
+        }
+        job.PayloadJson = JsonSerializer.Serialize(fields, JsonOptions);
+        job.Status = "NotSent";
+        await db.SaveChangesAsync(ct);
+
+        // u_customer_ref is the customer's to give, so it isn't reported as missing
+        var missing = all.Where(f => f.Value == "" && f.Key != "u_customer_ref").Select(f => f.Key).ToList();
+        var codes = await db.ServiceNowCodeMappings.AsNoTracking().ToListAsync(ct);
+        var (mapped, unmapped) = ServiceNowCodes.Apply(fields, codes);
+        return new(200, Preview: new ServiceNowPreview("NotSent", "Create", mapped, missing, unmapped, groupNote));
+    }
+
+    public async Task<bool> DeleteCaseAsync(string id, string actorEmail, CancellationToken ct = default)
+    {
+        if (!Guid.TryParse(id, out var caseId)) return false;
+        var entity = await db.Cases.FirstOrDefaultAsync(c => c.Id == caseId && c.ArchivedAt == null, ct);
+        if (entity is null) return false;
+
+        var actor = await FindUserByEmailAsync(actorEmail, ct);
+        var now = DateTimeOffset.UtcNow;
+        entity.ArchivedAt = now;
+        entity.UpdatedAt = now;
+        entity.UpdatedByUserId = actor?.Id;
+        AddAuditLog(actor?.Id, actorEmail, "CaseDeleted", "shared", "cases", entity.Id, new { entity.CaseNumber }, now);
+
+        await db.SaveChangesAsync(ct);
+        return true;
+    }
+}
