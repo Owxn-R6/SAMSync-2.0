@@ -112,6 +112,9 @@ public static class RulePreview
                     // A dry run never publishes, so it needs no bus
                     Add(type, (await RuleActions.RunAsync(db, null!, rule, action, subject, dryRun: true, ct)).Summary);
                     break;
+                case "send_email" or "call_webhook":
+                    Add(type, (await RuleOutsideActions.RunAsync(db, null!, null, rule, Guid.Empty, action, subject, dryRun: true, ct)).Summary);
+                    break;
                 case "sync_watermark":
                     Add(type, "Would update a sync watermark.");
                     break;

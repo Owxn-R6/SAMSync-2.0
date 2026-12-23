@@ -15,7 +15,7 @@ public abstract class ConnectionsControllerBase : ControllerBase
     protected static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     protected static readonly string[] ValidPlatformTypes =
-        ["SnowAtlas", "SnowSLM", "Aternity", "ServiceNow", "MicrosoftGraph", "FlexeraOne", "CustomRest", "FlexeraDocs", "FlexeraCommunity", "FlexeraCCO", "Xensam", "Smtp", "NotificationWebhook", "AzureOpenAI"];
+        ["SnowAtlas", "SnowSLM", "Aternity", "ServiceNow", "MicrosoftGraph", "FlexeraOne", "CustomRest", "FlexeraDocs", "FlexeraCommunity", "FlexeraCCO", "Xensam", "Smtp", "NotificationWebhook", "AzureOpenAI", "OutgoingWebhook"];
 
     protected static readonly string[] ValidAuthModes =
         ["OAuthClientCredentials", "OAuthAuthorizationCode", "BasicApiKey", "BearerToken", "ManagedIdentity", "OBO", "None"];
@@ -80,9 +80,10 @@ public abstract class ConnectionsControllerBase : ControllerBase
             SmtpConnectorAdapter.Platform when !System.Net.Mail.MailAddress.TryCreate(tenant?.Trim(), out _)
                 => "Fill in the address emails are sent from.",
             // The full webhook address is a secret: only its host may be kept (and shown) as the connection's address
-            NotificationWebhookConnectorAdapter.Platform when Uri.TryCreate(baseUrl.Trim(), UriKind.Absolute, out var u) && u.PathAndQuery != "/"
+            NotificationWebhookConnectorAdapter.Platform or OutgoingWebhookConnectorAdapter.Platform
+                when Uri.TryCreate(baseUrl.Trim(), UriKind.Absolute, out var u) && u.PathAndQuery != "/"
                 => "Put the webhook address in its own secret box, not in the address.",
-            NotificationWebhookConnectorAdapter.Platform when !string.IsNullOrWhiteSpace(credentials?.ApiKey)
+            NotificationWebhookConnectorAdapter.Platform or OutgoingWebhookConnectorAdapter.Platform when !string.IsNullOrWhiteSpace(credentials?.ApiKey)
                 && !(Uri.TryCreate(credentials.ApiKey.Trim(), UriKind.Absolute, out var hook) && hook.Scheme == Uri.UriSchemeHttps)
                 => "The webhook address must be an https URL.",
             AzureOpenAiConnectorAdapter.Platform when !AzureOpenAiConnectorAdapter.IsAllowedEndpoint(baseUrl)

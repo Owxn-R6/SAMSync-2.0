@@ -181,7 +181,7 @@ public sealed class ScheduledAutomationWorker(
 
             var (summary, publishedNotification) = rule.IsBuiltIn
                 ? await ExecuteBuiltInHandlerAsync(rule.JobKey, run.Id, rule.ConditionsJson, db, bus, ct)
-                : await ExecuteCustomActionsAsync(rule, run.Id, db, bus, ct);
+                : await ExecuteCustomActionsAsync(rule, run.Id, db, bus, ct, services: scope.ServiceProvider);
 
             var now = DateTimeOffset.UtcNow;
             run.Status = "Succeeded";
@@ -576,7 +576,8 @@ public sealed class ScheduledAutomationWorker(
         PlatformDbContext db,
         IMessageBus bus,
         CancellationToken ct,
-        RuleSubject? subject = null)
+        RuleSubject? subject = null,
+        IServiceProvider? services = null)
     {
         var actionResults = new List<object>();
         var publishedNotification = false;
@@ -660,6 +661,13 @@ public sealed class ScheduledAutomationWorker(
 
                         publishedNotification = true;
                         actionResults.Add(new { type, title, audience });
+                        break;
+                    }
+                    case "send_email" or "call_webhook":
+                    {
+                        var (result, notified) = await RuleOutsideActions.RunAsync(db, bus, services, rule, runId, actionEl, subject, dryRun: false, ct);
+                        publishedNotification |= notified;
+                        actionResults.Add(new { type, result });
                         break;
                     }
                     case "create_task" or "set_field" or "add_note" or "escalate" or "flag_hot":

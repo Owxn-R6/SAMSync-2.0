@@ -29,6 +29,6 @@ describe('rule builder', () => {
     const event = offeredActions({ ...blankForm(), triggerType: 'Event' });
     expect(RECORD_ACTIONS.filter((t) => schedule.includes(t))).toEqual([]);
     expect(RECORD_ACTIONS.every((t) => event.includes(t))).toBe(true);
-    expect(offeredActions({ ...blankForm(), triggerType: 'Api' })).toEqual(['notify']);
+    expect(offeredActions({ ...blankForm(), triggerType: 'Api' })).toEqual(['notify', 'send_email', 'call_webhook']);
   });
 });

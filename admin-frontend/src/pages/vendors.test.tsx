@@ -34,7 +34,7 @@ describe('vendors', () => {
   // KEEP IN STEP: ValidPlatformTypes in backend/Admin.Api/Controllers/ConnectionsControllerBase.cs. A platform missing here can't be reached
   it('gives every platform the API accepts exactly one place', () => {
     expect(platforms.map((p) => p.type).sort()).toEqual(
-      ['Aternity', 'CustomRest', 'FlexeraCCO', 'FlexeraCommunity', 'FlexeraDocs', 'FlexeraOne', 'MicrosoftGraph', 'ServiceNow', 'SnowAtlas', 'SnowSLM', 'Xensam', 'Smtp', 'NotificationWebhook', 'AzureOpenAI'].sort()
+      ['Aternity', 'CustomRest', 'FlexeraCCO', 'FlexeraCommunity', 'FlexeraDocs', 'FlexeraOne', 'MicrosoftGraph', 'ServiceNow', 'SnowAtlas', 'SnowSLM', 'Xensam', 'Smtp', 'NotificationWebhook', 'AzureOpenAI', 'OutgoingWebhook'].sort()
     );
   });
 

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { adminApi } from '../api/adminApi';
-import { AdminUser } from '../types';
+import { AdminUser, PlatformConnection } from '../types';
 import { Action, CASE_FIELDS } from '../utils/ruleBuilder';
 
 interface Props {
@@ -12,6 +12,22 @@ interface Props {
 let users: Promise<AdminUser[]> | null = null;
 // One request per page load, shared by every action that picks a person
 const loadUsers = () => (users ??= adminApi.get<AdminUser[]>('/api/users').catch(() => { users = null; return []; }));
+
+let hooks: Promise<PlatformConnection[]> | null = null;
+const loadHooks = () => (hooks ??= adminApi.get<{ connections: PlatformConnection[] }>('/api/connections')
+  .then((res) => (res.connections ?? []).filter((c) => c.platformType === 'OutgoingWebhook'))
+  .catch(() => { hooks = null; return []; }));
+
+const useHooks = (needed: boolean) => {
+  const [list, setList] = useState<PlatformConnection[]>([]);
+  useEffect(() => {
+    if (!needed) return;
+    let live = true;
+    void loadHooks().then((found) => live && setList(found));
+    return () => { live = false; };
+  }, [needed]);
+  return list;
+};
 
 const usePeople = (needed: boolean) => {
   const [people, setPeople] = useState<AdminUser[]>([]);
@@ -36,6 +52,7 @@ export const ActionFields: React.FC<Props> = ({ action: a, index: i, onChange })
   const text = (key: string) => String(a[key] ?? '');
   const field = CASE_FIELDS[text('field')];
   const people = usePeople(a.type === 'create_task' || (a.type === 'set_field' && !!field && !field.options));
+  const webhooks = useHooks(a.type === 'call_webhook');
 
   switch (a.type) {
     case 'create_task':
@@ -75,6 +92,22 @@ export const ActionFields: React.FC<Props> = ({ action: a, index: i, onChange })
               )}
             </div>
           )}
+        </div>
+      );
+    case 'call_webhook':
+      return (
+        <div className="form-grid">
+          <div className="field">
+            <label htmlFor={`rb-hook-${i}`}>Webhook connection</label>
+            <select id={`rb-hook-${i}`} required value={text('connectionId')} onChange={(e) => onChange({ connectionId: e.target.value })}>
+              <option value="">{webhooks.length ? 'Pick a connection...' : 'Add an outgoing webhook under Connections first'}</option>
+              {webhooks.map((c) => <option key={c.id} value={c.id} disabled={!c.isEnabled}>{c.displayName}{c.isEnabled ? '' : ' (switched off)'}</option>)}
+            </select>
+          </div>
+          <div className="field">
+            <label htmlFor={`rb-hookmsg-${i}`}>Message sent with the call</label>
+            <input type="text" id={`rb-hookmsg-${i}`} maxLength={2000} value={text('message')} onChange={(e) => onChange({ message: e.target.value })} />
+          </div>
         </div>
       );
     case 'add_note':

@@ -52,6 +52,8 @@ export const ACTIONS: Record<string, { label: string; fields?: FieldDef[] }> = {
   add_note: { label: 'Add a note' },
   escalate: { label: 'Escalate to the Leads' },
   flag_hot: { label: 'Make the customer HOT' },
+  send_email: { label: 'Send an email' },
+  call_webhook: { label: 'Call an outgoing webhook' },
 };
 
 // KEEP IN STEP: RecordActions and CaseFields in backend/SamSyncOrbit.SharedData/Automation/RuleValidation.cs
@@ -68,7 +70,7 @@ export const hasRecord = (form: RuleForm) => form.triggerType === 'Event';
 /** The actions the "Add an action" list offers for this rule. */
 export const offeredActions = (form: RuleForm) =>
   Object.keys(ACTIONS).filter((type) => type !== 'sync_watermark'
-    && (form.triggerType === 'Api' ? type === 'notify' : hasRecord(form) || !RECORD_ACTIONS.includes(type)));
+    && (form.triggerType === 'Api' ? ['notify', 'send_email', 'call_webhook'].includes(type) : hasRecord(form) || !RECORD_ACTIONS.includes(type)));
 
 export const OPERATORS: Record<FieldKind, [string, string][]> = {
   text: [['eq', 'is'], ['ne', 'is not'], ['contains', 'contains']],
