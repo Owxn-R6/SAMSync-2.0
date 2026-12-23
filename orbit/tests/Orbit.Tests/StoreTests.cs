@@ -224,6 +224,11 @@ static class StoreTests
         saved = (Dictionary<string, object>)Json.Read(work.Kept);
         Check("and the saved work's own rules and logos are left as they were", !Json.Dict(saved, "data").ContainsKey("rules") && !Json.Dict(saved, "data").ContainsKey("logos"));
         ask(new object[] { "op", "sync", "token", token, "rev", 0 }); Check("the pages get them from the tables", raw.Contains("\"rules\":{\"Twin Ltd\":{\"target\":90}"));
+        // F4: next to SAMSync, What's New goes to SAMSync's preferences and people aren't kept in the saved work
+        work.Have["news"] = With(); var s4 = new OrbitStore(work, "samsync"); Func<object[], Answer> ask4 = q => new Answer(s4.Handle(Json.Write(With(q)), eve));
+        string t4 = ask4(new object[] { "op", "enter" }).Text("token"); work.Lines.Clear();
+        Check("news seen goes to the person's SAMSync preferences, and the saved work keeps no people", ask4(new object[] { "op", "news.seen", "token", t4, "seen", "2026-12-20-x" }).Ok
+            && work.Lines.Any(d => d.NewsSeen == "2026-12-20-x" && d.Who == eve.Id && d.Action == null) && Json.List((Dictionary<string, object>)Json.Read(work.Kept), "people").Count == 0);
         var bare = new OrbitEngine(engineFolder).ScoreStored(new Dictionary<string, Dictionary<string, object>> { { "x", With("total", 400, "reporting", 390) } }, monday);
         Check("a reading with only its device counts still scores (PostgresTests relies on it)", Json.Int(bare["x"], "score") != null);
         Check("without the tables (a PC, or before db/060) nothing goes to them", new Shared().Lines.Count == 0 && Stores(new Shared()));

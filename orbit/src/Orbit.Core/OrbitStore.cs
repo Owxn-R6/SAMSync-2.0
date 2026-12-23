@@ -168,7 +168,13 @@ public class OrbitStore
         {
             string seen = Str(q, "seen");
             if (!Regex.IsMatch(seen, @"\A\d{4}-\d{2}-\d{2}(-[a-z0-9]+){0,6}\z") || seen.Length > 60) throw new Refused("bad", "That request wasn't understood.");
-            if (string.CompareOrdinal(seen, Str(me, "newsSeen")) > 0) { me["newsSeen"] = seen; Commit(false); }   // never goes backwards, so an old tab can't undo it
+            if (string.CompareOrdinal(seen, Str(me, "newsSeen")) > 0)   // never goes backwards, so an old tab can't undo it
+            {
+                me["newsSeen"] = seen;
+                // Next to SAMSync it's kept with their SAMSync preferences, as people aren't kept here
+                if (newsSeen != null && FromSamSync(Str(me, "msId"))) { newsSeen[Str(me, "msId")] = seen; done.Add(new Done { Who = Str(me, "msId"), NewsSeen = seen }); }
+                Commit(false);
+            }
             a["me"] = Me(me); return;
         }
 
@@ -214,9 +220,10 @@ public class OrbitStore
             {
                 p = new Dictionary<string, object> { { "id", Guid.NewGuid().ToString("N") }, { "mustChange", false }, { "created", Now() } };
                 p["msId"] = v.Id; Follow(p, v); People.Add(p);
-                Log(p, "OrbitFirstOpened", "Opened ORBIT for the first time");
+                if (legacy == null) Log(p, "OrbitFirstOpened", "Opened ORBIT for the first time");   // with ORBIT's own tables people aren't kept, so it would say so after every restart
             }
             p["msId"] = v.Id; Follow(p, v);
+            object seen; if (newsSeen != null && newsSeen.TryGetValue(v.Id, out seen) && string.CompareOrdinal(seen as string, Str(p, "newsSeen")) > 0) p["newsSeen"] = seen;
             foreach (var x in People) if (x != p && Str(x, "user") == email) x["user"] = "";   // the email has moved to somebody new
         }
         if (p == null && People.Count == 0 && firstAdmin != "" && email == firstAdmin)
@@ -481,6 +488,8 @@ public class OrbitStore
             var h = store == "rules" ? Json.Dict(Bag(data, "health"), key) : null;
             done[done.Count - 1].Own = new OwnChange { Store = store, Value = value == null ? null : Json.Write(value), Health = h == null ? null : Json.Write(h) };
         }
+        // Team colours aren't about a customer: all of them go in their own row
+        if (legacy != null && store == "looks") done[done.Count - 1].Own = new OwnChange { Store = store, Value = Json.Write(Bag(data, "looks")) };
         Commit(true);
         if (shared != null && SamSync != null) SamSync.Read();   // so the pages see it now, not at the next 5-minute read
         // The version before and after, so the page can tell whether somebody else saved in between
@@ -891,23 +900,40 @@ public class OrbitStore
 
     // Next to SAMSync, health and history come from ORBIT's own tables, by account (db/060), under each account's name today. legacy holds the saved work's
     // own copy, which is written back as it was, untouched, for one release: the way back. Null on a PC, or before db/060 has run
+    // Keys are "data.<store>" for data's, otherwise the saved work's own. Review packs come from shared.document_snapshots, team colours from their own
+    // orbit.configurations row, and next to SAMSync people aren't kept here at all: they're who SAMSync says, each time they come in (F4)
     Dictionary<string, object> legacy;
-    static readonly string[] Owns = { "health", "rules", "logos", "service" };
+    Dictionary<string, object> newsSeen;   // What's New, by SAMSync person: shared.user_preferences
+    static readonly string[] Owns = { "health", "rules", "logos", "service", "looks" };
     void Overlay()
     {
-        legacy = null;
+        legacy = null; newsSeen = null;
         var owned = work is IOwnedTables ? ((IOwnedTables)work).ReadOwned() : null;
         if (owned == null) return;
         var data = (Dictionary<string, object>)db["data"]; object v;
-        legacy = new Dictionary<string, object> { { "history", db.TryGetValue("history", out v) ? v : null } }; db["history"] = owned["history"];
-        foreach (var k in Owns) { legacy[k] = data.TryGetValue(k, out v) ? v : null; data[k] = owned[k]; }
+        legacy = new Dictionary<string, object>();
+        Action<Dictionary<string, object>, string, string, object> take = (into, key, said, now) => { object was; legacy[said] = into.TryGetValue(key, out was) ? was : null; into[key] = now; };
+        take(db, "history", "history", owned["history"]);
+        foreach (var k in Owns) if (owned.TryGetValue(k, out v)) take(data, k, "data." + k, v);
+        if (owned.TryGetValue("packs", out v))
+        {
+            // A customer with none filed there keeps the saved work's: packs from before, or ones that couldn't be filed
+            var full = Bag(db, "packs").Where(x => !((Dictionary<string, object>)v).ContainsKey(x.Key)).Concat((Dictionary<string, object>)v)
+                .ToDictionary(x => x.Key, x => (object)Json.List(x.Value).Take(KeepPacks).ToList());
+            take(db, "packs", "packs", full); take(data, "packs", "data.packs", full.ToDictionary(x => x.Key, x => (object)((List<Dictionary<string, object>>)x.Value).Select(ReviewPack.Short).ToList()));
+        }
+        if (Console) legacy["people"] = Json.Read(Json.Write(db["people"]));
+        newsSeen = owned.TryGetValue("news", out v) ? (Dictionary<string, object>)v : null;
     }
-    // What's saved: everything, with the saved work's own copies put back
+    // What's saved: everything, with the saved work's own copies put back as they were
     Dictionary<string, object> AsSaved()
     {
-        var saved = new Dictionary<string, object>(db); var data = new Dictionary<string, object>((Dictionary<string, object>)db["data"]);
-        saved["data"] = data; saved.Remove("history"); if (legacy["history"] != null) saved["history"] = legacy["history"];
-        foreach (var k in Owns) { data.Remove(k); if (legacy[k] != null) data[k] = legacy[k]; }
+        var saved = new Dictionary<string, object>(db); var data = new Dictionary<string, object>((Dictionary<string, object>)db["data"]); saved["data"] = data;
+        foreach (var x in legacy)
+        {
+            var into = x.Key.StartsWith("data.", StringComparison.Ordinal) ? data : saved; string key = x.Key.StartsWith("data.", StringComparison.Ordinal) ? x.Key.Substring(5) : x.Key;
+            into.Remove(key); if (x.Value != null) into[key] = x.Value;
+        }
         return saved;
     }
 
