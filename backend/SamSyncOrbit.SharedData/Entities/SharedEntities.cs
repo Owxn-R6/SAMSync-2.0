@@ -450,7 +450,7 @@ public sealed class SamAccountProfile
     public string? ManagedServiceType { get; set; }
     public bool IsHotCustomer { get; set; }
     public string? HotLevelCode { get; set; }
-    public int DeviceCount { get; set; }
+    public int? DeviceCount { get; set; }
     public DateOnly? NextRenewalDate { get; set; }
     public Guid? SamSupportUserId { get; set; }
     public Guid? IntelAnalystUserId { get; set; }

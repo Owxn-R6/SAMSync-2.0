@@ -638,7 +638,7 @@ export const mockDocuments: SamDocument[] = [
 export const mockServers: MasterServer[] = [
   {
     id: 'srv-001',
-    serverName: 'SC-SLM-NB01.softcat.local',
+    serverName: 'SC-SLM-NB01.dev.internal',
     accountId: 'acc-001',
     accountName: 'Northbridge Financial Group',
     owner: 'Softcat Owned',
@@ -673,7 +673,7 @@ export const mockServers: MasterServer[] = [
   },
   {
     id: 'srv-002',
-    serverName: 'SC-INV-NHS02.softcat.local',
+    serverName: 'SC-INV-NHS02.dev.internal',
     accountId: 'acc-004',
     accountName: 'Adatum Health Trust',
     owner: 'Softcat Owned',

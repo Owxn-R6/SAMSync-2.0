@@ -141,7 +141,7 @@ public sealed class InMemoryStore
     [
         new()
         {
-            Id = "srv-001", ServerName = "SC-SLM-NB01.softcat.local", AccountId = "acc-001", AccountName = "Northbridge Financial Group",
+            Id = "srv-001", ServerName = "SC-SLM-NB01.dev.internal", AccountId = "acc-001", AccountName = "Northbridge Financial Group",
             Owner = "Softcat Owned", Purpose = "SLM", ApplicationVersion = "9.34.1",
             OperatingSystem = "Windows Server 2022", CpuSpec = "8 vCPU", RamGb = 32,
             BackupMethod = "Druva", HardwareSpecStatus = "Green", ApplicationVersionStatus = "Green",

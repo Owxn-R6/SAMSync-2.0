@@ -18,4 +18,9 @@
     <ProjectReference Include="..\SamSyncOrbit.Documents\SamSyncOrbit.Documents.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Issue #434: ORBIT's case raising rules, linked so there is one copy (CLAUDE.md, Shared code) -->
+    <Compile Include="..\..\orbit\src\Orbit.Core\CaseRaising.cs" Link="Orbit\CaseRaising.cs" />
+  </ItemGroup>
+
 </Project>
