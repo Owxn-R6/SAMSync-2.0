@@ -45,11 +45,12 @@ function srcTiles() {
   if (OUTSIDE !== 'samsync') return SOURCES;
   if (!SRCLIVE || !SRCLIVE.ok || !SRCLIVE.read) return null;
   return SRCLIVE.sources.map((t) => { const n = SRC_NAMES[t.type] || t.type;
-    return { n, c: SC[n] || 'var(--pink)', state: !t.on ? 'off' : t.failing ? 'a' : 'g',
-      what: !t.on ? 'Turned off in the admin console.' : t.failing ? `${t.failing} of ${plural(t.on, 'connection')} failing. Check it in the admin console.` : `${plural(t.on, 'connection')} working.`,
+    // Not failing but never synced isn't "Healthy": nothing has come across yet (w: waiting)
+    return { n, c: SC[n] || 'var(--pink)', state: !t.on ? 'off' : t.failing ? 'a' : t.last ? 'g' : 'w',
+      what: !t.on ? 'Turned off in the admin console.' : t.failing ? `${t.failing} of ${plural(t.on, 'connection')} failing. Check it in the admin console.` : t.last ? `${plural(t.on, 'connection')} working.` : `Connected, not synced yet.`,
       k: [[String(t.on), t.on === 1 ? 'connection on' : 'connections on'], [t.last ? ago(t.last) : 'never', 'last sync']] }; });
 }
-const srcTile = (s, i) => `<section class="card tile reveal" style="--i:${i + 1}"><div class="h"><span class="dot" style="background:${s.c};width:10px;height:10px"></span><b>${E(s.n)}</b><span class="pill ${s.state === 'off' ? '' : s.state}">${{ g: 'Healthy', a: 'Needs attention', off: 'Not connected' }[s.state]}</span></div><p>${s.what}</p><div class="k">${s.k.map((k) => `<div><b>${E(k[0])}</b>${k[1]}</div>`).join('')}</div></section>`;
+const srcTile = (s, i) => `<section class="card tile reveal" style="--i:${i + 1}"><div class="h"><span class="dot" style="background:${s.c};width:10px;height:10px"></span><b>${E(s.n)}</b><span class="pill ${s.state === 'off' || s.state === 'w' ? '' : s.state}">${{ g: 'Healthy', a: 'Needs attention', w: 'Connected', off: 'Not connected' }[s.state]}</span></div><p>${s.what}</p><div class="k">${s.k.map((k) => `<div><b>${E(k[0])}</b>${k[1]}</div>`).join('')}</div></section>`;
 function srcHealth() {
   if (OUTSIDE === 'samsync' && !SRCLIVE && !SRCASK) askSources();
   const t = srcTiles(), say = (m) => `<section class="card reveal" style="--i:1"><p class="hint">${m}</p></section>`;
