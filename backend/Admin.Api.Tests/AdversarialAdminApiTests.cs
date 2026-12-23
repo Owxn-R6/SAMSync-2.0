@@ -210,15 +210,6 @@ public sealed class AdversarialAdminApiTests(WebApplicationFactory<Program> fact
 
             builder.ConfigureTestServices(services =>
             {
-                var bootstrapDescriptors = services
-                    .Where(d => d.ServiceType == typeof(IHostedService) &&
-                                d.ImplementationType == typeof(AdminSchemaBootstrapService))
-                    .ToList();
-                foreach (var d in bootstrapDescriptors)
-                {
-                    services.Remove(d);
-                }
-
                 services.AddTransient<TestAdminAuthHandler>();
                 services.PostConfigure<AuthenticationOptions>(opts =>
                 {

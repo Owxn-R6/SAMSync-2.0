@@ -28,12 +28,6 @@ public sealed class AdversarialMustChangePasswordTests(WebApplicationFactory<Pro
         builder.UseSetting("AUTH_SIGNING_KEY", TestSigningKey);
         builder.ConfigureTestServices(services =>
         {
-            foreach (var d in services.Where(d => d.ServiceType == typeof(IHostedService) &&
-                                                  d.ImplementationType == typeof(AdminSchemaBootstrapService)).ToList())
-            {
-                services.Remove(d);
-            }
-
             services.AddSingleton(new TemporaryPasswordFlag(mustChange));
             services.AddTransient<TestAdminAuthHandler>();
             services.PostConfigure<AuthenticationOptions>(opts =>
