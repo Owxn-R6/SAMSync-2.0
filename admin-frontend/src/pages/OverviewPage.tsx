@@ -4,9 +4,6 @@ import { ExternalLink, RefreshCw } from 'lucide-react';
 import { adminApi } from '../api/adminApi';
 import { useReconnectCount } from '../api/connection';
 import { auditTarget } from '../utils/auditTarget';
-import { DataModeCard } from '../components/DataModeCard';
-import { AiSummariesCard } from '../components/AiSummariesCard';
-import { HealthScoreCard } from '../components/HealthScoreCard';
 import {
   AccessRequest,
   AdminUser,
@@ -67,7 +64,7 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ health, onRefreshGlo
       <div className="page-header">
         <div>
           <h1>Overview</h1>
-          <p>Central administration across SAMSync 2.0, ORBIT, and Shared Platform Engines.</p>
+          <p>How SAMSync 2.0 and ORBIT are running, and what changed recently. Switches are under Settings.</p>
         </div>
         <button
           type="button"
@@ -111,10 +108,6 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ health, onRefreshGlo
           )}
         </div>
       </div>
-
-      <DataModeCard />
-      <AiSummariesCard />
-      <HealthScoreCard />
 
       <div className="kpi-grid">
         <Link to="/users" className="kpi-card" style={{ textDecoration: 'none', color: 'inherit' }}>
@@ -167,7 +160,7 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ health, onRefreshGlo
                   <td><span className="pill pill-info">{item.sourceApp}</span></td>
                   <td>{item.actorName}</td>
                   <td className="mono">{item.action}</td>
-                  <td className="mono">{auditTarget(item)}</td>
+                  <td title={`${item.entitySchema}.${item.entityTable}`}>{auditTarget(item)}</td>
                 </tr>
               ))}
             </tbody>
