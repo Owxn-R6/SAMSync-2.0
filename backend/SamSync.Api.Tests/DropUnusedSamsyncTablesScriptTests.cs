@@ -8,6 +8,7 @@ namespace SamSync.Api.Tests;
 /// Runs every numbered db script twice, as apply-db does for a non-demo database, where SAMSYNC_TEST_PG names a throwaway
 /// server (CI does); without it this passes having checked nothing.
 /// </summary>
+[Collection("Real PostgreSQL")]   // one at a time: roles belong to the whole server, so parallel db scripts race to create them
 public sealed class DropUnusedSamsyncTablesScriptTests
 {
     private static readonly string? Server = Environment.GetEnvironmentVariable("SAMSYNC_TEST_PG");
