@@ -42,7 +42,7 @@ jobs:
       - name: Restore
         run: dotnet restore SamSync.sln
       - name: Build
-        run: dotnet build SamSync.sln -c Release --no-restore
+        run: dotnet build SamSync.sln -c Release --no-restore -warnaserror
       - name: Test
         env:
           SAMSYNC_TEST_PG: Host=localhost;Username=postgres;Password=ci-only
