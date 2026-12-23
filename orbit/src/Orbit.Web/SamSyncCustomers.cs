@@ -41,7 +41,7 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
             try
             {
                 using (var db = data.OpenConnection())
-                    next = Build(Rows(db, Accounts), Rows(db, Contacts), Rows(db, Products), Rows(db, Ids), Rows(db, Renewals), Maybe(db, Profiles), Maybe(db, Projects), DateTime.UtcNow, Rows(db, Users), Maybe(db, Cases), Maybe(db, Primaries), Maybe(db, ContactTimes), Maybe(db, Hot), Maybe(db, CaseSites), Maybe(db, Cjts), Maybe(db, LocalAm), Maybe(db, Analysts));
+                    next = Build(Rows(db, Accounts), Rows(db, Contacts), Rows(db, Products), Rows(db, Ids), Rows(db, Renewals), Maybe(db, Profiles), Maybe(db, Projects), DateTime.UtcNow, Rows(db, Users), Maybe(db, Cases), Maybe(db, Primaries), Maybe(db, ContactTimes), Maybe(db, Hot), Maybe(db, CaseSites), Maybe(db, Cjts), Maybe(db, LocalAm), Maybe(db, Analysts), Maybe(db, CaseIssues));
             }
             catch (Exception e)
             {
@@ -80,6 +80,11 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
         + " c.customer_reference, c.case_source, c.is_hot_case, c.servicenow_case_id FROM shared.cases c LEFT JOIN shared.users u ON u.id = c.assigned_user_id"
         + " WHERE c.archived_at IS NULL AND c.is_active AND (c.account_id IS NOT NULL OR c.is_vendor_case)"
         + " ORDER BY COALESCE(c.servicenow_updated_at, c.updated_at) DESC";
+    // The ORBIT problem each case was raised for: ORBIT's request (platform.record_orbit_servicenow_request, db/054) carries correlation_id 'ORBIT|<problem>',
+    // and once sent its job's external_id is the case's ServiceNow id. Separate, so without the platform grant only this is missing
+    public const string CaseIssues = "SELECT c.id::text, substring(j.payload_json ->> 'correlation_id' FROM '^ORBIT\\|(.+)$') FROM shared.cases c"
+        + " JOIN platform.outbound_sync_jobs j ON j.source_app = 'orbit' AND j.external_id IN (c.servicenow_case_id, c.case_number)"
+        + " WHERE c.archived_at IS NULL AND c.is_active AND j.payload_json ->> 'correlation_id' LIKE 'ORBIT|_%'";
     // ServiceNow's web address, from its connection in the admin console, so each case can open there. Only the address: ORBIT never reads the connection's keys
     const string CaseSites = "SELECT DISTINCT base_url FROM shared.platform_connections WHERE platform_type = 'ServiceNow' AND is_enabled AND archived_at IS NULL AND base_url IS NOT NULL";
     // SAMSync's active people, with their role and team: the CJT contact picker lists them all, the aligned consultant picker its Consultants and Leads
@@ -137,7 +142,7 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
     public static Dictionary<string, object> Build(List<object[]> accounts, List<object[]> contacts, List<object[]> products, List<object[]> ids, List<object[]> renewals,
         List<object[]> profiles, List<object[]> projects, DateTime now, List<object[]> users = null, List<object[]> cases = null,
         List<object[]> primaries = null, List<object[]> contactTimes = null, List<object[]> hot = null, List<object[]> caseSites = null,
-        List<object[]> cjts = null, List<object[]> localAm = null, List<object[]> analysts = null)
+        List<object[]> cjts = null, List<object[]> localAm = null, List<object[]> analysts = null, List<object[]> caseIssues = null)
     {
         Func<object, string> s = o => (Convert.ToString(o, CultureInfo.InvariantCulture) ?? "").Trim();
         Func<object, bool> yes = o => o is bool && (bool)o;
@@ -148,9 +153,10 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
         string today = now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         Func<object, string> when = o => o is DateTime ? ((DateTime)o).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture) : o is DateTimeOffset ? ((DateTimeOffset)o).UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture) : "";
         // Each open case as ORBIT shows it. Vendor cases are found by their number, which is what a ServiceNow case gives as its customer reference
+        var issueOf = named(caseIssues).Where(r => s(r[1]) != "").GroupBy(r => s(r[0])).ToDictionary(g => g.Key, g => s(g.First()[1]));
         Func<object[], Dictionary<string, object>> kase = r => new Dictionary<string, object> { { "id", s(r[1]) }, { "number", s(r[2]) }, { "title", s(r[3]) }, { "state", s(r[4]) },
             { "priority", s(r[5]) }, { "opened", when(r[6]) }, { "updated", when(r[7]) }, { "who", s(r[8]) }, { "vendor", yes(r[9]) }, { "vname", s(r[10]) }, { "ref", s(r[11]) }, { "src", s(r[12]) }, { "hot", yes(r[13]) },
-            { "url", yes(r[9]) || r.Length < 15 ? "" : CaseUrl(caseSites, s(r[14])) } };
+            { "url", yes(r[9]) || r.Length < 15 ? "" : CaseUrl(caseSites, s(r[14])) }, { "issue", issueOf.TryGetValue(s(r[1]), out var issue) ? issue : "" } };
         var open = (cases ?? new List<object[]>()).Where(r => s(r[2]) != "").ToList();
         var vendorByNumber = open.Where(r => yes(r[9])).GroupBy(r => s(r[2]), StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
         var caseBy = open.Where(r => s(r[0]) != "").ToLookup(r => s(r[0]));
