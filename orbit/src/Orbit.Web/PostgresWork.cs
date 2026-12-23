@@ -6,6 +6,7 @@
 // ORBIT's health scores are kept by account in orbit.account_metrics_daily (db/060), so a rename in SAMSync keeps them. The blob's copy is left as it was, the way back
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Npgsql;
 using NpgsqlTypes;
 
@@ -255,11 +256,44 @@ public sealed class PostgresWork : ISavedWork, IOwnedTables
                 + " cjt_contact_user_id = CASE WHEN @clearCjt THEN NULL ELSE COALESCE(@cjt::uuid, cjt_contact_user_id) END, updated_at = now(), updated_by_user_id = @who WHERE account_id = @a",
                 new object[] { "a", account, "managed", s.Managed, "intel", intel, "cjt", cjt, "clearCjt", s.Cjt == "" });
         }
+        if (s.Plats != null) Platforms(db, both, account, who, s.Plats, customer);
         // The project ORBIT shows the consultant of. None open in SAMSync: it stays ORBIT's alone. KEEP IN STEP with db/056 and ssProject in services-and-people.js
         if (s.Align != null)
             run("UPDATE samsync.consultancy_projects SET consultant_user_id = @u, updated_at = now(), updated_by_user_id = @who WHERE id = (SELECT id FROM samsync.consultancy_projects"
                 + " WHERE account_id = @a AND archived_at IS NULL AND lower(status_code) NOT IN ('completed', 'closed', 'cancelled', 'canceled', 'signed off')"
                 + " ORDER BY consultant_user_id IS NOT NULL DESC, created_at DESC LIMIT 1)", new object[] { "a", account, "u", person(Active, s.Align) });
+    }
+
+    // A customer's platforms as their SAMSync products (owner decision H(b)), the way the feed reads them back (SamSyncCustomers.Platform). A platform they don't
+    // have gets SAMSync's product for it, the first by name, and one they no longer have is archived. One that comes from an ID SAMSync keeps can't be taken off here
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA2100", Justification = "Only the constant queries in this file; values go in as parameters")]
+    static void Platforms(NpgsqlConnection db, NpgsqlTransaction both, Guid account, object who, List<string> want, string customer)
+    {
+        Func<string, Action<NpgsqlCommand>, List<object[]>> rows = (sql, with) =>
+        {
+            var all = new List<object[]>();
+            using (var ask = new NpgsqlCommand(sql, db, both))
+            {
+                ask.Parameters.AddWithValue("a", account); ask.Parameters.AddWithValue("who", NpgsqlDbType.Uuid, who); if (with != null) with(ask);
+                using (var r = ask.ExecuteReader()) while (r.Read()) { var row = new object[r.FieldCount]; r.GetValues(row); all.Add(row); }
+            }
+            return all;
+        };
+        var have = rows("SELECT ap.id, p.product_name FROM shared.account_products ap JOIN shared.products p ON p.id = ap.product_id WHERE ap.account_id = @a AND ap.archived_at IS NULL", null)
+            .Select(r => new { Id = (Guid)r[0], Plat = SamSyncCustomers.Platform((string)r[1]) }).Where(x => x.Plat != null).ToList();
+        var fromIds = rows("SELECT identifier_type FROM shared.account_identifiers WHERE account_id = @a AND archived_at IS NULL AND mapping_status <> 'Ignored'", null)
+            .Select(r => SamSyncCustomers.Platform(r[0] as string)).Where(x => x != null).ToList();
+        var stuck = fromIds.Where(x => !want.Contains(x)).Distinct().ToList();
+        if (stuck.Count > 0) throw new NotShared(customer + "'s " + string.Join(" and ", stuck) + " comes from an ID kept in SAMSync, so nothing was saved. Change it on the account there.");
+        foreach (var x in have.Where(x => !want.Contains(x.Plat)))
+            rows("UPDATE shared.account_products SET archived_at = now(), updated_at = now(), updated_by_user_id = @who WHERE id = @id", c => c.Parameters.AddWithValue("id", x.Id));
+        var products = rows("SELECT id, product_name FROM shared.products WHERE archived_at IS NULL AND NOT is_connector ORDER BY product_name", null);
+        foreach (var plat in want.Where(p => !have.Any(x => x.Plat == p) && !fromIds.Contains(p)))
+        {
+            var product = products.FirstOrDefault(r => SamSyncCustomers.Platform((string)r[1]) == plat);
+            if (product == null) throw new NotShared("SAMSync has no product for " + plat + ", so nothing was saved.");
+            rows("INSERT INTO shared.account_products (account_id, product_id, created_by_user_id, updated_by_user_id) VALUES (@a, @p, @who, @who)", c => c.Parameters.AddWithValue("p", (Guid)product[0]));
+        }
     }
 
     // The one row a name finds, or NotShared saying there were none or several

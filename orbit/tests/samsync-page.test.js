@@ -52,6 +52,9 @@ const feed = { v: 1, ok: true, customers: [
   assert.deepStrictEqual({ ...run("CSET['Feed Two']") }, { intel: false, intelName: '', cjt: false, cjtName: '' }, 'nothing in SAMSync means nothing here, whatever was chosen before');
   run("ALIGN['Feed One'] = 'Old Choice'; ALIGN['Feed Two'] = 'Kept'; takeSamSync(f0)", { f0: feed });
   assert(!('Feed One' in page.ALIGN) && page.ALIGN['Feed Two'] === 'Kept', "the open project's consultant wins; with no open project ORBIT's choice stays");
+  // Owner decision H(b): their platforms are SAMSync's products. An override ORBIT saved before no longer changes them
+  run("SAVED.plats = { 'Feed Two': ['Snow Atlas'] }; takeSamSync(f0)", { f0: { ...feed, v: 3 } });
+  assert.deepStrictEqual([...run("find('Feed Two').plats")], ['Xensam'], "the platforms are SAMSync's"); run('SAVED.plats = {}');
   // A second read replaces SAMSync's projects instead of adding them again
   run('takeSamSync(f0)', { f0: { ...feed, v: 2 } }); assert.strictEqual(run('PROJ.length'), 1, 'projects are not joined twice');
   run('takeSamSync(null)'); assert.strictEqual(run('PROJ.length'), 0, 'signing out forgets them');
