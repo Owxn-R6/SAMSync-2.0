@@ -43,7 +43,7 @@ public sealed class AccountDropdownFieldsTests(WebApplicationFactory<Program> fa
     [InlineData("Xensam", "")]
     public void Allowed_platform_and_location_pairs_pass(string platform, string location)
     {
-        var account = new Account { Platform = platform, PlatformLocation = location };
+        var account = new Account { Name = "Example", Platform = platform, PlatformLocation = location };
         Assert.Empty(AccountFieldOptions.Validate(account, existing: null));
     }
 

@@ -55,7 +55,6 @@ public sealed class AccountsController(ISamSyncRepository repo) : ControllerBase
     {
         var errors = AccountFieldOptions.Validate(account, existing: null, await NamesAsync(AccountFieldOptions.IntelligenceAnalystCategory, ct),
             await NamesAsync(AccountFieldOptions.ItxmSpecialistCategory, ct));
-        if (string.IsNullOrWhiteSpace(account.Name)) errors[nameof(Account.Name)] = ["Account name is required."];
         if (errors.Count > 0) return ValidationProblem(new ValidationProblemDetails(errors));
         // A new account is never retired; that only happens through the retire endpoint.
         account.IsRetired = false;
@@ -241,7 +240,7 @@ public sealed class RenewalsController(ISamSyncRepository repo) : ControllerBase
     [Authorize(Policy = AuthorizationPolicies.RenewalsWrite)]
     public async Task<ActionResult<AccountRenewal>> Create([FromBody] AccountRenewal renewal, CancellationToken ct)
     {
-        var errors = AccountFieldOptions.ValidateRenewal(renewal, existing: null);
+        var errors = AccountFieldOptions.ValidateRenewal(renewal, existing: null, (await repo.GetAccountsAsync(ct)).Select(a => a.Id).ToHashSet());
         await CheckOwnerAsync(errors, renewal.OwnerUserId, ct);
         await CheckProducts(errors, renewal, renewal.AccountId, [], ct);
         if (errors.Count > 0) return ValidationProblem(new ValidationProblemDetails(errors));
@@ -313,6 +312,8 @@ public sealed class ConsultancyController(ISamSyncRepository repo) : ControllerB
     [Authorize(Policy = AuthorizationPolicies.ConsultancyWrite)]
     public async Task<ActionResult<ConsultancyProject>> Create([FromBody] ConsultancyProject project, CancellationToken ct)
     {
+        var errors = AccountFieldOptions.ValidateProject(project, existing: null, (await repo.GetAccountsAsync(ct)).Select(a => a.Id).ToHashSet());
+        if (errors.Count > 0) return ValidationProblem(new ValidationProblemDetails(errors));
         if (!CanSeeFinance)
         {
             project.Revenue = 0;
@@ -326,11 +327,13 @@ public sealed class ConsultancyController(ISamSyncRepository repo) : ControllerB
     [Authorize(Policy = AuthorizationPolicies.ConsultancyWrite)]
     public async Task<ActionResult<ConsultancyProject>> Update(string id, [FromBody] ConsultancyProject updated, CancellationToken ct)
     {
+        var existing = (await repo.GetProjectsAsync(ct)).FirstOrDefault(p => p.Id == id);
+        if (existing is null) return NotFound();
+        var errors = AccountFieldOptions.ValidateProject(updated, existing);
+        if (errors.Count > 0) return ValidationProblem(new ValidationProblemDetails(errors));
         if (!CanSeeFinance)
         {
             // Keep the saved figures: this user was sent 0s and must not overwrite them.
-            var existing = (await repo.GetProjectsAsync(ct)).FirstOrDefault(p => p.Id == id);
-            if (existing is null) return NotFound();
             updated.Revenue = existing.Revenue;
             updated.GrossProfit = existing.GrossProfit;
         }
@@ -393,6 +396,10 @@ public sealed class DocumentsController(ISamSyncRepository repo) : ControllerBas
     public async Task<ActionResult<SamDocument>> Create([FromBody] SamDocument document, CancellationToken ct)
     {
         if (DocumentContentMapper.Validate(document) is { } createError) return BadRequest(new { error = createError });
+        // Issue #410: the account is found by id, else by name, and never guessed.
+        var accounts = await repo.GetAccountsAsync(ct);
+        if (!accounts.Any(a => a.Id == document.AccountId || (string.IsNullOrEmpty(document.AccountId) && a.Name == document.AccountName)))
+            return BadRequest(new { error = "That account doesn't exist." });
         var created = await repo.CreateDocumentAsync(document, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
         return CreatedAtAction(nameof(GetAll), new { id = created.Id }, created);
     }
