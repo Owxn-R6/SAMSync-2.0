@@ -20,7 +20,7 @@ public static class RuleOutsideActions
 {
     public static async Task<(string Summary, bool Notified)> RunAsync(
         PlatformDbContext db, IMessageBus bus, IServiceProvider? services, PlatformAutomationRule rule, Guid runId,
-        JsonElement action, RuleSubject? subject, bool dryRun, CancellationToken ct)
+        JsonElement action, RuleRecord? record, bool dryRun, CancellationToken ct)
     {
         var type = Text(action, "type")?.ToLowerInvariant();
         var now = DateTimeOffset.UtcNow;
@@ -46,7 +46,7 @@ public static class RuleOutsideActions
             {
                 "user" when Guid.TryParse(Text(action, "userId"), out var id)
                     => await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == id && u.IsActive && u.ArchivedAt == null, ct),
-                "owner" when subject is not null => await RuleActions.OwnerOfAsync(db, subject, ct),
+                "owner" when record is not null => await RuleActions.OwnerOfAsync(db, record, ct),
                 _ => null
             };
             if (audience is "user" or "owner" && person is null) return ($"{(dryRun ? "Would skip" : "Skipped")} the email: nobody to send it to.", false);
@@ -88,7 +88,8 @@ public static class RuleOutsideActions
             var body = JsonSerializer.Serialize(new
             {
                 ruleId = rule.Id, ruleName = rule.Name, runId, sentAt = now,
-                record = subject is null ? null : new { entity = subject.Entity, id = subject.Id, accountId = subject.AccountId },
+                // Which record, never its field values: they may hold personal data
+                record = record is null ? null : new { record.EventType, record.Entity, id = record.EntityId, record.AccountId },
                 message = Text(action, "message")
             });
             int? status = null;

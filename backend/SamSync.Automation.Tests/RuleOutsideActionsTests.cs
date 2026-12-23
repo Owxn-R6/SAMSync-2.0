@@ -57,7 +57,7 @@ public sealed class RuleOutsideActionsTests
         var rule = Rule($$"""[{"type":"call_webhook","connectionId":"{{HookId}}","message":"New order"}]""");
 
         await ScheduledAutomationWorker.ExecuteCustomActionsAsync(rule, Guid.NewGuid(), db, scope.ServiceProvider.GetRequiredService<IMessageBus>(),
-            CancellationToken.None, new RuleSubject("Case", Guid.NewGuid()), scope.ServiceProvider);
+            CancellationToken.None, new RuleRecord(AppEvents.CaseUpdated, Guid.NewGuid(), null, new Dictionary<string, object?>()), scope.ServiceProvider);
 
         Assert.Equal("https://hooks.example.test/in/abc", sent!.RequestUri!.ToString());
         var timestamp = sent.Headers.GetValues("X-SAMSync-Timestamp").Single();
@@ -119,7 +119,7 @@ public sealed class RuleOutsideActionsTests
     [InlineData("""[{"type":"call_webhook"}]""", false)]
     [InlineData("""[{"type":"send_email","audience":"owner"}]""", false)]
     public void Validation_refuses_servicenow_and_incomplete_outside_actions(string actions, bool hasRecord)
-        => Assert.NotNull(RuleValidation.Validate("Rule", "{}", actions, null, hasRecord: hasRecord));
+        => Assert.NotNull(RuleValidation.Validate("Rule", "{}", actions, null, eventType: hasRecord ? AppEvents.CaseUpdated : null));
 
     [Fact]
     public void An_api_call_rule_may_email_and_call_a_webhook()

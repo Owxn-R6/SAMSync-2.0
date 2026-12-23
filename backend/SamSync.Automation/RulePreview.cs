@@ -13,8 +13,8 @@ public static class RulePreview
 {
     private const int Shown = 20;
 
-    public static async Task<IReadOnlyList<PreviewStep>> RunAsync(PlatformDbContext db, PlatformAutomationRule rule, CancellationToken ct,
-        RuleSubject? subject = null)
+    /// <param name="record">Issue #30: for an event rule, the record to try it on.</param>
+    public static async Task<IReadOnlyList<PreviewStep>> RunAsync(PlatformDbContext db, PlatformAutomationRule rule, CancellationToken ct, RuleRecord? record = null)
     {
         var steps = new List<PreviewStep>();
         var names = await RuleRecords.AccountNamesAsync(db, ct);
@@ -52,6 +52,19 @@ public static class RulePreview
             }
             actionsJson = InboundPayload.Render(actionsJson, sample);
         }
+        if (rule.TriggerType == AppEvents.Trigger && RuleFilter.Read(rule.ConditionsJson) is { } filter)
+        {
+            if (record is null)
+            {
+                Add("conditions", "Each event is checked against the conditions. Pick a record to try them.");
+            }
+            else if (!RuleFilter.Matches(filter, AppEvents.Fields[record.EventType], record.Values))
+            {
+                Add("conditions", "This record does not match the conditions: nothing would happen.");
+                return steps;
+            }
+        }
+        if (record is not null) actionsJson = InboundPayload.Render(actionsJson, record.Values);
         using var doc = JsonDocument.Parse(actionsJson);
         foreach (var action in doc.RootElement.EnumerateArray())
         {
@@ -100,8 +113,8 @@ public static class RulePreview
                         "all" => "everyone",
                         "user" => Guid.TryParse(Text(action, "userId"), out var userId)
                             && await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId, ct) is { } user ? user.FullName : "a person who no longer exists",
-                        "owner" => subject is null ? "the record's owner"
-                            : (await RuleActions.OwnerOfAsync(db, subject, ct))?.FullName ?? "nobody (the record has no owner)",
+                        "owner" => record is null ? "the record's owner"
+                            : (await RuleActions.OwnerOfAsync(db, record, ct))?.FullName ?? "nobody (the record has no owner)",
                         _ => roles
                     };
                     Add(type, $"Would notify {audience}: {Text(action, "title") ?? rule.Name}",
@@ -110,10 +123,10 @@ public static class RulePreview
                 }
                 case "create_task" or "set_field" or "add_note" or "escalate" or "flag_hot":
                     // A dry run never publishes, so it needs no bus
-                    Add(type, (await RuleActions.RunAsync(db, null!, rule, action, subject, dryRun: true, ct)).Summary);
+                    Add(type, (await RuleActions.RunAsync(db, null!, rule, action, record, dryRun: true, ct)).Summary);
                     break;
                 case "send_email" or "call_webhook":
-                    Add(type, (await RuleOutsideActions.RunAsync(db, null!, null, rule, Guid.Empty, action, subject, dryRun: true, ct)).Summary);
+                    Add(type, (await RuleOutsideActions.RunAsync(db, null!, null, rule, Guid.Empty, action, record, dryRun: true, ct)).Summary);
                     break;
                 case "sync_watermark":
                     Add(type, "Would update a sync watermark.");

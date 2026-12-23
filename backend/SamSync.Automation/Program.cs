@@ -291,17 +291,37 @@ app.MapDelete("/api/rules/{id:guid}", async (Guid id, IServiceProvider sp, Cance
     return Results.Ok(new { deleted = true, id });
 });
 
-app.MapPost("/api/rules/{id:guid}/run", async (Guid id, IServiceProvider sp, CancellationToken ct) =>
+// Issue #292: run now. An event rule can run for one record (a case by its number, else the record's id); dryRun shows what it would do.
+app.MapPost("/api/rules/{id:guid}/run", async (Guid id, string? record, bool? dryRun, IServiceProvider sp, CancellationToken ct) =>
 {
     if (!dbConfigured)
     {
         return Results.BadRequest(new { error = "Database connection is not configured." });
     }
 
+    RuleRecord? target = null;
+    using (var lookup = sp.CreateScope())
+    {
+        var db = lookup.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var saved = await db.AutomationRules.AsNoTracking().FirstOrDefaultAsync(r => r.Id == id, ct);
+        if (saved is null) return Results.NotFound(new { error = "Automation rule not found." });
+        if (!string.IsNullOrWhiteSpace(record))
+        {
+            if (saved.TriggerType != AppEvents.Trigger || saved.TriggerEventType is null)
+                return Results.BadRequest(new { error = "Only a rule started by an app event can run for one record." });
+            target = await AppEventRecords.ForRecordAsync(db, saved.TriggerEventType, record, ct);
+            if (target is null) return Results.NotFound(new { error = "No record with that number or ID was found." });
+        }
+        if (dryRun == true) return Results.Ok(new { steps = await RulePreview.RunAsync(db, saved, ct, target) });
+        // A manual run still respects the rule's conditions for the record it was given
+        if (target is not null && (await RulePreview.RunAsync(db, saved, ct, target)).Any(s => s.Action == "conditions"))
+            return Results.BadRequest(new { error = "This record does not match the rule's conditions, so nothing was run." });
+    }
+
     var worker = sp.GetRequiredService<ScheduledAutomationWorker>();
     try
     {
-        var run = await worker.RunRuleAsync(id, "Manual", ct);
+        var run = await worker.RunRuleAsync(id, "Manual", ct, target);
         using var scope = sp.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
         var rule = await db.AutomationRules.AsNoTracking().FirstOrDefaultAsync(r => r.Id == id, ct);
@@ -314,7 +334,7 @@ app.MapPost("/api/rules/{id:guid}/run", async (Guid id, IServiceProvider sp, Can
 });
 
 // Issue #292: what a rule (saved or not) would do right now. Changes nothing.
-app.MapPost("/api/rules/test-run", async (SaveAutomationRuleRequest req, Guid? ruleId, IServiceProvider sp, CancellationToken ct) =>
+app.MapPost("/api/rules/test-run", async (SaveAutomationRuleRequest req, Guid? ruleId, string? record, IServiceProvider sp, CancellationToken ct) =>
 {
     if (!dbConfigured)
     {
@@ -342,10 +362,17 @@ app.MapPost("/api/rules/test-run", async (SaveAutomationRuleRequest req, Guid? r
         JobKey = saved?.JobKey ?? "custom.rule",
         IsBuiltIn = saved?.IsBuiltIn ?? false,
         TriggerType = NormalizeTriggerType(req.TriggerType),
+        TriggerEventType = string.IsNullOrWhiteSpace(req.TriggerEventType) ? null : req.TriggerEventType.Trim(),
         ConditionsJson = NormalizeJsonObject(req.ConditionsJson),
         ActionsJson = saved is { IsBuiltIn: true } ? saved.ActionsJson : NormalizeJsonArray(req.ActionsJson)
     };
-    return Results.Ok(new { steps = await RulePreview.RunAsync(db, draft, ct) });
+    RuleRecord? target = null;
+    if (!string.IsNullOrWhiteSpace(record) && draft is { TriggerType: AppEvents.Trigger, TriggerEventType: { } eventType })
+    {
+        target = await AppEventRecords.ForRecordAsync(db, eventType, record, ct);
+        if (target is null) return Results.NotFound(new { error = "No record with that number or ID was found." });
+    }
+    return Results.Ok(new { steps = await RulePreview.RunAsync(db, draft, ct, target) });
 });
 
 // Issue #292: "When an API call comes in". The Admin API is the public face; it checks size and type, and audits.
@@ -638,7 +665,8 @@ static string? ValidateRuleRequest(SaveAutomationRuleRequest req, PlatformAutoma
         saved is { IsBuiltIn: true } ? saved.ActionsJson : req.ActionsJson,
         req.ScheduleCron,
         saved is { IsBuiltIn: true, JobKey: Escalations.JobKey },
-        NormalizeTriggerType(req.TriggerType) == InboundPayload.Trigger && saved is not { IsBuiltIn: true });
+        NormalizeTriggerType(req.TriggerType) == InboundPayload.Trigger && saved is not { IsBuiltIn: true },
+        NormalizeTriggerType(req.TriggerType) == AppEvents.Trigger && saved is not { IsBuiltIn: true } ? req.TriggerEventType?.Trim() ?? "" : null);
 
 static string? NormalizeCron(string? raw) => string.IsNullOrWhiteSpace(raw) ? null : raw.Trim();
 

@@ -18,8 +18,9 @@ public static class RuleValidation
         ["assignedUserId"] = null
     };
 
-    /// <param name="hasRecord">The trigger hands the rule a record (an app event), so record actions and "notify the owner" can run.</param>
-    public static string? Validate(string? name, string? conditionsJson, string? actionsJson, string? scheduleCron, bool isBuiltInEscalation = false, bool isInbound = false, bool hasRecord = false)
+    /// <param name="eventType">Issue #30: the event an event rule starts from; null for every other rule.</param>
+    public static string? Validate(string? name, string? conditionsJson, string? actionsJson, string? scheduleCron, bool isBuiltInEscalation = false, bool isInbound = false,
+        string? eventType = null)
     {
         if (string.IsNullOrWhiteSpace(name) || name.Trim().Length > 120)
             return "Rule name is required and must be 120 characters or fewer.";
@@ -32,8 +33,12 @@ public static class RuleValidation
         if (actions?.RootElement.ValueKind != JsonValueKind.Array) return "ActionsJson must be a valid JSON array.";
         if (actions.RootElement.GetArrayLength() > 10) return "A rule can have at most 10 actions.";
 
+        var isEvent = eventType is not null;
+        if (isEvent && !AppEvents.Fields.ContainsKey(eventType!)) return "Choose which event starts the rule.";
+
         var recordFields = new List<IReadOnlyDictionary<string, RuleFilter.Kind>>();
         if (isBuiltInEscalation) recordFields.Add(RuleFilter.Escalation);
+        if (isEvent) recordFields.Add(AppEvents.Fields[eventType!]);
         if (isInbound) recordFields.Add(InboundPayload.Fields(InboundPayload.Sample(conditionsJson)));
         foreach (var action in actions.RootElement.EnumerateArray())
         {
@@ -41,7 +46,9 @@ public static class RuleValidation
                 return "A rule started by an API call can only notify, email or call a webhook.";
             if (action.ValueKind != JsonValueKind.Object) return "Each action must be an object.";
             var type = Text(action, "type")?.ToLowerInvariant();
-            if (!hasRecord && RecordActions.Contains(type))
+            if (isEvent && type is "mark_expired_renewals" or "spawn_tasks" or "project_chaser" or "project_closer" or "sync_watermark")
+                return "That action works on all records at once, so an event cannot start it.";
+            if (!isEvent && RecordActions.Contains(type))
                 return $"'{type}' works on the record that starts the rule, so the rule needs an app event trigger.";
             switch (type)
             {
@@ -55,7 +62,7 @@ public static class RuleValidation
                     if (Text(action, "integrationName") is { Length: > 100 }) return "The integration name must be 100 characters or fewer.";
                     break;
                 case "notify" or "send_email":
-                    if (ValidateNotify(action, hasRecord) is { } error) return error;
+                    if (ValidateNotify(action, isEvent) is { } error) return error;
                     break;
                 case "call_webhook":
                     if (!Guid.TryParse(Text(action, "connectionId"), out _)) return "Pick the webhook connection to call.";
@@ -92,7 +99,7 @@ public static class RuleValidation
             {
                 "sample" => isInbound && prop.Name == "sample" && value.ValueKind == JsonValueKind.Object && value.GetRawText().Length <= 20_000,
                 "includeaccountrollup" or "onlychargeable" or "onlymissingtasks" or "worktype" or "casestaledays" or "hotnotedays"
-                    or "escalateafterdays" or "renewaldays" when isInbound => false,
+                    or "escalateafterdays" or "renewaldays" when isInbound || isEvent => false,
                 "includeaccountrollup" or "onlychargeable" or "onlymissingtasks" => value.ValueKind is JsonValueKind.True or JsonValueKind.False,
                 "worktype" => value.ValueKind == JsonValueKind.String,
                 "casestaledays" or "hotnotedays" or "escalateafterdays" =>
@@ -112,14 +119,14 @@ public static class RuleValidation
         return null;
     }
 
-    private static string? ValidateNotify(JsonElement action, bool hasRecord)
+    private static string? ValidateNotify(JsonElement action, bool isEvent)
     {
         if (Text(action, "title") is { Length: > 200 }) return "The notification title must be 200 characters or fewer.";
         if (Text(action, "message") is { Length: > 2000 }) return "The notification message must be 2000 characters or fewer.";
         var audience = Text(action, "audience")?.ToLowerInvariant();
         if (audience is not (null or "all" or "roles" or "user" or "owner")) return "Notify 'roles', 'all', 'user' or 'owner'.";
         if (audience == "user" && !Guid.TryParse(Text(action, "userId"), out _)) return "Pick the person to notify.";
-        if (audience == "owner" && !hasRecord) return "Only a rule started by an app event has a record whose owner can be notified.";
+        if (audience == "owner" && !isEvent) return "Only a rule started by an app event has a record whose owner can be notified.";
         // In-app links only: a rule must not be able to send people to an outside site
         if (Text(action, "deepLinkUrl") is { Length: > 0 } link && (!link.StartsWith('/') || link.StartsWith("//") || link.Contains('\\')))
             return "The notification link must be a page in the app, starting with '/'.";
