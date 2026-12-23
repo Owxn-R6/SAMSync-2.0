@@ -148,7 +148,17 @@ export function AccountSummaryTab({ account, draft, patch, canWrite, canBulkEdit
               />
             </div>
             <div className="form-group">
-              <label htmlFor="acc-device-count">Device Count</label>
+              <label htmlFor="acc-device-count">
+                Device Count
+                {account.deviceCount != null && account.deviceCountSetAt && (
+                  <span style={{ fontSize: 12, color: 'var(--muted)', marginLeft: 6 }}
+                    title={account.deviceCountSource === 'SnowAtlas'
+                      ? 'Active devices in the latest Snow Atlas reading. Type a number to set it by hand; Snow Atlas then leaves it alone.'
+                      : 'Typed by hand. Snow Atlas no longer changes it.'}>
+                    ({account.deviceCountSource === 'SnowAtlas' ? 'from Snow Atlas' : 'set by hand'}, {new Date(account.deviceCountSetAt).toLocaleDateString()})
+                  </span>
+                )}
+              </label>
               <input id="acc-device-count"
                 className="input"
                 type="number"

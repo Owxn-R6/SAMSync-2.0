@@ -89,7 +89,7 @@ public class MadeUpAtlas : HttpMessageHandler
         var now = new DateTime(given, DateTimeKind.Utc); var t = c.About;
         Func<double, string> ago = hours => now.AddHours(-hours).ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture);
         // Like the real one: an application registration can be missing a permission, and only answers for its own tenant
-        string need = path.StartsWith("/api/sam/estate/") ? "sam.computer.r" : path.StartsWith("/idp/api/tenants/") ? "id.applications.r" : path.StartsWith("/api/appmanagement/") ? "appmanagement.clients.r"
+        string need = path.StartsWith("/api/sam/estate/") ? "sam.computer.r" : path.StartsWith(SnowAtlas.LicencesPath) ? "sam.license.r" : path.StartsWith("/idp/api/tenants/") ? "id.applications.r" : path.StartsWith("/api/appmanagement/") ? "appmanagement.clients.r"
             : path.StartsWith("/api/saas/") ? "saas.connectors.r" : path.StartsWith("/api/sam/containers/") ? "sam.containers.health.r" : "";
         if (t.ContainsKey("missing") && ((object[])t["missing"]).Contains(need)) { code = 403; return Error("forbidden"); }
         var m = Regex.Match(path, "/tenants/([^/]+)/");
@@ -106,6 +106,11 @@ public class MadeUpAtlas : HttpMessageHandler
             return Make("items", Json.List(t, "connectors").Select(x => Make("id", "con-" + Json.Str(x, "name"), "name", Json.Str(x, "name"), "connectorType", Json.Str(x, "type"),
                 "status", Make("settingsStatus", (int)Number(x, "settings"), "aggregationStatus", (int)Number(x, "sync"), "lastAggregation", ago(Number(x, "lastSyncHours")),
                     "lastSettingsTest", ago(Number(x, "lastSyncHours")), "aggregationStatusMessage", Json.Str(x, "message")))).ToList());
+        // Each licence's dates are counted from now, so the made-up ones never all run out
+        if (path == SnowAtlas.LicencesPath)
+            return Make("items", Json.List(t, "licences").Select(x => Make("id", Json.Str(x, "ref"), "productDescription", Json.Str(x, "product"), "sku", Json.Str(x, "ref"), "quantity", (int)Number(x, "quantity"), "isSubscription", true,
+                "subscriptionValidFrom", ago(24 * Number(x, "startedDaysAgo")), "subscriptionValidTo", ago(-24 * Number(x, "endsInDays")), "status", "Active")).ToList(),
+                "pagination", Make("page_number", 1, "total_pages", 1));
         const string container = "/api/sam/containers/health/v1/connectors/";
         var one = path.StartsWith(container) ? Json.List(t, "containers").FirstOrDefault(x => "cid-" + Json.Str(x, "name") == Uri.UnescapeDataString(path.Substring(container.Length))) : null;
         if (one != null) return Make("status", Json.Str(one, "status"));

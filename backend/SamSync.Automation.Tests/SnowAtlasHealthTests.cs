@@ -367,6 +367,29 @@ public sealed class SnowAtlasHealthTests
         Assert.Equal("Succeeded", ds.LastPollStatus);
     }
 
+    // Issue #435: the licences address isn't documented by Flexera, so a real tenant is never asked for it unless SNOW_ATLAS_LICENCES_ENABLED is on.
+    // The made-up Snow Atlas always answers it.
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public async Task Licences_are_only_read_from_a_real_tenant_when_switched_on(bool switchedOn, bool asked)
+    {
+        var recorder = new Recording(new MadeUpForAnyHost());
+        var adapter = new SnowAtlasHealthAdapter(Validator(), new SnowAtlasHealthOptions { AllowRealTenants = true, ReadLicences = switchedOn, SpacingMs = 0 },
+            (_, _, _) => Task.FromResult<HttpMessageHandler>(recorder));
+
+        var poll = await adapter.PollDatasetAsync(Ctx("t-contoso", "demo-contoso", "demo-secret-contoso", "https://uksouth.snowsoftware.io"), new ConnectorPollRequest(SnowAtlasDatasets.TechnicalHealth));
+
+        Assert.True(poll.Succeeded, poll.Message);
+        Assert.Equal(asked, recorder.Paths().Contains(SnowAtlas.LicencesPath));
+        var snap = JsonNode.Parse(Assert.Single(poll.Records).PayloadJson)!.AsObject();
+        Assert.Equal(asked, snap["licences"] is JsonArray);
+        Assert.Null(snap["errors"]!["licences"]);
+
+        var demo = await Adapter().PollDatasetAsync(DemoCtx("contoso"), new ConnectorPollRequest(SnowAtlasDatasets.TechnicalHealth));
+        Assert.Equal(2, JsonNode.Parse(demo.Records[0].PayloadJson)!["licences"]!.AsArray().Count);
+    }
+
     private sealed class FixedDnsResolver(IPAddress ip) : IDnsResolver
     {
         public Task<IPAddress[]> ResolveAsync(string host, CancellationToken ct = default) => Task.FromResult(new[] { ip });
@@ -559,6 +582,8 @@ public sealed class SnowAtlasHealthTests
     private sealed class Recording(HttpMessageHandler inner, Func<Uri, bool>? refuse = null) : DelegatingHandler(inner)
     {
         private readonly List<Uri> _asked = [];
+
+        public IReadOnlyList<string> Paths() { lock (_asked) return _asked.Select(u => u.AbsolutePath).ToList(); }
 
         public IReadOnlyList<string> Filters() => _asked
             .Select(u => System.Web.HttpUtility.ParseQueryString(u.Query)["filter"])

@@ -243,6 +243,12 @@ public sealed class SharedAccountProduct
     public bool PassedAggregationTest { get; set; }
     public bool PassedPortalTest { get; set; }
     public string? TestingNote { get; set; }
+    /// <summary>Where the product came from: 'SnowAtlas' for a Snow Atlas licence, null when added by hand (db/073).</summary>
+    public string? Source { get; set; }
+    /// <summary>The licence reference in <see cref="Source"/>, so a second read updates this row instead of adding one.</summary>
+    public string? SourceRef { get; set; }
+    /// <summary>When the licence stopped appearing in Snow Atlas. The product is kept.</summary>
+    public DateTimeOffset? EndedAt { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public Guid? CreatedByUserId { get; set; }
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
@@ -485,6 +491,10 @@ public sealed class SamAccountProfile
     public bool IsHotCustomer { get; set; }
     public string? HotLevelCode { get; set; }
     public int? DeviceCount { get; set; }
+    /// <summary>'SnowAtlas' when the count was filled from Snow Atlas, null when typed by hand (db/073).</summary>
+    public string? DeviceCountSource { get; set; }
+    /// <summary>When the count was last set, by hand or from a Snow Atlas reading. Null on counts from before db/073.</summary>
+    public DateTimeOffset? DeviceCountSetAt { get; set; }
     public DateOnly? NextRenewalDate { get; set; }
     public Guid? SamSupportUserId { get; set; }
     public Guid? IntelAnalystUserId { get; set; }
