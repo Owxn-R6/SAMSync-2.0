@@ -82,13 +82,13 @@ public sealed class DataModeTests
         using (var scope = services.CreateScope())
         {
             scope.ServiceProvider.GetRequiredService<ActiveDataMode>().Set(DataModes.Demo);
-            Assert.Equal(Demo, scope.ServiceProvider.GetRequiredService<PlatformDbContext>().Database.GetConnectionString());
-            Assert.Equal(Live, scope.ServiceProvider.GetLivePlatformDb()!.Database.GetConnectionString());
+            Assert.Equal(SharedDataServiceCollectionExtensions.Capped(Demo), scope.ServiceProvider.GetRequiredService<PlatformDbContext>().Database.GetConnectionString());
+            Assert.Equal(SharedDataServiceCollectionExtensions.Capped(Live), scope.ServiceProvider.GetLivePlatformDb()!.Database.GetConnectionString());
         }
         using (var scope = services.CreateScope())
         {
             scope.ServiceProvider.GetRequiredService<ActiveDataMode>().Set(DataModes.Live);
-            Assert.Equal(Live, scope.ServiceProvider.GetRequiredService<PlatformDbContext>().Database.GetConnectionString());
+            Assert.Equal(SharedDataServiceCollectionExtensions.Capped(Live), scope.ServiceProvider.GetRequiredService<PlatformDbContext>().Database.GetConnectionString());
         }
     }
 

@@ -461,6 +461,19 @@ public static class SharedDataServiceCollectionExtensions
     }
 
     public static DbContextOptionsBuilder UseSharedPostgres(this DbContextOptionsBuilder options, string connectionString)
-        => options.UseNpgsql(connectionString, npgsql => npgsql.EnableRetryOnFailure(3, TimeSpan.FromSeconds(5), null))
+        => options.UseNpgsql(Capped(connectionString), npgsql => npgsql.EnableRetryOnFailure(3, TimeSpan.FromSeconds(5), null))
                   .UseSnakeCaseNamingConvention();
+
+    /// <summary>The dev server allows 50 connections in all, shared by every app and both databases. Npgsql's default of 100 per pool let
+    /// two page loads take 31 and lock ORBIT out, so each pool is capped and idle connections close after a minute. A size set in the string wins.</summary>
+    public static string Capped(string connectionString)
+    {
+        var b = new Npgsql.NpgsqlConnectionStringBuilder(connectionString);
+        if (!connectionString.Contains("Pool Size", StringComparison.OrdinalIgnoreCase) && !connectionString.Contains("MaxPoolSize", StringComparison.OrdinalIgnoreCase))
+        {
+            b.MaxPoolSize = 8;
+            b.ConnectionIdleLifetime = 60;
+        }
+        return b.ConnectionString;
+    }
 }
