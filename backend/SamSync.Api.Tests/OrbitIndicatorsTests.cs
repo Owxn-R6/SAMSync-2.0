@@ -24,10 +24,10 @@ public sealed class OrbitIndicatorsTests(WebApplicationFactory<Program> factory)
         return client;
     }
 
-    private static OrbitIndicatorRow Row(string name, int? score = 68, string? band = "amber", int? target = 70, int? ownTarget = null,
+    private static OrbitIndicatorRow Row(string id, int? score = 68, string? band = "amber", int? target = 70, int? ownTarget = null,
         int? engagement = null, string? engagementBand = null, string? topFix = "Only 64% of devices are reporting.") =>
-        new(name, score, band, score is null && band is null ? null : "2026-12-15T08:00:00Z", -3, true, target, 64.2m, topFix, ownTarget,
-            engagement, engagementBand, engagement is null ? null : "2026-12-14");
+        new("Any name", score, band, score is null && band is null ? null : "2026-12-15T08:00:00Z", -3, true, target, 64.2m, topFix, ownTarget,
+            engagement, engagementBand, engagement is null ? null : "2026-12-14", id);
 
     private static (WebApplicationFactory<Program> App, InMemoryStore Store, string Id, string Name) Isolated(WebApplicationFactory<Program> factory)
     {
@@ -40,9 +40,9 @@ public sealed class OrbitIndicatorsTests(WebApplicationFactory<Program> factory)
     [Fact]
     public async Task Shows_orbits_saved_health_as_it_is()
     {
-        var (app, store, id, name) = Isolated(factory);
-        await using var _ = app;
-        store.OrbitIndicatorRows = [Row(name)];
+        var (app, store, id, _) = Isolated(factory);
+        await using var __ = app;
+        store.OrbitIndicatorRows = [Row(id)];
 
         var got = (await Client(app, "ReadOnly").GetFromJsonAsync<JsonObject>($"/api/accounts/{id}/orbit"))!;
 
@@ -60,11 +60,11 @@ public sealed class OrbitIndicatorsTests(WebApplicationFactory<Program> factory)
     }
 
     [Fact]
-    public async Task Matches_orbits_customer_by_name_ignoring_case()
+    public async Task Matches_orbits_reading_by_account_id_not_name()
     {
         var (app, store, id, name) = Isolated(factory);
         await using var _ = app;
-        store.OrbitIndicatorRows = [Row("someone else", score: 10, band: "red"), Row("  " + name.ToUpperInvariant() + " ", score: 81, band: "green")];
+        store.OrbitIndicatorRows = [Row("someone-else", score: 10, band: "red") with { CustomerName = name }, Row(id.ToUpperInvariant(), score: 81, band: "green")];
 
         var got = (await Client(app, "Consultant").GetFromJsonAsync<JsonObject>($"/api/accounts/{id}/orbit"))!;
 
@@ -76,7 +76,7 @@ public sealed class OrbitIndicatorsTests(WebApplicationFactory<Program> factory)
     {
         var (app, store, id, _) = Isolated(factory);
         await using var __ = app;
-        store.OrbitIndicatorRows = [Row("Not this account")];
+        store.OrbitIndicatorRows = [Row("not-this-account")];
 
         var got = (await Client(app, "Consultant").GetFromJsonAsync<JsonObject>($"/api/accounts/{id}/orbit"))!;
 
