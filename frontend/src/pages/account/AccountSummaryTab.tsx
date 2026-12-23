@@ -1,0 +1,216 @@
+import { ActivitiesCard } from '../../components/ActivitiesCard';
+import { AccountContactsCard } from '../../components/AccountContactsCard';
+import { CommentThread } from '../../components/CommentThread';
+import type { TableControls } from '../../components/useTableControls';
+import { useSamSyncData } from '../../context/SamSyncDataContext';
+import { locationAfterPlatformChange, locationsFor, PLATFORMS, selectOptions } from '../../data/accountFieldOptions';
+import { Account, AccountContact } from '../../types';
+
+interface Props {
+  account: Account;
+  draft: Account;
+  patch: (fields: Partial<Account>) => void;
+  canWrite: boolean;
+  itxmNames: string[];
+  contactTable: TableControls<AccountContact>;
+  onHotChange: (mode: 'on' | 'off') => void;
+  onAddContact: () => void;
+  onEditContact: (contact: AccountContact) => void;
+}
+
+/** 3-column account summary: details, activities and notes, contacts. */
+export function AccountSummaryTab({ account, draft, patch, canWrite, itxmNames, contactTable, onHotChange, onAddContact, onEditContact }: Props) {
+  const { notes, addNote, deleteNote } = useSamSyncData();
+  const myNotes = notes.filter((n) => n.entityType === 'Account' && n.entityId === account.id);
+  return (
+    <div className="summary-3col">
+      {/* Column 1: Account Information */}
+      <div className="card">
+        <div className="card-header">
+          <h3>Account Information</h3>
+        </div>
+        <div className="card-body">
+          <div className="form-grid">
+            <div className="form-group full">
+              <label htmlFor="acc-account-name">Account Name *</label>
+              <input id="acc-account-name"
+                className="input"
+                disabled={!canWrite}
+                value={draft.name}
+                onChange={(e) => patch({ name: e.target.value })}
+              />
+            </div>
+            <div className="form-group">
+              <label htmlFor="acc-customer-type">Customer Type</label>
+              <select id="acc-customer-type"
+                className="select"
+                disabled={!canWrite}
+                value={draft.customerType}
+                onChange={(e) =>
+                  patch({ customerType: e.target.value as Account['customerType'] })
+                }
+              >
+                <option value="Platform">Platform</option>
+                <option value="Intelligence">Intelligence</option>
+                <option value="Consultancy only">Consultancy only</option>
+              </select>
+            </div>
+            <div className="form-group">
+              <label htmlFor="acc-platform">Platform</label>
+              <select
+                id="acc-platform"
+                className="select"
+                disabled={!canWrite}
+                value={draft.platform}
+                onChange={(e) =>
+                  patch({
+                    platform: e.target.value,
+                    platformLocation: locationAfterPlatformChange(e.target.value, draft.platformLocation),
+                  })
+                }
+              >
+                <option value="">Select a platform</option>
+                {selectOptions(PLATFORMS, draft.platform).map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="form-group">
+              <label htmlFor="acc-platform-location">Platform Location</label>
+              <select
+                id="acc-platform-location"
+                className="select"
+                disabled={!canWrite || locationsFor(draft.platform).length === 0}
+                value={draft.platformLocation}
+                onChange={(e) => patch({ platformLocation: e.target.value })}
+              >
+                <option value="">
+                  {locationsFor(draft.platform).length === 0 ? 'Not applicable' : 'Select a location'}
+                </option>
+                {selectOptions(locationsFor(draft.platform), draft.platformLocation).map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="form-group">
+              <label htmlFor="acc-account-manager">Account Manager</label>
+              <input id="acc-account-manager"
+                className="input"
+                disabled={!canWrite}
+                value={draft.accountManager}
+                onChange={(e) => patch({ accountManager: e.target.value })}
+              />
+            </div>
+            <div className="form-group">
+              <label htmlFor="acc-itxm">ITXM Specialist</label>
+              <select
+                id="acc-itxm"
+                className="select"
+                disabled={!canWrite}
+                value={draft.itxmSpecialist}
+                onChange={(e) => patch({ itxmSpecialist: e.target.value })}
+              >
+                <option value="">Not assigned</option>
+                {selectOptions(itxmNames, draft.itxmSpecialist, 'not on the list').map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="form-group">
+              <label htmlFor="acc-renewal-date">Renewal Date</label>
+              <input id="acc-renewal-date"
+                className="input"
+                type="date"
+                disabled={!canWrite}
+                value={draft.renewalDate ?? ''}
+                onChange={(e) => patch({ renewalDate: e.target.value })}
+              />
+            </div>
+            <div className="form-group">
+              <label htmlFor="acc-device-count">Device Count</label>
+              <input id="acc-device-count"
+                className="input"
+                type="number"
+                disabled={!canWrite}
+                value={draft.deviceCount}
+                onChange={(e) => patch({ deviceCount: Number(e.target.value) })}
+              />
+            </div>
+            <div className="form-group">
+              <label htmlFor="acc-servicenow-id">ServiceNow ID</label>
+              <input id="acc-servicenow-id"
+                className="input"
+                disabled={!canWrite}
+                value={draft.serviceNowId ?? ''}
+                onChange={(e) => patch({ serviceNowId: e.target.value })}
+              />
+            </div>
+            <div className="form-group">
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <input
+                  type="checkbox"
+                  disabled={!canWrite}
+                  checked={draft.isManagedService}
+                  onChange={(e) => patch({ isManagedService: e.target.checked })}
+                />
+                Is Managed Service
+              </label>
+            </div>
+            <div className="form-group">
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <input
+                  type="checkbox"
+                  disabled={!canWrite}
+                  checked={draft.isHotCustomer}
+                  onChange={(e) => {
+                    // Going HOT asks why; coming off HOT asks how it was resolved. Undo a change not yet saved without asking.
+                    if (e.target.checked === account.isHotCustomer) patch({ isHotCustomer: e.target.checked, hotReason: account.hotReason, hotResolution: undefined });
+                    else onHotChange(e.target.checked ? 'on' : 'off');
+                  }}
+                />
+                Is HOT Customer
+              </label>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Column 2: Activities, then Timeline & Attachments */}
+      <div>
+      <ActivitiesCard key={account.id} accountId={account.id} canWrite={canWrite} />
+      <div className="card">
+        <div className="card-header">
+          <h3>Notes ({myNotes.length})</h3>
+        </div>
+        <div className="card-body">
+          <CommentThread
+            entityType="Account"
+            entityId={account.id}
+            notes={myNotes}
+            onAddNote={addNote}
+            onDeleteNote={deleteNote}
+            canWrite={canWrite}
+          />
+        </div>
+      </div>
+      </div>
+
+      {/* Column 3: Primary Contact + Contacts Subgrid */}
+      <div>
+        <AccountContactsCard
+          key={account.id}
+          table={contactTable}
+          canWrite={canWrite}
+          onAdd={onAddContact}
+          onEdit={onEditContact}
+        />
+      </div>
+    </div>
+  );
+}
