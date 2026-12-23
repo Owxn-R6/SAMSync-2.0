@@ -276,7 +276,7 @@ export const RELEASE_NOTES: ReleaseNote[] = [
   { status: 'Pending release', title: 'Stronger sign-in tokens and admin requests', detail: 'Each kind of token is signed with its own key, and Admin console changes require a request header. Reload any open console after deploying.' },
   { status: 'Pending release', title: 'Error screen and unsaved-changes warning', detail: 'A "Something went wrong" screen with Reload, a warning before closing a tab with unsaved changes, and clearer copy and attach buttons.' },
   { status: 'Pending release', title: 'Comment times and case number', detail: 'Comment times show in your local time, and a case has a button to copy its number.' },
-  { status: 'Pending release', title: 'Monitoring', detail: 'Azure alerts, a warning before the daily log cap (0.5 GB in dev) and an Application Insights resource. No app telemetry is sent to it yet.' },
+  { status: 'Pending release', title: 'Monitoring', detail: 'Azure alerts and a warning before the daily log cap (0.5 GB in dev). No app telemetry yet: the unused Application Insights resource was removed.' },
   { status: 'Pending release', title: 'Engines and deploy scripts', detail: 'The automation and notification engines can run as several replicas, and deploy scripts pass secrets to az through short-lived files.' },
   { status: 'Released', title: 'AI case summaries and categories', detail: 'Optional, controlled from the Admin console Overview with a daily limit.' },
   { status: 'Released', title: 'Live / demo data switch', detail: 'Demo data lives in a separate database.' },
@@ -623,7 +623,7 @@ export const DEV_VS_ENTERPRISE: DevEnterpriseRow[] = [
     capability: 'Azure Resource Group & Region',
     devFree: 'rg-samsync-orbit-dev-eu (North Europe)',
     enterprise: 'Dedicated prod/ent RG + VNet integration',
-    notes: 'Private endpoints toggle via enablePrivateEndpoints.',
+    notes: 'Private endpoints are not built yet: they need VNet integration first.',
   },
   {
     capability: 'Network & IP Allowlisting',
@@ -835,7 +835,7 @@ foreach ($app in "ca-admin-dev", "ca-samsync-site-dev", "ca-orbit-site-dev") {
     id: 'release-order',
     category: 'Deploy & Build',
     title: 'Release Order: Database Scripts, Settings, Then Images',
-    description: 'infra/deploy.ps1 does the release in order for dev, test or prod: checks the images exist, previews, dry-runs the database on live and demo, runs new scripts, pins every app and job to the commit, runs smoke checks and prints the rollback command. It changes nothing without -Apply, and never generates or changes a secret. Add -Infrastructure to apply main.bicep as well: read the what-if first. Never use deploy-dev.ps1 on a running environment.',
+    description: 'infra/deploy.ps1 does the release in order for dev, test or prod: checks the images exist, previews, dry-runs the database on live and demo, runs new scripts, pins every app and job to the commit, runs smoke checks and prints the rollback command. It changes nothing without -Apply, and never generates or changes a secret. Add -Infrastructure to apply main.bicep as well: read the what-if first.',
     language: 'PowerShell 5.1',
     code: `$tag = "sha-<commit>"
 # Preview
@@ -939,5 +939,6 @@ Push-Location admin-frontend; npm.cmd run build; Pop-Location
 Push-Location frontend; npm.cmd test; npm.cmd run lint; npm.cmd run build; Pop-Location
 $env:POSTGRES_ADMIN_PASSWORD = 'local-bicep-check'
 az bicep build --file infra/main.bicep --stdout | Out-Null
-az bicep build-params --file infra/dev-free.bicepparam --stdout | Out-Null
-az bicep build-params --file infra/enterprise.bicepparam --stdout | Out-Null`;
+az bicep build-params --file infra/env/dev.bicepparam --stdout | Out-Null
+az bicep build-params --file infra/env/test.bicepparam --stdout | Out-Null
+az bicep build-params --file infra/env/prod.bicepparam --stdout | Out-Null`;
