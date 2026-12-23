@@ -77,7 +77,7 @@ public static class OrbitWeb
                 var made = new OrbitStore(saving, signIn, setting("ORBIT_FIRST_ADMIN")) { AdminSite = Https(setting("ORBIT_ADMIN_SITE")), SamSyncSite = Https(setting("ORBIT_SAMSYNC_SITE")) };
                 if (from != null) { var feed = new SamSyncCustomers(from); feeds.Add(feed); made.SamSync = feed; }   // SAMSync's customers, read every 5 minutes. Only reads
                 // CAREFUL: practice cases are never raised next to SAMSync's real customers. There a case is only saved for review, never sent (issue #21)
-                if (from != null) made.NotSent = new NotSentList(from).Add;
+                if (from != null) { made.NotSent = new NotSentList(from).Add; made.Automatic = () => AutoRaiseRules.Read(from); }   // by itself only when an admin has switched it on (db/069)
                 else made.Cases = MadeUpServiceNow.Practice(engineFolder);
                 return made;
             };
@@ -94,14 +94,15 @@ public static class OrbitWeb
             var stores = demoStore == null ? new[] { store } : new[] { store, demoStore };
             var following = new Timer(_ => { foreach (var one in stores) { try { one.FollowCases(DateTime.UtcNow); } catch (Exception) { } } }, null, TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(5));
             app.Lifetime.ApplicationStopping.Register(() => following.Dispose());
-            // Issue #91: scores the Snow Atlas readings the connector platform stored, every 15 minutes. Only once per reading
+            // Issue #91: scores the Snow Atlas readings the connector platform stored, every 15 minutes. Only once per reading. Then raises cases for new problems, if that's switched on
             if (open != null)
             {
                 var scorer = new OrbitEngine(engineFolder);
+                Action<OrbitStore, Npgsql.NpgsqlDataSource> take = (one, from) => { try { one.TakeStored(StoredReadings.Read(from), scorer.ScoreStored, DateTime.UtcNow); one.RaiseNew(DateTime.UtcNow); } catch (Exception) { } };
                 var stored = new Timer(_ =>
                 {
-                    try { store.TakeStored(StoredReadings.Read(open), scorer.ScoreStored, DateTime.UtcNow); } catch (Exception) { }
-                    if (demoStore != null) try { demoStore.TakeStored(StoredReadings.Read(demoOpen), scorer.ScoreStored, DateTime.UtcNow); } catch (Exception) { }
+                    take(store, open);
+                    if (demoStore != null) take(demoStore, demoOpen);
                 }, null, TimeSpan.FromMinutes(2), StoredReadings.Every);
                 app.Lifetime.ApplicationStopping.Register(() => stored.Dispose());
             }

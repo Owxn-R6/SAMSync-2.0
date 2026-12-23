@@ -13,6 +13,7 @@ static class Program
     static int Main()
     {
         StoreTests.Run();
+        AutoRaiseTests.Run();
         EngineTests.Run();
         WebTests.Run();
         SamSyncTests.Run();

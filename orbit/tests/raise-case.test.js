@@ -22,30 +22,10 @@ const run = (code, more) => { Object.assign(page, more); return vm.runInContext(
 const demo = JSON.parse(read('web', 'data', 'tech-health.json')), who = (x, more) => ({ n: x.name, th: x, contacts: [['Priya Shah', 'IT Asset Manager']], ...more }), draft = (c, f) => plain(run('caseDraft(c0, f0)', { c0: c, f0: f }));
 
 /* ---------- every kind of problem, and what a customer must never be told ---------- */
-const T = '2026-12-12T22:20:55Z', reading = (more) => ({ name: 'Northwind Traders', score: 66, band: 'amber', target: 70, days: 7, devices: 923, reporting: 526, reportingPct: 57, old90: 22, platform: 'Snow Atlas', checkedAt: T, latestExtender: '26.2.0', extenders: [], connectors: [], agentVersions: [], parts: [], ...more });
-const ext = (status, more) => ({ extenders: [{ name: 'NW-EXT-MAN', status, release: '25.4.0', lastHeartbeat: '2026-12-12T19:20:50Z', ...more }] }), con = (more) => ({ connectors: [{ name: 'Azure (Production)', type: 'Azure', kind: 'SaaS / cloud', settings: 'Verified', sync: 'Finished', lastSync: '2026-12-10T00:20:50Z', message: {}, ...more }] });
-const ver = (version, devices, support, supportLabel, current = null) => ({ version, devices, pct: 5, current, support, supportLabel }), ENDING = 'End of life since 30 Sep 2026; support ends 31 Dec 2026 (in 19 days)';
-const agents = { agentVersions: [ver('26.1', 169, 'supported', 'Supported', 'current'), ver('7.4', 153, 'supported', 'Supported', 'one behind'), ver('7.2', 197, 'supported', 'Supported', 'old'), ver('6.8', 160, 'ending', ENDING), ver('7.3 (Unix)', 50, 'ending', ENDING), ver('5.2', 1, 'unsupported', 'Out of support')] };
-const fix = (key, text, level = 'red', title = text) => ({ key, text, title, level, points: 11 });
-const EVERY = [
-  ['a stopped Extender', ext('Stopped with error'), fix('extender|NW-EXT-MAN', 'Extender NW-EXT-MAN is stopped with error: restart it and check its log.')],
-  ['one with a warning', ext('Running with warning'), fix('extender|NW-EXT-MAN', 'Extender NW-EXT-MAN is running with warning: check its log.', 'amber')],
-  ['one that went quiet', ext('Running', { lastHeartbeat: '2026-12-04T04:20:50Z' }), fix('extender|NW-EXT-MAN', 'Extender NW-EXT-MAN is running, last heartbeat 8 days ago: restart it and check its log.')],
-  ['one ORBIT knows nothing about', { extenders: [{ name: 'NW-EXT-MAN', status: 'Unknown', release: '?' }], latestExtender: null }, fix('extender|NW-EXT-MAN', 'Extender NW-EXT-MAN is not reporting: restart it and check its log.')],
-  ['an Extender behind on releases', ext('Running'), fix('extender-release|NW-EXT-MAN', 'Extender NW-EXT-MAN is on 25.4.0, 2 releases behind 26.2.0: upgrade it.', 'amber')],
-  ['a failed connector', con({ sync: 'Connection failure', message: 'Connection failure: 401 Unauthorized.' }), fix('connector|Azure (Production)', 'Connector Azure (Production): sync failing.')],
-  ['one that is only late', con(), fix('connector|Azure (Production)', 'Connector Azure (Production): last sync 2 days ago.', 'amber')],
-  ['one that never synced', con({ lastSync: null, sync: '', settings: '' }), fix('connector|Azure (Production)', 'Connector Azure (Production): never synced.')],
-  ['one they host', con({ kind: 'Container', sync: 'Running with warning', settings: '', lastSync: null }), fix('connector|Azure (Production)', 'Connector Azure (Production): Running with warning.', 'amber')],
-  ['older agents', agents, fix('agents|older', '350 devices are on an older (still supported) Snow agent: roll out 26.1.', 'amber')],
-  ['agents losing support', agents, fix('agents|6.x', '160 devices (17.3%) are on agent 6.x: end of life since 30 Sep 2026. Upgrade them to 26.1.')],
-  ['Unix agents', agents, fix('agents|7.x (Unix)', '50 devices (5.4%) are on agent 7.x (Unix): end of life since 30 Sep 2026. Upgrade them to 26.1.')],
-  ['agents out of support', agents, fix('agents|5.x and older', '1 devices (0.1%) are on agent 5.x and older: out of support. Upgrade them to 26.1.')],
-  ['coverage', {}, fix('coverage|inventory', 'Only 57% of active devices have reported in 7 days, below the 70% target.', 'red', 'Inventory coverage 57% is below the 70% target')],
-  ['coverage above the target', { reporting: 800, reportingPct: 86 }, fix('coverage|unscanned', '123 devices have not reported.', 'info')],
-  ['nothing arriving', ext('Running'), fix('arriving|scans', 'No new scans for 4 days: check the Extender and the agents are sending inventory.', 'red', 'No new inventory scans for 4 days')],
-  ['housekeeping', {}, fix('housekeeping|old90', '22 devices not seen for 90+ days are still in the estate: archive or delete them.', 'info')],
-];
+// The problems, and the words each one gets, are in case-words.json, because ORBIT's service writes the same cases when it raises one by itself. KEEP IN STEP: CaseWords.cs, which AutoRaiseTests.cs checks against the same file.
+// Changed the words here on purpose? Run node tests/raise-case.test.js --write, read what changed in the file, then change CaseWords.cs to match
+const SAME = JSON.parse(read('tests', 'case-words.json')), reading = (more) => ({ ...SAME.reading, score: 66, band: 'amber', parts: [], ...more }), fix = (key, text, level = 'red', title = text) => ({ key, text, title, level, points: 11 });
+const EVERY = SAME.examples.map((v) => [v.say, v.reading, fix(v.problem.key, v.problem.text, v.problem.level)]), named = (v) => [v.contact === undefined ? SAME.contact : v.contact].filter(Boolean).map((n) => [n, 'IT Asset Manager']);
 const HEALTH = /health|score|\bband\b|\bpoints?\b|\b(?:red|amber|green)\b|\d ?\/ ?100|critical/i, OURS = /\btarget\b|70%|below/i, EMPTY = /\?|unknown|undefined|\bnull\b|\bNaN\b|\[object|never|\bnot reporting\b|—|Invalid Date|: *\n|: *$/im;
 const right = (d, say, c) => {
   for (const [part, text] of [['subject', d.short], ['message', d.msg], ['notes', d.desc]]) assert(!HEALTH.test(text), `${say}: their health is in the ${part}: ${HEALTH.exec(text)}`);
@@ -54,7 +34,15 @@ const right = (d, say, c) => {
   assert(/^(Hi \S+|Hello),\n\n/.test(d.msg) && d.msg.includes("\n\nWhat we'll do\n") && d.msg.includes('\n\nWhat we need from you\n') && d.msg.endsWith('\n\nRaised from ORBIT by Alex Reed, SAM Technical, Softcat.'), `${say}: laid out like all the others`);
   assert(d.short.endsWith(` – ${c.n}`) && d.short.length <= 160 && d.msg.length <= 4000 && d.kind !== 'Snow Atlas', `${say}: a subject of its own, and short enough for ServiceNow`);
 };
-for (const [say, more, f] of EVERY) { const c = who(reading(more)); right(draft(c, f), say, c); if (process.argv.includes('--show')) console.log(`\n=== ${say}\n${draft(c, f).short}\n\n${draft(c, f).msg}\n--- notes\n${draft(c, f).desc}`); }
+const SIGNED = '\n\nRaised from ORBIT by Alex Reed, SAM Technical, Softcat.', NOTED = /\nRaised from ORBIT by Alex Reed \(SAM Technical\) on \d{1,2} \w{3,4} \d{4}, \d\d:\d\d\.$/;
+SAME.examples.forEach((v, i) => { const [say, more, f] = EVERY[i], c = who(reading(more), { contacts: named(v) }), d = draft(c, f); right(d, say, c);
+  // The last line of each says who raised it, so it's the only part that isn't the same
+  assert(d.msg.endsWith(SIGNED) && NOTED.test(d.desc), `${say}: signed`);
+  const words = { subject: d.short, category: d.kind, priority: d.priority, contact: d.contact, message: d.msg.slice(0, -SIGNED.length).split('\n'), notes: d.desc.replace(NOTED, '').split('\n') };
+  if (process.argv.includes('--write')) v.words = words; else eq(words, v.words, `${say}: the words in case-words.json`); });
+if (process.argv.includes('--write')) { const j = JSON.stringify, list = (l) => `[\n${l.map((s) => `        ${j(s)}`).join(',\n')} ]`;
+  fs.writeFileSync(path.join(__dirname, 'case-words.json'), `{\n  "about": ${j(SAME.about)},\n  "reading": ${j(SAME.reading)},\n  "contact": ${j(SAME.contact)},\n  "examples": [\n${SAME.examples.map((v) => `    { "say": ${j(v.say)},${v.contact === undefined ? '' : ` "contact": ${j(v.contact)},`}\n      "reading": ${j(v.reading)},\n      "problem": ${j(v.problem)},
+      "words": { "subject": ${j(v.words.subject)}, "category": ${j(v.words.category)}, "priority": ${j(v.words.priority)}, "contact": ${j(v.words.contact)},\n      "message": ${list(v.words.message)},\n      "notes": ${list(v.words.notes)} } }`).join(',\n')}\n  ]\n}\n`); }
 demo.customers.forEach((x) => x.fixes.forEach((f) => { const c = who(x); right(draft(c, f), `${x.name} ${f.key}`, c); }));
 // A kind of problem TechHealth.cs can find, but this file has no words for, would send the customer something vague
 const engine = read('src', 'Orbit.Core', 'TechHealth.cs'), kinds = [...new Set([...engine.replace(/Has\([^"]*"[^"]*"\)/g, '').matchAll(/"([a-z][a-z-]*)\|/g)].map((m) => m[1]))].sort(), tried = [...new Set(EVERY.map((v) => v[2].key.split('|')[0]))].sort();
@@ -109,6 +97,15 @@ page.ME.home = 'cjt'; assert(draft(who(reading()), EVERY[13][2]).msg.endsWith('A
   page.ME.raw.notSent = true; assert(run('readyCard()').includes('Nothing is sent to ServiceNow yet'), 'next to SAMSync the list says nothing is sent'); form = null;
   run("openRaise('Small', 'connector|A', true)"); assert(form.innerHTML.includes('Nothing is sent to ServiceNow yet'), 'and so does the form');
   run("doRaise('Small', 'connector|A')"); await new Promise(setImmediate); assert(part('#raisewrap .rmodal').innerHTML.includes('Saved for Small') && !run('readyCustomers()').some((r) => r.c.n === 'Small'), 'and it is called saved, not raised');
+
+  /* ---------- the ones ORBIT raised by itself, and the ones only saved for review ---------- */
+  const ss = cust('Beside', 's', fx('connector|A', 'red', 5), fx('connector|B', 'red', 4), fx('connector|C', 'red', 3)); ss.ss = { asked: [{ issue: 'connector|A', at: 'x', auto: true }, { issue: 'connector|B', at: 'x', auto: false }] };
+  run('TH = t0', { t0: { customers: [ss.th] }, custs: [ss] }); const note = (key) => plain(run('caseNote(c0, k0)', { c0: ss, k0: key }));
+  eq([note('connector|A'), note('connector|B'), note('connector|C')], [['Raised automatically by ORBIT and saved for review 2d ago. Not sent to ServiceNow yet', ''], ['Saved for review 2d ago. Not sent to ServiceNow yet', ''], null], 'What to fix says a problem is on the list, and whether ORBIT put it there by itself');
+  eq(plain(run('readyCustomers()[0].fixes.map((f) => f.key)')), ['connector|C'], 'and Ready to raise leaves those out, even after the page is opened again');
+  run("openRaise('Beside', 'connector|A')"); assert(form.innerHTML.includes('This one takes its place.'), 'somebody can still raise their own, and the form says it replaces the one saved'); form = null;
+  eq([run('raisedBy({ auto: true })'), run('raisedBy({ issue: "x" })')], ['raised automatically by ORBIT', 'raised from ORBIT'], 'a case says which it was too');
+  assert(run('caseLine({ number: "CS1", state: "New", auto: true })')[0].includes('raised automatically by ORBIT'), 'also in What to fix');
   page.may = false; eq(run('readyCard()'), '', 'nobody who can not raise a case sees the list');
   console.log('Case wording and Ready to raise checks passed');
 })().catch((e) => { console.error(e); process.exit(1); });

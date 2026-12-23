@@ -1,14 +1,15 @@
 // SAM Technical: the cases ORBIT has written and nobody has raised yet
-/* ORBIT writes a case by itself for every red or amber problem that has no case (caseDraft in raise-case.js), worst first. It never raises one: somebody opens it, reads it and presses the button,
+/* ORBIT writes a case for every red or amber problem that has no case (caseDraft in raise-case.js), worst first. This page never raises one: somebody opens it, reads it and presses the button,
    one at a time. There's no "raise all" on purpose, because each one is an email to a customer (Rob, 23 Dec 2026).
+   An admin can let ORBIT raise new problems by itself (RaiseNew in OrbitStore.cs, off for now). Those leave this list. Whatever it isn't sure about, or a daily limit holds back, stays here for a person.
    One row per customer, however many problems they have, so a customer with ten doesn't fill the list */
-const READY_SAVED = new Set();   // next to SAMSync a request is only saved for review, so ORBIT has no case to show for it. The ones saved since the page opened are left out here
+const READY_SAVED = new Set();   // next to SAMSync a request is only saved for review, so ORBIT has no case to show for it. askedFor leaves those out, once the service has read them back (up to 5 minutes). Until then, these are the ones saved here
 const readyId = (n, key) => n + '\n' + key;
 // Everyone with a case waiting: [{ c the customer, x their reading, ok can they be raised?, fixes their problems, worst first }]. Ones with no ServiceNow ID can't be raised yet, so they come last
 function readyCustomers() {
   if (!TH || !canRaise()) return [];
   const worst = (a, b) => FIX_RANK[a.level] - FIX_RANK[b.level] || (b.points || 0) - (a.points || 0), at = new Map(allCust().map((c) => [c.n, c]));
-  const l = TH.customers.map((x) => { const c = at.get(x.name); return { c, x, ok: !!x.serviceNowSysId, fixes: c ? (x.fixes || []).filter((f) => f.key && (f.level === 'red' || f.level === 'amber') && !READY_SAVED.has(readyId(c.n, f.key)) && mayRaise(c, f.key)).sort(worst) : [] }; });
+  const l = TH.customers.map((x) => { const c = at.get(x.name); return { c, x, ok: !!x.serviceNowSysId, fixes: c ? (x.fixes || []).filter((f) => f.key && (f.level === 'red' || f.level === 'amber') && !READY_SAVED.has(readyId(c.n, f.key)) && !askedFor(c, f.key) && mayRaise(c, f.key)).sort(worst) : [] }; });
   return l.filter((r) => r.fixes.length).sort((a, b) => b.ok - a.ok || worst(a.fixes[0], b.fixes[0]) || b.fixes.length - a.fixes.length || a.c.n.localeCompare(b.c.n));
 }
 // The same, one after another, for "Open the next one": a customer's problems stay together

@@ -11,6 +11,10 @@ function caseFor(c, key) {
   const sn = snHas(c).find((k) => k.issue === key); if (sn) return sn;
   const r = (RAISED[c.n] || {})[key]; return r && r.id ? { ...r, local: true } : null;   // no id: made up by the prototype, before ORBIT could raise any
 }
+// One that has been asked for and has no case to show yet, because next to SAMSync it's only saved for review. The service says which (Asked in SamSyncCustomers.cs): { issue, at, auto: ORBIT raised it by itself }
+// It doesn't stop somebody raising it: that puts their words in place of the ones saved
+const askedFor = (c, key) => (key && c.ss && (c.ss.asked || []).find((a) => a.issue === key)) || null;
+const raisedBy = (k) => (k.auto ? 'raised automatically by ORBIT' : 'raised from ORBIT');
 // Does this case stop another being raised? Open ones do, and ones that have just closed, until a reading says whether it worked. KEEP IN STEP: Holds in OrbitStore.cs
 const raisedHolds = (k) => !!k && (!k.local || !k.closedAt || (k.check === 'waiting' && Date.now() - new Date(k.closedAt) < 2 * 864e5));
 const mayRaise = (c, key) => !raisedHolds(caseFor(c, key));
@@ -21,16 +25,23 @@ const doneRaised = (n) => raisedFor(n).filter((k) => k.closedAt && (k.check !== 
 const CHECKED = { fixed: ['g', 'Fixed'], still: ['r', 'Still there'], waiting: ['', 'Not checked yet'] };
 // One line about a problem's case, for the What to fix list
 function caseLine(k) {
-  if (!k.closedAt) return [`${k.number} · ${k.state || 'New'}${k.local ? ' · raised from ORBIT' : ''}`, ''];
+  if (!k.closedAt) return [`${k.number} · ${k.state || 'New'}${k.local || k.auto ? ` · ${raisedBy(k)}` : ''}`, ''];
   return k.check === 'still' ? [`${k.number} closed, but the problem is still there`, 'bad'] : k.check === 'fixed' ? [`${k.number} fixed this before, and it's back`, 'bad'] : [`${k.number} closed. ORBIT checks whether it worked at the next reading`, ''];
 }
+// The same line, ready for the page: its case, or that one is saved for review. null when there's neither. [the HTML, how it looks]
+function caseNote(c, key) {
+  const k = caseFor(c, key), a = !k && askedFor(c, key), say = k && caseLine(k);
+  return k ? [caseSay(k, say), say[1]] : a ? [E(askedLine(a)), ''] : null;
+}
+const askedLine = (a) => `${a.auto ? 'Raised automatically by ORBIT and saved' : 'Saved'} for review ${ago(a.at)}. Not sent to ServiceNow yet`;
 // Closed cases on the customer's page, and whether each one really worked
 const doneCases = (c) => { const d = doneRaised(c.n); return d.length ? `<h4 class="casesub">Closed, raised from ORBIT</h4><div class="cases">${d.map((k) => { const [cl, w] = CHECKED[k.check] || CHECKED.waiting; return `<div class="case"><div class="t"><b>${E(k.number)}</b> ${E(k.title)}<small>closed ${ago(k.closedAt)} · <span class="pill ${cl}">${w}</span></small></div></div>`; }).join('')}</div>` : ''; };
 // The category each kind of problem gets in ServiceNow. The first half of the problem's key chooses it. These need checking against Softcat's real categories
 const KIND = { extender: 'Snow Atlas · Extender', 'extender-release': 'Snow Atlas · Extender upgrade', connector: 'Snow Atlas · Connector', agents: 'Snow Atlas · Agent upgrade', coverage: 'Snow Atlas · Inventory coverage', arriving: 'Snow Atlas · Data arriving', housekeeping: 'Snow Atlas · Housekeeping' };
 /* ---------- the words in a case ----------
    CAREFUL: customers read the subject and the message. They're told what's wrong, the facts, what we'll do and what we need from them. They're never told how they score:
-   no score, points, band or target (Rob, 23 Dec 2026). The score isn't in our own notes either, in case those are ever shared. tests/raise-case.test.js checks every kind of problem */
+   no score, points, band or target (Rob, 23 Dec 2026). The score isn't in our own notes either, in case those are ever shared. tests/raise-case.test.js checks every kind of problem
+   KEEP IN STEP: KIND above, and everything down to caseDraft, with CaseWords.cs, which writes the same case when ORBIT raises one by itself. tests/case-words.json has the exact words both must give */
 // What must never be in a case. Checked again when somebody presses Raise, because they can type anything
 const HUSH = /technical health|health (?:score|check)|\b\d{1,3} ?\/ ?100\b(?! ?(?:\/|mb))/i;
 // A time from a reading. One with no zone is UTC, as in ago() in shared/helpers.js. Null when there isn't one
@@ -95,7 +106,7 @@ function caseSays(x, f) {
   return { facts: [], subject: 'Something in your Snow Atlas needs a look', wrong: 'We found something in your Snow Atlas that needs a look.', doing: "We'll look into it and tell you what we find.", need: "Nothing yet. We'll let you know if that changes." };
 }
 // Writes the whole case from what ORBIT knows, ready to be checked: subject, message, notes, priority and contact. f is the problem: text, title, level, key.
-// It doesn't need the form, so it can be used anywhere. KEEP IT THAT WAY: Rob may want cases raised without one later, but for now a person checks every case first (23 Dec 2026)
+// It doesn't need the form, so it can be used anywhere. A person checks every one of these. When automatic raising is on (db/069, off for now), the service writes its own with CaseWords.cs
 function caseDraft(c, f) {
   const x = c.th, s = caseSays(x, f), kind = f.key.split('|')[0], has = (l) => (l || []).filter((v) => v[1]), list = (l, dot) => l.map(([a, b]) => `${dot}${a}: ${b}`).join('\n'), facts = has(s.facts), ours = facts.concat(has(s.ours));
   const team = (TEAMS.find((t) => t.k === ME.home) || {}).n || 'SAM Technical';   // Customer Journey can raise them too
@@ -109,19 +120,19 @@ const GROUPS = ['SAM Technical', 'SAM Intelligence'];
 // Their open ServiceNow cases, under the question about who spotted it, so whoever raises this can check before they answer. The ones ORBIT raised say so
 function theirCases(c) {
   const l = snHas(c); if (!l.length) return ''; const some = few(l);
-  return `<div class="rcases"><b>Their open cases</b>${some.map((k) => `<p>${c.ss ? ssCaseLink(k, E(k.number)) : snLink(k)} ${E(k.title || '')}${k.issue ? ' <small>raised from ORBIT</small>' : ''}</p>`).join('')}${some.length < l.length ? `<p><small>and ${l.length - some.length} more on their page</small></p>` : ''}</div>`;
+  return `<div class="rcases"><b>Their open cases</b>${some.map((k) => `<p>${c.ss ? ssCaseLink(k, E(k.number)) : snLink(k)} ${E(k.title || '')}${k.issue ? ` <small>${raisedBy(k)}</small>` : ''}</p>`).join('')}${some.length < l.length ? `<p><small>and ${l.length - some.length} more on their page</small></p>` : ''}</div>`;
 }
 // Has the customer raised one themselves that's still open? Then ORBIT can't say who spotted this first, so it asks. Team Day's biggest number counts the answers, so it's never guessed
 const theirOwn = (c) => snHas(c).some((k) => !k.issue);
 // Opens the form. A customer with no ServiceNow ID can be looked at, but not raised. ready: opened from the Ready to raise list, so it offers the next one afterwards (ready-to-raise.js)
 function openRaise(cn, key, ready) {
-  const c = find(cn), f = (c.th.fixes || []).find((v) => v.key === key); if (!f || !mayRaise(c, key)) return; const d = caseDraft(c, f), last = caseFor(c, key), x = c.th, ok = !!x.serviceNowSysId, asked = theirOwn(c);
+  const c = find(cn), f = (c.th.fixes || []).find((v) => v.key === key); if (!f || !mayRaise(c, key)) return; const d = caseDraft(c, f), last = caseFor(c, key), saved = !last && askedFor(c, key), x = c.th, ok = !!x.serviceNowSysId, asked = theirOwn(c);
   closeRaise(true); const el = document.createElement('div'); el.id = 'raisewrap';
   el.innerHTML = `<div class="scrim" data-act="raiseclose"></div><div class="rmodal" role="dialog" aria-label="Raise a ServiceNow case">
     <div class="card-h"><span class="tdot" style="background:#62d84e"></span><h3>Raise a ServiceNow case</h3><small>one problem, one case</small>
       <span class="sp"><span class="seg mini"><button class="on" data-act="raiseedit">Edit</button><button data-act="raiseprev">Preview</button></span></span></div>
     <div class="set redit"><div class="form">
-      ${last ? `<p class="fine">${E(caseLine(last)[0])}. This raises a new one.</p>` : ''}
+      ${last ? `<p class="fine">${E(caseLine(last)[0])}. This raises a new one.</p>` : saved ? `<p class="fine">${E(askedLine(saved))}. This one takes its place.</p>` : ''}
       <div class="row2"><label class="fld"><span>Company (account)</span><div class="ro">${ok ? `${E(x.serviceNowName)} · ${E(x.serviceNowId)}` : '<span style="color:var(--amber)">No ServiceNow ID: add it in Sources first</span>'}</div></label>
         ${c.contacts.length ? `<label class="fld"><span>Customer contact</span><select id="r-contact">${c.contacts.map((p, i) => `<option value="${i}">${E(p[0])}${p[1] ? ` · ${E(p[1])}` : ''}</option>`).join('')}</select></label>`
           : `<div class="fld"><span>Customer contact</span><div class="ro">No contact yet, so nobody is named on this case</div>${fromSamSync(c) ? '<small>You can add one on their account in SAMSync.</small>' : ''}</div>`}</div>

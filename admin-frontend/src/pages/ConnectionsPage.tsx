@@ -1100,6 +1100,9 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
                             No assignment group: none is configured on the ServiceNow cases dataset.
                           </div>
                         )}
+                        {payloadText(j.payloadJson, 'raised_automatically') === 'true' && (
+                          <div style={{ fontSize: 11.5, color: 'var(--muted)' }}>Raised automatically by ORBIT</div>
+                        )}
                         {payloadText(j.payloadJson, 'not_matched') && (
                           <div style={{ fontSize: 11.5, color: 'var(--red-fg)', maxWidth: 360 }}>
                             No single match in ServiceNow, so the name was kept: {payloadText(j.payloadJson, 'not_matched')}

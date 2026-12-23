@@ -161,17 +161,18 @@ describe('automatic raising (issue #21)', () => {
 });
 
 describe('the not sent list', () => {
-  it('says which names had no single match in ServiceNow', async () => {
+  it('says which names had no single match in ServiceNow, and which ones ORBIT raised by itself', async () => {
     const job = (id: string, payload: object) => ({ id, connectionId: 'c1', platformType: 'ServiceNow', sourceApp: 'orbit', operation: 'Create', status: 'NotSent', payloadJson: JSON.stringify(payload), retryCount: 0, maxRetries: 5 });
     serve((path) =>
       path.includes('outbound-jobs')
-        ? { jobs: [job('j1', { assignment_group: 'SAM Technical', not_matched: 'assignment_group, contact' }), job('j2', { assignment_group: 'b1' })] }
+        ? { jobs: [job('j1', { assignment_group: 'SAM Technical', not_matched: 'assignment_group, contact' }), job('j2', { assignment_group: 'b1', raised_automatically: 'true' })] }
         : { connections: [], accounts: [], datasets: [], logs: [], mappings: [] }
     );
     const host = await show(<ConnectionsPage onToast={() => undefined} />, '/connections?tab=operations');
     expect(host.textContent!.split('No single match in ServiceNow, so the name was kept: assignment_group, contact')).toHaveLength(2);
     expect(host.textContent!.split('No single match in ServiceNow')).toHaveLength(2);
     expect(host.textContent).not.toContain('No assignment group: none');
+    expect(host.textContent!.split('Raised automatically by ORBIT')).toHaveLength(2);
   });
 });
 

@@ -5,6 +5,7 @@ using System.Collections.Generic;
 public interface ISamSyncFeed
 {
     // The latest read, ready to send to the pages: v (goes up with every read), at, ok, error, access and customers. Null until the first read has finished
+    // Each customer's asked is the problems a case has been asked for, and access.asked whether ORBIT can read those. RaiseNew in OrbitStore.cs needs them too
     Dictionary<string, object> Latest { get; }
     // SAM Technical's last year or so, for Team Day only (TeamDay in OrbitStore.cs). Never sent with Latest. Null until it has been read. Each part is null when ORBIT can't read it:
     //   cases     their ServiceNow cases, open or not: [ServiceNow's id, the day it was opened, the day it was finished or ""]

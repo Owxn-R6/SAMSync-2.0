@@ -117,9 +117,13 @@ static class SamSyncTests
         Check("a Flexera case with no account belongs to the customer whose ServiceNow case gives its number, and is linked from it",
             fv.Count == 1 && (string)fv[0]["id"] == "v1" && (string)fsn[0]["refId"] == "v1" && av.Count == 1 && (string)av[0]["id"] == "v2" && ((List<Dictionary<string, object>>)ac["cases"]).Count == 0);
         var raised = Customers(new Dictionary<string, object> { { "customers", SamSyncCustomers.Build(accounts, contacts, products, ids, renewals, null, null, now, null, cases,
-            caseIssues: Rows(new object[] { "c1", "agents|stale" }, new object[] { "v2", null }))["customers"] } });
+            caseIssues: Rows(new object[] { "c1", "agents|stale", true }, new object[] { "v2", null, false }), asked: Rows(new object[] { "a1", "connector|CRM", t1, true }, new object[] { "a1", "coverage|inventory", t1, false }, new object[] { "a1", null, t1, false }))["customers"] } });
         var rc = (List<Dictionary<string, object>>)raised.First(c => Json.Str(c, "n") == "Fabrikam Ltd")["cases"]; var rv = (List<Dictionary<string, object>>)raised.First(c => Json.Str(c, "n") == "Alpine Ski House")["vcases"];
         Check("a case ORBIT raised carries the problem it was raised for, and the rest an empty one", (string)rc[0]["issue"] == "agents|stale" && (string)rv[0]["issue"] == "" && (string)fsn[0]["issue"] == "");
+        Check("and whether ORBIT raised it by itself", (bool)rc[0]["auto"] && !(bool)rv[0]["auto"] && !(bool)fsn[0]["auto"]);
+        Func<string, string> waits = n => string.Join("|", Json.List(raised.First(c => Json.Str(c, "n") == n), "asked").Select(a => Json.Str(a, "issue") + " " + Json.Str(a, "at") + " " + Json.Bool(a, "auto")));
+        Check("each customer has the problems a case was asked for, and when", waits("Fabrikam Ltd") == "connector|CRM 2026-12-14T10:00:00Z True|coverage|inventory 2026-12-14T10:00:00Z False" && waits("Alpine Ski House") == "");
+        Check("and access says when ORBIT can't read those", !(bool)((Dictionary<string, object>)only["access"])["asked"] && !fab.ContainsKey("asked"));
         Check("without the case table (not shared yet) customers still come, with no cases and access saying so",
             !Customers(only).Any(c => c.ContainsKey("cases")) && !(bool)((Dictionary<string, object>)only["access"])["cases"]);
         Check("SAMSync's consultants come too, with their team, and nameless ones don't", cons.Count == 2 && (string)cons[0][0] == "Carl Consultant" && (string)cons[0][1] == "SAM Technical" && (string)cons[1][1] == ""

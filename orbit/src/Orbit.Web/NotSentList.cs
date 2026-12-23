@@ -11,6 +11,7 @@ public sealed class NotSentList(NpgsqlDataSource open)
         // The same field names as SAMSync's requests (ServiceNowCaseFields.cs), and raised_by_team, found_at and found_by, which only Team Day reads (YearOrbit in SamSyncCustomers.cs). ServiceNow has no such fields and leaves them out
         var fields = new Dictionary<string, object> { { "short_description", c.Title }, { "category", c.Category }, { "priority", c.Priority.Substring(0, 1) }, { "assignment_group", c.Group },
             { "assigned_to", c.AssignedTo }, { "contact", c.Contact }, { "comments", c.Message }, { "work_notes", c.Notes }, { "correlation_id", "ORBIT|" + c.Issue }, { "raised_by_team", c.Team ?? "" }, { "found_at", c.FoundAt ?? "" }, { "found_by", c.First ?? "" } };
+        if (c.Automatic) fields["raised_automatically"] = "true";   // only there when ORBIT raised it by itself. Read by SamSyncCustomers.cs and the admin console's list. A person's request over the top of it takes this off
         try
         {
             using var ask = open.CreateCommand("SELECT platform.record_orbit_servicenow_request(@customer, @issue, @fields)");
