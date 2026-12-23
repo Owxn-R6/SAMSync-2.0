@@ -57,7 +57,6 @@ if (usePostgres)
     if (!string.IsNullOrWhiteSpace(demoConnection))
         builder.Services.AddSingleton(new Admin.Api.Controllers.DemoDatabase(() => new PlatformDbContext(
             new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(demoConnection).Options)));
-    builder.Services.AddHostedService<AdminSchemaBootstrapService>();
     builder.Services.AddHostedService<DocumentStudioSeederHostedService>();
     builder.Services.AddAuthentication(AdminSignedCookieAuthHandler.SchemeName)
         .AddScheme<AuthenticationSchemeOptions, AdminSignedCookieAuthHandler>(AdminSignedCookieAuthHandler.SchemeName, _ => { });

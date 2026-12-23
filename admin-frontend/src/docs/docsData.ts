@@ -899,7 +899,7 @@ export const REPO_MODULES: RepoModuleRow[] = [
   { path: 'backend/SamSyncOrbit.SharedData/', stack: '.NET 10 EF Core', responsibility: 'Shared entities, PlatformDbContext, snake_case digit overrides, IOutboundSyncDispatcher.' },
   { path: 'backend/SamSyncOrbit.Connectors/', stack: '.NET 10 Library', responsibility: 'IConnectorSecretStore (AES-GCM & Key Vault), OutboundUrlValidator (SSRF), ConnectorDatasetCatalog, adapters.' },
   { path: 'backend/SamSync.Automation/', stack: '.NET 10 Worker/API', responsibility: 'ConnectorSyncWorker, ConnectorUpsertPipeline, Force Test endpoints, RPM limiter, circuit breaker, outbound dispatch.' },
-  { path: 'backend/Admin.Api/', stack: '.NET 10 Web API', responsibility: 'Unified Admin Control Plane backend, cookie auth, impersonation issue, schema bootstrap, AutoEngine proxy.' },
+  { path: 'backend/Admin.Api/', stack: '.NET 10 Web API', responsibility: 'Unified Admin Control Plane backend, cookie auth, impersonation issue, AutoEngine proxy.' },
   { path: 'backend/SamSync.Api/', stack: '.NET 10 Web API', responsibility: 'SAMSync 2.0 domain API, shared page reads, read-only GET /api/connector-data, ServiceNow outbox enqueue.' },
   { path: 'orbit/src/Orbit.Web/', stack: '.NET 10 Web API', responsibility: 'ORBIT telemetry overlay read model, read-only GET /api/connector-data, ServiceNow case creation + dedupe.' },
   { path: 'backend/SamSync.Notifications/', stack: '.NET 10 Worker', responsibility: 'Outbox notification dispatcher triggered by internal engine wakeups.' },
