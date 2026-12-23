@@ -17,7 +17,7 @@
 @media (max-width: 900px) { .bh { grid-template-columns: 1fr; } .bh-side { align-items: flex-start; } .bh-moves { justify-items: start; text-align: left; } }
 
 /* ---------- Present: a full-screen ORBIT page ---------- */
-body.pr-open { overflow: hidden; } body.pr-open .mockflag { display: none; }
+body.pr-open { overflow: hidden; }
 .pr { position: fixed; inset: 0; z-index: 300; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; background: var(--bg); color: var(--text); user-select: none; animation: prin .3s var(--ease); }
 @keyframes prin { from { opacity: 0; } }
 .pr-top { display: flex; align-items: center; gap: 16px; padding: 22px clamp(24px, 3vw, 40px); }
