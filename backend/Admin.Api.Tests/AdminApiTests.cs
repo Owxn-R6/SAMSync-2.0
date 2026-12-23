@@ -23,6 +23,8 @@ namespace Admin.Api.Tests;
 public sealed class AdminApiTests(WebApplicationFactory<Program> factory) : IClassFixture<WebApplicationFactory<Program>>
 {
     private const string TestSigningKey = "test-signing-key-at-least-32-chars-0123456789";
+    // A demo store customer: Snow Atlas, Flexera One, CCO and Xensam connections need one (issue #402)
+    private const string DemoCustomer = "40000000-0000-0000-0000-000000000001";
 
     [Fact]
     public void ImpersonationHandoffTokens_validates_and_rejects_invalid_tokens()
@@ -303,6 +305,7 @@ public sealed class AdminApiTests(WebApplicationFactory<Program> factory) : ICla
 
         var createRes = await client.PostAsJsonAsync("/api/connections", new
         {
+            accountId = DemoCustomer,
             platformType = "SnowAtlas",
             displayName = "Test Snow Atlas",
             baseUrl = "https://westeurope.snowsoftware.io",
@@ -359,7 +362,7 @@ public sealed class AdminApiTests(WebApplicationFactory<Program> factory) : ICla
     public async Task Connections_accept_CCO_and_Xensam(string platformType, string baseUrl, string authMode)
     {
         var client = factory.CreateBrowserClient();
-        var createRes = await client.PostAsJsonAsync("/api/connections", new { platformType, displayName = $"{platformType} test", baseUrl, authMode, isEnabled = true });
+        var createRes = await client.PostAsJsonAsync("/api/connections", new { accountId = DemoCustomer, platformType, displayName = $"{platformType} test", baseUrl, authMode, isEnabled = true });
         Assert.Equal(HttpStatusCode.Created, createRes.StatusCode);
         var created = await createRes.Content.ReadFromJsonAsync<JsonObject>();
         Assert.Equal(platformType, (string?)created!["platformType"]);
@@ -378,6 +381,7 @@ public sealed class AdminApiTests(WebApplicationFactory<Program> factory) : ICla
         // Create FlexeraOne connection with BearerToken credentials
         var createRes = await client.PostAsJsonAsync("/api/connections", new
         {
+            accountId = DemoCustomer,
             platformType = "FlexeraOne",
             displayName = "Flexera One Prod",
             baseUrl = "https://api.flexera.com/fnms/v1",
@@ -409,6 +413,7 @@ public sealed class AdminApiTests(WebApplicationFactory<Program> factory) : ICla
         // Metadata-only PUT (omitting credentials) must preserve stored credentials
         var putMetaRes = await client.PutAsJsonAsync($"/api/connections/{connId}", new
         {
+            accountId = DemoCustomer,
             platformType = "FlexeraOne",
             displayName = "Flexera One Prod Renamed",
             baseUrl = "https://api.flexera.com/fnms/v1",
@@ -428,6 +433,7 @@ public sealed class AdminApiTests(WebApplicationFactory<Program> factory) : ICla
         // Metadata PUT with empty credential fields must also preserve stored credentials
         var putBlankCredsRes = await client.PutAsJsonAsync($"/api/connections/{connId}", new
         {
+            accountId = DemoCustomer,
             platformType = "FlexeraOne",
             displayName = "Flexera One Prod Renamed",
             baseUrl = "https://api.flexera.com/fnms/v1",
@@ -583,6 +589,7 @@ public sealed class AdminApiTests(WebApplicationFactory<Program> factory) : ICla
         // Create a SnowAtlas connection
         var createRes = await client.PostAsJsonAsync("/api/connections", new
         {
+            accountId = DemoCustomer,
             platformType = "SnowAtlas",
             displayName = "Demo Control Plane Atlas",
             baseUrl = "https://westeurope.snowsoftware.io",
