@@ -33,6 +33,7 @@ import {
 import { readOnlyByDefault } from './connectionDirection';
 import { regionFor, regionLabel, SnowAtlasStep } from './snowAtlas';
 import { ConnectionForm } from './ConnectionForm';
+import { AutomaticRaising } from './AutomaticRaising';
 import { ServiceNowCodes } from './ServiceNowCodes';
 import { PlatformDoors, Trail, VendorDoors } from './VendorCards';
 import { connectionState, isPlatform, platformFor, STATE_TEXT, vendorBySlug } from './vendors';
@@ -57,11 +58,11 @@ function formatTimestamp(iso: string | null | undefined): string {
   return d.toLocaleString();
 }
 
-function hasAssignmentGroup(payloadJson: string): boolean {
+function payloadText(payloadJson: string, field: string): string {
   try {
-    return !!(JSON.parse(payloadJson) as { assignment_group?: string }).assignment_group;
+    return (JSON.parse(payloadJson) as Record<string, string | undefined>)[field] ?? '';
   } catch {
-    return false;
+    return '';
   }
 }
 
@@ -820,6 +821,8 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
               )}
             </div>
           )}
+          {platform?.type === 'ServiceNow' &&
+            shown.map((c) => <AutomaticRaising key={c.id} connection={c} accounts={accounts} showName={shown.length > 1} />)}
         </div>
       )}
 
@@ -1092,9 +1095,14 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast }) => 
                           <summary>Payload</summary>
                           <pre style={{ fontSize: 11.5, whiteSpace: 'pre-wrap', maxWidth: 360 }}>{j.payloadJson}</pre>
                         </details>
-                        {j.status === 'NotSent' && j.operation === 'Create' && !hasAssignmentGroup(j.payloadJson) && (
+                        {j.status === 'NotSent' && j.operation === 'Create' && !payloadText(j.payloadJson, 'assignment_group') && (
                           <div style={{ fontSize: 11.5, color: 'var(--red-fg)', maxWidth: 360 }}>
                             No assignment group: none is configured on the ServiceNow cases dataset.
+                          </div>
+                        )}
+                        {payloadText(j.payloadJson, 'not_matched') && (
+                          <div style={{ fontSize: 11.5, color: 'var(--red-fg)', maxWidth: 360 }}>
+                            No single match in ServiceNow, so the name was kept: {payloadText(j.payloadJson, 'not_matched')}
                           </div>
                         )}
                         {!!j.unmapped?.length && (

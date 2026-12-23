@@ -1,13 +1,6 @@
 import { useEffect, useState } from 'react';
 import { adminApi, ApiError } from '../api/adminApi';
-
-const FIELDS = ['category', 'subcategory', 'state', 'priority'] as const;
-
-export interface ServiceNowCode {
-  field: string;
-  label: string;
-  code: string;
-}
+import { FIELDS, FoundCodes, foundMessage, missingCodes, ServiceNowCode } from './foundCodes';
 
 // Issue #21: which ServiceNow code each SAMSync label becomes. Empty until the codes are known.
 export function ServiceNowCodes({ onSaved }: { onSaved: () => void }) {
@@ -39,6 +32,20 @@ export function ServiceNowCodes({ onSaved }: { onSaved: () => void }) {
     }
   };
 
+  // Only adds rows to the table on screen: Save codes is still what saves them
+  const fillIn = async () => {
+    setSaving(true);
+    try {
+      const found = await adminApi.get<FoundCodes>('/api/servicenow-codes/found');
+      setRows((current) => [...current!, ...missingCodes(current!, found.mappings)]);
+      setMessage(foundMessage(missingCodes(rows!, found.mappings).length, found));
+    } catch (err) {
+      fail(err);
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
     <div className="card">
       <div className="card-header">
@@ -48,12 +55,21 @@ export function ServiceNowCodes({ onSaved }: { onSaved: () => void }) {
             The code ServiceNow uses for each SAMSync label. A label with no code is shown as it is, and flagged below.
           </p>
         </div>
-        <div style={{ display: 'flex', gap: 8 }}>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className="btn btn-sm"
+            disabled={!rows || saving}
+            onClick={() => void fillIn()}
+            title="Adds the priority and state codes found in the ServiceNow cases already brought in. Nothing is saved until you press Save codes."
+          >
+            Fill in from ServiceNow
+          </button>
           <button type="button" className="btn btn-sm" disabled={!rows} onClick={() => setRows([...rows!, { field: 'category', label: '', code: '' }])}>
             Add row
           </button>
           <button type="button" className="btn btn-sm btn-primary" disabled={!rows || saving} onClick={() => void save()}>
-            {saving ? 'Saving...' : 'Save codes'}
+            {saving ? 'Working...' : 'Save codes'}
           </button>
         </div>
       </div>
@@ -84,10 +100,10 @@ export function ServiceNowCodes({ onSaved }: { onSaved: () => void }) {
                   </select>
                 </td>
                 <td>
-                  <input aria-label={`SAMSync label, row ${i + 1}`} value={row.label} maxLength={200} onChange={(e) => change(i, { label: e.target.value })} />
+                  <input type="text" aria-label={`SAMSync label, row ${i + 1}`} value={row.label} maxLength={200} onChange={(e) => change(i, { label: e.target.value })} />
                 </td>
                 <td>
-                  <input aria-label={`ServiceNow code, row ${i + 1}`} value={row.code} maxLength={200} onChange={(e) => change(i, { code: e.target.value })} />
+                  <input type="text" aria-label={`ServiceNow code, row ${i + 1}`} value={row.code} maxLength={200} onChange={(e) => change(i, { code: e.target.value })} />
                 </td>
                 <td>
                   <button type="button" className="btn btn-sm" aria-label={`Remove row ${i + 1}`} onClick={() => setRows(rows.filter((_, n) => n !== i))}>

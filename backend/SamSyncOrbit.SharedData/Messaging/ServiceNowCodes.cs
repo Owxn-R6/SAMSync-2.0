@@ -46,6 +46,46 @@ public static class ServiceNowCodes
         }
     }
 
+    /// <summary>
+    /// The priority and state codes in ServiceNow case records as the connector stored them, so nobody has to type them.
+    /// A label seen with two codes is left out and named in Unclear: which one is right isn't ours to guess.
+    /// </summary>
+    public static (List<ServiceNowCodeMapping> Mappings, List<string> Unclear) FoundIn(IEnumerable<string> caseRecords)
+    {
+        var seen = new HashSet<(string Field, string Label, string Code)>();
+        foreach (var record in caseRecords)
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(record);
+                if (doc.RootElement.ValueKind != JsonValueKind.Object) continue;
+                foreach (var field in new[] { "priority", "state" })
+                {
+                    if (!doc.RootElement.TryGetProperty(field, out var f) || f.ValueKind != JsonValueKind.Object) continue;
+                    var (code, label) = (Text(f, "value"), Text(f, "display_value"));
+                    // With no name of its own the code says nothing
+                    if (code == "" || label == "" || label == code) continue;
+                    // The one state SAMSync names differently (see Apply)
+                    seen.Add((field, field == "state" && label == "Awaiting Info" ? "Awaiting Customer" : label, code));
+                }
+            }
+            catch (JsonException)
+            {
+                // Not a record the connector wrote
+            }
+        }
+
+        var labels = seen.GroupBy(s => (s.Field, Label: s.Label.ToLowerInvariant())).ToList();
+        return (labels.Where(g => g.Select(s => s.Code).Distinct().Count() == 1).Select(g => g.First())
+                    .Select(s => new ServiceNowCodeMapping { Field = s.Field, Label = s.Label, Code = s.Code })
+                    .OrderBy(m => m.Field, StringComparer.Ordinal).ThenBy(m => m.Code.Length).ThenBy(m => m.Code, StringComparer.Ordinal).ToList(),
+                labels.Where(g => g.Select(s => s.Code).Distinct().Count() > 1).Select(g => $"{g.Key.Field}: {g.First().Label}")
+                    .Order(StringComparer.Ordinal).ToList());
+
+        static string Text(JsonElement obj, string name)
+            => obj.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()!.Trim() : "";
+    }
+
     private static string? Find(IEnumerable<ServiceNowCodeMapping> mappings, string field, string label)
         => mappings.FirstOrDefault(m => m.Field == field && string.Equals(m.Label, label, StringComparison.OrdinalIgnoreCase))?.Code;
 }

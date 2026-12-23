@@ -66,6 +66,7 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
     public DbSet<PlatformConnectorTestLog> ConnectorTestLogs => Set<PlatformConnectorTestLog>();
     public DbSet<PlatformOutboundSyncJob> OutboundSyncJobs => Set<PlatformOutboundSyncJob>();
     public DbSet<ServiceNowCodeMapping> ServiceNowCodeMappings => Set<ServiceNowCodeMapping>();
+    public DbSet<ServiceNowAutoRaise> ServiceNowAutoRaise => Set<ServiceNowAutoRaise>();
     public DbSet<PlatformBulkImportBatch> BulkImportBatches => Set<PlatformBulkImportBatch>();
 
     /// <summary>Issue #30: set by the automation engine while a rule runs, so the events its changes raise carry the rule (loop protection).
@@ -417,6 +418,13 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
         {
             e.ToTable("servicenow_code_mappings", "platform");
             e.HasKey(x => new { x.Field, x.Label });
+        });
+
+        modelBuilder.Entity<ServiceNowAutoRaise>(e =>
+        {
+            e.ToTable("servicenow_auto_raise", "platform");
+            e.HasKey(x => x.ConnectionId);
+            e.Property(x => x.ConnectionId).ValueGeneratedNever();
         });
 
         modelBuilder.Entity<PlatformBulkImportBatch>(e =>

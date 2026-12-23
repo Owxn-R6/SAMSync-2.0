@@ -43,6 +43,10 @@ public sealed class ConnectionsRoutesTests(WebApplicationFactory<Program> factor
         { "GET", "api/connections/outbound-jobs" },
         { "POST", "api/connections/outbound-jobs/{jobId:guid}/retry" },
         { "POST", "api/connections/outbound-jobs/process" },
+        { "GET", "api/connections/{id:guid}/auto-raise" },
+        { "PUT", "api/connections/{id:guid}/auto-raise" },
+        { "POST", "api/connections/{id:guid}/auto-raise/on" },
+        { "POST", "api/connections/{id:guid}/auto-raise/off" },
         { "POST", "api/connections/{id:guid}/oauth/start" },
         { "POST", "api/connections/oauth/callback" },
     };

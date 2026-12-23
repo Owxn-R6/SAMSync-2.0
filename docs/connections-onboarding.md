@@ -80,6 +80,8 @@ See also [runbooks/connector-failure.md](runbooks/connector-failure.md).
 - **Test proves:** one `sys_user` row can be read. It does **not** prove the three data tables can.
 - **Datasets:** `accounts`, then `contacts`, then `cases`. Start with one account only; follow [the safe read-only test](../db/ops/README.md#safe-read-only-test-against-a-production-servicenow) if the instance is production.
 - **Write-back:** switched off in code. Changes and new cases are listed as **not sent** (#21).
+- **Automatic raising:** off by default. Under the connection, choose the customers, the problems and the daily limits, then **Turn on**. ORBIT then adds new problems to the not sent list by itself; **Stop automatic raising** ends it at once. Only problems found after it was switched on count (needs `db/069`).
+- **Codes:** under **Outbound queue and test logs**, **Fill in from ServiceNow** adds the priority and state codes found in the cases already brought in. Check them, then save.
 
 ## Email (SMTP)
 

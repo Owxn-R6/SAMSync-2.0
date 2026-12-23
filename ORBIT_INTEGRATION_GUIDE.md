@@ -15,7 +15,7 @@ The database has four schemas: `shared`, `samsync`, `orbit` and `platform`. ORBI
 | Data | Owner | How ORBIT uses it |
 |---|---|---|
 | Customers, contacts, products, renewals, identifiers (`shared.accounts`, `shared.contacts`, `shared.account_products`, `shared.account_renewals`, `shared.account_identifiers`) | SAMSync | Reads them every 5 minutes (`SamSyncCustomers.cs`). A customer added in ORBIT, and its account manager and people, are saved straight into `shared.accounts`, `samsync.account_profiles` and `samsync.consultancy_projects` (`PostgresWork.cs`, `db/056`). ORBIT keeps no copy (`db/058`). |
-| Cases (`shared.cases`) | SAMSync | Reads them. Cases ORBIT raises go through `platform.record_orbit_servicenow_request` (`db/051`, `db/054`). |
+| Cases (`shared.cases`) | SAMSync | Reads them. Cases ORBIT raises go through `platform.record_orbit_servicenow_request` (`db/051`, now `db/069`). Whether it may raise them by itself is in `platform.servicenow_auto_raise` (`db/069`), which only the Admin console writes. |
 | People in pickers (account manager, analyst, consultant and so on) | SAMSync | From `shared.users`, `samsync.account_profiles`, `samsync.lookup_catalog` and `samsync.consultancy_projects` (read access from `db/018`). |
 | Source health | Admin console | Reads `shared.platform_connections` and `shared.connection_datasets`: counts and times only, never names, addresses, keys or errors (`SourceHealth.cs`). |
 | Snow Atlas readings (`orbit.platform_checks`) | Connector platform | Writes them; ORBIT reads and scores them (`StoredReadings.cs`). |

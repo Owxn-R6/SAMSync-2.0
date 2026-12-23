@@ -38,6 +38,15 @@ public sealed class AdminInMemoryStore
     public List<PlatformConnectorTestLog> ConnectorTestLogs { get; }
     public List<PlatformOutboundSyncJob> OutboundSyncJobs { get; }
     public List<ServiceNowCodeMapping> ServiceNowCodeMappings { get; } = [];
+    public List<ServiceNowAutoRaise> ServiceNowAutoRaise { get; } = [];
+    /// <summary>Made-up case records in the shape the ServiceNow connector stores.</summary>
+    public List<string> ServiceNowCaseRecords { get; } =
+    [
+        """{"priority":{"value":"1","display_value":"1 - Critical"},"state":{"value":"1","display_value":"New"}}""",
+        """{"priority":{"value":"2","display_value":"2 - High"},"state":{"value":"10","display_value":"Open"}}""",
+        """{"priority":{"value":"3","display_value":"3 - Moderate"},"state":{"value":"18","display_value":"Awaiting Info"}}""",
+        """{"priority":{"value":"4","display_value":"4 - Low"},"state":{"value":"3","display_value":"Closed"}}""",
+    ];
     public List<DemoAccountSummary> Accounts { get; }
     public List<PlatformAutomationRule> AutomationRules { get; }
     public List<PlatformAutomationJobRun> JobRuns { get; }
