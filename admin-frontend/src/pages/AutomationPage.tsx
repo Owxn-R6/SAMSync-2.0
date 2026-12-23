@@ -4,6 +4,7 @@ import { adminApi, ApiError } from '../api/adminApi';
 import { useReconnectCount } from '../api/connection';
 import { RuleBuilder } from '../components/RuleBuilder';
 import { RuleHistory } from '../components/RuleHistory';
+import { RunRuleDialog } from '../components/RunRuleDialog';
 import { describeSchedule } from '../utils/ruleBuilder';
 import { AutomationJobRun, AutomationRule, SyncWatermark } from '../types';
 
@@ -25,6 +26,7 @@ export const AutomationPage: React.FC<AutomationPageProps> = ({ onToast }) => {
   // 'new' for a new rule, a rule to edit it, null when closed
   const [editing, setEditing] = useState<AutomationRule | 'new' | null>(null);
   const [historyOf, setHistoryOf] = useState<AutomationRule | null>(null);
+  const [running, setRunning] = useState<AutomationRule | null>(null);
 
   const fetchOverview = useCallback(
     () =>
@@ -66,16 +68,6 @@ export const AutomationPage: React.FC<AutomationPageProps> = ({ onToast }) => {
     }
   };
 
-  const handleRun = async (rule: AutomationRule) => {
-    try {
-      await adminApi.post(`/api/automation/rules/${rule.id}/run`);
-      onToast(`Triggered "${rule.name}"`);
-      await load();
-    } catch (err) {
-      onToast(err instanceof ApiError ? err.message : 'Run failed.', 'error');
-    }
-  };
-
   const handleDelete = async (rule: AutomationRule) => {
     if (!window.confirm(`Delete custom rule "${rule.name}"?`)) return;
     try {
@@ -94,7 +86,7 @@ export const AutomationPage: React.FC<AutomationPageProps> = ({ onToast }) => {
       <div className="page-header">
         <div>
           <h1>Automation</h1>
-          <p>Scheduled rules and jobs for SAMSync and ORBIT.</p>
+          <p>Rules and jobs for SAMSync and ORBIT: on a schedule, when something happens in the app, or run by hand.</p>
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
           <button type="button" className="btn" onClick={() => void load()}>
@@ -178,7 +170,7 @@ export const AutomationPage: React.FC<AutomationPageProps> = ({ onToast }) => {
                     </td>
                     <td>
                       <div style={{ display: 'flex', gap: 6 }}>
-                        {rule.triggerType !== 'Api' && <button type="button" className="btn btn-sm" onClick={() => void handleRun(rule)} title="Run now" aria-label="Run now"><Play size={13} /></button>}
+                        {rule.triggerType !== 'Api' && <button type="button" className="btn btn-sm" onClick={() => setRunning(rule)} title="Run now" aria-label="Run now"><Play size={13} /></button>}
                         <button type="button" className="btn btn-sm" onClick={() => setEditing(rule)}>Edit</button>
                         <button type="button" className="btn btn-sm" onClick={() => setHistoryOf(rule)}>History</button>
                         <button type="button" className="btn btn-sm" onClick={() => void handleToggle(rule)}>
@@ -274,6 +266,17 @@ export const AutomationPage: React.FC<AutomationPageProps> = ({ onToast }) => {
         />
       )}
       {historyOf && <RuleHistory rule={historyOf} onClose={() => setHistoryOf(null)} />}
+      {running && (
+        <RunRuleDialog
+          rule={running}
+          onClose={() => setRunning(null)}
+          onRan={() => {
+            setRunning(null);
+            void load();
+          }}
+          onToast={onToast}
+        />
+      )}
     </div>
   );
 };

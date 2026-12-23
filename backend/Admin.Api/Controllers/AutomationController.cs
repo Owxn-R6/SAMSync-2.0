@@ -325,9 +325,11 @@ public sealed class AutomationController(
         }
     }
 
+    /// <summary>Run now. Issue #292: an event rule can run for one record (a case number or a record ID), and dryRun only shows what it would do.</summary>
     [HttpPost("rules/{id:guid}/run")]
-    public async Task<IActionResult> RunRule(Guid id, CancellationToken ct)
+    public async Task<IActionResult> RunRule(Guid id, [FromQuery] string? record, [FromQuery] bool? dryRun, CancellationToken ct)
     {
+        if (record is { Length: > 100 }) return BadRequest(new { error = "The record number or ID is too long." });
         if (!autoClient.IsConfigured)
         {
             var db = serviceProvider.GetService<PlatformDbContext>();
@@ -360,8 +362,8 @@ public sealed class AutomationController(
 
         try
         {
-            var json = await autoClient.RunRuleJsonAsync(id, ct);
-            await RecordAuditAsync("AutomationRuleTriggered", id, new { ruleId = id }, ct);
+            var json = await autoClient.RunRuleJsonAsync(id, ct, record, dryRun == true);
+            if (dryRun != true) await RecordAuditAsync("AutomationRuleTriggered", id, new { ruleId = id, record = record?.Trim() }, ct);
             return Content(json ?? "{}", "application/json");
         }
         catch (AdminAutoEngineHttpException ex)
@@ -375,8 +377,9 @@ public sealed class AutomationController(
     }
 
     [HttpPost("rules/test-run")]
-    public async Task<IActionResult> TestRun([FromBody] SaveAutomationRulePayload payload, [FromQuery] Guid? ruleId, CancellationToken ct)
+    public async Task<IActionResult> TestRun([FromBody] SaveAutomationRulePayload payload, [FromQuery] Guid? ruleId, [FromQuery] string? record, CancellationToken ct)
     {
+        if (record is { Length: > 100 }) return BadRequest(new { error = "The record number or ID is too long." });
         if (!autoClient.IsConfigured)
         {
             return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "A test run needs the automation engine." });
@@ -393,7 +396,8 @@ public sealed class AutomationController(
                 payload.ScheduleIntervalMinutes,
                 payload.IsEnabled,
                 payload.TriggerType,
-            }, ct);
+                payload.TriggerEventType,
+            }, ct, record);
             return Content(json ?? "{}", "application/json");
         }
         catch (AdminAutoEngineHttpException ex)
@@ -534,7 +538,8 @@ public sealed class AutomationController(
 
     private static string? ValidateRulePayload(SaveAutomationRulePayload payload)
         => RuleValidation.Validate(payload.Name, payload.ConditionsJson, payload.ActionsJson, payload.ScheduleCron,
-            isInbound: string.Equals(payload.TriggerType, InboundPayload.Trigger, StringComparison.OrdinalIgnoreCase));
+            isInbound: string.Equals(payload.TriggerType, InboundPayload.Trigger, StringComparison.OrdinalIgnoreCase),
+            eventType: string.Equals(payload.TriggerType, AppEvents.Trigger, StringComparison.OrdinalIgnoreCase) ? payload.TriggerEventType?.Trim() ?? "" : null);
 
     private static object TryParseErrorBody(string body)
     {

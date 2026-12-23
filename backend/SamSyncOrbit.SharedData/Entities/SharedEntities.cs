@@ -700,6 +700,24 @@ public sealed class PlatformOutboxEvent
     public DateTimeOffset? ProcessedAt { get; set; }
 }
 
+/// <summary>Issue #30 (db/063): something that happened in the app, for event rules. Written in the same save as the change.</summary>
+public sealed class PlatformAppEvent
+{
+    public Guid Id { get; set; }
+    public string EventType { get; set; } = string.Empty;
+    public Guid EntityId { get; set; }
+    public Guid? AccountId { get; set; }
+    public string PayloadJson { get; set; } = "{}";
+    /// <summary>Set only for events found by the engine's time scan (renewal due, task overdue), so each is raised once.</summary>
+    public string? DedupeKey { get; set; }
+    /// <summary>The rule whose run made the change, so it never retriggers itself.</summary>
+    public Guid? CausedByRuleId { get; set; }
+    /// <summary>How many rule runs led to this event; the engine stops at AppEvents.MaxDepth.</summary>
+    public int Depth { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset? ProcessedAt { get; set; }
+}
+
 public sealed class PlatformNotification
 {
     public Guid Id { get; set; }
