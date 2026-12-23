@@ -70,6 +70,9 @@ eq(read(empty), all, 'the sample has every slide');
   read({ ...full, practice: true }); assert(!run('PR.deck.map((s) => s.k)').includes('td-orbit'), 'practice cases are never shown as real ones');
   // The ServiceNow connection only asks for open cases, so none ever finishes: "0 fixed" would be wrong
   read({ ...full, cases: full.cases.map(([o]) => [o, '']) }); assert(!run('PR.deck.map((s) => s.k)').includes('td-cust') && run('TD.d.out').some((x) => x.includes("isn't getting finished ones")), "no finished cases at all means ORBIT can't see them, not that nothing was fixed");
+  // Nothing at all in SAMSync is left out too, but nobody new in a year when there are older projects is a real answer
+  read({ ...full, cases: [], projects: [], withProjects: 0, undated: 0 }); assert(!run('PR.deck.map((s) => s.k)').some((k) => k === 'td-cust' || k === 'td-first')); assert(run('TD.d.out').some((x) => x.includes('nobody has put a consultancy project')) && run('TD.d.out').some((x) => x.includes('SAMSync has none for SAM Technical')));
+  read({ ...full, projects: [], withProjects: 3, undated: 0 }); assert(run('PR.deck.map((s) => s.k)').includes('td-first'), 'nobody new is said when there are projects to go by');
   // With no finished cases coming through, ORBIT's can't show as fixed either, so they're left out for the same reason
   read({ ...full, raised: [[ago(9), '', '']], cases: full.cases.map(([o]) => [o, '']) }); assert(!run('PR.deck.map((s) => s.k)').includes('td-orbit') && run('TD.d.out').some((x) => x.startsWith("ORBIT's cases, because SAMSync isn't")));
   // ORBIT says which it is: none sent, or it can't read which ones it sent

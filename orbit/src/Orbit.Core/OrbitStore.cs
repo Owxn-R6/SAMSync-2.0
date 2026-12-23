@@ -736,7 +736,7 @@ public class OrbitStore
     //   scores    each customer's score on the days it changed: { customer: [{ d, s }] }
     //   raised    the cases SAM Technical raised in ORBIT: [day raised, day closed or "", check (see RaiseCase)]. practice: they were raised in the practice ServiceNow.
     //             Customer Journey can raise them too, and theirs are in neither count: Team Day is only about SAM Technical (Rob, 23 Dec 2026), and no customer raised them
-    //   cases, projects, undated   from SAMSync (SamSyncFeed.cs), without the cases ORBIT raised itself. Null when there's nothing to read them from
+    //   cases, projects, withProjects, undated   from SAMSync (SamSyncFeed.cs), without the cases ORBIT raised itself. Null when there's nothing to read them from
     // Next to SAMSync, ORBIT's cases are in its shared tables and not here (issue #24), so they come from there too. sent: false when ORBIT can't read which ones they are
     void TeamDay(Dictionary<string, object> a)
     {
@@ -764,7 +764,7 @@ public class OrbitStore
         if (sent != null) raised.AddRange(sent.Where(c => ours.Add(c[0]) && tech(c[3])).Select(c => new object[] { c[4], c[5], worked(c[1], c[2], c[5]) }));
         a["raised"] = raised; a["sent"] = sent != null;
         a["cases"] = cases == null ? null : cases.Where(c => !ours.Contains((string)c[0])).Select(c => new object[] { c[1], c[2] }).ToList();
-        a["projects"] = year == null ? null : year["projects"]; a["undated"] = year == null ? 0 : year["undated"];
+        a["projects"] = year == null ? null : year["projects"]; a["undated"] = year == null ? 0 : year["undated"]; a["withProjects"] = year == null ? -1 : year["withProjects"];
     }
 
     // ------------------------------------------------------------ review packs (ReviewPack.cs)

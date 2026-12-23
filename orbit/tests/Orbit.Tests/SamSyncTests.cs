@@ -33,6 +33,7 @@ static class SamSyncTests
         Check("a project with no booked date could have been their first, so those customers are counted apart", (int)y["undated"] == 2);
         Check("a case with no date can't be counted", ((List<object[]>)y["cases"]).Count == 2);
         var none = SamSyncCustomers.BuildYear(null, null, now); Check("what ORBIT can't read is missing, never empty", none["cases"] == null && none["projects"] == null && none["orbit"] == null);
+        Check("and it says how many customers have a project at all: -1 when it can't read them, 0 when there are none", (int)none["withProjects"] == -1 && (int)SamSyncCustomers.BuildYear(null, new List<object[]>(), now)["withProjects"] == 0 && (int)y["withProjects"] > (int)y["undated"]);
 
         var feed = new Feed(); var store = new OrbitStore(new Nowhere(), "samsync") { SamSync = feed }; var ann = new Visitor { Id = "samsync:ann", Email = "ann@x.example", Name = "ann", Role = "ReadOnly", Team = "SAM Technical" }; string said = "";
         Func<object[], Answer> ask = q => { said = store.Handle(Json.Write(With(q)), ann); return new Answer(said); };

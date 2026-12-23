@@ -265,7 +265,7 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
             { "cases", cases == null ? null : cases.Where(r => s(r[1]) != "").Select(r => new object[] { s(r[0]), s(r[1]), s(r[2]) }).ToList() },
             { "projects", projects == null ? null : known.Where(r => string.CompareOrdinal(s(r[5]), since) >= 0).OrderBy(r => s(r[5]), StringComparer.Ordinal).Select(r => new object[] { s(r[1]), s(r[2]), s(r[3]), s(r[4]), s(r[5]), Closed.Contains(s(r[6])) }).ToList() },
             { "orbit", orbit == null ? null : orbit.Where(r => s(r[0]) != "" && s(r[2]) != "" && s(r[4]) != "").GroupBy(r => s(r[0])).Select(g => g.First().Select(s).ToArray()).ToList() },
-            { "undated", real.Count - known.Count } };
+            { "withProjects", projects == null ? -1 : real.Count }, { "undated", real.Count - known.Count } };
     }
 
     static readonly HashSet<string> Closed = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Completed", "Closed", "Cancelled", "Canceled", "Signed off" };
