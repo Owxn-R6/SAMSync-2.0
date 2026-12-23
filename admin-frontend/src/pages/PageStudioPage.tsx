@@ -3,6 +3,7 @@ import { Code2, Plus, RotateCcw, Save, Trash2 } from 'lucide-react';
 import { adminApi, ApiError } from '../api/adminApi';
 import { BuiltInRouteMeta, CustomPageItem, PageOverrideItem } from '../types';
 import { sanitizeHtml } from '../utils/sanitizeHtml';
+import { BANNER_COLOURS, BannerColour, buildTextBanner, readTextBanner } from '../utils/textBanner';
 
 interface PageStudioPageProps {
   onToast: (msg: string, kind?: 'info' | 'error') => void;
@@ -18,6 +19,11 @@ export const PageStudioPage: React.FC<PageStudioPageProps> = ({ onToast }) => {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [customHtml, setCustomHtml] = useState('');
+  const [bannerText, setBannerText] = useState('');
+  const [bannerColour, setBannerColour] = useState<BannerColour>('info');
+  // Banners written as HTML before the simple editor existed open in HTML mode so nothing is lost
+  const [htmlMode, setHtmlMode] = useState(false);
+  const bannerHtml = htmlMode ? sanitizeHtml(customHtml) : buildTextBanner(bannerText, bannerColour);
 
   const [customSlug, setCustomSlug] = useState('');
   const [customTitle, setCustomTitle] = useState('');
@@ -32,7 +38,12 @@ export const PageStudioPage: React.FC<PageStudioPageProps> = ({ onToast }) => {
       const ov = overrideMap[routePath];
       setTitle(ov?.title || meta?.defaultTitle || '');
       setDescription(ov?.description || meta?.defaultDescription || '');
-      setCustomHtml(ov?.customHtml || '');
+      const html = ov?.customHtml || '';
+      const simple = readTextBanner(html);
+      setCustomHtml(html);
+      setHtmlMode(simple === null);
+      setBannerText(simple?.text ?? '');
+      setBannerColour(simple?.colour ?? 'info');
     },
     []
   );
@@ -73,7 +84,7 @@ export const PageStudioPage: React.FC<PageStudioPageProps> = ({ onToast }) => {
         routePath: selectedRoute,
         title,
         description,
-        customHtml: sanitizeHtml(customHtml),
+        customHtml: bannerHtml,
       });
       onToast(`Saved ${appKey.toUpperCase()} override for ${selectedRoute}`);
       await loadApp(appKey, selectedRoute);
@@ -165,6 +176,7 @@ export const PageStudioPage: React.FC<PageStudioPageProps> = ({ onToast }) => {
             <div className="field">
               <label>Target Route</label>
               <select aria-label="Target Route" value={selectedRoute} onChange={(e) => selectRoute(e.target.value)}>
+                {routes.length === 0 && <option value={selectedRoute}>Loading pages...</option>}
                 {routes.map((r) => (
                   <option key={r.routePath} value={r.routePath}>
                     {r.routePath} — {r.defaultTitle} {overrides[r.routePath] ? '(Customized)' : ''}
@@ -180,22 +192,58 @@ export const PageStudioPage: React.FC<PageStudioPageProps> = ({ onToast }) => {
               <label>Page Description</label>
               <input aria-label="Page Description" type="text" value={description} onChange={(e) => setDescription(e.target.value)} />
             </div>
-            <div className="field">
-              <label>Custom Banner HTML (sanitized before save)</label>
-              <textarea aria-label="Custom Banner HTML (sanitized before save)"
-                rows={5}
-                className="mono"
-                value={customHtml}
-                onChange={(e) => setCustomHtml(e.target.value)}
-                placeholder="<div style='...'>Notice banner...</div>"
+            {htmlMode ? (
+              <div className="field">
+                <label>Banner HTML (unsafe parts are removed when saved)</label>
+                <textarea aria-label="Banner HTML"
+                  rows={5}
+                  className="mono"
+                  value={customHtml}
+                  onChange={(e) => setCustomHtml(e.target.value)}
+                  placeholder="<div style='...'>Notice banner...</div>"
+                />
+              </div>
+            ) : (
+              <div className="form-grid">
+                <div className="field">
+                  <label>Banner text</label>
+                  <input aria-label="Banner text" type="text" value={bannerText} onChange={(e) => setBannerText(e.target.value)} placeholder="Leave empty for no banner" />
+                </div>
+                <div className="field">
+                  <label>Banner colour</label>
+                  <select aria-label="Banner colour" value={bannerColour} onChange={(e) => setBannerColour(e.target.value as BannerColour)}>
+                    {Object.entries(BANNER_COLOURS).map(([key, c]) => (
+                      <option key={key} value={key}>{c.label}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            )}
+            <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5 }}>
+              <input
+                type="checkbox"
+                checked={htmlMode}
+                onChange={(e) => {
+                  if (e.target.checked) {
+                    setCustomHtml(buildTextBanner(bannerText, bannerColour));
+                    setHtmlMode(true);
+                    return;
+                  }
+                  const simple = readTextBanner(sanitizeHtml(customHtml));
+                  if (!simple && !window.confirm('This HTML is more than plain text. Replace it with a plain text banner?')) return;
+                  setBannerText(simple?.text ?? '');
+                  setBannerColour(simple?.colour ?? 'info');
+                  setHtmlMode(false);
+                }}
               />
-            </div>
-            {customHtml.trim() && (
+              Edit the banner as HTML
+            </label>
+            {bannerHtml && (
               <div>
-                <div style={{ fontSize: 11.5, color: 'var(--muted)', marginBottom: 4 }}>Sanitized Preview</div>
+                <div style={{ fontSize: 11.5, color: 'var(--muted)', marginBottom: 4 }}>Preview</div>
                 <div
                   style={{ padding: 10, border: '1px dashed var(--border-strong)', borderRadius: 8 }}
-                  dangerouslySetInnerHTML={{ __html: sanitizeHtml(customHtml) }}
+                  dangerouslySetInnerHTML={{ __html: bannerHtml }}
                 />
               </div>
             )}

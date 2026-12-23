@@ -65,9 +65,10 @@ const feed = { v: 1, ok: true, access: { cases: true, projects: true }, customer
   // Source health from the admin console's connections
   assert.strictEqual(run('srcTiles()'), null, 'nothing until the connections are read');
   run("S.view = 'sources'; S.srcv = 'src'; srcHealth()"); assert.deepStrictEqual(page.asked, ['sources'], 'opening Source health asks the service');
-  run("SRCLIVE = { ok: true, read: true, sources: [{ type: 'ServiceNow', on: 1, off: 0, failing: 0, last: '2026-12-23T07:00:00Z' }, { type: 'SnowAtlas', on: 2, off: 0, failing: 1, last: '' }, { type: 'Aternity', on: 0, off: 1, failing: 0, last: '' }] }");
+  run("SRCLIVE = { ok: true, read: true, sources: [{ type: 'ServiceNow', on: 1, off: 0, failing: 0, last: '2026-12-23T07:00:00Z' }, { type: 'SnowAtlas', on: 2, off: 0, failing: 1, last: '' }, { type: 'Aternity', on: 0, off: 1, failing: 0, last: '' }, { type: 'MicrosoftGraph', on: 1, off: 0, failing: 0, last: '' }] }");
   const t = run('srcTiles()');
-  assert.deepStrictEqual([...t.map((x) => `${x.n} ${x.state}`)], ['ServiceNow g', 'Snow Atlas a', 'Aternity off'], 'working, failing and turned off, by name');
+  assert.deepStrictEqual([...t.map((x) => `${x.n} ${x.state}`)], ['ServiceNow g', 'Snow Atlas a', 'Aternity off', 'Microsoft 365 w'], 'working, failing, turned off and never synced, by name');
+  assert(!run('srcTile(srcTiles()[3], 0)').includes('Healthy') && t[3].what === 'Connected, not synced yet.', 'on but never synced is not called healthy');
   assert.strictEqual(t[0].k[1][0], run("ago('2026-12-23T07:00:00Z')")); assert.strictEqual(t[1].k[1][0], 'never');
   assert(!run('srcHealth()').includes('Flexera'), 'no made-up sources');
   run('SRCLIVE = { ok: true, read: false, sources: [] }'); assert(run('srcHealth()').includes("isn't allowed"), "says so when ORBIT can't read them yet");
