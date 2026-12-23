@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using SamSync.Api.Models;
+using SamSyncOrbit.SharedData;
 using SamSyncOrbit.SharedData.Entities;
 
 namespace SamSync.Api.Data;
@@ -11,7 +12,7 @@ public sealed partial class PostgresSamSyncRepository
     {
         var rows = await db.AccountProducts.AsNoTracking().Where(p => p.ArchivedAt == null).ToListAsync(ct);
         var productIds = rows.Select(r => r.ProductId).Distinct().ToList();
-        var products = await db.Products.AsNoTracking().Where(p => productIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, ct);
+        var products = await refDb.Products.AsNoTracking().Where(p => productIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, ct);
         var accountIds = rows.Select(r => r.AccountId).Distinct().ToList();
         var accounts = await db.Accounts.AsNoTracking().Where(a => accountIds.Contains(a.Id)).ToDictionaryAsync(a => a.Id, a => a.Name, ct);
         var rowIds = rows.Select(r => r.Id).ToList();
@@ -81,8 +82,9 @@ public sealed partial class PostgresSamSyncRepository
     private async Task<SharedProduct> FindOrCreateProductAsync(AccountProduct src, Guid? actorId, DateTimeOffset now, CancellationToken ct)
     {
         var name = src.ProductName.Trim();
-        var existing = db.Products.Local.FirstOrDefault(p => p.ProductName == name)
-            ?? await db.Products.FirstOrDefaultAsync(p => p.ProductName == name, ct);
+        var catalog = refDb;
+        var existing = catalog.Products.Local.FirstOrDefault(p => p.ProductName == name)
+            ?? await catalog.Products.FirstOrDefaultAsync(p => p.ProductName == name, ct);
         if (existing is not null) return existing;
 
         var set = string.IsNullOrWhiteSpace(src.ProductSet) ? "Other" : src.ProductSet.Trim();
@@ -98,11 +100,12 @@ public sealed partial class PostgresSamSyncRepository
             UpdatedAt = now,
             UpdatedByUserId = actorId
         };
-        db.Products.Add(created);
+        catalog.Products.Add(created);
         // The model maps no relationship between products and account_products, so EF can't order
         // the inserts itself. Save the catalogue row first or Postgres rejects the account product
         // with account_products_product_id_fkey.
-        await db.SaveChangesAsync(ct);
+        await catalog.SaveChangesAsync(ct);
+        await db.MirrorReferenceIfDemoAsync(catalog, ct);
         return created;
     }
 

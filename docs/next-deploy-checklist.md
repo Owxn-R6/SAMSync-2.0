@@ -2,8 +2,6 @@
 
 Deploys current `main` to the existing dev environment (`rg-samsync-orbit-dev-eu`), which runs `sha-fb16c08`. Covers PRs #245 to #302. Do the steps in order and stop at the first failure.
 
-**Never run the full `infra/deploy-dev.ps1`**: it drops keys, uses the wrong region and resets images to `:latest`.
-
 Set `$rg`, `$server` and `$db` as in [runbooks/README.md](runbooks/README.md#before-you-start).
 
 ## Before

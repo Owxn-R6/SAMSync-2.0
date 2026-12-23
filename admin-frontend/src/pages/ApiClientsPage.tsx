@@ -217,7 +217,7 @@ export const ApiClientsPage: React.FC<ApiClientsPageProps> = ({ onToast }) => {
               <div className="form-grid" style={{ marginBottom: 14 }}>
                 <div className="field">
                   <label>Instance Name</label>
-                  <input aria-label="Instance Name" type="text" required value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. n8n Workflow Runner" />
+                  <input aria-label="Instance Name" type="text" required value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Reporting Integration" />
                 </div>
                 <div className="field">
                   <label>Expiration Date (optional)</label>

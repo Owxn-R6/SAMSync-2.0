@@ -25,14 +25,14 @@ Written 22 December 2026 from the repository and open issues. Nothing in Azure w
 
 ### What exists
 
-- `infra/main.bicep` already describes most of the platform: apps including ORBIT, the Admin console and n8n, identities, PostgreSQL with live and demo databases, Storage, the connector poller job, monitoring (`monitoring.bicep`), and optional Key Vault, ACR and Service Bus.
-- `dev-free.bicepparam` (in use for dev) and `enterprise.bicepparam` (a sketch, not deployable, see #36).
-- Imperative scripts beside Bicep: `deploy-dev`, `deploy-orbit-dev`, `deploy-admin-dev`, `add-admin-console-dev`, `deploy-n8n-dev`, `add-flexera-cases-job-dev`, `add-flexera-release-notes-job-dev`, `add-ai-summaries-dev`, `set-work-hours-dev`, `rollback-dev` (all `.ps1`).
+- `infra/main.bicep` already describes most of the platform: apps including ORBIT, the Admin console and n8n, identities, PostgreSQL with live and demo databases, Storage, the connector poller job, monitoring (`monitoring.bicep`), and optional Key Vault. (The unused Application Insights, ACR and Service Bus were removed from Bicep in #351; add them back when the plan below needs them.)
+- `infra/env/dev|test|prod.bicepparam`, used by `infra/deploy.ps1`, the only deploy path. The old `dev-free` and `enterprise` profiles were deleted (#352).
+- Imperative scripts beside Bicep: `deploy-orbit-dev`, `add-flexera-cases-job-dev`, `add-flexera-release-notes-job-dev`, `add-ai-summaries-dev`, `set-work-hours-dev`, `rollback-dev` (all `.ps1`).
 - `db/apply-db.ps1` applies numbered scripts and records them in `public.schema_migrations`.
 
 ### Duplicated, hard-coded or drifting
 
-**Do not run a full `deploy-dev.ps1` against the current environment** until this section is done. From reading the code:
+The old `deploy-dev.ps1` (deleted in #352) had these problems. From reading the code:
 
 - Unless the operator has set them by hand, the parameter file passes an empty sign-in signing key and connector encryption key, and Bicep then omits those settings.
 - The parameter file uses a different region and the script a different default resource group from the live environment.
@@ -40,7 +40,7 @@ Written 22 December 2026 from the repository and open issues. Nothing in Azure w
 
 Also:
 
-- Admin console: defined in Bicep and in two scripts. ORBIT and n8n: Bicep and a script each.
+- ORBIT: Bicep and a script.
 - Flexera jobs and the AI account exist only in scripts.
 - Default resource group differs between scripts. Registry owner, a database server name and an AI account name are hard-coded.
 - Imperative scripts set `ASPNETCORE_ENVIRONMENT=Development`.

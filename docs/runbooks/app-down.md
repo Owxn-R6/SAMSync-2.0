@@ -31,8 +31,6 @@ Health paths: `/api/health` on the SAMSync site and API and the Admin console, `
 | "must be set" in the logs at start-up | A setting or secret is missing. Compare with `az containerapp show -g $rg -n $app --query "properties.template.containers[0].env[].name" -o tsv` |
 | Hung, nothing obvious | `az containerapp revision restart -g $rg -n $app --revision <active-revision>` |
 
-Do not run `infra/deploy-dev.ps1` to repair a live environment: it can drop keys and reset images.
-
 ## Verify
 
 The active revision is `Healthy`, you can sign in to SAMSync, ORBIT and the Admin console, and the logs show no new errors for a few minutes.

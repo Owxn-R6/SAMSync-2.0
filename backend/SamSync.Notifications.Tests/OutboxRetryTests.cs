@@ -72,6 +72,49 @@ public sealed class OutboxRetryTests
         return (provider, worker, channel, eventId);
     }
 
+    /// <summary>Issue #353: a queued event is handled when the worker is woken, not on the next 10 s poll.</summary>
+    [Fact]
+    public async Task A_wake_up_dispatches_a_new_event_without_waiting_for_the_poll()
+    {
+        var (provider, worker, _, firstId) = Build();
+        await worker.StartAsync(CancellationToken.None);
+        try
+        {
+            await WaitUntilProcessed(provider, firstId, TimeSpan.FromSeconds(5)); // the start-up pass
+
+            var secondId = Guid.NewGuid();
+            using (var scope = provider.CreateScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+                db.OutboxEvents.Add(new PlatformOutboxEvent
+                {
+                    Id = secondId,
+                    EventType = "CaseUpdated",
+                    CorrelationId = "c2",
+                    PayloadJson = $$"""{"title":"t","message":"m","recipientUserIds":["{{AliceId}}"]}""",
+                });
+                await db.SaveChangesAsync();
+            }
+
+            worker.TriggerImmediatePoll();
+            await WaitUntilProcessed(provider, secondId, TimeSpan.FromSeconds(3));
+        }
+        finally
+        {
+            await worker.StopAsync(CancellationToken.None);
+        }
+    }
+
+    private static async Task WaitUntilProcessed(ServiceProvider provider, Guid id, TimeSpan within)
+    {
+        var deadline = DateTime.UtcNow + within;
+        while (Event(provider, id).Status != "Processed")
+        {
+            Assert.True(DateTime.UtcNow < deadline, $"Event {id} was not processed within {within.TotalSeconds} s.");
+            await Task.Delay(50);
+        }
+    }
+
     [Fact]
     public async Task TwoReplicas_DispatchingAtOnce_SendEachMessageOnce()
     {

@@ -211,7 +211,7 @@ public sealed class AdminApiTests(WebApplicationFactory<Program> factory) : ICla
             {
                 ["accounts"] = "read",
                 ["orbit_signals"] = "write",
-                ["orbit_campaigns"] = "admin",
+                ["pages"] = "admin",
             },
             isActive = true,
         });
@@ -224,7 +224,7 @@ public sealed class AdminApiTests(WebApplicationFactory<Program> factory) : ICla
 
         var scopes = created["client"]!["scopes"]!.AsArray().Select(s => (string?)s).ToList();
         Assert.Contains("orbit_signals:write", scopes);
-        Assert.Contains("orbit_campaigns:delete", scopes);
+        Assert.Contains("pages:delete", scopes);
 
         // Rotate secret
         var rotateRes = await client.PostAsync($"/api/api-clients/{id}/rotate", null);
@@ -235,6 +235,17 @@ public sealed class AdminApiTests(WebApplicationFactory<Program> factory) : ICla
         // Delete
         var delRes = await client.DeleteAsync($"/api/api-clients/{id}");
         Assert.Equal(HttpStatusCode.OK, delRes.StatusCode);
+    }
+
+    [Fact]
+    public void Stored_permissions_with_retired_scopes_are_ignored()
+    {
+        // Clients saved before db/059 may still hold orbit_campaigns / orbit_engagement.
+        var perms = UnifiedApiPermissionCatalog.DeserializePermissions(
+            """{"orbit_campaigns":"admin","orbit_engagement":"write","accounts":"read"}""");
+
+        Assert.Equal(new Dictionary<string, string> { ["accounts"] = "read" }, perms);
+        Assert.Equal(["accounts:read"], UnifiedApiPermissionCatalog.ExpandScopes(perms));
     }
 
     [Fact]

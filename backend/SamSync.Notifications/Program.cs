@@ -239,9 +239,10 @@ app.MapPost("/api/outbox/process", async (IServiceProvider sp, CancellationToken
         return Results.BadRequest(new { error = "Database connection is not configured." });
     }
 
-    var worker = sp.GetRequiredService<OutboxNotificationWorker>();
-    var processedCount = await worker.ProcessPendingBatchAsync(ct);
-    return Results.Ok(new { processedCount });
+    // Wake the background loop instead of dispatching inside the request: callers fire and forget with a 5 s
+    // timeout, and a batch cut off by that abort could stop between sending and saving (issue #353).
+    sp.GetRequiredService<OutboxNotificationWorker>().TriggerImmediatePoll();
+    return Results.Accepted(value: new { queued = true });
 });
 
 app.MapPost("/api/outbox/{id:guid}/retry", async (Guid id, IServiceProvider sp, CancellationToken ct) =>

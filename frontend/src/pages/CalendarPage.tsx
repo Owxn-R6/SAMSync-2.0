@@ -1070,15 +1070,17 @@ export const CalendarPage: React.FC = () => {
                   </div>
 
                   <div className="cal-drawer-actions">
-                    <button
-                      type="button"
-                      className="btn btn-danger btn-sm"
-                      onClick={() => void handleDeleteEvent()}
-                      disabled={savingEdit}
-                    >
-                      <Trash2 size={14} />
-                      Delete Event
-                    </button>
+                    {role !== 'CJT' && (
+                      <button
+                        type="button"
+                        className="btn btn-danger btn-sm"
+                        onClick={() => void handleDeleteEvent()}
+                        disabled={savingEdit}
+                      >
+                        <Trash2 size={14} />
+                        Delete Event
+                      </button>
+                    )}
                     <button type="submit" className="btn btn-primary" disabled={savingEdit}>
                       <Clock size={14} />
                       {savingEdit ? 'Saving...' : 'Save Changes'}
