@@ -69,7 +69,7 @@ public sealed class OrbitServiceNowRequestScriptTests
         Assert.Equal((PersonId, "Pat Jones"), (await Field(id, "assigned_to"), await Field(id, "assigned_to_name")));
         Assert.Equal((ContactId, "Chris Smith"), (await Field(id, "contact"), await Field(id, "contact_name")));
         Assert.Equal("", await Field(id, "not_matched"));
-        Assert.Equal("true", await Scalar(db, $"SELECT bool_and(jsonb_typeof(value) = 'string') FROM jsonb_each(({Payload}'{id}'))"));
+        Assert.Equal("true", await Scalar(db, $"SELECT bool_and(jsonb_typeof(value) = 'string')::text FROM jsonb_each(({Payload}'{id}'))"));
 
         // Two people with one name, somebody else's contact, and a group nobody has used: the names stay and are listed
         id = await Raise(db, "Alpha Ltd", """{"assignment_group": "SAM Technical", "assigned_to": "Lee Brown", "contact": "Robin Beta"}""");
