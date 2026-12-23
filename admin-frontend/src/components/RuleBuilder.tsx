@@ -325,10 +325,10 @@ export const RuleBuilder: React.FC<Props> = ({ rule, onClose, onSaved, onToast }
                           <strong>{ACTIONS[a.type]?.label ?? a.type}</strong>
                           <button type="button" className="btn btn-sm" onClick={() => action(i, null)} aria-label={`Remove action: ${ACTIONS[a.type]?.label ?? a.type}`}><X size={13} /></button>
                         </div>
-                        {a.type === 'notify' && (
+                        {(a.type === 'notify' || a.type === 'send_email') && (
                           <div className="form-grid">
                             <div className="field">
-                              <label htmlFor={`rb-title-${i}`}>Title</label>
+                              <label htmlFor={`rb-title-${i}`}>{a.type === 'send_email' ? 'Subject' : 'Title'}</label>
                               <input type="text" id={`rb-title-${i}`} maxLength={200} value={String(a.title ?? '')} onChange={(e) => action(i, { title: e.target.value })} />
                             </div>
                             <div className="field">
@@ -365,6 +365,8 @@ export const RuleBuilder: React.FC<Props> = ({ rule, onClose, onSaved, onToast }
                     <select aria-label="Add action" value="" onChange={(e) => e.target.value && change({ actions: [...form.actions, { type: e.target.value }] })}>
                       <option value="">Add an action...</option>
                       {offeredActions(form).filter((type) => !has(type)).map((type) => <option key={type} value={type}>{ACTIONS[type].label}</option>)}
+                      {/* Owner decision (#21): shown so people know it is coming, never sent */}
+                      <option disabled>Raise or update a ServiceNow case (switched off for now)</option>
                     </select>
                   </>
                 )}

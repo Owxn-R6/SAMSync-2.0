@@ -33,6 +33,7 @@ describe('RuleBuilder', () => {
     expect(html).toContain('/hooks/automation/r2');
     expect(html).toContain('payload.order.seats');
     expect(html).toContain('Send a notification');
+    expect(html).toContain('Call an outgoing webhook');
     expect(html).not.toContain('Mark past-due renewals');
   });
 
@@ -46,5 +47,7 @@ describe('RuleBuilder', () => {
     expect(html).toContain('Set a case field');
     expect(html).toContain('Raised by a rule');
     expect(html).toContain('The record&#x27;s owner');
+    // Framed only (#21): it can be seen but not picked
+    expect(html).toContain('<option disabled="">Raise or update a ServiceNow case');
   });
 });

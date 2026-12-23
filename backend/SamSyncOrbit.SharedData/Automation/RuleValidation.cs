@@ -37,8 +37,8 @@ public static class RuleValidation
         if (isInbound) recordFields.Add(InboundPayload.Fields(InboundPayload.Sample(conditionsJson)));
         foreach (var action in actions.RootElement.EnumerateArray())
         {
-            if (isInbound && (action.ValueKind != JsonValueKind.Object || Text(action, "type")?.ToLowerInvariant() != "notify"))
-                return "A rule started by an API call can only send notifications.";
+            if (isInbound && (action.ValueKind != JsonValueKind.Object || Text(action, "type")?.ToLowerInvariant() is not ("notify" or "send_email" or "call_webhook")))
+                return "A rule started by an API call can only notify, email or call a webhook.";
             if (action.ValueKind != JsonValueKind.Object) return "Each action must be an object.";
             var type = Text(action, "type")?.ToLowerInvariant();
             if (!hasRecord && RecordActions.Contains(type))
@@ -54,9 +54,16 @@ public static class RuleValidation
                 case "sync_watermark":
                     if (Text(action, "integrationName") is { Length: > 100 }) return "The integration name must be 100 characters or fewer.";
                     break;
-                case "notify":
+                case "notify" or "send_email":
                     if (ValidateNotify(action, hasRecord) is { } error) return error;
                     break;
+                case "call_webhook":
+                    if (!Guid.TryParse(Text(action, "connectionId"), out _)) return "Pick the webhook connection to call.";
+                    if (Text(action, "message") is { Length: > 2000 }) return "The webhook message must be 2000 characters or fewer.";
+                    break;
+                case "servicenow_case":
+                    // Owner decision (#21): framed in the builder, never sent
+                    return "ServiceNow actions are not available yet: sending to ServiceNow is switched off.";
                 case "create_task":
                     if (Text(action, "title") is not { Length: > 0 and <= 200 }) return "The task needs a title of 200 characters or fewer.";
                     if (Text(action, "assignTo") is { } who && who != "owner" && !Guid.TryParse(who, out _)) return "Assign the task to the owner or a person.";
