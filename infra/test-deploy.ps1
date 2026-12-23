@@ -27,6 +27,16 @@ $risks = @(Get-WhatIfRisks @($change, $new) @{ api = @('pg-conn', 'old-pat', 'ex
 Assert ($risks.Count -eq 3) "three risks, got: $risks"
 Assert (($risks -join ' ') -like "*BY_HAND*extra*pg2*") 'risks named'
 Assert (@(Get-WhatIfRisks @($new) @{} $false).Count -eq 0) 'a new environment may create a server'
+# What-if leaves lists built from other resources as one expression; the names are read from its text
+$unworked = [pscustomobject]@{
+    changeType = 'Modify'; resourceId = '/x/providers/Microsoft.App/containerApps/api'
+    before = @{ properties = @{ configuration = @{ registries = @(@{ server = 'ghcr.io' }) }; template = @{ containers = @(@{ env = @(@{ name = 'KEEP' }, @{ name = 'GONE' }) }) } } }
+    after  = @{ properties = @{ configuration = @{ registries = "[if(true(), createArray(createObject('server', 'ghcr.io', 'username', 'u')), createArray())]"
+                secrets = "[concat(createArray(createObject('name', 'pg-conn', 'value', parameters('p'))))]" }
+                template = @{ containers = @(@{ env = "[concat(createArray(createObject('name', 'KEEP', 'value', reference('x').fqdn)))]" }) } } }
+}
+$risks = @(Get-WhatIfRisks @($unworked) @{ api = @('pg-conn', 'old') } $true)
+Assert (($risks -join '|') -eq "removes setting 'GONE' from api|removes secret 'old' from api") "names from unworked expressions, got: $risks"
 Assert ((Get-PendingScripts @('Skip   001_a.sql', 'Run    052_b.sql')) -eq '052_b.sql') 'pending scripts'
 
 foreach ($file in Get-ChildItem (Join-Path $PSScriptRoot 'env/*.bicepparam')) {

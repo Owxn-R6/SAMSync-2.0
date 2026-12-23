@@ -73,10 +73,11 @@ function Get-SecretNames([string]$Name) {
     $job = @(); if ($jobs.ContainsKey($Name)) { $job = @('job') }
     Invoke-Az containerapp @job secret list -g $rg -n $Name --query '[].name' -o tsv
 }
-# $null only when the app or secret isn't there; a failed read stops the script, so nothing gets blanked
+# $null only when the app, job or secret isn't there; a failed read stops the script, so nothing gets blanked
 function Get-AppSecret([string]$App, [string]$Name) {
-    if (-not $apps.ContainsKey($App) -or @(Get-SecretNames $App) -notcontains $Name) { return $null }
-    return (Invoke-Az containerapp secret show -g $rg -n $App --secret-name $Name --query value -o tsv)
+    if (-not ($apps.ContainsKey($App) -or $jobs.ContainsKey($App)) -or @(Get-SecretNames $App) -notcontains $Name) { return $null }
+    $job = @(); if ($jobs.ContainsKey($App)) { $job = @('job') }
+    return (Invoke-Az containerapp @job secret show -g $rg -n $App --secret-name $Name --query value -o tsv)
 }
 function Get-AppSetting([string]$App, [string]$Name) {
     if (-not $apps.ContainsKey($App)) { return $null }
@@ -144,6 +145,9 @@ try {
         Set-DeployVariable AI_SUMMARIES_ENDPOINT (Get-AppSetting $autoName 'AzureOpenAI__Endpoint')
         Set-DeployVariable AI_SUMMARIES_DEPLOYMENT (Get-AppSetting $autoName 'AzureOpenAI__Deployment')
         Set-DeployVariable CONNECTOR_ALLOWED_PRIVATE_HOSTS (Get-AppSetting $autoName 'CONNECTOR_ALLOWED_PRIVATE_HOSTS')
+        Set-DeployVariable ORBIT_FIRST_ADMIN (Get-AppSetting "ca-orbit-api-$Environment" 'ORBIT_FIRST_ADMIN')
+        Set-DeployVariable FLEXERA_USERNAME (Get-AppSecret "job-flexera-cases-$Environment" 'flexera-username')
+        Set-DeployVariable FLEXERA_PASSWORD (Get-AppSecret "job-flexera-cases-$Environment" 'flexera-password')
         Set-DeployVariable ALLOWED_CLIENT_IP ($apps["ca-samsync-site-$Environment"].properties.configuration.ingress.ipSecurityRestrictions | Select-Object -First 1).ipAddressRange
         Set-DeployVariable ADMIN_ALLOWED_CLIENT_IP ($apps["ca-admin-$Environment"].properties.configuration.ingress.ipSecurityRestrictions | Select-Object -First 1).ipAddressRange
         $groups = Get-AzJson resource list -g $rg --resource-type Microsoft.Insights/actionGroups

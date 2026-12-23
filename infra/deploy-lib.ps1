@@ -29,6 +29,17 @@ function Get-RollbackCommands($Before, [string]$Environment, [string]$ResourceGr
     }
 }
 
+# The $Key values of a what-if list. A list built from other resources (an app's URL, a secret) comes back
+# as one unworked '[concat(...)]' expression, so the names are read out of its text.
+# shortcut: a name inside an if() what-if couldn't decide (one on a secure parameter) counts as kept; main.bicep
+# tests only non-secure parameters except for optional secrets that deploy.ps1 copies from the running apps.
+function Get-WhatIfNames($List, [string]$Key) {
+    foreach ($item in @($List)) {
+        if ($item -is [string]) { foreach ($m in [regex]::Matches($item, "'$Key', '([^']+)'")) { $m.Groups[1].Value } }
+        elseif ($item) { $item.$Key }
+    }
+}
+
 # What a Bicep apply would take away from the running environment, from `az deployment group what-if --no-pretty-print`.
 # $LiveSecrets: app or job name -> its secret names (what-if doesn't reliably show them).
 function Get-WhatIfRisks($Changes, [hashtable]$LiveSecrets, [bool]$Exists) {
@@ -46,12 +57,12 @@ function Get-WhatIfRisks($Changes, [hashtable]$LiveSecrets, [bool]$Exists) {
             param($what, $old, $new)
             foreach ($o in @($old)) { if ($o -and @($new) -notcontains $o) { "removes $what '$o' from $name" } }
         }
-        & $gone 'setting' @($b.template.containers | ForEach-Object { $_.env.name }) @($a.template.containers | ForEach-Object { $_.env.name })
-        & $gone 'IP rule' @($b.configuration.ingress.ipSecurityRestrictions.name) @($a.configuration.ingress.ipSecurityRestrictions.name)
-        & $gone 'registry' @($b.configuration.registries.server) @($a.configuration.registries.server)
+        & $gone 'setting' @($b.template.containers | ForEach-Object { $_.env.name }) @($a.template.containers | ForEach-Object { Get-WhatIfNames $_.env 'name' })
+        & $gone 'IP rule' @($b.configuration.ingress.ipSecurityRestrictions.name) @(Get-WhatIfNames $a.configuration.ingress.ipSecurityRestrictions 'name')
+        & $gone 'registry' @($b.configuration.registries.server) @(Get-WhatIfNames $a.configuration.registries 'server')
         # A registry's password secret is renamed along with the registry entry, so that one isn't a loss
         $registrySecrets = @($b.configuration.registries.passwordSecretRef)
-        & $gone 'secret' @($LiveSecrets[$name] | Where-Object { $registrySecrets -notcontains $_ }) @($a.configuration.secrets.name)
+        & $gone 'secret' @($LiveSecrets[$name] | Where-Object { $registrySecrets -notcontains $_ }) @(Get-WhatIfNames $a.configuration.secrets 'name')
     }
 }
 
