@@ -197,6 +197,8 @@ INSERT INTO shared.connection_datasets (connection_id, dataset_key, filter_confi
                 atlas != null && Json.Int(atlas, "on") == 2 && Json.Int(atlas, "failing") == 1 && Json.Str(atlas, "last") == "2026-12-23T07:00:00Z");
             Check("a working one says so, a turned-off one isn't counted as on, and an archived one isn't there",
                 sn != null && Json.Int(sn, "failing") == 0 && Json.Str(sn, "last") == "2026-12-22T06:00:00Z" && at != null && Json.Int(at, "on") == 0 && Json.Int(at, "off") == 1 && of("FlexeraOne") == null);
+        }
+    }
 
     // Issue #24: customers, account managers, contacts and aligned consultants go in SAMSync's tables too. db/056 copies what ORBIT already had, and every save after
     // that writes both. Runs after Unsent, which makes ORBIT's login a member of role_orbit_api. Only the parts used. KEEP IN STEP with db/002, 016 and 056
