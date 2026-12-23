@@ -3,12 +3,14 @@ ARG TARGETARCH=amd64
 WORKDIR /src
 
 COPY SamSyncOrbit.SharedData/SamSyncOrbit.SharedData.csproj SamSyncOrbit.SharedData/
+COPY SamSyncOrbit.Auth/SamSyncOrbit.Auth.csproj SamSyncOrbit.Auth/
 COPY SamSyncOrbit.Documents/SamSyncOrbit.Documents.csproj SamSyncOrbit.Documents/
 COPY SamSync.Api/SamSync.Api.csproj SamSync.Api/
 RUN RID=$([ "$TARGETARCH" = "arm64" ] && echo "linux-arm64" || echo "linux-x64") && \
     dotnet restore SamSync.Api/SamSync.Api.csproj -r "$RID"
 
 COPY SamSyncOrbit.SharedData/ SamSyncOrbit.SharedData/
+COPY SamSyncOrbit.Auth/ SamSyncOrbit.Auth/
 COPY SamSyncOrbit.Documents/ SamSyncOrbit.Documents/
 COPY SamSync.Api/ SamSync.Api/
 RUN RID=$([ "$TARGETARCH" = "arm64" ] && echo "linux-arm64" || echo "linux-x64") && \

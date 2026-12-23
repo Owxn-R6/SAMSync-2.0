@@ -46,7 +46,8 @@ public sealed class DataModeMiddleware(RequestDelegate next, ILogger<DataModeMid
         }
     }
 
-    // Demo rows reference staff (owners, assignees, authors), so the demo database keeps a copy of the staff directory.
+    // Demo rows reference staff (owners, assignees, authors) and reference data (products, templates, lookups, calendar
+    // rules) by foreign key, so the demo database keeps a copy of both (issue #319).
     private async Task MirrorUsersIfDueAsync(HttpContext context, ClaimsPrincipal user)
     {
         if (DateTimeOffset.UtcNow - _lastMirror < MirrorEvery) return;
@@ -57,13 +58,15 @@ public sealed class DataModeMiddleware(RequestDelegate next, ILogger<DataModeMid
             var demo = context.RequestServices.GetService<PlatformDbContext>();
             if (live is null || demo is null || ReferenceEquals(live, demo)) return;
             var changed = await DemoUserMirror.SyncAsync(live, demo, context.RequestAborted);
-            _lastMirror = DateTimeOffset.UtcNow;
             if (changed > 0) logger.LogInformation("Copied {Count} staff record(s) to the demo database.", changed);
+            var reference = await DemoReferenceMirror.SyncAsync(live, demo, context.RequestAborted);
+            if (reference > 0) logger.LogInformation("Copied {Count} reference record(s) to the demo database.", reference);
+            _lastMirror = DateTimeOffset.UtcNow;
         }
         catch (Exception ex) when (ex is not DataModeUnavailableException and not OperationCanceledException)
         {
             // The demo pages still work; a brand-new user may just not appear as an owner until the next copy.
-            logger.LogWarning(ex, "Copying staff to the demo database failed for {User}.", user.Identity?.Name);
+            logger.LogWarning(ex, "Copying staff and reference data to the demo database failed for {User}.", user.Identity?.Name);
         }
         finally
         {

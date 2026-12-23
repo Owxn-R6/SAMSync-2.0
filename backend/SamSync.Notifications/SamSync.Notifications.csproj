@@ -8,6 +8,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\SamSyncOrbit.SharedData\SamSyncOrbit.SharedData.csproj" />
+    <ProjectReference Include="..\SamSyncOrbit.Auth\SamSyncOrbit.Auth.csproj" />
     <ProjectReference Include="..\SamSyncOrbit.Connectors\SamSyncOrbit.Connectors.csproj" />
   </ItemGroup>
 
