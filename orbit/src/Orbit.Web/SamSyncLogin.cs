@@ -21,7 +21,7 @@ public sealed class SamSyncLogin
     readonly SemaphoreSlim busy = new SemaphoreSlim(4);   // checking a password is slow on purpose, so only a few at once
 
     // signingKey: AUTH_SIGNING_KEY, the same one SAMSync has. Anybody who has it can sign in as anybody, so it's kept as an Azure secret
-    public SamSyncLogin(NpgsqlDataSource data, string signingKey, bool acceptLegacy = true)
+    public SamSyncLogin(NpgsqlDataSource data, string signingKey, bool acceptLegacy = false)
     {
         if (string.IsNullOrWhiteSpace(signingKey) || signingKey.Length < 32) throw new InvalidOperationException("AUTH_SIGNING_KEY must be at least 32 characters");
         this.data = data; byte[] master = Encoding.UTF8.GetBytes(signingKey);
