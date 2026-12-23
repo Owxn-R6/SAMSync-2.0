@@ -7,7 +7,8 @@
    THE NUMBERS HAVE TO BE FAIR, because the team is judged on them:
      - A change in health is always the same customers, then and now. Somebody who joined halfway is counted as joined, never as a rise or a drop.
      - When ORBIT's scores don't go back far enough, it starts at the first day it can and says so. It never fills a gap with a guess.
-     - "Fixed" is out of the cases raised in that period, so the two always go together. ORBIT's own only count once a reading shows the problem has gone.
+     - "Fixed" is out of the cases raised in that period, so the two always go together. ORBIT's own only count once a reading shows the problem has gone,
+       and only the ones SAM Technical raised: Customer Journey can raise them too (TeamDay in OrbitStore.cs).
      - A slide with nothing real to show is left out, and the first slide says why.
    SAMPLE: with no SAMSync there's nothing real to read, so the numbers are made up (tdSample) and every slide says so. Made-up customers are never mixed with real ones */
 

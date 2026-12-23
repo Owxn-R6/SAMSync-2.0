@@ -156,7 +156,7 @@ CREATE TABLE platform.outbound_sync_jobs (id uuid PRIMARY KEY, connection_id uui
         using (var orbit = NpgsqlDataSource.Create(asOrbit))
         {
             var list = new NotSentList(orbit);
-            var asked = new NewCase { Issue = "connector|CRM", Title = "It broke", Priority = "2 - High", Category = "Snow Atlas", Group = "SAM Technical" };
+            var asked = new NewCase { Issue = "connector|CRM", Title = "It broke", Priority = "2 - High", Category = "Snow Atlas", Group = "SAM Technical", Team = "tech" };
             string said = ""; try { list.Add("Northwind Ltd", asked); } catch (ServiceNowException e) { said = e.Message; }
             Check("with no ServiceNow connection in the admin console, it says to add one", said.StartsWith("Add a ServiceNow connection"));
             Do(owner, "INSERT INTO shared.platform_connections (platform_type) VALUES ('ServiceNow')");
@@ -171,11 +171,12 @@ CREATE TABLE platform.outbound_sync_jobs (id uuid PRIMARY KEY, connection_id uui
             Check("and ORBIT can't make it sendable", refused);
             // Once sent, the job's external_id is the new case's ServiceNow id, and the feed gives that case the problem it was raised for
             Do(owner, @"ALTER TABLE platform.outbound_sync_jobs ADD COLUMN external_id text; UPDATE platform.outbound_sync_jobs SET external_id = 'sys1';
-CREATE TABLE shared.cases (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), case_number text, servicenow_case_id text, account_id uuid, is_active boolean NOT NULL DEFAULT true, archived_at timestamptz);
+CREATE TABLE shared.cases (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), case_number text, servicenow_case_id text, account_id uuid, is_active boolean NOT NULL DEFAULT true, archived_at timestamptz,
+  opened_at timestamptz NOT NULL DEFAULT now(), resolved_at timestamptz, closed_at timestamptz, servicenow_updated_at timestamptz, updated_at timestamptz NOT NULL DEFAULT now());
 INSERT INTO shared.cases (case_number, servicenow_case_id) VALUES ('CS1', 'sys1'), ('CS2', 'sys2')");
             Check("a sent request's case carries its ORBIT problem", (string)One(owner, "SELECT string_agg(c.case_number || '=' || x.issue, ',') FROM (" + SamSyncCustomers.CaseIssues + ") x(id, issue) JOIN shared.cases c ON c.id::text = x.id") == "CS1=connector|CRM");
-            Do(owner, "UPDATE shared.cases SET is_active = false, account_id = (SELECT id FROM shared.accounts WHERE name = 'Northwind Ltd' LIMIT 1)");
-            Check("and Team Day still knows it was ORBIT's once it has closed", (string)One(owner, "SELECT string_agg(x.id || '=' || x.name || '=' || x.issue, ',') FROM (" + SamSyncCustomers.YearOrbit + ") x(id, name, issue)") == "sys1=Northwind Ltd=connector|CRM");
+            Do(owner, "UPDATE shared.cases SET is_active = false, opened_at = now() - interval '5 days', closed_at = now() - interval '2 days', account_id = (SELECT id FROM shared.accounts WHERE name = 'Northwind Ltd' LIMIT 1)");
+            Check("and Team Day still knows it was ORBIT's once it has closed, which team raised it, and how long it took", (string)One(owner, "SELECT string_agg(x.id || '=' || x.name || '=' || x.issue || '=' || x.team || '=' || (x.ended::date - x.opened::date), ',') FROM (" + SamSyncCustomers.YearOrbit + ") x(id, name, issue, team, opened, ended)") == "sys1=Northwind Ltd=connector|CRM=tech=3");
         }
     }
 

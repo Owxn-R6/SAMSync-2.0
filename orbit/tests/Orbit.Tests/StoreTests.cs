@@ -102,6 +102,9 @@ static class StoreTests
         Check("Team Day counts every case ORBIT raised, even ones a newer case has replaced", counted.Count == newest + 2 && counted.Count(c => c[2] == "fixed") == 1 && counted.Count(c => c[2] == "still") == 1);
         Check("with the days they were raised and closed, and nothing else about them", counted.All(c => c.Length == 3 && Regex.IsMatch(c[0], "^\\d{4}-\\d\\d-\\d\\d$") && (c[1] == "" || Regex.IsMatch(c[1], "^\\d{4}-\\d\\d-\\d\\d$"))) && counted.Any(c => c[1] == "") && !raw.Contains("CS0"));
 
+        cq = form("Fabrikam Inc", crm); cq["token"] = ask(cy, new object[] { "op", "enter" }).Text("token"); bool theirs = send(cq, cy).Ok && Json.Str(kept("Fabrikam Inc", crm), "team") == "cjt" && Json.Str(kept("Contoso Ltd", crm), "team") == "tech"; ask(ann, new object[] { "op", "teamday", "token", anns });
+        Check("one Customer Journey raised is kept, but Team Day is only about SAM Technical", theirs && ((System.Collections.IEnumerable)((Dictionary<string, object>)Json.Read(raw))["raised"]).Cast<object>().Count() == counted.Count);
+
         // Their own target decides whether too few devices are reporting, whatever the reading thought
         reading("Contoso Ltd", at.AddDays(1), 5, 80, new string[0]); Check("80% reporting is fine against 70%", raise("Contoso Ltd", "coverage|inventory").Code == "gone");
         ask(eve, new object[] { "op", "save", "token", eves, "store", "rules", "key", "Contoso Ltd", "value", With("target", 85, "days", 7) }); Check("but not for a customer whose own target is 85%", raise("Contoso Ltd", "coverage|inventory").Ok);
@@ -117,7 +120,7 @@ static class StoreTests
         // Next to SAMSync: the request goes on the "not sent" list, and no case is made up
         var listed = new List<(string Customer, NewCase Case)>(); s.NotSent = (customer, asked) => listed.Add((customer, asked)); made = sn.Made;
         a = raise("Tailspin Toys", crm);
-        Check("with no practice ServiceNow, a case is only saved for review", a.Ok && a.Yes("notSent") && listed.Count == 1 && listed[0].Customer == "Tailspin Toys" && listed[0].Case.Title == "It broke" && sn.Made == made && kept("Tailspin Toys", crm) == null);
+        Check("with no practice ServiceNow, a case is only saved for review", a.Ok && a.Yes("notSent") && listed.Count == 1 && listed[0].Customer == "Tailspin Toys" && listed[0].Case.Title == "It broke" && listed[0].Case.Team == "tech" && sn.Made == made && kept("Tailspin Toys", crm) == null);
         s.NotSent = (customer, asked) => throw new ServiceNowException("Add a ServiceNow connection in the Admin console first.");
         Check("and says why when it can't be saved", raise("Tailspin Toys", crm).Code == "servicenow");
     }

@@ -595,7 +595,7 @@ public class OrbitStore
             if (Str(me, "home") != "tech" && Str(me, "home") != "cjt") throw new Refused("denied", "Only SAM Technical and CJT can raise cases.");
             if (Cases == null && NotSent == null) throw new Refused("denied", "ORBIT can't raise ServiceNow cases here.");
             if (key.Trim() == "" || key.Length > 200 || issue.Length > 200 || issue.Any(char.IsControl) || (site ? issue != "duj" : !Regex.IsMatch(issue, @"\A(extender|extender-release|connector|agents|coverage|arriving|housekeeping)\|\S"))) throw new Refused("bad", "That request wasn't understood.");
-            n = new NewCase { Issue = issue, Title = Words(q, "title", 160, false), Priority = Str(q, "priority"), Category = Words(q, "kind", 80, false), Group = Str(q, "group"), AssignedTo = Words(q, "assign", 80, false), Contact = Words(q, "contact", 120, false), Message = Words(q, "msg", 4000, true), Notes = Words(q, "notes", 8000, true) };
+            n = new NewCase { Issue = issue, Title = Words(q, "title", 160, false), Priority = Str(q, "priority"), Category = Words(q, "kind", 80, false), Group = Str(q, "group"), AssignedTo = Words(q, "assign", 80, false), Contact = Words(q, "contact", 120, false), Message = Words(q, "msg", 4000, true), Notes = Words(q, "notes", 8000, true), Team = Str(me, "home") };
             if (n.Title == "") throw new Refused("bad", "Give the case a subject.");
             if (n.Message == "" && !site) throw new Refused("bad", "Write a message to the customer.");
             if (!Priorities.Contains(n.Priority) || !(CaseGroups.Contains(n.Group) || (n.Group == "" && Cases == null))) throw new Refused("bad", "That request wasn't understood.");
@@ -627,7 +627,7 @@ public class OrbitStore
             lock (gate)
             {
                 int before = Rev; var raised = Bag(Data, "raised"); var old = Json.Dict(Json.Dict(raised, key), issue);
-                var c = new Dictionary<string, object> { { "number", got.Number }, { "id", got.Id }, { "title", n.Title }, { "priority", n.Priority }, { "contact", n.Contact }, { "group", n.Group }, { "issue", issue }, { "raisedAt", Now() }, { "by", Str(me, "name") }, { "closedAt", "" }, { "check", "" } };
+                var c = new Dictionary<string, object> { { "number", got.Number }, { "id", got.Id }, { "title", n.Title }, { "priority", n.Priority }, { "contact", n.Contact }, { "group", n.Group }, { "issue", issue }, { "raisedAt", Now() }, { "by", Str(me, "name") }, { "team", n.Team }, { "closedAt", "" }, { "check", "" } };
                 Copy(got, c);
                 if (old != null && Str(old, "id") != "" && Str(old, "id") != got.Id) { c["before"] = List(old, "before").Concat(new[] { Str(old, "number") }).Reverse().Take(5).Reverse().ToList(); KeepPast(key, old); }
                 Bag(raised, key)[issue] = c;
@@ -730,11 +730,12 @@ public class OrbitStore
     void KeepPast(string key, Dictionary<string, object> old)
     {
         DateTime since = DateTime.UtcNow.AddDays(-400);
-        Bag(db, "raisedPast")[key] = Json.List(Bag(db, "raisedPast"), key).Where(x => Date(x, "raisedAt") > since).Concat(new[] { new Dictionary<string, object> { { "id", Str(old, "id") }, { "raisedAt", Str(old, "raisedAt") }, { "closedAt", Str(old, "closedAt") }, { "check", Str(old, "check") } } }).ToList();
+        Bag(db, "raisedPast")[key] = Json.List(Bag(db, "raisedPast"), key).Where(x => Date(x, "raisedAt") > since).Concat(new[] { new Dictionary<string, object> { { "id", Str(old, "id") }, { "raisedAt", Str(old, "raisedAt") }, { "closedAt", Str(old, "closedAt") }, { "check", Str(old, "check") }, { "team", Str(old, "team") } } }).ToList();
     }
     // What Team Day counts, for the last year. Sent only when somebody opens it. Anyone signed in may look: it's no more than they can see customer by customer
     //   scores    each customer's score on the days it changed: { customer: [{ d, s }] }
-    //   raised    the cases ORBIT raised: [day raised, day closed or "", check (see RaiseCase)]. practice: they were raised in the practice ServiceNow
+    //   raised    the cases SAM Technical raised in ORBIT: [day raised, day closed or "", check (see RaiseCase)]. practice: they were raised in the practice ServiceNow.
+    //             Customer Journey can raise them too, and theirs are in neither count: Team Day is only about SAM Technical (Rob, 23 Dec 2026), and no customer raised them
     //   cases, projects, undated   from SAMSync (SamSyncFeed.cs), without the cases ORBIT raised itself. Null when there's nothing to read them from
     // Next to SAMSync, ORBIT's cases are in its shared tables and not here (issue #24), so they come from there too. sent: false when ORBIT can't read which ones they are
     void TeamDay(Dictionary<string, object> a)
@@ -748,18 +749,19 @@ public class OrbitStore
         }
         var kept = Raised().Select(x => x.Value).Concat(Bag(db, "raisedPast").Keys.ToList().SelectMany(k => Json.List(Bag(db, "raisedPast"), k))).ToList();
         a["scores"] = scores; a["practice"] = Cases != null;
-        var raised = kept.Select(c => new object[] { day(c, "raisedAt"), day(c, "closedAt"), Str(c, "check") }).Where(c => (string)c[0] != "").ToList();
+        Func<string, bool> tech = team => team == "tech" || team == "";   // from before the team was written down, when only SAM Technical could raise one
+        var raised = kept.Where(c => tech(Str(c, "team"))).Select(c => new object[] { day(c, "raisedAt"), day(c, "closedAt"), Str(c, "check") }).Where(c => (string)c[0] != "").ToList();
         var year = SamSync == null ? null : SamSync.Year; var ours = new HashSet<string>(kept.Select(c => Str(c, "id")));
-        var cases = year == null ? null : year["cases"] as List<object[]>; var sent = year == null ? null : year["orbit"] as Dictionary<string, string[]>;
+        var cases = year == null ? null : year["cases"] as List<object[]>; var sent = year == null ? null : year["orbit"] as List<string[]>;
         // Whether one that has closed worked: their latest reading says, if it was taken on a later day. The same words as check
-        Func<string[], string, string> worked = (it, closed) =>
+        Func<string, string, string, string> worked = (name, issue, closed) =>
         {
-            if (closed == "" || it[1] == "duj") return "";
-            var h = Json.Dict(Bag(Data, "health"), it[0]);
-            bool? there = h == null || string.CompareOrdinal(day(h, "checkedAt"), closed) <= 0 ? null : Problem(h, Json.Dict(Bag(Data, "rules"), it[0]), it[1]);
+            if (closed == "" || issue == "duj") return "";
+            var h = Json.Dict(Bag(Data, "health"), name);
+            bool? there = h == null || string.CompareOrdinal(day(h, "checkedAt"), closed) <= 0 ? null : Problem(h, Json.Dict(Bag(Data, "rules"), name), issue);
             return there == null ? "waiting" : there.Value ? "still" : "fixed";
         };
-        if (cases != null && sent != null) raised.AddRange(cases.Where(c => sent.ContainsKey((string)c[0]) && ours.Add((string)c[0])).Select(c => new object[] { c[1], c[2], worked(sent[(string)c[0]], (string)c[2]) }));
+        if (sent != null) raised.AddRange(sent.Where(c => ours.Add(c[0]) && tech(c[3])).Select(c => new object[] { c[4], c[5], worked(c[1], c[2], c[5]) }));
         a["raised"] = raised; a["sent"] = sent != null;
         a["cases"] = cases == null ? null : cases.Where(c => !ours.Contains((string)c[0])).Select(c => new object[] { c[1], c[2] }).ToList();
         a["projects"] = year == null ? null : year["projects"]; a["undated"] = year == null ? 0 : year["undated"];
