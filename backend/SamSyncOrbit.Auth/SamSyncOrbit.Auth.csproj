@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Auth pieces every SAMSync web service shares (issue #32). ORBIT keeps its own KEEP IN STEP copies: its image builds from orbit/ alone -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="..\SamSyncOrbit.SharedData\SamSyncOrbit.SharedData.csproj" />
+  </ItemGroup>
+
+</Project>

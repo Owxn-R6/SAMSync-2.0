@@ -1,5 +1,5 @@
 // How often one address may try a password. Stops a flood of sign-ins tying up the slow password check (SamSyncLogin.cs).
-// In memory, on each copy of ORBIT. KEEP IN STEP with SAMSync.Api/Auth/AuthRateLimits.cs (LoginPerMinute and CallerAddress)
+// In memory, on each copy of ORBIT. KEEP IN STEP with SamSyncOrbit.Auth/AuthRateLimits.cs (LoginPerMinute and CallerAddress)
 using System;
 using System.Net;
 using System.Net.Sockets;

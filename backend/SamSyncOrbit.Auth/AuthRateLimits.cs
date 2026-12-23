@@ -1,13 +1,17 @@
 using System.Net;
 using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.DependencyInjection;
 
-namespace Admin.Api.Auth;
+namespace SamSyncOrbit.Auth;
 
 /// <summary>
 /// Issue #14: limits how often one address can try to sign in, get an API token, ask for a password reset or ask
-/// for access. Each limit is per caller address, in memory on each replica.
-/// KEEP IN STEP with SamSync.Api/Auth/AuthRateLimits.cs.
+/// for access. Each limit is per caller address, in memory on each replica. <c>configure</c> adds what
+/// only one service needs (SAMSync's API client limits).
+/// KEEP IN STEP with orbit/src/Orbit.Web/SignInLimit.cs (LoginPerMinute and CallerAddress).
 /// </summary>
 public static class AuthRateLimits
 {
@@ -21,7 +25,7 @@ public static class AuthRateLimits
     /// <summary>Forgot-password and request-access, together, per address per 10 minutes.</summary>
     public const int RequestsPer10Minutes = 5;
 
-    public static IServiceCollection AddAuthRateLimits(this IServiceCollection services)
+    public static IServiceCollection AddAuthRateLimits(this IServiceCollection services, Action<RateLimiterOptions>? configure = null)
     {
         return services.AddRateLimiter(options =>
         {
@@ -43,6 +47,7 @@ public static class AuthRateLimits
             options.AddPolicy(Login, http => Window(http, Login, LoginPerMinute, TimeSpan.FromMinutes(1)));
             options.AddPolicy(Token, http => Window(http, Token, TokenPerMinute, TimeSpan.FromMinutes(1)));
             options.AddPolicy(Requests, http => Window(http, Requests, RequestsPer10Minutes, TimeSpan.FromMinutes(10)));
+            configure?.Invoke(options);
         });
     }
 
