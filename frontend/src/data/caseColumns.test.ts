@@ -5,6 +5,7 @@ import {
   caseListColumns,
   casePriorityRank,
   casePriorityTone,
+  caseRaisedVia,
   findVendorCase,
   vendorRefParts,
   vendorRefsIn,
@@ -86,5 +87,21 @@ describe('casePriorityRank', () => {
 describe('caseListColumns', () => {
   it('has a Category header, so the Cases page cells line up with their headers', () => {
     expect(caseListColumns.map((col) => col.label)).toContain('Category');
+  });
+});
+
+describe('caseRaisedVia (#439)', () => {
+  const rv = (raisedVia: string | undefined, isVendorCase = false) => caseRaisedVia({ raisedVia, isVendorCase } as SupportCase);
+
+  it('labels each origin, and a vendor case is always Vendor', () => {
+    expect(rv('ServiceNowCustomer')).toBe('ServiceNow: customer');
+    expect(rv('ServiceNowTeam')).toBe('ServiceNow: our team');
+    expect(rv('ORBIT')).toBe('ORBIT');
+    expect(rv('SAMSync', true)).toBe('Vendor');
+  });
+
+  it('says Unknown rather than guess, also for an older API with no value', () => {
+    expect(rv('Unknown')).toBe('Unknown');
+    expect(rv(undefined)).toBe('Unknown');
   });
 });
