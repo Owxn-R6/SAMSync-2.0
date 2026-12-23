@@ -71,6 +71,8 @@ public sealed class SharedAccount
     public string? ServicenowAccountId { get; set; }
     public string? PrimarySnowId { get; set; }
     public string? AccountManager { get; set; }
+    /// <summary>Set when someone edits the account manager in SAMSync or ORBIT. The ServiceNow sync then leaves it alone (db/056).</summary>
+    public DateTimeOffset? AccountManagerSetLocallyAt { get; set; }
     public string? BillingSchedule { get; set; }
     public bool IsLapsed { get; set; }
     public bool IsActive { get; set; } = true;

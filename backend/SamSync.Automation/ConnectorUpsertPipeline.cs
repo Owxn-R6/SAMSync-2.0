@@ -522,7 +522,8 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
 
         // The customer's name is SAMSync's, not ServiceNow's: it may have been mapped to a customer with a different name.
         account.ServicenowAccountId ??= sysId;
-        if (!string.IsNullOrWhiteSpace(accountManager))
+        // Once someone has set the account manager by hand in SAMSync or ORBIT, theirs wins over ServiceNow's (owner decision, 22 Dec; db/056)
+        if (!string.IsNullOrWhiteSpace(accountManager) && account.AccountManagerSetLocallyAt is null)
         {
             account.AccountManager = accountManager;
         }
