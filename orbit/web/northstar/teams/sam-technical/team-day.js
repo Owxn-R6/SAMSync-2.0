@@ -28,7 +28,8 @@ const TD_NEXT = [
 const TD_TEAM = [];
 // What we've built, the big one: every tool the team uses, in one picture. The tools are the ones on How ORBIT works (P_SRC in pages/how-orbit-works.js), and one that doesn't send ORBIT anything yet says Coming, so nobody is told more than is true.
 // TD_SEE: what that one picture shows for a customer: [a few words, one short line]. Only what ORBIT does today
-const TD_BUILT = 'Every tool we use. One picture.';
+// TD_BUILT_FOR: what it's all for, on its own line underneath
+const TD_BUILT = 'Every tool we use. One picture.', TD_BUILT_FOR = 'A better service for every customer.';
 const TD_SEE = [
   ['How healthy they are', 'Checked and scored every day.'],
   ["What's going wrong", 'Spotted early, with the case already written.'],
@@ -301,7 +302,7 @@ function tdMadeIt(b) {
   const all = P_SRC, n = all.length, at = (i) => (100 * (i + .5)) / n, on = (s) => !s[4], lit = all.filter(on);
   const wire = (s, i) => `<path class="${on(s) ? '' : 'soon'}" style="--c:${s[3]};--i:${i}" d="M0,${at(i).toFixed(2)}C50,${at(i).toFixed(2)} 50,50 100,50"/>`;
   const light = (s, i) => (on(s) ? `<span class="go" style="--c:${s[3]};--at:${((lit.indexOf(s) * 3.4) / lit.length).toFixed(2)}s"><span class="dy" style="--y:${(at(i) - 50).toFixed(2)}%"><i></i></span></span>` : '');
-  return `${tdHead(TD_BUILT, b.n ? `<p class="td-count orbit"><b class="display">${tdN(b.n)}</b><span>${b.n === 1 ? 'improvement' : 'improvements'}${b.since ? ` since ${dayWords(b.since, { day: 'numeric', month: 'long' })}` : ''}.<br>We built it ourselves.</span></p>` : '', true, "What we've built")}
+  return `${tdHead(`${E(TD_BUILT)}<em>${E(TD_BUILT_FOR)}</em>`, b.n ? `<p class="td-count orbit"><b class="display">${tdN(b.n)}</b><span>${b.n === 1 ? 'improvement' : 'improvements'}${b.since ? ` since ${dayWords(b.since, { day: 'numeric', month: 'long' })}` : ''}.<br>We built it ourselves.</span></p>` : '', true, "What we've built")}
     <div class="td-one"><ul class="td-tools">${all.map((s, i) => `<li class="${on(s) ? '' : 'soon'}" style="--c:${s[3]};--i:${i}"><b>${E(s[1])}</b>${on(s) ? '' : '<small>Coming</small>'}</li>`).join('')}</ul>
       <div class="td-wires" aria-hidden="true"><svg viewBox="0 0 100 100" preserveAspectRatio="none">${all.map(wire).join('')}</svg>${all.map(light).join('')}</div>
       <section class="td-panel orbit td-see" style="--i:5"><h3>${wm()}<span>One customer. The whole picture.</span></h3><ol>${TD_SEE.map(([w, say], i) => `<li style="--i:${i}"><b>${E(w)}</b><span>${E(say)}</span></li>`).join('')}</ol></section></div>`;
