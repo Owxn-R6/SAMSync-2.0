@@ -35,3 +35,11 @@ It does a dry run by default. To remove for real:
 ```powershell
 psql "host=<server>.postgres.database.azure.com dbname=samsync_orbit_dev user=pgadmin sslmode=require" -c "SET demo_cleanup.commit = 'on'" -f db/ops/remove-made-up-data-from-live.sql
 ```
+
+## `orbit-shared-data-check.sql`
+
+Read only (issue #24). Lists every customer, account manager, contact and aligned consultant ORBIT keeps in its saved work, next to what the shared tables say, with a status for each. Run it before `db/056` to see what will be copied, and after it to see what is left. `db/058` only takes ORBIT's copy out when every row is `same` or `not_shared` and there are no practice cases.
+
+```powershell
+psql "host=<server>.postgres.database.azure.com dbname=samsync_orbit_dev user=pgadmin sslmode=require" -f db/ops/orbit-shared-data-check.sql
+```

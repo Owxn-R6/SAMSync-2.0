@@ -6,4 +6,6 @@ public interface ISamSyncFeed
 {
     // The latest read, ready to send to the pages: v (goes up with every read), at, ok, error, access and customers. Null until the first read has finished
     Dictionary<string, object> Latest { get; }
+    // Reads again now, after ORBIT has changed something SAMSync shows
+    void Read();
 }

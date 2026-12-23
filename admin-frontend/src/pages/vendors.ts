@@ -1,5 +1,5 @@
 // The vendors on the Connections page, the platforms inside each one, and what each platform's form asks for.
-// TO ADD a platform: add it here, to ValidPlatformTypes in ConnectionsController.cs, to the CHECK list in a new db/ script and
+// TO ADD a platform: add it here, to ValidPlatformTypes in ConnectionsControllerBase.cs, to the CHECK list in a new db/ script and
 // AdminSchemaBootstrapService.cs, and register an adapter for it in ConnectorPlatformServiceCollectionExtensions.cs.
 import { ConnectorCredentialsInput, PlatformConnection } from '../types';
 

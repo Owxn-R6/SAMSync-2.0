@@ -87,6 +87,14 @@ public sealed class ConnectorUpsertPipelineTests
         var after = await db.Accounts.SingleAsync();
         Assert.Equal("Acme (SAMSync)", after.Name);
         Assert.Equal("Bob", after.AccountManager);
+
+        // Once it has been set by hand in SAMSync or ORBIT, ServiceNow no longer changes it
+        after.AccountManager = "Carol";
+        after.AccountManagerSetLocallyAt = DateTimeOffset.UtcNow;
+        await db.SaveChangesAsync();
+        await pipeline.UpsertAndProjectAsync(db, conn, null, "accounts",
+            [new("sn-acct-1", """{"sys_id":"sn-acct-1","number":"ACCT001","name":"Acme Corporation","u_account_manager":"Dan"}""", DateTimeOffset.UtcNow.AddMinutes(1))]);
+        Assert.Equal("Carol", (await db.Accounts.SingleAsync()).AccountManager);
     }
 
     // ServiceNow is polled with sysparm_display_value=all, so every field arrives as {"value","display_value"}
