@@ -332,6 +332,14 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         return Task.FromResult(DocumentMutationStatus.Success);
     }
 
+    public Task<AdviceCases?> GetAdviceCasesAsync(string documentId, CancellationToken ct = default)
+        => Task.FromResult(store.Documents.FirstOrDefault(d => d.Id == documentId) is { } doc
+            ? new AdviceCases(doc.AccountName, store.Accounts.FirstOrDefault(a => a.Id == doc.AccountId)?.ServiceNowId ?? string.Empty, [])
+            : null);
+
+    public Task<AdviceCaseResult> RaiseAdviceCaseAsync(string documentId, string recommendationId, AdviceCaseRequest request, string actorEmail, CancellationToken ct = default)
+        => Task.FromResult(new AdviceCaseResult(409, "ServiceNow case requests need the database."));
+
     public Task<IReadOnlyList<MasterServer>> GetServersAsync(CancellationToken ct = default)
         => Task.FromResult<IReadOnlyList<MasterServer>>(store.Servers);
 

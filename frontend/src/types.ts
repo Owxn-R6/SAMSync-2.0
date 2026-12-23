@@ -207,6 +207,7 @@ export interface DocumentRecommendation {
     | 'PRIORITY IMPROVEMENTS REQUIRED'
     | 'ENHANCED UTILISATION OPPORTUNITIES'
     | 'BEST PRACTICE ADJUSTMENTS';
+  title?: string;
   comment: string;
 }
 
