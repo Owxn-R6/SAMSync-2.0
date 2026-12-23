@@ -85,7 +85,7 @@ public sealed class CjtPermissionsTests(WebApplicationFactory<Program> factory) 
         Assert.Equal(HttpStatusCode.OK, retired.StatusCode);
         Assert.True((await retired.Content.ReadFromJsonAsync<Account>())!.IsRetired);
         // Soft: the account is still there to reinstate
-        Assert.Contains(await cjt.GetFromJsonAsync<List<Account>>("/api/accounts"), a => a.Id == "acc-001" && a.IsRetired);
+        Assert.Contains((await cjt.GetFromJsonAsync<List<Account>>("/api/accounts"))!, a => a.Id == "acc-001" && a.IsRetired);
         Assert.Equal(HttpStatusCode.OK, (await cjt.PostAsync("/api/accounts/acc-001/reinstate", null)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await cjt.DeleteAsync("/api/accounts/acc-001")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await cjt.GetAsync("/api/calendar/rules")).StatusCode);

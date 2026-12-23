@@ -17,8 +17,7 @@ namespace Admin.Api.Controllers;
 [Authorize(Policy = AdminPolicies.AdminOnly)]
 public sealed class AutomationController(
     AdminAutoEngineClient autoClient,
-    IServiceProvider serviceProvider,
-    IConfiguration configuration) : ControllerBase
+    IServiceProvider serviceProvider) : ControllerBase
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
