@@ -138,8 +138,9 @@ internal static class DocumentModelLoader
             : [];
 
         // ORBIT telemetry (correlated in-memory via AccountId; zero cross-schema FKs)
+        await using var orbitDb = OrbitDbContext.On(db);
         var platformChecks = accountId is Guid aidChecks
-            ? await db.OrbitPlatformChecks.AsNoTracking()
+            ? await orbitDb.PlatformChecks.AsNoTracking()
                 .Where(c => c.AccountId == aidChecks)
                 .OrderByDescending(c => c.CheckedAt)
                 .Take(10)
@@ -147,7 +148,7 @@ internal static class DocumentModelLoader
             : [];
 
         var orbitSignals = accountId is Guid aidSig
-            ? await db.OrbitSignals.AsNoTracking()
+            ? await orbitDb.Signals.AsNoTracking()
                 .Where(s => s.AccountId == aidSig)
                 .OrderByDescending(s => s.DetectedAt)
                 .Take(25)
@@ -155,7 +156,7 @@ internal static class DocumentModelLoader
             : [];
 
         var orbitMetrics = accountId is Guid aidMet
-            ? await db.OrbitAccountMetricsDaily.AsNoTracking()
+            ? await orbitDb.AccountMetricsDaily.AsNoTracking()
                 .Where(m => m.AccountId == aidMet)
                 .OrderByDescending(m => m.MetricDate)
                 .Take(30)

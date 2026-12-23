@@ -58,6 +58,7 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
         var unmappedAccounts = 0;
         var skippedEcho = 0;
         var unchangedExternalIds = new List<string>();
+        await using var orbit = OrbitDbContext.On(db);
 
         var existingRecords = await db.ConnectorRecords
             .Where(r => r.ConnectionId == connection.Id && r.DatasetKey == datasetKey)
@@ -128,6 +129,7 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
 
             var projection = await ProjectCanonicalAsync(
                 db,
+                orbit,
                 connection,
                 datasetKey,
                 externalId,
@@ -179,7 +181,7 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
         if (string.Equals(connection.PlatformType, "ServiceNow", StringComparison.OrdinalIgnoreCase) &&
             datasetKey is "accounts" or "cases" or "contacts")
         {
-            canonicalProjected += await ProjectNewlyMappedAsync(db, connection, datasetKey, existingRecords, now, ct);
+            canonicalProjected += await ProjectNewlyMappedAsync(db, orbit, connection, datasetKey, existingRecords, now, ct);
         }
 
         if (string.Equals(connection.PlatformType, "ServiceNow", StringComparison.OrdinalIgnoreCase) && datasetKey == "cases")
@@ -187,7 +189,7 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
             await LinkCaseAssigneesAsync(db, ct);
         }
 
-        await db.SaveChangesAsync(ct);
+        await OrbitDbContext.SaveChangesTogetherAsync(db, orbit, ct);
 
         return new UpsertPipelineSummary(
             InsertedCount: inserted,
@@ -204,6 +206,7 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
     /// </summary>
     private async Task<int> ProjectNewlyMappedAsync(
         PlatformDbContext db,
+        OrbitDbContext orbit,
         SharedPlatformConnection connection,
         string datasetKey,
         IReadOnlyList<SharedConnectorRecord> stored,
@@ -231,7 +234,7 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
             if (string.IsNullOrWhiteSpace(accountRef) || !mapped.Contains(accountRef.Trim())) continue;
 
             var projection = await ProjectCanonicalAsync(
-                db, connection, datasetKey, record.ExternalId, record.PayloadJson, root, record.SourceUpdatedAt, record.Id, now, ct);
+                db, orbit, connection, datasetKey, record.ExternalId, record.PayloadJson, root, record.SourceUpdatedAt, record.Id, now, ct);
             record.AccountId = projection.AccountId;
             record.CanonicalEntityTable = projection.CanonicalEntityTable;
             record.CanonicalEntityId = projection.CanonicalEntityId;
@@ -268,6 +271,7 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
 
     private async Task<(Guid? AccountId, string? CanonicalEntityTable, Guid? CanonicalEntityId, bool Projected, bool UnmappedAccount)> ProjectCanonicalAsync(
         PlatformDbContext db,
+        OrbitDbContext orbit,
         SharedPlatformConnection connection,
         string datasetKey,
         string externalId,
@@ -296,7 +300,7 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
         {
             return key switch
             {
-                SnowAtlasDatasets.TechnicalHealth => await ProjectSnowAtlasTechnicalHealthAsync(db, connection, externalId, rawPayloadJson, now, ct),
+                SnowAtlasDatasets.TechnicalHealth => await ProjectSnowAtlasTechnicalHealthAsync(db, orbit, connection, externalId, rawPayloadJson, now, ct),
                 _ => (connection.AccountId, "shared.connector_records", stagedRecordId, false, false)
             };
         }
@@ -306,19 +310,19 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
             return key switch
             {
                 "customers" => await ProjectSnowSlmCustomerAsync(db, connection, externalId, root, sourceUpdatedAt, now, ct),
-                "health_metrics" => await ProjectSnowSlmHealthMetricsAsync(db, connection, externalId, rawPayloadJson, root, sourceUpdatedAt, now, ct),
+                "health_metrics" => await ProjectSnowSlmHealthMetricsAsync(db, orbit, connection, externalId, rawPayloadJson, root, sourceUpdatedAt, now, ct),
                 _ => (connection.AccountId, "shared.connector_records", stagedRecordId, false, false)
             };
         }
 
         if (string.Equals(platform, "Aternity", StringComparison.OrdinalIgnoreCase) && key == "device_health")
         {
-            return await ProjectAternityDeviceHealthAsync(db, connection, externalId, rawPayloadJson, root, sourceUpdatedAt, now, ct);
+            return await ProjectAternityDeviceHealthAsync(db, orbit, connection, externalId, rawPayloadJson, root, sourceUpdatedAt, now, ct);
         }
 
         if (string.Equals(platform, "FlexeraOne", StringComparison.OrdinalIgnoreCase) && key == "inventory_summary")
         {
-            return await ProjectFlexeraInventoryAsync(db, connection, externalId, rawPayloadJson, root, sourceUpdatedAt, now, ct);
+            return await ProjectFlexeraInventoryAsync(db, orbit, connection, externalId, rawPayloadJson, root, sourceUpdatedAt, now, ct);
         }
 
         if (string.Equals(platform, FlexeraCommunityConnectorAdapter.Platform, StringComparison.OrdinalIgnoreCase) && key == "cases")
@@ -767,6 +771,7 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
     /// </summary>
     private async Task<(Guid? AccountId, string? CanonicalEntityTable, Guid? CanonicalEntityId, bool Projected, bool UnmappedAccount)> ProjectSnowAtlasTechnicalHealthAsync(
         PlatformDbContext db,
+        OrbitDbContext orbit,
         SharedPlatformConnection connection,
         string externalId,
         string rawPayloadJson,
@@ -824,7 +829,7 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
             ExtenderAgentsJson = reading["extenders"] is JsonArray ex ? ex.ToJsonString() : "[]",
             DetailJson = rawPayloadJson
         };
-        db.OrbitPlatformChecks.Add(check);
+        orbit.PlatformChecks.Add(check);
 
         // Today's device counts for the customer, so SAMSync, reports and ORBIT can read them without opening the reading.
         // Only when the inventory part of the read worked. The scores are left for ORBIT to fill (null here, and a later
@@ -844,7 +849,7 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
                 ["connectors"] = reading["connectors"] is JsonArray cons ? cons.Count : null,
                 ["errors"] = counts["errors"]?.DeepClone(),
             };
-            await UpsertDailyMetricAsync(db, accountId.Value, connection.Id, DateOnly.FromDateTime(now.UtcDateTime), "SnowAtlas",
+            await UpsertDailyMetricAsync(orbit, accountId.Value, connection.Id, DateOnly.FromDateTime(now.UtcDateTime), "SnowAtlas",
                 totalDevices: total,
                 activeDevices: Math.Min(Count(reading, "reporting") ?? 0, total),
                 staleDevices: Count(reading, "old90") ?? 0,
@@ -948,6 +953,7 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
 
     private async Task<(Guid? AccountId, string? CanonicalEntityTable, Guid? CanonicalEntityId, bool Projected, bool UnmappedAccount)> ProjectSnowSlmHealthMetricsAsync(
         PlatformDbContext db,
+        OrbitDbContext orbit,
         SharedPlatformConnection connection,
         string externalId,
         string rawPayloadJson,
@@ -990,11 +996,11 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
             SummaryJson = rawPayloadJson,
             DetailJson = detailJson
         };
-        db.OrbitPlatformChecks.Add(check);
+        orbit.PlatformChecks.Add(check);
 
         var metricDate = DateOnly.FromDateTime((sourceUpdatedAt ?? now).UtcDateTime);
         await UpsertDailyMetricAsync(
-            db,
+            orbit,
             resolvedAccountId.Value,
             connection.Id,
             metricDate,
@@ -1005,13 +1011,14 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
             breakdownJson: detailJson,
             ct);
 
-        await EmitSignalsFromPayloadAsync(db, resolvedAccountId.Value, check.Id, root, now);
+        await EmitSignalsFromPayloadAsync(orbit, resolvedAccountId.Value, check.Id, root, now);
 
         return (resolvedAccountId.Value, "orbit.platform_checks", check.Id, true, false);
     }
 
     private async Task<(Guid? AccountId, string? CanonicalEntityTable, Guid? CanonicalEntityId, bool Projected, bool UnmappedAccount)> ProjectAternityDeviceHealthAsync(
         PlatformDbContext db,
+        OrbitDbContext orbit,
         SharedPlatformConnection connection,
         string externalId,
         string rawPayloadJson,
@@ -1050,11 +1057,11 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
             SummaryJson = rawPayloadJson,
             DetailJson = rawPayloadJson
         };
-        db.OrbitPlatformChecks.Add(check);
+        orbit.PlatformChecks.Add(check);
 
         var metricDate = DateOnly.FromDateTime((sourceUpdatedAt ?? now).UtcDateTime);
         await UpsertDailyMetricAsync(
-            db,
+            orbit,
             resolvedAccountId.Value,
             connection.Id,
             metricDate,
@@ -1065,13 +1072,14 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
             breakdownJson: rawPayloadJson,
             ct);
 
-        await EmitSignalsFromPayloadAsync(db, resolvedAccountId.Value, check.Id, root, now);
+        await EmitSignalsFromPayloadAsync(orbit, resolvedAccountId.Value, check.Id, root, now);
 
         return (resolvedAccountId.Value, "orbit.platform_checks", check.Id, true, false);
     }
 
     private async Task<(Guid? AccountId, string? CanonicalEntityTable, Guid? CanonicalEntityId, bool Projected, bool UnmappedAccount)> ProjectFlexeraInventoryAsync(
         PlatformDbContext db,
+        OrbitDbContext orbit,
         SharedPlatformConnection connection,
         string externalId,
         string rawPayloadJson,
@@ -1111,7 +1119,7 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
         var metricDate = DateOnly.FromDateTime((sourceUpdatedAt ?? now).UtcDateTime);
 
         var metric = await UpsertDailyMetricAsync(
-            db,
+            orbit,
             resolvedAccountId.Value,
             connection.Id,
             metricDate,
@@ -1126,7 +1134,7 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
     }
 
     private static async Task<OrbitAccountMetricDaily> UpsertDailyMetricAsync(
-        PlatformDbContext db,
+        OrbitDbContext orbit,
         Guid accountId,
         Guid connectionId,
         DateOnly metricDate,
@@ -1137,11 +1145,11 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
         string breakdownJson,
         CancellationToken ct)
     {
-        var metric = db.OrbitAccountMetricsDaily.Local.FirstOrDefault(m =>
+        var metric = orbit.AccountMetricsDaily.Local.FirstOrDefault(m =>
                 m.AccountId == accountId &&
                 m.MetricDate == metricDate &&
                 string.Equals(m.SourcePlatform, sourcePlatform, StringComparison.OrdinalIgnoreCase))
-            ?? await db.OrbitAccountMetricsDaily.FirstOrDefaultAsync(
+            ?? await orbit.AccountMetricsDaily.FirstOrDefaultAsync(
                 m => m.AccountId == accountId &&
                      m.MetricDate == metricDate &&
                      m.SourcePlatform == sourcePlatform,
@@ -1161,7 +1169,7 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
                 StaleDeviceCount = staleDevices,
                 BreakdownJson = breakdownJson
             };
-            db.OrbitAccountMetricsDaily.Add(metric);
+            orbit.AccountMetricsDaily.Add(metric);
         }
         else
         {
@@ -1176,7 +1184,7 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
     }
 
     private static async Task EmitSignalsFromPayloadAsync(
-        PlatformDbContext db,
+        OrbitDbContext orbit,
         Guid accountId,
         Guid platformCheckId,
         JsonElement root,
@@ -1196,7 +1204,7 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
             var severity = NormalizeSignalSeverity(GetString(item, "severity"));
             var action = GetString(item, "recommendedAction");
 
-            db.OrbitSignals.Add(new OrbitSignal
+            orbit.Signals.Add(new OrbitSignal
             {
                 Id = Guid.NewGuid(),
                 AccountId = accountId,
