@@ -654,7 +654,7 @@ public sealed class ReportsController(ISamSyncRepository repo) : ControllerBase
         var conditions = await db.AutomationRules.AsNoTracking()
             .Where(r => r.JobKey == Escalations.JobKey).Select(r => r.ConditionsJson).FirstOrDefaultAsync(ct);
         var thresholds = EscalationThresholds.Parse(conditions);
-        return Ok(new { thresholds, items = await Escalations.ReadAsync(db, thresholds, DateTimeOffset.UtcNow, ct) });
+        return Ok(new { thresholds, items = await Escalations.ReadAsync(db, thresholds, DateTimeOffset.UtcNow, ct, services.GetReferencePlatformDb()) });
     }
 
     [HttpGet("case-analytics")]

@@ -50,7 +50,7 @@ public static class Escalations
     public const string LeadNotified = "EscalationLeadNotified";
 
     public static async Task<IReadOnlyList<EscalationItem>> ReadAsync(
-        PlatformDbContext db, EscalationThresholds thresholds, DateTimeOffset now, CancellationToken ct)
+        PlatformDbContext db, EscalationThresholds thresholds, DateTimeOffset now, CancellationToken ct, PlatformDbContext? lookupDb = null)
     {
         var accounts = await db.Accounts.AsNoTracking()
             .Where(a => a.ArchivedAt == null && a.RetiredAt == null)
@@ -96,7 +96,7 @@ public static class Escalations
 
         var hot = await db.AccountProfiles.AsNoTracking().Where(p => p.IsHotCustomer && p.ArchivedAt == null).ToListAsync(ct);
         var spells = await db.HotCustomerPeriods.AsNoTracking().Where(h => h.EndedAt == null).ToListAsync(ct);
-        var lookups = await db.LookupCatalog.AsNoTracking().ToDictionaryAsync(l => l.Id, l => l.DisplayName, ct);
+        var lookups = await (lookupDb ?? db).LookupCatalog.AsNoTracking().ToDictionaryAsync(l => l.Id, l => l.DisplayName, ct);
         foreach (var p in hot.Where(p => accounts.ContainsKey(p.AccountId)))
         {
             var spell = spells.FirstOrDefault(h => h.AccountId == p.AccountId);

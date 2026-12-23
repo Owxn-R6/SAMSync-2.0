@@ -15,8 +15,11 @@ internal static class DocumentModelLoader
     public static async Task<DocumentModelInput> LoadAsync(
         PlatformDbContext db,
         DocumentResolveRequest request,
-        CancellationToken ct)
+        CancellationToken ct,
+        PlatformDbContext? referenceDb = null)
     {
+        // Issue #319: lookups, products and assets are shared reference data, read from live in demo mode.
+        var shared = referenceDb ?? db;
         SamDocumentEntity? doc = null;
         if (request.DocumentId is Guid docId)
         {
@@ -37,7 +40,7 @@ internal static class DocumentModelLoader
                 .FirstOrDefaultAsync(p => p.AccountId == aid && p.ArchivedAt == null, ct);
             if (profile?.PlatformLookupId is Guid pid)
             {
-                platformType = await db.LookupCatalog.AsNoTracking()
+                platformType = await shared.LookupCatalog.AsNoTracking()
                     .Where(l => l.Id == pid)
                     .Select(l => l.DisplayName)
                     .FirstOrDefaultAsync(ct) ?? platformType;
@@ -119,7 +122,7 @@ internal static class DocumentModelLoader
             : [];
         var productIds = accountProducts.Select(ap => ap.ProductId).Distinct().ToList();
         var productsById = productIds.Count > 0
-            ? await db.Products.AsNoTracking()
+            ? await shared.Products.AsNoTracking()
                 .Where(p => productIds.Contains(p.Id))
                 .ToDictionaryAsync(p => p.Id, ct)
             : new Dictionary<Guid, SharedProduct>();
@@ -163,7 +166,7 @@ internal static class DocumentModelLoader
             : [];
 
         // Load all active raster document assets for inline rendering
-        var dbAssets = await db.DocumentAssets.AsNoTracking()
+        var dbAssets = await shared.DocumentAssets.AsNoTracking()
             .Where(a => a.ArchivedAt == null)
             .ToListAsync(ct);
 
