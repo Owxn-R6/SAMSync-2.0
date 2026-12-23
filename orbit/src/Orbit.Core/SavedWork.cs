@@ -22,8 +22,9 @@ public class Done { public string Who, Name, Action, What, Customer; public Pape
 // A finished document to file next to SAMSync's (a review pack), saved with the log line it belongs to. Filed: set by Write once it's there, so the page can say so honestly
 public class Paper { public Guid Id; public int Version; public string Title, Html, Data; public bool Filed; }
 
-// One save next to SAMSync, for its shared tables (issue #24). Add: make the customer if SAMSync has nobody of that name. Null leaves SAMSync's value as it is; "" clears Am or Cjt
-public class SharedChange { public bool Add; public bool? Managed; public string Sn, Am, Intel, Cjt, Align; }
+// One save next to SAMSync, for its shared tables (issue #24). Add: make the customer if SAMSync has nobody of that name. Null leaves SAMSync's value as it is; "" clears Am or Cjt.
+// Plats: the customer's platforms, in ORBIT's words, as their products in shared.account_products
+public class SharedChange { public bool Add; public bool? Managed; public string Sn, Am, Intel, Cjt, Align; public List<string> Plats; }
 
 // SAMSync couldn't take a change (no customer or person of that name, or more than one), so nothing was saved. The message is for the person who tried
 public class NotShared : Exception { public NotShared(string message) : base(message) { } }

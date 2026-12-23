@@ -63,7 +63,7 @@ public class OrbitStore
     static readonly string[] Stores = { "cust", "plats", "am", "svc", "align", "rules", "logos", "raised", "looks", "service" };
     // Next to SAMSync these are only in its shared tables (issue #24, owner decision): ORBIT never reads or writes its own copy. Saves go to SAMSync, the pages get them
     // from SAMSync's feed, and db/058 takes what's left in the saved work out once db/056 has copied it. On a PC, with no shared tables, the file keeps them
-    static readonly string[] SamSyncOwns = { "cust", "am", "svc", "align", "raised" };
+    static readonly string[] SamSyncOwns = { "cust", "plats", "am", "svc", "align", "raised" };
     bool NextToSamSync { get { return work.KeepsLog; } }
     // The saved work as the pages get it: next to SAMSync, without what only SAMSync keeps
     Dictionary<string, object> PageData()
@@ -487,7 +487,10 @@ public class OrbitStore
         var d = value as Dictionary<string, object>;
         if (store == "am") return new SharedChange { Am = name(value as string) ?? "" };
         if (store == "align" && name(value as string) != null) return new SharedChange { Align = name((string)value) };
-        if (store == "cust" && d != null) return new SharedChange { Add = true, Am = name(Str(d, "am")), Sn = name(Str(Json.Dict(d, "sn") ?? new Dictionary<string, object>(), "sys")) };
+        Func<object, List<string>> plats = x => x is IList ? ((IList)x).OfType<string>().Select(p => p.Trim()).Where(p => p != "").Distinct().ToList() : null;
+        if (store == "cust" && d != null) return new SharedChange { Add = true, Am = name(Str(d, "am")), Sn = name(Str(Json.Dict(d, "sn") ?? new Dictionary<string, object>(), "sys")), Plats = d.ContainsKey("plats") ? plats(d["plats"]) : null };
+        // A customer's platforms are SAMSync's products (owner decision H(b)). Clearing ORBIT's old override changes nothing there
+        if (store == "plats") { var l = plats(value); return l == null ? null : new SharedChange { Plats = l }; }
         // The Intelligence service is SAMSync's managed service. Unticking it keeps their analyst, who is SAMSync's for other reasons too; unticking CJT clears the contact
         if (store == "svc" && d != null) return new SharedChange { Managed = Bool(d, "intel"), Intel = Bool(d, "intel") ? name(Str(d, "intelName")) : null, Cjt = Bool(d, "cjt") ? name(Str(d, "cjtName")) : "" };
         return null;

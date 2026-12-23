@@ -349,6 +349,10 @@ static class StoreTests
         Check("the Intelligence service is SAMSync's managed service, with its analyst; unticking CJT clears that contact", save(eve, eves, "svc", "X Ltd", With("intel", true, "intelName", "Ian", "cjt", false, "cjtName", "Cy")).Ok
             && work.Lines.Last().Shared.Managed == true && work.Lines.Last().Shared.Intel == "Ian" && work.Lines.Last().Shared.Cjt == ""
             && save(eve, eves, "svc", "X Ltd", With("intel", false, "cjt", true, "cjtName", "")).Ok && work.Lines.Last().Shared.Managed == false && work.Lines.Last().Shared.Intel == null && work.Lines.Last().Shared.Cjt == null);
+        eve = who("eve", "Admin", "Delivery");
+        Check("platforms go to SAMSync as products (H(b)), and nothing is kept here", save(eve, eves, "plats", "X Ltd", List(" Snow Atlas", "Snow Atlas", "Xensam")).Ok
+            && string.Join(",", work.Lines.Last().Shared.Plats) == "Snow Atlas,Xensam" && !(Json.Dict(Json.Dict((Dictionary<string, object>)Json.Read(work.Kept), "data"), "plats") ?? new Dictionary<string, object>()).ContainsKey("X Ltd"));
+        eve = who("eve", "Consultant", "Delivery");
         Check("clearing the account manager clears SAMSync's; other saves send it nothing", save(eve, eves, "am", "X Ltd", null).Ok && work.Lines.Last().Shared.Am == "" && save(eve, eves, "logos", "X Ltd", "").Ok && work.Lines.Last().Shared == null);
         int lines = work.Lines.Count; eve = who("eve", "ReadOnly", "SAM Technical");
         Check("a viewer sends SAMSync nothing", save(eve, eves, "am", "X Ltd", "Zoe").Code == "denied" && save(eve, eves, "svc", "X Ltd", With("intel", true, "intelName", "Ian")).Code == "denied" && work.Lines.Count == lines);

@@ -45,9 +45,7 @@ function joinSamSync() {
     if (list.some((c) => c.n.toLowerCase() === key)) return;   // two SAMSync accounts with one name: the first one only
     const c = newCust({ n: r.n, am: r.am, plats: r.plats || [], sn: snFrom(r.sn, r.n) });
     c.plats = c.plats.filter((p) => PLAT[p]); c.contacts = ssPeople(r); c.ss = r;
-    // Platforms changed in ORBIT win, until somebody clears them. The account manager is only SAMSync's (issue #24)
-    const p = (SAVED.plats || {})[r.n];
-    if (Array.isArray(p)) c.plats = newNames(p).filter((x) => PLAT[x]);
+    // Their platforms and account manager are only SAMSync's (issue #24, owner decision H(b)): what's changed here is saved there as their products
     list.push(c);
   });
   SAMC.splice(0, SAMC.length, ...list);

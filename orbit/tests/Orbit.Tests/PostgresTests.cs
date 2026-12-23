@@ -76,7 +76,7 @@ INSERT INTO shared.app_settings (key, value) VALUES ('data_mode', 'live');";
                     // The least ORBIT can work with. Give its real login this and no more
                     Do(owner, "GRANT USAGE ON SCHEMA shared, orbit TO " + login + "; GRANT SELECT, UPDATE (session_version) ON shared.users TO " + login + "; GRANT SELECT, UPDATE ON shared.local_credentials TO " + login + "; GRANT INSERT ON shared.audit_log TO " + login + "; GRANT SELECT, INSERT, UPDATE ON orbit.configurations TO " + login + "; GRANT SELECT ON shared.app_settings TO " + login);
                     Modes(owner, asOrbit);
-                    Saving(owner, asOrbit); Everything(owner, asOrbit); Stored(owner, asOrbit, login); Papers(owner, asOrbit, login); Unsent(owner, asOrbit, login); Moved(owner, asOrbit);
+                    Saving(owner, asOrbit); Everything(owner, asOrbit); Stored(owner, asOrbit, login); Papers(owner, asOrbit, login); Unsent(owner, asOrbit, login); Moved(owner, asOrbit); Platforms(owner, asOrbit, login);
                 }
             }
             finally { NpgsqlConnection.ClearAllPools(); Do(all, "DROP DATABASE " + name + " WITH (FORCE)"); Do(all, "DROP ROLE " + login); }
@@ -265,6 +265,35 @@ GRANT SELECT ON shared.accounts, orbit.platform_checks TO " + login);
             Check("each customer's latest Snow Atlas reading comes back, with when it was read", all.Count == 1 && nw != null && Json.Int(nw.Reading, "reporting") == 390
                 && nw.CheckedAt == new DateTime(2026, 12, 15, 7, 0, 0, DateTimeKind.Utc) && nw.CheckedAt.Kind == DateTimeKind.Utc && Guid.TryParse(nw.CheckId, out _));
             Check("not another platform's, an archived customer's, or one that isn't a JSON object", !all.Any(r => r.Name == "Gone Ltd" || r.Name == "Fabrikam Ltd"));
+        }
+    }
+
+    // Owner decision H(b): a customer's platforms changed in ORBIT are their SAMSync products. Runs after Moved. Only the parts used. KEEP IN STEP with db/002
+    static void Platforms(NpgsqlDataSource owner, string asOrbit, string login)
+    {
+        Section("Platforms as SAMSync's products");
+        Do(owner, @"CREATE TABLE shared.products (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), product_name text NOT NULL UNIQUE, is_connector boolean NOT NULL DEFAULT false, archived_at timestamptz);
+CREATE TABLE shared.account_products (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), account_id uuid NOT NULL REFERENCES shared.accounts(id), product_id uuid NOT NULL REFERENCES shared.products(id),
+ created_by_user_id uuid, updated_at timestamptz NOT NULL DEFAULT now(), updated_by_user_id uuid, archived_at timestamptz);
+CREATE TABLE shared.account_identifiers (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), account_id uuid REFERENCES shared.accounts(id), identifier_type text NOT NULL, mapping_status text NOT NULL DEFAULT 'Mapped', archived_at timestamptz);
+INSERT INTO shared.products (product_name, is_connector) VALUES ('Snow Atlas Core', false), ('Snow Atlas Connector', true), ('Flexera One', false), ('Xensam', false);
+INSERT INTO shared.account_products (account_id, product_id) SELECT '22222222-2222-2222-2222-222222222222', id FROM shared.products WHERE product_name = 'Xensam';
+GRANT SELECT ON shared.products, shared.account_identifiers TO " + login + "; GRANT SELECT, INSERT, UPDATE ON shared.account_products TO " + login);
+        using (var db = PostgresWork.Open(asOrbit))
+        {
+            var work = new PostgresWork(db); work.Read(); int n = 100;
+            Func<string, List<string>, string> save = (customer, plats) =>
+            {
+                try { work.Write("{\"n\": " + (++n) + "}", new[] { new Done { Who = "samsync:" + One(owner, "SELECT id FROM shared.users WHERE full_name = 'Kim Test'"), Name = "Kim", Action = "Saved", What = "Saved", Customer = customer, Shared = new SharedChange { Plats = plats } } }); return ""; }
+                catch (NotShared e) { work.Read(); return e.Message; }
+            };
+            const string Has = "SELECT string_agg(p.product_name, ',' ORDER BY p.product_name) FROM shared.account_products ap JOIN shared.products p ON p.id = ap.product_id WHERE ap.account_id = '22222222-2222-2222-2222-222222222222' AND ap.archived_at IS NULL";
+            Check("a platform added gets SAMSync's product for it, never a connector, and one taken off is archived", save("Fabrikam Ltd", new List<string> { "Snow Atlas", "Flexera One" }) == "" && (string)One(owner, Has) == "Flexera One,Snow Atlas Core"
+                && (long)One(owner, "SELECT count(*) FROM shared.account_products WHERE archived_at IS NOT NULL") == 1);
+            Check("saving the same again changes nothing", save("Fabrikam Ltd", new List<string> { "Flexera One", "Snow Atlas" }) == "" && (long)One(owner, "SELECT count(*) FROM shared.account_products") == 3);
+            Check("a platform SAMSync has no product for is refused, and nothing is saved", save("Fabrikam Ltd", new List<string> { "Aternity" }).Contains("no product for Aternity") && (string)One(owner, Has) == "Flexera One,Snow Atlas Core");
+            Do(owner, "INSERT INTO shared.account_identifiers (account_id, identifier_type) VALUES ('22222222-2222-2222-2222-222222222222', 'snow_atlas_tenant_id')");
+            Check("one that comes from an ID SAMSync keeps can't be taken off here", save("Fabrikam Ltd", new List<string> { "Flexera One" }).Contains("comes from an ID kept in SAMSync") && (string)One(owner, Has) == "Flexera One,Snow Atlas Core");
         }
     }
 
