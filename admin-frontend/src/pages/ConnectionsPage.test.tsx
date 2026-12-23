@@ -23,7 +23,7 @@ const AREA_ORDER = ['Flexera › Snow Atlas (1)', 'Riverbed Aternity DEX (1)', '
 const connections = [conn('sn', 'ServiceNow', null), conn('atlas', 'SnowAtlas', 'Contoso'), conn('ater', 'Aternity', 'Northwind')];
 const datasets = [ds('d1', 'atlas'), ds('d2', 'sn'), ds('d3', 'sn', false), ds('gone', 'archived')];
 
-function mount(path: string) {
+function mount(path: string, onToast: (msg: string, kind?: 'info' | 'error') => void = () => undefined) {
   vi.mocked(adminApi.get).mockImplementation(async (url: string) => {
     if (url === '/api/connections') return { connections, accounts: [] } as never;
     if (url === '/api/connections/catalog') return { datasets: [] } as never;
@@ -37,7 +37,7 @@ function mount(path: string) {
     root.render(
       <MemoryRouter initialEntries={[path]}>
         <Routes>
-          <Route path="/connections/:vendor?/:platform?" element={<ConnectionsPage onToast={() => undefined} currentUserId="admin-1" />} />
+          <Route path="/connections/:vendor?/:platform?" element={<ConnectionsPage onToast={onToast} currentUserId="admin-1" />} />
         </Routes>
       </MemoryRouter>
     )
@@ -95,11 +95,24 @@ describe('ConnectionsPage (issue #421)', () => {
     expect(button(again.host, 'List').getAttribute('aria-pressed')).toBe('true');
   });
 
-  it('shows all customers grouped by area and polls the enabled ones after a confirm', async () => {
+  it('shows all customers grouped by area, starts a background poll of the enabled ones and follows it', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const confirm = vi.fn(() => true);
     vi.stubGlobal('confirm', confirm);
-    vi.mocked(adminApi.post).mockResolvedValue({ requested: 2, succeeded: 2, failed: 0, skipped: 0 } as never);
-    const { host } = mount('/connections?tab=datasets');
+    const toast = vi.fn();
+    const item = (datasetId: string, status: string, polledCount = 0, message: string | null = null) => ({ datasetId, datasetKey: null, status, polledCount, message });
+    const run = (status: string, items: ReturnType<typeof item>[]) => ({
+      id: 'r1', status, triggeredBy: 'admin@example.com', errorMessage: null, requested: 2,
+      done: items.filter((i) => !['queued', 'running'].includes(i.status)).length,
+      succeeded: items.filter((i) => i.status === 'succeeded').length, failed: 0, skipped: 0, results: items,
+    });
+    vi.mocked(adminApi.post).mockResolvedValue({ alreadyRunning: false, run: run('queued', [item('d1', 'queued'), item('d2', 'queued')]) } as never);
+    const { host } = mount('/connections?tab=datasets', toast);
+    const progress = [run('running', [item('d1', 'succeeded', 7), item('d2', 'running')]), run('finished', [item('d1', 'succeeded', 7), item('d2', 'succeeded', 3)])];
+    const get = vi.mocked(adminApi.get).getMockImplementation()!;
+    vi.mocked(adminApi.get).mockImplementation(async (url: string) =>
+      url === '/api/connections/datasets/poll-all' ? ({ run: (vi.mocked(adminApi.post).mock.calls.length ? progress.shift() : null) ?? null } as never) : get(url)
+    );
     await flush();
     expect(button(host, 'Poll all now')).toBeUndefined();
 
@@ -113,7 +126,33 @@ describe('ConnectionsPage (issue #421)', () => {
     await act(async () => button(host, 'Poll all now (2)').click());
     expect(confirm).toHaveBeenCalled();
     expect(adminApi.post).toHaveBeenCalledWith('/api/connections/datasets/poll-all', { datasetIds: ['d1', 'd2'] });
-    expect(host.textContent).toContain('Poll all: 2 of 2 succeeded');
+    expect(host.textContent).toContain('Polling all: 0 of 2 done');
+    expect(button(host, 'Polling all')!.disabled).toBe(true);
+
+    await act(async () => vi.advanceTimersByTime(3000));
+    expect(host.textContent).toContain('Polling all: 1 of 2 done');
+    expect(host.textContent).toContain('This carries on if you leave the page.');
+
+    await act(async () => vi.advanceTimersByTime(3000));
+    expect(host.textContent).toContain('Poll all finished');
+    expect(host.textContent).toContain('Poll all: 2 of 2 succeeded, 0 failed, 0 skipped.');
+    expect(toast).toHaveBeenCalledWith('Poll all: 2 of 2 succeeded, 0 failed, 0 skipped.', 'info');
+    vi.useRealTimers();
+  });
+
+  it('picks up a run that is still going when the page is opened again', async () => {
+    const { host } = mount('/connections?tab=datasets');
+    const get = vi.mocked(adminApi.get).getMockImplementation()!;
+    vi.mocked(adminApi.get).mockImplementation(async (url: string) =>
+      url === '/api/connections/datasets/poll-all'
+        ? ({ run: { id: 'r9', status: 'running', triggeredBy: 'admin@example.com', errorMessage: null, requested: 3, done: 1, succeeded: 1, failed: 0, skipped: 0, results: [] } } as never)
+        : get(url)
+    );
+    await flush();
+    act(() => [...host.querySelectorAll('label')].find((l) => l.textContent === 'All customers')!.querySelector('input')!.click());
+    await flush();
+    expect(host.textContent).toContain('Polling all: 1 of 3 done');
+    expect(button(host, 'Polling all')!.disabled).toBe(true);
   });
 
   it('does nothing when the confirm is cancelled', async () => {

@@ -37,9 +37,13 @@ public sealed class ConnectionDatasetsPollAllTests(WebApplicationFactory<Program
         Assert.Contains(off, listed);
 
         var res = await client.PostAsJsonAsync("/api/connections/datasets/poll-all", new { datasetIds = new[] { on, off, Guid.NewGuid().ToString() } });
-        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
-        var body = (await res.Content.ReadFromJsonAsync<JsonObject>())!;
-        Assert.Equal((3, 1, 2), ((int)body["requested"]!, (int)body["succeeded"]!, (int)body["skipped"]!));
+        Assert.Equal(HttpStatusCode.Accepted, res.StatusCode);
+        var started = (await res.Content.ReadFromJsonAsync<JsonObject>())!["run"]!;
+        // The demo store's polls are instant, and the run is there to read back after leaving the page
+        var body = (await client.GetFromJsonAsync<JsonObject>("/api/connections/datasets/poll-all"))!["run"]!;
+        Assert.Equal((string?)started["id"], (string?)body["id"]);
+        Assert.Equal("finished", (string?)body["status"]);
+        Assert.Equal((3, 3, 1, 2), ((int)body["requested"]!, (int)body["done"]!, (int)body["succeeded"]!, (int)body["skipped"]!));
         Assert.Equal("Skipped: switched off.", (string?)body["results"]![1]!["message"]);
 
         var audit = await client.GetFromJsonAsync<JsonObject>("/api/audit?sourceApp=admin&action=ConnectionDatasetsPollAll&limit=50");
@@ -61,37 +65,60 @@ public sealed class ConnectionDatasetsPollAllTests(WebApplicationFactory<Program
         Assert.Equal(HttpStatusCode.Forbidden,
             (await consultant.PostAsJsonAsync("/api/connections/datasets/poll-all", new { datasetIds = new[] { Guid.NewGuid() } })).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await consultant.GetAsync("/api/connections/datasets")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await consultant.GetAsync("/api/connections/datasets/poll-all")).StatusCode);
     }
 
     [Fact]
     public async Task Engine_polls_one_at_a_time_and_leaves_a_rate_limited_connection_alone()
     {
         var calls = new List<string>();
-        var (client, ids) = await Seeded(req =>
+        var (app, client, ids) = await Seeded(req =>
         {
             calls.Add(req.RequestUri!.AbsolutePath);
             var limited = req.RequestUri.AbsolutePath.Contains(SeedIds.A1.ToString());
             return Json($$"""{"succeeded":{{(limited ? "false" : "true")}},"status":"{{(limited ? "RateLimited" : "Succeeded")}}","polledCount":4,"message":"ok","rateLimited":{{(limited ? "true" : "false")}},"circuitState":"Closed"}""");
         });
 
-        var body = await PollAll(client, ids);
+        var body = await PollAll(app, client, ids);
         // a1 hit the limit, so a2 (same connection) was never asked for; b1 still was; the switched-off one never
         Assert.Equal([$"/api/connectors/datasets/{SeedIds.A1}/poll", $"/api/connectors/datasets/{SeedIds.B1}/poll"], calls);
         Assert.Equal("Skipped: this connection reached its rate limit.", (string?)body["results"]![1]!["message"]);
         Assert.Equal((1, 1, 2), ((int)body["succeeded"]!, (int)body["failed"]!, (int)body["skipped"]!));
+        Assert.Equal("finished", (string?)body["status"]);
+        Assert.Equal(4, (int)body["results"]![2]!["polledCount"]!);
+    }
+
+    [Fact]
+    public async Task Only_one_run_at_a_time_and_nothing_is_polled_in_the_request()
+    {
+        var calls = 0;
+        var (_, client, ids) = await Seeded(_ => { calls++; return Json("""{"succeeded":true,"status":"Succeeded","polledCount":1}"""); });
+
+        var first = await client.PostAsJsonAsync("/api/connections/datasets/poll-all", new { datasetIds = ids });
+        Assert.Equal(HttpStatusCode.Accepted, first.StatusCode);
+        var run = (await first.Content.ReadFromJsonAsync<JsonObject>())!["run"]!;
+        Assert.Equal(("queued", 0), ((string?)run["status"], (int)run["done"]!));
+
+        var second = await client.PostAsJsonAsync("/api/connections/datasets/poll-all", new { datasetIds = ids.Take(1).ToArray() });
+        Assert.Equal(HttpStatusCode.OK, second.StatusCode);
+        var again = (await second.Content.ReadFromJsonAsync<JsonObject>())!;
+        Assert.True((bool)again["alreadyRunning"]!);
+        Assert.Equal((string?)run["id"], (string?)again["run"]!["id"]);
+        Assert.Equal(4, (int)again["run"]!["requested"]!);
+        Assert.Equal(0, calls);
     }
 
     [Fact]
     public async Task Engine_unreachable_stops_after_the_first_try()
     {
         var calls = 0;
-        var (client, ids) = await Seeded(_ =>
+        var (app, client, ids) = await Seeded(_ =>
         {
             calls++;
             throw new HttpRequestException("connection refused");
         });
 
-        var body = await PollAll(client, ids);
+        var body = await PollAll(app, client, ids);
         Assert.Equal(1, calls);
         Assert.Equal((0, 1, 3), ((int)body["succeeded"]!, (int)body["failed"]!, (int)body["skipped"]!));
     }
@@ -101,7 +128,7 @@ public sealed class ConnectionDatasetsPollAllTests(WebApplicationFactory<Program
         public static readonly Guid A1 = Guid.NewGuid(), A2 = Guid.NewGuid(), B1 = Guid.NewGuid(), Off = Guid.NewGuid();
     }
 
-    private async Task<(HttpClient Client, Guid[] Ids)> Seeded(Func<HttpRequestMessage, HttpResponseMessage> engine)
+    private async Task<(WebApplicationFactory<Program> App, HttpClient Client, Guid[] Ids)> Seeded(Func<HttpRequestMessage, HttpResponseMessage> engine)
     {
         var dbName = $"pollall-{Guid.NewGuid():N}";
         var app = factory.WithWebHostBuilder(b =>
@@ -122,7 +149,7 @@ public sealed class ConnectionDatasetsPollAllTests(WebApplicationFactory<Program
                 Ds(SeedIds.A1, a, "accounts"), Ds(SeedIds.A2, a, "contacts"), Ds(SeedIds.B1, b, "accounts"), Ds(SeedIds.Off, b, "contacts", enabled: false));
             await db.SaveChangesAsync();
         }
-        return (app.CreateBrowserClient(), [SeedIds.A1, SeedIds.A2, SeedIds.B1, SeedIds.Off]);
+        return (app, app.CreateBrowserClient(), [SeedIds.A1, SeedIds.A2, SeedIds.B1, SeedIds.Off]);
     }
 
     private static SharedPlatformConnection Conn(Guid id) => new()
@@ -136,11 +163,20 @@ public sealed class ConnectionDatasetsPollAllTests(WebApplicationFactory<Program
         Id = id, ConnectionId = conn, DatasetKey = key, DisplayName = key, TargetSchema = "shared", TargetTable = key, IsEnabled = enabled,
     };
 
-    private static async Task<JsonObject> PollAll(HttpClient client, Guid[] ids)
+    /// <summary>Starts a run, does it as the background worker would, then reads its progress back.</summary>
+    private static async Task<JsonObject> PollAll(WebApplicationFactory<Program> app, HttpClient client, Guid[] ids)
     {
         var res = await client.PostAsJsonAsync("/api/connections/datasets/poll-all", new { datasetIds = ids });
-        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
-        return (await res.Content.ReadFromJsonAsync<JsonObject>())!;
+        Assert.Equal(HttpStatusCode.Accepted, res.StatusCode);
+        var runId = Guid.Parse((string)(await res.Content.ReadFromJsonAsync<JsonObject>())!["run"]!["id"]!);
+        using (var scope = app.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            (await db.DatasetPollRuns.FirstAsync(r => r.Id == runId)).Status = "running";
+            await db.SaveChangesAsync();
+            await DatasetPollRunWorker.ProcessAsync(db, scope.ServiceProvider.GetRequiredService<AdminAutoEngineClient>(), runId, default);
+        }
+        return (await client.GetFromJsonAsync<JsonObject>("/api/connections/datasets/poll-all"))!["run"]!.AsObject();
     }
 
     private static async Task<string> AddDataset(HttpClient client, string connId, string key, bool enabled)
