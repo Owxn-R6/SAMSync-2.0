@@ -1,0 +1,34 @@
+// Checks the light behind ORBIT gets drawn in every browser that can draw it (web/northstar/shared/light.js) with a stand-in for the browser. build.ps1 runs it: node tests/light.test.js
+const assert = require('assert'), fs = require('fs'), path = require('path'), vm = require('vm'), code = fs.readFileSync(path.join(__dirname, '..', 'web', 'northstar', 'shared', 'light.js'), 'utf8');
+// chip: 'yes' a graphics chip · 'soft' the browser would use the processor (graphics acceleration switched off, a remote desktop) · 'none' it can't draw at all
+function open(chip, { day = false, saved = {} } = {}) {
+  const w = { chip, asked: [], later: [], frames: [], drawn: 0, now: 1e12, buttons: 0, home: [] }, gl = () => new Proxy({}, { get: (_, k) => (k === 'getProgramParameter' ? () => true : k === 'drawArrays' ? () => { w.drawn++; } : typeof k === 'string' && /^[A-Z_]+$/.test(k) ? 1 : () => ({})) });
+  const place = (name) => ({ prepend: (c) => { c.at = name; w.home.push(name); }, matches: (s) => day && s.includes('.td-on') }), body = place('body'), present = place('present'), root = { dataset: { theme: 'dark' }, style: { setProperty() {} } };
+  const canvas = () => ({ setAttribute() {}, on: {}, addEventListener(k, f) { this.on[k] = f; }, remove() { this.at = null; }, getContext(kind, o) { w.asked.push(!!o.failIfMajorPerformanceCaveat); return w.chip === 'yes' || (w.chip === 'soft' && !o.failIfMajorPerformanceCaveat) ? gl() : null; } });
+  const page = { S: { in: true, view: 'brief' }, PAINT: null, TEAMS: [], find: () => null, scored: () => false, teamOf: () => ({ c: '#111111', c2: '#222222', fl: 0, sp: 1 }), tdMood: () => ({ a: '#111111', b: '#222222', k: .9, sh: 1, fr: [1, 1], mv: 1 }), ic: () => '', innerWidth: 1000, innerHeight: 500, console, Date: { now: () => w.now },
+    localStorage: { getItem: (k) => saved[k] ?? null, setItem: (k, v) => { saved[k] = v; } }, matchMedia: () => ({ matches: false }), setTimeout: (f, ms) => { w.later.push([ms, f]); }, requestAnimationFrame: (f) => { w.frames.push(f); }, window: { addEventListener() {} },
+    document: { documentElement: root, body, hidden: false, createElement: canvas, getElementById: () => present, addEventListener() {}, querySelector: (s) => (s === '.lightb' ? (w.buttons ? { remove() { w.buttons = 0; } } : null) : s === '.theme' ? { insertAdjacentHTML: (_, h) => { if (h) w.buttons++; } } : null) } };
+  vm.createContext(page); vm.runInContext(code, page, { filename: 'light.js' });
+  w.run = (x) => vm.runInContext(x, page); w.look = () => root.dataset.light; w.size = () => w.run('[lightCV.width, lightCV.height].join()'); w.lose = () => { w.later = []; w.run('lightCV').on.webglcontextlost(); return w.later.map((x) => x[0]).join(); }; w.back = () => w.later.splice(0).forEach(([, f]) => f()); return w;
+}
+{ // With a graphics chip: asked for once, drawn at just under half size
+  const w = open('yes'); assert.deepStrictEqual([w.look(), w.asked.join(), w.size(), w.run('lightSoft')], ['on', 'true', '450,225', false]); assert(w.run('lightBtn()').includes('Keep the background still'));
+}
+{ // Without one it's still the same light, only smaller and less often. On 23 Dec 2026 Rob's own Chrome had graphics acceleration off, got a plain picture, and it looked as if the new look had never gone live
+  const w = open('soft'); assert.deepStrictEqual([w.look(), w.asked.join(), w.size(), w.run('lightSoft')], ['on', 'true,false', '200,100', true]); assert(w.run('lightBtn()').includes('Keep the background still'), 'and it can be paused');
+  w.run('setLight()'); w.later = []; w.frames.splice(0).forEach((f) => f(1000)); assert.strictEqual(w.drawn, 1); assert.deepStrictEqual(w.later.map((x) => x[0]), [w.run('LIGHT_WAIT[1]')]); assert(w.run('LIGHT_WAIT[1] > LIGHT_WAIT[0] && LIGHT_SIZE[1] < LIGHT_SIZE[0]'));
+  // Still, or found to be slow: one picture with the folds in it, then nothing more to work out
+  for (const saved of [{ 'orbit-light': 'still' }, { 'orbit-light-slow': String(1e12 - 1000) }]) { const s = open('soft', { saved }); s.run('setLight()'); s.later = []; s.frames.splice(0).forEach((f) => f(1000)); assert.deepStrictEqual([s.look(), s.drawn, s.later.length], ['on', 1, 0]); }
+}
+{ // A browser that can't draw at all gets the plain picture and no pause button
+  const w = open('none'); assert.deepStrictEqual([w.look(), w.run('lightBtn()')], ['css', '']); w.run('setLight()'); assert.strictEqual(w.frames.length, 0);
+}
+{ // The graphics chip drops out, for example after sleep: the plain picture straight away, then the light comes back with its button, by itself. If only the processor is left, it comes back the lighter way
+  const w = open('yes'); w.buttons = 1; assert.strictEqual(w.lose(), '1500'); assert.deepStrictEqual([w.look(), w.buttons, w.run('!!lightGL')], ['css', 0, false]); w.chip = 'soft'; w.back(); assert.deepStrictEqual([w.look(), w.buttons, w.run('lightSoft'), w.size()], ['on', 1, true, '200,100']);
+  // One that keeps failing is left alone after five, and the count starts again once it has lasted
+  const x = open('yes'); for (let i = 0; i < 5; i++) { assert.strictEqual(x.lose(), '1500'); x.back(); } assert.strictEqual(x.lose(), ''); assert.strictEqual(x.look(), 'css');
+  const y = open('yes'); for (let i = 0; i < 8; i++) { y.now += 7e5; assert.strictEqual(y.lose(), '1500'); y.back(); } assert.strictEqual(y.look(), 'on');
+  // In the middle of Team Day it goes back behind the slides, not behind the page they cover
+  const t = open('yes', { day: true }); t.home = []; t.lose(); t.back(); assert.deepStrictEqual(t.home, ['present']);
+}
+console.log('Light checks passed');

@@ -7,7 +7,9 @@
    Pointing at a door on Home or Customers tints it before you click, and opening something sends a ripple out from where you clicked.
    SPEED: it's drawn at under half size, 30 times a second, then stretched. It's soft, so nobody can tell. It stops completely when ORBIT is hidden, when Present or a
    review pack covers it, when nobody has touched ORBIT for two minutes, and for anyone who picks Still in the menu.
-   A PC without a graphics chip gets a still picture made by CSS (data-light="css"), and one that turns out to be slow is switched to Still by itself. */
+   NO GRAPHICS CHIP: a browser with graphics acceleration switched off, or a remote desktop, still gets the light. It's drawn on the processor instead (lightSoft), smaller and less often.
+   Until 23 Dec 2026 they got a plain picture, and it looked as if the new look had never gone live. A PC that turns out to be slow is switched to Still by itself, which keeps the folds.
+   Only a browser that can't draw at all gets the plain picture made by CSS (data-light="css"). If the graphics chip drops out, for example after sleep, the light comes back by itself. */
 
 const LIGHT = { a: '#F06BC8', b: '#7a45ff' };   // ORBIT's own two colours
 // What an admin can choose for a team. Shapes stretch the folds [across, down]. Moves are how fast they go. KEEP IN STEP: IsLook in OrbitStore.cs checks fl and sp are one of these, by number
@@ -27,7 +29,7 @@ void main(){ vec2 u=gl_FragCoord.xy/R, p=(u-.5)*vec2(R.x/R.y,1.)*2.; vec2 c=(at-
 const lightRGB = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255), isHex = (h) => /^#[0-9a-f]{6}$/i.test(h || '');
 // LN: the light as it is. LG: what it's easing towards. LW: the ripple, t seconds old. mv: how fast it moves
 const LN = { a: lightRGB(LIGHT.a), b: lightRGB(LIGHT.b), k: .95, lit: 0, sh: .5, fr: [1, 1], mv: 1 }, LG = { a: LN.a, b: LN.b, k: LN.k, sh: LN.sh, fr: LN.fr, mv: 1 }, LW = { t: 9, x: .5, y: .5 };
-let lightGL = null, lightCV = null, lightU = {}, lightOn = false, lightLast = 0, lightClock = 20, lightUsed = Date.now();
+let lightGL = null, lightCV = null, lightSoft = false, lightBacks = 0, lightFrom = 0, lightU = {}, lightOn = false, lightLast = 0, lightClock = 20, lightUsed = Date.now();
 
 /* ---------- moving or still ---------- */
 // The choice in the menu, kept on this PC like Light and Dark. 'move' or 'still'. Empty: ORBIT decides
@@ -41,10 +43,12 @@ document.addEventListener('click', (e) => { const b = e.target.closest('[data-li
   lightPref = b.dataset.lightSet; localStorage.setItem('orbit-light', lightPref); b.outerHTML = lightBtn(); document.querySelector('.lightb')?.focus(); lightWake(); });
 
 /* ---------- drawing it ---------- */
+// How big it's drawn, as a share of the window, and the wait before the next picture in thousandths of a second: [on the graphics chip, on the processor]
+const LIGHT_SIZE = [.45, .2], LIGHT_WAIT = [26, 60];
 function lightStart() {
   const doc = document.documentElement, cv = document.createElement('canvas'); cv.id = 'light'; cv.setAttribute('aria-hidden', 'true');
-  // failIfMajorPerformanceCaveat: give nothing back rather than draw it slowly on the processor
-  const gl = cv.getContext('webgl', { antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'low-power', failIfMajorPerformanceCaveat: true });
+  // Ask for the graphics chip first. With failIfMajorPerformanceCaveat the browser says no if it would have to use the processor, so then it's asked again without, and drawn the lighter way
+  const how = { antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'low-power' }; let gl = cv.getContext('webgl', { ...how, failIfMajorPerformanceCaveat: true }); lightSoft = !gl; if (lightSoft) gl = cv.getContext('webgl', how);
   const make = (kind, code) => { const s = gl.createShader(kind); gl.shaderSource(s, code); gl.compileShader(s); return s; };
   const P = gl && gl.createProgram();
   if (P) { gl.attachShader(P, make(gl.VERTEX_SHADER, 'attribute vec2 p; void main(){ gl_Position=vec4(p,0.,1.); }')); gl.attachShader(P, make(gl.FRAGMENT_SHADER, LIGHT_FS)); gl.linkProgram(P); }
@@ -52,11 +56,13 @@ function lightStart() {
   gl.useProgram(P); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);   // one triangle bigger than the screen
   const p = gl.getAttribLocation(P, 'p'); gl.enableVertexAttribArray(p); gl.vertexAttribPointer(p, 2, gl.FLOAT, false, 0, 0);
   ['R', 'fr', 't', 'k', 'lit', 'sh', 'a', 'b', 'w', 'at'].forEach((n) => { lightU[n] = gl.getUniformLocation(P, n); });
-  // The graphics chip can be taken away, for example after sleep or a driver update. The CSS picture takes over
-  cv.addEventListener('webglcontextlost', () => { lightGL = null; cv.remove(); doc.dataset.light = 'css'; document.querySelector('.lightb')?.remove(); });
-  lightGL = gl; lightCV = cv; document.body.prepend(cv); doc.dataset.light = 'on'; lightFit();
+  // The graphics chip can be taken away, for example after sleep or a driver update. The CSS picture takes over until the light is back
+  cv.addEventListener('webglcontextlost', () => { lightGL = null; cv.remove(); doc.dataset.light = 'css'; document.querySelector('.lightb')?.remove(); lightBacks = Date.now() - lightFrom > 6e5 ? 1 : lightBacks + 1; if (lightBacks < 6) setTimeout(lightBack, 1500); });
+  lightGL = gl; lightCV = cv; lightFrom = Date.now(); (document.body.matches('.td-on') && document.getElementById('present') || document.body).prepend(cv); doc.dataset.light = 'on'; lightFit();
 }
-function lightFit() { if (!lightGL) return; lightCV.width = Math.max(1, Math.round(innerWidth * .45)); lightCV.height = Math.max(1, Math.round(innerHeight * .45)); lightGL.viewport(0, 0, lightCV.width, lightCV.height); }
+// Tries again after it was taken away. Five times, so a graphics chip that keeps failing is left alone, and the count starts again once the light has lasted ten minutes. On Team Day it goes back behind the slides (tdLight in team-day.js)
+function lightBack() { if (lightGL) return; lightStart(); if (!lightGL) return; if (!document.querySelector('.lightb')) document.querySelector('.theme')?.insertAdjacentHTML('beforeend', lightBtn()); setLight(); }
+function lightFit() { if (!lightGL) return; const size = LIGHT_SIZE[+lightSoft]; lightCV.width = Math.max(1, Math.round(innerWidth * size)); lightCV.height = Math.max(1, Math.round(innerHeight * size)); lightGL.viewport(0, 0, lightCV.width, lightCV.height); }
 // Is there anybody to see it? Present and a review pack cover the whole screen, but Team Day has the light behind it (tdLight in team-day.js)
 const lightSeen = () => !!lightGL && S.in && !document.hidden && (!document.body.matches('.pr-open, .pack-open') || document.body.matches('.td-on'));
 // Starts it again after anything that stopped it. Safe to call as often as you like
@@ -74,7 +80,7 @@ function lightDraw(ms) {
   // Still, nobody here, or a team set to Still that has finished changing: that was the last picture until something changes
   const rests = !LG.mv && LW.t > 1.6 && Math.abs(LN.mv) + Math.abs(LG.sh - LN.sh) + Math.abs(LG.k - LN.k) + ['a', 'b', 'fr'].reduce((s, n) => s + LN[n].reduce((x, v, i) => x + Math.abs(LG[n][i] - v), 0), 0) < .01;
   if (still || rests || Date.now() - lightUsed > 12e4) { lightOn = false; return; }
-  setTimeout(() => requestAnimationFrame(lightDraw), 26);
+  setTimeout(() => requestAnimationFrame(lightDraw), LIGHT_WAIT[+lightSoft]);
 }
 
 /* ---------- its colour ---------- */

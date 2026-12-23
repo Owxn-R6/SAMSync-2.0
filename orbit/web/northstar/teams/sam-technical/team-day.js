@@ -17,11 +17,10 @@
 
 /* ============================================================ WORDS TO CHANGE BEFORE THE DAY */
 const TD_OPENING = 'Nobody asked us to build this.', TD_ENDING = 'Nobody asked us to.';
-// What's coming next: [a few words, one short line]. DRAFT: written by Claude, for Rob to confirm. Set TD_NEXT_DRAFT to false when the list is right, and the word Draft goes from the slide
-const TD_NEXT_DRAFT = true;
+// What's coming next: [a few words, one short line], five at most. Only what ORBIT doesn't do yet: writing the case is already on What we've built
 const TD_NEXT = [
-  ['Cases that write themselves', 'ORBIT drafts the case. We check it and send it.'],
   ['Straight into ServiceNow', 'One click from the problem to a real case.'],
+  ['Cases that raise themselves', 'ORBIT spots it and raises it. We get on with the fix.'],
   ['More platforms', 'The same checks beyond Snow Atlas.'],
   ['Every team in one place', 'All of Asset Intelligence, working from ORBIT.']];
 // What else the team has been doing, written the same way. The slide only appears once there's something here
@@ -149,7 +148,7 @@ function tdSample(today, orbit, saved) {
 }
 
 /* ============================================================ THE PICTURES
-   Panels and pictures that fill the screen, the light moving behind them (tdLight), and everything arriving in turn. Every picture only shows numbers from the sums above. The words are first drafts */
+   Panels and pictures that fill the screen, the light moving behind them (tdLight), and everything arriving in turn. Every picture only shows numbers from the sums above. */
 const tdN = (v, from) => `<span data-count="${v}"${from ? ` data-from="${from}"` : ''}>0</span>`;
 // A change with its sign, counting up
 const tdBy = (n) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${tdN(Math.abs(n))}`, tdWay = (n) => (n > 0 ? 'g' : n < 0 ? 'r' : '');
@@ -318,7 +317,7 @@ function tdMornings(n) {
     <section class="td-panel orbit td-see alone" style="--i:3"><h3>${wm()}<span>has already done it.</span></h3><ol>${l.map(([w, say], i) => `<li style="--i:${i}"><b>${E(w)}</b><span>${E(say)}</span></li>`).join('')}</ol></section></div>`;
 }
 // A short list, one line each: what's coming next, and what else the team has been doing
-const tdPlans = (title, l, draft) => `${tdHead(title, draft ? '<span class="td-sample draft">Draft, for Rob to confirm</span>' : '', true, 'SAM Technical')}<ol class="td-list lines">${l.map(([t, say], i) => `<li style="--i:${i}"><b>${E(t)}</b><span>${E(say)}</span></li>`).join('')}</ol>`;
+const tdPlans = (title, l) => `${tdHead(title, '', true, 'SAM Technical')}<ol class="td-list lines">${l.map(([t, say], i) => `<li style="--i:${i}"><b>${E(t)}</b><span>${E(say)}</span></li>`).join('')}</ol>`;
 const TD_IMPROVED = 'improvements we built into ORBIT';
 // The finish: the four numbers to go home with. Clicking one goes back to its slide
 function tdAll(s, deck) {
@@ -342,10 +341,10 @@ function tdPlan(d) {
   const health = d.why.health || (!h || h.same.length < TD_FEW ? `only ${plural(h ? h.same.length : d.health.length, 'customer')} ${(h ? h.same.length : d.health.length) === 1 ? 'has' : 'have'} enough scores to compare` : dayNo(d.today) - dayNo(h.from) < TD_DAYS ? `ORBIT only has scores from ${dayWords(h.from)}` : '');
   return [['td-how', 'How it works', '', '', tdHow], ['td-found', 'Found first', 'who spotted it first', found, () => tdFirstUs(s.found)], ['td-orbit', 'Raised and gone', 'cases ORBIT raised', orbit, () => tdFlow(s.orbit)], ['td-kinds', 'What we fixed', 'problems ORBIT found', d.why.problems || few(s.kinds.found), () => tdFixes(s.kinds)],
     ['td-tide', 'The tide', 'the turning tide', found || cust, () => tdTurn(s.tide)], ['td-cust', "Customers' cases", "customers' cases", cust, () => tdCust(s.cust)], ['td-health', 'Healthier', 'customer health', health, () => tdHealth(h)], ['td-story', 'One story', "one customer's turnaround", health || (s.story ? '' : "nobody's score has gone up by 5 or more"), () => tdOne(s.story)],
-    ['td-first', 'Implementations', 'new implementations', d.why.first || (s.first.length ? '' : 'there are none in this period'), () => tdFirst(s.first, d)], ...(TD_TEAM.length ? [['td-team', 'The team', '', '', () => tdPlans("What else we've been doing", TD_TEAM, false)]] : []),
+    ['td-first', 'Implementations', 'new implementations', d.why.first || (s.first.length ? '' : 'there are none in this period'), () => tdFirst(s.first, d)], ...(TD_TEAM.length ? [['td-team', 'The team', '', '', () => tdPlans("What else we've been doing", TD_TEAM)]] : []),
     ['td-built', "What we've built", '', '', () => tdMadeIt(s.built)],
     // Only true once ORBIT really does the checks, so it waits for enough customers to have a score
-    ['td-back', 'Time back', 'the time we get back every morning', d.health.length >= TD_FEW ? '' : d.health.length ? `ORBIT only checks ${plural(d.health.length, 'customer')} so far` : "ORBIT isn't checking any customers yet", () => tdMornings(d.health.length)], ...(TD_NEXT.length ? [['td-next', "What's next", '', '', () => tdPlans("What's coming next", TD_NEXT, TD_NEXT_DRAFT)]] : [])];
+    ['td-back', 'Time back', 'the time we get back every morning', d.health.length >= TD_FEW ? '' : d.health.length ? `ORBIT only checks ${plural(d.health.length, 'customer')} so far` : "ORBIT isn't checking any customers yet", () => tdMornings(d.health.length)], ...(TD_NEXT.length ? [['td-next', "What's next", '', '', () => tdPlans("What's coming next", TD_NEXT)]] : [])];
 }
 // What was left out, together when it's for the same reason: [{ why, names }]
 function tdOut(d) { const by = new Map(); tdPlan(d).filter((x) => x[3]).forEach(([, , name, why]) => by.set(why, (by.get(why) || []).concat(name))); return [...by].map(([why, names]) => ({ why, names })); }
