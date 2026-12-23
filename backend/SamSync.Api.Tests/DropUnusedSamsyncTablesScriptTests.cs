@@ -36,9 +36,8 @@ public sealed class DropUnusedSamsyncTablesScriptTests
             Assert.Equal("feedback_items", await Remaining(connection));
             Assert.Equal("", await Scalar(connection, "SELECT coalesce(to_regclass('shared.v_contacts_with_hc_flag')::text, '')"));
 
-            // Second full pass: 002 makes them again, 061 takes the empty ones away again.
-            // shortcut: 017 and 043 can't re-run after 060 (060 adds account_id to their views, 42P16); include them once that is fixed
-            foreach (var script in scripts.Where(f => !Path.GetFileName(f).StartsWith("017_", StringComparison.Ordinal) && !Path.GetFileName(f).StartsWith("043_", StringComparison.Ordinal))) await Run(connection, script);
+            // Second full pass: 002 makes them again, 061 takes the empty ones away again
+            foreach (var script in scripts) await Run(connection, script);
             Assert.Equal("feedback_items", await Remaining(connection));
             Assert.Equal("1", await Scalar(connection, "SELECT count(*) FROM samsync.feedback_items"));
             Assert.Equal("", await Scalar(connection, "SELECT coalesce(to_regclass('shared.v_contacts_with_hc_flag')::text, '')"));
