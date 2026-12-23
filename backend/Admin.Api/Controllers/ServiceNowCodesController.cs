@@ -29,6 +29,28 @@ public sealed class ServiceNowCodesController(IServiceProvider services) : Contr
         lock (store.SyncRoot) return Ok(new { mappings = store.ServiceNowCodeMappings.ToList() });
     }
 
+    /// <summary>The priority and state codes in the ServiceNow cases already brought in. Offered in the table; nothing is saved here.</summary>
+    [HttpGet("found")]
+    public async Task<IActionResult> Found(CancellationToken ct)
+    {
+        List<string> records;
+        if (services.GetService<PlatformDbContext>() is { } db)
+        {
+            // The newest say which codes are in use now, and a cap keeps one click cheap
+            records = await db.ConnectorRecords.AsNoTracking()
+                .Where(r => r.PlatformType == "ServiceNow" && r.DatasetKey == "cases" && r.ArchivedAt == null)
+                .OrderByDescending(r => r.SyncedAt).Take(5000)
+                .Select(r => r.PayloadJson).ToListAsync(ct);
+        }
+        else
+        {
+            var store = services.GetRequiredService<AdminInMemoryStore>();
+            lock (store.SyncRoot) records = [.. store.ServiceNowCaseRecords];
+        }
+        var (mappings, unclear) = ServiceNowCodes.FoundIn(records);
+        return Ok(new { mappings, unclear, cases = records.Count });
+    }
+
     [HttpPut]
     public async Task<IActionResult> Set([FromBody] Payload payload, CancellationToken ct)
     {

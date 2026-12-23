@@ -29,3 +29,18 @@
 .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .ract { display: flex; justify-content: flex-end; gap: 10px; padding: 4px 20px 20px; } .ract .btn[disabled] { opacity: .5; cursor: not-allowed; }
 .fxcase :is(a, button) { font: inherit; color: inherit; text-decoration: underline; }
+/* Who spotted it first, and their open cases to check against */
+.rfirst .seg { justify-self: start; margin: 0; } .rfirst .seg button { padding: 7px 14px; font-size: 13px; font-weight: 600; } .rfirst .seg button.on { color: #fff; background: linear-gradient(95deg, var(--pink), var(--purple)); } .rfirst .seg button:focus-visible { outline: 2px solid var(--pink); outline-offset: 1px; }
+.rcases { display: grid; gap: 5px; padding: 10px 12px; border-radius: 10px; background: var(--surface-2); font-size: 12.5px; } .rcases b { font-weight: 600; color: var(--muted); } .rcases p { margin: 0; line-height: 1.45; } .rcases :is(a, button) { font: inherit; font-weight: 600; color: inherit; text-decoration: underline; }
+.rerr { flex: 1 0 100%; margin: 0; padding: 10px 12px; border-radius: 10px; font-size: 13px; background: color-mix(in srgb, var(--red) 14%, transparent); color: var(--text); }
+/* The buttons stay in sight, because the form is longer than the screen */
+#raisewrap .ract { position: sticky; bottom: 0; flex-wrap: wrap; padding: 14px 20px; background: var(--surface); border-top: 1px solid var(--line); }
+/* Ready to raise: what the form becomes once it's raised, with the next one */
+.rdone { display: grid; justify-items: center; gap: 6px; padding: 34px 20px 18px; text-align: center; } .rdone h3 { margin: 8px 0 0; font-size: 21px; } .rdone > p { margin: 0; color: var(--text-2); font-size: 14px; }
+.rtick { width: 52px; height: 52px; display: grid; place-items: center; border-radius: 50%; color: var(--green); background: color-mix(in srgb, var(--green) 16%, transparent); box-shadow: 0 0 26px color-mix(in srgb, var(--green) 34%, transparent); } .rtick .i { width: 24px; height: 24px; stroke-width: 2.4; }
+.rnext { justify-self: stretch; margin-top: 18px; border: 1px solid var(--line-2); border-radius: 16px; }
+@media (max-width: 700px) { .row2, .sngrid { grid-template-columns: 1fr; } }
+/* Ready to raise: a customer with several problems opens to show them */
+#ready { margin-bottom: 24px; } #ready [aria-expanded="true"] .chev { transform: rotate(90deg); }
+.rsub { margin: 0 0 8px 34px; padding-left: 12px; border-left: 2px solid var(--line-2); } .rsub .cl-row { padding: 10px 14px; } .rsub .cl-why small { margin: 0; color: var(--text); }
+@media (max-width: 700px) { .rsub { margin-left: 8px; } }

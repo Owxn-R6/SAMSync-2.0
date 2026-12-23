@@ -10,6 +10,7 @@
     <ProjectReference Include="..\..\src\Orbit.Core\Orbit.Core.csproj" />
     <ProjectReference Include="..\..\src\Orbit.Web\Orbit.Web.csproj" />
     <None Include="..\..\web\data\tech-health.json" Link="tech-health.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\case-words.json" Link="case-words.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <Import Project="..\..\demo\Demo.props" />
 </Project>

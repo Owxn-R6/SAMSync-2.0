@@ -199,8 +199,8 @@ public static class TechHealth
 
         // 4. Connectors (15): verified and synced within 48 h = full; 2-7 days or testing = half; any failure or 7+ days = none
         var connectors = Json.List(snap, "connectors"); var live = connectors.Where(x => !Json.Bool(x, "archived")).ToList();
-        if (errors.ContainsKey("connectors")) part("connectors", "Connectors", ConnectorsMax, null, Json.Str(errors, "connectors"));
-        else if (live.Count == 0) part("connectors", "Connectors", ConnectorsMax, null, "No connectors: not counted");
+        if (errors.ContainsKey("connectors")) part("connectors", "SaaS and cloud connectors", ConnectorsMax, null, Json.Str(errors, "connectors"));
+        else if (live.Count == 0) part("connectors", "SaaS and cloud connectors", ConnectorsMax, null, "No connectors: not counted");
         else
         {
             double each = ConnectorsMax / live.Count, sum = 0; int bad = 0;
@@ -220,7 +220,7 @@ public static class TechHealth
                 bad++;
                 fix("Connector " + name + ": " + why + (message == "" ? "" : " (" + message.TrimEnd('.') + ")") + ".", each * (1 - earned), earned == 0 ? "red" : "amber", "connector|" + name, "Snow Atlas connector " + name + ": " + why);
             }
-            part("connectors", "Connectors", ConnectorsMax, sum, bad > 0 ? bad + " of " + live.Count + " not working fully" : live.Count + " connector" + S(live.Count) + " working");
+            part("connectors", "SaaS and cloud connectors", ConnectorsMax, sum, bad > 0 ? bad + " of " + live.Count + " not working fully" : live.Count + " connector" + S(live.Count) + " working");
         }
 
         // 5. Agent versions (15): share of devices on a current agent. A version Flexera has ended (or is ending) support for earns nothing, and is called out with its dates

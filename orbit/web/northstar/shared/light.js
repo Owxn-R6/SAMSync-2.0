@@ -57,8 +57,8 @@ function lightStart() {
   lightGL = gl; lightCV = cv; document.body.prepend(cv); doc.dataset.light = 'on'; lightFit();
 }
 function lightFit() { if (!lightGL) return; lightCV.width = Math.max(1, Math.round(innerWidth * .45)); lightCV.height = Math.max(1, Math.round(innerHeight * .45)); lightGL.viewport(0, 0, lightCV.width, lightCV.height); }
-// Is there anybody to see it? Present and a review pack cover the whole screen
-const lightSeen = () => !!lightGL && S.in && !document.hidden && !document.body.matches('.pr-open, .pack-open');
+// Is there anybody to see it? Present and a review pack cover the whole screen, but Team Day has the light behind it (tdLight in team-day.js)
+const lightSeen = () => !!lightGL && S.in && !document.hidden && (!document.body.matches('.pr-open, .pack-open') || document.body.matches('.td-on'));
 // Starts it again after anything that stopped it. Safe to call as often as you like
 function lightWake() { lightUsed = Date.now(); if (lightOn || !lightSeen()) return; lightOn = true; lightLast = 0; requestAnimationFrame(lightDraw); }
 function lightDraw(ms) {
@@ -81,6 +81,7 @@ function lightDraw(ms) {
 // The two colours for the place on screen, how strong (softer away from Home, where there are small words over it), the way the folds run, so every team has its own, and their shape and speed.
 // While an admin is choosing Team colours it's the team they're choosing for, wherever they are
 function lightMood() {
+  if (document.body.matches('.td-on')) return tdMood();
   const c = find(S.set || S.cust || ''), band = c && scored(c) && custBand(c), T = PAINT ? teamOf(PAINT.k) : S.view === 'team' ? teamOf(S.team) : S.view === 'work' ? teamOf(actTeam()) : null;
   const own = !band && !c && T, [a, b] = band ? LIGHT_HEALTH[band] : own ? [T.c, T.c2] : [LIGHT.a, LIGHT.b];
   return { a, b, k: S.view === 'brief' && !c ? .95 : .44, sh: band ? 1.1 : own ? .5 + TEAMS.indexOf(T) * .28 : .5, fr: LIGHT_SHAPES[own ? T.fl : 0][1], mv: LIGHT_MOVES[own ? T.sp : 1][1] };

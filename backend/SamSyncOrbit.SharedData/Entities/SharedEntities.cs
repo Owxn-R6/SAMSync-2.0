@@ -952,6 +952,31 @@ public sealed class ServiceNowCodeMapping
     public string Code { get; set; } = string.Empty;
 }
 
+/// <summary>
+/// Whether and when ORBIT may add ServiceNow requests by itself (db/069), one row per ServiceNow connection. No row means off.
+/// The Admin console writes it, ORBIT reads it.
+/// </summary>
+public sealed class ServiceNowAutoRaise
+{
+    // KEEP IN STEP: the check in db/069, KINDS in admin-frontend's autoRaise.ts, and Key in ORBIT's TechHealth.cs
+    public static readonly string[] AllKinds = ["extender", "extender-release", "connector", "agents", "coverage", "arriving"];
+
+    public Guid ConnectionId { get; set; }
+    public bool IsOn { get; set; }
+    /// <summary>Only problems found after this are raised.</summary>
+    public DateTimeOffset? SwitchedOnAt { get; set; }
+    public Guid? SwitchedOnByUserId { get; set; }
+    public bool AllCustomers { get; set; } = true;
+    public Guid[] AccountIds { get; set; } = [];
+    public bool IncludeAmber { get; set; }
+    public string[] Kinds { get; set; } = AllKinds;
+    public int ReadingsBeforeRaising { get; set; } = 2;
+    public int MaxPerCustomerPerDay { get; set; } = 2;
+    public int MaxPerDay { get; set; } = 10;
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public Guid? UpdatedByUserId { get; set; }
+}
+
 public sealed class PlatformOutboundSyncJob
 {
     public Guid Id { get; set; }

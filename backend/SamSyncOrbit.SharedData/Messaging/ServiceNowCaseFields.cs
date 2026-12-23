@@ -26,7 +26,7 @@ public static class ServiceNowCaseFields
         ["close_notes"] = c.CloseNotes ?? "",
     };
 
-    // KEEP IN STEP: the same pattern is in db/054, for ORBIT's requests
+    // KEEP IN STEP: the same pattern is in db/069, for ORBIT's requests
     private static readonly Regex GroupCondition = new(@"(?:^|\^)(?:OR|NQ)?assignment_group(?:\.name)?(?:=|IN)(?!javascript:)([^\^]+)");
 
     /// <summary>

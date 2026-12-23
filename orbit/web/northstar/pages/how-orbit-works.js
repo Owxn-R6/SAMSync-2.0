@@ -12,7 +12,7 @@ const P_SRC = [
   ['xensam', 'Xensam', 'Software and licences', '#F0569A', 1],
   ['aternity', 'Riverbed Aternity', 'Devices, apps and DEX', '#20c4b5', 1],
   ['snow', 'ServiceNow', 'Customer cases', '#62d84e'],
-  ['samsync', 'SAMSync', 'Projects, sign-off and cases', '#A06BFF', 1],
+  ['samsync', 'SAMSync', 'Projects, sign-off and cases', '#A06BFF'],
 ];
 // What each team's boxes say is in that team's own team.js
 const P_TEAM = TEAMS.map((T) => [T.k, T.n, T.how.line, T.how.feeds]);

@@ -18,6 +18,12 @@ This copy uses made-up data only. ORBIT has no connection forms or keys of its o
 | `tests/Orbit.Tests` | Every check, on throwaway data |
 | `tests/ask-rules.test.js` | What the Ask box understands. `build.ps1` runs it when Node.js is installed |
 | `tests/service-score.test.js` | SAM Intelligence's service score, and what a customer can see in a workshop. Run the same way |
+| `tests/team-day.test.js` | SAM Technical's Team Day: every sum behind it, and every slide for every period. Run the same way |
+| `tests/raise-case.test.js` | The words in every case ORBIT writes, that none says how a customer scores, and the Ready to raise list. Run the same way |
+| `tests/case-words.json` | Made-up problems and the exact words for each. The page and the service are both checked against it |
+| `tests/technical-health.test.js` | Working the score out again on the page keeps when ORBIT found each problem. Run the same way |
+| `tests/customer-health.test.js` | SAM Technical's Customer health lists every Flexera customer, with a score or without, and says why there's none. Run the same way |
+| `tests/logos.test.js` | How a customer's logo fills its tile, whatever kind of picture was uploaded. Run the same way |
 | `tests/samsync-page.test.js` | Next to SAMSync: no made-up customers, cases or demo health, and SAMSync's open projects decide who is being set up. Run the same way |
 | `tools/Orbit.DevServer` | Shows the pages in a browser while working on them |
 | `demo` | The made-up Snow Atlas and ServiceNow, and the scripts that make the demo data |
@@ -46,6 +52,7 @@ To run ORBIT, a PC needs the .NET 10 Desktop Runtime (included in the SDK) and M
 - Every fix or new rule gets a test.
 - A team's code goes in that team's folder. A new file also goes in the list in `web/northstar/index.html`: the order matters, and `start.js` stays last.
 - The health score is worked out in both `TechHealth.cs` and SAM Technical's `technical-health.js`. Change both.
+- The words in a case are in SAM Technical's `raise-case.js`, and in `CaseWords.cs` for the ones ORBIT raises by itself. Change both.
 - There's only one health score. ORBIT works it out, with the customer's own target, and saves it. SAMSync shows that saved score and never works out its own.
 - Never edit the `app` folder: every build replaces it.
 - Comments use the same words throughout, so you can search for them: `SAMPLE:` is still made up, `TO ADD` and `TO CHANGE` say how, `KEEP IN STEP` means something elsewhere has to match, `CAREFUL` is easy to get wrong.

@@ -137,7 +137,7 @@ GRANT SELECT, INSERT, UPDATE ON shared.document_snapshots TO " + login);
     }
 
     // Issue #91: the Snow Atlas readings the connector platform stores. KEEP IN STEP with orbit.platform_checks and shared.accounts in db/002 (only the parts read)
-    // Issue #21: the database function in db/051 is the only way ORBIT can add to the "not sent" list. Runs after Stored, which makes shared.accounts
+    // Issue #21: the database function in db/051, now db/069's, is the only way ORBIT can add to the "not sent" list. Runs after Stored, which makes shared.accounts
     static void Unsent(NpgsqlDataSource owner, string asOrbit, string login)
     {
         Section("Saving case requests that aren't sent to ServiceNow");
@@ -145,18 +145,25 @@ GRANT SELECT, INSERT, UPDATE ON shared.document_snapshots TO " + login);
         while (!File.Exists(Path.Combine(folder.FullName, "db", "051_servicenow_codes_orbit_requests.sql"))) folder = folder.Parent;
         foreach (string role in new[] { "role_admin_api", "role_samsync_api", "role_orbit_api" }) Do(owner, "DO $$ BEGIN CREATE ROLE " + role + "; EXCEPTION WHEN duplicate_object THEN NULL; END $$");
         // Only the parts the function reads or writes. KEEP IN STEP with db/002 and db/012
-        Do(owner, @"CREATE SCHEMA platform; ALTER TABLE shared.accounts ADD COLUMN servicenow_account_id text;
+        Do(owner, @"CREATE SCHEMA platform; ALTER TABLE shared.accounts ADD COLUMN servicenow_account_id text; ALTER TABLE shared.users ADD COLUMN servicenow_user_id text;
 UPDATE shared.accounts SET servicenow_account_id = 'abc123' WHERE name = 'Northwind Ltd';
 CREATE TABLE shared.platform_connections (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), account_id uuid, platform_type text NOT NULL, is_enabled boolean NOT NULL DEFAULT true, created_at timestamptz NOT NULL DEFAULT now(), archived_at timestamptz);
 CREATE TABLE shared.connection_datasets (connection_id uuid NOT NULL, dataset_key text NOT NULL, filter_config_json jsonb NOT NULL);
-CREATE TABLE platform.outbound_sync_jobs (id uuid PRIMARY KEY, connection_id uuid NOT NULL, source_app text NOT NULL, entity_table text NOT NULL, entity_id uuid NOT NULL, operation text NOT NULL, idempotency_key text NOT NULL UNIQUE, payload_json jsonb NOT NULL, status text NOT NULL DEFAULT 'Pending')");
+CREATE TABLE platform.outbound_sync_jobs (id uuid PRIMARY KEY, connection_id uuid NOT NULL, source_app text NOT NULL, entity_table text NOT NULL, entity_id uuid NOT NULL, operation text NOT NULL, idempotency_key text NOT NULL UNIQUE, payload_json jsonb NOT NULL, status text NOT NULL DEFAULT 'Pending', external_id text, created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE shared.connector_records (connection_id uuid NOT NULL, dataset_key text NOT NULL, payload_json jsonb NOT NULL, archived_at timestamptz);
+CREATE TABLE shared.contacts (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), account_id uuid, full_name text NOT NULL, servicenow_contact_id text, archived_at timestamptz);
+CREATE TABLE shared.cases (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), case_number text, servicenow_case_id text, account_id uuid, is_active boolean NOT NULL DEFAULT true, archived_at timestamptz,
+  opened_at timestamptz NOT NULL DEFAULT now(), resolved_at timestamptz, closed_at timestamptz, servicenow_updated_at timestamptz, updated_at timestamptz NOT NULL DEFAULT now())");
         Do(owner, File.ReadAllText(Path.Combine(folder.FullName, "db", "051_servicenow_codes_orbit_requests.sql")));
         Do(owner, File.ReadAllText(Path.Combine(folder.FullName, "db", "054_orbit_servicenow_default_group.sql")));
-        Do(owner, "GRANT role_orbit_api TO " + login);
+        // What db/002 and db/012 let ORBIT read
+        Do(owner, "GRANT role_orbit_api TO " + login + "; GRANT SELECT ON shared.platform_connections, shared.cases, platform.outbound_sync_jobs TO role_orbit_api");
         using (var orbit = NpgsqlDataSource.Create(asOrbit))
         {
+            Check("before db/069 has been run, automatic raising is off, not an error", AutoRaiseRules.Read(orbit).Count == 0);
+            Do(owner, File.ReadAllText(Path.Combine(folder.FullName, "db", "069_servicenow_auto_raise.sql")));
             var list = new NotSentList(orbit);
-            var asked = new NewCase { Issue = "connector|CRM", Title = "It broke", Priority = "2 - High", Category = "Snow Atlas", Group = "SAM Technical" };
+            var asked = new NewCase { Issue = "connector|CRM", Title = "It broke", Priority = "2 - High", Category = "Snow Atlas", Group = "SAM Technical", Team = "tech", FoundAt = "2026-12-01T07:00:00.0000000Z", First = "us" };
             string said = ""; try { list.Add("Northwind Ltd", asked); } catch (ServiceNowException e) { said = e.Message; }
             Check("with no ServiceNow connection in the admin console, it says to add one", said.StartsWith("Add a ServiceNow connection"));
             Do(owner, "INSERT INTO shared.platform_connections (platform_type) VALUES ('ServiceNow')");
@@ -170,11 +177,46 @@ CREATE TABLE platform.outbound_sync_jobs (id uuid PRIMARY KEY, connection_id uui
             bool refused = false; try { Do(orbit, "UPDATE platform.outbound_sync_jobs SET status = 'Pending'"); } catch (PostgresException) { refused = true; }
             Check("and ORBIT can't make it sendable", refused);
             // Once sent, the job's external_id is the new case's ServiceNow id, and the feed gives that case the problem it was raised for
-            Do(owner, @"ALTER TABLE platform.outbound_sync_jobs ADD COLUMN external_id text; UPDATE platform.outbound_sync_jobs SET external_id = 'sys1';
-CREATE TABLE shared.cases (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), case_number text, servicenow_case_id text, is_active boolean NOT NULL DEFAULT true, archived_at timestamptz);
+            Do(owner, @"UPDATE platform.outbound_sync_jobs SET external_id = 'sys1';
 INSERT INTO shared.cases (case_number, servicenow_case_id) VALUES ('CS1', 'sys1'), ('CS2', 'sys2')");
             Check("a sent request's case carries its ORBIT problem", (string)One(owner, "SELECT string_agg(c.case_number || '=' || x.issue, ',') FROM (" + SamSyncCustomers.CaseIssues + ") x(id, issue) JOIN shared.cases c ON c.id::text = x.id") == "CS1=connector|CRM");
+            Do(owner, "UPDATE shared.cases SET is_active = false, opened_at = now() - interval '5 days', closed_at = now() - interval '2 days', account_id = (SELECT id FROM shared.accounts WHERE name = 'Northwind Ltd' LIMIT 1)");
+            Check("and Team Day still knows it was ORBIT's once it has closed, which team raised it, how long it took, when ORBIT found it and who knew first", (string)One(owner, "SELECT string_agg(x.id || '=' || x.name || '=' || x.issue || '=' || x.team || '=' || (x.ended::date - x.opened::date) || '=' || x.found || '=' || x.first, ',') FROM (" + SamSyncCustomers.YearOrbit + ") x(id, name, issue, team, opened, ended, found, first)") == "sys1=Northwind Ltd=connector|CRM=tech=3=2026-12-01T07:00:00.0000000Z=us");
+            // What ORBIT has asked for, so it never asks twice (RaiseNew in OrbitStore.cs)
+            string Waiting() => One(orbit, "SELECT string_agg(a.name || '=' || x.issue || '=' || x.auto, ',' ORDER BY a.name) FROM (" + SamSyncCustomers.Asked + ") x(id, issue, at, auto) JOIN shared.accounts a ON a.id::text = x.id") as string;
+            Check("once its case has closed, a problem isn't waiting for one", Waiting() == null);
+            asked.Automatic = true; list.Add("Northwind Ltd", asked); Check("a new request is, and says ORBIT raised it by itself", Waiting() == "Northwind Ltd=connector|CRM=true" && (long)One(owner, "SELECT count(*) FROM platform.outbound_sync_jobs") == 2);
+            asked.Automatic = false; list.Add("Northwind Ltd", asked); Check("until a person puts their own in its place", Waiting() == "Northwind Ltd=connector|CRM=false" && (long)One(owner, "SELECT count(*) FROM platform.outbound_sync_jobs") == 2);
+            asked.Automatic = true; list.Add("Northwind Ltd", asked); list.Add("Fabrikam Ltd", asked); Check("a customer with no ServiceNow ID is found by name", Waiting() == "Fabrikam Ltd=connector|CRM=true,Northwind Ltd=connector|CRM=true");
+            Do(owner, "UPDATE platform.outbound_sync_jobs SET external_id = 'sys2' WHERE external_id IS NULL AND payload_json->>'account' = 'abc123'; UPDATE shared.cases SET is_active = true, closed_at = NULL WHERE case_number = 'CS2'");
+            Check("one that was sent still counts while its case is open, and the case says it was automatic", Waiting().EndsWith("Northwind Ltd=connector|CRM=true") && (string)One(orbit, "SELECT string_agg(c.case_number || '=' || x.issue || '=' || x.auto, ',') FROM (" + SamSyncCustomers.CaseIssues + ") x(id, issue, auto) JOIN shared.cases c ON c.id::text = x.id") == "CS2=connector|CRM=true");
+            Do(owner, "UPDATE shared.cases SET is_active = false, closed_at = now() WHERE case_number = 'CS2'"); Check("and stops when it closes", Waiting() == "Fabrikam Ltd=connector|CRM=true");
+            Settings(owner, orbit);
         }
+    }
+
+    // The admin console's Automatic raising settings (db/069), as ORBIT reads them
+    static void Settings(NpgsqlDataSource owner, NpgsqlDataSource orbit)
+    {
+        Section("Reading the automatic raising settings");
+        const string shared = "(SELECT id FROM shared.platform_connections WHERE platform_type = 'ServiceNow' AND account_id IS NULL)", northwind = "(SELECT id FROM shared.accounts WHERE name = 'Northwind Ltd')", own = "'77777777-7777-7777-7777-777777777777'";
+        Func<string> covered = () => { var ids = AutoRaiseRules.Read(orbit).Select(r => "'" + r.Account + "'").ToList(); return ids.Count == 0 ? "" : (string)One(owner, "SELECT string_agg(name, ',' ORDER BY name) FROM shared.accounts WHERE id::text IN (" + string.Join(",", ids) + ")"); };
+        Check("with nothing set, it's off", covered() == "");
+        Do(owner, "INSERT INTO platform.servicenow_auto_raise (connection_id, switched_on_at) VALUES (" + shared + ", '2026-12-20T08:00:00Z')"); Check("and with settings saved but not switched on", covered() == "");
+        Do(owner, "UPDATE platform.servicenow_auto_raise SET is_on = true, include_amber = true, kinds = '{connector,agents}', readings_before_raising = 3, max_per_customer_per_day = 4, max_per_day = 5");
+        var r = AutoRaiseRules.Read(orbit).FirstOrDefault();
+        Check("switched on, it covers every customer that isn't archived", covered().Contains("Fabrikam Ltd") && covered().Contains("Northwind Ltd") && !covered().Contains("Gone Ltd"));
+        Check("with each setting as it was saved", r != null && r.Since == new DateTime(2026, 12, 20, 8, 0, 0, DateTimeKind.Utc) && r.Since.Kind == DateTimeKind.Utc && r.Amber && string.Join(",", r.Kinds) == "connector,agents" && r.Readings == 3 && r.PerCustomer == 4 && r.PerDay == 5 && r.Connection == (string)One(owner, "SELECT " + shared + "::text"));
+        Do(owner, "UPDATE platform.servicenow_auto_raise SET all_customers = false, account_ids = ARRAY[" + northwind + "]"); Check("or only the customers that were chosen", covered() == "Northwind Ltd");
+        // The database function puts a customer's request on their own connection, so its settings are the ones that count
+        Do(owner, "INSERT INTO shared.platform_connections (id, account_id, platform_type) VALUES (" + own + ", " + northwind + ", 'ServiceNow')"); Check("a customer with a ServiceNow connection of their own goes by that one's settings, and it has none", covered() == "");
+        Do(owner, "INSERT INTO platform.servicenow_auto_raise (connection_id, is_on, switched_on_at) VALUES (" + own + ", true, now())"); Check("until it's switched on there", covered() == "Northwind Ltd" && AutoRaiseRules.Read(orbit).Single().Connection == own.Trim('\''));
+        Do(owner, "UPDATE shared.platform_connections SET is_enabled = false WHERE id = " + own); Check("a connection that's turned off raises nothing, and the shared one doesn't step in", covered() == "");
+        Do(owner, "DELETE FROM shared.platform_connections WHERE id = " + own + "; UPDATE shared.platform_connections SET is_enabled = false WHERE platform_type = 'ServiceNow'"); Check("nor does the shared one when it's turned off", covered() == "");
+        Do(owner, "UPDATE shared.platform_connections SET is_enabled = true WHERE platform_type = 'ServiceNow'"); Check("and it's back when that is", covered() == "Northwind Ltd");
+        bool refused = false; try { Do(orbit, "UPDATE platform.servicenow_auto_raise SET max_per_day = 50"); } catch (PostgresException) { refused = true; } Check("ORBIT can read them but never change them", refused);
+        string why = ""; Do(owner, "REVOKE SELECT ON platform.servicenow_auto_raise FROM role_orbit_api"); Check("when ORBIT isn't allowed to read them it's off, and it says why", AutoRaiseRules.Read(orbit, x => why = x).Count == 0 && why == "42501"); Do(owner, "GRANT SELECT ON platform.servicenow_auto_raise TO role_orbit_api");
+        Do(owner, "DELETE FROM platform.servicenow_auto_raise");
     }
 
     // Owner decision H(c): Source health from the admin console's connections. Runs after Unsent, which makes the two tables. KEEP IN STEP with db/002 and db/012 (only the parts read)
@@ -330,6 +372,9 @@ GRANT SELECT ON shared.products, shared.account_identifiers TO " + login + "; GR
             Check("a platform SAMSync has no product for is refused, and nothing is saved", save("Fabrikam Ltd", new List<string> { "Aternity" }).Contains("no product for Aternity") && (string)One(owner, Has) == "Flexera One,Snow Atlas Core");
             Do(owner, "INSERT INTO shared.account_identifiers (account_id, identifier_type) VALUES ('22222222-2222-2222-2222-222222222222', 'snow_atlas_tenant_id')");
             Check("one that comes from an ID SAMSync keeps can't be taken off here", save("Fabrikam Ltd", new List<string> { "Flexera One" }).Contains("comes from an ID kept in SAMSync") && (string)One(owner, Has) == "Flexera One,Snow Atlas Core");
+            Do(owner, "INSERT INTO shared.platform_connections (account_id, platform_type) VALUES ('22222222-2222-2222-2222-222222222222', 'FlexeraCCO'), (NULL, 'SnowSLM'); INSERT INTO shared.platform_connections (account_id, platform_type, archived_at) VALUES ('22222222-2222-2222-2222-222222222222', 'Aternity', now())");
+            Check("a customer's own connection in the admin console counts, but not a shared or removed one", (string)One(owner, "SELECT string_agg(x.id || '=' || x.kind, ',') FROM (" + SamSyncCustomers.Connected + ") x(id, kind)") == "22222222-2222-2222-2222-222222222222=FlexeraCCO");
+            Check("a connected platform needs no product to be kept, and can't be taken off here", save("Fabrikam Ltd", new List<string> { "Flexera One", "Snow Atlas", "Flexera CCO" }) == "" && save("Fabrikam Ltd", new List<string> { "Flexera One", "Snow Atlas" }).Contains("Flexera CCO is connected in the admin console") && (string)One(owner, Has) == "Flexera One,Snow Atlas Core");
         }
     }
 

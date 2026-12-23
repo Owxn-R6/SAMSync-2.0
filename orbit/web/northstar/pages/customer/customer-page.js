@@ -73,10 +73,10 @@ function fixTab(c) {
 }
 // One job. tick: it's worth points, so it can be ticked. Opening it shows the full words, its case, and the button to raise one
 function fixRow(c, f, i, tick) {
-  const x = c.th, v = custView(), [what, why] = tick || isJob(f) ? fixJob(f, x) : [String(f.text || f.title).replace(/\.$/, ''), ''], k = caseFor(c, f.key), say = k && caseLine(k), open = v.fix === f.key;
+  const x = c.th, v = custView(), [what, why] = tick || isJob(f) ? fixJob(f, x) : [String(f.text || f.title).replace(/\.$/, ''), ''], k = caseFor(c, f.key), say = caseNote(c, f.key), open = v.fix === f.key;
   return `<div class="cl-fix ${open ? 'open' : ''}"><div>${tick ? `<input type="checkbox" data-fixtick="${E(f.key)}" aria-label="Fix it: ${E(what)}" ${v.ticks.includes(f.key) ? 'checked' : ''}>` : '<span class="dot off"></span>'}
       <button data-fixopen="${E(f.key)}" aria-expanded="${open}" aria-controls="fx-${i}"><b>${E(what)}</b>${why || (k && !k.closedAt) ? `<small>${[why && E(why), k && !k.closedAt && `case ${E(k.number)} is open`].filter(Boolean).join(' · ')}</small>` : ''}</button>${tick && f.points ? `<span class="cl-pts">+${f.points}</span>` : ''}</div>
-    <div class="cl-open" id="fx-${i}" ${open ? '' : 'inert'}><div><p>${E(f.text)}</p>${say ? `<p class="fxcase ${say[1]}">${caseSay(k, say)}</p>` : ''}${canRaise() && f.key && mayRaise(c, f.key) ? `<button class="btn sm q" data-act="raisefix" data-c="${E(c.n)}" data-k="${E(f.key)}">${k ? 'Raise again' : 'Raise a case'}</button>` : ''}</div></div></div>`;
+    <div class="cl-open" id="fx-${i}" ${open ? '' : 'inert'}><div><p>${E(f.text)}</p>${say ? `<p class="fxcase ${say[1]}">${say[0]}</p>` : ''}${canRaise() && f.key && mayRaise(c, f.key) ? `<button class="btn sm q" data-act="raisefix" data-c="${E(c.n)}" data-k="${E(f.key)}">${k ? 'Raise again' : 'Raise a case'}</button>` : ''}</div></div></div>`;
 }
 // The line under the jobs once something is ticked
 function toldOf(c) {

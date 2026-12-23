@@ -30,6 +30,7 @@ Scripts are forward-only. **046, 047, 048, 051, 052, 053 and 055 must run before
 | 052 | Weekly digest grants for the automation engine | Before images |
 | 053 | Rule builder: cron schedule and per-rule run history | Before images |
 | 055 | Rule builder: secrets for "API call comes in" rules | Before images |
+| 069 | ORBIT case requests: a new one when a closed problem comes back, ServiceNow ids for names. Automatic raising settings, off | Before images |
 
 - [ ] 4. Dry run both databases. Expect exactly 043 to 053 and 055 as `Run`, everything else `Skip`. Anything else: stop.
   `.\db\apply-db.ps1 -PostgresServerName $server -ResourceGroupName $rg -DryRun`, then again with `-Demo`.

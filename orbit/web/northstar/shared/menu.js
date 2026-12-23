@@ -4,7 +4,7 @@
 //   Where you are:  in signed in · home the team page was opened from Home, so it has a way back · view which page · team which team's page · cust the open customer · set the customer whose settings are open ('__new' = adding one) · mode 'conn' = their connections
 //   Sign-in:        gate in, setup or change · gmsg its message
 //   Customers:      cq search · cp the door you're in (custPlace in pages/customers.js) · cs column sorted by · call everybody is showing, not just who to look at first
-//   SAM Technical:  tf filter · tv list or table · tq search · tok healthy ones unfolded · tall all of them showing · pm only my projects · dok DUJs unfolded
+//   SAM Technical:  tp the Flexera platform · tf filter · tv list or table · tq search · tok healthy ones unfolded · tall all of them showing · tnone all of those with no score showing · pm only my projects · dok DUJs unfolded
 //   Under a team:   tt the choice in its drop-down (every-team/team-menu.js) · lf filter · lq search · lok green ones unfolded · ep the Engagement platform · tw which of its three lists is showing (teamView in every-team/team-page.js)
 //   Team actions:   at whose list · mine only mine · more lists opened in full
 //   Sources:        srcv which door · sf filter · sq search · plats, found, sc the form being filled in · tgt, logo unsaved settings

@@ -256,6 +256,7 @@ export const RELEASE_NOTES: ReleaseNote[] = [
   { status: 'Pending release', title: 'Weekly owner digest', detail: 'Account owners get a summary on Mondays at 07:30 (UK). Needs db script 052.' },
   { status: 'Pending release', title: 'Stakeholders and escalations', detail: 'Contact role and influence with a champion-at-risk warning, and escalation of quiet cases and HOT customers to owners, then Leads. Needs db scripts 046 and 047.' },
   { status: 'Pending release', title: 'ServiceNow is not sent', detail: 'Changes and new cases for ServiceNow are listed as not sent. Nothing is written to ServiceNow. Needs db scripts 048 and 051.' },
+  { status: 'Pending release', title: 'Automatic raising', detail: 'On the ServiceNow page under Connections, an admin can let ORBIT raise cases for new problems by itself: which customers, which problems and how many a day. Off until switched on, and the cases only go on the not sent list, marked as raised automatically. Anything ORBIT is unsure about, or a daily limit holds back, stays in its Ready to raise list for a person. Requests from ORBIT now carry ServiceNow ids where there is exactly one match, and a problem that comes back after its case closed gets a new one. The ServiceNow codes table can be filled in from the cases already brought in. Needs db script 069.' },
   { status: 'Pending release', title: 'One deploy path', detail: 'infra/deploy.ps1 releases dev, test or prod.' },
   { status: 'Pending release', title: 'Customer health score', detail: 'The score out of 100 and its colour come from ORBIT, so both apps always show the same one. SAMSync lists its own warning signs beside it; admins set when those show on the Admin console Settings page.' },
   { status: 'Pending release', title: 'My work', detail: 'Mine / Team switch on Home and "Mine" filters on Accounts, Cases, Tasks and Consultancy, remembered in saved views.' },
@@ -666,13 +667,14 @@ export const DB_SCHEMAS: DbSchemaInfo[] = [
   },
   {
     schema: 'platform',
-    objectCount: '10 tables',
+    objectCount: '14 tables',
     ownerPurpose: 'Infrastructure control-plane internals: encrypted connector secrets, test history, outbound sync queue, automation jobs, outbox.',
     roleGrants: 'platform.connection_secrets strictly restricted to role_admin_api + role_auto_engine (REVOKED from all other roles & PUBLIC)',
     keyTables: [
       'platform.connection_secrets',
       'platform.connector_test_logs',
       'platform.outbound_sync_jobs',
+      'platform.servicenow_auto_raise',
       'platform.sync_watermarks',
       'platform.automation_rules',
       'platform.automation_job_runs',

@@ -10,11 +10,11 @@ const TEAM_TECHNICAL = { k: 'tech', n: 'SAM Technical', c: '#3aa0ff', c2: '#3b3b
   // Its boxes on How ORBIT works: its line, the sources that feed it, and what it does with them
   how: { line: 'Implements every platform, then keeps it healthy', feeds: ['atlas', 'slm', 'fxone', 'itv', 'cco', 'xensam', 'aternity', 'snow', 'samsync'], does: ['Implement the platforms', 'then raise and fix cases'] },
   // The choices under its name in the menu (every-team/team-menu.js), and the platforms its Engagement page shows, in order (every-team/engagement.js)
-  menu: ['health', 'impl', 'eng'], eng: ['Snow Atlas', 'SLM / SPE', 'IT Visibility', 'Flexera CCO', 'Xensam', 'Aternity'],
+  menu: ['health', 'impl', 'eng'], eng: ['Snow Atlas', 'SLM / SPE', 'Flexera One', 'IT Visibility', 'Flexera CCO', 'Xensam', 'Aternity'],
   kpis: () => { const all = averages(CUST, checkin), low = counts(CUST.filter((c) => checkin(c) < 70), checkin, 'pct'), bad = adds(CUST, (c) => c.err.length); return [['Average check-in', total(all), 'pct', 'target 70%', 'good', all], ['Below check-in target', total(low), '', 'customers', '', low], ['Connector & Extender problems', total(bad), '', 'across every customer', 'up', bad], ['Open cases', CASES.length, '', `${CASES.filter((k) => k.you).length} need you`]]; },
   areas: () => [
     ['Below check-in target', 'fewer than 70% of devices checking in', CUST.filter((c) => checkin(c) < 70).sort((a, b) => checkin(a) - checkin(b)).slice(0, 5).map((c) => [c.n, `${c.dev.toLocaleString('en-GB')} devices`, checkin(c) + '%', 'r'])],
-    ['Connectors & Extenders', 'not reporting, or out of date', CUST.filter((c) => c.err.length).slice(0, 5).map((c) => [c.n, c.err[0], hasCase(c) ? 'Case open' : 'No case', hasCase(c) ? 'a' : 'r'])],
+    ['Extenders & connectors', 'not reporting, or out of date', CUST.filter((c) => c.err.length).slice(0, 5).map((c) => [c.n, c.err[0], hasCase(c) ? 'Case open' : 'No case', hasCase(c) ? 'a' : 'r'])],
     // SAMPLE: agent versions. The real ones are in each customer's health reading
     ['Agent versions', 'devices on an old agent', [['Contoso Ltd', '312 devices on agent 6.x', 'Upgrade', 'a']]],
   ],
@@ -37,7 +37,7 @@ const TEAM_TECHNICAL = { k: 'tech', n: 'SAM Technical', c: '#3aa0ff', c2: '#3b3b
         ['Close', 'the problem has gone, but the case is open', all.flatMap((x) => openRaised(x.name).filter((k) => k.gone).map((k) => ({ ...caseRow({ ...k, cust: x.name }), when: '', pill: ['Fixed', 'g'] })))],
         ['Implement', 'from SAMSync, where you work on the project', PROJ.filter((p) => !p.wait).sort((a, b) => toGo(a) - toGo(b)).map((p) => ({ c: p.c, t: nextTask(p), src: PLAT[p.p], s: p.scope, pill: [stage(p), ''], who: p.who }))],
         // One row per customer, counting only problems that have a key and no case yet. The DUJ rows come first
-        ['Raise', 'problems with no case yet, worst first', dujActions(false).concat(all.map((x) => { const c = find(x.name), n = c ? (x.fixes || []).filter((f) => f.level !== 'info' && f.key && !caseFor(c, f.key)).length : 0;
+        ['Raise', 'problems with no case yet, worst first', dujActions(false).concat(all.map((x) => { const c = find(x.name), n = c ? (x.fixes || []).filter((f) => f.level !== 'info' && f.key && !caseFor(c, f.key) && !askedFor(c, f.key)).length : 0;
           return n && { c: x.name, t: `${n} problem${n === 1 ? '' : 's'} with no case`, score: x }; }).filter(Boolean))],
       ],
       now: [

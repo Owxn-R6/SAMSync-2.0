@@ -39,7 +39,7 @@ function ssCaseLink(k, text) { const sn = /^https:\/\//.test(k.url || ''), h = s
 function ssCaseRow(k, vendor) {
   const ref = !vendor && k.ref ? `<span class="cref" title="The Flexera case this one is waiting on">Flexera ${k.refId ? ssCaseLink({ id: k.refId }, E(k.ref)) : E(k.ref)}</span>` : '';
   return `<div class="case"><div class="t"><b>${ssCaseLink(k, E(vendor ? `Flexera #${k.number}` : k.number))}</b> ${E(k.title || '')}${k.hot ? ' <span class="pill r">HOT</span>' : ''}`
-    + `<small>${E(k.state || 'Open')}${vendor ? '' : ` · ${k.who ? E(k.who) : 'unassigned'}`}${k.updated ? ` · updated ${ago(k.updated)}` : ''}${ref ? ` · ${ref}` : ''}</small></div></div>`;
+    + `<small>${E(k.state || 'Open')}${vendor ? '' : ` · ${k.who ? E(k.who) : 'unassigned'}`}${k.updated ? ` · updated ${ago(k.updated)}` : ''}${k.auto ? ` · ${raisedBy(k)}` : ''}${ref ? ` · ${ref}` : ''}</small></div></div>`;
 }
 function ssCasesCard(c, i) {
   const shared = casesShared(), sn = ssOpenSn(c).sort((a, b) => casePri(a.priority) - casePri(b.priority) || (b.updated || '').localeCompare(a.updated || ''));
