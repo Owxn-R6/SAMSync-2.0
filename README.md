@@ -28,7 +28,7 @@ SAMSync covers accounts with ORBIT's health score and SAMSync's own warning sign
 | `infra/` | Azure Bicep (`main.bicep`) and the dev deploy and rollback scripts |
 | `.github/workflows/` | CI and container builds (see below) |
 
-Further reading: [`ORBIT_INTEGRATION_GUIDE.md`](ORBIT_INTEGRATION_GUIDE.md) for the architecture and database plan, [`infra/README_AZURE_DEV.md`](infra/README_AZURE_DEV.md) for the Azure dev runbook, [`db/CONNECTOR_TABLE_MAPPING.md`](db/CONNECTOR_TABLE_MAPPING.md), and [`frontend/DESIGN.md`](frontend/DESIGN.md) and [`frontend/PRODUCT.md`](frontend/PRODUCT.md) for the design system and product notes.
+Further reading: [`ORBIT_INTEGRATION_GUIDE.md`](ORBIT_INTEGRATION_GUIDE.md) for who owns which data and the database naming rules, [`infra/README_AZURE_DEV.md`](infra/README_AZURE_DEV.md) for the Azure dev runbook, [`db/CONNECTOR_TABLE_MAPPING.md`](db/CONNECTOR_TABLE_MAPPING.md), and [`frontend/DESIGN.md`](frontend/DESIGN.md) and [`frontend/PRODUCT.md`](frontend/PRODUCT.md) for the design system and product notes.
 
 ## Running locally
 

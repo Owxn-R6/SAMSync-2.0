@@ -96,16 +96,6 @@ param internalServiceKey string = ''
 @secure()
 param notificationWebhookUrl string = ''
 
-@description('Feature flag: deploy n8n Community Edition visual workflow editor container')
-param enableVisualWorkflow bool = false
-
-@description('Container image for n8n Community Edition visual workflow editor')
-param n8nImage string = 'ghcr.io/n8n-io/n8n:latest'
-
-@description('32-byte hex encryption key for n8n credential storage')
-@secure()
-param n8nEncryptionKey string = ''
-
 @description('Feature flag: deploy the parallel ORBIT API and Site Container Apps (off by default, so existing deploys are unchanged)')
 param enableOrbit bool = false
 
@@ -405,15 +395,6 @@ resource postgresDemoDb 'Microsoft.DBforPostgreSQL/flexibleServers/databases@202
   }
 }
 
-resource n8nDb 'Microsoft.DBforPostgreSQL/flexibleServers/databases@2023-06-01-preview' = if (enableVisualWorkflow) {
-  parent: postgresServer
-  name: 'n8n_${environmentName}'
-  properties: {
-    charset: 'UTF8'
-    collation: 'en_US.utf8'
-  }
-}
-
 resource pgExtensions 'Microsoft.DBforPostgreSQL/flexibleServers/configurations@2023-06-01-preview' = {
   parent: postgresServer
   name: 'azure.extensions'
@@ -598,12 +579,6 @@ resource samsyncApiApp 'Microsoft.App/containerApps@2024-03-01' = {
                 secretRef: 'internal-service-key'
               }
             ],
-            enableVisualWorkflow ? [
-              {
-                name: 'VISUAL_WORKFLOW_URL'
-                value: 'https://ca-n8n-${environmentName}.${acaEnv.properties.defaultDomain}'
-              }
-            ] : [],
             enableAdminConsole ? [
               {
                 name: 'ADMIN_CONSOLE_URL'
@@ -787,12 +762,6 @@ resource notifyEngineApp 'Microsoft.App/containerApps@2024-03-01' = {
                 secretRef: 'connector-encryption-key'
               }
             ],
-            enableVisualWorkflow ? [
-              {
-                name: 'VISUAL_WORKFLOW_URL'
-                value: 'https://ca-n8n-${environmentName}.${acaEnv.properties.defaultDomain}'
-              }
-            ] : [],
             empty(notificationWebhookUrl) ? [] : [
               {
                 name: 'NOTIFICATION_WEBHOOK_URL'
@@ -943,13 +912,7 @@ resource autoEngineApp 'Microsoft.App/containerApps@2024-03-01' = {
                 name: 'INTERNAL_SERVICE_KEY'
                 secretRef: 'internal-service-key'
               }
-            ],
-            enableVisualWorkflow ? [
-              {
-                name: 'VISUAL_WORKFLOW_URL'
-                value: 'https://ca-n8n-${environmentName}.${acaEnv.properties.defaultDomain}'
-              }
-            ] : []
+            ]
           )
         }
       ]
@@ -1423,146 +1386,11 @@ resource orbitSiteApp 'Microsoft.App/containerApps@2024-03-01' = if (enableOrbit
   }
 }
 
-resource n8nApp 'Microsoft.App/containerApps@2024-03-01' = if (enableVisualWorkflow) {
-  name: 'ca-n8n-${environmentName}'
-  location: location
-  properties: {
-    managedEnvironmentId: acaEnv.id
-    workloadProfileName: 'Consumption'
-    configuration: {
-      activeRevisionsMode: 'Single'
-      ingress: {
-        external: true
-        targetPort: 5678
-        transport: 'auto'
-        ipSecurityRestrictions: empty(allowedClientIp) ? [] : [
-          {
-            name: 'AllowSoftcatVpn'
-            description: 'Softcat VPN egress IP'
-            ipAddressRange: allowedClientIp
-            action: 'Allow'
-          }
-        ]
-      }
-      secrets: concat(
-        [
-          {
-            name: 'pg-password'
-            value: postgresAdminPassword
-          }
-        ],
-        empty(n8nEncryptionKey) ? [] : [
-          {
-            name: 'n8n-encryption-key'
-            value: n8nEncryptionKey
-          }
-        ]
-      )
-    }
-    template: {
-      containers: [
-        {
-          name: 'n8n'
-          probes: appProbes(5678, '/healthz/readiness', '/healthz', 30)
-          image: n8nImage
-          resources: {
-            cpu: json('0.5')
-            memory: '1.0Gi'
-          }
-          env: concat(
-            [
-              {
-                name: 'N8N_HOST'
-                value: 'ca-n8n-${environmentName}.${acaEnv.properties.defaultDomain}'
-              }
-              {
-                name: 'N8N_PORT'
-                value: '5678'
-              }
-              {
-                name: 'N8N_PROTOCOL'
-                value: 'https'
-              }
-              {
-                name: 'N8N_PROXY_HOPS'
-                value: '1'
-              }
-              {
-                name: 'WEBHOOK_URL'
-                value: 'https://ca-n8n-${environmentName}.${acaEnv.properties.defaultDomain}/'
-              }
-              {
-                name: 'N8N_EDITOR_BASE_URL'
-                value: 'https://ca-n8n-${environmentName}.${acaEnv.properties.defaultDomain}/'
-              }
-              {
-                name: 'N8N_PUSH_BACKEND'
-                value: 'sse'
-              }
-              {
-                name: 'N8N_BLOCK_ENV_ACCESS_IN_NODE'
-                value: 'true'
-              }
-              {
-                name: 'N8N_DIAGNOSTICS_ENABLED'
-                value: 'false'
-              }
-              {
-                name: 'DB_TYPE'
-                value: 'postgresdb'
-              }
-              {
-                name: 'DB_POSTGRESDB_HOST'
-                value: postgresServer.properties.fullyQualifiedDomainName
-              }
-              {
-                name: 'DB_POSTGRESDB_PORT'
-                value: '5432'
-              }
-              {
-                name: 'DB_POSTGRESDB_DATABASE'
-                value: 'n8n_${environmentName}'
-              }
-              {
-                name: 'DB_POSTGRESDB_USER'
-                value: postgresAdminLogin
-              }
-              {
-                name: 'DB_POSTGRESDB_PASSWORD'
-                secretRef: 'pg-password'
-              }
-              {
-                name: 'DB_POSTGRESDB_SSL_ENABLED'
-                value: 'true'
-              }
-              {
-                name: 'DB_POSTGRESDB_SSL_REJECT_UNAUTHORIZED'
-                value: 'false'
-              }
-            ],
-            empty(n8nEncryptionKey) ? [] : [
-              {
-                name: 'N8N_ENCRYPTION_KEY'
-                secretRef: 'n8n-encryption-key'
-              }
-            ]
-          )
-        }
-      ]
-      scale: {
-        minReplicas: minReplicas
-        maxReplicas: 1
-      }
-    }
-  }
-}
-
 output samsyncSiteUrl string = 'https://${samsyncSiteApp.properties.configuration.ingress.fqdn}'
 output samsyncApiInternalFqdn string = samsyncApiApp.properties.configuration.ingress.fqdn
 output notifyEngineInternalFqdn string = notifyEngineApp.properties.configuration.ingress.fqdn
 output autoEngineInternalFqdn string = autoEngineApp.properties.configuration.ingress.fqdn
 output pdfRendererInternalFqdn string = pdfRendererApp.properties.configuration.ingress.fqdn
-output n8nUrl string = enableVisualWorkflow ? 'https://ca-n8n-${environmentName}.${acaEnv.properties.defaultDomain}' : ''
 output postgresHost string = postgresServer.properties.fullyQualifiedDomainName
 output postgresDatabase string = pgDbName
 output storageAccountName string = storageAccount.name
@@ -1731,12 +1559,6 @@ resource adminApp 'Microsoft.App/containerApps@2024-03-01' = if (enableAdminCons
                 value: 'https://ca-orbit-site-${environmentName}.${acaEnv.properties.defaultDomain}'
               }
             ] : [],
-            enableVisualWorkflow ? [
-              {
-                name: 'VISUAL_WORKFLOW_URL'
-                value: 'https://ca-n8n-${environmentName}.${acaEnv.properties.defaultDomain}'
-              }
-            ] : [],
             empty(authSigningKey) ? [] : [
               {
                 name: 'AUTH_SIGNING_KEY'
@@ -1784,7 +1606,6 @@ module monitoring 'monitoring.bicep' = {
     appNames: concat(
       [samsyncApiApp.name, samsyncSiteApp.name, notifyEngineApp.name, autoEngineApp.name, pdfRendererApp.name],
       enableOrbit ? ['ca-orbit-api-${environmentName}', 'ca-orbit-site-${environmentName}'] : [],
-      enableVisualWorkflow ? ['ca-n8n-${environmentName}'] : [],
       enableAdminConsole ? ['ca-admin-${environmentName}'] : []
     )
   }
@@ -1792,7 +1613,6 @@ module monitoring 'monitoring.bicep' = {
   dependsOn: [
     orbitApiApp
     orbitSiteApp
-    n8nApp
     adminApp
   ]
 }
