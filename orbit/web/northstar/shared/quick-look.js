@@ -10,11 +10,12 @@ const miniRing = (v, k) => { const C = 2 * Math.PI * 27; return `<span class="ri
 const LOOK_WORDS = { g: 'Healthy', a: 'Needs attention', r: 'Critical' };
 // [what it is, what it says] for each thing ORBIT knows about them
 function lookLines(c) {
-  const own = CUST.includes(c), open = snCases().filter((k) => k.cust === c.n).length + CASES.filter((k) => k.cust === c.n && k.src !== 'ServiceNow').length, who = (c.contacts || []).find((p) => p[2]) || (c.contacts || [])[0], ends = c.ss && c.ss.renews ? new Date(c.ss.renews) : null;
+  const own = CUST.includes(c), open = casesOpen(c), who = (c.contacts || []).find((p) => p[2]) || (c.contacts || [])[0], ends = c.ss && c.ss.renews ? new Date(c.ss.renews) : null;
   return [
     own && ['Engagement', `${c.e} out of 100`],
     own ? ['Renews', `in ${plural(c.ren, 'day')}`] : ends && !isNaN(ends) && ['Renews', ends.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })],
-    (c.th || open > 0) && ['Open cases', open || 'None'],
+    // null: SAMSync doesn't share its cases, so nobody knows
+    open != null && (c.th || open > 0) && ['Open cases', open || 'None'],
     who && ['Main contact', E(who[0])], c.am && ['Account manager', E(c.am)],
   ].filter(Boolean);
 }

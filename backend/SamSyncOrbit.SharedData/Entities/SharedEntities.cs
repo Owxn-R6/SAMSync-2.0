@@ -462,6 +462,8 @@ public sealed class SamAccountProfile
     public Guid? IntelAnalystLookupId { get; set; }
     public Guid? L3EscalationLookupId { get; set; }
     public Guid? ItxmSpecialistLookupId { get; set; }
+    /// <summary>The Customer Journey (CJT) contact, set in ORBIT (db/056).</summary>
+    public Guid? CjtContactUserId { get; set; }
     public string IntelFlagsJson { get; set; } = "{}";
     public string IntelVendorsJson { get; set; } = "[]";
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;

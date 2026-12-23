@@ -2,11 +2,14 @@
 /* ============================================================ TEAM ACTIONS: the same page for every team, with that team's own jobs on it.
    "To do" is what the team should act on, most urgent first. "What's happening" is work already moving, so it's seen without looking like a job.
    You act for your own team; any other team's list can be looked at, but not acted on. */
-// Sample: ORBIT's engine reads each case's state, but not yet whether the customer has replied
-// SAMPLE: case number and how long ago they replied
-const REPLIED = { CS0019252: '2h' };
-// Every open ServiceNow case, including ones just raised in ORBIT. Use this, not CASES, when a list needs the real case details
-const snCases = () => (TH ? TH.customers : []).flatMap((x) => openRaised(x.name, x.cases).concat(x.cases || []).map((k) => ({ ...k, cust: x.name })));
+// A SAMSync case (SamSyncCustomers.cs) with the names the health reading's cases use
+const ssCase = (k) => ({ ...k, assignedTo: k.who, updatedAt: k.updated, openedAt: k.opened });
+// A customer's open ServiceNow cases as ServiceNow has them: SAMSync's for a SAMSync customer, otherwise their health reading's
+const snHas = (c) => (c.ss ? (c.ss.cases || []).map(ssCase) : (c.th && c.th.cases) || []);
+// The same, plus any just raised in ORBIT that ServiceNow's list doesn't have yet, each with its customer
+const openSn = (c) => { const has = snHas(c); return openRaised(c.n, has).concat(has).map((k) => ({ ...k, cust: c.n })); };
+// Every open ServiceNow case. Use this, not CASES, when a list needs the real case details. Health readings with no customer here (the PC's demo fleet) count too
+const snCases = () => allCust().concat((TH ? TH.customers : []).filter((x) => !find(x.name)).map((x) => ({ n: x.name, th: x }))).flatMap(openSn);
 // A case turned into a row for this page
 const caseRow = (k) => ({ c: k.cust, t: k.title, src: '#62d84e', s: `ServiceNow ${k.number}`, when: ago(k.updatedAt), who: k.assignedTo || '' });
 // A team page's list as rows, so both pages always agree: [customer or title, detail, pill, colour, customer]

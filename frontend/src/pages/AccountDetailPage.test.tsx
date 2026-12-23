@@ -91,4 +91,14 @@ it('opens every tab and drawer', async () => {
   for (const text of ['Account Information', 'Per-Product License Allocations', 'Renewal Coverage', 'Consultancy Projects', 'Intelligence notes', 'Healthchecks', 'CS2', 'HOT history', 'Edit Account Renewal', 'New Account Renewal', 'Licence count for Prod', 'Add Account Product', 'Edit Contact'])
     expect(joined).toContain(text);
   expect(data.loadClosedCases).toHaveBeenCalledWith('a1');
+  expect(joined).not.toContain('set by hand');
+  expect(joined).not.toContain('CJT Contact');
+});
+
+it('notes an account manager set by hand and shows the CJT contact', async () => {
+  Object.assign(account, { accountManagerSetLocallyAt: '2026-12-22T10:00:00Z', cjtContact: 'Jordan Lee' });
+  const summary = (await snapshots(AccountDetailPage)).pop()!;
+  expect(summary).toContain('(set by hand)');
+  expect(summary).toContain('CJT Contact');
+  expect(summary).toContain('value="Jordan Lee"');
 });

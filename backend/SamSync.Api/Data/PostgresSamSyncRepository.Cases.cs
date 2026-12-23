@@ -345,7 +345,7 @@ public sealed partial class PostgresSamSyncRepository
 
         // u_customer_ref is the customer's to give, so it isn't reported as missing
         var missing = all.Where(f => f.Value == "" && f.Key != "u_customer_ref").Select(f => f.Key).ToList();
-        var codes = await db.ServiceNowCodeMappings.AsNoTracking().ToListAsync(ct);
+        var codes = await refDb.ServiceNowCodeMappings.AsNoTracking().ToListAsync(ct);
         var (mapped, unmapped) = ServiceNowCodes.Apply(fields, codes);
         return new(200, Preview: new ServiceNowPreview("NotSent", "Create", mapped, missing, unmapped, groupNote));
     }

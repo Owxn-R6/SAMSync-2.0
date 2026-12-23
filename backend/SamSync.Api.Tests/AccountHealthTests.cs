@@ -70,13 +70,14 @@ public sealed class AccountHealthTests(WebApplicationFactory<Program> factory) :
     }
 
     [Fact]
-    public void Everyones_scores_are_matched_by_name_as_orbit_does()
+    public void Everyones_scores_are_matched_by_account_id_never_by_name()
     {
-        OrbitIndicatorRow Row(string name, int score, string band) => new(name, score, band, null, null, false, null, null, null, null, null, null, null);
-        var accounts = new[] { new Account { Id = "a1", Name = "Contoso" }, new Account { Id = "a2", Name = "fabrikam ltd" }, new Account { Id = "a3", Name = "Northwind" }, new Account { Id = "a4", Name = " " } };
+        OrbitIndicatorRow Row(string id, string name, int score, string band) => new(name, score, band, null, null, false, null, null, null, null, null, null, null, id);
+        var accounts = new[] { new Account { Id = "a1", Name = "Contoso" }, new Account { Id = "a2", Name = "Contoso" }, new Account { Id = "a3", Name = "Northwind" } };
+        // a2 was renamed in SAMSync and shares a name with a1: each keeps its own score. Northwind's name matches a row of another account's
         var all = AccountHealthRules.Compute(accounts, [], [], [], [],
-            [Row("CONTOSO", 10, "red"), Row("Contoso", 81, "green"), Row(" Fabrikam Ltd ", 60, "amber"), Row("Someone else", 5, "red")], S, Now, new Dictionary<string, string>());
-        Assert.Equal([(81, "Green"), (60, "Amber"), (null, null), (null, null)], all.Select(h => (h.Score, h.Rag)));
+            [Row("a1", "Contoso", 81, "green"), Row("A2", "Old Name", 60, "amber"), Row("a9", "Northwind", 5, "red")], S, Now, new Dictionary<string, string>());
+        Assert.Equal([(81, "Green"), (60, "Amber"), (null, null)], all.Select(h => (h.Score, h.Rag)));
     }
 
     [Fact]
@@ -214,8 +215,8 @@ public sealed class AccountHealthTests(WebApplicationFactory<Program> factory) :
         await using var app = factory.WithWebHostBuilder(_ => { });
         var store = app.Services.GetRequiredService<InMemoryStore>();
         var scored = store.Accounts[0];
-        store.OrbitIndicatorRows = [new(scored.Name, 68, "amber", "2026-12-15T07:00:00Z", 2, false, 70, 81.5m, null, null, null, null, null)];
-        store.OrbitScoreHistory[scored.Name] = [new("2026-12-14", 66), new("2026-12-15", 68)];
+        store.OrbitIndicatorRows = [new(scored.Name, 68, "amber", "2026-12-15T07:00:00Z", 2, false, 70, 81.5m, null, null, null, null, null, scored.Id)];
+        store.OrbitScoreHistory[scored.Id] = [new("2026-12-14", 66), new("2026-12-15", 68)];
         var client = app.CreateClient();
         client.DefaultRequestHeaders.Add("X-Requested-With", "SamSync");
         client.DefaultRequestHeaders.Add("X-Dev-Role", role);

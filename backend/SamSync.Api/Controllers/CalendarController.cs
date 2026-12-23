@@ -68,7 +68,7 @@ public sealed class CalendarController(ICalendarService calendar) : ControllerBa
     }
 
     [HttpDelete("events/{id:guid}")]
-    [Authorize(Policy = AuthorizationPolicies.CalendarWrite)]
+    [Authorize(Policy = AuthorizationPolicies.CalendarDelete)]
     public async Task<IActionResult> DeleteEvent(Guid id, CancellationToken ct)
         => await calendar.DeleteEventAsync(id, ActorEmail, ct) ? NoContent() : NotFound();
 

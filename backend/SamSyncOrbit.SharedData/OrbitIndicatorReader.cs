@@ -50,7 +50,7 @@ public sealed class OrbitEngagement
     public string? CheckedAt { get; init; }
 }
 
-/// <summary>One row of orbit.account_indicators. KEEP IN STEP with db/017_orbit_account_indicators.sql.</summary>
+/// <summary>One row of orbit.account_indicators. KEEP IN STEP with db/060_orbit_owned_tables.sql.</summary>
 public sealed record OrbitIndicatorRow(
     string CustomerName,
     int? HealthScore,
@@ -64,7 +64,8 @@ public sealed record OrbitIndicatorRow(
     int? OwnTarget,
     int? EngagementScore,
     string? EngagementBand,
-    string? EngagementCheckedAt);
+    string? EngagementCheckedAt,
+    string? AccountId = null);
 
 public static class OrbitIndicatorReader
 {
@@ -72,38 +73,32 @@ public static class OrbitIndicatorReader
 
     private const string Everyone =
         "SELECT customer_name, health_score, health_band, health_checked_at, health_trend, health_capped, health_target, health_reporting_pct, health_top_fix,"
-        + " own_target, engagement_score, engagement_band, engagement_checked_at"
+        + " own_target, engagement_score, engagement_band, engagement_checked_at, account_id"
         + " FROM orbit.account_indicators";
-    private const string Query = Everyone + " WHERE lower(btrim(customer_name)) = lower(btrim(@name)) ORDER BY (customer_name = @name) DESC LIMIT 1";
+    private const string Query = Everyone + " WHERE account_id = @id LIMIT 1";
 
     /// <summary>How many of ORBIT's daily scores the trend line shows.</summary>
     public const int HistoryPoints = 90;
     private const string HistoryQuery =
-        "SELECT score_date, score FROM orbit.account_score_history WHERE customer_name = @name ORDER BY score_date DESC LIMIT 90";
+        "SELECT score_date, score FROM orbit.account_score_history WHERE account_id = @id ORDER BY score_date DESC LIMIT 90";
 
-    /// <summary>
-    /// ORBIT files a customer under their name, and a SAMSync customer arrives in ORBIT under its account name
-    /// (orbit/src/Orbit.Web/SamSyncCustomers.cs), so the two are matched on name, ignoring case like ORBIT does.
-    /// An exact match wins over one that only differs in case.
-    /// </summary>
-    public static async Task<OrbitIndicators> ReadAsync(DbConnection connection, string accountName, CancellationToken ct)
+    /// <summary>ORBIT's reading for one account, by its shared.accounts id (db/060), so a rename in SAMSync keeps it.</summary>
+    public static async Task<OrbitIndicators> ReadAsync(DbConnection connection, Guid accountId, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(accountName)) return new OrbitIndicators { Status = NotInOrbit };
         var opened = connection.State != System.Data.ConnectionState.Open;
         try
         {
             if (opened) await connection.OpenAsync(ct);
             await using var cmd = connection.CreateCommand();
             cmd.CommandText = Query;
-            AddName(cmd, accountName);
+            AddId(cmd, accountId);
             OrbitIndicatorRow row;
             await using (var r = await cmd.ExecuteReaderAsync(ct))
             {
                 if (!await r.ReadAsync(ct)) return new OrbitIndicators { Status = NotInOrbit };
                 row = Row(r);
             }
-            // History is filed under the same name as the reading that matched
-            return Map(row, await ReadHistoryAsync(connection, row.CustomerName, ct));
+            return Map(row, await ReadHistoryAsync(connection, accountId, ct));
         }
         catch (PostgresException e) when (NotSetUp(e.SqlState))
         {
@@ -115,21 +110,21 @@ public static class OrbitIndicatorReader
         }
     }
 
-    private static void AddName(DbCommand cmd, string name)
+    private static void AddId(DbCommand cmd, Guid id)
     {
         var p = cmd.CreateParameter();
-        p.ParameterName = "name";
-        p.Value = name;
+        p.ParameterName = "id";
+        p.Value = id;
         cmd.Parameters.Add(p);
     }
 
-    private static async Task<IReadOnlyList<OrbitScorePoint>> ReadHistoryAsync(DbConnection connection, string customerName, CancellationToken ct)
+    private static async Task<IReadOnlyList<OrbitScorePoint>> ReadHistoryAsync(DbConnection connection, Guid accountId, CancellationToken ct)
     {
         try
         {
             await using var cmd = connection.CreateCommand();
             cmd.CommandText = HistoryQuery;
-            AddName(cmd, customerName);
+            AddId(cmd, accountId);
             await using var r = await cmd.ExecuteReaderAsync(ct);
             var points = new List<OrbitScorePoint>();
             while (await r.ReadAsync(ct)) points.Add(new OrbitScorePoint(r.GetString(0), r.GetInt32(1)));
@@ -166,26 +161,21 @@ public static class OrbitIndicatorReader
         }
     }
 
-    /// <summary>Finds a customer's row by account name, the way the query above does: an exact match wins over one that only differs in case.</summary>
-    public static Func<string, OrbitIndicatorRow?> ByName(IReadOnlyList<OrbitIndicatorRow> rows)
+    /// <summary>Finds an account's row by its id, as the query above does. Never by name: two customers can share one.</summary>
+    public static Func<string, OrbitIndicatorRow?> ById(IReadOnlyList<OrbitIndicatorRow> rows)
     {
-        var exact = new Dictionary<string, OrbitIndicatorRow>(StringComparer.Ordinal);
-        var close = new Dictionary<string, OrbitIndicatorRow>(StringComparer.OrdinalIgnoreCase);
-        foreach (var row in rows)
-        {
-            exact.TryAdd(row.CustomerName, row);
-            close.TryAdd(row.CustomerName.Trim(), row);
-        }
-        return name => string.IsNullOrWhiteSpace(name) ? null : exact.GetValueOrDefault(name) ?? close.GetValueOrDefault(name.Trim());
+        var byId = new Dictionary<string, OrbitIndicatorRow>(StringComparer.OrdinalIgnoreCase);
+        foreach (var row in rows) if (row.AccountId is { } id) byId.TryAdd(id, row);
+        return accountId => accountId is null ? null : byId.GetValueOrDefault(accountId);
     }
 
     private static OrbitIndicatorRow Row(DbDataReader r) => new(
         r.GetString(0),
         Int(r, 1), Str(r, 2), Str(r, 3), Int(r, 4), !r.IsDBNull(5) && r.GetBoolean(5), Int(r, 6),
-        r.IsDBNull(7) ? null : r.GetDecimal(7), Str(r, 8), Int(r, 9), Int(r, 10), Str(r, 11), Str(r, 12));
+        r.IsDBNull(7) ? null : r.GetDecimal(7), Str(r, 8), Int(r, 9), Int(r, 10), Str(r, 11), Str(r, 12), r.IsDBNull(13) ? null : r.GetGuid(13).ToString());
 
-    /// <summary>No such view (42P01) or no permission (42501): db/017 hasn't been run on this database yet.</summary>
-    public static bool NotSetUp(string sqlState) => sqlState is "42P01" or "42501" or "3F000";
+    /// <summary>No such view (42P01) or no permission (42501): db/017 hasn't been run on this database yet. 42703 (no such column): db/060 hasn't.</summary>
+    public static bool NotSetUp(string sqlState) => sqlState is "42P01" or "42501" or "3F000" or "42703";
 
     /// <summary>
     /// Turns ORBIT's saved row into what the account screen shows. Values are only copied, never worked out:

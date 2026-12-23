@@ -5,7 +5,7 @@ using SamSyncOrbit.SharedData;
 namespace SamSync.Api.Services;
 
 /// <summary>Builds the calendar view: renewals, account renewals, consultancy bookings and stored events.</summary>
-internal sealed class PostgresCalendarFeed(PlatformDbContext db)
+internal sealed class PostgresCalendarFeed(PlatformDbContext db, PlatformDbContext ruleDb)
 {
     public async Task<IReadOnlyList<CalendarEventDto>> GetEventsAsync(
         DateOnly from,
@@ -38,7 +38,7 @@ internal sealed class PostgresCalendarFeed(PlatformDbContext db)
         var users = await db.Users.AsNoTracking()
             .ToDictionaryAsync(u => u.Id, u => u.FullName, ct);
 
-        var rules = await db.CalendarScheduleRules.AsNoTracking()
+        var rules = await ruleDb.CalendarScheduleRules.AsNoTracking()
             .ToDictionaryAsync(r => r.Id, ct);
 
         var omittedPairs = await db.CalendarRuleAccountSettings.AsNoTracking()

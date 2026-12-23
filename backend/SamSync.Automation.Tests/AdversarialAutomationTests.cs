@@ -304,7 +304,7 @@ public sealed class AdversarialAutomationTests
         ]);
         Assert.Equal(1, aternityHealth.UnmappedAccountCount);
 
-        Assert.Empty(db.OrbitPlatformChecks);
+        Assert.Empty(OrbitDbContext.On(db).PlatformChecks);
         Assert.Empty(db.Contacts);
 
         // Hostile Snow Atlas readings for a mapped customer: wrong types everywhere, a list instead of an object, deep nesting.
@@ -317,8 +317,8 @@ public sealed class AdversarialAutomationTests
         ]);
         Assert.Equal(3, hostile.InsertedCount);
         Assert.Equal(0, hostile.UnmappedAccountCount);
-        Assert.All(db.OrbitPlatformChecks, c => Assert.Equal("Unknown", c.Status));
-        Assert.Empty(db.OrbitSignals);
+        Assert.All(OrbitDbContext.On(db).PlatformChecks, c => Assert.Equal("Unknown", c.Status));
+        Assert.Empty(OrbitDbContext.On(db).Signals);
     }
 
     [Fact]

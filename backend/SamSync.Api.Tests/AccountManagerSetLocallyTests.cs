@@ -1,0 +1,61 @@
+extern alias automation;
+using automation::SamSync.Automation;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+using SamSync.Api.Data;
+using SamSyncOrbit.Connectors.Abstractions;
+using SamSyncOrbit.SharedData;
+using SamSyncOrbit.SharedData.Entities;
+using SamSyncOrbit.SharedData.Messaging;
+using Xunit;
+
+namespace SamSync.Api.Tests;
+
+/// <summary>An account manager edited in SAMSync wins over ServiceNow's (owner decision, 22 Dec).</summary>
+public sealed class AccountManagerSetLocallyTests
+{
+    private const string Actor = "consultant@example.test";
+
+    private static ConnectorPolledRecord SnAccount(string manager, int minutes) =>
+        new("sn-acct-1", $$"""{"sys_id":"sn-acct-1","number":"ACCT001","name":"Acme Corp","u_account_manager":"{{manager}}"}""",
+            DateTimeOffset.UtcNow.AddMinutes(minutes));
+
+    [Fact]
+    public async Task Editing_the_account_manager_marks_it_set_by_hand_and_a_later_ServiceNow_sync_keeps_it()
+    {
+        var options = new DbContextOptionsBuilder<PlatformDbContext>().UseInMemoryDatabase($"am-local-{Guid.NewGuid():N}").Options;
+        await using var db = new PlatformDbContext(options);
+        var cjt = new SharedUser { Id = Guid.NewGuid(), FullName = "Jordan Lee", Email = "jordan@example.test" };
+        var accountId = Guid.NewGuid();
+        var conn = new SharedPlatformConnection { Id = Guid.NewGuid(), PlatformType = "ServiceNow", ConnectionName = "SN", AuthMode = "OAuthClientCredentials" };
+        db.AddRange(cjt, conn, new SharedAccount { Id = accountId, Name = "Acme", IsActive = true },
+            new SamAccountProfile { AccountId = accountId, CjtContactUserId = cjt.Id });
+        await db.SaveChangesAsync();
+        var pipeline = new ConnectorUpsertPipeline(NullLogger<ConnectorUpsertPipeline>.Instance);
+        await pipeline.UpsertAndProjectAsync(db, conn, null, "accounts", [SnAccount("Bob", 0)]);
+        var identifier = await db.AccountIdentifiers.SingleAsync();
+        identifier.AccountId = accountId;
+        identifier.MappingStatus = "Mapped";
+        await db.SaveChangesAsync();
+        await pipeline.UpsertAndProjectAsync(db, conn, null, "accounts", []);
+        var repo = new PostgresSamSyncRepository(db, new PostgresOutboxMessageBus(db), new NoOpOutboundSyncDispatcher());
+
+        var account = (await repo.GetAccountsAsync()).Single();
+        Assert.Equal(("Bob", null, "Jordan Lee"), (account.AccountManager, account.AccountManagerSetLocallyAt, account.CjtContact));
+
+        // A save that leaves the account manager alone doesn't take it from ServiceNow
+        account.DeviceCount = 5;
+        Assert.Null((await repo.UpdateAccountAsync(account.Id, account, Actor))!.AccountManagerSetLocallyAt);
+
+        account.AccountManager = "Carol";
+        var saved = (await repo.UpdateAccountAsync(account.Id, account, Actor))!;
+        Assert.NotNull(saved.AccountManagerSetLocallyAt);
+        Assert.Equal("Jordan Lee", saved.CjtContact);
+
+        await pipeline.UpsertAndProjectAsync(db, conn, null, "accounts", [SnAccount("Dan", 1)]);
+        db.ChangeTracker.Clear();
+        account = (await repo.GetAccountsAsync()).Single();
+        Assert.Equal("Carol", account.AccountManager);
+        Assert.NotNull(account.AccountManagerSetLocallyAt);
+    }
+}

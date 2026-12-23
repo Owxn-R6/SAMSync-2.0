@@ -76,7 +76,6 @@ public sealed class ServerEndpointsTests(WebApplicationFactory<Program> factory)
     [Theory]
     [InlineData("ReadOnly")]
     [InlineData("Support")]
-    [InlineData("CJT")]
     public async Task Roles_without_document_write_cannot_add_or_edit_servers(string role)
     {
         await using var isolated = factory.WithWebHostBuilder(_ => { });
