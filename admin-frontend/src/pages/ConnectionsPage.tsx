@@ -41,6 +41,8 @@ import { ReadPreviewOverlay, StepList, TestOutcome } from './SnowAtlasParts';
 import { useOnChange } from '../hooks/useOnChange';
 import { ConnectionListView, ViewSwitch } from './ConnectionListView';
 import { Area, ConnectionsView, groupByArea, loadView, saveView } from './connectionAreas';
+import { PollAllProgress } from './PollAllRun';
+import { summaryOf, usePollAllRun } from './pollAll';
 
 const SNOW_ATLAS = 'SnowAtlas';
 
@@ -48,13 +50,6 @@ interface ConnectionsPageProps {
   onToast: (msg: string, kind?: 'info' | 'error') => void;
   // Keeps the chosen view per admin
   currentUserId?: string;
-}
-
-interface PollAllResponse {
-  requested: number;
-  succeeded: number;
-  failed: number;
-  skipped: number;
 }
 
 // Stands for "every shown connection" where a connection id goes
@@ -149,7 +144,7 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast, curre
   const [pollingDatasetId, setPollingDatasetId] = useState<string | null>(null);
   const [lastPollBanner, setLastPollBanner] = useState<string | null>(null);
   const [allCustomers, setAllCustomers] = useState(false);
-  const [pollingAll, setPollingAll] = useState(false);
+  const [hiddenPollRunId, setHiddenPollRunId] = useState<string | null>(null);
 
   // Dataset modal
   const [datasetModalOpen, setDatasetModalOpen] = useState(false);
@@ -244,6 +239,11 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast, curre
   const selectedConnection = shown.find((c) => c.id === pickedConnectionId) ?? shown[0] ?? null;
   const selectedConnectionId = selectedConnection?.id ?? '';
   const datasetSource = allCustomers ? ALL : selectedConnectionId;
+  const pollAll = usePollAllRun(activeTab === 'datasets' && allCustomers, (run) => {
+    onToast(summaryOf(run), run.failed > 0 || run.status === 'failed' ? 'error' : 'info');
+    void loadDatasets(ALL);
+    void loadConnections();
+  });
 
   useOnChange(activeTab === 'datasets' ? datasetSource : null, () => {
     if (activeTab !== 'datasets') return;
@@ -528,19 +528,13 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast, curre
   };
 
   const handlePollAll = async (ids: string[]) => {
-    if (!window.confirm(`Poll ${ids.length} data set(s) now? They are read one at a time, within each connection's rate limit.`)) return;
-    setPollingAll(true);
+    if (!window.confirm(`Poll ${ids.length} data set(s) now? They are read one at a time in the background, within each connection's rate limit.`)) return;
     try {
-      const res = await adminApi.post<PollAllResponse>('/api/connections/datasets/poll-all', { datasetIds: ids });
-      const summary = `Poll all: ${res.succeeded} of ${res.requested} succeeded, ${res.failed} failed, ${res.skipped} skipped.`;
-      setLastPollBanner(summary);
-      onToast(summary, res.failed > 0 ? 'error' : 'info');
-      await loadDatasets(datasetSource);
-      await loadConnections();
+      const res = await pollAll.start(ids);
+      setHiddenPollRunId(null);
+      if (res.alreadyRunning) onToast('A poll-all run is already going; showing its progress.');
     } catch (err) {
       onToast(err instanceof ApiError ? err.message : 'Poll all failed.', 'error');
-    } finally {
-      setPollingAll(false);
     }
   };
 
@@ -923,9 +917,9 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast, curre
               </div>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 {allCustomers ? (
-                  <button type="button" className="btn" disabled={pollable.length === 0 || pollingAll} onClick={() => void handlePollAll(pollable)}>
+                  <button type="button" className="btn" disabled={pollable.length === 0 || pollAll.active} onClick={() => void handlePollAll(pollable)}>
                     <Play size={13} />
-                    <span>{pollingAll ? 'Polling all…' : `Poll all now (${pollable.length})`}</span>
+                    <span>{pollAll.active ? 'Polling all…' : `Poll all now (${pollable.length})`}</span>
                   </button>
                 ) : (
                   <>
@@ -952,6 +946,14 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast, curre
               </div>
             </div>
           </div>
+
+          {allCustomers && pollAll.run && pollAll.run.id !== hiddenPollRunId && (
+            <PollAllProgress
+              run={pollAll.run}
+              names={Object.fromEntries(datasets.map((d) => [d.id, d.displayName || d.datasetKey]))}
+              onClose={() => setHiddenPollRunId(pollAll.run?.id ?? null)}
+            />
+          )}
 
           {lastPollBanner && (
             <div className="banner banner-info">
