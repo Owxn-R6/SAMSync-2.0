@@ -423,7 +423,7 @@ export const DocumentDetailPage: React.FC = () => {
         <SignOffTab {...tabProps} newTaskName={newTaskName} setNewTaskName={setNewTaskName} />
       )}
       {tab === 'overview' && <OverviewTab {...tabProps} />}
-      {tab === 'advice' && <AdviceTab draft={draft} canEdit={canEdit} setEditingRec={setEditingRec} />}
+      {tab === 'advice' && <AdviceTab draft={draft} canEdit={canEdit} dirty={dirty} setEditingRec={setEditingRec} />}
       {tab === 'servers' && (
         <ServersTab
           draft={draft}

@@ -578,10 +578,8 @@ public class OrbitStore
     //   foundAt when ORBIT first saw the problem, from their reading. "" when it doesn't know
     //   first  who knew about it first, which whoever raises it says: us, customer, or "" when they didn't say
     // A shared server's case is filed under site:<name>, problem duj, on Softcat's own account
-    // KEEP IN STEP: GROUPS and the priorities in openRaise, and raisedHolds, all in raise-case.js
-    static readonly string[] CaseGroups = { "SAM Technical", "SAM Intelligence" }, Priorities = { "1 - Critical", "2 - High", "3 - Moderate", "4 - Low" };
-    // A customer never learns their technical health score (owner decision, 23 Dec 2026). So nothing in a case may mention it, not even the internal notes: one wrong setting in ServiceNow would show those too
-    static readonly Regex HealthScore = new Regex(@"\btechnical[\s-]+health\b|\bhealth[\s-]+(score|rating)|\bscore[sd]?\b[^\d\n]{0,15}\d|\b\d{1,3}\s*/\s*100\b", RegexOptions.IgnoreCase);
+    // KEEP IN STEP: GROUPS and raisedHolds, both in raise-case.js. The priorities and the health score rule are in CaseRaising.cs, shared with SAMSync
+    static readonly string[] CaseGroups = { "SAM Technical", "SAM Intelligence" };
     static readonly TimeSpan WaitForReading = TimeSpan.FromDays(2);   // after this long with no reading, the problem can be raised again anyway
     readonly HashSet<string> raising = new HashSet<string>();
     bool following;
@@ -613,8 +611,8 @@ public class OrbitStore
         var n = new NewCase { Issue = issue, Title = Words(q, "title", 160, false), Priority = Str(q, "priority"), Category = Words(q, "kind", 80, false), Group = Str(q, "group"), AssignedTo = Words(q, "assign", 80, false), Contact = Words(q, "contact", 120, false), Message = Words(q, "msg", 4000, true), Notes = Words(q, "notes", 8000, true), Team = Str(me, "home"), First = Str(q, "first") == "us" || Str(q, "first") == "customer" ? Str(q, "first") : "", FoundAt = "" };
         if (n.Title == "") throw new Refused("bad", "Give the case a subject.");
         if (n.Message == "" && !site) throw new Refused("bad", "Write a message to the customer.");
-        if (new[] { n.Title, n.Message, n.Notes, n.Category, n.Contact, n.AssignedTo }.Any(HealthScore.IsMatch)) throw new Refused("bad", "Take out their technical health score first. Customers never see it, so it can't go in a case, not even in the internal notes.");
-        if (!Priorities.Contains(n.Priority) || !(CaseGroups.Contains(n.Group) || (n.Group == "" && Cases == null))) throw new Refused("bad", "That request wasn't understood.");
+        if (CaseRaising.MentionsHealthScore(n.Title, n.Message, n.Notes, n.Category, n.Contact, n.AssignedTo)) throw new Refused("bad", CaseRaising.HealthScoreRefused);
+        if (!CaseRaising.Priorities.Contains(n.Priority) || !(CaseGroups.Contains(n.Group) || (n.Group == "" && Cases == null))) throw new Refused("bad", "That request wasn't understood.");
         var had = Cases == null ? null : Json.Dict(Json.Dict(Bag(Data, "raised"), key), issue);
         if (had != null && Holds(had, DateTime.UtcNow)) throw new Refused("taken", Str(had, "closedAt") == "" ? "Somebody has already raised that one." : Str(had, "number") + " has just closed. ORBIT checks whether it worked at the next reading.");
         var health = Json.Dict(Bag(Data, "health"), key);

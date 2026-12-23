@@ -4,7 +4,7 @@ using Xunit;
 namespace SamSync.Api.Tests;
 
 /// <summary>
-/// Issue #21: db/069's platform.record_orbit_servicenow_request (one request per problem until its case has closed, names turned
+/// Issue #21: db/069's platform.record_orbit_servicenow_request, shared with SAMSync since db/070, (one request per problem until its case has closed, names turned
 /// into ServiceNow ids only when there is exactly one match, never sendable) and who may touch the automatic raising settings.
 /// Runs against the tables the db scripts make, where SAMSYNC_TEST_PG names a throwaway server (CI does); without it this passes
 /// having checked nothing.
@@ -123,12 +123,13 @@ public sealed class OrbitServiceNowRequestScriptTests
         await Execute(Server, $"CREATE DATABASE {name}");
         try
         {
-            // The same scripts, in the same order, as db/apply-db.ps1 runs on a live database. 069 twice: it is safe to run again
+            // The same scripts, in the same order, as db/apply-db.ps1 runs on a live database. 070 twice: it is safe to run again, and
+            // leaves ORBIT's function handing over to the one it shares with SAMSync (issue #434), so these check that one
             var skipped = new[] { "003_seed_dev_data.sql", "007_orbit_seed_demo.sql", "014_password_rules_everyone_rechooses.sql" };
             var scripts = Directory.GetFiles(Path.Combine(RepositoryRoot(), "db"), "*.sql")
                 .Where(f => char.IsAsciiDigit(Path.GetFileName(f)[0]) && !skipped.Contains(Path.GetFileName(f)))
                 .Order(StringComparer.Ordinal).ToList();
-            scripts.Add(scripts.Single(f => Path.GetFileName(f) == "069_servicenow_auto_raise.sql"));
+            scripts.Add(scripts.Single(f => Path.GetFileName(f) == "070_servicenow_case_requests_shared.sql"));
             foreach (var script in scripts) await Execute(connection, await File.ReadAllTextAsync(script));
 
             await Execute(connection, $$$"""

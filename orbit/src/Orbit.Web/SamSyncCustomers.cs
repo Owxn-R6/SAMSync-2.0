@@ -98,7 +98,7 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
         + " JOIN platform.outbound_sync_jobs j ON j.source_app = 'orbit' AND j.external_id IN (c.servicenow_case_id, c.case_number)"
         + " WHERE c.archived_at IS NULL AND c.is_active AND j.payload_json ->> 'correlation_id' LIKE 'ORBIT|_%'";
     // The problems a case has been asked for and that has no case to show yet, or one that's still open: the customer, the problem, when, and whether ORBIT asked by itself. A customer is found by their
-    // ServiceNow id, or by name when the request has none. KEEP IN STEP: when db/069 gives back the request it already has, instead of making another
+    // ServiceNow id, or by name when the request has none. KEEP IN STEP: when db/070 gives back the request it already has, instead of making another
     public const string Asked = "SELECT a.id::text, substring(j.payload_json ->> 'correlation_id' FROM '^ORBIT\\|(.+)$'), j.created_at, COALESCE(j.payload_json ->> 'raised_automatically', '') = 'true' FROM platform.outbound_sync_jobs j"
         + " JOIN shared.accounts a ON a.archived_at IS NULL AND j.payload_json ->> 'account' IN (a.servicenow_account_id, a.name)"
         + " WHERE j.source_app = 'orbit' AND j.entity_table = 'orbit.case_requests' AND j.payload_json ->> 'correlation_id' LIKE 'ORBIT|_%'"
