@@ -23,13 +23,13 @@ export function buildBookmarklet(samsyncOrigin: string): string {
   return (
     'javascript:(()=>{' +
     `var o=${o};` +
-    `if(location.hostname!==${docsHost}){alert('Open a product release notes page on docs.flexera.com, then press Sync to SAMSync.');return}` +
+    `if(location.hostname!==${docsHost}){alert('Open a product release notes page on docs.flexera.com, then press Send to Sync.');return}` +
     "var m=document.querySelector('main')||document.querySelector('article');" +
     "if(!m){alert('This page has no release notes to sync.');return}" +
     "var t=document.createElement('title');t.textContent=document.title;" +
     "var h='<html><head>'+t.outerHTML+'</head><body>'+m.outerHTML+'</body></html>';" +
     `var w=window.open(o+${JSON.stringify(CAPTURE_PATH)},'samsync-release-capture');` +
-    "if(!w){alert('Allow pop-ups on docs.flexera.com so the page can open in SAMSync.');return}" +
+    "if(!w){alert('Allow pop-ups on docs.flexera.com so the page can open in Sync.');return}" +
     'function f(e){' +
     `if(e.origin!==o||e.source!==w||!e.data||e.data.type!==${JSON.stringify(READY_TYPE)})return;` +
     "window.removeEventListener('message',f);" +

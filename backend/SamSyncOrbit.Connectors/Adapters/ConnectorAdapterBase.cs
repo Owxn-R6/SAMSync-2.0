@@ -220,7 +220,7 @@ public abstract class ConnectorAdapterBase(
         if (string.IsNullOrWhiteSpace(result.RefreshToken))
         {
             return new OAuthCodeExchangeResult(false, result.StatusCode, null,
-                "The token endpoint did not return a refresh token, so SAMSync could not stay signed in. Check that the OAuth app allows refresh tokens.");
+                "The token endpoint did not return a refresh token, so Sync could not stay signed in. Check that the OAuth app allows refresh tokens.");
         }
 
         return new OAuthCodeExchangeResult(true, result.StatusCode, result.RefreshToken.Trim(), "Signed in.");

@@ -104,7 +104,7 @@ export const CaseDetailPage: React.FC = () => {
 
   const handleDelete = async () => {
     // A synced case stays deleted: the sync updates the archived row instead of bringing it back.
-    if (!window.confirm(`Delete case ${source.caseNumber}? It will no longer show in SAMSync.`)) return;
+    if (!window.confirm(`Delete case ${source.caseNumber}? It will no longer show in Sync.`)) return;
     try {
       await deleteCase(source.id);
       showToast(`Deleted case ${source.caseNumber}`);

@@ -490,7 +490,7 @@ export const DocsPage: React.FC<DocsPageProps> = ({ health, onToast }) => {
                   <div className="doc-callout info">
                     <Database size={16} />
                     <div>
-                      <strong>Live and demo:</strong> two databases on one server, both built by the same <code>db/*.sql</code> scripts (<code>apply-db.ps1</code>, then <code>-Demo</code>). The admin console Settings switch (<code>shared.app_settings</code> <code>data_mode</code>) picks which one SAMSync and ORBIT show. Only customer data is split: in demo mode, release notes, products, lookups, document templates, Page Studio, calendar rules and ServiceNow codes are still read from and saved to live. The engines, connectors and jobs only ever use live, and so do the admin console's Connections and Import pages.
+                      <strong>Live and demo:</strong> two databases on one server, both built by the same <code>db/*.sql</code> scripts (<code>apply-db.ps1</code>, then <code>-Demo</code>). The admin console Settings switch (<code>shared.app_settings</code> <code>data_mode</code>) picks which one Sync and ORBIT show. Only customer data is split: in demo mode, release notes, products, lookups, document templates, Page Studio, calendar rules and ServiceNow codes are still read from and saved to live. The engines, connectors and jobs only ever use live, and so do the admin console's Connections and Import pages.
                       <br />
                       <strong>Database logins:</strong> every app currently connects with the server admin login, so the role grants below describe the intended split; they take effect once each app has its own login (production plan, #37).
                     </div>
@@ -695,7 +695,7 @@ export const DocsPage: React.FC<DocsPageProps> = ({ health, onToast }) => {
                     <div className="card">
                       <h3 className="card-title" style={{ marginBottom: 8 }}>ServiceNow changes are not sent</h3>
                       <p style={{ margin: 0, fontSize: 13, color: 'var(--text-secondary)' }}>
-                        SAMSync &amp; ORBIT record changes and new cases for ServiceNow, and they are listed under Outbound to ServiceNow (not sent). Sending is switched off in code (#21): the outbound processor marks every job <code>NotSent</code>. Automatic raising (pending release) only adds to that list and is off until an admin switches it on. Automation rules never record ServiceNow requests, and the builder refuses ServiceNow actions. The loop guard (correlation ID and origin tag) only applies once sending is switched on.
+                        Sync &amp; ORBIT record changes and new cases for ServiceNow, and they are listed under Outbound to ServiceNow (not sent). Sending is switched off in code (#21): the outbound processor marks every job <code>NotSent</code>. Automatic raising (pending release) only adds to that list and is off until an admin switches it on. Automation rules never record ServiceNow requests, and the builder refuses ServiceNow actions. The loop guard (correlation ID and origin tag) only applies once sending is switched on.
                       </p>
                     </div>
                   </div>
@@ -703,7 +703,7 @@ export const DocsPage: React.FC<DocsPageProps> = ({ health, onToast }) => {
                   <div className="doc-callout info">
                     <Cable size={16} />
                     <div>
-                      <strong>Connections and data sets:</strong> every outside system is set up under Connections in the admin console, shown by category or as one list. Polled platforms have data sets (a new connection can create its defaults; the Data sets tab can show every customer and Poll all now, one at a time under each connection&apos;s rate limit). <code>FlexeraCCO</code> and <code>Xensam</code> are sign-in only for now. <code>Smtp</code>, <code>NotificationWebhook</code>, <code>OutgoingWebhook</code> and <code>AzureOpenAI</code> are only sent to. ORBIT and SAMSync have no connection forms.
+                      <strong>Connections and data sets:</strong> every outside system is set up under Connections in the admin console, shown by category or as one list. Polled platforms have data sets (a new connection can create its defaults; the Data sets tab can show every customer and Poll all now, one at a time under each connection&apos;s rate limit). <code>FlexeraCCO</code> and <code>Xensam</code> are sign-in only for now. <code>Smtp</code>, <code>NotificationWebhook</code>, <code>OutgoingWebhook</code> and <code>AzureOpenAI</code> are only sent to. ORBIT and Sync have no connection forms.
                     </div>
                   </div>
 

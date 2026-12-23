@@ -34,7 +34,7 @@ const tog = (id, on, label, note, c, lock) => `<label class="tog" style="--c:${c
 function personBox(p) {
   const self = p && p.id === ME.id, home = p ? p.home : 'tech', areas = p ? p.areas : [home];
   pBox(`<form id="pform" data-id="${p ? p.id : ''}" autocomplete="off" novalidate><div class="card-h"><h3 id="pmh">${p ? E(p.name) : 'Add a person'}</h3></div><div class="pform">
-      <div class="pcols">${fld('Name', `<input id="pn" value="${p ? E(p.name) : ''}" maxlength="60">`)}${fld(OUTSIDE ? 'Work email' : 'Username', `<input id="pu" value="${p ? E(p.user) : ''}" spellcheck="false" autocapitalize="off" maxlength="${OUTSIDE ? 120 : 40}" ${p || OUTSIDE ? 'data-own="1"' : ''}>`, OUTSIDE ? `The one they sign in to ${OUTSIDE === 'samsync' ? 'SAMSync' : 'Microsoft'} with.` : '')}</div>
+      <div class="pcols">${fld('Name', `<input id="pn" value="${p ? E(p.name) : ''}" maxlength="60">`)}${fld(OUTSIDE ? 'Work email' : 'Username', `<input id="pu" value="${p ? E(p.user) : ''}" spellcheck="false" autocapitalize="off" maxlength="${OUTSIDE ? 120 : 40}" ${p || OUTSIDE ? 'data-own="1"' : ''}>`, OUTSIDE ? `The one they sign in to ${OUTSIDE === 'samsync' ? 'Sync' : 'Microsoft'} with.` : '')}</div>
       ${fld('Home team', `<select id="ph2">${TEAMS.map((T) => `<option value="${T.k}" ${T.k === home ? 'selected' : ''}>${T.n}</option>`).join('')}</select>`, 'ORBIT opens in this team\'s version, and they can act on its list.')}
       <fieldset><legend>Teams they can see</legend><div class="ptogs">${TEAMS.map((T) => tog(T.k, areas.includes(T.k) || T.k === home, T.n, '', T.c, T.k === home)).join('')}</div></fieldset>
       <fieldset><legend>Admin</legend>${tog('admin', p && p.admin, 'ORBIT admin', self ? "You can't remove your own admin access." : 'Can add people, change access, and manage Sources.', 'var(--pink)', self)}</fieldset>
@@ -45,7 +45,7 @@ function personBox(p) {
 const tempBox = (p, temp) => pBox(`<div class="card-h"><span class="pk ok">✓</span><h3 id="pmh" style="margin-left:10px">${E(p.name)} can sign in</h3></div><div class="pform"><div class="ptemp"><div><small>Username</small><b>${E(p.user)}</b></div><div><small>One-time password</small><code id="ptemp">${E(temp)}</code></div></div>
     <p class="phint">This is the only time you'll see this password, so copy it now. They choose their own when they first sign in. It stops working after 7 days.</p></div><div class="pfoot"><span class="grow"></span><button type="button" class="btn sm q" data-pp="copy">Copy password</button><button type="button" class="btn sm" data-pp="close">Done</button></div>`);
 // Next to SAMSync it's SAMSync's password, with SAMSync's rules, and changing it here changes it there too
-const myPassBox = () => pBox(`<form id="mypass" autocomplete="off" novalidate><div class="card-h"><h3 id="pmh">Change your password</h3></div><div class="pform">${OUTSIDE === 'samsync' ? '<p class="phint">One password opens both ORBIT and SAMSync, so this changes it for both.</p>' : ''}${fld('Current password', '<input id="mo" type="password">')}${fld('New password', '<input id="p" type="password">', OUTSIDE === 'samsync' ? samHint : pwHint)}${fld('Type it again', '<input id="p2" type="password">')}<div id="perr" class="gerr" role="alert"></div></div>
+const myPassBox = () => pBox(`<form id="mypass" autocomplete="off" novalidate><div class="card-h"><h3 id="pmh">Change your password</h3></div><div class="pform">${OUTSIDE === 'samsync' ? '<p class="phint">One password opens both ORBIT and Sync, so this changes it for both.</p>' : ''}${fld('Current password', '<input id="mo" type="password">')}${fld('New password', '<input id="p" type="password">', OUTSIDE === 'samsync' ? samHint : pwHint)}${fld('Type it again', '<input id="p2" type="password">')}<div id="perr" class="gerr" role="alert"></div></div>
     <div class="pfoot"><span class="grow"></span><button type="button" class="btn sm q" data-pp="close">Cancel</button><button class="btn sm" type="submit">Change password</button></div></form>`);
 // unlock lets the buttons be used again after an error; perr shows the error
 const unlock = () => document.querySelectorAll('#pmodal .btn').forEach((b) => (b.disabled = false)), perr = (m) => { const e = document.getElementById('perr'); if (e) e.textContent = m; unlock(); };
@@ -55,7 +55,7 @@ async function personSave(form) {
   const r = await api({ op: 'person', id, name: val('pn'), user: val('pu'), home: val('ph2'), areas: on.filter((x) => x !== 'admin'), admin: on.includes('admin') });
   if (!r.ok) return perr(r.error);
   // The answer only has a temp password for somebody new. That's the one time it exists in readable form
-  if (r.temp) tempBox(r.person, r.temp); else { pClose(); toast(id ? `${r.person.name}'s details saved` : `${r.person.name} can now open ORBIT with their ${OUTSIDE === 'samsync' ? 'SAMSync sign-in' : 'Microsoft account'}`); }
+  if (r.temp) tempBox(r.person, r.temp); else { pClose(); toast(id ? `${r.person.name}'s details saved` : `${r.person.name} can now open ORBIT with their ${OUTSIDE === 'samsync' ? 'Sync sign-in' : 'Microsoft account'}`); }
   loadPeople(); if (id === ME.id) sync();
 }
 // For your own password, in the menu. People signed out by a reset choose theirs on the sign-in page instead
@@ -68,7 +68,7 @@ async function myPassSave(form) {
   perr(''); btn.disabled = true;
   const r = await api({ op: sam ? 'samsync.password' : 'password', old: val('mo'), pass: val('p') });
   if (!r.ok) { if (r.code === 'signin') { pClose(); leave(r.error); return; } return perr(r.error); }
-  pClose(); toast(sam ? 'Password changed. Use the new one for ORBIT and SAMSync.' : 'Password changed');
+  pClose(); toast(sam ? 'Password changed. Use the new one for ORBIT and Sync.' : 'Password changed');
 }
 // Suggests a username from the name, until they type their own (data-own remembers that they did)
 const userFrom = (n) => { const w = n.normalize('NFD').replace(/[^\p{L}\p{N} ]/gu, '').toLowerCase().replace(/[^a-z0-9 ]/g, '').split(' ').filter(Boolean); return w.length > 1 ? w[0][0] + w[w.length - 1] : w[0] || ''; };

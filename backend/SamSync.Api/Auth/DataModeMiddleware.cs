@@ -40,7 +40,7 @@ public sealed class DataModeMiddleware(RequestDelegate next, ILogger<DataModeMid
             context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
             await context.Response.WriteAsJsonAsync(new
             {
-                error = "SAMSync can't tell whether it should show live or demo data right now, so it's showing neither. Try again shortly or ask an admin.",
+                error = "Sync can't tell whether it should show live or demo data right now, so it's showing neither. Try again shortly or ask an admin.",
                 code = "data_mode_unavailable",
             });
         }

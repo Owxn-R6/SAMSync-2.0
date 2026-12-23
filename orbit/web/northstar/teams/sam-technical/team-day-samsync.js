@@ -1,6 +1,6 @@
 // SAM Technical: Team Day, ORBIT and SAMSync together (23 Dec 2026): the two logos joining, and one customer's journey through both. The rest of Team Day is team-day.js, loaded first.
 /* Six months of both, not just ORBIT. The two logos join when somebody clicks past the first slide.
-   ITS NAME: SAMSync is called Sync on every slide (Rob, 23 Dec 2026). The app, its code and its addresses still say SAMSync, so the notes in here do too.
+   ITS NAME: SAMSync is called Sync everywhere people can read it (Rob, 23 Dec 2026). Its code and its addresses still say SAMSync, so the notes in here do too.
    CAREFUL: everything said about either of them is something it does today. If a page goes, its line goes from here too. */
 
 /* ============================================================ WORDS TO CHANGE BEFORE THE DAY */

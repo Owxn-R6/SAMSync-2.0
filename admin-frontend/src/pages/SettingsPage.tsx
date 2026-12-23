@@ -8,7 +8,7 @@ export const SettingsPage: React.FC = () => (
     <div className="page-header">
       <div>
         <h1>Settings</h1>
-        <p>Switches that change how SAMSync 2.0 and ORBIT behave for everyone.</p>
+        <p>Switches that change how Sync and ORBIT behave for everyone.</p>
       </div>
     </div>
     <DataModeCard />

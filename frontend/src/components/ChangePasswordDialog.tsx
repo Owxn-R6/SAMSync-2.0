@@ -45,7 +45,7 @@ export const ChangePasswordDialog: React.FC<{ onClose: () => void }> = ({ onClos
     setSaving(true);
     try {
       await changePassword(current, next);
-      showToast('Password changed. Use the new one for SAMSync and ORBIT.');
+      showToast('Password changed. Use the new one for Sync and ORBIT.');
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to change your password.');
@@ -71,7 +71,7 @@ export const ChangePasswordDialog: React.FC<{ onClose: () => void }> = ({ onClos
         </div>
         <form onSubmit={submit} noValidate>
           <div className="modal-body">
-            <p className="pw-modal-note">One password opens both SAMSync and ORBIT, so this changes it for both.</p>
+            <p className="pw-modal-note">One password opens both Sync and ORBIT, so this changes it for both.</p>
             {error && (
               <div className="alert-error" role="alert">
                 {error}

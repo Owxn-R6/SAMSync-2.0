@@ -123,7 +123,7 @@ public sealed partial class PostgresSamSyncRepository
                 FollowUpDate = r.FollowUpDate?.ToString("yyyy-MM-dd"),
                 FollowUpOwner = r.FollowUpOwner,
                 FollowUpDone = r.FollowUpDone,
-                AuthorName = author?.FullName ?? "SAMSync User",
+                AuthorName = author?.FullName ?? "Sync User",
                 AuthorEmail = author?.Email ?? string.Empty,
             };
         }).ToList();

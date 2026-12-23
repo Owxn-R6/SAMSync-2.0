@@ -30,10 +30,10 @@ function draw(quiet) {
 // KEEP IN STEP with SAMSync's frontend/src/components/PlatformSwitcher.tsx
 function platSwitch() {
   if (!ME.samsync) return `<div class="logo">${wm()}</div>`;
-  return `<details class="plat-switch"><summary class="logo" title="Switch between ORBIT and SAMSync" aria-label="ORBIT. Switch platform">${wm()}<span class="plat-chev" aria-hidden="true">${ic('chev')}</span></summary>
+  return `<details class="plat-switch"><summary class="logo" title="Switch between ORBIT and Sync" aria-label="ORBIT. Switch platform">${wm()}<span class="plat-chev" aria-hidden="true">${ic('chev')}</span></summary>
     <div class="plat-menu" role="menu" aria-label="Platforms"><div class="plat-menu-label">Your platforms</div>
       <span class="plat-item here" role="menuitem" aria-current="page"><span class="plat-logo orbit" aria-hidden="true"><img src="../orbit-mark.png" alt=""></span><span class="plat-text"><b>ORBIT</b><small>You're here</small></span><span class="plat-tick" aria-hidden="true">&#10003;</span></span>
-      <a class="plat-item" role="menuitem" href="${E(ME.samsync)}"><img class="plat-logo" src="../platform-samsync.svg" alt=""><span class="plat-text"><b>SAMSync</b><small>Accounts, consultancy and cases</small></span></a>${ME.console ? `
+      <a class="plat-item" role="menuitem" href="${E(ME.samsync)}"><img class="plat-logo" src="../platform-samsync.svg" alt=""><span class="plat-text"><b>Sync</b><small>Accounts, consultancy and cases</small></span></a>${ME.console ? `
       <div class="plat-menu-sep" role="separator"></div><a class="plat-item" role="menuitem" href="${E(ME.console)}" target="_blank" rel="noopener noreferrer"><span class="plat-logo admin" aria-hidden="true">${ic('shield')}</span><span class="plat-text"><b>Admin console</b><small>People, connections and settings</small></span></a>` : ''}</div></details>`;
 }
 // Clicking anywhere else, or pressing Escape, closes the platform list

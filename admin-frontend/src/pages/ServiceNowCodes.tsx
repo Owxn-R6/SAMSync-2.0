@@ -52,7 +52,7 @@ export function ServiceNowCodes({ onSaved }: { onSaved: () => void }) {
         <div>
           <h2 className="card-title">ServiceNow codes</h2>
           <p style={{ fontSize: 12, color: 'var(--muted)', margin: 0 }}>
-            The code ServiceNow uses for each SAMSync label. A label with no code is shown as it is, and flagged below.
+            The code ServiceNow uses for each Sync label. A label with no code is shown as it is, and flagged below.
           </p>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -79,7 +79,7 @@ export function ServiceNowCodes({ onSaved }: { onSaved: () => void }) {
           <thead>
             <tr>
               <th>Field</th>
-              <th>SAMSync label</th>
+              <th>Sync label</th>
               <th>ServiceNow code</th>
               <th>Actions</th>
             </tr>
@@ -100,7 +100,7 @@ export function ServiceNowCodes({ onSaved }: { onSaved: () => void }) {
                   </select>
                 </td>
                 <td>
-                  <input type="text" aria-label={`SAMSync label, row ${i + 1}`} value={row.label} maxLength={200} onChange={(e) => change(i, { label: e.target.value })} />
+                  <input type="text" aria-label={`Sync label, row ${i + 1}`} value={row.label} maxLength={200} onChange={(e) => change(i, { label: e.target.value })} />
                 </td>
                 <td>
                   <input type="text" aria-label={`ServiceNow code, row ${i + 1}`} value={row.code} maxLength={200} onChange={(e) => change(i, { code: e.target.value })} />

@@ -64,7 +64,7 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ health, onRefreshGlo
       <div className="page-header">
         <div>
           <h1>Overview</h1>
-          <p>How SAMSync 2.0 and ORBIT are running, and what changed recently. Switches are under Settings.</p>
+          <p>How Sync and ORBIT are running, and what changed recently. Switches are under Settings.</p>
         </div>
         <button
           type="button"
@@ -96,7 +96,7 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ health, onRefreshGlo
           <span style={{ flex: 1 }} />
           {health?.samsyncSiteUrl && (
             <a href={health.samsyncSiteUrl} target="_blank" rel="noreferrer" className="btn btn-sm">
-              <span>Open SAMSync</span>
+              <span>Open Sync</span>
               <ExternalLink size={12} />
             </a>
           )}

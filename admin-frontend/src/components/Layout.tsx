@@ -153,7 +153,7 @@ export const Layout: React.FC<LayoutProps> = ({ me, health, pendingRequests, onL
           <div className="topbar-right">
             {health?.samsyncSiteUrl && (
               <a href={health.samsyncSiteUrl} target="_blank" rel="noreferrer" className="btn btn-sm">
-                SAMSync
+                Sync
               </a>
             )}
             {health?.orbitSiteUrl && (

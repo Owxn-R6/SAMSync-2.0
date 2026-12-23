@@ -116,7 +116,7 @@ public sealed class DocumentModelInput
     /// <summary>The only source of the health and engagement scores.</summary>
     public OrbitIndicators? Orbit { get; set; }
     public Guid? AccountId { get; set; }
-    public string DocumentTitle { get; set; } = "SAMSync Technical Document";
+    public string DocumentTitle { get; set; } = "Sync Technical Document";
     public string DocumentDate { get; set; } = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     public string DocumentStatus { get; set; } = "Draft";
     /// <summary>major.minor; a new draft is 1.0. Generation overrides it with the snapshot's next version.</summary>

@@ -57,7 +57,7 @@ public sealed class ServiceNowCodesController(IServiceProvider services) : Contr
         if (payload.Mappings is not { Count: <= 500 } rows) return BadRequest(new { error = "Send up to 500 mappings." });
         var clean = rows.Select(m => new ServiceNowCodeMapping { Field = m?.Field ?? "", Label = (m?.Label ?? "").Trim(), Code = (m?.Code ?? "").Trim() }).ToList();
         if (clean.Any(m => !ServiceNowCodes.Fields.Contains(m.Field) || m.Label.Length is 0 or > 200 || m.Code.Length is 0 or > 200))
-            return BadRequest(new { error = "Every row needs a field, a SAMSync label and a ServiceNow code." });
+            return BadRequest(new { error = "Every row needs a field, a Sync label and a ServiceNow code." });
         if (clean.DistinctBy(m => (m.Field, m.Label.ToLowerInvariant())).Count() != clean.Count)
             return BadRequest(new { error = "The same label is listed twice." });
 

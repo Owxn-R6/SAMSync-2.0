@@ -300,7 +300,7 @@ function tdFirst(l, d) {
     <div class="td-time">${tdAxis(d)}<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${show.map(stem).join('')}</svg>${show.map((x) => `<i class="td-pin ${x.done ? 'g' : 'a'}" style="left:${x.at.toFixed(2)}%;--i:${x.i}"></i>`).join('')}<ol>${show.map(card).join('')}</ol></div>
     ${tdNotes([going ? `${l.length > going ? `${l.length - going} completed, ` : ''}${going} being set up now.` : '', l.length > 8 ? `The newest 8 are shown. ${l.length - 8} more started earlier.` : '', d.undated ? `${plural(d.undated, 'customer')} left out, because ${d.undated === 1 ? "their implementation hasn't" : "their implementations haven't"} got a booked date in Sync.` : ''])}`;
 }
-/* What we've built: every tool on the left, its light running into one picture of a customer on the right. SAMSync isn't on the left: it's one of the two we built. Real everywhere, so it never says Sample data.
+/* What we've built: every tool on the left, its light running into one picture of a customer on the right. Sync isn't on the left: it's one of the two we built. Real everywhere, so it never says Sample data.
    Each light follows its line exactly: it goes across at a steady speed (.go) while it moves up or down on the same curve the line is drawn with (.dy). KEEP IN STEP: the C in the path and tddown in team-day.css.
    SPEED: only transform and opacity move */
 function tdMadeIt(b) {
