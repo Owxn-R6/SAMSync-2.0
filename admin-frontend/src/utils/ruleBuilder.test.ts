@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { blankForm, filterFields, fromCron, parseJson, TEMPLATES, toCron, toPayload } from './ruleBuilder';
+import { AutomationRule } from '../types';
+import { blankForm, describeSchedule, filterFields, fromCron, parseJson, TEMPLATES, toCron, toPayload } from './ruleBuilder';
 
 describe('rule builder', () => {
   it('round trips the schedule presets and keeps anything else as cron', () => {
@@ -23,4 +24,14 @@ describe('rule builder', () => {
     expect(back.filter).toEqual(TEMPLATES[1].form.filter);
     expect(() => parseJson('[]', '[]')).toThrow();
   });
+
+  it('sends the event only for an event rule and filters on its fields', () => {
+    const form = { ...blankForm(), triggerType: 'Event', triggerEventType: 'renewal.due' };
+    expect(toPayload(form).triggerEventType).toBe('renewal.due');
+    expect(toPayload({ ...form, triggerType: 'Schedule' }).triggerEventType).toBeNull();
+    expect(filterFields(form, false).map((f) => f.key)).toContain('daysLeft');
+    expect(describeSchedule({ triggerType: 'Event', triggerEventType: 'renewal.due' } as AutomationRule)).toMatch(/renewal is due/);
+    expect(describeSchedule({ triggerType: 'Manual' } as AutomationRule)).toBe('Run by hand');
+  });
 });
+

@@ -3,7 +3,7 @@ import { X } from 'lucide-react';
 import { adminApi, ApiError } from '../api/adminApi';
 import { AutomationRule } from '../types';
 import {
-  Action, ACTIONS, blankForm, conditionsOf, filterFields, formFromRule, newCondition, parseJson, parseSample, ROLES, RuleForm,
+  Action, ACTIONS, BATCH_ACTIONS, blankForm, conditionsOf, EVENTS, filterFields, formFromRule, newCondition, parseJson, parseSample, ROLES, RuleForm,
   Schedule, TEMPLATES, toPayload, WEEKDAYS, WORK_TYPES,
 } from '../utils/ruleBuilder';
 import { ConditionGroup } from './ConditionGroup';
@@ -45,12 +45,15 @@ export const RuleBuilder: React.FC<Props> = ({ rule, onClose, onSaved, onToast }
   // The sample as typed; it only reaches the rule while it is a JSON object
   const [sampleText, setSampleText] = useState(() => (initial.form.options.sample ? JSON.stringify(initial.form.options.sample, null, 2) : ''));
   const [sampleBad, setSampleBad] = useState(false);
+  // Event rules: a case number or record ID to test run against
+  const [tryRecord, setTryRecord] = useState('');
 
   const isBuiltIn = rule?.isBuiltIn ?? false;
   const isEscalation = isBuiltIn && form.jobKey === 'escalations.check';
   const fields = filterFields(form, isBuiltIn);
   const has = (type: string) => form.actions.some((a) => a.type === type);
   const isApi = form.triggerType === 'Api';
+  const isEvent = form.triggerType === 'Event';
 
   const change = (patch: Partial<RuleForm>) => {
     setForm((f) => ({ ...f, ...patch }));
@@ -81,9 +84,11 @@ export const RuleBuilder: React.FC<Props> = ({ rule, onClose, onSaved, onToast }
   const trigger = (triggerType: string) => {
     setSampleText('');
     setSampleBad(false);
-    // The two kinds of rule share no conditions, and an API call can only notify
-    const actions = triggerType === 'Api' ? form.actions.filter((a) => a.type === 'notify') : form.actions;
-    change({ triggerType, actions, options: {}, filter: null });
+    // The kinds of rule share no conditions; an API call can only notify, and an event acts on one record, not all at once
+    const actions = triggerType === 'Api'
+      ? form.actions.filter((a) => a.type === 'notify')
+      : triggerType === 'Event' ? form.actions.filter((a) => !BATCH_ACTIONS.includes(a.type)) : form.actions;
+    change({ triggerType, triggerEventType: triggerType === 'Event' ? Object.keys(EVENTS)[0] : null, actions, options: {}, filter: null });
   };
 
   /** The payload from whichever view is open, or null after saying what is wrong with the JSON. */
@@ -135,7 +140,10 @@ export const RuleBuilder: React.FC<Props> = ({ rule, onClose, onSaved, onToast }
     if (!body) return;
     void send(async () => {
       setPreview(null);
-      const res = await adminApi.post<{ steps: PreviewStep[] }>(`/api/automation/rules/test-run${rule ? `?ruleId=${rule.id}` : ''}`, body);
+      const query = new URLSearchParams();
+      if (rule) query.set('ruleId', rule.id);
+      if (isEvent && tryRecord.trim()) query.set('record', tryRecord.trim());
+      const res = await adminApi.post<{ steps: PreviewStep[] }>(`/api/automation/rules/test-run${query.toString() ? `?${query}` : ''}`, body);
       setPreview(res.steps ?? []);
     }, 'Test run failed.');
   };
@@ -206,12 +214,14 @@ export const RuleBuilder: React.FC<Props> = ({ rule, onClose, onSaved, onToast }
 
           <div className="modal-section">
             <h3 className="modal-section-title">When</h3>
-            {!isBuiltIn && (form.triggerType === 'Schedule' || isApi) && (
+            {!isBuiltIn && (
               <div className="field" style={{ marginBottom: 10 }}>
                 <label htmlFor="rb-trigger">Starts</label>
                 <select id="rb-trigger" value={form.triggerType} onChange={(e) => trigger(e.target.value)}>
                   <option value="Schedule">On a schedule</option>
+                  <option value="Event">When something happens in the app</option>
                   <option value="Api">When an API call comes in</option>
+                  <option value="Manual">Only when someone runs it</option>
                 </select>
               </div>
             )}
@@ -227,6 +237,18 @@ export const RuleBuilder: React.FC<Props> = ({ rule, onClose, onSaved, onToast }
                 </div>
                 <InboundEndpoint ruleId={rule?.triggerType === 'Api' ? rule.id : null} onToast={onToast} />
               </>
+            ) : isEvent ? (
+              <div className="field" style={{ marginBottom: 10 }}>
+                <label htmlFor="rb-event">Event</label>
+                <select id="rb-event" value={form.triggerEventType ?? ''} onChange={(e) => change({ triggerEventType: e.target.value, filter: null })} aria-describedby="rb-event-help">
+                  {Object.entries(EVENTS).map(([type, ev]) => <option key={type} value={type}>{ev.label}</option>)}
+                </select>
+                <p id="rb-event-help" style={{ color: 'var(--muted)' }}>
+                  The rule runs once for each matching record. Its fields can be used under If, and in the notification as {'{{customer}}'} or {'{{owner}}'}. A rule never runs again because of its own changes.
+                </p>
+              </div>
+            ) : form.triggerType === 'Manual' ? (
+              <p>The rule runs only when someone presses Run now on the Automation page.</p>
             ) : form.triggerType !== 'Schedule' ? (
               <p>Triggered by: {form.triggerType}. This trigger can't be changed here yet.</p>
             ) : (
@@ -306,7 +328,7 @@ export const RuleBuilder: React.FC<Props> = ({ rule, onClose, onSaved, onToast }
                     Only for records that match...
                   </button>
                 )}
-                {form.filter && has('notify') && !isBuiltIn && !isApi && (
+                {form.filter && has('notify') && !isBuiltIn && !isApi && !isEvent && (
                   <p style={{ color: 'var(--muted)' }}>Conditions filter the records the other actions work on. The notification is always sent.</p>
                 )}
               </div>
@@ -358,7 +380,7 @@ export const RuleBuilder: React.FC<Props> = ({ rule, onClose, onSaved, onToast }
                     ))}
                     <select aria-label="Add action" value="" onChange={(e) => e.target.value && change({ actions: [...form.actions, { type: e.target.value }] })}>
                       <option value="">Add an action...</option>
-                      {Object.entries(ACTIONS).filter(([type]) => type !== 'sync_watermark' && !has(type) && (!isApi || type === 'notify')).map(([type, a]) => <option key={type} value={type}>{a.label}</option>)}
+                      {Object.entries(ACTIONS).filter(([type]) => type !== 'sync_watermark' && !has(type) && (!isApi || type === 'notify') && !(isEvent && BATCH_ACTIONS.includes(type))).map(([type, a]) => <option key={type} value={type}>{a.label}</option>)}
                     </select>
                   </>
                 )}
@@ -419,6 +441,12 @@ export const RuleBuilder: React.FC<Props> = ({ rule, onClose, onSaved, onToast }
           <label style={{ display: 'block', marginTop: 10 }}>
             <input type="checkbox" checked={form.isEnabled} onChange={(e) => change({ isEnabled: e.target.checked })} /> Enabled
           </label>
+          {isEvent && (
+            <div className="field" style={{ marginTop: 10 }}>
+              <label htmlFor="rb-try-record">Test run on a record (optional): case number or record ID</label>
+              <input type="text" id="rb-try-record" maxLength={100} value={tryRecord} onChange={(e) => { setTryRecord(e.target.value); setPreview(null); }} />
+            </div>
+          )}
           <div className="modal-footer">
             <button type="button" className="btn" onClick={onClose}>Cancel</button>
             <button type="button" className="btn" onClick={testRun} disabled={busy}>Test run</button>

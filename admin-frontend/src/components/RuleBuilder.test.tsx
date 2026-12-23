@@ -35,4 +35,18 @@ describe('RuleBuilder', () => {
     expect(html).toContain('Send a notification');
     expect(html).not.toContain('Mark past-due renewals');
   });
+
+  it('offers the event\'s fields and no all-records actions for an event rule', () => {
+    const rule = {
+      id: 'r3', name: 'Critical cases', jobKey: 'custom.rule', isBuiltIn: false, targetApp: 'samsync', triggerType: 'Event',
+      triggerEventType: 'case.created', scheduleIntervalMinutes: 60,
+      conditionsJson: '{"filter":{"op":"and","items":[{"field":"priority","operator":"eq","value":"1 - Critical"}]}}', actionsJson: '[]',
+    } as AutomationRule;
+    const html = render(rule);
+    expect(html).toContain('A case is created');
+    expect(html).toContain('Case number');
+    expect(html).toContain('Test run on a record');
+    expect(html).toContain('Send a notification');
+    expect(html).not.toContain('Mark past-due renewals');
+  });
 });
