@@ -20,6 +20,7 @@
 //    packs           each customer's review packs, the latest few, in full. data.packs has the short version for the pages (ReviewPack.Short)
 //    history         each customer's daily score, for the trend
 //    raisedPast      the dates of cases ORBIT raised that a newer one for the same problem has replaced, for Team Day (TeamDay)
+//    problems        when ORBIT found each customer's problems and when they went, for Team Day (Found)
 //    log             who changed what, the latest 2,000 lines. In the shared database the log is shared.audit_log instead
 using System;
 using System.Collections;
@@ -465,12 +466,13 @@ public class OrbitStore
         object was, now; Bag(data, store).TryGetValue(key, out now);
         if (!theirs && q.TryGetValue("was", out was) && !Same(was, now)) throw new Refused("again", "Somebody else changed that first. Have another look, then try again.");
         // Removing a customer takes everything ORBIT saved about them too. Never SAMSync's customer
-        if (store == "cust" && value == null) { foreach (var s in Stores.Where(x => x != "looks" && !(NextToSamSync && SamSyncOwns.Contains(x)))) Bag(data, s).Remove(key); Bag(data, "packs").Remove(key); Bag(db, "packs").Remove(key); Bag(db, "raisedPast").Remove(key); }
+        if (store == "cust" && value == null) { foreach (var s in Stores.Where(x => x != "looks" && !(NextToSamSync && SamSyncOwns.Contains(x)))) Bag(data, s).Remove(key); Bag(data, "packs").Remove(key); Bag(db, "packs").Remove(key); Bag(db, "raisedPast").Remove(key);
+            var kept = Bag(db, "problems"); foreach (var k in kept.Where(x => x.Key == key || Json.Str(x.Value as Dictionary<string, object>, "name") == key).Select(x => x.Key).ToList()) kept.Remove(k); }
         else if (theirs) { }
         else if (value == null) Bag(data, store).Remove(key);
         else Bag(data, store)[key] = value;
         // Their own target or window changed: their score changes with it, here and in SAMSync
-        if (store == "rules") { var h = Json.Dict(Bag(data, "health"), key); if (h != null) Bag(data, "health")[key] = TechHealth.Rescore(h, Json.Dict(Bag(data, "rules"), key)); }
+        if (store == "rules") { var h = Json.Dict(Bag(data, "health"), key); if (h != null) { Bag(data, "health")[key] = h = TechHealth.Rescore(h, Json.Dict(Bag(data, "rules"), key)); Since(key, h); } }
         // Snow Atlas taken off a customer, or the customer removed: their health goes too
         object plats = store == "plats" ? value : store == "cust" && value != null ? (((Dictionary<string, object>)value).ContainsKey("plats") ? ((Dictionary<string, object>)value)["plats"] : null) : null;
         if ((store == "cust" || store == "plats") && !(plats is IList && ((IList)plats).OfType<string>().Contains("Snow Atlas")) && !(store == "plats" && value == null))
@@ -571,9 +573,13 @@ public class OrbitStore
     //   check  once it's closed: waiting (no reading since), fixed, or still (the problem is still there). "" for our own servers' cases, which have no reading
     //   gone   true while it's open but the problem isn't there any more, so somebody can close it
     //   before the numbers of earlier cases for the same problem
+    //   foundAt when ORBIT first saw the problem, from their reading. "" when it doesn't know
+    //   first  who knew about it first, which whoever raises it says: us, customer, or "" when they didn't say
     // A shared server's case is filed under site:<name>, problem duj, on Softcat's own account
     // KEEP IN STEP: GROUPS and the priorities in openRaise, and raisedHolds, all in raise-case.js
     static readonly string[] CaseGroups = { "SAM Technical", "SAM Intelligence" }, Priorities = { "1 - Critical", "2 - High", "3 - Moderate", "4 - Low" };
+    // A customer never learns their technical health score (owner decision, 23 Dec 2026). So nothing in a case may mention it, not even the internal notes: one wrong setting in ServiceNow would show those too
+    static readonly Regex HealthScore = new Regex(@"\btechnical[\s-]+health\b|\bhealth[\s-]+(score|rating)|\bscore[sd]?\b[^\d\n]{0,15}\d|\b\d{1,3}\s*/\s*100\b", RegexOptions.IgnoreCase);
     static readonly TimeSpan WaitForReading = TimeSpan.FromDays(2);   // after this long with no reading, the problem can be raised again anyway
     readonly HashSet<string> raising = new HashSet<string>();
     bool following;
@@ -595,14 +601,17 @@ public class OrbitStore
             if (Str(me, "home") != "tech" && Str(me, "home") != "cjt") throw new Refused("denied", "Only SAM Technical and CJT can raise cases.");
             if (Cases == null && NotSent == null) throw new Refused("denied", "ORBIT can't raise ServiceNow cases here.");
             if (key.Trim() == "" || key.Length > 200 || issue.Length > 200 || issue.Any(char.IsControl) || (site ? issue != "duj" : !Regex.IsMatch(issue, @"\A(extender|extender-release|connector|agents|coverage|arriving|housekeeping)\|\S"))) throw new Refused("bad", "That request wasn't understood.");
-            n = new NewCase { Issue = issue, Title = Words(q, "title", 160, false), Priority = Str(q, "priority"), Category = Words(q, "kind", 80, false), Group = Str(q, "group"), AssignedTo = Words(q, "assign", 80, false), Contact = Words(q, "contact", 120, false), Message = Words(q, "msg", 4000, true), Notes = Words(q, "notes", 8000, true), Team = Str(me, "home") };
+            n = new NewCase { Issue = issue, Title = Words(q, "title", 160, false), Priority = Str(q, "priority"), Category = Words(q, "kind", 80, false), Group = Str(q, "group"), AssignedTo = Words(q, "assign", 80, false), Contact = Words(q, "contact", 120, false), Message = Words(q, "msg", 4000, true), Notes = Words(q, "notes", 8000, true), Team = Str(me, "home"), First = Str(q, "first") == "us" || Str(q, "first") == "customer" ? Str(q, "first") : "", FoundAt = "" };
             if (n.Title == "") throw new Refused("bad", "Give the case a subject.");
             if (n.Message == "" && !site) throw new Refused("bad", "Write a message to the customer.");
+            if (new[] { n.Title, n.Message, n.Notes, n.Category, n.Contact, n.AssignedTo }.Any(HealthScore.IsMatch)) throw new Refused("bad", "Take out their technical health score first. Customers never see it, so it can't go in a case, not even in the internal notes.");
             if (!Priorities.Contains(n.Priority) || !(CaseGroups.Contains(n.Group) || (n.Group == "" && Cases == null))) throw new Refused("bad", "That request wasn't understood.");
             var had = Cases == null ? null : Json.Dict(Json.Dict(Bag(Data, "raised"), key), issue);
             if (had != null && Holds(had, DateTime.UtcNow)) throw new Refused("taken", Str(had, "closedAt") == "" ? "Somebody has already raised that one." : Str(had, "number") + " has just closed. ORBIT checks whether it worked at the next reading.");
             var health = Json.Dict(Bag(Data, "health"), key);
             if (!site && health != null && Problem(health, Json.Dict(Bag(Data, "rules"), key), issue) == false) throw new Refused("gone", "That problem has gone since you opened this. Refresh the page.");
+            // When ORBIT found it comes from what's saved too: it's what Team Day shows as proof
+            if (!site && health != null) n.FoundAt = Json.List(health, "fixes").Where(f => Str(f, "key") == issue).Select(f => Str(f, "since")).FirstOrDefault() ?? "";
             // The account comes from what's saved, never from the page
             string account = NextToSamSync ? "" : Str(Json.Dict(Json.Dict(Bag(Data, "cust"), key), "sn") ?? new Dictionary<string, object>(), "sys");
             if (Cases != null && account == "") account = site ? Cases.OurAccount : Cases.AccountFor(key);
@@ -627,7 +636,7 @@ public class OrbitStore
             lock (gate)
             {
                 int before = Rev; var raised = Bag(Data, "raised"); var old = Json.Dict(Json.Dict(raised, key), issue);
-                var c = new Dictionary<string, object> { { "number", got.Number }, { "id", got.Id }, { "title", n.Title }, { "priority", n.Priority }, { "contact", n.Contact }, { "group", n.Group }, { "issue", issue }, { "raisedAt", Now() }, { "by", Str(me, "name") }, { "team", n.Team }, { "closedAt", "" }, { "check", "" } };
+                var c = new Dictionary<string, object> { { "number", got.Number }, { "id", got.Id }, { "title", n.Title }, { "priority", n.Priority }, { "contact", n.Contact }, { "group", n.Group }, { "issue", issue }, { "raisedAt", Now() }, { "by", Str(me, "name") }, { "team", n.Team }, { "first", n.First }, { "foundAt", n.FoundAt }, { "closedAt", "" }, { "check", "" } };
                 Copy(got, c);
                 if (old != null && Str(old, "id") != "" && Str(old, "id") != got.Id) { c["before"] = List(old, "before").Concat(new[] { Str(old, "number") }).Reverse().Take(5).Reverse().ToList(); KeepPast(key, old); }
                 Bag(raised, key)[issue] = c;
@@ -730,17 +739,54 @@ public class OrbitStore
     void KeepPast(string key, Dictionary<string, object> old)
     {
         DateTime since = DateTime.UtcNow.AddDays(-400);
-        Bag(db, "raisedPast")[key] = Json.List(Bag(db, "raisedPast"), key).Where(x => Date(x, "raisedAt") > since).Concat(new[] { new Dictionary<string, object> { { "id", Str(old, "id") }, { "raisedAt", Str(old, "raisedAt") }, { "closedAt", Str(old, "closedAt") }, { "check", Str(old, "check") }, { "team", Str(old, "team") } } }).ToList();
+        Bag(db, "raisedPast")[key] = Json.List(Bag(db, "raisedPast"), key).Where(x => Date(x, "raisedAt") > since).Concat(new[] { new Dictionary<string, object> { { "id", Str(old, "id") }, { "raisedAt", Str(old, "raisedAt") }, { "closedAt", Str(old, "closedAt") }, { "check", Str(old, "check") }, { "team", Str(old, "team") }, { "foundAt", Str(old, "foundAt") }, { "first", Str(old, "first") } } }).ToList();
+    }
+
+    // When each problem was found and when it went, one reading at a time (23 Dec 2026).
+    // problems[SAMSync's account, or the name when there isn't one] = { name, list: [{ k: the problem's key, from, to: "" while it's there, target and days: what a coverage one was judged by }] }
+    //  - By account, so a customer renamed in SAMSync keeps theirs. Kept for 400 days, but never dropped while the problem's still there
+    //  - Outside data, so the pages only get what TeamDay counts. Next to SAMSync it stays in the saved work, as raisedPast does: there's no table for it
+    //  - Each problem in the reading gets since: when it was found. It's carried on for as long as the problem is there, so a problem that comes back later is a new one
+    void Found(string name, string account, Dictionary<string, object> shown, DateTime when)
+    {
+        var all = Bag(db, "problems"); string key = string.IsNullOrWhiteSpace(account) ? name : account, now = when.ToString("o");
+        var list = Json.List(Json.Dict(all, key), "list").Where(p => Str(p, "to") == "" || Date(p, "to") > when.AddDays(-400)).ToList();
+        var here = Json.List(shown, "fixes").Where(f => Str(f, "key") != "").ToList();
+        foreach (var p in list.Where(p => Str(p, "to") == "" && !here.Any(f => Str(f, "key") == Str(p, "k"))).ToList())
+        {
+            // Null when that part couldn't be read. Nobody knows then, so it stays as it was
+            bool? there = Problem(shown, p, Str(p, "k"));
+            if (there == false) p["to"] = now;
+            // Still short of the target it was found with, so somebody only changed the target. That fixed nothing, so it's forgotten, not counted as gone
+            else if (there == true && (Json.Int(p, "target") != Json.Int(shown, "target") || Json.Int(p, "days") != Json.Int(shown, "days"))) list.Remove(p);
+        }
+        foreach (var f in here)
+        {
+            string k = Str(f, "key"); var p = list.FirstOrDefault(x => Str(x, "k") == k && Str(x, "to") == "");
+            if (p == null) list.Add(p = new Dictionary<string, object> { { "k", k }, { "from", now }, { "to", "" } });
+            if (k.StartsWith("coverage|", StringComparison.Ordinal)) { p["target"] = Json.Int(shown, "target"); p["days"] = Json.Int(shown, "days"); }
+            f["since"] = Str(p, "from");
+        }
+        if (list.Count == 0) all.Remove(key); else all[key] = new Dictionary<string, object> { { "name", name }, { "list", list } };
+    }
+    // Puts since back on a customer's problems after a new target has made their coverage one again. One that's only there because of the new target gets its own at the next reading
+    void Since(string name, Dictionary<string, object> health)
+    {
+        var open = Bag(db, "problems").Values.OfType<Dictionary<string, object>>().Where(x => Str(x, "name") == name).SelectMany(x => Json.List(x, "list")).Where(p => Str(p, "to") == "").ToList();
+        foreach (var f in Json.List(health, "fixes")) { var p = open.FirstOrDefault(x => Str(x, "k") == Str(f, "key")); if (p != null) f["since"] = Str(p, "from"); }
     }
     // What Team Day counts, for the last year. Sent only when somebody opens it. Anyone signed in may look: it's no more than they can see customer by customer
     //   scores    each customer's score on the days it changed: { customer: [{ d, s }] }
-    //   raised    the cases SAM Technical raised in ORBIT: [day raised, day closed or "", check (see RaiseCase)]. practice: they were raised in the practice ServiceNow.
+    //   raised    the cases SAM Technical raised in ORBIT: [day raised, day closed or "", check, day ORBIT found the problem or "", first] (check and first: see RaiseCase). practice: they were raised in the practice ServiceNow.
     //             Customer Journey can raise them too, and theirs are in neither count: Team Day is only about SAM Technical (Rob, 23 Dec 2026), and no customer raised them
+    //   problems  every problem ORBIT found, whether or not it got a case: [customer, kind, day found, day it had gone or ""]. kind is the first half of its key.
+    //             Leaves out ones that are only information, and ones still open for a customer ORBIT has no reading for any more, because nobody knows about those now
     //   cases, projects, withProjects, undated   from SAMSync (SamSyncFeed.cs), without the cases ORBIT raised itself. Null when there's nothing to read them from
     // Next to SAMSync, ORBIT's cases are in its shared tables and not here (issue #24), so they come from there too. sent: false when ORBIT can't read which ones they are
     void TeamDay(Dictionary<string, object> a)
     {
-        Func<Dictionary<string, object>, string, string> day = (c, k) => { DateTime t = Date(c, k); return Str(c, k) == "" || t == DateTime.MinValue ? "" : TimeZoneInfo.ConvertTimeFromUtc(t.ToUniversalTime(), Uk).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture); };
+        Func<string, string> on = when => { DateTime t; return DateTime.TryParse(when, null, DateTimeStyles.RoundtripKind, out t) && t != DateTime.MinValue ? TimeZoneInfo.ConvertTimeFromUtc(t.ToUniversalTime(), Uk).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : ""; };
+        Func<Dictionary<string, object>, string, string> day = (c, k) => on(Str(c, k));
         var scores = new Dictionary<string, object>();
         foreach (var name in Bag(db, "history").Keys.ToList())
         {
@@ -750,7 +796,7 @@ public class OrbitStore
         var kept = Raised().Select(x => x.Value).Concat(Bag(db, "raisedPast").Keys.ToList().SelectMany(k => Json.List(Bag(db, "raisedPast"), k))).ToList();
         a["scores"] = scores; a["practice"] = Cases != null;
         Func<string, bool> tech = team => team == "tech" || team == "";   // from before the team was written down, when only SAM Technical could raise one
-        var raised = kept.Where(c => tech(Str(c, "team"))).Select(c => new object[] { day(c, "raisedAt"), day(c, "closedAt"), Str(c, "check") }).Where(c => (string)c[0] != "").ToList();
+        var raised = kept.Where(c => tech(Str(c, "team"))).Select(c => new object[] { day(c, "raisedAt"), day(c, "closedAt"), Str(c, "check"), day(c, "foundAt"), Str(c, "first") }).Where(c => (string)c[0] != "").ToList();
         var year = SamSync == null ? null : SamSync.Year; var ours = new HashSet<string>(kept.Select(c => Str(c, "id")));
         var cases = year == null ? null : year["cases"] as List<object[]>; var sent = year == null ? null : year["orbit"] as List<string[]>;
         // Whether one that has closed worked: their latest reading says, if it was taken on a later day. The same words as check
@@ -761,8 +807,12 @@ public class OrbitStore
             bool? there = h == null || string.CompareOrdinal(day(h, "checkedAt"), closed) <= 0 ? null : Problem(h, Json.Dict(Bag(Data, "rules"), name), issue);
             return there == null ? "waiting" : there.Value ? "still" : "fixed";
         };
-        if (sent != null) raised.AddRange(sent.Where(c => ours.Add(c[0]) && tech(c[3])).Select(c => new object[] { c[4], c[5], worked(c[1], c[2], c[5]) }));
+        if (sent != null) raised.AddRange(sent.Where(c => ours.Add(c[0]) && tech(c[3])).Select(c => new object[] { c[4], c[5], worked(c[1], c[2], c[5]), on(c[6]), c[7] }));
         a["raised"] = raised; a["sent"] = sent != null;
+        DateTime yearAgo = DateTime.UtcNow.AddYears(-1); var read = Bag(Data, "health");
+        a["problems"] = Bag(db, "problems").Values.OfType<Dictionary<string, object>>().SelectMany(c => Json.List(c, "list")
+            .Where(p => Str(p, "k") != "coverage|unscanned" && !Str(p, "k").StartsWith("housekeeping|", StringComparison.Ordinal) && (Str(p, "to") == "" ? read.ContainsKey(Str(c, "name")) : Date(p, "to") > yearAgo))
+            .Select(p => new object[] { Str(c, "name"), Str(p, "k").Split('|')[0], day(p, "from"), day(p, "to") })).ToList();
         a["cases"] = cases == null ? null : cases.Where(c => !ours.Contains((string)c[0])).Select(c => new object[] { c[1], c[2] }).ToList();
         a["projects"] = year == null ? null : year["projects"]; a["undated"] = year == null ? 0 : year["undated"]; a["withProjects"] = year == null ? -1 : year["withProjects"];
     }
@@ -846,6 +896,7 @@ public class OrbitStore
     {
         var data = (Dictionary<string, object>)db["data"];
         Trend(name, health, when); var shown = TechHealth.Rescore(health, Json.Dict(Bag(data, "rules"), name)); Bag(data, "health")[name] = shown;
+        Found(name, account, shown, when);
         Guid id; object score;
         if (legacy != null && Guid.TryParse(account, out id))
             done.Add(new Done { Score = new Score { Account = id, Day = TimeZoneInfo.ConvertTimeFromUtc(when, Uk).Date, Value = health.TryGetValue("score", out score) && score is int ? (int?)score : null, Health = Json.Write(shown) } });

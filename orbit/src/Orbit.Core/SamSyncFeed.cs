@@ -9,7 +9,7 @@ public interface ISamSyncFeed
     // SAM Technical's last year or so, for Team Day only (TeamDay in OrbitStore.cs). Never sent with Latest. Null until it has been read. Each part is null when ORBIT can't read it:
     //   cases     their ServiceNow cases, open or not: [ServiceNow's id, the day it was opened, the day it was finished or ""]
     //   projects  each customer's first consultancy project: [customer, project, kind of work, consultant, the day it was booked for, finished?]
-    //   orbit     the cases ORBIT raised, whichever group has them: [ServiceNow's id, customer, the problem it was raised for, the team that raised it, and the same two days]
+    //   orbit     the cases ORBIT raised, whichever group has them: [ServiceNow's id, customer, the problem it was raised for, the team that raised it, the same two days, when ORBIT found the problem, who knew first (us or customer)]
     //   withProjects   how many customers have a project at all, -1 when ORBIT can't read them. With none, "nobody new" would be wrong
     //   undated   how many customers have a project with no booked date, so nobody can say when they started
     Dictionary<string, object> Year { get; }

@@ -52,8 +52,11 @@ function rescore(x, r) {
   x.capped = score != null && low && score >= 75; if (x.capped) score = 74;
   x.score = score; x.band = score == null ? 'unknown' : score >= 75 ? 'green' : score >= 50 ? 'amber' : 'red';
   const pts = (v) => evenRound((v * 100) / max), rest = (x.fixes || []).filter((f) => !/^coverage\|/.test(f.key || ''));
-  if (low) rest.unshift({ text: `Only ${whole}% of devices are reporting, under the ${r.target}% target: get ${num(Math.ceil((x.devices * r.target) / 100) - n)} more devices scanning.`, level: 'red', points: pts(30 - got), key: 'coverage|inventory', title: `Inventory coverage ${whole}% is below the ${r.target}% target` });
-  else if (pct < 100) rest.unshift({ text: `${num(x.devices - n)} active devices haven't scanned in ${r.days} days.`, level: 'info', points: pts(40 - got), key: 'coverage|unscanned', title: `Devices not scanning in the last ${r.days} days` });
+  // The coverage problem is made again here, so it keeps when ORBIT found it (since, from Found in OrbitStore.cs), even if the target goes past it and back
+  x.found = { ...x.found, ...Object.fromEntries((x.fixes || []).filter((f) => /^coverage\|/.test(f.key || '') && f.since).map((f) => [f.key, f.since])) };
+  const since = (key) => (x.found[key] ? { since: x.found[key] } : {});
+  if (low) rest.unshift({ text: `Only ${whole}% of devices are reporting, under the ${r.target}% target: get ${num(Math.ceil((x.devices * r.target) / 100) - n)} more devices scanning.`, level: 'red', points: pts(30 - got), key: 'coverage|inventory', title: `Inventory coverage ${whole}% is below the ${r.target}% target`, ...since('coverage|inventory') });
+  else if (pct < 100) rest.unshift({ text: `${num(x.devices - n)} active devices haven't scanned in ${r.days} days.`, level: 'info', points: pts(40 - got), key: 'coverage|unscanned', title: `Devices not scanning in the last ${r.days} days`, ...since('coverage|unscanned') });
   x.fixes = rest.sort((a, b) => b.points - a.points);
   // The arrow compares with last week, so it only makes sense while the rules are the same
   const same = r.target === x.base.target && r.days === x.base.days;   // last week's score used different rules otherwise

@@ -50,7 +50,7 @@ static class SamSyncTests
     // Next to SAMSync, the cases ORBIT raised are only in the shared tables. They're counted as ORBIT's, never as the customer's, and fixed only when a later reading proves it
     static void OrbitsCases()
     {
-        Func<string, string, string, string, string, object[]> by = (id, who, issue, team, ended) => new object[] { id, who, issue, team, "2026-12-01", ended }; Func<string, string, string, string, object[]> sent = (id, who, issue, ended) => by(id, who, issue, "tech", ended); var now = new DateTime(2026, 12, 22, 9, 0, 0, DateTimeKind.Utc);
+        Func<string, string, string, string, string, object[]> by = (id, who, issue, team, ended) => new object[] { id, who, issue, team, "2026-12-01", ended, id == "gone" ? "2026-10-20T23:30:00.0000000Z" : "", id == "gone" ? "us" : "" }; Func<string, string, string, string, object[]> sent = (id, who, issue, ended) => by(id, who, issue, "tech", ended); var now = new DateTime(2026, 12, 22, 9, 0, 0, DateTimeKind.Utc);
         Func<string, string, object[]> kase = (id, ended) => new object[] { id, "2026-12-01", ended };
         var year = SamSyncCustomers.BuildYear(Rows(kase("theirs", "2026-12-03"), kase("gone", "2026-12-10"), kase("still", "2026-12-10"), kase("early", "2026-12-20"), kase("open", ""), kase("nobody", "2026-12-10"), kase("site", "2026-12-10"), kase("journey", "2026-12-10"), kase("before", "")), Rows(), now,
             Rows(sent("gone", "Fabrikam Ltd", "agents|old", "2026-12-10"), sent("still", "Fabrikam Ltd", "connector|CRM", "2026-12-10"), sent("still", "Fabrikam Ltd", "connector|CRM", "2026-12-10"), sent("early", "Fabrikam Ltd", "agents|old", "2026-12-20"), sent("open", "Fabrikam Ltd", "agents|old", ""),
@@ -59,10 +59,11 @@ static class SamSyncTests
         var store = new OrbitStore(new Kept { Text = saved }, "samsync") { SamSync = new Feed { Year = year } }; var ann = new Visitor { Id = "samsync:ann", Email = "ann@x.example", Name = "ann", Role = "ReadOnly", Team = "SAM Technical" }; string said = "";
         Func<object[], Answer> ask = q => { said = store.Handle(Json.Write(With(q)), ann); return new Answer(said); };
         var a = ask(new object[] { "op", "teamday", "token", ask(new object[] { "op", "enter" }).Text("token") });
-        var raised = ((System.Collections.IEnumerable)a["raised"]).Cast<System.Collections.IEnumerable>().Select(c => string.Join(" ", c.Cast<object>())).ToList();
+        var raised = ((System.Collections.IEnumerable)a["raised"]).Cast<System.Collections.IEnumerable>().Select(c => string.Join(" ", c.Cast<object>().Take(3))).ToList(); var proof = ((System.Collections.IEnumerable)a["raised"]).Cast<System.Collections.IEnumerable>().Select(c => string.Join(" ", c.Cast<object>().Skip(3))).ToList();
         Check("a case ORBIT raised is ORBIT's, once, and the customer's own stay theirs", a.Ok && (bool)a["sent"] && a.Size("cases") == 1 && raised.Count == 8);
         Check("Customer Journey's are in neither count, one from before teams were written down is SAM Technical's, and so is one given to another group", raised.Count(c => c == "2026-12-01 2026-12-10 fixed") == 1 && raised.Skip(6).All(c => c.Trim() == "2026-12-01"));
         Check("fixed only when a reading since it closed no longer shows the problem", raised[0] == "2026-12-01 2026-12-10 fixed" && raised[1] == "2026-12-01 2026-12-10 still");
+        Check("each says the day ORBIT found the problem, by UK time, and who knew first, when the request did", proof[0] == "2026-10-21 us" && proof.Skip(1).All(x => x == " "));
         Check("a reading from the day it closed, or none at all, can't say yet", raised[2] == "2026-12-01 2026-12-20 waiting" && raised[4] == "2026-12-01 2026-12-10 waiting");
         Check("an open one has no result, nor does one no reading can check", raised[3].Trim() == "2026-12-01" && raised[5].Trim() == "2026-12-01 2026-12-10");
         Check("and it still doesn't say which case or customer is which", !said.Contains("\"gone\"") && !said.Contains("agents|old"));

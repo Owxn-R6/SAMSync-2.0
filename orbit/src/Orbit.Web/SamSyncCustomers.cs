@@ -129,9 +129,9 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
         + " CASE WHEN c.is_active THEN '' ELSE to_char(COALESCE(c.resolved_at, c.closed_at, c.servicenow_updated_at, c.updated_at) AT TIME ZONE 'Europe/London', 'YYYY-MM-DD') END";
     const string YearCases = "SELECT COALESCE(c.servicenow_case_id, ''), " + CaseDays + " FROM shared.cases c WHERE c.archived_at IS NULL AND NOT c.is_vendor_case AND c.case_source = 'ServiceNow' AND c.assignment_group ILIKE '%SAM Technical%'"
         + " AND c.opened_at >= now() - interval '13 months'";
-    // The cases ORBIT raised, open or not, with the problem each was for (the same link as CaseIssues) and the team that raised it (NotSentList.cs). Separate, so without the platform grant only this is missing.
+    // The cases ORBIT raised, open or not, with the problem each was for (the same link as CaseIssues), the team that raised it, when ORBIT found the problem and who knew first (NotSentList.cs). Separate, so without the platform grant only this is missing.
     // CAREFUL: until ORBIT may read that table, Team Day can't tell its own cases from customers'. It needs the grant before ORBIT sends its first real one
-    public const string YearOrbit = "SELECT c.servicenow_case_id, COALESCE(a.name, ''), substring(j.payload_json ->> 'correlation_id' FROM '^ORBIT\\|(.+)$'), COALESCE(j.payload_json ->> 'raised_by_team', ''), " + CaseDays + " FROM shared.cases c"
+    public const string YearOrbit = "SELECT c.servicenow_case_id, COALESCE(a.name, ''), substring(j.payload_json ->> 'correlation_id' FROM '^ORBIT\\|(.+)$'), COALESCE(j.payload_json ->> 'raised_by_team', ''), " + CaseDays + ", COALESCE(j.payload_json ->> 'found_at', ''), COALESCE(j.payload_json ->> 'found_by', '') FROM shared.cases c"
         + " JOIN platform.outbound_sync_jobs j ON j.source_app = 'orbit' AND j.external_id IN (c.servicenow_case_id, c.case_number) LEFT JOIN shared.accounts a ON a.id = c.account_id"
         + " WHERE c.archived_at IS NULL AND c.servicenow_case_id IS NOT NULL AND c.opened_at >= now() - interval '13 months' AND j.payload_json ->> 'correlation_id' LIKE 'ORBIT|_%'";
     // Every project, because a customer is only new if there wasn't an earlier one. booked_at is the day the work is booked for. created_at can't stand in for it: that's only when somebody typed it in
