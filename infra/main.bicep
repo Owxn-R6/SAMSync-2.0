@@ -78,17 +78,8 @@ param ghcrUsername string = ''
 @secure()
 param ghcrPassword string = ''
 
-@description('Enterprise feature flag: provision Azure Container Registry')
-param enableAcr bool = false
-
-@description('Enterprise feature flag: provision Azure Service Bus')
-param enableServiceBus bool = false
-
 @description('Enterprise feature flag: provision Azure Key Vault')
 param enableKeyVault bool = false
-
-@description('Enterprise feature flag: disable public access and prepare for Private Endpoints')
-param enablePrivateEndpoints bool = false
 
 @description('Optional CIDR IP allowed to access ca-samsync-site ingress (e.g. Softcat VPN egress IP)')
 param allowedClientIp string = ''
@@ -104,16 +95,6 @@ param internalServiceKey string = ''
 @description('Optional incoming webhook URL (Teams/Slack/dev webhook) for Notification Engine alerts')
 @secure()
 param notificationWebhookUrl string = ''
-
-@description('Feature flag: deploy n8n Community Edition visual workflow editor container')
-param enableVisualWorkflow bool = false
-
-@description('Container image for n8n Community Edition visual workflow editor')
-param n8nImage string = 'ghcr.io/n8n-io/n8n:latest'
-
-@description('32-byte hex encryption key for n8n credential storage')
-@secure()
-param n8nEncryptionKey string = ''
 
 @description('Feature flag: deploy the parallel ORBIT API and Site Container Apps (off by default, so existing deploys are unchanged)')
 param enableOrbit bool = false
@@ -210,7 +191,6 @@ func appProbes(port int, readinessPath string, livenessPath string, startupPerio
 var uniqueSuffix = take(uniqueString(resourceGroup().id, environmentName), 6)
 var cleanPrefix = toLower(replace(namePrefix, '-', ''))
 var storageAccountName = take('${cleanPrefix}${environmentName}${uniqueSuffix}', 24)
-var acrName = take('${cleanPrefix}acr${environmentName}${uniqueSuffix}', 50)
 var pgServerName = '${namePrefix}-pg-${environmentName}-${uniqueSuffix}'
 var pgDbName = 'samsync_orbit_${environmentName}'
 // Issue #140: the separate demo database (made-up customers only), shown when the admin console switches to demo data.
@@ -243,14 +223,13 @@ var workHoursScaleRule = {
 var userFacingScaleRules = keepWarmDuringWorkHours ? [httpScaleRule, workHoursScaleRule] : [httpScaleRule]
 
 var logAnalyticsName = 'log-${namePrefix}-${environmentName}'
-var serviceBusName = 'sb-${namePrefix}-${environmentName}-${uniqueSuffix}'
 var keyVaultName = take('kv-${namePrefix}-${environmentName}-${uniqueSuffix}', 24)
 var storageBlobDataContributorRoleId = 'ba92f5b4-2d11-453d-a403-e96b0029c9fe'
 var keyVaultSecretsUserRoleId = '4633458b-17de-408a-b874-0445c86b69e6'
 var keyVaultSecretsOfficerRoleId = 'b86a8fe4-44ce-4948-aee5-eccb2c155cd7'
 
 // -----------------------------------------------------------------------------
-// 1. Observability (capped Log Analytics, workspace-based Application Insights; alerts are at the end)
+// 1. Observability (capped Log Analytics; alerts are at the end)
 // -----------------------------------------------------------------------------
 resource logAnalytics 'Microsoft.OperationalInsights/workspaces@2022-10-01' = {
   name: logAnalyticsName
@@ -263,16 +242,6 @@ resource logAnalytics 'Microsoft.OperationalInsights/workspaces@2022-10-01' = {
     workspaceCapping: {
       dailyQuotaGb: json(logDailyCapGb)
     }
-  }
-}
-
-resource appInsights 'Microsoft.Insights/components@2020-02-02' = {
-  name: 'appi-${namePrefix}-${environmentName}'
-  location: location
-  kind: 'web'
-  properties: {
-    Application_Type: 'web'
-    WorkspaceResourceId: logAnalytics.id
   }
 }
 
@@ -320,7 +289,7 @@ resource storageAccount 'Microsoft.Storage/storageAccounts@2023-05-01' = {
     allowSharedKeyAccess: true
     minimumTlsVersion: 'TLS1_2'
     supportsHttpsTrafficOnly: true
-    publicNetworkAccess: enablePrivateEndpoints ? 'Disabled' : 'Enabled'
+    publicNetworkAccess: 'Enabled'
   }
 }
 
@@ -399,7 +368,7 @@ resource postgresServer 'Microsoft.DBforPostgreSQL/flexibleServers@2023-06-01-pr
       mode: 'Disabled'
     }
     network: {
-      publicNetworkAccess: enablePrivateEndpoints ? 'Disabled' : 'Enabled'
+      publicNetworkAccess: 'Enabled'
     }
     authConfig: {
       activeDirectoryAuth: 'Enabled'
@@ -426,15 +395,6 @@ resource postgresDemoDb 'Microsoft.DBforPostgreSQL/flexibleServers/databases@202
   }
 }
 
-resource n8nDb 'Microsoft.DBforPostgreSQL/flexibleServers/databases@2023-06-01-preview' = if (enableVisualWorkflow) {
-  parent: postgresServer
-  name: 'n8n_${environmentName}'
-  properties: {
-    charset: 'UTF8'
-    collation: 'en_US.utf8'
-  }
-}
-
 resource pgExtensions 'Microsoft.DBforPostgreSQL/flexibleServers/configurations@2023-06-01-preview' = {
   parent: postgresServer
   name: 'azure.extensions'
@@ -444,7 +404,7 @@ resource pgExtensions 'Microsoft.DBforPostgreSQL/flexibleServers/configurations@
   }
 }
 
-resource pgFirewallAzure 'Microsoft.DBforPostgreSQL/flexibleServers/firewallRules@2023-06-01-preview' = if (!enablePrivateEndpoints) {
+resource pgFirewallAzure 'Microsoft.DBforPostgreSQL/flexibleServers/firewallRules@2023-06-01-preview' = {
   parent: postgresServer
   name: 'AllowAzureServices'
   properties: {
@@ -453,7 +413,7 @@ resource pgFirewallAzure 'Microsoft.DBforPostgreSQL/flexibleServers/firewallRule
   }
 }
 
-resource pgFirewallDevIp 'Microsoft.DBforPostgreSQL/flexibleServers/firewallRules@2023-06-01-preview' = if (!enablePrivateEndpoints && !empty(devClientIp)) {
+resource pgFirewallDevIp 'Microsoft.DBforPostgreSQL/flexibleServers/firewallRules@2023-06-01-preview' = if (!empty(devClientIp)) {
   parent: postgresServer
   name: 'AllowDevClientIp'
   properties: {
@@ -465,39 +425,6 @@ resource pgFirewallDevIp 'Microsoft.DBforPostgreSQL/flexibleServers/firewallRule
 // -----------------------------------------------------------------------------
 // 5. Conditional Enterprise Services (Disabled in $0 Dev)
 // -----------------------------------------------------------------------------
-resource acr 'Microsoft.ContainerRegistry/registries@2023-07-01' = if (enableAcr) {
-  name: acrName
-  location: location
-  sku: {
-    name: 'Basic'
-  }
-  properties: {
-    adminUserEnabled: false
-  }
-}
-
-resource serviceBus 'Microsoft.ServiceBus/namespaces@2022-10-01-preview' = if (enableServiceBus) {
-  name: serviceBusName
-  location: location
-  sku: {
-    name: 'Standard'
-    tier: 'Standard'
-  }
-  properties: {
-    publicNetworkAccess: enablePrivateEndpoints ? 'Disabled' : 'Enabled'
-  }
-}
-
-resource sbNotifyQueue 'Microsoft.ServiceBus/namespaces/queues@2022-10-01-preview' = if (enableServiceBus) {
-  parent: serviceBus
-  name: 'notifications-dispatch'
-}
-
-resource sbAutoQueue 'Microsoft.ServiceBus/namespaces/queues@2022-10-01-preview' = if (enableServiceBus) {
-  parent: serviceBus
-  name: 'automations-trigger'
-}
-
 resource keyVault 'Microsoft.KeyVault/vaults@2023-07-01' = if (enableKeyVault) {
   name: keyVaultName
   location: location
@@ -508,7 +435,7 @@ resource keyVault 'Microsoft.KeyVault/vaults@2023-07-01' = if (enableKeyVault) {
       name: 'standard'
     }
     enableRbacAuthorization: true
-    publicNetworkAccess: enablePrivateEndpoints ? 'Disabled' : 'Enabled'
+    publicNetworkAccess: 'Enabled'
   }
 }
 
@@ -594,10 +521,6 @@ resource samsyncApiApp 'Microsoft.App/containerApps@2024-03-01' = {
           env: concat(
             [
               {
-                name: 'APPLICATIONINSIGHTS_CONNECTION_STRING'
-                value: appInsights.properties.ConnectionString
-              }
-              {
                 name: 'ASPNETCORE_URLS'
                 value: 'http://+:8080'
               }
@@ -645,6 +568,10 @@ resource samsyncApiApp 'Microsoft.App/containerApps@2024-03-01' = {
                 name: 'AUTH_SIGNING_KEY'
                 secretRef: 'auth-signing-key'
               }
+              {
+                name: 'AUTH_ACCEPT_LEGACY_SIGNATURES'
+                value: 'false'
+              }
             ],
             empty(internalServiceKey) ? [] : [
               {
@@ -652,12 +579,6 @@ resource samsyncApiApp 'Microsoft.App/containerApps@2024-03-01' = {
                 secretRef: 'internal-service-key'
               }
             ],
-            enableVisualWorkflow ? [
-              {
-                name: 'VISUAL_WORKFLOW_URL'
-                value: 'https://ca-n8n-${environmentName}.${acaEnv.properties.defaultDomain}'
-              }
-            ] : [],
             enableAdminConsole ? [
               {
                 name: 'ADMIN_CONSOLE_URL'
@@ -807,10 +728,6 @@ resource notifyEngineApp 'Microsoft.App/containerApps@2024-03-01' = {
           env: concat(
             [
               {
-                name: 'APPLICATIONINSIGHTS_CONNECTION_STRING'
-                value: appInsights.properties.ConnectionString
-              }
-              {
                 name: 'ASPNETCORE_URLS'
                 value: 'http://+:8080'
               }
@@ -845,12 +762,6 @@ resource notifyEngineApp 'Microsoft.App/containerApps@2024-03-01' = {
                 secretRef: 'connector-encryption-key'
               }
             ],
-            enableVisualWorkflow ? [
-              {
-                name: 'VISUAL_WORKFLOW_URL'
-                value: 'https://ca-n8n-${environmentName}.${acaEnv.properties.defaultDomain}'
-              }
-            ] : [],
             empty(notificationWebhookUrl) ? [] : [
               {
                 name: 'NOTIFICATION_WEBHOOK_URL'
@@ -944,10 +855,6 @@ resource autoEngineApp 'Microsoft.App/containerApps@2024-03-01' = {
           env: concat(
             [
               {
-                name: 'APPLICATIONINSIGHTS_CONNECTION_STRING'
-                value: appInsights.properties.ConnectionString
-              }
-              {
                 name: 'ASPNETCORE_URLS'
                 value: 'http://+:8080'
               }
@@ -958,10 +865,6 @@ resource autoEngineApp 'Microsoft.App/containerApps@2024-03-01' = {
               {
                 name: 'AZURE_CLIENT_ID'
                 value: miAutoEngine.properties.clientId
-              }
-              {
-                name: 'SAMSYNC_API_URL'
-                value: 'https://${samsyncApiApp.properties.configuration.ingress.fqdn}'
               }
               {
                 name: 'NOTIFY_ENGINE_URL'
@@ -1009,19 +912,7 @@ resource autoEngineApp 'Microsoft.App/containerApps@2024-03-01' = {
                 name: 'INTERNAL_SERVICE_KEY'
                 secretRef: 'internal-service-key'
               }
-            ],
-            enableVisualWorkflow ? [
-              {
-                name: 'VISUAL_WORKFLOW_URL'
-                value: 'https://ca-n8n-${environmentName}.${acaEnv.properties.defaultDomain}'
-              }
-            ] : [],
-            enableOrbit ? [
-              {
-                name: 'ORBIT_API_URL'
-                value: 'https://ca-orbit-api-${environmentName}.internal.${acaEnv.properties.defaultDomain}'
-              }
-            ] : []
+            ]
           )
         }
       ]
@@ -1356,10 +1247,6 @@ resource orbitApiApp 'Microsoft.App/containerApps@2024-03-01' = if (enableOrbit)
           env: concat(
             [
               {
-                name: 'APPLICATIONINSIGHTS_CONNECTION_STRING'
-                value: appInsights.properties.ConnectionString
-              }
-              {
                 name: 'ASPNETCORE_URLS'
                 value: 'http://+:8080'
               }
@@ -1388,10 +1275,6 @@ resource orbitApiApp 'Microsoft.App/containerApps@2024-03-01' = if (enableOrbit)
                 value: 'https://ca-auto-engine-${environmentName}.internal.${acaEnv.properties.defaultDomain}'
               }
               {
-                name: 'SAMSYNC_API_URL'
-                value: 'https://${samsyncApiApp.properties.configuration.ingress.fqdn}'
-              }
-              {
                 name: 'ORBIT_SIGNIN'
                 value: 'samsync'
               }
@@ -1417,6 +1300,10 @@ resource orbitApiApp 'Microsoft.App/containerApps@2024-03-01' = if (enableOrbit)
               {
                 name: 'AUTH_SIGNING_KEY'
                 secretRef: 'auth-signing-key'
+              }
+              {
+                name: 'AUTH_ACCEPT_LEGACY_SIGNATURES'
+                value: 'false'
               }
             ],
             empty(internalServiceKey) ? [] : [
@@ -1499,146 +1386,11 @@ resource orbitSiteApp 'Microsoft.App/containerApps@2024-03-01' = if (enableOrbit
   }
 }
 
-resource n8nApp 'Microsoft.App/containerApps@2024-03-01' = if (enableVisualWorkflow) {
-  name: 'ca-n8n-${environmentName}'
-  location: location
-  properties: {
-    managedEnvironmentId: acaEnv.id
-    workloadProfileName: 'Consumption'
-    configuration: {
-      activeRevisionsMode: 'Single'
-      ingress: {
-        external: true
-        targetPort: 5678
-        transport: 'auto'
-        ipSecurityRestrictions: empty(allowedClientIp) ? [] : [
-          {
-            name: 'AllowSoftcatVpn'
-            description: 'Softcat VPN egress IP'
-            ipAddressRange: allowedClientIp
-            action: 'Allow'
-          }
-        ]
-      }
-      secrets: concat(
-        [
-          {
-            name: 'pg-password'
-            value: postgresAdminPassword
-          }
-        ],
-        empty(n8nEncryptionKey) ? [] : [
-          {
-            name: 'n8n-encryption-key'
-            value: n8nEncryptionKey
-          }
-        ]
-      )
-    }
-    template: {
-      containers: [
-        {
-          name: 'n8n'
-          probes: appProbes(5678, '/healthz/readiness', '/healthz', 30)
-          image: n8nImage
-          resources: {
-            cpu: json('0.5')
-            memory: '1.0Gi'
-          }
-          env: concat(
-            [
-              {
-                name: 'N8N_HOST'
-                value: 'ca-n8n-${environmentName}.${acaEnv.properties.defaultDomain}'
-              }
-              {
-                name: 'N8N_PORT'
-                value: '5678'
-              }
-              {
-                name: 'N8N_PROTOCOL'
-                value: 'https'
-              }
-              {
-                name: 'N8N_PROXY_HOPS'
-                value: '1'
-              }
-              {
-                name: 'WEBHOOK_URL'
-                value: 'https://ca-n8n-${environmentName}.${acaEnv.properties.defaultDomain}/'
-              }
-              {
-                name: 'N8N_EDITOR_BASE_URL'
-                value: 'https://ca-n8n-${environmentName}.${acaEnv.properties.defaultDomain}/'
-              }
-              {
-                name: 'N8N_PUSH_BACKEND'
-                value: 'sse'
-              }
-              {
-                name: 'N8N_BLOCK_ENV_ACCESS_IN_NODE'
-                value: 'true'
-              }
-              {
-                name: 'N8N_DIAGNOSTICS_ENABLED'
-                value: 'false'
-              }
-              {
-                name: 'DB_TYPE'
-                value: 'postgresdb'
-              }
-              {
-                name: 'DB_POSTGRESDB_HOST'
-                value: postgresServer.properties.fullyQualifiedDomainName
-              }
-              {
-                name: 'DB_POSTGRESDB_PORT'
-                value: '5432'
-              }
-              {
-                name: 'DB_POSTGRESDB_DATABASE'
-                value: 'n8n_${environmentName}'
-              }
-              {
-                name: 'DB_POSTGRESDB_USER'
-                value: postgresAdminLogin
-              }
-              {
-                name: 'DB_POSTGRESDB_PASSWORD'
-                secretRef: 'pg-password'
-              }
-              {
-                name: 'DB_POSTGRESDB_SSL_ENABLED'
-                value: 'true'
-              }
-              {
-                name: 'DB_POSTGRESDB_SSL_REJECT_UNAUTHORIZED'
-                value: 'false'
-              }
-            ],
-            empty(n8nEncryptionKey) ? [] : [
-              {
-                name: 'N8N_ENCRYPTION_KEY'
-                secretRef: 'n8n-encryption-key'
-              }
-            ]
-          )
-        }
-      ]
-      scale: {
-        minReplicas: minReplicas
-        maxReplicas: 1
-      }
-    }
-  }
-}
-
 output samsyncSiteUrl string = 'https://${samsyncSiteApp.properties.configuration.ingress.fqdn}'
 output samsyncApiInternalFqdn string = samsyncApiApp.properties.configuration.ingress.fqdn
 output notifyEngineInternalFqdn string = notifyEngineApp.properties.configuration.ingress.fqdn
 output autoEngineInternalFqdn string = autoEngineApp.properties.configuration.ingress.fqdn
 output pdfRendererInternalFqdn string = pdfRendererApp.properties.configuration.ingress.fqdn
-output n8nUrl string = enableVisualWorkflow ? 'https://ca-n8n-${environmentName}.${acaEnv.properties.defaultDomain}' : ''
 output postgresHost string = postgresServer.properties.fullyQualifiedDomainName
 output postgresDatabase string = pgDbName
 output storageAccountName string = storageAccount.name
@@ -1749,10 +1501,6 @@ resource adminApp 'Microsoft.App/containerApps@2024-03-01' = if (enableAdminCons
           env: concat(
             [
               {
-                name: 'APPLICATIONINSIGHTS_CONNECTION_STRING'
-                value: appInsights.properties.ConnectionString
-              }
-              {
                 name: 'ASPNETCORE_URLS'
                 value: 'http://+:8080'
               }
@@ -1811,16 +1559,14 @@ resource adminApp 'Microsoft.App/containerApps@2024-03-01' = if (enableAdminCons
                 value: 'https://ca-orbit-site-${environmentName}.${acaEnv.properties.defaultDomain}'
               }
             ] : [],
-            enableVisualWorkflow ? [
-              {
-                name: 'VISUAL_WORKFLOW_URL'
-                value: 'https://ca-n8n-${environmentName}.${acaEnv.properties.defaultDomain}'
-              }
-            ] : [],
             empty(authSigningKey) ? [] : [
               {
                 name: 'AUTH_SIGNING_KEY'
                 secretRef: 'auth-signing-key'
+              }
+              {
+                name: 'AUTH_ACCEPT_LEGACY_SIGNATURES'
+                value: 'false'
               }
             ],
             empty(internalServiceKey) ? [] : [
@@ -1860,7 +1606,6 @@ module monitoring 'monitoring.bicep' = {
     appNames: concat(
       [samsyncApiApp.name, samsyncSiteApp.name, notifyEngineApp.name, autoEngineApp.name, pdfRendererApp.name],
       enableOrbit ? ['ca-orbit-api-${environmentName}', 'ca-orbit-site-${environmentName}'] : [],
-      enableVisualWorkflow ? ['ca-n8n-${environmentName}'] : [],
       enableAdminConsole ? ['ca-admin-${environmentName}'] : []
     )
   }
@@ -1868,7 +1613,6 @@ module monitoring 'monitoring.bicep' = {
   dependsOn: [
     orbitApiApp
     orbitSiteApp
-    n8nApp
     adminApp
   ]
 }

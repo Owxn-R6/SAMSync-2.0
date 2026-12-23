@@ -462,6 +462,8 @@ public sealed class SamAccountProfile
     public Guid? IntelAnalystLookupId { get; set; }
     public Guid? L3EscalationLookupId { get; set; }
     public Guid? ItxmSpecialistLookupId { get; set; }
+    /// <summary>The Customer Journey (CJT) contact, set in ORBIT (db/056).</summary>
+    public Guid? CjtContactUserId { get; set; }
     public string IntelFlagsJson { get; set; } = "{}";
     public string IntelVendorsJson { get; set; } = "[]";
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
@@ -795,26 +797,6 @@ public sealed class SharedApiClient
     public string? LastUsedIp { get; set; }
     public string? CreatedByEmail { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
-    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
-}
-
-public sealed class SamPageOverride
-{
-    public string RoutePath { get; set; } = string.Empty;
-    public string Title { get; set; } = string.Empty;
-    public string Description { get; set; } = string.Empty;
-    public string CustomHtml { get; set; } = string.Empty;
-    public string UpdatedBy { get; set; } = string.Empty;
-    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
-}
-
-public sealed class SamCustomPage
-{
-    public string Slug { get; set; } = string.Empty;
-    public string Title { get; set; } = string.Empty;
-    public string Description { get; set; } = string.Empty;
-    public string HtmlContent { get; set; } = string.Empty;
-    public string UpdatedBy { get; set; } = string.Empty;
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
 }
 

@@ -111,7 +111,6 @@ export const DOC_SECTIONS: DocSectionMeta[] = [
       'orbit',
       'auto-engine',
       'notify-engine',
-      'n8n',
       'job-connector-poller',
       'bicep',
       'dev',
@@ -276,7 +275,7 @@ export const RELEASE_NOTES: ReleaseNote[] = [
   { status: 'Pending release', title: 'Stronger sign-in tokens and admin requests', detail: 'Each kind of token is signed with its own key, and Admin console changes require a request header. Reload any open console after deploying.' },
   { status: 'Pending release', title: 'Error screen and unsaved-changes warning', detail: 'A "Something went wrong" screen with Reload, a warning before closing a tab with unsaved changes, and clearer copy and attach buttons.' },
   { status: 'Pending release', title: 'Comment times and case number', detail: 'Comment times show in your local time, and a case has a button to copy its number.' },
-  { status: 'Pending release', title: 'Monitoring', detail: 'Azure alerts, a warning before the daily log cap (0.5 GB in dev) and an Application Insights resource. No app telemetry is sent to it yet.' },
+  { status: 'Pending release', title: 'Monitoring', detail: 'Azure alerts and a warning before the daily log cap (0.5 GB in dev). No app telemetry yet: the unused Application Insights resource was removed.' },
   { status: 'Pending release', title: 'Engines and deploy scripts', detail: 'The automation and notification engines can run as several replicas, and deploy scripts pass secrets to az through short-lived files.' },
   { status: 'Released', title: 'AI case summaries and categories', detail: 'Optional, controlled from the Admin console Overview with a daily limit.' },
   { status: 'Released', title: 'Live / demo data switch', detail: 'Demo data lives in a separate database.' },
@@ -324,7 +323,7 @@ export const TOPOLOGY_NODES: Record<string, TopologyNodeDetail> = {
     keyConfig: ['ConnectionStrings__Default', 'AUTO_ENGINE_URL', 'NOTIFY_ENGINE_URL', 'CONNECTOR_ENCRYPTION_KEY / KEY_VAULT_URL'],
     healthPath: '/api/health',
     cliCommand: 'az containerapp show -g rg-samsync-orbit-dev-eu -n ca-admin-dev -o table\naz containerapp logs show -g rg-samsync-orbit-dev-eu -n ca-admin-dev --tail 60 --type console',
-    summary: 'Single-container Admin.Api + React SPA serving Users, Unified API Clients, Automation/n8n, Page Studio, Connector Control Plane, Audit Log, and Documentation.',
+    summary: 'Single-container Admin.Api + React SPA serving Users, Unified API Clients, Automation, Page Studio, Connector Control Plane, Audit Log, and Documentation.',
   },
   'ca-samsync-site': {
     id: 'ca-samsync-site',
@@ -353,19 +352,6 @@ export const TOPOLOGY_NODES: Record<string, TopologyNodeDetail> = {
     healthPath: '/api/health',
     cliCommand: '$fqdn = az containerapp show -g rg-samsync-orbit-dev-eu -n ca-orbit-site-dev --query properties.configuration.ingress.fqdn -o tsv\nInvoke-RestMethod "https://$fqdn/api/health"',
     summary: 'Serves the ORBIT executive/engagement telemetry frontend and forwards /api/* traffic to ca-orbit-api.',
-  },
-  'ca-n8n': {
-    id: 'ca-n8n',
-    name: 'n8n Visual Workflows (ca-n8n-dev, being retired)',
-    group: 'External Ingress',
-    ingress: 'External HTTPS (:5678)',
-    port: '5678',
-    image: 'ghcr.io/n8n-io/n8n:latest (flag for pin)',
-    identity: 'Standalone container',
-    authBoundary: 'N8N_ENCRYPTION_KEY + basic/SSO UI auth',
-    keyConfig: ['N8N_ENCRYPTION_KEY', 'DB_TYPE=postgresdb (Enterprise)'],
-    cliCommand: 'az containerapp show -g rg-samsync-orbit-dev-eu -n ca-n8n-dev --query "{running:properties.runningStatus,replicas:properties.template.scale}"',
-    summary: 'Being retired in favour of the rule builder in Automation (#31). Still running until the builder covers what it was meant for; do not build new flows here.',
   },
   'ca-samsync-api': {
     id: 'ca-samsync-api',
@@ -539,15 +525,6 @@ export const CONTAINER_INVENTORY: ContainerInventoryRow[] = [
     enterpriseScale: 'min 1 / max 2',
   },
   {
-    service: 'Visual Workflow (n8n), being retired',
-    resourceName: 'ca-n8n-{env}',
-    ingress: 'External :5678',
-    imageRepo: 'ghcr.io/n8n-io/n8n',
-    identity: 'None',
-    devScale: 'min 0 / max 1',
-    enterpriseScale: 'min 1 / max 1',
-  },
-  {
     service: 'Connector Poller Cron Job',
     resourceName: 'job-connector-poller-{env}',
     ingress: 'None (Cron */5 * * * *)',
@@ -623,7 +600,7 @@ export const DEV_VS_ENTERPRISE: DevEnterpriseRow[] = [
     capability: 'Azure Resource Group & Region',
     devFree: 'rg-samsync-orbit-dev-eu (North Europe)',
     enterprise: 'Dedicated prod/ent RG + VNet integration',
-    notes: 'Private endpoints toggle via enablePrivateEndpoints.',
+    notes: 'Private endpoints are not built yet: they need VNet integration first.',
   },
   {
     capability: 'Network & IP Allowlisting',
@@ -835,7 +812,7 @@ foreach ($app in "ca-admin-dev", "ca-samsync-site-dev", "ca-orbit-site-dev") {
     id: 'release-order',
     category: 'Deploy & Build',
     title: 'Release Order: Database Scripts, Settings, Then Images',
-    description: 'infra/deploy.ps1 does the release in order for dev, test or prod: checks the images exist, previews, dry-runs the database on live and demo, runs new scripts, pins every app and job to the commit, runs smoke checks and prints the rollback command. It changes nothing without -Apply, and never generates or changes a secret. Add -Infrastructure to apply main.bicep as well: read the what-if first. Never use deploy-dev.ps1 on a running environment.',
+    description: 'infra/deploy.ps1 does the release in order for dev, test or prod: checks the images exist, previews, dry-runs the database on live and demo, runs new scripts, pins every app and job to the commit, runs smoke checks and prints the rollback command. It changes nothing without -Apply, and never generates or changes a secret. Add -Infrastructure to apply main.bicep as well: read the what-if first.',
     language: 'PowerShell 5.1',
     code: `$tag = "sha-<commit>"
 # Preview
@@ -939,5 +916,6 @@ Push-Location admin-frontend; npm.cmd run build; Pop-Location
 Push-Location frontend; npm.cmd test; npm.cmd run lint; npm.cmd run build; Pop-Location
 $env:POSTGRES_ADMIN_PASSWORD = 'local-bicep-check'
 az bicep build --file infra/main.bicep --stdout | Out-Null
-az bicep build-params --file infra/dev-free.bicepparam --stdout | Out-Null
-az bicep build-params --file infra/enterprise.bicepparam --stdout | Out-Null`;
+az bicep build-params --file infra/env/dev.bicepparam --stdout | Out-Null
+az bicep build-params --file infra/env/test.bicepparam --stdout | Out-Null
+az bicep build-params --file infra/env/prod.bicepparam --stdout | Out-Null`;

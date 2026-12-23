@@ -206,7 +206,7 @@ public sealed class SnowAtlasHealthTests
         var summary = await pipeline.UpsertAndProjectAsync(db, conn, null, SnowAtlasDatasets.TechnicalHealth, poll.Records);
         Assert.Equal(1, summary.CanonicalProjectedCount);
 
-        var check = await db.OrbitPlatformChecks.SingleAsync();
+        var check = await OrbitDbContext.On(db).PlatformChecks.SingleAsync();
         Assert.Equal((conn.Id, accountId, "SnowAtlas", "Unknown"), (check.ConnectionId, check.AccountId, check.SourcePlatform, check.Status));
         Assert.Equal(poll.Records[0].PayloadJson, check.DetailJson);   // exactly what Snow Atlas gave, for ORBIT to score
         var counts = JsonNode.Parse(check.SummaryJson)!.AsObject();
@@ -218,7 +218,8 @@ public sealed class SnowAtlasHealthTests
         Assert.Equal(snapshot["extenders"]!.ToJsonString(), check.ExtenderAgentsJson);
 
         // Today's counts go to account_metrics_daily for SAMSync and reports, with the scores left for ORBIT
-        var metric = await db.OrbitAccountMetricsDaily.SingleAsync();
+        await using var orbit = OrbitDbContext.On(db);
+        var metric = await orbit.AccountMetricsDaily.SingleAsync();
         Assert.Equal((accountId, conn.Id, "SnowAtlas"), (metric.AccountId, metric.ConnectionId!.Value, metric.SourcePlatform));
         Assert.Equal((int)snapshot["total"]!, metric.TotalDeviceCount);
         Assert.Equal((int)snapshot["reporting"]!, metric.ActiveDeviceCount);
@@ -230,7 +231,7 @@ public sealed class SnowAtlasHealthTests
         Assert.Equal(snapshot["seen"]!.ToJsonString(), breakdown["seen"]!.ToJsonString());
 
         // Nothing is scored, trended or raised here
-        Assert.Empty(await db.OrbitSignals.ToListAsync());
+        Assert.Empty(await OrbitDbContext.On(db).Signals.ToListAsync());
 
         var identifier = await db.AccountIdentifiers.SingleAsync();
         Assert.Equal(("snow_atlas_tenant_id", "t-contoso", accountId), (identifier.IdentifierType, identifier.IdentifierValue, identifier.AccountId!.Value));
@@ -239,14 +240,14 @@ public sealed class SnowAtlasHealthTests
         var later = JsonNode.Parse(poll.Records[0].PayloadJson)!.AsObject();
         later["checkedAt"] = DateTime.UtcNow.AddMinutes(1).ToString("yyyy-MM-ddTHH:mm:ssZ");
         await pipeline.UpsertAndProjectAsync(db, conn, null, SnowAtlasDatasets.TechnicalHealth, [new("t-contoso", later.ToJsonString(), DateTimeOffset.UtcNow)]);
-        Assert.Equal(2, await db.OrbitPlatformChecks.CountAsync());
+        Assert.Equal(2, await OrbitDbContext.On(db).PlatformChecks.CountAsync());
 
         // ...but one metrics row per day, and a score ORBIT wrote isn't cleared by the next read
         metric.TechHealthScore = 72m;
-        await db.SaveChangesAsync();
+        await orbit.SaveChangesAsync();
         later["total"] = 500; later["reporting"] = 450;
         await pipeline.UpsertAndProjectAsync(db, conn, null, SnowAtlasDatasets.TechnicalHealth, [new("t-contoso", later.ToJsonString(), DateTimeOffset.UtcNow)]);
-        var updated = await db.OrbitAccountMetricsDaily.SingleAsync();
+        var updated = await OrbitDbContext.On(db).AccountMetricsDaily.SingleAsync();
         Assert.Equal((500, 450, 72m), (updated.TotalDeviceCount, updated.ActiveDeviceCount, updated.TechHealthScore!.Value));
     }
 
@@ -267,8 +268,8 @@ public sealed class SnowAtlasHealthTests
 
         await pipeline.UpsertAndProjectAsync(db, conn, null, SnowAtlasDatasets.TechnicalHealth,
             [new("t-contoso", """{"id":"t-contoso","errors":{"inventory":"HTTP 500"},"extenders":[]}""", DateTimeOffset.UtcNow)]);
-        Assert.Single(db.OrbitPlatformChecks);
-        Assert.Empty(db.OrbitAccountMetricsDaily);
+        Assert.Single(OrbitDbContext.On(db).PlatformChecks);
+        Assert.Empty(OrbitDbContext.On(db).AccountMetricsDaily);
     }
 
     [Fact]
@@ -306,7 +307,7 @@ public sealed class SnowAtlasHealthTests
         using (var afterTest = factory.Services.CreateScope())
         {
             // A test only shows what it read; nothing is stored until the dataset is polled
-            Assert.Equal(0, await afterTest.ServiceProvider.GetRequiredService<PlatformDbContext>().OrbitPlatformChecks.CountAsync());
+            Assert.Equal(0, await OrbitDbContext.On(afterTest.ServiceProvider.GetRequiredService<PlatformDbContext>()).PlatformChecks.CountAsync());
         }
 
         var draft = await (await client.PostAsJsonAsync("/api/connectors/test-draft", new
@@ -324,7 +325,7 @@ public sealed class SnowAtlasHealthTests
 
         using var verify = factory.Services.CreateScope();
         var vdb = verify.ServiceProvider.GetRequiredService<PlatformDbContext>();
-        var check = await vdb.OrbitPlatformChecks.SingleAsync();
+        var check = await OrbitDbContext.On(vdb).PlatformChecks.SingleAsync();
         Assert.Equal(accountId, check.AccountId);
         Assert.Null(JsonNode.Parse(check.SummaryJson)!["score"]);
         Assert.NotNull(JsonNode.Parse(check.SummaryJson)!["total"]);

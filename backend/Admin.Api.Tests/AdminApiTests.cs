@@ -199,7 +199,7 @@ public sealed class AdminApiTests(WebApplicationFactory<Program> factory) : ICla
     }
 
     [Fact]
-    public async Task ApiClients_crud_and_rotate_with_orbit_scopes()
+    public async Task ApiClients_crud_and_rotate()
     {
         var client = factory.CreateBrowserClient();
 
@@ -209,9 +209,10 @@ public sealed class AdminApiTests(WebApplicationFactory<Program> factory) : ICla
             description = "Integration test client",
             permissions = new Dictionary<string, string>
             {
+                ["releases"] = "write",
                 ["accounts"] = "read",
-                ["orbit_signals"] = "write",
-                ["orbit_campaigns"] = "admin",
+                ["accounts_retire"] = "read",
+                ["pages"] = "admin",
             },
             isActive = true,
         });
@@ -223,8 +224,9 @@ public sealed class AdminApiTests(WebApplicationFactory<Program> factory) : ICla
         Assert.StartsWith("sam_sec_", (string?)created["clientSecret"]);
 
         var scopes = created["client"]!["scopes"]!.AsArray().Select(s => (string?)s).ToList();
-        Assert.Contains("orbit_signals:write", scopes);
-        Assert.Contains("orbit_campaigns:delete", scopes);
+        Assert.Contains("releases:write", scopes);
+        Assert.Contains("accounts:retire", scopes);
+        Assert.Contains("pages:delete", scopes);
 
         // Rotate secret
         var rotateRes = await client.PostAsync($"/api/api-clients/{id}/rotate", null);
@@ -235,6 +237,17 @@ public sealed class AdminApiTests(WebApplicationFactory<Program> factory) : ICla
         // Delete
         var delRes = await client.DeleteAsync($"/api/api-clients/{id}");
         Assert.Equal(HttpStatusCode.OK, delRes.StatusCode);
+    }
+
+    [Fact]
+    public void Stored_permissions_with_retired_scopes_are_ignored()
+    {
+        // Clients saved before db/059 may still hold orbit_campaigns / orbit_engagement, and before #350 the other orbit_* keys.
+        var perms = UnifiedApiPermissionCatalog.DeserializePermissions(
+            """{"orbit_campaigns":"admin","orbit_engagement":"write","orbit_signals":"write","accounts":"read"}""");
+
+        Assert.Equal(new Dictionary<string, string> { ["accounts"] = "read" }, perms);
+        Assert.Equal(["accounts:read"], UnifiedApiPermissionCatalog.ExpandScopes(perms));
     }
 
     [Fact]

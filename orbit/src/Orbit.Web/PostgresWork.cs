@@ -3,13 +3,14 @@
 // The log goes in shared.audit_log instead, marked orbit, so the admin console shows it next to SAMSync's
 // Customers added here, their account manager, Intelligence and CJT contacts and aligned consultant also go in SAMSync's tables (issue #24, db/056), so they're
 // entered once for both. Cases already come from shared.cases
+// ORBIT's health scores are kept by account in orbit.account_metrics_daily (db/060), so a rename in SAMSync keeps them. The blob's copy is left as it was, the way back
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using Npgsql;
 using NpgsqlTypes;
 
-public sealed class PostgresWork : ISavedWork
+public sealed class PostgresWork : ISavedWork, IOwnedTables
 {
     const string Key = "orbit.workspace", Here = "config_key = '" + Key + "' AND environment_stage = 'Production'";
     readonly NpgsqlDataSource data;
@@ -45,8 +46,151 @@ public sealed class PostgresWork : ISavedWork
                 if (seen != 0) ask.Parameters.AddWithValue("seen", seen);
                 if (ask.ExecuteNonQuery() != 1) throw new SavedElsewhere();
             }
-            foreach (var d in done ?? new Done[0]) { Log(db, both, d); if (d.Paper != null) File(db, both, d); if (d.Shared != null) Share(db, both, d); }
+            foreach (var d in done ?? new Done[0]) { if (d.Action != null) Log(db, both, d); if (d.Score != null) Keep(db, both, d.Score); if (d.Own != null) Own(db, both, d); if (d.NewsSeen != null) Seen(db, both, d); if (d.Paper != null) File(db, both, d); if (d.Shared != null) Share(db, both, d); }
             both.Commit(); seen++;
+        }
+    }
+
+    // Each account's scores under its current name, for the pages: a year and a bit, as Trend keeps
+    const string Owned = "SELECT a.name, to_char(m.metric_date, 'YYYY-MM-DD'), round(m.tech_health_score)::int, m.health_json::text FROM orbit.account_metrics_daily m"
+        + " JOIN shared.accounts a ON a.id = m.account_id WHERE a.archived_at IS NULL AND m.source_platform = 'SnowAtlas' AND m.metric_date > current_date - 400"
+        + " AND (m.tech_health_score IS NOT NULL OR m.health_json IS NOT NULL) ORDER BY m.metric_date";
+    public Dictionary<string, object> ReadOwned()
+    {
+        try { return ReadAllOwned(); }
+        catch (PostgresException e) when (SamSyncCustomers.NotYet(e.SqlState)) { return null; }   // db/060 hasn't run: the saved work is used as before
+    }
+    Dictionary<string, object> ReadAllOwned()
+    {
+        var health = new Dictionary<string, object>(); var history = new Dictionary<string, object>();
+        using (var ask = data.CreateCommand(Owned))
+        using (var r = ask.ExecuteReader())
+            while (r.Read())
+            {
+                string name = r.GetString(0).Trim(); object days;
+                if (!r.IsDBNull(2)) { if (!history.TryGetValue(name, out days)) history[name] = days = new List<object>(); ((List<object>)days).Add(new Dictionary<string, object> { { "d", r.GetString(1) }, { "s", r.GetInt32(2) } }); }
+                var h = r.IsDBNull(3) ? null : StoredReadings.Parse(r.GetString(3)); if (h != null) health[name] = h;
+            }
+        var rules = new Dictionary<string, object>(); var logos = new Dictionary<string, object>(); var service = new Dictionary<string, object>();
+        using (var ask = data.CreateCommand(Settings))
+        using (var r = ask.ExecuteReader())
+            while (r.Read())
+            {
+                string name = r.GetString(0).Trim(); var rule = new Dictionary<string, object>();
+                if (!r.IsDBNull(1)) rule["target"] = r.GetInt32(1);
+                if (!r.IsDBNull(2)) rule["days"] = r.GetInt32(2);
+                if (rule.Count > 0) rules[name] = rule;
+                if (!r.IsDBNull(3)) logos[name] = r.GetString(3);
+            }
+        using (var ask = data.CreateCommand(Months))
+        using (var r = ask.ExecuteReader())
+            while (r.Read()) { var v = StoredReadings.Parse(r.GetString(1)); if (v != null) service[r.GetString(0).Trim()] = v; }
+        var all = new Dictionary<string, object> { { "health", health }, { "history", history }, { "rules", rules }, { "logos", logos }, { "service", service } };
+        // Each of these only when it can be read: otherwise the saved work's copy stays in use
+        var packs = new Dictionary<string, object>(); Dictionary<string, object> looks = null; var news = new Dictionary<string, object>();
+        if (Each(Packs, r => { var p = StoredReadings.Parse(r.GetString(1)); object l; if (p == null) return; if (!packs.TryGetValue(r.GetString(0).Trim(), out l)) packs[r.GetString(0).Trim()] = l = new List<object>(); ((List<object>)l).Add(p); })) all["packs"] = packs;
+        if (Each(Looks, r => looks = StoredReadings.Parse(r.GetString(0))) && looks != null) all["looks"] = looks;   // no row until the colours are first saved after this
+        if (Each(News, r => news[r.GetString(0)] = r.GetString(1))) all["news"] = news;
+        return all;
+    }
+
+    // Each review pack's latest version, newest first, as SavePack filed it (FilePaper)
+    const string Packs = "SELECT a.name, s.data_snapshot_json::text FROM (SELECT DISTINCT ON (account_id, document_id) account_id, data_snapshot_json, created_at FROM shared.document_snapshots"
+        + " WHERE source_app = 'orbit' AND account_id IS NOT NULL ORDER BY account_id, document_id, version_number DESC) s JOIN shared.accounts a ON a.id = s.account_id WHERE a.archived_at IS NULL ORDER BY s.created_at DESC";
+    const string Looks = "SELECT value_json::text FROM orbit.configurations WHERE config_key = 'orbit.team_looks' AND environment_stage = 'Production'";
+    const string News = "SELECT 'samsync:' || user_id::text, dashboard_prefs_json ->> 'orbitNewsSeen' FROM shared.user_preferences WHERE dashboard_prefs_json ->> 'orbitNewsSeen' IS NOT NULL";
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA2100", Justification = "Only the constant queries in this file")]
+    bool Each(string sql, Action<NpgsqlDataReader> row)
+    {
+        try
+        {
+            using (var ask = data.CreateCommand(sql))
+            using (var r = ask.ExecuteReader())
+                while (r.Read()) row(r);
+            return true;
+        }
+        catch (PostgresException e) when (SamSyncCustomers.NotYet(e.SqlState)) { return false; }
+    }
+
+    const string Settings = "SELECT a.name, s.target_pct, s.reporting_days, s.logo_png FROM orbit.account_settings s JOIN shared.accounts a ON a.id = s.account_id WHERE a.archived_at IS NULL";
+    // SAM Intelligence's latest month per customer, which is the one the pages work on
+    const string Months = "SELECT DISTINCT ON (i.account_id) a.name, i.record::text FROM orbit.intel_service i JOIN shared.accounts a ON a.id = i.account_id"
+        + " WHERE a.archived_at IS NULL ORDER BY i.account_id, i.month DESC";
+
+    // A customer's target, window, logo or SAM Intelligence month, on their account. Like Share, the customer has to be exactly one SAMSync account, or nothing is saved
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA2100", Justification = "Only the constant queries in this file; values go in as parameters")]
+    static void Own(NpgsqlConnection db, NpgsqlTransaction both, Done d)
+    {
+        var o = d.Own; string customer = d.Customer ?? ""; object who = Person(d);
+        if (o.Store == "looks")
+        {
+            using (var ask = new NpgsqlCommand("INSERT INTO orbit.configurations (config_key, environment_stage, value_json, updated_by_user_id) VALUES ('orbit.team_looks', 'Production', @v, @who)"
+                + " ON CONFLICT (config_key, environment_stage) DO UPDATE SET value_json = EXCLUDED.value_json, updated_at = now(), updated_by_user_id = EXCLUDED.updated_by_user_id", db, both))
+            {
+                ask.Parameters.AddWithValue("v", NpgsqlDbType.Jsonb, o.Value); ask.Parameters.AddWithValue("who", NpgsqlDbType.Uuid, who);
+                ask.ExecuteNonQuery();
+            }
+            return;
+        }
+        Guid account = One(db, both, "SELECT id FROM shared.accounts WHERE name = @n AND archived_at IS NULL", customer,
+            "SAMSync has no customer called " + customer + ", so nothing was saved.", "SAMSync has more than one customer called " + customer + ", so nothing was saved. Ask an admin to sort that out in SAMSync.");
+        var v = o.Value == null ? null : Json.Read(o.Value);
+        Action<string, object[]> run = (sql, pairs) =>
+        {
+            using (var ask = new NpgsqlCommand(sql, db, both))
+            {
+                ask.Parameters.AddWithValue("a", account); ask.Parameters.AddWithValue("who", NpgsqlDbType.Uuid, who);
+                for (int i = 0; i < pairs.Length; i += 2) ask.Parameters.AddWithValue((string)pairs[i], pairs[i + 1] ?? DBNull.Value);
+                ask.ExecuteNonQuery();
+            }
+        };
+        const string Upsert = "INSERT INTO orbit.account_settings (account_id, updated_by_user_id) VALUES (@a, @who) ON CONFLICT (account_id) DO NOTHING";
+        if (o.Store == "rules")
+        {
+            var rule = v as Dictionary<string, object>;
+            run(Upsert, new object[0]);
+            run("UPDATE orbit.account_settings SET target_pct = @t::int, reporting_days = @d::int, updated_at = now(), updated_by_user_id = @who WHERE account_id = @a",
+                new object[] { "t", Json.Int(rule, "target"), "d", Json.Int(rule, "days") });
+            // What SAMSync shows (orbit.account_indicators) is the latest reading, now scored against the new target
+            if (o.Health != null)
+                run("UPDATE orbit.account_metrics_daily SET health_json = @h::jsonb WHERE id = (SELECT id FROM orbit.account_metrics_daily WHERE account_id = @a AND source_platform = 'SnowAtlas'"
+                    + " AND health_json IS NOT NULL ORDER BY metric_date DESC LIMIT 1)", new object[] { "h", o.Health });
+        }
+        else if (o.Store == "logos")
+        {
+            run(Upsert, new object[0]);
+            run("UPDATE orbit.account_settings SET logo_png = NULLIF(@l::text, ''), updated_at = now(), updated_by_user_id = @who WHERE account_id = @a", new object[] { "l", v as string });
+        }
+        else if (o.Store == "service")
+        {
+            if (v == null) run("DELETE FROM orbit.intel_service WHERE account_id = @a", new object[0]);
+            else run("INSERT INTO orbit.intel_service (account_id, month, record, updated_by_user_id) VALUES (@a, @m, @r::jsonb, @who) ON CONFLICT (account_id, month)"
+                + " DO UPDATE SET record = EXCLUDED.record, updated_at = now(), updated_by_user_id = EXCLUDED.updated_by_user_id", new object[] { "m", Json.Str((Dictionary<string, object>)v, "m"), "r", o.Value });
+        }
+    }
+
+    // What's New: the newest update a SAMSync person has seen, with their SAMSync preferences. Never goes backwards
+    static void Seen(NpgsqlConnection db, NpgsqlTransaction both, Done d)
+    {
+        object who = Person(d); if (!(who is Guid)) return;
+        using (var ask = new NpgsqlCommand("INSERT INTO shared.user_preferences (user_id, dashboard_prefs_json) VALUES (@who, jsonb_build_object('orbitNewsSeen', @s::text))"
+            + " ON CONFLICT (user_id) DO UPDATE SET dashboard_prefs_json = shared.user_preferences.dashboard_prefs_json || jsonb_build_object('orbitNewsSeen', @s::text), updated_at = now()"
+            + " WHERE COALESCE(shared.user_preferences.dashboard_prefs_json ->> 'orbitNewsSeen', '') < @s::text", db, both))
+        {
+            ask.Parameters.AddWithValue("who", NpgsqlDbType.Uuid, who); ask.Parameters.AddWithValue("s", d.NewsSeen);
+            ask.ExecuteNonQuery();
+        }
+    }
+
+    // A new reading on the day's row, which the connector pipeline may have made already with the device counts. A day's score is only ever replaced by another
+    static void Keep(NpgsqlConnection db, NpgsqlTransaction both, Score s)
+    {
+        using (var ask = new NpgsqlCommand("INSERT INTO orbit.account_metrics_daily (account_id, metric_date, source_platform, tech_health_score, health_json) VALUES (@a, @d, 'SnowAtlas', @s, @h)"
+            + " ON CONFLICT (account_id, metric_date, source_platform) DO UPDATE SET tech_health_score = COALESCE(EXCLUDED.tech_health_score, orbit.account_metrics_daily.tech_health_score), health_json = EXCLUDED.health_json", db, both))
+        {
+            ask.Parameters.AddWithValue("a", s.Account); ask.Parameters.AddWithValue("d", NpgsqlDbType.Date, s.Day.Date);
+            ask.Parameters.AddWithValue("s", NpgsqlDbType.Numeric, s.Value.HasValue ? (object)(decimal)s.Value.Value : DBNull.Value); ask.Parameters.AddWithValue("h", NpgsqlDbType.Jsonb, s.Health);
+            ask.ExecuteNonQuery();
         }
     }
 

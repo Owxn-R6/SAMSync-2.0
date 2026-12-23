@@ -20,7 +20,7 @@ static class StoreTests
     static string[] List(params string[] l) { return l; }
     static string FiveWrong(string user) { return string.Join(",", Enumerable.Range(0, 5).Select(i => Ask("op", "login", "user", user, "pass", "wrong wrong").Code)); }
 
-    public static void Run() { People(); Console(); Connections(); Stored(); OneScore(); Past(); Looks(); Service(); Packs(); Cases(); }
+    public static void Run() { People(); Console(); Connections(); Stored(); Owned(); OneScore(); Past(); Looks(); Service(); Packs(); Cases(); }
 
     // Stands in for the shared database: keeps the work in memory, and the log lines that came with it
     class Shared : ISavedWork
@@ -30,6 +30,9 @@ static class StoreTests
         public List<string> Read() { return Kept == null ? new List<string>() : new List<string> { Kept }; }
         public void Write(string json, IList<Done> done = null) { if (Fail) throw new IOException(); Kept = json; Lines.AddRange(done); }
     }
+
+    // Next to SAMSync with db/060: ORBIT's own tables, by account
+    class Tables : Shared, IOwnedTables { public Dictionary<string, object> Have; public Dictionary<string, object> ReadOwned() { return Have; } }
 
     // Cases raised in ServiceNow and followed to the end (RaiseCase and FollowCases in OrbitStore.cs), against the practice one
     static void Cases()
@@ -58,6 +61,8 @@ static class StoreTests
         Check("only SAM Technical can raise one, not even another team's admin or somebody who can only look", send(bad, oli).Code == "denied" && send(look, ann).Code == "denied" && send(form("Contoso Ltd", crm), oli).Code == "signin" && sn.Made == 0);
         Func<string, object, bool> refused = (k, v) => { var q = form("Contoso Ltd", crm); q[k] = v; return send(q, eve).Code == "bad"; };
         Check("a form that isn't right is refused before anything is sent", refused("priority", "9 - Whatever") && refused("group", "Everyone") && refused("title", "  ") && refused("msg", "") && refused("issue", "<script>") && refused("issue", "connector|") && refused("key", "") && sn.Made == 0);
+        var cy = who("cy", "CJT", "Customer Journey"); var cq = form("Contoso Ltd", crm); cq["token"] = ask(cy, new object[] { "op", "enter" }).Text("token"); cq["priority"] = "9 - Whatever";
+        Check("CJT may raise one too: only the form stops this one", send(cq, cy).Code == "bad" && sn.Made == 0);
         Check("a customer ORBIT has no ServiceNow account for is refused", raise("Nobody Ltd", crm).Code == "account" && sn.Made == 0);
         var a = raise("Contoso Ltd", crm); string first = a.Text("case", "number");
         Check("a case is raised and kept with ServiceNow's own number", a.Ok && Regex.IsMatch(first, "^CS[0-9]{7}$") && a.Text("case", "state") == "New" && a.Yes("practice") && !a.Yes("linked") && Json.Str(kept("Contoso Ltd", crm), "by") == "eve" && sn.Made == 1);
@@ -190,6 +195,50 @@ static class StoreTests
         work.Fail = false;
         Check("if it can't be saved, nothing is kept, so it's tried again", refused && s.TakeStored(new List<StoredReading> { one("e1", "Late Ltd", tuesday, reading(10, 10)) }, engine.ScoreStored, tuesday) == 1);
         Check("a stored reading isn't trusted as JSON unless it is an object", StoredReadings.Parse("[1,2]") == null && StoredReadings.Parse("not json") == null && StoredReadings.Parse("") == null && StoredReadings.Parse("{\"total\":1}") != null);
+    }
+
+    // F2 (issue #24): scores go on each account's row in orbit.account_metrics_daily, and health and history come back from there under the account's name today
+    static void Owned()
+    {
+        Section("Scores kept by account in ORBIT's own table");
+        string a1 = Guid.NewGuid().ToString(), a2 = Guid.NewGuid().ToString();
+        var work = new Tables { Have = With("health", With(), "rules", With(), "logos", With(), "service", With(), "history", With("Twin Ltd", new List<object> { With("d", "2026-12-07", "s", 50) })) };
+        var s = new OrbitStore(work, "samsync"); var engine = new OrbitEngine(engineFolder);
+        DateTime monday = new DateTime(2026, 12, 14, 7, 0, 0, DateTimeKind.Utc);
+        Func<string, string, int, StoredReading> one = (id, account, reporting) => new StoredReading { CheckId = id, AccountId = account, Name = "Twin Ltd", CheckedAt = monday,
+            Reading = With("total", 100, "reporting", reporting, "reportingDays", 7, "errors", With(), "agents", With("26.1", reporting)) };
+        int n = s.TakeStored(new List<StoredReading> { one("k1", a1, 100), one("k2", a2, 10) }, engine.ScoreStored, monday);
+        var scores = work.Lines.Where(d => d.Score != null).Select(d => d.Score).ToList();
+        Check("two accounts with one name each get their own score, on their own row for the UK day", n == 2 && scores.Count == 2 && scores.Select(x => x.Account.ToString()).OrderBy(x => x).SequenceEqual(new[] { a1, a2 }.OrderBy(x => x))
+            && scores.All(x => x.Day == new DateTime(2026, 12, 14) && x.Value != null) && scores[0].Value != scores[1].Value && work.Lines.All(d => d.Action == null));
+        var shown = (Dictionary<string, object>)Json.Read(scores.First(x => x.Account.ToString() == a1).Health);
+        Check("the trend counts from the table's history, and the page name is the customer's", Json.Int(shown, "trend") == scores.First(x => x.Account.ToString() == a1).Value - 50 && Json.Str(shown, "name") == "Twin Ltd");
+        var saved = (Dictionary<string, object>)Json.Read(work.Kept);
+        Check("the saved work's own health and history are left as they were", !Json.Dict(saved, "data").ContainsKey("health") && !saved.ContainsKey("history"));
+        // F3: a target, logo or SAM Intelligence month goes to ORBIT's tables with its log line, and the saved work's copy is left alone
+        Visitor eve = Someone("eve", "Admin", "SAM Technical"); Func<object[], Answer> ask = q => { raw = s.Handle(Json.Write(With(q)), eve); return new Answer(raw); };
+        string token = ask(new object[] { "op", "enter" }).Text("token"); work.Lines.Clear();
+        Check("a new target is saved for the tables, with the reading rescored for SAMSync", ask(new object[] { "op", "save", "token", token, "store", "rules", "key", "Twin Ltd", "value", With("target", 90) }).Ok
+            && work.Lines.Count == 1 && work.Lines[0].Own != null && work.Lines[0].Own.Store == "rules" && work.Lines[0].Own.Value == "{\"target\":90}" && Json.Int((Dictionary<string, object>)Json.Read(work.Lines[0].Own.Health), "target") == 90);
+        Check("clearing a logo says so", ask(new object[] { "op", "save", "token", token, "store", "logos", "key", "Twin Ltd", "value", null }).Ok && work.Lines.Last().Own.Store == "logos" && work.Lines.Last().Own.Value == null);
+        saved = (Dictionary<string, object>)Json.Read(work.Kept);
+        Check("and the saved work's own rules and logos are left as they were", !Json.Dict(saved, "data").ContainsKey("rules") && !Json.Dict(saved, "data").ContainsKey("logos"));
+        ask(new object[] { "op", "sync", "token", token, "rev", 0 }); Check("the pages get them from the tables", raw.Contains("\"rules\":{\"Twin Ltd\":{\"target\":90}"));
+        // F4: next to SAMSync, What's New goes to SAMSync's preferences and people aren't kept in the saved work
+        work.Have["news"] = With(); var s4 = new OrbitStore(work, "samsync"); Func<object[], Answer> ask4 = q => new Answer(s4.Handle(Json.Write(With(q)), eve));
+        string t4 = ask4(new object[] { "op", "enter" }).Text("token"); work.Lines.Clear();
+        Check("news seen goes to the person's SAMSync preferences, and the saved work keeps no people", ask4(new object[] { "op", "news.seen", "token", t4, "seen", "2026-12-20-x" }).Ok
+            && work.Lines.Any(d => d.NewsSeen == "2026-12-20-x" && d.Who == eve.Id && d.Action == null) && Json.List((Dictionary<string, object>)Json.Read(work.Kept), "people").Count == 0);
+        var bare = new OrbitEngine(engineFolder).ScoreStored(new Dictionary<string, Dictionary<string, object>> { { "x", With("total", 400, "reporting", 390) } }, monday);
+        Check("a reading with only its device counts still scores (PostgresTests relies on it)", Json.Int(bare["x"], "score") != null);
+        Check("without the tables (a PC, or before db/060) nothing goes to them", new Shared().Lines.Count == 0 && Stores(new Shared()));
+    }
+    static bool Stores(Shared work)
+    {
+        var s = new OrbitStore(work, "samsync");
+        s.TakeStored(new List<StoredReading> { new StoredReading { CheckId = "x", AccountId = Guid.NewGuid().ToString(), Name = "Solo Ltd", CheckedAt = DateTime.UtcNow, Reading = With("total", 10, "reporting", 10, "reportingDays", 7, "errors", With(), "agents", With("26.1", 10)) } },
+            new OrbitEngine(engineFolder).ScoreStored, DateTime.UtcNow);
+        return !work.Lines.Any(d => d.Score != null) && Json.Dict(Json.Dict((Dictionary<string, object>)Json.Read(work.Kept), "data"), "health").ContainsKey("Solo Ltd");
     }
 
     // There's only one score (22 Dec 2026): what ORBIT saves, which SAMSync shows, is what ORBIT's own pages show, even for a customer with their own target
@@ -338,6 +387,11 @@ static class StoreTests
         Check("a team ORBIT doesn't know gives nobody SAM Technical's rights", new[] { "", null, "SAM Technicall", "Not SAM Technical", "SAM Technical, Delivery" }.All(x => enter(who("t", "Support", x)).Text("me", "home") == ""));
         var eve = who("eve", "Consultant", "Delivery"); string eves = enter(eve).Text("token");
         Check("everyday roles can do everyday work, and no more", !enter(eve).Yes("me", "view") && save(eve, eves, "am", "X Ltd", "Zoe").Ok && save(eve, eves, "cust", "X Ltd", With()).Code == "denied" && save(eve, eves, "rules", "X Ltd", With()).Code == "denied" && save(eve, eves, "raised", "X Ltd", With("k", "1")).Code == "denied");
+        var cy = who("cy", "CJT", "Customer Journey"); string cys = enter(cy).Text("token");
+        Check("CJT change every team's customer work, but not customers, connections, colours or people", !enter(cy).Yes("me", "view") && !enter(cy).Yes("me", "admin")
+            && save(cy, cys, "rules", "X Ltd", With("target", 80, "days", 30)).Ok && save(cy, cys, "align", "X Ltd", "Cy").Ok && save(cy, cys, "am", "X Ltd", "Zoe").Ok
+            && new[] { "cust", "plats", "looks" }.All(s => save(cy, cys, s, "X Ltd", With()).Code == "denied") && save(cy, cys, "cust", "X Ltd", null).Code == "denied"
+            && ask(cy, new object[] { "op", "people", "token", cys }).Code == "denied");
         eve = who("eve", "Consultant", "SAM Technical"); Check("a new team there works here straight away, without signing in again", save(eve, eves, "align", "X Ltd", "Eve").Ok);
         eve = who("eve", "Admin", "SAM Technical"); Check("so does becoming an admin", ask(eve, new object[] { "op", "sync", "token", eves }).Yes("me", "admin") && save(eve, eves, "cust", "Y Ltd", With("plats", new string[0])).Ok);
         eve = who("eve", "ReadOnly", "SAM Technical"); Check("and losing it", save(eve, eves, "cust", "Y Ltd", null).Code == "denied" && !ask(eve, new object[] { "op", "sync", "token", eves }).Yes("me", "admin"));
@@ -412,9 +466,10 @@ static class StoreTests
         foreach (string op in List("people", "person", "reset", "active")) Check("non-admin refused: " + op, Ask("op", op, "token", pri, "id", id, "name", "Priya Shah", "user", "pshah", "home", "cjt", "admin", true, "on", true).Code == "denied");
         Check("non-admin cannot add customers", Save(pri, "cust", "X Ltd", With("am", "")).Code == "denied");
         Check("non-admin cannot change platforms", Save(pri, "plats", "X Ltd", List("a")).Code == "denied");
-        Check("other teams cannot change health rules", Save(pri, "rules", "X Ltd", With("target", 10, "days", 30)).Code == "denied");
-        Check("other teams cannot change the consultant", Save(pri, "align", "X Ltd", "Me").Code == "denied");
-        Check("other teams cannot raise cases", Save(pri, "raised", "X Ltd", With("a", With())).Code == "denied");
+        // Priya is CJT, who may change every team's customer work (owner decision, 23 Dec). Other teams can't: see Console
+        Check("CJT can change health rules", Save(pri, "rules", "X Ltd", With("target", 10, "days", 30)).Ok);
+        Check("CJT can change the consultant", Save(pri, "align", "X Ltd", "Me").Ok);
+        Check("a page can't save a case, CJT included", Save(pri, "raised", "X Ltd", With("a", With())).Code == "denied");
         Check("anybody can change the account manager", Save(pri, "am", "X Ltd", "Jo Bell").Ok);
         Check("made-up store refused", Save(kim, "people", "x", "y").Code == "bad");
         Check("a logo must be a picture", Save(kim, "logos", "x", "javascript:alert(1)").Code == "bad");

@@ -11,7 +11,7 @@ public class PasswordRulesTests
     [InlineData("Correct£Horse9battery")]
     [InlineData("Ünïcode-Pässword1")]
     public void A_strong_password_passes(string password) =>
-        Assert.Null(PasswordRules.Problem(password, "Testing Person", "testing@testingrob.com"));
+        Assert.Null(PasswordRules.Problem(password, "Testing Person", "testing@example.test"));
 
     [Theory]
     [InlineData("Sh0rt!pass", "at least 12 characters")]
@@ -36,7 +36,7 @@ public class PasswordRulesTests
     [InlineData("My-Robinson-Pass1")]         // a part of their name
     [InlineData("xx-CARTER-2026!!")]          // any capitals
     public void Their_name_or_email_is_refused(string password) =>
-        Assert.Equal("Your password can't contain your name or email.", PasswordRules.Problem(password, "Jamie Robinson Carter", "testing@testingrob.com"));
+        Assert.Equal("Your password can't contain your name or email.", PasswordRules.Problem(password, "Jamie Robinson Carter", "testing@example.test"));
 
     [Fact]
     public void Short_bits_of_a_name_are_ignored() =>

@@ -37,3 +37,6 @@ orbit-errors.log
 # OS
 .DS_Store
 Thumbs.db
+
+# TypeScript incremental build output
+*.tsbuildinfo

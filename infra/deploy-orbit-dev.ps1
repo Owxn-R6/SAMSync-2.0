@@ -153,7 +153,6 @@ $apiEnvVars = @(
     'ASPNETCORE_ENVIRONMENT=Development'
     "NOTIFY_ENGINE_URL=$notifyUrl"
     "AUTO_ENGINE_URL=$autoUrl"
-    "SAMSYNC_API_URL=https://$SamSyncApiAppName.internal.$defaultDomain"
     'ConnectionStrings__Default=secretref:pg-conn'
     'ConnectionStrings__Demo=secretref:pg-demo-conn'
     'AUTH_SIGNING_KEY=secretref:auth-signing-key'

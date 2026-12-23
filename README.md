@@ -28,7 +28,7 @@ SAMSync covers accounts with ORBIT's health score and SAMSync's own warning sign
 | `infra/` | Azure Bicep (`main.bicep`) and the dev deploy and rollback scripts |
 | `.github/workflows/` | CI and container builds (see below) |
 
-Further reading: [`ORBIT_INTEGRATION_GUIDE.md`](ORBIT_INTEGRATION_GUIDE.md) for the architecture and database plan, [`infra/README_AZURE_DEV.md`](infra/README_AZURE_DEV.md) for the Azure dev runbook, [`db/CONNECTOR_TABLE_MAPPING.md`](db/CONNECTOR_TABLE_MAPPING.md), and [`frontend/DESIGN.md`](frontend/DESIGN.md) and [`frontend/PRODUCT.md`](frontend/PRODUCT.md) for the design system and product notes.
+Further reading: [`ORBIT_INTEGRATION_GUIDE.md`](ORBIT_INTEGRATION_GUIDE.md) for who owns which data and the database naming rules, [`infra/README_AZURE_DEV.md`](infra/README_AZURE_DEV.md) for the Azure dev runbook, [`db/CONNECTOR_TABLE_MAPPING.md`](db/CONNECTOR_TABLE_MAPPING.md), and [`frontend/DESIGN.md`](frontend/DESIGN.md) and [`frontend/PRODUCT.md`](frontend/PRODUCT.md) for the design system and product notes.
 
 ## Running locally
 
@@ -71,10 +71,10 @@ To build and test ORBIT, run `orbit/build.ps1` on Windows. See [`orbit/README.md
 
 ## CI and deployment
 
-- **`samsync-ci.yml`** runs on every pull request. It runs the .NET build and tests, plus lint, tests and build for both frontends.
-- **`build-containers.yml`** runs on pushes to `main`. It runs the checks above, then pushes the SAMSync images (`samsync-api`, `-notifications`, `-automation`, `-site`, `-admin`) to GHCR.
+- **`samsync-ci.yml`** runs on every pull request. It runs the .NET build and tests, lint, tests and build for both frontends, and a Bicep lint and build of `infra/`.
+- **`build-containers.yml`** runs on a schedule (08:00, 12:00 and 16:00 UTC) or by hand, not on each push, so a merge is published at the next slot. It runs the checks above, then pushes the SAMSync images (`samsync-api`, `-notifications`, `-automation`, `-site`, `-admin`) to GHCR.
 - **`security-scan.yml`** runs CodeQL and Trivy scans.
 - **`e2e.yml`** runs browser smoke tests of SAMSync and the Admin console on every pull request. See [`tests/e2e/README.md`](tests/e2e/README.md).
-- **`orbit-build.yml`** builds and tests ORBIT, checks that SAMSync still builds and the Bicep compiles, scans for files that must never be committed, and publishes `orbit-api` and `orbit-site`.
+- **`orbit-build.yml`** builds and tests ORBIT and scans for files that must never be committed on every pull request, and publishes `orbit-api` and `orbit-site` on the same schedule as `build-containers.yml`.
 - Nothing deploys automatically. Deploy in this order: new database scripts (live, then demo), any new settings (`AUTH_SIGNING_KEY`, 32 or more characters, is required), then the new images. A new database also needs `Bootstrap__AdminEmails` on the SAMSync API to create its first admins.
 - To go live, someone runs `infra/deploy.ps1 -Environment dev -ImageTag sha-<commit>`. It previews only; add `-ApplyDatabase -Apply` to release. It prints the rollback command. See [`infra/README_AZURE_DEV.md`](infra/README_AZURE_DEV.md).

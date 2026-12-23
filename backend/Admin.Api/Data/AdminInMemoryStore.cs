@@ -93,7 +93,7 @@ public sealed class AdminInMemoryStore
             {
                 Id = leadId,
                 FullName = "Claire Bennett",
-                Email = "ClaireBe@softcat.com",
+                Email = "claire.bennett@example.com",
                 AppRole = "Lead",
                 TeamName = "SAM Advisory",
                 Specialties = "Microsoft, Commercial QBR",
@@ -106,7 +106,7 @@ public sealed class AdminInMemoryStore
             {
                 Id = consultantId,
                 FullName = "Liam Patel",
-                Email = "LiamPa@softcat.com",
+                Email = "liam.patel@example.com",
                 AppRole = "Consultant",
                 TeamName = "SAM Delivery",
                 Specialties = "Healthchecks, Flexera",
@@ -119,7 +119,7 @@ public sealed class AdminInMemoryStore
             {
                 Id = supportId,
                 FullName = "Hannah Brooks",
-                Email = "HannahBr@softcat.com",
+                Email = "hannah.brooks@example.com",
                 AppRole = "Support",
                 TeamName = "SAM Support Desk",
                 Specialties = "ServiceNow Cases, Aternity",
@@ -136,7 +136,7 @@ public sealed class AdminInMemoryStore
             {
                 Id = Guid.Parse("20000000-0000-0000-0000-000000000001"),
                 FullName = "Marcus Sterling",
-                Email = "MarcusSt@softcat.com",
+                Email = "marcus.sterling@example.com",
                 TeamName = "Commercial Renewal Desk",
                 RequestedRole = "CJT",
                 Justification = "Needs visibility into SAMSync renewal schedules and ORBIT QBR readiness.",
@@ -150,7 +150,7 @@ public sealed class AdminInMemoryStore
         {
             ["accounts"] = "read",
             ["cases"] = "write",
-            ["orbit_signals"] = "read",
+            ["releases"] = "read",
             ["automation"] = "write",
         };
         var dummySecretHash = PasswordHashing.HashPassword("sam_sec_demo_placeholder_0001");
@@ -159,9 +159,9 @@ public sealed class AdminInMemoryStore
             new SharedApiClient
             {
                 Id = Guid.Parse("30000000-0000-0000-0000-000000000001"),
-                Name = "n8n Platform Orchestrator",
-                Description = "Service credentials used by ca-n8n workflows across SAMSync & ORBIT",
-                ClientId = "sam_cli_demo_n8n_001",
+                Name = "Platform Integration Client",
+                Description = "Service credentials for integrations across SAMSync & ORBIT",
+                ClientId = "sam_cli_demo_int_001",
                 SecretPrefix = "sam_sec_demo_p",
                 SecretHash = dummySecretHash,
                 PermissionsJson = UnifiedApiPermissionCatalog.SerializePermissions(samplePerms),
