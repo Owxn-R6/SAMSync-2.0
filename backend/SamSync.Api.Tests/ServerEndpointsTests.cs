@@ -84,7 +84,7 @@ public sealed class ServerEndpointsTests(WebApplicationFactory<Program> factory)
         var post = await client.PostAsJsonAsync("/api/servers", NewServer($"SC-SLM-{role}"));
         Assert.Equal(HttpStatusCode.Forbidden, post.StatusCode);
 
-        var put = await client.PutAsJsonAsync("/api/servers/srv-001", NewServer("SC-SLM-NB01.softcat.local", specRag: "Red"));
+        var put = await client.PutAsJsonAsync("/api/servers/srv-001", NewServer("SC-SLM-NB01.dev.internal", specRag: "Red"));
         Assert.Equal(HttpStatusCode.Forbidden, put.StatusCode);
 
         var all = await client.GetFromJsonAsync<JsonArray>("/api/servers");
@@ -103,7 +103,7 @@ public sealed class ServerEndpointsTests(WebApplicationFactory<Program> factory)
         var noName = await client.PostAsJsonAsync("/api/servers", NewServer("   "));
         Assert.Equal(HttpStatusCode.BadRequest, noName.StatusCode);
 
-        var duplicate = await client.PostAsJsonAsync("/api/servers", NewServer("SC-SLM-NB01.softcat.local"));
+        var duplicate = await client.PostAsJsonAsync("/api/servers", NewServer("SC-SLM-NB01.dev.internal"));
         Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
 
         var badAccount = await client.PostAsJsonAsync("/api/servers", NewServer("SC-NO-ACCOUNT", accountId: "acc-missing"));

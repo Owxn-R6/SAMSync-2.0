@@ -96,15 +96,6 @@ if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($apiMetaJson)) {
 }
 $apiMeta = $apiMetaJson | ConvertFrom-Json
 
-$envLookup = @{}
-foreach ($e in $apiMeta.env) {
-    if ($e.name -and $e.value) { $envLookup[$e.name] = [string]$e.value }
-}
-
-$storageUrl = $envLookup['STORAGE_ACCOUNT_URL']
-$notifyUrl = if ($envLookup.ContainsKey('NOTIFY_ENGINE_URL')) { $envLookup['NOTIFY_ENGINE_URL'] } else { "https://ca-notify-engine-dev.internal.$defaultDomain" }
-$autoUrl = if ($envLookup.ContainsKey('AUTO_ENGINE_URL')) { $envLookup['AUTO_ENGINE_URL'] } else { "https://ca-auto-engine-dev.internal.$defaultDomain" }
-
 $ghcrReg = $apiMeta.registries | Where-Object { $_.server -eq 'ghcr.io' } | Select-Object -First 1
 $ghcrUser = if ($ghcrReg) { [string]$ghcrReg.username } else { '' }
 $ghcrSecretName = if ($ghcrReg -and $ghcrReg.passwordSecretRef) { [string]$ghcrReg.passwordSecretRef } else { 'ghcrio-owxn-r6' }
@@ -151,8 +142,6 @@ if ($LASTEXITCODE -ne 0) { $apiExists = $null }
 $apiEnvVars = @(
     'ASPNETCORE_URLS=http://+:8080'
     'ASPNETCORE_ENVIRONMENT=Development'
-    "NOTIFY_ENGINE_URL=$notifyUrl"
-    "AUTO_ENGINE_URL=$autoUrl"
     'ConnectionStrings__Default=secretref:pg-conn'
     'ConnectionStrings__Demo=secretref:pg-demo-conn'
     'AUTH_SIGNING_KEY=secretref:auth-signing-key'
@@ -161,8 +150,6 @@ $apiEnvVars = @(
     # KEEP IN STEP with ORBIT_SAMSYNC_SITE in main.bicep. Without it ORBIT hides Open in SAMSync and the switcher
     "ORBIT_SAMSYNC_SITE=https://$SamSyncSiteAppName.$defaultDomain"
 )
-if (-not [string]::IsNullOrWhiteSpace($storageUrl)) { $apiEnvVars += "STORAGE_ACCOUNT_URL=$storageUrl" }
-if ($miInfo -and $miInfo.clientId) { $apiEnvVars += "AZURE_CLIENT_ID=$($miInfo.clientId)" }
 
 $apiSecretsPayload = @(
     @{ name = 'pg-conn'; value = $pgConn }
@@ -279,12 +266,12 @@ $others = $null; $v = $null
 $ghcrPat = $null
 $apiSecretsPayload = $null
 
-Write-Host "  Applying Softcat VPN allowlist ($AllowedClientIp) on '$SiteAppName'..." -ForegroundColor Yellow
+Write-Host "  Applying office VPN allowlist ($AllowedClientIp) on '$SiteAppName'..." -ForegroundColor Yellow
 az containerapp ingress access-restriction set `
     -g $ResourceGroup `
     -n $SiteAppName `
-    --rule-name AllowSoftcatVpn `
-    --description 'Softcat VPN egress IP' `
+    --rule-name AllowOfficeVpn `
+    --description 'Office VPN egress IP' `
     --ip-address $AllowedClientIp `
     --action Allow `
     --only-show-errors | Out-Null

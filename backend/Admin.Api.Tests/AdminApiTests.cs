@@ -816,7 +816,7 @@ public sealed class AdminApiTests(WebApplicationFactory<Program> factory) : ICla
         var draftRes = await client.PostAsJsonAsync("/api/connections/test-draft", new
         {
             platformType = "ServiceNow",
-            baseUrl = "https://softcat.service-now.com",
+            baseUrl = "https://example.service-now.com",
             authMode = "BearerToken",
             credentials = new { bearerToken = "draft-secret-xyz" },
         });
