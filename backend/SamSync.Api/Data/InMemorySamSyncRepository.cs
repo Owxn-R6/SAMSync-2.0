@@ -567,11 +567,11 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
     public Task<IReadOnlyDictionary<string, long>?> GetDataVersionsAsync(CancellationToken ct = default)
         => Task.FromResult<IReadOnlyDictionary<string, long>?>(null);
 
-    public Task<IReadOnlyList<TimelineNote>> GetNotesAsync(string? entityType, string? entityId, CancellationToken ct = default)
+    public Task<IReadOnlyList<TimelineNote>> GetNotesAsync(string? entityType, IReadOnlyCollection<string>? entityIds, CancellationToken ct = default)
     {
         IEnumerable<TimelineNote> query = store.Notes;
         if (!string.IsNullOrWhiteSpace(entityType)) query = query.Where(n => n.EntityType == entityType);
-        if (!string.IsNullOrWhiteSpace(entityId)) query = query.Where(n => n.EntityId == entityId);
+        if (entityIds is not null) query = query.Where(n => entityIds.Contains(n.EntityId));
         return Task.FromResult<IReadOnlyList<TimelineNote>>(query.ToList());
     }
 

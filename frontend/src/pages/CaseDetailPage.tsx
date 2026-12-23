@@ -3,7 +3,7 @@ import { useUnsavedWarning } from '../hooks/useUnsavedWarning';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, RotateCcw, Save, Send, Trash2 } from 'lucide-react';
 import { useRole } from '../auth/RoleContext';
-import { useSamSyncData } from '../context/SamSyncDataContext';
+import { useRecordNotes, useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
 import { SupportCase } from '../types';
 import { CommentThread } from '../components/CommentThread';
@@ -29,6 +29,7 @@ export const CaseDetailPage: React.FC = () => {
   const navigate = useNavigate();
   const { cases, accounts, updateCase, deleteCase, notes, addNote, deleteNote, loadClosedCases, allCasesLoaded } =
     useSamSyncData();
+  useRecordNotes('Case', [id]);
 
   const source = cases.find((c) => c.id === id);
   const { draft, setDraft, dirty, setDirty, markSaved, changedElsewhere } = useRecordDraft(source);

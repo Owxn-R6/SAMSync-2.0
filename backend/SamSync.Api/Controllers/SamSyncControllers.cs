@@ -774,13 +774,20 @@ public sealed class PagesController(ISamSyncRepository repo) : ControllerBase
 [Authorize]
 public sealed class NotesController(ISamSyncRepository repo) : ControllerBase
 {
+    // Issue #181: the app asks per record, several at once: ?entityType=Renewal&entityId=a&entityId=b
+    public const int MaxRecordsPerRequest = 200;
+
     [HttpGet]
     [Revalidate]
     [Authorize(Policy = AuthorizationPolicies.NotesRead)]
-    public async Task<ActionResult<IEnumerable<TimelineNote>>> GetAll([FromServices] CachedLists lists, [FromQuery] string? entityType, [FromQuery] string? entityId, CancellationToken ct)
-        => Ok(entityType is null && entityId is null
+    public async Task<ActionResult<IEnumerable<TimelineNote>>> GetAll([FromServices] CachedLists lists, [FromQuery] string? entityType, [FromQuery] string[]? entityId, CancellationToken ct)
+    {
+        var ids = entityId is { Length: > 0 } ? entityId : null;
+        if (ids?.Length > MaxRecordsPerRequest) return BadRequest(new { error = $"Ask for at most {MaxRecordsPerRequest} records at a time." });
+        return Ok(entityType is null && ids is null
             ? await lists.GetAsync("notes", () => repo.GetNotesAsync(null, null, ct), ct)
-            : await repo.GetNotesAsync(entityType, entityId, ct));
+            : await repo.GetNotesAsync(entityType, ids, ct));
+    }
 
     [HttpPost]
     [Authorize(Policy = AuthorizationPolicies.NotesWrite)]

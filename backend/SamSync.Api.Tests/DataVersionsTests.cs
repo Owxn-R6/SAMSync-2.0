@@ -39,7 +39,7 @@ public sealed class DataVersionsTests
     [Fact]
     public async Task A_write_moves_only_the_lists_that_read_that_table_on_real_postgres()
     {
-        if (Server is null) return;
+        if (Server is null) { NotSkippedInCi(); return; }
         var name = $"samsync_test_{Guid.NewGuid():N}";
         var connection = new NpgsqlConnectionStringBuilder(Server) { Database = name, Pooling = false }.ConnectionString;
         await Execute(Server, $"CREATE DATABASE {name}");
@@ -77,7 +77,7 @@ public sealed class DataVersionsTests
     [Fact]
     public async Task The_list_cache_picks_up_a_change_from_another_writer_on_real_postgres()
     {
-        if (Server is null) return;
+        if (Server is null) { NotSkippedInCi(); return; }
         var name = $"samsync_test_{Guid.NewGuid():N}";
         var connection = new NpgsqlConnectionStringBuilder(Server) { Database = name, Pooling = false }.ConnectionString;
         await Execute(Server, $"CREATE DATABASE {name}");
@@ -112,6 +112,9 @@ public sealed class DataVersionsTests
             await Execute(Server, $"DROP DATABASE IF EXISTS {name} WITH (FORCE)");
         }
     }
+
+    // CI sets SAMSYNC_TEST_PG for this job; if that ever goes, fail there rather than pass without running
+    private static void NotSkippedInCi() => Assert.Null(Environment.GetEnvironmentVariable("GITHUB_ACTIONS"));
 
     private static async Task<IReadOnlyDictionary<string, long>> Versions(DbContextOptions<PlatformDbContext> options)
     {

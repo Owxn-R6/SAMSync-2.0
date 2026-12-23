@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ApiError,
   deleteWithFallback,
@@ -208,6 +208,7 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const isFirstRender = useRef(true);
   const olderCaseIds = useRef(new Set<string>());
   const [allCasesLoaded, setAllCasesLoaded] = useState(false);
+  const [notesEpoch, setNotesEpoch] = useState(0);
 
   useEffect(() => {
     if (authStatus !== 'authenticated' && !(authStatus === 'local_demo' && isLocalDevHost())) {
@@ -235,13 +236,12 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
         get<SupportCase[]>('cases', `/cases?closedSinceDays=${RECENT_CLOSED_DAYS}`),
         get<ServiceNowAccountMapping[]>('mappings', '/mappings'),
         get<AppUser[]>('users', '/users'),
-        get<TimelineNote[]>('notes', '/notes'),
       ]).then((settled) => {
         if (cancelled) return false;
         // One failed request no longer discards the others; a list not fetched (null) keeps what's there
         const ok = <T,>(r: PromiseSettledResult<{ data: T; fromApi: boolean } | null>, prev: T): T =>
           r.status === 'fulfilled' && r.value?.fromApi ? r.value.data : prev;
-        const [acc, ren, con, apr, prj, tsk, doc, cas, map, usr, nte] = settled;
+        const [acc, ren, con, apr, prj, tsk, doc, cas, map, usr] = settled;
         const failed =
           !isDemo && settled.some((r) => r.status === 'rejected' || (r.value !== null && !r.value.fromApi));
         const takeDocuments = doc.status === 'fulfilled' && Boolean(doc.value?.fromApi);
@@ -262,10 +262,11 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
               : prev.cases,
           mappings: ok(map, prev.mappings),
           users: ok(usr, prev.users),
-          notes: ok(nte, prev.notes),
         }));
         setLoadError(failed ? (hasLoaded.current ? 'refresh' : 'load') : null);
         setLoading(false);
+        // Notes are loaded per record by the pages showing them (useRecordNotes): have them reload theirs
+        if (background && (!only || only.has('notes'))) setNotesEpoch((e) => e + 1);
         return failed;
       });
     };
@@ -769,6 +770,33 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
     setData((prev) => ({ ...prev, mappings: prev.mappings.filter((m) => m.id !== mappingId) }));
   };
 
+  // Issue #181: replaces what's held for these records with the API's answer
+  const loadNotes = useCallback(
+    async (entityType: string, entityIds: string[]) => {
+      const ids = new Set(entityIds);
+      try {
+        const parts = await Promise.all(
+          // The API takes up to 200 records a request
+          Array.from({ length: Math.ceil(entityIds.length / 200) }, (_, i) => {
+            const query = entityIds.slice(i * 200, i * 200 + 200).map((id) => `&entityId=${encodeURIComponent(id)}`).join('');
+            return fetchWithFallback<TimelineNote[]>(`/notes?entityType=${encodeURIComponent(entityType)}${query}`, role, []);
+          })
+        );
+        if (parts.some((p) => !p.fromApi)) return;
+        setData((prev) => ({
+          ...prev,
+          notes: [
+            ...parts.flatMap((p) => p.data),
+            ...prev.notes.filter((n) => !(n.entityType === entityType && ids.has(n.entityId))),
+          ],
+        }));
+      } catch {
+        if (hasLoaded.current) setLoadError('refresh');
+      }
+    },
+    [role]
+  );
+
   const addNote = async (note: TimelineNote) => {
     const res = await postWithFallback<TimelineNote, TimelineNote>('/notes', role, note, () => note);
     setData((prev) => ({ ...prev, notes: [res.data, ...prev.notes] }));
@@ -808,6 +836,8 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
         loading,
         loadError,
         retryLoad: () => loadRef.current(),
+        loadNotes,
+        notesEpoch,
         addAccount,
         updateAccount,
         setAccountRetired,
