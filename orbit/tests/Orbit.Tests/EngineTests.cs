@@ -58,6 +58,13 @@ static class EngineTests
         Check("every device on an older agent is counted", Json.Str(old, "text").StartsWith("200 devices ") && Json.Str(old, "title").StartsWith("Upgrade 200 devices "));
         Check("one version behind still loses only half the points", Convert.ToDouble(part["got"]) == 9.4);
 
+        // Issue #422: each Extender carries its RAG for the pages; a switched-off one is red but still left out of the score
+        var ago = DateTime.UtcNow.AddHours(-1).ToString("O");
+        var ex = TechHealth.Score(With("total", 10, "reporting", 10, "extenders", new object[] { With("name", "A", "status", "Running", "lastHeartbeat", ago), With("name", "B", "status", "Running with warning", "lastHeartbeat", ago), With("name", "C", "disabled", true) }),
+            70, TechHealth.Judge(new[] { With() }), new string[0], life, DateTime.UtcNow);
+        Check("each Extender has its state: green, amber, and red when switched off", string.Join(",", Json.List(ex, "extenders").Select(e => Json.Str(e, "state"))) == "green,amber,red"
+            && Json.Str(Json.List(ex, "parts").First(p => Json.Str(p, "key") == "extenders"), "note") == "1 of 2 not running properly");
+
         // Issue #24: live scores come from the real readings only. The sample tech-health.json has a Wide World Importers on an 85% target
         // and most of its devices on 26.1, which would have cost a 7.4 customer its agent points
         var now = DateTime.UtcNow;

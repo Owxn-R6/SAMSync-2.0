@@ -259,7 +259,8 @@ public class SnowAtlas : IDisposable
                 var beat = Json.Dict(x, "lastHeartbeat"); string at = Json.Str(beat, "timestamp"), title = NameOf(apps, Json.Str(x, "identityId"));
                 var release = Regex.Match(Json.Str(beat, "version").Trim(), @"^\d+\.\d+(\.\d+)?"); DateTime when;
                 if (DateTime.TryParse(at, CultureInfo.InvariantCulture, DateTimeStyles.None, out when) && when.Year < 2000) at = null;   // "never" comes back as year 1
-                return new Dictionary<string, object> { { "name", title == "" ? "Extender" : title }, { "disabled", Json.Bool(x, "disabled") }, { "status", Json.Str(beat, "status") }, { "release", release.Success ? release.Value : null }, { "lastHeartbeat", at } };
+                return new Dictionary<string, object> { { "name", title == "" ? "Extender" : title }, { "disabled", Json.Bool(x, "disabled") }, { "status", Json.Str(beat, "status") }, { "release", release.Success ? release.Value : null }, { "lastHeartbeat", at },
+                    { "state", TechHealth.ExtenderState(Json.Str(beat, "status"), at, Json.Bool(x, "disabled"), now) } };
             }).ToList();
         });
         s["latestExtender"] = null;

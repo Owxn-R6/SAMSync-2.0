@@ -821,6 +821,8 @@ export interface SnowAtlasExtender {
   release: string | null;
   lastHeartbeat: string | null;
   disabled: boolean;
+  /** RAG the connector worked out when it read Snow Atlas (TechHealth.ExtenderState). Missing on older readings. */
+  state?: 'green' | 'amber' | 'red' | null;
 }
 
 export interface SnowAtlasConnector {

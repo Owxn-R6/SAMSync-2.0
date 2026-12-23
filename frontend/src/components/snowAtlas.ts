@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { fetchWithFallback } from '../api/client';
-import { RoleName, SnowAtlasSummary } from '../types';
+import { RoleName, SnowAtlasExtender, SnowAtlasSummary } from '../types';
 
 // Loading the account's latest Snow Atlas reading (SnowAtlasCard shows it)
 
@@ -40,4 +40,13 @@ export function atlasTime(value: string | null): string | null {
     minute: '2-digit',
     timeZone: 'UTC',
   });
+}
+
+/** An Extender's state as a badge colour and words, so it never relies on colour alone.
+ * KEEP IN STEP: HealthWords in SnowAtlasHealthAdapter.cs and TH_HOST in ORBIT's technical-health.js. */
+export function extenderHealth(state: SnowAtlasExtender['state']): { badge: string; label: string } {
+  if (state === 'green') return { badge: 'badge-green', label: 'Running' };
+  if (state === 'amber') return { badge: 'badge-amber', label: 'Running with errors' };
+  if (state === 'red') return { badge: 'badge-red', label: 'Not running' };
+  return { badge: 'badge-gray', label: 'Health not known yet' };
 }
