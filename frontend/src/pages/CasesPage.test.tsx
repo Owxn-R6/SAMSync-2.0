@@ -28,7 +28,7 @@ const data = {
   ],
 };
 vi.mock('../context/SamSyncDataContext', () => ({ useSamSyncData: () => data }));
-vi.mock('../auth/RoleContext', () => ({ useRole: () => ({ user: { id: 'u1' } }) }));
+vi.mock('../auth/RoleContext', () => ({ useRole: () => ({ user: { id: 'u1' }, can: () => false }) }));
 
 const { CasesPage } = await import('./CasesPage');
 
