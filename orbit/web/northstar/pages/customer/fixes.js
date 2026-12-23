@@ -52,5 +52,7 @@ function whyThem(c, hot) {
   if (h && (hot || !f)) return say;
   return f ? fixWrong(f, c.th) : scored(c) ? 'Nothing to fix' : inSetup(c) ? 'Being set up' : 'No health score yet';
 }
+// Their score as a short glowing bar and a lit pill, both in the colour of their health. Nothing when they haven't been measured
+const scoreBar = (c) => (scored(c) ? `<span class="cl-bar"><span class="hbar"><i class="fill ${thBand(c.th)}" style="width:${c.th.score}%"></i></span>${thScore(c.th)}</span>` : '');
 // A customer in a short list: their name, one reason, one number. Nothing else (22 Dec 2026: "clean, not messy")
-const fewRow = (c, why = whyThem(c), num = scored(c) ? thScore(c.th) : '') => `<button class="cl-row" style="--av:${avCol(c.n)}" data-c="${E(c.n)}" data-open="1">${custBadge(c)}<span class="cl-why"><span><b>${E(c.n)}</b>${hotTag(c)}</span><small>${E(why)}</small></span>${num}<span class="chev">›</span></button>`;
+const fewRow = (c, why = whyThem(c), num = scoreBar(c)) => `<button class="cl-row" style="--av:${avCol(c.n)}" data-c="${E(c.n)}" data-open="1">${custBadge(c)}<span class="cl-why"><span><b>${E(c.n)}</b>${hotTag(c)}</span><small>${E(why)}</small></span>${num}<span class="chev">›</span></button>`;

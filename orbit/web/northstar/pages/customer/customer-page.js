@@ -9,10 +9,10 @@
    Somebody still being set up has their own page: setupPage in in-setup.js. So does a managed customer opened from SAM Intelligence: svPage in teams/sam-intelligence/service-page.js.
    CAREFUL: c.th is empty for a customer ORBIT hasn't measured, and c.th.score can be empty when too little of it could be read. scored(c) checks both */
 
-// What's open on the page: n whose page · tab · ticks the jobs ticked, by key · fix the job that's open · folds the folds that are open
+// What's open on the page: n whose page · tab · ticks the jobs ticked, by key · fix the job that's open · folds the folds that are open (how the score is made up starts open, so its bars can be seen)
 // · hist their saved scores, once they've been fetched, asked and miss while that's happening or didn't work, told everything that happened is showing (all three in trail.js).
 // It starts again for each customer: go() in motion.js empties it whenever the customer changes
-const custView = () => (S.cv && S.cv.n === S.cust ? S.cv : (S.cv = { n: S.cust, tab: 'fix', ticks: [], fix: null, folds: [], hist: null }));
+const custView = () => (S.cv && S.cv.n === S.cust ? S.cv : (S.cv = { n: S.cust, tab: 'fix', ticks: [], fix: null, folds: ['made'], hist: null }));
 const CTABS = [['fix', 'What to fix', (c) => fixTab(c)], ['trail', 'How it got here', (c) => trailTab(c)], ['teams', 'Every team', (c) => teamsTab(c)], ['who', 'People', (c) => whoTab(c)]];
 // Every team only makes sense for somebody who can see more than one
 const custTabs = () => CTABS.filter(([k]) => k !== 'teams' || seen().length > 1);
