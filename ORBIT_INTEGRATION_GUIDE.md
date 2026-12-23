@@ -131,10 +131,8 @@ SAMSync 2.0/
 │   └── apply-db.ps1                             # Applies 001..005 via psql or az postgres flexible-server execute
 └── infra/
     ├── main.bicep                               # Full Azure ACA + Postgres 16 + Blob + Log Analytics (+ Enterprise flags + n8n)
-    ├── dev-free.bicepparam                      # $0 Dev Essentials profile (uksouth, scale-to-zero, VPN allowlist, n8n enabled)
-    ├── enterprise.bicepparam                    # Prod promotion profile (ACR, Service Bus, Key Vault, Private Endpoints)
-    ├── deploy-dev.ps1                           # Interactive Bicep what-if + deploy for dev-free
-    ├── deploy-n8n-dev.ps1                       # Targeted n8n deployment/sync script (PS 5.1 safe)
+    ├── env/{dev,test,prod}.bicepparam            # One parameter file per environment
+    ├── deploy.ps1                               # The only deploy path: preview, release, rollback command
     ├── rollback-dev.ps1                         # Container revision rollback script
     └── README_AZURE_DEV.md
 ```
@@ -177,7 +175,7 @@ SAMSync 2.0/
 
 ### 2.4 Azure Infrastructure (`infra/`) & CI/CD
 
-- **Dev Essentials Stack (`infra/dev-free.bicepparam` + `infra/main.bicep`):**
+- **Dev Essentials Stack (`infra/env/dev.bicepparam` + `infra/main.bicep`):**
   - Resource Group: `rg-samsync-orbit-dev` in `uksouth`
   - ACA Environment: `cae-samsyncorbit-dev` (Consumption workload profile, `minReplicas = 0` scale-to-zero)
   - Existing ACA Apps:
@@ -192,7 +190,6 @@ SAMSync 2.0/
   - `mi-orbit-api-${environmentName}` (`miOrbitApi`) User-Assigned Managed Identity is **already provisioned**.
   - `orbit-attachments` and `generated-files` Blob containers are **already provisioned**.
   - `Storage Blob Data Contributor` RBAC role assignment (`orbitBlobRole`) for `miOrbitApi` is **already provisioned**.
-- **Enterprise Flags (`infra/enterprise.bicepparam`):** `enableAcr`, `enableServiceBus` (`notifications-dispatch`, `automations-trigger`), `enableKeyVault`, `enablePrivateEndpoints`, `Standard_D2ds_v4`, `minReplicas = 1`.
 - **CI/CD (`.github/workflows/build-containers.yml`):** Builds and pushes `samsync-api`, `samsync-notifications`, `samsync-automation`, and `samsync-site` to `ghcr.io/owxn-r6/*` on push to `main` or `workflow_dispatch`.
 
 ---
@@ -325,7 +322,7 @@ All 5 `orbit.*` tables **already exist** in `db/002_init_40_tables.sql` (`engage
 ### 4.4 Branch, Container Tag & Dev Security Rules
 
 - **Never overwrite `:latest` from `SAMSync-Orbit-Combi`:** Until `SAMSync-Orbit-Combi` is merged to `main`, `.github/workflows/build-containers.yml` must tag integration builds with branch-scoped tags (e.g. `orbit-combi` and `sha-<short>`) so live `main` containers (`samsync-api:latest`, `samsync-site:latest`, etc.) are never disrupted.
-- **Dev Data Hygiene:** Keep synthetic/demo data in `rg-samsync-orbit-dev` until promoted to Softcat's Enterprise subscription (`enterprise.bicepparam`).
+- **Dev Data Hygiene:** Keep synthetic/demo data in `rg-samsync-orbit-dev` until promoted to Softcat's Enterprise subscription.
 - **VPN Restriction:** Any external-facing ORBIT Container App (`ca-orbit-site-{env}`) must apply the same `ipSecurityRestrictions` (`allowedClientIp`) pattern used on `ca-samsync-site-{env}` and `ca-n8n-{env}`.
 - **Windows PowerShell 5.1:** Use `npm.cmd` (not `npm`) in PowerShell if execution policy blocks `.ps1` wrappers, and keep deploy scripts compatible with Windows PowerShell 5.1.
 
@@ -348,7 +345,7 @@ Read these baseline files before writing code:
 - `backend/SamSync.Api/Program.cs`, `Auth/SignedCookieAuthHandler.cs` (cookie format in `SamSyncOrbit.Auth/SessionCookie.cs`), `Controllers/NotificationsController.cs`, `Services/NotifyingOutboxMessageBus.cs`
 - `backend/SamSync.Automation/AutomationBootstrap.cs` & `ScheduledAutomationWorker.cs`
 - `db/001_schemas_and_roles.sql`, `db/002_init_40_tables.sql`, `db/006_automation_rules.sql`
-- `infra/main.bicep` & `infra/dev-free.bicepparam`
+- `infra/main.bicep` & `infra/env/dev.bicepparam`
 
 ### Step 2 — Create `backend/Orbit.Api` (.NET 8 Web API)
 
@@ -415,7 +412,7 @@ Read these baseline files before writing code:
 
 Update `infra/main.bicep` cleanly **without altering any existing SAMSync resources**:
 
-1. **Add parameters** (safe defaults so existing `deploy-dev.ps1` runs keep working):
+1. **Add parameters** (safe defaults so existing deploys keep working):
    ```bicep
    @description('Feature flag: deploy parallel ORBIT API and Site Container Apps')
    param enableOrbit bool = false
@@ -442,7 +439,7 @@ Update `infra/main.bicep` cleanly **without altering any existing SAMSync resour
 5. **Add outputs:** `orbitSiteUrl` and `orbitApiInternalFqdn`.
 6. **Verify zero conflict before deploying:**
    ```powershell
-   .\infra\deploy-dev.ps1 -WhatIfOnly
+   .\infra\deploy.ps1 -Environment dev -ImageTag <tag> -Infrastructure
    ```
    Confirm `what-if` shows **Create** only for `ca-orbit-api-dev` / `ca-orbit-site-dev` (and at most `Modify` on `ca-auto-engine-dev` env vars), with **zero Delete/Recreate** on `ca-samsync-api-dev`, `ca-samsync-site-dev`, `ca-notify-engine-dev`, `ca-n8n-dev`, Postgres, or Storage.
 
@@ -465,7 +462,7 @@ cd orbit-frontend; npm.cmd ci; npm.cmd run build; cd ..
 .\db\apply-db.ps1 -PostgresServerName "<your-postgres-server-name>"
 
 # 4. Preview Bicep changes before deploying parallel ORBIT containers
-.\infra\deploy-dev.ps1 -WhatIfOnly
+.\infra\deploy.ps1 -Environment dev -ImageTag <tag> -Infrastructure
 ```
 
 Before opening a Pull Request from `SAMSync-Orbit-Combi` -> `main`, verify:
