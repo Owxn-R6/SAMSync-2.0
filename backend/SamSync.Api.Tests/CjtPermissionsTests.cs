@@ -88,7 +88,7 @@ public sealed class CjtPermissionsTests(WebApplicationFactory<Program> factory) 
         Assert.Contains(await cjt.GetFromJsonAsync<List<Account>>("/api/accounts"), a => a.Id == "acc-001" && a.IsRetired);
         Assert.Equal(HttpStatusCode.OK, (await cjt.PostAsync("/api/accounts/acc-001/reinstate", null)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await cjt.DeleteAsync("/api/accounts/acc-001")).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await cjt.GetAsync("/api/notifications/engine/status")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await cjt.GetAsync("/api/calendar/rules")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await Client(Roles.ReadOnly).PutAsJsonAsync("/api/accounts/acc-001", account)).StatusCode);
     }
 }
