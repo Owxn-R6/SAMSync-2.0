@@ -54,7 +54,7 @@ flowchart TB
         pg["Azure PostgreSQL 16 Flexible Server (samsync_orbit_{env} | Schemas: shared, samsync, orbit, platform)"]
         blob["Azure Blob Storage (samsync-docs, samsync-imports, orbit-attachments, generated-files)"]
         logs["Log Analytics Workspace (log-samsyncorbit-{env})"]
-        ent["Enterprise Promotion Only: Azure Service Bus + Key Vault + ACR + Private Endpoints"]
+        ent["Enterprise Promotion Only: Key Vault"]
     end
 
     users -->|"HTTPS (VPN Allowlist)"| samsync_site

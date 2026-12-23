@@ -276,7 +276,7 @@ export const RELEASE_NOTES: ReleaseNote[] = [
   { status: 'Pending release', title: 'Stronger sign-in tokens and admin requests', detail: 'Each kind of token is signed with its own key, and Admin console changes require a request header. Reload any open console after deploying.' },
   { status: 'Pending release', title: 'Error screen and unsaved-changes warning', detail: 'A "Something went wrong" screen with Reload, a warning before closing a tab with unsaved changes, and clearer copy and attach buttons.' },
   { status: 'Pending release', title: 'Comment times and case number', detail: 'Comment times show in your local time, and a case has a button to copy its number.' },
-  { status: 'Pending release', title: 'Monitoring', detail: 'Azure alerts, a warning before the daily log cap (0.5 GB in dev) and an Application Insights resource. No app telemetry is sent to it yet.' },
+  { status: 'Pending release', title: 'Monitoring', detail: 'Azure alerts and a warning before the daily log cap (0.5 GB in dev). No app telemetry yet: the unused Application Insights resource was removed.' },
   { status: 'Pending release', title: 'Engines and deploy scripts', detail: 'The automation and notification engines can run as several replicas, and deploy scripts pass secrets to az through short-lived files.' },
   { status: 'Released', title: 'AI case summaries and categories', detail: 'Optional, controlled from the Admin console Overview with a daily limit.' },
   { status: 'Released', title: 'Live / demo data switch', detail: 'Demo data lives in a separate database.' },

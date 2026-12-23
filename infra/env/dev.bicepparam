@@ -14,8 +14,6 @@ param enableOrbit = true
 param enableAdminConsole = true
 param enableFlexeraJobs = true
 param enableVisualWorkflow = false
-param enableAcr = false
-param enableServiceBus = false
 param enableKeyVault = false
 
 // Secrets and live-only settings come from environment variables that infra/deploy.ps1 fills from the running
