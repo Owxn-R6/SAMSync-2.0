@@ -7,7 +7,7 @@ using SamSyncOrbit.SharedData.Messaging;
 
 namespace SamSync.Automation;
 
-public sealed class ScheduledAutomationWorker(
+public sealed partial class ScheduledAutomationWorker(
     IServiceScopeFactory scopeFactory,
     IHttpClientFactory httpClientFactory,
     IConfiguration configuration,
@@ -24,11 +24,16 @@ public sealed class ScheduledAutomationWorker(
     {
         await Task.Delay(TimeSpan.FromSeconds(3), stoppingToken);
 
+        var nextSchedule = DateTimeOffset.MinValue;
         while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
-                await RunDueScheduledRulesAsync(stoppingToken);
+                if (DateTimeOffset.UtcNow >= nextSchedule)
+                {
+                    nextSchedule = DateTimeOffset.UtcNow.AddSeconds(60);
+                    await RunDueScheduledRulesAsync(stoppingToken);
+                }
             }
             catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
             {
@@ -37,7 +42,17 @@ public sealed class ScheduledAutomationWorker(
 
             try
             {
-                await Task.Delay(TimeSpan.FromSeconds(60), stoppingToken);
+                await DispatchAppEventsAsync(stoppingToken);
+            }
+            catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
+            {
+                logger.LogError(ex, "Error dispatching app events to event rules.");
+            }
+
+            try
+            {
+                // Events are looked at more often than schedules, so an event rule acts within seconds
+                await Task.Delay(TimeSpan.FromSeconds(15), stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -46,11 +61,16 @@ public sealed class ScheduledAutomationWorker(
         }
     }
 
+    // Set once the schema and built-in rules are in place: the DDL and GRANTs are not repeated on every run and request
+    private volatile bool _bootstrapped;
+
     public async Task EnsureBootstrappedAsync(CancellationToken ct)
     {
+        if (_bootstrapped) return;
         using var scope = scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
         await AutomationBootstrap.EnsureSchemaAndSeedAsync(db, logger, ct, jobLock);
+        _bootstrapped = true;
     }
 
     public async Task RunDueScheduledRulesAsync(CancellationToken ct)
@@ -61,7 +81,7 @@ public sealed class ScheduledAutomationWorker(
 
         using var scope = scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
-        await AutomationBootstrap.EnsureSchemaAndSeedAsync(db, logger, ct, jobLock);
+        await EnsureBootstrappedAsync(ct);
 
         var now = DateTimeOffset.UtcNow;
         var scheduledRules = await db.AutomationRules.AsNoTracking()
@@ -88,7 +108,7 @@ public sealed class ScheduledAutomationWorker(
     {
         using var scope = scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
-        await AutomationBootstrap.EnsureSchemaAndSeedAsync(db, logger, ct, jobLock);
+        await EnsureBootstrappedAsync(ct);
 
         var matchingRule = await db.AutomationRules.AsNoTracking()
             .FirstOrDefaultAsync(r => r.JobKey == jobName, ct);
@@ -144,22 +164,39 @@ public sealed class ScheduledAutomationWorker(
         }
     }
 
-    public async Task<PlatformAutomationJobRun> RunRuleAsync(Guid ruleId, string triggerSource, CancellationToken ct)
+    public async Task<PlatformAutomationJobRun> RunRuleAsync(Guid ruleId, string triggerSource, CancellationToken ct, RuleRecord? record = null)
     {
         await using var turn = await jobLock.AcquireAsync(RunLock, wait: true, ct);
-        return await RunRuleLockedAsync(ruleId, triggerSource, ct);
+        return await RunRuleLockedAsync(ruleId, triggerSource, ct, record);
     }
 
-    private async Task<PlatformAutomationJobRun> RunRuleLockedAsync(Guid ruleId, string triggerSource, CancellationToken ct)
+    /// <param name="depth">How many rule runs led here (issue #30), so chains of rules stop at AppEvents.MaxDepth.</param>
+    private async Task<PlatformAutomationJobRun> RunRuleLockedAsync(Guid ruleId, string triggerSource, CancellationToken ct, RuleRecord? record = null, int depth = 0)
     {
         using var scope = scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
-        var bus = scope.ServiceProvider.GetRequiredService<IMessageBus>();
+        try
+        {
+            return await RunRuleWithAsync(db, scope.ServiceProvider.GetRequiredService<IMessageBus>(), scope.ServiceProvider, ruleId, triggerSource, record, depth, ct);
+        }
+        finally
+        {
+            // The context goes back to a pool
+            db.AutomationRuleId = null;
+            db.AutomationDepth = 0;
+        }
+    }
 
-        await AutomationBootstrap.EnsureSchemaAndSeedAsync(db, logger, ct, jobLock);
+    private async Task<PlatformAutomationJobRun> RunRuleWithAsync(
+        PlatformDbContext db, IMessageBus bus, IServiceProvider services, Guid ruleId, string triggerSource, RuleRecord? record, int depth, CancellationToken ct)
+    {
+        await EnsureBootstrappedAsync(ct);
 
         var rule = await db.AutomationRules.FirstOrDefaultAsync(r => r.Id == ruleId, ct)
             ?? throw new KeyNotFoundException($"Automation rule '{ruleId}' was not found.");
+        // Events raised by what this run changes carry the rule, so it never starts itself again
+        db.AutomationRuleId = rule.Id;
+        db.AutomationDepth = depth + 1;
 
         var run = new PlatformAutomationJobRun
         {
@@ -181,12 +218,13 @@ public sealed class ScheduledAutomationWorker(
 
             var (summary, publishedNotification) = rule.IsBuiltIn
                 ? await ExecuteBuiltInHandlerAsync(rule.JobKey, run.Id, rule.ConditionsJson, db, bus, ct)
-                : await ExecuteCustomActionsAsync(rule, run.Id, db, bus, ct, services: scope.ServiceProvider);
+                : await ExecuteCustomActionsAsync(rule, run.Id, db, bus, ct, services: services, record: record);
 
             var now = DateTimeOffset.UtcNow;
             run.Status = "Succeeded";
             run.FinishedAt = now;
-            run.SummaryJson = JsonSerializer.Serialize(summary, JsonOptions);
+            // Which record, never its fields: they may hold personal data
+            run.SummaryJson = JsonSerializer.Serialize(record is null ? summary : new { record.EventType, recordId = record.EntityId, result = summary }, JsonOptions);
 
             rule.LastRunAt = now;
             rule.LastRunStatus = "Succeeded";
@@ -577,12 +615,17 @@ public sealed class ScheduledAutomationWorker(
         IMessageBus bus,
         CancellationToken ct,
         RuleSubject? subject = null,
-        IServiceProvider? services = null)
+        IServiceProvider? services = null,
+        RuleRecord? record = null)
     {
         var actionResults = new List<object>();
         var publishedNotification = false;
 
-        using var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(rule.ActionsJson) ? "[]" : rule.ActionsJson);
+        var actionsJson = string.IsNullOrWhiteSpace(rule.ActionsJson) ? "[]" : rule.ActionsJson;
+        // Issue #30: {{customer}}, {{caseNumber}}... from the record the run is about, whose case or customer the record actions change
+        subject ??= record?.Subject;
+        if (record is not null) actionsJson = InboundPayload.Render(actionsJson, record.Values);
+        using var doc = JsonDocument.Parse(actionsJson);
         if (doc.RootElement.ValueKind == JsonValueKind.Array)
         {
             foreach (var actionEl in doc.RootElement.EnumerateArray())

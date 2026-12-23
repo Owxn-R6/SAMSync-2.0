@@ -78,9 +78,11 @@ public static partial class InboundPayload
     }
 
     /// <summary>The actions with {{payload.x}} filled into each title and message. One pass: values are never re-read.</summary>
-    public static string Render(string actionsJson, JsonElement? payload)
+    public static string Render(string actionsJson, JsonElement? payload) => Render(actionsJson, Values(payload));
+
+    /// <summary>The actions with {{field}} filled into each title and message (issue #30: event rules use the record's fields).</summary>
+    public static string Render(string actionsJson, IReadOnlyDictionary<string, object?> values)
     {
-        var values = Values(payload);
         var actions = JsonNode.Parse(actionsJson)!.AsArray();
         foreach (var action in actions.OfType<JsonObject>())
         {
@@ -95,6 +97,6 @@ public static partial class InboundPayload
         return actions.ToJsonString();
     }
 
-    [GeneratedRegex(@"\{\{\s*(payload\.[^{}\s]+)\s*\}\}")]
+    [GeneratedRegex(@"\{\{\s*([A-Za-z][^{}\s]*)\s*\}\}")]
     private static partial Regex Placeholder();
 }
