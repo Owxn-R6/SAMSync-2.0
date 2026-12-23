@@ -393,7 +393,7 @@ export const RuleBuilder: React.FC<Props> = ({ rule, onClose, onSaved, onToast }
                 <div className="form-grid" style={{ marginTop: 10 }}>
                   {has('mark_expired_renewals') && (
                     <label>
-                      <input type="checkbox" checked={form.options.includeAccountRollup !== false} onChange={(e) => option('includeAccountRollup', e.target.checked)} /> Also update account renewal dates and device counts
+                      <input type="checkbox" checked={form.options.includeAccountRollup !== false} onChange={(e) => option('includeAccountRollup', e.target.checked)} /> Also update account next renewal dates
                     </label>
                   )}
                   {has('project_chaser') && (

@@ -32,6 +32,10 @@ export interface Account {
   renewalDate?: string;
   /** Empty (null) until someone fills it in (issue #435). */
   deviceCount: number | null;
+  /** Read-only. 'SnowAtlas' when the count was filled from Snow Atlas; empty when typed by hand. */
+  deviceCountSource?: string | null;
+  /** Read-only. When the count was last set (ISO 8601). */
+  deviceCountSetAt?: string | null;
   serviceNowId?: string;
   isHotCustomer: boolean;
   hotEscalationLevel?: string;
@@ -104,6 +108,10 @@ export interface AccountProduct {
   passedAggregationTest: boolean;
   passedPortalTest: boolean;
   testingNote: string;
+  /** Read-only. 'SnowAtlas' for a product made from a Snow Atlas licence. */
+  source?: string | null;
+  /** Read-only. When the licence stopped appearing in Snow Atlas (ISO 8601). */
+  endedAt?: string | null;
 }
 
 export interface RenewalProductAllocation {

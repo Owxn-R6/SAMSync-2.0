@@ -177,6 +177,8 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
         {
             e.ToTable("account_products", "shared");
             e.HasKey(x => x.Id);
+            // Mapped so one SaveChanges can insert a new catalogue product and its account product in the right order
+            e.HasOne<SharedProduct>().WithMany().HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<SharedAccountRenewal>(e =>
@@ -190,6 +192,8 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
         {
             e.ToTable("renewal_products", "shared");
             e.HasKey(x => new { x.RenewalId, x.AccountProductId });
+            e.HasOne<SharedAccountRenewal>().WithMany().HasForeignKey(x => x.RenewalId);
+            e.HasOne<SharedAccountProduct>().WithMany().HasForeignKey(x => x.AccountProductId);
         });
 
         modelBuilder.Entity<SharedCase>(e =>

@@ -128,6 +128,11 @@ while ($l.IsListening) {
             lastSettingsTest = (& $iso $now.AddHours(-[double]$_.lastSyncHours)); aggregationStatusMessage = [string]$_.message } } })
       Send-Json $ctx @{ items = $co }; continue
     }
+    if ($path -eq '/api/sam/platform/v1/licenses') {
+      $li = @($t.licences | Where-Object { $_ } | ForEach-Object { [ordered]@{ licenseKey = $_.ref; productName = $_.product; quantity = [int]$_.quantity
+          startDate = $now.AddDays(-[double]$_.startedDaysAgo).ToString('yyyy-MM-dd'); endDate = $now.AddDays([double]$_.endsInDays).ToString('yyyy-MM-dd') } })
+      Send-Json $ctx @{ items = $li }; continue
+    }
     if ($path -match '^/api/sam/containers/health/v1/connectors/(.+)$') {
       $cid = [uri]::UnescapeDataString($Matches[1]); $c = $t.containers | Where-Object { "cid-$($_.name)" -eq $cid } | Select-Object -First 1
       if ($c) { Send-Json $ctx @{ status = $c.status } } else { Send-Json $ctx @{ error = 'not found' } 404 }; continue

@@ -106,6 +106,10 @@ public class MadeUpAtlas : HttpMessageHandler
             return Make("items", Json.List(t, "connectors").Select(x => Make("id", "con-" + Json.Str(x, "name"), "name", Json.Str(x, "name"), "connectorType", Json.Str(x, "type"),
                 "status", Make("settingsStatus", (int)Number(x, "settings"), "aggregationStatus", (int)Number(x, "sync"), "lastAggregation", ago(Number(x, "lastSyncHours")),
                     "lastSettingsTest", ago(Number(x, "lastSyncHours")), "aggregationStatusMessage", Json.Str(x, "message")))).ToList());
+        // Each licence's dates are counted from now, so the made-up ones never all run out
+        if (path == SnowAtlas.LicencesPath)
+            return Make("items", Json.List(t, "licences").Select(x => Make("licenseKey", Json.Str(x, "ref"), "productName", Json.Str(x, "product"), "quantity", (int)Number(x, "quantity"),
+                "startDate", now.AddDays(-Number(x, "startedDaysAgo")).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), "endDate", now.AddDays(Number(x, "endsInDays")).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))).ToList());
         const string container = "/api/sam/containers/health/v1/connectors/";
         var one = path.StartsWith(container) ? Json.List(t, "containers").FirstOrDefault(x => "cid-" + Json.Str(x, "name") == Uri.UnescapeDataString(path.Substring(container.Length))) : null;
         if (one != null) return Make("status", Json.Str(one, "status"));

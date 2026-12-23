@@ -72,7 +72,7 @@ public static class AutomationBootstrap
             {
                 Id = Guid.NewGuid(),
                 Name = "Renewal Expiry & Account Rollup",
-                Description = "Marks past-due active renewals as expired, recalculates account next-renewal dates and device counts, and alerts Leads/Admins.",
+                Description = "Marks past-due active renewals as expired, recalculates account next-renewal dates, and alerts Leads/Admins.",
                 TargetApp = "samsync",
                 JobKey = "renewals.expiry_check",
                 TriggerType = "Schedule",

@@ -38,6 +38,8 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
     public Task<Account> CreateAccountAsync(Account account, string actorEmail, CancellationToken ct = default)
     {
         account.Id = string.IsNullOrWhiteSpace(account.Id) ? $"acc-{Guid.NewGuid():N}"[..12] : account.Id;
+        account.DeviceCountSource = null;
+        account.DeviceCountSetAt = account.DeviceCount is null ? null : DateTimeOffset.UtcNow.ToString("o");
         store.Accounts.Insert(0, account);
         ApplyHotChange(account, actorEmail);
         return Task.FromResult(account);
@@ -57,6 +59,10 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         updated.CjtContact = current.CjtContact;
         updated.AccountManagerSetLocallyAt = (current.AccountManager ?? string.Empty).Trim() != (updated.AccountManager ?? string.Empty).Trim()
             ? DateTimeOffset.UtcNow.ToString("o") : current.AccountManagerSetLocallyAt;
+        // Same rule as PostgresSamSyncRepository: a hand edit clears the Snow Atlas source
+        var handEdited = current.DeviceCount != updated.DeviceCount;
+        updated.DeviceCountSource = handEdited || updated.DeviceCount is null ? null : current.DeviceCountSource;
+        updated.DeviceCountSetAt = updated.DeviceCount is null ? null : handEdited ? DateTimeOffset.UtcNow.ToString("o") : current.DeviceCountSetAt;
         ApplyHotChange(updated, actorEmail);
         store.Accounts[idx] = updated;
         return Task.FromResult<Account?>(updated);
@@ -442,6 +448,8 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         product.Id = $"ap-{Guid.NewGuid():N}"[..12];
         product.AccountName = account.Name;
         product.ProductName = product.ProductName.Trim();
+        product.Source = null;
+        product.EndedAt = null;
         store.AccountProducts.Insert(0, product);
         return Task.FromResult(new AccountProductMutationResult(AccountItemMutationStatus.Success, product));
     }
@@ -455,6 +463,8 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         updated.AccountId = existing.AccountId;
         updated.AccountName = existing.AccountName;
         updated.ProductName = updated.ProductName.Trim();
+        updated.Source = existing.Source;
+        updated.EndedAt = existing.EndedAt;
         store.AccountProducts[idx] = updated;
         return Task.FromResult(new AccountProductMutationResult(AccountItemMutationStatus.Success, updated));
     }

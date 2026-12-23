@@ -169,8 +169,14 @@ public class SnowAtlas : IDisposable
         return Items(Get("/api/appmanagement/tenants/" + TenantPath + "/clients")).Where(x => { string t = Json.Str(x, "applicationType"); return t == "" || t == "0" || Same(t, "extender"); }).ToList();
     }
     List<Dictionary<string, object>> Connectors() { return Items(Get("/api/saas/system-management/v1/connectors")); }
+    // The customer's own Snow Atlas platform licences, for SAMSync's account products (issue #435).
+    // CAREFUL: this address isn't in Flexera's published API yet; check it against their API docs before real tenants are switched on
+    public const string LicencesPath = "/api/sam/platform/v1/licenses";
+    List<Dictionary<string, object>> Licences() { return Items(Get(LicencesPath)); }
     string ContainerHealth(Dictionary<string, object> app) { return Json.Str(Get("/api/sam/containers/health/v1/connectors/" + Uri.EscapeDataString(Json.Str(app, "clientId"))) as Dictionary<string, object>, "status"); }
     static bool IsContainer(Dictionary<string, object> app) { return Same(Json.Str(app, "applicationType"), "containeragent"); }
+    // The first of these fields that has a value, or null
+    static string First(Dictionary<string, object> x, params string[] keys) { foreach (var k in keys) { string v = Json.Str(x, k); if (v != "") return v; } return null; }
     static bool Same(string a, string b) { return string.Equals(a, b, StringComparison.OrdinalIgnoreCase); }
     static string Iso(DateTime d) { return d.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture); }
 
@@ -320,7 +326,14 @@ public class SnowAtlas : IDisposable
             s["connectors"] = all;
         });
 
-        // 5. Agent versions. Last, because it can take the most calls
+        // 5. Platform licences: reference, product, quantity and dates only. SAMSync turns each into a product on the account
+        Part(errors, "licences", () =>
+        {
+            s["licences"] = Licences().Select(x => new Dictionary<string, object> { { "ref", First(x, "licenseKey", "reference", "id") }, { "product", First(x, "productName", "name") },
+                { "quantity", Json.Int(x, "quantity") ?? Json.Int(x, "capacity") }, { "start", First(x, "startDate") }, { "end", First(x, "endDate", "expiryDate") } }).ToList();
+        });
+
+        // 6. Agent versions. Last, because it can take the most calls
         Part(errors, "agents", () => ReadAgents(s));
         return s;
     }
