@@ -25,7 +25,7 @@ One script for dev, test and prod. `infra/main.bicep` plus `infra/env/<environme
 - Before the first `-Infrastructure -Apply` on dev, read the what-if line by line: the dev parameter file has not yet been compared with the live environment.
 - Not in Bicep yet: the Azure OpenAI account (`add-ai-summaries-dev.ps1`).
 
-The other `deploy-orbit-dev`, `add-*-job` and `rollback-dev` scripts are deprecated. The steps below are the old first-time setup, kept for reference.
+The other `add-*-job` and `rollback-dev` scripts are deprecated (`deploy-orbit-dev` was deleted in #449: `deploy.ps1` deploys ORBIT). The steps below are the old first-time setup, kept for reference.
 
 ---
 

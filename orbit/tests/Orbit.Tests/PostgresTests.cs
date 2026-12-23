@@ -137,7 +137,7 @@ GRANT SELECT, INSERT, UPDATE ON shared.document_snapshots TO " + login);
     }
 
     // Issue #91: the Snow Atlas readings the connector platform stores. KEEP IN STEP with orbit.platform_checks and shared.accounts in db/002 (only the parts read)
-    // Issue #21: the database function in db/051, now db/069's, is the only way ORBIT can add to the "not sent" list. Runs after Stored, which makes shared.accounts
+    // Issue #21: the database function in db/051, now db/070's shared one, is the only way ORBIT can add to the "not sent" list. Runs after Stored, which makes shared.accounts
     static void Unsent(NpgsqlDataSource owner, string asOrbit, string login)
     {
         Section("Saving case requests that aren't sent to ServiceNow");
@@ -162,6 +162,8 @@ CREATE TABLE shared.cases (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), case_n
         {
             Check("before db/069 has been run, automatic raising is off, not an error", AutoRaiseRules.Read(orbit).Count == 0);
             Do(owner, File.ReadAllText(Path.Combine(folder.FullName, "db", "069_servicenow_auto_raise.sql")));
+            // From here on ORBIT's function hands over to the one it shares with SAMSync's health check advice (issue #434)
+            Do(owner, File.ReadAllText(Path.Combine(folder.FullName, "db", "070_servicenow_case_requests_shared.sql")));
             var list = new NotSentList(orbit);
             var asked = new NewCase { Issue = "connector|CRM", Title = "It broke", Priority = "2 - High", Category = "Snow Atlas", Group = "SAM Technical", Team = "tech", FoundAt = "2026-12-01T07:00:00.0000000Z", First = "us" };
             string said = ""; try { list.Add("Northwind Ltd", asked); } catch (ServiceNowException e) { said = e.Message; }

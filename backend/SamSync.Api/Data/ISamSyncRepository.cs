@@ -128,6 +128,10 @@ public interface ISamSyncRepository
     Task<SamDocument> CreateDocumentAsync(SamDocument document, string actorEmail, CancellationToken ct = default);
     Task<DocumentUpdateResult> UpdateDocumentAsync(string id, SamDocument updated, string actorEmail, CancellationToken ct = default);
     Task<DocumentMutationStatus> DeleteDocumentAsync(string id, string actorEmail, CancellationToken ct = default);
+    /// <summary>Issue #434: the case requests for a health check's advice. Null when there's no such document.</summary>
+    Task<AdviceCases?> GetAdviceCasesAsync(string documentId, CancellationToken ct = default);
+    /// <summary>Issue #434: keeps a ServiceNow case request for one advice item, as ORBIT does. Nothing is sent.</summary>
+    Task<AdviceCaseResult> RaiseAdviceCaseAsync(string documentId, string recommendationId, AdviceCaseRequest request, string actorEmail, CancellationToken ct = default);
 
     Task<IReadOnlyList<MasterServer>> GetServersAsync(CancellationToken ct = default);
     Task<ServerMutationResult> CreateServerAsync(MasterServer server, string actorEmail, CancellationToken ct = default);

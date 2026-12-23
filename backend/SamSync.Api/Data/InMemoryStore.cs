@@ -141,7 +141,7 @@ public sealed class InMemoryStore
     [
         new()
         {
-            Id = "srv-001", ServerName = "SC-SLM-NB01.softcat.local", AccountId = "acc-001", AccountName = "Northbridge Financial Group",
+            Id = "srv-001", ServerName = "SC-SLM-NB01.dev.internal", AccountId = "acc-001", AccountName = "Northbridge Financial Group",
             Owner = "Softcat Owned", Purpose = "SLM", ApplicationVersion = "9.34.1",
             OperatingSystem = "Windows Server 2022", CpuSpec = "8 vCPU", RamGb = 32,
             BackupMethod = "Druva", HardwareSpecStatus = "Green", ApplicationVersionStatus = "Green",
@@ -165,7 +165,7 @@ public sealed class InMemoryStore
             AccountName = "Northbridge Financial Group", ContactName = "David Finch",
             AssignedUser = "Samira Patel", IsActive = true, Priority = "P2", State = "Open",
             ShortDescription = "M365 SIM connector token refresh warning in SLM", OpenedAt = "2026-12-01",
-            CaseSource = "ServiceNow", UpdatedOnSn = "2026-12-02 08:40"
+            CaseSource = "ServiceNow", RaisedVia = CaseOrigin.ServiceNowCustomer, UpdatedOnSn = "2026-12-02 08:40"
         }
     ];
 

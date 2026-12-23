@@ -183,6 +183,48 @@ public sealed class ConnectorUpsertPipelineTests
         Assert.Equal(active, (await db.Cases.SingleAsync()).IsActive);
     }
 
+    // Issue #439: "Raised via" for ServiceNow cases (CaseOrigin.ForServiceNow)
+    [Fact]
+    public async Task UpsertAndProject_ServiceNowCase_RaisedVia_FollowsTheRuleAndNeverGuesses()
+    {
+        await using var db = CreateInMemoryDb();
+        var pipeline = new ConnectorUpsertPipeline(NullLogger<ConnectorUpsertPipeline>.Instance);
+        var conn = new SharedPlatformConnection { Id = Guid.NewGuid(), PlatformType = "ServiceNow", ConnectionName = "SN", AuthMode = "OAuthClientCredentials" };
+        db.Contacts.Add(new SharedContact { Id = Guid.NewGuid(), FullName = "Cus Tomer", ServicenowContactId = "sn-contact-1" });
+        db.OutboundSyncJobs.Add(new PlatformOutboundSyncJob { Id = Guid.NewGuid(), ConnectionId = conn.Id, SourceApp = "orbit", EntityTable = "orbit.case_requests", Operation = "Create", ExternalId = "CS-ORBIT-2", IdempotencyKey = "k", PayloadJson = "{}", Status = "Succeeded" });
+        // SAMSync made this one; the sync later finds it by number and must keep SAMSync
+        db.Cases.Add(new SharedCase { Id = Guid.NewGuid(), CaseSource = "Internal", CaseNumber = "CS-SAM-1", RaisedVia = CaseOrigin.SamSync, State = "Open" });
+        await db.SaveChangesAsync();
+
+        await pipeline.UpsertAndProjectAsync(db, conn, null, "cases",
+        [
+            new("c-orbit", """{"sys_id":"c-orbit","number":"CS-ORBIT-1","correlation_id":"ORBIT|disk-low","opened_by":"sn-usr-9"}""", DateTimeOffset.UtcNow),
+            new("c-orbit2", """{"sys_id":"c-orbit2","number":"CS-ORBIT-2","correlation_id":"samsync:x"}""", DateTimeOffset.UtcNow),
+            new("c-contact", """{"sys_id":"c-contact","number":"CS-C-1","opened_by":{"value":"sn-contact-1","display_value":"Cus Tomer"},"contact_type":"phone"}""", DateTimeOffset.UtcNow),
+            new("c-portal", """{"sys_id":"c-portal","number":"CS-C-2","opened_by":"sn-guest","contact_type":{"value":"web","display_value":"Web"}}""", DateTimeOffset.UtcNow),
+            new("c-phone", """{"sys_id":"c-phone","number":"CS-U-1","opened_by":"sn-usr-9","contact_type":"phone"}""", DateTimeOffset.UtcNow),
+            new("c-sam", """{"sys_id":"c-sam","number":"CS-SAM-1","opened_by":"sn-usr-9","contact_type":"web"}""", DateTimeOffset.UtcNow),
+        ]);
+        await db.SaveChangesAsync();
+
+        async Task<string> Via(string sysId) => (await db.Cases.SingleAsync(c => c.ServicenowCaseId == sysId)).RaisedVia;
+        Assert.Equal(CaseOrigin.Orbit, await Via("c-orbit"));
+        Assert.Equal(CaseOrigin.Orbit, await Via("c-orbit2"));
+        Assert.Equal(CaseOrigin.ServiceNowCustomer, await Via("c-contact"));
+        Assert.Equal(CaseOrigin.ServiceNowCustomer, await Via("c-portal"));
+        Assert.Equal(CaseOrigin.Unknown, await Via("c-phone"));
+        Assert.Equal(CaseOrigin.SamSync, await Via("c-sam"));
+
+        // The opener becomes a SAMSync user later: the next poll knows it was our team, without ServiceNow changing the case
+        db.Users.Add(new SharedUser { Id = Guid.NewGuid(), FullName = "Our Person", Email = "our.person@example.com", ServicenowUserId = "sn-usr-9" });
+        await db.SaveChangesAsync();
+        await pipeline.UpsertAndProjectAsync(db, conn, null, "cases", []);
+        await db.SaveChangesAsync();
+        Assert.Equal(CaseOrigin.ServiceNowTeam, await Via("c-phone"));
+        Assert.Equal(CaseOrigin.Orbit, await Via("c-orbit"));
+        Assert.Equal(CaseOrigin.SamSync, await Via("c-sam"));
+    }
+
     [Fact]
     public async Task UpsertAndProject_KeepsStagedRecordWithNullAccountId_WhenAccountCannotResolve()
     {

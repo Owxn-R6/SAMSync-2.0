@@ -80,14 +80,14 @@ public static class ConnectorDatasetCatalog
                 "sys_id", "number", "account", "contact", "assigned_to", "priority", "state", "active",
                 "assignment_group", "short_description", "description", "close_notes",
                 "opened_at", "resolved_at", "closed_at", "opened_by", "sys_updated_on",
-                "correlation_id", "u_samsync_sync_origin", "u_customer_ref"
+                "correlation_id", "u_samsync_sync_origin", "u_customer_ref", "contact_type"
             ],
             DefaultSelectedFields:
             [
                 "sys_id", "number", "account", "contact", "assigned_to", "priority", "state", "active",
                 "assignment_group", "short_description", "description", "close_notes",
                 "opened_at", "resolved_at", "closed_at", "opened_by", "sys_updated_on",
-                "correlation_id", "u_samsync_sync_origin", "u_customer_ref"
+                "correlation_id", "u_samsync_sync_origin", "u_customer_ref", "contact_type"
             ],
             FixedColumnMappings:
             [

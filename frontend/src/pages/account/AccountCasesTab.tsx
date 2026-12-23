@@ -4,7 +4,7 @@ import { MineToggle } from '../../components/MineToggle';
 import { SortFilterHead } from '../../components/TableControls';
 import { VendorRef } from '../../components/VendorRef';
 import { useSamSyncData } from '../../context/SamSyncDataContext';
-import { accountCaseColumns, caseLastUpdated, caseNextAction, casePriorityTone } from '../../data/caseColumns';
+import { accountCaseColumns, caseLastUpdated, caseNextAction, casePriorityTone, caseRaisedVia } from '../../data/caseColumns';
 import { formatTableDate } from '../../utils/tableControls';
 import { useAccountCases } from './accountHooks';
 
@@ -61,6 +61,7 @@ export function AccountCasesTab({ cases: accountCases }: { cases: ReturnType<typ
                   <td>
                     <span className={`badge badge-${casePriorityTone(c.priority)}`}>{c.priority}</span>
                   </td>
+                  <td>{caseRaisedVia(c)}</td>
                   <td className="ai-next-action" title={caseNextAction(c)}>{caseNextAction(c)}</td>
                   <td>{formatTableDate(c.openedAt)}</td>
                   <td title={caseLastUpdated(c)}>{formatTableDate(caseLastUpdated(c))}</td>

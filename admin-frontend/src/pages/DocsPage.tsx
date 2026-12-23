@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
   BookOpen,
@@ -449,6 +450,9 @@ export const DocsPage: React.FC<DocsPageProps> = ({ health, onToast }) => {
                     <div className="card-header">
                       <h3 className="card-title">Four-Schema PostgreSQL Layout (`samsync_orbit_&#123;env&#125;` and `samsync_orbit_demo`)</h3>
                       <span className="pill pill-info">Click a schema box to inspect tables &amp; grants</span>
+                      <Link to="/database" className="btn btn-sm">
+                        Open the live database explorer
+                      </Link>
                     </div>
                     <DatabaseSchemaDiagram
                       selectedSchema={selectedSchema}

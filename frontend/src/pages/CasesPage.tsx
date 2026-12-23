@@ -4,7 +4,7 @@ import { Search, Ticket } from 'lucide-react';
 import { FiltersToggle, SortFilterHead } from '../components/TableControls';
 import { useTableControls } from '../components/useTableControls';
 import { useSamSyncData } from '../context/SamSyncDataContext';
-import { caseCategory, caseLastUpdated, caseListColumns, caseNextAction, casePriorityTone, isClosedState, isUnmappedServiceNowCase } from '../data/caseColumns';
+import { caseCategory, caseLastUpdated, caseRaisedVia, caseListColumns, caseNextAction, casePriorityTone, isClosedState, isUnmappedServiceNowCase } from '../data/caseColumns';
 import { VendorRef } from '../components/VendorRef';
 import { formatTableDate } from '../utils/tableControls';
 import { SavedViews } from '../components/SavedViews';
@@ -87,6 +87,7 @@ export const CasesPage: React.FC = () => {
       <td>
         <span className={`badge badge-${casePriorityTone(c.priority)}`}>{c.priority}</span>
       </td>
+      <td>{caseRaisedVia(c)}</td>
       <td>{caseCategory(c)}</td>
       <td className="ai-next-action" title={caseNextAction(c)}>{caseNextAction(c)}</td>
       <td>{formatTableDate(c.openedAt)}</td>

@@ -56,6 +56,7 @@ public sealed partial class PostgresSamSyncRepository
             OpenedAt = c.OpenedAt.ToString("yyyy-MM-dd"),
             IsVendorCase = c.IsVendorCase,
             CaseSource = c.CaseSource,
+            RaisedVia = CaseOrigin.Shown(c),
             UpdatedOnSn = c.IsVendorCase || c.ServicenowUpdatedAt is null
                 ? string.Empty
                 : c.ServicenowUpdatedAt.Value.UtcDateTime.ToString("yyyy-MM-dd HH:mm"),
@@ -143,6 +144,7 @@ public sealed partial class PostgresSamSyncRepository
             AssignedUserId = assignedUserId,
             // A case raised in SAMSync. Its ServiceNow ID comes back from the ServiceNow sync, never from the request (CaseRules).
             CaseSource = CaseRules.Internal,
+            RaisedVia = CaseOrigin.SamSync,
             CaseNumber = caseNumber,
             IsVendorCase = supportCase.IsVendorCase,
             ServicenowCaseId = null,
@@ -169,6 +171,7 @@ public sealed partial class PostgresSamSyncRepository
         supportCase.CustomerReference = string.Empty;
         supportCase.AssignedUserId = assignedUserId;
         supportCase.CaseSource = entity.CaseSource;
+        supportCase.RaisedVia = CaseOrigin.Shown(entity);
         supportCase.ServiceNowId = entity.ServicenowCaseId ?? string.Empty;
         supportCase.UpdatedOnSn = string.Empty;
         supportCase.LastUpdatedAt = now.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture);
@@ -248,6 +251,7 @@ public sealed partial class PostgresSamSyncRepository
         updated.IsActive = entity.IsActive;
         updated.IsVendorCase = entity.IsVendorCase;
         updated.CaseSource = entity.CaseSource;
+        updated.RaisedVia = CaseOrigin.Shown(entity);
         updated.ServiceNowId = entity.IsVendorCase ? string.Empty : entity.ServicenowCaseId ?? string.Empty;
         updated.UpdatedOnSn = entity.IsVendorCase || entity.ServicenowUpdatedAt is null
             ? string.Empty

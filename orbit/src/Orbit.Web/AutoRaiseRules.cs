@@ -6,7 +6,7 @@ using Npgsql;
 public static class AutoRaiseRules
 {
     // One row for each customer it covers. Each customer has only one connection their cases can go on, and it counts only when that one is enabled and switched on.
-    // KEEP IN STEP: the choice of connection in platform.record_orbit_servicenow_request (db/069), which is where the request then goes
+    // KEEP IN STEP: the choice of connection in platform.record_servicenow_case_request (db/070), which is where the request then goes
     public const string Covered = "SELECT p.account::text, p.connection::text, s.switched_on_at, s.include_amber, s.kinds, s.readings_before_raising, s.max_per_customer_per_day, s.max_per_day"
         + " FROM (SELECT DISTINCT ON (a.id) a.id AS account, c.id AS connection, c.is_enabled FROM shared.accounts a"
         + " JOIN shared.platform_connections c ON c.archived_at IS NULL AND c.platform_type = 'ServiceNow' AND (c.account_id IS NULL OR c.account_id = a.id)"
