@@ -113,6 +113,7 @@ public sealed class RealPostgresTests
             var seededCore = new SharedProduct { Id = Guid.NewGuid(), ProductName = "Core" };
             var demoOnly = new SharedProduct { Id = Guid.NewGuid(), ProductName = "Demo only" };
             demo.Products.AddRange(seededCore, demoOnly);
+            await demo.SaveChangesAsync();   // the model doesn't know the FK, so products go in first
             demo.AccountProducts.AddRange(
                 new SharedAccountProduct { Id = Guid.NewGuid(), AccountId = Guid.NewGuid(), ProductId = seededCore.Id },
                 new SharedAccountProduct { Id = Guid.NewGuid(), AccountId = Guid.NewGuid(), ProductId = demoOnly.Id });
