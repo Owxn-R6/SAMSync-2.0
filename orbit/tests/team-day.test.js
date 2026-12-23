@@ -69,7 +69,7 @@ eq(run('tdNew(l0, 6, t0)', { l0: [{ n: 'B', on: '2026-06-22' }, { n: 'A', on: '2
 
 /* ---------- which slides there are ---------- */
 const read = (r, more) => { Object.assign(page, more); run('TD.d = tdRead(r0), TD.miss = "", 1', { r0: r }); return run('PR.deck = tdDeck(), PR.deck.map((s) => s.k)'); }, now = run('ukDate.format(new Date())'), ago = (n) => run('dayOn(dayNo(t0) - n0)', { t0: now, n0: n });
-const all = ['td-open', 'td-how', 'td-found', 'td-orbit', 'td-kinds', 'td-tide', 'td-cust', 'td-health', 'td-story', 'td-first', 'td-built', 'td-next', 'td-all'], empty = { scores: {}, raised: [], cases: null, projects: null, undated: 0 };
+const all = ['td-open', 'td-how', 'td-found', 'td-orbit', 'td-kinds', 'td-tide', 'td-cust', 'td-health', 'td-story', 'td-first', 'td-built', 'td-back', 'td-next', 'td-all'], empty = { scores: {}, raised: [], cases: null, projects: null, undated: 0 };
 const html = (k) => run('tdDeck().find((s) => s.k === k0).html(0)', { k0: k }), out = () => run('tdOut(TD.d)'), why = (name) => (out().find((x) => x.names.includes(name)) || {}).why, has = (k) => run('tdDeck().map((s) => s.k)').includes(k);
 page.NEWS = [{ id: `${ago(2)}-01-new`, title: 'Newest' }, { id: `${ago(40)}-01-mid`, title: 'Middle' }, { id: `${ago(400)}-01-old`, title: 'Too old' }];
 run('TD.d = null, 1'); eq(run('tdDeck().map((s) => s.k)'), ['td-open'], 'only the first slide until the numbers are here');
@@ -89,7 +89,7 @@ eq(read(empty), all, 'the sample tells the whole story'); eq(out(), [], 'with no
 }
 { // Next to SAMSync: only what's real, and it says what was left out and why
   const team = [1, 2, 3, 4, 5, 6].map((i) => ({ name: `Real ${i} Ltd`, score: 60 + i })), feed = { SAMFEED: { customers: [] }, TH: { base: demo, customers: team.concat(demo[2]) } }, scoresOf = { 'Contoso Ltd': [{ d: ago(200), s: 1 }] }; team.forEach((x, i) => { scoresOf[x.name] = [{ d: ago(200), s: 30 + i }, { d: ago(90), s: 50 }]; });
-  eq(read({ ...empty, scores: scoresOf }, feed), ['td-open', 'td-how', 'td-health', 'td-story', 'td-built', 'td-next', 'td-all'], "no slide for anything ORBIT can't read"); assert(html('td-open').includes('left out for now') && html('td-open').includes("Customers' cases and new implementations, because ORBIT can't read them from SAMSync yet.")); eq(out().flatMap((x) => x.names).sort(), ['cases ORBIT raised', "customers' cases", 'new implementations', 'problems ORBIT found', 'the turning tide', 'who spotted it first']);
+  eq(read({ ...empty, scores: scoresOf }, feed), ['td-open', 'td-how', 'td-health', 'td-story', 'td-built', 'td-back', 'td-next', 'td-all'], "no slide for anything ORBIT can't read"); assert(html('td-open').includes('left out for now') && html('td-open').includes("Customers' cases and new implementations, because ORBIT can't read them from SAMSync yet.")); eq(out().flatMap((x) => x.names).sort(), ['cases ORBIT raised', "customers' cases", 'new implementations', 'problems ORBIT found', 'the turning tide', 'who spotted it first']);
   const raised = [['fixed', 'us'], ['fixed', 'us'], ['fixed', 'us'], ['still', 'us'], ['waiting', 'us'], ['fixed', 'customer'], ['fixed', ''], ['', '']].map(([check, first], i) => [ago(20 + i), check ? ago(5) : '', check, '', first]);
   const full = { ...empty, scores: scoresOf, raised, cases: Array.from({ length: 12 }, (_, i) => [ago(i * 5), i ? ago(i * 5 - 1) : '']), projects: [['Real 1 Ltd', 'Install', 'Upgrade', 'Kim', ago(30), false]], undated: 2, problems: [0, 1, 2, 3, 4, 5].map((i) => [team[i].name, 'connector|x'.split('|')[0], ago(60 + i), i < 4 ? ago(50) : '']).concat([['Contoso Ltd', 'agents', ago(60), ago(50)], ['Somebody made up', 'agents', ago(60), ago(50)]]) };
   eq(read(full), all, 'the whole story, once it is all real'); const s = run('tdSums(TD.d)');
@@ -129,6 +129,12 @@ eq(read(empty), all, 'the sample tells the whole story'); eq(out(), [], 'with no
   eq([many(h, /<small>Coming<\/small>/g), many(h, /class="go"/g), many(h, /<path class=""/g), many(h, /<path class="soon"/g)], [SRC.length - on, on, on, SRC.length - on], 'only a tool that sends data is lit, and the others say Coming');
   const lit = run('tdMadeIt({ n: 0, since: "" })', { P_SRC: SRC.map((s) => s.slice(0, 4)) }); assert(!lit.includes('Coming') && !lit.includes('improvement'), 'nothing says Coming once they all do, and no count of nothing'); page.P_SRC = SRC;
   const end = (n) => run('tdAll({ found: { us: 0 }, orbit: {}, built: { n: n0 }, cust: {}, first: [] }, [{ k: "td-built" }])', { n0: n }); assert(end(4).includes('improvements we built into ORBIT') && !end(0).includes('improvements we built'), 'and the finish never says 0 improvements');
+}
+{ // The time it gives back: sums from the one number at the top, and only once ORBIT really checks enough customers to say so
+  const h = run('tdMornings(12)'); assert(h.includes('Two hours back. Every morning.') && h.includes('10 hours back, every week') && h.includes('About 500 hours a year') && h.includes('more than 60 working days') && h.includes('12 customers, already checked'));
+  const some = (n) => { const team = Array.from({ length: n }, (_, i) => ({ name: `Real ${i} Ltd`, score: 60 })); return read(empty, { SAMFEED: { customers: [] }, TH: { base: [], customers: team } }); };
+  assert(some(5).includes('td-back') && html('td-back').includes('5 customers, already checked') && html('td-all').includes('hours of checks we get back every morning'), 'and the finish says it too');
+  assert(!some(4).includes('td-back') && why('the time we get back every morning') === 'ORBIT only checks 4 customers so far'); some(0); assert.strictEqual(why('the time we get back every morning'), "ORBIT isn't checking any customers yet"); Object.assign(page, { SAMFEED: null, TH: { base: demo, customers: [demo[2]] } });
   assert(run('tdPlans("Next", TD_NEXT, true)').includes('Draft, for Rob to confirm') && !run('tdPlans("Next", TD_NEXT, false)').includes('Draft') && run('TD_NEXT.length') <= 5);
 }
 /* ---------- the pictures ---------- */

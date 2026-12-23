@@ -35,6 +35,9 @@ const TD_SEE = [
   ["What's going wrong", 'Spotted early, with the case already written.'],
   ['Every case they have', 'Ours and theirs, in one place.'],
   ["Who's doing what", 'Their projects, their people, our team.']];
+// How long the morning checks took before ORBIT, in hours, for SAM Technical alone (Rob, 23 Dec 2026: opening the Snow Atlas and Flexera customers one by one to make sure everything was running).
+// The week and the year on the slide are worked out from it: 5 mornings, and about 252 working days
+const TD_HOURS = 2, TD_WORDS = ['No', 'One', 'Two', 'Three', 'Four'];
 // The kinds of problem, from the first half of a problem's key (TechHealth.cs): [what it is, what it looks like once it's put right]
 const TD_KINDS = { connector: ['Connectors that stopped', 'Connector back'], extender: ['Snow Extenders that stopped', 'Extender running'], 'extender-release': ['Snow Extenders out of date', 'Extender updated'], agents: ['Snow agents out of date', 'Agents updated'],
   coverage: ['Devices not reporting', 'Devices reporting'], arriving: ['No new data coming in', 'Data flowing'], housekeeping: ['Old devices to clear out', 'Old devices cleared'] };
@@ -307,13 +310,20 @@ function tdMadeIt(b) {
       <div class="td-wires" aria-hidden="true"><svg viewBox="0 0 100 100" preserveAspectRatio="none">${all.map(wire).join('')}</svg>${all.map(light).join('')}</div>
       <section class="td-panel orbit td-see" style="--i:5"><h3>${wm()}<span>One customer. The whole picture.</span></h3><ol>${TD_SEE.map(([w, say], i) => `<li style="--i:${i}"><b>${E(w)}</b><span>${E(say)}</span></li>`).join('')}</ol></section></div>`;
 }
+// The time it gives back. n: how many customers ORBIT checks today, which is why it says Sample data when they're made up
+function tdMornings(n) {
+  const year = Math.round((TD_HOURS * 252) / 100) * 100, days = Math.floor((TD_HOURS * 252) / 80) * 10, h = TD_HOURS === 1 ? 'hour' : 'hours';
+  const l = [[`${TD_HOURS * 5} hours back, every week`, "Five mornings that don't start with checks."], [`About ${year} hours a year`, `That's more than ${days} working days.`], [`${n} customers, already checked`, 'Before the day starts. We only open the ones that need us.'], ['Every case, already written', 'No more gathering it all by hand. We check it and raise it.']];
+  return `${tdHead(`${TD_WORDS[TD_HOURS] || TD_HOURS} ${h} back. Every morning.`, '', false, 'What it gives us')}<div class="td-pair wide">${tdBig(TD_HOURS, `${h} of checks, every single morning.`, 'That was before ORBIT, and that was SAM Technical alone.', 'orbit')}
+    <section class="td-panel orbit td-see alone" style="--i:3"><h3>${wm()}<span>has already done it.</span></h3><ol>${l.map(([w, say], i) => `<li style="--i:${i}"><b>${E(w)}</b><span>${E(say)}</span></li>`).join('')}</ol></section></div>`;
+}
 // A short list, one line each: what's coming next, and what else the team has been doing
 const tdPlans = (title, l, draft) => `${tdHead(title, draft ? '<span class="td-sample draft">Draft, for Rob to confirm</span>' : '', true, 'SAM Technical')}<ol class="td-list lines">${l.map(([t, say], i) => `<li style="--i:${i}"><b>${E(t)}</b><span>${E(say)}</span></li>`).join('')}</ol>`;
 const TD_IMPROVED = 'improvements we built into ORBIT';
 // The finish: the four numbers to go home with. Clicking one goes back to its slide
 function tdAll(s, deck) {
   const n = (v) => ({ v: tdN(v), d: v.toLocaleString('en-GB').length }), by = s.health && { v: tdBy(s.health.by), d: String(Math.abs(s.health.by)).length + 1 };
-  const l = [['td-found', () => n(s.found.us), 'problems we spotted before the customer did', 'orbit'], ['td-orbit', () => n(s.orbit.done), 'of the cases ORBIT raised, proven gone', 'g'], ['td-health', () => by, "points on our customers' average health", s.health && tdWay(s.health.by)], ['td-built', () => n(s.built.n), TD_IMPROVED, 'orbit'], ['td-cust', () => n(s.cust.done), "customers' cases closed", 'g'], ['td-first', () => n(s.first.length), tdImps(s.first), '']]
+  const l = [['td-found', () => n(s.found.us), 'problems we spotted before the customer did', 'orbit'], ['td-orbit', () => n(s.orbit.done), 'of the cases ORBIT raised, proven gone', 'g'], ['td-health', () => by, "points on our customers' average health", s.health && tdWay(s.health.by)], ['td-back', () => n(TD_HOURS), `${TD_HOURS === 1 ? 'hour' : 'hours'} of checks we get back every morning`, 'orbit'], ['td-built', () => n(s.built.n), TD_IMPROVED, 'orbit'], ['td-cust', () => n(s.cust.done), "customers' cases closed", 'g'], ['td-first', () => n(s.first.length), tdImps(s.first), '']]
     .map(([k, ...x]) => [deck.findIndex((y) => y.k === k), ...x]).filter((x) => x[0] >= 0 && (x[2] !== TD_IMPROVED || s.built.n)).slice(0, 4);
   return `${tdHead(E(TD_ENDING))}<div class="td-all n${l.length}">${l.map(([at, big, words, cls], i) => { const b = big(); return `<button class="td-panel td-sum ${cls || ''}" style="--i:${i}" data-prgo="${at}"><b class="display" style="--d:${b.d}">${b.v}</b><em>${words}</em></button>`; }).join('')}</div>`;
 }
@@ -333,13 +343,15 @@ function tdPlan(d) {
   return [['td-how', 'How it works', '', '', tdHow], ['td-found', 'Found first', 'who spotted it first', found, () => tdFirstUs(s.found)], ['td-orbit', 'Raised and gone', 'cases ORBIT raised', orbit, () => tdFlow(s.orbit)], ['td-kinds', 'What we fixed', 'problems ORBIT found', d.why.problems || few(s.kinds.found), () => tdFixes(s.kinds)],
     ['td-tide', 'The tide', 'the turning tide', found || cust, () => tdTurn(s.tide)], ['td-cust', "Customers' cases", "customers' cases", cust, () => tdCust(s.cust)], ['td-health', 'Healthier', 'customer health', health, () => tdHealth(h)], ['td-story', 'One story', "one customer's turnaround", health || (s.story ? '' : "nobody's score has gone up by 5 or more"), () => tdOne(s.story)],
     ['td-first', 'Implementations', 'new implementations', d.why.first || (s.first.length ? '' : 'there are none in this period'), () => tdFirst(s.first, d)], ...(TD_TEAM.length ? [['td-team', 'The team', '', '', () => tdPlans("What else we've been doing", TD_TEAM, false)]] : []),
-    ['td-built', "What we've built", '', '', () => tdMadeIt(s.built)], ...(TD_NEXT.length ? [['td-next', "What's next", '', '', () => tdPlans("What's coming next", TD_NEXT, TD_NEXT_DRAFT)]] : [])];
+    ['td-built', "What we've built", '', '', () => tdMadeIt(s.built)],
+    // Only true once ORBIT really does the checks, so it waits for enough customers to have a score
+    ['td-back', 'Time back', 'the time we get back every morning', d.health.length >= TD_FEW ? '' : d.health.length ? `ORBIT only checks ${plural(d.health.length, 'customer')} so far` : "ORBIT isn't checking any customers yet", () => tdMornings(d.health.length)], ...(TD_NEXT.length ? [['td-next', "What's next", '', '', () => tdPlans("What's coming next", TD_NEXT, TD_NEXT_DRAFT)]] : [])];
 }
 // What was left out, together when it's for the same reason: [{ why, names }]
 function tdOut(d) { const by = new Map(); tdPlan(d).filter((x) => x[3]).forEach(([, , name, why]) => by.set(why, (by.get(why) || []).concat(name))); return [...by].map(([why, names]) => ({ why, names })); }
 function tdDeck() {
   const slide = (k, t, html) => ({ k, t, steps: 1, html }), open = slide('td-open', 'Start', tdOpen); if (!TD.d) return [open];
-  const deck = [open, ...tdPlan(TD.d).filter((x) => !x[3]).map(([k, t, , , html]) => slide(k, t, html))], end = deck.some((x) => ['td-found', 'td-orbit', 'td-health', 'td-cust', 'td-first', 'td-built'].includes(x.k));
+  const deck = [open, ...tdPlan(TD.d).filter((x) => !x[3]).map(([k, t, , , html]) => slide(k, t, html))], end = deck.some((x) => ['td-found', 'td-orbit', 'td-health', 'td-cust', 'td-first', 'td-built', 'td-back'].includes(x.k));
   if (end) deck.push(slide('td-all', 'The finish', () => tdAll(tdSums(TD.d), deck))); return deck;
 }
 // Another period: the same slide, or the nearest one before it when that one has too little in the new period
@@ -351,7 +363,7 @@ const tdPeriod = () => `<div class="seg td-for" role="group" aria-label="Period"
 const tdFoot = () => '<nav class="td-steps" id="tdnav" aria-label="Slides"></nav><span class="pr-n" id="prn"></span><button class="btn q td-go" data-tdback="1">Back</button><button class="btn td-go" data-tdnext="1">Next</button>';
 /* The light behind ORBIT (shared/light.js) comes along behind the slides: the team's colours, ORBIT's own for what ORBIT found, green for what got better. Its folds turn a little with every slide, in the shape and at the speed an admin picked for the team (pages/team-colours.js).
    Full screen only shows what's inside Present, so the light itself moves in there, and back again when it closes */
-const TD_GREEN = ['td-kinds', 'td-health', 'td-story'], TD_OURS = ['td-found', 'td-orbit', 'td-tide', 'td-built'];
+const TD_GREEN = ['td-kinds', 'td-health', 'td-story'], TD_OURS = ['td-found', 'td-orbit', 'td-tide', 'td-built', 'td-back'];
 const tdMood = () => { const T = teamOf('tech'), k = (PR.deck[PR.i] || {}).k, [a, b] = TD_GREEN.includes(k) ? LIGHT_HEALTH.g : TD_OURS.includes(k) ? [LIGHT.a, LIGHT.b] : [T.c, T.c2]; return { a, b, k: k === 'td-open' || k === 'td-all' ? .9 : k === 'td-found' ? .78 : .62, sh: .5 + PR.i * .42, fr: LIGHT_SHAPES[T.fl][1], mv: LIGHT_MOVES[T.sp][1] }; };
 function tdLight(on) { const w = on ? document.getElementById('present') : document.body; document.body.classList.toggle('td-on', on); if (lightGL && w && lightCV.parentNode !== w) w.prepend(lightCV); setLight(); }
 // Draws a line or the tide at the size of the space it has, so its words and its line are never stretched. quiet: without drawing it in again, when only the window changed

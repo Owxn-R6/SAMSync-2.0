@@ -108,6 +108,9 @@ html[data-light="css"] .td { background: radial-gradient(52% 62% at 92% 6%, colo
 .td .td-see ol { display: grid; flex: 1; grid-auto-rows: minmax(0, 1fr); min-height: 0; margin-top: clamp(8px, 1.6vh, 24px); } .td-see li { display: grid; align-content: center; gap: clamp(1px, .5vh, 8px); border-top: 1px solid var(--line-2); animation: tdrise .6s var(--ease) both; animation-delay: calc(.9s + var(--i) * 170ms); }
 .td-see li b { font-size: clamp(25px, 2.75vw, 58px); font-weight: 680; line-height: 1.08; letter-spacing: -.03em; } .td-see li span { font-size: clamp(16px, 1.45vw, 29px); line-height: 1.3; color: var(--text-2); }
 
+/* the time it gives back: the same panel, with nothing running into it */
+.td .td-see.alone { align-self: stretch; } .td-see.alone::before { display: none; }
+
 /* what's next, and what else we've been doing: a few big lines */
 .td .td-list { display: grid; gap: clamp(8px, 1.4vh, 18px); align-content: center; min-height: 0; counter-reset: td; } .td > .td-list, .ps-h + .td-list { flex: 1; } .td-list li { display: flex; align-items: center; min-height: clamp(62px, 10vh, 124px); padding: 8px clamp(20px, 2vw, 44px); border-radius: 22px; background: linear-gradient(90deg, color-mix(in srgb, var(--pink) 16%, transparent), transparent 70%), var(--glass); box-shadow: var(--edge), inset 4px 0 0 var(--pink); animation-delay: calc(.25s + var(--i) * 150ms) !important; } .td-list b { font-size: clamp(20px, 2vw, 40px); font-weight: 650; line-height: 1.16; letter-spacing: -.02em; }
 .td .td-list.lines { gap: clamp(12px, 2vh, 24px); } .td-list.lines li { display: grid; grid-template-columns: minmax(0, 11fr) minmax(0, 9fr); gap: clamp(20px, 3vw, 60px); min-height: clamp(84px, 14vh, 170px); } .td-list.lines b { font-size: clamp(28px, 3.1vw, 62px); letter-spacing: -.03em; } .td-list.lines span { font-size: clamp(18px, 1.7vw, 33px); line-height: 1.32; color: var(--text-2); }
