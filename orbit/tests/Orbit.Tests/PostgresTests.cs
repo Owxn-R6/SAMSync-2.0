@@ -317,6 +317,8 @@ GRANT SELECT ON shared.accounts, orbit.platform_checks TO " + login);
             var less = new Dictionary<string, object>(s); less.Remove(missing); less["ORBIT_DATA"] = TempFolder();
             WebTests.Open(less, () => { using (var r = http.Send(new HttpRequestMessage(HttpMethod.Get, WebTests.Address + "/northstar/index.html"))) Check("without " + missing + " ORBIT stays shut", (int)r.StatusCode == 503); });
         }
+        var legacyOn = new Dictionary<string, object>(s) { ["AUTH_ACCEPT_LEGACY_SIGNATURES"] = "true" };
+        WebTests.Open(legacyOn, () => { at = WebTests.Address; Check("with AUTH_ACCEPT_LEGACY_SIGNATURES=true, a cookie signed the old way still works", Ask(Bake(new Theirs(kim, "kim@softcat.example", DateTimeOffset.UtcNow.AddHours(8).ToUnixTimeSeconds()), signingKey, true), "op", "enter").Ok); });
         string kims = "", eves = "", token = "";
         open(() =>
         {
@@ -333,7 +335,7 @@ GRANT SELECT ON shared.accounts, orbit.platform_checks TO " + login);
             long later = DateTimeOffset.UtcNow.AddHours(8).ToUnixTimeSeconds();
             Check("and ORBIT can read SAMSync's", Ask(Bake(new Theirs(kim, "kim@softcat.example", later), signingKey), "op", "enter").Ok
                 && Ask(Bake(new Theirs(kim, "kim@softcat.example", DateTimeOffset.UtcNow.AddDays(30).ToUnixTimeSeconds(), true), signingKey), "op", "enter").Ok);
-            Check("and one signed the old way, for one more release", Ask(Bake(new Theirs(kim, "kim@softcat.example", later), signingKey, true), "op", "enter").Ok);
+            Check("one signed the old way is refused by default", Ask(Bake(new Theirs(kim, "kim@softcat.example", later), signingKey, true), "op", "enter").Code == "signin");
             Check("a forged, changed, or run-out cookie is refused", Ask(Bake(new Theirs(kim, "kim@softcat.example", later), new string('k', 40)), "op", "enter").Code == "signin" && Ask(eves.Split('.')[0] + "." + kims.Split('.')[1], "op", "enter").Code == "signin"
                 && Ask(Bake(new Theirs(kim, "kim@softcat.example", DateTimeOffset.UtcNow.AddSeconds(-1).ToUnixTimeSeconds()), signingKey), "op", "enter").Code == "signin" && Ask("rubbish", "op", "enter").Code == "signin" && Ask("a.b", "op", "enter").Code == "signin");
             Check("viewing SAMSync as somebody else doesn't work here", Ask(Bake(new Theirs(eve, "eve@softcat.example", later, false, kim, Guid.NewGuid()), signingKey), "op", "enter").Code == "signin");

@@ -14,7 +14,7 @@
 //   ConnectionStrings__Default *  the PostgreSQL database shared with SAMSync. Needed for samsync. Without it, ORBIT saves to a file
 //   ConnectionStrings__Demo *     the separate demo database (made-up customers only). The admin console's live/demo switch picks which one ORBIT shows (DataMode.cs)
 //   AUTH_SIGNING_KEY *   needed for samsync: the same one SAMSync has
-//   AUTH_ACCEPT_LEGACY_SIGNATURES  set to false to stop accepting cookies signed the old way (see TokenKeys in SAMSync)
+//   AUTH_ACCEPT_LEGACY_SIGNATURES  set to true to still accept cookies signed the old way (see TokenKeys in SAMSync). Refused otherwise
 //   ORBIT_TENANT         needed for microsoft: Softcat's Microsoft tenant ID
 //   ORBIT_DATA           the folder for the saved file, when there's no database. CAREFUL: only one copy can use a file, so run one instance
 using System;
@@ -71,7 +71,7 @@ public static class OrbitWeb
         {
             ISavedWork work;
             if (saved) work = new PostgresWork(open = PostgresWork.Open(database)); else { held.Take(data); work = new FileWork(data); }
-            if (samsync) login = new SamSyncLogin(open, signingKey, !string.Equals(setting("AUTH_ACCEPT_LEGACY_SIGNATURES")?.Trim(), "false", StringComparison.OrdinalIgnoreCase));
+            if (samsync) login = new SamSyncLogin(open, signingKey, string.Equals(setting("AUTH_ACCEPT_LEGACY_SIGNATURES")?.Trim(), "true", StringComparison.OrdinalIgnoreCase));
             Func<ISavedWork, Npgsql.NpgsqlDataSource, OrbitStore> make = (saving, from) =>
             {
                 var made = new OrbitStore(saving, signIn, setting("ORBIT_FIRST_ADMIN")) { AdminSite = Https(setting("ORBIT_ADMIN_SITE")), SamSyncSite = Https(setting("ORBIT_SAMSYNC_SITE")) };

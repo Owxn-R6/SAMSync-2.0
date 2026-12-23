@@ -34,8 +34,10 @@ public sealed class AdversarialTokenPurposeTests
     [InlineData(TokenKeys.Session, null, true)]
     [InlineData(TokenKeys.ApiToken, null, false)]
     [InlineData(TokenKeys.Handoff, null, false)]
-    [InlineData("legacy", null, true)]     // signed before the change: nobody is signed out at deploy
-    [InlineData("legacy", "false", false)] // and refused once the setting is off
+    [InlineData("legacy", null, false)]    // signed the old way: refused by default
+    [InlineData("legacy", "false", false)]
+    [InlineData("legacy", "true", true)]   // accepted only while the setting is on
+    [InlineData("legacy", " TRUE ", true)]
     public async Task The_session_cookie_must_be_signed_as_a_session(string signedAs, string? acceptLegacy, bool accepted)
     {
         var userId = Guid.NewGuid();
