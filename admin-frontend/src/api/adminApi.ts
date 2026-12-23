@@ -2,9 +2,12 @@ import { checkConnection } from './connection';
 
 export class ApiError extends Error {
   status: number;
-  constructor(status: number, message: string) {
+  // The JSON the server answered with, e.g. the customer a 409 clashed with
+  body?: Record<string, unknown>;
+  constructor(status: number, message: string, body?: Record<string, unknown>) {
     super(message);
     this.status = status;
+    this.body = body;
   }
 }
 
@@ -60,7 +63,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       (typeof data?.error === 'string' && data.error) ||
       (typeof data?.message === 'string' && data.message) ||
       (res.status >= 500 ? serverProblem(res.status) : `Request failed (${res.status})`);
-    throw new ApiError(res.status, msg);
+    throw new ApiError(res.status, msg, data);
   }
 
   return (data ?? {}) as T;

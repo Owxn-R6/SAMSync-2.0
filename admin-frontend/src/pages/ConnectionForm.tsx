@@ -3,9 +3,10 @@ import { Cable, KeyRound, X, Zap } from 'lucide-react';
 import { adminApi, ApiError } from '../api/adminApi';
 import { AccountOption, ConnectorCredentialsInput, ConnectorTestPreview, ConnectorTestResponse, PlatformConnection } from '../types';
 import { AUTHORIZATION_CODE_AUTH_MODE } from '../utils/oauthSignIn';
+import { NewCustomerForm } from './NewCustomerForm';
 import { StepList } from './SnowAtlasParts';
 import { baseUrlFor, DEMO_REGION, DEMO_TENANTS, demoDetails, PERMISSIONS, regionFor, SNOW_ATLAS_REGIONS, SnowAtlasStep } from './snowAtlas';
-import { AUTH_NAMES, FIELD_NAMES, PlatformDef, SignInField, signInFields, signInProblem, zoneFor } from './vendors';
+import { AUTH_NAMES, FIELD_NAMES, PlatformDef, SignInField, signInFields, needsCustomer, signInProblem, zoneFor } from './vendors';
 
 interface ConnectionFormProps {
   platform: PlatformDef;
@@ -21,6 +22,7 @@ interface ConnectionFormProps {
 const ALL_FIELDS = Object.keys(FIELD_NAMES) as SignInField[];
 const PLAIN_FIELDS: SignInField[] = ['clientId', 'username'];
 const OTHER_ZONE = 'other';
+const NEW_CUSTOMER = 'new';
 
 /**
  * Add or edit one platform's connection. Shows only what that platform needs; everything else is under Advanced.
@@ -45,6 +47,11 @@ export const ConnectionForm: React.FC<ConnectionFormProps> = ({ platform, editin
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
   const [test, setTest] = useState<ConnectorTestResponse | null>(null);
+  const [addingCustomer, setAddingCustomer] = useState(false);
+  // Customers made here, until the page loads the list again
+  const [added, setAdded] = useState<AccountOption[]>([]);
+  const customers = [...accounts, ...added.filter((a) => !accounts.some((b) => b.id === a.id))];
+  const customerNeeded = needsCustomer(platform, isSpeShared);
 
   const zone = platform.zones && !otherZone ? zoneFor(baseUrl) : null;
   const fields = signInFields(platform, authMode);
@@ -90,6 +97,10 @@ export const ConnectionForm: React.FC<ConnectionFormProps> = ({ platform, editin
     e.preventDefault();
     const typed = typedSignIn();
     if (saving || !ready(typed)) return;
+    if (customerNeeded && !accountId) {
+      onToast('Pick the customer this connection belongs to.', 'error');
+      return;
+    }
     setSaving(true);
     try {
       const payload = {
@@ -190,9 +201,15 @@ export const ConnectionForm: React.FC<ConnectionFormProps> = ({ platform, editin
             </div>
             <div className="field">
               <label htmlFor="conn-account">Customer</label>
-              <select id="conn-account" value={accountId} onChange={(e) => setAccountId(e.target.value)}>
-                <option value="">Shared, not one customer</option>
-                {accounts.map((a) => (
+              <select
+                id="conn-account"
+                required={customerNeeded}
+                value={accountId}
+                onChange={(e) => (e.target.value === NEW_CUSTOMER ? setAddingCustomer(true) : setAccountId(e.target.value))}
+              >
+                <option value="">{customerNeeded ? 'Pick a customer' : 'Shared, not one customer'}</option>
+                <option value={NEW_CUSTOMER}>+ Create new customer…</option>
+                {customers.map((a) => (
                   <option key={a.id} value={a.id}>
                     {a.name}
                     {a.code ? ` (${a.code})` : ''}
@@ -200,6 +217,18 @@ export const ConnectionForm: React.FC<ConnectionFormProps> = ({ platform, editin
                 ))}
               </select>
             </div>
+            {addingCustomer && (
+              <NewCustomerForm
+                accounts={customers}
+                onCancel={() => setAddingCustomer(false)}
+                onPicked={(account, isNew) => {
+                  if (!customers.some((c) => c.id === account.id)) setAdded((list) => [...list, account]);
+                  if (isNew) onToast(`Added the customer "${account.name}"`);
+                  setAccountId(account.id);
+                  setAddingCustomer(false);
+                }}
+              />
+            )}
 
             {isAtlas && (
               <>
