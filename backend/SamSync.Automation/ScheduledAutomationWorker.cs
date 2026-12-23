@@ -570,12 +570,13 @@ public sealed class ScheduledAutomationWorker(
         return (new { integration = integrationName, watermarkUpdatedAt = now }, false);
     }
 
-    internal static async Task<(object Summary, bool PublishedNotification)> ExecuteCustomActionsAsync(
+    public static async Task<(object Summary, bool PublishedNotification)> ExecuteCustomActionsAsync(
         PlatformAutomationRule rule,
         Guid runId,
         PlatformDbContext db,
         IMessageBus bus,
-        CancellationToken ct)
+        CancellationToken ct,
+        RuleSubject? subject = null)
     {
         var actionResults = new List<object>();
         var publishedNotification = false;
@@ -634,18 +635,38 @@ public sealed class ScheduledAutomationWorker(
                         var deepLink = ReadJsonString(actionEl, "deepLinkUrl");
                         var audience = ReadJsonString(actionEl, "audience")?.ToLowerInvariant() ?? "roles";
                         var roles = ReadJsonStringArray(actionEl, "roles");
+                        Guid? person = audience switch
+                        {
+                            "user" => Guid.TryParse(ReadJsonString(actionEl, "userId"), out var id) ? id : null,
+                            "owner" => subject is null ? null : (await RuleActions.OwnerOfAsync(db, subject, ct))?.Id,
+                            _ => null
+                        };
+                        if (audience is "user" or "owner" && person is null)
+                        {
+                            actionResults.Add(new { type, audience, status = "Skipped (nobody to notify)" });
+                            break;
+                        }
 
                         await bus.PublishAsync(rule.TargetApp, "samsync.automation.rule_triggered", new
                         {
                             broadcastAll = audience == "all",
-                            recipientRoles = audience == "all" ? null : (roles.Length > 0 ? roles : new[] { "Admin", "Lead" }),
+                            recipientUserId = person,
+                            recipientRoles = audience == "all" || person is not null ? null : (roles.Length > 0 ? roles : new[] { "Admin", "Lead" }),
                             title,
                             message,
-                            deepLinkUrl = deepLink
+                            deepLinkUrl = deepLink,
+                            causedByRuleId = rule.Id
                         }, ct: ct);
 
                         publishedNotification = true;
                         actionResults.Add(new { type, title, audience });
+                        break;
+                    }
+                    case "create_task" or "set_field" or "add_note" or "escalate" or "flag_hot":
+                    {
+                        var (result, notified) = await RuleActions.RunAsync(db, bus, rule, actionEl, subject, dryRun: false, ct);
+                        publishedNotification |= notified;
+                        actionResults.Add(new { type, result });
                         break;
                     }
                     default:

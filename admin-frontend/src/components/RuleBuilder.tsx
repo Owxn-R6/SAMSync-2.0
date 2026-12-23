@@ -3,9 +3,10 @@ import { X } from 'lucide-react';
 import { adminApi, ApiError } from '../api/adminApi';
 import { AutomationRule } from '../types';
 import {
-  Action, ACTIONS, blankForm, conditionsOf, filterFields, formFromRule, newCondition, parseJson, parseSample, ROLES, RuleForm,
-  Schedule, TEMPLATES, toPayload, WEEKDAYS, WORK_TYPES,
+  Action, ACTIONS, blankForm, conditionsOf, filterFields, formFromRule, hasRecord, newCondition, offeredActions, parseJson, parseSample, ROLES,
+  RuleForm, Schedule, TEMPLATES, toPayload, WEEKDAYS, WORK_TYPES,
 } from '../utils/ruleBuilder';
+import { ActionFields, NotifyPerson } from './ActionFields';
 import { ConditionGroup } from './ConditionGroup';
 import { InboundEndpoint } from './InboundEndpoint';
 
@@ -81,8 +82,9 @@ export const RuleBuilder: React.FC<Props> = ({ rule, onClose, onSaved, onToast }
   const trigger = (triggerType: string) => {
     setSampleText('');
     setSampleBad(false);
-    // The two kinds of rule share no conditions, and an API call can only notify
-    const actions = triggerType === 'Api' ? form.actions.filter((a) => a.type === 'notify') : form.actions;
+    // The kinds of rule share no conditions, and each allows its own actions
+    const offered = offeredActions({ ...form, triggerType });
+    const actions = form.actions.filter((a) => a.type === 'sync_watermark' || offered.includes(a.type));
     change({ triggerType, actions, options: {}, filter: null });
   };
 
@@ -334,13 +336,16 @@ export const RuleBuilder: React.FC<Props> = ({ rule, onClose, onSaved, onToast }
                               <select id={`rb-audience-${i}`} value={String(a.audience ?? 'roles')} onChange={(e) => action(i, { audience: e.target.value })}>
                                 <option value="roles">Chosen roles</option>
                                 <option value="all">Everyone</option>
+                                <option value="user">A person</option>
+                                {hasRecord(form) && <option value="owner">The record&apos;s owner</option>}
                               </select>
                             </div>
                             <div className="field" style={{ gridColumn: '1 / -1' }}>
                               <label htmlFor={`rb-message-${i}`}>Message</label>
                               <input type="text" id={`rb-message-${i}`} maxLength={2000} value={String(a.message ?? '')} onChange={(e) => action(i, { message: e.target.value })} />
                             </div>
-                            {a.audience !== 'all' && (
+                            {a.audience === 'user' && <NotifyPerson action={a} index={i} onChange={(patch) => action(i, patch)} />}
+                            {(a.audience ?? 'roles') === 'roles' && (
                               <div style={{ gridColumn: '1 / -1', display: 'flex', gap: 12, flexWrap: 'wrap' }} role="group" aria-label="Roles (none ticked means Admin and Lead)">
                                 {ROLES.map((role) => {
                                   const roles = Array.isArray(a.roles) ? (a.roles as string[]) : [];
@@ -354,11 +359,12 @@ export const RuleBuilder: React.FC<Props> = ({ rule, onClose, onSaved, onToast }
                             )}
                           </div>
                         )}
+                        <ActionFields action={a} index={i} onChange={(patch) => action(i, patch)} />
                       </div>
                     ))}
                     <select aria-label="Add action" value="" onChange={(e) => e.target.value && change({ actions: [...form.actions, { type: e.target.value }] })}>
                       <option value="">Add an action...</option>
-                      {Object.entries(ACTIONS).filter(([type]) => type !== 'sync_watermark' && !has(type) && (!isApi || type === 'notify')).map(([type, a]) => <option key={type} value={type}>{a.label}</option>)}
+                      {offeredActions(form).filter((type) => !has(type)).map((type) => <option key={type} value={type}>{ACTIONS[type].label}</option>)}
                     </select>
                   </>
                 )}

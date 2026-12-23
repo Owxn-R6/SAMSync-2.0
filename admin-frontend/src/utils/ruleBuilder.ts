@@ -47,7 +47,28 @@ export const ACTIONS: Record<string, { label: string; fields?: FieldDef[] }> = {
   project_closer: { label: 'Log projects ready to close', fields: PROJECT_FIELDS },
   notify: { label: 'Send a notification' },
   sync_watermark: { label: 'Update a sync watermark' },
+  create_task: { label: 'Create a task' },
+  set_field: { label: 'Set a case field' },
+  add_note: { label: 'Add a note' },
+  escalate: { label: 'Escalate to the Leads' },
+  flag_hot: { label: 'Make the customer HOT' },
 };
+
+// KEEP IN STEP: RecordActions and CaseFields in backend/SamSyncOrbit.SharedData/Automation/RuleValidation.cs
+/** Actions that change the record the rule fired for, so only an app event rule has them. */
+export const RECORD_ACTIONS = ['create_task', 'set_field', 'add_note', 'escalate', 'flag_hot'];
+/** The case fields a rule may set; no options means a person. */
+export const CASE_FIELDS: Record<string, { label: string; options?: string[] }> = {
+  priority: { label: 'Priority', options: ['P1', 'P2', 'P3', 'P4'] },
+  state: { label: 'State', options: ['Open', 'Awaiting Customer', 'Resolved', 'Closed'] },
+  assignedUserId: { label: 'Assigned to' },
+};
+/** The rule's trigger hands it a record (an app event). */
+export const hasRecord = (form: RuleForm) => form.triggerType === 'Event';
+/** The actions the "Add an action" list offers for this rule. */
+export const offeredActions = (form: RuleForm) =>
+  Object.keys(ACTIONS).filter((type) => type !== 'sync_watermark'
+    && (form.triggerType === 'Api' ? type === 'notify' : hasRecord(form) || !RECORD_ACTIONS.includes(type)));
 
 export const OPERATORS: Record<FieldKind, [string, string][]> = {
   text: [['eq', 'is'], ['ne', 'is not'], ['contains', 'contains']],

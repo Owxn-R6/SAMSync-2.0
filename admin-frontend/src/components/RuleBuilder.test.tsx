@@ -35,4 +35,16 @@ describe('RuleBuilder', () => {
     expect(html).toContain('Send a notification');
     expect(html).not.toContain('Mark past-due renewals');
   });
+
+  it('shows the settings of record actions on an app event rule', () => {
+    const rule = {
+      id: 'r3', name: 'Escalate P1s', jobKey: 'custom.rule', isBuiltIn: false, targetApp: 'samsync', triggerType: 'Event',
+      scheduleIntervalMinutes: 60, conditionsJson: '{}',
+      actionsJson: '[{"type":"set_field","field":"priority","value":"P1"},{"type":"add_note","body":"Raised by a rule"},{"type":"notify","audience":"owner"}]',
+    } as AutomationRule;
+    const html = render(rule);
+    expect(html).toContain('Set a case field');
+    expect(html).toContain('Raised by a rule');
+    expect(html).toContain('The record&#x27;s owner');
+  });
 });
