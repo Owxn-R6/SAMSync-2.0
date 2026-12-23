@@ -24,7 +24,7 @@ public sealed class SnowAtlasSummaryTests(WebApplicationFactory<Program> factory
         {"id":"t-1","name":"Contoso","platform":"Snow Atlas","checkedAt":"2026-12-16T07:00:00Z","errors":{},
          "total":1000,"reportingDays":14,"seen":{"7":800,"14":905,"30":950},"reporting":905,"old90":38,"newestScan":"2026-12-16T06:58:00Z",
          "agents":{"7.3":600,"6.14":95,"unix 7.0":5},"agentsChecked":700,
-         "extenders":[{"name":"London DC","disabled":false,"status":"Healthy","release":"2.4.1","lastHeartbeat":"2026-12-16T06:50:00Z"}],
+         "extenders":[{"name":"London DC","disabled":false,"status":"Healthy","release":"2.4.1","lastHeartbeat":"2026-12-16T06:50:00Z","state":"amber"},{"name":"Old reading","status":"Running","state":"purple"}],
          "latestExtender":"2.5.0",
          "connectors":[{"name":"Microsoft 365","type":"Microsoft365","kind":"SaaS / cloud","settings":"Verified","sync":"Succeeded","lastSync":"2026-12-16T05:00:00Z","message":null,"archived":false}]}
         """;
@@ -79,6 +79,9 @@ public sealed class SnowAtlasSummaryTests(WebApplicationFactory<Program> factory
         Assert.Equal(38, (int?)r["old90"]);
         Assert.Equal("7.3", (string?)r["agents"]![0]!["version"]);
         Assert.Equal("London DC", (string?)r["extenders"]![0]!["name"]);
+        // The connector's RAG is passed on as it is; anything that isn't green, amber or red is dropped, never guessed
+        Assert.Equal("amber", (string?)r["extenders"]![0]!["state"]);
+        Assert.Null((string?)r["extenders"]![1]!["state"]);
         Assert.Equal("2.5.0", (string?)r["latestExtender"]);
         Assert.Equal("Succeeded", (string?)r["connectors"]![0]!["sync"]);
         Assert.Empty(r["problems"]!.AsArray());
