@@ -2,22 +2,41 @@
 // Add an email address at the end to see the Azure version, as if Microsoft had signed that person in. The first one becomes the admin.
 // Add a role and a team as well to see it next to SAMSync, as if the admin console had given them those: kim@x.example Admin "SAM Technical"
 // Only this PC can reach it. Never point it at ORBIT's real data folder.
+// Set ORBIT_SAMSYNC to a JSON file as well to have SAMSync's customers and Team Day's year (FileFeed below), with nothing made up. Keep that file outside the repository.
 //   dotnet run --project tools/Orbit.DevServer -- <web folder> <throwaway data folder> [port] [email] [role] [team]
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Text;
 
+// SAMSync's side, as SamSyncCustomers.cs gives it in Azure, from a file: { latest: what the pages get, year: { cases, projects, withProjects, undated } }. What each one is: SamSyncFeed.cs
+class FileFeed : ISamSyncFeed
+{
+    public Dictionary<string, object> Latest { get; }
+    public Dictionary<string, object> Year { get; }
+    public FileFeed(string file)
+    {
+        var all = (Dictionary<string, object>)Json.Read(File.ReadAllText(file)); var year = Json.Dict(all, "year");
+        Func<string, List<object[]>> rows = k => year.TryGetValue(k, out var l) && l is System.Collections.IEnumerable many ? many.Cast<System.Collections.IEnumerable>().Select(x => x.Cast<object>().ToArray()).ToList() : null;
+        Latest = Json.Dict(all, "latest"); Latest["v"] = 1;
+        Year = new Dictionary<string, object> { { "cases", rows("cases") }, { "projects", rows("projects") }, { "orbit", null }, { "withProjects", Json.Int(year, "withProjects") ?? -1 }, { "undated", Json.Int(year, "undated") ?? 0 } };
+    }
+    public void Read() { }
+}
+
 static class Program
 {
-    static PageBundle pages; static int ahead;
+    static PageBundle pages; static FileFeed feed; static int ahead;
     static void Main(string[] args)
     {
         // The same service as the real app, so accounts and rules behave exactly the same. Only the window is missing
         string web = Path.GetFullPath(args[0]), data = Path.GetFullPath(args[1]), engineFolder = Path.Combine(AppContext.BaseDirectory, "engine");
         int port = args.Length > 2 ? int.Parse(args[2]) : 8795;
         string email = args.Length > 3 ? args[3] : null;
-        var store = new OrbitStore(data, email == null ? null : args.Length > 4 ? "samsync" : "microsoft", email) { AdminSite = "https://admin.example/", SamSyncSite = "http://localhost:5173/", Cases = MadeUpServiceNow.Practice(engineFolder) };   // SAMSync's own test server, for the switcher on the logo
+        string samsync = Environment.GetEnvironmentVariable("ORBIT_SAMSYNC"); if (!string.IsNullOrEmpty(samsync)) feed = new FileFeed(samsync);
+        var store = new OrbitStore(data, email == null ? null : args.Length > 4 ? "samsync" : "microsoft", email) { AdminSite = "https://admin.example/", SamSyncSite = "http://localhost:5173/", SamSync = feed, Cases = feed != null ? null : MadeUpServiceNow.Practice(engineFolder) };   // SAMSync's own test server, for the switcher on the logo
         var visitor = email == null ? null : new Visitor { Id = "dev-" + email, Email = email, Name = email.Split('@')[0], Role = args.Length > 4 ? args[4] : null, Team = args.Length > 5 ? args[5] : null };
         // ORBIT_BUNDLE=1 serves the pages bundled, the way Azure does (PageBundle.cs). Off by default, so edits show without restarting
         if (Environment.GetEnvironmentVariable("ORBIT_BUNDLE") == "1") pages = PageBundle.Make(Path.Combine(web, "northstar"), email == null ? "" : args.Length > 4 ? "samsync" : "microsoft");
@@ -62,6 +81,7 @@ static class Program
                 if (!file.StartsWith(web + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) || !File.Exists(file)) { c.Response.StatusCode = 404; return; }
                 c.Response.Headers["Cache-Control"] = "no-store";   // always the latest edit
                 body = File.ReadAllBytes(file); string kind = Path.GetExtension(file);
+                if (feed != null && path == "/northstar/index.html") body = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(body).Replace("</head>", "<meta name=\"orbit-signin\" content=\"samsync\">\n</head>"));   // the same line PageBundle.cs adds
                 c.Response.ContentType = kind == ".html" ? "text/html; charset=utf-8" : kind == ".js" ? "text/javascript; charset=utf-8" : kind == ".css" ? "text/css; charset=utf-8" : kind == ".json" ? "application/json" : kind == ".svg" ? "image/svg+xml" : "image/png";
             }
             c.Response.OutputStream.Write(body, 0, body.Length);

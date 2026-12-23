@@ -114,8 +114,8 @@ function Get-TechHealth($Snap, [int]$TargetPct, $AgentCredit, $ReleasesSeen, $Li
 
   # 4. Connectors (15): verified and synced within 48 h = full; 2-7 days or testing = half; any failure or 7+ days = none
   $W = $script:W.connectors; $co = @($Snap.connectors | Where-Object { $_ -and -not $_.archived })
-  if ($Snap.errors.connectors) { & $part 'connectors' 'Connectors' $W $null $Snap.errors.connectors }
-  elseif (-not $co.Count) { & $part 'connectors' 'Connectors' $W $null 'No connectors: not counted' }
+  if ($Snap.errors.connectors) { & $part 'connectors' 'SaaS and cloud connectors' $W $null $Snap.errors.connectors }
+  elseif (-not $co.Count) { & $part 'connectors' 'SaaS and cloud connectors' $W $null 'No connectors: not counted' }
   else {
     $each = $W / $co.Count; $sum = 0.0; $bad = 0
     foreach ($c in $co) {
@@ -128,7 +128,7 @@ function Get-TechHealth($Snap, [int]$TargetPct, $AgentCredit, $ReleasesSeen, $Li
       $sum += $each * $sc
       if ($sc -lt 1) { $bad++; & $fix ("Connector $($c.name): $why" + $(if ($c.message) { " ($(([string]$c.message).TrimEnd('.')))" } else { '' }) + '.') ($each * (1 - $sc)) $(if ($sc -eq 0) { 'red' } else { 'amber' }) "connector|$($c.name)" "Snow Atlas connector $($c.name): $why" }
     }
-    & $part 'connectors' 'Connectors' $W $sum $(if ($bad) { "$bad of $($co.Count) not working fully" } else { "$($co.Count) connector$(if ($co.Count -ne 1) { 's' }) working" })
+    & $part 'connectors' 'SaaS and cloud connectors' $W $sum $(if ($bad) { "$bad of $($co.Count) not working fully" } else { "$($co.Count) connector$(if ($co.Count -ne 1) { 's' }) working" })
   }
 
   # 5. Agent versions (15): share of devices on a current agent. A version Flexera has ended (or is ending) support for

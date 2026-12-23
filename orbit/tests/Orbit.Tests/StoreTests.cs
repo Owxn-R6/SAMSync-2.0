@@ -20,7 +20,7 @@ static class StoreTests
     static string[] List(params string[] l) { return l; }
     static string FiveWrong(string user) { return string.Join(",", Enumerable.Range(0, 5).Select(i => Ask("op", "login", "user", user, "pass", "wrong wrong").Code)); }
 
-    public static void Run() { People(); Console(); Connections(); Stored(); Owned(); OneScore(); Past(); Looks(); Service(); Packs(); Cases(); }
+    public static void Run() { People(); Console(); Connections(); Stored(); Found(); Owned(); OneScore(); Past(); Looks(); Service(); Packs(); Cases(); }
 
     // Stands in for the shared database: keeps the work in memory, and the log lines that came with it
     class Shared : ISavedWork
@@ -53,7 +53,7 @@ static class StoreTests
         Func<string, string, Dictionary<string, object>> kept = (name, issue) => Json.Dict(Json.Dict(Json.Dict(Json.Dict((Dictionary<string, object>)Json.Read(work.Kept), "data"), "raised"), name), issue);
         // Puts a reading in the saved work, as the 7am one would. connectors: null when that part couldn't be read
         Action<string, DateTime, object, int, string[]> reading = (name, when, connectors, reporting, keys) => { var db = (Dictionary<string, object>)Json.Read(work.Kept); var data = Json.Dict(db, "data"); if (!data.ContainsKey("health")) data["health"] = With();
-            Json.Dict(data, "health")[name] = With("checkedAt", when.ToString("o"), "devices", 100, "reporting", reporting, "days", 7, "target", 70, "seen", With("7", reporting, "14", 90), "parts", new[] { With("key", "connectors", "got", connectors), With("key", "coverage", "got", 30) }, "fixes", keys.Select(k => With("key", k)).ToArray());
+            Json.Dict(data, "health")[name] = With("checkedAt", when.ToString("o"), "devices", 100, "reporting", reporting, "days", 7, "target", 70, "seen", With("7", reporting, "14", 90), "parts", new[] { With("key", "connectors", "got", connectors), With("key", "coverage", "got", 30) }, "fixes", keys.Select(k => With("key", k, "since", when.AddDays(-9).ToString("o"))).ToArray());
             work.Kept = Json.Write(db); open(); };
         const string crm = "connector|CRM";
 
@@ -64,6 +64,11 @@ static class StoreTests
         var cy = who("cy", "CJT", "Customer Journey"); var cq = form("Contoso Ltd", crm); cq["token"] = ask(cy, new object[] { "op", "enter" }).Text("token"); cq["priority"] = "9 - Whatever";
         Check("CJT may raise one too: only the form stops this one", send(cq, cy).Code == "bad" && sn.Made == 0);
         Check("a customer ORBIT has no ServiceNow account for is refused", raise("Nobody Ltd", crm).Code == "account" && sn.Made == 0);
+        // A customer never learns their technical health score (23 Dec 2026)
+        var scored = new[] { "Technical health 66/100 (amber)", "Their TECHNICAL\u00a0 health is red.", "The health score has dropped.", "Your health rating is amber", "Score: 66", "You scored 66", "Now 66 / 100" };
+        Check("nor can one that says anything about their technical health score, wherever it's written", scored.All(x => new[] { "title", "msg", "notes", "kind", "contact", "assign" }.All(k => refused(k, x))) && refused("notes", "Status: Offline\n\nTechnical health 66/100") && sn.Made == 0);
+        var site = form("site:SPE site 1", "duj"); site["notes"] = "Technical health 66/100"; var a0 = send(site, eve);
+        Check("not even on a shared server's case, and it says what to do", a0.Code == "bad" && a0.Text("error").StartsWith("Take out their technical health score first") && sn.Made == 0);
         var a = raise("Contoso Ltd", crm); string first = a.Text("case", "number");
         Check("a case is raised and kept with ServiceNow's own number", a.Ok && Regex.IsMatch(first, "^CS[0-9]{7}$") && a.Text("case", "state") == "New" && a.Yes("practice") && !a.Yes("linked") && Json.Str(kept("Contoso Ltd", crm), "by") == "eve" && sn.Made == 1);
         Check("and logged, with the customer", work.Lines.Any(l => l.Action == "CaseRaised" && l.Customer == "Contoso Ltd" && l.Who == "samsync:eve" && l.What.Contains(first)));
@@ -87,7 +92,10 @@ static class StoreTests
         Check("nor does one that couldn't read that part", Json.Str(kept("Contoso Ltd", crm), "check") == "waiting");
         reading("Contoso Ltd", at.AddHours(2), 5, 80, new[] { crm }); s.FollowCases(at);
         Check("closed with the problem still there is called out", Json.Str(kept("Contoso Ltd", crm), "check") == "still" && work.Lines.Any(l => l.Action == "CaseChecked" && l.What.Contains("still there")));
-        at = DateTime.UtcNow.AddMinutes(1); a = raise("Contoso Ltd", crm);
+        at = DateTime.UtcNow.AddMinutes(1); var told = form("Contoso Ltd", crm); told["first"] = "customer"; told["foundAt"] = "2020-01-01T00:00:00Z"; a = send(told, eve);
+        string found = Json.Str(Json.List(Json.Dict(Json.Dict(Json.Dict((Dictionary<string, object>)Json.Read(work.Kept), "data"), "health"), "Contoso Ltd"), "fixes")[0], "since");
+        Check("a case keeps when ORBIT found the problem, from the reading and never the page, and who knew first", found != "" && Json.Str(kept("Contoso Ltd", crm), "foundAt") == found && Json.Str(kept("Contoso Ltd", crm), "first") == "customer");
+        Check("one raised with no reading, or by a page that doesn't say who knew, leaves both empty", Json.Str(kept("Litware Inc", "connector|A^active=false^^B"), "foundAt") == "" && kept("Litware Inc", "connector|A^active=false^^B").ContainsKey("first") && Json.Str(kept("Litware Inc", "connector|A^active=false^^B"), "first") == "");
         Check("and can be raised again, keeping the first one's number", a.Ok && a.Text("case", "number") != first && a.Joined("case", "before") == first && Json.Str(kept("Contoso Ltd", crm), "closedAt") == "");
         reading("Contoso Ltd", at.AddHours(1), 15, 80, new string[0]); s.FollowCases(at.AddHours(1));
         Check("a problem that goes while its case is open is pointed out", Json.Bool(kept("Contoso Ltd", crm), "gone"));
@@ -96,6 +104,17 @@ static class StoreTests
         Check("closed and the problem gone means it's fixed", Json.Str(kept("Contoso Ltd", crm), "check") == "fixed" && !kept("Contoso Ltd", crm).ContainsKey("gone"));
         reading("Contoso Ltd", at.AddDays(1), 5, 80, new[] { crm }); n = s.FollowCases(at);
         Check("if it comes back later that's a new problem, with a new case", n == 0 && Json.Str(kept("Contoso Ltd", crm), "check") == "fixed" && raise("Contoso Ltd", crm).Ok);
+        var older = Json.List(Json.Dict((Dictionary<string, object>)Json.Read(work.Kept), "raisedPast"), "Contoso Ltd");
+        Check("a case a newer one has replaced still knows both", older.Count == 2 && older.Any(c => Json.Str(c, "foundAt") == found && Json.Str(c, "first") == "customer"));
+        // Team Day (22 Dec 2026): the page only keeps the newest case for each problem, but all of them were raised
+        ask(ann, new object[] { "op", "teamday", "token", anns }); var counted = ((System.Collections.IEnumerable)((Dictionary<string, object>)Json.Read(raw))["raised"]).Cast<System.Collections.IEnumerable>().Select(c => c.Cast<object>().Select(x => x as string).ToArray()).ToList();
+        int newest = Json.Dict((Dictionary<string, object>)Json.Dict((Dictionary<string, object>)Json.Read(work.Kept), "data"), "raised").Values.OfType<Dictionary<string, object>>().Sum(c => c.Count);
+        Check("Team Day counts every case ORBIT raised, even ones a newer case has replaced", counted.Count == newest + 2 && counted.Count(c => c[2] == "fixed") == 1 && counted.Count(c => c[2] == "still") == 1);
+        Check("with the days they were raised and closed, and nothing else about them", counted.All(c => c.Length == 5 && Regex.IsMatch(c[0], "^\\d{4}-\\d\\d-\\d\\d$") && (c[1] == "" || Regex.IsMatch(c[1], "^\\d{4}-\\d\\d-\\d\\d$"))) && counted.Any(c => c[1] == "") && !raw.Contains("CS0"));
+        Check("and the day ORBIT found the problem and who knew first, last, so a page that only knows the first three still works", counted.Count(c => c[4] == "customer" && Regex.IsMatch(c[3], "^\\d{4}-\\d\\d-\\d\\d$") && string.CompareOrdinal(c[3], c[0]) < 0) == 1 && counted.Any(c => c[3] == "" && c[4] == ""));
+
+        cq = form("Fabrikam Inc", crm); cq["token"] = ask(cy, new object[] { "op", "enter" }).Text("token"); bool theirs = send(cq, cy).Ok && Json.Str(kept("Fabrikam Inc", crm), "team") == "cjt" && Json.Str(kept("Contoso Ltd", crm), "team") == "tech"; ask(ann, new object[] { "op", "teamday", "token", anns });
+        Check("one Customer Journey raised is kept, but Team Day is only about SAM Technical", theirs && ((System.Collections.IEnumerable)((Dictionary<string, object>)Json.Read(raw))["raised"]).Cast<object>().Count() == counted.Count);
 
         // Their own target decides whether too few devices are reporting, whatever the reading thought
         reading("Contoso Ltd", at.AddDays(1), 5, 80, new string[0]); Check("80% reporting is fine against 70%", raise("Contoso Ltd", "coverage|inventory").Code == "gone");
@@ -108,11 +127,15 @@ static class StoreTests
         var duj = form("site:SPE site 2", "duj"); duj["msg"] = ""; a = send(duj, eve);
         Check("a shared server's case is ours, with no message to a customer", a.Ok && sn.OurAccount != "" && send(form("site:SPE site 2", crm), eve).Code == "bad");
         work.Fail = true; a = raise("Adventure Works", crm); work.Fail = false; made = sn.Made; Check("a case that couldn't be saved here is found again next time", a.Code == "disk" && raise("Adventure Works", crm).Yes("linked") && sn.Made == made);
+        reading("Tailspin Toys", at, 5, 80, new[] { crm });
         s.Cases = null; Check("with nowhere to raise them, the pages are told and the service says no", !ask(eve, new object[] { "op", "sync", "token", eves }).Yes("me", "raise") && raise("Tailspin Toys", crm).Code == "denied" && s.FollowCases(at) == 0);
         // Next to SAMSync: the request goes on the "not sent" list, and no case is made up
         var listed = new List<(string Customer, NewCase Case)>(); s.NotSent = (customer, asked) => listed.Add((customer, asked)); made = sn.Made;
-        a = raise("Tailspin Toys", crm);
-        Check("with no practice ServiceNow, a case is only saved for review", a.Ok && a.Yes("notSent") && listed.Count == 1 && listed[0].Customer == "Tailspin Toys" && listed[0].Case.Title == "It broke" && sn.Made == made && kept("Tailspin Toys", crm) == null);
+        var usual = form("Tailspin Toys", crm); usual["first"] = "us"; usual["msg"] = "Hi Sarah,\n\nDuring our routine health check, our SAM Technical team found that only 60% of your devices have sent inventory in the last 7 days, against a target of 70%.\n\nThis case was raised from ORBIT on your behalf by Eve, SAM Technical, Softcat."; usual["notes"] = "Release: 7.12.1 (latest 7.14.0)\nLast heartbeat: 3 days ago\nAgent 6.5: 85 of 100 devices";
+        a = send(usual, eve);
+        Check("with no practice ServiceNow, a case is only saved for review", a.Ok && a.Yes("notSent") && listed.Count == 1 && listed[0].Customer == "Tailspin Toys" && listed[0].Case.Title == "It broke" && listed[0].Case.Team == "tech" && sn.Made == made && kept("Tailspin Toys", crm) == null);
+        Check("the facts a customer needs are let through, and the request says when ORBIT found it and who knew first", listed[0].Case.Message.Contains("routine health check") && listed[0].Case.FoundAt == at.AddDays(-9).ToString("o") && listed[0].Case.First == "us");
+        usual["first"] = "nobody"; Check("anything else about who knew first is left out", send(usual, eve).Ok && listed.Count == 2 && listed[1].Case.First == "");
         s.NotSent = (customer, asked) => throw new ServiceNowException("Add a ServiceNow connection in the Admin console first.");
         Check("and says why when it can't be saved", raise("Tailspin Toys", crm).Code == "servicenow");
     }
@@ -197,6 +220,64 @@ static class StoreTests
         Check("a stored reading isn't trusted as JSON unless it is an object", StoredReadings.Parse("[1,2]") == null && StoredReadings.Parse("not json") == null && StoredReadings.Parse("") == null && StoredReadings.Parse("{\"total\":1}") != null);
     }
 
+    // When ORBIT found each problem and when it went (Found in OrbitStore.cs), for Team Day (23 Dec 2026)
+    static void Found()
+    {
+        Section("When ORBIT found each problem, and when it went");
+        var work = new Shared(); var s = new OrbitStore(work, "samsync"); Visitor eve = Someone("eve", "Admin", "SAM Technical"); int id = 0; DateTime start = DateTime.UtcNow.Date.AddDays(-60).AddHours(9);
+        Func<object[], Answer> ask = q => { raw = s.Handle(Json.Write(With(q)), eve); return new Answer(raw); }; string token = ask(new object[] { "op", "enter" }).Text("token");
+        Func<int, string> on = d => start.AddDays(d).ToString("o"), day = d => start.AddDays(d).ToString("yyyy-MM-dd");
+        // One reading, already scored: how many of 100 devices are reporting, the problems in it, and whether the connectors could be read. Coverage's own problem is added, as the engine does
+        Action<string, string, int, int, bool, string[]> take = (account, name, d, reporting, connectors, keys) => s.TakeStored(new List<StoredReading> { new StoredReading { CheckId = "f" + ++id, AccountId = account, Name = name, CheckedAt = start.AddDays(d), Reading = With("score", 60, "devices", 100, "reporting", reporting, "days", 7, "target", 70, "seen", With("7", reporting),
+            "parts", new[] { With("key", "coverage", "max", 40, "got", 20), With("key", "connectors", "max", 15, "got", connectors ? (object)5 : null), With("key", "agents", "max", 15, "got", 10) },
+            "fixes", keys.Concat(reporting < 70 ? new[] { "coverage|inventory" } : reporting < 100 ? new[] { "coverage|unscanned" } : new string[0]).Select(k => With("key", k, "text", "t", "points", 5)).ToArray()) } },
+            (all, at) => all.ToDictionary(x => x.Key, x => new Dictionary<string, object>(x.Value)), start);
+        Func<Dictionary<string, object>> saved = () => (Dictionary<string, object>)Json.Read(work.Kept);
+        Func<string, string, string> since = (name, k) => Json.List(Json.Dict(Json.Dict(Json.Dict(saved(), "data"), "health"), name), "fixes").Where(f => Json.Str(f, "key") == k).Select(f => Json.Str(f, "since")).FirstOrDefault();
+        // Everything kept for one problem, as "found gone": the days since the first reading
+        Func<string, string, string> log = (key, k) => string.Join(", ", Json.List(Json.Dict(Json.Dict(saved(), "problems"), key), "list").Where(p => Json.Str(p, "k") == k).Select(p => string.Join(" ", new[] { "from", "to" }.Select(x => Json.Str(p, x) == "" ? "open" : (DateTime.Parse(Json.Str(p, x), null, System.Globalization.DateTimeStyles.RoundtripKind) - start).TotalDays.ToString(System.Globalization.CultureInfo.InvariantCulture)))));
+        const string crm = "connector|CRM", low = "coverage|inventory";
+
+        take("", "Northwind Ltd", 0, 60, true, new[] { crm });
+        Check("a problem is found when a reading first shows it", since("Northwind Ltd", crm) == on(0) && since("Northwind Ltd", low) == on(0) && log("Northwind Ltd", crm) == "0 open");
+        take("", "Northwind Ltd", 1, 60, true, new[] { crm, "agents|6.x" });
+        Check("and keeps that day while it's still there, even when others turn up", since("Northwind Ltd", crm) == on(0) && since("Northwind Ltd", low) == on(0) && since("Northwind Ltd", "agents|6.x") == on(1));
+        take("", "Northwind Ltd", 2, 60, false, new[] { "agents|6.x" }); string unread = log("Northwind Ltd", crm); s = new OrbitStore(work, "samsync"); token = ask(new object[] { "op", "enter" }).Text("token"); take("", "Northwind Ltd", 3, 60, true, new[] { crm, "agents|6.x" });
+        Check("a reading that couldn't read that part neither ends it nor starts it again, not even with ORBIT opened again in between", unread == "0 open" && since("Northwind Ltd", crm) == on(0) && log("Northwind Ltd", crm) == "0 open");
+        take("", "Northwind Ltd", 4, 60, true, new[] { "agents|6.x" });
+        Check("it's gone when a reading that could look no longer shows it", log("Northwind Ltd", crm) == "0 4" && log("Northwind Ltd", "agents|6.x") == "1 open");
+        take("", "Northwind Ltd", 6, 95, true, new[] { crm });
+        Check("if it comes back that's a new one, found that day", since("Northwind Ltd", crm) == on(6) && log("Northwind Ltd", crm) == "0 4, 6 open");
+        Check("enough devices reporting ends that one too", log("Northwind Ltd", low) == "0 6");
+        ask(new object[] { "op", "sync", "token", token, "rev", 0 }); Check("the pages get since with each problem, but not the record", raw.Contains("\"since\"") && !raw.Contains("\"problems\""));
+
+        // SAMSync's account decides who it is, so a new name doesn't start everything again
+        string a1 = Guid.NewGuid().ToString(); take(a1, "Contoso Ltd", 0, 100, true, new[] { crm }); take(a1, "Contoso Group", 2, 100, true, new[] { crm });
+        Check("a customer renamed in SAMSync keeps theirs", since("Contoso Group", crm) == on(0) && log(a1, crm) == "0 open" && Json.Str(Json.Dict(Json.Dict(saved(), "problems"), a1), "name") == "Contoso Group");
+
+        // Their own target
+        Func<string, int, bool> target = (name, t) => ask(new object[] { "op", "save", "token", token, "store", "rules", "key", name, "value", With("target", t, "days", 7) }).Ok;
+        target("Fabrikam Ltd", 85); take("", "Fabrikam Ltd", 0, 80, true, new string[0]); target("Fabrikam Ltd", 75); bool passed = since("Fabrikam Ltd", low) == null; target("Fabrikam Ltd", 90);
+        Check("moving a customer's target past it and back keeps when it was found", passed && since("Fabrikam Ltd", low) == on(0));
+        target("Fabrikam Ltd", 75); take("", "Fabrikam Ltd", 1, 80, true, new string[0]);
+        Check("a lower target fixes nothing, so it's forgotten and not counted as gone", since("Fabrikam Ltd", low) == null && log("Fabrikam Ltd", low) == "");
+        target("Litware Inc", 85); take("", "Litware Inc", 0, 80, true, new string[0]); target("Litware Inc", 80); take("", "Litware Inc", 1, 90, true, new string[0]);
+        Check("but reaching the target it was found with counts, whatever the target is now", log("Litware Inc", low) == "0 1");
+        target("Litware Inc", 95); Check("one that's only there because of a new target is found at the next reading, not before", since("Litware Inc", low) == ""); take("", "Litware Inc", 2, 90, true, new string[0]); Check("and then it is", since("Litware Inc", low) == on(2));
+
+        // What Team Day gets
+        take("", "Proseware", -330, 100, true, new[] { crm }); take("", "Proseware", -320, 100, true, new string[0]); take("", "Proseware", 0, 100, true, new[] { "extender|HQ", "housekeeping|old" });
+        string kept = log("Proseware", crm); Func<List<string>> counted = () => { ask(new object[] { "op", "teamday", "token", token }); return ((IEnumerable)((Dictionary<string, object>)Json.Read(raw))["problems"]).Cast<IEnumerable>().Select(p => string.Join("/", p.Cast<object>())).OrderBy(x => x, StringComparer.Ordinal).ToList(); };
+        var rows = counted();
+        Check("Team Day gets the customer, the kind of problem, the day it was found and the day it went", rows.Contains("Northwind Ltd/connector/" + day(0) + "/" + day(4)) && rows.Contains("Northwind Ltd/connector/" + day(6) + "/") && rows.Contains("Contoso Group/connector/" + day(0) + "/"));
+        Check("but not which connector or server, or anything that's only information", !raw.Contains("CRM") && !raw.Contains("HQ") && !rows.Any(r => r.Contains("housekeeping")) && rows.Count(r => r.Contains("/coverage/")) == 3 && !raw.Contains("unscanned"));
+        Check("nor one that went more than a year ago, though it's still kept", kept == "-330 -320" && rows.Where(r => r.StartsWith("Proseware")).SequenceEqual(new[] { "Proseware/extender/" + day(0) + "/" }));
+        take("", "Proseware", 81, 100, true, new[] { "extender|HQ" }); Check("a problem is dropped 400 days after it went, but never while it's still there", log("Proseware", crm) == "" && log("Proseware", "extender|HQ") == "0 open");
+        ask(new object[] { "op", "save", "token", token, "store", "plats", "key", "Proseware", "value", new string[0] }); Check("one still open for a customer with no reading any more isn't counted, because nobody knows", !counted().Any(r => r.StartsWith("Proseware")));
+        ask(new object[] { "op", "save", "token", token, "store", "cust", "key", "Contoso Group", "value", null }); Check("removing a customer removes theirs, by the name they have now", !Json.Dict(saved(), "problems").ContainsKey(a1) && !counted().Any(r => r.StartsWith("Contoso")));
+        Check("nobody sees them without signing in", ask(new object[] { "op", "teamday", "token", "made-up" }).Code == "signin" && !raw.Contains("Northwind"));
+    }
+
     // F2 (issue #24): scores go on each account's row in orbit.account_metrics_daily, and health and history come back from there under the account's name today
     static void Owned()
     {
@@ -215,11 +296,15 @@ static class StoreTests
         Check("the trend counts from the table's history, and the page name is the customer's", Json.Int(shown, "trend") == scores.First(x => x.Account.ToString() == a1).Value - 50 && Json.Str(shown, "name") == "Twin Ltd");
         var saved = (Dictionary<string, object>)Json.Read(work.Kept);
         Check("the saved work's own health and history are left as they were", !Json.Dict(saved, "data").ContainsKey("health") && !saved.ContainsKey("history"));
+        Func<string, Dictionary<string, object>> coverage = json => Json.List((Dictionary<string, object>)Json.Read(json), "fixes").First(f => Json.Str(f, "key").StartsWith("coverage|"));
+        string low = scores.Select(x => x.Health).First(x => Json.Int((Dictionary<string, object>)Json.Read(x), "reporting") == 10);
+        Check("when each problem was found goes to the table with the reading, and the record stays in the saved work, by account", Json.Str(coverage(low), "since") == monday.ToString("o") && Json.Dict(saved, "problems").ContainsKey(a2) && work.Lines.Count == 2);
         // F3: a target, logo or SAM Intelligence month goes to ORBIT's tables with its log line, and the saved work's copy is left alone
         Visitor eve = Someone("eve", "Admin", "SAM Technical"); Func<object[], Answer> ask = q => { raw = s.Handle(Json.Write(With(q)), eve); return new Answer(raw); };
         string token = ask(new object[] { "op", "enter" }).Text("token"); work.Lines.Clear();
         Check("a new target is saved for the tables, with the reading rescored for SAMSync", ask(new object[] { "op", "save", "token", token, "store", "rules", "key", "Twin Ltd", "value", With("target", 90) }).Ok
             && work.Lines.Count == 1 && work.Lines[0].Own != null && work.Lines[0].Own.Store == "rules" && work.Lines[0].Own.Value == "{\"target\":90}" && Json.Int((Dictionary<string, object>)Json.Read(work.Lines[0].Own.Health), "target") == 90);
+        Check("still knowing when it was found", Json.Str(coverage(work.Lines[0].Own.Health), "since") == monday.ToString("o"));
         Check("clearing a logo says so", ask(new object[] { "op", "save", "token", token, "store", "logos", "key", "Twin Ltd", "value", null }).Ok && work.Lines.Last().Own.Store == "logos" && work.Lines.Last().Own.Value == null);
         saved = (Dictionary<string, object>)Json.Read(work.Kept);
         Check("and the saved work's own rules and logos are left as they were", !Json.Dict(saved, "data").ContainsKey("rules") && !Json.Dict(saved, "data").ContainsKey("logos"));
@@ -302,6 +387,9 @@ static class StoreTests
         Check("a customer with no scores yet, or that isn't there, has an empty list", ask(new object[] { "op", "history", "token", token, "key", "Nobody Ltd" }).Ok && raw.Contains("\"days\":[]") && ask(new object[] { "op", "history", "token", token }).Ok && raw.Contains("\"days\":[]"));
         Check("nobody sees them without signing in", ask(new object[] { "op", "history", "token", "made-up", "key", "Northwind Ltd" }).Code == "signin" && !raw.Contains("days"));
         ask(new object[] { "op", "sync", "token", token, "rev", 0 }); Check("they aren't sent with everything else", raw.Contains("Northwind Ltd") && !raw.Contains("2026-12-14\""));
+        for (int i = 2; i < 5; i++) s.TakeStored(new List<StoredReading> { read(monday.AddDays(i), i == 4 ? 120 : 380) }, engine.ScoreStored, monday.AddDays(i));
+        ask(new object[] { "op", "teamday", "token", token }); var moved = Json.List(Json.Dict((Dictionary<string, object>)Json.Read(raw), "scores"), "Northwind Ltd");
+        Check("Team Day gets only the days a score changed", string.Join(" ", moved.Select(d => Json.Str(d, "d"))) == "2026-12-14 2026-12-15 2026-12-18");
     }
 
     // Team colours (22 Dec 2026: only an admin can see or change them)

@@ -13,7 +13,8 @@ using System.Text;
 using System.Text.RegularExpressions;
 
 // What to put in a new case. Message is what the customer reads, Notes is only for Softcat
-public class NewCase { public string Account, Issue, Title, Priority, Category, Group, AssignedTo, Contact, Message, Notes; }
+// Team: the home team of whoever raised it (tech or cjt), FoundAt: when ORBIT first saw the problem, First: who knew first (us or customer). They're for Team Day and aren't ServiceNow's fields
+public class NewCase { public string Account, Issue, Title, Priority, Category, Group, AssignedTo, Contact, Message, Notes, Team, FoundAt, First; }
 // A practice case as it is now. Ended: when it was resolved or closed
 public class SnCase { public string Id, Number, State, AssignedTo, Updated; public bool Open; public DateTime? Ended; }
 // Message is safe to show to people: it never names a customer

@@ -48,11 +48,12 @@ document.addEventListener('click', (e) => {
     if (a === 'setfind') { findSn(); return; }
     e.stopPropagation(); toast(MSG[a] || 'Prototype', 'hint'); return;
   }
-  // data-tf, data-tv, data-tfold and data-tmore: SAM Technical's filter, list or table, the healthy customers' fold, and Show all
-  const tf = t.closest('[data-tf]'); if (tf) { S.tf = S.tf === tf.dataset.tf ? 'all' : tf.dataset.tf; S.tall = false; redrawTech(); return; }
+  // data-tp, data-tf, data-tv, data-tfold and data-tmore: SAM Technical's platform (it starts the filter again, because the problems differ), filter, list or table, the healthy customers' fold, and Show all
+  const tp = t.closest('[data-tp]'); if (tp) { S.tp = tp.dataset.tp; S.tf = 'all'; S.tall = S.tnone = false; redrawTech(); return; }
+  const tf = t.closest('[data-tf]'); if (tf) { S.tf = S.tf === tf.dataset.tf ? 'all' : tf.dataset.tf; S.tall = S.tnone = false; redrawTech(); return; }
   const tv = t.closest('[data-tv]'); if (tv) { S.tv = tv.dataset.tv; redrawTech(); return; }
   if (t.closest('[data-tfold]')) { S.tok = !S.tok; redrawTech(); return; }
-  if (t.closest('[data-tmore]')) { S.tall = true; redrawTech(); return; }
+  const tm = t.closest('[data-tmore]'); if (tm) { S[tm.dataset.tmore === 'none' ? 'tnone' : 'tall'] = true; redrawTech(); return; }
   // data-peek opens SAM Technical's side panel. It has to come before data-open, which opens the full customer page
   const pk = t.closest('[data-peek]'); if (pk) { openPeek(pk.dataset.peek); return; }
   // A team in the menu, or one of the choices under it (data-tt). Its filters and search start again

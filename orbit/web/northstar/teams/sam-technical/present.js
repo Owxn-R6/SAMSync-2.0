@@ -3,8 +3,8 @@
    Today (the book's score and who changed band), Most improved (this week, then this month), ServiceNow cases (this month, then this week)
    One fix, many customers, and Engagement (today, then the renewal radar). → or a click moves on, ← goes back, A hides names (Customer A, B, C), Esc leaves. */
 
-// deck: the slides being shown, the team's (PR_SLIDES) or one customer's (present-customer.js)
-const PR = { deck: [], open: false, i: 0, step: 0, anon: false, full: false, back: null };
+// deck: the slides being shown, the team's (PR_SLIDES), one customer's (present-customer.js) or Team Day's (team-day.js). day: true for Team Day, where only its own buttons and the keys change the slide
+const PR = { deck: [], day: false, open: false, i: 0, step: 0, anon: false, full: false, back: null };
 // Each slide: k (its look), t (its name in the footer), steps (→ goes through these first), html(step)
 const PR_SLIDES = [
   { k: 'today', t: 'Today', steps: 1, html: () => psToday() },
@@ -139,30 +139,31 @@ function prDraw(dir = 1) {
   st.innerHTML = `<div class="ps ps-${s.k}" style="--dir:${dir}">${s.html(PR.step)}</div>`;
   document.querySelectorAll('[data-prgo]').forEach((b) => b.classList.toggle('on', +b.dataset.prgo === PR.i));
   document.getElementById('prn').textContent = `${PR.i + 1} / ${PR.deck.length}`;
-  prCount(st);
+  prCount(st); if (PR.day) tdDrawn(dir);
 }
 function prNext() { const s = PR.deck[PR.i]; if (PR.step < s.steps - 1) PR.step++; else if (PR.i < PR.deck.length - 1) { PR.i++; PR.step = 0; } else return; prDraw(1); }
 function prPrev() { if (PR.step > 0) PR.step--; else if (PR.i > 0) { PR.i--; PR.step = PR.deck[PR.i].steps - 1; } else return; prDraw(-1); }
 function prAnon() { PR.anon = !PR.anon; const b = document.querySelector('[data-pranon]'); if (b) b.setAttribute('aria-pressed', PR.anon); prDraw(0); }
 
-// from: the slide to start on ('eng' from the Engagement page). who: a customer's name, to show their own slides instead of the team's
+// from: the slide to start on ('eng' from the Engagement page), or 'day' for Team Day. who: a customer's name, to show their own slides instead of the team's
 function openPresent(from, who) {
   if (PR.open || (who ? !find(who) : !TH)) return;
-  PR.deck = who ? customerDeck(who) : PR_SLIDES;
-  Object.assign(PR, { open: true, i: Math.max(0, PR.deck.findIndex((s) => s.k === from)), step: 0, back: document.activeElement });
+  const day = from === 'day'; if (day) tdLoad();   // starts reading its numbers. The first slide shows while they're on their way
+  PR.deck = day ? tdDeck() : who ? customerDeck(who) : PR_SLIDES;
+  Object.assign(PR, { open: true, day, i: Math.max(0, PR.deck.findIndex((s) => s.k === from)), step: 0, back: document.activeElement });
   const w = document.createElement('div');
-  w.id = 'present'; w.className = 'pr'; w.setAttribute('role', 'dialog'); w.setAttribute('aria-modal', 'true'); w.setAttribute('aria-label', who ? 'Present: ' + who : 'Present: SAM Technical');
+  w.id = 'present'; w.className = day ? 'pr td' : 'pr'; w.setAttribute('role', 'dialog'); w.setAttribute('aria-modal', 'true'); w.setAttribute('aria-label', who ? 'Present: ' + who : day ? 'Team Day: SAM Technical' : 'Present: SAM Technical');
   const T = TEAMS.find((t) => t.k === 'tech'); if (T) w.style.setProperty('--tc', T.c);
-  w.innerHTML = `<header class="pr-top">${wm()}<span class="pr-t">SAM Technical<small>Technical health${who ? '' : ' and engagement'}${TH && TH.demo ? ' · sample data' : ''}</small></span>
+  w.innerHTML = `<header class="pr-top">${wm()}<span class="pr-t">SAM Technical<small>${day ? 'Team Day' : `Technical health${who ? '' : ' and engagement'}${TH && TH.demo ? ' · sample data' : ''}`}</small></span>${day ? tdPeriod() : ''}
       <button class="btn q sm pr-anon" data-pranon="1" aria-pressed="${PR.anon}">Hide names<kbd>A</kbd></button>${who ? packBtn(find(who), 'btn sm') : ''}<button class="btn q sm pr-x" data-prclose="1" aria-label="Leave Present">${ic('x')}</button></header>
     <main class="pr-stage" id="prstage" aria-live="polite"></main>
-    <footer class="pr-foot"><nav class="seg" aria-label="Slides">${PR.deck.map((s, i) => `<button data-prgo="${i}">${s.t}</button>`).join('')}</nav><span class="pr-hint">← → to move · A hides names · Esc to leave</span><span class="pr-n" id="prn"></span></footer>`;
+    <footer class="pr-foot">${day ? tdFoot() : `<nav class="seg" aria-label="Slides">${PR.deck.map((s, i) => `<button data-prgo="${i}">${s.t}</button>`).join('')}</nav><span class="pr-hint">← → to move · A hides names · Esc to leave</span><span class="pr-n" id="prn"></span>`}</footer>`;
   document.body.appendChild(w); document.body.classList.add('pr-open');
   if (w.requestFullscreen) w.requestFullscreen().then(() => { PR.full = true; }).catch(() => {});
-  prDraw(); w.querySelector('.pr-x').focus();
+  prDraw(); if (day) w.tabIndex = -1; (day ? w : w.querySelector('.pr-x')).focus();   // Team Day moves on to its Next button once there's somewhere to go (tdDrawn)
 }
 function closePresent() {
-  if (!PR.open) return; PR.open = false;
+  if (!PR.open) return; PR.open = false; if (PR.day) tdLight(false);   // the light goes back behind ORBIT
   document.getElementById('present')?.remove(); document.body.classList.remove('pr-open');
   if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
   PR.full = false; if (PR.back && PR.back.isConnected) PR.back.focus();
@@ -176,7 +177,7 @@ document.addEventListener('click', (e) => {
   const st = t.closest('[data-prstep]'); if (st) { const to = +st.dataset.prstep; const dir = to >= PR.step ? 1 : -1; PR.step = to; prDraw(dir); return; }
   if (t.closest('[data-pranon]')) { prAnon(); return; }
   if (t.closest('[data-prclose]')) { closePresent(); return; }
-  if (t.closest('#prstage')) prNext();
+  if (t.closest('#prstage') && !PR.day) prNext();
 });
 // While Present is open it has the keyboard to itself. Enter and Space still press a focused button
 document.addEventListener('keydown', (e) => {

@@ -3,8 +3,10 @@
 //
 // WHAT IT READS
 //   shared.accounts, contacts, account_products + products, account_identifiers, account_renewals   ORBIT's database role can read these now
+//   shared.platform_connections                 the platforms connected for one customer in the admin console: only which, never its address or keys
 //   samsync.account_profiles + lookup_catalog   the customer's type, main platform, devices and their people (Intelligence analyst, SAM support, L3, ITXM)
 //   samsync.consultancy_projects                each project and its consultant
+//   shared.cases + consultancy_projects again   once an hour, the last year of them, for Team Day (Year)
 // The two samsync ones need read access: db/018 grants it to role_orbit_api, and in Azure ORBIT currently uses SAMSync's own login. Without it they're skipped, access says
 // so, and the Data check page under Sources shows it. Once granted they fill in at the next read, with no change here.
 // Plan and field list: the "SAMSync to ORBIT data bridge" doc
@@ -17,10 +19,11 @@ using Npgsql;
 
 public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
 {
-    public static readonly TimeSpan Every = TimeSpan.FromMinutes(5);
+    public static readonly TimeSpan Every = TimeSpan.FromMinutes(5), EveryYear = TimeSpan.FromHours(1);
     readonly NpgsqlDataSource data;
     readonly Timer timer;
-    Dictionary<string, object> latest;
+    Dictionary<string, object> latest, year;
+    DateTime yearAt;
     int v, busy;
 
     public SamSyncCustomers(NpgsqlDataSource data, bool start = true)
@@ -29,6 +32,7 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
         if (start) timer = new Timer(_ => Read(), null, TimeSpan.FromSeconds(5), Every);
     }
     public Dictionary<string, object> Latest { get { return Volatile.Read(ref latest); } }
+    public Dictionary<string, object> Year { get { return Volatile.Read(ref year); } }
     public void Dispose() { if (timer != null) timer.Dispose(); }
 
     // One read. A failed one keeps the customers from the last good read, and says it failed. The reason is a code only: an error's text could hold a customer's name
@@ -41,7 +45,7 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
             try
             {
                 using (var db = data.OpenConnection())
-                    next = Build(Rows(db, Accounts), Rows(db, Contacts), Rows(db, Products), Rows(db, Ids), Rows(db, Renewals), Maybe(db, Profiles), Maybe(db, Projects), DateTime.UtcNow, Rows(db, Users), Maybe(db, Cases), Maybe(db, Primaries), Maybe(db, ContactTimes), Maybe(db, Hot), Maybe(db, CaseSites), Maybe(db, Cjts), Maybe(db, LocalAm), Maybe(db, Analysts), Maybe(db, CaseIssues));
+                    next = Build(Rows(db, Accounts), Rows(db, Contacts), Rows(db, Products), Rows(db, Ids), Rows(db, Renewals), Maybe(db, Profiles), Maybe(db, Projects), DateTime.UtcNow, Rows(db, Users), Maybe(db, Cases), Maybe(db, Primaries), Maybe(db, ContactTimes), Maybe(db, Hot), Maybe(db, CaseSites), Maybe(db, Cjts), Maybe(db, LocalAm), Maybe(db, Analysts), Maybe(db, CaseIssues), Maybe(db, Connected));
             }
             catch (Exception e)
             {
@@ -52,6 +56,14 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
             }
             next["v"] = Interlocked.Increment(ref v);
             Volatile.Write(ref latest, next);
+            // Apart from the read above, so that a problem here never costs anybody their customers. It keeps the last good one and tries again in 5 minutes
+            if (DateTime.UtcNow - yearAt >= EveryYear)
+                try
+                {
+                    using (var db = data.OpenConnection()) Volatile.Write(ref year, BuildYear(Maybe(db, YearCases), Maybe(db, YearProjects), DateTime.UtcNow, Maybe(db, YearOrbit)));
+                    yearAt = DateTime.UtcNow;
+                }
+                catch (Exception) { }
         }
         finally { Volatile.Write(ref busy, 0); }
     }
@@ -93,6 +105,9 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
     const string Analysts = "SELECT display_name FROM samsync.lookup_catalog WHERE category = 'IntelligenceAnalyst' AND is_active ORDER BY display_name";
     const string Products = "SELECT ap.account_id::text, p.product_name FROM shared.account_products ap JOIN shared.products p ON p.id = ap.product_id WHERE ap.archived_at IS NULL AND p.archived_at IS NULL ORDER BY p.product_name";
     const string Ids = "SELECT account_id::text, identifier_type FROM shared.account_identifiers WHERE archived_at IS NULL AND account_id IS NOT NULL AND mapping_status <> 'Ignored'";
+    // Connecting a customer in the admin console puts them on that platform everywhere in ORBIT, whether or not SAMSync has the product (Rob, 23 Dec 2026). One that's
+    // switched off still counts, because they're still on the platform; a removed one doesn't. A connection several customers share (SLM / SPE) names nobody, so it adds nobody
+    public const string Connected = "SELECT DISTINCT account_id::text, platform_type FROM shared.platform_connections WHERE account_id IS NOT NULL AND archived_at IS NULL";
     const string Renewals = "SELECT account_id::text, end_date FROM shared.account_renewals WHERE archived_at IS NULL AND NOT is_expired AND end_date IS NOT NULL";
     // The four people come from SAMSync's people lists (lookup_catalog, db/016) and fall back to the older user links.
     const string Profiles = "SELECT p.account_id::text, p.customer_type, pl.display_name, p.device_count, p.next_renewal_date, p.is_managed_service,"
@@ -110,6 +125,23 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
     public const string Projects = "SELECT cp.account_id::text, cp.project_name, COALESCE(st.display_name, cp.status_code), cp.work_type_code, u.full_name FROM samsync.consultancy_projects cp"
         + " LEFT JOIN samsync.lookup_catalog st ON st.category = 'ConsultancyStatus' AND st.code = cp.status_code"   // the words SAMSync shows: 'In Progress', not 'InProgress'
         + " LEFT JOIN shared.users u ON u.id = cp.consultant_user_id WHERE cp.archived_at IS NULL ORDER BY cp.created_at DESC";
+
+    // SAM Technical's ServiceNow cases from the last 13 months, finished ones too. Days are UK days. Only the dates and ServiceNow's id: no customer, title or person, because Team Day only counts them.
+    // Finished means not active any more (SharedCase.ActiveFor). SAMSync files a cancelled case as Closed, so those count as finished too
+    // CAREFUL: a case only gets its finish date if the ServiceNow connection's filter in the admin console lets finished cases through. With active=true in it, they'd look open for ever
+    const string CaseDays = "to_char(c.opened_at AT TIME ZONE 'Europe/London', 'YYYY-MM-DD'),"
+        + " CASE WHEN c.is_active THEN '' ELSE to_char(COALESCE(c.resolved_at, c.closed_at, c.servicenow_updated_at, c.updated_at) AT TIME ZONE 'Europe/London', 'YYYY-MM-DD') END";
+    const string YearCases = "SELECT COALESCE(c.servicenow_case_id, ''), " + CaseDays + " FROM shared.cases c WHERE c.archived_at IS NULL AND NOT c.is_vendor_case AND c.case_source = 'ServiceNow' AND c.assignment_group ILIKE '%SAM Technical%'"
+        + " AND c.opened_at >= now() - interval '13 months'";
+    // The cases ORBIT raised, open or not, with the problem each was for (the same link as CaseIssues), the team that raised it, when ORBIT found the problem and who knew first (NotSentList.cs). Separate, so without the platform grant only this is missing.
+    // CAREFUL: until ORBIT may read that table, Team Day can't tell its own cases from customers'. It needs the grant before ORBIT sends its first real one
+    public const string YearOrbit = "SELECT c.servicenow_case_id, COALESCE(a.name, ''), substring(j.payload_json ->> 'correlation_id' FROM '^ORBIT\\|(.+)$'), COALESCE(j.payload_json ->> 'raised_by_team', ''), " + CaseDays + ", COALESCE(j.payload_json ->> 'found_at', ''), COALESCE(j.payload_json ->> 'found_by', '') FROM shared.cases c"
+        + " JOIN platform.outbound_sync_jobs j ON j.source_app = 'orbit' AND j.external_id IN (c.servicenow_case_id, c.case_number) LEFT JOIN shared.accounts a ON a.id = c.account_id"
+        + " WHERE c.archived_at IS NULL AND c.servicenow_case_id IS NOT NULL AND c.opened_at >= now() - interval '13 months' AND j.payload_json ->> 'correlation_id' LIKE 'ORBIT|_%'";
+    // Every implementation, because a customer is only new if there wasn't an earlier one (BuildYear leaves out the other kinds of project). booked_at is the day the work is booked for. created_at can't stand in for it: that's only when somebody typed it in
+    const string YearProjects = "SELECT cp.account_id::text, a.name, cp.project_name, cp.work_type_code, u.full_name, to_char(cp.booked_at AT TIME ZONE 'Europe/London', 'YYYY-MM-DD'), cp.status_code"
+        + " FROM samsync.consultancy_projects cp JOIN shared.accounts a ON a.id = cp.account_id LEFT JOIN shared.users u ON u.id = cp.consultant_user_id"
+        + " WHERE cp.archived_at IS NULL AND a.archived_at IS NULL";
 
     // A case's own page in ServiceNow, or "" when ORBIT can't be sure of it: the address has to be https and the case's ServiceNow id the usual 32 letters and numbers.
     // With more than one ServiceNow connected there's no telling which one a case is in, so none is given and the page opens it in SAMSync instead
@@ -143,14 +175,14 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
     public static Dictionary<string, object> Build(List<object[]> accounts, List<object[]> contacts, List<object[]> products, List<object[]> ids, List<object[]> renewals,
         List<object[]> profiles, List<object[]> projects, DateTime now, List<object[]> users = null, List<object[]> cases = null,
         List<object[]> primaries = null, List<object[]> contactTimes = null, List<object[]> hot = null, List<object[]> caseSites = null,
-        List<object[]> cjts = null, List<object[]> localAm = null, List<object[]> analysts = null, List<object[]> caseIssues = null)
+        List<object[]> cjts = null, List<object[]> localAm = null, List<object[]> analysts = null, List<object[]> caseIssues = null, List<object[]> connected = null)
     {
         Func<object, string> s = o => (Convert.ToString(o, CultureInfo.InvariantCulture) ?? "").Trim();
         Func<object, bool> yes = o => o is bool && (bool)o;
         Func<List<object[]>, IEnumerable<object[]>> named = rows => (rows ?? new List<object[]>()).Where(r => s(r[0]) != "");
         Func<object, string> day = o => o is DateTime ? ((DateTime)o).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : o is DateOnly ? ((DateOnly)o).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : "";
         Func<List<object[]>, ILookup<string, object[]>> by = rows => (rows ?? new List<object[]>()).ToLookup(r => s(r[0]));
-        var con = by(contacts); var prod = by(products); var id = by(ids); var ren = by(renewals); var prof = by(profiles); var proj = by(projects);
+        var con = by(contacts); var prod = by(products); var id = by(ids); var ren = by(renewals); var prof = by(profiles); var proj = by(projects); var live = by(connected);
         string today = now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         Func<object, string> when = o => o is DateTime ? ((DateTime)o).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture) : o is DateTimeOffset ? ((DateTimeOffset)o).UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture) : "";
         // Each open case as ORBIT shows it. Vendor cases are found by their number, which is what a ServiceNow case gives as its customer reference
@@ -188,7 +220,7 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
             var idTypes = id[key].Select(r => s(r[1])).Distinct().OrderBy(x => x, StringComparer.Ordinal).ToList();
             c["products"] = products_; c["ids"] = idTypes;
             var p = prof[key].FirstOrDefault();
-            var plats = products_.Concat(idTypes).Concat(p == null ? new string[0] : new[] { s(p[2]) }).Select(Platform).Where(x => x != null).Distinct().OrderBy(x => Array.IndexOf(Order, x)).ToList();
+            var plats = products_.Concat(idTypes).Concat(live[key].Select(r => s(r[1]))).Concat(p == null ? new string[0] : new[] { s(p[2]) }).Select(Platform).Where(x => x != null).Distinct().OrderBy(x => Array.IndexOf(Order, x)).ToList();
             c["plats"] = plats;
             // The next renewal: the soonest one still to come, otherwise the date on their profile
             string next = ren[key].Select(r => day(r[1])).Where(x => x != "" && string.CompareOrdinal(x, today) >= 0).OrderBy(x => x, StringComparer.Ordinal).FirstOrDefault();
@@ -225,20 +257,36 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
             { "people", named(users).Select(r => new object[] { s(r[0]), s(r[2]) }).ToList() }, { "analysts", named(analysts).Select(r => s(r[0])).ToList() } };
     }
 
+    // The year for Team Day (what's in it: SamSyncFeed.cs). Separate from the database, so the tests can check it
+    public static Dictionary<string, object> BuildYear(List<object[]> cases, List<object[]> projects, DateTime now, List<object[]> orbit = null)
+    {
+        Func<object, string> s = o => (Convert.ToString(o, CultureInfo.InvariantCulture) ?? "").Trim();
+        // Only implementations bring a customer on board. SAMSync's other kinds are Healthcheck, Migration, Scoping and Upgrade (Consultancy type in bulkFields.ts), and a new project starts as a Healthcheck until somebody changes it
+        var real = (projects ?? new List<object[]>()).Where(r => s(r[1]) != "" && s(r[3]).Equals("Implementation", StringComparison.OrdinalIgnoreCase) && !s(r[6]).StartsWith("cancel", StringComparison.OrdinalIgnoreCase)).GroupBy(r => s(r[0])).ToList();
+        // One project with no date is enough: it may have been their first
+        var known = real.Where(g => g.All(r => s(r[5]) != "")).Select(g => g.OrderBy(r => s(r[5]), StringComparer.Ordinal).First()).ToList();
+        string since = now.AddMonths(-13).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        return new Dictionary<string, object> {
+            { "cases", cases == null ? null : cases.Where(r => s(r[1]) != "").Select(r => new object[] { s(r[0]), s(r[1]), s(r[2]) }).ToList() },
+            { "projects", projects == null ? null : known.Where(r => string.CompareOrdinal(s(r[5]), since) >= 0).OrderBy(r => s(r[5]), StringComparer.Ordinal).Select(r => new object[] { s(r[1]), s(r[2]), s(r[3]), s(r[4]), s(r[5]), Closed.Contains(s(r[6])) }).ToList() },
+            { "orbit", orbit == null ? null : orbit.Where(r => s(r[0]) != "" && s(r[2]) != "" && s(r[4]) != "").GroupBy(r => s(r[0])).Select(g => g.First().Select(s).ToArray()).ToList() },
+            { "withProjects", projects == null ? -1 : real.Count }, { "undated", real.Count - known.Count } };
+    }
+
     static readonly HashSet<string> Closed = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Completed", "Closed", "Cancelled", "Canceled", "Signed off" };
     // ORBIT's platforms, in the order its pages show them. KEEP IN STEP with PLAT in web/northstar/shared/platforms.js
     static readonly string[] Order = { "Snow Atlas", "SLM / SPE", "Flexera One", "IT Visibility", "Flexera CCO", "Xensam", "Aternity" };
-    // Which of ORBIT's platforms a SAMSync product, platform name or ID type means. Null for anything else, such as a connector
+    // Which of ORBIT's platforms a SAMSync product, platform name, ID type or connection type (SnowSLM, FlexeraOne) means. Null for anything else, such as a connector
     public static string Platform(string what)
     {
         string w = (what ?? "").ToLowerInvariant();
         if (w.Contains("atlas")) return "Snow Atlas";
-        if (w.Contains("license manager") || w.Contains("snow_slm") || w.Contains("snow slm") || w == "slm" || w.StartsWith("slm ") || w == "spe" || w.Contains("(spe)")) return "SLM / SPE";
+        if (w.Contains("license manager") || w.Contains("snow_slm") || w.Contains("snow slm") || w == "snowslm" || w == "slm" || w.StartsWith("slm ") || w == "spe" || w.Contains("(spe)")) return "SLM / SPE";
         if (w.Contains("xensam")) return "Xensam";
         if (w.Contains("aternity")) return "Aternity";
         if (w.Contains("it visibility") || w == "itv") return "IT Visibility";
-        if (w.Contains("cloud cost") || w == "cco" || w.EndsWith(" cco")) return "Flexera CCO";
-        if (w.Contains("flexera one") || w.StartsWith("flexera_")) return "Flexera One";
+        if (w.Contains("cloud cost") || w == "cco" || w == "flexeracco" || w.EndsWith(" cco")) return "Flexera CCO";
+        if (w.Contains("flexera one") || w == "flexeraone" || w.StartsWith("flexera_")) return "Flexera One";
         return null;
     }
 }
