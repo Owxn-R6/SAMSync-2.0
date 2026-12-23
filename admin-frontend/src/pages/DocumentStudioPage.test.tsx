@@ -47,7 +47,13 @@ describe('DocumentStudioPage', () => {
     expect(el.textContent).toContain('No document snapshots recorded yet.');
 
     await act(async () => tab('Templates Visual Composer').click());
-    await act(async () => (el.querySelector('.doc-studio-toolbar button') as HTMLElement).click());
+    // Archive sits in the More menu, away from Publish
+    const menu = el.querySelector('.toolbar-menu') as HTMLDetailsElement;
+    expect(menu.querySelector('.toolbar-menu-list')?.textContent).toContain('Archive template');
+    menu.open = true;
+    const newBtn = Array.from(menu.querySelectorAll('button')).find((b) => b.textContent === 'New Template') as HTMLElement;
+    await act(async () => newBtn.click());
+    expect(menu.open).toBe(false);
     expect(el.textContent).toContain('Create Document Template');
     act(() => root.unmount());
   });

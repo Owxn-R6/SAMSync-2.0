@@ -8,7 +8,7 @@ Demo data is messy, dates look old, or a demo is about to start.
 
 ## Checks
 
-- Nobody is using demo mode: Admin console, Overview, switch the data mode to **Live**.
+- Nobody is using demo mode: Admin console, Settings, switch the data mode to **Live**.
 - The name below ends in `_demo`. Read it twice.
 - You have the database password.
 
