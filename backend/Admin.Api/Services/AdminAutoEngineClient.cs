@@ -34,11 +34,14 @@ public sealed class AdminAutoEngineClient(
     public Task<string?> DeleteRuleJsonAsync(Guid id, CancellationToken ct)
         => SendJsonRequestAsync(HttpMethod.Delete, $"/api/rules/{id}", null, ct);
 
-    public Task<string?> RunRuleJsonAsync(Guid id, CancellationToken ct)
-        => SendJsonRequestAsync(HttpMethod.Post, $"/api/rules/{id}/run", null, ct);
+    public Task<string?> RunRuleJsonAsync(Guid id, CancellationToken ct, string? record = null, bool dryRun = false)
+        => SendJsonRequestAsync(HttpMethod.Post, $"/api/rules/{id}/run?dryRun={(dryRun ? "true" : "false")}{RecordQuery(record)}", null, ct);
 
-    public Task<string?> TestRunJsonAsync(Guid? ruleId, object payload, CancellationToken ct)
-        => SendJsonRequestAsync(HttpMethod.Post, ruleId is null ? "/api/rules/test-run" : $"/api/rules/test-run?ruleId={ruleId}", payload, ct);
+    public Task<string?> TestRunJsonAsync(Guid? ruleId, object payload, CancellationToken ct, string? record = null)
+        => SendJsonRequestAsync(HttpMethod.Post, (ruleId is null ? "/api/rules/test-run?" : $"/api/rules/test-run?ruleId={ruleId}") + RecordQuery(record), payload, ct);
+
+    private static string RecordQuery(string? record)
+        => string.IsNullOrWhiteSpace(record) ? "" : $"&record={Uri.EscapeDataString(record.Trim())}";
 
     public Task<string?> GetRuleRunsJsonAsync(Guid id, CancellationToken ct)
         => SendJsonRequestAsync(HttpMethod.Get, $"/api/rules/{id}/runs", null, ct);

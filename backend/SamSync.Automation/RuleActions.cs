@@ -20,15 +20,15 @@ public static class RuleActions
 
     /// <returns>What was done, or with dryRun what would be done.</returns>
     public static async Task<(string Summary, bool Notified)> RunAsync(
-        PlatformDbContext db, IMessageBus bus, PlatformAutomationRule rule, JsonElement action, RuleSubject? subject, bool dryRun, CancellationToken ct)
+        PlatformDbContext db, IMessageBus bus, PlatformAutomationRule rule, JsonElement action, RuleRecord? record, bool dryRun, CancellationToken ct)
     {
         var type = Text(action, "type")?.ToLowerInvariant() ?? "";
-        if (subject is null)
+        if (record is null)
         {
             if (dryRun) return (Describe(type, action), false);
             throw new InvalidOperationException($"'{type}' needs the record that starts the rule.");
         }
-        if (await LoadAsync(db, subject, ct) is not { } target) return ("Skipped: the record no longer exists.", false);
+        if (await LoadAsync(db, record, ct) is not { } target) return ("Skipped: the record no longer exists.", false);
 
         var now = DateTimeOffset.UtcNow;
         var would = dryRun ? "Would " : "";
@@ -153,8 +153,8 @@ public static class RuleActions
     }
 
     /// <summary>Who owns the record: the case's assignee, else the customer's SAM Support owner. Null when nobody active does.</summary>
-    public static async Task<SharedUser?> OwnerOfAsync(PlatformDbContext db, RuleSubject subject, CancellationToken ct)
-        => await LoadAsync(db, subject, ct) is { } target ? await OwnerAsync(db, target, ct) : null;
+    public static async Task<SharedUser?> OwnerOfAsync(PlatformDbContext db, RuleRecord record, CancellationToken ct)
+        => await LoadAsync(db, record, ct) is { } target ? await OwnerAsync(db, target, ct) : null;
 
     private static async Task<SharedUser?> OwnerAsync(PlatformDbContext db, Target target, CancellationToken ct)
     {
@@ -169,19 +169,19 @@ public static class RuleActions
     private static Task<SharedUser?> ActiveUserAsync(PlatformDbContext db, Guid id, CancellationToken ct)
         => db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == id && u.IsActive && u.ArchivedAt == null, ct);
 
-    private static async Task<Target?> LoadAsync(PlatformDbContext db, RuleSubject subject, CancellationToken ct)
+    private static async Task<Target?> LoadAsync(PlatformDbContext db, RuleRecord record, CancellationToken ct)
     {
         SharedCase? found = null;
-        var accountId = subject.AccountId;
-        if (subject.Entity.Equals("Case", StringComparison.OrdinalIgnoreCase))
+        var accountId = record.AccountId;
+        if (record.Entity == "case")
         {
-            found = await db.Cases.FirstOrDefaultAsync(c => c.Id == subject.Id && c.ArchivedAt == null, ct);
+            found = await db.Cases.FirstOrDefaultAsync(c => c.Id == record.EntityId && c.ArchivedAt == null, ct);
             if (found is null) return null;
             accountId = found.AccountId;
         }
-        else if (subject.Entity.Equals("Account", StringComparison.OrdinalIgnoreCase))
+        else if (record.Entity == "account")
         {
-            accountId = subject.Id;
+            accountId = record.EntityId;
         }
         // Retired customers are kept only for reporting: rules leave them alone
         var account = accountId is { } a ? await db.Accounts.FirstOrDefaultAsync(x => x.Id == a && x.ArchivedAt == null && x.RetiredAt == null, ct) : null;

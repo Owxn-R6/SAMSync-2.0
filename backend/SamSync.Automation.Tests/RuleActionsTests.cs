@@ -27,6 +27,8 @@ public sealed class RuleActionsTests
         return factory;
     }
 
+    private static readonly RuleRecord CaseRecord = new(AppEvents.CaseUpdated, CaseId, AccountId, new Dictionary<string, object?>());
+
     private static PlatformAutomationRule Rule(string actions) => new() { Id = Guid.NewGuid(), Name = "Rule", ActionsJson = actions };
 
     [Fact]
@@ -45,7 +47,7 @@ public sealed class RuleActionsTests
         var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
 
         var (_, notified) = await ScheduledAutomationWorker.ExecuteCustomActionsAsync(
-            rule, Guid.NewGuid(), db, scope.ServiceProvider.GetRequiredService<IMessageBus>(), CancellationToken.None, new RuleSubject("Case", CaseId));
+            rule, Guid.NewGuid(), db, scope.ServiceProvider.GetRequiredService<IMessageBus>(), CancellationToken.None, CaseRecord);
 
         Assert.True(notified);
         var c = await db.Cases.AsNoTracking().SingleAsync();
@@ -86,7 +88,7 @@ public sealed class RuleActionsTests
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
 
-        var steps = await RulePreview.RunAsync(db, rule, CancellationToken.None, new RuleSubject("Case", CaseId));
+        var steps = await RulePreview.RunAsync(db, rule, CancellationToken.None, CaseRecord);
 
         Assert.Equal([
             "Would set priority on Contoso case CS001 from 'P3' to 'P1'.",
@@ -112,12 +114,12 @@ public sealed class RuleActionsTests
         var bus = scope.ServiceProvider.GetRequiredService<IMessageBus>();
 
         var hot = Rule("""[{"type":"flag_hot"}]""");
-        var (retired, _) = await RuleActions.RunAsync(db, bus, hot, JsonDocument.Parse(hot.ActionsJson).RootElement[0], new RuleSubject("Account", RetiredId), false, CancellationToken.None);
+        var (retired, _) = await RuleActions.RunAsync(db, bus, hot, JsonDocument.Parse(hot.ActionsJson).RootElement[0], new RuleRecord(AppEvents.CustomerHot, RetiredId, RetiredId, new Dictionary<string, object?>()), false, CancellationToken.None);
         Assert.Equal("Skipped: the record no longer exists.", retired);
 
         // Saved JSON that skipped validation still cannot set a field off the allow-list
         var sneaky = JsonDocument.Parse("""{"type":"set_field","field":"caseSource","value":"Internal"}""").RootElement;
-        var (refused, _) = await RuleActions.RunAsync(db, bus, hot, sneaky, new RuleSubject("Case", CaseId), false, CancellationToken.None);
+        var (refused, _) = await RuleActions.RunAsync(db, bus, hot, sneaky, CaseRecord, false, CancellationToken.None);
         Assert.StartsWith("Skipped:", refused);
         Assert.Equal(0, await db.AuditLogs.CountAsync());
         Assert.Equal(0, await db.AccountProfiles.CountAsync());
@@ -134,7 +136,7 @@ public sealed class RuleActionsTests
     [InlineData("""[{"type":"add_note","body":""}]""", true)]
     [InlineData("""[{"type":"notify","audience":"user"}]""", true)]
     public void Validation_refuses_record_actions_without_a_record_and_values_off_the_list(string actions, bool hasRecord)
-        => Assert.NotNull(RuleValidation.Validate("Rule", "{}", actions, null, hasRecord: hasRecord));
+        => Assert.NotNull(RuleValidation.Validate("Rule", "{}", actions, null, eventType: hasRecord ? AppEvents.CaseUpdated : null));
 
     [Fact]
     public void Validation_accepts_record_actions_on_an_event_rule()
@@ -142,5 +144,5 @@ public sealed class RuleActionsTests
             [{"type":"set_field","field":"assignedUserId","value":"{{Guid.NewGuid()}}"},{"type":"set_field","field":"state","value":"Awaiting Customer"},
              {"type":"create_task","title":"x","assignTo":"owner"},{"type":"add_note","body":"x"},{"type":"escalate"},{"type":"flag_hot","reason":"x"},
              {"type":"notify","audience":"owner"},{"type":"notify","audience":"user","userId":"{{Guid.NewGuid()}}"}]
-            """, null, hasRecord: true));
+            """, null, eventType: AppEvents.CaseUpdated));
 }
