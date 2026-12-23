@@ -42,6 +42,8 @@ export const ConnectionForm: React.FC<ConnectionFormProps> = ({ platform, editin
   const [metadataJson, setMetadataJson] = useState(editing?.metadataJson || '{}');
   const [isSpeShared, setIsSpeShared] = useState(editing?.isSpeShared ?? false);
   const [isEnabled, setIsEnabled] = useState(editing?.isEnabled ?? true);
+  const offerDefaults = !editing && !platform.signInOnly;
+  const [createDefaults, setCreateDefaults] = useState(true);
   const [creds, setCreds] = useState<ConnectorCredentialsInput>({});
   const [hasSaved, setHasSaved] = useState(editing?.hasCredentials ?? false);
   const [saving, setSaving] = useState(false);
@@ -112,9 +114,19 @@ export const ConnectionForm: React.FC<ConnectionFormProps> = ({ platform, editin
         isEnabled,
         rateLimitRpm: Number(rateLimitRpm) || 60,
       };
-      if (editing) await adminApi.put(`/api/connections/${editing.id}`, payload);
-      else await adminApi.post('/api/connections', payload);
-      onToast(`${editing ? 'Updated' : 'Added'} "${displayName}"`);
+      if (editing) {
+        await adminApi.put(`/api/connections/${editing.id}`, payload);
+        onToast(`Updated "${displayName}"`);
+      } else {
+        const res = await adminApi.post<{ defaultDatasets?: { created: string[]; skipped: string[] } }>('/api/connections', {
+          ...payload,
+          createDefaultDatasets: offerDefaults && createDefaults,
+        });
+        const sets = res.defaultDatasets;
+        const made = sets?.created.length ? `, with data sets: ${sets.created.join(', ')}` : '';
+        const skipped = sets?.skipped.length ? ` (the customer already has ${sets.skipped.join(', ')})` : '';
+        onToast(`Added "${displayName}"${made}${skipped}`);
+      }
       onClose();
       await onChanged();
     } catch (err) {
@@ -389,6 +401,12 @@ export const ConnectionForm: React.FC<ConnectionFormProps> = ({ platform, editin
               <input type="checkbox" checked={isEnabled} onChange={(e) => setIsEnabled(e.target.checked)} />
               Switched on
             </label>
+            {offerDefaults && (
+              <label className="check-line">
+                <input type="checkbox" checked={createDefaults} onChange={(e) => setCreateDefaults(e.target.checked)} />
+                Create the default data sets
+              </label>
+            )}
           </div>
 
           {!isAtlas && (
