@@ -427,6 +427,54 @@ public sealed class SnowAtlasHealthTests
         Assert.InRange((int)snap["total"]!, 1240, 1278);
     }
 
+    // Issue #431: a West Europe reading lost its device counts to one call that got no answer, and said only "Couldn't reach Snow Atlas"
+    [Fact]
+    public async Task Poll_TriesACallOnceMore_WhenTheFirstTryGetsNoAnswer()
+    {
+        var real = Ctx("t-contoso", "demo-contoso", "demo-secret-contoso", "https://westeurope.snowsoftware.io");
+        var flaky = new FailingCalls(new MadeUpForAnyHost(), HttpRequestError.ConnectionError, failures: 1);
+        var poll = await Adapter(allowReal: true, (_, _, _) => Task.FromResult<HttpMessageHandler>(flaky))
+            .PollDatasetAsync(real, new ConnectorPollRequest(SnowAtlasDatasets.TechnicalHealth));
+
+        Assert.True(poll.Succeeded, poll.Message);
+        Assert.Equal(1, flaky.Tries);   // and the try after it answered
+    }
+
+    [Theory]
+    [InlineData(HttpRequestError.ConnectionError, 2, "Couldn't read the devices: Couldn't reach Snow Atlas: the connection was refused or failed, twice.")]
+    [InlineData(HttpRequestError.ResponseEnded, 2, "Couldn't read the devices: Couldn't reach Snow Atlas: it closed the connection without answering, twice.")]
+    [InlineData(HttpRequestError.NameResolutionError, 1, "Couldn't read the devices: Couldn't reach Snow Atlas: its address couldn't be looked up (DNS).")]
+    [InlineData(HttpRequestError.SecureConnectionError, 1, "Couldn't read the devices: Couldn't reach Snow Atlas: the secure connection failed (certificate check).")]
+    public async Task Poll_SaysWhichKindOfNoAnswer_AndRetriesOnlyWhatCanClear(HttpRequestError error, int tries, string expected)
+    {
+        var real = Ctx("t-contoso", "demo-contoso", "demo-secret-contoso", "https://westeurope.snowsoftware.io");
+        var failing = new FailingCalls(new MadeUpForAnyHost(), error, failures: int.MaxValue);
+        var poll = await Adapter(allowReal: true, (_, _, _) => Task.FromResult<HttpMessageHandler>(failing))
+            .PollDatasetAsync(real, new ConnectorPollRequest(SnowAtlasDatasets.TechnicalHealth));
+
+        Assert.False(poll.Succeeded);
+        Assert.Equal(expected, poll.Message);
+        Assert.Equal(tries, failing.Tries);
+        Assert.DoesNotContain("snowsoftware", poll.Message);
+    }
+
+    /// <summary>The device counts by scan date get no answer, the first failures times; everything else is the made-up Snow Atlas.</summary>
+    private sealed class FailingCalls(HttpMessageHandler inner, HttpRequestError error, int failures) : DelegatingHandler(inner)
+    {
+        public int Tries;   // how many tries got no answer
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            if (Uri.UnescapeDataString(request.RequestUri!.Query).Contains("filter=(status", StringComparison.Ordinal) && Tries < failures)
+            {
+                Tries++;
+                throw new HttpRequestException(error, "No answer from https://westeurope.snowsoftware.io");
+            }
+
+            return base.SendAsync(request, cancellationToken);
+        }
+    }
+
     // Snow Atlas's published computer list has no agent version; only a device's own record does (made-up devices here)
     [Theory]
     [InlineData(true)]

@@ -17,6 +17,8 @@ namespace SamSync.Automation.Tests;
 public sealed class RuleOutsideActionsTests
 {
     private const string Secret = "test-signing-secret";
+    // Not hex, so it can't turn up by chance inside the audit row's random GUIDs (issue #429: "abc" did, now and then)
+    private const string HookPath = "/in/private-hook-path";
     private static readonly Guid HookId = Guid.NewGuid();
 
     private static async Task SeedAsync(IServiceProvider services, bool emailOn = true)
@@ -35,7 +37,7 @@ public sealed class RuleOutsideActionsTests
             });
         await db.SaveChangesAsync();
         await services.GetRequiredService<IConnectorSecretStore>().SaveAsync(HookId, null,
-            new ConnectorCredentials(ApiKey: "https://hooks.example.test/in/abc", ClientSecret: Secret), null);
+            new ConnectorCredentials(ApiKey: "https://hooks.example.test" + HookPath, ClientSecret: Secret), null);
     }
 
     private static PlatformAutomationRule Rule(string actions) => new() { Id = Guid.NewGuid(), Name = "Rule", ActionsJson = actions };
@@ -59,7 +61,7 @@ public sealed class RuleOutsideActionsTests
         await ScheduledAutomationWorker.ExecuteCustomActionsAsync(rule, Guid.NewGuid(), db, scope.ServiceProvider.GetRequiredService<IMessageBus>(),
             CancellationToken.None, new RuleSubject("Case", Guid.NewGuid()), scope.ServiceProvider);
 
-        Assert.Equal("https://hooks.example.test/in/abc", sent!.RequestUri!.ToString());
+        Assert.Equal("https://hooks.example.test" + HookPath, sent!.RequestUri!.ToString());
         var timestamp = sent.Headers.GetValues("X-SAMSync-Timestamp").Single();
         var expected = Convert.ToHexStringLower(HMACSHA256.HashData(Encoding.UTF8.GetBytes(Secret), Encoding.UTF8.GetBytes($"{timestamp}.{body}")));
         Assert.Equal($"sha256={expected}", sent.Headers.GetValues("X-SAMSync-Signature").Single());
@@ -68,7 +70,7 @@ public sealed class RuleOutsideActionsTests
 
         var audit = await db.AuditLogs.SingleAsync();
         Assert.Equal(("RuleWebhookCalled", "automation", (Guid?)HookId), (audit.Action, audit.SourceApp, audit.EntityId));
-        Assert.DoesNotContain("abc", audit.DiffJson);
+        Assert.DoesNotContain(HookPath, audit.DiffJson);
     }
 
     [Fact]
