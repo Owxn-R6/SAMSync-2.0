@@ -1,0 +1,1067 @@
+[scalars]
+Agent_AdditionalPackagesRequired=
+Agent_ConfigName=Win
+Agent_EndpointAddress=
+Agent_LoggingLevel=
+Agent_MeteringDays=
+Agent_MeteringTimings=
+Agent_OS_Name=Windows
+Agent_ProxyAddress=
+Agent_SSLCertificate=
+Agent_SSLVerify=Disabled
+Agent_SaaSMetering=
+Agent_SiteName=
+Agent_SpecificExcludeLocations=
+Agent_SpecificIncludeFileType=
+Agent_SpecificIncludeLocations=
+Atlas_ADDiscoveryPeriod=
+Atlas_AllowlistFileExtensions=
+Atlas_CheckIfExternalLicenseIDUnique=
+Atlas_DataVisibilityBasedOnOrgStructure=
+Atlas_DataVisibilityBasedOnOrganizationStructure=
+Atlas_DaysBeforeRemovingInactiveDatacenters=
+Atlas_DenylistFileExtensions=
+Atlas_DeviceQuarantineDays=
+Atlas_DeviceQuarantineDeleteAction=
+Atlas_DeviceQuarantineDeleteActive=
+Atlas_DeviceQuarantineDeleteDays=
+Atlas_EnableAllowListApplications=
+Atlas_EnableAnonymousUserManagement=
+Atlas_ExcludeMostFrequentUser=
+Atlas_ExcludeMostRecentUser=
+Atlas_ExternalAccessEnabled=
+Atlas_ExternalLicenseIDUnique=
+Atlas_HistoricSoftwareUsageMetering=
+Atlas_HistoricUserLoginDataRetentionPeriod=
+Atlas_PortalAuthentication=SAML 2.0
+Atlas_RemoteDeviceDeleteDays=
+Atlas_RemoteDeviceQuarantineDays=
+Atlas_RemoteDeviceQuarantineDelete=
+Atlas_SaveIncompleteLicenses=
+Atlas_UserAccountExclusions=
+Atlas_UserQuarantineDays=
+Atlas_UserQuarantineDeleteActive=
+Atlas_UserQuarantineDeleteDays=
+BuildServerSpec=
+Customer_Name=Northwind BioLabs
+Device_Count=4200
+Document_AddressAndPort=
+Document_AgentInstallationsCount=900
+Document_AgentName=Win
+Document_AggregationTest=Green
+Document_AllowlistedApplicationsUsage=
+Document_AllowlistedApplicationsUsageCount=
+Document_ApplicationVersion=9.35.0
+Document_ApplicationsInstalledOnDenylistCount=
+Document_ApplicationsShownWithinPortalCount=
+Document_CloudApplicationMeteringUsage=
+Document_CloudApplicationMeteringUsageCount=
+Document_CloudBasedApplicationsCount=
+Document_Comment=
+Document_CompliantApplicationsCount=0
+Document_ConnectorComment=Token renewed
+Document_ConnectorName=SIM Microsoft 365
+Document_ConsultantDate=2026-12-14
+Document_ConsultantName=Sam Taylor
+Document_ConsultantSignature=Sam Taylor
+Document_CurrencyBase=Yes
+Document_CurrencyDescription=
+Document_CurrencyName=GBP
+Document_CurrencyRAG=Green
+Document_CurrencyRate=1.0
+Document_CustomCompareValuesUsage=
+Document_CustomCompareValuesUsageCount=
+Document_CustomObjectsUsage=
+Document_CustomObjectsUsageCount=
+Document_DatesActual=
+Document_DaysProjected=3
+Document_DeleteOldFiles=
+Document_DenylistedApplicationsUsage=
+Document_DenylistedApplicationsUsageCount=
+Document_Domain=
+Document_DriveStorage=
+Document_EnableSoftwareRecognitionUpdates=
+Document_ExpiredAgreementsCount=
+Document_Header=Northwind Annual Healthcheck
+Document_Introduction=This document summarises the current configuration, technical findings, and recommended next steps.
+Document_InventoriedDataCentresCount=
+Document_InventoriedDevicesCount=4150
+Document_InventoriedVirtualMachinesCount=
+Document_LastRan=2026-12-14 09:30
+Document_LoggingLevel=
+Document_MaxFileSize=
+Document_NonInventoriedDevicesCount=
+Document_NotInventoriedVirtualMachinesCount=
+Document_NotificationsUsage=
+Document_NotificationsUsageCount=
+Document_OperatingSystem=Windows Server 2022
+Document_OutOfSupportOperatingSystemsCount=
+Document_OverLicensedApplicationsCount=0
+Document_ProjectComments=Full review
+Document_ProxyAddress=
+Document_RAGColour=Green
+Document_RAM=16 GB
+Document_SIMVersion=5.40
+Document_SLMTest=Amber
+Document_SMACCAutoUpdates=
+Document_Schedule=Daily
+Document_SchedulingAggregation=
+Document_ServerApplicationVersion=9.35.0
+Document_ServerName=NW-SLM-01
+Document_ServerPurpose=SLM Application
+Document_ServerSpecificationRAG=Green
+Document_ServerSpecifications=Windows Server 2022 | 4 vCPU | 16 GB RAM | Storage N/A
+Document_ServerSpecificationsComment=
+Document_ServerVersionComment=
+Document_Sitename=
+Document_SnowInventoryServerAutoUpdates=
+Document_SnowLicenseManagerAutoUpdates=
+Document_SupportedAgentValue=
+Document_Task=Sign-off
+Document_TaskVersion=1.0
+Document_UnderLicensedApplicationsCount=0
+Document_UniqueAgreementsCount=
+Document_UniqueLicensesCount=
+Document_UseDefaultProxySettings=
+Document_UseOfflineMode=
+Document_Username=
+Document_vCPU=4 vCPU
+HealthCheckServerSpec=
+HealthCheckServerSpecComment=
+HighPriority=1 priority item(s)
+HighPriorityImprovements=1 priority item(s)
+Inventoried_Devices=4150
+License_Completeness=
+Licensed_Devices=4000
+LowPriority=1 best-practice item(s)
+LowPriorityImprovements=1 best-practice item(s)
+MediumPriority=0 opportunity item(s)
+MediumPriorityImprovements=0 opportunity item(s)
+Platform_Type=Snow Atlas
+Product=Snow License Manager
+ProductName=Snow License Manager
+ProductState=Partial
+Product_State=Partial
+ProductsServices=
+ProjectChecklist=
+ProjectCommentTable=
+ProjectComments=Full review
+ProjectSignoff=
+ProjectTasks=
+RecommendationRows=
+RenewalDate=2027-06-30
+Renewal_Date=2027-06-30
+Rows_Currency_Buildtable=
+Rows_Currency_Healthcheck=
+Rows_CurrentServer_VersionComment=
+Rows_CustomerOverview_Products=
+Rows_ProjectChecklist_Tasks=
+Rows_ServerPurposeVersions=
+Rows_ServerSpecificationComment=
+Rows_Server_Buildtable=
+Rows_Server_Healthcheck=
+Rows_Server_PurposeVersion_Build=
+SLMPlatformSettingsBuild=
+SLMPlatformSettingsHeader=
+SLMPortalAuthentication=Okta
+SLM_AD_DeviceDiscovery=
+SLM_AD_Discovery=
+SLM_AD_DiscoveryPeriod=
+SLM_AD_UserDiscovery=
+SLM_AutoGenerateDatacenters=
+SLM_CloudMetering=
+SLM_ComplianceCleanup_Active=
+SLM_ComplianceCleanup_Months=
+SLM_DeviceQuarantine_Active=
+SLM_DeviceQuarantine_Days=
+SLM_DeviceQuarantine_ManagementAction=
+SLM_DeviceQuarantine_ManagementActionDays=
+SLM_MinimumHostsToAutoGenerateAsDataCentre=
+SLM_PortalAuthentication=Okta
+SLM_PortalURL=https://slm.northwind.local
+SLM_Quarantine_Active=
+SLM_Quarantine_Days=
+SLM_Quarantine_DeleteAction=
+SLM_Quarantine_DeleteActive=
+SLM_Quarantine_DeleteDays=
+SLM_UserQuarantine_Active=
+SLM_UserQuarantine_Days=
+SLM_UserQuarantine_DeleteActive=
+SLM_UserQuarantine_DeleteDays=
+ServerAppVersion=9.35.0
+ServerCPU=4 vCPU
+ServerOS=Windows Server 2022
+ServerRAM=16 GB
+ServerStorage=
+ServerUse=SLM Application
+Support_Cases=0
+TotalInventory=4150
+TotalLicensed=0
+account.accountManager=Alice Smith
+account.deviceCount=4200
+account.id=11111111-1111-1111-1111-111111111111
+account.inventoriedDevices=4150
+account.licenseCompleteness=
+account.licensedDevices=0
+account.name=Northwind BioLabs
+account.platformType=Snow Atlas
+account.renewalDate=2027-06-30
+account.supportCases12m=0
+agentName=Win
+agent_rows=
+approved=Enabled
+atlas.portalAuthentication=SAML 2.0
+atlas.portalUrl=https://slm.northwind.local
+connector_rows=
+consultant.date=2026-12-14
+consultant.name=Sam Taylor
+consultant.signature=Sam Taylor
+consultant_name=Sam Taylor
+custom.Customer_Name=ignored
+custom.overrideKey=overrideVal
+custom.region=UK-North
+detailsOfWork=Full review
+document.date=2026-12-14
+document.format=Classic Snow Healthcheck
+document.id=22222222-2222-2222-2222-222222222222
+document.introduction=This document summarises the current configuration, technical findings, and recommended next steps.
+document.sensitivity=External
+document.status=Draft
+document.title=Northwind Annual Healthcheck
+document.type=Classic Snow Healthcheck
+document.version=1.0
+document_date=2026-12-14
+document_sensitivity=External
+document_status=Draft
+document_title=Northwind Annual Healthcheck
+document_version=1.0
+introduction_text=This document summarises the current configuration, technical findings, and recommended next steps.
+licensedDevices=4000
+operatingSystem=Windows
+orbit.latestCheck.checkedAt=2026-12-14 09:30
+orbit.latestCheck.quarantineCount=4
+orbit.latestCheck.rag=Amber
+orbit.latestCheck.sourcePlatform=SnowLicenseManager
+orbit.latestCheck.staleDeviceCount=15
+orbit.latestCheck.status=Warning
+orbit.metrics.activeDeviceCount=4150
+orbit.metrics.engagementScore=Not scored
+orbit.metrics.metricDate=2026-12-14
+orbit.metrics.staleDeviceCount=15
+orbit.metrics.techHealthScore=Not scored
+orbit.metrics.totalDeviceCount=4200
+orbit.openSignalsCount=1
+overrideKey=overrideVal
+project.comments=Full review
+project.datesActual=
+project.daysProjected=3
+project.orderRef=ORD-99100
+region=UK-North
+smacc.portalAuthentication=SAML 2.0
+smacc.portalUrl=https://slm.northwind.local
+sslVerify=false
+users_role=Analyst
+users_rows=
+users_status=Invited
+users_username=al.user
+[flags]
+includeAdditionalModules=False
+includeAgents=False
+includeAtlasPlatformSettings=True
+includeCurrencyManagement=True
+includeCustomerOverview=True
+includeHealthcheckAdvice=True
+includePlatformOverview=True
+includePlatformUtilisation=True
+includeServerSpecs=True
+includeSimConnectors=True
+includeSmaccSettings=False
+includeSnowAgents=False
+includeSnowServers=True
+includeUsers=False
+[customFields]
+Customer_Name=ignored
+overrideKey=overrideVal
+region=UK-North
+[answers]
+[recommendations]
+1|High|Patch Inventory Server|Upgrade to 6.10
+2|Low|Tidy users|Remove leavers
+[collections]
+BuildServerSpec (1)
+  #0
+    Document_ApplicationVersion=9.35.0
+    Document_DriveStorage=
+    Document_OperatingSystem=Windows Server 2022
+    Document_RAM=16 GB
+    Document_ServerApplicationVersion=9.35.0
+    Document_ServerName=NW-SLM-01
+    Document_ServerPurpose=SLM Application
+    Document_ServerSpecificationRAG=Green
+    Document_ServerSpecifications=Windows Server 2022 | 4 vCPU | 16 GB RAM | Storage N/A
+    Document_ServerSpecificationsComment=
+    Document_ServerVersionComment=
+    Document_vCPU=4 vCPU
+    ServerAppVersion=9.35.0
+    ServerCPU=4 vCPU
+    ServerOS=Windows Server 2022
+    ServerRAM=16 GB
+    ServerStorage=
+    ServerUse=SLM Application
+    appVersionRag=Amber
+    hwSpecRag=Green
+    overallRag=Amber
+    serverName=NW-SLM-01
+    Rows_ServerPurposeVersions (3)
+      #0
+        Document_ServerApplicationVersion=9.35.0
+        Document_ServerPurpose=SLM Application
+        Document_ServerVersionComment=
+        comment=
+        purpose=SLM Application
+        rag=Amber
+        version=9.35.0
+      #1
+        Document_ServerApplicationVersion=6.9.2
+        Document_ServerPurpose=Snow Inventory
+        Document_ServerVersionComment=
+        comment=
+        purpose=Snow Inventory
+        rag=Green
+        version=6.9.2
+      #2
+        Document_ServerApplicationVersion=Degraded
+        Document_ServerPurpose=SUS
+        Document_ServerVersionComment=
+        comment=
+        purpose=SUS
+        rag=Amber
+        version=Degraded
+    Rows_Server_PurposeVersion_Build (3)
+      #0
+        Document_ServerApplicationVersion=9.35.0
+        Document_ServerPurpose=SLM Application
+        Document_ServerVersionComment=
+        comment=
+        purpose=SLM Application
+        rag=Amber
+        version=9.35.0
+      #1
+        Document_ServerApplicationVersion=6.9.2
+        Document_ServerPurpose=Snow Inventory
+        Document_ServerVersionComment=
+        comment=
+        purpose=Snow Inventory
+        rag=Green
+        version=6.9.2
+      #2
+        Document_ServerApplicationVersion=Degraded
+        Document_ServerPurpose=SUS
+        Document_ServerVersionComment=
+        comment=
+        purpose=SUS
+        rag=Amber
+        version=Degraded
+    purposeVersions (3)
+      #0
+        Document_ServerApplicationVersion=9.35.0
+        Document_ServerPurpose=SLM Application
+        Document_ServerVersionComment=
+        comment=
+        purpose=SLM Application
+        rag=Amber
+        version=9.35.0
+      #1
+        Document_ServerApplicationVersion=6.9.2
+        Document_ServerPurpose=Snow Inventory
+        Document_ServerVersionComment=
+        comment=
+        purpose=Snow Inventory
+        rag=Green
+        version=6.9.2
+      #2
+        Document_ServerApplicationVersion=Degraded
+        Document_ServerPurpose=SUS
+        Document_ServerVersionComment=
+        comment=
+        purpose=SUS
+        rag=Amber
+        version=Degraded
+HealthCheckServerSpec (1)
+  #0
+    Document_ApplicationVersion=9.35.0
+    Document_DriveStorage=
+    Document_OperatingSystem=Windows Server 2022
+    Document_RAM=16 GB
+    Document_ServerApplicationVersion=9.35.0
+    Document_ServerName=NW-SLM-01
+    Document_ServerPurpose=SLM Application
+    Document_ServerSpecificationRAG=Green
+    Document_ServerSpecifications=Windows Server 2022 | 4 vCPU | 16 GB RAM | Storage N/A
+    Document_ServerSpecificationsComment=
+    Document_ServerVersionComment=
+    Document_vCPU=4 vCPU
+    ServerAppVersion=9.35.0
+    ServerCPU=4 vCPU
+    ServerOS=Windows Server 2022
+    ServerRAM=16 GB
+    ServerStorage=
+    ServerUse=SLM Application
+    appVersionRag=Amber
+    hwSpecRag=Green
+    overallRag=Amber
+    serverName=NW-SLM-01
+    Rows_ServerPurposeVersions (3)
+      #0
+        Document_ServerApplicationVersion=9.35.0
+        Document_ServerPurpose=SLM Application
+        Document_ServerVersionComment=
+        comment=
+        purpose=SLM Application
+        rag=Amber
+        version=9.35.0
+      #1
+        Document_ServerApplicationVersion=6.9.2
+        Document_ServerPurpose=Snow Inventory
+        Document_ServerVersionComment=
+        comment=
+        purpose=Snow Inventory
+        rag=Green
+        version=6.9.2
+      #2
+        Document_ServerApplicationVersion=Degraded
+        Document_ServerPurpose=SUS
+        Document_ServerVersionComment=
+        comment=
+        purpose=SUS
+        rag=Amber
+        version=Degraded
+    Rows_Server_PurposeVersion_Build (3)
+      #0
+        Document_ServerApplicationVersion=9.35.0
+        Document_ServerPurpose=SLM Application
+        Document_ServerVersionComment=
+        comment=
+        purpose=SLM Application
+        rag=Amber
+        version=9.35.0
+      #1
+        Document_ServerApplicationVersion=6.9.2
+        Document_ServerPurpose=Snow Inventory
+        Document_ServerVersionComment=
+        comment=
+        purpose=Snow Inventory
+        rag=Green
+        version=6.9.2
+      #2
+        Document_ServerApplicationVersion=Degraded
+        Document_ServerPurpose=SUS
+        Document_ServerVersionComment=
+        comment=
+        purpose=SUS
+        rag=Amber
+        version=Degraded
+    purposeVersions (3)
+      #0
+        Document_ServerApplicationVersion=9.35.0
+        Document_ServerPurpose=SLM Application
+        Document_ServerVersionComment=
+        comment=
+        purpose=SLM Application
+        rag=Amber
+        version=9.35.0
+      #1
+        Document_ServerApplicationVersion=6.9.2
+        Document_ServerPurpose=Snow Inventory
+        Document_ServerVersionComment=
+        comment=
+        purpose=Snow Inventory
+        rag=Green
+        version=6.9.2
+      #2
+        Document_ServerApplicationVersion=Degraded
+        Document_ServerPurpose=SUS
+        Document_ServerVersionComment=
+        comment=
+        purpose=SUS
+        rag=Amber
+        version=Degraded
+ProductsServices (1)
+  #0
+    OrderRef=ORD-5
+    Product=Snow License Manager
+    ProductName=Snow License Manager
+    ProductState=Partial
+    Product_State=Partial
+    QuickStats=Partial (ORD-5)
+ProjectChecklist (1)
+  #0
+    Document_Task=Sign-off
+    Document_TaskVersion=1.0
+    completed=Done
+    status=Done
+    task=Sign-off
+    version=1.0
+ProjectTasks (1)
+  #0
+    Document_Task=Sign-off
+    Document_TaskVersion=1.0
+    completed=Done
+    status=Done
+    task=Sign-off
+    version=1.0
+RecommendationRows (2)
+  #0
+    comment=Upgrade to 6.10
+    rag=Red
+    severity=High
+    title=Patch Inventory Server
+  #1
+    comment=Remove leavers
+    rag=Green
+    severity=Low
+    title=Tidy users
+Rows_Currency_Buildtable (2)
+  #0
+    Document_Comment=
+    Document_CurrencyBase=Yes
+    Document_CurrencyDescription=
+    Document_CurrencyName=GBP
+    Document_CurrencyRAG=Green
+    Document_CurrencyRate=1.0
+    base=Yes
+    comment=
+    description=
+    name=GBP
+    rag=Green
+    rate=1.0
+  #1
+    Document_Comment=Weekly
+    Document_CurrencyBase=
+    Document_CurrencyDescription=
+    Document_CurrencyName=USD
+    Document_CurrencyRAG=Amber
+    Document_CurrencyRate=1.27
+    base=
+    comment=Weekly
+    description=
+    name=USD
+    rag=Amber
+    rate=1.27
+Rows_Currency_Healthcheck (2)
+  #0
+    Document_Comment=
+    Document_CurrencyBase=Yes
+    Document_CurrencyDescription=
+    Document_CurrencyName=GBP
+    Document_CurrencyRAG=Green
+    Document_CurrencyRate=1.0
+    base=Yes
+    comment=
+    description=
+    name=GBP
+    rag=Green
+    rate=1.0
+  #1
+    Document_Comment=Weekly
+    Document_CurrencyBase=
+    Document_CurrencyDescription=
+    Document_CurrencyName=USD
+    Document_CurrencyRAG=Amber
+    Document_CurrencyRate=1.27
+    base=
+    comment=Weekly
+    description=
+    name=USD
+    rag=Amber
+    rate=1.27
+Rows_CustomerOverview_Products (1)
+  #0
+    OrderRef=ORD-5
+    Product=Snow License Manager
+    ProductName=Snow License Manager
+    ProductState=Partial
+    Product_State=Partial
+    QuickStats=Partial (ORD-5)
+Rows_ProjectChecklist_Tasks (1)
+  #0
+    Document_Task=Sign-off
+    Document_TaskVersion=1.0
+    completed=Done
+    status=Done
+    task=Sign-off
+    version=1.0
+Rows_Server_Buildtable (1)
+  #0
+    Document_ApplicationVersion=9.35.0
+    Document_DriveStorage=
+    Document_OperatingSystem=Windows Server 2022
+    Document_RAM=16 GB
+    Document_ServerApplicationVersion=9.35.0
+    Document_ServerName=NW-SLM-01
+    Document_ServerPurpose=SLM Application
+    Document_ServerSpecificationRAG=Green
+    Document_ServerSpecifications=Windows Server 2022 | 4 vCPU | 16 GB RAM | Storage N/A
+    Document_ServerSpecificationsComment=
+    Document_ServerVersionComment=
+    Document_vCPU=4 vCPU
+    ServerAppVersion=9.35.0
+    ServerCPU=4 vCPU
+    ServerOS=Windows Server 2022
+    ServerRAM=16 GB
+    ServerStorage=
+    ServerUse=SLM Application
+    appVersionRag=Amber
+    hwSpecRag=Green
+    overallRag=Amber
+    serverName=NW-SLM-01
+    Rows_ServerPurposeVersions (3)
+      #0
+        Document_ServerApplicationVersion=9.35.0
+        Document_ServerPurpose=SLM Application
+        Document_ServerVersionComment=
+        comment=
+        purpose=SLM Application
+        rag=Amber
+        version=9.35.0
+      #1
+        Document_ServerApplicationVersion=6.9.2
+        Document_ServerPurpose=Snow Inventory
+        Document_ServerVersionComment=
+        comment=
+        purpose=Snow Inventory
+        rag=Green
+        version=6.9.2
+      #2
+        Document_ServerApplicationVersion=Degraded
+        Document_ServerPurpose=SUS
+        Document_ServerVersionComment=
+        comment=
+        purpose=SUS
+        rag=Amber
+        version=Degraded
+    Rows_Server_PurposeVersion_Build (3)
+      #0
+        Document_ServerApplicationVersion=9.35.0
+        Document_ServerPurpose=SLM Application
+        Document_ServerVersionComment=
+        comment=
+        purpose=SLM Application
+        rag=Amber
+        version=9.35.0
+      #1
+        Document_ServerApplicationVersion=6.9.2
+        Document_ServerPurpose=Snow Inventory
+        Document_ServerVersionComment=
+        comment=
+        purpose=Snow Inventory
+        rag=Green
+        version=6.9.2
+      #2
+        Document_ServerApplicationVersion=Degraded
+        Document_ServerPurpose=SUS
+        Document_ServerVersionComment=
+        comment=
+        purpose=SUS
+        rag=Amber
+        version=Degraded
+    purposeVersions (3)
+      #0
+        Document_ServerApplicationVersion=9.35.0
+        Document_ServerPurpose=SLM Application
+        Document_ServerVersionComment=
+        comment=
+        purpose=SLM Application
+        rag=Amber
+        version=9.35.0
+      #1
+        Document_ServerApplicationVersion=6.9.2
+        Document_ServerPurpose=Snow Inventory
+        Document_ServerVersionComment=
+        comment=
+        purpose=Snow Inventory
+        rag=Green
+        version=6.9.2
+      #2
+        Document_ServerApplicationVersion=Degraded
+        Document_ServerPurpose=SUS
+        Document_ServerVersionComment=
+        comment=
+        purpose=SUS
+        rag=Amber
+        version=Degraded
+Rows_Server_Healthcheck (1)
+  #0
+    Document_ApplicationVersion=9.35.0
+    Document_DriveStorage=
+    Document_OperatingSystem=Windows Server 2022
+    Document_RAM=16 GB
+    Document_ServerApplicationVersion=9.35.0
+    Document_ServerName=NW-SLM-01
+    Document_ServerPurpose=SLM Application
+    Document_ServerSpecificationRAG=Green
+    Document_ServerSpecifications=Windows Server 2022 | 4 vCPU | 16 GB RAM | Storage N/A
+    Document_ServerSpecificationsComment=
+    Document_ServerVersionComment=
+    Document_vCPU=4 vCPU
+    ServerAppVersion=9.35.0
+    ServerCPU=4 vCPU
+    ServerOS=Windows Server 2022
+    ServerRAM=16 GB
+    ServerStorage=
+    ServerUse=SLM Application
+    appVersionRag=Amber
+    hwSpecRag=Green
+    overallRag=Amber
+    serverName=NW-SLM-01
+    Rows_ServerPurposeVersions (3)
+      #0
+        Document_ServerApplicationVersion=9.35.0
+        Document_ServerPurpose=SLM Application
+        Document_ServerVersionComment=
+        comment=
+        purpose=SLM Application
+        rag=Amber
+        version=9.35.0
+      #1
+        Document_ServerApplicationVersion=6.9.2
+        Document_ServerPurpose=Snow Inventory
+        Document_ServerVersionComment=
+        comment=
+        purpose=Snow Inventory
+        rag=Green
+        version=6.9.2
+      #2
+        Document_ServerApplicationVersion=Degraded
+        Document_ServerPurpose=SUS
+        Document_ServerVersionComment=
+        comment=
+        purpose=SUS
+        rag=Amber
+        version=Degraded
+    Rows_Server_PurposeVersion_Build (3)
+      #0
+        Document_ServerApplicationVersion=9.35.0
+        Document_ServerPurpose=SLM Application
+        Document_ServerVersionComment=
+        comment=
+        purpose=SLM Application
+        rag=Amber
+        version=9.35.0
+      #1
+        Document_ServerApplicationVersion=6.9.2
+        Document_ServerPurpose=Snow Inventory
+        Document_ServerVersionComment=
+        comment=
+        purpose=Snow Inventory
+        rag=Green
+        version=6.9.2
+      #2
+        Document_ServerApplicationVersion=Degraded
+        Document_ServerPurpose=SUS
+        Document_ServerVersionComment=
+        comment=
+        purpose=SUS
+        rag=Amber
+        version=Degraded
+    purposeVersions (3)
+      #0
+        Document_ServerApplicationVersion=9.35.0
+        Document_ServerPurpose=SLM Application
+        Document_ServerVersionComment=
+        comment=
+        purpose=SLM Application
+        rag=Amber
+        version=9.35.0
+      #1
+        Document_ServerApplicationVersion=6.9.2
+        Document_ServerPurpose=Snow Inventory
+        Document_ServerVersionComment=
+        comment=
+        purpose=Snow Inventory
+        rag=Green
+        version=6.9.2
+      #2
+        Document_ServerApplicationVersion=Degraded
+        Document_ServerPurpose=SUS
+        Document_ServerVersionComment=
+        comment=
+        purpose=SUS
+        rag=Amber
+        version=Degraded
+agent_rows (1)
+  #0
+    Agent_ConfigName=Win
+    Agent_OS_Name=Windows
+    Agent_SSLVerify=Disabled
+    Document_AgentName=Win
+    agentName=Win
+    operatingSystem=Windows
+    sslVerify=false
+agents (1)
+  #0
+    Agent_ConfigName=Win
+    Agent_OS_Name=Windows
+    Agent_SSLVerify=Disabled
+    Document_AgentName=Win
+    agentName=Win
+    operatingSystem=Windows
+    sslVerify=false
+connector_rows (1)
+  #0
+    Document_AggregationTest=Green
+    Document_ConnectorComment=Token renewed
+    Document_ConnectorName=SIM Microsoft 365
+    Document_LastRan=2026-12-14 09:30
+    Document_SLMTest=Amber
+    Document_Schedule=Daily
+    aggregationTest=Green
+    comment=Token renewed
+    lastRan=2026-12-14 09:30
+    name=SIM Microsoft 365
+    schedule=Daily
+    slmTest=Amber
+connectors (1)
+  #0
+    Document_AggregationTest=Green
+    Document_ConnectorComment=Token renewed
+    Document_ConnectorName=SIM Microsoft 365
+    Document_LastRan=2026-12-14 09:30
+    Document_SLMTest=Amber
+    Document_Schedule=Daily
+    aggregationTest=Green
+    comment=Token renewed
+    lastRan=2026-12-14 09:30
+    name=SIM Microsoft 365
+    schedule=Daily
+    slmTest=Amber
+currencies (2)
+  #0
+    Document_Comment=
+    Document_CurrencyBase=Yes
+    Document_CurrencyDescription=
+    Document_CurrencyName=GBP
+    Document_CurrencyRAG=Green
+    Document_CurrencyRate=1.0
+    base=Yes
+    comment=
+    description=
+    name=GBP
+    rag=Green
+    rate=1.0
+  #1
+    Document_Comment=Weekly
+    Document_CurrencyBase=
+    Document_CurrencyDescription=
+    Document_CurrencyName=USD
+    Document_CurrencyRAG=Amber
+    Document_CurrencyRate=1.27
+    base=
+    comment=Weekly
+    description=
+    name=USD
+    rag=Amber
+    rate=1.27
+orbitMetrics (1)
+  #0
+    activeDeviceCount=4150
+    engagementScore=N/A
+    metricDate=2026-12-14
+    sourcePlatform=SnowLicenseManager
+    staleDeviceCount=15
+    techHealthScore=N/A
+    totalDeviceCount=4200
+orbitPlatformChecks (1)
+  #0
+    checkedAt=2026-12-14 09:30
+    quarantineCount=4
+    rag=Amber
+    sourcePlatform=SnowLicenseManager
+    staleDeviceCount=15
+    status=Warning
+orbitSignals (2)
+  #0
+    detectedAt=2026-12-14
+    rag=Amber
+    recommendedAction=
+    severity=Amber
+    signalKey=stale-agents
+    status=Open
+    title=15 stale agents
+  #1
+    detectedAt=2026-12-09
+    rag=Green
+    recommendedAction=
+    severity=Green
+    signalKey=old
+    status=Resolved
+    title=Old
+products (1)
+  #0
+    OrderRef=ORD-5
+    Product=Snow License Manager
+    ProductName=Snow License Manager
+    ProductState=Partial
+    Product_State=Partial
+    QuickStats=Partial (ORD-5)
+recommendations (2)
+  #0
+    comment=Upgrade to 6.10
+    rag=Red
+    severity=High
+    title=Patch Inventory Server
+  #1
+    comment=Remove leavers
+    rag=Green
+    severity=Low
+    title=Tidy users
+servers (1)
+  #0
+    Document_ApplicationVersion=9.35.0
+    Document_DriveStorage=
+    Document_OperatingSystem=Windows Server 2022
+    Document_RAM=16 GB
+    Document_ServerApplicationVersion=9.35.0
+    Document_ServerName=NW-SLM-01
+    Document_ServerPurpose=SLM Application
+    Document_ServerSpecificationRAG=Green
+    Document_ServerSpecifications=Windows Server 2022 | 4 vCPU | 16 GB RAM | Storage N/A
+    Document_ServerSpecificationsComment=
+    Document_ServerVersionComment=
+    Document_vCPU=4 vCPU
+    ServerAppVersion=9.35.0
+    ServerCPU=4 vCPU
+    ServerOS=Windows Server 2022
+    ServerRAM=16 GB
+    ServerStorage=
+    ServerUse=SLM Application
+    appVersionRag=Amber
+    hwSpecRag=Green
+    overallRag=Amber
+    serverName=NW-SLM-01
+    Rows_ServerPurposeVersions (3)
+      #0
+        Document_ServerApplicationVersion=9.35.0
+        Document_ServerPurpose=SLM Application
+        Document_ServerVersionComment=
+        comment=
+        purpose=SLM Application
+        rag=Amber
+        version=9.35.0
+      #1
+        Document_ServerApplicationVersion=6.9.2
+        Document_ServerPurpose=Snow Inventory
+        Document_ServerVersionComment=
+        comment=
+        purpose=Snow Inventory
+        rag=Green
+        version=6.9.2
+      #2
+        Document_ServerApplicationVersion=Degraded
+        Document_ServerPurpose=SUS
+        Document_ServerVersionComment=
+        comment=
+        purpose=SUS
+        rag=Amber
+        version=Degraded
+    Rows_Server_PurposeVersion_Build (3)
+      #0
+        Document_ServerApplicationVersion=9.35.0
+        Document_ServerPurpose=SLM Application
+        Document_ServerVersionComment=
+        comment=
+        purpose=SLM Application
+        rag=Amber
+        version=9.35.0
+      #1
+        Document_ServerApplicationVersion=6.9.2
+        Document_ServerPurpose=Snow Inventory
+        Document_ServerVersionComment=
+        comment=
+        purpose=Snow Inventory
+        rag=Green
+        version=6.9.2
+      #2
+        Document_ServerApplicationVersion=Degraded
+        Document_ServerPurpose=SUS
+        Document_ServerVersionComment=
+        comment=
+        purpose=SUS
+        rag=Amber
+        version=Degraded
+    purposeVersions (3)
+      #0
+        Document_ServerApplicationVersion=9.35.0
+        Document_ServerPurpose=SLM Application
+        Document_ServerVersionComment=
+        comment=
+        purpose=SLM Application
+        rag=Amber
+        version=9.35.0
+      #1
+        Document_ServerApplicationVersion=6.9.2
+        Document_ServerPurpose=Snow Inventory
+        Document_ServerVersionComment=
+        comment=
+        purpose=Snow Inventory
+        rag=Green
+        version=6.9.2
+      #2
+        Document_ServerApplicationVersion=Degraded
+        Document_ServerPurpose=SUS
+        Document_ServerVersionComment=
+        comment=
+        purpose=SUS
+        rag=Amber
+        version=Degraded
+tasks (1)
+  #0
+    Document_Task=Sign-off
+    Document_TaskVersion=1.0
+    completed=Done
+    status=Done
+    task=Sign-off
+    version=1.0
+users (2)
+  #0
+    fullName=Al User
+    rag=Amber
+    role=Analyst
+    status=Invited
+    username=al.user
+    users_role=Analyst
+    users_status=Invited
+    users_username=al.user
+  #1
+    fullName=Bea Admin
+    rag=Green
+    role=Administrator
+    status=Active
+    username=bea@example.com
+    users_role=Administrator
+    users_status=Active
+    users_username=bea@example.com
+users_rows (2)
+  #0
+    fullName=Al User
+    rag=Amber
+    role=Analyst
+    status=Invited
+    username=al.user
+    users_role=Analyst
+    users_status=Invited
+    users_username=al.user
+  #1
+    fullName=Bea Admin
+    rag=Green
+    role=Administrator
+    status=Active
+    username=bea@example.com
+    users_role=Administrator
+    users_status=Active
+    users_username=bea@example.com
+[assets]
+99999999-9999-9999-9999-999999999999=99999999-9999-9999-9999-999999999999|customer-logo|Customer logo|image/png|3|039058C6F2C0CB49
+customer-logo=99999999-9999-9999-9999-999999999999|customer-logo|Customer logo|image/png|3|039058C6F2C0CB49
+softcat-cover-bg=00000000-0000-0000-0000-000000000000|softcat-cover-bg|Softcat Cover Background|image/png|41753|4A48EEC7DA1E39EE
+softcat-logo=00000000-0000-0000-0000-000000000000|softcat-logo|Softcat Logo|image/png|4514|7C3A614F10C7B0E4
