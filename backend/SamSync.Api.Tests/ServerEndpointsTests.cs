@@ -116,9 +116,9 @@ public sealed class ServerEndpointsTests(WebApplicationFactory<Program> factory)
     [Fact]
     public void Api_clients_can_be_granted_server_write_but_not_delete()
     {
-        var granted = SamSync.Api.Auth.ApiPermissionCatalog.NormalizePermissions(
+        var granted = SamSyncOrbit.SharedData.Auth.UnifiedApiPermissionCatalog.NormalizePermissions(
             new Dictionary<string, string> { ["servers"] = "admin" });
-        Assert.Equal(SamSync.Api.Auth.ApiPermissionCatalog.LevelWrite, granted["servers"]);
+        Assert.Equal(SamSyncOrbit.SharedData.Auth.UnifiedApiPermissionCatalog.LevelWrite, granted["servers"]);
     }
 
     [Fact]

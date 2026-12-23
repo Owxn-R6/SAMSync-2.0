@@ -77,6 +77,8 @@ export interface ApiResourceDescriptor {
   app: 'samsync' | 'orbit' | 'platform';
   supportsWrite: boolean;
   supportsDelete: boolean;
+  /** Set for an on/off grant of this one scope, such as accounts:retire. */
+  grantScope?: string | null;
 }
 
 export interface ApiClientSummary {
