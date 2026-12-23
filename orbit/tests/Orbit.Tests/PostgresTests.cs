@@ -76,7 +76,7 @@ INSERT INTO shared.app_settings (key, value) VALUES ('data_mode', 'live');";
                     // The least ORBIT can work with. Give its real login this and no more
                     Do(owner, "GRANT USAGE ON SCHEMA shared, orbit TO " + login + "; GRANT SELECT, UPDATE (session_version) ON shared.users TO " + login + "; GRANT SELECT, UPDATE ON shared.local_credentials TO " + login + "; GRANT INSERT ON shared.audit_log TO " + login + "; GRANT SELECT, INSERT, UPDATE ON orbit.configurations TO " + login + "; GRANT SELECT ON shared.app_settings TO " + login);
                     Modes(owner, asOrbit);
-                    Saving(owner, asOrbit); Everything(owner, asOrbit); Stored(owner, asOrbit, login); Papers(owner, asOrbit, login); Unsent(owner, asOrbit, login); Sources(owner, asOrbit, login); Moved(owner, asOrbit);
+                    Saving(owner, asOrbit); Everything(owner, asOrbit); Stored(owner, asOrbit, login); Papers(owner, asOrbit, login); Unsent(owner, asOrbit, login); Sources(owner, asOrbit, login); Moved(owner, asOrbit); Scored(owner, asOrbit, login);
                 }
             }
             finally { NpgsqlConnection.ClearAllPools(); Do(all, "DROP DATABASE " + name + " WITH (FORCE)"); Do(all, "DROP ROLE " + login); }
@@ -298,6 +298,72 @@ GRANT SELECT ON shared.accounts, orbit.platform_checks TO " + login);
             Check("each customer's latest Snow Atlas reading comes back, with when it was read", all.Count == 1 && nw != null && Json.Int(nw.Reading, "reporting") == 390
                 && nw.CheckedAt == new DateTime(2026, 12, 15, 7, 0, 0, DateTimeKind.Utc) && nw.CheckedAt.Kind == DateTimeKind.Utc && Guid.TryParse(nw.CheckId, out _));
             Check("not another platform's, an archived customer's, or one that isn't a JSON object", !all.Any(r => r.Name == "Gone Ltd" || r.Name == "Fabrikam Ltd"));
+        }
+    }
+
+    // F2 (issue #24): ORBIT's scores go on each account's row in orbit.account_metrics_daily (db/060), and a rename in SAMSync keeps them. Runs last: it saves the workspace
+    static void Scored(NpgsqlDataSource owner, string asOrbit, string login)
+    {
+        Section("Scores kept by account");
+        using (var db = PostgresWork.Open(asOrbit))
+        {
+            Check("before db/060, there are no tables of ORBIT's own, and the saved work is used", new PostgresWork(db).ReadOwned() == null);
+            // Only the parts used. KEEP IN STEP with db/002 and db/060
+            Do(owner, @"CREATE TABLE orbit.account_metrics_daily (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), account_id uuid NOT NULL REFERENCES shared.accounts(id), metric_date date NOT NULL, source_platform text NOT NULL,
+total_device_count int NOT NULL DEFAULT 0, tech_health_score numeric(5,2), breakdown_json jsonb NOT NULL DEFAULT '{}'::jsonb, health_json jsonb, UNIQUE (account_id, metric_date, source_platform));
+CREATE TABLE orbit.account_settings (account_id uuid PRIMARY KEY REFERENCES shared.accounts(id), target_pct int, reporting_days int, logo_png text, updated_by_user_id uuid, updated_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE orbit.intel_service (account_id uuid NOT NULL REFERENCES shared.accounts(id), month text NOT NULL, record jsonb NOT NULL, updated_at timestamptz NOT NULL DEFAULT now(), updated_by_user_id uuid, PRIMARY KEY (account_id, month));
+INSERT INTO shared.accounts (name) VALUES ('Pair Ltd'), ('Pair Ltd');
+INSERT INTO orbit.account_metrics_daily (account_id, metric_date, source_platform, total_device_count, breakdown_json) VALUES ('11111111-1111-1111-1111-111111111111', '2026-12-15', 'SnowAtlas', 400, '{""platformCheckId"": ""p""}');
+GRANT SELECT, INSERT, UPDATE ON orbit.account_metrics_daily, orbit.account_settings TO " + login + "; GRANT SELECT, INSERT, UPDATE, DELETE ON orbit.intel_service TO " + login);
+            Do(owner, "DELETE FROM orbit.configurations WHERE config_key = 'orbit.workspace'");   // Moved leaves only part of one: start afresh
+            var readings = StoredReadings.Read(db);
+            Check("each stored reading says which SAMSync account it's for", readings.Count == 1 && readings[0].AccountId == "11111111-1111-1111-1111-111111111111");
+            var store = new OrbitStore(new PostgresWork(db), "samsync");
+            int n = store.TakeStored(readings, new OrbitEngine(Path.Combine(AppContext.BaseDirectory, "engine")).ScoreStored, new DateTime(2026, 12, 15, 9, 0, 0, DateTimeKind.Utc));
+            Check("a scored reading lands on the account's row for the day, which keeps the pipeline's counts", n == 1 && (string)One(owner,
+                "SELECT total_device_count || '|' || (breakdown_json->>'platformCheckId') || '|' || (tech_health_score IS NOT NULL) || '|' || (health_json->>'name') FROM orbit.account_metrics_daily WHERE metric_date = '2026-12-15'") == "400|p|true|Northwind Ltd");
+            Check("and nothing about it goes in the log", (long)One(owner, "SELECT count(*) FROM shared.audit_log WHERE action IS NULL OR action = ''") == 0);
+            Do(owner, "UPDATE shared.accounts SET name = 'Northwind Group' WHERE name = 'Northwind Ltd'");
+            var owned = new PostgresWork(db).ReadOwned();
+            Check("renamed in SAMSync, the score and its history come back under the new name", Json.Dict(owned, "health").ContainsKey("Northwind Group") && !Json.Dict(owned, "health").ContainsKey("Northwind Ltd")
+                && Json.List(Json.Dict(owned, "history"), "Northwind Group").Count == 1);
+
+            // F3: a target, logo and SAM Intelligence month round-trip through ORBIT's tables by account
+            var work = new PostgresWork(db); string blob = work.Read().Single();
+            Func<string, string, string, Done> own = (store, value, health) => new Done { Action = "Saved", What = "a test", Customer = "Northwind Group", Own = new OwnChange { Store = store, Value = value, Health = health } };
+            work.Write(blob, new[] { own("rules", "{\"target\":80,\"days\":14}", "{\"score\":55,\"target\":80}"), own("logos", "\"data:image/png;base64,AAAA\"", null),
+                own("service", "{\"m\":\"2026-11\",\"did\":{}}", null), own("service", "{\"m\":\"2026-12\",\"did\":{}}", null) });
+            owned = work.ReadOwned();
+            Check("each is kept on the account, the latest month is the one given back, and SAMSync's reading has the new target",
+                Json.Int(Json.Dict(Json.Dict(owned, "rules"), "Northwind Group"), "target") == 80 && Json.Int(Json.Dict(Json.Dict(owned, "rules"), "Northwind Group"), "days") == 14
+                && (string)Json.Dict(owned, "logos")["Northwind Group"] == "data:image/png;base64,AAAA" && Json.Str(Json.Dict(Json.Dict(owned, "service"), "Northwind Group"), "m") == "2026-12"
+                && (string)One(owner, "SELECT health_json->>'target' FROM orbit.account_metrics_daily WHERE metric_date = '2026-12-15'") == "80");
+            work.Write(blob, new[] { own("rules", null, null), own("logos", "\"\"", null), own("service", null, null) });
+            owned = work.ReadOwned();
+            Check("and each can be cleared", Json.Dict(owned, "rules").Count == 0 && Json.Dict(owned, "logos").Count == 0 && Json.Dict(owned, "service").Count == 0);
+            bool refused = false; try { work.Write(blob, new[] { new Done { Action = "Saved", What = "a test", Customer = "Pair Ltd", Own = new OwnChange { Store = "logos", Value = "\"\"" } } }); } catch (NotShared) { refused = true; }
+            Check("a name two SAMSync customers share saves nothing", refused && (long)One(owner, "SELECT count(*) FROM orbit.account_settings s JOIN shared.accounts a ON a.id = s.account_id WHERE a.name = 'Pair Ltd'") == 0);
+
+            // F4: review packs come back from shared.document_snapshots, What's New from SAMSync's preferences, and team colours from their own row
+            Do(owner, @"CREATE TABLE shared.user_preferences (user_id uuid PRIMARY KEY REFERENCES shared.users(id) ON DELETE CASCADE, dashboard_prefs_json jsonb NOT NULL DEFAULT '{}'::jsonb, updated_at timestamptz NOT NULL DEFAULT now());
+GRANT SELECT, INSERT, UPDATE ON shared.user_preferences TO " + login + "; GRANT DELETE ON shared.document_snapshots TO " + login + "; DELETE FROM shared.document_snapshots;");
+            var pat = new Visitor { Id = "samsync:" + Person(owner, "pat@softcat.example", "Pat Admin", pw), Email = "pat@softcat.example", Name = "Pat Admin", Role = "Admin", Team = "SAM Technical" };
+            Func<OrbitStore, object[], Answer> ask = (st, q) => new Answer(st.Handle(Json.Write(With(q)), pat));
+            var first = new OrbitStore(new PostgresWork(db), "samsync"); string token = ask(first, new object[] { "op", "enter" }).Text("token");
+            var pack = With("score", 72, "to", 90, "target", 70, "parts", new[] { With("name", "Connectors", "note", "2 of 3", "now", 33, "then", 100) }, "plan", new object[0], "facts", new object[0]);
+            var made = ask(first, new object[] { "op", "pack.save", "token", token, "key", "Northwind Group", "pack", pack });
+            var briefs = made["packs"] as System.Collections.IList; string packId = briefs == null || briefs.Count == 0 ? "" : Json.Str(briefs[0] as Dictionary<string, object>, "id");
+            Check("a review pack is filed in the shared documents", made.Ok && made.Yes("filed") && packId != "");
+            Check("news seen is kept with the person's SAMSync preferences", ask(first, new object[] { "op", "news.seen", "token", token, "seen", "2026-12-20-new" }).Ok
+                && (string)One(owner, "SELECT dashboard_prefs_json->>'orbitNewsSeen' FROM shared.user_preferences") == "2026-12-20-new");
+            Check("team colours are kept in their own row", ask(first, new object[] { "op", "save", "token", token, "store", "looks", "key", "tech", "value", With("c", "#112233", "c2", "#445566", "fl", 1, "sp", 1) }).Ok
+                && ((string)One(owner, "SELECT value_json::text FROM orbit.configurations WHERE config_key = 'orbit.team_looks'")).Contains("#112233"));
+            string blobNow = (string)One(owner, "SELECT value_json->'work'->'packs'::text FROM orbit.configurations WHERE config_key = 'orbit.workspace'");
+            Check("and the saved work doesn't keep the pack or the person", !(blobNow ?? "").Contains("Connectors") && !((string)One(owner, "SELECT value_json->'work'->>'people' FROM orbit.configurations WHERE config_key = 'orbit.workspace'") ?? "").Contains("Pat Admin"));
+            var later = new OrbitStore(new PostgresWork(db), "samsync"); var back = ask(later, new object[] { "op", "enter" }); token = back.Text("token");
+            Check("after a restart: the pack opens from the shared documents, news seen and the colours come back", ask(later, new object[] { "op", "pack.open", "token", token, "key", "Northwind Group", "id", packId }).Text("html").Contains("Connectors")
+                && back.Text("me", "newsSeen") == "2026-12-20-new" && ask(later, new object[] { "op", "sync", "token", token, "rev", 0 }).Text("data", "looks", "tech", "c") == "#112233");
         }
     }
 

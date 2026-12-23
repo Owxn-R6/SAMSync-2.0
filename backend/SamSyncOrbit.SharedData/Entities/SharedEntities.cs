@@ -800,26 +800,6 @@ public sealed class SharedApiClient
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
 }
 
-public sealed class SamPageOverride
-{
-    public string RoutePath { get; set; } = string.Empty;
-    public string Title { get; set; } = string.Empty;
-    public string Description { get; set; } = string.Empty;
-    public string CustomHtml { get; set; } = string.Empty;
-    public string UpdatedBy { get; set; } = string.Empty;
-    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
-}
-
-public sealed class SamCustomPage
-{
-    public string Slug { get; set; } = string.Empty;
-    public string Title { get; set; } = string.Empty;
-    public string Description { get; set; } = string.Empty;
-    public string HtmlContent { get; set; } = string.Empty;
-    public string UpdatedBy { get; set; } = string.Empty;
-    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
-}
-
 public sealed class SamCalendarScheduleRule
 {
     public Guid Id { get; set; }
