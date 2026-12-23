@@ -24,7 +24,7 @@ public sealed partial class PostgresSamSyncRepository
         var lookupIds = profiles.Values
             .SelectMany(p => new[] { p.PlatformLookupId, p.PlatformLocationLookupId, p.SamSupportLookupId, p.IntelAnalystLookupId, p.L3EscalationLookupId, p.ItxmSpecialistLookupId })
             .OfType<Guid>().Distinct().ToList();
-        var lookups = await db.LookupCatalog.AsNoTracking()
+        var lookups = await refDb.LookupCatalog.AsNoTracking()
             .Where(l => lookupIds.Contains(l.Id))
             .ToDictionaryAsync(l => l.Id, l => l.DisplayName, ct);
 
@@ -310,7 +310,7 @@ public sealed partial class PostgresSamSyncRepository
     {
         if (string.IsNullOrWhiteSpace(name)) return null;
         var trimmed = name.Trim();
-        return await db.LookupCatalog.Where(l => l.Category == category && l.DisplayName == trimmed)
+        return await refDb.LookupCatalog.Where(l => l.Category == category && l.DisplayName == trimmed)
             .OrderByDescending(l => l.IsActive)
             .Select(l => (Guid?)l.Id)
             .FirstOrDefaultAsync(ct);
@@ -376,7 +376,7 @@ public sealed partial class PostgresSamSyncRepository
     }
 
     public async Task<IReadOnlyList<AccountFieldListItem>> GetFieldListAsync(string category, CancellationToken ct = default)
-        => await db.LookupCatalog.AsNoTracking()
+        => await refDb.LookupCatalog.AsNoTracking()
             .Where(l => l.Category == category && l.IsActive)
             .OrderBy(l => l.DisplayName)
             .Select(l => new AccountFieldListItem { Id = l.Id.ToString(), Name = l.DisplayName })
@@ -388,8 +388,9 @@ public sealed partial class PostgresSamSyncRepository
         var lower = trimmed.ToLowerInvariant();
         var actor = await FindUserByEmailAsync(actorEmail, ct);
         var now = DateTimeOffset.UtcNow;
+        var lists = refDb;
 
-        var existing = await db.LookupCatalog
+        var existing = await lists.LookupCatalog
             .Where(l => l.Category == category && l.DisplayName.ToLower() == lower)
             .OrderByDescending(l => l.IsActive)
             .FirstOrDefaultAsync(ct);
@@ -399,8 +400,8 @@ public sealed partial class PostgresSamSyncRepository
             {
                 existing.IsActive = true;
                 existing.UpdatedAt = now;
-                AddAuditLog(actor?.Id, actorEmail, "AccountFieldListItemRestored", "samsync", "lookup_catalog", existing.Id, new { category, existing.DisplayName }, now);
-                await db.SaveChangesAsync(ct);
+                AddAuditLog(actor?.Id, actorEmail, "AccountFieldListItemRestored", "samsync", "lookup_catalog", existing.Id, new { category, existing.DisplayName }, now, lists);
+                await lists.SaveChangesAsync(ct);
             }
             return new AccountFieldListItem { Id = existing.Id.ToString(), Name = existing.DisplayName };
         }
@@ -416,24 +417,26 @@ public sealed partial class PostgresSamSyncRepository
             CreatedAt = now,
             UpdatedAt = now
         };
-        db.LookupCatalog.Add(item);
-        AddAuditLog(actor?.Id, actorEmail, "AccountFieldListItemAdded", "samsync", "lookup_catalog", item.Id, new { category, item.DisplayName }, now);
-        await db.SaveChangesAsync(ct);
+        lists.LookupCatalog.Add(item);
+        AddAuditLog(actor?.Id, actorEmail, "AccountFieldListItemAdded", "samsync", "lookup_catalog", item.Id, new { category, item.DisplayName }, now, lists);
+        await lists.SaveChangesAsync(ct);
+        await db.MirrorReferenceIfDemoAsync(lists, ct);   // a demo profile can name it straight away
         return new AccountFieldListItem { Id = item.Id.ToString(), Name = item.DisplayName };
     }
 
     public async Task<bool> RemoveFieldListItemAsync(string category, string id, string actorEmail, CancellationToken ct = default)
     {
         if (!Guid.TryParse(id, out var itemId)) return false;
-        var item = await db.LookupCatalog.FirstOrDefaultAsync(l => l.Id == itemId && l.Category == category && l.IsActive, ct);
+        var lists = refDb;
+        var item = await lists.LookupCatalog.FirstOrDefaultAsync(l => l.Id == itemId && l.Category == category && l.IsActive, ct);
         if (item is null) return false;
 
         var actor = await FindUserByEmailAsync(actorEmail, ct);
         var now = DateTimeOffset.UtcNow;
         item.IsActive = false;
         item.UpdatedAt = now;
-        AddAuditLog(actor?.Id, actorEmail, "AccountFieldListItemRemoved", "samsync", "lookup_catalog", item.Id, new { category, item.DisplayName }, now);
-        await db.SaveChangesAsync(ct);
+        AddAuditLog(actor?.Id, actorEmail, "AccountFieldListItemRemoved", "samsync", "lookup_catalog", item.Id, new { category, item.DisplayName }, now, lists);
+        await lists.SaveChangesAsync(ct);
         return true;
     }
 
@@ -449,15 +452,16 @@ public sealed partial class PostgresSamSyncRepository
     {
         if (string.IsNullOrWhiteSpace(displayName)) return null;
         var name = displayName.Trim();
+        var lookups = refDb;
 
-        var existing = db.LookupCatalog.Local.FirstOrDefault(l => l.Category == category && l.DisplayName == name)
-            ?? await db.LookupCatalog.FirstOrDefaultAsync(l => l.Category == category && l.DisplayName == name, ct);
+        var existing = lookups.LookupCatalog.Local.FirstOrDefault(l => l.Category == category && l.DisplayName == name)
+            ?? await lookups.LookupCatalog.FirstOrDefaultAsync(l => l.Category == category && l.DisplayName == name, ct);
         if (existing is not null) return existing.Id;
 
         var baseCode = new string(name.ToLowerInvariant().Select(c => char.IsLetterOrDigit(c) ? c : '_').ToArray()).Trim('_');
         var code = baseCode;
-        for (var n = 2; await db.LookupCatalog.AnyAsync(l => l.Category == category && l.Code == code, ct)
-            || db.LookupCatalog.Local.Any(l => l.Category == category && l.Code == code); n++)
+        for (var n = 2; await lookups.LookupCatalog.AnyAsync(l => l.Category == category && l.Code == code, ct)
+            || lookups.LookupCatalog.Local.Any(l => l.Category == category && l.Code == code); n++)
         {
             code = $"{baseCode}_{n}";
         }
@@ -473,9 +477,10 @@ public sealed partial class PostgresSamSyncRepository
             CreatedAt = now,
             UpdatedAt = now
         };
-        db.LookupCatalog.Add(item);
+        lookups.LookupCatalog.Add(item);
         // Saved now for the same reason as the account above: the profile's foreign key needs the row to exist first.
-        await db.SaveChangesAsync(ct);
+        await lookups.SaveChangesAsync(ct);
+        await db.MirrorReferenceIfDemoAsync(lookups, ct);
         return item.Id;
     }
 

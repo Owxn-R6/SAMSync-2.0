@@ -15,9 +15,10 @@ public sealed class DocumentDataResolver
     public async Task<DocumentRenderContext> ResolveAsync(
         PlatformDbContext db,
         DocumentResolveRequest request,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        PlatformDbContext? referenceDb = null)
     {
-        var input = await DocumentModelLoader.LoadAsync(db, request, ct);
+        var input = await DocumentModelLoader.LoadAsync(db, request, ct, referenceDb);
         var ctx = ResolveFromModel(input);
         ApplyOverrides(ctx, request);
         return ctx;

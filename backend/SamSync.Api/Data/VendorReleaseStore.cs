@@ -18,8 +18,14 @@ public interface IVendorReleaseStore
     Task SaveAsync(FlexeraReleaseNotePage page, DateTimeOffset now, CancellationToken ct = default);
 }
 
-public sealed class PostgresVendorReleaseStore(PlatformDbContext db) : IVendorReleaseStore
+public sealed class PostgresVendorReleaseStore(
+    PlatformDbContext requestDb,
+    [FromKeyedServices(DataModes.LiveDbKey)] PlatformDbContext? liveDb = null,
+    ActiveDataMode? dataMode = null) : IVendorReleaseStore
 {
+    // Issue #319: release notes are public, so demo mode reads and saves live's.
+    private readonly PlatformDbContext db = requestDb.ReferenceDb(liveDb, dataMode);
+
     public async Task<IReadOnlyList<SharedVendorReleaseNote>?> ListAsync(CancellationToken ct = default)
     {
         try

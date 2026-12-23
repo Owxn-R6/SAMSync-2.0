@@ -6,11 +6,11 @@ using SamSyncOrbit.SharedData.Entities;
 namespace SamSync.Api.Services;
 
 /// <summary>Works out each rule's per-account schedule and turns it into Planned events.</summary>
-internal sealed class PostgresCalendarRulePlanner(PlatformDbContext db)
+internal sealed class PostgresCalendarRulePlanner(PlatformDbContext db, PlatformDbContext ruleDb)
 {
     public async Task<IReadOnlyList<CalendarRuleWithAccountsDto>> GetRulesAsync(CancellationToken ct = default)
     {
-        var rules = await db.CalendarScheduleRules.AsNoTracking()
+        var rules = await ruleDb.CalendarScheduleRules.AsNoTracking()
             .OrderBy(r => r.Name)
             .ToListAsync(ct);
 
@@ -104,7 +104,7 @@ internal sealed class PostgresCalendarRulePlanner(PlatformDbContext db)
 
     public async Task<CalendarSyncResultDto?> SyncRuleEventsAsync(Guid ruleId, string actorEmail, CancellationToken ct = default)
     {
-        var rule = await db.CalendarScheduleRules.FirstOrDefaultAsync(r => r.Id == ruleId, ct);
+        var rule = await ruleDb.CalendarScheduleRules.AsNoTracking().FirstOrDefaultAsync(r => r.Id == ruleId, ct);
         if (rule is null) return null;
 
         var actor = await CalendarAudit.FindActorAsync(db, actorEmail, ct);
