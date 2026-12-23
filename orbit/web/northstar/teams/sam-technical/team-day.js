@@ -324,11 +324,11 @@ const tdPlans = (title, l) => `${tdHead(title, '', true, 'SAM Technical')}<ol cl
 const TD_IMPROVED = 'improvements we built into ORBIT';
 // The finish: the four numbers to go home with, each with whose it is. Clicking one goes back to its slide
 function tdAll(s, deck) {
-  const n = (v) => ({ v: tdN(v), d: v.toLocaleString('en-GB').length }), by = s.health && { v: tdBy(s.health.by), d: String(Math.abs(s.health.by)).length + 1 };
+  const n = (v) => ({ v: tdN(v), d: v.toLocaleString('en-GB').length }), by = s.health && { v: tdBy(s.health.by), d: String(Math.abs(s.health.by)).length + 1, sign: s.health.by !== 0 };   // sign: it starts with a + or −
   const l = [['td-found td-tide', () => n(s.found.us), 'problems we spotted before the customer did', 'orbit', 'o'], ['td-cust', () => n(s.cust.done), "customers' cases closed, all in Sync", 'g', 's'], ['td-health', () => by, "points on our customers' average health", s.health && tdWay(s.health.by), 'o'], ['td-back', () => n(TD_HOURS), `${TD_HOURS === 1 ? 'hour' : 'hours'} of checks we get back every morning`, 'orbit', 'o'],
     ['td-orbit', () => n(s.orbit.done), 'of the cases ORBIT raised, proven gone', 'g', 'o'], ['td-built', () => n(s.built.n), TD_IMPROVED, 'orbit', 'o'], ['td-first', () => n(s.first.length), tdImps(s.first), '', 'b']]
     .map(([k, ...x]) => [deck.findIndex((y) => k.split(' ').includes(y.k)), ...x]).filter((x) => x[0] >= 0 && (x[2] !== TD_IMPROVED || s.built.n)).slice(0, 4);
-  return `${tdHead(E(TD_ENDING), tdDuo())}<div class="td-all n${l.length}">${l.map(([at, big, words, cls, k], i) => { const b = big(); return `<button class="td-panel td-sum ${cls || ''}" style="--i:${i}" data-prgo="${at}">${tdMark(k)}<b class="display${/^\d/.test(b.v.replace(/<[^>]*>/g, '')) ? '' : ' by'}" style="--d:${b.d}">${b.v}</b><em>${words}</em></button>`; }).join('')}</div>`;
+  return `${tdHead(E(TD_ENDING), tdDuo())}<div class="td-all n${l.length}">${l.map(([at, big, words, cls, k], i) => { const b = big(); return `<button class="td-panel td-sum ${cls || ''}" style="--i:${i}" data-prgo="${at}">${tdMark(k)}<b class="display${b.sign ? ' by' : ''}" style="--d:${b.d}">${b.v}</b><em>${words}</em></button>`; }).join('')}</div>`;
 }
 
 /* ============================================================ THE DECK, AND MOVING THROUGH IT */
