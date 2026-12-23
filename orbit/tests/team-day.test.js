@@ -4,10 +4,12 @@ const assert = require('assert'), fs = require('fs'), path = require('path'), vm
 const web = path.join(__dirname, '..', 'web', 'northstar'), E = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])), lvl = (s) => (s >= 75 ? 'g' : s >= 50 ? 'a' : 'r');
 const names = ['Litware Inc', 'Northwind Traders', 'Contoso Ltd', 'Wide World Importers', 'Proseware', 'Tailspin Toys', 'Fabrikam Inc', 'Woodgrove Bank', 'Adventure Works'], scores = [26, 66, 72, 74, 86, 86, 87, 94, 99];
 const demo = names.map((name, i) => ({ name, score: scores[i], samplePast: true, past: { week: scores[i] - 2, month: scores[i] - 5 } }));
+// The tools, from the page that lists them, so this checks the real ones
+const SRC = vm.runInNewContext(fs.readFileSync(path.join(web, 'pages/how-orbit-works.js'), 'utf8').match(/const P_SRC = (\[[\s\S]*?\n\]);/)[1]);
 const page = {
   E, console, DAY: 864e5, S: {}, PR: { deck: [], anon: false }, SAMFEED: null, BESIDE_SAMSYNC: false, TH: { base: demo, customers: [demo[2]] }, custView: () => ({ hist: [] }), document: { addEventListener() {} }, few: (l) => l, raisedFor: () => [], SC: {},
   find: (n) => page.TH.customers.concat(page.TH.base).filter((x) => x.name === n).map((th) => ({ n, th, plats: ['Snow Atlas'] }))[0], healthLvl: lvl, col: (k) => `var(--${k})`, plural: (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`, pill: (v) => `<span class="pill">${v}</span>`,
-  psHead: (a, b, more = '') => `<header>${a}<h2>${b}</h2>${more}</header>`, arc: (mid, r, k, v) => `<g class="${k}" data-v="${v}"></g>`, window: { addEventListener() {} }, prWho: (n) => (page.PR.anon ? 'Customer A' : E(n)), prEngPlat: () => 'Snow Atlas', engOf: () => ({ score: 71 }), engPast: () => ({ week: 70, month: 66 }),
+  wm: () => '<span class="wm">ORBIT</span>', P_SRC: SRC, psHead: (a, b, more = '') => `<header>${a}<h2>${b}</h2>${more}</header>`, arc: (mid, r, k, v) => `<g class="${k}" data-v="${v}"></g>`, window: { addEventListener() {} }, prWho: (n) => (page.PR.anon ? 'Customer A' : E(n)), prEngPlat: () => 'Snow Atlas', engOf: () => ({ score: 71 }), engPast: () => ({ week: 70, month: 66 }),
 };
 vm.createContext(page);
 for (const f of ['pages/customer/trail.js', 'teams/sam-technical/team-day.js']) vm.runInContext(fs.readFileSync(path.join(web, f), 'utf8'), page, { filename: f });
@@ -121,9 +123,12 @@ eq(read(empty), all, 'the sample tells the whole story'); eq(out(), [], 'with no
   // Next to SAMSync before its customers have arrived: nothing real yet, and still nothing made up
   eq(read(empty, { SAMFEED: null, BESIDE_SAMSYNC: true, TH: { base: [], customers: [] } }), ['td-open', 'td-how', 'td-built', 'td-next', 'td-all'], 'never the sample next to SAMSync'); assert(run('TD.d.sample') === false && !run('tdDeck().map((x) => x.html(0)).join("")').includes('Sample data')); page.BESIDE_SAMSYNC = false; Object.assign(page, feed);
 }
-{ // What we've built is What's New, for the period. What's coming next says it's a draft until Rob has agreed it
-  eq(run('tdBuilt(3, t0)', { t0: now }), { n: 2, since: '', list: ['Newest', 'Middle'] }); eq(run('tdBuilt(3, t0)', { t0: now, NEWS: page.NEWS.slice(0, 2) }).since, ago(40), 'and it says when the list began, when that is inside the period'); assert.strictEqual(run('tdBuilt(3, t0)', { t0: now, NEWS: [] }).n, 0);
-  const real = { document: { addEventListener() {} } }; vm.createContext(real); vm.runInContext(fs.readFileSync(path.join(web, 'shared/whats-new.js'), 'utf8'), real); const ids = JSON.parse(vm.runInContext('JSON.stringify(NEWS.map((x) => x.id))', real)); run('TD_BUILT.map((x) => x[0])').forEach((id) => assert(ids.includes(id), `${id} is in What's New`));
+{ // What we've built: every tool on How ORBIT works, and one that doesn't send anything yet says so. What's coming next says it's a draft until Rob has agreed it
+  eq(run('tdBuilt(3, t0)', { t0: now }), { n: 2, since: '' }); eq(run('tdBuilt(3, t0)', { t0: now, NEWS: page.NEWS.slice(0, 2) }).since, ago(40), 'it says when the list began, when that is inside the period'); assert.strictEqual(run('tdBuilt(3, t0)', { t0: now, NEWS: [] }).n, 0);
+  const h = run('tdMadeIt({ n: 30, since: "" })'), many = (s, re) => (s.match(re) || []).length, on = SRC.filter((s) => !s[4]).length; assert(SRC.length >= 9 && on >= 3 && SRC.every((s) => h.includes(`<b>${E(s[1])}</b>`)), 'every tool is on it');
+  eq([many(h, /<small>Coming<\/small>/g), many(h, /class="go"/g), many(h, /<path class=""/g), many(h, /<path class="soon"/g)], [SRC.length - on, on, on, SRC.length - on], 'only a tool that sends data is lit, and the others say Coming');
+  const lit = run('tdMadeIt({ n: 0, since: "" })', { P_SRC: SRC.map((s) => s.slice(0, 4)) }); assert(!lit.includes('Coming') && !lit.includes('improvement'), 'nothing says Coming once they all do, and no count of nothing'); page.P_SRC = SRC;
+  const end = (n) => run('tdAll({ found: { us: 0 }, orbit: {}, built: { n: n0 }, cust: {}, first: [] }, [{ k: "td-built" }])', { n0: n }); assert(end(4).includes('improvements we built into ORBIT') && !end(0).includes('improvements we built'), 'and the finish never says 0 improvements');
   assert(run('tdPlans("Next", TD_NEXT, true)').includes('Draft, for Rob to confirm') && !run('tdPlans("Next", TD_NEXT, false)').includes('Draft') && run('TD_NEXT.length') <= 5);
 }
 /* ---------- the pictures ---------- */

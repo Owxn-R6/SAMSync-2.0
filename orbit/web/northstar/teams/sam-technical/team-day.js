@@ -26,13 +26,14 @@ const TD_NEXT = [
   ['Every team in one place', 'All of Asset Intelligence, working from ORBIT.']];
 // What else the team has been doing, written the same way. The slide only appears once there's something here
 const TD_TEAM = [];
-// The improvements worth saying out loud: [its id in What's New (shared/whats-new.js), how to say it to the room]. Only the ones from the period are shown, and the newest fill any gaps
-const TD_BUILT = [
-  ['2026-12-15-07-present', 'Technical health, scored every day'],
-  ['2026-12-18-01-cases', "Every customer's cases in one place"],
-  ['2026-12-18-08-cases-followed', 'Cases followed until the problem has gone'],
-  ['2026-12-22-04-ask', 'Ask ORBIT about any customer'],
-  ['2026-12-18-07-review-pack', 'Customer review packs in one click']];
+// What we've built, the big one: every tool the team uses, in one picture. The tools are the ones on How ORBIT works (P_SRC in pages/how-orbit-works.js), and one that doesn't send ORBIT anything yet says Coming, so nobody is told more than is true.
+// TD_SEE: what that one picture shows for a customer: [a few words, one short line]. Only what ORBIT does today
+const TD_BUILT = 'Every tool we use. One picture.';
+const TD_SEE = [
+  ['How healthy they are', 'Checked and scored every day.'],
+  ["What's going wrong", 'Spotted early, with the case already written.'],
+  ['Every case they have', 'Ours and theirs, in one place.'],
+  ["Who's doing what", 'Their projects, their people, our team.']];
 // The kinds of problem, from the first half of a problem's key (TechHealth.cs): [what it is, what it looks like once it's put right]
 const TD_KINDS = { connector: ['Connectors that stopped', 'Connector back'], extender: ['Snow Extenders that stopped', 'Extender running'], 'extender-release': ['Snow Extenders out of date', 'Extender updated'], agents: ['Snow agents out of date', 'Agents updated'],
   coverage: ['Devices not reporting', 'Devices reporting'], arriving: ['No new data coming in', 'Data flowing'], housekeeping: ['Old devices to clear out', 'Old devices cleared'] };
@@ -96,11 +97,10 @@ function tdStory(health, problems, r, m, today) {
 }
 // Customers whose first implementation was booked for a day in the period, newest first. Only consultancy projects of that type in SAMSync count, never a health check, scoping, a migration or an upgrade (BuildYear in SamSyncCustomers.cs)
 const tdNew = (list, m, today) => list.filter((x) => x.on > tdBack(today, m) && x.on <= today).sort((a, b) => (a.on < b.on ? 1 : a.on > b.on ? -1 : a.n.localeCompare(b.n)));
-// What we've built: everything What's New announced in the period. It's real in the sample too. since: the day What's New began, when that's inside the period
+// How many improvements What's New announced in the period. They're real in the sample too. since: the day What's New began, when that's inside the period
 function tdBuilt(m, today) {
   const day = (x) => x.id.slice(0, 10), [from] = tdPeriodOf(m, today), l = NEWS.filter((x) => day(x) >= from && day(x) <= today), first = NEWS.length ? NEWS.map(day).sort()[0] : '';
-  const said = TD_BUILT.filter(([id]) => l.some((x) => x.id === id)).map(([, t]) => t), rest = l.filter((x) => !TD_BUILT.some(([id]) => id === x.id)).map((x) => x.title);
-  return { n: l.length, since: first > from ? first : '', list: said.concat(rest).slice(0, 5) };
+  return { n: l.length, since: first > from ? first : '' };
 }
 // A share as a whole number. It only says 100% when it's all of them, and only 0% when it's none
 const tdShare = (part, all) => (!all || !part ? 0 : part >= all ? 100 : Math.min(99, Math.max(1, Math.round((100 * part) / all))));
@@ -294,15 +294,26 @@ function tdFirst(l, d) {
     <div class="td-time">${tdAxis(d)}<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${show.map(stem).join('')}</svg>${show.map((x) => `<i class="td-pin ${x.done ? 'g' : 'a'}" style="left:${x.at.toFixed(2)}%;--i:${x.i}"></i>`).join('')}<ol>${show.map(card).join('')}</ol></div>
     ${tdNotes([going ? `${l.length > going ? `${l.length - going} completed, ` : ''}${going} being set up now.` : '', l.length > 8 ? `The newest 8 are shown. ${l.length - 8} more started earlier.` : '', d.undated ? `${plural(d.undated, 'customer')} left out, because ${d.undated === 1 ? "their implementation hasn't" : "their implementations haven't"} got a booked date in SAMSync.` : ''])}`;
 }
-// What we've built, from What's New. Real everywhere, so it never says Sample data
-const tdMadeIt = (b) => `${tdHead("What we've built", '', true)}<div class="td-pair wide">${tdBig(b.n, `${b.n === 1 ? 'improvement' : 'improvements'} to ORBIT.`, b.since ? `Since ${dayWords(b.since, { day: 'numeric', month: 'long', year: 'numeric' })}. We built it ourselves.` : 'We built it ourselves.', 'orbit')}<ol class="td-list">${b.list.map((t, i) => `<li style="--i:${i}"><b>${E(t)}</b></li>`).join('')}</ol></div>`;
+/* What we've built: every tool on the left, its light running into one picture of a customer on the right. Real everywhere, so it never says Sample data.
+   Each light follows its line exactly: it goes across at a steady speed (.go) while it moves up or down on the same curve the line is drawn with (.dy). KEEP IN STEP: the C in the path and tddown in team-day.css.
+   SPEED: only transform and opacity move */
+function tdMadeIt(b) {
+  const all = P_SRC, n = all.length, at = (i) => (100 * (i + .5)) / n, on = (s) => !s[4], lit = all.filter(on);
+  const wire = (s, i) => `<path class="${on(s) ? '' : 'soon'}" style="--c:${s[3]};--i:${i}" d="M0,${at(i).toFixed(2)}C50,${at(i).toFixed(2)} 50,50 100,50"/>`;
+  const light = (s, i) => (on(s) ? `<span class="go" style="--c:${s[3]};--at:${((lit.indexOf(s) * 3.4) / lit.length).toFixed(2)}s"><span class="dy" style="--y:${(at(i) - 50).toFixed(2)}%"><i></i></span></span>` : '');
+  return `${tdHead(TD_BUILT, b.n ? `<p class="td-count orbit"><b class="display">${tdN(b.n)}</b><span>${b.n === 1 ? 'improvement' : 'improvements'}${b.since ? ` since ${dayWords(b.since, { day: 'numeric', month: 'long' })}` : ''}.<br>We built it ourselves.</span></p>` : '', true, "What we've built")}
+    <div class="td-one"><ul class="td-tools">${all.map((s, i) => `<li class="${on(s) ? '' : 'soon'}" style="--c:${s[3]};--i:${i}"><b>${E(s[1])}</b>${on(s) ? '' : '<small>Coming</small>'}</li>`).join('')}</ul>
+      <div class="td-wires" aria-hidden="true"><svg viewBox="0 0 100 100" preserveAspectRatio="none">${all.map(wire).join('')}</svg>${all.map(light).join('')}</div>
+      <section class="td-panel orbit td-see" style="--i:5"><h3>${wm()}<span>One customer. The whole picture.</span></h3><ol>${TD_SEE.map(([w, say], i) => `<li style="--i:${i}"><b>${E(w)}</b><span>${E(say)}</span></li>`).join('')}</ol></section></div>`;
+}
 // A short list, one line each: what's coming next, and what else the team has been doing
 const tdPlans = (title, l, draft) => `${tdHead(title, draft ? '<span class="td-sample draft">Draft, for Rob to confirm</span>' : '', true, 'SAM Technical')}<ol class="td-list lines">${l.map(([t, say], i) => `<li style="--i:${i}"><b>${E(t)}</b><span>${E(say)}</span></li>`).join('')}</ol>`;
+const TD_IMPROVED = 'improvements we built into ORBIT';
 // The finish: the four numbers to go home with. Clicking one goes back to its slide
 function tdAll(s, deck) {
   const n = (v) => ({ v: tdN(v), d: v.toLocaleString('en-GB').length }), by = s.health && { v: tdBy(s.health.by), d: String(Math.abs(s.health.by)).length + 1 };
-  const l = [['td-found', () => n(s.found.us), 'problems we spotted before the customer did', 'orbit'], ['td-orbit', () => n(s.orbit.done), 'of the cases ORBIT raised, proven gone', 'g'], ['td-health', () => by, "points on our customers' average health", s.health && tdWay(s.health.by)], ['td-built', () => n(s.built.n), 'improvements we built into ORBIT', 'orbit'], ['td-cust', () => n(s.cust.done), "customers' cases closed", 'g'], ['td-first', () => n(s.first.length), tdImps(s.first), '']]
-    .map(([k, ...x]) => [deck.findIndex((y) => y.k === k), ...x]).filter((x) => x[0] >= 0).slice(0, 4);
+  const l = [['td-found', () => n(s.found.us), 'problems we spotted before the customer did', 'orbit'], ['td-orbit', () => n(s.orbit.done), 'of the cases ORBIT raised, proven gone', 'g'], ['td-health', () => by, "points on our customers' average health", s.health && tdWay(s.health.by)], ['td-built', () => n(s.built.n), TD_IMPROVED, 'orbit'], ['td-cust', () => n(s.cust.done), "customers' cases closed", 'g'], ['td-first', () => n(s.first.length), tdImps(s.first), '']]
+    .map(([k, ...x]) => [deck.findIndex((y) => y.k === k), ...x]).filter((x) => x[0] >= 0 && (x[2] !== TD_IMPROVED || s.built.n)).slice(0, 4);
   return `${tdHead(E(TD_ENDING))}<div class="td-all n${l.length}">${l.map(([at, big, words, cls], i) => { const b = big(); return `<button class="td-panel td-sum ${cls || ''}" style="--i:${i}" data-prgo="${at}"><b class="display" style="--d:${b.d}">${b.v}</b><em>${words}</em></button>`; }).join('')}</div>`;
 }
 
@@ -321,7 +332,7 @@ function tdPlan(d) {
   return [['td-how', 'How it works', '', '', tdHow], ['td-found', 'Found first', 'who spotted it first', found, () => tdFirstUs(s.found)], ['td-orbit', 'Raised and gone', 'cases ORBIT raised', orbit, () => tdFlow(s.orbit)], ['td-kinds', 'What we fixed', 'problems ORBIT found', d.why.problems || few(s.kinds.found), () => tdFixes(s.kinds)],
     ['td-tide', 'The tide', 'the turning tide', found || cust, () => tdTurn(s.tide)], ['td-cust', "Customers' cases", "customers' cases", cust, () => tdCust(s.cust)], ['td-health', 'Healthier', 'customer health', health, () => tdHealth(h)], ['td-story', 'One story', "one customer's turnaround", health || (s.story ? '' : "nobody's score has gone up by 5 or more"), () => tdOne(s.story)],
     ['td-first', 'Implementations', 'new implementations', d.why.first || (s.first.length ? '' : 'there are none in this period'), () => tdFirst(s.first, d)], ...(TD_TEAM.length ? [['td-team', 'The team', '', '', () => tdPlans("What else we've been doing", TD_TEAM, false)]] : []),
-    ['td-built', "What we've built", "what we've built", s.built.n ? '' : 'there is nothing new in this period', () => tdMadeIt(s.built)], ...(TD_NEXT.length ? [['td-next', "What's next", '', '', () => tdPlans("What's coming next", TD_NEXT, TD_NEXT_DRAFT)]] : [])];
+    ['td-built', "What we've built", '', '', () => tdMadeIt(s.built)], ...(TD_NEXT.length ? [['td-next', "What's next", '', '', () => tdPlans("What's coming next", TD_NEXT, TD_NEXT_DRAFT)]] : [])];
 }
 // What was left out, together when it's for the same reason: [{ why, names }]
 function tdOut(d) { const by = new Map(); tdPlan(d).filter((x) => x[3]).forEach(([, , name, why]) => by.set(why, (by.get(why) || []).concat(name))); return [...by].map(([why, names]) => ({ why, names })); }
