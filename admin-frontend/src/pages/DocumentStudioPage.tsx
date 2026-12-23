@@ -126,10 +126,10 @@ export const DocumentStudioPage: React.FC<DocumentStudioPageProps> = ({ onToast 
     <div>
       <div className="page-header">
         <div>
-          <h1>Visual Document Studio</h1>
+          <h1>Document Studio</h1>
           <p>
-            Compose modular A4 healthcheck, buildsheet, consultancy, and ORBIT QBR templates with live preview,
-            reusable PowerApps sections, brand themes, and raster assets.
+            Build the templates for healthchecks, buildsheets, consultancy reports and ORBIT QBRs, with a live
+            A4 preview, reusable sections, brand themes and images.
           </p>
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
