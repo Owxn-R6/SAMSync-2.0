@@ -18,6 +18,9 @@
 
   <ItemGroup>
     <ProjectReference Include="..\SamSync.Api\SamSync.Api.csproj" />
+    <!-- Aliased: both apps have a top-level Program -->
+    <ProjectReference Include="..\SamSync.Automation\SamSync.Automation.csproj" Aliases="automation" />
+    <Using Include="SamSyncOrbit.Auth" />
   </ItemGroup>
 
 </Project>

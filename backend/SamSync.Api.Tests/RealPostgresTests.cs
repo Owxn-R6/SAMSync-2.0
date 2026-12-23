@@ -13,6 +13,7 @@ namespace SamSync.Api.Tests;
 /// Issues #27 and #28: what the in-memory provider can't show. Runs where SAMSYNC_TEST_PG names a throwaway server
 /// (CI does); without it these pass having checked nothing.
 /// </summary>
+[Collection("Real PostgreSQL")]   // one at a time: roles belong to the whole server, so parallel db scripts race to create them
 public sealed class RealPostgresTests
 {
     private static readonly string? Server = Environment.GetEnvironmentVariable("SAMSYNC_TEST_PG");
@@ -81,6 +82,56 @@ public sealed class RealPostgresTests
         finally
         {
             await Execute(Server, $"DROP DATABASE IF EXISTS {name} WITH (FORCE)");
+        }
+    }
+
+    [Fact]
+    public async Task Reference_mirror_moves_demo_references_off_a_seeded_duplicate_onto_the_live_row()
+    {
+        if (Server is null) return;
+        var (liveName, demoName) = ($"samsync_live_{Guid.NewGuid():N}", $"samsync_demo_{Guid.NewGuid():N}");
+        string Connection(string db) => new NpgsqlConnectionStringBuilder(Server) { Database = db, Pooling = false }.ConnectionString;
+        PlatformDbContext Open(string db) => new(new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(Connection(db)).Options);
+        await Execute(Server, $"CREATE DATABASE {liveName}");
+        await Execute(Server, $"CREATE DATABASE {demoName}");
+        try
+        {
+            await using var live = Open(liveName);
+            await using var demo = Open(demoName);
+            foreach (var (db, name) in new[] { (live, liveName), (demo, demoName) })
+            {
+                await Execute(Connection(name), "CREATE EXTENSION citext");
+                await db.Database.EnsureCreatedAsync();
+                // What db/002 has and the EF model doesn't: the unique name and the foreign key.
+                await Execute(Connection(name), """
+                    ALTER TABLE shared.products ADD CONSTRAINT uq_products_product_name UNIQUE (product_name);
+                    ALTER TABLE shared.account_products ADD FOREIGN KEY (product_id) REFERENCES shared.products(id);
+                    """);
+            }
+            var liveCore = new SharedProduct { Id = Guid.NewGuid(), ProductName = "Core" };
+            live.Products.Add(liveCore);
+            await live.SaveChangesAsync();
+            var seededCore = new SharedProduct { Id = Guid.NewGuid(), ProductName = "Core" };
+            var demoOnly = new SharedProduct { Id = Guid.NewGuid(), ProductName = "Demo only" };
+            demo.Products.AddRange(seededCore, demoOnly);
+            await demo.SaveChangesAsync();   // the model doesn't know the FK, so products go in first
+            demo.AccountProducts.AddRange(
+                new SharedAccountProduct { Id = Guid.NewGuid(), AccountId = Guid.NewGuid(), ProductId = seededCore.Id },
+                new SharedAccountProduct { Id = Guid.NewGuid(), AccountId = Guid.NewGuid(), ProductId = demoOnly.Id });
+            await demo.SaveChangesAsync();
+
+            Assert.Equal(2, await DemoReferenceMirror.SyncAsync(live, demo));
+            Assert.Equal(0, await DemoReferenceMirror.SyncAsync(live, demo));
+
+            var products = await demo.Products.AsNoTracking().OrderBy(p => p.ProductName).Select(p => p.Id).ToListAsync();
+            Assert.Equal([liveCore.Id, demoOnly.Id], products);
+            var referenced = await demo.AccountProducts.AsNoTracking().Select(p => p.ProductId).ToListAsync();
+            Assert.Equal(new[] { demoOnly.Id, liveCore.Id }.Order(), referenced.Order());
+        }
+        finally
+        {
+            await Execute(Server, $"DROP DATABASE IF EXISTS {liveName} WITH (FORCE)");
+            await Execute(Server, $"DROP DATABASE IF EXISTS {demoName} WITH (FORCE)");
         }
     }
 

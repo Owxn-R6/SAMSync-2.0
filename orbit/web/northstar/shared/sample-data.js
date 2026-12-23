@@ -6,13 +6,15 @@
 //   save £ they could save · val £ contract value · am account manager · err their open problems · contacts [name, job]
 // Added later by other files: th their real health reading, held a reading kept back until setup is signed off, added true when they came from Sources, sn their ServiceNow account
 // SAMPLE: everything in this file goes when real customers arrive from SAMSync. The short names should stay, because every page reads them
+// Next to SAMSync (PageBundle.cs adds the meta tag in Azure) real customers come from SAMSync, so none of the made-up ones below are shown
+const BESIDE_SAMSYNC = document.querySelector('meta[name="orbit-signin"]')?.content === 'samsync';
 const NAMED = [
   { n: 'Contoso Ltd', plat: 'Snow Atlas', dev: 1240, t: 58, e: 71, ren: 24, rd: 62, save: 18400, val: 96000, am: 'Hannah Price', err: ['2 connectors not reporting since Monday', 'Extender EXT-02 offline'], contacts: [['Sarah Jones', 'IT Asset Manager'], ['Tom Becker', 'Head of IT']] },
 ];
 // SAMPLE: just one made-up customer, with something on every page, so ORBIT can be looked around while real customers start arriving from SAMSync
-const CUST = NAMED.slice();
+const CUST = BESIDE_SAMSYNC ? [] : NAMED.slice();
 // SAMPLE: cases. you: 1 means it's waiting on us. Flexera cases will come from the vendor emails; ServiceNow ones already have a richer version in data/tech-health.json
-const CASES = [
+const CASES = BESIDE_SAMSYNC ? [] : [
   { id: 'INC0019252', src: 'ServiceNow', title: 'Connector sync failing', cust: 'Contoso Ltd', pri: 'P2', state: 'Customer replied', age: '2h', you: 1 },
   { id: '03518455', src: 'Flexera', title: 'Renewal keys request', cust: 'Contoso Ltd', state: 'Needs your reply', age: '5h', you: 1 },
 ];

@@ -39,23 +39,27 @@ function joinSamSync() {
   const list = [];
   samActive().forEach((r) => {
     const key = r.n.toLowerCase(), have = CUST.concat(NEWC).find((c) => c.n.toLowerCase() === key || (r.sn && c.sn && (c.sn.id === r.sn || c.sn.sys === r.sn)));
-    if (have) { have.ss = r; if (!have.sn && r.sn) have.sn = snFrom(r.sn, r.n); if (!have.am && r.am) have.am = r.am;
+    if (have) { have.ss = r; if (!have.sn && r.sn) have.sn = snFrom(r.sn, r.n); have.am = r.am || '';
       if (ssPeople(r).length) { have.contacts0 = have.contacts; have.contacts = ssPeople(r); }   // SAMSync's list wins while it has one, so changes there show here
       return; }
     if (list.some((c) => c.n.toLowerCase() === key)) return;   // two SAMSync accounts with one name: the first one only
     const c = newCust({ n: r.n, am: r.am, plats: r.plats || [], sn: snFrom(r.sn, r.n) });
     c.plats = c.plats.filter((p) => PLAT[p]); c.contacts = ssPeople(r); c.ss = r;
-    // Changes made in ORBIT win, until somebody clears them
-    const p = (SAVED.plats || {})[r.n], am = (SAVED.am || {})[r.n];
-    if (Array.isArray(p)) c.plats = newNames(p).filter((x) => PLAT[x]);
-    if (am) c.am = am;
+    // Their platforms and account manager are only SAMSync's (issue #24, owner decision H(b)): what's changed here is saved there as their products
     list.push(c);
   });
   SAMC.splice(0, SAMC.length, ...list);
-  // Their Intelligence analyst, unless someone has chosen in ORBIT
-  allCust().forEach((c) => { if (c.ss && c.ss.intel && !CSET[c.n]) CSET[c.n] = { intel: true, intelName: c.ss.intel, cjt: false }; });
+  // Next to SAMSync their services and contacts are only SAMSync's (issue #24): the Intelligence service is its managed service, the contacts its Intelligence
+  // analyst and CJT contact, and the aligned consultant its open project's. What's chosen here is saved there, and comes back with the next read
+  allCust().forEach((c) => { const s = c.ss; if (!s) return;
+    CSET[c.n] = { intel: !!s.managed, intelName: s.intel || '', cjt: !!s.cjt, cjtName: s.cjt || '' };
+    if ((s.projects || []).some((x) => x.open && x.who)) delete ALIGN[c.n]; });   // the same project as ssProject (services-and-people.js)
   // Every SAMSync customer arrives by itself, so the made-up ones to pick from in Sources are no longer needed
   if (SAMFEED) SYNCC.splice(0, SYNCC.length);
+  // Each SAMSync customer's open project (one each, as projOf expects), without tasks: those are in samsync.consultancy_tasks, which ORBIT doesn't read.
+  // No platform (p), so linkTH never holds back a real health reading because of one
+  const open = allCust().flatMap((c) => { const p = c.ss && (c.ss.projects || []).find((x) => x.open); return p ? [{ c: c.n, scope: p.name || p.work || 'Consultancy project', who: p.who || '', status: p.status || '', ss: true }] : []; });
+  PROJ.splice(0, PROJ.length, ...PROJ.filter((p) => !p.ss), ...open);
 }
 const fromSamSync = (c) => !!(c && c.ss);
 

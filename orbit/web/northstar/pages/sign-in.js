@@ -4,10 +4,10 @@
 function setMe(m) {
   // CAREFUL: ME.team is 'Technical' for SAM Technical (not its full name), and several places check for exactly that word. ME.home, the short key, is the safer one to check
   Object.assign(ME, { name: m.name, home: m.home, team: m.home === 'tech' ? 'Technical' : m.home ? teamOf(m.home).n : '', areas: m.areas, admin: m.admin, view: !!m.view, console: m.console || '', samsync: m.samsync || '', newsSeen: m.newsSeen || '', id: m.id, raw: m });
-  if ((S.view === 'team' && !m.areas.includes(S.team)) || (!adminPages() && (S.view === 'people' || S.view === 'sources'))) { S.view = 'brief'; S.set = null; }
+  if ((S.view === 'team' && !m.areas.includes(S.team)) || (!adminPages() && S.view === 'people') || (!ME.admin && S.view === 'sources')) { S.view = 'brief'; S.set = null; }
   if (S.at && !m.areas.includes(S.at)) S.at = null;
 }
-// People & access and Sources: admins only, and only away from SAMSync (next to it the admin console and SAMSync do those jobs)
+// People & access and Sources: admins only. People & access only away from SAMSync (next to it the admin console does that job). Next to SAMSync, Sources is only Source health and the Data check (sources.js)
 const adminPages = () => ME.admin && OUTSIDE !== 'samsync';
 // The teams this person may see, in the menu's order
 const seen = () => TEAMS.filter((T) => ME.areas.includes(T.k));
@@ -22,7 +22,7 @@ function enter(r) { TOKEN = r.token || TOKEN; setMe(r.me); takeSamSync(r.samsync
 // Signed out, by choice or because the service said so. Closes every open box and empties everything that was loaded
 function leave(msg) {
   TEMP = null;
-  ['raisewrap', 'pmodal', 'askwrap', 'peek', 'ideawrap'].forEach((id) => document.getElementById(id)?.remove());
+  ['raisewrap', 'pmodal', 'askwrap', 'peek'].forEach((id) => document.getElementById(id)?.remove());
   closePresent(); TD.d = null; wsForget(); closePaint(); TOKEN = ''; REV = 0; LAST = []; WAS = []; liveClear(); closeLook(true); takeSamSync(null); hydrate({});
   go(() => { Object.keys(S).forEach((k) => delete S[k]); Object.assign(S, FRESH, { gmsg: msg || '' }); });
   setTimeout(gateFocus, 60);

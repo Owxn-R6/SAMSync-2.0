@@ -97,15 +97,6 @@ public sealed class ApiClientAuthService(
         long Exp,
         string Typ);
 
-    public static string GenerateClientId()
-        => "sam_cli_" + Convert.ToHexString(RandomNumberGenerator.GetBytes(12)).ToLowerInvariant();
-
-    public static string GenerateClientSecret()
-        => "sam_sec_" + Convert.ToHexString(RandomNumberGenerator.GetBytes(24)).ToLowerInvariant();
-
-    public static string GetSecretPrefix(string secret)
-        => secret.Length <= 14 ? secret : secret[..14];
-
     public static bool HasApiCredentials(HttpRequest request)
     {
         if (request.Headers.ContainsKey("X-Client-Id") || request.Headers.ContainsKey("X-Client-Secret"))
@@ -380,8 +371,8 @@ public sealed class ApiClientAuthService(
 
     public static ClaimsPrincipal BuildPrincipal(SharedApiClient client, string schemeName)
     {
-        var permissions = ApiPermissionCatalog.DeserializePermissions(client.PermissionsJson);
-        var scopes = ApiPermissionCatalog.ExpandScopes(permissions);
+        var permissions = UnifiedApiPermissionCatalog.DeserializePermissions(client.PermissionsJson);
+        var scopes = UnifiedApiPermissionCatalog.ExpandScopes(permissions);
 
         var claims = new List<Claim>
         {

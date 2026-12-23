@@ -147,6 +147,26 @@ public sealed class ConnectorAdaptersTests
             PayloadJson: """{"state":"Resolved"}"""));
         Assert.True(patchRes.Succeeded);
         Assert.Equal(HttpMethod.Patch, mockHandler.CapturedMethods.Last());
+        using (var patchDoc = JsonDocument.Parse(mockHandler.CapturedBodies.Last()))
+        {
+            Assert.Equal($"samsync:{jobId:D}", patchDoc.RootElement.GetProperty("correlation_id").GetString());
+        }
+
+        // Issue #369: a correlation_id the caller set (ORBIT's ORBIT|<problem>) is kept; a blank one still falls back
+        foreach (var (given, expected) in new[] { ("\"ORBIT|disk-full\"", "ORBIT|disk-full"), ("\"  \"", $"samsync:{jobId:D}"), ("null", $"samsync:{jobId:D}") })
+        {
+            var res = await adapter.PushOutboundAsync(ctx, new ConnectorOutboundRequest(
+                JobId: jobId,
+                EntityTable: "shared.cases",
+                EntityId: Guid.NewGuid(),
+                Operation: "Create",
+                ExternalId: null,
+                PayloadJson: $$"""{"short_description":"From ORBIT","correlation_id":{{given}}}"""));
+            Assert.True(res.Succeeded);
+            using var doc = JsonDocument.Parse(mockHandler.CapturedBodies.Last());
+            Assert.Equal(expected, doc.RootElement.GetProperty("correlation_id").GetString());
+            Assert.Equal("SAMSyncOrbit", doc.RootElement.GetProperty("u_samsync_sync_origin").GetString());
+        }
     }
 
     [Fact]

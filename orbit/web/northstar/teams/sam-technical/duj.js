@@ -26,7 +26,7 @@ const ownBad = (CUST.find((c) => c.plats.includes(SLM) && siteOf(c) === c.n) || 
 const DUJ_SITES = { [ownBad]: { state: 'Failed', days: 0, took: '0h 14m' }, 'SPE site 2': { state: 'Finished', days: 1, took: '1h 52m' } };   // every other site ran normally
 // One customer's DUJ: say the words for it, ok whether it's fine, shared whether other customers are on the same site, kase its case if there is one. Nothing back if they aren't on SLM / SPE
 function dujOf(c) {
-  if (c.added || !c.plats.includes(SLM)) return null;
+  if (BESIDE_SAMSYNC || c.added || !c.plats.includes(SLM)) return null;   // the DUJ status is all sample, so none of it shows next to SAMSync
   const site = siteOf(c), d = DUJ_SITES[site] || { state: 'Finished', days: 0, took: `1h ${10 + (site.length % 5) * 7}m` };
   const start = lastNight(d.days), recent = start > ukNine() - DAY, failed = /fail|abort|cancel/i.test(d.state);
   return { ...d, start, site, shared: site !== c.n, ok: !failed && recent, say: failed ? 'DUJ failed' : recent ? 'DUJ ran' : 'DUJ not run', kase: openRaised('site:' + site)[0],
@@ -48,7 +48,7 @@ function dujList() {
   const row = ({ c, d }) => `<button class="trow" data-c="${E(c.n)}" data-open="1"><span class="pill ${d.ok ? 'g' : 'r'}">${d.say}</span><b>${E(c.n)}</b><span class="tags"><i>${d.shared ? d.site : 'Own server'}</i>${d.kase ? `<i>${E(d.kase.number)} raised</i>` : ''}</span><span class="tpct">last started ${d.when}</span><span class="chev">›</span></button>`;
   return `${bad.map(row).join('')}${ok.length ? `<button class="tfold" data-dujfold="1" aria-expanded="${!!S.dok}"><span class="dot g"></span>DUJ ran for ${ok.length === 1 ? (bad.length ? 'the other customer' : '1 customer') : `${bad.length ? 'the other' : 'all'} ${ok.length} customers`}<span class="chev ${S.dok ? 'open' : ''}">›</span></button>${S.dok ? ok.map(row).join('') : ''}` : ''}`;
 }
-const dujSection = () => `<section class="wsec dujsec reveal" style="--i:4"><h3>SLM / SPE<small>Data Update Jobs (DUJ) checked ${checkDay()} at 9am${smp('sample data')}</small></h3><div class="card tcard" id="dujlist">${dujList()}</div></section>`;
+const dujSection = () => !dujCusts().length ? '' : `<section class="wsec dujsec reveal" style="--i:4"><h3>SLM / SPE<small>Data Update Jobs (DUJ) checked ${checkDay()} at 9am${smp('sample data')}</small></h3><div class="card tcard" id="dujlist">${dujList()}</div></section>`;
 // Team actions: one row per site with a problem, because one case fixes it for everyone on that site
 const dujActions = (raised) => { const all = dujCusts(); return [...new Set(all.filter((x) => !x.d.ok && !!x.d.kase === raised).map((x) => x.d.site))].map((site) => { const on = onSite(site, all), d = all.find((x) => x.c.n === on[0]).d, k = d.kase;
   return { c: on[0], t: d.say, src: PLAT[SLM], s: (k ? `ServiceNow ${k.number} · ` : '') + (d.shared ? `${site} · affects ${on.length} customer${on.length === 1 ? '' : 's'}` : 'Own server'), who: k ? k.assignedTo : '', pill: [`Last started ${d.when.split(',')[0]}`, 'r'] }; }); };

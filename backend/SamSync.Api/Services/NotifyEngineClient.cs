@@ -41,18 +41,6 @@ public sealed class NotifyEngineClient(
         });
     }
 
-    public Task<string?> GetEngineStatusJsonAsync(CancellationToken ct)
-        => SendJsonRequestAsync(HttpMethod.Get, "/api/engine/status", null, ct);
-
-    public Task<string?> TriggerProcessJsonAsync(CancellationToken ct)
-        => SendJsonRequestAsync(HttpMethod.Post, "/api/outbox/process", null, ct);
-
-    public Task<string?> RetryOutboxJsonAsync(Guid id, CancellationToken ct)
-        => SendJsonRequestAsync(HttpMethod.Post, $"/api/outbox/{id}/retry", null, ct);
-
-    public Task<string?> SendTestNotificationJsonAsync(object payload, CancellationToken ct)
-        => SendJsonRequestAsync(HttpMethod.Post, "/api/notifications/test", payload, ct);
-
     public Task<string?> SendAdminNotificationJsonAsync(object payload, CancellationToken ct)
         => SendJsonRequestAsync(HttpMethod.Post, "/api/notifications/send", payload, ct);
 

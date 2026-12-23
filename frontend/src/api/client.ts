@@ -34,7 +34,7 @@ export function isLocalDevHost(): boolean {
 
 /**
  * SAMSync.Api refuses a POST, PUT, PATCH or DELETE without this header (CSRF defence, issue #15).
- * KEEP IN STEP with CsrfHeaderMiddleware in backend/SamSync.Api/Auth.
+ * KEEP IN STEP with CsrfHeaderMiddleware in backend/SamSyncOrbit.Auth.
  */
 export const CSRF_HEADER = { 'X-Requested-With': 'SamSync' } as const;
 
@@ -370,40 +370,6 @@ export async function getBlob(
     {
       method: 'GET',
       headers: buildHeaders(role),
-    },
-    timeoutMs
-  );
-
-  if (res.status === 401) {
-    handleUnauthorized();
-  }
-
-  if (res.status === 403) {
-    throw await parseErrorResponse(res, 'Forbidden for current role');
-  }
-
-  if (!res.ok) {
-    throw await parseErrorResponse(res);
-  }
-
-  const blob = await res.blob();
-  const filename = extractFilenameFromDisposition(res.headers.get('Content-Disposition'));
-  return { blob, filename };
-}
-
-export async function postBlob<TReq = unknown>(
-  endpoint: string,
-  role: RoleName,
-  body?: TReq,
-  timeoutMs = 65000
-): Promise<{ blob: Blob; filename?: string }> {
-  const hasBody = body !== undefined;
-  const res = await fetchWithTimeout(
-    `/api${endpoint}`,
-    {
-      method: 'POST',
-      headers: buildHeaders(role, hasBody ? 'application/json' : undefined),
-      body: hasBody ? JSON.stringify(body) : undefined,
     },
     timeoutMs
   );

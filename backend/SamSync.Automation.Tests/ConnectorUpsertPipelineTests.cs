@@ -87,6 +87,14 @@ public sealed class ConnectorUpsertPipelineTests
         var after = await db.Accounts.SingleAsync();
         Assert.Equal("Acme (SAMSync)", after.Name);
         Assert.Equal("Bob", after.AccountManager);
+
+        // Once it has been set by hand in SAMSync or ORBIT, ServiceNow no longer changes it
+        after.AccountManager = "Carol";
+        after.AccountManagerSetLocallyAt = DateTimeOffset.UtcNow;
+        await db.SaveChangesAsync();
+        await pipeline.UpsertAndProjectAsync(db, conn, null, "accounts",
+            [new("sn-acct-1", """{"sys_id":"sn-acct-1","number":"ACCT001","name":"Acme Corporation","u_account_manager":"Dan"}""", DateTimeOffset.UtcNow.AddMinutes(1))]);
+        Assert.Equal("Carol", (await db.Accounts.SingleAsync()).AccountManager);
     }
 
     // ServiceNow is polled with sysparm_display_value=all, so every field arrives as {"value","display_value"}
@@ -216,9 +224,9 @@ public sealed class ConnectorUpsertPipelineTests
         Assert.Equal(0, atlasHealth.CanonicalProjectedCount);
 
         Assert.Empty(db.Contacts);
-        Assert.Empty(db.OrbitPlatformChecks);
-        Assert.Empty(db.OrbitAccountMetricsDaily);
-        Assert.Empty(db.OrbitSignals);
+        Assert.Empty(OrbitDbContext.On(db).PlatformChecks);
+        Assert.Empty(OrbitDbContext.On(db).AccountMetricsDaily);
+        Assert.Empty(OrbitDbContext.On(db).Signals);
 
         var staged = await db.ConnectorRecords.ToListAsync();
         Assert.Equal(2, staged.Count);
@@ -261,8 +269,8 @@ public sealed class ConnectorUpsertPipelineTests
             new("org-42", """{"orgId":"org-42","orgName":"Flexera Org 42","deviceCount":300,"activeCount":280,"summary":{"windows":200}}""", DateTimeOffset.UtcNow)
         ]);
         Assert.Equal(1, flexeraRes.CanonicalProjectedCount);
-        Assert.Empty(db.OrbitPlatformChecks); // ck_platform_checks_source excludes FlexeraOne
-        var metric = await db.OrbitAccountMetricsDaily.SingleAsync();
+        Assert.Empty(OrbitDbContext.On(db).PlatformChecks); // ck_platform_checks_source excludes FlexeraOne
+        var metric = await OrbitDbContext.On(db).AccountMetricsDaily.SingleAsync();
         Assert.Equal("FlexeraOne", metric.SourcePlatform);
         Assert.Equal(300, metric.TotalDeviceCount);
         Assert.Equal(280, metric.ActiveDeviceCount);
@@ -327,10 +335,10 @@ public sealed class ConnectorUpsertPipelineTests
         ]);
         Assert.Equal(1, aternityRes.CanonicalProjectedCount);
 
-        Assert.Equal(2, await db.OrbitPlatformChecks.CountAsync());
-        Assert.Equal(2, await db.OrbitAccountMetricsDaily.CountAsync());
-        Assert.All(await db.OrbitAccountMetricsDaily.ToListAsync(), m => Assert.Null(m.TechHealthScore));
-        var signal = await db.OrbitSignals.SingleAsync();
+        Assert.Equal(2, await OrbitDbContext.On(db).PlatformChecks.CountAsync());
+        Assert.Equal(2, await OrbitDbContext.On(db).AccountMetricsDaily.CountAsync());
+        Assert.All(await OrbitDbContext.On(db).AccountMetricsDaily.ToListAsync(), m => Assert.Null(m.TechHealthScore));
+        var signal = await OrbitDbContext.On(db).Signals.SingleAsync();
         Assert.Equal(accountId, signal.AccountId);
         Assert.Equal("Red", signal.Severity);
         Assert.Equal("boot_slow", signal.SignalKey);

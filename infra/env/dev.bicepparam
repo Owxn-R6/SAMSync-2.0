@@ -9,15 +9,12 @@ param postgresSkuName = 'Standard_B1ms'
 param postgresStorageSizeGb = 32
 param minReplicas = 0
 param keepWarmDuringWorkHours = true
-param logDailyCapGb = '0.5'
+param logDailyCapGb = '0.15'
 param enableOrbit = true
 param enableAdminConsole = true
 param enableFlexeraJobs = true
-param enableVisualWorkflow = false
-param enableAcr = false
-param enableServiceBus = false
 param enableKeyVault = false
-param enablePrivateEndpoints = false
+param snowAtlasRealTenants = true
 
 // Secrets and live-only settings come from environment variables that infra/deploy.ps1 fills from the running
 // environment (or Key Vault). It never makes new ones. Nothing secret belongs in this file.
@@ -26,7 +23,6 @@ param authSigningKey = readEnvironmentVariable('AUTH_SIGNING_KEY')
 param internalServiceKey = readEnvironmentVariable('INTERNAL_SERVICE_KEY')
 param connectorEncryptionKey = readEnvironmentVariable('CONNECTOR_ENCRYPTION_KEY')
 param notificationWebhookUrl = readEnvironmentVariable('NOTIFICATION_WEBHOOK_URL', '')
-param n8nEncryptionKey = readEnvironmentVariable('N8N_ENCRYPTION_KEY', '')
 param ghcrUsername = readEnvironmentVariable('GHCR_USERNAME', '')
 param ghcrPassword = readEnvironmentVariable('GHCR_PASSWORD', '')
 param allowedClientIp = readEnvironmentVariable('ALLOWED_CLIENT_IP', '')
@@ -36,6 +32,9 @@ param bootstrapAdminEmails = readEnvironmentVariable('BOOTSTRAP_ADMIN_EMAILS', '
 param aiSummariesEndpoint = readEnvironmentVariable('AI_SUMMARIES_ENDPOINT', '')
 param aiSummariesDeployment = readEnvironmentVariable('AI_SUMMARIES_DEPLOYMENT', '')
 param connectorAllowedPrivateHosts = readEnvironmentVariable('CONNECTOR_ALLOWED_PRIVATE_HOSTS', '')
+param orbitFirstAdmin = readEnvironmentVariable('ORBIT_FIRST_ADMIN', '')
+param flexeraUsername = readEnvironmentVariable('FLEXERA_USERNAME', '')
+param flexeraPassword = readEnvironmentVariable('FLEXERA_PASSWORD', '')
 
 // Always a commit's images, never :latest (deploy.ps1 -ImageTag sets IMAGE_TAG)
 param samsyncApiImage = 'ghcr.io/owxn-r6/samsync-api:${readEnvironmentVariable('IMAGE_TAG')}'

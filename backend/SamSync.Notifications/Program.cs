@@ -1,9 +1,9 @@
 using SamSyncOrbit.Connectors;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using SamSync.Notifications;
+using SamSyncOrbit.Auth;
 using SamSyncOrbit.SharedData;
 using SamSyncOrbit.SharedData.Entities;
 
@@ -38,41 +38,7 @@ var app = builder.Build();
 // Issue #29: an unhandled error answers with RFC 7807 ProblemDetails, never the exception text
 app.UseExceptionHandler();
 
-var expectedInternalKey = builder.Configuration["INTERNAL_SERVICE_KEY"]?.Trim();
-// Azure Container Apps sets CONTAINER_APP_NAME. There, no key would leave every endpoint open to the rest of the environment.
-if (string.IsNullOrEmpty(expectedInternalKey) && !string.IsNullOrEmpty(builder.Configuration["CONTAINER_APP_NAME"]))
-{
-    throw new InvalidOperationException("INTERNAL_SERVICE_KEY must be set when running in Azure.");
-}
-if (!string.IsNullOrEmpty(expectedInternalKey))
-{
-    var expectedKeyBytes = Encoding.UTF8.GetBytes(expectedInternalKey);
-    app.Use(async (ctx, next) =>
-    {
-        if (ctx.Request.Path.Equals("/health", StringComparison.OrdinalIgnoreCase))
-        {
-            await next();
-            return;
-        }
-
-        var provided = ctx.Request.Headers["X-Internal-Key"].FirstOrDefault();
-        if (string.IsNullOrEmpty(provided))
-        {
-            ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
-            return;
-        }
-
-        var providedBytes = Encoding.UTF8.GetBytes(provided);
-        if (providedBytes.Length != expectedKeyBytes.Length ||
-            !CryptographicOperations.FixedTimeEquals(providedBytes, expectedKeyBytes))
-        {
-            ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
-            return;
-        }
-
-        await next();
-    });
-}
+app.UseInternalKey(builder.Configuration);
 
 static async Task<List<object>> ChannelsAsync(IEnumerable<INotificationChannel> channels, CancellationToken ct)
 {
@@ -159,113 +125,6 @@ app.MapGet("/api/engine/status", async (IServiceProvider sp, IEnumerable<INotifi
     });
 });
 
-app.MapGet("/api/notifications", async (
-    Guid? userId,
-    bool? unreadOnly,
-    int? limit,
-    IServiceProvider sp,
-    CancellationToken ct) =>
-{
-    if (!dbConfigured) return Results.Ok(Array.Empty<object>());
-
-    var maxItems = Math.Clamp(limit ?? 50, 1, 100);
-    using var scope = sp.CreateScope();
-    var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
-
-    var query = db.Notifications.AsNoTracking().AsQueryable();
-    if (userId.HasValue)
-    {
-        query = query.Where(n => n.RecipientUserId == userId.Value);
-    }
-    if (unreadOnly == true)
-    {
-        query = query.Where(n => !n.IsRead);
-    }
-
-    var items = await query
-        .OrderByDescending(n => n.CreatedAt)
-        .Take(maxItems)
-        .ToListAsync(ct);
-    return Results.Ok(items);
-});
-
-app.MapGet("/api/notifications/summary", async (Guid? userId, IServiceProvider sp, CancellationToken ct) =>
-{
-    if (!dbConfigured) return Results.Ok(new { unreadCount = 0, totalCount = 0 });
-
-    using var scope = sp.CreateScope();
-    var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
-
-    var query = db.Notifications.AsNoTracking().AsQueryable();
-    if (userId.HasValue)
-    {
-        query = query.Where(n => n.RecipientUserId == userId.Value);
-    }
-
-    var totalCount = await query.CountAsync(ct);
-    var unreadCount = await query.CountAsync(n => !n.IsRead, ct);
-    return Results.Ok(new { unreadCount, totalCount });
-});
-
-app.MapPost("/api/notifications/{id:guid}/read", async (Guid id, Guid? userId, IServiceProvider sp, CancellationToken ct) =>
-{
-    if (!dbConfigured) return Results.NotFound();
-
-    using var scope = sp.CreateScope();
-    var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
-
-    var query = db.Notifications.Where(n => n.Id == id);
-    if (userId.HasValue)
-    {
-        query = query.Where(n => n.RecipientUserId == userId.Value);
-    }
-
-    var item = await query.FirstOrDefaultAsync(ct);
-    if (item is null) return Results.NotFound();
-
-    if (!item.IsRead)
-    {
-        item.IsRead = true;
-        item.ReadAt = DateTimeOffset.UtcNow;
-        await db.SaveChangesAsync(ct);
-    }
-
-    return Results.NoContent();
-});
-
-app.MapPost("/api/notifications/read-all", async (Guid? userId, IServiceProvider sp, CancellationToken ct) =>
-{
-    if (!userId.HasValue)
-    {
-        return Results.BadRequest(new { error = "userId query parameter is required." });
-    }
-    if (!dbConfigured)
-    {
-        return Results.Ok(new { updatedCount = 0 });
-    }
-
-    using var scope = sp.CreateScope();
-    var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
-    var unread = await db.Notifications
-        .Where(n => n.RecipientUserId == userId.Value && !n.IsRead)
-        .ToListAsync(ct);
-
-    if (unread.Count == 0)
-    {
-        return Results.Ok(new { updatedCount = 0 });
-    }
-
-    var now = DateTimeOffset.UtcNow;
-    foreach (var item in unread)
-    {
-        item.IsRead = true;
-        item.ReadAt = now;
-    }
-
-    await db.SaveChangesAsync(ct);
-    return Results.Ok(new { updatedCount = unread.Count });
-});
-
 app.MapPost("/api/outbox/process", async (IServiceProvider sp, CancellationToken ct) =>
 {
     if (!dbConfigured)
@@ -273,9 +132,10 @@ app.MapPost("/api/outbox/process", async (IServiceProvider sp, CancellationToken
         return Results.BadRequest(new { error = "Database connection is not configured." });
     }
 
-    var worker = sp.GetRequiredService<OutboxNotificationWorker>();
-    var processedCount = await worker.ProcessPendingBatchAsync(ct);
-    return Results.Ok(new { processedCount });
+    // Wake the background loop instead of dispatching inside the request: callers fire and forget with a 5 s
+    // timeout, and a batch cut off by that abort could stop between sending and saving (issue #353).
+    sp.GetRequiredService<OutboxNotificationWorker>().TriggerImmediatePoll();
+    return Results.Accepted(value: new { queued = true });
 });
 
 app.MapPost("/api/outbox/{id:guid}/retry", async (Guid id, IServiceProvider sp, CancellationToken ct) =>

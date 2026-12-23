@@ -45,11 +45,7 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
     public DbSet<SamMasterServer> MasterServers => Set<SamMasterServer>();
     public DbSet<SamServerPerformanceLog> ServerPerformanceLogs => Set<SamServerPerformanceLog>();
 
-    // orbit.*
-    public DbSet<OrbitAccountSetting> OrbitAccountSettings => Set<OrbitAccountSetting>();
-    public DbSet<OrbitPlatformCheck> OrbitPlatformChecks => Set<OrbitPlatformCheck>();
-    public DbSet<OrbitSignal> OrbitSignals => Set<OrbitSignal>();
-    public DbSet<OrbitAccountMetricDaily> OrbitAccountMetricsDaily => Set<OrbitAccountMetricDaily>();
+    // orbit.* is in OrbitDbContext (issue #33)
 
     // platform.*
     public DbSet<PlatformOutboxEvent> OutboxEvents => Set<PlatformOutboxEvent>();
@@ -59,8 +55,6 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
     public DbSet<PlatformSyncWatermark> SyncWatermarks => Set<PlatformSyncWatermark>();
     public DbSet<PlatformAutomationRule> AutomationRules => Set<PlatformAutomationRule>();
     public DbSet<SharedApiClient> ApiClients => Set<SharedApiClient>();
-    public DbSet<SamPageOverride> PageOverrides => Set<SamPageOverride>();
-    public DbSet<SamCustomPage> CustomPages => Set<SamCustomPage>();
     public DbSet<SamCalendarScheduleRule> CalendarScheduleRules => Set<SamCalendarScheduleRule>();
     public DbSet<SamCalendarRuleAccountSetting> CalendarRuleAccountSettings => Set<SamCalendarRuleAccountSetting>();
     public DbSet<SamCalendarEvent> CalendarEvents => Set<SamCalendarEvent>();
@@ -258,6 +252,8 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
         {
             e.ToTable("documents", "samsync");
             e.HasKey(x => x.Id);
+            // Declared so EF inserts the generated file before rows that point at it (FK in db/002, db/013).
+            e.HasOne<PlatformGeneratedFile>().WithMany().HasForeignKey(x => x.GeneratedFileId).OnDelete(DeleteBehavior.SetNull);
             e.Property(x => x.TotalConsultancyDays).HasComputedColumnSql("in_hours_days + out_of_hours_days", stored: true);
             e.Property(x => x.SupportCases12m).HasColumnName("support_cases_12m");
             e.Property(x => x.IncludedProductIdsJson).HasColumnType("jsonb");
@@ -288,36 +284,6 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
         {
             e.ToTable("server_performance_logs", "samsync");
             e.HasKey(x => x.Id);
-        });
-
-        // orbit.*
-        modelBuilder.Entity<OrbitAccountSetting>(e =>
-        {
-            e.ToTable("account_settings", "orbit");
-            e.HasKey(x => x.AccountId);
-        });
-
-        modelBuilder.Entity<OrbitPlatformCheck>(e =>
-        {
-            e.ToTable("platform_checks", "orbit");
-            e.HasKey(x => x.Id);
-            e.Property(x => x.SummaryJson).HasColumnType("jsonb");
-            e.Property(x => x.ExtenderAgentsJson).HasColumnType("jsonb");
-            e.Property(x => x.DetailJson).HasColumnType("jsonb");
-        });
-
-        modelBuilder.Entity<OrbitSignal>(e =>
-        {
-            e.ToTable("signals", "orbit");
-            e.HasKey(x => x.Id);
-            e.Property(x => x.PayloadJson).HasColumnType("jsonb");
-        });
-
-        modelBuilder.Entity<OrbitAccountMetricDaily>(e =>
-        {
-            e.ToTable("account_metrics_daily", "orbit");
-            e.HasKey(x => x.Id);
-            e.Property(x => x.BreakdownJson).HasColumnType("jsonb");
         });
 
         // platform.*
@@ -368,18 +334,6 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
             e.ToTable("api_clients", "shared");
             e.HasKey(x => x.Id);
             e.Property(x => x.PermissionsJson).HasColumnType("jsonb");
-        });
-
-        modelBuilder.Entity<SamPageOverride>(e =>
-        {
-            e.ToTable("page_overrides", "samsync");
-            e.HasKey(x => x.RoutePath);
-        });
-
-        modelBuilder.Entity<SamCustomPage>(e =>
-        {
-            e.ToTable("custom_pages", "samsync");
-            e.HasKey(x => x.Slug);
         });
 
         modelBuilder.Entity<SamCalendarScheduleRule>(e =>
@@ -480,6 +434,8 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
         {
             e.ToTable("document_snapshots", "shared");
             e.HasKey(x => x.Id);
+            // Declared so EF inserts the generated file before rows that point at it (FK in db/002, db/013).
+            e.HasOne<PlatformGeneratedFile>().WithMany().HasForeignKey(x => x.GeneratedFileId).OnDelete(DeleteBehavior.SetNull);
             e.Property(x => x.DataSnapshotJson).HasColumnType("jsonb");
             e.Property(x => x.RenderedHtmlSha256).HasColumnName("rendered_html_sha256");
             e.Ignore(x => x.VersionLabel);
@@ -505,6 +461,19 @@ public static class SharedDataServiceCollectionExtensions
     }
 
     public static DbContextOptionsBuilder UseSharedPostgres(this DbContextOptionsBuilder options, string connectionString)
-        => options.UseNpgsql(connectionString, npgsql => npgsql.EnableRetryOnFailure(3, TimeSpan.FromSeconds(5), null))
+        => options.UseNpgsql(Capped(connectionString), npgsql => npgsql.EnableRetryOnFailure(3, TimeSpan.FromSeconds(5), null))
                   .UseSnakeCaseNamingConvention();
+
+    /// <summary>The dev server allows 50 connections in all, shared by every app and both databases. Npgsql's default of 100 per pool let
+    /// two page loads take 31 and lock ORBIT out, so each pool is capped and idle connections close after a minute. A size set in the string wins.</summary>
+    public static string Capped(string connectionString)
+    {
+        var b = new Npgsql.NpgsqlConnectionStringBuilder(connectionString);
+        if (!connectionString.Contains("Pool Size", StringComparison.OrdinalIgnoreCase) && !connectionString.Contains("MaxPoolSize", StringComparison.OrdinalIgnoreCase))
+        {
+            b.MaxPoolSize = 8;
+            b.ConnectionIdleLifetime = 60;
+        }
+        return b.ConnectionString;
+    }
 }

@@ -1,6 +1,6 @@
 // The vendors on the Connections page, the platforms inside each one, and what each platform's form asks for.
-// TO ADD a platform: add it here, to ValidPlatformTypes in ConnectionsController.cs, to the CHECK list in a new db/ script and
-// AdminSchemaBootstrapService.cs, and register an adapter for it in ConnectorPlatformServiceCollectionExtensions.cs.
+// TO ADD a platform: add it here, to ValidPlatformTypes in ConnectionsControllerBase.cs, to the CHECK list in a new db/ script,
+// and register an adapter for it in ConnectorPlatformServiceCollectionExtensions.cs.
 import { ConnectorCredentialsInput, PlatformConnection } from '../types';
 
 export type SignInField = Exclude<keyof ConnectorCredentialsInput, 'tokenUrl' | 'scope'>;
@@ -178,6 +178,18 @@ export const VENDORS: VendorDef[] = [
         labels: { apiKey: 'Webhook address' },
         secretUrl: true,
         help: 'Testing posts a test message to the channel.',
+        signInOnly: true,
+      },
+      {
+        type: 'OutgoingWebhook',
+        slug: 'outgoing-webhook',
+        name: 'Outgoing webhook',
+        about: 'An outside system that automation rules call',
+        authModes: ['BasicApiKey'],
+        fields: ['apiKey', 'clientSecret'],
+        labels: { apiKey: 'Webhook address (https)', clientSecret: 'Signing secret' },
+        secretUrl: true,
+        help: 'Each call is signed: X-SAMSync-Signature is sha256= the HMAC-SHA256 of "timestamp.body" with the signing secret, and X-SAMSync-Timestamp is the timestamp. Testing sends a signed test call.',
         signInOnly: true,
       },
       {

@@ -66,7 +66,6 @@ if (usePostgres)
     builder.Services.AddScoped<ISamSyncRepository, PostgresSamSyncRepository>();
     builder.Services.AddScoped<IVendorReleaseStore, PostgresVendorReleaseStore>();
     builder.Services.AddScoped<ICalendarService, PostgresCalendarService>();
-    builder.Services.AddHostedService<SchemaBootstrapService>();
     builder.Services.AddHostedService<CredentialBootstrapService>();
     builder.Services.AddAuthentication(SignedCookieAuthHandler.SchemeName)
         .AddScheme<AuthenticationSchemeOptions, SignedCookieAuthHandler>(SignedCookieAuthHandler.SchemeName, _ => { });
@@ -83,7 +82,7 @@ else
 
 builder.Services.AddAuthorization(AuthorizationPolicies.Configure);
 
-builder.Services.AddAuthRateLimits();
+builder.Services.AddAuthRateLimits(ApiClientRateLimits.Add);
 
 var app = builder.Build();
 
@@ -107,7 +106,7 @@ if (enableSwagger)
 
 app.UseResponseCompression();
 app.UseCors("LocalFrontend");
-app.UseMiddleware<CsrfHeaderMiddleware>();
+app.UseMiddleware<CsrfHeaderMiddleware>((Func<HttpRequest, bool>)ApiClientAuthService.HasApiCredentials);
 app.UseRateLimiter(); // before authentication: API client secrets are checked there, and that check is slow
 app.UseAuthentication();
 app.UseMiddleware<DataModeMiddleware>();

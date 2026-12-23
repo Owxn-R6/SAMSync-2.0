@@ -14,12 +14,12 @@ public static class TokenKeys
     public const string Handoff = "impersonation-handoff";
 
     /// <summary>
-    /// Tokens signed with AUTH_SIGNING_KEY itself (made before this) are still accepted unless this setting is "false".
-    /// shortcut: kept for one release so nobody is signed out; then delete the setting and the old path.
+    /// Tokens signed with AUTH_SIGNING_KEY itself (made before this) are refused unless this setting is "true".
+    /// shortcut: the setting exists only so a deploy can keep old tokens working for one release; then delete it and the old path.
     /// </summary>
     public const string AcceptLegacySetting = "AUTH_ACCEPT_LEGACY_SIGNATURES";
 
-    public static bool AcceptsLegacy(string? setting) => !string.Equals(setting?.Trim(), "false", StringComparison.OrdinalIgnoreCase);
+    public static bool AcceptsLegacy(string? setting) => string.Equals(setting?.Trim(), "true", StringComparison.OrdinalIgnoreCase);
 
     public static byte[] Derive(byte[] signingKey, string purpose)
         => HKDF.DeriveKey(HashAlgorithmName.SHA256, signingKey, 32, info: Encoding.UTF8.GetBytes($"samsync:{purpose}:v1"));

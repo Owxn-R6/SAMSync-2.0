@@ -6,10 +6,10 @@ public static class AdminPolicies
 {
     public const string AdminOnly = "AdminOnly";
 
-    public static readonly string[] AllRoles = ["Admin", "Lead", "Consultant", "Support", "CJT", "ReadOnly"];
+    public static readonly string[] AllRoles = Roles.All;
 
     public static void Configure(AuthorizationOptions options)
     {
-        options.AddPolicy(AdminOnly, policy => policy.RequireRole("Admin"));
+        options.AddPolicy(AdminOnly, policy => policy.RequireRole(Roles.Admin));
     }
 }

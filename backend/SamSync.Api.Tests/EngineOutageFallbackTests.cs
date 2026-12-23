@@ -36,27 +36,6 @@ public sealed class EngineOutageFallbackTests(WebApplicationFactory<Program> fac
     }
 
     [Fact]
-    public async Task Engine_status_falls_back_instead_of_502()
-    {
-        var res = await AdminClientWithEngineDown().GetAsync("/api/notifications/engine/status");
-
-        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
-        var body = await res.Content.ReadFromJsonAsync<JsonObject>();
-        Assert.NotNull(body!["outbox"]);
-    }
-
-    [Fact]
-    public async Task Retrying_an_outbox_event_without_engine_or_database_says_why()
-    {
-        var res = await AdminClientWithEngineDown().PostAsync($"/api/notifications/engine/outbox/{Guid.NewGuid()}/retry", null);
-
-        // InMemory mode has no outbox to fall back to, so the engine's own error is passed on
-        Assert.Equal(HttpStatusCode.BadGateway, res.StatusCode);
-        var body = await res.Content.ReadFromJsonAsync<JsonObject>();
-        Assert.Contains("Connection refused", (string?)body!["error"]);
-    }
-
-    [Fact]
     public async Task The_notification_stream_still_works_from_stored_data()
     {
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));

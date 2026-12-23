@@ -1,0 +1,104 @@
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { expect, it, vi } from 'vitest';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const account = {
+  id: 'a1', name: 'Acme', customerType: 'Platform', platform: '', platformLocation: '', isManagedService: true, deviceCount: 100,
+  isHotCustomer: true, hotEscalationLevel: 'Level 2', hotSince: '2026-11-01', hotReason: 'Outage', samSupportOwner: 'Ana', intelligenceAnalyst: 'Bob',
+  l3Escalation: '', itxmSpecialist: 'Zed', accountManager: 'Mo', billingSchedule: 'Annual', vendors: 'MS', includeAmsInReports: true,
+  enableTier2Uploads: false, archiveMachines: false, saasReporting: true, isRetired: false,
+};
+const data = {
+  accounts: [account],
+  contacts: [{ id: 'k1', accountId: 'a1', fullName: 'Kim', email: 'k@x', applicationUsername: 'kim', applicationRole: 'User', accountPermission: 'User', inviteDate: '2026-01-01', lastActivityDate: '2026-01-01', flagOnHealthcheck: false, isLeadContact: true }],
+  accountProducts: [{ id: 'p1', accountId: 'a1', accountName: 'Acme', productName: 'Prod', productSet: 'Set', productVendor: 'V', orderReference: 'O1', schedule: 'Annual', passedAggregationTest: true, passedPortalTest: false, testingNote: '' }],
+  renewals: [{ id: 'r1', accountId: 'a1', accountName: 'Acme', billingSchedule: 'Annual', dealLength: '1 Year', startDate: '2026-01-01', endDate: '2027-01-01', licenseCount: 50, expired: false, noticeServed: true, note: 'n', applicableProductIds: ['p1'], productAllocations: [{ productId: 'p1', licenseCount: 20 }], ownerName: 'Ow', nextAction: 'Call', nextActionDue: '2026-01-05', outcome: 'At risk' }],
+  projects: [{ id: 'j1', accountId: 'a1', projectName: 'Proj', workType: 'Upgrade', consultant: 'C', status: 'New', bookedDate: '2026-02-01', chargeable: true }],
+  documents: [{ id: 'd1', accountId: 'a1', documentName: 'Doc', format: 'PDF', projectName: 'Proj', consultant: 'C', status: 'Final', documentDate: '2026-03-01' }],
+  cases: [
+    { id: 'c1', accountId: 'a1', caseNumber: 'CS1', shortDescription: 'x', isActive: true, priority: '2 - High', openedAt: '2026-01-01', state: 'Open' },
+    { id: 'c2', accountId: 'a1', caseNumber: 'CS2', shortDescription: 'y', isActive: false, priority: '4 - Low', openedAt: '2026-01-02', state: 'Closed' },
+  ],
+  notes: [{ id: 'n1', entityType: 'Account', entityId: 'a1', text: 'hello', authorName: 'A', createdAt: '2026-01-01', attachments: [] }],
+  users: [{ id: 'u1', fullName: 'User One' }],
+  loadClosedCases: vi.fn(async () => undefined),
+  updateAccount: vi.fn(), setAccountRetired: vi.fn(), deleteAccount: vi.fn(), upsertContact: vi.fn(), addAccountProduct: vi.fn(), upsertRenewal: vi.fn(), addNote: vi.fn(), deleteNote: vi.fn(),
+};
+vi.mock('../context/SamSyncDataContext', () => ({ useSamSyncData: () => data }));
+vi.mock('../auth/RoleContext', () => ({ useRole: () => ({ role: 'Admin', can: () => true }) }));
+vi.mock('../context/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined }) }));
+vi.mock('../api/client', async (orig) => ({
+  ...(await orig()),
+  apiJson: async () => [],
+  fetchWithFallback: async (endpoint: string, _r: string, fallback: unknown) => ({
+    fromApi: true,
+    data: endpoint.includes('hot-history') ? [{ id: 'h1', accountId: 'a1', startedAt: '2026-11-01', reason: 'Outage' }]
+      : endpoint.includes('field-lists') ? [{ id: '1', name: 'Ana' }, { id: '2', name: 'Zed' }]
+      : endpoint.includes('catalog') ? [{ productName: 'Prod', productSet: 'Set', productVendor: 'V' }]
+      : fallback,
+  }),
+}));
+vi.spyOn(Date, 'now').mockReturnValue(1);
+
+const { AccountDetailPage } = await import('./AccountDetailPage');
+
+/** Clicks through every tab and drawer, returning the page's HTML after each step. */
+async function snapshots(Page: React.FC) {
+  const el = document.createElement('div');
+  document.body.appendChild(el);
+  const root = createRoot(el);
+  await act(async () => root.render(<MemoryRouter initialEntries={['/accounts/a1']}><Routes><Route path="/accounts/:id" element={<Page />} /></Routes></MemoryRouter>));
+  const shots: string[] = [el.innerHTML.replace(/:r[0-9a-z]+:/g, ":id:")];
+  const click = async (pred: (b: HTMLElement) => boolean) => {
+    const b = [...el.querySelectorAll<HTMLElement>('button, input[type=checkbox]')].find(pred);
+    if (!b) throw new Error(`nothing matches ${pred.toString()}`);
+    await act(async () => b.click());
+    shots.push(el.innerHTML.replace(/:r[0-9a-z]+:/g, ":id:"));
+  };
+  const tab = (t: string) => click((b) => b.classList.contains('tab-btn') && b.textContent!.startsWith(t));
+  for (const t of ['Renewals', 'Products', 'Consultancy', 'Intelligence', 'Snow Atlas', 'Documents', 'Cases', 'HOT', 'Timeline', 'Summary']) await tab(t);
+  await tab('Cases');
+  await click((b) => /closed case/.test(b.textContent ?? ""));
+  await tab('Products');
+  await tab('Cases');
+  await tab('Renewals');
+  await click((b) => b.textContent!.includes('New Account Renewal'));
+  await click((b) => b.parentElement?.textContent?.includes('Prod') === true && (b as HTMLInputElement).type === 'checkbox');
+  await click((b) => b.textContent === 'Cancel');
+  await click((b) => b.textContent!.includes('Edit'));
+  await click((b) => b.getAttribute('aria-label') === 'Close');
+  await tab('Products');
+  await click((b) => b.title === 'Sort by Product');
+  await tab('Summary');
+  await tab('Products');
+  await click((b) => b.textContent!.includes('New Account Product'));
+  await click((b) => b.textContent === 'Cancel');
+  await tab('Summary');
+  await click((b) => b.textContent!.includes('Kim'));
+  await click((b) => b.textContent === 'Cancel');
+  await click((b) => b.parentElement?.textContent?.includes('Is HOT Customer') === true);
+  act(() => root.unmount());
+  el.remove();
+  return shots;
+}
+
+it('opens every tab and drawer', async () => {
+  const shots = await snapshots(AccountDetailPage);
+  const joined = shots.join('');
+  for (const text of ['Account Information', 'Per-Product License Allocations', 'Renewal Coverage', 'Consultancy Projects', 'Intelligence notes', 'Healthchecks', 'CS2', 'HOT history', 'Edit Account Renewal', 'New Account Renewal', 'Licence count for Prod', 'Add Account Product', 'Edit Contact'])
+    expect(joined).toContain(text);
+  expect(data.loadClosedCases).toHaveBeenCalledWith('a1');
+  expect(joined).not.toContain('set by hand');
+  expect(joined).not.toContain('CJT Contact');
+});
+
+it('notes an account manager set by hand and shows the CJT contact', async () => {
+  Object.assign(account, { accountManagerSetLocallyAt: '2026-12-22T10:00:00Z', cjtContact: 'Jordan Lee' });
+  const summary = (await snapshots(AccountDetailPage)).pop()!;
+  expect(summary).toContain('(set by hand)');
+  expect(summary).toContain('CJT Contact');
+  expect(summary).toContain('value="Jordan Lee"');
+});

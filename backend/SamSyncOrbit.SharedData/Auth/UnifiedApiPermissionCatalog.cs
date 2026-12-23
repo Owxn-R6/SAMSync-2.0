@@ -8,10 +8,13 @@ public sealed record UnifiedApiResourceDescriptor(
     string Description,
     string App,
     bool SupportsWrite = true,
-    bool SupportsDelete = true);
+    bool SupportsDelete = true,
+    string? GrantScope = null);
 
 /// <summary>
-/// Unified API client resource and scope catalog covering SAMSync, ORBIT, and Platform services.
+/// The one API client resource and scope catalog: the Admin console grants from it and SAMSync.Api expands tokens from it.
+/// A resource grants `key:read`, `key:write`, `key:delete` by level. One with a GrantScope is an on/off grant of that one
+/// scope (saved as level read), for rights that are not part of a level, such as retiring an account.
 /// </summary>
 public static class UnifiedApiPermissionCatalog
 {
@@ -32,23 +35,21 @@ public static class UnifiedApiPermissionCatalog
     [
         // SAMSync domain resources
         new("accounts", "Accounts", "Customer CRM profiles & managed service details", "samsync"),
+        new("accounts_retire", "Retire Accounts", "Retire an account when the customer leaves, or reinstate it", "samsync", SupportsWrite: false, SupportsDelete: false, GrantScope: "accounts:retire"),
+        new("accounts_lists", "Account People Lists", "Add or remove names on the account people lists", "samsync", SupportsWrite: false, SupportsDelete: false, GrantScope: "accounts:lists"),
         new("renewals", "Renewals", "Contract renewals & license schedules", "samsync"),
         new("consultancy", "Consultancy", "Consultancy projects, PO/SOW refs, and delivery status", "samsync"),
+        new("consultancy_finance", "Consultancy Finance", "See revenue and gross profit on consultancy projects", "samsync", SupportsWrite: false, SupportsDelete: false, GrantScope: "consultancy:finance"),
         new("tasks", "Consultancy Tasks", "Project tasks and effort tracking", "samsync"),
         new("documents", "Documents", "Healthcheck and Buildsheet records", "samsync"),
         new("servers", "Servers", "Master server specs, RAG status and telemetry", "samsync", SupportsWrite: true, SupportsDelete: false),
         new("cases", "Support Cases", "Support cases and assignment state", "samsync"),
         new("mappings", "ServiceNow Mappings", "ServiceNow account crosswalk mappings", "samsync"),
         new("notes", "Timeline Notes", "Entity activity notes & timeline items", "samsync"),
-
-        // ORBIT domain resources
-        new("orbit_state", "ORBIT Overview State", "Live ORBIT dashboard state, analysts, and account summaries", "orbit", SupportsWrite: false, SupportsDelete: false),
-        new("orbit_checks", "ORBIT Platform Checks", "Snow Atlas, SLM, and Aternity platform checks & triggers", "orbit", SupportsWrite: true, SupportsDelete: false),
-        new("orbit_signals", "ORBIT Tech Health Signals", "Technical health signals, stale devices, and diagnostics", "orbit", SupportsWrite: true, SupportsDelete: false),
-        new("orbit_engagement", "ORBIT Engagement & Plans", "Engagement snapshots, plans, outcomes, and QBR packs", "orbit", SupportsWrite: true, SupportsDelete: false),
-        new("orbit_campaigns", "ORBIT Campaigns", "Campaign definitions and customer enrollments", "orbit", SupportsWrite: true, SupportsDelete: true),
-        new("orbit_settings", "ORBIT Settings & Mutes", "ORBIT global config, account mutes, and lapsed archive", "orbit", SupportsWrite: true, SupportsDelete: false),
-        new("orbit_exports", "ORBIT Exports & Reports", "Atlas user ZIPs, QBR emails, and PDF reports", "orbit", SupportsWrite: true, SupportsDelete: false),
+        // Deleting an event needs calendar:write, so there is no Admin level.
+        new("calendar", "Calendar", "Calendar events", "samsync", SupportsWrite: true, SupportsDelete: false),
+        new("calendar_manage", "Calendar Rules", "Create and change the calendar rules", "samsync", SupportsWrite: false, SupportsDelete: false, GrantScope: "calendar:manage"),
+        new("releases", "Vendor Releases", "Vendor product versions synced from release notes pages", "samsync", SupportsWrite: true, SupportsDelete: false),
 
         // Shared Platform resources
         new("pages", "Page Studio", "Built-in page overrides and custom HTML pages", "platform", SupportsWrite: true, SupportsDelete: true),
@@ -126,6 +127,12 @@ public static class UnifiedApiPermissionCatalog
         {
             if (!permissions.TryGetValue(desc.Key, out var level))
             {
+                continue;
+            }
+
+            if (desc.GrantScope is not null)
+            {
+                scopes.Add(desc.GrantScope);
                 continue;
             }
 

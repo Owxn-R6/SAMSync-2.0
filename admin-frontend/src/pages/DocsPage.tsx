@@ -41,11 +41,6 @@ import {
 import DB_SCRIPTS from 'virtual:db-scripts';
 import { HealthResponse } from '../types';
 
-const STARTUP_SAFETY_NET = {
-  file: 'AdminSchemaBootstrapService.cs',
-  summary: 'Idempotently verifies 011 and 012 objects + role grants on Admin.Api PostgreSQL startup.',
-};
-
 interface DocsPageProps {
   health: HealthResponse | null;
   onToast: (msg: string, kind?: 'info' | 'error') => void;
@@ -402,8 +397,8 @@ export const DocsPage: React.FC<DocsPageProps> = ({ health, onToast }) => {
                         <thead>
                           <tr>
                             <th>Capability</th>
-                            <th>Dev (`dev-free.bicepparam`)</th>
-                            <th>Enterprise (`enterprise.bicepparam`)</th>
+                            <th>Dev (`env/dev.bicepparam`)</th>
+                            <th>Enterprise (planned)</th>
                             <th>Notes</th>
                           </tr>
                         </thead>
@@ -549,7 +544,7 @@ export const DocsPage: React.FC<DocsPageProps> = ({ health, onToast }) => {
                           </tr>
                         </thead>
                         <tbody>
-                          {[...DB_SCRIPTS, STARTUP_SAFETY_NET].map((m) => (
+                          {DB_SCRIPTS.map((m) => (
                             <tr key={m.file}>
                               <td className="mono">{m.file}</td>
                               <td style={{ color: 'var(--text-secondary)' }}>{m.summary}</td>
@@ -742,7 +737,7 @@ export const DocsPage: React.FC<DocsPageProps> = ({ health, onToast }) => {
                     </div>
                     <ol className="docs-ordered-list">
                       <li>Add the platform constant &amp; default dataset fields to <code>ConnectorDatasetCatalog</code> in <code>backend/SamSyncOrbit.Connectors/Catalog/</code>.</li>
-                      <li>Extend <code>ck_platform_connections_type</code> in a new idempotent SQL migration (plus <code>AdminSchemaBootstrapService</code> if auto-bootstrapped in Dev).</li>
+                      <li>Extend <code>ck_platform_connections_type</code> in a new idempotent SQL migration.</li>
                       <li>Implement <code>IConnectorAdapter</code> using <code>ConnectorAdapterBase</code> so SSRF validation, secret scrubbing, and OAuth/API-Key resolution come automatically.</li>
                       <li>Register the adapter in <code>ConnectorPlatformServiceCollectionExtensions.AddConnectorPlatform</code> and map canonical upserts in <code>ConnectorUpsertPipeline</code>.</li>
                       <li>Add unit + SSRF + schema boundary tests in <code>SamSyncOrbit.Connectors.Tests</code> and <code>SamSync.Automation.Tests</code>.</li>
@@ -757,7 +752,7 @@ export const DocsPage: React.FC<DocsPageProps> = ({ health, onToast }) => {
                         <li>Never commit or publish from feature branches with <code>:latest</code>; keep CI tagging <code>:sha-&lt;short&gt;</code> on feature branches so <code>main</code> stays isolated.</li>
                         <li>No local Docker on dev workstation: build images solely via GitHub Actions (<code>build-containers.yml</code> &amp; <code>orbit-build.yml</code>).</li>
                         <li>Scheduled ACA Consumption jobs must avoid Docker Hub defaults (use <code>quay.io/curl/curl:8.11.1</code>) to prevent shared-egress <code>429</code> pull failures.</li>
-                        <li>Whenever new SQL audit sources or case sources are introduced, update both <code>db/*.sql</code> and <code>AdminSchemaBootstrapService.cs</code> CHECK constraints (<code>ck_audit_log_source_app</code>, <code>ck_cases_source</code>).</li>
+                        <li>Whenever new SQL audit sources or case sources are introduced, update the CHECK constraints in a new <code>db/*.sql</code> script (<code>ck_audit_log_source_app</code>, <code>ck_cases_source</code>).</li>
                       </ul>
                     </div>
                   </div>

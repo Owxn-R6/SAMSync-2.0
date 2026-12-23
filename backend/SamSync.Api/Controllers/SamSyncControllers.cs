@@ -651,10 +651,12 @@ public sealed class ReportsController(ISamSyncRepository repo) : ControllerBase
     {
         var db = services.GetService<PlatformDbContext>();
         if (db is null) return Ok(new { thresholds = new EscalationThresholds(), items = Array.Empty<EscalationItem>() });
-        var conditions = await db.AutomationRules.AsNoTracking()
+        // Thresholds and lookups are settings, so demo mode reads live's (#319).
+        var shared = services.GetReferencePlatformDb();
+        var conditions = await shared!.AutomationRules.AsNoTracking()
             .Where(r => r.JobKey == Escalations.JobKey).Select(r => r.ConditionsJson).FirstOrDefaultAsync(ct);
         var thresholds = EscalationThresholds.Parse(conditions);
-        return Ok(new { thresholds, items = await Escalations.ReadAsync(db, thresholds, DateTimeOffset.UtcNow, ct) });
+        return Ok(new { thresholds, items = await Escalations.ReadAsync(db, thresholds, DateTimeOffset.UtcNow, ct, shared) });
     }
 
     [HttpGet("case-analytics")]
@@ -719,6 +721,16 @@ public sealed class UsersController(ISamSyncRepository repo) : ControllerBase
     [HttpGet]
     [Revalidate]
     public async Task<ActionResult<IEnumerable<AppUser>>> GetAll(CancellationToken ct) => Ok(await repo.GetUsersAsync(ct));
+}
+
+[ApiController]
+[Route("api/data-versions")]
+[Authorize(Policy = AuthorizationPolicies.AnyAuthenticated)]
+public sealed class DataVersionsController(ISamSyncRepository repo) : ControllerBase
+{
+    /// <summary>Issue #181: a change counter per list, so the app's background refresh fetches only lists that changed.</summary>
+    [HttpGet]
+    public async Task<IActionResult> Get(CancellationToken ct) => Ok(new { lists = await repo.GetDataVersionsAsync(ct) });
 }
 
 [ApiController]

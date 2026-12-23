@@ -40,6 +40,7 @@ function platSwitch() {
 document.addEventListener('click', (e) => { document.querySelectorAll('details.plat-switch[open]').forEach((d) => { if (!d.contains(e.target)) d.open = false; }); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') document.querySelectorAll('details.plat-switch[open]').forEach((d) => { d.open = false; d.querySelector('summary').focus(); }); });
 
+const myTeam = () => (ME.home ? teamOf(ME.home).n : 'No team yet');
 // The menu and the page beside it. TO ADD A PAGE: write a function that returns its HTML in a file in pages, list the file in index.html,
 // add a nav(...) line below, and add the function's name to the list at the end of this function (the name has to match the first word given to nav)
 function shell() {
@@ -50,8 +51,8 @@ function shell() {
       ${platSwitch()}
       ${nav('brief', 'home', 'Home')}${nav('customers', 'users', 'Customers')}${nav('work', 'work', 'Team actions', ME.home ? teamTodo(ME.home) : 0)}${nav('platform', 'spark', 'How ORBIT works')}
       <div class="grp">Teams</div>${seen().map(teamNav).join('')}
-      ${adminPages() || canPaint() ? `<div class="grp">Admin</div>${adminPages() ? `${nav('people', 'shield', 'People & access')}${nav('sources', 'plug', 'Sources')}` : ''}${canPaint() ? paintNav() : ''}` : ''}
-      <div class="foot"><button class="suggest" data-ideaopen="1">${ic('bulb')}Suggest an idea</button>${IN_APP ? `<div class="winbtns"><button data-win="min" title="Minimise">${ic('min')}</button><button data-win="max" title="Maximise / restore">${ic('max')}</button><button data-win="fs" title="${isFS() ? 'Leave full screen (Esc)' : 'Full screen (F11)'}">${ic(isFS() ? 'fsout' : 'fs')}</button><button class="x" data-win="close" title="Quit ORBIT">${ic('x')}</button></div>` : ''}<div class="theme">${[['light', 'Light'], ['dark', 'Dark'], ['system', 'Auto']].map(([k, l]) => `<button data-theme-set="${k}" class="${themePref === k ? 'on' : ''}" title="${k === 'system' ? 'Match Windows' : l}">${l}</button>`).join('')}${lightBtn()}</div>
+      ${ME.admin || canPaint() ? `<div class="grp">Admin</div>${adminPages() ? nav('people', 'shield', 'People & access') : ''}${ME.admin ? nav('sources', 'plug', 'Sources') : ''}${canPaint() ? paintNav() : ''}` : ''}
+      <div class="foot">${IN_APP ? `<div class="winbtns"><button data-win="min" title="Minimise">${ic('min')}</button><button data-win="max" title="Maximise / restore">${ic('max')}</button><button data-win="fs" title="${isFS() ? 'Leave full screen (Esc)' : 'Full screen (F11)'}">${ic(isFS() ? 'fsout' : 'fs')}</button><button class="x" data-win="close" title="Quit ORBIT">${ic('x')}</button></div>` : ''}<div class="theme">${[['light', 'Light'], ['dark', 'Dark'], ['system', 'Auto']].map(([k, l]) => `<button data-theme-set="${k}" class="${themePref === k ? 'on' : ''}" title="${k === 'system' ? 'Match Windows' : l}">${l}</button>`).join('')}${lightBtn()}</div>
         <div class="me"><button class="meb" data-pp="mypass" title="${OUTSIDE === 'microsoft' ? E(ME.name) : 'Change your password'}"><span class="av">${E(initials(ME.name))}</span><span><b>${E(ME.name)}</b><small>${myTeam()}${ME.view ? ' &middot; view only' : ''}</small></span></button><button data-act="out" title="Sign out">${ic('out')}</button></div></div>
     </aside><main class="main"><div class="canvas ${S.view === 'brief' && !S.cust && !S.set ? '' : 'busy'}"><div class="page">${S.home && !S.cust && !S.set ? '<button class="back" data-act="gohome">‹ Home</button>' : ''}${S.set ? (S.mode === 'conn' ? connections() : settings()) : S.cust ? story() : { brief, customers, work, sources, people, platform, team }[S.view]()}</div></div></main></div>`;
 }

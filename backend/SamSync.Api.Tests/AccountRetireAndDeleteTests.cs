@@ -66,7 +66,7 @@ public sealed class AccountRetireAndDeleteTests(WebApplicationFactory<Program> f
     [Theory]
     [InlineData("Admin", HttpStatusCode.OK)]
     [InlineData("Lead", HttpStatusCode.OK)]
-    [InlineData("CJT", HttpStatusCode.OK)]
+    [InlineData("CJT", HttpStatusCode.OK)] // CJT retire, but never delete (owner decision, 23 Dec)
     [InlineData("Consultant", HttpStatusCode.Forbidden)]
     [InlineData("Support", HttpStatusCode.Forbidden)]
     [InlineData("ReadOnly", HttpStatusCode.Forbidden)]

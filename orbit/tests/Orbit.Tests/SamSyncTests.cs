@@ -8,7 +8,7 @@ using static Program;
 
 static class SamSyncTests
 {
-    class Feed : ISamSyncFeed { public Dictionary<string, object> Latest { get; set; } public Dictionary<string, object> Year { get; set; } }
+    class Feed : ISamSyncFeed { public Dictionary<string, object> Latest { get; set; } public Dictionary<string, object> Year { get; set; } public int Reads; public void Read() { Reads++; } }
     class Nowhere : ISavedWork
     {
         public bool KeepsLog { get { return true; } }
@@ -32,7 +32,7 @@ static class SamSyncTests
         Check("with whether it's finished, and who did it", (bool)first[0][5] && !(bool)first[1][5] && (string)first[0][3] == "Carl Consultant");
         Check("a project with no booked date could have been their first, so those customers are counted apart", (int)y["undated"] == 2);
         Check("a case with no date can't be counted", ((List<object[]>)y["cases"]).Count == 2);
-        var none = SamSyncCustomers.BuildYear(null, null, now); Check("what ORBIT can't read is missing, never empty", none["cases"] == null && none["projects"] == null);
+        var none = SamSyncCustomers.BuildYear(null, null, now); Check("what ORBIT can't read is missing, never empty", none["cases"] == null && none["projects"] == null && none["orbit"] == null);
 
         var feed = new Feed(); var store = new OrbitStore(new Nowhere(), "samsync") { SamSync = feed }; var ann = new Visitor { Id = "samsync:ann", Email = "ann@x.example", Name = "ann", Role = "ReadOnly", Team = "SAM Technical" }; string said = "";
         Func<object[], Answer> ask = q => { said = store.Handle(Json.Write(With(q)), ann); return new Answer(said); };
@@ -40,8 +40,36 @@ static class SamSyncTests
         Check("before SAMSync has been read, Team Day is told so", a.Ok && a["cases"] == null && a["projects"] == null);
         feed.Year = y; a = ask(new object[] { "op", "teamday", "token", t });
         Check("then it has the dates to count, and nothing that says which case is which", a.Size("cases") == 2 && a.Size("projects") == 2 && !said.Contains("id1"));
+        Check("and until ORBIT can read which cases it sent, it says so", a["sent"] is bool && !(bool)a["sent"] && a.Size("raised") == 0);
+        OrbitsCases();
         Check("nobody sees it without signing in", ask(new object[] { "op", "teamday", "token", "made-up" }).Code == "signin" && !said.Contains("Fabrikam"));
         feed.Latest = new Dictionary<string, object> { { "v", 1 }, { "customers", new List<object>() } }; ask(new object[] { "op", "sync", "token", t, "rev", 0 }); Check("and it isn't sent with everything else", !said.Contains("Fabrikam") && !said.Contains("undated"));
+    }
+
+    // Next to SAMSync, the cases ORBIT raised are only in the shared tables. They're counted as ORBIT's, never as the customer's, and fixed only when a later reading proves it
+    static void OrbitsCases()
+    {
+        Func<string, string, string, object[]> sent = (id, who, issue) => new object[] { id, who, issue }; var now = new DateTime(2026, 12, 22, 9, 0, 0, DateTimeKind.Utc);
+        Func<string, string, object[]> kase = (id, ended) => new object[] { id, "2026-12-01", ended };
+        var year = SamSyncCustomers.BuildYear(Rows(kase("theirs", "2026-12-03"), kase("gone", "2026-12-10"), kase("still", "2026-12-10"), kase("early", "2026-12-20"), kase("open", ""), kase("nobody", "2026-12-10"), kase("site", "2026-12-10")), Rows(), now,
+            Rows(sent("gone", "Fabrikam Ltd", "agents|old"), sent("still", "Fabrikam Ltd", "connector|CRM"), sent("still", "Fabrikam Ltd", "connector|CRM"), sent("early", "Fabrikam Ltd", "agents|old"), sent("open", "Fabrikam Ltd", "agents|old"), sent("nobody", "No Readings Ltd", "agents|old"), sent("site", "Fabrikam Ltd", "duj"), sent("", "Fabrikam Ltd", "agents|old")));
+        string saved = "{\"version\":1,\"rev\":1,\"people\":[],\"log\":[],\"data\":{\"health\":{\"Fabrikam Ltd\":{\"score\":70,\"checkedAt\":\"2026-12-20T09:00:00Z\",\"parts\":[{\"key\":\"agents\",\"got\":\"3 of 4\"},{\"key\":\"connectors\",\"got\":\"1 of 2\"}],\"fixes\":[{\"key\":\"connector|CRM\"}]}}}}";
+        var store = new OrbitStore(new Kept { Text = saved }, "samsync") { SamSync = new Feed { Year = year } }; var ann = new Visitor { Id = "samsync:ann", Email = "ann@x.example", Name = "ann", Role = "ReadOnly", Team = "SAM Technical" }; string said = "";
+        Func<object[], Answer> ask = q => { said = store.Handle(Json.Write(With(q)), ann); return new Answer(said); };
+        var a = ask(new object[] { "op", "teamday", "token", ask(new object[] { "op", "enter" }).Text("token") });
+        var raised = ((System.Collections.IEnumerable)a["raised"]).Cast<System.Collections.IEnumerable>().Select(c => string.Join(" ", c.Cast<object>())).ToList();
+        Check("a case ORBIT raised is ORBIT's, once, and the customer's own stay theirs", a.Ok && (bool)a["sent"] && a.Size("cases") == 1 && raised.Count == 6);
+        Check("fixed only when a reading since it closed no longer shows the problem", raised[0] == "2026-12-01 2026-12-10 fixed" && raised[1] == "2026-12-01 2026-12-10 still");
+        Check("a reading from the day it closed, or none at all, can't say yet", raised[2] == "2026-12-01 2026-12-20 waiting" && raised[4] == "2026-12-01 2026-12-10 waiting");
+        Check("an open one has no result, nor does one no reading can check", raised[3].Trim() == "2026-12-01" && raised[5].Trim() == "2026-12-01 2026-12-10");
+        Check("and it still doesn't say which case or customer is which", !said.Contains("\"gone\"") && !said.Contains("agents|old"));
+    }
+    class Kept : ISavedWork
+    {
+        public string Text;
+        public bool KeepsLog { get { return true; } }
+        public List<string> Read() { return new List<string> { Text }; }
+        public void Write(string json, IList<Done> done = null) { }
     }
 
     public static void Run()
@@ -65,8 +93,10 @@ static class SamSyncTests
         Check("with their ServiceNow ID, account manager and contacts, lead contact first", fab != null && Json.Str(fab, "sn") == "ACC0020001" && Json.Str(fab, "am") == "Sam Hill" && ((List<object[]>)fab["contacts"]).Select(p => (string)p[0]).SequenceEqual(new[] { "Lee Lead", "Ann Other" }));
         var lead = ((List<object[]>)fab["contacts"])[0];
         Check("the main contact is marked, and so is a contact that came from ServiceNow", (bool)lead[2] && (bool)lead[3] && !(bool)((List<object[]>)fab["contacts"])[1][3]);
-        var cons = (List<object[]>)SamSyncCustomers.Build(accounts, contacts, products, ids, renewals, null, null, now,
-            Rows(new object[] { "Carl Consultant", "Consultant", "SAM Technical" }, new object[] { "", "Lead", "" }, new object[] { "Lena Lead", "Lead", null }))["consultants"];
+        var pickers = SamSyncCustomers.Build(accounts, contacts, products, ids, renewals, null, null, now,
+            Rows(new object[] { "Carl Consultant", "Consultant", "SAM Technical" }, new object[] { "", "Lead", "" }, new object[] { "Lena Lead", "Lead", null }, new object[] { "Cara Journey", "User", "Customer Journey" }),
+            analysts: Rows(new object[] { "Ivy Analyst" }, new object[] { " " }));
+        var cons = (List<object[]>)pickers["consultants"];
         // Open cases: Fabrikam's own ServiceNow case pointing at a Flexera case with no account, a vendor case on Alpine's account, and one with no number
         var t1 = new DateTime(2026, 12, 14, 10, 0, 0, DateTimeKind.Utc);
         var cases = Rows(
@@ -81,10 +111,17 @@ static class SamSyncTests
             fsn.Count == 1 && (string)fsn[0]["number"] == "CS0010001" && (string)fsn[0]["who"] == "Sue Support" && (string)fsn[0]["updated"] == "2026-12-14T10:00:00Z");
         Check("a Flexera case with no account belongs to the customer whose ServiceNow case gives its number, and is linked from it",
             fv.Count == 1 && (string)fv[0]["id"] == "v1" && (string)fsn[0]["refId"] == "v1" && av.Count == 1 && (string)av[0]["id"] == "v2" && ((List<Dictionary<string, object>>)ac["cases"]).Count == 0);
+        var raised = Customers(new Dictionary<string, object> { { "customers", SamSyncCustomers.Build(accounts, contacts, products, ids, renewals, null, null, now, null, cases,
+            caseIssues: Rows(new object[] { "c1", "agents|stale" }, new object[] { "v2", null }))["customers"] } });
+        var rc = (List<Dictionary<string, object>>)raised.First(c => Json.Str(c, "n") == "Fabrikam Ltd")["cases"]; var rv = (List<Dictionary<string, object>>)raised.First(c => Json.Str(c, "n") == "Alpine Ski House")["vcases"];
+        Check("a case ORBIT raised carries the problem it was raised for, and the rest an empty one", (string)rc[0]["issue"] == "agents|stale" && (string)rv[0]["issue"] == "" && (string)fsn[0]["issue"] == "");
         Check("without the case table (not shared yet) customers still come, with no cases and access saying so",
             !Customers(only).Any(c => c.ContainsKey("cases")) && !(bool)((Dictionary<string, object>)only["access"])["cases"]);
         Check("SAMSync's consultants come too, with their team, and nameless ones don't", cons.Count == 2 && (string)cons[0][0] == "Carl Consultant" && (string)cons[0][1] == "SAM Technical" && (string)cons[1][1] == ""
             && ((List<object[]>)only["consultants"]).Count == 0);
+        var ppl = (List<object[]>)pickers["people"];
+        Check("the pickers come from SAMSync: every active person with their team, and its Intelligence analysts (F0)", ppl.Count == 3 && ppl.Any(p => (string)p[0] == "Cara Journey" && (string)p[1] == "Customer Journey")
+            && ((List<string>)pickers["analysts"]).SequenceEqual(new[] { "Ivy Analyst" }) && ((List<object[]>)only["people"]).Count == 0 && ((List<string>)only["analysts"]).Count == 0);
         Check("products and IDs become ORBIT's platforms, and connectors don't", string.Join(",", (List<string>)fab["plats"]) == "Snow Atlas" && string.Join(",", (List<string>)list[0]["plats"]) == "SLM / SPE,Flexera One");
         Check("their next renewal is the soonest one still to come", Json.Str(fab, "renews") == "2027-03-31");
         Check("without the profile and project grant it says so, and sends no guesses", !Json.Bool(Json.Dict(only, "access"), "profiles") && !Json.Bool(Json.Dict(only, "access"), "projects") && !fab.ContainsKey("intel") && !fab.ContainsKey("projects") && Json.Bool(only, "ok"));
@@ -156,6 +193,14 @@ static class SamSyncTests
         Check("and not again once it has", ask(new object[] { "op", "sync", "token", t, "srev", 1 })["samsync"] == null);
         Check("nobody signed out gets it", ask(new object[] { "op", "sync", "token", "nope", "srev", 0 })["samsync"] == null);
         Check("the reader only ever reads", !File.ReadAllText(Source("src", "Orbit.Web", "SamSyncCustomers.cs")).Split('"').Where((s, i) => i % 2 == 1).Any(s => System.Text.RegularExpressions.Regex.IsMatch(s, @"\b(INSERT|UPDATE|DELETE|TRUNCATE|DROP|ALTER|GRANT|CREATE)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)));
+
+        Section("Source health from the admin console's connections");
+        var none = SourceHealth.Build(null, now);
+        Check("when ORBIT can't read the connections yet, it says so with nothing made up", Json.Bool(none, "ok") && !Json.Bool(none, "read") && Json.List(none, "sources").Count == 0);
+        var health = Json.List(SourceHealth.Build(Rows(new object[] { "ServiceNow", true, false, now.AddHours(-1) }, new object[] { "ServiceNow", true, true, null }, new object[] { "SnowAtlas", false, true, now }), now), "sources");
+        Check("per type, in name order: turned on, failing (only those on) and the newest sync",
+            string.Join("|", health.Select(x => Json.Str(x, "type") + Json.Str(x, "on") + Json.Str(x, "off") + Json.Str(x, "failing") + Json.Str(x, "last"))) == "ServiceNow2012026-12-15T08:00:00Z|SnowAtlas010");
+        Check("Source health only ever reads", !File.ReadAllText(Source("src", "Orbit.Web", "SourceHealth.cs")).Split('"').Where((s, i) => i % 2 == 1).Any(s => System.Text.RegularExpressions.Regex.IsMatch(s, @"\b(INSERT|UPDATE|DELETE|DROP|ALTER|GRANT|TRUNCATE)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase)));
     }
 
     // A file in ORBIT's source, found by walking up from where the tests run

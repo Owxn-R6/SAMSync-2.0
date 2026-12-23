@@ -29,6 +29,10 @@ public sealed class Account
     public string L3Escalation { get; set; } = string.Empty;
     public string ItxmSpecialist { get; set; } = string.Empty;
     public string AccountManager { get; set; } = string.Empty;
+    /// <summary>Read-only. When the account manager was last set by hand in SAMSync or ORBIT (ISO 8601); the ServiceNow sync then leaves it alone.</summary>
+    public string? AccountManagerSetLocallyAt { get; set; }
+    /// <summary>Read-only. The Customer Journey (CJT) contact's name, set in ORBIT.</summary>
+    public string? CjtContact { get; set; }
     public string BillingSchedule { get; set; } = string.Empty;
     public string Vendors { get; set; } = string.Empty;
 
@@ -80,7 +84,7 @@ public sealed class AccountContact
     public string AccountPermission { get; set; } = "User";
     public string InviteDate { get; set; } = string.Empty;
     public string LastActivityDate { get; set; } = string.Empty;
-    /// <summary>Read-only: true when the contact hasn't been active for 90 days (same rule as shared.v_contacts_with_hc_flag).</summary>
+    /// <summary>Read-only: true when the contact hasn't been active for 90 days.</summary>
     public bool FlagOnHealthcheck { get; set; }
     public bool IsLeadContact { get; set; }
     public string? ServiceNowId { get; set; }
@@ -532,28 +536,6 @@ public sealed class AppUser
     public bool IsActive { get; set; } = true;
 }
 
-public sealed record CreateUserPayload(
-    string FullName,
-    string Email,
-    string Role,
-    string? TeamName,
-    string? Specialties,
-    string? ServiceNowId,
-    bool IsActive = true,
-    string? TemporaryPassword = null,
-    bool MustChangePassword = true);
-
-public sealed record UpdateUserPayload(
-    string FullName,
-    string Email,
-    string Role,
-    string? TeamName,
-    string? Specialties,
-    string? ServiceNowId,
-    bool IsActive);
-
-public sealed record CreateUserResult(AppUser User, string TemporaryPassword);
-
 public sealed record ImpersonationLogEntry(
     string Id,
     string Action,
@@ -638,34 +620,6 @@ public sealed class AccountActivity
 public sealed record PageStudioStateDto(
     Dictionary<string, PageOverride> Overrides,
     List<CustomPage> CustomPages);
-
-public sealed record SaveApiClientPayload(
-    string Name,
-    string? Description,
-    Dictionary<string, string>? Permissions,
-    bool IsActive = true,
-    string? ExpiresAt = null);
-
-public sealed record ApiClientSummary(
-    string Id,
-    string Name,
-    string Description,
-    string ClientId,
-    string SecretPrefix,
-    Dictionary<string, string> Permissions,
-    List<string> Scopes,
-    bool IsActive,
-    string? ExpiresAt,
-    string? LastUsedAt,
-    string? LastUsedIp,
-    string CreatedByEmail,
-    string CreatedAt,
-    string UpdatedAt);
-
-public sealed record ApiClientSecretResult(
-    ApiClientSummary Client,
-    string ClientId,
-    string ClientSecret);
 
 /// <summary>One spell a customer was HOT, for the HOT Customers page's history. Read-only.</summary>
 public sealed class HotCustomerPeriod

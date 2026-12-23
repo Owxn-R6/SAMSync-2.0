@@ -169,9 +169,10 @@ static class WebTests
             Check("its shapes and movements are the ones the service accepts (IsLook)", Regex.Matches(Regex.Match(light, @"LIGHT_SHAPES = (\[.*?\]\]\]),").Value, @"\['[A-Z]").Count == 4 && Regex.Matches(Regex.Match(light, @"LIGHT_MOVES = (\[.*?\]\]);").Value, @"\['[A-Z]").Count == 3);
             Check("signing out closes Team colours without saving it", raw.Contains("closePaint(); TOKEN = '';") && raw.Contains("function closePaint(save)"));
             Check("the logo's list ends with the admin console, only when ORBIT's service gives an address (admins)", raw.Contains("${ME.console ? `") && raw.Contains("<b>Admin console</b>"));
-            Check("next to SAMSync there's no People & access or Sources: the admin console and SAMSync do those jobs", raw.Contains("const adminPages = () => ME.admin && OUTSIDE !== 'samsync';")
-                && raw.Contains("${adminPages() ? `${nav('people', 'shield', 'People & access')}${nav('sources', 'plug', 'Sources')}` : ''}${canPaint() ? paintNav() : ''}")
-                && raw.Contains("!adminPages() && (S.view === 'people' || S.view === 'sources')") && raw.Contains("if (adminPages()) S.view = 'sources';"));
+            Check("next to SAMSync there's no People & access, and Sources is only Source health and the Data check: the admin console and SAMSync do the rest", raw.Contains("const adminPages = () => ME.admin && OUTSIDE !== 'samsync';")
+                && raw.Contains("${adminPages() ? nav('people', 'shield', 'People & access') : ''}${ME.admin ? nav('sources', 'plug', 'Sources') : ''}${canPaint() ? paintNav() : ''}")
+                && raw.Contains("(!adminPages() && S.view === 'people') || (!ME.admin && S.view === 'sources')") && raw.Contains("if (adminPages()) S.view = 'sources';")
+                && raw.Contains("if (S.srcv !== 'src' && OUTSIDE === 'samsync') return srcFront();"));
             // 22 Dec 2026: SAM Intelligence's service score and workshop mode. The customer watches the workshop, so it never shows the score, and nothing goes straight back to the page that does
             string shop = file("teams/sam-intelligence/workshop.js"), service = file("teams/sam-intelligence/service-score.js") + file("teams/sam-intelligence/service-page.js"); int first = shop.IndexOf("---------- 1. what we've saved you", StringComparison.Ordinal), after = shop.IndexOf("OPENING, MOVING AND FINISHING", StringComparison.Ordinal);
             string slides = first < 0 || after < first ? "" : shop.Substring(first, after - first);

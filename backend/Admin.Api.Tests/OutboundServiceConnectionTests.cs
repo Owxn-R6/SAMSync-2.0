@@ -17,6 +17,9 @@ public sealed class OutboundServiceConnectionTests(WebApplicationFactory<Program
     [InlineData("CustomRest", "smtp://mail.example.test", null, null, HttpStatusCode.BadRequest)]
     [InlineData("NotificationWebhook", "https://hooks.example.test", null, Hook, HttpStatusCode.Created)]
     [InlineData("NotificationWebhook", Hook, null, null, HttpStatusCode.BadRequest)]
+    [InlineData("OutgoingWebhook", "https://hooks.example.test", null, Hook, HttpStatusCode.Created)]
+    [InlineData("OutgoingWebhook", Hook, null, null, HttpStatusCode.BadRequest)]
+    [InlineData("OutgoingWebhook", "https://hooks.example.test", null, "http://hooks.example.test/plain", HttpStatusCode.BadRequest)]
     [InlineData("AzureOpenAI", "https://name.openai.azure.com", "gpt", null, HttpStatusCode.Created)]
     [InlineData("AzureOpenAI", "https://evil.example.test", "gpt", null, HttpStatusCode.BadRequest)]
     public async Task Create_ChecksWhatEachNeeds(string type, string url, string? tenant, string? secret, HttpStatusCode expected)

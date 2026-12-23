@@ -1,7 +1,5 @@
 using SamSyncOrbit.SharedData.Entities;
 using SamSyncOrbit.SharedData;
-using System.Security.Cryptography;
-using SamSync.Api.Auth;
 using SamSync.Api.Models;
 
 namespace SamSync.Api.Data;
@@ -49,6 +47,9 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         updated.RetiredAt = current.RetiredAt;
         updated.RetiredBy = current.RetiredBy;
         updated.RetiredReason = current.RetiredReason;
+        updated.CjtContact = current.CjtContact;
+        updated.AccountManagerSetLocallyAt = (current.AccountManager ?? string.Empty).Trim() != (updated.AccountManager ?? string.Empty).Trim()
+            ? DateTimeOffset.UtcNow.ToString("o") : current.AccountManagerSetLocallyAt;
         ApplyHotChange(updated, actorEmail);
         store.Accounts[idx] = updated;
         return Task.FromResult<Account?>(updated);
@@ -131,7 +132,7 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         lock (store.Accounts) account = store.Accounts.FirstOrDefault(a => a.Id == accountId);
         if (account is null) return Task.FromResult<OrbitIndicators?>(null);
         if (store.OrbitIndicatorRows is not { } rows) return Task.FromResult<OrbitIndicators?>(new OrbitIndicators { Status = OrbitIndicatorReader.Unavailable });
-        return Task.FromResult<OrbitIndicators?>(OrbitIndicatorReader.Map(OrbitIndicatorReader.ByName(rows)(account.Name), store.OrbitScoreHistory.GetValueOrDefault(account.Name)));
+        return Task.FromResult<OrbitIndicators?>(OrbitIndicatorReader.Map(OrbitIndicatorReader.ById(rows)(account.Id), store.OrbitScoreHistory.GetValueOrDefault(account.Id)));
     }
 
     public Task<IReadOnlyList<OrbitIndicatorRow>> GetOrbitIndicatorRowsAsync(CancellationToken ct = default)
@@ -552,139 +553,12 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
             new Dictionary<string, PageOverride>(store.PageOverrides),
             store.CustomPages.ToList()));
 
-    public Task<PageOverride> SavePageOverrideAsync(PageOverride pageOverride, string actorEmail, CancellationToken ct = default)
-    {
-        pageOverride.UpdatedBy = string.IsNullOrWhiteSpace(pageOverride.UpdatedBy) ? actorEmail : pageOverride.UpdatedBy;
-        pageOverride.UpdatedAt = DateTime.UtcNow.ToString("yyyy-MM-dd");
-        store.PageOverrides[pageOverride.RoutePath] = pageOverride;
-        return Task.FromResult(pageOverride);
-    }
-
-    public Task<bool> DeletePageOverrideAsync(string routePath, string actorEmail, CancellationToken ct = default)
-        => Task.FromResult(store.PageOverrides.Remove(routePath));
-
-    public Task<CustomPage> SaveCustomPageAsync(CustomPage customPage, string actorEmail, CancellationToken ct = default)
-    {
-        customPage.Slug = customPage.Slug.Trim().ToLowerInvariant();
-        customPage.UpdatedBy = string.IsNullOrWhiteSpace(customPage.UpdatedBy) ? actorEmail : customPage.UpdatedBy;
-        customPage.UpdatedAt = DateTime.UtcNow.ToString("yyyy-MM-dd");
-        store.CustomPages.RemoveAll(p => p.Slug == customPage.Slug);
-        store.CustomPages.Add(customPage);
-        return Task.FromResult(customPage);
-    }
-
-    public Task<bool> DeleteCustomPageAsync(string slug, string actorEmail, CancellationToken ct = default)
-        => Task.FromResult(store.CustomPages.RemoveAll(p => string.Equals(p.Slug, slug, StringComparison.OrdinalIgnoreCase)) > 0);
-
     public Task<IReadOnlyList<AppUser>> GetUsersAsync(CancellationToken ct = default)
         => Task.FromResult<IReadOnlyList<AppUser>>(store.Users);
 
-    public Task<CreateUserResult> CreateUserAsync(
-        CreateUserPayload payload,
-        Guid? actorUserId,
-        CancellationToken ct = default)
-    {
-        if (string.IsNullOrWhiteSpace(payload.FullName))
-            throw new ArgumentException("Full name is required.");
-
-        if (string.IsNullOrWhiteSpace(payload.Email) || !payload.Email.Contains('@'))
-            throw new ArgumentException("A valid email address is required.");
-
-        var normalizedRole = Roles.All.FirstOrDefault(
-            r => string.Equals(r, payload.Role?.Trim(), StringComparison.OrdinalIgnoreCase));
-        if (normalizedRole is null)
-            throw new ArgumentException($"Invalid role '{payload.Role}'.");
-
-        var email = payload.Email.Trim();
-        if (store.Users.Any(u => string.Equals(u.Email, email, StringComparison.OrdinalIgnoreCase)))
-            throw new InvalidOperationException("A user with this email already exists.");
-
-        string temporaryPassword;
-        if (string.IsNullOrWhiteSpace(payload.TemporaryPassword))
-        {
-            var bytes = RandomNumberGenerator.GetBytes(9);
-            temporaryPassword = $"S@mSync-{Convert.ToHexString(bytes)[..12]}";
-        }
-        else
-        {
-            temporaryPassword = payload.TemporaryPassword.Trim();
-            if (temporaryPassword.Length < 12)
-                throw new ArgumentException("Temporary password must be at least 12 characters.");
-        }
-
-        var user = new AppUser
-        {
-            Id = $"usr-{Guid.NewGuid():N}"[..12],
-            FullName = payload.FullName.Trim(),
-            Email = email,
-            Role = normalizedRole,
-            TeamName = string.IsNullOrWhiteSpace(payload.TeamName) ? null : payload.TeamName.Trim(),
-            Specialties = string.IsNullOrWhiteSpace(payload.Specialties) ? null : payload.Specialties.Trim(),
-            ServiceNowId = string.IsNullOrWhiteSpace(payload.ServiceNowId) ? null : payload.ServiceNowId.Trim(),
-            IsActive = payload.IsActive,
-        };
-        store.Users.Add(user);
-        return Task.FromResult(new CreateUserResult(user, temporaryPassword));
-    }
-
-    public Task<AppUser?> UpdateUserAsync(
-        string id,
-        UpdateUserPayload payload,
-        Guid? actorUserId,
-        CancellationToken ct = default)
-    {
-        var user = store.Users.FirstOrDefault(u => u.Id == id);
-        if (user is null) return Task.FromResult<AppUser?>(null);
-
-        if (string.IsNullOrWhiteSpace(payload.FullName))
-            throw new ArgumentException("Full name is required.");
-
-        if (string.IsNullOrWhiteSpace(payload.Email) || !payload.Email.Contains('@'))
-            throw new ArgumentException("A valid email address is required.");
-
-        var normalizedRole = Roles.All.FirstOrDefault(
-            r => string.Equals(r, payload.Role?.Trim(), StringComparison.OrdinalIgnoreCase));
-        if (normalizedRole is null)
-            throw new ArgumentException($"Invalid role '{payload.Role}'.");
-
-        var email = payload.Email.Trim();
-        if (store.Users.Any(u => u.Id != user.Id && string.Equals(u.Email, email, StringComparison.OrdinalIgnoreCase)))
-            throw new InvalidOperationException("Another user already uses this email address.");
-
-        if (user.Role == Roles.Admin && user.IsActive &&
-            (normalizedRole != Roles.Admin || !payload.IsActive))
-        {
-            var otherActiveAdmins = store.Users.Any(u => u.Id != user.Id && u.Role == Roles.Admin && u.IsActive);
-            if (!otherActiveAdmins)
-                throw new ArgumentException("Cannot remove or deactivate the last active administrator.");
-        }
-
-        user.FullName = payload.FullName.Trim();
-        user.Email = email;
-        user.Role = normalizedRole;
-        user.TeamName = string.IsNullOrWhiteSpace(payload.TeamName) ? null : payload.TeamName.Trim();
-        user.Specialties = string.IsNullOrWhiteSpace(payload.Specialties) ? null : payload.Specialties.Trim();
-        user.ServiceNowId = string.IsNullOrWhiteSpace(payload.ServiceNowId) ? null : payload.ServiceNowId.Trim();
-        user.IsActive = payload.IsActive;
-
-        return Task.FromResult<AppUser?>(user);
-    }
-
-    public Task<bool> DeleteUserAsync(string id, Guid? actorUserId, CancellationToken ct = default)
-    {
-        var user = store.Users.FirstOrDefault(u => u.Id == id);
-        if (user is null) return Task.FromResult(false);
-
-        if (user.Role == Roles.Admin && user.IsActive)
-        {
-            var otherActiveAdmins = store.Users.Any(u => u.Id != user.Id && u.Role == Roles.Admin && u.IsActive);
-            if (!otherActiveAdmins)
-                throw new ArgumentException("Cannot remove the last active administrator.");
-        }
-
-        store.Users.Remove(user);
-        return Task.FromResult(true);
-    }
+    // Unknown here, so the app falls back to revalidating every list
+    public Task<IReadOnlyDictionary<string, long>?> GetDataVersionsAsync(CancellationToken ct = default)
+        => Task.FromResult<IReadOnlyDictionary<string, long>?>(null);
 
     public Task<IReadOnlyList<TimelineNote>> GetNotesAsync(string? entityType, string? entityId, CancellationToken ct = default)
     {

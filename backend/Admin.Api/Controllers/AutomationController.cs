@@ -17,8 +17,7 @@ namespace Admin.Api.Controllers;
 [Authorize(Policy = AdminPolicies.AdminOnly)]
 public sealed class AutomationController(
     AdminAutoEngineClient autoClient,
-    IServiceProvider serviceProvider,
-    IConfiguration configuration) : ControllerBase
+    IServiceProvider serviceProvider) : ControllerBase
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
@@ -44,9 +43,6 @@ public sealed class AutomationController(
     [HttpGet("overview")]
     public async Task<IActionResult> GetOverview(CancellationToken ct)
     {
-        var rawVisualUrl = configuration["VISUAL_WORKFLOW_URL"];
-        var visualWorkflowUrl = string.IsNullOrWhiteSpace(rawVisualUrl) ? null : rawVisualUrl.Trim().TrimEnd('/');
-
         // Issue #29: when the engine is down, show what the database has instead of answering 502
         string? engineError = null;
         if (autoClient.IsConfigured)
@@ -69,7 +65,6 @@ public sealed class AutomationController(
                 return Ok(new
                 {
                     engineConfigured = true,
-                    visualWorkflowUrl,
                     rules = rulesDoc.RootElement.Clone(),
                     runs = runsEl,
                     watermarks = watermarksEl,
@@ -95,7 +90,6 @@ public sealed class AutomationController(
                 return Ok(new
                 {
                     engineConfigured = false,
-                    visualWorkflowUrl,
                     rules = store.AutomationRules.OrderByDescending(r => r.IsBuiltIn).ThenBy(r => r.Name).ToList(),
                     runs = store.JobRuns.OrderByDescending(r => r.StartedAt).Take(40).ToList(),
                     watermarks = store.Watermarks.OrderBy(w => w.IntegrationName).ToList(),
@@ -120,7 +114,6 @@ public sealed class AutomationController(
             engineConfigured = autoClient.IsConfigured,
             engineReachable = autoClient.IsConfigured ? false : (bool?)null,
             engineError,
-            visualWorkflowUrl,
             rules,
             runs,
             watermarks,

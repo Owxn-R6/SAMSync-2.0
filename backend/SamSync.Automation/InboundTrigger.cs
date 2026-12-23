@@ -63,7 +63,7 @@ public static class InboundTrigger
 
     public static async Task<(int Status, string? Error, bool Notified)> ReceiveAsync(
         PlatformDbContext db, InboundDbContext secrets, IMessageBus bus, InboundRuleLimiter limiter,
-        Guid ruleId, InboundCall call, CancellationToken ct)
+        Guid ruleId, InboundCall call, CancellationToken ct, IServiceProvider? services = null)
     {
         var rule = await db.AutomationRules.FirstOrDefaultAsync(r => r.Id == ruleId, ct);
         var stored = await secrets.Secrets.AsNoTracking().FirstOrDefaultAsync(s => s.RuleId == ruleId, ct);
@@ -109,7 +109,7 @@ public static class InboundTrigger
                 };
                 // Publishing saves, so the run is added first and written with the notification
                 db.AutomationJobRuns.Add(run);
-                (_, notified) = await ScheduledAutomationWorker.ExecuteCustomActionsAsync(filled, run.Id, db, bus, ct);
+                (_, notified) = await ScheduledAutomationWorker.ExecuteCustomActionsAsync(filled, run.Id, db, bus, ct, services: services);
                 summary = new { conditionsMet = true };
             }
             else

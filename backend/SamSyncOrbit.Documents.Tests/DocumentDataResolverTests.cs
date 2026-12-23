@@ -221,7 +221,8 @@ public class DocumentDataResolverTests
             SortOrder = 1
         });
 
-        db.OrbitPlatformChecks.Add(new OrbitPlatformCheck
+        await using var orbit = OrbitDbContext.On(db);
+        orbit.PlatformChecks.Add(new OrbitPlatformCheck
         {
             Id = Guid.NewGuid(),
             AccountId = accountId,
@@ -232,7 +233,7 @@ public class DocumentDataResolverTests
             QuarantineCount = 4
         });
 
-        db.OrbitSignals.Add(new OrbitSignal
+        orbit.Signals.Add(new OrbitSignal
         {
             Id = Guid.NewGuid(),
             AccountId = accountId,
@@ -243,7 +244,7 @@ public class DocumentDataResolverTests
             DetectedAt = DateTimeOffset.UtcNow
         });
 
-        db.OrbitAccountMetricsDaily.Add(new OrbitAccountMetricDaily
+        orbit.AccountMetricsDaily.Add(new OrbitAccountMetricDaily
         {
             Id = Guid.NewGuid(),
             AccountId = accountId,
@@ -256,7 +257,7 @@ public class DocumentDataResolverTests
             EngagementScore = 89.0m
         });
 
-        await db.SaveChangesAsync();
+        await OrbitDbContext.SaveChangesTogetherAsync(db, orbit);
 
         var ctx = await _resolver.ResolveAsync(db, new DocumentResolveRequest
         {

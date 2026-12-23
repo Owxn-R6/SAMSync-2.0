@@ -10,7 +10,7 @@ function after(quiet) {
 // Cases are raised one per problem, only from SAM Technical's customer panel or page (opened from its team page, Team actions, Customers or the search), and only by SAM Technical people
 // Who sees the Raise buttons. The service checks it again when the case is saved (OrbitStore.cs), so hiding the button is only for tidiness
 const techView = () => ME.team === 'Technical' && (S.view !== 'team' || S.team === 'tech');
-const canRaise = () => techView() && !ME.view && !!(ME.raw && ME.raw.raise);   // raise: false where ORBIT has no ServiceNow to raise them in
+const canRaise = () => (techView() || ME.home === 'cjt') && !ME.view && !!(ME.raw && ME.raw.raise);   // raise: false where ORBIT has no ServiceNow to raise them in
 // What buttons say when the thing they'll do isn't built yet. When one is built, give it its own line in the click list below and delete it from here
 const MSG = { samplecase: 'This is a made-up case, so there is nothing to open. A real one opens in ServiceNow.', reply: 'Opens the reply, with the case history already loaded.', key: 'Search for the customer and paste the new secret key. Connected customers stay out of sight.', addsrc: 'Pick a source, enter its keys, and its data appears everywhere it\'s useful.' };
 // THE MAIN CLICK LIST. Buttons don't have their own code: they carry a label such as data-act="settings" or data-view="customers", and this finds it and acts.
@@ -70,12 +70,14 @@ document.addEventListener('keydown', (e) => {
   if (!S.in) return;
   if (e.key === 'Escape' && document.getElementById('askwrap')) { closeAsk(); return; }
   // Nothing open on top: one step back, unless they're typing or something else is using the key
-  const a = document.activeElement, on = '#ideawrap, #pmodal, #packview, #present, details.plat-switch[open]';
+  const a = document.activeElement, on = '#pmodal, #packview, #present, details.plat-switch[open]';
   if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector(on) && !(a && a.matches('input:not([type="checkbox"]), textarea, select') && a.value)) stepBack();
 });
 // The customers' health data
 // SAMPLE: made by the scripts in the demo folder. A customer read through a real connection replaces their line here (linkTH in technical-health.js)
-fetch('../data/tech-health.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((j) => {
+// Next to SAMSync, health comes only from real readings (HEALTH, laid on by linkTH), so the demo file isn't fetched and nothing says "Demo data."
+if (BESIDE_SAMSYNC) TH = { customers: [], base: [] };
+else fetch('../data/tech-health.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((j) => {
   if (!j || !j.customers) return; TH = j; TH.base = j.customers; if (j.demo) samplePast(j.customers);
   linkTH(); if (S.in && !busy()) quietDraw();
 }).catch(() => {});

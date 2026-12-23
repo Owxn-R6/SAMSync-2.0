@@ -56,11 +56,13 @@ public sealed class AccountItemEndpointsTests(WebApplicationFactory<Program> fac
         testingNote = "Portal test waiting on SSO change."
     };
 
-    [Fact]
-    public async Task Consultant_can_add_and_edit_contacts_and_they_come_back_from_get()
+    [Theory]
+    [InlineData("Consultant")]
+    [InlineData("CJT")] // CJT create and update everything (owner decision, 23 Dec)
+    public async Task Consultant_and_cjt_can_add_and_edit_contacts_and_they_come_back_from_get(string role)
     {
         await using var isolated = factory.WithWebHostBuilder(_ => { });
-        var client = Client(isolated, "Consultant");
+        var client = Client(isolated, role);
 
         var created = await client.PostAsJsonAsync("/api/contacts", NewContact("Jo Bloggs", lastActive: "2025-01-01"));
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
@@ -104,7 +106,6 @@ public sealed class AccountItemEndpointsTests(WebApplicationFactory<Program> fac
 
     [Theory]
     [InlineData("ReadOnly")]
-    [InlineData("CJT")]
     public async Task Roles_without_account_write_cannot_change_contacts_or_products(string role)
     {
         await using var isolated = factory.WithWebHostBuilder(_ => { });

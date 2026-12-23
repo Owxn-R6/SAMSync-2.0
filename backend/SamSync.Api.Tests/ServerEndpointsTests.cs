@@ -76,7 +76,6 @@ public sealed class ServerEndpointsTests(WebApplicationFactory<Program> factory)
     [Theory]
     [InlineData("ReadOnly")]
     [InlineData("Support")]
-    [InlineData("CJT")]
     public async Task Roles_without_document_write_cannot_add_or_edit_servers(string role)
     {
         await using var isolated = factory.WithWebHostBuilder(_ => { });
@@ -117,9 +116,9 @@ public sealed class ServerEndpointsTests(WebApplicationFactory<Program> factory)
     [Fact]
     public void Api_clients_can_be_granted_server_write_but_not_delete()
     {
-        var granted = SamSync.Api.Auth.ApiPermissionCatalog.NormalizePermissions(
+        var granted = SamSyncOrbit.SharedData.Auth.UnifiedApiPermissionCatalog.NormalizePermissions(
             new Dictionary<string, string> { ["servers"] = "admin" });
-        Assert.Equal(SamSync.Api.Auth.ApiPermissionCatalog.LevelWrite, granted["servers"]);
+        Assert.Equal(SamSyncOrbit.SharedData.Auth.UnifiedApiPermissionCatalog.LevelWrite, granted["servers"]);
     }
 
     [Fact]

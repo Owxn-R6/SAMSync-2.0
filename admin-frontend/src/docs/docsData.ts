@@ -111,7 +111,6 @@ export const DOC_SECTIONS: DocSectionMeta[] = [
       'orbit',
       'auto-engine',
       'notify-engine',
-      'n8n',
       'job-connector-poller',
       'bicep',
       'dev',
@@ -258,7 +257,7 @@ export const RELEASE_NOTES: ReleaseNote[] = [
   { status: 'Pending release', title: 'Stakeholders and escalations', detail: 'Contact role and influence with a champion-at-risk warning, and escalation of quiet cases and HOT customers to owners, then Leads. Needs db scripts 046 and 047.' },
   { status: 'Pending release', title: 'ServiceNow is not sent', detail: 'Changes and new cases for ServiceNow are listed as not sent. Nothing is written to ServiceNow. Needs db scripts 048 and 051.' },
   { status: 'Pending release', title: 'One deploy path', detail: 'infra/deploy.ps1 releases dev, test or prod.' },
-  { status: 'Pending release', title: 'Customer health score', detail: 'The score out of 100 and its colour come from ORBIT, so both apps always show the same one. SAMSync lists its own warning signs beside it; admins set when those show on the Admin console Overview.' },
+  { status: 'Pending release', title: 'Customer health score', detail: 'The score out of 100 and its colour come from ORBIT, so both apps always show the same one. SAMSync lists its own warning signs beside it; admins set when those show on the Admin console Settings page.' },
   { status: 'Pending release', title: 'My work', detail: 'Mine / Team switch on Home and "Mine" filters on Accounts, Cases, Tasks and Consultancy, remembered in saved views.' },
   { status: 'Pending release', title: 'Activity log and last touch', detail: 'Log calls, meetings, emails and QBRs on an account with follow-ups; Accounts shows Last Touch. Needs db script 039.' },
   { status: 'Pending release', title: 'Customer timeline', detail: 'One newest-first history of cases, HOT, renewals, projects, final documents, notes and logged activities on each account.' },
@@ -276,9 +275,9 @@ export const RELEASE_NOTES: ReleaseNote[] = [
   { status: 'Pending release', title: 'Stronger sign-in tokens and admin requests', detail: 'Each kind of token is signed with its own key, and Admin console changes require a request header. Reload any open console after deploying.' },
   { status: 'Pending release', title: 'Error screen and unsaved-changes warning', detail: 'A "Something went wrong" screen with Reload, a warning before closing a tab with unsaved changes, and clearer copy and attach buttons.' },
   { status: 'Pending release', title: 'Comment times and case number', detail: 'Comment times show in your local time, and a case has a button to copy its number.' },
-  { status: 'Pending release', title: 'Monitoring', detail: 'Azure alerts, a warning before the daily log cap (0.5 GB in dev) and an Application Insights resource. No app telemetry is sent to it yet.' },
+  { status: 'Pending release', title: 'Monitoring', detail: 'Azure alerts and a warning before the daily log cap (0.5 GB in dev). No app telemetry yet: the unused Application Insights resource was removed.' },
   { status: 'Pending release', title: 'Engines and deploy scripts', detail: 'The automation and notification engines can run as several replicas, and deploy scripts pass secrets to az through short-lived files.' },
-  { status: 'Released', title: 'AI case summaries and categories', detail: 'Optional, controlled from the Admin console Overview with a daily limit.' },
+  { status: 'Released', title: 'AI case summaries and categories', detail: 'Optional, controlled from the Admin console Settings page with a daily limit.' },
   { status: 'Released', title: 'Live / demo data switch', detail: 'Demo data lives in a separate database.' },
   { status: 'Released', title: 'HOT customers, saved views, product releases', detail: 'HOT history with RAG levels, saved list filters, safer CSV export and Flexera release versions.' },
 ];
@@ -324,7 +323,7 @@ export const TOPOLOGY_NODES: Record<string, TopologyNodeDetail> = {
     keyConfig: ['ConnectionStrings__Default', 'AUTO_ENGINE_URL', 'NOTIFY_ENGINE_URL', 'CONNECTOR_ENCRYPTION_KEY / KEY_VAULT_URL'],
     healthPath: '/api/health',
     cliCommand: 'az containerapp show -g rg-samsync-orbit-dev-eu -n ca-admin-dev -o table\naz containerapp logs show -g rg-samsync-orbit-dev-eu -n ca-admin-dev --tail 60 --type console',
-    summary: 'Single-container Admin.Api + React SPA serving Users, Unified API Clients, Automation/n8n, Page Studio, Connector Control Plane, Audit Log, and Documentation.',
+    summary: 'Single-container Admin.Api + React SPA serving Users, Unified API Clients, Automation, Page Studio, Connector Control Plane, Audit Log, and Documentation.',
   },
   'ca-samsync-site': {
     id: 'ca-samsync-site',
@@ -353,19 +352,6 @@ export const TOPOLOGY_NODES: Record<string, TopologyNodeDetail> = {
     healthPath: '/api/health',
     cliCommand: '$fqdn = az containerapp show -g rg-samsync-orbit-dev-eu -n ca-orbit-site-dev --query properties.configuration.ingress.fqdn -o tsv\nInvoke-RestMethod "https://$fqdn/api/health"',
     summary: 'Serves the ORBIT executive/engagement telemetry frontend and forwards /api/* traffic to ca-orbit-api.',
-  },
-  'ca-n8n': {
-    id: 'ca-n8n',
-    name: 'n8n Visual Workflows (ca-n8n-dev, being retired)',
-    group: 'External Ingress',
-    ingress: 'External HTTPS (:5678)',
-    port: '5678',
-    image: 'ghcr.io/n8n-io/n8n:latest (flag for pin)',
-    identity: 'Standalone container',
-    authBoundary: 'N8N_ENCRYPTION_KEY + basic/SSO UI auth',
-    keyConfig: ['N8N_ENCRYPTION_KEY', 'DB_TYPE=postgresdb (Enterprise)'],
-    cliCommand: 'az containerapp show -g rg-samsync-orbit-dev-eu -n ca-n8n-dev --query "{running:properties.runningStatus,replicas:properties.template.scale}"',
-    summary: 'Being retired in favour of the rule builder in Automation (#31). Still running until the builder covers what it was meant for; do not build new flows here.',
   },
   'ca-samsync-api': {
     id: 'ca-samsync-api',
@@ -539,15 +525,6 @@ export const CONTAINER_INVENTORY: ContainerInventoryRow[] = [
     enterpriseScale: 'min 1 / max 2',
   },
   {
-    service: 'Visual Workflow (n8n), being retired',
-    resourceName: 'ca-n8n-{env}',
-    ingress: 'External :5678',
-    imageRepo: 'ghcr.io/n8n-io/n8n',
-    identity: 'None',
-    devScale: 'min 0 / max 1',
-    enterpriseScale: 'min 1 / max 1',
-  },
-  {
     service: 'Connector Poller Cron Job',
     resourceName: 'job-connector-poller-{env}',
     ingress: 'None (Cron */5 * * * *)',
@@ -609,13 +586,13 @@ export const DEV_VS_ENTERPRISE: DevEnterpriseRow[] = [
   },
   {
     capability: 'Live / demo data',
-    devFree: 'Admin Overview switch (shared.app_settings data_mode) between samsync_orbit_dev and samsync_orbit_demo',
+    devFree: 'Admin Settings switch (shared.app_settings data_mode) between samsync_orbit_dev and samsync_orbit_demo',
     enterprise: 'Planned: live only; the demo database is a development aid',
     notes: 'db scripts must be applied to both databases (apply-db.ps1 -Demo).',
   },
   {
     capability: 'AI case summaries & categories',
-    devFree: 'Open ServiceNow cases of mapped customers; mode off / manual / automatic and a daily limit on Admin Overview; GBP 10 budget alert',
+    devFree: 'Open ServiceNow cases of mapped customers; mode off / manual / automatic and a daily limit on Admin Settings; GBP 10 budget alert',
     enterprise: 'Not enabled: needs privacy, security and cost sign-off (issue #141)',
     notes: 'Case notes are read from ServiceNow only when summarising and are never stored or logged; only the latest summary is kept.',
   },
@@ -623,7 +600,7 @@ export const DEV_VS_ENTERPRISE: DevEnterpriseRow[] = [
     capability: 'Azure Resource Group & Region',
     devFree: 'rg-samsync-orbit-dev-eu (North Europe)',
     enterprise: 'Dedicated prod/ent RG + VNet integration',
-    notes: 'Private endpoints toggle via enablePrivateEndpoints.',
+    notes: 'Private endpoints are not built yet: they need VNet integration first.',
   },
   {
     capability: 'Network & IP Allowlisting',
@@ -675,15 +652,15 @@ export const DB_SCHEMAS: DbSchemaInfo[] = [
   },
   {
     schema: 'orbit',
-    objectCount: '9 tables',
-    ownerPurpose: 'ORBIT executive engagement telemetry, platform checks, signals, daily device metrics, and QBR plans.',
-    roleGrants: 'role_orbit_api (RW engagement/settings), role_auto_engine (checks/signals/metrics upsert)',
+    objectCount: '5 tables',
+    ownerPurpose: 'ORBIT platform checks, signals, daily device metrics (tech_health_score is not written by ORBIT yet, whatever db/023 says), per-account settings and configuration.',
+    roleGrants: 'role_orbit_api (RW settings), role_auto_engine (checks/signals/metrics upsert)',
     keyTables: [
       'orbit.platform_checks',
       'orbit.signals',
       'orbit.account_metrics_daily',
       'orbit.account_settings',
-      'orbit.engagement_snapshots',
+      'orbit.configurations',
     ],
     boundaryRule: 'Zero foreign keys pointing to samsync.*; never persists live Microsoft Graph mail or Teams payloads.',
   },
@@ -835,7 +812,7 @@ foreach ($app in "ca-admin-dev", "ca-samsync-site-dev", "ca-orbit-site-dev") {
     id: 'release-order',
     category: 'Deploy & Build',
     title: 'Release Order: Database Scripts, Settings, Then Images',
-    description: 'infra/deploy.ps1 does the release in order for dev, test or prod: checks the images exist, previews, dry-runs the database on live and demo, runs new scripts, pins every app and job to the commit, runs smoke checks and prints the rollback command. It changes nothing without -Apply, and never generates or changes a secret. Add -Infrastructure to apply main.bicep as well: read the what-if first. Never use deploy-dev.ps1 on a running environment.',
+    description: 'infra/deploy.ps1 does the release in order for dev, test or prod: checks the images exist, previews, dry-runs the database on live and demo, runs new scripts, pins every app and job to the commit, runs smoke checks and prints the rollback command. It changes nothing without -Apply, and never generates or changes a secret. Add -Infrastructure to apply main.bicep as well: read the what-if first.',
     language: 'PowerShell 5.1',
     code: `$tag = "sha-<commit>"
 # Preview
@@ -922,7 +899,7 @@ export const REPO_MODULES: RepoModuleRow[] = [
   { path: 'backend/SamSyncOrbit.SharedData/', stack: '.NET 10 EF Core', responsibility: 'Shared entities, PlatformDbContext, snake_case digit overrides, IOutboundSyncDispatcher.' },
   { path: 'backend/SamSyncOrbit.Connectors/', stack: '.NET 10 Library', responsibility: 'IConnectorSecretStore (AES-GCM & Key Vault), OutboundUrlValidator (SSRF), ConnectorDatasetCatalog, adapters.' },
   { path: 'backend/SamSync.Automation/', stack: '.NET 10 Worker/API', responsibility: 'ConnectorSyncWorker, ConnectorUpsertPipeline, Force Test endpoints, RPM limiter, circuit breaker, outbound dispatch.' },
-  { path: 'backend/Admin.Api/', stack: '.NET 10 Web API', responsibility: 'Unified Admin Control Plane backend, cookie auth, impersonation issue, schema bootstrap, AutoEngine proxy.' },
+  { path: 'backend/Admin.Api/', stack: '.NET 10 Web API', responsibility: 'Unified Admin Control Plane backend, cookie auth, impersonation issue, AutoEngine proxy.' },
   { path: 'backend/SamSync.Api/', stack: '.NET 10 Web API', responsibility: 'SAMSync 2.0 domain API, shared page reads, read-only GET /api/connector-data, ServiceNow outbox enqueue.' },
   { path: 'orbit/src/Orbit.Web/', stack: '.NET 10 Web API', responsibility: 'ORBIT telemetry overlay read model, read-only GET /api/connector-data, ServiceNow case creation + dedupe.' },
   { path: 'backend/SamSync.Notifications/', stack: '.NET 10 Worker', responsibility: 'Outbox notification dispatcher triggered by internal engine wakeups.' },
@@ -939,5 +916,6 @@ Push-Location admin-frontend; npm.cmd run build; Pop-Location
 Push-Location frontend; npm.cmd test; npm.cmd run lint; npm.cmd run build; Pop-Location
 $env:POSTGRES_ADMIN_PASSWORD = 'local-bicep-check'
 az bicep build --file infra/main.bicep --stdout | Out-Null
-az bicep build-params --file infra/dev-free.bicepparam --stdout | Out-Null
-az bicep build-params --file infra/enterprise.bicepparam --stdout | Out-Null`;
+az bicep build-params --file infra/env/dev.bicepparam --stdout | Out-Null
+az bicep build-params --file infra/env/test.bicepparam --stdout | Out-Null
+az bicep build-params --file infra/env/prod.bicepparam --stdout | Out-Null`;

@@ -48,16 +48,17 @@ const tdNew = (list, m, today) => list.filter((x) => x.on > tdBack(today, m) && 
 const tdFixed = (check) => check === 'fixed';
 function tdRead(r) {
   const today = ukDate.format(new Date()), orbit = (r.raised || []).map(([o, e, check]) => ({ o, e, ok: tdFixed(check) })), saved = (n) => (r.scores || {})[n] || [];
-  if (!SAMFEED) return tdSample(today, orbit, saved);
+  if (!SAMFEED && !BESIDE_SAMSYNC) return tdSample(today, orbit, saved);   // next to SAMSync, never anything made up, even before its customers have arrived
   if (r.practice) orbit.length = 0;   // raised in the practice ServiceNow, so not real
   const out = [], health = TH.customers.filter((x) => x.score != null && !x.samplePast && find(x.name)).map((x) => ({ n: x.name, days: trailDays(find(x.name), saved(x.name)) }));
   // Finished cases only come across if the ServiceNow connection lets them through. With a good number raised and not one finished, it doesn't, and "0 fixed" would be wrong
   const cust = r.cases && r.cases.map(([o, e]) => ({ o, e, ok: !!e })), blind = cust && cust.length >= 10 && !cust.some((x) => x.e);
+  if (blind && !orbit.some((x) => x.e)) orbit.length = 0;   // ORBIT's come the same way
   // TO MAKE IT REAL: engagement is made up everywhere until ORBIT reads it (sampleUse in engagement.js), so with real customers it stays out. Once it's saved every day, give eng the same shape as health
   out.push("engagement, because ORBIT doesn't measure it yet");
   if (!health.length) out.push("health, because ORBIT hasn't saved any scores yet");
   if (!cust || blind) out.push(blind ? "customers' cases, because SAMSync isn't getting finished ones from ServiceNow" : "customers' cases, because ORBIT can't read them from SAMSync yet");
-  if (!orbit.length) out.push("ORBIT's cases, because it hasn't sent any to ServiceNow yet");
+  if (!orbit.length) out.push(`ORBIT's cases, because ${blind ? "SAMSync isn't getting finished ones from ServiceNow" : r.sent ? "it hasn't sent any to ServiceNow yet" : "it can't read which ones it has sent to ServiceNow yet"}`);
   if (!r.projects) out.push("new customers, because ORBIT can't read consultancy projects from SAMSync yet");
   return { today, sample: false, health: health.length ? health : null, eng: null, cust: blind ? null : cust || null, orbit: orbit.length ? orbit : null, undated: r.undated || 0, out,
     first: r.projects ? r.projects.map(([n, what, kind, who, on, done]) => ({ n, what, kind, who, on, done: !!done })) : null };

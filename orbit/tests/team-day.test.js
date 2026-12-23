@@ -5,7 +5,7 @@ const web = path.join(__dirname, '..', 'web', 'northstar'), E = (s) => String(s)
 const names = ['Litware Inc', 'Northwind Traders', 'Contoso Ltd', 'Wide World Importers', 'Proseware', 'Tailspin Toys', 'Fabrikam Inc', 'Woodgrove Bank', 'Adventure Works'], scores = [26, 66, 72, 74, 86, 86, 87, 94, 99];
 const demo = names.map((name, i) => ({ name, score: scores[i], samplePast: true, past: { week: scores[i] - 2, month: scores[i] - 5 } }));
 const page = {
-  E, console, DAY: 864e5, S: {}, PR: { deck: [], anon: false }, SAMFEED: null, TH: { base: demo, customers: [demo[2]] }, custView: () => ({ hist: [] }), document: { addEventListener() {} }, few: (l) => l, raisedFor: () => [], SC: {},
+  E, console, DAY: 864e5, S: {}, PR: { deck: [], anon: false }, SAMFEED: null, BESIDE_SAMSYNC: false, TH: { base: demo, customers: [demo[2]] }, custView: () => ({ hist: [] }), document: { addEventListener() {} }, few: (l) => l, raisedFor: () => [], SC: {},
   find: (n) => page.TH.customers.concat(page.TH.base).filter((x) => x.name === n).map((th) => ({ n, th, plats: ['Snow Atlas'] }))[0], healthLvl: lvl, col: (k) => `var(--${k})`, plural: (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`, pill: (v) => `<span class="pill">${v}</span>`,
   psHead: (a, b, more = '') => `<header>${a}<h2>${b}</h2>${more}</header>`, arc: (mid, r, k, v) => `<g class="${k}" data-v="${v}"></g>`, window: { addEventListener() {} }, prWho: (n) => (page.PR.anon ? 'Customer A' : E(n)), prEngPlat: () => 'Snow Atlas', engOf: () => ({ score: 71 }), engPast: () => ({ week: 70, month: 66 }),
 };
@@ -70,6 +70,12 @@ eq(read(empty), all, 'the sample has every slide');
   read({ ...full, practice: true }); assert(!run('PR.deck.map((s) => s.k)').includes('td-orbit'), 'practice cases are never shown as real ones');
   // The ServiceNow connection only asks for open cases, so none ever finishes: "0 fixed" would be wrong
   read({ ...full, cases: full.cases.map(([o]) => [o, '']) }); assert(!run('PR.deck.map((s) => s.k)').includes('td-cust') && run('TD.d.out').some((x) => x.includes("isn't getting finished ones")), "no finished cases at all means ORBIT can't see them, not that nothing was fixed");
+  // With no finished cases coming through, ORBIT's can't show as fixed either, so they're left out for the same reason
+  read({ ...full, raised: [[ago(9), '', '']], cases: full.cases.map(([o]) => [o, '']) }); assert(!run('PR.deck.map((s) => s.k)').includes('td-orbit') && run('TD.d.out').some((x) => x.startsWith("ORBIT's cases, because SAMSync isn't")));
+  // ORBIT says which it is: none sent, or it can't read which ones it sent
+  for (const [sent, why] of [[true, "hasn't sent any"], [false, "can't read which ones it has sent"]]) { read({ ...empty, sent }); assert(run('TD.d.out').some((x) => x.startsWith("ORBIT's cases") && x.includes(why)), why); }
+  // Next to SAMSync before its customers have arrived: nothing real yet, and still nothing made up
+  eq(read(empty, { SAMFEED: null, BESIDE_SAMSYNC: true, TH: { base: [], customers: [] } }), ['td-open', 'td-all'], 'never the sample next to SAMSync'); assert(run('TD.d.sample') === false); page.BESIDE_SAMSYNC = false; Object.assign(page, feed);
   // The very first day
   const first = { ...real, score: 50 }; eq(read({ ...empty, scores: {} }, { TH: { base: [], customers: [first] } }), ['td-open', 'td-up', 'td-all']); assert(run('PR.deck[1].html(0)').includes('only started saving scores today')); assert(!/undefined|NaN/.test(run('PR.deck[2].html(0)')));
 }

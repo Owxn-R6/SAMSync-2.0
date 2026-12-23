@@ -14,7 +14,7 @@
 //   ConnectionStrings__Default *  the PostgreSQL database shared with SAMSync. Needed for samsync. Without it, ORBIT saves to a file
 //   ConnectionStrings__Demo *     the separate demo database (made-up customers only). The admin console's live/demo switch picks which one ORBIT shows (DataMode.cs)
 //   AUTH_SIGNING_KEY *   needed for samsync: the same one SAMSync has
-//   AUTH_ACCEPT_LEGACY_SIGNATURES  set to false to stop accepting cookies signed the old way (see TokenKeys in SAMSync)
+//   AUTH_ACCEPT_LEGACY_SIGNATURES  set to true to still accept cookies signed the old way (see TokenKeys in SAMSync). Refused otherwise
 //   ORBIT_TENANT         needed for microsoft: Softcat's Microsoft tenant ID
 //   ORBIT_DATA           the folder for the saved file, when there's no database. CAREFUL: only one copy can use a file, so run one instance
 using System;
@@ -71,7 +71,7 @@ public static class OrbitWeb
         {
             ISavedWork work;
             if (saved) work = new PostgresWork(open = PostgresWork.Open(database)); else { held.Take(data); work = new FileWork(data); }
-            if (samsync) login = new SamSyncLogin(open, signingKey, !string.Equals(setting("AUTH_ACCEPT_LEGACY_SIGNATURES")?.Trim(), "false", StringComparison.OrdinalIgnoreCase));
+            if (samsync) login = new SamSyncLogin(open, signingKey, string.Equals(setting("AUTH_ACCEPT_LEGACY_SIGNATURES")?.Trim(), "true", StringComparison.OrdinalIgnoreCase));
             Func<ISavedWork, Npgsql.NpgsqlDataSource, OrbitStore> make = (saving, from) =>
             {
                 var made = new OrbitStore(saving, signIn, setting("ORBIT_FIRST_ADMIN")) { AdminSite = Https(setting("ORBIT_ADMIN_SITE")), SamSyncSite = Https(setting("ORBIT_SAMSYNC_SITE")) };
@@ -97,7 +97,7 @@ public static class OrbitWeb
             // Issue #91: scores the Snow Atlas readings the connector platform stored, every 15 minutes. Only once per reading
             if (open != null)
             {
-                var scorer = new OrbitEngine(engineFolder, Path.Combine(web, "data", "tech-health.json"));
+                var scorer = new OrbitEngine(engineFolder);
                 var stored = new Timer(_ =>
                 {
                     try { store.TakeStored(StoredReadings.Read(open), scorer.ScoreStored, DateTime.UtcNow); } catch (Exception) { }
@@ -174,7 +174,7 @@ public static class OrbitWeb
             var chosen = mode == DataMode.Live ? store : mode == DataMode.Demo ? demoStore : null;
             if (modes != null) c.Response.Headers[DataModeHeader] = mode ?? "unknown";
             string answer = chosen == null ? DataModeUnavailable
-                : await Task.Run(() => samsync ? WithSamSync(c, body, chosen, login) : chosen.Handle(body, (Visitor)c.Items["visitor"]));
+                : await Task.Run(() => samsync ? WithSamSync(c, body, chosen, login, chosen == demoStore ? demoOpen : open) : chosen.Handle(body, (Visitor)c.Items["visitor"]));
             c.Response.ContentType = "application/json; charset=utf-8"; await c.Response.WriteAsync(answer);
         });
         app.UseStaticFiles(new StaticFileOptions { FileProvider = new PhysicalFileProvider(web) });
@@ -187,8 +187,8 @@ public static class OrbitWeb
         catch (Exception) { return false; }
     }
 
-    // The same requests, with who's asking taken from SAMSync's cookie. Signing in and out are the two it handles itself
-    static string WithSamSync(HttpContext c, string body, OrbitStore store, SamSyncLogin login)
+    // The same requests, with who's asking taken from SAMSync's cookie. Signing in and out are the two it handles itself, and Source health (from, the database it reads)
+    static string WithSamSync(HttpContext c, string body, OrbitStore store, SamSyncLogin login, Npgsql.NpgsqlDataSource from)
     {
         try
         {
@@ -203,6 +203,13 @@ public static class OrbitWeb
                 string why, kind, fresh; bool done = login.ChangePassword(c.Request.Cookies[SamSyncLogin.Cookie], Json.Str(q, "old"), Json.Str(q, "pass"), out why, out kind, out fresh);
                 if (done) c.Response.Cookies.Append(SamSyncLogin.Cookie, fresh, rules);
                 return done ? "{\"ok\":true}" : Json.Write(new Dictionary<string, object> { { "ok", false }, { "code", kind }, { "error", why } });
+            }
+            // Source health: admins only, as everywhere else in ORBIT (role Admin, see Follow in OrbitStore.cs)
+            if (op == "sources")
+            {
+                var asking = login.Who(c.Request.Cookies[SamSyncLogin.Cookie]);
+                return asking == null ? "{\"ok\":false,\"code\":\"signin\",\"error\":\"You've been signed out. Sign in again.\"}"
+                    : asking.Role != "Admin" ? "{\"ok\":false,\"code\":\"denied\",\"error\":\"Only an ORBIT admin can do that.\"}" : SourceHealth.Read(from, DateTime.UtcNow);
             }
             if (op != "signin") return store.Handle(body, op == "status" ? null : login.Who(c.Request.Cookies[SamSyncLogin.Cookie]));
             // newPass is only sent when they're swapping a temporary password for their own (code "change" asks the page for it)

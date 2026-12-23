@@ -1,6 +1,6 @@
 // Signing in with a SAMSync email and password: the same accounts, the same rules and the same signed cookie as SAMSync itself.
 // It also brings their role and team from the admin console's Users page. What those let them do in ORBIT is decided in OrbitStore (Follow).
-// KEEP IN STEP with SAMSync's repository: SamSync.Api/Auth/SignedCookieAuthHandler.cs and SamSyncOrbit.SharedData/Auth/SessionCookieRules.cs (the cookie), SamSyncOrbit.SharedData/Auth/PasswordHashing.cs (passwords) and AuthController.cs (5 tries, 15 minutes)
+// KEEP IN STEP with SAMSync's repository: SamSyncOrbit.Auth/SessionCookie.cs and SamSyncOrbit.SharedData/Auth/SessionCookieRules.cs (the cookie), SamSyncOrbit.SharedData/Auth/PasswordHashing.cs (passwords) and AuthController.cs (5 tries, 15 minutes)
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -21,7 +21,7 @@ public sealed class SamSyncLogin
     readonly SemaphoreSlim busy = new SemaphoreSlim(4);   // checking a password is slow on purpose, so only a few at once
 
     // signingKey: AUTH_SIGNING_KEY, the same one SAMSync has. Anybody who has it can sign in as anybody, so it's kept as an Azure secret
-    public SamSyncLogin(NpgsqlDataSource data, string signingKey, bool acceptLegacy = true)
+    public SamSyncLogin(NpgsqlDataSource data, string signingKey, bool acceptLegacy = false)
     {
         if (string.IsNullOrWhiteSpace(signingKey) || signingKey.Length < 32) throw new InvalidOperationException("AUTH_SIGNING_KEY must be at least 32 characters");
         this.data = data; byte[] master = Encoding.UTF8.GetBytes(signingKey);
@@ -46,7 +46,7 @@ public sealed class SamSyncLogin
         // SAMSync's admins can view it as somebody else. ORBIT doesn't allow that: its log would name the wrong person
         if (Json.Str(d, "ImpersonatingUserId") != "" || !Guid.TryParse(Json.Str(d, "UserId"), out id)) return null;
         // 5 seconds of slack: the change is stamped with the database's clock, the cookie with this server's
-        // Issue #12: no cookie for a temporary password until it's changed. KEEP IN STEP with SamSync.Api/Auth/MustChangePasswordMiddleware.cs
+        // Issue #12: no cookie for a temporary password until it's changed. KEEP IN STEP with SamSyncOrbit.Auth/MustChangePasswordMiddleware.cs
         long issued = until - (long)(Json.Bool(d, "RememberMe") ? RememberedLasts : Lasts).TotalSeconds + 5;
         int version; int.TryParse(Json.Str(d, "SessionVersion"), NumberStyles.None, CultureInfo.InvariantCulture, out version);   // none means 0
         using (var ask = data.CreateCommand("SELECT u.email::text, u.full_name, u.app_role, u.team_name FROM shared.users u LEFT JOIN shared.local_credentials c ON c.user_id = u.id WHERE u.id = @id AND u.is_active AND u.archived_at IS NULL AND u.session_version = @version AND (c.user_id IS NULL OR (NOT c.must_change_password AND floor(extract(epoch FROM c.password_updated_at)) <= @issued))"))

@@ -42,7 +42,7 @@ jobs:
       - name: Restore
         run: dotnet restore SamSync.sln
       - name: Build
-        run: dotnet build SamSync.sln -c Release --no-restore
+        run: dotnet build SamSync.sln -c Release --no-restore -warnaserror
       - name: Test
         env:
           SAMSYNC_TEST_PG: Host=localhost;Username=postgres;Password=ci-only
@@ -119,7 +119,7 @@ jobs:
           CONNECTOR_ENCRYPTION_KEY: ci-placeholder-not-a-secret
           IMAGE_TAG: sha-0000000
         run: |
-          for f in infra/*.bicepparam infra/env/*.bicepparam; do
+          for f in infra/env/*.bicepparam; do
             echo "Building $f"
             bicep build-params "$f" --stdout > /dev/null
           done

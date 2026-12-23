@@ -26,17 +26,16 @@ const TEAM_TECHNICAL = { k: 'tech', n: 'SAM Technical', c: '#3aa0ff', c2: '#3b3b
 
   // Its list on Team actions: todo is what to act on, now is what's already moving
   actions() {
-    const all = TH ? TH.customers : [], sn = snCases(), open = sn.filter((k) => !REPLIED[k.number]);
+    const all = TH ? TH.customers : [], open = snCases();
     return {
       todo: [
         ['Reply', 'someone is waiting for us', [
-          ...sn.filter((k) => REPLIED[k.number]).map((k) => ({ ...caseRow(k), s: `ServiceNow ${k.number} · Customer replied`, when: REPLIED[k.number] + ' ago', who: ME.name, act: 1 })),
           ...CASES.filter((k) => k.src === 'Flexera' && k.you).map((k) => ({ c: k.cust, t: k.title, src: '#ff8a3d', s: `Flexera #${k.id} · Flexera is waiting`, when: k.age + ' ago', who: ME.name, act: 1 }))]],
         ['Pick up', 'cases with nobody on them', open.filter((k) => !k.assignedTo).sort((a, b) => (a.priority || '9').localeCompare(b.priority || '9')).map((k) => ({ ...caseRow(k), s: `ServiceNow ${k.number} · ${(k.priority || '').replace(/^\d - /, '')}` }))],
         // What ORBIT found out about its own cases: closed without working, or finished with but still open
         ['Check', 'closed, but the problem is still there', all.flatMap((x) => doneRaised(x.name).filter((k) => k.check === 'still').map((k) => ({ ...caseRow({ ...k, cust: x.name }), when: '', pill: ['Still there', 'r'] })))],
         ['Close', 'the problem has gone, but the case is open', all.flatMap((x) => openRaised(x.name).filter((k) => k.gone).map((k) => ({ ...caseRow({ ...k, cust: x.name }), when: '', pill: ['Fixed', 'g'] })))],
-        ['Implement', 'from SAMSync, where you work on the project', PROJ.filter((p) => !p.wait).sort((a, b) => (a.tasks.length - a.done) - (b.tasks.length - b.done)).map((p) => ({ c: p.c, t: nextTask(p), src: PLAT[p.p], s: p.scope, pill: [stage(p), ''], who: p.who }))],
+        ['Implement', 'from SAMSync, where you work on the project', PROJ.filter((p) => !p.wait).sort((a, b) => toGo(a) - toGo(b)).map((p) => ({ c: p.c, t: nextTask(p), src: PLAT[p.p], s: p.scope, pill: [stage(p), ''], who: p.who }))],
         // One row per customer, counting only problems that have a key and no case yet. The DUJ rows come first
         ['Raise', 'problems with no case yet, worst first', dujActions(false).concat(all.map((x) => { const c = find(x.name), n = c ? (x.fixes || []).filter((f) => f.level !== 'info' && f.key && !caseFor(c, f.key)).length : 0;
           return n && { c: x.name, t: `${n} problem${n === 1 ? '' : 's'} with no case`, score: x }; }).filter(Boolean))],
