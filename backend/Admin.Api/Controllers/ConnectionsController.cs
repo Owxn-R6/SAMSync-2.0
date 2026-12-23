@@ -195,6 +195,84 @@ public sealed partial class ConnectionsController(IServiceProvider services) : C
         return Created($"/api/connections/{entity.Id}", ToDto(entity, accountName));
     }
 
+    public sealed record CreateCustomerPayload(string? Name, string? ServiceNowAccountId);
+
+    /// <summary>
+    /// Issue #402: a new customer from the connection form. Always live, like everything in this console. Same rules and
+    /// audit as SAMSync's account create (name required, AccountCreated), and it refuses a second customer with the same
+    /// name or ServiceNow account ID, answering with that customer so the form can pick it instead.
+    /// </summary>
+    [HttpPost("customers")]
+    public async Task<IActionResult> CreateCustomer([FromBody] CreateCustomerPayload payload, CancellationToken ct)
+    {
+        var name = payload.Name?.Trim();
+        var snId = NullIfBlank(payload.ServiceNowAccountId);
+        if (string.IsNullOrEmpty(name)) return BadRequest(new { error = "Account name is required." });
+        if (name.Length > 200 || snId?.Length > 100)
+            return BadRequest(new { error = "The name must be 200 characters or fewer, the ServiceNow account ID 100 or fewer." });
+
+        var now = DateTimeOffset.UtcNow;
+        var entity = new SharedAccount
+        {
+            Id = Guid.NewGuid(),
+            Name = name,
+            ServicenowAccountId = snId,
+            CreatedAt = now,
+            CreatedByUserId = CurrentAdminId(),
+            UpdatedAt = now,
+            UpdatedByUserId = CurrentAdminId(),
+        };
+        var audit = new SharedAuditLog
+        {
+            Id = Guid.NewGuid(),
+            ActorUserId = CurrentAdminId(),
+            SourceApp = "admin",
+            Action = "AccountCreated",
+            EntitySchema = "shared",
+            EntityTable = "accounts",
+            EntityId = entity.Id,
+            DiffJson = JsonSerializer.Serialize(new { name, servicenowAccountId = snId }, JsonOptions),
+            OccurredAt = now,
+        };
+        var lower = name.ToLowerInvariant();
+        var created = new { id = entity.Id, name, code = (string?)null };
+
+        var db = services.GetService<PlatformDbContext>();
+        if (db is null)
+        {
+            var store = services.GetRequiredService<AdminInMemoryStore>();
+            lock (store.SyncRoot)
+            {
+                var same = store.Accounts.FirstOrDefault(a => a.Name.Trim().ToLowerInvariant() == lower || (snId != null && a.ServicenowAccountId == snId));
+                if (same is not null) return CustomerExists(same.Id, same.Name, same.SoftcatAcctCode, same.ServicenowAccountId == snId && snId != null);
+                store.Accounts.Add(new DemoAccountSummary(entity.Id, name, null, snId));
+                store.AuditLogs.Insert(0, audit);
+                return Created($"/api/connections/customers/{entity.Id}", created);
+            }
+        }
+
+        var existing = await db.Accounts.AsNoTracking()
+            .Where(a => a.ArchivedAt == null && (a.Name.Trim().ToLower() == lower || (snId != null && a.ServicenowAccountId == snId)))
+            .Select(a => new { a.Id, a.Name, a.SoftcatAcctCode, a.ServicenowAccountId })
+            .FirstOrDefaultAsync(ct);
+        if (existing is not null)
+            return CustomerExists(existing.Id, existing.Name, existing.SoftcatAcctCode, snId != null && existing.ServicenowAccountId == snId);
+
+        db.Accounts.Add(entity);
+        db.AuditLogs.Add(audit);
+        await db.SaveChangesAsync(ct);
+        return Created($"/api/connections/customers/{entity.Id}", created);
+    }
+
+    private ConflictObjectResult CustomerExists(Guid id, string name, string? code, bool sameServiceNowId)
+        => Conflict(new
+        {
+            error = sameServiceNowId
+                ? $"\"{name}\" already has that ServiceNow account ID."
+                : $"A customer called \"{name}\" already exists.",
+            account = new { id, name, code },
+        });
+
     [HttpPut("{id:guid}")]
     public async Task<IActionResult> Update(Guid id, [FromBody] SaveConnectionPayload payload, CancellationToken ct)
     {
@@ -666,6 +744,12 @@ public sealed partial class ConnectionsController(IServiceProvider services) : C
         }
         platformType = matchedPlatform;
 
+        if (payload.AccountId is null && NeedsCustomer(matchedPlatform, payload.IsSpeShared))
+        {
+            error = "Pick the customer this connection belongs to.";
+            return false;
+        }
+
         if (!TryValidateOutboundService(matchedPlatform, payload.BaseUrl, payload.TenantOrSiteKey, payload.Credentials, out error))
         {
             return false;
@@ -701,6 +785,12 @@ public sealed partial class ConnectionsController(IServiceProvider services) : C
 
         return true;
     }
+
+    // KEEP IN STEP with perCustomer in admin-frontend/src/pages/vendors.ts. An SLM ticked as SPE is shared by several customers.
+    private static readonly string[] CustomerOnlyPlatformTypes = ["SnowAtlas", "Xensam", "FlexeraOne", "FlexeraCCO", "SnowSLM"];
+
+    private static bool NeedsCustomer(string platformType, bool isSpeShared)
+        => CustomerOnlyPlatformTypes.Contains(platformType) && !(platformType == "SnowSLM" && isSpeShared);
 
     private static void ApplySecretMetadata(SharedPlatformConnection entity, ConnectorSecretMetadata meta, DateTimeOffset now)
     {
