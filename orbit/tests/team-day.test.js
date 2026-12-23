@@ -1,4 +1,4 @@
-// Checks Team Day's sums and slides (web/northstar/teams/sam-technical/team-day.js) with a stand-in for the page. build.ps1 runs it: node tests/team-day.test.js
+// Checks Team Day's sums and slides (team-day.js and team-day-samsync.js in web/northstar/teams/sam-technical) with a stand-in for the page. build.ps1 runs it: node tests/team-day.test.js
 const assert = require('assert'), fs = require('fs'), path = require('path'), vm = require('vm');
 
 const web = path.join(__dirname, '..', 'web', 'northstar'), E = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])), lvl = (s) => (s >= 75 ? 'g' : s >= 50 ? 'a' : 'r');
@@ -12,7 +12,7 @@ const page = {
   wm: () => '<span class="wm">ORBIT</span>', P_SRC: SRC, psHead: (a, b, more = '') => `<header>${a}<h2>${b}</h2>${more}</header>`, arc: (mid, r, k, v) => `<g class="${k}" data-v="${v}"></g>`, window: { addEventListener() {} }, prWho: (n) => (page.PR.anon ? 'Customer A' : E(n)), prEngPlat: () => 'Snow Atlas', engOf: () => ({ score: 71 }), engPast: () => ({ week: 70, month: 66 }),
 };
 vm.createContext(page);
-for (const f of ['pages/customer/trail.js', 'teams/sam-technical/team-day.js']) vm.runInContext(fs.readFileSync(path.join(web, f), 'utf8'), page, { filename: f });
+for (const f of ['pages/customer/trail.js', 'teams/sam-technical/team-day.js', 'teams/sam-technical/team-day-samsync.js']) vm.runInContext(fs.readFileSync(path.join(web, f), 'utf8'), page, { filename: f });
 const run = (code, more) => { Object.assign(page, more); return JSON.parse(JSON.stringify(vm.runInContext(code, page) ?? null)); }, today = '2026-12-22', eq = assert.deepStrictEqual;
 const sums = (list, m, t = today) => run('tdScores(l0, m0, t0)', { l0: list, m0: m, t0: t }), cases = (rows, m, t = today) => run('tdCases(l0, m0, t0)', { l0: rows, m0: m, t0: t }), who = (n, ...days) => ({ n, days: days.map(([d, s]) => ({ d, s })) });
 
@@ -69,6 +69,8 @@ eq(run('tdNew(l0, 6, t0)', { l0: [{ n: 'B', on: '2026-06-22' }, { n: 'A', on: '2
 
 /* ---------- which slides there are ---------- */
 const read = (r, more) => { Object.assign(page, more); run('TD.d = tdRead(r0), TD.miss = "", 1', { r0: r }); return run('PR.deck = tdDeck(), PR.deck.map((s) => s.k)'); }, now = run('ukDate.format(new Date())'), ago = (n) => run('dayOn(dayNo(t0) - n0)', { t0: now, n0: n });
+// A story with every slide in it that doesn't stand in for another, so each one is checked whichever version is showing. The three versions themselves are checked further down
+vm.runInContext("TD_STORY[0] = ['td-how', 'td-found', 'td-orbit', 'td-kinds', 'td-tide', 'td-cust', 'td-health', 'td-story', 'td-first', 'td-built', 'td-back', 'td-next'], TD.v = 0", page);
 const all = ['td-open', 'td-how', 'td-found', 'td-orbit', 'td-kinds', 'td-tide', 'td-cust', 'td-health', 'td-story', 'td-first', 'td-built', 'td-back', 'td-next', 'td-all'], empty = { scores: {}, raised: [], cases: null, projects: null, undated: 0 };
 const html = (k) => run('tdDeck().find((s) => s.k === k0).html(0)', { k0: k }), out = () => run('tdOut(TD.d)'), why = (name) => (out().find((x) => x.names.includes(name)) || {}).why, has = (k) => run('tdDeck().map((s) => s.k)').includes(k);
 page.NEWS = [{ id: `${ago(2)}-01-new`, title: 'Newest' }, { id: `${ago(40)}-01-mid`, title: 'Middle' }, { id: `${ago(400)}-01-old`, title: 'Too old' }];
@@ -86,6 +88,24 @@ eq(read(empty), all, 'the sample tells the whole story'); eq(out(), [], 'with no
 { // Another period keeps them on the same slide, or the nearest one before it when that one isn't in the new period
   eq(run('PR.deck = tdDeck(), PR.i = 8, tdPick(3), [TD.m, PR.deck[PR.i].k]'), [3, 'td-story']); run('tdPick(6), 1');
   run('TD.d.first = TD.d.first.filter((x) => x.on < dayOn(dayNo(TD.d.today) - 200)), TD.m = 12, PR.deck = tdDeck(), PR.i = PR.deck.findIndex((x) => x.k === "td-first"), 1'); eq(run('tdPick(3), PR.deck[PR.i].k'), 'td-story'); run('TD.m = 6, 1');
+}
+{ // The three ways of telling it: each has a slide about SAMSync, says whose every number is, and none is longer than the 14 slides there were before SAMSync went in
+  const want = { 1: ['td-open', 'td-how', 'td-found', 'td-tide', 'td-kinds', 'td-sync', 'td-cust', 'td-first', 'td-health', 'td-story', 'td-built', 'td-back', 'td-next', 'td-all'], 2: ['td-open', 'td-sides', 'td-how', 'td-cases', 'td-tide', 'td-done', 'td-health', 'td-story', 'td-back', 'td-next', 'td-all'], 3: ['td-open', 'td-path', 'td-first', 'td-built', 'td-found', 'td-kinds', 'td-cust', 'td-health', 'td-story', 'td-back', 'td-next', 'td-all'] };
+  const real = ['td-how', 'td-sync', 'td-sides', 'td-path', 'td-built', 'td-next']; read(empty); const sums = run('tdSums(TD.d)');
+  for (const v of [1, 2, 3]) { run('TD.v = v0, TD.m = 6, 1', { v0: v }); eq(run('tdDeck().map((s) => s.k)'), want[v]); assert(want[v].length <= 14); eq(out(), []);
+    for (const m of [3, 6, 9, 12]) for (const anon of [false, true]) { page.PR.anon = anon; run('TD.m = m0, 1', { m0: m }); // both halves of every slide that has two
+      run('tdDeck().flatMap((s) => Array.from({ length: s.steps }, (_, i) => [s.k, i, s.html(i)]))').forEach(([k, i, h]) => { const at = `${v}, ${k} ${i}, ${m} months`; assert(!/undefined|NaN|\bnull\b|\[object|Invalid Date|Infinity/.test(h), `${at}: nothing is missing`); if (anon) assert(!names.some((n) => h.includes(n)), `${at}: names are hidden`);
+        assert.strictEqual(h.includes('Sample data'), !real.includes(k), `${at}: a slide with a made-up number says so, and only those`); if (!real.includes(k) && !['td-open', 'td-all'].includes(k)) assert(h.includes('class="td-by"'), `${at}: it says whose it is`); }); }
+    page.PR.anon = false; run('TD.m = 6, 1'); const end = html('td-all'); assert(end.includes('customers\' cases closed, all in SAMSync') && end.includes('td-mk s') && end.includes('td-mk o'), 'the finish has both of them in it'); assert.strictEqual((end.match(/data-prgo/g) || []).length, 4);
+    assert(!/undefined|NaN/.test(run('tdDeck()[0].html(1)')) && run('tdDeck()[0].html(1)').includes(`tdj how${v}`) && run('tdDeck()[0].steps') === 2, 'the second half of the first slide is the two logos'); }
+  run('TD.v = 2, 1'); assert(html('td-cases').includes(`data-count="${sums.cust.raised}"`) && html('td-cases').includes(`data-count="${sums.orbit.raised}"`) && html('td-done').includes(`data-count="${sums.kinds.gone}"`)); run('TD.v = 1, 1'); eq(run('TD_SYNC.length'), 6);
+  // A slide that needs both of them gives way to whichever there is
+  const few = { ...empty, cases: Array.from({ length: 12 }, (_, i) => [ago(i * 5), i ? ago(i * 5 - 1) : '']) }; read(few, { SAMFEED: { customers: [] }, TH: { base: demo, customers: [] } }); run('TD.v = 2, 1'); eq(run('tdDeck().map((s) => s.k)'), ['td-open', 'td-sides', 'td-how', 'td-cust', 'td-next', 'td-all']); assert(why('cases ORBIT raised') && why('new implementations') && why('problems ORBIT found'));
+  Object.assign(page, { SAMFEED: null, TH: { base: demo, customers: [demo[2]] } }); read(empty); run('TD.v = 0, 1'); assert.strictEqual(vm.runInContext('TD.clean', page), false, 'made-up numbers always say so, unless somebody is only looking at the design');
+}
+{ // SAMSync's logo here is SAMSync's own. KEEP IN STEP: frontend/src/components/SamSyncLogo.tsx
+  const logo = fs.readFileSync(path.join(__dirname, '..', '..', 'frontend/src/components/SamSyncLogo.tsx'), 'utf8'); ['M 7 17.5 V 11 A 4 4 0 0 1 11 7 H 17.5', 'M 33 22.5 V 29 A 4 4 0 0 1 29 33 H 22.5', 'x="21.5" y="6" width="12.5" height="12.5" rx="6.25"', 'x="6" y="21.5" width="12.5" height="12.5" rx="3.2"'].forEach((p) => assert(logo.includes(p) && run('tdSync40').includes(p), p));
+  const css = fs.readFileSync(path.join(web, 'teams/sam-technical/styles/team-day-samsync.css'), 'utf8'); assert(!/backdrop-filter|blur\(/.test(css), 'nothing that made an ordinary laptop lag'); for (const [, frames] of css.matchAll(/@keyframes [\w-]+ \{((?:[^{}]|\{[^{}]*\})*)\}/g)) assert(!/[{;]\s*(?!transform|opacity|animation-timing-function)[a-z-]+:/.test(frames), 'only moves and fades: ' + frames.slice(0, 80));
 }
 { // Next to SAMSync: only what's real, and it says what was left out and why
   const team = [1, 2, 3, 4, 5, 6].map((i) => ({ name: `Real ${i} Ltd`, score: 60 + i })), feed = { SAMFEED: { customers: [] }, TH: { base: demo, customers: team.concat(demo[2]) } }, scoresOf = { 'Contoso Ltd': [{ d: ago(200), s: 1 }] }; team.forEach((x, i) => { scoresOf[x.name] = [{ d: ago(200), s: 30 + i }, { d: ago(90), s: 50 }]; });
@@ -125,8 +145,8 @@ eq(read(empty), all, 'the sample tells the whole story'); eq(out(), [], 'with no
 }
 { // What we've built: every tool on How ORBIT works, and one that doesn't send anything yet says so.
   eq(run('tdBuilt(3, t0)', { t0: now }), { n: 2, since: '' }); eq(run('tdBuilt(3, t0)', { t0: now, NEWS: page.NEWS.slice(0, 2) }).since, ago(40), 'it says when the list began, when that is inside the period'); assert.strictEqual(run('tdBuilt(3, t0)', { t0: now, NEWS: [] }).n, 0);
-  const h = run('tdMadeIt({ n: 30, since: "" })'), many = (s, re) => (s.match(re) || []).length, on = SRC.filter((s) => !s[4]).length; assert(SRC.length >= 9 && on >= 3 && SRC.every((s) => h.includes(`<b>${E(s[1])}</b>`)), 'every tool is on it'); assert(h.includes('<h2>Every tool we use. One picture.<em>A better service for every customer.</em></h2>'), 'and what it is for');
-  eq([many(h, /<small>Coming<\/small>/g), many(h, /class="go"/g), many(h, /<path class=""/g), many(h, /<path class="soon"/g)], [SRC.length - on, on, on, SRC.length - on], 'only a tool that sends data is lit, and the others say Coming');
+  const h = run('tdMadeIt({ n: 30, since: "" })'), many = (s, re) => (s.match(re) || []).length, tools = SRC.filter((s) => s[1] !== 'SAMSync'), on = tools.filter((s) => !s[4]).length; assert(tools.length === SRC.length - 1 && tools.length >= 8 && on >= 2 && tools.every((s) => h.includes(`<b>${E(s[1])}</b>`)), 'every tool is on it'); assert(h.includes('<h2>Every tool we use. One picture.<em>A better service for every customer.</em></h2>'), 'and what it is for');
+  eq([many(h, /<small>Coming<\/small>/g), many(h, /class="go"/g), many(h, /<path class=""/g), many(h, /<path class="soon"/g)], [tools.length - on, on, on, tools.length - on], 'only a tool that sends data is lit, and the others say Coming');
   const lit = run('tdMadeIt({ n: 0, since: "" })', { P_SRC: SRC.map((s) => s.slice(0, 4)) }); assert(!lit.includes('Coming') && !lit.includes('improvement'), 'nothing says Coming once they all do, and no count of nothing'); page.P_SRC = SRC;
   const end = (n) => run('tdAll({ found: { us: 0 }, orbit: {}, built: { n: n0 }, cust: {}, first: [] }, [{ k: "td-built" }])', { n0: n }); assert(end(4).includes('improvements we built into ORBIT') && !end(0).includes('improvements we built'), 'and the finish never says 0 improvements');
 }
@@ -160,7 +180,7 @@ eq([[0, 0], [0, 9], [9, 9], [499, 500], [1, 500], [48, 53]].map(([a, b]) => run(
 }
 { // The light behind the slides is the team's own: its colours, shape and speed from Team colours
   const mood = (k) => run('PR.deck = [{ k: k0 }], PR.i = 0, tdMood()', { k0: k, teamOf: () => ({ c: '#111111', c2: '#222222', fl: 2, sp: 2 }), LIGHT: { a: '#a', b: '#b' }, LIGHT_HEALTH: { g: ['#g1', '#g2'] }, LIGHT_SHAPES: [['Folds', [1, 1]], ['Silk', [2, 2]], ['Waves', [3, 3]]], LIGHT_MOVES: [['Still', 0], ['Calm', 1], ['Lively', 3]] });
-  const m = mood('td-cust'); eq([m.a, m.b, m.fr, m.mv], ['#111111', '#222222', [3, 3], 3]); eq([mood('td-health').a, mood('td-found').a, mood('td-found').mv], ['#g1', '#a', 3]);
+  const m = mood('td-next'), sam = mood('td-cust'); eq([m.a, m.b, m.fr, m.mv], ['#111111', '#222222', [3, 3], 3]); eq([sam.a, sam.b, sam.mv], ['#7d4dff', '#e052b3', 3], "SAMSync's own colours behind its slides, at the team's speed"); eq([mood('td-health').a, mood('td-found').a, mood('td-found').mv], ['#g1', '#a', 3]);
 }
 { // A light for every case. Past 300, each stands for several, and it says so
   const lit = (us, them, blank) => { const h = run('tdLights(f0)', { f0: { all: us + them + blank, us, them, blank } }), n = (k) => (h.match(new RegExp(`<circle class="${k}"`, 'g')) || []).length; return [n('us'), n('them'), n('blank'), (h.match(/Each light is [^.]*/) || [])[0]]; };
@@ -168,5 +188,5 @@ eq([[0, 0], [0, 9], [9, 9], [499, 500], [1, 500], [48, 53]].map(([a, b]) => run(
 }
 // Nothing but its own buttons and the keys changes the slide
 const present = fs.readFileSync(path.join(web, 'teams/sam-technical/present.js'), 'utf8'), day = fs.readFileSync(path.join(web, 'teams/sam-technical/team-day.js'), 'utf8');
-assert(present.includes("if (t.closest('#prstage') && !PR.day) prNext();") && !/setInterval|setTimeout/.test(day), 'clicking the slide does nothing, and nothing moves by itself');
+assert(present.includes("if (t.closest('#prstage') && !PR.day) prNext();") && !/setInterval|setTimeout/.test(day + fs.readFileSync(path.join(web, 'teams/sam-technical/team-day-samsync.js'), 'utf8')), 'clicking the slide does nothing, and nothing moves by itself');
 console.log('Team Day checks passed');
