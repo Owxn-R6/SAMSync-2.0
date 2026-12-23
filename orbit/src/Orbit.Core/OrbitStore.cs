@@ -168,7 +168,13 @@ public class OrbitStore
         {
             string seen = Str(q, "seen");
             if (!Regex.IsMatch(seen, @"\A\d{4}-\d{2}-\d{2}(-[a-z0-9]+){0,6}\z") || seen.Length > 60) throw new Refused("bad", "That request wasn't understood.");
-            if (string.CompareOrdinal(seen, Str(me, "newsSeen")) > 0) { me["newsSeen"] = seen; Commit(false); }   // never goes backwards, so an old tab can't undo it
+            if (string.CompareOrdinal(seen, Str(me, "newsSeen")) > 0)   // never goes backwards, so an old tab can't undo it
+            {
+                me["newsSeen"] = seen;
+                // Next to SAMSync it's kept with their SAMSync preferences, as people aren't kept here
+                if (newsSeen != null && FromSamSync(Str(me, "msId"))) { newsSeen[Str(me, "msId")] = seen; done.Add(new Done { Who = Str(me, "msId"), NewsSeen = seen }); }
+                Commit(false);
+            }
             a["me"] = Me(me); return;
         }
 
@@ -214,9 +220,10 @@ public class OrbitStore
             {
                 p = new Dictionary<string, object> { { "id", Guid.NewGuid().ToString("N") }, { "mustChange", false }, { "created", Now() } };
                 p["msId"] = v.Id; Follow(p, v); People.Add(p);
-                Log(p, "OrbitFirstOpened", "Opened ORBIT for the first time");
+                if (legacy == null) Log(p, "OrbitFirstOpened", "Opened ORBIT for the first time");   // with ORBIT's own tables people aren't kept, so it would say so after every restart
             }
             p["msId"] = v.Id; Follow(p, v);
+            object seen; if (newsSeen != null && newsSeen.TryGetValue(v.Id, out seen) && string.CompareOrdinal(seen as string, Str(p, "newsSeen")) > 0) p["newsSeen"] = seen;
             foreach (var x in People) if (x != p && Str(x, "user") == email) x["user"] = "";   // the email has moved to somebody new
         }
         if (p == null && People.Count == 0 && firstAdmin != "" && email == firstAdmin)
@@ -475,6 +482,14 @@ public class OrbitStore
         // Next to SAMSync these go in its tables, saved together with the log line (issue #24). Removing a customer never removes SAMSync's
         var shared = theirs ? ToShared(store, value) : null;
         if (shared != null) done[done.Count - 1].Shared = shared;
+        // Next to SAMSync with db/060, ORBIT's own per-customer work goes in its tables by account, with the log line. A new target rescores what SAMSync shows too
+        if (legacy != null && (store == "rules" || store == "logos" || store == "service"))
+        {
+            var h = store == "rules" ? Json.Dict(Bag(data, "health"), key) : null;
+            done[done.Count - 1].Own = new OwnChange { Store = store, Value = value == null ? null : Json.Write(value), Health = h == null ? null : Json.Write(h) };
+        }
+        // Team colours aren't about a customer: all of them go in their own row
+        if (legacy != null && store == "looks") done[done.Count - 1].Own = new OwnChange { Store = store, Value = Json.Write(Bag(data, "looks")) };
         Commit(true);
         if (shared != null && SamSync != null) SamSync.Read();   // so the pages see it now, not at the next 5-minute read
         // The version before and after, so the page can tell whether somebody else saved in between
@@ -747,28 +762,30 @@ public class OrbitStore
     public int TakeStored(IList<StoredReading> readings, Func<IDictionary<string, Dictionary<string, object>>, DateTime, Dictionary<string, Dictionary<string, object>>> score, DateTime utc)
     {
         if (readings == null || score == null) return 0;
-        // One per customer name: two SAMSync accounts with the same name would otherwise fight over one score
+        // One per SAMSync account, so two with the same name each get their own score (issue #24). Readings with no account (tests, a PC) go by name
+        Func<StoredReading, string> keyOf = r => string.IsNullOrWhiteSpace(r.AccountId) ? r.Name.Trim() : r.AccountId;
         var latest = readings.Where(r => r != null && !string.IsNullOrWhiteSpace(r.Name) && r.Reading != null)
-            .GroupBy(r => r.Name.Trim(), StringComparer.Ordinal).Select(g => g.OrderByDescending(r => r.CheckedAt).First()).ToList();
+            .GroupBy(keyOf, StringComparer.Ordinal).Select(g => g.OrderByDescending(r => r.CheckedAt).First()).ToList();
         if (latest.Count == 0) return 0;
         lock (gate)
         {
             if (broken != null) return 0;
             var taken = Bag(db, "stored");
-            var fresh = latest.Where(r => Str(taken, r.Name.Trim()) != r.CheckId).ToList();
+            var fresh = latest.Where(r => Str(taken, keyOf(r)) != r.CheckId).ToList();
             if (fresh.Count == 0) return 0;
             // Everyone's go in, not only the new ones, so agent versions are judged across the whole fleet
-            var scores = score(latest.ToDictionary(r => r.Name.Trim(), r => r.Reading, StringComparer.Ordinal), utc);
+            var scores = score(latest.ToDictionary(keyOf, r => r.Reading, StringComparer.Ordinal), utc);
             var health = Bag((Dictionary<string, object>)db["data"], "health");
             int n = 0;
             foreach (var r in fresh)
             {
-                string name = r.Name.Trim(); taken[name] = r.CheckId;
+                string name = r.Name.Trim(); taken[keyOf(r)] = r.CheckId;
                 Dictionary<string, object> h; object had;
-                if (scores == null || !scores.TryGetValue(name, out h) || h == null) continue;   // nothing worth scoring: the last good score stays
+                if (scores == null || !scores.TryGetValue(keyOf(r), out h) || h == null) continue;   // nothing worth scoring: the last good score stays
+                h["name"] = name;
                 if (health.TryGetValue(name, out had) && had is Dictionary<string, object> && Date((Dictionary<string, object>)had, "checkedAt") > r.CheckedAt) continue;
                 h["checkedAt"] = r.CheckedAt.ToUniversalTime().ToString("o"); h["from"] = "stored";
-                Keep(name, h, r.CheckedAt.ToUniversalTime()); n++;
+                Keep(name, h, r.CheckedAt.ToUniversalTime(), r.AccountId); n++;
             }
             Commit(n > 0);
             return n;
@@ -777,10 +794,14 @@ public class OrbitStore
 
     // The only place a new reading's health is saved. The history keeps the reading's own score, so a changed target never looks like a change at the customer.
     // What's shown is scored with the customer's own rules (TechHealth.Rescore)
-    void Keep(string name, Dictionary<string, object> health, DateTime when)
+    // Next to SAMSync it also goes on the account's row for the day (db/060), saved with everything else at the next Commit
+    void Keep(string name, Dictionary<string, object> health, DateTime when, string account = null)
     {
         var data = (Dictionary<string, object>)db["data"];
-        Trend(name, health, when); Bag(data, "health")[name] = TechHealth.Rescore(health, Json.Dict(Bag(data, "rules"), name));
+        Trend(name, health, when); var shown = TechHealth.Rescore(health, Json.Dict(Bag(data, "rules"), name)); Bag(data, "health")[name] = shown;
+        Guid id; object score;
+        if (legacy != null && Guid.TryParse(account, out id))
+            done.Add(new Done { Score = new Score { Account = id, Day = TimeZoneInfo.ConvertTimeFromUtc(when, Uk).Date, Value = health.TryGetValue("score", out score) && score is int ? (int?)score : null, Health = Json.Write(shown) } });
     }
 
     // One score per customer per UK day, kept for a year (15 Dec 2026). The trend is the change since about a week ago.
@@ -858,7 +879,7 @@ public class OrbitStore
         {
             db = new Dictionary<string, object>();
             db["version"] = 1; db["rev"] = 1; db["people"] = new ArrayList(); db["data"] = new Dictionary<string, object>(); db["log"] = new ArrayList();
-            return;
+            Overlay(); return;
         }
         foreach (string text in saved)
         {
@@ -870,18 +891,57 @@ public class OrbitStore
                 foreach (Dictionary<string, object> p in (ArrayList)d["people"]) if (Str(p, "id") == "") throw new InvalidDataException();
                 // ORBIT once connected to Snow Atlas itself: what it kept for that, locked keys included, goes at the next save
                 d.Remove("conns"); d.Remove("morning"); d.Remove("seeded");
-                db = d; return;
+                db = d; Overlay(); return;
             }
             catch (Exception) { }
         }
         broken = "ORBIT can't read its saved information, so it has stopped to keep it safe. Don't delete anything: ask whoever looks after ORBIT.";
     }
 
+    // Next to SAMSync, health and history come from ORBIT's own tables, by account (db/060), under each account's name today. legacy holds the saved work's
+    // own copy, which is written back as it was, untouched, for one release: the way back. Null on a PC, or before db/060 has run
+    // Keys are "data.<store>" for data's, otherwise the saved work's own. Review packs come from shared.document_snapshots, team colours from their own
+    // orbit.configurations row, and next to SAMSync people aren't kept here at all: they're who SAMSync says, each time they come in (F4)
+    Dictionary<string, object> legacy;
+    Dictionary<string, object> newsSeen;   // What's New, by SAMSync person: shared.user_preferences
+    static readonly string[] Owns = { "health", "rules", "logos", "service", "looks" };
+    void Overlay()
+    {
+        legacy = null; newsSeen = null;
+        var owned = work is IOwnedTables ? ((IOwnedTables)work).ReadOwned() : null;
+        if (owned == null) return;
+        var data = (Dictionary<string, object>)db["data"]; object v;
+        legacy = new Dictionary<string, object>();
+        Action<Dictionary<string, object>, string, string, object> take = (into, key, said, now) => { object was; legacy[said] = into.TryGetValue(key, out was) ? was : null; into[key] = now; };
+        take(db, "history", "history", owned["history"]);
+        foreach (var k in Owns) if (owned.TryGetValue(k, out v)) take(data, k, "data." + k, v);
+        if (owned.TryGetValue("packs", out v))
+        {
+            // A customer with none filed there keeps the saved work's: packs from before, or ones that couldn't be filed
+            var full = Bag(db, "packs").Where(x => !((Dictionary<string, object>)v).ContainsKey(x.Key)).Concat((Dictionary<string, object>)v)
+                .ToDictionary(x => x.Key, x => (object)Json.List(x.Value).Take(KeepPacks).ToList());
+            take(db, "packs", "packs", full); take(data, "packs", "data.packs", full.ToDictionary(x => x.Key, x => (object)((List<Dictionary<string, object>>)x.Value).Select(ReviewPack.Short).ToList()));
+        }
+        if (Console) legacy["people"] = Json.Read(Json.Write(db["people"]));
+        newsSeen = owned.TryGetValue("news", out v) ? (Dictionary<string, object>)v : null;
+    }
+    // What's saved: everything, with the saved work's own copies put back as they were
+    Dictionary<string, object> AsSaved()
+    {
+        var saved = new Dictionary<string, object>(db); var data = new Dictionary<string, object>((Dictionary<string, object>)db["data"]); saved["data"] = data;
+        foreach (var x in legacy)
+        {
+            var into = x.Key.StartsWith("data.", StringComparison.Ordinal) ? data : saved; string key = x.Key.StartsWith("data.", StringComparison.Ordinal) ? x.Key.Substring(5) : x.Key;
+            into.Remove(key); if (x.Value != null) into[key] = x.Value;
+        }
+        return saved;
+    }
+
     // Saves everything. true when the shared work changed, so everyone's page fetches it. false for sign-ins and people
     void Commit(bool dataChanged)
     {
         if (dataChanged) db["rev"] = Rev + 1;
-        try { work.Write(Json.Write(db), done); done.Clear(); }
+        try { work.Write(Json.Write(legacy == null ? db : AsSaved()), done); done.Clear(); }
         catch (Exception e)
         {
             done.Clear(); Load();   // forget the change that couldn't be saved, so the screen and what's saved agree
