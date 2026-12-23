@@ -159,6 +159,9 @@ public interface ISamSyncRepository
 
     Task<IReadOnlyList<AppUser>> GetUsersAsync(CancellationToken ct = default);
 
+    /// <summary>Issue #181: a change counter per list the app reloads, so it only fetches lists that changed. Null when unknown.</summary>
+    Task<IReadOnlyDictionary<string, long>?> GetDataVersionsAsync(CancellationToken ct = default);
+
     Task<IReadOnlyList<TimelineNote>> GetNotesAsync(string? entityType, string? entityId, CancellationToken ct = default);
     Task<TimelineNote> CreateNoteAsync(TimelineNote note, string actorEmail, CancellationToken ct = default);
     Task<NoteDeleteResult> DeleteNoteAsync(string id, string actorEmail, bool canDeleteAny, CancellationToken ct = default);

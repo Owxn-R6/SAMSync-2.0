@@ -563,6 +563,10 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
     public Task<IReadOnlyList<AppUser>> GetUsersAsync(CancellationToken ct = default)
         => Task.FromResult<IReadOnlyList<AppUser>>(store.Users);
 
+    // Unknown here, so the app falls back to revalidating every list
+    public Task<IReadOnlyDictionary<string, long>?> GetDataVersionsAsync(CancellationToken ct = default)
+        => Task.FromResult<IReadOnlyDictionary<string, long>?>(null);
+
     public Task<IReadOnlyList<TimelineNote>> GetNotesAsync(string? entityType, string? entityId, CancellationToken ct = default)
     {
         IEnumerable<TimelineNote> query = store.Notes;

@@ -13,7 +13,8 @@ public static class RulePreview
 {
     private const int Shown = 20;
 
-    public static async Task<IReadOnlyList<PreviewStep>> RunAsync(PlatformDbContext db, PlatformAutomationRule rule, CancellationToken ct)
+    public static async Task<IReadOnlyList<PreviewStep>> RunAsync(PlatformDbContext db, PlatformAutomationRule rule, CancellationToken ct,
+        RuleSubject? subject = null)
     {
         var steps = new List<PreviewStep>();
         var names = await RuleRecords.AccountNamesAsync(db, ct);
@@ -94,11 +95,26 @@ public static class RulePreview
                     var roles = action.TryGetProperty("roles", out var r) && r.ValueKind == JsonValueKind.Array && r.GetArrayLength() > 0
                         ? string.Join(", ", r.EnumerateArray().Select(x => x.ToString()))
                         : "Admin, Lead";
-                    var audience = Text(action, "audience")?.ToLowerInvariant() == "all" ? "everyone" : roles;
+                    var audience = Text(action, "audience")?.ToLowerInvariant() switch
+                    {
+                        "all" => "everyone",
+                        "user" => Guid.TryParse(Text(action, "userId"), out var userId)
+                            && await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId, ct) is { } user ? user.FullName : "a person who no longer exists",
+                        "owner" => subject is null ? "the record's owner"
+                            : (await RuleActions.OwnerOfAsync(db, subject, ct))?.FullName ?? "nobody (the record has no owner)",
+                        _ => roles
+                    };
                     Add(type, $"Would notify {audience}: {Text(action, "title") ?? rule.Name}",
                         [Text(action, "message") ?? $"Automation rule '{rule.Name}' executed."]);
                     break;
                 }
+                case "create_task" or "set_field" or "add_note" or "escalate" or "flag_hot":
+                    // A dry run never publishes, so it needs no bus
+                    Add(type, (await RuleActions.RunAsync(db, null!, rule, action, subject, dryRun: true, ct)).Summary);
+                    break;
+                case "send_email" or "call_webhook":
+                    Add(type, (await RuleOutsideActions.RunAsync(db, null!, null, rule, Guid.Empty, action, subject, dryRun: true, ct)).Summary);
+                    break;
                 case "sync_watermark":
                     Add(type, "Would update a sync watermark.");
                     break;

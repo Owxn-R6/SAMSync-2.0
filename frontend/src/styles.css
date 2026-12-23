@@ -3444,6 +3444,11 @@ table.data-table tbody tr:focus-within {
   overflow: hidden;
 }
 
+/* A tooltip never shows for the keyboard, so a focused chip shows its whole text instead */
+.cal-chip:focus-visible .cal-chip-text {
+  -webkit-line-clamp: unset;
+}
+
 .cal-more-btn {
   border: 0;
   background: transparent;
@@ -3554,9 +3559,14 @@ table.data-table tbody tr:focus-within {
   align-items: start;
 }
 
-@media (max-width: 1080px) {
+/* Side by side, the customer table needs about 820px, so it stacks below the rules until the screen is wide enough */
+@media (max-width: 1599px) {
   .cal-admin-layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cal-admin-layout .cal-rules-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
   }
 }
 
