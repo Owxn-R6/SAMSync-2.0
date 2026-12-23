@@ -10,6 +10,7 @@ document.addEventListener('click', (e) => { const b = e.target.closest && e.targ
 new MutationObserver(() => {
   const top = document.querySelector('#present.td .pr-top'); if (!top) return;
   let s = top.querySelector('.td-vers'); if (!s) { s = document.createElement('div'); s.className = 'seg td-vers'; s.innerHTML = Object.entries(TD_PICKS).map(([v, t]) => `<button data-tdv="${v}" title="${t}">${v}.<span> ${t}</span></button>`).join(''); top.querySelector('.td-for').before(s); }
+  const name = `Version ${TD.v}: ${TD_PICKS[TD.v]}${BESIDE_SAMSYNC || SAMFEED ? ', live numbers' : ''}`; if (document.title !== name) document.title = name; // so the browser tabs can be told apart
   s.querySelectorAll('button').forEach((b) => { const on = +b.dataset.tdv === TD.v; if (b.classList.contains('on') !== on) b.classList.toggle('on', on); });
 }).observe(document.body, { childList: true, subtree: true });
 if (TD_ASKED) { const t = setInterval(() => { if (S.in && TH && TH.customers.length) { clearInterval(t); setTimeout(() => openPresent('day'), 900); } }, 200); }
