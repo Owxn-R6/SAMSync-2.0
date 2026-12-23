@@ -25,7 +25,7 @@ Written 22 December 2026 from the repository and open issues. Nothing in Azure w
 
 ### What exists
 
-- `infra/main.bicep` already describes most of the platform: apps including ORBIT, the Admin console and n8n, identities, PostgreSQL with live and demo databases, Storage, the connector poller job, monitoring (`monitoring.bicep`), and optional Key Vault. (The unused Application Insights, ACR and Service Bus were removed from Bicep in #351; add them back when the plan below needs them.)
+- `infra/main.bicep` already describes most of the platform: apps including ORBIT and the Admin console (n8n has been removed), identities, PostgreSQL with live and demo databases, Storage, the connector poller job, monitoring (`monitoring.bicep`), and optional Key Vault. (The unused Application Insights, ACR and Service Bus were removed from Bicep in #351; add them back when the plan below needs them.)
 - `infra/env/dev|test|prod.bicepparam`, used by `infra/deploy.ps1`, the only deploy path. The old `dev-free` and `enterprise` profiles were deleted (#352).
 - Imperative scripts beside Bicep: `deploy-orbit-dev`, `add-flexera-cases-job-dev`, `add-flexera-release-notes-job-dev`, `add-ai-summaries-dev`, `set-work-hours-dev`, `rollback-dev` (all `.ps1`).
 - `db/apply-db.ps1` applies numbered scripts and records them in `public.schema_migrations`.

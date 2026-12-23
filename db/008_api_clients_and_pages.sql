@@ -1,4 +1,4 @@
-﻿-- =============================================================================
+-- =============================================================================
 -- 008_api_clients_and_pages.sql
 -- Adds shared.api_clients (Admin-managed service Client ID / Secret instances
 -- with per-resource permissions) and samsync.page_overrides / custom_pages

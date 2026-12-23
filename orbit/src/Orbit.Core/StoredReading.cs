@@ -5,7 +5,8 @@ using System.Collections.Generic;
 public sealed class StoredReading
 {
     public string CheckId;                          // orbit.platform_checks.id, so the same reading is only scored once
-    public string Name;                             // the SAMSync account's name, which is ORBIT's customer name
+    public string AccountId;                        // the SAMSync account (shared.accounts.id), which its score is kept under
+    public string Name;                             // the SAMSync account's name, which is ORBIT's customer name on the pages
     public DateTime CheckedAt;                      // when it was read, in UTC
     public Dictionary<string, object> Reading;      // detail_json: the reading as Snow Atlas returned it (SnowAtlas.Snapshot's shape)
 }

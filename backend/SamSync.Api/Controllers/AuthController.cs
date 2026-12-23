@@ -319,8 +319,8 @@ public sealed class AuthController(
         }
 
         var token = authService.IssueAccessToken(client, out var expiresIn);
-        var permissions = ApiPermissionCatalog.DeserializePermissions(client.PermissionsJson);
-        var scopes = ApiPermissionCatalog.ExpandScopes(permissions);
+        var permissions = UnifiedApiPermissionCatalog.DeserializePermissions(client.PermissionsJson);
+        var scopes = UnifiedApiPermissionCatalog.ExpandScopes(permissions);
 
         return Ok(new
         {
