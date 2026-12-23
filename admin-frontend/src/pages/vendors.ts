@@ -1,7 +1,7 @@
 // The vendors on the Connections page, the platforms inside each one, and what each platform's form asks for.
 // TO ADD a platform: add it here, to ValidPlatformTypes in ConnectionsControllerBase.cs, to the CHECK list in a new db/ script,
 // and register an adapter for it in ConnectorPlatformServiceCollectionExtensions.cs.
-import { ConnectorCredentialsInput, PlatformConnection } from '../types';
+import { AccountOption, ConnectorCredentialsInput, PlatformConnection } from '../types';
 
 export type SignInField = Exclude<keyof ConnectorCredentialsInput, 'tokenUrl' | 'scope'>;
 
@@ -24,6 +24,8 @@ export interface PlatformDef {
   urlHint?: string;
   tenant?: { label: string; required: boolean; hint?: string };
   spe?: boolean;
+  // Belongs to one customer, so it can't be saved without one (unless ticked as SPE). KEEP IN STEP: CustomerOnlyPlatformTypes in ConnectionsController.cs
+  perCustomer?: boolean;
   // Sign-in boxes, when they differ from the usual ones for the way it signs in
   fields?: SignInField[];
   labels?: Partial<Record<SignInField, string>>;
@@ -49,7 +51,7 @@ export const VENDORS: VendorDef[] = [
     name: 'Flexera',
     colour: '#3b9eff',
     platforms: [
-      { type: 'SnowAtlas', slug: 'atlas', name: 'Snow Atlas', about: 'Cloud SAM, per customer', authModes: ['OAuthClientCredentials'] },
+      { type: 'SnowAtlas', slug: 'atlas', name: 'Snow Atlas', about: 'Cloud SAM, per customer', authModes: ['OAuthClientCredentials'], perCustomer: true },
       {
         type: 'SnowSLM',
         slug: 'slm',
@@ -59,6 +61,7 @@ export const VENDORS: VendorDef[] = [
         urlHint: 'https://slm.customer.com',
         tenant: { label: 'Site key', required: false },
         spe: true,
+        perCustomer: true,
         help: 'Use an SLM account with the API Users role. That kind of account can only use the API, not sign in to SLM itself.',
       },
       {
@@ -66,6 +69,7 @@ export const VENDORS: VendorDef[] = [
         slug: 'cco',
         name: 'CCO',
         about: 'Cloud Cost Optimization',
+        perCustomer: true,
         authModes: ['OAuthClientCredentials'],
         zones: FLEXERA_ZONES,
         tenant: { label: 'Organisation ID', required: true, hint: 'The number after /orgs/ in the Flexera One address' },
@@ -77,6 +81,7 @@ export const VENDORS: VendorDef[] = [
         slug: 'one',
         name: 'Flexera One',
         about: 'IT Visibility and inventory',
+        perCustomer: true,
         authModes: ['OAuthClientCredentials', 'BearerToken'],
         zones: FLEXERA_ZONES,
         tenant: { label: 'Organisation ID', required: true, hint: 'The number after /orgs/ in the Flexera One address' },
@@ -111,6 +116,7 @@ export const VENDORS: VendorDef[] = [
         slug: 'xensam',
         name: 'Xensam',
         about: 'Xupervisor, one connection per customer',
+        perCustomer: true,
         authModes: ['BasicApiKey'],
         urlHint: 'https://customerapi.xupervisor.com:444',
         fields: ['username', 'password', 'apiKey'],
@@ -306,3 +312,36 @@ export function tally(connections: PlatformConnection[], platforms: PlatformDef[
   const mine = connections.filter((c) => platforms.some((p) => isPlatform(c, p)));
   return { total: mine.length, attention: mine.filter((c) => ['failing', 'no-sign-in'].includes(connectionState(c))).length };
 }
+
+export const needsCustomer = (platform: PlatformDef, isSpeShared: boolean) => Boolean(platform.perCustomer) && !(platform.spe && isSpeShared);
+
+// Lower case, no punctuation or company words, so "Contoso Ltd." and "contoso" are the same customer
+const simplify = (name: string) =>
+  name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .replace(/\b(the|ltd|limited|plc|inc|llc|group|uk|co|company)\b/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+const editDistance = (a: string, b: string) => {
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const row = [i];
+    for (let j = 1; j <= b.length; j++) row[j] = Math.min(prev[j] + 1, row[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = row;
+  }
+  return prev[b.length];
+};
+
+/** Customers whose name is close to the one typed: the same once simplified, one inside the other, or a typo or two away. */
+export const likelyDuplicates = (name: string, accounts: AccountOption[]) => {
+  const typed = simplify(name);
+  if (typed.length < 3) return [];
+  return accounts.filter((a) => {
+    const other = simplify(a.name);
+    if (!other) return false;
+    const contained = Math.min(other.length, typed.length) >= 4 && (other.includes(typed) || typed.includes(other));
+    return other === typed || contained || editDistance(other, typed) <= (typed.length >= 8 ? 2 : 1);
+  });
+};

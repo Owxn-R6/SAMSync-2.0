@@ -22,6 +22,7 @@ public sealed class ConnectionsRoutesTests(WebApplicationFactory<Program> factor
     {
         { "GET", "api/connections" },
         { "POST", "api/connections" },
+        { "POST", "api/connections/customers" },
         { "PUT", "api/connections/{id:guid}" },
         { "DELETE", "api/connections/{id:guid}" },
         { "PUT", "api/connections/{id:guid}/credentials" },
