@@ -40,7 +40,7 @@ if ($edge) {
 
 # The page code that can be tested without a browser. It needs Node.js
 if (Get-Command node -ErrorAction SilentlyContinue) {
-  foreach ($t in 'ask-rules', 'service-score', 'customer-health', 'samsync-page', 'real-data') { & node "$root\tests\$t.test.js"; if ($LASTEXITCODE) { throw 'Not built: a test of the page code failed.' } }
+  foreach ($t in 'ask-rules', 'service-score', 'customer-health', 'logos', 'samsync-page', 'real-data') { & node "$root\tests\$t.test.js"; if ($LASTEXITCODE) { throw 'Not built: a test of the page code failed.' } }
 } else { Write-Warning "Node.js wasn't found, so the Ask box and the service score weren't tested." }
 
 # 3. Build everything, then run every test
