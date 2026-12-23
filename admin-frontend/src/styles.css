@@ -1010,6 +1010,49 @@ textarea:focus {
   gap: 8px;
 }
 
+.toolbar-menu {
+  position: relative;
+}
+
+.toolbar-menu > summary {
+  list-style: none;
+}
+
+.toolbar-menu > summary::-webkit-details-marker {
+  display: none;
+}
+
+.toolbar-menu-list {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 30;
+  min-width: 190px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+}
+
+.toolbar-menu-list .btn {
+  justify-content: flex-start;
+}
+
+.toolbar-menu-list .btn-danger {
+  color: var(--red-fg);
+}
+
+.toolbar-menu-list hr {
+  width: 100%;
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin: 4px 0;
+}
+
 .doc-composer-split {
   display: grid;
   grid-template-columns: minmax(420px, 1.15fr) minmax(380px, 0.85fr);

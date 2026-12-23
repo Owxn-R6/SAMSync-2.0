@@ -3,7 +3,8 @@ import { expect, test } from './fixtures.js';
 for (const [link, heading] of [
   ['Connections', 'Connections'],
   [/^Automation/, /Automation/],
-  ['Document Studio', 'Visual Document Studio'],
+  ['Document Studio', 'Document Studio'],
+  ['Settings', 'Settings'],
 ]) {
   test(`${heading} loads`, async ({ page, watch }) => {
     await page.goto('/');

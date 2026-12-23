@@ -336,15 +336,11 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
                   <th>Actions</th>
                 </tr>
               </thead>
-              <tbody>
-                {loading && (
-                  <>
-                    <tr><td colSpan={7} style={{ color: 'var(--muted)' }}>Loading users...</td></tr>
-                    {[0, 1, 2, 3].map((i) => (
-                      <tr key={i} aria-hidden="true"><td colSpan={7}><div className="skeleton-row" /></td></tr>
-                    ))}
-                  </>
-                )}
+              <tbody aria-busy={loading}>
+                {loading &&
+                  [0, 1, 2, 3].map((i) => (
+                    <tr key={i} aria-hidden="true"><td colSpan={7}><div className="skeleton-row" /></td></tr>
+                  ))}
                 {!loading && filteredUsers.map((u) => {
                   const isSelf = u.id === currentUserId;
                   // The API refuses Admin-to-Admin impersonation, so don't offer it.
