@@ -66,11 +66,11 @@ public sealed class AccountRetireAndDeleteTests(WebApplicationFactory<Program> f
     [Theory]
     [InlineData("Admin", HttpStatusCode.OK)]
     [InlineData("Lead", HttpStatusCode.OK)]
-    [InlineData("CJT", HttpStatusCode.OK)]
+    [InlineData("CJT", HttpStatusCode.Forbidden)] // CJT never retire or delete (owner decision, 23 Dec)
     [InlineData("Consultant", HttpStatusCode.Forbidden)]
     [InlineData("Support", HttpStatusCode.Forbidden)]
     [InlineData("ReadOnly", HttpStatusCode.Forbidden)]
-    public async Task Admin_lead_and_cjt_can_retire_and_reinstate(string role, HttpStatusCode expected)
+    public async Task Admin_and_lead_can_retire_and_reinstate(string role, HttpStatusCode expected)
     {
         await using var isolated = factory.WithWebHostBuilder(_ => { });
         var client = Client(isolated, role);

@@ -54,7 +54,8 @@ assert.strictEqual(read('Tailspin Toys').items.filter((x) => x.na === 'not in th
 }
 { // Only SAM Intelligence and admins can change it. The service decides (SaveEntry), and the page doesn't offer
   const button = () => run("wsBtn(find('Fabrikam Inc'))"); assert(button().includes('Start the workshop')); page.ME.home = 'tech'; assert.strictEqual(button(), '');
-  page.ME.admin = true; assert(button()); page.ME.view = true; assert.strictEqual(button(), ''); Object.assign(page.ME, { home: 'intel', admin: false, view: false });
+  page.ME.admin = true; assert(button()); page.ME.view = true; assert.strictEqual(button(), ''); Object.assign(page.ME, { home: 'cjt', admin: false, view: false });
+  assert(button(), 'CJT can change it too'); page.ME.home = 'intel';
 }
 
 /* ---------- every slide, for every customer who has a workshop ---------- */

@@ -68,7 +68,7 @@ function svKept(n) {
   return { m, did: Object.fromEntries(Object.entries(v.did || {}).filter(([k]) => same || /^((elp|ren)\||buy\.wait$)/.test(k))), own: { ...v.own }, next: v.next || '', ws: (same && v.ws) || null };
 }
 // WHO MAY SAVE IT. KEEP IN STEP: SaveEntry in OrbitStore.cs, which decides
-const svCan = () => !ME.view && (ME.admin || ME.home === 'intel');
+const svCan = () => !ME.view && (ME.admin || ME.home === 'intel' || ME.home === 'cjt');
 const svSave = (n, v) => { SVKEPT[n] = v; keep('service', n, v); return saved(`${n} saved`, false); };
 
 /* Reads one customer: every item with its points, and every job with what doing it is worth. kept: what's been ticked, or what it would be
