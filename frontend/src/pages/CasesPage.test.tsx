@@ -25,6 +25,7 @@ const data = {
     supportCase('CS-CLOSED', false),
     // A ServiceNow case whose customer isn't mapped yet
     { ...supportCase('CS-UNMAPPED', true), caseSource: 'ServiceNow', accountId: '', accountName: '' },
+    { ...supportCase('CS-VENDOR', true), caseSource: 'Flexera', accountId: 'a1', isVendorCase: true },
   ],
 };
 vi.mock('../context/SamSyncDataContext', () => ({ useSamSyncData: () => data }));
@@ -36,11 +37,7 @@ describe('CasesPage', () => {
   let container: HTMLDivElement;
   let root: Root;
 
-  beforeEach(() => {
-    data.loadClosedCases.mockClear();
-    container = document.createElement('div');
-    document.body.appendChild(container);
-    root = createRoot(container);
+  const render = () =>
     act(() =>
       root.render(
         <MemoryRouter>
@@ -48,6 +45,14 @@ describe('CasesPage', () => {
         </MemoryRouter>
       )
     );
+
+  beforeEach(() => {
+    data.loadClosedCases.mockClear();
+    window.localStorage.clear();
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    render();
   });
 
   afterEach(() => {
@@ -83,5 +88,32 @@ describe('CasesPage', () => {
     act(() => row.click());
     expect(shown()).toEqual(expect.arrayContaining(['CS-OPEN', 'CS-CLOSED']));
     expect(container.querySelector('.data-table .closed-cases-row')).toBeNull();
+  });
+
+  it('hides vendor cases by default, says how many, and shows them when ticked (#419)', () => {
+    expect(shown()).not.toContain('CS-VENDOR');
+    const hidden = [...container.querySelectorAll('button')].find((b) => b.textContent?.includes('vendor case hidden'));
+    expect(hidden?.textContent).toBe('1 vendor case hidden: show');
+    act(() => (container.querySelector('#show-vendor-cases') as HTMLInputElement).click());
+    expect(shown()).toEqual(expect.arrayContaining(['CS-OPEN', 'CS-VENDOR']));
+    expect(container.textContent).not.toContain('vendor case hidden');
+  });
+
+  it('remembers Show vendor cases per user', () => {
+    act(() => (container.querySelector('#show-vendor-cases') as HTMLInputElement).click());
+    expect(window.localStorage.getItem('samsync_show_vendor_cases:u1')).toBe('1');
+    act(() => root.unmount());
+    root = createRoot(container);
+    render();
+    expect((container.querySelector('#show-vendor-cases') as HTMLInputElement).checked).toBe(true);
+    expect(shown()).toContain('CS-VENDOR');
+  });
+
+  it('leaves Show vendor cases alone on Clear filters', () => {
+    act(() => (container.querySelector('#show-vendor-cases') as HTMLInputElement).click());
+    act(() => (container.querySelector('#show-closed-cases') as HTMLInputElement).click());
+    const clear = [...container.querySelectorAll('button')].find((b) => b.textContent === 'Clear filters')!;
+    act(() => clear.click());
+    expect((container.querySelector('#show-vendor-cases') as HTMLInputElement).checked).toBe(true);
   });
 });
