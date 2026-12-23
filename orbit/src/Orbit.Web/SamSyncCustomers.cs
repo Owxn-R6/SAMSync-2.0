@@ -41,7 +41,7 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
             try
             {
                 using (var db = data.OpenConnection())
-                    next = Build(Rows(db, Accounts), Rows(db, Contacts), Rows(db, Products), Rows(db, Ids), Rows(db, Renewals), Maybe(db, Profiles), Maybe(db, Projects), DateTime.UtcNow, Rows(db, Consultants), Maybe(db, Cases), Maybe(db, Primaries), Maybe(db, ContactTimes), Maybe(db, Hot), Maybe(db, CaseSites));
+                    next = Build(Rows(db, Accounts), Rows(db, Contacts), Rows(db, Products), Rows(db, Ids), Rows(db, Renewals), Maybe(db, Profiles), Maybe(db, Projects), DateTime.UtcNow, Rows(db, Consultants), Maybe(db, Cases), Maybe(db, Primaries), Maybe(db, ContactTimes), Maybe(db, Hot), Maybe(db, CaseSites), Maybe(db, Cjts), Maybe(db, LocalAm));
             }
             catch (Exception e)
             {
@@ -94,6 +94,10 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
         + " LEFT JOIN samsync.lookup_catalog ial ON ial.id = p.intel_analyst_lookup_id LEFT JOIN samsync.lookup_catalog ssl ON ssl.id = p.sam_support_lookup_id"
         + " LEFT JOIN samsync.lookup_catalog l3l ON l3l.id = p.l3_escalation_lookup_id LEFT JOIN samsync.lookup_catalog itl ON itl.id = p.itxm_specialist_lookup_id"
         + " WHERE p.archived_at IS NULL";
+    // From db/056 (issue #24): the CJT contact, and the customers whose account manager was set by hand, which the ServiceNow sync no longer changes.
+    // Separate from the queries above so that, before 056 has run, only these are missing
+    const string Cjts = "SELECT p.account_id::text, u.full_name FROM samsync.account_profiles p JOIN shared.users u ON u.id = p.cjt_contact_user_id WHERE p.archived_at IS NULL";
+    const string LocalAm = "SELECT id::text FROM shared.accounts WHERE archived_at IS NULL AND account_manager_set_locally_at IS NOT NULL";
     const string Projects = "SELECT cp.account_id::text, cp.project_name, cp.status_code, cp.work_type_code, u.full_name FROM samsync.consultancy_projects cp"
         + " LEFT JOIN shared.users u ON u.id = cp.consultant_user_id WHERE cp.archived_at IS NULL ORDER BY cp.created_at DESC";
 
@@ -128,7 +132,8 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
     // SAMSync's rows as ORBIT's customers. profiles and projects are null when ORBIT can't read them yet. Separate from the database, so the tests can check it
     public static Dictionary<string, object> Build(List<object[]> accounts, List<object[]> contacts, List<object[]> products, List<object[]> ids, List<object[]> renewals,
         List<object[]> profiles, List<object[]> projects, DateTime now, List<object[]> consultants = null, List<object[]> cases = null,
-        List<object[]> primaries = null, List<object[]> contactTimes = null, List<object[]> hot = null, List<object[]> caseSites = null)
+        List<object[]> primaries = null, List<object[]> contactTimes = null, List<object[]> hot = null, List<object[]> caseSites = null,
+        List<object[]> cjts = null, List<object[]> localAm = null)
     {
         Func<object, string> s = o => (Convert.ToString(o, CultureInfo.InvariantCulture) ?? "").Trim();
         Func<object, bool> yes = o => o is bool && (bool)o;
@@ -147,6 +152,7 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
         var primaryOf = (primaries ?? new List<object[]>()).Where(r => s(r[1]) != "").GroupBy(r => s(r[0])).ToDictionary(g => g.Key, g => s(g.First()[1]));
         var snChanged = (contactTimes ?? new List<object[]>()).Where(r => s(r[0]) != "" && r[1] is DateTime).GroupBy(r => s(r[0])).ToDictionary(g => g.Key, g => (DateTime)g.First()[1]);
         var hotBy = by(hot);
+        var cjtBy = by(cjts); var amByHand = new HashSet<string>((localAm ?? new List<object[]>()).Select(r => s(r[0])));
         // When a contact last changed: ServiceNow's time when the sync has it, otherwise when SAMSync last saved them
         Func<object[], DateTime> changed = r => { DateTime t; return r.Length > 5 && snChanged.TryGetValue(s(r[5]), out t) ? t : r.Length > 6 && r[6] is DateTime ? (DateTime)r[6] : DateTime.MinValue; };
 
@@ -154,7 +160,8 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
         foreach (var a in accounts.Where(r => s(r[1]) != "").OrderBy(r => s(r[1]), StringComparer.OrdinalIgnoreCase))
         {
             string key = s(a[0]);
-            var c = new Dictionary<string, object> { { "id", key }, { "n", s(a[1]) }, { "sn", s(a[2]) }, { "am", s(a[3]) }, { "active", yes(a[4]) && !yes(a[5]) }, { "lapsed", yes(a[5]) } };
+            var c = new Dictionary<string, object> { { "id", key }, { "n", s(a[1]) }, { "sn", s(a[2]) }, { "am", s(a[3]) }, { "active", yes(a[4]) && !yes(a[5]) }, { "lapsed", yes(a[5]) }, { "amLocal", amByHand.Contains(key) } };
+            var cjt = cjtBy[key].FirstOrDefault(); if (cjt != null) c["cjt"] = s(cjt[1]);
             // Main contact: ServiceNow's primary contact for the account, otherwise the one SAMSync has as lead. Backup: the most recently changed of the rest,
             // so there's someone else to try. Then everyone else, as SAMSync lists them. Each is [name, job, main?, from ServiceNow?, backup?]
             // KEEP IN STEP with backend/SamSync.Api/Data/ContactRoles.cs, which picks the same two for SAMSync's account page
