@@ -79,4 +79,4 @@ document.addEventListener('click', (e) => {
 document.addEventListener('input', (e) => { if (e.target.id !== 'paintany' || !PAINT) return; const T = teamOf(PAINT.k); T.c = e.target.value; T.c2 = lookTurn(T.c); setLight(); root.querySelectorAll('.teampage, .subnav').forEach((x) => x.style.setProperty('--tc', T.c)); root.querySelector('.tnav.open .tdot')?.style.setProperty('--c', T.c); });
 document.addEventListener('change', (e) => { if (e.target.id === 'paintany' && PAINT) paintShow(); });
 // Escape is the same as Cancel, unless something else is open on top of it
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && PAINT && !document.querySelector('#askwrap, #peek, #raisewrap, #pmodal, #ideawrap, #packview, #present, .openup, .look, details.plat-switch[open]')) { e.stopImmediatePropagation(); closePaint(); } });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && PAINT && !document.querySelector('#askwrap, #peek, #raisewrap, #pmodal, #packview, #present, .openup, .look, details.plat-switch[open]')) { e.stopImmediatePropagation(); closePaint(); } });
