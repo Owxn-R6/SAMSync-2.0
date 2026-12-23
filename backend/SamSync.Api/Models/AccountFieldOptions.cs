@@ -56,6 +56,7 @@ public static class AccountFieldOptions
         IReadOnlyCollection<string>? itxmSpecialists = null)
     {
         var errors = new Dictionary<string, string[]>();
+        if (string.IsNullOrWhiteSpace(account.Name)) errors[nameof(Account.Name)] = ["Account name is required."];
 
         if (intelligenceAnalysts is not null)
         {
@@ -102,13 +103,17 @@ public static class AccountFieldOptions
         return errors;
     }
 
-    /// <summary>Checks a renewal's billing schedule. <paramref name="existing"/> is the saved value, or null.</summary>
     /// <summary>Issue #136: how a renewal ended up, or Open while it's being worked.</summary>
     public static readonly IReadOnlyList<string> RenewalOutcomes = ["Open", "Renewed", "At risk", "Lost", "Deferred"];
 
-    public static Dictionary<string, string[]> ValidateRenewal(AccountRenewal renewal, AccountRenewal? existing)
+    /// <summary>
+    /// Checks a renewal. <paramref name="existing"/> is the saved renewal, or null for a new one; a new one must name
+    /// one of <paramref name="accountIds"/> (issue #410: never fall back to another account).
+    /// </summary>
+    public static Dictionary<string, string[]> ValidateRenewal(AccountRenewal renewal, AccountRenewal? existing, IReadOnlyCollection<string>? accountIds = null)
     {
         var errors = new Dictionary<string, string[]>();
+        if (existing is null) CheckAccount(errors, nameof(AccountRenewal.AccountId), renewal.AccountId, accountIds);
         Check(errors, nameof(AccountRenewal.BillingSchedule), renewal.BillingSchedule, existing?.BillingSchedule, BillingSchedules);
         Check(errors, nameof(AccountRenewal.Outcome), renewal.Outcome, null, RenewalOutcomes);
         if (!string.IsNullOrEmpty(renewal.NextActionDue) && !DateOnly.TryParseExact(renewal.NextActionDue, "yyyy-MM-dd", out _))
@@ -116,6 +121,37 @@ public static class AccountFieldOptions
         if (renewal.NextAction?.Length > 500)
             errors[nameof(AccountRenewal.NextAction)] = ["NextAction must be 500 characters or fewer."];
         return errors;
+    }
+
+    /// <summary>KEEP IN STEP with ConsultancyProject in frontend/src/types.ts.</summary>
+    public static readonly IReadOnlyList<string> ConsultancyStatuses = ["New", "In Progress", "Awaiting Sign-Off", "Completed"];
+
+    public static readonly IReadOnlyList<string> ConsultancyWorkTypes = ["Healthcheck", "Implementation", "Migration", "Scoping", "Upgrade"];
+
+    /// <summary>
+    /// Issue #410: checks a consultancy project. <paramref name="existing"/> is the saved project, or null for a new
+    /// one; a new one must name one of <paramref name="accountIds"/>. An older status or work type sent back unchanged is kept.
+    /// </summary>
+    public static Dictionary<string, string[]> ValidateProject(ConsultancyProject project, ConsultancyProject? existing, IReadOnlyCollection<string>? accountIds = null)
+    {
+        var errors = new Dictionary<string, string[]>();
+        if (string.IsNullOrWhiteSpace(project.ProjectName)) errors[nameof(ConsultancyProject.ProjectName)] = ["Project name is required."];
+        if (existing is null) CheckAccount(errors, nameof(ConsultancyProject.AccountId), project.AccountId, accountIds);
+        else
+        {
+            // The saved row can't hold an empty status or work type.
+            if (string.IsNullOrEmpty(project.Status)) errors[nameof(ConsultancyProject.Status)] = ["Status is required."];
+            if (string.IsNullOrEmpty(project.WorkType)) errors[nameof(ConsultancyProject.WorkType)] = ["WorkType is required."];
+        }
+        Check(errors, nameof(ConsultancyProject.Status), project.Status, existing?.Status, ConsultancyStatuses);
+        Check(errors, nameof(ConsultancyProject.WorkType), project.WorkType, existing?.WorkType, ConsultancyWorkTypes);
+        return errors;
+    }
+
+    private static void CheckAccount(Dictionary<string, string[]> errors, string field, string? accountId, IReadOnlyCollection<string>? accountIds)
+    {
+        if (string.IsNullOrWhiteSpace(accountId)) errors[field] = ["Pick an account."];
+        else if (accountIds is not null && !accountIds.Contains(accountId)) errors[field] = ["That account doesn't exist."];
     }
 
     private static void Check(Dictionary<string, string[]> errors, string field, string? value, string? existingValue, IReadOnlyList<string> allowed)
