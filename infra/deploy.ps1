@@ -140,7 +140,6 @@ try {
         Set-DeployVariable INTERNAL_SERVICE_KEY (Get-AppSecret $apiName 'internal-service-key') -Required
         Set-DeployVariable CONNECTOR_ENCRYPTION_KEY (Get-AppSecret $autoName 'connector-encryption-key') -Required
         Set-DeployVariable NOTIFICATION_WEBHOOK_URL (Get-AppSecret "ca-notify-engine-$Environment" 'notification-webhook-url')
-        Set-DeployVariable N8N_ENCRYPTION_KEY (Get-AppSecret "ca-n8n-$Environment" 'n8n-encryption-key')
         Set-DeployVariable BOOTSTRAP_ADMIN_EMAILS (Get-AppSetting $apiName 'Bootstrap__AdminEmails')
         Set-DeployVariable AI_SUMMARIES_ENDPOINT (Get-AppSetting $autoName 'AzureOpenAI__Endpoint')
         Set-DeployVariable AI_SUMMARIES_DEPLOYMENT (Get-AppSetting $autoName 'AzureOpenAI__Deployment')

@@ -3,12 +3,13 @@
 // The log goes in shared.audit_log instead, marked orbit, so the admin console shows it next to SAMSync's
 // Customers added here, their account manager, Intelligence and CJT contacts and aligned consultant also go in SAMSync's tables (issue #24, db/056), so they're
 // entered once for both. Cases already come from shared.cases
+// ORBIT's health scores are kept by account in orbit.account_metrics_daily (db/060), so a rename in SAMSync keeps them. The blob's copy is left as it was, the way back
 using System;
 using System.Collections.Generic;
 using Npgsql;
 using NpgsqlTypes;
 
-public sealed class PostgresWork : ISavedWork
+public sealed class PostgresWork : ISavedWork, IOwnedTables
 {
     const string Key = "orbit.workspace", Here = "config_key = '" + Key + "' AND environment_stage = 'Production'";
     readonly NpgsqlDataSource data;
@@ -44,8 +45,42 @@ public sealed class PostgresWork : ISavedWork
                 if (seen != 0) ask.Parameters.AddWithValue("seen", seen);
                 if (ask.ExecuteNonQuery() != 1) throw new SavedElsewhere();
             }
-            foreach (var d in done ?? new Done[0]) { Log(db, both, d); if (d.Paper != null) File(db, both, d); if (d.Shared != null) Share(db, both, d); }
+            foreach (var d in done ?? new Done[0]) { if (d.Action != null) Log(db, both, d); if (d.Score != null) Keep(db, both, d.Score); if (d.Paper != null) File(db, both, d); if (d.Shared != null) Share(db, both, d); }
             both.Commit(); seen++;
+        }
+    }
+
+    // Each account's scores under its current name, for the pages: a year and a bit, as Trend keeps
+    const string Owned = "SELECT a.name, to_char(m.metric_date, 'YYYY-MM-DD'), round(m.tech_health_score)::int, m.health_json::text FROM orbit.account_metrics_daily m"
+        + " JOIN shared.accounts a ON a.id = m.account_id WHERE a.archived_at IS NULL AND m.source_platform = 'SnowAtlas' AND m.metric_date > current_date - 400"
+        + " AND (m.tech_health_score IS NOT NULL OR m.health_json IS NOT NULL) ORDER BY m.metric_date";
+    public Dictionary<string, object> ReadOwned()
+    {
+        var health = new Dictionary<string, object>(); var history = new Dictionary<string, object>();
+        try
+        {
+            using (var ask = data.CreateCommand(Owned))
+            using (var r = ask.ExecuteReader())
+                while (r.Read())
+                {
+                    string name = r.GetString(0).Trim(); object days;
+                    if (!r.IsDBNull(2)) { if (!history.TryGetValue(name, out days)) history[name] = days = new List<object>(); ((List<object>)days).Add(new Dictionary<string, object> { { "d", r.GetString(1) }, { "s", r.GetInt32(2) } }); }
+                    var h = r.IsDBNull(3) ? null : StoredReadings.Parse(r.GetString(3)); if (h != null) health[name] = h;
+                }
+        }
+        catch (PostgresException e) when (SamSyncCustomers.NotYet(e.SqlState)) { return null; }   // db/060 hasn't run: the saved work is used as before
+        return new Dictionary<string, object> { { "health", health }, { "history", history } };
+    }
+
+    // A new reading on the day's row, which the connector pipeline may have made already with the device counts. A day's score is only ever replaced by another
+    static void Keep(NpgsqlConnection db, NpgsqlTransaction both, Score s)
+    {
+        using (var ask = new NpgsqlCommand("INSERT INTO orbit.account_metrics_daily (account_id, metric_date, source_platform, tech_health_score, health_json) VALUES (@a, @d, 'SnowAtlas', @s, @h)"
+            + " ON CONFLICT (account_id, metric_date, source_platform) DO UPDATE SET tech_health_score = COALESCE(EXCLUDED.tech_health_score, orbit.account_metrics_daily.tech_health_score), health_json = EXCLUDED.health_json", db, both))
+        {
+            ask.Parameters.AddWithValue("a", s.Account); ask.Parameters.AddWithValue("d", NpgsqlDbType.Date, s.Day.Date);
+            ask.Parameters.AddWithValue("s", NpgsqlDbType.Numeric, s.Value.HasValue ? (object)(decimal)s.Value.Value : DBNull.Value); ask.Parameters.AddWithValue("h", NpgsqlDbType.Jsonb, s.Health);
+            ask.ExecuteNonQuery();
         }
     }
 

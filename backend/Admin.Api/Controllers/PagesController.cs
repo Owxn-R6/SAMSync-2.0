@@ -216,22 +216,6 @@ public sealed class PagesController(IServiceProvider services) : ControllerBase
         entity.UpdatedBy = updatedBy;
         entity.UpdatedAt = now;
 
-        // Stage 1 Dual-Sync: keep legacy samsync.page_overrides mirrored for live SAMSync
-        if (appKey == "samsync")
-        {
-            var legacy = await db.PageOverrides.FirstOrDefaultAsync(o => o.RoutePath == routePath, ct);
-            if (legacy is null)
-            {
-                legacy = new SamPageOverride { RoutePath = routePath };
-                db.PageOverrides.Add(legacy);
-            }
-            legacy.Title = entity.Title;
-            legacy.Description = entity.Description;
-            legacy.CustomHtml = entity.CustomHtml;
-            legacy.UpdatedBy = updatedBy;
-            legacy.UpdatedAt = now;
-        }
-
         db.AuditLogs.Add(new SharedAuditLog
         {
             Id = Guid.NewGuid(),
@@ -286,12 +270,6 @@ public sealed class PagesController(IServiceProvider services) : ControllerBase
         if (entity is null) return NotFound();
 
         db.SharedPageOverrides.Remove(entity);
-
-        if (normalizedApp == "samsync")
-        {
-            var legacy = await db.PageOverrides.FirstOrDefaultAsync(o => o.RoutePath == key, ct);
-            if (legacy is not null) db.PageOverrides.Remove(legacy);
-        }
 
         db.AuditLogs.Add(new SharedAuditLog
         {
@@ -380,21 +358,6 @@ public sealed class PagesController(IServiceProvider services) : ControllerBase
         entity.UpdatedBy = updatedBy;
         entity.UpdatedAt = now;
 
-        if (appKey == "samsync")
-        {
-            var legacy = await db.CustomPages.FirstOrDefaultAsync(p => p.Slug == slug, ct);
-            if (legacy is null)
-            {
-                legacy = new SamCustomPage { Slug = slug };
-                db.CustomPages.Add(legacy);
-            }
-            legacy.Title = entity.Title;
-            legacy.Description = entity.Description;
-            legacy.HtmlContent = entity.HtmlContent;
-            legacy.UpdatedBy = updatedBy;
-            legacy.UpdatedAt = now;
-        }
-
         db.AuditLogs.Add(new SharedAuditLog
         {
             Id = Guid.NewGuid(),
@@ -444,12 +407,6 @@ public sealed class PagesController(IServiceProvider services) : ControllerBase
         if (entity is null) return NotFound();
 
         db.SharedCustomPages.Remove(entity);
-
-        if (normalizedApp == "samsync")
-        {
-            var legacy = await db.CustomPages.FirstOrDefaultAsync(p => p.Slug == cleanSlug, ct);
-            if (legacy is not null) db.CustomPages.Remove(legacy);
-        }
 
         db.AuditLogs.Add(new SharedAuditLog
         {

@@ -24,9 +24,9 @@ const TEAM_FINOPS = { k: 'finops', n: 'FinOps', c: '#e8a33d', c2: '#ff5a3c', not
   cols: [['Cloud a month', (c) => (cloud(c) == null ? '' : gbp(cloud(c)))], ['Could save', (c) => (saving(c) == null ? '' : gbp(saving(c)))], ['Devices', (c) => (c.dev ? c.dev.toLocaleString('en-GB') : '')]], sort: lowFirst((c) => (cloud(c) == null ? null : -cloud(c))),
   // Its line on a customer's page (Every team in pages/customer/customer-page.js): [the big number or word, what it is, sample data?]. An empty first one means there's nothing from this team yet
   sees: (c) => (!c.plats.includes('Flexera CCO') ? ['', 'Not on Flexera CCO'] : CUST.includes(c) ? [gbp(cloud(c)), 'Cloud spend a month', true] : ['', "Flexera CCO isn't connected yet"]),
-  // Its line on the Briefing: [number, words, sample data?]
+  // Its line on the Briefing: [number, words, sample data?]. A null number means Flexera CCO isn't connected (next to SAMSync), like the note above
   // SAMPLE: a fixed number, to match the spend anomalies at the top of the page. Change both together
-  door: () => (BESIDE_SAMSYNC ? [0, 'spend anomalies this week'] : [6, 'spend anomalies this week', true]),
+  door: () => (BESIDE_SAMSYNC ? [null] : [6, 'spend anomalies this week', true]),
 
   // Its list on Team actions: todo is what to act on, now is what's already moving
   actions() {
