@@ -26,7 +26,7 @@ public sealed partial class PostgresSamSyncRepository
                 Id = n.Id.ToString(),
                 EntityType = n.EntityType,
                 EntityId = n.EntityId.ToString(),
-                AuthorName = author?.FullName ?? "SAMSync User",
+                AuthorName = author?.FullName ?? (n.SourceApp == "automation" ? "Automation rule" : "SAMSync User"),
                 AuthorRole = author?.AppRole ?? "ReadOnly",
                 Body = n.Body,
                 CreatedAt = NoteTime(n.CreatedAt),

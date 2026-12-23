@@ -369,7 +369,7 @@ app.MapPost("/api/rules/{id:guid}/inbound", async (Guid id, InboundCall call, IS
     var services = scope.ServiceProvider;
     var (status, error, notified) = await InboundTrigger.ReceiveAsync(
         services.GetRequiredService<PlatformDbContext>(), services.GetRequiredService<InboundDbContext>(),
-        services.GetRequiredService<IMessageBus>(), services.GetRequiredService<InboundRuleLimiter>(), id, call, ct);
+        services.GetRequiredService<IMessageBus>(), services.GetRequiredService<InboundRuleLimiter>(), id, call, ct, services);
     if (notified) services.GetRequiredService<ScheduledAutomationWorker>().WakeNotifyEngineFireAndForget();
 
     return error is null ? Results.Json(new { accepted = true }, statusCode: status) : Results.Json(new { error }, statusCode: status);
