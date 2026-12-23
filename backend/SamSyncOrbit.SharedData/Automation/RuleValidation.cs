@@ -7,7 +7,9 @@ public static class RuleValidation
 {
     private static readonly string[] Roles = ["Admin", "Lead", "Consultant", "Support", "CJT", "ReadOnly"];
 
-    public static string? Validate(string? name, string? conditionsJson, string? actionsJson, string? scheduleCron, bool isBuiltInEscalation = false, bool isInbound = false)
+    /// <param name="eventType">Issue #30: the event an event rule starts from; null for every other rule.</param>
+    public static string? Validate(string? name, string? conditionsJson, string? actionsJson, string? scheduleCron, bool isBuiltInEscalation = false, bool isInbound = false,
+        string? eventType = null)
     {
         if (string.IsNullOrWhiteSpace(name) || name.Trim().Length > 120)
             return "Rule name is required and must be 120 characters or fewer.";
@@ -20,14 +22,20 @@ public static class RuleValidation
         if (actions?.RootElement.ValueKind != JsonValueKind.Array) return "ActionsJson must be a valid JSON array.";
         if (actions.RootElement.GetArrayLength() > 10) return "A rule can have at most 10 actions.";
 
+        var isEvent = eventType is not null;
+        if (isEvent && !AppEvents.Fields.ContainsKey(eventType!)) return "Choose which event starts the rule.";
+
         var recordFields = new List<IReadOnlyDictionary<string, RuleFilter.Kind>>();
         if (isBuiltInEscalation) recordFields.Add(RuleFilter.Escalation);
+        if (isEvent) recordFields.Add(AppEvents.Fields[eventType!]);
         if (isInbound) recordFields.Add(InboundPayload.Fields(InboundPayload.Sample(conditionsJson)));
         foreach (var action in actions.RootElement.EnumerateArray())
         {
             if (isInbound && (action.ValueKind != JsonValueKind.Object || Text(action, "type")?.ToLowerInvariant() != "notify"))
                 return "A rule started by an API call can only send notifications.";
             if (action.ValueKind != JsonValueKind.Object) return "Each action must be an object.";
+            if (isEvent && Text(action, "type")?.ToLowerInvariant() is "mark_expired_renewals" or "spawn_tasks" or "project_chaser" or "project_closer" or "sync_watermark")
+                return "That action works on all records at once, so an event cannot start it.";
             switch (Text(action, "type")?.ToLowerInvariant())
             {
                 case "mark_expired_renewals":
@@ -54,7 +62,7 @@ public static class RuleValidation
             {
                 "sample" => isInbound && prop.Name == "sample" && value.ValueKind == JsonValueKind.Object && value.GetRawText().Length <= 20_000,
                 "includeaccountrollup" or "onlychargeable" or "onlymissingtasks" or "worktype" or "casestaledays" or "hotnotedays"
-                    or "escalateafterdays" or "renewaldays" when isInbound => false,
+                    or "escalateafterdays" or "renewaldays" when isInbound || isEvent => false,
                 "includeaccountrollup" or "onlychargeable" or "onlymissingtasks" => value.ValueKind is JsonValueKind.True or JsonValueKind.False,
                 "worktype" => value.ValueKind == JsonValueKind.String,
                 "casestaledays" or "hotnotedays" or "escalateafterdays" =>
