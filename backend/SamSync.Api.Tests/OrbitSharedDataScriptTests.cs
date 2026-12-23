@@ -8,6 +8,7 @@ namespace SamSync.Api.Tests;
 /// when all of it matches. Runs against the tables the db scripts make, where SAMSYNC_TEST_PG names a throwaway server (CI does);
 /// without it this passes having checked nothing.
 /// </summary>
+[Collection("Real PostgreSQL")]   // one at a time: roles belong to the whole server, so parallel db scripts race to create them
 public sealed class OrbitSharedDataScriptTests
 {
     private static readonly string? Server = Environment.GetEnvironmentVariable("SAMSYNC_TEST_PG");

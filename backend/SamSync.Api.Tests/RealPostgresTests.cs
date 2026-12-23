@@ -13,6 +13,7 @@ namespace SamSync.Api.Tests;
 /// Issues #27 and #28: what the in-memory provider can't show. Runs where SAMSYNC_TEST_PG names a throwaway server
 /// (CI does); without it these pass having checked nothing.
 /// </summary>
+[Collection("Real PostgreSQL")]   // one at a time: roles belong to the whole server, so parallel db scripts race to create them
 public sealed class RealPostgresTests
 {
     private static readonly string? Server = Environment.GetEnvironmentVariable("SAMSYNC_TEST_PG");
