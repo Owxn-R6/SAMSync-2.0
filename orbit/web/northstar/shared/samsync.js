@@ -56,6 +56,10 @@ function joinSamSync() {
   allCust().forEach((c) => { if (c.ss && c.ss.intel && !CSET[c.n]) CSET[c.n] = { intel: true, intelName: c.ss.intel, cjt: false }; });
   // Every SAMSync customer arrives by itself, so the made-up ones to pick from in Sources are no longer needed
   if (SAMFEED) SYNCC.splice(0, SYNCC.length);
+  // Each SAMSync customer's open project (one each, as projOf expects), without tasks: those are in samsync.consultancy_tasks, which ORBIT doesn't read.
+  // No platform (p), so linkTH never holds back a real health reading because of one
+  const open = allCust().flatMap((c) => { const p = c.ss && (c.ss.projects || []).find((x) => x.open); return p ? [{ c: c.n, scope: p.name || p.work || 'Consultancy project', who: p.who || '', status: p.status || '', ss: true }] : []; });
+  PROJ.splice(0, PROJ.length, ...PROJ.filter((p) => !p.ss), ...open);
 }
 const fromSamSync = (c) => !!(c && c.ss);
 

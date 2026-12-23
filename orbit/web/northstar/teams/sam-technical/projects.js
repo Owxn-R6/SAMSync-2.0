@@ -3,7 +3,8 @@
    Sample projects until SAMSync is connected. Tasks depend on the scope of work, and the customer signs off at the end.
    done = tasks finished · wait = on hold, waiting on somebody else · ask = the customer asked for an update · log = messages each way, newest first */
 // SAMPLE: c customer, p platform, scope what was sold, who the consultant. The last task is always the customer's sign-off
-const PROJ = [];   // none open right now: the one sample customer, Contoso, has signed off (below). Real projects come from SAMSync
+// joinSamSync (samsync.js) adds each SAMSync customer's open project, marked ss: true, with no tasks, because ORBIT can't read samsync.consultancy_tasks
+const PROJ = [];   // no sample ones open right now: the one sample customer, Contoso, has signed off (below)
 /* Dates, days and what we need from the customer. Sample until SAMSync sends them. start and due count days from today (weekends move to the Monday),
    used and sold are consultancy days, owes = [what we need, when we asked] */
 const PLANS = {};
@@ -22,24 +23,27 @@ const owesCard = (p) => `<section class="card reveal" style="--i:2"><div class="
 const projOf = (c) => PROJ.find((p) => p.c === c.n);
 // Run now, so the sample consultants are right before anything is drawn. hydrate() runs it again when saved choices arrive
 applyAlign();
-// No data coming in yet because SAM Technical is still setting them up: a project in SAMSync, or a customer just added in Sources
-const inSetup = (c) => !c.th && (!!projOf(c) || !!c.added);
-const nextTask = (p) => p.wait || `Next: ${p.tasks[p.done].toLowerCase()}`;
-const stage = (p) => `${p.done} of ${p.tasks.length} done`;
+// No data coming in yet because SAM Technical is still setting them up: an open project, or a customer just added in Sources.
+// SAMSync customers are made with newCust too (added: true), so for them only an open project counts, or every one without a reading would be "In setup"
+const inSetup = (c) => !c.th && (!!projOf(c) || (!!c.added && !c.ss));
+// A SAMSync project has no tasks here, only its status there
+const nextTask = (p) => p.wait || (p.tasks ? `Next: ${p.tasks[p.done].toLowerCase()}` : `${p.status || 'Open'} in SAMSync`);
+const stage = (p) => (p.tasks ? `${p.done} of ${p.tasks.length} done` : p.status || 'Open');
+const toGo = (p) => (p.tasks ? p.tasks.length - p.done : 0);   // tasks left, for closest-to-finishing-first
 /* ============================================================ CONSULTANCY PROJECTS: the consultants' own page, under SAM Technical in the menu.
    SAMSync holds the project; this shows where each one is. When every task is ticked and the customer has signed off, the project closes
    and the customer moves across to Customer health, with a score like everyone else. */
 // Finished projects, newest first: customer, scope, consultant, the day the customer signed off. Sample until SAMSync is connected
-const CLOSED = [{ c: 'Contoso Ltd', scope: 'Full Snow Atlas install', who: 'Alex Reed', on: '4 Dec' }];
+const CLOSED = BESIDE_SAMSYNC ? [] : [{ c: 'Contoso Ltd', scope: 'Full Snow Atlas install', who: 'Alex Reed', on: '4 Dec' }];
 function implList() {
-  const mine = (p) => !S.pm || p.who === ME.name, open = PROJ.filter(mine).sort((a, b) => (a.tasks.length - a.done) - (b.tasks.length - b.done)), shut = CLOSED.filter(mine);
+  const mine = (p) => !S.pm || p.who === ME.name, open = PROJ.filter(mine).sort((a, b) => toGo(a) - toGo(b)), shut = CLOSED.filter(mine);
   const row = (p) => `<button class="irow" data-c="${E(p.c)}" data-open="1"><span class="iname">${custBadge(find(p.c))}<span><b>${E(p.c)}</b><small>${E(p.scope)}</small></span></span><span class="iwho">${E(p.who)}${p.tasks ? `<small>finish ${dayMon(workDay(p.due))}</small>` : ''}</span>
-    ${p.tasks ? `<span class="iprog"><span class="sbar"><i class="fill p" style="width:${Math.round((100 * p.done) / p.tasks.length)}%"></i></span><small class="${p.wait ? 'hold' : ''}">${stage(p)} · ${E(nextTask(p).replace(/^\w/, (w) => w.toLowerCase()))}</small></span>` : `<span class="iprog idone"><span class="pk">✓</span><small>Signed off ${E(p.on)}${find(p.c).th ? ' · now in Customer health' : ''}</small></span>`}<span class="chev">›</span></button>`;
+    ${p.tasks ? `<span class="iprog"><span class="sbar"><i class="fill p" style="width:${Math.round((100 * p.done) / p.tasks.length)}%"></i></span><small class="${p.wait ? 'hold' : ''}">${stage(p)} · ${E(nextTask(p).replace(/^\w/, (w) => w.toLowerCase()))}</small></span>` : !p.on ? `<span class="iprog"><small>${E(nextTask(p))}</small></span>` : `<span class="iprog idone"><span class="pk">✓</span><small>Signed off ${E(p.on)}${find(p.c).th ? ' · now in Customer health' : ''}</small></span>`}<span class="chev">›</span></button>`;
   return `<section class="wsec"><h3>Being set up<em>${open.length}</em><small>closest to finishing first</small></h3><div class="card wcard">${open.map(row).join('') || '<p class="tnone">No open projects.</p>'}</div></section>
     ${shut.length ? `<section class="wsec"><h3>Signed off<em>${shut.length}</em><small>closed, and being checked like every other customer</small></h3><div class="card wcard">${shut.map(row).join('')}</div></section>` : ''}`;
 }
 function implPage(T) {
-  return `<div class="teampage" style="--tc:${T.c}">${menuHead(T, 'impl', "What your consultants are working on in SAMSync · sample until it's connected")}
+  return `<div class="teampage" style="--tc:${T.c}">${menuHead(T, 'impl', BESIDE_SAMSYNC ? 'What your consultants are working on in SAMSync' : "What your consultants are working on in SAMSync · sample until it's connected")}
     <div class="tthead"><div class="seg mini reveal" style="--i:1"><button data-pm="" class="${S.pm ? '' : 'on'}">Everyone</button><button data-pm="1" class="${S.pm ? 'on' : ''}">Just mine</button></div></div>
     <div id="ilist" class="reveal" style="--i:2">${implList()}</div></div>`;
 }
