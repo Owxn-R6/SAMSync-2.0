@@ -161,9 +161,6 @@ public sealed partial class KeyVaultConnectorSecretStore(IKeyVaultSecretClient c
         return $"conn-{connectionId:N}";
     }
 
-    public static bool IsValidSecretName(string? secretName)
-        => !string.IsNullOrWhiteSpace(secretName) && ValidKeyVaultSecretNameRegex().IsMatch(secretName.Trim());
-
     [GeneratedRegex(@"^[0-9a-zA-Z-]{1,127}$", RegexOptions.CultureInvariant)]
     private static partial Regex ValidKeyVaultSecretNameRegex();
 }
