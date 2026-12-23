@@ -29,6 +29,10 @@ public sealed class Account
     public string L3Escalation { get; set; } = string.Empty;
     public string ItxmSpecialist { get; set; } = string.Empty;
     public string AccountManager { get; set; } = string.Empty;
+    /// <summary>Read-only. When the account manager was last set by hand in SAMSync or ORBIT (ISO 8601); the ServiceNow sync then leaves it alone.</summary>
+    public string? AccountManagerSetLocallyAt { get; set; }
+    /// <summary>Read-only. The Customer Journey (CJT) contact's name, set in ORBIT.</summary>
+    public string? CjtContact { get; set; }
     public string BillingSchedule { get; set; } = string.Empty;
     public string Vendors { get; set; } = string.Empty;
 

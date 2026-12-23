@@ -29,7 +29,7 @@ function saveSvc() {
 const CONSULTANTS0 = ['Alex Morgan', 'Alex Reed'];
 const consultants = () => { const l = (SAMFEED && SAMFEED.consultants) || []; return l.length ? l.slice().sort((a, b) => /technical/i.test(b[1]) - /technical/i.test(a[1]) || a[0].localeCompare(b[0])).map((x) => x[0]) : CONSULTANTS0; };
 const ALIGN = {};
-const canAlign = () => !ME.view && (ME.admin || ME.team === 'Technical');
+const canAlign = () => !ME.view && (ME.admin || ME.team === 'Technical' || ME.home === 'cjt');
 // Their open SAMSync project's consultant (the newest open one with somebody on it)
 const ssProject = (c) => (c && c.ss && (c.ss.projects || []).find((x) => x.open && x.who)) || null;
 const fromProject = (c) => { const p = projOf(c), s = ssProject(c); return p ? p.who0 || p.who : s ? s.who : ''; };

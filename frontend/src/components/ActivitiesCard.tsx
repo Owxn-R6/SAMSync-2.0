@@ -171,9 +171,11 @@ export const ActivitiesCard: React.FC<{ accountId: string; canWrite: boolean }> 
                     <button type="button" className="btn-icon" aria-label={`Edit ${a.type} on ${a.date}`} title="Edit" onClick={() => setDraft({ ...a })}>
                       <Pencil size={14} />
                     </button>
-                    <button type="button" className="btn-icon" aria-label={`Delete ${a.type} on ${a.date}`} title="Delete" onClick={() => void remove(a.id)}>
-                      <Trash2 size={14} />
-                    </button>
+                    {role !== 'CJT' && (
+                      <button type="button" className="btn-icon" aria-label={`Delete ${a.type} on ${a.date}`} title="Delete" onClick={() => void remove(a.id)}>
+                        <Trash2 size={14} />
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
