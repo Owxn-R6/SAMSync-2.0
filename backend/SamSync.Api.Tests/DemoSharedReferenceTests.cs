@@ -255,9 +255,8 @@ public sealed class DemoSharedReferenceTests(WebApplicationFactory<Program> fact
             {
                 await Execute(Connection(name), "CREATE EXTENSION citext");
                 await using var db = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(Connection(name)).Options);
+                // The model maps the foreign key a new product must satisfy in demo (#435), so EnsureCreated makes it
                 await db.Database.EnsureCreatedAsync();
-                // What db/002 has and the EF model doesn't: the foreign key a new product must satisfy in demo.
-                await Execute(Connection(name), "ALTER TABLE shared.account_products ADD FOREIGN KEY (product_id) REFERENCES shared.products(id);");
             }
             var accountId = Guid.NewGuid();
             await using (var demo = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(Connection(demoName)).Options))
