@@ -14,8 +14,9 @@ public static class AutoRaiseRules
         + " JOIN platform.servicenow_auto_raise s ON s.connection_id = p.connection"
         + " WHERE p.is_enabled AND s.is_on AND s.switched_on_at IS NOT NULL AND (s.all_customers OR p.account = ANY (s.account_ids))";
 
-    // Nobody covered means off. So does not being able to read it: no table yet, not allowed, or no answer from the database
-    public static List<AutoRules> Read(NpgsqlDataSource data)
+    // Nobody covered means off. So does not being able to read it: no table yet, not allowed, or no answer from the database.
+    // The last two are told to problem, or the admin console would say it's on and nobody would know why nothing happens
+    public static List<AutoRules> Read(NpgsqlDataSource data, Action<string> problem = null)
     {
         var all = new List<AutoRules>();
         try
@@ -26,7 +27,8 @@ public static class AutoRaiseRules
                     all.Add(new AutoRules { Account = r.GetString(0), Connection = r.GetString(1), Since = DateTime.SpecifyKind(r.GetDateTime(2), DateTimeKind.Utc), Amber = r.GetBoolean(3), Kinds = r.GetFieldValue<string[]>(4),
                         Readings = r.GetInt32(5), PerCustomer = r.GetInt32(6), PerDay = r.GetInt32(7) });
         }
-        catch (NpgsqlException) { return new List<AutoRules>(); }
+        catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.UndefinedTable) { return new List<AutoRules>(); }   // db/069 hasn't been run here
+        catch (NpgsqlException e) { problem?.Invoke(e.SqlState ?? "no answer from the database"); return new List<AutoRules>(); }
         return all;
     }
 }

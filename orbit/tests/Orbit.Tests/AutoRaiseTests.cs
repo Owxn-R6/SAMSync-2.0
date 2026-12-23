@@ -44,7 +44,7 @@ static class AutoRaiseTests
     {
         public readonly Kept Work = new Kept(); public readonly Feed Feed = new Feed(); public readonly List<string> Sent = new List<string>(); public readonly List<NewCase> Cases = new List<NewCase>(); public readonly List<Dictionary<string, object>> Customers = new List<Dictionary<string, object>>();
         public OrbitStore Store; public AutoRules Rules = new AutoRules { Connection = "sn1", Since = Start.AddDays(-1), Kinds = new[] { "extender", "extender-release", "connector", "agents", "coverage", "arriving" }, Readings = 1, PerCustomer = 10, PerDay = 50 };
-        public bool On = true, Refuse; public Func<string, bool> Covers = _ => true; public DateTime Now = Start; int id;
+        public bool On = true, Refuse; public string Stuck = ""; public int Tries; public Func<string, bool> Covers = _ => true; public DateTime Now = Start; int id;
         public static readonly DateTime Start = new DateTime(2026, 12, 1, 9, 0, 0, DateTimeKind.Utc);
         static readonly Visitor eve = new Visitor { Id = "samsync:eve", Email = "eve@x.example", Name = "Eve", Role = "Consultant", Team = "SAM Technical" };
 
@@ -52,7 +52,7 @@ static class AutoRaiseTests
         // Also as after a restart
         public void Open()
         {
-            Store = new OrbitStore(Work, "samsync") { SamSync = Feed, NotSent = (name, c) => { if (Refuse) throw new ServiceNowException("No."); Sent.Add(name + " " + c.Issue); Cases.Add(c); },
+            Store = new OrbitStore(Work, "samsync") { SamSync = Feed, NotSent = (name, c) => { Tries++; if (Refuse || name == Stuck) throw new ServiceNowException("No."); Sent.Add(name + " " + c.Issue); Cases.Add(c); },
                 Automatic = () => On ? Customers.Where(c => Covers(Json.Str(c, "n"))).Select(c => new AutoRules { Account = Json.Str(c, "id"), Connection = Rules.Connection, Since = Rules.Since, Amber = Rules.Amber, Kinds = Rules.Kinds, Readings = Rules.Readings, PerCustomer = Rules.PerCustomer, PerDay = Rules.PerDay }).ToList() : new List<AutoRules>() };
         }
         public Dictionary<string, object> Add(string name)
@@ -153,5 +153,8 @@ static class AutoRaiseTests
         var w = new World(); w.Add("Northwind Ltd"); w.Reading("Northwind Ltd", none); w.Reading("Northwind Ltd", These(crm, erp));
         w.Refuse = true; Check("a request that couldn't be saved is tried again, and doesn't count", w.Raise() == ""); w.Refuse = false; w.Rules.PerDay = 1; Check("the next time", w.Raise() == "Northwind Ltd connector|CRM");
         w.Rules.PerDay = 50; w.Work.Fail = true; Check("if ORBIT can't write down that it's raising one, it doesn't", w.Raise() == "" && w.Raise() == ""); w.Work.Fail = false; Check("and does once it can", w.Raise() == "Northwind Ltd connector|ERP");
+        w = new World(); foreach (var n in new[] { "A Ltd", "B Ltd", "C Ltd", "D Ltd", "E Ltd" }) { w.Add(n); w.Reading(n, none, hours: 0); } foreach (var n in new[] { "A Ltd", "B Ltd", "C Ltd", "D Ltd", "E Ltd" }) w.Reading(n, These(crm), hours: 1);
+        w.Refuse = true; Check("when none can be saved, it stops after three instead of trying everybody", w.Raise() == "" && w.Tries == 3); w.Refuse = false;
+        w.Stuck = "A Ltd"; Check("one customer whose request can't be saved doesn't hold up the others", w.Raise() == "B Ltd connector|CRM, C Ltd connector|CRM, D Ltd connector|CRM, E Ltd connector|CRM"); w.Stuck = ""; Check("and theirs is raised once it can be", w.Raise() == "A Ltd connector|CRM");
     }
 }

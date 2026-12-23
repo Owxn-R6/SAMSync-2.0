@@ -215,6 +215,7 @@ INSERT INTO shared.cases (case_number, servicenow_case_id) VALUES ('CS1', 'sys1'
         Do(owner, "DELETE FROM shared.platform_connections WHERE id = " + own + "; UPDATE shared.platform_connections SET is_enabled = false WHERE platform_type = 'ServiceNow'"); Check("nor does the shared one when it's turned off", covered() == "");
         Do(owner, "UPDATE shared.platform_connections SET is_enabled = true WHERE platform_type = 'ServiceNow'"); Check("and it's back when that is", covered() == "Northwind Ltd");
         bool refused = false; try { Do(orbit, "UPDATE platform.servicenow_auto_raise SET max_per_day = 50"); } catch (PostgresException) { refused = true; } Check("ORBIT can read them but never change them", refused);
+        string why = ""; Do(owner, "REVOKE SELECT ON platform.servicenow_auto_raise FROM role_orbit_api"); Check("when ORBIT isn't allowed to read them it's off, and it says why", AutoRaiseRules.Read(orbit, x => why = x).Count == 0 && why == "42501"); Do(owner, "GRANT SELECT ON platform.servicenow_auto_raise TO role_orbit_api");
         Do(owner, "DELETE FROM platform.servicenow_auto_raise");
     }
 

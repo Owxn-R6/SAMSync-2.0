@@ -678,8 +678,9 @@ public class OrbitStore
         var feed = rules == null || rules.Count == 0 || SamSync == null ? null : SamSync.Latest; var access = Json.Dict(feed, "access");
         // Without their cases and what's already on the list, nobody knows whether a problem has been seen to
         if (!Json.Bool(feed, "ok") || !Json.Bool(access, "cases") || !Json.Bool(access, "asked")) return 0;
-        List<New> found; int n = 0; lock (gate) found = broken != null ? new List<New>() : NewOnes(rules, Json.List(feed, "customers"), utc);
-        foreach (var one in found) try { if (RaiseItself(one, utc)) n++; } catch (Refused) { break; }   // couldn't be saved. It's tried again next time
+        List<New> found; int n = 0, failed = 0; lock (gate) found = broken != null ? new List<New>() : NewOnes(rules, Json.List(feed, "customers"), utc);
+        // One that couldn't be saved is tried again next time, and never holds up the others. After three, or when ORBIT can't save at all, it's not about that customer, so it stops
+        foreach (var one in found) try { if (RaiseItself(one, utc)) n++; } catch (Refused r) { if (r.Code != "servicenow" || ++failed == 3) break; }
         if (n > 0) SamSync.Read();   // so the pages show them straight away
         return n;
     }
