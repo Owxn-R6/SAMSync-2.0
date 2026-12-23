@@ -56,7 +56,7 @@ public sealed partial class PostgresSamSyncRepository
                 IsManagedService = p?.IsManagedService ?? false,
                 ManagedServiceType = p?.ManagedServiceType,
                 RenewalDate = p?.NextRenewalDate?.ToString("yyyy-MM-dd"),
-                DeviceCount = p?.DeviceCount ?? 0,
+                DeviceCount = p?.DeviceCount,
                 ServiceNowId = a.ServicenowAccountId,
                 IsHotCustomer = p?.IsHotCustomer ?? false,
                 HotEscalationLevel = p?.HotLevelCode,

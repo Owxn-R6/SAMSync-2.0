@@ -22,9 +22,13 @@ public class SnowAtlas : IDisposable
 {
     // Our own words for two problems Snow Atlas doesn't give a number for. Reason() turns them into something readable
     const string BadClient = "BAD_CLIENT", NotJson = "NOT_JSON";
+    // Kinds of "no answer" (status 0), so the message says which one happened
+    const string TimedOut = "TIMED_OUT", NoDns = "NO_DNS", NoConnect = "NO_CONNECT", NoTls = "NO_TLS", Dropped = "DROPPED", Unreachable = "UNREACHABLE";
     readonly string baseUrl, tenant, client, secret, latestUrl;
     // Snow Atlas limits how fast it can be asked, so ORBIT leaves a gap between calls
     readonly int spacingMs;
+    // How long one call to Snow Atlas may take
+    const int CallSeconds = 30;
     readonly CancellationToken stop;
     readonly HttpClient http;
     string token;
@@ -44,13 +48,16 @@ public class SnowAtlas : IDisposable
 
     // ------------------------------------------------------------ calls
 
-    // Snow Atlas rate-limits by IP as well as by client, so a "slow down" (429) is waited out, twice at most
+    // Snow Atlas rate-limits by IP as well as by client, so a "slow down" (429) is waited out, twice at most.
+    // No answer at all (a slow read, a dropped connection) is tried once more: one blip shouldn't lose a whole reading
     // Every call goes through here. make builds the request again for each try, because .NET can't send the same one twice
     string Send(Func<HttpRequestMessage> make, int seconds)
     {
+        bool retried = false;
         for (int attempt = 0; ; attempt++)
         {
-            int wait;
+            int wait = 0;
+            AtlasException none;
             using (var limit = CancellationTokenSource.CreateLinkedTokenSource(stop))
             {
                 limit.CancelAfter(TimeSpan.FromSeconds(seconds));
@@ -66,12 +73,32 @@ public class SnowAtlas : IDisposable
                         IEnumerable<string> after; int n;
                         if (answer.Headers.TryGetValues("Retry-After", out after) && int.TryParse(after.First(), out n) && n > 0) wait = n;
                         if (wait > 60) throw new AtlasException("HTTP " + code, code);
+                        none = null;
                     }
                 }
-                catch (HttpRequestException) { throw new AtlasException("No answer", 0); }
-                catch (OperationCanceledException) { stop.ThrowIfCancellationRequested(); throw new AtlasException("No answer in time", 0); }
+                catch (HttpRequestException e) { none = new AtlasException(Kind(e), 0); }
+                catch (OperationCanceledException) { stop.ThrowIfCancellationRequested(); none = new AtlasException(TimedOut, 0); }
+            }
+            if (none != null)
+            {
+                // A wrong address or a refused certificate won't fix itself in two seconds
+                if (retried || none.Message == NoDns || none.Message == NoTls) throw none;
+                retried = true; wait = 2;
             }
             Pause(wait * 1000);
+        }
+    }
+
+    // Which kind of "no answer" it was. Only the kind is kept: the exception text can hold the address
+    static string Kind(HttpRequestException e)
+    {
+        switch (e.HttpRequestError)
+        {
+            case HttpRequestError.NameResolutionError: return NoDns;
+            case HttpRequestError.ConnectionError: return NoConnect;
+            case HttpRequestError.SecureConnectionError: return NoTls;
+            case HttpRequestError.ResponseEnded: return Dropped;
+            default: return Unreachable;
         }
     }
 
@@ -84,7 +111,7 @@ public class SnowAtlas : IDisposable
         string body = "grant_type=client_credentials&client_id=" + Uri.EscapeDataString(client) + "&client_secret=" + Uri.EscapeDataString(secret), text;
         try
         {
-            text = Send(() => new HttpRequestMessage(HttpMethod.Post, baseUrl + "/idp/api/connect/token") { Content = new StringContent(body, Encoding.UTF8, "application/x-www-form-urlencoded") }, 30);
+            text = Send(() => new HttpRequestMessage(HttpMethod.Post, baseUrl + "/idp/api/connect/token") { Content = new StringContent(body, Encoding.UTF8, "application/x-www-form-urlencoded") }, CallSeconds);
         }
         catch (AtlasException e) { if (e.Status == 400 || e.Status == 401) throw new AtlasException(BadClient, e.Status); throw; }
         var r = Parse(text) as Dictionary<string, object>;
@@ -105,7 +132,7 @@ public class SnowAtlas : IDisposable
             ask.Headers.Authorization = new AuthenticationHeaderValue("Bearer", t);
             ask.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
             return ask;
-        }, 30));
+        }, CallSeconds));
         Pause(spacingMs);
         return r;
     }
@@ -155,7 +182,16 @@ public class SnowAtlas : IDisposable
         if (e.Status == 401 || e.Status == 403) return "Not allowed: add this read permission to ORBIT's app registration.";
         if (e.Status == 404) return "Not found at this address.";
         if (e.Status == 429) return "Snow Atlas asked ORBIT to slow down; tried again next time.";
-        return e.Status > 0 ? "Snow Atlas answered HTTP " + e.Status + "." : "Couldn't reach Snow Atlas.";
+        if (e.Status > 0) return "Snow Atlas answered HTTP " + e.Status + ".";
+        switch (e.Message)
+        {
+            case TimedOut: return "Couldn't reach Snow Atlas: it didn't answer within " + CallSeconds + " seconds, twice.";
+            case NoDns: return "Couldn't reach Snow Atlas: its address couldn't be looked up (DNS).";
+            case NoConnect: return "Couldn't reach Snow Atlas: the connection was refused or failed, twice.";
+            case NoTls: return "Couldn't reach Snow Atlas: the secure connection failed (certificate check).";
+            case Dropped: return "Couldn't reach Snow Atlas: it closed the connection without answering, twice.";
+            default: return "Couldn't reach Snow Atlas.";
+        }
     }
 
     // ------------------------------------------------------------ the connection test
@@ -200,7 +236,7 @@ public class SnowAtlas : IDisposable
             if (e.Message == BadClient) text = Reason(e);
             else if (e.Status == 401 || e.Status == 403) text = "Not allowed. Add this read permission to the application registration in Snow Atlas.";
             else if (e.Status == 404 && (perm.Contains("clients") || perm.Contains("applications"))) text = "Snow Atlas doesn't recognise this tenant ID.";
-            else if (e.Status == 0 && e.Message != NotJson) text = "Couldn't reach Snow Atlas. Check the region and this PC's connection.";
+            else if (e.Status == 0 && e.Message != NotJson) text = Reason(e) + " Check the region and this PC's connection.";
             else text = Reason(e);
         }
         steps.Add(new Dictionary<string, object> { { "name", name }, { "perm", perm }, { "must", must }, { "state", state }, { "text", text } });

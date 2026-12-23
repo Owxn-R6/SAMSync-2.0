@@ -12,6 +12,7 @@ For SAMSync 2.0, ORBIT and the Admin console on Azure Container Apps (issue #281
 | Rotate the signing key or connector encryption key | [key-rotation.md](key-rotation.md) |
 | Reset the demo database | [demo-reset.md](demo-reset.md) |
 | Add a user or change a role | [users-and-roles.md](users-and-roles.md) |
+| Refresh the Admin console docs (weekly) | [docs-refresh.md](docs-refresh.md) |
 
 Deploying: [../next-deploy-checklist.md](../next-deploy-checklist.md).
 

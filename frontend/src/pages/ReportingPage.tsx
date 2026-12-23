@@ -73,7 +73,7 @@ export const ReportingPage: React.FC = () => {
         licenseCount:
           accRenewals.length > 0
             ? accRenewals.reduce((sum, r) => sum + r.licenseCount, 0)
-            : acc.deviceCount,
+            : acc.deviceCount ?? 0,
         renewalCount: accRenewals.length,
         expired: accRenewals.some((r) => r.expired),
       };
