@@ -110,7 +110,9 @@ CREATE TABLE IF NOT EXISTS shared.contacts (
     )
 );
 
-CREATE OR REPLACE VIEW shared.v_contacts_with_hc_flag AS
+-- Dropped first: c.* grows when later scripts add contact columns (046), and CREATE OR REPLACE cannot rename view columns on a re-run
+DROP VIEW IF EXISTS shared.v_contacts_with_hc_flag;
+CREATE VIEW shared.v_contacts_with_hc_flag AS
 SELECT
     c.*,
     (c.application_last_active_at IS NOT NULL AND c.application_last_active_at <= now() - interval '90 days') AS flag_on_hc

@@ -55,8 +55,6 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
     public DbSet<PlatformSyncWatermark> SyncWatermarks => Set<PlatformSyncWatermark>();
     public DbSet<PlatformAutomationRule> AutomationRules => Set<PlatformAutomationRule>();
     public DbSet<SharedApiClient> ApiClients => Set<SharedApiClient>();
-    public DbSet<SamPageOverride> PageOverrides => Set<SamPageOverride>();
-    public DbSet<SamCustomPage> CustomPages => Set<SamCustomPage>();
     public DbSet<SamCalendarScheduleRule> CalendarScheduleRules => Set<SamCalendarScheduleRule>();
     public DbSet<SamCalendarRuleAccountSetting> CalendarRuleAccountSettings => Set<SamCalendarRuleAccountSetting>();
     public DbSet<SamCalendarEvent> CalendarEvents => Set<SamCalendarEvent>();
@@ -336,18 +334,6 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
             e.ToTable("api_clients", "shared");
             e.HasKey(x => x.Id);
             e.Property(x => x.PermissionsJson).HasColumnType("jsonb");
-        });
-
-        modelBuilder.Entity<SamPageOverride>(e =>
-        {
-            e.ToTable("page_overrides", "samsync");
-            e.HasKey(x => x.RoutePath);
-        });
-
-        modelBuilder.Entity<SamCustomPage>(e =>
-        {
-            e.ToTable("custom_pages", "samsync");
-            e.HasKey(x => x.Slug);
         });
 
         modelBuilder.Entity<SamCalendarScheduleRule>(e =>
