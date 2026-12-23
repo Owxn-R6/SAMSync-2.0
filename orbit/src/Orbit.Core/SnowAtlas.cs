@@ -170,8 +170,12 @@ public class SnowAtlas : IDisposable
     }
     List<Dictionary<string, object>> Connectors() { return Items(Get("/api/saas/system-management/v1/connectors")); }
     // The customer's own Snow Atlas platform licences, for SAMSync's account products (issue #435).
-    // CAREFUL: this address isn't in Flexera's published API yet; check it against their API docs before real tenants are switched on
+    // CAREFUL: Flexera documents no API for these (checked 23 Dec 2026: https://docs-snow.flexera.com/snow-atlas-api/resources/sam-core-apis
+    // has /api/sam/v1/licenses, but that is the software licences a customer manages in SAM, not what they bought from Snow).
+    // So this address is a placeholder only the made-up Snow Atlas answers, and it is only asked when ReadLicences is on
     public const string LicencesPath = "/api/sam/platform/v1/licenses";
+    // Off unless the caller turns it on: SAMSync's connector does for the made-up Snow Atlas, and for real tenants only with SNOW_ATLAS_LICENCES_ENABLED
+    public bool ReadLicences;
     List<Dictionary<string, object>> Licences() { return Items(Get(LicencesPath)); }
     string ContainerHealth(Dictionary<string, object> app) { return Json.Str(Get("/api/sam/containers/health/v1/connectors/" + Uri.EscapeDataString(Json.Str(app, "clientId"))) as Dictionary<string, object>, "status"); }
     static bool IsContainer(Dictionary<string, object> app) { return Same(Json.Str(app, "applicationType"), "containeragent"); }
@@ -327,7 +331,7 @@ public class SnowAtlas : IDisposable
         });
 
         // 5. Platform licences: reference, product, quantity and dates only. SAMSync turns each into a product on the account
-        Part(errors, "licences", () =>
+        if (ReadLicences) Part(errors, "licences", () =>
         {
             s["licences"] = Licences().Select(x => new Dictionary<string, object> { { "ref", First(x, "licenseKey", "reference", "id") }, { "product", First(x, "productName", "name") },
                 { "quantity", Json.Int(x, "quantity") ?? Json.Int(x, "capacity") }, { "start", First(x, "startDate") }, { "end", First(x, "endDate", "expiryDate") } }).ToList();
