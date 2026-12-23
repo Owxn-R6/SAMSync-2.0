@@ -119,7 +119,7 @@ public sealed class ConnectorAdaptersTests
         Assert.Equal("case-inbound-2", pollRes.Records[0].ExternalId);
         Assert.Equal("2026-12-01 10:15:00", pollRes.NextWatermark);
 
-        // Outbound Create + Update inject correlation_id and u_samsync_sync_origin
+        // Outbound Create injects correlation_id; Create and Update both inject u_samsync_sync_origin
         var jobId = Guid.NewGuid();
         var outboundCreate = await adapter.PushOutboundAsync(ctx, new ConnectorOutboundRequest(
             JobId: jobId,
@@ -149,7 +149,24 @@ public sealed class ConnectorAdaptersTests
         Assert.Equal(HttpMethod.Patch, mockHandler.CapturedMethods.Last());
         using (var patchDoc = JsonDocument.Parse(mockHandler.CapturedBodies.Last()))
         {
-            Assert.Equal($"samsync:{jobId:D}", patchDoc.RootElement.GetProperty("correlation_id").GetString());
+            // Issue #447: an update never replaces the label the case was raised with (e.g. ORBIT|<problem>)
+            Assert.False(patchDoc.RootElement.TryGetProperty("correlation_id", out _));
+            Assert.Equal("SAMSyncOrbit", patchDoc.RootElement.GetProperty("u_samsync_sync_origin").GetString());
+        }
+
+        // An update with a blank correlation_id doesn't clear ServiceNow's; one the caller gives is kept
+        foreach (var (given, expected) in new[] { ("\"\"", (string?)null), ("null", null), ("\"ORBIT|disk-full\"", "ORBIT|disk-full") })
+        {
+            var res = await adapter.PushOutboundAsync(ctx, new ConnectorOutboundRequest(
+                JobId: jobId,
+                EntityTable: "shared.cases",
+                EntityId: Guid.NewGuid(),
+                Operation: "Update",
+                ExternalId: "sn-created-sys-id-99",
+                PayloadJson: $$"""{"state":"Resolved","correlation_id":{{given}}}"""));
+            Assert.True(res.Succeeded);
+            using var doc = JsonDocument.Parse(mockHandler.CapturedBodies.Last());
+            Assert.Equal(expected, doc.RootElement.TryGetProperty("correlation_id", out var c) ? c.GetString() : null);
         }
 
         // Issue #369: a correlation_id the caller set (ORBIT's ORBIT|<problem>) is kept; a blank one still falls back
