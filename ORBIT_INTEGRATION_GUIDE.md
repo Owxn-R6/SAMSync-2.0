@@ -503,8 +503,6 @@ Before opening a Pull Request from `SAMSync-Orbit-Combi` -> `main`, verify:
 | Service | Method & Path | Auth | Purpose |
 |---|---|---|---|
 | `SamSync.Notifications` | `GET /health`, `GET /api/engine/status` | `/health` open; others `X-Internal-Key` | Engine & outbox health / queue counts |
-| `SamSync.Notifications` | `GET /api/notifications`, `GET /api/notifications/summary` | `X-Internal-Key` | Query unified inbox & unread count by `userId` |
-| `SamSync.Notifications` | `POST /api/notifications/{id}/read`, `POST /api/notifications/read-all` | `X-Internal-Key` | Mark notifications read |
 | `SamSync.Notifications` | `GET /api/notifications/stream?userId={guid}` | `X-Internal-Key` | Live SSE stream (`notification-sync`, `notification-created`, `notification-heartbeat`) |
 | `SamSync.Notifications` | `POST /api/outbox/process`, `POST /api/outbox/{id}/retry` | `X-Internal-Key` | Wake outbox worker / retry dead-lettered event |
 | `SamSync.Notifications` | `POST /api/notifications/send` | `X-Internal-Key` | Broadcast / role / direct notification push |
