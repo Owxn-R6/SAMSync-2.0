@@ -32,6 +32,8 @@ builder.Services.AddHttpClient(NotifyEngineClient.SseHttpClientName, client => c
 builder.Services.AddSingleton<NotifyEngineClient>();
 builder.Services.AddSingleton<ApiClientAuthService>();
 builder.Services.AddHttpContextAccessor();
+builder.Services.AddSingleton(new ListCache(TimeProvider.System));
+builder.Services.AddScoped<CachedLists>();
 builder.Services.AddSingleton<ImpersonationAuditInterceptor>();
 // Applies to PlatformDbContext however it is registered (pooled Postgres here, or a test's own registration).
 builder.Services.ConfigureDbContext<PlatformDbContext>((sp, options) =>
@@ -112,6 +114,19 @@ app.UseAuthentication();
 app.UseMiddleware<DataModeMiddleware>();
 app.UseMiddleware<MustChangePasswordMiddleware>();
 app.UseAuthorization();
+// Issue #181: a write through this replica clears its list cache for that data mode as soon as it's done
+app.Use(async (context, next) =>
+{
+    try
+    {
+        await next(context);
+    }
+    finally
+    {
+        if (!HttpMethods.IsGet(context.Request.Method) && !HttpMethods.IsHead(context.Request.Method) && !HttpMethods.IsOptions(context.Request.Method))
+            context.RequestServices.GetRequiredService<ListCache>().Clear(ListCache.ModeOf(context.RequestServices));
+    }
+});
 app.UseRevalidation();
 app.MapControllers();
 
