@@ -18,14 +18,19 @@ public interface ISavedWork
 
 // One line for the log. Who: the person's ID in SAMSync or Microsoft, if they have one. CAREFUL: never put a key, a password or what was typed in here
 // Score: a new health reading for ORBIT's own tables (IOwnedTables). A Done with only a Score has no Action and makes no log line
-public class Done { public string Who, Name, Action, What, Customer; public Paper Paper; public SharedChange Shared; public Score Score; }
+public class Done { public string Who, Name, Action, What, Customer; public Paper Paper; public SharedChange Shared; public Score Score; public OwnChange Own; }
 
 // One customer's health for one UK day, by SAMSync account (orbit.account_metrics_daily, db/060). Value: the reading's own score, before their target, or null
 // when it couldn't be scored. Health: what the pages show (TechHealth.Rescore's answer), as JSON
 public class Score { public Guid Account; public DateTime Day; public int? Value; public string Health; }
 
+// A customer's own target and window (rules), logo (logos) or SAM Intelligence month (service), for ORBIT's own tables (db/060), saved with the log line.
+// Value: what was saved, as JSON, or null when it was cleared. Health: their reading scored with the new rules, so SAMSync shows the same score
+public class OwnChange { public string Store, Value, Health; }
+
 // Where ORBIT keeps, by SAMSync account, what it owns (db/060): next to SAMSync only. ReadOwned gives them back under each account's current name, as the pages
-// key them: health { name: reading } and history { name: [{ d, s }] }. Null when the tables aren't there yet, so the saved work is used as before
+// key them: health { name: reading }, rules, logos, service { name: value } and history { name: [{ d, s }] }. Null when the tables aren't there yet, so the saved
+// work is used as before
 public interface IOwnedTables { Dictionary<string, object> ReadOwned(); }
 
 // A finished document to file next to SAMSync's (a review pack), saved with the log line it belongs to. Filed: set by Write once it's there, so the page can say so honestly

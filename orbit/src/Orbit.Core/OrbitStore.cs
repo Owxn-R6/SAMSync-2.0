@@ -474,6 +474,12 @@ public class OrbitStore
         // Next to SAMSync these go in its tables, saved together with the log line (issue #24). Removing a customer never removes SAMSync's
         var shared = theirs ? ToShared(store, value) : null;
         if (shared != null) done[done.Count - 1].Shared = shared;
+        // Next to SAMSync with db/060, ORBIT's own per-customer work goes in its tables by account, with the log line. A new target rescores what SAMSync shows too
+        if (legacy != null && (store == "rules" || store == "logos" || store == "service"))
+        {
+            var h = store == "rules" ? Json.Dict(Bag(data, "health"), key) : null;
+            done[done.Count - 1].Own = new OwnChange { Store = store, Value = value == null ? null : Json.Write(value), Health = h == null ? null : Json.Write(h) };
+        }
         Commit(true);
         if (shared != null && SamSync != null) SamSync.Read();   // so the pages see it now, not at the next 5-minute read
         // The version before and after, so the page can tell whether somebody else saved in between
@@ -885,22 +891,22 @@ public class OrbitStore
     // Next to SAMSync, health and history come from ORBIT's own tables, by account (db/060), under each account's name today. legacy holds the saved work's
     // own copy, which is written back as it was, untouched, for one release: the way back. Null on a PC, or before db/060 has run
     Dictionary<string, object> legacy;
+    static readonly string[] Owns = { "health", "rules", "logos", "service" };
     void Overlay()
     {
         legacy = null;
         var owned = work is IOwnedTables ? ((IOwnedTables)work).ReadOwned() : null;
         if (owned == null) return;
-        var data = (Dictionary<string, object>)db["data"]; object h, past;
-        legacy = new Dictionary<string, object> { { "health", data.TryGetValue("health", out h) ? h : null }, { "history", db.TryGetValue("history", out past) ? past : null } };
-        data["health"] = owned["health"]; db["history"] = owned["history"];
+        var data = (Dictionary<string, object>)db["data"]; object v;
+        legacy = new Dictionary<string, object> { { "history", db.TryGetValue("history", out v) ? v : null } }; db["history"] = owned["history"];
+        foreach (var k in Owns) { legacy[k] = data.TryGetValue(k, out v) ? v : null; data[k] = owned[k]; }
     }
-    // What's saved: everything, with the saved work's own health and history put back
+    // What's saved: everything, with the saved work's own copies put back
     Dictionary<string, object> AsSaved()
     {
         var saved = new Dictionary<string, object>(db); var data = new Dictionary<string, object>((Dictionary<string, object>)db["data"]);
-        saved["data"] = data; data.Remove("health"); saved.Remove("history");
-        if (legacy["health"] != null) data["health"] = legacy["health"];
-        if (legacy["history"] != null) saved["history"] = legacy["history"];
+        saved["data"] = data; saved.Remove("history"); if (legacy["history"] != null) saved["history"] = legacy["history"];
+        foreach (var k in Owns) { data.Remove(k); if (legacy[k] != null) data[k] = legacy[k]; }
         return saved;
     }
 

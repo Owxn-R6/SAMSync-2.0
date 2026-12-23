@@ -200,7 +200,7 @@ static class StoreTests
     {
         Section("Scores kept by account in ORBIT's own table");
         string a1 = Guid.NewGuid().ToString(), a2 = Guid.NewGuid().ToString();
-        var work = new Tables { Have = With("health", With(), "history", With("Twin Ltd", new List<object> { With("d", "2026-12-07", "s", 50) })) };
+        var work = new Tables { Have = With("health", With(), "rules", With(), "logos", With(), "service", With(), "history", With("Twin Ltd", new List<object> { With("d", "2026-12-07", "s", 50) })) };
         var s = new OrbitStore(work, "samsync"); var engine = new OrbitEngine(engineFolder);
         DateTime monday = new DateTime(2026, 12, 14, 7, 0, 0, DateTimeKind.Utc);
         Func<string, string, int, StoredReading> one = (id, account, reporting) => new StoredReading { CheckId = id, AccountId = account, Name = "Twin Ltd", CheckedAt = monday,
@@ -213,6 +213,15 @@ static class StoreTests
         Check("the trend counts from the table's history, and the page name is the customer's", Json.Int(shown, "trend") == scores.First(x => x.Account.ToString() == a1).Value - 50 && Json.Str(shown, "name") == "Twin Ltd");
         var saved = (Dictionary<string, object>)Json.Read(work.Kept);
         Check("the saved work's own health and history are left as they were", !Json.Dict(saved, "data").ContainsKey("health") && !saved.ContainsKey("history"));
+        // F3: a target, logo or SAM Intelligence month goes to ORBIT's tables with its log line, and the saved work's copy is left alone
+        Visitor eve = Someone("eve", "Admin", "SAM Technical"); Func<object[], Answer> ask = q => { raw = s.Handle(Json.Write(With(q)), eve); return new Answer(raw); };
+        string token = ask(new object[] { "op", "enter" }).Text("token"); work.Lines.Clear();
+        Check("a new target is saved for the tables, with the reading rescored for SAMSync", ask(new object[] { "op", "save", "token", token, "store", "rules", "key", "Twin Ltd", "value", With("target", 90) }).Ok
+            && work.Lines.Count == 1 && work.Lines[0].Own != null && work.Lines[0].Own.Store == "rules" && work.Lines[0].Own.Value == "{\"target\":90}" && Json.Int((Dictionary<string, object>)Json.Read(work.Lines[0].Own.Health), "target") == 90);
+        Check("clearing a logo says so", ask(new object[] { "op", "save", "token", token, "store", "logos", "key", "Twin Ltd", "value", null }).Ok && work.Lines.Last().Own.Store == "logos" && work.Lines.Last().Own.Value == null);
+        saved = (Dictionary<string, object>)Json.Read(work.Kept);
+        Check("and the saved work's own rules and logos are left as they were", !Json.Dict(saved, "data").ContainsKey("rules") && !Json.Dict(saved, "data").ContainsKey("logos"));
+        ask(new object[] { "op", "sync", "token", token, "rev", 0 }); Check("the pages get them from the tables", raw.Contains("\"rules\":{\"Twin Ltd\":{\"target\":90}"));
         var bare = new OrbitEngine(engineFolder).ScoreStored(new Dictionary<string, Dictionary<string, object>> { { "x", With("total", 400, "reporting", 390) } }, monday);
         Check("a reading with only its device counts still scores (PostgresTests relies on it)", Json.Int(bare["x"], "score") != null);
         Check("without the tables (a PC, or before db/060) nothing goes to them", new Shared().Lines.Count == 0 && Stores(new Shared()));

@@ -45,7 +45,7 @@ public sealed class PostgresWork : ISavedWork, IOwnedTables
                 if (seen != 0) ask.Parameters.AddWithValue("seen", seen);
                 if (ask.ExecuteNonQuery() != 1) throw new SavedElsewhere();
             }
-            foreach (var d in done ?? new Done[0]) { if (d.Action != null) Log(db, both, d); if (d.Score != null) Keep(db, both, d.Score); if (d.Paper != null) File(db, both, d); if (d.Shared != null) Share(db, both, d); }
+            foreach (var d in done ?? new Done[0]) { if (d.Action != null) Log(db, both, d); if (d.Score != null) Keep(db, both, d.Score); if (d.Own != null) Own(db, both, d); if (d.Paper != null) File(db, both, d); if (d.Shared != null) Share(db, both, d); }
             both.Commit(); seen++;
         }
     }
@@ -56,20 +56,82 @@ public sealed class PostgresWork : ISavedWork, IOwnedTables
         + " AND (m.tech_health_score IS NOT NULL OR m.health_json IS NOT NULL) ORDER BY m.metric_date";
     public Dictionary<string, object> ReadOwned()
     {
-        var health = new Dictionary<string, object>(); var history = new Dictionary<string, object>();
-        try
-        {
-            using (var ask = data.CreateCommand(Owned))
-            using (var r = ask.ExecuteReader())
-                while (r.Read())
-                {
-                    string name = r.GetString(0).Trim(); object days;
-                    if (!r.IsDBNull(2)) { if (!history.TryGetValue(name, out days)) history[name] = days = new List<object>(); ((List<object>)days).Add(new Dictionary<string, object> { { "d", r.GetString(1) }, { "s", r.GetInt32(2) } }); }
-                    var h = r.IsDBNull(3) ? null : StoredReadings.Parse(r.GetString(3)); if (h != null) health[name] = h;
-                }
-        }
+        try { return ReadAllOwned(); }
         catch (PostgresException e) when (SamSyncCustomers.NotYet(e.SqlState)) { return null; }   // db/060 hasn't run: the saved work is used as before
-        return new Dictionary<string, object> { { "health", health }, { "history", history } };
+    }
+    Dictionary<string, object> ReadAllOwned()
+    {
+        var health = new Dictionary<string, object>(); var history = new Dictionary<string, object>();
+        using (var ask = data.CreateCommand(Owned))
+        using (var r = ask.ExecuteReader())
+            while (r.Read())
+            {
+                string name = r.GetString(0).Trim(); object days;
+                if (!r.IsDBNull(2)) { if (!history.TryGetValue(name, out days)) history[name] = days = new List<object>(); ((List<object>)days).Add(new Dictionary<string, object> { { "d", r.GetString(1) }, { "s", r.GetInt32(2) } }); }
+                var h = r.IsDBNull(3) ? null : StoredReadings.Parse(r.GetString(3)); if (h != null) health[name] = h;
+            }
+        var rules = new Dictionary<string, object>(); var logos = new Dictionary<string, object>(); var service = new Dictionary<string, object>();
+        using (var ask = data.CreateCommand(Settings))
+        using (var r = ask.ExecuteReader())
+            while (r.Read())
+            {
+                string name = r.GetString(0).Trim(); var rule = new Dictionary<string, object>();
+                if (!r.IsDBNull(1)) rule["target"] = r.GetInt32(1);
+                if (!r.IsDBNull(2)) rule["days"] = r.GetInt32(2);
+                if (rule.Count > 0) rules[name] = rule;
+                if (!r.IsDBNull(3)) logos[name] = r.GetString(3);
+            }
+        using (var ask = data.CreateCommand(Months))
+        using (var r = ask.ExecuteReader())
+            while (r.Read()) { var v = StoredReadings.Parse(r.GetString(1)); if (v != null) service[r.GetString(0).Trim()] = v; }
+        return new Dictionary<string, object> { { "health", health }, { "history", history }, { "rules", rules }, { "logos", logos }, { "service", service } };
+    }
+
+    const string Settings = "SELECT a.name, s.target_pct, s.reporting_days, s.logo_png FROM orbit.account_settings s JOIN shared.accounts a ON a.id = s.account_id WHERE a.archived_at IS NULL";
+    // SAM Intelligence's latest month per customer, which is the one the pages work on
+    const string Months = "SELECT DISTINCT ON (i.account_id) a.name, i.record::text FROM orbit.intel_service i JOIN shared.accounts a ON a.id = i.account_id"
+        + " WHERE a.archived_at IS NULL ORDER BY i.account_id, i.month DESC";
+
+    // A customer's target, window, logo or SAM Intelligence month, on their account. Like Share, the customer has to be exactly one SAMSync account, or nothing is saved
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA2100", Justification = "Only the constant queries in this file; values go in as parameters")]
+    static void Own(NpgsqlConnection db, NpgsqlTransaction both, Done d)
+    {
+        var o = d.Own; string customer = d.Customer ?? ""; object who = Person(d);
+        Guid account = One(db, both, "SELECT id FROM shared.accounts WHERE name = @n AND archived_at IS NULL", customer,
+            "SAMSync has no customer called " + customer + ", so nothing was saved.", "SAMSync has more than one customer called " + customer + ", so nothing was saved. Ask an admin to sort that out in SAMSync.");
+        var v = o.Value == null ? null : Json.Read(o.Value);
+        Action<string, object[]> run = (sql, pairs) =>
+        {
+            using (var ask = new NpgsqlCommand(sql, db, both))
+            {
+                ask.Parameters.AddWithValue("a", account); ask.Parameters.AddWithValue("who", NpgsqlDbType.Uuid, who);
+                for (int i = 0; i < pairs.Length; i += 2) ask.Parameters.AddWithValue((string)pairs[i], pairs[i + 1] ?? DBNull.Value);
+                ask.ExecuteNonQuery();
+            }
+        };
+        const string Upsert = "INSERT INTO orbit.account_settings (account_id, updated_by_user_id) VALUES (@a, @who) ON CONFLICT (account_id) DO NOTHING";
+        if (o.Store == "rules")
+        {
+            var rule = v as Dictionary<string, object>;
+            run(Upsert, new object[0]);
+            run("UPDATE orbit.account_settings SET target_pct = @t::int, reporting_days = @d::int, updated_at = now(), updated_by_user_id = @who WHERE account_id = @a",
+                new object[] { "t", Json.Int(rule, "target"), "d", Json.Int(rule, "days") });
+            // What SAMSync shows (orbit.account_indicators) is the latest reading, now scored against the new target
+            if (o.Health != null)
+                run("UPDATE orbit.account_metrics_daily SET health_json = @h::jsonb WHERE id = (SELECT id FROM orbit.account_metrics_daily WHERE account_id = @a AND source_platform = 'SnowAtlas'"
+                    + " AND health_json IS NOT NULL ORDER BY metric_date DESC LIMIT 1)", new object[] { "h", o.Health });
+        }
+        else if (o.Store == "logos")
+        {
+            run(Upsert, new object[0]);
+            run("UPDATE orbit.account_settings SET logo_png = NULLIF(@l::text, ''), updated_at = now(), updated_by_user_id = @who WHERE account_id = @a", new object[] { "l", v as string });
+        }
+        else if (o.Store == "service")
+        {
+            if (v == null) run("DELETE FROM orbit.intel_service WHERE account_id = @a", new object[0]);
+            else run("INSERT INTO orbit.intel_service (account_id, month, record, updated_by_user_id) VALUES (@a, @m, @r::jsonb, @who) ON CONFLICT (account_id, month)"
+                + " DO UPDATE SET record = EXCLUDED.record, updated_at = now(), updated_by_user_id = EXCLUDED.updated_by_user_id", new object[] { "m", Json.Str((Dictionary<string, object>)v, "m"), "r", o.Value });
+        }
     }
 
     // A new reading on the day's row, which the connector pipeline may have made already with the device counts. A day's score is only ever replaced by another
