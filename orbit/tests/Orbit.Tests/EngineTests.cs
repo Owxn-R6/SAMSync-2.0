@@ -57,6 +57,20 @@ static class EngineTests
         var part = Json.List(h, "parts").First(p => Json.Str(p, "key") == "agents"); var old = Json.List(h, "fixes").FirstOrDefault(f => Json.Str(f, "key") == "agents|older");
         Check("every device on an older agent is counted", Json.Str(old, "text").StartsWith("200 devices ") && Json.Str(old, "title").StartsWith("Upgrade 200 devices "));
         Check("one version behind still loses only half the points", Convert.ToDouble(part["got"]) == 9.4);
+
+        // Issue #24: live scores come from the real readings only. The sample tech-health.json has a Wide World Importers on an 85% target
+        // and most of its devices on 26.1, which would have cost a 7.4 customer its agent points
+        var now = DateTime.UtcNow;
+        var reading = With("id", "Wide World Importers", "name", "Wide World Importers", "total", 100, "reporting", 75, "reportingDays", 7, "errors", With(), "agents", With("7.4", 100));
+        var stored = new OrbitEngine(Path.Combine(AppContext.BaseDirectory, "engine")).ScoreStored(new System.Collections.Generic.Dictionary<string, System.Collections.Generic.Dictionary<string, object>> { { "Wide World Importers", reading } }, now)["Wide World Importers"];
+        var alone = TechHealth.Score(reading, 70, TechHealth.Judge(new[] { Json.Dict(reading, "agents") }), new string[0], ReadLife(), now);
+        Check("a stored reading is scored against the real readings only, never the sample fleet", File.Exists(Path.Combine(AppContext.BaseDirectory, "tech-health.json"))
+            && Json.Write(stored) == Json.Write(alone) && Json.Int(stored, "target") == 70 && Convert.ToDouble(Json.List(stored, "parts").First(p => Json.Str(p, "key") == "agents")["got"]) == 15);
+    }
+
+    static System.Collections.Generic.Dictionary<string, object> ReadLife()
+    {
+        return (System.Collections.Generic.Dictionary<string, object>)Json.Read(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "engine", "agent-lifecycle.json"), Encoding.UTF8));
     }
 
     static void Reply(HttpListenerContext c)
