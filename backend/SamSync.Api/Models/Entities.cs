@@ -104,6 +104,9 @@ public sealed class AccountContact
     public string ContactRole { get; set; } = string.Empty;
 }
 
+/// <summary>One of our services, for picking what a customer bought. An admin sets them up in ORBIT.</summary>
+public sealed record ServiceOption(string Id, string Name, string IfSilent, int? NoticeAmount, string NoticeUnit, int ReviewMonths);
+
 public sealed class AccountRenewal
 {
     public string Id { get; set; } = string.Empty;
@@ -127,6 +130,18 @@ public sealed class AccountRenewal
     /// <summary>Open, Renewed, At risk, Lost or Deferred.</summary>
     public string Outcome { get; set; } = "Open";
 
+    // What they bought and what they've said. ORBIT records these too, so on an edit null means "leave as saved" and empty clears it
+    /// <summary>The service they bought (see GET /api/renewals/services), or empty.</summary>
+    public string? ServiceId { get; set; }
+    /// <summary>When we told them it's ending: yyyy-MM-dd, or empty.</summary>
+    public string? ToldOn { get; set; }
+    /// <summary>Staying, Leaving, Not sure, or empty.</summary>
+    public string? Answer { get; set; }
+    /// <summary>When they answered: yyyy-MM-dd, or empty. Read-only: set the day the answer changes.</summary>
+    public string? AnsweredOn { get; set; }
+    /// <summary>The last day they can decide, from their service's notice, or empty. Read-only.</summary>
+    public string DecideBy { get; set; } = string.Empty;
+
     // Both lists remember whether they were sent: on an edit, a missing or null list means "leave as saved".
     private List<string>? _applicableProductIds;
     private List<RenewalProductAllocation>? _productAllocations;
@@ -137,9 +152,12 @@ public sealed class AccountRenewal
     [AllowNull]
     public List<RenewalProductAllocation> ProductAllocations { get => _productAllocations ?? []; set => _productAllocations = value; }
 
-    /// <summary>Fills the lists an edit didn't send from the saved renewal.</summary>
+    /// <summary>Fills what an edit didn't send from the saved renewal.</summary>
     public void KeepOmittedProducts(AccountRenewal saved)
     {
+        ServiceId ??= saved.ServiceId;
+        ToldOn ??= saved.ToldOn;
+        Answer ??= saved.Answer;
         _applicableProductIds ??= saved.ApplicableProductIds;
         _productAllocations ??= saved.ProductAllocations.Where(a => ApplicableProductIds.Contains(a.ProductId)).ToList();
     }

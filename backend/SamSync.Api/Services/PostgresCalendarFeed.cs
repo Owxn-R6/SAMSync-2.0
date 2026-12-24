@@ -48,7 +48,7 @@ internal sealed class PostgresCalendarFeed(PlatformDbContext db, PlatformDbConte
         var omittedSet = omittedPairs.Select(x => (x.RuleId, x.AccountId)).ToHashSet();
 
         var storedEvents = await db.CalendarEvents.AsNoTracking()
-            .Where(e => e.ScheduledDate >= from && e.ScheduledDate <= to)
+            .Where(e => e.ScheduledDate >= from && e.ScheduledDate <= to && e.ArchivedAt == null)
             .ToListAsync(ct);
 
         var items = new List<CalendarEventDto>();
@@ -182,7 +182,11 @@ internal sealed class PostgresCalendarFeed(PlatformDbContext db, PlatformDbConte
                 CascadeSupported = ce.RuleId.HasValue,
                 LinkUrl = $"/accounts/{ce.AccountId}",
                 Notes = ce.Notes,
-                OwnerName = acc.AccountManager
+                OwnerName = ce.OrganiserUserId is Guid oid && users.TryGetValue(oid, out var organiser) ? organiser : acc.AccountManager,
+                StartTime = UkTime.Clock(ce.StartsAt),
+                DurationMinutes = ce.DurationMinutes,
+                Attendees = ce.Attendees,
+                JoinUrl = ce.JoinUrl
             });
         }
 

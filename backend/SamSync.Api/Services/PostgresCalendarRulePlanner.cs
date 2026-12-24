@@ -26,11 +26,12 @@ internal sealed class PostgresCalendarRulePlanner(PlatformDbContext db, Platform
                 .Where(r => r.ArchivedAt == null)
                 .ToListAsync(ct))
             .GroupBy(r => r.AccountId)
-            .ToDictionary(g => g.Key, g => g.Select(x => (x.EndDate, x.IsExpired)).ToList());
+            .ToDictionary(g => g.Key, g => g.ToList());
+        var services = await db.Services.AsNoTracking().ToDictionaryAsync(s => s.Id, ct);
 
         var settings = await db.CalendarRuleAccountSettings.AsNoTracking().ToListAsync(ct);
         var events = await db.CalendarEvents.AsNoTracking()
-            .Where(e => e.RuleId != null)
+            .Where(e => e.RuleId != null && e.ArchivedAt == null)
             .ToListAsync(ct);
 
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
@@ -49,12 +50,8 @@ internal sealed class PostgresCalendarRulePlanner(PlatformDbContext db, Platform
                 renewalsByAcc.TryGetValue(acc.Id, out var accRenewals);
                 ruleEvents.TryGetValue(acc.Id, out var accEvents);
 
-                var (anchor, kind) = CalendarScheduleCalculator.ResolveAnchorDate(
-                    rule.AnchorSource,
-                    setting?.CustomAnchorDate,
-                    prof?.NextRenewalDate,
-                    accRenewals ?? [],
-                    today);
+                var plan = PlanFor(rule, setting, prof, accRenewals ?? [], services, today);
+                var (anchor, kind) = (plan.Anchor, plan.Kind);
 
                 DateOnly? nextScheduled = accEvents?
                     .Where(e => e.ScheduledDate >= today && (e.Status == "Planned" || e.Status == "Confirmed"))
@@ -67,9 +64,9 @@ internal sealed class PostgresCalendarRulePlanner(PlatformDbContext db, Platform
                     var preview = CalendarScheduleCalculator.ComputeOccurrenceDates(
                         aDate,
                         setting?.CustomAnchorDate.HasValue ?? false,
-                        rule.OffsetDays,
+                        plan.OffsetDays,
                         setting?.StaggerOffsetDays ?? 0,
-                        rule.CadenceType,
+                        plan.CadenceType,
                         rule.CustomIntervalDays,
                         today,
                         today.AddMonths(rule.HorizonMonths));
@@ -87,7 +84,7 @@ internal sealed class PostgresCalendarRulePlanner(PlatformDbContext db, Platform
                     SourceAnchorDate = anchor?.ToString("yyyy-MM-dd"),
                     SourceAnchorKind = kind,
                     NextScheduledDate = nextScheduled?.ToString("yyyy-MM-dd"),
-                    MissingAnchor = anchor is null && !(setting?.IsOmitted ?? false),
+                    MissingAnchor = anchor is null && !plan.NoReviews && !(setting?.IsOmitted ?? false),
                     PlannedCount = accEvents?.Count(e => e.Status == "Planned" || e.Status == "Confirmed") ?? 0
                 });
             }
@@ -102,7 +99,23 @@ internal sealed class PostgresCalendarRulePlanner(PlatformDbContext db, Platform
         return result;
     }
 
-    public async Task<CalendarSyncResultDto?> SyncRuleEventsAsync(Guid ruleId, string actorEmail, CancellationToken ct = default)
+    private readonly record struct Plan(DateOnly? Anchor, string? Kind, int OffsetDays, string CadenceType, bool NoReviews = false);
+
+    /// <summary>Where one customer's dates are counted from, and how often: from the service they bought when it's a review and we know it, otherwise as the rule says.</summary>
+    private static Plan PlanFor(SamCalendarScheduleRule rule, SamCalendarRuleAccountSetting? setting, SamAccountProfile? profile,
+        List<SharedAccountRenewal> renewals, IReadOnlyDictionary<Guid, SamService> services, DateOnly today)
+    {
+        var (anchor, kind) = CalendarScheduleCalculator.ResolveAnchorDate(rule.AnchorSource, setting?.CustomAnchorDate, profile?.NextRenewalDate,
+            renewals.Select(r => (r.EndDate, r.IsExpired)).ToList(), today);
+        if (rule.EventType != "QBR" || CalendarScheduleCalculator.ReviewsFrom(renewals, services, today) is not { } bought)
+            return new Plan(anchor, kind, rule.OffsetDays, rule.CadenceType);
+        if (bought.Last is not DateOnly last) return new Plan(null, "Service", 0, bought.CadenceType, NoReviews: true);
+        // A date somebody pinned for this customer still wins; only how often comes from the service
+        return kind == "CustomAnchor" ? new Plan(anchor, kind, rule.OffsetDays, bought.CadenceType) : new Plan(last, "Service", 0, bought.CadenceType);
+    }
+
+    /// <param name="automatic">The hourly run: it leaves alone any meeting somebody has changed by hand.</param>
+    public async Task<CalendarSyncResultDto?> SyncRuleEventsAsync(Guid ruleId, string actorEmail, CancellationToken ct = default, bool automatic = false)
     {
         var rule = await ruleDb.CalendarScheduleRules.AsNoTracking().FirstOrDefaultAsync(r => r.Id == ruleId, ct);
         if (rule is null) return null;
@@ -122,7 +135,8 @@ internal sealed class PostgresCalendarRulePlanner(PlatformDbContext db, Platform
                 .Where(r => r.ArchivedAt == null)
                 .ToListAsync(ct))
             .GroupBy(r => r.AccountId)
-            .ToDictionary(g => g.Key, g => g.Select(x => (x.EndDate, x.IsExpired)).ToList());
+            .ToDictionary(g => g.Key, g => g.ToList());
+        var services = await db.Services.AsNoTracking().ToDictionaryAsync(s => s.Id, ct);
 
         var settings = await db.CalendarRuleAccountSettings.AsNoTracking()
             .Where(s => s.RuleId == ruleId)
@@ -148,6 +162,7 @@ internal sealed class PostgresCalendarRulePlanner(PlatformDbContext db, Platform
         }
 
         var generatedCount = 0;
+        var changed = false;
         var activeCount = 0;
         var omittedCount = 0;
         var missingAnchorCount = 0;
@@ -160,6 +175,7 @@ internal sealed class PostgresCalendarRulePlanner(PlatformDbContext db, Platform
             if (setting?.IsOmitted == true)
             {
                 omittedCount++;
+                changed |= accEvents.Any(e => e.Status == "Planned");
                 db.CalendarEvents.RemoveRange(accEvents.Where(e => e.Status == "Planned"));
                 continue;
             }
@@ -167,42 +183,49 @@ internal sealed class PostgresCalendarRulePlanner(PlatformDbContext db, Platform
             profiles.TryGetValue(acc.Id, out var prof);
             renewalsByAcc.TryGetValue(acc.Id, out var accRenewals);
 
-            var (anchor, _) = CalendarScheduleCalculator.ResolveAnchorDate(
-                rule.AnchorSource,
-                setting?.CustomAnchorDate,
-                prof?.NextRenewalDate,
-                accRenewals ?? [],
-                today);
+            var plan = PlanFor(rule, setting, prof, accRenewals ?? [], services, today);
 
-            // Always rebuild future unconfirmed Planned occurrences cleanly
-            var replaced = accEvents.Where(e => e.Status == "Planned").ToList();
-            db.CalendarEvents.RemoveRange(replaced);
+            // Planned meetings from today on are the rule's to move. Ones already past, deleted, or (hourly) changed by hand are not: only the rule leaves both times the same
+            var open = accEvents.Where(e => e.Status == "Planned" && e.ArchivedAt is null && e.ScheduledDate >= today
+                && !(automatic && e.UpdatedAt != e.CreatedAt)).ToList();
 
-            if (anchor is not DateOnly anchorDate)
+            if (plan.Anchor is not DateOnly anchorDate)
             {
-                missingAnchorCount++;
+                if (!plan.NoReviews) missingAnchorCount++;
+                changed |= open.Count > 0;
+                db.CalendarEvents.RemoveRange(open);
                 continue;
             }
 
             activeCount++;
-            var kept = accEvents.Where(e => e.Status != "Planned").Select(e => e.ScheduledDate).ToList();
+            var kept = accEvents.Except(open).Select(e => e.ScheduledDate).ToList();
 
             var occurrences = CalendarScheduleCalculator.ComputeOccurrenceDates(
                 anchorDate,
                 setting?.CustomAnchorDate.HasValue ?? false,
-                rule.OffsetDays,
+                plan.OffsetDays,
                 setting?.StaggerOffsetDays ?? 0,
-                rule.CadenceType,
+                plan.CadenceType,
                 rule.CustomIntervalDays,
                 windowStart,
                 windowEnd);
 
             foreach (var (occIndex, date) in occurrences)
             {
-                if (CalendarScheduleCalculator.IsAlreadyThere(date, kept, rule.CadenceType, rule.CustomIntervalDays)) continue;
-                // KEEP IN STEP: InMemoryCalendarService. Counting back never invents a missed meeting: one before today stays only if it was planned already
-                if (occIndex < 0 && date < today && !replaced.Any(e => e.ScheduledDate == date)) continue;
+                if (CalendarScheduleCalculator.IsAlreadyThere(date, kept, plan.CadenceType, rule.CustomIntervalDays)) continue;
+                // KEEP IN STEP: InMemoryCalendarService. Counting back never invents a missed meeting
+                if (occIndex < 0 && date < today) continue;
 
+                generatedCount++;
+                // One already on that day stays the same meeting, so a link to it still works
+                if (open.Find(e => e.ScheduledDate == date) is { } same)
+                {
+                    open.Remove(same);
+                    (same.Title, same.EventType, same.Notes, same.OccurrenceIndex) = (CalendarScheduleCalculator.BuildEventTitle(rule.Name, acc.Name), rule.EventType, rule.Description, occIndex);
+                    continue;
+                }
+
+                changed = true;
                 db.CalendarEvents.Add(new SamCalendarEvent
                 {
                     Id = Guid.NewGuid(),
@@ -220,11 +243,13 @@ internal sealed class PostgresCalendarRulePlanner(PlatformDbContext db, Platform
                     CreatedByUserId = actor?.Id,
                     UpdatedByUserId = actor?.Id
                 });
-                generatedCount++;
             }
+
+            changed |= open.Count > 0;
+            db.CalendarEvents.RemoveRange(open);
         }
 
-        CalendarAudit.Add(db, actor, "CalendarRuleSynced", "calendar_schedule_rules", rule.Id, new { generatedCount, activeCount, omittedCount, missingAnchorCount }, now);
+        if (changed || !automatic) CalendarAudit.Add(db, actor, "CalendarRuleSynced", "calendar_schedule_rules", rule.Id, new { generatedCount, activeCount, omittedCount, missingAnchorCount }, now);
 
         await db.SaveChangesAsync(ct);
 

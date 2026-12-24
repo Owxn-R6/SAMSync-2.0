@@ -277,6 +277,12 @@ public sealed class SharedAccountRenewal
     public DateOnly? NextActionDue { get; set; }
     public string Outcome { get; set; } = "Open";
     public DateTimeOffset? OutcomeAt { get; set; }
+    /// <summary>db/110: what they bought, when they were told it's ending, and their answer: Staying, Leaving or Not sure. Recorded in ORBIT or here.</summary>
+    public Guid? ServiceId { get; set; }
+    public DateOnly? ToldOn { get; set; }
+    public Guid? ToldByUserId { get; set; }
+    public string? Answer { get; set; }
+    public DateOnly? AnsweredOn { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public Guid? CreatedByUserId { get; set; }
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
@@ -912,6 +918,22 @@ public sealed class SamCalendarRuleAccountSetting
     public Guid? UpdatedByUserId { get; set; }
 }
 
+/// <summary>db/110: what one of our services gives a customer. An admin types these in ORBIT; Sync only reads them.</summary>
+public sealed class SamService
+{
+    public Guid Id { get; set; }
+    public string Name { get; set; } = string.Empty;
+    /// <summary>What happens if the customer never answers: Renews, Stops or Ask.</summary>
+    public string IfSilent { get; set; } = "Ask";
+    /// <summary>How much notice they have to give. Null: nobody has said.</summary>
+    public int? NoticeAmount { get; set; }
+    /// <summary>days, working days or months.</summary>
+    public string NoticeUnit { get; set; } = "days";
+    /// <summary>Months between reviews. 0: no reviews.</summary>
+    public int ReviewMonths { get; set; }
+    public DateTimeOffset? ArchivedAt { get; set; }
+}
+
 public sealed class SamCalendarEvent
 {
     public Guid Id { get; set; }
@@ -924,6 +946,14 @@ public sealed class SamCalendarEvent
     public string Status { get; set; } = "Planned";
     public bool IsDateOverridden { get; set; }
     public string Notes { get; set; } = string.Empty;
+    /// <summary>db/110: the time, how long it lasts, who runs it, who's invited and the link to join. Empty until somebody books it.</summary>
+    public DateTimeOffset? StartsAt { get; set; }
+    public int? DurationMinutes { get; set; }
+    public Guid? OrganiserUserId { get; set; }
+    public string Attendees { get; set; } = string.Empty;
+    public string? JoinUrl { get; set; }
+    /// <summary>Set when somebody deletes a meeting a rule planned, so the rule doesn't plan it again.</summary>
+    public DateTimeOffset? ArchivedAt { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
     public Guid? CreatedByUserId { get; set; }

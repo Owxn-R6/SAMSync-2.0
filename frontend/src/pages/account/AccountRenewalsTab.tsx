@@ -86,6 +86,13 @@ export function AccountRenewalsTab({ renewals, products, canWrite, onNew, onEdit
                   )}
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', fontSize: 12.5, marginBottom: 8 }}>
                     <span className={`badge ${OUTCOME_BADGE[ren.outcome ?? 'Open']}`}>{ren.outcome ?? 'Open'}</span>
+                    {ren.decideBy && !ren.expired && (
+                      <span>
+                        Must decide by{' '}
+                        <span className={!ren.answer && ren.decideBy < localDate() ? 'badge badge-red' : 'mono-id'}>{ren.decideBy}</span>
+                      </span>
+                    )}
+                    {ren.answer && <span>They said: {ren.answer}</span>}
                     <span>Owner: {ren.ownerName || 'none'}</span>
                     {ren.nextAction && (
                       <span>

@@ -64,7 +64,7 @@ public sealed class AppLoginGrantsTests
             ("samsync.account_profiles", "SIU"), ("samsync.consultancy_projects", "SIU"), ("samsync.consultancy_tasks", "SIU"),
             ("samsync.documents", "SIU"), ("samsync.document_recommendations", "SIU"), ("samsync.master_servers", "SIU"),
             ("samsync.lookup_catalog", "SIUD"), ("samsync.hot_customer_periods", "SIU"), ("samsync.account_activities", "SIU"),
-            ("samsync.calendar_events", "SIU"), ("samsync.calendar_schedule_rules", "SIUD"), ("samsync.calendar_rule_account_settings", "SIU"),
+            ("samsync.calendar_events", "SIU"), ("samsync.calendar_schedule_rules", "SIUD"), ("samsync.calendar_rule_account_settings", "SIU"), ("samsync.services", "S"),
             ("samsync.problems", "SIU"), ("samsync.problem_cases", "SID"), ("samsync.problem_suggestions", "SIUD"),
             ("platform.outbox_events", "SI"), ("platform.app_events", "I"), ("platform.notifications", "SIU"), ("platform.generated_files", "SI"),
             ("platform.outbound_sync_jobs", "S U(payload_json,status)"), ("platform.automation_rules", "S"),
@@ -111,6 +111,9 @@ public sealed class AppLoginGrantsTests
             ("samsync.account_profiles", "S I(account_id,created_by_user_id,updated_by_user_id) U(is_managed_service,intel_analyst_lookup_id,intel_analyst_user_id,cjt_contact_user_id,updated_at,updated_by_user_id)"),
             ("samsync.consultancy_projects", "S U(consultant_user_id,updated_at,updated_by_user_id)"),
             ("samsync.lookup_catalog", "S"), ("samsync.hot_customer_periods", "S"),
+            ("samsync.services", "SIU"), ("samsync.service_promises", "SIU"), ("samsync.promise_log", "SID"),
+            ("samsync.calendar_events", "SIU"), ("samsync.account_activities", "SIU"), ("samsync.consultancy_tasks", "S"),
+            ("shared.account_renewals", "S U(service_id,told_on,told_by_user_id,answer,answered_on,updated_at,updated_by_user_id)"),
             ("platform.outbound_sync_jobs", "S"), ("platform.servicenow_auto_raise", "S"), ("platform.record_orbit_servicenow_request", "X"),
         ],
     };

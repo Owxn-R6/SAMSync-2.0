@@ -108,6 +108,8 @@ public interface ISamSyncRepository
     Task<string?> GetAppSettingAsync(string key, CancellationToken ct = default);
 
     Task<IReadOnlyList<AccountRenewal>> GetRenewalsAsync(string? accountId, CancellationToken ct = default);
+    /// <summary>The services a renewal can be for.</summary>
+    Task<IReadOnlyList<ServiceOption>> GetServicesAsync(CancellationToken ct = default);
     Task<AccountRenewal> CreateRenewalAsync(AccountRenewal renewal, string actorEmail, CancellationToken ct = default);
     Task<AccountRenewal?> UpdateRenewalAsync(string id, AccountRenewal updated, string actorEmail, CancellationToken ct = default);
     Task<bool> DeleteRenewalAsync(string id, string actorEmail, CancellationToken ct = default);

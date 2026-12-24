@@ -204,11 +204,18 @@ public sealed class RenewalsController(ISamSyncRepository repo) : ControllerBase
     public async Task<ActionResult<IEnumerable<AccountRenewal>>> GetAll([FromServices] CachedLists lists, [FromQuery] string? accountId, CancellationToken ct)
         => Ok(accountId is null ? await lists.GetAsync("renewals", () => repo.GetRenewalsAsync(null, ct), ct) : await repo.GetRenewalsAsync(accountId, ct));
 
+    /// <summary>The services a renewal can be for. An admin sets them up in ORBIT.</summary>
+    [HttpGet("services")]
+    [Authorize(Policy = AuthorizationPolicies.RenewalsRead)]
+    public async Task<ActionResult<IEnumerable<ServiceOption>>> Services(CancellationToken ct) => Ok(await repo.GetServicesAsync(ct));
+
+    private async Task<HashSet<string>> ServiceIds(CancellationToken ct) => (await repo.GetServicesAsync(ct)).Select(s => s.Id).ToHashSet();
+
     [HttpPost]
     [Authorize(Policy = AuthorizationPolicies.RenewalsWrite)]
     public async Task<ActionResult<AccountRenewal>> Create([FromBody] AccountRenewal renewal, CancellationToken ct)
     {
-        var errors = AccountFieldOptions.ValidateRenewal(renewal, existing: null, (await repo.GetAccountsAsync(ct)).Select(a => a.Id).ToHashSet(), await repo.GetOptionListsAsync(ct));
+        var errors = AccountFieldOptions.ValidateRenewal(renewal, existing: null, (await repo.GetAccountsAsync(ct)).Select(a => a.Id).ToHashSet(), await repo.GetOptionListsAsync(ct), await ServiceIds(ct));
         await CheckOwnerAsync(errors, renewal.OwnerUserId, null, ct);
         await CheckProducts(errors, renewal, renewal.AccountId, [], ct);
         if (errors.Count > 0) return ValidationProblem(new ValidationProblemDetails(errors));
@@ -223,7 +230,7 @@ public sealed class RenewalsController(ISamSyncRepository repo) : ControllerBase
         var existing = (await repo.GetRenewalsAsync(null, ct)).FirstOrDefault(r => r.Id == id);
         if (existing is null) return NotFound();
         updated.KeepOmittedProducts(existing);
-        var errors = AccountFieldOptions.ValidateRenewal(updated, existing, lists: await repo.GetOptionListsAsync(ct));
+        var errors = AccountFieldOptions.ValidateRenewal(updated, existing, lists: await repo.GetOptionListsAsync(ct), services: await ServiceIds(ct));
         await CheckOwnerAsync(errors, updated.OwnerUserId, existing.OwnerUserId, ct);
         await CheckProducts(errors, updated, existing.AccountId, existing.ApplicableProductIds, ct);
         if (errors.Count > 0) return ValidationProblem(new ValidationProblemDetails(errors));

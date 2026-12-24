@@ -21,6 +21,8 @@
   <ItemGroup>
     <!-- Issue #434: ORBIT's case raising rules, linked so there is one copy (CLAUDE.md, Shared code) -->
     <Compile Include="..\..\orbit\src\Orbit.Core\CaseRaising.cs" Link="Orbit\CaseRaising.cs" />
+    <!-- The last day a customer can decide, so ORBIT and Sync always show the same one -->
+    <Compile Include="..\..\orbit\src\Orbit.Core\NoticeDays.cs" Link="Orbit\NoticeDays.cs" />
   </ItemGroup>
 
 </Project>

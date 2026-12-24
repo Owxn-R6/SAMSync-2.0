@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using SamSync.Api.Models;
 using SamSync.Api.Services;
 using SamSyncOrbit.SharedData;
@@ -282,6 +284,105 @@ public sealed class CalendarSchedulingTests
         Assert.Equal(laterDates.Select(d => d.AddDays(7)), shifted);
         var setting = await db.CalendarRuleAccountSettings.SingleAsync(s => s.RuleId == ruleId && s.AccountId == accountId);
         Assert.Equal(newDate, setting.CustomAnchorDate);
+    }
+
+    [Fact]
+    public async Task Reviews_follow_the_service_a_customer_bought()
+    {
+        await using var db = NewDb();
+        var (often, seldom, never) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        var quarterly = new SamService { Id = Guid.NewGuid(), Name = "A", ReviewMonths = 3, NoticeAmount = 90 };
+        var halfYearly = new SamService { Id = Guid.NewGuid(), Name = "B", ReviewMonths = 6 };
+        var none = new SamService { Id = Guid.NewGuid(), Name = "C" };
+        db.AddRange(quarterly, halfYearly, none);
+        var end = Today.AddDays(400);
+        foreach (var (id, service) in new[] { (often, quarterly), (often, halfYearly), (seldom, halfYearly), (never, none) })
+        {
+            if (!db.Accounts.Local.Any(a => a.Id == id)) db.Accounts.Add(new SharedAccount { Id = id, Name = $"Customer {id:N}", IsActive = true });
+            db.AccountRenewals.Add(new SharedAccountRenewal { Id = Guid.NewGuid(), AccountId = id, StartDate = Today.AddDays(-10), EndDate = end, ServiceId = service.Id });
+        }
+        await db.SaveChangesAsync();
+        var service1 = new PostgresCalendarService(db);
+        await service1.CreateRuleAsync(new UpsertCalendarRuleRequest { Name = "QBR", EventType = "QBR", CadenceType = "Annual", AnchorSource = "LicenseEndDate", OffsetDays = -14, HorizonMonths = 12 }, Actor);
+
+        async Task<List<DateOnly>> Dates(Guid id) => await db.CalendarEvents.Where(e => e.AccountId == id).OrderBy(e => e.ScheduledDate).Select(e => e.ScheduledDate).ToListAsync();
+        // 30 days before they have to decide, which is 90 before the end; and no second meeting for the other service
+        Assert.Contains(end.AddDays(-120), await Dates(often));
+        Assert.Contains(end.AddDays(-120).AddMonths(-3), await Dates(often));
+        // Nobody has said how much notice: 30 days before the end, every six months
+        var six = await Dates(seldom);
+        Assert.Equal(2, six.Count);
+        Assert.InRange(six[1].DayNumber - six[0].DayNumber, 180, 185);
+        Assert.Empty(await Dates(never));
+        var rows = (await service1.GetRulesAsync()).Single().Accounts;
+        Assert.False(rows.Single(a => a.AccountId == never.ToString()).MissingAnchor);
+        Assert.Equal("Service", rows.Single(a => a.AccountId == often.ToString()).SourceAnchorKind);
+    }
+
+    [Fact]
+    public async Task The_hourly_run_plans_new_customers_and_leaves_alone_what_people_changed()
+    {
+        await using var db = NewDb();
+        var first = Guid.NewGuid();
+        db.Accounts.Add(new SharedAccount { Id = first, Name = "Contoso", IsActive = true });
+        db.AccountProfiles.Add(new SamAccountProfile { AccountId = first, NextRenewalDate = Today.AddDays(300) });
+        await db.SaveChangesAsync();
+        var service = new PostgresCalendarService(db);
+        await service.CreateRuleAsync(new UpsertCalendarRuleRequest { Name = "QBR", EventType = "QBR", CadenceType = "Quarterly", AnchorSource = "RenewalDate", HorizonMonths = 12 }, Actor);
+        var planned = await db.CalendarEvents.OrderBy(e => e.ScheduledDate).ToListAsync();
+        // One moved by hand but not confirmed, and one deleted
+        var movedTo = planned[0].ScheduledDate.AddDays(9);
+        await service.UpdateEventAsync(planned[0].Id, new UpdateCalendarEventRequest { ScheduledDate = movedTo.ToString("yyyy-MM-dd"), StartTime = "14:30", CascadeFuture = false }, Actor);
+        Assert.True(await service.DeleteEventAsync(planned[1].Id, Actor));
+        var second = Guid.NewGuid();
+        db.Accounts.Add(new SharedAccount { Id = second, Name = "Fabrikam", IsActive = true });
+        db.AccountProfiles.Add(new SamAccountProfile { AccountId = second, NextRenewalDate = Today.AddDays(200) });
+        await db.SaveChangesAsync();
+        var audits = await db.AuditLogs.CountAsync();
+
+        await Hourly(db);
+        var after = await db.CalendarEvents.Where(e => e.AccountId == first && e.ArchivedAt == null).OrderBy(e => e.ScheduledDate).ToListAsync();
+        Assert.Equal(planned.Where((_, i) => i != 1).Select(e => e.Id), after.Select(e => e.Id));
+        Assert.Equal((movedTo, "14:30"), (after[0].ScheduledDate, UkTime.Clock(after[0].StartsAt)));
+        Assert.True(await db.CalendarEvents.AnyAsync(e => e.AccountId == second));
+        Assert.Equal(audits + 1, await db.AuditLogs.CountAsync());
+        Assert.DoesNotContain(await service.GetEventsAsync(Today, Today.AddYears(1), null, null), e => e.Id == planned[1].Id.ToString());
+
+        // An hour with nothing new writes nothing
+        await Hourly(db);
+        Assert.Equal(audits + 1, await db.AuditLogs.CountAsync());
+    }
+
+    private static async Task Hourly(PlatformDbContext db)
+    {
+        var services = new ServiceCollection().AddSingleton(db).BuildServiceProvider();
+        await new CalendarPlanningService(services.GetRequiredService<IServiceScopeFactory>(), new LocalJobLock(), NullLogger<CalendarPlanningService>.Instance).PlanAsync(CancellationToken.None);
+    }
+
+    [Theory]
+    [InlineData("2027-07-01", "14:30", "2027-07-01T13:30:00Z")] // British Summer Time
+    [InlineData("2027-12-01", "14:30", "2027-12-01T14:30:00Z")]
+    public void A_meeting_time_is_uk_time(string day, string time, string moment)
+    {
+        var at = CalendarScheduleCalculator.StartFrom(time, DateOnly.Parse(day));
+        Assert.Equal(DateTimeOffset.Parse(moment), at);
+        Assert.Equal(time, UkTime.Clock(at));
+        Assert.Throws<ArgumentException>(() => CalendarScheduleCalculator.StartFrom("half two", DateOnly.Parse(day)));
+    }
+
+    [Theory]
+    [InlineData("2027-12-31", 90, "days", "2027-10-02")]
+    [InlineData("2027-05-31", 3, "months", "2027-02-28")]
+    [InlineData("2027-01-08", 5, "working days", "2026-12-31")] // over a weekend and New Year's Day
+    public void The_last_day_to_decide_is_the_end_less_the_notice(string end, int amount, string unit, string expected)
+        => Assert.Equal(DateOnly.Parse(expected), CalendarScheduleCalculator.DecideBy(DateOnly.Parse(end), new SamService { NoticeAmount = amount, NoticeUnit = unit }));
+
+    // ORBIT can't use WorkingTime (its image is built from orbit/ alone), so it has its own sum: the two must always agree
+    [Fact]
+    public void Orbits_working_days_are_the_same_as_ours()
+    {
+        for (var day = new DateOnly(2020, 1, 1); day.Year < 2060; day = day.AddDays(1))
+            Assert.True(NoticeDays.IsWorkingDay(day.ToDateTime(TimeOnly.MinValue)) == WorkingTime.IsWorkingDay(day), day.ToString("O"));
     }
 
     private static (DateOnly?, string?) Resolve(string source, List<(DateOnly, bool)> renewals, DateOnly? accountRenewal) =>

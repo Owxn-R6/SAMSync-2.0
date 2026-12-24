@@ -61,6 +61,7 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
     public DbSet<PlatformAutomationRule> AutomationRules => Set<PlatformAutomationRule>();
     public DbSet<SharedApiClient> ApiClients => Set<SharedApiClient>();
     public DbSet<SamCalendarScheduleRule> CalendarScheduleRules => Set<SamCalendarScheduleRule>();
+    public DbSet<SamService> Services => Set<SamService>();
     public DbSet<SamCalendarRuleAccountSetting> CalendarRuleAccountSettings => Set<SamCalendarRuleAccountSetting>();
     public DbSet<SamCalendarEvent> CalendarEvents => Set<SamCalendarEvent>();
     public DbSet<SharedPageOverride> SharedPageOverrides => Set<SharedPageOverride>();
@@ -409,6 +410,12 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
         modelBuilder.Entity<SamCalendarRuleAccountSetting>(e =>
         {
             e.ToTable("calendar_rule_account_settings", "samsync");
+            e.HasKey(x => x.Id);
+        });
+
+        modelBuilder.Entity<SamService>(e =>
+        {
+            e.ToTable("services", "samsync");
             e.HasKey(x => x.Id);
         });
 

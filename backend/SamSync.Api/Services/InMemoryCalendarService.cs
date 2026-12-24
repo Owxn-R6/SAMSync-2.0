@@ -45,6 +45,7 @@ public sealed class InMemoryCalendarService : ICalendarService
         public string Status { get; set; } = "Planned";
         public bool IsDateOverridden { get; set; }
         public string Notes { get; set; } = string.Empty;
+        public DateTimeOffset? StartsAt { get; set; }
     }
 
     private readonly List<MemRule> _rules = [];
@@ -256,7 +257,8 @@ public sealed class InMemoryCalendarService : ICalendarService
                 OccurrenceIndex = 0,
                 Status = status,
                 IsDateOverridden = false,
-                Notes = request.Notes?.Trim() ?? string.Empty
+                Notes = request.Notes?.Trim() ?? string.Empty,
+                StartsAt = CalendarScheduleCalculator.StartFrom(request.StartTime, scheduledDate)
             };
             _events.Add(entity);
             return Task.FromResult(ToDto(entity, acc.Name, null, acc.AccountManager));
@@ -296,6 +298,7 @@ public sealed class InMemoryCalendarService : ICalendarService
                     deltaDays = newDate.DayNumber - oldDate.DayNumber;
                     entity.ScheduledDate = newDate;
                     entity.IsDateOverridden = true;
+                    entity.StartsAt = CalendarScheduleCalculator.StartFrom(UkTime.Clock(entity.StartsAt), newDate);
 
                     if (request.CascadeFuture && entity.RuleId is Guid ruleId)
                     {
@@ -331,6 +334,7 @@ public sealed class InMemoryCalendarService : ICalendarService
                 }
             }
 
+            if (request.StartTime is not null) entity.StartsAt = CalendarScheduleCalculator.StartFrom(request.StartTime, entity.ScheduledDate);
             return Task.FromResult<RescheduleResultDto?>(new RescheduleResultDto
             {
                 UpdatedEvent = ToDto(entity, acc?.Name ?? string.Empty, ruleName, acc?.AccountManager),
@@ -516,8 +520,7 @@ public sealed class InMemoryCalendarService : ICalendarService
         foreach (var acc in _store.Accounts)
         {
             var setting = _settings.FirstOrDefault(s => s.RuleId == ruleId && s.AccountId == acc.Id);
-            var replaced = _events.Where(e => e.RuleId == ruleId && e.AccountId == acc.Id && e.Status == "Planned").Select(e => e.ScheduledDate).ToHashSet();
-            _events.RemoveAll(e => e.RuleId == ruleId && e.AccountId == acc.Id && e.Status == "Planned");
+            _events.RemoveAll(e => e.RuleId == ruleId && e.AccountId == acc.Id && e.Status == "Planned" && (e.ScheduledDate >= today || setting?.IsOmitted == true));
 
             if (setting?.IsOmitted == true)
             {
@@ -547,7 +550,7 @@ public sealed class InMemoryCalendarService : ICalendarService
 
             active++;
             var kept = _events
-                .Where(e => e.RuleId == ruleId && e.AccountId == acc.Id && e.Status != "Planned")
+                .Where(e => e.RuleId == ruleId && e.AccountId == acc.Id)
                 .Select(e => e.ScheduledDate)
                 .ToList();
 
@@ -565,7 +568,7 @@ public sealed class InMemoryCalendarService : ICalendarService
             {
                 if (CalendarScheduleCalculator.IsAlreadyThere(date, kept, rule.CadenceType, rule.CustomIntervalDays)) continue;
                 // KEEP IN STEP: PostgresCalendarRulePlanner
-                if (occIdx < 0 && date < today && !replaced.Contains(date)) continue;
+                if (occIdx < 0 && date < today) continue;
                 _events.Add(new MemCalendarEvent
                 {
                     Id = Guid.NewGuid(),
@@ -678,6 +681,7 @@ public sealed class InMemoryCalendarService : ICalendarService
         CascadeSupported = e.RuleId.HasValue,
         LinkUrl = $"/accounts/{e.AccountId}",
         Notes = e.Notes,
-        OwnerName = ownerName
+        OwnerName = ownerName,
+        StartTime = UkTime.Clock(e.StartsAt)
     };
 }

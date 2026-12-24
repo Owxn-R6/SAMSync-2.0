@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using SamSync.Api.Models;
+using SamSync.Api.Services;
 using SamSyncOrbit.SharedData.Entities;
 
 namespace SamSync.Api.Data;
@@ -23,6 +24,9 @@ public sealed partial class PostgresSamSyncRepository
         var ownerIds = renewals.Select(r => r.OwnerUserId).OfType<Guid>().Distinct().ToList();
         var userNames = await db.Users.AsNoTracking().Where(u => ownerIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.FullName, ct);
 
+        // Put-away services too: a customer can still be on one
+        var services = await db.Services.AsNoTracking().ToDictionaryAsync(s => s.Id, ct);
+
         return renewals.Select(r => new AccountRenewal
         {
             Id = r.Id.ToString(),
@@ -42,9 +46,28 @@ public sealed partial class PostgresSamSyncRepository
             NextAction = r.NextAction ?? string.Empty,
             NextActionDue = r.NextActionDue?.ToString("yyyy-MM-dd") ?? string.Empty,
             Outcome = r.Outcome,
+            ServiceId = r.ServiceId?.ToString() ?? string.Empty,
+            ToldOn = r.ToldOn?.ToString("yyyy-MM-dd") ?? string.Empty,
+            Answer = r.Answer ?? string.Empty,
+            AnsweredOn = r.AnsweredOn?.ToString("yyyy-MM-dd") ?? string.Empty,
+            DecideBy = r.ServiceId is Guid sid && services.TryGetValue(sid, out var bought) ? CalendarScheduleCalculator.DecideBy(r.EndDate, bought)?.ToString("yyyy-MM-dd") ?? string.Empty : string.Empty,
             ProductAllocations = renewalProducts.Where(rp => rp.RenewalId == r.Id && rp.LicenseCount is not null)
                 .Select(rp => new RenewalProductAllocation { ProductId = rp.AccountProductId.ToString(), LicenseCount = rp.LicenseCount!.Value }).ToList()
         }).ToList();
+    }
+
+    public async Task<IReadOnlyList<ServiceOption>> GetServicesAsync(CancellationToken ct = default)
+        => await db.Services.AsNoTracking().Where(s => s.ArchivedAt == null).OrderBy(s => s.Name)
+            .Select(s => new ServiceOption(s.Id.ToString(), s.Name, s.IfSilent, s.NoticeAmount, s.NoticeUnit, s.ReviewMonths)).ToListAsync(ct);
+
+    /// <summary>What they bought and what they've said, from the form. ORBIT changes the same columns: KEEP IN STEP with JourneyWork.cs.</summary>
+    private static void SetAnswer(SharedAccountRenewal entity, AccountRenewal from, SharedUser? actor)
+    {
+        entity.ServiceId = Guid.TryParse(from.ServiceId, out var service) ? service : null;
+        var told = DateOnly.TryParseExact(from.ToldOn, "yyyy-MM-dd", out var day) ? day : (DateOnly?)null;
+        if (told != entity.ToldOn) (entity.ToldOn, entity.ToldByUserId) = (told, told is null ? null : actor?.Id);
+        var answer = string.IsNullOrEmpty(from.Answer) ? null : from.Answer;
+        if (answer != entity.Answer) (entity.Answer, entity.AnsweredOn) = (answer, answer is null ? null : DateOnly.FromDateTime(DateTime.UtcNow));
     }
 
     public async Task<AccountRenewal> CreateRenewalAsync(AccountRenewal renewal, string actorEmail, CancellationToken ct = default)
@@ -76,6 +99,7 @@ public sealed partial class PostgresSamSyncRepository
             UpdatedAt = now,
             UpdatedByUserId = actor?.Id
         };
+        SetAnswer(entity, renewal, actor);
 
         // EF knows no relationship between the two tables, so the renewal is saved before its product links.
         // A transaction of our own has to run inside the retrying execution strategy, or Npgsql refuses it.
@@ -110,16 +134,17 @@ public sealed partial class PostgresSamSyncRepository
         entity.IsNoticeServed = updated.NoticeServed;
         entity.Note = updated.Note;
         var now = DateTimeOffset.UtcNow;
-        var before = new { entity.OwnerUserId, entity.NextAction, entity.NextActionDue, entity.Outcome };
+        var before = new { entity.OwnerUserId, entity.NextAction, entity.NextActionDue, entity.Outcome, entity.ServiceId, entity.ToldOn, entity.Answer };
         entity.OwnerUserId = Guid.TryParse(updated.OwnerUserId, out var owner) ? owner : null;
         entity.NextAction = string.IsNullOrWhiteSpace(updated.NextAction) ? null : updated.NextAction.Trim();
         entity.NextActionDue = DateOnly.TryParseExact(updated.NextActionDue, "yyyy-MM-dd", out var due) ? due : null;
         var outcome = string.IsNullOrEmpty(updated.Outcome) ? entity.Outcome : updated.Outcome;
         if (outcome != entity.Outcome) entity.OutcomeAt = now;
         entity.Outcome = outcome;
+        SetAnswer(entity, updated, actor);
         entity.UpdatedAt = now;
         entity.UpdatedByUserId = actor?.Id;
-        var after = new { entity.OwnerUserId, entity.NextAction, entity.NextActionDue, entity.Outcome };
+        var after = new { entity.OwnerUserId, entity.NextAction, entity.NextActionDue, entity.Outcome, entity.ServiceId, entity.ToldOn, entity.Answer };
         // Issue #136: ownership, follow-up and outcome changes are audited.
         if (!before.Equals(after))
             AddAuditLog(actor?.Id, actorEmail, "RenewalFollowUpChanged", "shared", "account_renewals", entity.Id, new { from = before, to = after }, now);
@@ -128,6 +153,9 @@ public sealed partial class PostgresSamSyncRepository
         await db.SaveChangesAsync(ct);
         updated.Id = id;
         updated.Outcome = entity.Outcome;
+        updated.AnsweredOn = entity.AnsweredOn?.ToString("yyyy-MM-dd") ?? string.Empty;
+        updated.DecideBy = entity.ServiceId is Guid sid && await db.Services.AsNoTracking().FirstOrDefaultAsync(s => s.Id == sid, ct) is { } bought
+            ? CalendarScheduleCalculator.DecideBy(entity.EndDate, bought)?.ToString("yyyy-MM-dd") ?? string.Empty : string.Empty;
         updated.OwnerName = entity.OwnerUserId is Guid o
             ? await db.Users.AsNoTracking().Where(u => u.Id == o).Select(u => u.FullName).FirstOrDefaultAsync(ct) ?? string.Empty
             : string.Empty;
