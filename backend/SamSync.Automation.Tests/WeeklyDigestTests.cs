@@ -87,4 +87,61 @@ public sealed class WeeklyDigestTests
         await worker.RunDueScheduledRulesAsync(CancellationToken.None);
         Assert.Equal(1, await db.OutboxEvents.CountAsync(e => e.EventType == "samsync.digest.weekly"));
     }
+
+    // Issue #172: ORBIT's band change over the week and its Snow Atlas findings, read from ORBIT's saved readings on real Postgres
+    [Fact]
+    public async Task Repeats_ORBITs_band_change_and_Snow_Atlas_warnings_without_scoring()
+    {
+        await OrbitContextPostgresTests.WithDatabaseAsync(async connection =>
+        {
+            var now = DateTimeOffset.UtcNow;
+            var today = DateOnly.FromDateTime(now.UtcDateTime);
+            var owner = new SharedUser { Id = Guid.NewGuid(), FullName = "Sam Lee", Email = "sam@example.test", AppRole = "Support" };
+            var slipping = new SharedAccount { Id = Guid.NewGuid(), Name = "Contoso", IsActive = true };
+            var steady = new SharedAccount { Id = Guid.NewGuid(), Name = "Fabrikam", IsActive = true };
+            await using (var db = OrbitContextPostgresTests.Open(connection))
+            {
+                db.Users.Add(owner);
+                db.Accounts.AddRange(slipping, steady);
+                // Recent contact logged, so the only warning signs are ORBIT's
+                db.AccountProfiles.AddRange(
+                    new SamAccountProfile { AccountId = slipping.Id, SamSupportUserId = owner.Id },
+                    new SamAccountProfile { AccountId = steady.Id, SamSupportUserId = owner.Id });
+                db.AccountActivities.AddRange(
+                    new SamAccountActivity { Id = Guid.NewGuid(), AccountId = slipping.Id, ActivityDate = today },
+                    new SamAccountActivity { Id = Guid.NewGuid(), AccountId = steady.Id, ActivityDate = today });
+                await db.SaveChangesAsync();
+                await using var orbit = OrbitDbContext.On(db);
+                OrbitAccountMetricDaily Day(SharedAccount a, int daysAgo, string json) => new()
+                {
+                    Id = Guid.NewGuid(), AccountId = a.Id, MetricDate = today.AddDays(-daysAgo), SourcePlatform = "SnowAtlas", HealthJson = json
+                };
+                orbit.AccountMetricsDaily.AddRange(
+                    Day(slipping, 8, """{"score":85,"band":"green"}"""),
+                    // A score of 30 with ORBIT's band amber: the band is copied, never worked out from the number
+                    Day(slipping, 0, """
+                        {"score":30,"band":"amber",
+                         "fixes":[{"key":"connector|M365","title":"Snow Atlas connector M365: last sync 9 days ago","level":"red"},
+                                  {"key":"coverage","title":"Raise device reporting","level":"amber"}],
+                         "extenders":[{"name":"HOST-A","state":"red"},{"name":"HOST-B","state":"amber"},
+                                      {"name":"HOST-C","state":"green"},{"name":"HOST-D","state":"red","disabled":true}]}
+                        """),
+                    Day(steady, 9, """{"score":40,"band":"red"}"""),
+                    Day(steady, 1, """{"score":45,"band":"red","extenders":"not a list"}"""));
+                await orbit.SaveChangesAsync();
+            }
+
+            await using var read = OrbitContextPostgresTests.Open(connection);
+            var digest = Assert.Single(await WeeklyDigest.BuildAsync(read, new DigestSettings(), new EscalationThresholds(), now, CancellationToken.None));
+            var lines = digest.Sections.ToDictionary(s => s.Title, s => s.Lines.Select(l => l.Text).ToList());
+            Assert.Equal(["Contoso: Green to Amber (score 30)"], lines["ORBIT health changed this week"]);
+            Assert.Equal(
+            [
+                "Contoso: Snow Atlas connector M365: last sync 9 days ago",
+                "Contoso: Snow Atlas host HOST-A is Red: not running",
+                "Contoso: Snow Atlas host HOST-B is Amber: running with errors",
+            ], lines["Warning signs"]);
+            Assert.All(digest.Sections.SelectMany(s => s.Lines), l => Assert.Equal($"/accounts/{slipping.Id}", l.Link));
+        });
+    }
 }
