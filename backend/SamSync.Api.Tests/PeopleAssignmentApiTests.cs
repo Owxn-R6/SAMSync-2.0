@@ -1,0 +1,107 @@
+using System.Net;
+using System.Net.Http.Json;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using SamSync.Api.Data;
+using SamSync.Api.Models;
+using Xunit;
+
+namespace SamSync.Api.Tests;
+
+/// <summary>
+/// Issue #486: work only goes to active users who can be assigned it, picked by id. Someone already on a record stays
+/// there after they leave or stop being assignable, so the record still saves.
+/// </summary>
+public sealed class PeopleAssignmentApiTests(WebApplicationFactory<Program> factory)
+    : IClassFixture<WebApplicationFactory<Program>>
+{
+    private static HttpClient Client(WebApplicationFactory<Program> f, string role = "Admin")
+    {
+        var client = f.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Requested-With", "SamSync");
+        client.DefaultRequestHeaders.Add("X-Dev-Role", role);
+        return client;
+    }
+
+    [Fact]
+    public async Task Users_say_whether_they_can_be_assigned()
+    {
+        await using var isolated = factory.WithWebHostBuilder(_ => { });
+        isolated.Services.GetRequiredService<InMemoryStore>().Users.Single(u => u.Id == "usr-004").CanBeAssigned = false;
+        var users = await Client(isolated).GetFromJsonAsync<List<AppUser>>("/api/users");
+        Assert.False(users!.Single(u => u.Id == "usr-004").CanBeAssigned);
+        Assert.True(users!.Single(u => u.Id == "usr-002").CanBeAssigned);
+    }
+
+    [Fact]
+    public async Task Each_kind_of_record_refuses_someone_who_cant_be_assigned_and_keeps_who_it_has()
+    {
+        await using var isolated = factory.WithWebHostBuilder(_ => { });
+        var client = Client(isolated);
+        var users = isolated.Services.GetRequiredService<InMemoryStore>().Users;
+        users.Single(u => u.Id == "usr-004").CanBeAssigned = false;  // can't be given work
+        users.Single(u => u.Id == "usr-005").IsActive = false;       // has left
+
+        async Task<HttpStatusCode> Put<T>(string url, T body) => (await client.PutAsJsonAsync(url, body)).StatusCode;
+        async Task<HttpStatusCode> Post<T>(string url, T body) => (await client.PostAsJsonAsync(url, body)).StatusCode;
+
+        var project = (await client.GetFromJsonAsync<List<ConsultancyProject>>("/api/consultancy"))!.Single(p => p.Id == "prj-001");
+        Assert.Equal("usr-002", project.ConsultantUserId);
+        foreach (var nobody in new[] { "usr-004", "usr-005", "not-a-user" })
+        {
+            project.ConsultantUserId = nobody;
+            Assert.Equal(HttpStatusCode.BadRequest, await Put("/api/consultancy/prj-001", project));
+        }
+        project.ConsultantUserId = "usr-003";
+        Assert.Equal(HttpStatusCode.OK, await Put("/api/consultancy/prj-001", project));
+        Assert.Equal("Samira Patel", (await client.GetFromJsonAsync<List<ConsultancyProject>>("/api/consultancy"))!.Single(p => p.Id == "prj-001").Consultant);
+        Assert.Equal(HttpStatusCode.BadRequest, await Post("/api/consultancy", new ConsultancyProject { AccountId = "acc-001", ProjectName = "X", ConsultantUserId = "usr-004" }));
+
+        var task = (await client.GetFromJsonAsync<List<ConsultancyTask>>("/api/tasks"))!.Single(t => t.Id == "tsk-001");
+        task.AssignedUserId = "usr-004";
+        Assert.Equal(HttpStatusCode.BadRequest, await Put("/api/tasks/tsk-001", task));
+        Assert.Equal(HttpStatusCode.BadRequest, await Post("/api/tasks", new ConsultancyTask { TaskName = "T", AssignedUserId = "usr-005" }));
+        Assert.Equal(HttpStatusCode.NotFound, await Put("/api/tasks/no-such-task", task));
+
+        var doc = (await client.GetFromJsonAsync<List<SamDocument>>("/api/documents"))!.Single(d => d.Id == "doc-001");
+        doc.ConsultantUserId = "usr-004";
+        Assert.Equal(HttpStatusCode.BadRequest, await Put("/api/documents/doc-001", doc));
+
+        var supportCase = (await client.GetFromJsonAsync<List<SupportCase>>("/api/cases"))!.Single(c => c.Id == "cas-001");
+        supportCase.AssignedUserId = "usr-004";
+        Assert.Equal(HttpStatusCode.BadRequest, await Put("/api/cases/cas-001", supportCase));
+
+        var renewal = (await client.GetFromJsonAsync<List<AccountRenewal>>("/api/renewals"))!.Single(r => r.Id == "ren-001");
+        renewal.OwnerUserId = "usr-004";
+        Assert.Equal(HttpStatusCode.BadRequest, await Put("/api/renewals/ren-001", renewal));
+
+        var activity = new AccountActivity { AccountId = "acc-001", Type = "Call", Date = "2026-01-01", Summary = "S", FollowUpOwnerUserId = "usr-004" };
+        Assert.Equal(HttpStatusCode.BadRequest, await Post("/api/activities", activity));
+        activity.FollowUpOwnerUserId = "usr-002";
+        var created = await (await client.PostAsJsonAsync("/api/activities", activity)).Content.ReadFromJsonAsync<AccountActivity>();
+        Assert.Equal("Alex Mercer", created!.FollowUpOwner);
+
+        // Once they can't be assigned, the people already on records stay, and those records still save
+        users.Single(u => u.Id == "usr-002").CanBeAssigned = false;
+        users.Single(u => u.Id == "usr-003").IsActive = false;
+        Assert.Equal(HttpStatusCode.OK, await Put("/api/consultancy/prj-001", (await client.GetFromJsonAsync<List<ConsultancyProject>>("/api/consultancy"))!.Single(p => p.Id == "prj-001")));
+        Assert.Equal(HttpStatusCode.OK, await Put("/api/tasks/tsk-001", (await client.GetFromJsonAsync<List<ConsultancyTask>>("/api/tasks"))!.Single(t => t.Id == "tsk-001")));
+        Assert.Equal(HttpStatusCode.OK, await Put("/api/cases/cas-001", (await client.GetFromJsonAsync<List<SupportCase>>("/api/cases"))!.Single(c => c.Id == "cas-001")));
+        Assert.Equal(HttpStatusCode.OK, await Put($"/api/activities/{created.Id}", created));
+        Assert.Equal("Alex Mercer", (await client.GetFromJsonAsync<List<ConsultancyTask>>("/api/tasks"))!.Single(t => t.Id == "tsk-001").AssignedTo);
+    }
+
+    [Fact]
+    public async Task Bulk_case_assignment_takes_a_user_id_who_can_be_assigned()
+    {
+        await using var isolated = factory.WithWebHostBuilder(_ => { });
+        var client = Client(isolated);
+        isolated.Services.GetRequiredService<InMemoryStore>().Users.Single(u => u.Id == "usr-004").CanBeAssigned = false;
+
+        var refused = await client.PostAsJsonAsync("/api/bulk-update", new { recordType = "cases", ids = new[] { "cas-001" }, changes = new { assignedUserId = "usr-004" } });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.StatusCode);
+        var done = await client.PostAsJsonAsync("/api/bulk-update", new { recordType = "cases", ids = new[] { "cas-001" }, changes = new { assignedUserId = "usr-002" } });
+        Assert.Equal(HttpStatusCode.OK, done.StatusCode);
+        Assert.Equal("Alex Mercer", (await client.GetFromJsonAsync<List<SupportCase>>("/api/cases"))!.Single(c => c.Id == "cas-001").AssignedUser);
+    }
+}

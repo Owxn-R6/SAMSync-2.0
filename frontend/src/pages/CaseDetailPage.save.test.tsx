@@ -9,6 +9,7 @@ import { ToastProvider } from '../context/ToastProvider';
 const theCase = { id: 'c1', caseNumber: 'CS1', contactName: 'Broken', accountId: 'a1', accountName: 'Acme', isActive: true };
 const updateCase = vi.fn();
 const data = {
+  users: [],
   cases: [theCase],
   accounts: [],
   notes: [],

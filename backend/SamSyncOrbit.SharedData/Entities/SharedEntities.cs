@@ -17,6 +17,8 @@ public sealed class SharedUser
     public string? ServicenowUserId { get; set; }
     public string? SignatureBlobUri { get; set; }
     public bool IsActive { get; set; } = true;
+    /// <summary>Issue #486: the admin console's "Can be assigned to". Sync only offers active users who have it (db/098).</summary>
+    public bool CanBeAssigned { get; set; } = true;
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? ArchivedAt { get; set; }
@@ -390,7 +392,9 @@ public sealed class SamAccountActivity
     public string Summary { get; set; } = string.Empty;
     public string Outcome { get; set; } = string.Empty;
     public DateOnly? FollowUpDate { get; set; }
+    /// <summary>The owner's name: kept in step with FollowUpOwnerUserId, or a name typed before db/098 that matched no user.</summary>
     public string? FollowUpOwner { get; set; }
+    public Guid? FollowUpOwnerUserId { get; set; }
     public bool FollowUpDone { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public Guid? CreatedByUserId { get; set; }

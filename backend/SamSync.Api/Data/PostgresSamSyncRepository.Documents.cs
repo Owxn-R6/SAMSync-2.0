@@ -33,6 +33,7 @@ public sealed partial class PostgresSamSyncRepository
             ProjectId = d.ProjectId?.ToString(),
             ProjectName = d.ProjectId is Guid pid && projects.TryGetValue(pid, out var pn) ? pn : string.Empty,
             Consultant = d.ConsultantUserId is Guid cid && users.TryGetValue(cid, out var cn) ? cn : string.Empty,
+            ConsultantUserId = d.ConsultantUserId?.ToString() ?? string.Empty,
             DocumentDate = d.DocumentDate.ToString("yyyy-MM-dd"),
             Status = d.Status,
             Format = d.DocumentFormat,
@@ -88,13 +89,8 @@ public sealed partial class PostgresSamSyncRepository
             projectId = proj?.Id;
         }
 
-        Guid? consultantId = actor?.Id;
-        if (!string.IsNullOrWhiteSpace(doc.Consultant))
-        {
-            var con = await db.Users.AsNoTracking()
-                .FirstOrDefaultAsync(u => u.ArchivedAt == null && (u.FullName == doc.Consultant || u.Email == doc.Consultant), ct);
-            if (con is not null) consultantId = con.Id;
-        }
+        // Whoever creates it, unless they pick someone
+        var consultantId = UserIdOf(doc.ConsultantUserId) ?? actor?.Id;
 
         var customFieldsJson = string.IsNullOrWhiteSpace(doc.CustomFieldsJson) ? "{}" : doc.CustomFieldsJson;
 
@@ -133,6 +129,8 @@ public sealed partial class PostgresSamSyncRepository
         doc.Id = id.ToString();
         doc.AccountId = accountId.ToString();
         doc.ProjectId = projectId?.ToString();
+        doc.ConsultantUserId = consultantId?.ToString() ?? string.Empty;
+        doc.Consultant = await UserNameAsync(consultantId, ct);
         doc.CustomFieldsJson = customFieldsJson;
         doc.FrozenSnapshotId = null;
         doc.Content = DocumentContentMapper.ToContent(entity, createdRecs);
@@ -157,12 +155,7 @@ public sealed partial class PostgresSamSyncRepository
 
         if (Guid.TryParse(updated.AccountId, out var aid)) entity.AccountId = aid;
         if (Guid.TryParse(updated.ProjectId, out var pid)) entity.ProjectId = pid;
-        if (!string.IsNullOrWhiteSpace(updated.Consultant))
-        {
-            var con = await db.Users.AsNoTracking()
-                .FirstOrDefaultAsync(u => u.ArchivedAt == null && (u.FullName == updated.Consultant || u.Email == updated.Consultant), ct);
-            if (con is not null) entity.ConsultantUserId = con.Id;
-        }
+        entity.ConsultantUserId = UserIdOf(updated.ConsultantUserId);
 
         entity.DocumentName = updated.DocumentName;
         if (DateOnly.TryParse(updated.DocumentDate, out var dd)) entity.DocumentDate = dd;
@@ -202,6 +195,7 @@ public sealed partial class PostgresSamSyncRepository
         updated.Id = id;
         updated.AccountId = entity.AccountId.ToString();
         updated.ProjectId = entity.ProjectId?.ToString();
+        updated.Consultant = await UserNameAsync(entity.ConsultantUserId, ct);
         updated.TemplateId = entity.TemplateId;
         updated.CustomFieldsJson = entity.CustomFieldsJson;
         updated.FrozenSnapshotId = entity.FrozenSnapshotId;

@@ -3,7 +3,7 @@
 // [key, name, the question, words over the contact box, the team it belongs to]. The key is that team's k, so it always has that team's colour. TO ADD A SERVICE: add a line here, and who can be picked for it in teamPpl
 const SVC = [['intel', 'SAM Intelligence managed service', 'Does this customer have the Intelligence managed service?', 'Intelligence contact', 'SAM Intelligence'],
   ['cjt', 'Customer Journey (CJT)', 'Does this customer have a Customer Journey contact?', 'CJT contact', 'Customer Journey']];
-// Who can be picked for each service, from SAMSync's feed: its IntelligenceAnalyst list, and its active people with Customer Journey's first. Away from SAMSync, nobody: a name can still be typed
+// Who can be picked for each service, from Sync's feed: its people who can be assigned work, and its active people with Customer Journey's first. Away from SAMSync, nobody: a name can still be typed
 const teamPpl = (k) => (k === 'intel' ? (SAMFEED && SAMFEED.analysts) || [] : ((SAMFEED && SAMFEED.people) || []).slice().sort((a, b) => /journey/i.test(b[1]) - /journey/i.test(a[1]) || a[0].localeCompare(b[0])).map((x) => x[0]));
 // CSET: each customer's answers. intel: true means they have it, and intelName is their contact there
 const CSET = Object.assign({ 'Contoso Ltd': { intel: true, intelName: 'Marcus Lee', cjt: true, cjtName: 'Priya Shah' } });

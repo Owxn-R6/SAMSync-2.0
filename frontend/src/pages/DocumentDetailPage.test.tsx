@@ -11,6 +11,7 @@ import { installDialogFocus } from '../utils/dialogFocus';
 const doc = mockDocuments[0];
 const updateDocument = vi.fn(async (d: typeof doc) => d);
 const data = {
+  users: [],
   documents: [doc],
   servers: [],
   loadServers: vi.fn(async () => {}),
