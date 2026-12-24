@@ -10,6 +10,7 @@ For SAMSync 2.0, ORBIT and the Admin console on Azure Container Apps (issue #281
 | Connector sync failing | [connector-failure.md](connector-failure.md) |
 | Data lost or damaged; restore test | [database-restore.md](database-restore.md) |
 | Rotate the signing key or connector encryption key | [key-rotation.md](key-rotation.md) |
+| Apps' own database logins: roll out, check, roll back | [app-db-logins.md](app-db-logins.md) |
 | Reset the demo database | [demo-reset.md](demo-reset.md) |
 | Add a user or change a role | [users-and-roles.md](users-and-roles.md) |
 | Refresh the Admin console docs (weekly) | [docs-refresh.md](docs-refresh.md) |

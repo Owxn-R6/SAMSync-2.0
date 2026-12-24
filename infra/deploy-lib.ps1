@@ -70,3 +70,34 @@ function Get-WhatIfRisks($Changes, [hashtable]$LiveSecrets, [bool]$Exists) {
 function Get-PendingScripts($Output) {
     foreach ($line in $Output) { if ("$line" -match '^Run\s+(\S+)') { $Matches[1] } }
 }
+
+# Issue #37: each app's own database login (db/087), and the environment variable env\<environment>.bicepparam reads its password from
+function Get-AppDbLogins([string]$Environment) {
+    $rows = @(
+        @('ca-samsync-api', 'app_samsync_api', 'DB_PASSWORD_SAMSYNC_API'), @('ca-orbit-api', 'app_orbit_api', 'DB_PASSWORD_ORBIT_API'),
+        @('ca-admin', 'app_admin_api', 'DB_PASSWORD_ADMIN'), @('ca-notify-engine', 'app_notify_engine', 'DB_PASSWORD_NOTIFY_ENGINE'),
+        @('ca-auto-engine', 'app_auto_engine', 'DB_PASSWORD_AUTO_ENGINE'), @('job-flexera-cases', 'app_flexera_cases', 'DB_PASSWORD_FLEXERA_CASES')
+    )
+    foreach ($r in $rows) { [pscustomobject]@{ App = "$($r[0])-$Environment"; Login = $r[1]; Variable = $r[2] } }
+}
+
+# One part of a Npgsql connection string (Username, Password, Host...), or '' when it isn't there
+function Get-ConnectionPart([string]$Connection, [string]$Key) {
+    return [regex]::Match("$Connection", "(?:^|;)\s*$Key=([^;]*)").Groups[1].Value
+}
+
+# Letters and digits only, so it needs no quoting in a connection string or in SQL. 40 of 62 characters is about 238 bits.
+function New-DbPassword {
+    $chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'
+    $bytes = New-Object byte[] 64
+    $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+    try {
+        $out = New-Object System.Text.StringBuilder
+        while ($out.Length -lt 40) {
+            $rng.GetBytes($bytes)
+            # 248 = 4 x 62: higher bytes are dropped so every character is equally likely
+            foreach ($b in $bytes) { if ($b -lt 248 -and $out.Length -lt 40) { [void]$out.Append($chars[$b % 62]) } }
+        }
+        return $out.ToString()
+    } finally { $rng.Dispose() }
+}

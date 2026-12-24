@@ -57,6 +57,7 @@ if ($registry -and $registry.username -and $registry.passwordSecretRef) {
 if (-not $registryArgs) { Write-Warning "$autoApp has no ghcr.io registry sign-in. That's fine only if the images are public." }
 
 # The sign-in itself is read from the Admin console's connection, with the same database and encryption key as the automation app
+# (and its login; deploy.ps1 -Infrastructure gives the job its own, app_flexera_cases, issue #37)
 $database = Get-AppSecret $autoApp 'pg-conn'
 $encryptionKey = Get-AppSecret $autoApp 'connector-encryption-key'
 if (-not $database -or -not $encryptionKey) { throw "$autoApp has no 'pg-conn' or 'connector-encryption-key' secret to copy. (With Key Vault, give the job an identity and KEY_VAULT_URL instead.)" }

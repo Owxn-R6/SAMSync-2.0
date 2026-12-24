@@ -23,6 +23,10 @@ param postgresAdminLogin string = 'pgadmin'
 @secure()
 param postgresAdminPassword string
 
+@description('Issue #37: each app\'s own database password (samsyncApi, orbitApi, admin, notifyEngine, autoEngine, flexeraCases). An app without one signs in as the admin. infra/deploy.ps1 -AppDbLogins makes them; never in the repo.')
+@secure()
+param appDbPasswords object = {}
+
 @description('PostgreSQL Flexible Server SKU (Standard_B1ms is 12-mo free tier eligible)')
 param postgresSkuName string = 'Standard_B1ms'
 
@@ -230,6 +234,19 @@ var pgDbName = 'samsync_orbit_${environmentName}'
 // Issue #140: the separate demo database (made-up customers only), shown when the admin console switches to demo data.
 // Only SAMSync's API, ORBIT and the admin console get its connection; connectors and engines only ever see live.
 var pgDemoDbName = 'samsync_orbit_demo'
+
+// Issue #37: the login each app signs in with, on the live and the demo database (roles belong to the whole server). db/087 makes the
+// logins; with no password for an app it keeps the admin login, which is also how to switch an app back.
+var adminDbLogin = { user: postgresAdminLogin, password: postgresAdminPassword }
+var dbLogins = {
+  samsyncApi: empty(appDbPasswords.?samsyncApi ?? '') ? adminDbLogin : { user: 'app_samsync_api', password: appDbPasswords.samsyncApi }
+  orbitApi: empty(appDbPasswords.?orbitApi ?? '') ? adminDbLogin : { user: 'app_orbit_api', password: appDbPasswords.orbitApi }
+  admin: empty(appDbPasswords.?admin ?? '') ? adminDbLogin : { user: 'app_admin_api', password: appDbPasswords.admin }
+  notifyEngine: empty(appDbPasswords.?notifyEngine ?? '') ? adminDbLogin : { user: 'app_notify_engine', password: appDbPasswords.notifyEngine }
+  autoEngine: empty(appDbPasswords.?autoEngine ?? '') ? adminDbLogin : { user: 'app_auto_engine', password: appDbPasswords.autoEngine }
+  flexeraCases: empty(appDbPasswords.?flexeraCases ?? '') ? adminDbLogin : { user: 'app_flexera_cases', password: appDbPasswords.flexeraCases }
+}
+func pgConn(host string, database string, login object) string => 'Host=${host};Database=${database};Username=${login.user};Password=${login.password};Ssl Mode=Require;'
 var acaEnvName = 'cae-${namePrefix}-${environmentName}'
 // Scale rules for the user-facing apps. Defining any rule replaces Container Apps'
 // implicit HTTP rule, so the HTTP rule is listed explicitly and a request still wakes
@@ -534,11 +551,17 @@ resource samsyncApiApp 'Microsoft.App/containerApps@2024-03-01' = {
         [
           {
             name: 'pg-conn'
-            value: 'Host=${postgresServer.properties.fullyQualifiedDomainName};Database=${pgDbName};Username=${postgresAdminLogin};Password=${postgresAdminPassword};Ssl Mode=Require;'
+            value: pgConn(postgresServer.properties.fullyQualifiedDomainName, pgDbName, dbLogins.samsyncApi)
           }
           {
             name: 'pg-demo-conn'
-            value: 'Host=${postgresServer.properties.fullyQualifiedDomainName};Database=${pgDemoDbName};Username=${postgresAdminLogin};Password=${postgresAdminPassword};Ssl Mode=Require;'
+            value: pgConn(postgresServer.properties.fullyQualifiedDomainName, pgDemoDbName, dbLogins.samsyncApi)
+          }
+          {
+            // Issue #37: where deploy.ps1 and the rollback read the admin password once no app signs in with it. No setting
+            // refers to it, so the app never sees it.
+            name: 'pg-admin-password'
+            value: postgresAdminPassword
           }
         ],
         [
@@ -732,7 +755,7 @@ resource notifyEngineApp 'Microsoft.App/containerApps@2024-03-01' = {
         [
           {
             name: 'pg-conn'
-            value: 'Host=${postgresServer.properties.fullyQualifiedDomainName};Database=${pgDbName};Username=${postgresAdminLogin};Password=${postgresAdminPassword};Ssl Mode=Require;'
+            value: pgConn(postgresServer.properties.fullyQualifiedDomainName, pgDbName, dbLogins.notifyEngine)
           }
         ],
         ghcrSecrets,
@@ -855,7 +878,7 @@ resource autoEngineApp 'Microsoft.App/containerApps@2024-03-01' = {
         [
           {
             name: 'pg-conn'
-            value: 'Host=${postgresServer.properties.fullyQualifiedDomainName};Database=${pgDbName};Username=${postgresAdminLogin};Password=${postgresAdminPassword};Ssl Mode=Require;'
+            value: pgConn(postgresServer.properties.fullyQualifiedDomainName, pgDbName, dbLogins.autoEngine)
           }
         ],
         ghcrSecrets,
@@ -1127,7 +1150,7 @@ resource flexeraCasesJob 'Microsoft.App/jobs@2024-03-01' = if (enableFlexeraJobs
         [
           {
             name: 'pg-conn'
-            value: 'Host=${postgresServer.properties.fullyQualifiedDomainName};Database=${pgDbName};Username=${postgresAdminLogin};Password=${postgresAdminPassword};Ssl Mode=Require;'
+            value: pgConn(postgresServer.properties.fullyQualifiedDomainName, pgDbName, dbLogins.flexeraCases)
           }
         ],
         [
@@ -1258,11 +1281,11 @@ resource orbitApiApp 'Microsoft.App/containerApps@2024-03-01' = if (enableOrbit)
         [
           {
             name: 'pg-conn'
-            value: 'Host=${postgresServer.properties.fullyQualifiedDomainName};Database=${pgDbName};Username=${postgresAdminLogin};Password=${postgresAdminPassword};Ssl Mode=Require;'
+            value: pgConn(postgresServer.properties.fullyQualifiedDomainName, pgDbName, dbLogins.orbitApi)
           }
           {
             name: 'pg-demo-conn'
-            value: 'Host=${postgresServer.properties.fullyQualifiedDomainName};Database=${pgDemoDbName};Username=${postgresAdminLogin};Password=${postgresAdminPassword};Ssl Mode=Require;'
+            value: pgConn(postgresServer.properties.fullyQualifiedDomainName, pgDemoDbName, dbLogins.orbitApi)
           }
         ],
         ghcrSecrets,
@@ -1471,11 +1494,11 @@ resource adminApp 'Microsoft.App/containerApps@2024-03-01' = if (enableAdminCons
         [
           {
             name: 'pg-conn'
-            value: 'Host=${postgresServer.properties.fullyQualifiedDomainName};Database=${pgDbName};Username=${postgresAdminLogin};Password=${postgresAdminPassword};Ssl Mode=Require;'
+            value: pgConn(postgresServer.properties.fullyQualifiedDomainName, pgDbName, dbLogins.admin)
           }
           {
             name: 'pg-demo-conn'
-            value: 'Host=${postgresServer.properties.fullyQualifiedDomainName};Database=${pgDemoDbName};Username=${postgresAdminLogin};Password=${postgresAdminPassword};Ssl Mode=Require;'
+            value: pgConn(postgresServer.properties.fullyQualifiedDomainName, pgDemoDbName, dbLogins.admin)
           }
         ],
         ghcrSecrets,
