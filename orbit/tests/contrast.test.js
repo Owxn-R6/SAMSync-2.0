@@ -17,8 +17,10 @@ for (const theme of ['light', 'dark']) {
   // Solid panels, and the glass inside the page over the plain background (the moving light behind it isn't modelled)
   const grounds = { bg, surface: parse(v.surface), solid: parse(v.solid), glass: c('glass-c', bg) };
   grounds['surface-2'] = c('surface-2', grounds.surface);
-  for (const t of ['text', 'text-2', 'muted', 'accent-text', 'red', 'amber', 'green'])
+  for (const t of ['text', 'text-2', 'muted', 'accent-text', 'red', 'amber', 'green', ...(theme === 'light' ? ['pink-ink', 'purple-ink'] : [])])
     for (const [g, under] of Object.entries(grounds)) { const r = ratio(c(t, under), under); if (r < 4.5) fails.push(`${t} on ${g} ${r.toFixed(2)}`); }
+  // White words on the main button's pink-to-purple. Dark keeps the brand colours as they were (owner, 24 Dec 2026)
+  if (theme === 'light') for (const k of ['pink-ink', 'purple-ink']) { const r = ratio([255, 255, 255, 1], parse(v[k])); if (r < 4.5) fails.push(`white on ${k} ${r.toFixed(2)}`); }
   assert.deepStrictEqual(fails, [], `${theme} theme`);
 }
 console.log('Contrast checks passed');

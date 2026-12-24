@@ -1,6 +1,6 @@
 /* Team actions */
 .wpage { max-width: 860px; margin: 0 auto; }
-.wsec { margin-bottom: 26px; } .wsec h3 { display: flex; align-items: baseline; gap: 9px; margin: 0 4px 10px; font-size: 15px; font-weight: 650; } .wsec h3 em { font-style: normal; color: var(--pink); } .wsec h3 small { font-weight: 400; font-size: 12.5px; color: var(--muted); }
+.wsec { margin-bottom: 26px; } .wsec h3 { display: flex; align-items: baseline; gap: 9px; margin: 0 4px 10px; font-size: 15px; font-weight: 650; } .wsec h3 em { font-style: normal; color: var(--pink-ink); } .wsec h3 small { font-weight: 400; font-size: 12.5px; color: var(--muted); }
 .wcard { padding: 6px; } .wfold { border-top: 0; border-radius: 11px; }
 .wrow { display: flex; align-items: center; gap: 12px; padding-right: 14px; border-radius: 11px; } .wrow:hover { background: var(--hover); } .wrow + .wrow { box-shadow: 0 -1px 0 var(--line); }
 .wmain { flex: 1; min-width: 0; display: flex; align-items: center; gap: 16px; padding: 13px 4px 13px 16px; text-align: left; border-radius: 11px; } .wmain:focus-visible { outline: 2px solid var(--pink); outline-offset: -2px; }

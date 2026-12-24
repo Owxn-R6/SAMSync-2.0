@@ -2,6 +2,7 @@
 /* ORBIT's colours. Use these names, e.g. var(--pink), and never a colour code, so light and dark both work. Team colours aren't here: each is c: in that team's team.js */
 :root {
   --pink: #F06BC8; --purple: #A06BFF; --pink-rgb: 240,107,200; --purple-rgb: 160,107,255;
+  --pink-ink: var(--pink); --purple-ink: var(--purple);   /* the pink and purple for words and the main button: darker in light (owner, 24 Dec 2026, issue #143) */
   --red: #e5484d; --amber: #e8a33d; --green: #2fa36b;
   --ease: cubic-bezier(.2,.8,.2,1);
   font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
@@ -12,7 +13,7 @@
   --bg: #f6f5f9; --surface: #ffffff; --surface-2: #f2f0f7; --hover: rgba(30,10,60,.035);
   --line: rgba(30,10,60,.08); --line-2: rgba(30,10,60,.14);
   --text: #14111c; --text-2: #4b4559; --muted: #847e93; --accent-text: #b02f8a;
-  --red: #c03c41; --amber: #a34a07; --green: #237a50;   /* darker in light so they read as words on white (issue #143, tests/contrast.test.js) */
+  --pink-ink: #a64a8a; --purple-ink: #7d53c7; --red: #c03c41; --amber: #a34a07; --green: #237a50;   /* darker in light so they read as words on white (issue #143, tests/contrast.test.js) */
   --shadow: 0 1px 2px rgba(30,10,60,.04), 0 8px 24px rgba(30,10,60,.06);
   --shadow-lg: 0 30px 80px rgba(30,10,60,.18); color-scheme: light;
 }
@@ -32,8 +33,8 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 input { font: inherit; color: inherit; }
 svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .display { font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; letter-spacing: -.02em; }
-.grad-text { background: linear-gradient(90deg, var(--pink), var(--purple)); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.btn { display: inline-flex; align-items: center; gap: 7px; padding: 9px 15px; border-radius: 10px; font-weight: 600; font-size: 13px; color: #fff; background: linear-gradient(135deg, var(--pink), var(--purple)); box-shadow: 0 4px 14px rgba(var(--pink-rgb), .28); transition: transform .15s var(--ease), box-shadow .15s; white-space: nowrap; }
+.grad-text { background: linear-gradient(90deg, var(--pink-ink), var(--purple-ink)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.btn { display: inline-flex; align-items: center; gap: 7px; padding: 9px 15px; border-radius: 10px; font-weight: 600; font-size: 13px; color: #fff; background: linear-gradient(135deg, var(--pink-ink), var(--purple-ink)); box-shadow: 0 4px 14px rgba(var(--pink-rgb), .28); transition: transform .15s var(--ease), box-shadow .15s; white-space: nowrap; }
 .btn:hover { transform: translateY(-1px); box-shadow: 0 8px 22px rgba(var(--pink-rgb), .35); }
 .btn.q { background: var(--surface); color: var(--text); border: 1px solid var(--line-2); box-shadow: none; }
 .btn.q:hover { border-color: rgba(var(--pink-rgb), .5); }
