@@ -11,6 +11,7 @@ import { PersonPicker } from '../components/PersonPicker';
 import { useRecordDraft } from '../components/useRecordDraft';
 import { CopyButton } from '../components/CopyButton';
 import { CaseAiSummaryPanel } from '../components/CaseAiSummaryPanel';
+import { ProblemBadges } from '../components/ProblemBadges';
 import { apiJson } from '../api/client';
 import { useReconnectCount } from '../api/connection';
 import { caseRaisedVia, isClosedState, linkedCases } from '../data/caseColumns';
@@ -163,6 +164,7 @@ export const CaseDetailPage: React.FC = () => {
           {/* State is the status. A synced case can be closed while its State says otherwise, so only that is flagged. */}
           {!draft.isActive && !isClosedState(draft.state) && <span className="badge badge-gray">Closed</span>}
           {draft.isVendorCase && <span className="badge badge-amber">Vendor Case</span>}
+          <ProblemBadges caseId={source.id} />
           <span className="badge badge-gray" title="Where this case was raised">Raised via {caseRaisedVia(draft)}</span>
           {dirty && <span className="badge badge-amber">Unsaved Changes</span>}
           {changedElsewhere && (

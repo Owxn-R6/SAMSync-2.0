@@ -480,7 +480,7 @@ export const AccountDetailPage: React.FC = () => {
 
       {tab === 'documents' && <AccountDocumentsTab table={docTable} />}
 
-      {tab === 'cases' && <AccountCasesTab cases={accountCases} />}
+      {tab === 'cases' && <AccountCasesTab cases={accountCases} accountId={sourceAccount.id} />}
 
       {tab === 'hot' && (draft.isHotCustomer || hotHistory.length > 0) && (
         <AccountHotTab account={sourceAccount} draft={draft} patch={patch} canWrite={canWrite} hotHistory={hotHistory} />
