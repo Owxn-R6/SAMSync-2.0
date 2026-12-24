@@ -321,7 +321,7 @@ public sealed class ConnectorPoller(ConnectorSyncSupport support, ConnectorUpser
                 $"{conn.PlatformType} data is sent in by its own scheduled job, not read by the poller.", now);
         }
 
-        if (!support.TryAcquireRateLimit(conn))
+        if (!await support.TryAcquireRateLimitAsync(db, conn, ct))
         {
             var rateMsg = $"Local rate limit exceeded ({Math.Clamp(conn.RateLimitRpm, 1, 6000)} RPM).";
             return new DatasetPollResultDto(
@@ -431,7 +431,7 @@ public sealed class ConnectorPoller(ConnectorSyncSupport support, ConnectorUpser
         var records = pollResult.Records.ToList();
         foreach (var batch in ids.Chunk(ServiceNowCaseScope.BatchSize))
         {
-            if (!support.TryAcquireRateLimit(conn)) break;
+            if (!await support.TryAcquireRateLimitAsync(db, conn, ct)) break;
             try
             {
                 var result = await adapter.PollDatasetAsync(ctx, request with
