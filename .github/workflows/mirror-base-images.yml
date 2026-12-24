@@ -1,0 +1,64 @@
+name: Mirror base images to GHCR
+
+# Issue #508: public.ecr.aws answers "toomanyrequests: Data limit exceeded" to the shared runner IPs, even with the
+# Actions cache and retries. This copies every public.ecr.aws base image the Dockerfiles pin (same digest, nothing
+# rebuilt) to ghcr.io/<owner>/base-mirror/..., which image-scan.yml's buildkit uses as a mirror. Publish builds still
+# pull from public.ecr.aws. The packages are private like this repo's other packages; CI reads them with GITHUB_TOKEN.
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - '**/Dockerfile'
+      - .github/workflows/mirror-base-images.yml
+  # This file only: lets the pull request that changes it fill the mirror before merge
+  pull_request:
+    paths:
+      - .github/workflows/mirror-base-images.yml
+  schedule:
+    - cron: '0 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: mirror-base-images
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    name: Mirror base images
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/setup-buildx-action@v3
+      - name: Copy each pinned image
+        shell: bash
+        run: |
+          owner=${GITHUB_REPOSITORY_OWNER,,}
+          refs=$(grep -rhoE 'public\.ecr\.aws/[^ ]+@sha256:[0-9a-f]{64}' --include=Dockerfile . | sort -u)
+          [ -n "$refs" ] || { echo "::error::No public.ecr.aws images found"; exit 1; }
+          for ref in $refs; do
+            path=${ref#public.ecr.aws/}; name=${path%%[:@]*}; digest=${ref##*@}
+            dest=ghcr.io/$owner/base-mirror/$name
+            # Already there: nothing to fetch from ECR
+            docker buildx imagetools inspect "$dest@$digest" >/dev/null 2>&1 && { echo "Have $dest@$digest"; continue; }
+            for wait in 60 180 600 0; do
+              docker buildx imagetools create -t "$dest:${digest#sha256:}" "$ref" && break
+              [ $wait != 0 ] || exit 1
+              echo "::warning::Copy of $ref failed, retrying in ${wait}s"; sleep $wait
+            done
+            # imagetools copies the index unchanged, so the digest pin must resolve on the mirror
+            docker buildx imagetools inspect "$dest@$digest" >/dev/null
+            echo "Mirrored $ref"
+          done
