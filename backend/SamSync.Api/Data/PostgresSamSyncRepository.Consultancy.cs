@@ -25,6 +25,7 @@ public sealed partial class PostgresSamSyncRepository
             AccountId = p.AccountId.ToString(),
             AccountName = accounts.TryGetValue(p.AccountId, out var an) ? an : string.Empty,
             Consultant = p.ConsultantUserId is Guid cu && users.TryGetValue(cu, out var cn) ? cn : string.Empty,
+            ConsultantUserId = p.ConsultantUserId?.ToString() ?? string.Empty,
             Status = p.StatusCode,
             WorkType = p.WorkTypeCode,
             EstimatedHours = p.EstimatedHours,
@@ -52,7 +53,8 @@ public sealed partial class PostgresSamSyncRepository
         {
             Id = id,
             AccountId = accountId,
-            ConsultantUserId = actor?.Id,
+            // Whoever creates it, unless they pick someone
+            ConsultantUserId = UserIdOf(project.ConsultantUserId) ?? actor?.Id,
             ProjectName = project.ProjectName,
             StatusCode = string.IsNullOrWhiteSpace(project.Status) ? "New" : project.Status,
             WorkTypeCode = string.IsNullOrWhiteSpace(project.WorkType) ? "Healthcheck" : project.WorkType,
@@ -89,6 +91,8 @@ public sealed partial class PostgresSamSyncRepository
 
         project.Id = id.ToString();
         project.AccountId = accountId.ToString();
+        project.ConsultantUserId = entity.ConsultantUserId?.ToString() ?? string.Empty;
+        project.Consultant = await UserNameAsync(entity.ConsultantUserId, ct);
         return project;
     }
 
@@ -100,6 +104,8 @@ public sealed partial class PostgresSamSyncRepository
 
         var actor = await FindUserByEmailAsync(actorEmail, ct);
         entity.ProjectName = updated.ProjectName;
+        // Issue #486: a changed consultant used to be dropped without a word
+        entity.ConsultantUserId = UserIdOf(updated.ConsultantUserId);
         entity.StatusCode = updated.Status;
         entity.WorkTypeCode = updated.WorkType;
         entity.EstimatedHours = updated.EstimatedHours;
@@ -117,6 +123,7 @@ public sealed partial class PostgresSamSyncRepository
 
         await db.SaveChangesAsync(ct);
         updated.Id = id;
+        updated.Consultant = await UserNameAsync(entity.ConsultantUserId, ct);
         return updated;
     }
 
@@ -154,7 +161,8 @@ public sealed partial class PostgresSamSyncRepository
             Status = t.StatusCode,
             EstimatedHours = t.EstimatedHours,
             BookedDate = t.BookedAt?.ToString("yyyy-MM-dd") ?? string.Empty,
-            AssignedTo = t.AssignedUserId is Guid uid && users.TryGetValue(uid, out var un) ? un : string.Empty
+            AssignedTo = t.AssignedUserId is Guid uid && users.TryGetValue(uid, out var un) ? un : string.Empty,
+            AssignedUserId = t.AssignedUserId?.ToString() ?? string.Empty
         }).ToList();
     }
 
@@ -172,13 +180,7 @@ public sealed partial class PostgresSamSyncRepository
             projectId = matchedProj?.Id;
         }
 
-        Guid? assignedUserId = null;
-        if (!string.IsNullOrWhiteSpace(task.AssignedTo))
-        {
-            var assignee = await db.Users.AsNoTracking()
-                .FirstOrDefaultAsync(u => u.ArchivedAt == null && (u.FullName == task.AssignedTo || u.Email == task.AssignedTo), ct);
-            assignedUserId = assignee?.Id;
-        }
+        var assignedUserId = UserIdOf(task.AssignedUserId);
 
         var entity = new SamConsultancyTask
         {
@@ -201,6 +203,7 @@ public sealed partial class PostgresSamSyncRepository
 
         task.Id = id.ToString();
         task.ProjectId = projectId?.ToString() ?? string.Empty;
+        task.AssignedTo = await UserNameAsync(assignedUserId, ct);
         return task;
     }
 
@@ -217,12 +220,7 @@ public sealed partial class PostgresSamSyncRepository
         {
             entity.ProjectId = pid;
         }
-        if (!string.IsNullOrWhiteSpace(updated.AssignedTo))
-        {
-            var assignee = await db.Users.AsNoTracking()
-                .FirstOrDefaultAsync(u => u.ArchivedAt == null && (u.FullName == updated.AssignedTo || u.Email == updated.AssignedTo), ct);
-            if (assignee is not null) entity.AssignedUserId = assignee.Id;
-        }
+        entity.AssignedUserId = UserIdOf(updated.AssignedUserId);
 
         entity.TaskName = updated.TaskName;
         entity.StatusCode = string.IsNullOrWhiteSpace(updated.Status) ? entity.StatusCode : updated.Status;
@@ -236,6 +234,7 @@ public sealed partial class PostgresSamSyncRepository
 
         updated.Id = id;
         updated.ProjectId = entity.ProjectId?.ToString() ?? string.Empty;
+        updated.AssignedTo = await UserNameAsync(entity.AssignedUserId, ct);
         return updated;
     }
 

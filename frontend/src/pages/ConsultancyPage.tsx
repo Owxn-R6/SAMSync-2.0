@@ -103,7 +103,6 @@ export const ConsultancyPage: React.FC = () => {
         accountId: acc.id,
         accountName: acc.name,
         consultant: cleanName,
-        ownerName: cleanName,
         status: 'New',
         workType,
         estimatedHours: Math.max(0, Number(hours) || 0),

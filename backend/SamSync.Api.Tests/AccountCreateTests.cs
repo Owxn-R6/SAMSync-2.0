@@ -62,13 +62,13 @@ public sealed class AccountCreateTests(WebApplicationFactory<Program> factory)
     // The old form filled the people fields with "Unassigned" and the signed-in user's name, which
     // aren't on the Intelligence Analyst / ITXM Specialist lists. The API rejects those and says which field.
     [Fact]
-    public async Task People_not_on_the_lists_are_rejected_with_the_field_named()
+    public async Task People_who_are_not_assignable_users_are_rejected_with_the_field_named()
     {
         await using var isolated = factory.WithWebHostBuilder(_ => { });
         var res = await Client(isolated).PostAsJsonAsync("/api/accounts",
-            new Account { Name = "Brand New Co", Platform = "SPE", IntelligenceAnalyst = "Unassigned" });
+            new Account { Name = "Brand New Co", Platform = "SPE", IntelligenceAnalystUserId = "not-a-user" });
         Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
-        Assert.Contains(nameof(Account.IntelligenceAnalyst), await res.Content.ReadAsStringAsync());
+        Assert.Contains(nameof(Account.IntelligenceAnalystUserId), await res.Content.ReadAsStringAsync());
     }
 
     // Issue #435: no default number. Left out, the device count stays empty; given, it's kept.

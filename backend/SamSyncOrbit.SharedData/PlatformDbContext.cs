@@ -36,6 +36,9 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
 
     // samsync.*
     public DbSet<SamAccountActivity> AccountActivities => Set<SamAccountActivity>();
+    public DbSet<SamProblem> Problems => Set<SamProblem>();
+    public DbSet<SamProblemCase> ProblemCases => Set<SamProblemCase>();
+    public DbSet<SamProblemSuggestion> ProblemSuggestions => Set<SamProblemSuggestion>();
     public DbSet<SamLookupItem> LookupCatalog => Set<SamLookupItem>();
     public DbSet<SamAccountProfile> AccountProfiles => Set<SamAccountProfile>();
     public DbSet<SamHotCustomerPeriod> HotCustomerPeriods => Set<SamHotCustomerPeriod>();
@@ -217,6 +220,26 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
         {
             e.ToTable("account_activities", "samsync");
             e.HasKey(x => x.Id);
+        });
+
+        modelBuilder.Entity<SamProblem>(e =>
+        {
+            e.ToTable("problems", "samsync");
+            e.HasKey(x => x.Id);
+        });
+
+        modelBuilder.Entity<SamProblemCase>(e =>
+        {
+            e.ToTable("problem_cases", "samsync");
+            e.HasKey(x => new { x.ProblemId, x.CaseId });
+        });
+
+        modelBuilder.Entity<SamProblemSuggestion>(e =>
+        {
+            e.ToTable("problem_suggestions", "samsync");
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => x.Signature).IsUnique();
+            e.Property(x => x.CaseIdsJson).HasColumnType("jsonb");
         });
 
         modelBuilder.Entity<SharedAppSetting>(e =>
