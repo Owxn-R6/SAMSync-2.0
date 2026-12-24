@@ -65,7 +65,7 @@ public sealed class BulkImportController(IServiceProvider services) : Controller
     {
         var db = Db;
         if (db is null) return NoDatabase();
-        if (BulkImport.FindType(recordType) is not { } type) return BadRequest(new { error = "Choose what the file holds: customers, contacts, consultancy or renewals." });
+        if (BulkImport.FindType(recordType) is not { } type) return BadRequest(new { error = "Choose what the file holds: customers, contacts, consultancy projects or tasks, renewals or account products." });
         if (file is null || file.Length == 0) return BadRequest(new { error = "Choose a file." });
         if (file.Length > BulkImport.MaxFileBytes) return BadRequest(new { error = $"The file must be {BulkImport.MaxFileBytes / 1_000_000} MB or smaller." });
         var fileName = Path.GetFileName(file.FileName ?? "");
@@ -123,9 +123,45 @@ public sealed class BulkImportController(IServiceProvider services) : Controller
         };
         db.BulkImportBatches.Add(batch);
         db.AuditLogs.Add(Audit("BulkImportApplied", batch.Id, new { batch.RecordType, batch.FileName, counts.create, counts.update, counts.skip }, now));
-        // One SaveChanges is one transaction: the rows and their batch are written together or not at all
-        await db.SaveChangesAsync(ct);
+        await SaveAsync(db, plan.Later, ct);
         return Ok(new { batchId = batch.Id, counts });
+    }
+
+    /// <summary>
+    /// One transaction: the rows and their batch are written together or not at all. New customer profiles go in a second
+    /// statement, after the accounts they belong to: no EF relationship orders those inserts (see CreateAccountAsync).
+    /// </summary>
+    private static async Task SaveAsync(PlatformDbContext db, IReadOnlyList<object> later, CancellationToken ct)
+    {
+        if (later.Count == 0 || !db.Database.IsRelational())
+        {
+            await db.SaveChangesAsync(ct);
+            if (later.Count == 0) return;
+            db.AddRange(later);
+            await db.SaveChangesAsync(ct);
+            return;
+        }
+        // Changes are accepted only after the commit, so a retry after a dropped connection saves them all again
+        await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
+        {
+            foreach (var item in later) db.Entry(item).State = EntityState.Detached;
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+            await db.SaveChangesAsync(acceptAllChangesOnSuccess: false, ct);
+            var first = db.ChangeTracker.Entries().Where(e => e.State != EntityState.Unchanged).Select(e => (Entry: e, e.State)).ToList();
+            first.ForEach(x => x.Entry.State = EntityState.Unchanged);
+            try
+            {
+                db.AddRange(later);
+                await db.SaveChangesAsync(acceptAllChangesOnSuccess: false, ct);
+                await tx.CommitAsync(ct);
+            }
+            catch
+            {
+                first.ForEach(x => x.Entry.State = x.State);
+                throw;
+            }
+        });
+        db.ChangeTracker.AcceptAllChanges();
     }
 
     [HttpPost("batches/{id:guid}/undo")]
