@@ -36,6 +36,12 @@ public sealed partial class PostgresSamSyncRepository
         var contacts = await db.Contacts.AsNoTracking().Where(c => contactIds.Contains(c.Id)).ToDictionaryAsync(c => c.Id, c => c.FullName, ct);
         var users = await db.Users.AsNoTracking().Where(u => userIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.FullName, ct);
         var summaries = await db.CaseSummaries.AsNoTracking().Where(s => caseIds.Contains(s.CaseId)).ToDictionaryAsync(s => s.CaseId, ct);
+        var links = (await db.VendorCaseLinks.AsNoTracking()
+                .Where(l => caseIds.Contains(l.VendorCaseId) || caseIds.Contains(l.CustomerCaseId))
+                .Select(l => new { l.VendorCaseId, l.CustomerCaseId })
+                .ToListAsync(ct))
+            .SelectMany(l => new[] { (Case: l.VendorCaseId, Other: l.CustomerCaseId), (Case: l.CustomerCaseId, Other: l.VendorCaseId) })
+            .ToLookup(l => l.Case, l => l.Other.ToString());
 
         return cases.Select(c => new SupportCase
         {
@@ -65,7 +71,8 @@ public sealed partial class PostgresSamSyncRepository
             Category = c.Category,
             Subcategory = c.Subcategory,
             CategorySetBy = c.CategorySetBy,
-            AiSummary = summaries.TryGetValue(c.Id, out var s) ? ToAiSummary(c, s) : null
+            AiSummary = summaries.TryGetValue(c.Id, out var s) ? ToAiSummary(c, s) : null,
+            LinkedCaseIds = links[c.Id].ToList()
         }).ToList();
     }
 
@@ -98,6 +105,30 @@ public sealed partial class PostgresSamSyncRepository
         summary.RequestedByUserId = (await FindUserByEmailAsync(actorEmail, ct))?.Id;
         await db.SaveChangesAsync(ct);
         return new(202);
+    }
+
+    public async Task<SummaryRequestResult> SetVendorCaseLinkAsync(string id, string otherId, bool linked, string actorEmail, CancellationToken ct = default)
+    {
+        if (!Guid.TryParse(id, out var a) || !Guid.TryParse(otherId, out var b)) return new(404);
+        var pair = await db.Cases.AsNoTracking().Where(c => (c.Id == a || c.Id == b) && c.ArchivedAt == null)
+            .Select(c => new { c.Id, c.IsVendorCase, c.CaseNumber, c.VendorCaseRef }).ToListAsync(ct);
+        if (a == b || pair.Count != 2) return new(404);
+        var vendor = pair.FirstOrDefault(c => c.IsVendorCase);
+        var customer = pair.FirstOrDefault(c => !c.IsVendorCase);
+        if (vendor is null || customer is null) return new(400, "Link a vendor case to a customer case.");
+
+        var existing = await db.VendorCaseLinks.FirstOrDefaultAsync(l => l.VendorCaseId == vendor.Id && l.CustomerCaseId == customer.Id, ct);
+        if (linked == (existing is not null)) return new(200);
+        var actor = await FindUserByEmailAsync(actorEmail, ct);
+        var now = DateTimeOffset.UtcNow;
+        if (existing is null)
+            db.VendorCaseLinks.Add(new SharedVendorCaseLink { VendorCaseId = vendor.Id, CustomerCaseId = customer.Id, CreatedAt = now, CreatedByUserId = actor?.Id });
+        else
+            db.VendorCaseLinks.Remove(existing);
+        AddAuditLog(actor?.Id, actorEmail, linked ? "VendorCaseLinked" : "VendorCaseUnlinked", "shared", "cases", vendor.Id,
+            new { vendorCase = vendor.CaseNumber ?? vendor.VendorCaseRef, customerCase = customer.CaseNumber, customerCaseId = customer.Id }, now);
+        await db.SaveChangesAsync(ct);
+        return new(200);
     }
 
     private static string LastActioned(SharedCase c)

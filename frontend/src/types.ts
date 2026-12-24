@@ -517,6 +517,8 @@ export interface SupportCase {
   accountName: string;
   /** The customer's own reference, from ServiceNow. Read-only. */
   customerReference?: string;
+  /** Issue #484: cases linked to this one by hand (a vendor case's customer cases, or the reverse). Read-only. */
+  linkedCaseIds?: string[];
   contactName: string;
   assignedUser: string;
   /** The linked SAMSync user, when the assignee is one. Read-only. */

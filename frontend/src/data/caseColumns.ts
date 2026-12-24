@@ -57,6 +57,27 @@ export const vendorRefsIn = (text: string | undefined | null): string[] => [
 export const findVendorCase = (cases: SupportCase[], ref: string): SupportCase | undefined =>
   ref ? cases.find((c) => c.isVendorCase && c.caseNumber === ref) : undefined;
 
+/**
+ * Issue #484: the other side of a vendor link: a vendor case's customer cases, or a customer case's vendor cases. Found
+ * where either case's Vendor Reference gives the other's number, or where someone linked them by hand (manual: can be
+ * unlinked; a link from the reference stays until the reference changes in ServiceNow).
+ */
+export const linkedCases = (c: SupportCase, cases: SupportCase[]): { linked: SupportCase; manual: boolean }[] => {
+  const manual = new Set(c.linkedCaseIds ?? []);
+  const mine = vendorRefsIn(c.customerReference);
+  return cases
+    .filter(
+      (o) =>
+        o.id !== c.id &&
+        o.isVendorCase !== c.isVendorCase &&
+        (manual.has(o.id) ||
+          mine.includes(o.caseNumber) ||
+          // includes() first: the parse only runs on the few references that could match
+          (!!c.caseNumber && !!o.customerReference?.includes(c.caseNumber) && vendorRefsIn(o.customerReference).includes(c.caseNumber)))
+    )
+    .map((linked) => ({ linked, manual: manual.has(linked.id) }));
+};
+
 /** Issue #141: the AI summary's top suggested next action. */
 export const caseNextAction = (c: SupportCase): string => c.aiSummary?.summary?.next_actions[0]?.action ?? '';
 export const caseNextActionColumn = col('nextAction', 'AI Next Action', caseNextAction);

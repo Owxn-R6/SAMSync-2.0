@@ -711,6 +711,20 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
     setData((prev) => ({ ...prev, cases: prev.cases.filter((c) => c.id !== caseId) }));
   };
 
+  const setCaseLink = async (caseId: string, otherId: string, linked: boolean) => {
+    const path = `/cases/${encodeURIComponent(caseId)}/links/${encodeURIComponent(otherId)}`;
+    const local = () => ({ linked });
+    await (linked ? postWithFallback(path, role, {}, local) : deleteWithFallback(path, role, local));
+    const relink = (c: SupportCase, other: string) => ({
+      ...c,
+      linkedCaseIds: [...(c.linkedCaseIds ?? []).filter((x) => x !== other), ...(linked ? [other] : [])],
+    });
+    setData((prev) => ({
+      ...prev,
+      cases: prev.cases.map((c) => (c.id === caseId ? relink(c, otherId) : c.id === otherId ? relink(c, caseId) : c)),
+    }));
+  };
+
   const addMapping = async (
     mapping: ServiceNowAccountMapping
   ): Promise<ServiceNowAccountMapping> => {
@@ -864,6 +878,7 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
         addCase,
         updateCase,
         deleteCase,
+        setCaseLink,
         addMapping,
         updateMapping,
         deleteMapping,
