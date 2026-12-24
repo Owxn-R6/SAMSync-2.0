@@ -5,6 +5,7 @@ import { BILLING_SCHEDULES, selectOptions } from '../../data/accountFieldOptions
 import { AccountProduct, AccountRenewal, RENEWAL_OUTCOMES, RenewalOutcome } from '../../types';
 import { setProductAllocationCount, toggleProductAllocation } from './renewalEditing';
 import { Combobox } from '../../components/Combobox';
+import { PersonPicker } from '../../components/PersonPicker';
 
 interface Props {
   renewal: AccountRenewal;
@@ -145,19 +146,15 @@ export function RenewalDrawer({ renewal: editingRenewal, onChange: setEditingRen
               </div>
               <div className="form-group">
                 <label htmlFor="renewal-owner">Owner</label>
-                <Combobox
+                <PersonPicker
                   id="renewal-owner"
                   className="input"
-                  value={editingRenewal.ownerUserId ?? ''}
-                  onChange={(e) => setEditingRenewal({ ...editingRenewal, ownerUserId: e.target.value })}
-                >
-                  <option value="">No owner</option>
-                  {users.map((u) => (
-                    <option key={u.id} value={u.id}>
-                      {u.fullName}
-                    </option>
-                  ))}
-                </Combobox>
+                  users={users}
+                  emptyLabel="No owner"
+                  userId={editingRenewal.ownerUserId}
+                  name={editingRenewal.ownerName}
+                  onChange={(id, name) => setEditingRenewal({ ...editingRenewal, ownerUserId: id, ownerName: name })}
+                />
               </div>
               <div className="form-group">
                 <label htmlFor="renewal-outcome">Outcome</label>

@@ -24,7 +24,7 @@ namespace SamSync.Api.Tests;
 /// </summary>
 public sealed class DemoSharedReferenceTests(WebApplicationFactory<Program> factory) : IClassFixture<WebApplicationFactory<Program>>
 {
-    private const string Analysts = AccountFieldOptions.IntelligenceAnalystCategory;
+    private const string Analysts = "IntelligenceAnalyst";
     private const string Actor = "lead@example.test";
 
     private static PlatformDbContext InMemory(string name)

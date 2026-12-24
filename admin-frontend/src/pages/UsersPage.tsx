@@ -43,6 +43,7 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
   const [specialties, setSpecialties] = useState('');
   const [serviceNowId, setServiceNowId] = useState('');
   const [isActive, setIsActive] = useState(true);
+  const [isAssignable, setIsAssignable] = useState(true);
 
   const [secretNotice, setSecretNotice] = useState<SecretNotice | null>(null);
   const [approveRoles, setApproveRoles] = useState<Record<string, RoleName>>({});
@@ -94,6 +95,7 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
     setSpecialties('');
     setServiceNowId('');
     setIsActive(true);
+    setIsAssignable(true);
     setModalOpen(true);
   };
 
@@ -107,6 +109,7 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
     setSpecialties(u.specialties);
     setServiceNowId(u.serviceNowId);
     setIsActive(u.isActive);
+    setIsAssignable(u.isAssignable !== false);
     setModalOpen(true);
   };
 
@@ -123,6 +126,7 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
           specialties,
           serviceNowUserId: serviceNowId,
           isActive,
+          isAssignable,
         });
         onToast(`Updated ${fullName}`);
       } else {
@@ -135,6 +139,7 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
           specialties,
           serviceNowUserId: serviceNowId,
           isActive,
+          isAssignable,
         });
         setSecretNotice({
           title: 'User Created — One-Time Temporary Password',
@@ -588,6 +593,10 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
               <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 12, fontSize: 13 }}>
                 <input type="checkbox" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} />
                 Account active
+              </label>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8, fontSize: 13 }}>
+                <input type="checkbox" checked={isAssignable} onChange={(e) => setIsAssignable(e.target.checked)} />
+                Can be assigned to (offered when work is assigned to a person in Sync)
               </label>
               <div className="modal-footer">
                 <button type="button" className="btn" onClick={() => setModalOpen(false)}>Cancel</button>

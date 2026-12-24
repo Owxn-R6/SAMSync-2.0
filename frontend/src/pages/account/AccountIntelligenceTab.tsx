@@ -3,84 +3,62 @@ import { useSamSyncData } from '../../context/SamSyncDataContext';
 import { MANAGED_SERVICE_TYPES, selectOptions } from '../../data/accountFieldOptions';
 import { Account } from '../../types';
 import { Combobox } from '../../components/Combobox';
+import { PersonPicker } from '../../components/PersonPicker';
 
 interface Props {
   accountId: string;
   draft: Account;
   patch: (fields: Partial<Account>) => void;
   canWrite: boolean;
-  analystNames: string[];
-  /** Set when the user may edit the people lists. */
-  onManageLists?: () => void;
 }
 
 /** Intelligence and managed service alignment, beside the account's notes. */
-export function AccountIntelligenceTab({ accountId, draft, patch, canWrite, analystNames, onManageLists }: Props) {
-  const { notes, addNote, deleteNote } = useSamSyncData();
+export function AccountIntelligenceTab({ accountId, draft, patch, canWrite }: Props) {
+  const { notes, addNote, deleteNote, users } = useSamSyncData();
   const myNotes = notes.filter((n) => n.entityType === 'Account' && n.entityId === accountId);
   return (
     <div className="split-2col">
       <div className="card">
         <div className="card-header">
           <h3>Intelligence &amp; Managed Service Alignment</h3>
-          {onManageLists && (
-            <button type="button" className="btn btn-sm" onClick={onManageLists}>
-              Manage people lists
-            </button>
-          )}
         </div>
         <div className="card-body">
           <div className="form-grid">
             <div className="form-group">
               <label htmlFor="acc-analyst">Analyst Aligned</label>
-              <Combobox
+              <PersonPicker
                 id="acc-analyst"
-                className="select"
                 disabled={!canWrite}
-                value={draft.intelligenceAnalyst}
-                onChange={(e) => patch({ intelligenceAnalyst: e.target.value })}
-              >
-                <option value="">Not assigned</option>
-                {selectOptions(analystNames, draft.intelligenceAnalyst, 'not on the list').map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </Combobox>
+                users={users}
+                emptyLabel="Not assigned"
+                userId={draft.intelligenceAnalystUserId}
+                name={draft.intelligenceAnalyst}
+                onChange={(id, name) => patch({ intelligenceAnalystUserId: id, intelligenceAnalyst: name })}
+              />
             </div>
             <div className="form-group">
               <label htmlFor="acc-sam-support">SAM Support</label>
-              <Combobox
+              <PersonPicker
                 id="acc-sam-support"
-                className="select"
                 disabled={!canWrite}
-                value={draft.samSupportOwner}
-                onChange={(e) => patch({ samSupportOwner: e.target.value })}
-              >
-                <option value="">Not assigned</option>
-                {selectOptions(analystNames, draft.samSupportOwner, 'not on the list').map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </Combobox>
+                users={users}
+                emptyLabel="Not assigned"
+                userId={draft.samSupportOwnerUserId}
+                name={draft.samSupportOwner}
+                onChange={(id, name) => patch({ samSupportOwnerUserId: id, samSupportOwner: name })}
+              />
             </div>
             <div className="form-group">
               <label htmlFor="acc-l3">L3 Escalation</label>
-              <Combobox
+              <PersonPicker
                 id="acc-l3"
-                className="select"
                 disabled={!canWrite}
-                value={draft.l3Escalation}
-                onChange={(e) => patch({ l3Escalation: e.target.value })}
-              >
-                <option value="">Not assigned</option>
-                {selectOptions(analystNames, draft.l3Escalation, 'not on the list').map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </Combobox>
+                users={users}
+                emptyLabel="Not assigned"
+                userId={draft.l3EscalationUserId}
+                name={draft.l3Escalation}
+                onChange={(id, name) => patch({ l3EscalationUserId: id, l3Escalation: name })}
+              />
             </div>
             <div className="form-group">
               <label htmlFor="acc-managed-service-type">Managed Service Type</label>

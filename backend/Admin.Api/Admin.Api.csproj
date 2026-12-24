@@ -18,6 +18,7 @@
   <ItemGroup>
     <Compile Include="..\SamSync.Api\Models\Entities.cs" Link="SamSyncRules\Entities.cs" />
     <Compile Include="..\SamSync.Api\Models\AccountFieldOptions.cs" Link="SamSyncRules\AccountFieldOptions.cs" />
+    <Compile Include="..\SamSync.Api\Models\Assignees.cs" Link="SamSyncRules\Assignees.cs" />
     <Compile Include="..\SamSync.Api\Data\AccountItemValidation.cs" Link="SamSyncRules\AccountItemValidation.cs" />
     <Compile Include="..\SamSync.Api\Data\HotCustomerRules.cs" Link="SamSyncRules\HotCustomerRules.cs" />
   </ItemGroup>

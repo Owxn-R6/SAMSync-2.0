@@ -70,7 +70,7 @@ public sealed class InMemoryStore
             Platform = "Snow License Manager", PlatformLocation = "Softcat Hosted (UK South)",
             IsManagedService = true, ManagedServiceType = "SAM Tier 1", RenewalDate = "2026-06-30",
             DeviceCount = 8450, ServiceNowId = "SN-ACC-1042", IsHotCustomer = true,
-            HotEscalationLevel = "Priority Escalation (Level 1)", SamSupportOwner = "Samira Patel",
+            HotEscalationLevel = "Priority Escalation (Level 1)", SamSupportOwner = "Samira Patel", SamSupportOwnerUserId = "usr-003",
             IntelligenceAnalyst = "Hannah Wright", ItxmSpecialist = "Daniel Cho",
             AccountManager = "Claire Bennett", BillingSchedule = "Annual",
             Vendors = "Microsoft, Adobe, Oracle"
@@ -81,7 +81,7 @@ public sealed class InMemoryStore
             Platform = "Flexera One / Atlas", PlatformLocation = "Customer On-Prem",
             IsManagedService = true, ManagedServiceType = "SAM Tier 2", RenewalDate = "2026-03-15",
             DeviceCount = 3120, ServiceNowId = "SN-ACC-2098", IsHotCustomer = false,
-            SamSupportOwner = "Samira Patel", IntelligenceAnalyst = "Liam Turner",
+            SamSupportOwner = "Samira Patel", SamSupportOwnerUserId = "usr-003", IntelligenceAnalyst = "Liam Turner",
             ItxmSpecialist = "Daniel Cho", AccountManager = "Marcus Evans",
             BillingSchedule = "Quarterly", Vendors = "Microsoft, VMware, IBM"
         }

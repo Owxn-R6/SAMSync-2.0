@@ -33,6 +33,11 @@ public sealed class Account
     public string IntelligenceAnalyst { get; set; } = string.Empty;
     public string L3Escalation { get; set; } = string.Empty;
     public string ItxmSpecialist { get; set; } = string.Empty;
+    /// <summary>Issue #486: the users behind the four people fields above. A name with no id is an older name that matches no user.</summary>
+    public string? SamSupportOwnerUserId { get; set; }
+    public string? IntelligenceAnalystUserId { get; set; }
+    public string? L3EscalationUserId { get; set; }
+    public string? ItxmSpecialistUserId { get; set; }
     public string AccountManager { get; set; } = string.Empty;
     /// <summary>Read-only. When the account manager was last set by hand in SAMSync or ORBIT (ISO 8601); the ServiceNow sync then leaves it alone.</summary>
     public string? AccountManagerSetLocallyAt { get; set; }
@@ -159,6 +164,10 @@ public sealed class ConsultancyProject
     public string AccountId { get; set; } = string.Empty;
     public string AccountName { get; set; } = string.Empty;
     public string Consultant { get; set; } = string.Empty;
+    /// <summary>Issue #486: the consultant and owner as users; the names are for showing.</summary>
+    public string? ConsultantUserId { get; set; }
+    public string OwnerName { get; set; } = string.Empty;
+    public string? OwnerUserId { get; set; }
     public string Status { get; set; } = "New";
     public string WorkType { get; set; } = "Healthcheck";
     public int EstimatedHours { get; set; }
@@ -183,6 +192,8 @@ public sealed class ConsultancyTask
     public int EstimatedHours { get; set; }
     public string BookedDate { get; set; } = string.Empty;
     public string AssignedTo { get; set; } = string.Empty;
+    /// <summary>Issue #486: the assignee as a user; AssignedTo is the name, for showing.</summary>
+    public string? AssignedUserId { get; set; }
 }
 
 public sealed class DocumentSections
@@ -384,6 +395,8 @@ public sealed class SamDocument
     public string? ProjectId { get; set; }
     public string ProjectName { get; set; } = string.Empty;
     public string Consultant { get; set; } = string.Empty;
+    /// <summary>Issue #486: the consultant as a user; Consultant is the name, for showing.</summary>
+    public string? ConsultantUserId { get; set; }
     public string DocumentDate { get; set; } = string.Empty;
     public string Status { get; set; } = "Draft";
     public string Format { get; set; } = "Classic Snow Healthcheck";
@@ -466,8 +479,8 @@ public sealed class SupportCase
     public string CustomerReference { get; set; } = string.Empty;
     public string ContactName { get; set; } = string.Empty;
     public string AssignedUser { get; set; } = string.Empty;
-    /// <summary>The linked SAMSync user, when the assignee is one. Read-only: writes resolve it from AssignedUser.</summary>
-    public Guid? AssignedUserId { get; set; }
+    /// <summary>The linked Sync user, when the assignee is one. Issue #486: set it to assign the case; AssignedUser is the name.</summary>
+    public string? AssignedUserId { get; set; }
     public bool IsActive { get; set; }
     public string Priority { get; set; } = "P3";
     public string State { get; set; } = "Open";
@@ -556,6 +569,8 @@ public sealed class AppUser
     public string? Specialties { get; set; }
     public string? ServiceNowId { get; set; }
     public bool IsActive { get; set; } = true;
+    /// <summary>Issue #486: offered when work is assigned (admin console, "Can be assigned to").</summary>
+    public bool IsAssignable { get; set; } = true;
 }
 
 public sealed record ImpersonationLogEntry(
@@ -630,6 +645,8 @@ public sealed class AccountActivity
     public string Outcome { get; set; } = string.Empty;
     public string? FollowUpDate { get; set; }
     public string? FollowUpOwner { get; set; }
+    /// <summary>Issue #486: the follow-up owner as a user. FollowUpOwner is the name, or an older typed name with no user.</summary>
+    public string? FollowUpOwnerUserId { get; set; }
     public bool FollowUpDone { get; set; }
     /// <summary>Read-only: who logged it.</summary>
     public string AuthorName { get; set; } = string.Empty;

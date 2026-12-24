@@ -81,6 +81,10 @@ public sealed partial class PostgresSamSyncRepository(
         });
     }
 
+    /// <summary>Issue #486: a person field the controller settled (Assignees.Resolve): null keeps <paramref name="current"/>, "" clears it.</summary>
+    private static Guid? Assign(string? userId, Guid? current)
+        => userId is null ? current : Guid.TryParse(userId, out var id) ? id : null;
+
     private async Task<SharedUser?> FindUserByEmailAsync(string email, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(email)) return null;

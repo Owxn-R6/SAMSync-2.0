@@ -27,21 +27,6 @@ public static class AccountFieldOptions
 
     public static readonly IReadOnlyList<string> BillingSchedules = ["1 Year", "3 Years"];
 
-    /// <summary>samsync.lookup_catalog category for SAM Support, Analyst Aligned and L3 Escalation.</summary>
-    public const string IntelligenceAnalystCategory = "IntelligenceAnalyst";
-
-    /// <summary>samsync.lookup_catalog category for ITXM Specialist.</summary>
-    public const string ItxmSpecialistCategory = "ItxmSpecialist";
-
-    /// <summary>The people lists, by the name used in the URL /api/account-field-lists/{list}.</summary>
-    public static readonly IReadOnlyDictionary<string, string> PeopleLists = new Dictionary<string, string>(StringComparer.Ordinal)
-    {
-        ["intelligence-analysts"] = IntelligenceAnalystCategory,
-        ["itxm-specialists"] = ItxmSpecialistCategory,
-    };
-
-    public const int MaxPersonNameLength = 120;
-
     public static IReadOnlyList<string> LocationsFor(string? platform) =>
         platform is not null && PlatformLocations.TryGetValue(platform, out var locations) ? locations : [];
 
@@ -52,21 +37,22 @@ public static class AccountFieldOptions
     public static Dictionary<string, string[]> Validate(
         Account account,
         Account? existing,
-        IReadOnlyCollection<string>? intelligenceAnalysts = null,
-        IReadOnlyCollection<string>? itxmSpecialists = null)
+        IReadOnlyCollection<AppUser>? users = null)
     {
         var errors = new Dictionary<string, string[]>();
         if (string.IsNullOrWhiteSpace(account.Name)) errors[nameof(Account.Name)] = ["Account name is required."];
 
-        if (intelligenceAnalysts is not null)
+        if (users is not null)
         {
-            CheckPerson(errors, nameof(Account.SamSupportOwner), account.SamSupportOwner, existing?.SamSupportOwner, intelligenceAnalysts, "Intelligence Analyst");
-            CheckPerson(errors, nameof(Account.IntelligenceAnalyst), account.IntelligenceAnalyst, existing?.IntelligenceAnalyst, intelligenceAnalysts, "Intelligence Analyst");
-            CheckPerson(errors, nameof(Account.L3Escalation), account.L3Escalation, existing?.L3Escalation, intelligenceAnalysts, "Intelligence Analyst");
-        }
-        if (itxmSpecialists is not null)
-        {
-            CheckPerson(errors, nameof(Account.ItxmSpecialist), account.ItxmSpecialist, existing?.ItxmSpecialist, itxmSpecialists, "ITXM Specialist");
+            // Issue #486: the people fields are users who can be assigned to; these also fill in the ids and names
+            Person(errors, users, nameof(Account.SamSupportOwner), "SAM Support Owner", account.SamSupportOwnerUserId, account.SamSupportOwner,
+                existing?.SamSupportOwnerUserId, existing?.SamSupportOwner, (id, name) => (account.SamSupportOwnerUserId, account.SamSupportOwner) = (id, name));
+            Person(errors, users, nameof(Account.IntelligenceAnalyst), "Analyst Aligned", account.IntelligenceAnalystUserId, account.IntelligenceAnalyst,
+                existing?.IntelligenceAnalystUserId, existing?.IntelligenceAnalyst, (id, name) => (account.IntelligenceAnalystUserId, account.IntelligenceAnalyst) = (id, name));
+            Person(errors, users, nameof(Account.L3Escalation), "L3 Escalation", account.L3EscalationUserId, account.L3Escalation,
+                existing?.L3EscalationUserId, existing?.L3Escalation, (id, name) => (account.L3EscalationUserId, account.L3Escalation) = (id, name));
+            Person(errors, users, nameof(Account.ItxmSpecialist), "ITXM Specialist", account.ItxmSpecialistUserId, account.ItxmSpecialist,
+                existing?.ItxmSpecialistUserId, existing?.ItxmSpecialist, (id, name) => (account.ItxmSpecialistUserId, account.ItxmSpecialist) = (id, name));
         }
 
         Check(errors, nameof(Account.Platform), account.Platform, existing?.Platform, Platforms);
@@ -137,7 +123,8 @@ public static class AccountFieldOptions
     /// Issue #410: checks a consultancy project. <paramref name="existing"/> is the saved project, or null for a new
     /// one; a new one must name one of <paramref name="accountIds"/>. An older status or work type sent back unchanged is kept.
     /// </summary>
-    public static Dictionary<string, string[]> ValidateProject(ConsultancyProject project, ConsultancyProject? existing, IReadOnlyCollection<string>? accountIds = null)
+    public static Dictionary<string, string[]> ValidateProject(ConsultancyProject project, ConsultancyProject? existing, IReadOnlyCollection<string>? accountIds = null,
+        IReadOnlyCollection<AppUser>? users = null)
     {
         var errors = new Dictionary<string, string[]>();
         if (string.IsNullOrWhiteSpace(project.ProjectName)) errors[nameof(ConsultancyProject.ProjectName)] = ["Project name is required."];
@@ -150,6 +137,13 @@ public static class AccountFieldOptions
         }
         Check(errors, nameof(ConsultancyProject.Status), project.Status, existing?.Status, ConsultancyStatuses);
         Check(errors, nameof(ConsultancyProject.WorkType), project.WorkType, existing?.WorkType, ConsultancyWorkTypes);
+        if (users is not null)
+        {
+            Person(errors, users, nameof(ConsultancyProject.Consultant), "Consultant", project.ConsultantUserId, project.Consultant,
+                existing?.ConsultantUserId, existing?.Consultant, (id, name) => (project.ConsultantUserId, project.Consultant) = (id, name));
+            Person(errors, users, nameof(ConsultancyProject.OwnerName), "Owner", project.OwnerUserId, project.OwnerName,
+                existing?.OwnerUserId, existing?.OwnerName, (id, name) => (project.OwnerUserId, project.OwnerName) = (id, name));
+        }
         return errors;
     }
 
@@ -167,12 +161,10 @@ public static class AccountFieldOptions
         errors[field] = [$"{field} must be one of: {string.Join(", ", allowed)}."];
     }
 
-    private static void CheckPerson(Dictionary<string, string[]> errors, string field, string? value, string? existingValue, IReadOnlyCollection<string> list, string listName)
+    private static void Person(Dictionary<string, string[]> errors, IReadOnlyCollection<AppUser> users, string field, string label,
+        string? userId, string? name, string? existingUserId, string? existingName, Action<string?, string> set)
     {
-        if (string.IsNullOrEmpty(value)) return;
-        if (list.Contains(value, StringComparer.Ordinal)) return;
-        if (existingValue is not null && value == existingValue) return; // set before the lists, sent back unchanged
-        errors[field] = [$"{field} must be picked from the {listName} list."];
+        if (Assignees.Settle(users, label, userId, name, existingUserId, existingName, set) is { } error) errors[field] = [error];
     }
 
     private static string Describe(string? platform) => string.IsNullOrEmpty(platform) ? "An account with no platform" : platform;

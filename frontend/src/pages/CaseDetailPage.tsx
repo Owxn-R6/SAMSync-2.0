@@ -14,6 +14,7 @@ import { apiJson } from '../api/client';
 import { useReconnectCount } from '../api/connection';
 import { caseRaisedVia, findVendorCase, isClosedState, vendorRefsIn } from '../data/caseColumns';
 import { Combobox } from '../components/Combobox';
+import { PersonPicker } from '../components/PersonPicker';
 
 export const CaseDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -28,7 +29,7 @@ export const CaseDetailPage: React.FC = () => {
   }, [role, reconnects]);
   const { showToast } = useToast();
   const navigate = useNavigate();
-  const { cases, accounts, updateCase, deleteCase, notes, addNote, deleteNote, loadClosedCases, allCasesLoaded } =
+  const { cases, accounts, users, updateCase, deleteCase, notes, addNote, deleteNote, loadClosedCases, allCasesLoaded } =
     useSamSyncData();
   useRecordNotes('Case', [id]);
 
@@ -252,11 +253,15 @@ export const CaseDetailPage: React.FC = () => {
             </div>
             <div className="form-group">
               <label htmlFor="case-assigned-user">Assigned User</label>
-              <input id="case-assigned-user"
+              <PersonPicker
+                id="case-assigned-user"
                 className="input"
                 disabled={!canWrite}
-                value={draft.assignedUser}
-                onChange={(e) => patch({ assignedUser: e.target.value })}
+                users={users}
+                emptyLabel="Unassigned"
+                userId={draft.assignedUserId}
+                name={draft.assignedUser}
+                onChange={(id, name) => patch({ assignedUserId: id, assignedUser: name })}
               />
             </div>
             <div className="form-group">

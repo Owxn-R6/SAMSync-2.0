@@ -9,6 +9,7 @@ vi.mock('../api/client', () => ({ apiJson: vi.fn(async () => [row, { ...row, id:
 let role = 'Consultant';
 vi.mock('../auth/RoleContext', () => ({ useRole: () => ({ currentUserName: 'Sam', role }) }));
 vi.mock('../context/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined }) }));
+vi.mock('../context/SamSyncDataContext', () => ({ useSamSyncData: () => ({ users: [] }) }));
 
 const { ActivitiesCard } = await import('./ActivitiesCard');
 

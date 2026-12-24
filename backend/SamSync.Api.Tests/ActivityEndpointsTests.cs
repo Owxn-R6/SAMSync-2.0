@@ -28,7 +28,7 @@ public sealed class ActivityEndpointsTests(WebApplicationFactory<Program> factor
         summary = "Talked about the renewal",
         outcome = "Quote to follow",
         followUpDate = followUp,
-        followUpOwner = "Sam Example",
+        followUpOwnerUserId = "usr-001", // issue #486: a user, not a typed name
         followUpDone = done
     };
 

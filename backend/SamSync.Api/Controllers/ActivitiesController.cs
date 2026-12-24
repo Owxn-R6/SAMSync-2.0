@@ -40,6 +40,7 @@ public sealed class ActivitiesController(ISamSyncRepository repo) : ControllerBa
     public async Task<ActionResult<AccountActivity>> Create([FromBody] AccountActivity activity, CancellationToken ct)
     {
         if (AccountItemValidation.ValidateActivity(activity, DateTimeOffset.UtcNow) is { } error) return BadRequest(new { error });
+        if (await SettleOwnerAsync(activity, null, ct) is { } ownerError) return BadRequest(new { error = ownerError });
         var created = await repo.CreateActivityAsync(activity, ActorEmail, ct);
         if (created is null) return BadRequest(new { error = "Account not found." });
         created.CanEdit = CanEdit(created);
@@ -55,6 +56,7 @@ public sealed class ActivitiesController(ISamSyncRepository repo) : ControllerBa
         if (!CanEdit(existing)) return Forbid();
         activity.AccountId = existing.AccountId;
         if (AccountItemValidation.ValidateActivity(activity, DateTimeOffset.UtcNow) is { } error) return BadRequest(new { error });
+        if (await SettleOwnerAsync(activity, existing, ct) is { } ownerError) return BadRequest(new { error = ownerError });
         var updated = await repo.UpdateActivityAsync(id, activity, ActorEmail, ct);
         if (updated is null) return NotFound();
         updated.CanEdit = true;
@@ -70,6 +72,11 @@ public sealed class ActivitiesController(ISamSyncRepository repo) : ControllerBa
         if (!CanEdit(existing)) return Forbid();
         return await repo.DeleteActivityAsync(id, ActorEmail, ct) ? NoContent() : NotFound();
     }
+
+    /// <summary>Issue #486: the follow-up owner is a user who can be assigned to (an older typed name is kept while unchanged).</summary>
+    private async Task<string?> SettleOwnerAsync(AccountActivity activity, AccountActivity? existing, CancellationToken ct)
+        => Assignees.Settle(await repo.GetUsersAsync(ct), "Follow-up owner", activity.FollowUpOwnerUserId, activity.FollowUpOwner,
+            existing?.FollowUpOwnerUserId, existing?.FollowUpOwner, (uid, name) => (activity.FollowUpOwnerUserId, activity.FollowUpOwner) = (uid, name));
 
     private bool CanEdit(AccountActivity activity)
         => User.IsInRole(Roles.Admin) || User.IsInRole(Roles.Lead) || User.IsInRole(Roles.Cjt)

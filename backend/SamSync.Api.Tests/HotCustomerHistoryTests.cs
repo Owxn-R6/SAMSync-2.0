@@ -121,7 +121,7 @@ public sealed class HotCustomerHistoryTests
     public void Hot_level_is_red_amber_or_green_and_hot_since_is_a_past_date(string level, string? since, bool valid)
     {
         var errors = AccountFieldOptions.Validate(
-            new Account { Name = "Contoso", IsHotCustomer = true, HotEscalationLevel = level, HotSince = since, HotReason = "Escalated" }, existing: null, null, null);
+            new Account { Name = "Contoso", IsHotCustomer = true, HotEscalationLevel = level, HotSince = since, HotReason = "Escalated" }, existing: null, null);
         Assert.Equal(valid, !errors.ContainsKey(nameof(Account.HotEscalationLevel)) && !errors.ContainsKey(nameof(Account.HotSince)));
     }
 

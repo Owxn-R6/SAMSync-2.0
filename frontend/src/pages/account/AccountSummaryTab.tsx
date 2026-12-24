@@ -6,6 +6,7 @@ import { useSamSyncData } from '../../context/SamSyncDataContext';
 import { locationAfterPlatformChange, locationsFor, PLATFORMS, selectOptions } from '../../data/accountFieldOptions';
 import { Account, AccountContact } from '../../types';
 import { Combobox } from '../../components/Combobox';
+import { PersonPicker } from '../../components/PersonPicker';
 
 interface Props {
   account: Account;
@@ -13,7 +14,6 @@ interface Props {
   patch: (fields: Partial<Account>) => void;
   canWrite: boolean;
   canBulkEdit: boolean;
-  itxmNames: string[];
   contactTable: TableControls<AccountContact>;
   onHotChange: (mode: 'on' | 'off') => void;
   onAddContact: () => void;
@@ -21,8 +21,8 @@ interface Props {
 }
 
 /** 3-column account summary: details, activities and notes, contacts. */
-export function AccountSummaryTab({ account, draft, patch, canWrite, canBulkEdit, itxmNames, contactTable, onHotChange, onAddContact, onEditContact }: Props) {
-  const { notes, addNote, deleteNote } = useSamSyncData();
+export function AccountSummaryTab({ account, draft, patch, canWrite, canBulkEdit, contactTable, onHotChange, onAddContact, onEditContact }: Props) {
+  const { notes, addNote, deleteNote, users } = useSamSyncData();
   const myNotes = notes.filter((n) => n.entityType === 'Account' && n.entityId === account.id);
   return (
     <div className="summary-3col">
@@ -123,20 +123,15 @@ export function AccountSummaryTab({ account, draft, patch, canWrite, canBulkEdit
             )}
             <div className="form-group">
               <label htmlFor="acc-itxm">ITXM Specialist</label>
-              <Combobox
+              <PersonPicker
                 id="acc-itxm"
-                className="select"
                 disabled={!canWrite}
-                value={draft.itxmSpecialist}
-                onChange={(e) => patch({ itxmSpecialist: e.target.value })}
-              >
-                <option value="">Not assigned</option>
-                {selectOptions(itxmNames, draft.itxmSpecialist, 'not on the list').map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </Combobox>
+                users={users}
+                emptyLabel="Not assigned"
+                userId={draft.itxmSpecialistUserId}
+                name={draft.itxmSpecialist}
+                onChange={(id, name) => patch({ itxmSpecialistUserId: id, itxmSpecialist: name })}
+              />
             </div>
             <div className="form-group">
               <label htmlFor="acc-renewal-date">Renewal Date</label>

@@ -68,6 +68,10 @@ public sealed partial class PostgresSamSyncRepository
                 IntelligenceAnalyst = PersonName(p?.IntelAnalystLookupId, p?.IntelAnalystUserId, lookups, users),
                 L3Escalation = PersonName(p?.L3EscalationLookupId, p?.L3EscalationUserId, lookups, users),
                 ItxmSpecialist = PersonName(p?.ItxmSpecialistLookupId, p?.ItxmSpecialistUserId, lookups, users),
+                SamSupportOwnerUserId = PersonId(p?.SamSupportLookupId, p?.SamSupportUserId),
+                IntelligenceAnalystUserId = PersonId(p?.IntelAnalystLookupId, p?.IntelAnalystUserId),
+                L3EscalationUserId = PersonId(p?.L3EscalationLookupId, p?.L3EscalationUserId),
+                ItxmSpecialistUserId = PersonId(p?.ItxmSpecialistLookupId, p?.ItxmSpecialistUserId),
                 AccountManager = a.AccountManager ?? string.Empty,
                 AccountManagerSetLocallyAt = a.AccountManagerSetLocallyAt?.ToString("o"),
                 CjtContact = p?.CjtContactUserId is Guid cjt && users.TryGetValue(cjt, out var cjtName) ? cjtName : null,
@@ -111,10 +115,10 @@ public sealed partial class PostgresSamSyncRepository
             CustomerType = string.IsNullOrWhiteSpace(account.CustomerType) ? "Platform" : account.CustomerType,
             PlatformLookupId = await ResolveLookupIdAsync(PlatformCategory, account.Platform, now, ct),
             PlatformLocationLookupId = await ResolveLookupIdAsync(PlatformLocationCategory, account.PlatformLocation, now, ct),
-            SamSupportLookupId = await FindListItemIdAsync(AccountFieldOptions.IntelligenceAnalystCategory, account.SamSupportOwner, ct),
-            IntelAnalystLookupId = await FindListItemIdAsync(AccountFieldOptions.IntelligenceAnalystCategory, account.IntelligenceAnalyst, ct),
-            L3EscalationLookupId = await FindListItemIdAsync(AccountFieldOptions.IntelligenceAnalystCategory, account.L3Escalation, ct),
-            ItxmSpecialistLookupId = await FindListItemIdAsync(AccountFieldOptions.ItxmSpecialistCategory, account.ItxmSpecialist, ct),
+            SamSupportUserId = Assign(account.SamSupportOwnerUserId, null),
+            IntelAnalystUserId = Assign(account.IntelligenceAnalystUserId, null),
+            L3EscalationUserId = Assign(account.L3EscalationUserId, null),
+            ItxmSpecialistUserId = Assign(account.ItxmSpecialistUserId, null),
             IsManagedService = account.IsManagedService,
             ManagedServiceType = account.ManagedServiceType,
             IsHotCustomer = account.IsHotCustomer,
@@ -193,14 +197,11 @@ public sealed partial class PostgresSamSyncRepository
         profile.CustomerType = string.IsNullOrWhiteSpace(updated.CustomerType) ? profile.CustomerType : updated.CustomerType;
         profile.PlatformLookupId = await ResolveLookupIdAsync(PlatformCategory, updated.Platform, now, ct);
         profile.PlatformLocationLookupId = await ResolveLookupIdAsync(PlatformLocationCategory, updated.PlatformLocation, now, ct);
-        await ApplyPersonAsync(AccountFieldOptions.IntelligenceAnalystCategory, updated.SamSupportOwner,
-            id => profile.SamSupportLookupId = id, () => profile.SamSupportUserId = null, ct);
-        await ApplyPersonAsync(AccountFieldOptions.IntelligenceAnalystCategory, updated.IntelligenceAnalyst,
-            id => profile.IntelAnalystLookupId = id, () => profile.IntelAnalystUserId = null, ct);
-        await ApplyPersonAsync(AccountFieldOptions.IntelligenceAnalystCategory, updated.L3Escalation,
-            id => profile.L3EscalationLookupId = id, () => profile.L3EscalationUserId = null, ct);
-        await ApplyPersonAsync(AccountFieldOptions.ItxmSpecialistCategory, updated.ItxmSpecialist,
-            id => profile.ItxmSpecialistLookupId = id, () => profile.ItxmSpecialistUserId = null, ct);
+        // Issue #486: a user replaces an older list name (lookup); unchanged (null) leaves both as they are
+        if (updated.SamSupportOwnerUserId is { } support) (profile.SamSupportUserId, profile.SamSupportLookupId) = (Assign(support, null), null);
+        if (updated.IntelligenceAnalystUserId is { } analyst) (profile.IntelAnalystUserId, profile.IntelAnalystLookupId) = (Assign(analyst, null), null);
+        if (updated.L3EscalationUserId is { } l3) (profile.L3EscalationUserId, profile.L3EscalationLookupId) = (Assign(l3, null), null);
+        if (updated.ItxmSpecialistUserId is { } itxm) (profile.ItxmSpecialistUserId, profile.ItxmSpecialistLookupId) = (Assign(itxm, null), null);
         profile.IntelVendorsJson = JsonSerializer.Serialize(
             (updated.Vendors ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
             JsonOptions);
@@ -222,6 +223,10 @@ public sealed partial class PostgresSamSyncRepository
 
         await db.SaveChangesAsync(ct);
         updated.Id = id;
+        updated.SamSupportOwnerUserId = PersonId(profile.SamSupportLookupId, profile.SamSupportUserId);
+        updated.IntelligenceAnalystUserId = PersonId(profile.IntelAnalystLookupId, profile.IntelAnalystUserId);
+        updated.L3EscalationUserId = PersonId(profile.L3EscalationLookupId, profile.L3EscalationUserId);
+        updated.ItxmSpecialistUserId = PersonId(profile.ItxmSpecialistLookupId, profile.ItxmSpecialistUserId);
         updated.AccountManagerSetLocallyAt = entity.AccountManagerSetLocallyAt?.ToString("o");
         updated.DeviceCountSource = profile.DeviceCount is null ? null : profile.DeviceCountSource;
         updated.DeviceCountSetAt = profile.DeviceCount is null ? null : profile.DeviceCountSetAt?.ToString("o");
@@ -328,35 +333,8 @@ public sealed partial class PostgresSamSyncRepository
         return string.Empty;
     }
 
-    private async Task<Guid?> FindListItemIdAsync(string category, string? name, CancellationToken ct)
-    {
-        if (string.IsNullOrWhiteSpace(name)) return null;
-        var trimmed = name.Trim();
-        return await refDb.LookupCatalog.Where(l => l.Category == category && l.DisplayName == trimmed)
-            .OrderByDescending(l => l.IsActive)
-            .Select(l => (Guid?)l.Id)
-            .FirstOrDefaultAsync(ct);
-    }
-
-    /// <summary>
-    /// Sets a people field. Empty clears it. A name on the list replaces any older user link. A name
-    /// that isn't on the list can only be an older value sent back unchanged (the controller checks), so it is left alone.
-    /// </summary>
-    private async Task ApplyPersonAsync(string category, string? name, Action<Guid?> setLookup, Action clearUser, CancellationToken ct)
-    {
-        if (string.IsNullOrWhiteSpace(name))
-        {
-            setLookup(null);
-            clearUser();
-            return;
-        }
-
-        if (await FindListItemIdAsync(category, name, ct) is Guid id)
-        {
-            setLookup(id);
-            clearUser();
-        }
-    }
+    /// <summary>The user behind a people field, or null while it still holds an older list name that matched no user (db/091).</summary>
+    private static string? PersonId(Guid? lookupId, Guid? userId) => lookupId is null ? userId?.ToString() : null;
 
     public async Task<OrbitIndicators?> GetOrbitIndicatorsAsync(string accountId, CancellationToken ct = default)
     {

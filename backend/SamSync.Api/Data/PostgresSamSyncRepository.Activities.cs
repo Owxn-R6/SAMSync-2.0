@@ -98,7 +98,9 @@ public sealed partial class PostgresSamSyncRepository
         entity.Summary = src.Summary.Trim();
         entity.Outcome = src.Outcome?.Trim() ?? string.Empty;
         entity.FollowUpDate = DateOnly.TryParse(src.FollowUpDate, out var due) ? due : null;
-        entity.FollowUpOwner = NullIfBlank(src.FollowUpOwner);
+        entity.FollowUpOwnerUserId = Assign(src.FollowUpOwnerUserId, entity.FollowUpOwnerUserId);
+        // A user, or nobody: an older typed name goes. Unchanged (null), it stays.
+        if (src.FollowUpOwnerUserId is not null) entity.FollowUpOwner = null;
         entity.FollowUpDone = src.FollowUpDone;
         entity.UpdatedAt = now;
         entity.UpdatedByUserId = actorId;
@@ -106,7 +108,7 @@ public sealed partial class PostgresSamSyncRepository
 
     private async Task<List<AccountActivity>> ToActivityDtosAsync(List<SamAccountActivity> rows, CancellationToken ct)
     {
-        var ids = rows.Select(r => r.CreatedByUserId).OfType<Guid>().Distinct().ToList();
+        var ids = rows.SelectMany(r => new[] { r.CreatedByUserId, r.FollowUpOwnerUserId }).OfType<Guid>().Distinct().ToList();
         var users = await db.Users.AsNoTracking().Where(u => ids.Contains(u.Id)).ToDictionaryAsync(u => u.Id, ct);
         return rows.Select(r =>
         {
@@ -121,7 +123,8 @@ public sealed partial class PostgresSamSyncRepository
                 Summary = r.Summary,
                 Outcome = r.Outcome,
                 FollowUpDate = r.FollowUpDate?.ToString("yyyy-MM-dd"),
-                FollowUpOwner = r.FollowUpOwner,
+                FollowUpOwner = r.FollowUpOwnerUserId is Guid fo ? users.GetValueOrDefault(fo)?.FullName : r.FollowUpOwner,
+                FollowUpOwnerUserId = r.FollowUpOwnerUserId?.ToString(),
                 FollowUpDone = r.FollowUpDone,
                 AuthorName = author?.FullName ?? "Sync User",
                 AuthorEmail = author?.Email ?? string.Empty,

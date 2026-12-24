@@ -49,6 +49,11 @@ export interface Account {
   intelligenceAnalyst: string;
   l3Escalation: string;
   itxmSpecialist: string;
+  /** Issue #486: the users behind the four people fields. A name with no id is an older name that matches no user. */
+  samSupportOwnerUserId?: string | null;
+  intelligenceAnalystUserId?: string | null;
+  l3EscalationUserId?: string | null;
+  itxmSpecialistUserId?: string | null;
   accountManager: string;
   /** Read-only. Set when the account manager was set by hand in SAMSync or ORBIT; ServiceNow then leaves it alone. */
   accountManagerSetLocallyAt?: string | null;
@@ -162,6 +167,9 @@ export interface ConsultancyProject {
   accountName: string;
   consultant: string;
   ownerName: string;
+  /** Issue #486: the consultant and owner as users; the names are for showing. */
+  consultantUserId?: string | null;
+  ownerUserId?: string | null;
   status: 'New' | 'In Progress' | 'Awaiting Sign-Off' | 'Completed';
   workType: 'Healthcheck' | 'Implementation' | 'Migration' | 'Scoping' | 'Upgrade';
   estimatedHours: number;
@@ -185,6 +193,8 @@ export interface ConsultancyTask {
   estimatedHours: number;
   bookedDate: string;
   assignedTo: string;
+  /** Issue #486: the assignee as a user. */
+  assignedUserId?: string | null;
 }
 
 export interface DocumentSections {
@@ -323,6 +333,8 @@ export interface SamDocument {
   projectId: string;
   projectName: string;
   consultant: string;
+  /** Issue #486: the consultant as a user. */
+  consultantUserId?: string | null;
   documentDate: string;
   status: 'Draft' | 'Final';
   format:
@@ -563,6 +575,8 @@ export interface AppUser {
   specialties?: string | null;
   serviceNowId?: string;
   isActive: boolean;
+  /** Issue #486: "Can be assigned to" (admin console). Missing means yes. */
+  isAssignable?: boolean;
 }
 
 export interface NoteAttachment {
@@ -584,6 +598,8 @@ export interface AccountActivity {
   outcome: string;
   followUpDate?: string | null;
   followUpOwner?: string | null;
+  /** Issue #486: the follow-up owner as a user; an older typed name has none. */
+  followUpOwnerUserId?: string | null;
   followUpDone: boolean;
   authorName: string;
   canEdit: boolean;

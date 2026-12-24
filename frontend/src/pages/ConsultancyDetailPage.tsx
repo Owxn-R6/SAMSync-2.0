@@ -13,6 +13,7 @@ import { useTableControls } from '../components/useTableControls';
 import { TableColumn } from '../utils/tableControls';
 import { localDate } from '../utils/localDate';
 import { Combobox } from '../components/Combobox';
+import { PersonPicker } from '../components/PersonPicker';
 
 const projectTaskColumns: TableColumn<ConsultancyTask>[] = [
   { key: 'task', label: 'Task Name', value: (t) => t.taskName },
@@ -43,6 +44,7 @@ export const ConsultancyDetailPage: React.FC = () => {
     upsertTask,
     addNote,
     deleteNote,
+    users,
   } = useSamSyncData();
 
   const source = projects.find((p) => p.id === id);
@@ -145,6 +147,7 @@ export const ConsultancyDetailPage: React.FC = () => {
       estimatedHours: 4,
       bookedDate: localDate(),
       assignedTo: activeDraft.consultant,
+      assignedUserId: activeDraft.consultantUserId ?? '',
     };
     const sent = newTaskName;
     if (await saveTask(task)) setNewTaskName((now) => (now === sent ? '' : now));
@@ -319,20 +322,26 @@ export const ConsultancyDetailPage: React.FC = () => {
                 <div className="form-grid">
                   <div className="form-group">
                     <label htmlFor="prj-owner">Owner</label>
-                    <input id="prj-owner"
+                    <PersonPicker
+                      id="prj-owner"
                       className="input"
                       disabled={!canWrite}
-                      value={activeDraft.ownerName ?? ''}
-                      onChange={(e) => patch({ ownerName: e.target.value })}
+                      users={users}
+                      userId={activeDraft.ownerUserId}
+                      name={activeDraft.ownerName}
+                      onChange={(id, name) => patch({ ownerUserId: id, ownerName: name })}
                     />
                   </div>
                   <div className="form-group">
                     <label htmlFor="prj-consultant">Consultant</label>
-                    <input id="prj-consultant"
+                    <PersonPicker
+                      id="prj-consultant"
                       className="input"
                       disabled={!canWrite}
-                      value={activeDraft.consultant}
-                      onChange={(e) => patch({ consultant: e.target.value })}
+                      users={users}
+                      userId={activeDraft.consultantUserId}
+                      name={activeDraft.consultant}
+                      onChange={(id, name) => patch({ consultantUserId: id, consultant: name })}
                     />
                   </div>
                   <div className="form-group">

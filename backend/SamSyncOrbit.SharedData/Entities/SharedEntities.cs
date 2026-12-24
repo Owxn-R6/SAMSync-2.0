@@ -17,6 +17,8 @@ public sealed class SharedUser
     public string? ServicenowUserId { get; set; }
     public string? SignatureBlobUri { get; set; }
     public bool IsActive { get; set; } = true;
+    /// <summary>Issue #486: offered when work is assigned to a person. On for everyone unless an admin turns it off (db/091).</summary>
+    public bool IsAssignable { get; set; } = true;
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? ArchivedAt { get; set; }
@@ -391,6 +393,8 @@ public sealed class SamAccountActivity
     public string Outcome { get; set; } = string.Empty;
     public DateOnly? FollowUpDate { get; set; }
     public string? FollowUpOwner { get; set; }
+    /// <summary>Issue #486: the follow-up owner as a user. FollowUpOwner keeps a typed name that matched nobody (db/091).</summary>
+    public Guid? FollowUpOwnerUserId { get; set; }
     public bool FollowUpDone { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public Guid? CreatedByUserId { get; set; }
@@ -526,6 +530,8 @@ public sealed class SamConsultancyProject
     public Guid Id { get; set; }
     public Guid AccountId { get; set; }
     public Guid? ConsultantUserId { get; set; }
+    /// <summary>Issue #486: the project's owner (db/091). The page showed an Owner box before, but it was never saved.</summary>
+    public Guid? OwnerUserId { get; set; }
     public string ProjectName { get; set; } = string.Empty;
     public string StatusCode { get; set; } = "New";
     public string WorkTypeCode { get; set; } = "Healthcheck";

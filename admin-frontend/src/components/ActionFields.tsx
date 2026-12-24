@@ -41,10 +41,11 @@ const usePeople = (needed: boolean) => {
   return people;
 };
 
-const PersonSelect: React.FC<{ id: string; value: string; people: AdminUser[]; onChange: (id: string) => void; children?: React.ReactNode }> = ({ id, value, people, onChange, children }) => (
+// Issue #486: work (a task, a case) only goes to people who can be assigned to; whoever is already picked stays shown
+const PersonSelect: React.FC<{ id: string; value: string; people: AdminUser[]; onChange: (id: string) => void; assigning?: boolean; children?: React.ReactNode }> = ({ id, value, people, onChange, assigning, children }) => (
   <Combobox id={id} required value={value} onChange={(e) => onChange(e.target.value)}>
     {children ?? <option value="">Pick a person...</option>}
-    {people.map((u) => <option key={u.id} value={u.id}>{u.fullName}</option>)}
+    {people.filter((u) => !assigning || u.id === value || (u.isActive && u.isAssignable !== false)).map((u) => <option key={u.id} value={u.id}>{u.fullName}</option>)}
   </Combobox>
 );
 
@@ -65,7 +66,7 @@ export const ActionFields: React.FC<Props> = ({ action: a, index: i, onChange })
           </div>
           <div className="field">
             <label htmlFor={`rb-assign-${i}`}>Assign to</label>
-            <PersonSelect id={`rb-assign-${i}`} value={text('assignTo') || 'owner'} people={people} onChange={(assignTo) => onChange({ assignTo })}>
+            <PersonSelect id={`rb-assign-${i}`} value={text('assignTo') || 'owner'} people={people} assigning onChange={(assignTo) => onChange({ assignTo })}>
               <option value="owner">The record&apos;s owner</option>
             </PersonSelect>
           </div>
@@ -89,7 +90,7 @@ export const ActionFields: React.FC<Props> = ({ action: a, index: i, onChange })
                   {field.options.map((o) => <option key={o}>{o}</option>)}
                 </Combobox>
               ) : (
-                <PersonSelect id={`rb-value-${i}`} value={text('value')} people={people} onChange={(value) => onChange({ value })} />
+                <PersonSelect id={`rb-value-${i}`} value={text('value')} people={people} assigning onChange={(value) => onChange({ value })} />
               )}
             </div>
           )}

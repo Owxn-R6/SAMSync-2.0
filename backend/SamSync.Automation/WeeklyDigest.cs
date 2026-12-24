@@ -151,11 +151,11 @@ public static class WeeklyDigest
             .ToListAsync(ct);
         foreach (var a in followUps.Where(a => accounts.ContainsKey(a.AccountId)))
         {
-            // The follow-up owner is typed text; with none, it belongs to whoever logged the activity
-            var who = string.IsNullOrWhiteSpace(a.FollowUpOwner)
+            // The follow-up owner is a user (issue #486), or an older typed name; with none, it belongs to whoever logged the activity
+            var who = a.FollowUpOwnerUserId ?? (string.IsNullOrWhiteSpace(a.FollowUpOwner)
                 ? a.CreatedByUserId
                 : users.Where(u => string.Equals(u.Value, a.FollowUpOwner.Trim(), StringComparison.OrdinalIgnoreCase))
-                    .Select(u => (Guid?)u.Key).FirstOrDefault();
+                    .Select(u => (Guid?)u.Key).FirstOrDefault());
             var due = a.FollowUpDate!.Value;
             Add(who, "Tasks and follow-ups",
                 $"{accounts[a.AccountId]}: {a.ActivityType} follow-up {(due < today ? "overdue since" : "due")} {Day(due)}", $"/accounts/{a.AccountId}");

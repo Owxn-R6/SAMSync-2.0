@@ -60,6 +60,10 @@ public static class DataQuality
         return new DataQualityReport(
         [
             Accounts("no-support-owner", "Accounts with no SAM Support Owner", a => string.IsNullOrWhiteSpace(a.SamSupportOwner)),
+            // Issue #486: a name kept from before people were users (db/091 found no one user with it)
+            Accounts("person-not-a-user", "Accounts naming someone who isn't a Sync user (SAM Support, Analyst Aligned, L3 Escalation or ITXM Specialist)",
+                a => NotAUser(a.SamSupportOwner, a.SamSupportOwnerUserId) || NotAUser(a.IntelligenceAnalyst, a.IntelligenceAnalystUserId)
+                    || NotAUser(a.L3Escalation, a.L3EscalationUserId) || NotAUser(a.ItxmSpecialist, a.ItxmSpecialistUserId)),
             Accounts("no-account-manager", "Accounts with no account manager", a => string.IsNullOrWhiteSpace(a.AccountManager)),
             Accounts("no-main-contact", "Accounts with no Main contact", a => !withMain.Contains(a.Id)),
             Accounts("no-renewal", "Accounts with no renewal", a => !latestEnd.ContainsKey(a.Id)),
@@ -86,6 +90,8 @@ public static class DataQuality
                     .Select(c => new DataQualityItem(c.Id, $"{c.CaseNumber} ({c.AccountName})", $"/cases/{c.Id}")).ToList()),
         ]);
     }
+
+    private static bool NotAUser(string? name, string? userId) => !string.IsNullOrWhiteSpace(name) && string.IsNullOrEmpty(userId);
 
     /// <summary>The name in lower case without a trailing Ltd, Limited, PLC and so on.</summary>
     private static string NameKey(string name)

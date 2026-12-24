@@ -74,15 +74,14 @@ public sealed class BulkUpdateController(ISamSyncRepository repo) : ControllerBa
             }
         }
 
+        var users = await repo.GetUsersAsync(ct);
         try
         {
             switch (type)
             {
                 case "accounts":
-                    var analysts = (await repo.GetFieldListAsync(AccountFieldOptions.IntelligenceAnalystCategory, ct)).Select(i => i.Name).ToList();
-                    var specialists = (await repo.GetFieldListAsync(AccountFieldOptions.ItxmSpecialistCategory, ct)).Select(i => i.Name).ToList();
                     Plan(await repo.GetAccountsAsync(ct), a => a.Id, a => a.Name,
-                        (u, e) => AccountFieldOptions.Validate(u, e, analysts, specialists).SelectMany(x => x.Value),
+                        (u, e) => AccountFieldOptions.Validate(u, e, users).SelectMany(x => x.Value),
                         async (id, u) => await repo.UpdateAccountAsync(id, u, actor, ct) is not null);
                     break;
                 case "contacts":
@@ -93,12 +92,12 @@ public sealed class BulkUpdateController(ISamSyncRepository repo) : ControllerBa
                 case "consultancy":
                     // Bulk data is Admin only, and Admins see the finance figures, so they go back unchanged.
                     Plan(await repo.GetProjectsAsync(ct), p => p.Id, p => p.ProjectName,
-                        (u, e) => AccountFieldOptions.ValidateProject(u, e).SelectMany(x => x.Value),
+                        (u, e) => AccountFieldOptions.ValidateProject(u, e, users: users).SelectMany(x => x.Value),
                         async (id, u) => await repo.UpdateProjectAsync(id, u, actor, ct) is not null);
                     break;
                 case "cases":
                     Plan(await repo.GetCasesAsync(null, null, ct), c => c.Id, c => c.CaseNumber,
-                        (u, _) => CasesController.ValidateUpdate(u) is { } error ? [error] : [],
+                        (u, e) => new[] { CasesController.ValidateUpdate(u), CasesController.SettleAssignee(users, u, e) }.OfType<string>(),
                         async (id, u) => await repo.UpdateCaseAsync(id, u, actor, ct) is not null);
                     break;
             }

@@ -111,7 +111,7 @@ public static class DemoUserMirror
                 demo.Users.Add(d = new SharedUser { Id = u.Id });
             }
             else if (d.FullName == u.FullName && d.Email == u.Email && d.AppRole == u.AppRole && d.TeamName == u.TeamName && d.SubRole == u.SubRole
-                     && d.IsActive == u.IsActive && d.ArchivedAt == u.ArchivedAt)
+                     && d.IsActive == u.IsActive && d.IsAssignable == u.IsAssignable && d.ArchivedAt == u.ArchivedAt)
             {
                 continue;
             }
@@ -122,6 +122,7 @@ public static class DemoUserMirror
             d.SubRole = u.SubRole;
             d.Specialties = u.Specialties;
             d.IsActive = u.IsActive;
+            d.IsAssignable = u.IsAssignable;   // issue #486: demo work goes to the same people
             d.ArchivedAt = u.ArchivedAt;
             d.UpdatedAt = DateTimeOffset.UtcNow;
             changed++;

@@ -3,6 +3,8 @@ import { TemplateQuestionsCard } from '../../components/TemplateQuestionsCard';
 import type { DocumentSections, PublishedTemplateSummary, SamDocument } from '../../types';
 import { MODULE_TOGGLES, parseCustomFields, type DocTabProps } from './shared';
 import { Combobox } from '../../components/Combobox';
+import { PersonPicker } from '../../components/PersonPicker';
+import { useSamSyncData } from '../../context/SamSyncDataContext';
 
 interface Props extends DocTabProps {
   templates: PublishedTemplateSummary[];
@@ -10,6 +12,7 @@ interface Props extends DocTabProps {
 
 /** Document details, the template's questions and custom fields, and the module switches. */
 export const DetailsTab: React.FC<Props> = ({ draft, canEdit, patch, templates }) => {
+  const { users } = useSamSyncData();
   const selectedTemplate = templates.find((t) => t.id === draft.templateId);
   const questions = selectedTemplate?.customFields.filter((f) => f.answer) ?? [];
   const plainFields = selectedTemplate?.customFields.filter((f) => !f.answer) ?? [];
@@ -60,11 +63,14 @@ export const DetailsTab: React.FC<Props> = ({ draft, canEdit, patch, templates }
             </div>
             <div className="form-group">
               <label htmlFor="doc-consultant">Consultant</label>
-              <input id="doc-consultant"
+              <PersonPicker
+                id="doc-consultant"
                 className="input"
                 disabled={!canEdit}
-                value={draft.consultant}
-                onChange={(e) => patch({ consultant: e.target.value })}
+                users={users}
+                userId={draft.consultantUserId}
+                name={draft.consultant}
+                onChange={(id, name) => patch({ consultantUserId: id, consultant: name })}
               />
             </div>
             <div className="form-group">
