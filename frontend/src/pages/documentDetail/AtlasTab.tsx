@@ -1,5 +1,6 @@
 import React from 'react';
 import type { DocTabProps } from './shared';
+import { Combobox } from '../../components/Combobox';
 
 /** Atlas platform settings, in three columns. */
 export const AtlasTab: React.FC<DocTabProps> = ({ draft, canEdit, patch }) => (
@@ -12,7 +13,7 @@ export const AtlasTab: React.FC<DocTabProps> = ({ draft, canEdit, patch }) => (
         <div className="form-grid" style={{ gridTemplateColumns: '1fr' }}>
           <div className="form-group">
             <label htmlFor="doc-portal-authentication-method-2">Portal Authentication Method</label>
-            <select id="doc-portal-authentication-method-2"
+            <Combobox id="doc-portal-authentication-method-2"
               className="select"
               disabled={!canEdit}
               value={draft.atlasSettings.portalAuthMethod}
@@ -27,7 +28,7 @@ export const AtlasTab: React.FC<DocTabProps> = ({ draft, canEdit, patch }) => (
             >
               <option value="SSO">SSO</option>
               <option value="User Accounts">User Accounts</option>
-            </select>
+            </Combobox>
           </div>
           <div className="form-group">
             <label htmlFor="doc-external-access">External Access</label>
@@ -80,7 +81,7 @@ export const AtlasTab: React.FC<DocTabProps> = ({ draft, canEdit, patch }) => (
           </div>
           <div className="form-group">
             <label htmlFor="doc-quarantine-delete-action-2">Quarantine Delete Action</label>
-            <select id="doc-quarantine-delete-action-2"
+            <Combobox id="doc-quarantine-delete-action-2"
               className="select"
               disabled={!canEdit}
               value={draft.atlasSettings.deviceQuarantineDeleteAction}
@@ -99,7 +100,7 @@ export const AtlasTab: React.FC<DocTabProps> = ({ draft, canEdit, patch }) => (
               <option value="Delete">Delete</option>
               <option value="Inactive">Inactive</option>
               <option value="Archive">Archive</option>
-            </select>
+            </Combobox>
           </div>
           <label className="toggle-item">
             <span>Enable Atlassian Integration</span>

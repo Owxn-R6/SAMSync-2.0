@@ -1,6 +1,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { chooseOption, optionValues } from './chooseOption';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -20,13 +21,10 @@ describe('SavedViews', () => {
   const onApply = vi.fn();
 
   const render = () => act(() => root.render(<SavedViews<State> page="cases" current={current} onApply={onApply} />));
-  const select = () => container.querySelector<HTMLSelectElement>('select[aria-label="Saved views"]')!;
+  const select = () => container.querySelector<HTMLInputElement>('input[aria-label="Saved views"]')!;
   const button = (label: string) => [...container.querySelectorAll('button')].find((b) => b.textContent === label)!;
   const choose = (value: string) =>
-    act(() => {
-      select().value = value;
-      select().dispatchEvent(new Event('change', { bubbles: true }));
-    });
+    act(() => chooseOption(select(), value));
 
   beforeEach(() => {
     window.localStorage.clear();
@@ -60,7 +58,7 @@ describe('SavedViews', () => {
 
     userId = 'u2';
     render();
-    expect(select().options).toHaveLength(1);
+    expect(optionValues(select())).toHaveLength(1);
     userId = 'u1';
     render();
 
@@ -72,11 +70,11 @@ describe('SavedViews', () => {
   it('ignores corrupt or malformed stored views', () => {
     window.localStorage.setItem('samsync_saved_views:u1:cases', '{not json');
     render();
-    expect(select().options).toHaveLength(1);
+    expect(optionValues(select())).toHaveLength(1);
     window.localStorage.setItem('samsync_saved_views:u1:cases', JSON.stringify([{ name: 'ok', state: {} }, { name: 1 }, null]));
     act(() => root.unmount());
     root = createRoot(container);
     render();
-    expect([...select().options].map((o) => o.value)).toEqual(['', 'ok']);
+    expect(optionValues(select())).toEqual(['', 'ok']);
   });
 });

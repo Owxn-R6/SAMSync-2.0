@@ -2,6 +2,7 @@ import React from 'react';
 import { X } from 'lucide-react';
 import type { DocumentRecommendation } from '../../types';
 import { upsertById, type DocTabProps } from './shared';
+import { Combobox } from '../../components/Combobox';
 
 interface Props extends DocTabProps {
   editingRec: DocumentRecommendation;
@@ -30,7 +31,7 @@ export const RecommendationDrawer: React.FC<Props> = ({ draft, canEdit, patch, e
           <div className="drawer-body">
             <div className="form-group" style={{ marginBottom: 12 }}>
               <label htmlFor="doc-severity">Severity</label>
-              <select id="doc-severity"
+              <Combobox id="doc-severity"
                 className="select"
                 value={editingRec.severity}
                 onChange={(e) =>
@@ -43,7 +44,7 @@ export const RecommendationDrawer: React.FC<Props> = ({ draft, canEdit, patch, e
                 <option value="PRIORITY IMPROVEMENTS REQUIRED">PRIORITY IMPROVEMENTS REQUIRED</option>
                 <option value="ENHANCED UTILISATION OPPORTUNITIES">ENHANCED UTILISATION OPPORTUNITIES</option>
                 <option value="BEST PRACTICE ADJUSTMENTS">BEST PRACTICE ADJUSTMENTS</option>
-              </select>
+              </Combobox>
             </div>
             <div className="form-group">
               <label htmlFor="doc-comment">Comment *</label>

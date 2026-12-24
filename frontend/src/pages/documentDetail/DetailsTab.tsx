@@ -3,6 +3,7 @@ import { TemplateQuestionsCard } from '../../components/TemplateQuestionsCard';
 import { PersonPicker } from '../../components/PersonPicker';
 import type { DocumentSections, PublishedTemplateSummary, SamDocument } from '../../types';
 import { MODULE_TOGGLES, parseCustomFields, type DocTabProps } from './shared';
+import { Combobox } from '../../components/Combobox';
 
 interface Props extends DocTabProps {
   templates: PublishedTemplateSummary[];
@@ -35,7 +36,7 @@ export const DetailsTab: React.FC<Props> = ({ draft, canEdit, patch, templates }
           <div className="form-grid">
             <div className="form-group">
               <label htmlFor="doc-document-status">Document Status</label>
-              <select id="doc-document-status"
+              <Combobox id="doc-document-status"
                 className="select"
                 disabled={!canEdit}
                 value={draft.status}
@@ -43,7 +44,7 @@ export const DetailsTab: React.FC<Props> = ({ draft, canEdit, patch, templates }
               >
                 <option value="Draft">Draft</option>
                 <option value="Final">Final</option>
-              </select>
+              </Combobox>
             </div>
             <div className="form-group">
               <label htmlFor="doc-customer">Customer</label>
@@ -83,7 +84,7 @@ export const DetailsTab: React.FC<Props> = ({ draft, canEdit, patch, templates }
             </div>
             <div className="form-group">
               <label htmlFor="doc-published-template">Published Template</label>
-              <select id="doc-published-template"
+              <Combobox id="doc-published-template"
                 className="select"
                 aria-label="Published Template"
                 disabled={!canEdit}
@@ -103,11 +104,11 @@ export const DetailsTab: React.FC<Props> = ({ draft, canEdit, patch, templates }
                     {tpl.name} (v{tpl.version})
                   </option>
                 ))}
-              </select>
+              </Combobox>
             </div>
             <div className="form-group">
               <label htmlFor="doc-document-type">Document Type</label>
-              <select id="doc-document-type"
+              <Combobox id="doc-document-type"
                 className="select"
                 disabled={!canEdit}
                 value={draft.format}
@@ -121,7 +122,7 @@ export const DetailsTab: React.FC<Props> = ({ draft, canEdit, patch, templates }
                 <option value="Statement of Work">Statement of Work</option>
                 <option value="ORBIT QBR Pack">ORBIT QBR Pack</option>
                 <option value="Custom">Custom</option>
-              </select>
+              </Combobox>
             </div>
             <div className="form-group full">
               <label htmlFor="doc-generated-document-filename">Generated Document Filename</label>
@@ -159,7 +160,7 @@ export const DetailsTab: React.FC<Props> = ({ draft, canEdit, patch, templates }
                     {cf.required ? ' *' : ''}
                   </label>
                   {cf.options && cf.options.length > 0 ? (
-                    <select
+                    <Combobox
                       id={`doc-cf-${cf.key}`}
                       className="select"
                       disabled={!canEdit}
@@ -175,7 +176,7 @@ export const DetailsTab: React.FC<Props> = ({ draft, canEdit, patch, templates }
                           {opt}
                         </option>
                       ))}
-                    </select>
+                    </Combobox>
                   ) : (
                     <input
                       id={`doc-cf-${cf.key}`}

@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConsultancyTask } from '../types';
+import { chooseOption } from '../components/chooseOption';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -53,11 +54,8 @@ describe('TasksPage', () => {
   });
 
   it('filters to overdue tasks', () => {
-    const select = container.querySelector('select[aria-label="Filter by task status"]') as HTMLSelectElement;
-    act(() => {
-      select.value = 'Overdue';
-      select.dispatchEvent(new Event('change', { bubbles: true }));
-    });
+    const select = container.querySelector('input[aria-label="Filter by task status"]')!;
+    act(() => chooseOption(select, 'Overdue'));
     const names = [...container.querySelectorAll('tbody tr td:first-child')].map((td) => td.textContent);
     expect(names).toEqual(['late']);
   });

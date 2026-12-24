@@ -2,6 +2,7 @@ import React from 'react';
 import { Plus } from 'lucide-react';
 import type { DocumentProjectTask } from '../../types';
 import type { DocTabProps } from './shared';
+import { Combobox } from '../../components/Combobox';
 
 interface Props extends DocTabProps {
   // Held by the page so a half-typed task survives a tab switch
@@ -132,7 +133,7 @@ export const SignOffTab: React.FC<Props> = ({ draft, canEdit, patch, newTaskName
                   <td style={{ fontWeight: 600 }}>{pt.taskName}</td>
                   <td>{pt.version}</td>
                   <td>
-                    <select aria-label="Task status"
+                    <Combobox aria-label="Task status"
                       className="select"
                       disabled={!canEdit}
                       value={pt.taskStatus}
@@ -153,7 +154,7 @@ export const SignOffTab: React.FC<Props> = ({ draft, canEdit, patch, newTaskName
                       <option value="Ongoing">Ongoing</option>
                       <option value="Completed">Completed</option>
                       <option value="Cancelled">Cancelled</option>
-                    </select>
+                    </Combobox>
                   </td>
                 </tr>
               ))}

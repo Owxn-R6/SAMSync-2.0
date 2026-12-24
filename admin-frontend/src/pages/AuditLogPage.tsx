@@ -6,6 +6,7 @@ import { AuditLogItem } from '../types';
 import { useOnChange } from '../hooks/useOnChange';
 import { auditTarget } from '../utils/auditTarget';
 import { appLabel } from '../utils/appLabel';
+import { Combobox } from '../components/Combobox';
 
 interface AuditLogPageProps {
   onToast: (msg: string, kind?: 'info' | 'error') => void;
@@ -93,13 +94,13 @@ export const AuditLogPage: React.FC<AuditLogPageProps> = ({ onToast }) => {
         <div className="card-header">
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', flex: 1 }}>
             {log === '' && (
-              <select aria-label="Source app" value={sourceApp} onChange={(e) => setSourceApp(e.target.value)} style={{ maxWidth: 180 }}>
+              <Combobox aria-label="Source app" value={sourceApp} onChange={(e) => setSourceApp(e.target.value)} style={{ maxWidth: 180 }}>
                 <option value="">All Source Apps</option>
                 <option value="admin">admin</option>
                 <option value="samsync">Sync</option>
                 <option value="orbit">orbit</option>
                 <option value="automation">automation</option>
-              </select>
+              </Combobox>
             )}
             <input aria-label="Search action, table, or diff JSON..."
               type="text"

@@ -7,6 +7,7 @@ import { NewCustomerForm } from './NewCustomerForm';
 import { StepList } from './SnowAtlasParts';
 import { baseUrlFor, DEMO_REGION, DEMO_TENANTS, demoDetails, PERMISSIONS, regionFor, SNOW_ATLAS_REGIONS, SnowAtlasStep } from './snowAtlas';
 import { AUTH_NAMES, FIELD_NAMES, PlatformDef, SignInField, signInFields, needsCustomer, signInProblem, zoneFor } from './vendors';
+import { Combobox } from '../components/Combobox';
 
 interface ConnectionFormProps {
   platform: PlatformDef;
@@ -213,7 +214,7 @@ export const ConnectionForm: React.FC<ConnectionFormProps> = ({ platform, editin
             </div>
             <div className="field">
               <label htmlFor="conn-account">Customer</label>
-              <select
+              <Combobox
                 id="conn-account"
                 required={customerNeeded}
                 value={accountId}
@@ -227,7 +228,7 @@ export const ConnectionForm: React.FC<ConnectionFormProps> = ({ platform, editin
                     {a.code ? ` (${a.code})` : ''}
                   </option>
                 ))}
-              </select>
+              </Combobox>
             </div>
             {addingCustomer && (
               <NewCustomerForm
@@ -246,14 +247,14 @@ export const ConnectionForm: React.FC<ConnectionFormProps> = ({ platform, editin
               <>
                 <div className="field">
                   <label htmlFor="atlas-region">Region</label>
-                  <select id="atlas-region" value={atlasRegion} onChange={(e) => setAtlasRegion(e.target.value)}>
+                  <Combobox id="atlas-region" value={atlasRegion} onChange={(e) => setAtlasRegion(e.target.value)}>
                     {SNOW_ATLAS_REGIONS.map(([r, n]) => (
                       <option key={r} value={r}>
                         {n} · {r}.snowsoftware.io
                       </option>
                     ))}
                     <option value={DEMO_REGION}>Made-up Snow Atlas (demo data)</option>
-                  </select>
+                  </Combobox>
                 </div>
                 <div className="field">
                   <label htmlFor="atlas-tenant">Tenant ID</label>
@@ -274,7 +275,7 @@ export const ConnectionForm: React.FC<ConnectionFormProps> = ({ platform, editin
             {platform.zones && (
               <div className="field">
                 <label htmlFor="conn-zone">Region</label>
-                <select
+                <Combobox
                   id="conn-zone"
                   value={zone?.key ?? OTHER_ZONE}
                   onChange={(e) => {
@@ -289,7 +290,7 @@ export const ConnectionForm: React.FC<ConnectionFormProps> = ({ platform, editin
                     </option>
                   ))}
                   <option value={OTHER_ZONE}>Another address</option>
-                </select>
+                </Combobox>
               </div>
             )}
             {!isAtlas && !zone && !platform.secretUrl && (
@@ -368,13 +369,13 @@ export const ConnectionForm: React.FC<ConnectionFormProps> = ({ platform, editin
               {!isAtlas && authModes.length > 1 && (
                 <div className="field" style={{ gridColumn: '1 / -1' }}>
                   <label htmlFor="conn-auth">How it signs in</label>
-                  <select id="conn-auth" value={authMode} onChange={(e) => setAuthMode(e.target.value)}>
+                  <Combobox id="conn-auth" value={authMode} onChange={(e) => setAuthMode(e.target.value)}>
                     {authModes.map((m) => (
                       <option key={m} value={m}>
                         {AUTH_NAMES[m] ?? m}
                       </option>
                     ))}
-                  </select>
+                  </Combobox>
                   {authMode === AUTHORIZATION_CODE_AUTH_MODE && (
                     <small className="field-hint">
                       Save the client ID and secret, then use Sign in on the connection. The platform&apos;s OAuth app must list
