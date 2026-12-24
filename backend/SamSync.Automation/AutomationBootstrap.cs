@@ -25,6 +25,7 @@ public static class AutomationBootstrap
             actions_json              jsonb NOT NULL DEFAULT '[]'::jsonb,
             is_enabled                boolean NOT NULL DEFAULT true,
             is_built_in               boolean NOT NULL DEFAULT false,
+            max_runs_per_hour         int NOT NULL DEFAULT 60,
             last_run_at               timestamptz,
             last_run_status           text,
             created_by_email          text,

@@ -65,7 +65,7 @@ export const RunRuleDialog: React.FC<Props> = ({ rule, onClose, onRan, onToast }
             <input type="text" id="run-record" maxLength={100} value={record} onChange={(e) => { setRecord(e.target.value); setPreview(null); }} />
           </div>
         )}
-        <p style={{ color: 'var(--muted)' }}>Do a dry run first to see what would happen. Nothing changes until you press Run now.</p>
+        <p style={{ color: 'var(--muted)' }}>Do a dry run first to see what would happen. Nothing changes until you press Run now. Run now is not held to the rule's hourly limit.</p>
         {preview && (
           <div className="banner banner-info" role="status" style={{ display: 'block' }}>
             <strong>Dry run: nothing was changed.</strong>
