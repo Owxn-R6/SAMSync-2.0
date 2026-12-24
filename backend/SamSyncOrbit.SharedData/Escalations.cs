@@ -51,7 +51,7 @@ public sealed record EscalationThresholds(
 }
 
 /// <summary>
-/// An open ServiceNow case past its limit with no response. LastResponse is the last journal entry by a person, or when it
+/// An open ServiceNow case past its limit with no response. LastResponse is the last journal entry by our team (CaseResponses), or when it
 /// opened; until its journal has been read (JournalRead false) it is ServiceNow's last update.
 /// </summary>
 public sealed record EscalationItem(

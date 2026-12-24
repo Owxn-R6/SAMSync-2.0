@@ -623,12 +623,14 @@ public sealed class ConnectorPoller(ConnectorSyncSupport support, ConnectorUpser
 
     /// <summary>
     /// Issue #150: who wrote each comment and work note on these ServiceNow cases since a time, from sys_journal_field, through
-    /// the connection that synced each case. Read only. ReadCaseIds holds the cases whose journal was read; IntegrationUsers the
-    /// connections' own sign-in users, whose entries are syncs, not responses.
+    /// the connection that synced each case, and who those writers are (sys_user and their groups), so only our team's replies
+    /// count. Read only. ReadCaseIds holds the cases whose journal and writers were read; IntegrationUsers the connections' own
+    /// sign-in users, whose entries are syncs, not responses.
     /// </summary>
     public async Task<CaseJournal> ReadServiceNowJournalAsync(PlatformDbContext db, IReadOnlyCollection<string> caseSysIds, DateTimeOffset since, CancellationToken ct)
     {
         var entries = new List<CaseJournalEntry>();
+        var authors = new List<CaseJournalAuthor>();
         var read = new HashSet<string>(StringComparer.Ordinal);
         var integrationUsers = new List<string>();
         var byConnection = await db.ConnectorRecords.AsNoTracking()
@@ -646,33 +648,58 @@ public sealed class ConnectorPoller(ConnectorSyncSupport support, ConnectorUpser
             // Only real sys_ids (32 hex characters) go into the query, so a stored value can't change it
             var ids = group.Select(r => r.ExternalId).Distinct().Where(id => id.Length == 32 && id.All(char.IsAsciiHexDigit)).ToList();
             if (ids.Count == 0) continue;
-            var result = await adapter.PollDatasetAsync(support.BuildContext(conn, creds), new ConnectorPollRequest(
+            var context = support.BuildContext(conn, creds);
+            Task<ConnectorPollResult> Poll(string table, string[] fields, string query) => adapter.PollDatasetAsync(context, new ConnectorPollRequest(
                 DatasetKey: "case_journal",
-                SelectedFields: ["sys_id", "element_id", "sys_created_by", "sys_created_on"],
-                FilterConfigJson: JsonSerializer.Serialize(new
-                {
-                    table = "sys_journal_field",
-                    query = $"element_idIN{string.Join(",", ids)}^elementINcomments,work_notes^sys_created_on>={since.UtcDateTime:yyyy-MM-dd HH:mm:ss}^ORDERBYsys_created_on"
-                }),
+                SelectedFields: fields,
+                FilterConfigJson: JsonSerializer.Serialize(new { table, query = query + "^ORDERBYsys_created_on" }),
                 PageSize: 1000,
                 MaxPages: 20), ct);
+            var result = await Poll("sys_journal_field", ["sys_id", "element_id", "sys_created_by", "sys_created_on"],
+                $"element_idIN{string.Join(",", ids)}^elementINcomments,work_notes^sys_created_on>={since.UtcDateTime:yyyy-MM-dd HH:mm:ss}");
             if (!result.Succeeded) continue;
+            var found = new List<CaseJournalEntry>();
             foreach (var record in result.Records)
             {
                 using var doc = JsonDocument.Parse(record.PayloadJson);
-                string? Value(string name) => doc.RootElement.TryGetProperty(name, out var f)
-                    ? f.ValueKind == JsonValueKind.Object ? f.TryGetProperty("value", out var v) ? v.GetString() : null : f.GetString()
-                    : null;
                 // sys_created_on's value is UTC, "yyyy-MM-dd HH:mm:ss"
-                if (Value("element_id") is { } caseId && Value("sys_created_by") is { } by
-                    && DateTime.TryParseExact(Value("sys_created_on"), "yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture,
+                if (JournalField(doc, "element_id") is { } caseId && JournalField(doc, "sys_created_by") is { } by
+                    && DateTime.TryParseExact(JournalField(doc, "sys_created_on"), "yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture,
                         System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal, out var at))
-                    entries.Add(new CaseJournalEntry(caseId, by, new DateTimeOffset(at, TimeSpan.Zero)));
+                    found.Add(new CaseJournalEntry(caseId, by, new DateTimeOffset(at, TimeSpan.Zero)));
             }
+            // Writers' names go into the query too, so only ones that can't break out of an IN list; any other writer stays unknown,
+            // which counts as not our team
+            var names = found.Select(e => e.CreatedBy.Trim()).Where(n => n.Length > 0 && !n.Any(ch => ch is ',' or '^' or '=' || char.IsControl(ch)))
+                .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            if (names.Count > 0)
+            {
+                var users = await Poll("sys_user", ["sys_id", "user_name", "email"], $"user_nameIN{string.Join(",", names)}");
+                var members = await Poll("sys_user_grmember", ["sys_id", "user.user_name", "group"], $"user.user_nameIN{string.Join(",", names)}");
+                // Without the writers a reply can't be placed, so the cases stay unread rather than guessed
+                if (!users.Succeeded || !members.Succeeded) continue;
+                var groups = members.Records.Select(r =>
+                {
+                    using var doc = JsonDocument.Parse(r.PayloadJson);
+                    return (User: JournalField(doc, "user.user_name"), Group: JournalField(doc, "group", display: true));
+                }).Where(m => m.User is not null && m.Group is not null).ToLookup(m => m.User!, m => m.Group!, StringComparer.OrdinalIgnoreCase);
+                foreach (var record in users.Records)
+                {
+                    using var doc = JsonDocument.Parse(record.PayloadJson);
+                    if (JournalField(doc, "user_name") is { } name)
+                        authors.Add(new CaseJournalAuthor(name, JournalField(doc, "sys_id"), JournalField(doc, "email"), groups[name].ToList()));
+                }
+            }
+            entries.AddRange(found);
             read.UnionWith(ids);
         }
-        return new CaseJournal(entries, read, integrationUsers);
+        return new CaseJournal(entries, read, integrationUsers, authors);
     }
+
+    // display_value=all returns {"value", "display_value"}; a reference's label (a group's name) is in display_value
+    private static string? JournalField(JsonDocument doc, string name, bool display = false) => doc.RootElement.TryGetProperty(name, out var f)
+        ? f.ValueKind == JsonValueKind.Object ? f.TryGetProperty(display ? "display_value" : "value", out var v) ? v.GetString() : null : f.GetString()
+        : null;
 
     public static IReadOnlyList<string>? ParseSelectedFields(string? json)
     {
