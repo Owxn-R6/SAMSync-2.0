@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { adminApi, ApiError } from '../api/adminApi';
-import { describeChanges, ImportType, Mapping, mappingForHeaders, RowResult } from '../utils/importRows';
+import { describeChanges, ImportType, Mapping, mappingForHeaders, RowResult, unmappedColumns } from '../utils/importRows';
 import { Combobox } from '../components/Combobox';
 
 interface Batch {
@@ -31,7 +31,7 @@ interface Preview {
   rows?: RowResult[];
 }
 
-// Issue #403: bulk import of customers, contacts, consultancy projects and renewals. The API decides everything; this
+// Issue #403: bulk import of customers, contacts, consultancy projects and tasks, renewals and account products. The API decides everything; this
 // page sends the file and the column mapping, and shows the dry run before anything is written.
 export function ImportPage({ onToast }: { onToast: (msg: string, kind?: 'info' | 'error') => void }) {
   const [info, setInfo] = useState<ImportInfo | null>(null);
@@ -124,6 +124,7 @@ export function ImportPage({ onToast }: { onToast: (msg: string, kind?: 'info' |
     void check(mappingForHeaders(saved[name], preview.headers));
   };
 
+  const unmapped = preview ? unmappedColumns(preview.headers, mapping) : [];
   const mapped = JSON.stringify(mapping) !== JSON.stringify(preview?.mapping ?? {});
   const canApply = !!preview?.counts && preview.counts.error === 0 && preview.counts.create + preview.counts.update > 0 && !mapped && !busy;
 
@@ -204,6 +205,13 @@ export function ImportPage({ onToast }: { onToast: (msg: string, kind?: 'info' |
               {preview.mappingError}
             </div>
           )}
+          <p style={{ fontSize: 12, color: 'var(--muted)', margin: '0 16px 8px' }} role="status">
+            {unmapped.length === 0
+              ? 'Every column is imported.'
+              : `Not imported (${unmapped.length} of ${preview.headers.length} columns): ${unmapped.join(', ')}. Pick a field for any you want to keep.`}{' '}
+            Fields were suggested by column name; check them before you import. People must already be Sync users, and list values
+            must already be on their list.
+          </p>
           <div className="table-wrap">
             <table>
               <thead>
@@ -215,7 +223,7 @@ export function ImportPage({ onToast }: { onToast: (msg: string, kind?: 'info' |
               <tbody>
                 {preview.headers.map((header) => (
                   <tr key={header}>
-                    <td>{header}</td>
+                    <td style={mapping[header] ? undefined : { color: 'var(--muted)' }}>{header}</td>
                     <td>
                       <Combobox
                         aria-label={`Field for ${header}`}

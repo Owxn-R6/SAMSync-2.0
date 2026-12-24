@@ -19,6 +19,11 @@ export function mappingForHeaders(saved: Mapping, headers: string[]): Mapping {
   return Object.fromEntries(Object.entries(saved).filter(([header]) => headers.includes(header)));
 }
 
+/** Columns in the file that no field takes, so the page can say they are left out. */
+export function unmappedColumns(headers: string[], mapping: Mapping): string[] {
+  return headers.filter((h) => h.trim() && !mapping[h]);
+}
+
 /** "field: old → new" for each change; every value is shown as text, never as HTML. */
 export function describeChanges(changes: RowResult['changes'], fields: ImportType['fields']): string {
   return Object.entries(changes)
