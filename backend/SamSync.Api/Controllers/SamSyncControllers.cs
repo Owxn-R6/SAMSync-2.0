@@ -516,6 +516,15 @@ public sealed class ContactsController(ISamSyncRepository repo) : ControllerBase
         var res = await repo.UpdateContactAsync(id, updated, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
         return res.Status == AccountItemMutationStatus.NotFound ? NotFound() : Ok(res.Contact);
     }
+
+    /// <summary>Issue #180: removes the contact from the account (it is archived, never deleted). reason is optional and audited.</summary>
+    [HttpDelete("{id}")]
+    [Authorize(Policy = AuthorizationPolicies.ContactsRemove)]
+    public async Task<IActionResult> Remove(string id, [FromQuery] string? reason, CancellationToken ct)
+    {
+        if (reason?.Length > 500) return BadRequest(new { error = "The reason can be up to 500 characters." });
+        return await repo.RemoveContactAsync(id, reason, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct) ? NoContent() : NotFound();
+    }
 }
 
 /// <summary>Products an account has bought (licences and SIM connectors), shown on a document's Connectors tab.</summary>

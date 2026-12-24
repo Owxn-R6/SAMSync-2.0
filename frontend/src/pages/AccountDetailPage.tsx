@@ -59,6 +59,7 @@ export const AccountDetailPage: React.FC = () => {
     setAccountRetired,
     deleteAccount,
     upsertContact,
+    removeContact,
     addAccountProduct,
     upsertRenewal,
   } = useSamSyncData();
@@ -201,6 +202,19 @@ export const AccountDetailPage: React.FC = () => {
       setEditingContact(null);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Failed to save contact.', 'error');
+    }
+  };
+
+  const handleRemoveContact = async () => {
+    if (!editingContact) return;
+    const reason = window.prompt(`Remove ${editingContact.fullName} from this account? Add a reason if you like.`, '');
+    if (reason === null) return;
+    try {
+      await removeContact(editingContact.id, reason);
+      showToast(`Removed contact "${editingContact.fullName}"`, 'info');
+      setEditingContact(null);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to remove contact.', 'error');
     }
   };
 
@@ -514,6 +528,8 @@ export const AccountDetailPage: React.FC = () => {
           onChange={setEditingContact}
           canWrite={canWrite}
           onSubmit={handleSaveContact}
+          // CJT never delete (owner decision); the API refuses them too
+          onRemove={role === 'CJT' ? undefined : () => void handleRemoveContact()}
           onClose={() => setEditingContact(null)}
         />
       )}

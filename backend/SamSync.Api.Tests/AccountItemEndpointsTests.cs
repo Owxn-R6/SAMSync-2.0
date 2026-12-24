@@ -81,6 +81,18 @@ public sealed class AccountItemEndpointsTests(WebApplicationFactory<Program> fac
         Assert.Equal("acc-001", (string?)saved["accountId"]); // can't move to another account
         // Only one lead contact per account.
         Assert.Single(all!, c => (string?)c!["accountId"] == "acc-001" && (bool)c["isLeadContact"]!);
+
+        // Issue #180: removing takes it off the account (not for CJT: it's a delete); a reason longer than the audit allows is refused
+        var id = (string)contact["id"]!;
+        if (role == "CJT")
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, (await client.DeleteAsync($"/api/contacts/{id}")).StatusCode);
+            return;
+        }
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.DeleteAsync($"/api/contacts/{id}?reason={new string('x', 501)}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"/api/contacts/{id}?reason=Left")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.DeleteAsync($"/api/contacts/{id}")).StatusCode);
+        Assert.DoesNotContain((await client.GetFromJsonAsync<JsonArray>("/api/contacts"))!, c => (string?)c!["id"] == id);
     }
 
     [Fact]
@@ -113,6 +125,7 @@ public sealed class AccountItemEndpointsTests(WebApplicationFactory<Program> fac
 
         Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/api/contacts", NewContact("Nope"))).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.PutAsJsonAsync("/api/contacts/cnt-001", NewContact("Nope"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.DeleteAsync("/api/contacts/cnt-001")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/api/account-products", NewProduct("Nope"))).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.PutAsJsonAsync("/api/account-products/ap-001", NewProduct("Nope"))).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/contacts")).StatusCode);

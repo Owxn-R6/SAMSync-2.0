@@ -398,6 +398,16 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
     }));
   };
 
+  // Issue #180: the contact is archived on the server; an optional reason goes to the audit log
+  const removeContact = async (contactId: string, reason: string) => {
+    await deleteWithFallback<{ removed?: boolean }>(
+      `/contacts/${encodeURIComponent(contactId)}${reason.trim() ? `?reason=${encodeURIComponent(reason.trim())}` : ''}`,
+      role,
+      () => ({ removed: true })
+    );
+    setData((prev) => ({ ...prev, contacts: prev.contacts.filter((c) => c.id !== contactId) }));
+  };
+
   const upsertContact = async (contact: AccountContact): Promise<AccountContact> => {
     const exists = data.contacts.some((c) => c.id === contact.id);
     const res = exists
@@ -853,6 +863,7 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
         setAccountRetired,
         deleteAccount,
         upsertContact,
+        removeContact,
         addAccountProduct,
         upsertRenewal,
         addProject,

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Save, X } from 'lucide-react';
+import { Save, Trash2, X } from 'lucide-react';
 import { useSamSyncData } from '../../context/SamSyncDataContext';
 import { INFLUENCE_LEVELS, STAKEHOLDER_ROLES } from '../../data/stakeholders';
 import { AccountContact } from '../../types';
@@ -10,17 +10,20 @@ interface Props {
   onChange: (contact: AccountContact) => void;
   canWrite: boolean;
   onSubmit: (e: React.FormEvent) => void;
+  /** Issue #180: removes a saved contact from the account. */
+  onRemove?: () => void;
   onClose: () => void;
 }
 
 /** Slide-over drawer to add or edit one of the account's contacts. */
-export function ContactDrawer({ contact: editingContact, onChange: setEditingContact, canWrite, onSubmit, onClose }: Props) {
+export function ContactDrawer({ contact: editingContact, onChange: setEditingContact, canWrite, onSubmit, onRemove, onClose }: Props) {
   const { contacts } = useSamSyncData();
+  const saved = contacts.some((c) => c.id === editingContact.id);
   return (
     <div className="overlay" data-dismiss onClick={onClose}>
       <div className="drawer" onClick={(e) => e.stopPropagation()}>
         <div className="drawer-header">
-          <h3>{contacts.some((c) => c.id === editingContact.id) ? 'Edit Contact' : 'New Contact'}</h3>
+          <h3>{saved ? 'Edit Contact' : 'New Contact'}</h3>
           <button className="btn-icon" aria-label="Close" onClick={onClose}>
             <X size={18} />
           </button>
@@ -123,9 +126,21 @@ export function ContactDrawer({ contact: editingContact, onChange: setEditingCon
                   Lead contact (Main when ServiceNow has no primary contact)
                 </label>
               </div>
+              {saved && (
+                <div className="form-group">
+                  <span style={{ fontSize: 12.5, color: 'var(--muted)' }}>
+                    Last spoke to: {editingContact.lastSpokeTo || 'no activity logged with them yet'}
+                  </span>
+                </div>
+              )}
             </div>
           </div>
           <div className="modal-footer">
+            {canWrite && saved && onRemove && (
+              <button type="button" className="btn" style={{ marginRight: 'auto' }} onClick={onRemove}>
+                <Trash2 size={14} /> Remove from account
+              </button>
+            )}
             <button type="button" className="btn" onClick={onClose}>
               Cancel
             </button>

@@ -36,6 +36,7 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
 
     // samsync.*
     public DbSet<SamAccountActivity> AccountActivities => Set<SamAccountActivity>();
+    public DbSet<SamActivityContact> ActivityContacts => Set<SamActivityContact>();
     public DbSet<SamProblem> Problems => Set<SamProblem>();
     public DbSet<SamProblemCase> ProblemCases => Set<SamProblemCase>();
     public DbSet<SamProblemSuggestion> ProblemSuggestions => Set<SamProblemSuggestion>();
@@ -226,6 +227,12 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
         {
             e.ToTable("problems", "samsync");
             e.HasKey(x => x.Id);
+        });
+
+        modelBuilder.Entity<SamActivityContact>(e =>
+        {
+            e.ToTable("activity_contacts", "samsync");
+            e.HasKey(x => new { x.ActivityId, x.ContactId });
         });
 
         modelBuilder.Entity<SamProblemCase>(e =>

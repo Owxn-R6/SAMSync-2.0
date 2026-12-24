@@ -291,6 +291,38 @@ public sealed partial class ScheduledAutomationWorker(
         return (new { open, added }, false);
     }
 
+    /// <summary>Issue #180: one notification to the account's owner per champion or decision maker at risk, with its record in the audit log.</summary>
+    private static async Task<(object Summary, bool PublishedNotification)> RunStakeholderAlertsAsync(PlatformDbContext db, IMessageBus bus, CancellationToken ct)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var alerts = await StakeholderAlerts.FindAsync(db, now, ct);
+        // Issue #28: publishing saves, so the record of what was sent is written with its notification
+        foreach (var alert in alerts)
+        {
+            db.AuditLogs.Add(new SharedAuditLog
+            {
+                Id = Guid.NewGuid(),
+                SourceApp = "samsync",
+                Action = StakeholderAlerts.Sent,
+                EntitySchema = "shared",
+                EntityTable = "contacts",
+                EntityId = alert.ContactId,
+                DiffJson = JsonSerializer.Serialize(new { alert.Reason, alert.Since, alert.AccountId, notified = alert.OwnerUserId }, JsonOptions),
+                OccurredAt = now
+            });
+            await bus.PublishAsync("samsync", "samsync.stakeholder.at_risk", new
+            {
+                recipientUserId = alert.OwnerUserId,
+                title = alert.Title,
+                message = alert.Message,
+                deepLinkUrl = $"/accounts/{alert.AccountId}"
+            }, ct: ct);
+        }
+
+        await db.SaveChangesAsync(ct);
+        return (new { alerted = alerts.Count }, alerts.Count > 0);
+    }
+
     private async Task<(object Summary, bool PublishedNotification)> ExecuteBuiltInHandlerAsync(
         string jobKey,
         Guid runId,
@@ -308,6 +340,7 @@ public sealed partial class ScheduledAutomationWorker(
             Escalations.JobKey => await RunEscalationCheckAsync(conditionsJson, db, bus, ct),
             WeeklyDigest.JobKey => await RunWeeklyDigestAsync(conditionsJson, db, bus, ct),
             ProblemSuggestions.JobKey => await RunProblemSuggestionsAsync(db, ct),
+            StakeholderAlerts.JobKey => await RunStakeholderAlertsAsync(db, bus, ct),
             _ => await RunSyncWatermarkAsync(jobKey, runId, db, ct)
         };
     }
