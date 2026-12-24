@@ -1,6 +1,7 @@
 import React from 'react';
 import type { CustomFieldDefinition } from '../types';
 import { matchesShowWhen } from '../utils/showWhen';
+import { Combobox } from './Combobox';
 
 type Answers = Record<string, string | string[]>;
 
@@ -87,7 +88,7 @@ export const TemplateQuestionsCard: React.FC<TemplateQuestionsCardProps> = ({ qu
               id,
               disabled,
               value: text,
-              onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
+              onChange: (e: { target: { value: string } }) =>
                 set(q.key, e.target.value),
             };
 
@@ -95,14 +96,14 @@ export const TemplateQuestionsCard: React.FC<TemplateQuestionsCardProps> = ({ qu
               <div key={q.key} className={type === 'textarea' ? 'form-group full' : 'form-group'}>
                 <label htmlFor={id}>{label}</label>
                 {options ? (
-                  <select {...shared} className="select">
+                  <Combobox {...shared} className="select">
                     <option value="">Not set</option>
                     {options.map((o) => (
                       <option key={o} value={o}>
                         {o}
                       </option>
                     ))}
-                  </select>
+                  </Combobox>
                 ) : type === 'textarea' ? (
                   <textarea {...shared} className="textarea" rows={3} maxLength={MAX_TEXT} />
                 ) : (

@@ -68,14 +68,15 @@ public static class AccountItemValidation
         return null;
     }
 
-    /// <summary>KEEP IN STEP with ACTIVITY_TYPES in frontend/src/data/activities.ts and the check in db/039.</summary>
-    public static readonly IReadOnlyList<string> ActivityTypes =
-        ["Call", "Meeting", "Email", "QBR", "Workshop", "Site visit", "Other"];
-
-    public static string? ValidateActivity(AccountActivity activity, DateTimeOffset now)
+    /// <summary>
+    /// <paramref name="types"/> are the activity types offered now (issue #488: admins edit the list); a type the
+    /// activity already had is kept even once it's retired.
+    /// </summary>
+    public static string? ValidateActivity(AccountActivity activity, DateTimeOffset now, IReadOnlyList<string>? types = null, string? existingType = null)
     {
+        types ??= SamSyncOrbit.SharedData.OptionLists.Seeded[SamSyncOrbit.SharedData.OptionLists.ActivityType];
         if (string.IsNullOrWhiteSpace(activity.AccountId)) return "Account is required.";
-        if (!ActivityTypes.Contains(activity.Type)) return $"Type must be one of: {string.Join(", ", ActivityTypes)}.";
+        if (!types.Contains(activity.Type) && activity.Type != existingType) return $"Type must be one of: {string.Join(", ", types)}.";
         var date = ParseDate(activity.Date);
         if (date is null) return "Date must be a date (yyyy-MM-dd).";
         // A day's grace for people ahead of UTC. A future date would count as a touch that hasn't happened.

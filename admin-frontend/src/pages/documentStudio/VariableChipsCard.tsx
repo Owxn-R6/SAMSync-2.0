@@ -2,6 +2,7 @@ import React from 'react';
 import { Sparkles } from 'lucide-react';
 import { DocumentVariableCatalog } from '../../types';
 import { VariablePicker } from './useVariablePicker';
+import { Combobox } from '../../components/Combobox';
 
 interface VariableChipsCardProps {
   variables: DocumentVariableCatalog | null;
@@ -43,7 +44,7 @@ export const VariableChipsCard: React.FC<VariableChipsCardProps> = ({ variables,
             onChange={(e) => setVarSearch(e.target.value)}
           />
         </div>
-        <select aria-label="Variable category"
+        <Combobox aria-label="Variable category"
           value={varCategory}
           onChange={(e) => setVarCategory(e.target.value)}
           style={{ width: 170 }}
@@ -53,7 +54,7 @@ export const VariableChipsCard: React.FC<VariableChipsCardProps> = ({ variables,
               {cat}
             </option>
           ))}
-        </select>
+        </Combobox>
       </div>
       <div className="doc-var-chips">
         {filteredVariables.map((v) => (

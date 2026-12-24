@@ -5,6 +5,7 @@ import { DOCUMENT_TYPES, TARGET_APPS } from './studioModel';
 import { appLabel } from '../../utils/appLabel';
 import { TemplateComposer } from './useTemplateComposer';
 import { LivePreview } from './useLivePreview';
+import { Combobox } from '../../components/Combobox';
 
 interface ComposerToolbarProps {
   composer: TemplateComposer;
@@ -51,7 +52,7 @@ export const ComposerToolbar: React.FC<ComposerToolbarProps> = ({ composer, prev
     <div className="card" style={{ marginBottom: 14 }}>
       <div className="doc-studio-toolbar">
         <div className="doc-studio-toolbar-group">
-          <select
+          <Combobox
             aria-label="Select template"
             value={selectedTemplateId}
             style={{ minWidth: 280 }}
@@ -65,7 +66,7 @@ export const ComposerToolbar: React.FC<ComposerToolbarProps> = ({ composer, prev
                 [{t.targetApp.toUpperCase()}] {t.name} (v{t.version} · {t.status})
               </option>
             ))}
-          </select>
+          </Combobox>
           {selectedTemplate && (
             <span className={`pill ${selectedTemplate.status === 'Published' ? 'pill-green' : 'pill-amber'}`}>
               {selectedTemplate.status} v{selectedTemplate.version}
@@ -174,7 +175,7 @@ export const ComposerToolbar: React.FC<ComposerToolbarProps> = ({ composer, prev
             </div>
             <div className="field">
               <label>Document Type</label>
-              <select aria-label="Document Type"
+              <Combobox aria-label="Document Type"
                 value={draftDocType}
                 onChange={(e) => {
                   setDraftDocType(e.target.value);
@@ -186,11 +187,11 @@ export const ComposerToolbar: React.FC<ComposerToolbarProps> = ({ composer, prev
                     {dt}
                   </option>
                 ))}
-              </select>
+              </Combobox>
             </div>
             <div className="field">
               <label>Target App</label>
-              <select aria-label="Target App"
+              <Combobox aria-label="Target App"
                 value={draftTargetApp}
                 onChange={(e) => {
                   setDraftTargetApp(e.target.value);
@@ -202,11 +203,11 @@ export const ComposerToolbar: React.FC<ComposerToolbarProps> = ({ composer, prev
                     {appLabel(app)}
                   </option>
                 ))}
-              </select>
+              </Combobox>
             </div>
             <div className="field">
               <label>Brand Theme</label>
-              <select aria-label="Brand Theme"
+              <Combobox aria-label="Brand Theme"
                 value={draftThemeId}
                 onChange={(e) => {
                   setDraftThemeId(e.target.value);
@@ -219,7 +220,7 @@ export const ComposerToolbar: React.FC<ComposerToolbarProps> = ({ composer, prev
                     {th.name} ({th.primaryColor})
                   </option>
                 ))}
-              </select>
+              </Combobox>
             </div>
             <div className="field">
               <label>Description</label>

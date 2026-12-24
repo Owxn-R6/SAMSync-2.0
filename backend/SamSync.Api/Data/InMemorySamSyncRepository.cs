@@ -194,6 +194,9 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         return Task.FromResult<SnowAtlasSummary?>(SnowAtlasReader.Build(mine.Connections, latest));
     }
 
+    public Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> GetOptionListsAsync(CancellationToken ct = default)
+        => Task.FromResult(OptionLists.Seeded);
+
     public Task<bool> DeleteAccountAsync(string id, string actorEmail, CancellationToken ct = default)
     {
         if (store.Accounts.RemoveAll(a => a.Id == id) == 0) return Task.FromResult(false);

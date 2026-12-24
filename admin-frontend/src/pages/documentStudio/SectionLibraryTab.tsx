@@ -3,6 +3,7 @@ import { Plus, Save, Search, Trash2 } from 'lucide-react';
 import { DocumentSectionLibraryItem, DocumentVariableCatalog } from '../../types';
 import { SECTION_VARIANTS } from './studioModel';
 import { SectionLibrary } from './useSectionLibrary';
+import { Combobox } from '../../components/Combobox';
 
 interface SectionLibraryTabProps {
   library: SectionLibrary;
@@ -49,7 +50,7 @@ export const SectionLibraryTab: React.FC<SectionLibraryTabProps> = ({ library, s
             onChange={(e) => setSecSearch(e.target.value)}
           />
         </div>
-        <select aria-label="Filter sections by module"
+        <Combobox aria-label="Filter sections by module"
           value={secModuleFilter}
           onChange={(e) => setSecModuleFilter(e.target.value)}
           style={{ width: 200 }}
@@ -59,8 +60,8 @@ export const SectionLibraryTab: React.FC<SectionLibraryTabProps> = ({ library, s
               Module: {m}
             </option>
           ))}
-        </select>
-        <select aria-label="Filter sections by variant"
+        </Combobox>
+        <Combobox aria-label="Filter sections by variant"
           value={secVariantFilter}
           onChange={(e) => setSecVariantFilter(e.target.value)}
           style={{ width: 170 }}
@@ -71,7 +72,7 @@ export const SectionLibraryTab: React.FC<SectionLibraryTabProps> = ({ library, s
               Variant: {v}
             </option>
           ))}
-        </select>
+        </Combobox>
       </div>
 
       <div className="table-wrap">
@@ -189,13 +190,13 @@ export const LibrarySectionModal: React.FC<LibrarySectionModalProps> = ({ librar
             </div>
             <div className="field">
               <label>Variant</label>
-              <select aria-label="Variant" value={secFormVariant} onChange={(e) => setSecFormVariant(e.target.value)}>
+              <Combobox aria-label="Variant" value={secFormVariant} onChange={(e) => setSecFormVariant(e.target.value)}>
                 {SECTION_VARIANTS.map((v) => (
                   <option key={v} value={v}>
                     {v}
                   </option>
                 ))}
-              </select>
+              </Combobox>
             </div>
             <div className="field">
               <label>Legacy PowerApps Tag (optional)</label>
@@ -214,14 +215,14 @@ export const LibrarySectionModal: React.FC<LibrarySectionModalProps> = ({ librar
           <div className="form-grid">
             <div className="field">
               <label>Visibility Flag</label>
-              <select aria-label="Visibility Flag" value={secFormWhenFlag} onChange={(e) => setSecFormWhenFlag(e.target.value)}>
+              <Combobox aria-label="Visibility Flag" value={secFormWhenFlag} onChange={(e) => setSecFormWhenFlag(e.target.value)}>
                 <option value="">Always visible</option>
                 {(variables?.flags ?? []).map((f) => (
                   <option key={f.key} value={f.key}>
                     {f.key}
                   </option>
                 ))}
-              </select>
+              </Combobox>
             </div>
             <div className="field">
               <label>Description</label>

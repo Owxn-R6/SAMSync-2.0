@@ -33,7 +33,8 @@ public static class BulkImport
     /// <summary>Property is the entity property the field writes, or null for the customer a row belongs to. Lookup says what
     /// the cell names instead of the value itself: a Sync user (<see cref="UserLookup"/>), a catalogue product, a project
     /// of the row's customer, a comma list, or else a samsync.lookup_catalog category. Profile fields are in samsync.account_profiles.</summary>
-    public sealed record ImportField(string Key, string Label, string? Property, string[] Aliases, bool Hidden = false, string? Lookup = null, bool Profile = false);
+    /// <param name="List">Issue #488: an admin-edited dropdown list (OptionLists); a value not on it is added when the import is applied.</param>
+    public sealed record ImportField(string Key, string Label, string? Property, string[] Aliases, bool Hidden = false, string? Lookup = null, bool Profile = false, string? List = null);
 
     public const string UserLookup = "user";
     private const string ProductLookup = "product";
@@ -53,7 +54,8 @@ public static class BulkImport
 
     /// <summary>Later holds new customer profiles: no relationship ties them to their account, so EF can't order the inserts
     /// and they are saved after the accounts.</summary>
-    public sealed record Plan(IReadOnlyList<RowResult> Rows, IReadOnlyList<BatchChange> Changes, IReadOnlyList<object> Later)
+    /// <param name="NewListValues">Values the import adds to a dropdown list, as "List: value" (issue #488).</param>
+    public sealed record Plan(IReadOnlyList<RowResult> Rows, IReadOnlyList<BatchChange> Changes, IReadOnlyList<object> Later, IReadOnlyList<string> NewListValues)
     {
         public bool HasErrors => Rows.Any(r => r.Errors.Count > 0);
         public int Count(string action) => Rows.Count(r => r.Action == action);
@@ -79,12 +81,12 @@ public static class BulkImport
             F("serviceNowId", "ServiceNow account ID", nameof(SharedAccount.ServicenowAccountId), "servicenow id", "sys id", "account id", "snow id"),
             F("name", "Name", nameof(SharedAccount.Name), "customer", "customer name", "account name", "account", "company name"),
             F("accountManager", "Account manager", nameof(SharedAccount.AccountManager), "am", "owner"),
-            F("billingSchedule", "Billing schedule", nameof(SharedAccount.BillingSchedule)),
+            F("billingSchedule", "Billing schedule", nameof(SharedAccount.BillingSchedule)) with { List = OptionLists.BillingSchedule },
             P("customerType", "Customer type", nameof(SamAccountProfile.CustomerType), "relationship type"),
             P("platform", "Platform", nameof(SamAccountProfile.PlatformLookupId)) with { Lookup = "Platform" },
             P("platformLocation", "Platform location", nameof(SamAccountProfile.PlatformLocationLookupId), "location", "region") with { Lookup = "PlatformLocation" },
             P("managedService", "Managed service", nameof(SamAccountProfile.IsManagedService), "is managed service", "managed"),
-            P("managedServiceType", "Managed service type", nameof(SamAccountProfile.ManagedServiceType), "service type", "tier"),
+            P("managedServiceType", "Managed service type", nameof(SamAccountProfile.ManagedServiceType), "service type", "tier") with { List = OptionLists.ManagedServiceType },
             P("deviceCount", "Device count", nameof(SamAccountProfile.DeviceCount), "devices", "number of devices"),
             P("renewalDate", "Renewal date", nameof(SamAccountProfile.NextRenewalDate), "next renewal date", "next renewal"),
             P("samSupport", "SAM support", nameof(SamAccountProfile.SamSupportUserId), "sam support owner") with { Lookup = UserLookup },
@@ -152,7 +154,7 @@ public static class BulkImport
             CustomerName, CustomerSnowId,
             F("startDate", "Start date", nameof(SharedAccountRenewal.StartDate), "start"),
             F("endDate", "End date", nameof(SharedAccountRenewal.EndDate), "end", "renewal date"),
-            F("billingSchedule", "Billing schedule", nameof(SharedAccountRenewal.BillingSchedule)),
+            F("billingSchedule", "Billing schedule", nameof(SharedAccountRenewal.BillingSchedule)) with { List = OptionLists.BillingSchedule },
             F("dealLength", "Deal length", nameof(SharedAccountRenewal.DealLength)),
             F("licenseCount", "Licence count", nameof(SharedAccountRenewal.LicenseCount), "license count", "licences", "licenses", "quantity"),
             F("noticeServed", "Notice served", nameof(SharedAccountRenewal.IsNoticeServed)),
@@ -494,6 +496,11 @@ public static class BulkImport
         if (type.Key is "consultancy" or "tasks")
             (await db.ConsultancyProjects.Where(p => p.ArchivedAt == null).ToListAsync(ct)).ForEach(p => { projects.Add(p); names[p.Id] = p.ProjectName; });
         var profiles = type.Key == "customers" ? await db.AccountProfiles.ToDictionaryAsync(p => p.AccountId, ct) : [];
+        // Issue #488: the dropdown lists. A new value is added to the context, so it's saved with the rows or not at all
+        var offered = (await OptionLists.OfferedAsync(db, ct)).ToDictionary(l => l.Key, l => l.Value.ToList());
+        var listCategories = mapped.Select(f => f.List).OfType<string>().ToList();
+        var listRows = await db.LookupCatalog.Where(l => listCategories.Contains(l.Category)).ToListAsync(ct);
+        var newListValues = new List<string>();
 
         Func<Dictionary<string, string>, (object? Existing, string Key, string? Error)> match;
         Func<Dictionary<string, string>, Guid, object> create;
@@ -623,7 +630,7 @@ public static class BulkImport
             }
             foreach (var field in mapped.Where(f => f.Property is not null && cells.ContainsKey(f.Key)))
             {
-                var text = cells[field.Key];
+                var text = field.List is null ? cells[field.Key] : ListValue(field, cells[field.Key]);
                 if (field.Lookup is null)
                 {
                     var (value, error) = Convert(db.Entry(field.Profile ? profile! : entity).Property(field.Property!).Metadata.ClrType, field.Label, text);
@@ -651,7 +658,7 @@ public static class BulkImport
                 Set(type.Fields.First(f => f.Key == "deviceCountSetAt"), now, Text(now));
             }
 
-            errors.AddRange(Validate(type.Key, entity, before, profile, names));
+            errors.AddRange(Validate(type.Key, entity, before, profile, names, offered.ToDictionary(l => l.Key, l => (IReadOnlyList<string>)l.Value)));
             var action = errors.Count > 0 ? "error" : existing is null ? "create" : rowChanges.Count == 0 ? "skip" : "update";
             results.Add(new(rowNumber, action, Describe(type.Key, entity, names), errors, rowChanges));
             if (action is "skip" or "error") continue;
@@ -669,7 +676,27 @@ public static class BulkImport
             changes.Add(new((Guid)entry.Property("Id").CurrentValue!, action, Describe(type.Key, entity, names),
                 action == "create" ? [] : beforeText, afterText, now, updatedAtBefore));
         }
-        return new Plan(results, changes, later);
+        return new Plan(results, changes, later, newListValues);
+
+        // The list's own spelling of a value, adding it (unsaved) when it's on neither the list nor its retired values
+        string ListValue(ImportField field, string text)
+        {
+            var tidy = OptionLists.Tidy(text);
+            var known = listRows.Where(l => l.Category == field.List).Select(l => l.DisplayName).Concat(offered[field.List!])
+                .FirstOrDefault(v => string.Equals(OptionLists.Tidy(v), tidy, StringComparison.OrdinalIgnoreCase));
+            if (known is not null || tidy.Length is 0 or > 200) return known ?? text;
+            var rows = listRows.Where(l => l.Category == field.List).ToList();
+            var item = new SamLookupItem
+            {
+                Id = Guid.NewGuid(), Category = field.List!, Code = $"v_{Guid.NewGuid():N}", DisplayName = tidy,
+                SortOrder = rows.Count == 0 ? 10 : rows.Max(r => r.SortOrder) + 10, CreatedAt = now, UpdatedAt = now,
+            };
+            db.LookupCatalog.Add(item);
+            listRows.Add(item);
+            offered[field.List!].Add(tidy);
+            newListValues.Add($"{OptionLists.All.First(l => l.Category == field.List).Label}: {tidy}");
+            return tidy;
+        }
 
         string? Show(ImportField field, object? raw) => raw switch
         {
@@ -838,13 +865,14 @@ public static class BulkImport
 
     /// <summary>The checks SAMSync's own forms make (AccountsController, ContactsController, RenewalsController, the consultancy
     /// endpoints). <paramref name="before"/> is the saved record, or null for a new one.</summary>
-    private static IEnumerable<string> Validate(string type, object entity, object? before, SamAccountProfile? profile, IReadOnlyDictionary<Guid, string> names)
+    private static IEnumerable<string> Validate(string type, object entity, object? before, SamAccountProfile? profile, IReadOnlyDictionary<Guid, string> names,
+        IReadOnlyDictionary<string, IReadOnlyList<string>> lists)
     {
         switch (entity)
         {
             case SharedAccount a:
             {
-                var errors = AccountFieldOptions.Validate(ToAccount(a, profile, names), (Account?)before).SelectMany(e => e.Value).ToList();
+                var errors = AccountFieldOptions.Validate(ToAccount(a, profile, names), (Account?)before, lists: lists).SelectMany(e => e.Value).ToList();
                 if (string.IsNullOrWhiteSpace(a.Name) && !errors.Contains("Account name is required.")) errors.Add("Account name is required.");
                 if (profile is not null && !CustomerTypes.Contains(profile.CustomerType))
                     errors.Add($"Customer type must be one of: {string.Join(", ", CustomerTypes)}.");
@@ -854,7 +882,7 @@ public static class BulkImport
                 return AccountItemValidation.ValidateContact(ToContact(c)) is { } contactError ? [contactError] : [];
             case SharedAccountRenewal r:
             {
-                var errors = AccountFieldOptions.ValidateRenewal(ToRenewal(r), (AccountRenewal?)before).SelectMany(e => e.Value).ToList();
+                var errors = AccountFieldOptions.ValidateRenewal(ToRenewal(r), (AccountRenewal?)before, lists: lists).SelectMany(e => e.Value).ToList();
                 if (r.EndDate < r.StartDate) errors.Add("End date can't be before the start date.");
                 return errors;
             }

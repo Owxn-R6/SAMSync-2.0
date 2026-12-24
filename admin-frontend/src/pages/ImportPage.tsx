@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { adminApi, ApiError } from '../api/adminApi';
 import { describeChanges, ImportType, Mapping, mappingForHeaders, RowResult, unmappedColumns } from '../utils/importRows';
+import { Combobox } from '../components/Combobox';
 
 interface Batch {
   id: string;
@@ -28,6 +29,8 @@ interface Preview {
   mappingError?: string;
   counts?: { create: number; update: number; skip: number; error: number };
   rows?: RowResult[];
+  /** Issue #488: values the import adds to a dropdown list, as "List: value". */
+  newListValues?: string[];
 }
 
 // Issue #403: bulk import of customers, contacts, consultancy projects and tasks, renewals and account products. The API decides everything; this
@@ -85,7 +88,8 @@ export function ImportPage({ onToast }: { onToast: (msg: string, kind?: 'info' |
     setBusy(true);
     try {
       await send('/api/bulk-import/apply', mapping);
-      onToast(`Imported: ${counts.create} created, ${counts.update} updated.`);
+      const added = preview?.newListValues ?? [];
+      onToast(`Imported: ${counts.create} created, ${counts.update} updated.${added.length ? ` Added to the dropdown lists: ${added.join(', ')}.` : ''}`);
       setPreview(null);
       setFile(null);
       await load();
@@ -143,7 +147,7 @@ export function ImportPage({ onToast }: { onToast: (msg: string, kind?: 'info' |
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'end', padding: 16 }}>
           <label>
             Records
-            <select
+            <Combobox
               value={recordType}
               onChange={(e) => {
                 setRecordType(e.target.value);
@@ -153,7 +157,7 @@ export function ImportPage({ onToast }: { onToast: (msg: string, kind?: 'info' |
               {info?.types.map((t) => (
                 <option key={t.key} value={t.key}>{t.label}</option>
               ))}
-            </select>
+            </Combobox>
           </label>
           <label>
             File
@@ -183,12 +187,12 @@ export function ImportPage({ onToast }: { onToast: (msg: string, kind?: 'info' |
             <h2 className="card-title">Columns</h2>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               {Object.keys(saved).length > 0 && (
-                <select aria-label="Saved mapping" value="" onChange={(e) => pickSaved(e.target.value)}>
+                <Combobox aria-label="Saved mapping" value="" onChange={(e) => pickSaved(e.target.value)}>
                   <option value="">Use a saved mapping...</option>
                   {Object.keys(saved).map((name) => (
                     <option key={name} value={name}>{name}</option>
                   ))}
-                </select>
+                </Combobox>
               )}
               <input aria-label="Mapping name" placeholder="Mapping name" value={mappingName} maxLength={100} onChange={(e) => setMappingName(e.target.value)} />
               <button type="button" className="btn btn-sm" disabled={!mappingName.trim() || Object.keys(mapping).length === 0} onClick={() => void saveMapping()}>
@@ -224,7 +228,7 @@ export function ImportPage({ onToast }: { onToast: (msg: string, kind?: 'info' |
                   <tr key={header}>
                     <td style={mapping[header] ? undefined : { color: 'var(--muted)' }}>{header}</td>
                     <td>
-                      <select
+                      <Combobox
                         aria-label={`Field for ${header}`}
                         value={mapping[header] ?? ''}
                         onChange={(e) => {
@@ -238,7 +242,7 @@ export function ImportPage({ onToast }: { onToast: (msg: string, kind?: 'info' |
                         {type.fields.map((f) => (
                           <option key={f.key} value={f.key}>{f.label}</option>
                         ))}
-                      </select>
+                      </Combobox>
                     </td>
                   </tr>
                 ))}
@@ -258,6 +262,9 @@ export function ImportPage({ onToast }: { onToast: (msg: string, kind?: 'info' |
                 {preview.counts.error > 0 && ' Fix the rows with errors in the file and check it again.'}
                 {mapped && ' The mapping changed: check again before importing.'}
               </p>
+              {!!preview.newListValues?.length && (
+                <p style={{ fontSize: 12, margin: '4px 0 0' }}>New dropdown list values, added when you import: {preview.newListValues.join(', ')}</p>
+              )}
             </div>
             <button type="button" className="btn btn-primary" disabled={!canApply} onClick={() => void apply()}>
               Import
