@@ -1,4 +1,9 @@
+using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using SamSync.Api.Data;
+using SamSync.Api.Models;
+using SamSyncOrbit.SharedData;
+using SamSyncOrbit.SharedData.Messaging;
 using Xunit;
 
 namespace SamSync.Api.Tests;
@@ -86,6 +91,36 @@ public sealed class AccountManagersScriptTests
             Assert.Equal("JOHN SMITH|Sam Lee", await Scalar(connection, List));
             await Assert.ThrowsAsync<PostgresException>(() => Execute(connection, "SELECT shared.merge_account_managers('Sam Lee', '  ', NULL)"));
         });
+    }
+
+    // The account page shows the spelling db/099 stored, not what was typed
+    [Fact]
+    public async Task Saving_an_account_returns_the_stored_spelling()
+    {
+        var name = $"samsync_test_{Guid.NewGuid():N}";
+        var connection = new NpgsqlConnectionStringBuilder(Server) { Database = name, Pooling = false }.ConnectionString;
+        await Execute(Server, $"CREATE DATABASE {name}");
+        try
+        {
+            await Execute(connection, "CREATE EXTENSION citext");
+            await using var db = new PlatformDbContext(
+                new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(connection).Options);
+            await db.Database.EnsureCreatedAsync();
+            await Execute(connection, await Script());
+            db.Accounts.Add(new SamSyncOrbit.SharedData.Entities.SharedAccount { Id = Guid.NewGuid(), Name = "Other", AccountManager = "Jane Doe", IsActive = true });
+            await db.SaveChangesAsync();
+            var repo = new PostgresSamSyncRepository(db, new PostgresOutboxMessageBus(db), null);
+
+            var created = await repo.CreateAccountAsync(new Account { Name = "Acme", AccountManager = "  jane   DOE " }, "nobody@example.test");
+            Assert.Equal("Jane Doe", created.AccountManager);
+
+            created.AccountManager = "sam  lee";
+            Assert.Equal("sam lee", (await repo.UpdateAccountAsync(created.Id, created, "nobody@example.test"))!.AccountManager);
+        }
+        finally
+        {
+            await Execute(Server, $"DROP DATABASE {name} WITH (FORCE)");
+        }
     }
 
     private static async Task WithDatabase(Func<string, Task> test)
