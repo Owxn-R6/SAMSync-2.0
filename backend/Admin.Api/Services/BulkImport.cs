@@ -40,12 +40,6 @@ public static class BulkImport
     private const string ProjectLookup = "project";
     private const string CsvLookup = "csv";
 
-    /// <summary>
-    /// Issue #487: the hook for admin-editable lists. Given a lookup_catalog category and a value not on that list, returns the
-    /// id of the list entry it adds (null refuses the value). Left null, an import refuses values that aren't on the list.
-    /// </summary>
-    public static Func<PlatformDbContext, string, string, CancellationToken, Task<Guid?>>? EnsureListValue { get; set; }
-
     public sealed record RecordType(string Key, string Label, Type Entity, string Schema, string Table, ImportField[] Fields, string[] Required);
 
     public sealed record FieldChange(string? From, string? To);
@@ -701,11 +695,6 @@ public static class BulkImport
                 {
                     var found = catalog.Where(l => l.IsActive && l.Category == field.Lookup && Same(l.DisplayName, text)).ToList();
                     if (found.Count > 0) return (found[0].Id, found[0].DisplayName, null);
-                    if (EnsureListValue is { } ensure && await ensure(db, field.Lookup!, text, ct) is Guid added)
-                    {
-                        names[added] = text;
-                        return (added, text, null);
-                    }
                     return (null, null, $"{field.Label}: {text} isn't on the {field.Label.ToLowerInvariant()} list.");
                 }
             }
