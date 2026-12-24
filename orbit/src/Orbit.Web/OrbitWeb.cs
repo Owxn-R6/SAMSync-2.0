@@ -118,6 +118,9 @@ public static class OrbitWeb
             h["Content-Security-Policy"] = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
             h["Strict-Transport-Security"] = "max-age=31536000"; h["X-Content-Type-Options"] = "nosniff"; h["X-Frame-Options"] = "DENY"; h["Referrer-Policy"] = "no-referrer";
             h["Cache-Control"] = "no-cache";   // keep a copy, but ask each time whether it has changed, so an update never mixes old and new pages
+            // Issue #38: Azure's probes. Live never touches the database, so a database blip doesn't restart ORBIT; ready checks it can be reached
+            if (c.Request.Path == "/health/live") { await Say(c, 200, "up"); return; }
+            if (c.Request.Path == "/health/ready") { bool up = await Reachable(open); c.Response.Headers["Cache-Control"] = "no-store"; await Say(c, up ? 200 : 503, up ? "up" : "down"); return; }
             if (c.Request.Path == "/health" || c.Request.Path == "/healthz") { await Say(c, 200, "ok"); return; }   // for Azure to see it's running. Says nothing else
             if (shut != null) { await Say(c, 503, "ORBIT isn't ready yet. Ask whoever looks after it."); return; }
             // SAMSync sign-in has ORBIT's own sign-in page, so the pages open first. They hold nothing but made-up customers: everything saved comes from /api, which checks
@@ -225,6 +228,13 @@ public static class OrbitWeb
     // An address a page may link to, or nothing. Only a whole https one will do
     static string Https(string s) { Uri at; return Uri.TryCreate((s ?? "").Trim(), UriKind.Absolute, out at) && at.Scheme == "https" ? at.AbsoluteUri : ""; }
 
+    // Without a database (saved to files) there's nothing to wait for. Three seconds, so a stuck database fails the probe instead of hanging it
+    static async Task<bool> Reachable(Npgsql.NpgsqlDataSource db)
+    {
+        if (db == null) return true;
+        using var cut = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+        try { await using var connection = await db.OpenConnectionAsync(cut.Token); return true; } catch (Exception) { return false; }
+    }
     static Task Say(HttpContext c, int code, string what) { c.Response.StatusCode = code; c.Response.ContentType = "text/plain; charset=utf-8"; return c.Response.WriteAsync(what); }
 
     // The whole request as text, or null if it's too big. Counted as it arrives, because the size it claims might not be true

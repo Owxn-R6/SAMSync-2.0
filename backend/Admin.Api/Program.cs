@@ -82,6 +82,8 @@ if (usePostgres && (!app.Environment.IsDevelopment() || !string.IsNullOrWhiteSpa
 }
 // Issue #29: an unhandled error answers with RFC 7807 ProblemDetails, never the exception text
 app.UseExceptionHandler();
+// Issue #38: the Container Apps probes answer before anything that could need the database or a sign-in
+app.UseHealthProbes();
 
 app.Logger.LogInformation("Platform Admin Console API starting in {Mode} mode.", usePostgres ? "PostgreSQL" : "local demo");
 

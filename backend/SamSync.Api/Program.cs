@@ -97,6 +97,8 @@ if ((!app.Environment.IsDevelopment() || !string.IsNullOrWhiteSpace(app.Configur
 }
 // Issue #29: an unhandled error answers with RFC 7807 ProblemDetails, never the exception text
 app.UseExceptionHandler();
+// Issue #38: the Container Apps probes answer before anything that could need the database or a sign-in
+app.UseHealthProbes();
 
 var enableSwagger = app.Environment.IsDevelopment() &&
     string.Equals(builder.Configuration["ENABLE_SWAGGER"], "true", StringComparison.OrdinalIgnoreCase);

@@ -25,6 +25,15 @@ public sealed class ConnectorEndpointsTests
         // /health remains open
         var health = await client.GetAsync("/health");
         Assert.Equal(HttpStatusCode.OK, health.StatusCode);
+        // Issue #38: so do the Container Apps probes, which say nothing but "up"
+        foreach (var probe in new[] { "/health/live", "/health/ready" })
+        {
+            var res = await client.GetAsync(probe);
+            Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+            Assert.Equal("up", await res.Content.ReadAsStringAsync());
+        }
+        // ...and nothing else under /health gets past the key
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/health/anything")).StatusCode);
 
         var endpoints = new[]
         {
