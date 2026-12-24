@@ -482,72 +482,33 @@ public sealed class AuthController(
     [EnableRateLimiting(AuthRateLimits.Requests)]
     public async Task<IActionResult> ForgotPassword([FromBody] ForgotPasswordRequest request, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(request.Email) || !request.Email.Contains('@'))
+        if (string.IsNullOrWhiteSpace(request.Email) || !request.Email.Contains('@') || request.Email.Length > 320)
         {
             return BadRequest(new { error = "Please enter a valid work email address." });
         }
 
+        // Issue #148: the same answer, in the same time, whether or not the email has an account. The work happens afterwards
+        var mailConnected = await AccountLinks.EmailConnectedAsync(services, ct);
+        AccountLinks.StartForgotPassword(services, request.Email.Trim(), "samsync");
+        return Ok(new { submitted = true, mailConnected, message = AccountLinks.ForgotPasswordAnswer(mailConnected) });
+    }
+
+    public sealed record SetPasswordRequest(string? Token, string? NewPassword);
+
+    /// <summary>Issue #148: choose a password from a set-your-password or reset link. Signs out every session; then they sign in.</summary>
+    [HttpPost("set-password")]
+    [AllowAnonymous]
+    [EnableRateLimiting(AuthRateLimits.Login)]
+    public async Task<IActionResult> SetPassword([FromBody] SetPasswordRequest request, CancellationToken ct)
+    {
         var db = services.GetLivePlatformDb();
-        var email = request.Email.Trim();
-
-        if (db is not null)
+        if (db is null)
         {
-            var now = DateTimeOffset.UtcNow;
-            var user = await db.Users.AsNoTracking()
-                .FirstOrDefaultAsync(u => u.Email == email && u.IsActive && u.ArchivedAt == null, ct);
-
-            // Once per person per 15 minutes, so nobody can flood the Admins' notifications. The answer is the same either way.
-            var alreadyAsked = user is not null && await db.AuditLogs.AnyAsync(
-                l => l.Action == "PasswordResetRequested" && l.EntityId == user.Id && l.OccurredAt > now.AddMinutes(-15), ct);
-
-            if (user is not null && !alreadyAsked)
-            {
-                var adminIds = await db.Users.AsNoTracking()
-                    .Where(u => u.AppRole == Roles.Admin && u.IsActive && u.ArchivedAt == null)
-                    .Select(u => u.Id)
-                    .ToListAsync(ct);
-
-                foreach (var adminId in adminIds)
-                {
-                    db.Notifications.Add(new PlatformNotification
-                    {
-                        Id = Guid.NewGuid(),
-                        RecipientUserId = adminId,
-                        SourceApp = "samsync",
-                        EventType = "PasswordResetRequested",
-                        DedupeKey = $"pw-reset:{user.Id}:{adminId}:{now.ToUnixTimeSeconds()}",
-                        Title = $"Password reset requested: {user.FullName}",
-                        Message = $"{user.Email} requested a password reset. Automated email is not connected yet — issue a temporary password in Users & Roles.",
-                        DeepLinkUrl = "/users",
-                        IsRead = false,
-                        DeliveryLogsJson = "[]",
-                        CreatedAt = now,
-                    });
-                }
-
-                db.AuditLogs.Add(new SharedAuditLog
-                {
-                    Id = Guid.NewGuid(),
-                    ActorUserId = user.Id,
-                    SourceApp = "samsync",
-                    Action = "PasswordResetRequested",
-                    EntitySchema = "shared",
-                    EntityTable = "local_credentials",
-                    EntityId = user.Id,
-                    DiffJson = JsonSerializer.Serialize(new { email = user.Email, mailConnected = false }),
-                    OccurredAt = now,
-                });
-
-                await db.SaveChangesAsync(ct);
-            }
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "Password management is unavailable in InMemory mode." });
         }
 
-        return Ok(new
-        {
-            submitted = true,
-            mailConnected = false,
-            message = "Automated reset emails are not connected yet. If an active account matches this email, Sync Admins have been alerted to issue a temporary password.",
-        });
+        var problem = await AccountLinks.RedeemAsync(db, request.Token, request.NewPassword, "samsync", ct);
+        return problem is null ? Ok(new { passwordSet = true }) : BadRequest(new { error = problem, expired = problem == AccountLinks.DeadLink });
     }
 
     [HttpPost("request-access")]

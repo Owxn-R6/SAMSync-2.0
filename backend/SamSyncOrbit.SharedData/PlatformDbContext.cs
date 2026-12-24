@@ -65,6 +65,7 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
     public DbSet<SharedPageOverride> SharedPageOverrides => Set<SharedPageOverride>();
     public DbSet<SharedCustomPage> SharedCustomPages => Set<SharedCustomPage>();
     public DbSet<SharedImpersonationHandoff> ImpersonationHandoffs => Set<SharedImpersonationHandoff>();
+    public DbSet<SharedPasswordLink> PasswordLinks => Set<SharedPasswordLink>();
     public DbSet<PlatformConnectionSecret> ConnectionSecrets => Set<PlatformConnectionSecret>();
     public DbSet<PlatformConnectorTestLog> ConnectorTestLogs => Set<PlatformConnectorTestLog>();
     public DbSet<PlatformOutboundSyncJob> OutboundSyncJobs => Set<PlatformOutboundSyncJob>();
@@ -426,6 +427,13 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
         {
             e.ToTable("impersonation_handoffs", "shared");
             e.HasKey(x => x.Id);
+        });
+
+        modelBuilder.Entity<SharedPasswordLink>(e =>
+        {
+            e.ToTable("password_links", "shared");
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => x.TokenHash).IsUnique();
         });
 
         modelBuilder.Entity<PlatformConnectionSecret>(e =>
