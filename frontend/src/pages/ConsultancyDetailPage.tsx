@@ -4,6 +4,7 @@ import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, Plus, RotateCcw, Save } from 'lucide-react';
 import { useRole } from '../auth/RoleContext';
 import { CommentThread } from '../components/CommentThread';
+import { PersonPicker } from '../components/PersonPicker';
 import { useRecordDraft } from '../components/useRecordDraft';
 import { useRecordNotes, useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
@@ -145,6 +146,7 @@ export const ConsultancyDetailPage: React.FC = () => {
       estimatedHours: 4,
       bookedDate: localDate(),
       assignedTo: activeDraft.consultant,
+      assignedUserId: activeDraft.consultantUserId,
     };
     const sent = newTaskName;
     if (await saveTask(task)) setNewTaskName((now) => (now === sent ? '' : now));
@@ -318,21 +320,12 @@ export const ConsultancyDetailPage: React.FC = () => {
               <div className="card-body">
                 <div className="form-grid">
                   <div className="form-group">
-                    <label htmlFor="prj-owner">Owner</label>
-                    <input id="prj-owner"
-                      className="input"
-                      disabled={!canWrite}
-                      value={activeDraft.ownerName ?? ''}
-                      onChange={(e) => patch({ ownerName: e.target.value })}
-                    />
-                  </div>
-                  <div className="form-group">
                     <label htmlFor="prj-consultant">Consultant</label>
-                    <input id="prj-consultant"
-                      className="input"
+                    <PersonPicker id="prj-consultant"
                       disabled={!canWrite}
-                      value={activeDraft.consultant}
-                      onChange={(e) => patch({ consultant: e.target.value })}
+                      userId={activeDraft.consultantUserId}
+                      name={activeDraft.consultant}
+                      onChange={(consultantUserId, consultant) => patch({ consultantUserId, consultant })}
                     />
                   </div>
                   <div className="form-group">
@@ -482,7 +475,14 @@ export const ConsultancyDetailPage: React.FC = () => {
                     </td>
                     <td>{t.bookedDate}</td>
                     <td>{t.estimatedHours}h</td>
-                    <td>{t.assignedTo}</td>
+                    <td>
+                      <PersonPicker ariaLabel={`Assigned to for ${t.taskName}`}
+                        disabled={!canWriteTasks}
+                        userId={t.assignedUserId}
+                        name={t.assignedTo}
+                        onChange={(assignedUserId, assignedTo) => void saveTask({ ...t, assignedUserId, assignedTo })}
+                      />
+                    </td>
                   </tr>
                 ))}
               </tbody>

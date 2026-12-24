@@ -1,5 +1,6 @@
 import React from 'react';
 import { TemplateQuestionsCard } from '../../components/TemplateQuestionsCard';
+import { PersonPicker } from '../../components/PersonPicker';
 import type { DocumentSections, PublishedTemplateSummary, SamDocument } from '../../types';
 import { MODULE_TOGGLES, parseCustomFields, type DocTabProps } from './shared';
 import { Combobox } from '../../components/Combobox';
@@ -60,11 +61,11 @@ export const DetailsTab: React.FC<Props> = ({ draft, canEdit, patch, templates }
             </div>
             <div className="form-group">
               <label htmlFor="doc-consultant">Consultant</label>
-              <input id="doc-consultant"
-                className="input"
+              <PersonPicker id="doc-consultant"
                 disabled={!canEdit}
-                value={draft.consultant}
-                onChange={(e) => patch({ consultant: e.target.value })}
+                userId={draft.consultantUserId}
+                name={draft.consultant}
+                onChange={(consultantUserId, consultant) => patch({ consultantUserId, consultant })}
               />
             </div>
             <div className="form-group">

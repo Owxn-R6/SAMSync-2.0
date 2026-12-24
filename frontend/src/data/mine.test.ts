@@ -15,7 +15,9 @@ describe('mine', () => {
     expect(isMyCase(me, aCase('  sam TAYLOR '))).toBe(true);
     expect(isMyCase({ name: 'Sam Taylor' }, aCase('Sam Taylor', 'u2'))).toBe(true);
     expect(isMyTask(me, { assignedTo: 'Sam Taylor' } as ConsultancyTask)).toBe(true);
-    expect(isMyProject(me, { consultant: 'Other', ownerName: 'Sam Taylor' } as ConsultancyProject)).toBe(true);
+    expect(isMyProject(me, { consultant: 'Sam Taylor' } as ConsultancyProject)).toBe(true);
+    expect(isMyProject(me, { consultant: 'Sam Taylor', consultantUserId: 'u2' } as ConsultancyProject)).toBe(false);
+    expect(isMyTask(me, { assignedTo: 'Renamed', assignedUserId: 'u1' } as ConsultancyTask)).toBe(true);
     for (const field of ['samSupportOwner', 'intelligenceAnalyst', 'accountManager', 'itxmSpecialist', 'l3Escalation'])
       expect(isMyAccount(me, { [field]: 'Sam Taylor' } as unknown as Account)).toBe(true);
   });

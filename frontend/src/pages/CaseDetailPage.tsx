@@ -7,6 +7,7 @@ import { useRecordNotes, useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
 import { SupportCase } from '../types';
 import { CommentThread } from '../components/CommentThread';
+import { PersonPicker } from '../components/PersonPicker';
 import { useRecordDraft } from '../components/useRecordDraft';
 import { CopyButton } from '../components/CopyButton';
 import { CaseAiSummaryPanel } from '../components/CaseAiSummaryPanel';
@@ -272,11 +273,11 @@ export const CaseDetailPage: React.FC = () => {
             </div>
             <div className="form-group">
               <label htmlFor="case-assigned-user">Assigned User</label>
-              <input id="case-assigned-user"
-                className="input"
+              <PersonPicker id="case-assigned-user"
                 disabled={!canWrite}
-                value={draft.assignedUser}
-                onChange={(e) => patch({ assignedUser: e.target.value })}
+                userId={draft.assignedUserId}
+                name={draft.assignedUser}
+                onChange={(assignedUserId, assignedUser) => patch({ assignedUserId: assignedUserId || null, assignedUser })}
               />
             </div>
             <div className="form-group">

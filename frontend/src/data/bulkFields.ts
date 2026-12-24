@@ -9,8 +9,8 @@ export type BulkRecordType = 'accounts' | 'contacts' | 'consultancy' | 'cases';
 export interface BulkField {
   key: string;
   label: string;
-  /** A list to pick from, Yes/No, or free text. */
-  options: readonly string[] | 'yesno' | 'text';
+  /** A list to pick from, Yes/No, free text, or a person who can be assigned work (issue #486). */
+  options: readonly string[] | 'yesno' | 'text' | 'people';
   /** Issue #488: the list admins edit, which replaces options once it has loaded. */
   list?: OptionListName;
 }
@@ -37,6 +37,6 @@ export const BULK_FIELDS: Record<BulkRecordType, readonly BulkField[]> = {
   cases: [
     { key: 'state', label: 'State', options: ['Open', 'Awaiting Customer', 'Resolved', 'Closed'] },
     { key: 'priority', label: 'Priority', options: ['P1', 'P2', 'P3', 'P4'] },
-    { key: 'assignedUser', label: 'Assigned to', options: 'text' },
+    { key: 'assignedUserId', label: 'Assigned to', options: 'people' },
   ],
 };

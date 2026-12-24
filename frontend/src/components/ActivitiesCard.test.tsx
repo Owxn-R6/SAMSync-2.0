@@ -13,6 +13,9 @@ vi.mock('../api/client', () => ({
 let role = 'Consultant';
 vi.mock('../auth/RoleContext', () => ({ useRole: () => ({ currentUserName: 'Sam', role }) }));
 vi.mock('../context/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined }) }));
+vi.mock('../context/SamSyncDataContext', () => ({
+  useSamSyncData: () => ({ users: [{ id: 'u-sam', fullName: 'Sam', isActive: true }, { id: 'u-jo', fullName: 'Jo', isActive: true }] }),
+}));
 
 const { ActivitiesCard } = await import('./ActivitiesCard');
 const { chosenValue, optionValues } = await import('./chooseOption');
@@ -53,6 +56,19 @@ describe('ActivitiesCard', () => {
 
     await act(async () => (container.querySelector('[aria-label="Edit Call on 2026-05-01"]') as HTMLButtonElement).click());
     expect(types()).toEqual(['Lunch', 'Meeting', 'Call']);
+    act(() => root.unmount());
+  });
+
+  // Issue #486: the follow-up owner is picked from the users, starting with whoever logs it
+  it('starts the follow-up owner as the person logging it, picked from the users', async () => {
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    await act(async () => root.render(<ActivitiesCard accountId="a1" canWrite />));
+    const log = [...container.querySelectorAll('button')].find((b) => b.textContent?.includes('Log activity'))!;
+    await act(async () => log.click());
+    const owner = container.querySelector('#act-owner')!;
+    expect(chosenValue(owner)).toBe('u-sam');
+    expect([...owner.closest('.combobox')!.querySelectorAll('[role="option"]')].map((o) => o.textContent)).toEqual(['Nobody', 'Jo', 'Sam']);
     act(() => root.unmount());
   });
 });

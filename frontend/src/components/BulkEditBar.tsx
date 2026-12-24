@@ -4,7 +4,8 @@ import { ApiError, apiJson } from '../api/client';
 import { useRole } from '../auth/RoleContext';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
-import { BULK_FIELDS, type BulkRecordType } from '../data/bulkFields';
+import { BULK_FIELDS, type BulkField, type BulkRecordType } from '../data/bulkFields';
+import { personOptions } from '../data/people';
 import { useOptionLists } from '../data/optionLists';
 import { Combobox } from './Combobox';
 
@@ -27,7 +28,7 @@ interface Props {
 /** Issue #403: set fields on every ticked row at once. Only rendered for users with the Bulk data permission. */
 export function BulkEditBar({ recordType, noun, shownIds, selected, onSelect }: Props) {
   const { role } = useRole();
-  const { retryLoad } = useSamSyncData();
+  const { retryLoad, users } = useSamSyncData();
   const { showToast } = useToast();
   const lists = useOptionLists();
   const fields = BULK_FIELDS[recordType].map((f) => (f.list ? { ...f, options: lists[f.list] } : f));
@@ -40,6 +41,8 @@ export function BulkEditBar({ recordType, noun, shownIds, selected, onSelect }: 
   const allShown = shownIds.length > 0 && shownIds.every((id) => selected.has(id));
   // Blank means "leave as it is"
   const picked = fields.filter((f) => (values[f.key] ?? '') !== '');
+  const choices = (f: BulkField) =>
+    f.options === 'people' ? personOptions(users) : (f.options === 'yesno' ? ['Yes', 'No'] : (f.options as readonly string[])).map((o) => ({ value: o, label: o }));
   const changes = Object.fromEntries(picked.map((f) => [f.key, f.options === 'yesno' ? values[f.key] === 'Yes' : values[f.key]]));
 
   const apply = async () => {
@@ -97,9 +100,9 @@ export function BulkEditBar({ recordType, noun, shownIds, selected, onSelect }: 
                 onChange={(e) => setValues({ ...values, [f.key]: e.target.value })}
               >
                 <option value="">{f.label}: no change</option>
-                {(f.options === 'yesno' ? ['Yes', 'No'] : f.options).map((o) => (
-                  <option key={o} value={o}>
-                    {o}
+                {choices(f).map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
                   </option>
                 ))}
               </Combobox>
@@ -143,7 +146,7 @@ export function BulkEditBar({ recordType, noun, shownIds, selected, onSelect }: 
               <ul>
                 {picked.map((f) => (
                   <li key={f.key}>
-                    {f.label}: <strong>{values[f.key]}</strong>
+                    {f.label}: <strong>{choices(f).find((o) => o.value === values[f.key])?.label ?? values[f.key]}</strong>
                   </li>
                 ))}
               </ul>

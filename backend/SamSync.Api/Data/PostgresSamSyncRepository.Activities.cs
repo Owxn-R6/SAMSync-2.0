@@ -39,7 +39,7 @@ public sealed partial class PostgresSamSyncRepository
         var actor = await FindUserByEmailAsync(actorEmail, ct);
         var now = DateTimeOffset.UtcNow;
         var entity = new SamAccountActivity { Id = Guid.NewGuid(), AccountId = accountId, CreatedAt = now, CreatedByUserId = actor?.Id };
-        ApplyActivityFields(entity, activity, actor?.Id, now);
+        await ApplyActivityFieldsAsync(entity, activity, actor?.Id, now, ct);
         db.AccountActivities.Add(entity);
         AuditActivity(actor?.Id, actorEmail, "ActivityCreated", entity, now);
         await db.SaveChangesAsync(ct);
@@ -61,7 +61,7 @@ public sealed partial class PostgresSamSyncRepository
 
         var actor = await FindUserByEmailAsync(actorEmail, ct);
         var now = DateTimeOffset.UtcNow;
-        ApplyActivityFields(entity, activity, actor?.Id, now);
+        await ApplyActivityFieldsAsync(entity, activity, actor?.Id, now, ct);
         AuditActivity(actor?.Id, actorEmail, "ActivityUpdated", entity, now);
         await db.SaveChangesAsync(ct);
         return (await ToActivityDtosAsync([entity], ct))[0];
@@ -90,7 +90,7 @@ public sealed partial class PostgresSamSyncRepository
         => AddAuditLog(actorId, actorEmail, action, "samsync", "account_activities", a.Id,
             new { a.AccountId, a.ActivityType, a.ActivityDate, a.Attendees, a.Summary, a.Outcome, a.FollowUpDate, a.FollowUpOwner, a.FollowUpDone }, now);
 
-    private static void ApplyActivityFields(SamAccountActivity entity, AccountActivity src, Guid? actorId, DateTimeOffset now)
+    private async Task ApplyActivityFieldsAsync(SamAccountActivity entity, AccountActivity src, Guid? actorId, DateTimeOffset now, CancellationToken ct)
     {
         entity.ActivityType = src.Type;
         entity.ActivityDate = DateOnly.ParseExact(src.Date, "yyyy-MM-dd");
@@ -98,7 +98,11 @@ public sealed partial class PostgresSamSyncRepository
         entity.Summary = src.Summary.Trim();
         entity.Outcome = src.Outcome?.Trim() ?? string.Empty;
         entity.FollowUpDate = DateOnly.TryParse(src.FollowUpDate, out var due) ? due : null;
-        entity.FollowUpOwner = NullIfBlank(src.FollowUpOwner);
+        // Issue #486: the owner is a user, and the name follows them. A name from before that matched nobody stays while it's sent back unchanged
+        var ownerId = UserIdOf(src.FollowUpOwnerUserId);
+        var keepOldName = ownerId is null && entity.FollowUpOwnerUserId is null && src.FollowUpOwner == entity.FollowUpOwner;
+        entity.FollowUpOwner = ownerId is null ? (keepOldName ? entity.FollowUpOwner : null) : NullIfBlank(await UserNameAsync(ownerId, ct));
+        entity.FollowUpOwnerUserId = ownerId;
         entity.FollowUpDone = src.FollowUpDone;
         entity.UpdatedAt = now;
         entity.UpdatedByUserId = actorId;
@@ -106,7 +110,7 @@ public sealed partial class PostgresSamSyncRepository
 
     private async Task<List<AccountActivity>> ToActivityDtosAsync(List<SamAccountActivity> rows, CancellationToken ct)
     {
-        var ids = rows.Select(r => r.CreatedByUserId).OfType<Guid>().Distinct().ToList();
+        var ids = rows.SelectMany(r => new[] { r.CreatedByUserId, r.FollowUpOwnerUserId }).OfType<Guid>().Distinct().ToList();
         var users = await db.Users.AsNoTracking().Where(u => ids.Contains(u.Id)).ToDictionaryAsync(u => u.Id, ct);
         return rows.Select(r =>
         {
@@ -121,7 +125,8 @@ public sealed partial class PostgresSamSyncRepository
                 Summary = r.Summary,
                 Outcome = r.Outcome,
                 FollowUpDate = r.FollowUpDate?.ToString("yyyy-MM-dd"),
-                FollowUpOwner = r.FollowUpOwner,
+                FollowUpOwner = r.FollowUpOwnerUserId is Guid owner && users.TryGetValue(owner, out var o) ? o.FullName : r.FollowUpOwner,
+                FollowUpOwnerUserId = r.FollowUpOwnerUserId?.ToString(),
                 FollowUpDone = r.FollowUpDone,
                 AuthorName = author?.FullName ?? "Sync User",
                 AuthorEmail = author?.Email ?? string.Empty,

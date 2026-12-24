@@ -40,6 +40,7 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         account.Id = string.IsNullOrWhiteSpace(account.Id) ? $"acc-{Guid.NewGuid():N}"[..12] : account.Id;
         account.DeviceCountSource = null;
         account.DeviceCountSetAt = account.DeviceCount is null ? null : DateTimeOffset.UtcNow.ToString("o");
+        ApplyPeople(account, new Account());
         store.Accounts.Insert(0, account);
         ApplyHotChange(account, actorEmail);
         return Task.FromResult(account);
@@ -64,8 +65,31 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         updated.DeviceCountSource = handEdited || updated.DeviceCount is null ? null : current.DeviceCountSource;
         updated.DeviceCountSetAt = updated.DeviceCount is null ? null : handEdited ? DateTimeOffset.UtcNow.ToString("o") : current.DeviceCountSetAt;
         ApplyHotChange(updated, actorEmail);
+        ApplyPeople(updated, current);
         store.Accounts[idx] = updated;
         return Task.FromResult<Account?>(updated);
+    }
+
+    private static string? NullIfEmpty(string? value) => string.IsNullOrEmpty(value) ? null : value;
+
+    private void ApplyPeople(Account a, Account saved)
+    {
+        (a.SamSupportOwnerUserId, a.SamSupportOwner) = Person(a.SamSupportOwnerUserId, a.SamSupportOwner, saved.SamSupportOwnerUserId, saved.SamSupportOwner);
+        (a.IntelligenceAnalystUserId, a.IntelligenceAnalyst) = Person(a.IntelligenceAnalystUserId, a.IntelligenceAnalyst, saved.IntelligenceAnalystUserId, saved.IntelligenceAnalyst);
+        (a.L3EscalationUserId, a.L3Escalation) = Person(a.L3EscalationUserId, a.L3Escalation, saved.L3EscalationUserId, saved.L3Escalation);
+        (a.ItxmSpecialistUserId, a.ItxmSpecialist) = Person(a.ItxmSpecialistUserId, a.ItxmSpecialist, saved.ItxmSpecialistUserId, saved.ItxmSpecialist);
+    }
+
+    /// <summary>
+    /// Issue #486, as the Postgres repository does it: a person is set by user id and the name follows the user. With no id,
+    /// a name sent back unchanged (one from before that matched no user) stays; anything else means nobody.
+    /// </summary>
+    private (string Id, string Name) Person(string? userId, string? sentName, string? savedId, string? savedName)
+    {
+        if (!string.IsNullOrEmpty(userId) && store.Users.FirstOrDefault(u => u.Id == userId) is { } user) return (user.Id, user.FullName);
+        return string.IsNullOrEmpty(userId) && !string.IsNullOrWhiteSpace(sentName) && sentName == savedName
+            ? (savedId ?? string.Empty, savedName)
+            : (string.Empty, string.Empty);
     }
 
     /// <summary>Same rules as PostgresSamSyncRepository.ApplyHotChangeAsync, kept in memory.</summary>
@@ -165,36 +189,6 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         return Task.FromResult<SnowAtlasSummary?>(SnowAtlasReader.Build(mine.Connections, latest));
     }
 
-    public Task<IReadOnlyList<AccountFieldListItem>> GetFieldListAsync(string category, CancellationToken ct = default)
-    {
-        lock (store.FieldLists)
-        {
-            var list = store.FieldLists.GetValueOrDefault(category) ?? [];
-            return Task.FromResult<IReadOnlyList<AccountFieldListItem>>(list.OrderBy(i => i.Name, StringComparer.OrdinalIgnoreCase).ToList());
-        }
-    }
-
-    public Task<AccountFieldListItem> AddFieldListItemAsync(string category, string name, string actorEmail, CancellationToken ct = default)
-    {
-        lock (store.FieldLists)
-        {
-            if (!store.FieldLists.TryGetValue(category, out var list)) store.FieldLists[category] = list = [];
-            var existing = list.FirstOrDefault(i => string.Equals(i.Name, name, StringComparison.OrdinalIgnoreCase));
-            if (existing is not null) return Task.FromResult(existing);
-            var item = new AccountFieldListItem { Id = $"fl-{Guid.NewGuid():N}"[..12], Name = name };
-            list.Add(item);
-            return Task.FromResult(item);
-        }
-    }
-
-    public Task<bool> RemoveFieldListItemAsync(string category, string id, string actorEmail, CancellationToken ct = default)
-    {
-        lock (store.FieldLists)
-        {
-            return Task.FromResult(store.FieldLists.TryGetValue(category, out var list) && list.RemoveAll(i => i.Id == id) > 0);
-        }
-    }
-
     public Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> GetOptionListsAsync(CancellationToken ct = default)
         => Task.FromResult(OptionLists.Seeded);
 
@@ -239,6 +233,9 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
     public Task<ConsultancyProject> CreateProjectAsync(ConsultancyProject project, string actorEmail, CancellationToken ct = default)
     {
         project.Id = string.IsNullOrWhiteSpace(project.Id) ? $"prj-{Guid.NewGuid():N}"[..12] : project.Id;
+        if (string.IsNullOrEmpty(project.ConsultantUserId))
+            project.ConsultantUserId = store.Users.FirstOrDefault(u => u.Email.Equals(actorEmail, StringComparison.OrdinalIgnoreCase))?.Id ?? string.Empty;
+        (project.ConsultantUserId, project.Consultant) = Person(project.ConsultantUserId, null, null, null);
         store.Projects.Insert(0, project);
         return Task.FromResult(project);
     }
@@ -248,6 +245,7 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         var idx = store.Projects.FindIndex(p => p.Id == id);
         if (idx < 0) return Task.FromResult<ConsultancyProject?>(null);
         updated.Id = id;
+        (updated.ConsultantUserId, updated.Consultant) = Person(updated.ConsultantUserId, null, null, null);
         store.Projects[idx] = updated;
         return Task.FromResult<ConsultancyProject?>(updated);
     }
@@ -261,6 +259,7 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
     public Task<ConsultancyTask> CreateTaskAsync(ConsultancyTask task, string actorEmail, CancellationToken ct = default)
     {
         task.Id = string.IsNullOrWhiteSpace(task.Id) ? $"tsk-{Guid.NewGuid():N}"[..12] : task.Id;
+        (task.AssignedUserId, task.AssignedTo) = Person(task.AssignedUserId, null, null, null);
         store.Tasks.Insert(0, task);
         return Task.FromResult(task);
     }
@@ -270,6 +269,7 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         var idx = store.Tasks.FindIndex(t => t.Id == id);
         if (idx < 0) return Task.FromResult<ConsultancyTask?>(null);
         updated.Id = id;
+        (updated.AssignedUserId, updated.AssignedTo) = Person(updated.AssignedUserId, null, null, null);
         store.Tasks[idx] = updated;
         return Task.FromResult<ConsultancyTask?>(updated);
     }
@@ -285,6 +285,9 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         document.Id = string.IsNullOrWhiteSpace(document.Id) ? $"doc-{Guid.NewGuid():N}"[..12] : document.Id;
         document.CustomFieldsJson = string.IsNullOrWhiteSpace(document.CustomFieldsJson) ? "{}" : document.CustomFieldsJson;
         document.FrozenSnapshotId = null;
+        if (string.IsNullOrEmpty(document.ConsultantUserId))
+            document.ConsultantUserId = store.Users.FirstOrDefault(u => u.Email.Equals(actorEmail, StringComparison.OrdinalIgnoreCase))?.Id ?? string.Empty;
+        (document.ConsultantUserId, document.Consultant) = Person(document.ConsultantUserId, null, null, null);
         DocumentContentMapper.NormalizeAliases(document);
         document.Content = DocumentContentMapper.FilterAllowed(document.Content);
         if (!string.IsNullOrWhiteSpace(document.AccountId) && string.IsNullOrWhiteSpace(document.AccountName))
@@ -320,6 +323,7 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
             updated.CustomFieldsJson = existing.CustomFieldsJson;
         }
         updated.FrozenSnapshotId = existing.FrozenSnapshotId;
+        (updated.ConsultantUserId, updated.Consultant) = Person(updated.ConsultantUserId, null, null, null);
         DocumentContentMapper.NormalizeAliases(updated);
         var content = new Dictionary<string, System.Text.Json.JsonElement>(existing.Content ?? [], StringComparer.Ordinal);
         foreach (var kv in DocumentContentMapper.FilterAllowed(updated.Content) ?? [])
@@ -518,6 +522,8 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         supportCase.ServiceNowId = string.Empty;
         supportCase.UpdatedOnSn = string.Empty;
         supportCase.LastUpdatedAt = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ");
+        (supportCase.AssignedUserId, supportCase.AssignedUser) = Person(supportCase.AssignedUserId, null, null, null);
+        supportCase.AssignedUserId = NullIfEmpty(supportCase.AssignedUserId);
         store.Cases.Insert(0, supportCase);
         return Task.FromResult(supportCase);
     }
@@ -535,6 +541,8 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         updated.ServiceNowId = existing.ServiceNowId;
         updated.UpdatedOnSn = existing.UpdatedOnSn;
         updated.CustomerReference = existing.CustomerReference;
+        (updated.AssignedUserId, updated.AssignedUser) = Person(updated.AssignedUserId, null, null, null);
+        updated.AssignedUserId = NullIfEmpty(updated.AssignedUserId);
         updated.ClosedAt = updated.State is "Closed" or "Resolved"
             ? (string.IsNullOrEmpty(existing.ClosedAt) ? DateTime.UtcNow.ToString("yyyy-MM-dd") : existing.ClosedAt)
             : existing.ClosedAt;
@@ -643,6 +651,9 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         activity.AuthorEmail = actorEmail;
         activity.AuthorName = store.Users.FirstOrDefault(u => u.Email.Equals(actorEmail, StringComparison.OrdinalIgnoreCase))?.FullName
             ?? actorEmail;
+        (activity.FollowUpOwnerUserId, activity.FollowUpOwner) = Person(activity.FollowUpOwnerUserId, null, null, null);
+        activity.FollowUpOwnerUserId = NullIfEmpty(activity.FollowUpOwnerUserId);
+        activity.FollowUpOwner = NullIfEmpty(activity.FollowUpOwner);
         store.Activities.Add(activity);
         return Task.FromResult<AccountActivity?>(activity);
     }
@@ -659,6 +670,9 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         activity.AccountId = current.AccountId;
         activity.AuthorEmail = current.AuthorEmail;
         activity.AuthorName = current.AuthorName;
+        (activity.FollowUpOwnerUserId, activity.FollowUpOwner) = Person(activity.FollowUpOwnerUserId, activity.FollowUpOwner, current.FollowUpOwnerUserId, current.FollowUpOwner);
+        activity.FollowUpOwnerUserId = NullIfEmpty(activity.FollowUpOwnerUserId);
+        activity.FollowUpOwner = NullIfEmpty(activity.FollowUpOwner);
         store.Activities[idx] = activity;
         return Task.FromResult<AccountActivity?>(activity);
     }

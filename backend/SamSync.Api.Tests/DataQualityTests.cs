@@ -96,6 +96,28 @@ public sealed class DataQualityTests(WebApplicationFactory<Program> factory)
                 new() { Id = "bad", AccountId = "gone", IsActive = true },
             ]));
 
+    // Issue #486: names typed before people came from the users, that db/098 matched to nobody
+    [Fact]
+    public void People_and_follow_up_owners_who_are_not_users()
+    {
+        Account[] accounts =
+        [
+            new() { Id = "clean", Name = "A", SamSupportOwner = "Ann", SamSupportOwnerUserId = "u1" },
+            new() { Id = "bad", Name = "B", ItxmSpecialist = "Typed Name" },
+            new() { Id = "gone", Name = "C", L3Escalation = "Typed Name", IsRetired = true },
+        ];
+        AccountActivity[] activities =
+        [
+            new() { Id = "linked", AccountId = "clean", FollowUpOwner = "Ann", FollowUpOwnerUserId = "u1" },
+            new() { Id = "typed", AccountId = "clean", FollowUpOwner = "Someone" },
+            new() { Id = "done", AccountId = "clean", FollowUpOwner = "Someone", FollowUpDone = true },
+            new() { Id = "none", AccountId = "bad" },
+        ];
+        var report = DataQuality.Run(accounts, [], [], [], [], Today, activities);
+        Assert.Equal(["bad"], report.Checks.Single(c => c.Key == "person-not-a-user").Items.Select(i => i.Id));
+        Assert.Equal(["typed"], report.Checks.Single(c => c.Key == "follow-up-owner-not-a-user").Items.Select(i => i.Id));
+    }
+
     [Theory]
     [InlineData("Admin", HttpStatusCode.OK)]
     [InlineData("Lead", HttpStatusCode.OK)]

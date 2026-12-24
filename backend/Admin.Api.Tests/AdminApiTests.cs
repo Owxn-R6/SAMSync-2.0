@@ -172,6 +172,22 @@ public sealed class AdminApiTests(WebApplicationFactory<Program> factory) : ICla
         Assert.Equal("", (string?)listed["subRole"]);
     }
 
+    // Issue #486: "Can be assigned to" is on unless an admin unticks it (owner decision), and it's saved and listed
+    [Fact]
+    public async Task Can_be_assigned_to_starts_on_and_round_trips()
+    {
+        var client = factory.CreateBrowserClient();
+        var created = await client.PostAsJsonAsync("/api/users", new { fullName = "Assign Test", email = "assign.test@example.com", role = "Consultant", isActive = true });
+        var user = (await created.Content.ReadFromJsonAsync<JsonObject>())!["user"]!;
+        Assert.True((bool)user["canBeAssigned"]!);
+        var id = (string?)user["id"];
+
+        var updated = await client.PutAsJsonAsync($"/api/users/{id}", new { fullName = "Assign Test", email = "assign.test@example.com", role = "Consultant", isActive = true, canBeAssigned = false });
+        Assert.False((bool)(await updated.Content.ReadFromJsonAsync<JsonObject>())!["canBeAssigned"]!);
+        var listed = (await client.GetFromJsonAsync<JsonArray>("/api/users"))!.First(u => (string?)u!["id"] == id)!;
+        Assert.False((bool)listed["canBeAssigned"]!);
+    }
+
     [Fact]
     public async Task Users_crud_and_impersonation_handoff_round_trip()
     {

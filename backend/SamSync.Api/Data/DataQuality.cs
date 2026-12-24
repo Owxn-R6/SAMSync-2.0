@@ -29,7 +29,8 @@ public static class DataQuality
         await repo.GetContactsAsync(ct),
         await repo.GetCasesAsync(ct: ct),
         await repo.GetMappingsAsync(ct),
-        DateOnly.FromDateTime(DateTime.UtcNow));
+        DateOnly.FromDateTime(DateTime.UtcNow),
+        await repo.GetActivitiesAsync(null, null, ct));
 
     public static DataQualityReport Run(
         IReadOnlyList<Account> accounts,
@@ -37,7 +38,8 @@ public static class DataQuality
         IReadOnlyList<AccountContact> contacts,
         IReadOnlyList<SupportCase> cases,
         IReadOnlyList<ServiceNowAccountMapping> mappings,
-        DateOnly today)
+        DateOnly today,
+        IReadOnlyList<AccountActivity>? activities = null)
     {
         var active = accounts.Where(a => !a.IsRetired).ToList();
         var activeById = active.ToDictionary(a => a.Id);
@@ -56,6 +58,8 @@ public static class DataQuality
             new(c.Id, $"{c.FullName} ({activeById[c.AccountId].Name})", $"/accounts/{c.AccountId}");
         DataQualityCheck Accounts(string key, string label, Func<Account, bool> fails) =>
             new(key, label, active.Where(fails).Select(OfAccount).ToList());
+        // Issue #486: a name typed before people were picked from the users, that matched nobody (db/098)
+        static bool NotAUser(string? name, string? userId) => !string.IsNullOrWhiteSpace(name) && string.IsNullOrEmpty(userId);
 
         return new DataQualityReport(
         [
@@ -81,6 +85,12 @@ public static class DataQuality
             new("mapping-pending", "ServiceNow accounts waiting to be mapped",
                 mappings.Where(m => m.Status == "Pending")
                     .Select(m => new DataQualityItem(m.Id, m.ServiceNowAccountName, "/mappings")).ToList()),
+            Accounts("person-not-a-user", "Accounts naming someone who isn't a Sync user",
+                a => NotAUser(a.SamSupportOwner, a.SamSupportOwnerUserId) || NotAUser(a.IntelligenceAnalyst, a.IntelligenceAnalystUserId)
+                    || NotAUser(a.L3Escalation, a.L3EscalationUserId) || NotAUser(a.ItxmSpecialist, a.ItxmSpecialistUserId)),
+            new("follow-up-owner-not-a-user", "Follow-ups owned by someone who isn't a Sync user",
+                (activities ?? []).Where(x => activeById.ContainsKey(x.AccountId) && !x.FollowUpDone && NotAUser(x.FollowUpOwner, x.FollowUpOwnerUserId))
+                    .Select(x => new DataQualityItem(x.Id, $"{x.FollowUpOwner} ({activeById[x.AccountId].Name})", $"/accounts/{x.AccountId}")).ToList()),
             new("retired-active-case", "Active cases on a retired account",
                 cases.Where(c => c.IsActive && retired.Contains(c.AccountId))
                     .Select(c => new DataQualityItem(c.Id, $"{c.CaseNumber} ({c.AccountName})", $"/cases/{c.Id}")).ToList()),
