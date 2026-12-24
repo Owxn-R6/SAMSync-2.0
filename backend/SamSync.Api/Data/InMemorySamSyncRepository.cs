@@ -131,6 +131,11 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         account.HotReason = null;
     }
 
+    public Task<IReadOnlyList<string>> GetAccountManagersAsync(CancellationToken ct = default)
+        => Task.FromResult<IReadOnlyList<string>>(store.Accounts
+            .Select(a => string.Join(' ', (a.AccountManager ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)))
+            .Where(n => n.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList());
+
     public Task<IReadOnlyList<HotCustomerPeriod>> GetHotHistoryAsync(CancellationToken ct = default)
     {
         var now = DateTimeOffset.UtcNow;

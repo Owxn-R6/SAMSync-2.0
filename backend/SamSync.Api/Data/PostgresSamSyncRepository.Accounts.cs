@@ -304,6 +304,9 @@ public sealed partial class PostgresSamSyncRepository
         account.HotReason = null;
     }
 
+    public async Task<IReadOnlyList<string>> GetAccountManagersAsync(CancellationToken ct = default)
+        => await db.Database.SqlQuery<string>($"SELECT name AS \"Value\" FROM shared.account_managers ORDER BY name_key").ToListAsync(ct);
+
     public async Task<IReadOnlyList<HotCustomerPeriod>> GetHotHistoryAsync(CancellationToken ct = default)
     {
         var periods = await db.HotCustomerPeriods.AsNoTracking().ToListAsync(ct);

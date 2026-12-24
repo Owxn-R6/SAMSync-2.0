@@ -88,6 +88,11 @@ public sealed class AccountsController(ISamSyncRepository repo) : ControllerBase
         return res is null ? NotFound() : Ok(res);
     }
 
+    /// <summary>Issue #489: the account manager names already in use, for the type-ahead. A new name is still allowed.</summary>
+    [HttpGet("account-managers")]
+    [Authorize(Policy = AuthorizationPolicies.AccountsRead)]
+    public async Task<ActionResult<IEnumerable<string>>> GetAccountManagers(CancellationToken ct) => Ok(await repo.GetAccountManagersAsync(ct));
+
     /// <summary>Every spell a customer was HOT, newest first, for the HOT Customers page.</summary>
     [HttpGet("hot-history")]
     [Authorize(Policy = AuthorizationPolicies.AccountsRead)]
