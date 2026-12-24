@@ -136,10 +136,7 @@ export const LoginPage: React.FC = () => {
       if (!res.ok) {
         throw new Error(body.error || 'Unable to submit password reset request.');
       }
-      setForgotResult(
-        body.message ||
-          'Automated reset emails are not connected yet. Sync Admins have been alerted to issue a temporary password.'
-      );
+      setForgotResult(body.message || 'If an account uses this email, we have sent it a link to choose a new password.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to submit password reset request.');
     } finally {
@@ -195,7 +192,7 @@ export const LoginPage: React.FC = () => {
   const subtitleText = mustChangePassword
     ? `Signed in as ${user?.email}. Choose a new personal password before entering the workspace. It works in Sync and ORBIT.`
     : view === 'forgot'
-      ? 'Enter your Softcat email address to alert an administrator for a temporary password reset.'
+      ? "Enter your work email. If it has a Sync account, we'll email it a link to choose a new password."
       : view === 'request'
         ? 'Submit your details for an Admin to review and provision your Sync account.'
         : 'Use your Softcat Sync credentials to access customer workspaces.';
@@ -410,14 +407,9 @@ export const LoginPage: React.FC = () => {
               </>
             ) : view === 'forgot' ? (
               <>
-                {forgotResult ? (
+                {forgotResult && (
                   <div className="alert-info" role="status">
                     {forgotResult}
-                  </div>
-                ) : (
-                  <div className="alert-info">
-                    Automated email delivery is not connected yet. Submitting alerts Sync Admins in the console so
-                    they can issue a temporary password for your account.
                   </div>
                 )}
 
@@ -439,7 +431,7 @@ export const LoginPage: React.FC = () => {
 
                   <button type="submit" className="btn btn-primary auth-submit" disabled={submitting}>
                     <Mail size={15} aria-hidden="true" />
-                    <span>{submitting ? 'Sending alert...' : 'Notify Admins for Password Reset'}</span>
+                    <span>{submitting ? 'Sending...' : 'Send me a reset link'}</span>
                   </button>
                 </form>
 

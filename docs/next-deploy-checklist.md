@@ -12,7 +12,7 @@ Set `$rg`, `$server` and `$db` as in [runbooks/README.md](runbooks/README.md#bef
 
 ## Database
 
-Scripts are forward-only and safe to run more than once. **063, 065, 068, 069, 070, 072, 073, 074 and 078 must run before the new images**: without 063, every case, note, HOT or document save fails.
+Scripts are forward-only and safe to run more than once. **063, 065, 068, 069, 070, 072, 073, 074, 078 and 083 must run before the new images**: without 063, every case, note, HOT or document save fails.
 
 | Script | Does | Note |
 |---|---|---|
@@ -27,6 +27,7 @@ Scripts are forward-only and safe to run more than once. **063, 065, 068, 069, 0
 | 073 | Snow Atlas licences as account products, where a device count came from, engine grants. **Clears device counts of exactly 1000 that nobody set**, on live and demo | Before images; step 3's restore point is the way back |
 | 074 | "Raised via" on cases, filled in for existing ones | Before images |
 | 078 | "Poll all now" runs and their progress | Before images |
+| 083 | `shared.password_links`: set-your-password and reset links ([account-emails.md](account-emails.md)) | Before images |
 
 - [ ] 4. Dry run, live then demo: `.\db\apply-db.ps1 -PostgresServerName $server -ResourceGroupName $rg -DryRun`, then again with `-Demo`. Expect exactly the scripts above as `Run`. Anything else: stop.
 - [ ] 5. Apply: `infra\deploy.ps1` with `-ApplyDatabase` does live and demo in step 6, or run the two commands without `-DryRun`.

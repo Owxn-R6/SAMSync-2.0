@@ -67,7 +67,7 @@ function signin() {
     <form id="signin" autocomplete="off" novalidate><h2 class="display">${h}</h2><p>${p}</p>${body}
       <div id="gerr" class="gerr" role="alert">${E(S.gmsg || '')}</div>
       <button class="btn" type="submit">${btn} ${ic('arrow')}</button>
-      ${g === 'in' ? '<div class="fine">Forgotten your password? Ask your ORBIT admin to reset it.</div>' : ''}${g === 'samsync' ? '<div class="fine">Forgotten your password? Ask your admin for a temporary one, then sign in here with it.</div>' : ''}${g === 'change' || g === 'samchange' ?'<button class="quit" type="button" data-pp="cancelgate">Back to sign in</button>' : ''}${IN_APP ? '<button class="quit" type="button" data-win="close">Quit ORBIT</button>' : ''}</form></div>`;
+      ${g === 'in' ? '<div class="fine">Forgotten your password? Ask your ORBIT admin to reset it.</div>' : ''}${g === 'samsync' ? '<div class="fine">Forgotten your password? Use Forgot password on the Sync sign-in page. Your new password works here too.</div>' : ''}${g === 'change' || g === 'samchange' ?'<button class="quit" type="button" data-pp="cancelgate">Back to sign in</button>' : ''}${IN_APP ? '<button class="quit" type="button" data-win="close">Quit ORBIT</button>' : ''}</form></div>`;
 }
 const val = (id) => document.getElementById(id)?.value || '';
 const twice = () => (val('p') !== val('p2') ? "Those two passwords don't match." : '');
