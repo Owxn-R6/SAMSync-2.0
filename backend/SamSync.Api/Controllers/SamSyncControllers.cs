@@ -227,7 +227,7 @@ public sealed class RenewalsController(ISamSyncRepository repo) : ControllerBase
     {
         if (string.IsNullOrEmpty(ownerUserId)) return;
         if (!(await repo.GetUsersAsync(ct)).Any(u => u.Id == ownerUserId))
-            errors[nameof(AccountRenewal.OwnerUserId)] = ["OwnerUserId must be a SAMSync user."];
+            errors[nameof(AccountRenewal.OwnerUserId)] = ["OwnerUserId must be a Sync user."];
     }
 
     [HttpGet]

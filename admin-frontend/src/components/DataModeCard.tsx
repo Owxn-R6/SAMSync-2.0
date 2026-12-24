@@ -28,8 +28,8 @@ export const DataModeCard: React.FC = () => {
   const switchTo = async (mode: 'live' | 'demo') => {
     const message =
       mode === 'demo'
-        ? 'Switch SAMSync and ORBIT to DEMO data for everyone? Users will see made-up customers until you switch back.'
-        : 'Switch SAMSync and ORBIT back to LIVE data for everyone?';
+        ? 'Switch Sync and ORBIT to DEMO data for everyone? Users will see made-up customers until you switch back.'
+        : 'Switch Sync and ORBIT back to LIVE data for everyone?';
     if (!window.confirm(message)) return;
     setSaving(true);
     setError('');
@@ -47,10 +47,10 @@ export const DataModeCard: React.FC = () => {
   return (
     <div className="card" style={{ marginBottom: 16 }}>
       <div className="card-header" style={{ marginBottom: 8 }}>
-        <h2 className="card-title">Data shown in SAMSync and ORBIT</h2>
+        <h2 className="card-title">Data shown in Sync and ORBIT</h2>
         {state && (
           <span className={`pill ${mode === 'live' ? 'pill-green' : mode === 'demo' ? 'pill-amber' : 'pill-red'}`}>
-            {mode === 'live' ? 'Live data' : mode === 'demo' ? 'Demo data' : 'Not set: SAMSync and ORBIT show nothing'}
+            {mode === 'live' ? 'Live data' : mode === 'demo' ? 'Demo data' : 'Not set: Sync and ORBIT show nothing'}
           </span>
         )}
       </div>

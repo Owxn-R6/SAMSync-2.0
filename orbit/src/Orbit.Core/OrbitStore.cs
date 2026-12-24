@@ -184,7 +184,7 @@ public class OrbitStore
         }
 
         if (!Bool(me, "admin")) throw new Refused("denied", "Only an ORBIT admin can do that.");
-        if (Console && (op == "people" || op == "person" || op == "active")) throw new Refused("denied", "People are managed in the admin console, for SAMSync and ORBIT together.");
+        if (Console && (op == "people" || op == "person" || op == "active")) throw new Refused("denied", "People are managed in the admin console, for Sync and ORBIT together.");
         if (op == "people") { a["people"] = People.Select(Public).ToList(); return; }
         if (op == "person") { SavePerson(me, q, a); return; }
         if (op == "reset") { Reset(me, q, a); return; }
@@ -209,7 +209,7 @@ public class OrbitStore
         Open(p, a);
     }
 
-    string Whose { get { return outside == "samsync" ? "SAMSync" : "Microsoft"; } }
+    string Whose { get { return outside == "samsync" ? "Sync" : "Microsoft"; } }
 
     // Microsoft or SAMSync has already checked who this is. With SAMSync, anybody active in the admin console may come in.
     // With Microsoft, ORBIT decides: an admin adds their email, and the first time they arrive

@@ -187,7 +187,7 @@ public sealed class DemoFallbackPdfRenderer(ILogger<DemoFallbackPdfRenderer> log
         ct.ThrowIfCancellationRequested();
         logger.LogInformation("PDF_RENDERER_URL is unset; generating deterministic Demo fallback PDF stub ({TocCount} sections).", bundle.TocEntries.Count);
 
-        var summaryLine = $"SAMSync / ORBIT Demo PDF ({bundle.TocEntries.Count} section(s), {bundle.IndexHtml.Length} chars HTML)";
+        var summaryLine = $"Sync / ORBIT Demo PDF ({bundle.TocEntries.Count} section(s), {bundle.IndexHtml.Length} chars HTML)";
         var escaped = summaryLine
             .Replace("\\", "\\\\", StringComparison.Ordinal)
             .Replace("(", "\\(", StringComparison.Ordinal)

@@ -1,23 +1,23 @@
-# SAMSync 2.0 + ORBIT
+# Sync + ORBIT
 
 One repository for two internal web apps that share a PostgreSQL database and are hosted in Azure:
 
-- **SAMSync 2.0** replaces the `new_SAMSync` Power Platform app. It covers accounts, cases, projects, renewals and documents for the SAM teams.
+- **Sync** replaces the `new_SAMSync` Power Platform app. It was called SAMSync until December 2026, and its code, web addresses and database still are. It covers accounts, cases, projects, renewals and documents for the SAM teams.
 - **ORBIT** covers customer health, cases and projects across the SAM teams. It has a Windows desktop version and an Azure web version. See [`orbit/README.md`](orbit/README.md).
 
-SAMSync covers accounts with ORBIT's health score and SAMSync's own warning signs, a Mine / Team home page, renewals, HOT customers, cases with analytics, consultancy projects and tasks, documents with review and versions, an activity log and customer timeline, and data quality checks. It works on phones and tablets. The Admin console manages users, API clients, connections, automation, pages, documents, the audit log and the in-app documentation (**Docs**), which has the change list, roles and permissions, architecture and runbooks.
+Sync covers accounts with ORBIT's health score and Sync's own warning signs, a Mine / Team home page, renewals, HOT customers, cases with analytics, consultancy projects and tasks, documents with review and versions, an activity log and customer timeline, and data quality checks. It works on phones and tablets. The Admin console manages users, API clients, connections, automation, pages, documents, the audit log and the in-app documentation (**Docs**), which has the change list, roles and permissions, architecture and runbooks.
 
 ## What's here
 
 | Folder | What it is |
 |---|---|
-| `frontend/` | SAMSync web app (React 18, TypeScript, Vite). Falls back to built-in sample data when the API isn't running |
+| `frontend/` | Sync web app (React 18, TypeScript, Vite). Falls back to built-in sample data when the API isn't running |
 | `admin-frontend/` | Admin console pages (React, Vite). Built into the `Admin.Api` image |
-| `backend/SamSync.Api` | SAMSync REST API (ASP.NET Core) with six roles: Admin, Lead, Consultant, Support, CJT, ReadOnly |
+| `backend/SamSync.Api` | Sync REST API (ASP.NET Core) with six roles: Admin, Lead, Consultant, Support, CJT, ReadOnly |
 | `backend/Admin.Api` | Admin console API: users and access requests, API clients, connections, automation rules, pages, audit log and Document Studio |
 | `backend/SamSync.Automation` | Background worker for scheduled automation rules and connector syncs |
 | `backend/SamSync.Notifications` | Background worker that sends notifications from the outbox |
-| `backend/SamSyncOrbit.SharedData` | EF Core `PlatformDbContext` and password rules, shared by SAMSync and ORBIT |
+| `backend/SamSyncOrbit.SharedData` | EF Core `PlatformDbContext` and password rules, shared by Sync and ORBIT |
 | `backend/SamSyncOrbit.Connectors` | Connectors for ServiceNow, Snow SLM, Aternity and generic OAuth2 REST, with secret storage and outbound URL checks |
 | `backend/SamSyncOrbit.SnowAtlas` | Snow Atlas health connector for the automation engine. It compiles ORBIT's own `Orbit.Core` Snow Atlas and health score files, so a change to those files affects both apps |
 | `backend/SamSync.FlexeraCases` | Scheduled job that brings in Flexera Community cases and release notes |
@@ -35,10 +35,10 @@ Further reading: [`ORBIT_INTEGRATION_GUIDE.md`](ORBIT_INTEGRATION_GUIDE.md) for 
 You need the [.NET 10 SDK](https://dotnet.microsoft.com/download) and Node.js 22.19 or later.
 
 ```powershell
-# SAMSync API on http://localhost:5000
+# Sync API on http://localhost:5000
 dotnet run --project backend/SamSync.Api
 
-# SAMSync web app on http://localhost:5173 (proxies /api to :5000)
+# Sync web app on http://localhost:5173 (proxies /api to :5000)
 cd frontend
 npm.cmd install
 npm.cmd run dev
@@ -48,7 +48,7 @@ dotnet run --project backend/Admin.Api
 cd admin-frontend; npm.cmd install; npm.cmd run dev
 ```
 
-If the API isn't running, the SAMSync web app switches to **Local Demo Mode** and uses sample data. Without a database, `SamSync.Api` uses header-based dev sign-in. Both APIs only start that way in Development (set by their `launchSettings.json`) and refuse to start anywhere else, including Azure. Swagger is available when `ENABLE_SWAGGER=true`.
+If the API isn't running, the Sync web app switches to **Local Demo Mode** and uses sample data. Without a database, `SamSync.Api` uses header-based dev sign-in. Both APIs only start that way in Development (set by their `launchSettings.json`) and refuse to start anywhere else, including Azure. Swagger is available when `ENABLE_SWAGGER=true`.
 
 On Windows, use `npm.cmd` if PowerShell blocks `npm.ps1`.
 
@@ -72,9 +72,9 @@ To build and test ORBIT, run `orbit/build.ps1` on Windows. See [`orbit/README.md
 ## CI and deployment
 
 - **`samsync-ci.yml`** runs on every pull request. It runs the .NET build and tests, lint, tests and build for both frontends, and a Bicep lint and build of `infra/`.
-- **`build-containers.yml`** runs on a schedule (08:00, 12:00 and 16:00 UTC) or by hand, not on each push, so a merge is published at the next slot. It runs the checks above, then pushes the SAMSync images (`samsync-api`, `-notifications`, `-automation`, `-site`, `-admin`) to GHCR.
+- **`build-containers.yml`** runs on a schedule (08:00, 12:00 and 16:00 UTC) or by hand, not on each push, so a merge is published at the next slot. It runs the checks above, then pushes the Sync images (`samsync-api`, `-notifications`, `-automation`, `-site`, `-admin`) to GHCR.
 - **`security-scan.yml`** runs CodeQL and Trivy scans.
-- **`e2e.yml`** runs browser smoke tests of SAMSync and the Admin console on every pull request. See [`tests/e2e/README.md`](tests/e2e/README.md).
+- **`e2e.yml`** runs browser smoke tests of Sync and the Admin console on every pull request. See [`tests/e2e/README.md`](tests/e2e/README.md).
 - **`orbit-build.yml`** builds and tests ORBIT and scans for files that must never be committed on every pull request, and publishes `orbit-api` and `orbit-site` on the same schedule as `build-containers.yml`.
-- Nothing deploys automatically. Deploy in this order: new database scripts (live, then demo), any new settings (`AUTH_SIGNING_KEY`, 32 or more characters, is required), then the new images. A new database also needs `Bootstrap__AdminEmails` on the SAMSync API to create its first admins.
+- Nothing deploys automatically. Deploy in this order: new database scripts (live, then demo), any new settings (`AUTH_SIGNING_KEY`, 32 or more characters, is required), then the new images. A new database also needs `Bootstrap__AdminEmails` on the Sync API to create its first admins.
 - To go live, someone runs `infra/deploy.ps1 -Environment dev -ImageTag sha-<commit>`. It previews only; add `-ApplyDatabase -Apply` to release. It prints the rollback command. See [`infra/README_AZURE_DEV.md`](infra/README_AZURE_DEV.md).

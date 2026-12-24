@@ -44,11 +44,11 @@ export const TopologyDiagram: React.FC<TopologyDiagramProps> = ({
   const nodes: NodePos[] = [
     // Zone 1: External HTTPS Ingress (x=22)
     { id: 'ca-admin', title: 'ca-admin-dev', subtitle: 'Admin UI + API (:8080)', x: 24, y: 54, w: 196, h: 66, statusColor: adminColor },
-    { id: 'ca-samsync-site', title: 'ca-samsync-site', subtitle: 'SAMSync Web Proxy (:8080)', x: 24, y: 138, w: 196, h: 66, statusColor: health?.samsyncSiteUrl ? 'var(--green-fg)' : 'var(--muted)' },
+    { id: 'ca-samsync-site', title: 'ca-samsync-site', subtitle: 'Sync Web Proxy (:8080)', x: 24, y: 138, w: 196, h: 66, statusColor: health?.samsyncSiteUrl ? 'var(--green-fg)' : 'var(--muted)' },
     { id: 'ca-orbit-site', title: 'ca-orbit-site', subtitle: 'ORBIT Web Proxy (:8080)', x: 24, y: 222, w: 196, h: 66, statusColor: health?.orbitSiteUrl ? 'var(--green-fg)' : 'var(--muted)' },
 
     // Zone 2: Internal ACA Mesh (x=270)
-    { id: 'ca-samsync-api', title: 'ca-samsync-api', subtitle: 'SAMSync Core API (Internal)', x: 274, y: 138, w: 204, h: 66, statusColor: dbColor },
+    { id: 'ca-samsync-api', title: 'ca-samsync-api', subtitle: 'Sync Core API (Internal)', x: 274, y: 138, w: 204, h: 66, statusColor: dbColor },
     { id: 'ca-orbit-api', title: 'ca-orbit-api', subtitle: 'ORBIT Read/Write API (Internal)', x: 274, y: 222, w: 204, h: 66, statusColor: dbColor },
     { id: 'ca-auto-engine', title: 'ca-auto-engine', subtitle: 'Connectors & Test (:8080)', x: 274, y: 54, w: 204, h: 66, statusColor: autoColor },
     { id: 'ca-notify-engine', title: 'ca-notify-engine', subtitle: 'Alerts & Escalations (Internal)', x: 274, y: 306, w: 204, h: 66, statusColor: notifyColor },
@@ -201,7 +201,7 @@ export const TopologyDiagram: React.FC<TopologyDiagramProps> = ({
           • Only ca-admin writes secrets; engines and cases job read them
         </text>
         <text x="534" y="426" fill="var(--muted)" fontSize="10.5">
-          • SAMSync &amp; ORBIT see no secrets; ORBIT talks only to PostgreSQL
+          • Sync &amp; ORBIT see no secrets; ORBIT talks only to PostgreSQL
         </text>
         <text x="534" y="444" fill="var(--muted)" fontSize="10.5">
           • job-connector-poller wakes the engine every 5 minutes
@@ -415,7 +415,7 @@ export const ConnectorSyncDiagram: React.FC = () => (
       </text>
 
       <rect x="20" y="172" width="194" height="86" rx="10" fill="var(--surface)" stroke="var(--border-strong)" />
-      <text x="32" y="198" fill="var(--text)" fontSize="12" fontWeight="600">1. SAMSync / ORBIT Enqueue</text>
+      <text x="32" y="198" fill="var(--text)" fontSize="12" fontWeight="600">1. Sync / ORBIT Enqueue</text>
       <text x="32" y="216" fill="var(--text-secondary)" fontSize="10.5">IOutboundSyncDispatcher</text>
       <text x="32" y="233" fill="var(--muted)" fontSize="10">idempotency_key prevents dupes</text>
 

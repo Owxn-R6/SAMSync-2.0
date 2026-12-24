@@ -31,7 +31,7 @@ public sealed partial class PostgresSamSyncRepository
                 Id = n.Id.ToString(),
                 EntityType = n.EntityType,
                 EntityId = n.EntityId.ToString(),
-                AuthorName = author?.FullName ?? (n.SourceApp == "automation" ? "Automation rule" : "SAMSync User"),
+                AuthorName = author?.FullName ?? (n.SourceApp == "automation" ? "Automation rule" : "Sync User"),
                 AuthorRole = author?.AppRole ?? "ReadOnly",
                 Body = n.Body,
                 CreatedAt = NoteTime(n.CreatedAt),
@@ -72,13 +72,13 @@ public sealed partial class PostgresSamSyncRepository
         {
             // work_notes, never comments: ServiceNow shows comments to the customer
             await RecordServiceNowAsync(linked, "Update", $"samsync:case:{linked.Id:N}:note:{id:N}",
-                new() { ["work_notes"] = $"{actor?.FullName ?? "SAMSync user"} (SAMSync): {note.Body}" }, ct);
+                new() { ["work_notes"] = $"{actor?.FullName ?? "Sync user"} (Sync): {note.Body}" }, ct);
         }
 
         note.Id = id.ToString();
         note.CreatedAt = NoteTime(now);
         // Same author as GetNotesAsync will show on reload.
-        note.AuthorName = actor?.FullName ?? "SAMSync User";
+        note.AuthorName = actor?.FullName ?? "Sync User";
         note.AuthorRole = actor?.AppRole ?? "ReadOnly";
         return note;
     }

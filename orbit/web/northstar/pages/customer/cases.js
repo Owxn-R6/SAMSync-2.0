@@ -29,11 +29,11 @@ function casesCard(c, i) {
     <section class="card reveal" style="--i:${i + 1}"><div class="card-h"><span class="tdot" style="background:#ff8a3d"></span><h3>Flexera cases</h3><small>${fx.length} open</small></div><div class="cases">${fx.map((k) => `<div class="case"><div class="t"><b>Flexera #${k.id}</b> ${E(k.title)}<small>${E(k.state)} · ${k.age}</small></div></div>`).join('') || '<div class="case"><small>No open Flexera cases</small></div>'}</div></section>`;
 }
 
-/* A SAMSync customer's open cases, as SAMSync has them: ServiceNow's (the admin console's ServiceNow sync) and Flexera's (the Flexera case job).
-   They come with SAMSync's customers every 5 minutes (src\Orbit.Web\SamSyncCustomers.cs). Each one opens in a new tab: see ssCaseLink */
+/* A Sync customer's open cases, as Sync has them: ServiceNow's (the admin console's ServiceNow sync) and Flexera's (the Flexera case job).
+   They come with Sync's customers every 5 minutes (src\Orbit.Web\SamSyncCustomers.cs). Each one opens in a new tab: see ssCaseLink */
 const casePri = (p) => { const m = /^(\d)/.exec(p || ''); return m ? +m[1] : 9; };
-// A ServiceNow case opens in ServiceNow itself. Flexera's cases, and any whose ServiceNow address isn't known, open in SAMSync
-function ssCaseLink(k, text) { const sn = /^https:\/\//.test(k.url || ''), h = sn ? k.url : samsyncCase(k.id); return h ? `<a href="${E(h)}" target="_blank" rel="noopener noreferrer" title="Opens this case in ${sn ? 'ServiceNow' : 'SAMSync'}, in a new tab">${text}</a>` : text; }
+// A ServiceNow case opens in ServiceNow itself. Flexera's cases, and any whose ServiceNow address isn't known, open in Sync
+function ssCaseLink(k, text) { const sn = /^https:\/\//.test(k.url || ''), h = sn ? k.url : samsyncCase(k.id); return h ? `<a href="${E(h)}" target="_blank" rel="noopener noreferrer" title="Opens this case in ${sn ? 'ServiceNow' : 'Sync'}, in a new tab">${text}</a>` : text; }
 // Each case shows only what the team asked for: number and title, state and who has it, when it was updated, and the Flexera case it's waiting on.
 // Priority isn't shown, but the most urgent still come first
 function ssCaseRow(k, vendor) {
@@ -44,7 +44,7 @@ function ssCaseRow(k, vendor) {
 function ssCasesCard(c, i) {
   const shared = casesShared(), sn = ssOpenSn(c).sort((a, b) => casePri(a.priority) - casePri(b.priority) || (b.updated || '').localeCompare(a.updated || ''));
   const fx = c.ss.vcases || [], read = SAMFEED.at ? ` · read ${ago(SAMFEED.at)}` : '';
-  const none = (what) => `<div class="case"><small>${shared ? `No open ${what} cases in SAMSync` : "SAMSync's cases aren't shared with ORBIT yet"}</small></div>`;
+  const none = (what) => `<div class="case"><small>${shared ? `No open ${what} cases in Sync` : "Sync's cases aren't shared with ORBIT yet"}</small></div>`;
   return `<section class="card reveal" style="--i:${i}"><div class="card-h"><span class="tdot" style="background:#62d84e"></span><h3>ServiceNow cases</h3><small>${shared ? `${sn.length} open${read}` : 'not shared yet'}</small></div>
     <div class="cases">${sn.map((k) => ssCaseRow(k, false)).join('') || none('ServiceNow')}</div>${doneCases(c)}</section>
     <section class="card reveal" style="--i:${i + 1}"><div class="card-h"><span class="tdot" style="background:#ff8a3d"></span><h3>Flexera cases</h3><small>${shared ? `${fx.length} open` : 'not shared yet'}</small></div>

@@ -153,7 +153,7 @@ public sealed partial class PostgresSamSyncRepository
             name = account.Name,
             recipientUserId = actor?.Id,
             title = "New Account Created",
-            message = $"Account '{account.Name}' was added in SAMSync 2.0.",
+            message = $"Account '{account.Name}' was added in Sync.",
             deepLinkUrl = $"/accounts/{id}"
         }, ct: ct);
         await db.SaveChangesAsync(ct);

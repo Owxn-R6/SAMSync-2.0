@@ -166,7 +166,7 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
   };
 
   const handleArchive = async (u: AdminUser) => {
-    if (!window.confirm(`Archive ${u.fullName}? They will lose access to both SAMSync and ORBIT.`)) return;
+    if (!window.confirm(`Archive ${u.fullName}? They will lose access to both Sync and ORBIT.`)) return;
     try {
       await adminApi.del(`/api/users/${u.id}`);
       onToast(`Archived ${u.fullName}`);
@@ -248,7 +248,7 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
       <div className="page-header">
         <div>
           <h1>Users &amp; Access</h1>
-          <p>One staff list for both SAMSync 2.0 and ORBIT.</p>
+          <p>One staff list for both Sync and ORBIT.</p>
         </div>
         <button type="button" className="btn btn-primary" onClick={openCreate}>
           <UserPlus size={15} />
@@ -363,10 +363,10 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
                             className="btn btn-sm"
                             disabled={cannotImpersonate}
                             onClick={() => void launchImpersonation(u, 'samsync')}
-                            title={isSelf ? 'Cannot impersonate self' : 'Launch SAMSync as this user'}
+                            title={isSelf ? 'Cannot impersonate self' : 'Launch Sync as this user'}
                           >
                             <UserCheck size={12} />
-                            <span>SAMSync</span>
+                            <span>Sync</span>
                           </button>
                           <button
                             type="button"
@@ -511,7 +511,7 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
               <thead>
                 <tr>
                   <th>Role</th>
-                  <th>SAMSync 2.0 Scope</th>
+                  <th>Sync Scope</th>
                   <th>ORBIT Scope</th>
                   <th>Platform Admin Console</th>
                 </tr>

@@ -12,7 +12,7 @@ const P_SRC = [
   ['xensam', 'Xensam', 'Software and licences', '#F0569A', 1],
   ['aternity', 'Riverbed Aternity', 'Devices, apps and DEX', '#20c4b5', 1],
   ['snow', 'ServiceNow', 'Customer cases', '#62d84e'],
-  ['samsync', 'SAMSync', 'Projects, sign-off and cases', '#A06BFF'],
+  ['samsync', 'Sync', 'Projects, sign-off and cases', '#A06BFF'],
 ];
 // What each team's boxes say is in that team's own team.js
 const P_TEAM = TEAMS.map((T) => [T.k, T.n, T.how.line, T.how.feeds]);
@@ -26,13 +26,13 @@ const pNow = (k) => { const [n, w] = P_NOW[k] ? P_NOW[k]() : [0]; return n ? `<s
 const P_GLOW = '<i class="gl" aria-hidden="true"></i>';   // lights up when a light gets there
 function platform() {
   const tc = (k) => TEAMS.find((x) => x.k === k).c;
-  return `<div class="ph reveal"><div><h1 class="display">How ORBIT works</h1><p>Every source feeds one engine, each team gets just what it needs, and their work feeds back into SAMSync. Point at any of them to follow it. Dashed means coming.</p></div></div>
+  return `<div class="ph reveal"><div><h1 class="display">How ORBIT works</h1><p>Every source feeds one engine, each team gets just what it needs, and their work feeds back into Sync. Point at any of them to follow it. Dashed means coming.</p></div></div>
     <div class="flowwrap reveal" style="--i:1"><div class="flow four" id="flow"><svg class="wires" id="wires" aria-hidden="true"><defs><linearGradient id="wireGrad" x1="0" x2="1"><stop offset="0" stop-color="#F06BC8"/><stop offset="1" stop-color="#A06BFF"/></linearGradient></defs></svg><div class="lights" id="lights" aria-hidden="true"></div>
       <div class="col" id="srccol"><h5>Platforms<small>implemented by SAM Technical</small></h5>${P_SRC.map((s) => `${s[0] === P_OWN[0] ? '<h5 class="own">Softcat systems</h5>' : ''}<div class="node ${s[4] ? 'soon' : ''}" style="--tc:${s[3]}" data-src="${s[0]}">${s[4] ? '' : P_GLOW}<span class="sw" style="background:${s[3]}"></span><div><b>${s[1]}</b><small>${s[2]}</small></div>${s[4] ? '' : pNow(s[0])}</div>`).join('')}</div>
       <div class="col"><h5>The engine</h5><div class="engine" id="engine">${P_GLOW}<div class="hd">${wm(true)}</div>${P_STAGE.map((s, i) => `<div class="stage">${P_GLOW}<span class="num">${i + 1}</span><div><b>${s[0]}</b><small>${s[1]}</small></div></div>`).join('')}</div></div>
       <div class="col"><h5>Teams<small>click to open</small></h5>${P_TEAM.map((t) => `<button class="node team" style="--tc:${tc(t[0])}" data-team="${t[0]}" data-team-go="${t[0]}">${P_GLOW}<span class="tdot" style="--c:${tc(t[0])}"></span><div><b>${t[1]}</b><small>${t[2]}</small></div></button>`).join('')}</div>
       <div class="col"><h5>What they do</h5>${P_TEAM.map((t) => `<div class="node out" style="--tc:${tc(t[0])}" data-out="${t[0]}">${P_GLOW}<div><b>${P_NEXT[t[0]][0]}</b><small>${P_NEXT[t[0]][1]}</small></div></div>`).join('')}</div>
-      <div class="again" id="again">${P_GLOW}<b>Feeds back into SAMSync</b><small>project steps, sign-off and the stage each one is at</small></div>
+      <div class="again" id="again">${P_GLOW}<b>Feeds back into Sync</b><small>project steps, sign-off and the stage each one is at</small></div>
     </div></div>
     <div class="equation reveal" style="--i:3"><div class="term"><b>What people use</b></div><span class="op">+</span><div class="term"><b>What they own</b></div><span class="op">+</span><div class="term"><b>What it costs</b></div><span class="op">=</span><div class="term"><b class="grad-text">The picture no single tool gives</b></div></div>`;
 }
@@ -67,7 +67,8 @@ function flowSteps(d, ms) {
   return ms < FLOW_MS ? [...out, { ...out[n], offset: 1 }] : out;
 }
 let FLOWING = [], flowFrom = 0;   // every light and glow that's running, and when this turn of the picture began, so a page that refreshes itself carries on from where it was
-const flowStill = () => !lightGL || lightStill(), flowStop = () => { FLOWING.forEach((a) => a.cancel()); FLOWING = []; };
+// Never on a PC without a graphics chip (lightSoft), even after play: dozens of lights would load the processor (#430)
+const flowStill = () => !lightGL || lightSoft || lightStill(), flowStop = () => { FLOWING.forEach((a) => a.cancel()); FLOWING = []; };
 // Starts every light. ways: the lines they follow (drawFlows works them out)
 function flowRun(flow, ways) {
   const box = document.getElementById('lights'), plan = flowPlan(P_SRC, P_TEAM); flowStop(); box.textContent = ''; if (flowStill()) return;

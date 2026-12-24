@@ -171,7 +171,7 @@ public static class WeeklyDigest
     public static (string Text, string Html) Render(OwnerDigest digest, string? siteUrl)
     {
         var root = siteUrl?.Trim().TrimEnd('/') ?? string.Empty;
-        const string optOut = "To stop this email, untick \"Weekly digest\" under notification preferences in SAMSync.";
+        const string optOut = "To stop this email, untick \"Weekly digest\" under notification preferences in Sync.";
         var text = new StringBuilder();
         var html = new StringBuilder("<!doctype html><html><body style=\"font-family:Arial,sans-serif;font-size:14px\">");
         foreach (var section in digest.Sections)

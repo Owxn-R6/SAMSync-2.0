@@ -147,7 +147,7 @@ export const PageStudioPage: React.FC<PageStudioPageProps> = ({ onToast }) => {
       <div className="page-header">
         <div>
           <h1>Page Studio</h1>
-          <p>Add banners, change page titles and create custom pages for SAMSync 2.0 and ORBIT.</p>
+          <p>Add banners, change page titles and create custom pages for Sync and ORBIT.</p>
         </div>
         <div style={{ display: 'flex', gap: 6 }}>
           <button
@@ -155,7 +155,7 @@ export const PageStudioPage: React.FC<PageStudioPageProps> = ({ onToast }) => {
             className={`btn ${appKey === 'samsync' ? 'btn-primary' : ''}`}
             onClick={() => setAppKey('samsync')}
           >
-            SAMSync 2.0
+            Sync
           </button>
           <button
             type="button"

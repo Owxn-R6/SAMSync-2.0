@@ -4,6 +4,12 @@ import type { Plugin } from 'vite';
 
 const dbDir = fileURLToPath(new URL('../db/', import.meta.url));
 
+/**
+ * Scripts from before 23 Dec 2026 call Sync by its old name, SAMSync, and one that has run is never edited. So the new name goes in
+ * as they're read, except in a file name (SAMSync_…, SAMSync.Api) and the value saved on a case (SAMSync | ORBIT | …).
+ */
+const calledSync = (text: string) => text.replace(/\bSAMSync(?: 2\.0)?\b(?!\.Api| \|)/g, 'Sync');
+
 /** The first paragraph of the script's opening `--` comment, without the rules and file name line. */
 export function headerSummary(sql: string): string {
   const words: string[] = [];
@@ -13,7 +19,7 @@ export function headerSummary(sql: string): string {
     if (text && !/^=+$/.test(text)) words.push(text);
     else if (words.length) break;
   }
-  return words.join(' ');
+  return calledSync(words.join(' '));
 }
 
 /** `virtual:db-scripts`: each db/*.sql file and its summary. Only those go in the bundle, not the SQL. */

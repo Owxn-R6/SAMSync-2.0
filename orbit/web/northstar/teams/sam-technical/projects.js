@@ -27,7 +27,7 @@ applyAlign();
 // SAMSync customers are made with newCust too (added: true), so for them only an open project counts, or every one without a reading would be "In setup"
 const inSetup = (c) => !c.th && (!!projOf(c) || (!!c.added && !c.ss));
 // A SAMSync project has no tasks here, only its status there
-const nextTask = (p) => p.wait || (p.tasks ? `Next: ${p.tasks[p.done].toLowerCase()}` : `${p.status || 'Open'} in SAMSync`);
+const nextTask = (p) => p.wait || (p.tasks ? `Next: ${p.tasks[p.done].toLowerCase()}` : `${p.status || 'Open'} in Sync`);
 const stage = (p) => (p.tasks ? `${p.done} of ${p.tasks.length} done` : p.status || 'Open');
 const toGo = (p) => (p.tasks ? p.tasks.length - p.done : 0);   // tasks left, for closest-to-finishing-first
 /* ============================================================ CONSULTANCY PROJECTS: the consultants' own page, under SAM Technical in the menu.
@@ -43,7 +43,7 @@ function implList() {
     ${shut.length ? `<section class="wsec"><h3>Signed off<em>${shut.length}</em><small>closed, and being checked like every other customer</small></h3><div class="card wcard">${shut.map(row).join('')}</div></section>` : ''}`;
 }
 function implPage(T) {
-  return `<div class="teampage" style="--tc:${T.c}">${menuHead(T, 'impl', BESIDE_SAMSYNC ? 'What your consultants are working on in SAMSync' : "What your consultants are working on in SAMSync · sample until it's connected")}
+  return `<div class="teampage" style="--tc:${T.c}">${menuHead(T, 'impl', BESIDE_SAMSYNC ? 'What your consultants are working on in Sync' : "What your consultants are working on in Sync · sample until it's connected")}
     <div class="tthead"><div class="seg mini reveal" style="--i:1"><button data-pm="" class="${S.pm ? '' : 'on'}">Everyone</button><button data-pm="1" class="${S.pm ? 'on' : ''}">Just mine</button></div></div>
     <div id="ilist" class="reveal" style="--i:2">${implList()}</div></div>`;
 }

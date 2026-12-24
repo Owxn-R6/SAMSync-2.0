@@ -23,6 +23,10 @@ export interface EscalationRow {
   state: string;
 }
 
+// A HOT customer's source is saved as SAMSync (rules match on it); people read the new name
+const SHOWN_SOURCE: Record<string, string> = { SAMSync: 'Sync' };
+const shownSource = (r: EscalationRow) => SHOWN_SOURCE[r.source] ?? r.source;
+
 interface EscalationData {
   thresholds: { caseStaleDays: number; hotNoteDays: number; escalateAfterDays: number };
   items: EscalationRow[];
@@ -33,7 +37,7 @@ const COLUMNS: TableColumn<EscalationRow>[] = [
   { key: 'account', label: 'Customer', value: (r) => r.accountName },
   { key: 'item', label: 'Item', value: (r) => r.title },
   { key: 'priority', label: 'Priority', value: (r) => r.priority },
-  { key: 'source', label: 'Source', value: (r) => r.source, lowPriority: true },
+  { key: 'source', label: 'Source', value: shownSource, lowPriority: true },
   { key: 'lastUpdate', label: 'Last update', value: (r) => r.lastUpdate, type: 'date' },
   { key: 'idle', label: 'Days quiet', value: (r) => r.idleDays, type: 'number' },
   { key: 'state', label: 'State', value: (r) => r.state },
@@ -90,7 +94,7 @@ export const EscalationsReport: React.FC = () => {
                       <Link className="table-link" to={r.link}>{r.title}</Link>
                     </td>
                     <td>{r.priority ?? ''}</td>
-                    <td>{r.source}</td>
+                    <td>{shownSource(r)}</td>
                     <td>{new Date(r.lastUpdate).toLocaleDateString('en-GB')}</td>
                     <td>{r.idleDays}</td>
                     <td>{r.state}</td>

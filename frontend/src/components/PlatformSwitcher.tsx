@@ -39,8 +39,8 @@ export const PlatformSwitcher: React.FC<{ orbitUrl: string | null; adminConsoleU
         className="brand-mark plat-switch-btn"
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label="SAMSync. Switch platform"
-        title="Switch between SAMSync and ORBIT"
+        aria-label="Sync. Switch platform"
+        title="Switch between Sync and ORBIT"
         onClick={() => setOpen((v) => !v)}
       >
         <SamSyncLogo className="brand-logo" tone="chrome" decorative />
@@ -53,7 +53,7 @@ export const PlatformSwitcher: React.FC<{ orbitUrl: string | null; adminConsoleU
           <span className="plat-item here" role="menuitem" aria-current="page">
             <img className="plat-logo" src={samsyncIcon} alt="" aria-hidden="true" />
             <span className="plat-text">
-              <b>SAMSync</b>
+              <b>Sync</b>
               <small>You're here</small>
             </span>
             <Check size={15} strokeWidth={2} aria-hidden="true" />

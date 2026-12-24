@@ -62,7 +62,7 @@ export const HealthScoreCard: React.FC = () => {
         <h2 className="card-title">Customer warning signs</h2>
       </div>
       <p style={{ margin: "0 0 8px", color: "var(--muted)" }}>
-        When SAMSync shows a warning sign beside a customer's health. The health score itself comes from ORBIT.
+        When Sync shows a warning sign beside a customer's health. The health score itself comes from ORBIT.
       </p>
       {state && !state.available ? (
         <p>Warning sign settings need the PostgreSQL database.</p>

@@ -32,7 +32,7 @@ function custPlace() {
   if (p) { list = onPlat(p); const own = vendorOf(p); return { n: own[3].length === 1 ? own[0] : p, list, col: PLAT[p], say: `${PLAT_WHAT[p]} · ${custs(list.length)}` }; }
   if (S.cp === 'mine') { list = mine(); return { n: 'Your customers', list, say: `${custs(list.length)} you look after` }; }
   if (S.cp === 'unassigned') { list = unassigned(); return { n: 'Unassigned customers', list, say: `${custs(list.length)} with nobody set to look after them` }; }
-  if (S.cp === 'hot') { list = hotCust(); return { n: 'HOT customers', list, say: `${custs(list.length)} SAMSync has made HOT` }; }
+  if (S.cp === 'hot') { list = hotCust(); return { n: 'HOT customers', list, say: `${custs(list.length)} Sync has made HOT` }; }
   if (S.cp) { list = allCust(); return { n: 'All customers', list, say: `${custs(list.length)}, on any platform` }; }
   return null;
 }
@@ -44,7 +44,7 @@ function custDoors() {
     : `<section class="vendor" style="--tc:${v[2]}" aria-label="${v[0]}"><button class="vhead" style="--tc:${v[2]}" data-cp="v:${v[0]}" title="Everyone on any ${v[0]} platform"><span class="dn"><b class="display">${v[0]}</b><small>${v[1]}</small></span>${num(onVendor(v), v[3])}<span class="chev">›</span></button>
       <div class="vkids">${v[3].map((p) => door(p, p, PLAT_WHAT[p], onPlat(p), PLAT[p], 'kid', [p])).join('')}</div></section>`);
   const more = [['all', 'All customers', 'Everyone, on any platform', allCust(), '#F06BC8'], ['mine', 'Your customers', 'The ones you look after', mine(), '#A06BFF'], ['unassigned', 'Unassigned customers', 'Nobody set to look after them yet', unassigned(), '#7d8499']].filter(([k, , , l]) => k === 'all' || l.length);
-  return `${hotCust().length ? `<div class="vendors">${door('hot', 'HOT customers', 'Made HOT in SAMSync: the ones to watch closest', hotCust(), 'var(--red)', 'wide hotdoor')}</div>` : ''}<div class="vendors">${VENDORS.map(vendor).join('')}</div>
+  return `${hotCust().length ? `<div class="vendors">${door('hot', 'HOT customers', 'Made HOT in Sync: the ones to watch closest', hotCust(), 'var(--red)', 'wide hotdoor')}</div>` : ''}<div class="vendors">${VENDORS.map(vendor).join('')}</div>
     <div class="vendors">${more.map((m, i) => door(...m, more.length % 2 && i === more.length - 1 ? 'wide' : '')).join('')}</div>`;
 }
 // The doors that start with a short list. The others are lists somebody looks things up in, so they open in full

@@ -104,7 +104,7 @@ public static class Escalations
             foreach (var c in cases.Where(c => c.AccountId == p.AccountId)) since = Latest(since, c.Id);
 
             var (owner, name) = OwnerOf(p, lookups, users);
-            Add("HOT customer", p.AccountId, p.AccountId, "No note on this HOT customer", null, "SAMSync",
+            Add("HOT customer", p.AccountId, p.AccountId, "No note on this HOT customer", null, Entities.CaseOrigin.SamSync,
                 owner, name, since, thresholds.HotNoteDays, $"/accounts/{p.AccountId}");
         }
 

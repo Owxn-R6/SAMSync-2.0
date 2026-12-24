@@ -224,7 +224,7 @@ export const Layout: React.FC = () => {
     currentCustom?.title ||
     (location.pathname === '/calendar-admin'
       ? 'Calendar Preplanning'
-      : currentNav?.label ?? 'SAMSync');
+      : currentNav?.label ?? 'Sync');
 
   // Up to two letters for the round badge by your name at the bottom of the menu
   const initials =
@@ -457,8 +457,8 @@ export const Layout: React.FC = () => {
                 type="button"
                 className="btn-icon nav-label"
                 onClick={() => void logout()}
-                aria-label="Sign out of SAMSync"
-                title="Sign out of SAMSync"
+                aria-label="Sign out of Sync"
+                title="Sign out of Sync"
               >
                 <LogOut size={16} strokeWidth={1.5} aria-hidden="true" />
               </button>
