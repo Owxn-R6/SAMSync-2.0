@@ -101,7 +101,16 @@ app.Use((ctx, next) =>
 app.UseResponseCompression();
 app.UseCors("LocalAdminFrontend");
 app.UseDefaultFiles();
-app.UseStaticFiles();
+// #469: index.html names the current hashed bundles, so browsers must ask each time or they keep showing the old console after a deploy
+var spaFiles = new StaticFileOptions
+{
+    OnPrepareResponse = ctx =>
+    {
+        if (ctx.File.Name.EndsWith(".html", StringComparison.OrdinalIgnoreCase))
+            ctx.Context.Response.Headers.CacheControl = "no-cache, must-revalidate";
+    }
+};
+app.UseStaticFiles(spaFiles);
 app.UseMiddleware<CsrfHeaderMiddleware>();
 app.UseAuthentication();
 app.UseMiddleware<MustChangePasswordMiddleware>();
@@ -112,7 +121,7 @@ app.MapControllers();
 
 // Guard /api/* from SPA fallback so unknown API routes return 404 JSON rather than index.html
 app.Map("/api/{**slug}", () => Results.NotFound(new { error = "API endpoint not found." }));
-app.MapFallbackToFile("index.html");
+app.MapFallbackToFile("index.html", spaFiles);
 
 app.Run();
 
