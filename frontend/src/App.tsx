@@ -8,6 +8,7 @@ import { loadAuthenticatedApp } from './routePrefetch';
 
 const LoginPage = lazy(() => import('./pages/LoginPage').then((m) => ({ default: m.LoginPage })));
 const AuthenticatedApp = lazy(() => loadAuthenticatedApp());
+const SetPasswordPage = lazy(() => import('./pages/SetPasswordPage').then((m) => ({ default: m.SetPasswordPage })));
 
 function readHadSessionHint(): boolean {
   try {
@@ -83,6 +84,17 @@ const AuthGate: React.FC<{ children: React.ReactNode }> = ({ children }) => {
 };
 
 export const App: React.FC = () => {
+  // Issue #148: a set-your-password or reset link works whoever is signed in on this browser
+  if (window.location.pathname === '/set-password') {
+    return (
+      <ThemeProvider>
+        <Suspense fallback={<AuthLoadingSkeleton />}>
+          <SetPasswordPage />
+        </Suspense>
+      </ThemeProvider>
+    );
+  }
+
   return (
     <ThemeProvider>
       <ToastProvider>

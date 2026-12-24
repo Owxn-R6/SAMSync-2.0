@@ -21,6 +21,7 @@ public sealed class MustChangePasswordMiddleware(RequestDelegate next)
         "/api/auth/login",
         "/api/auth/logout",
         "/api/auth/change-password",
+        "/api/auth/set-password", // issue #148: a link works whoever is signed in on that browser
         "/api/auth/impersonate/stop",
     ];
 

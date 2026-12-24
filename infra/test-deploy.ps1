@@ -39,6 +39,20 @@ $risks = @(Get-WhatIfRisks @($unworked) @{ api = @('pg-conn', 'old') } $true)
 Assert (($risks -join '|') -eq "removes setting 'GONE' from api|removes secret 'old' from api") "names from unworked expressions, got: $risks"
 Assert ((Get-PendingScripts @('Skip   001_a.sql', 'Run    052_b.sql')) -eq '052_b.sql') 'pending scripts'
 
+# Issue #37: app database logins
+$passwords = @(1..20 | ForEach-Object { New-DbPassword })
+Assert (@($passwords | Where-Object { $_ -cmatch '^[A-Za-z0-9]{40}$' }).Count -eq 20) 'passwords are 40 letters and digits'
+Assert (@($passwords | Sort-Object -Unique).Count -eq 20) 'passwords differ'
+Assert ((Get-ConnectionPart 'Host=h;Database=d;Username=app_x;Password=p1;Ssl Mode=Require;' 'Username') -eq 'app_x') 'connection username'
+Assert ((Get-ConnectionPart 'Host=h;Username=u;Password=p1;' 'Password') -eq 'p1') 'connection password'
+Assert ((Get-ConnectionPart '' 'Password') -eq '') 'no connection'
+$logins = @(Get-AppDbLogins 'dev')
+Assert ($logins.Count -eq 6 -and ($logins | Where-Object App -eq 'job-flexera-cases-dev').Login -eq 'app_flexera_cases') 'one login per app'
+foreach ($l in $logins) {
+    Assert (Select-String -Path (Join-Path $PSScriptRoot 'env/dev.bicepparam') -SimpleMatch "'$($l.Variable)'" -Quiet) "dev.bicepparam reads $($l.Variable)"
+    Assert (Select-String -Path (Join-Path $PSScriptRoot '../db/087_app_logins.sql') -SimpleMatch "'$($l.Login)'" -Quiet) "db/087 makes $($l.Login)"
+}
+
 foreach ($file in Get-ChildItem (Join-Path $PSScriptRoot 'env/*.bicepparam')) {
     Assert (-not (Select-String -Path $file -Pattern '^param .*:latest')) "$($file.Name) uses :latest"
 }
@@ -59,6 +73,8 @@ function global:az {
 function global:Invoke-RestMethod { @{ token = 't' } }
 function global:Invoke-WebRequest { }
 try {
+    Assert-Throws { & $deploy -Environment dev -ImageTag sha-2222222 -SkipDatabase -AppDbLogins 6>$null } '*need -Infrastructure*'
+    Assert-Throws { & $deploy -Environment dev -ImageTag sha-2222222 -Infrastructure -AppDbLogins -AdminDbLogin 6>$null } '*not both*'
     & $deploy -Environment dev -ImageTag sha-2222222 -SkipDatabase 6>$null
     Assert (-not ($global:calls -match ' update | create ')) 'a preview changes nothing'
     # localhost:1 answers nothing, so the smoke checks must fail loudly after the update
