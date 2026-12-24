@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
+using SamSyncOrbit.Connectors.Catalog;
 using SamSyncOrbit.SharedData;
 using SamSyncOrbit.SharedData.Entities;
 
@@ -102,7 +103,7 @@ public sealed class DatasetPollRunWorker(IServiceScopeFactory scopes, ILogger<Da
         var rows = (await db.ConnectionDatasets.AsNoTracking()
                 .Where(d => ids.Contains(d.Id))
                 .Join(db.PlatformConnections.AsNoTracking().Where(c => c.ArchivedAt == null), d => d.ConnectionId, c => c.Id,
-                    (d, c) => new { d.Id, d.DatasetKey, d.IsEnabled, d.ConnectionId, ConnEnabled = c.IsEnabled, c.CircuitState })
+                    (d, c) => new { d.Id, d.DatasetKey, d.IsEnabled, d.ConnectionId, ConnEnabled = c.IsEnabled, c.CircuitState, c.PlatformType })
                 .ToListAsync(ct))
             .ToDictionary(r => r.Id);
         // shortcut: a resumed run forgets which connections hit their rate limit before the restart; fine for a rare restart
@@ -117,7 +118,7 @@ public sealed class DatasetPollRunWorker(IServiceScopeFactory scopes, ILogger<Da
             item.StartedAt = run.HeartbeatAt = DateTimeOffset.UtcNow;
             var skip = engineDown
                 ?? (row is not null && leftAlone.TryGetValue(row.ConnectionId, out var why) ? why : null)
-                ?? SkipReason(row?.IsEnabled, row?.ConnEnabled, row?.CircuitState);
+                ?? SkipReason(row?.IsEnabled, row?.ConnEnabled, row?.CircuitState, row?.PlatformType);
             if (skip is not null)
             {
                 Done(item, "skipped", 0, skip);
@@ -159,9 +160,10 @@ public sealed class DatasetPollRunWorker(IServiceScopeFactory scopes, ILogger<Da
         await db.SaveChangesAsync(ct);
     }
 
-    public static string? SkipReason(bool? datasetEnabled, bool? connectionEnabled, string? circuitState) =>
+    public static string? SkipReason(bool? datasetEnabled, bool? connectionEnabled, string? circuitState, string? platformType) =>
         datasetEnabled is null || connectionEnabled is null ? "Skipped: data set not found."
         : datasetEnabled == false || connectionEnabled == false ? "Skipped: switched off."
+        : ConnectorDatasetCatalog.IsPushOnlyPlatform(platformType) ? "Skipped: sent in by its own scheduled job, not read by the poller."
         : string.Equals(circuitState, "Open", StringComparison.OrdinalIgnoreCase) ? "Skipped: circuit breaker is open; test the connection first."
         : null;
 

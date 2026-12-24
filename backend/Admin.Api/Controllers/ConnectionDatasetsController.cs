@@ -416,7 +416,7 @@ public sealed class ConnectionDatasetsController(IServiceProvider services) : Co
                     var ds = store.ConnectionDatasets.FirstOrDefault(d => d.Id == item.DatasetId);
                     var conn = ds is null ? null : store.Connections.FirstOrDefault(c => c.Id == ds.ConnectionId && c.ArchivedAt == null);
                     (item.DatasetKey, item.ConnectionId, item.StartedAt) = (ds?.DatasetKey, conn?.Id, now);
-                    var skip = DatasetPollRunWorker.SkipReason(ds?.IsEnabled, conn?.IsEnabled, conn?.CircuitState);
+                    var skip = DatasetPollRunWorker.SkipReason(ds?.IsEnabled, conn?.IsEnabled, conn?.CircuitState, conn?.PlatformType);
                     if (skip is not null)
                     {
                         DatasetPollRunWorker.Done(item, "skipped", 0, skip);
