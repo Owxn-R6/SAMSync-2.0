@@ -72,6 +72,9 @@ jobs:
             type=raw,value=admin-console,enable=${{ github.ref == 'refs/heads/feat/admin-console' }}
             type=sha,prefix=sha-
 
+      # Needed for the GitHub Actions cache, which image-scan.yml's pull request builds read (issue #508)
+      - uses: docker/setup-buildx-action@v3
+
       - name: Build and push image
         uses: docker/build-push-action@v6
         with:
@@ -80,3 +83,7 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,scope=${{ matrix.name }}
+          # The buildx container driver would otherwise add a provenance attestation, changing what gets pushed
+          provenance: false
