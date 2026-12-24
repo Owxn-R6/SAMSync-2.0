@@ -396,7 +396,12 @@ public sealed class ConnectorPoller(ConnectorSyncSupport support, ConnectorUpser
             string.Equals(conn.PlatformType, "ServiceNow", StringComparison.OrdinalIgnoreCase) &&
             string.Equals(dataset.DatasetKey.Trim(), "cases", StringComparison.OrdinalIgnoreCase))
         {
-            pollResult = await AddOriginBackfillAsync(db, adapter, ctx, pollRequest, conn, pollResult, ct);
+            var missed = new List<string>();
+            pollResult = await AddOriginBackfillAsync(db, adapter, ctx, pollRequest, conn, pollResult, missed, ct);
+            var completed = await CompletePollAsync(db, bus, conn, dataset, pollResult, creds, triggeredBy, now, ct);
+            // After the poll is saved, so this save writes only the markers
+            await ServiceNowCaseScope.MarkOriginRereadMissedAsync(db, conn.Id, missed, ct);
+            return completed;
         }
 
         return await CompletePollAsync(db, bus, conn, dataset, pollResult, creds, triggeredBy, now, ct);
@@ -409,10 +414,11 @@ public sealed class ConnectorPoller(ConnectorSyncSupport support, ConnectorUpser
     /// Issue #468: also re-reads (GET only) cases still "Unknown" that were stored before contact_type was read
     /// (ServiceNowCaseScope.OriginUnreadSysIdsAsync), in batches, one rate-limit token each. Their old sys_updated_on
     /// never moves the watermark. A failed batch just ends the backfill: the poll itself has already succeeded.
+    /// Issue #474: cases a successful batch asked for but did not return are added to <paramref name="missed"/>.
     /// </summary>
     private async Task<ConnectorPollResult> AddOriginBackfillAsync(
         PlatformDbContext db, IConnectorAdapter adapter, ConnectorConnectionContext ctx, ConnectorPollRequest request,
-        SharedPlatformConnection conn, ConnectorPollResult pollResult, CancellationToken ct)
+        SharedPlatformConnection conn, ConnectorPollResult pollResult, List<string> missed, CancellationToken ct)
     {
         var have = pollResult.Records.Select(r => r.ExternalId).ToHashSet(StringComparer.Ordinal);
         var ids = (await ServiceNowCaseScope.OriginUnreadSysIdsAsync(db, conn.Id, ct))
@@ -434,6 +440,8 @@ public sealed class ConnectorPoller(ConnectorSyncSupport support, ConnectorUpser
                 }, ct);
                 if (!result.Succeeded) break;
                 records.AddRange(result.Records);
+                var returned = result.Records.Select(r => r.ExternalId).ToHashSet(StringComparer.Ordinal);
+                missed.AddRange(batch.Where(id => !returned.Contains(id)));
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
