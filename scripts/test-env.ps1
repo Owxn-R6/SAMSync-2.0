@@ -5,9 +5,10 @@
 # PostgreSQL comes from Docker (the postgres:16 image CI uses) when it's installed, otherwise from PostgreSQL's own programs in
 # $env:PGBIN or on the PATH. It listens only on this machine, trusts local sign-ins (no password), and its data is thrown away.
 # Run from PowerShell (the settings stay in that window):  ./scripts/test-env.ps1        Stop it:  ./scripts/test-env.ps1 -Stop
+# Each port gets its own container and data folder, so runs on different ports don't collide; stop one with the same -Port.
 param([int]$Port = 5433, [switch]$Stop)
 $ErrorActionPreference = 'Stop'
-$name = 'samsync-test-pg'
+$name = "samsync-test-pg-$Port"
 $data = Join-Path ([IO.Path]::GetTempPath()) $name
 $docker = Get-Command docker -ErrorAction SilentlyContinue
 $initdb = Get-Command initdb -ErrorAction SilentlyContinue
@@ -15,8 +16,8 @@ $bin = @($env:PGBIN, $(if ($initdb) { Split-Path $initdb.Source })) | Where-Obje
 
 if ($Stop) {
   if ($docker) { docker rm -f $name 2>$null | Out-Null }
-  if ($bin -and (Test-Path $data)) { & "$bin/pg_ctl" -D $data stop -m fast | Out-Null; Remove-Item $data -Recurse -Force }
-  "Stopped the throwaway PostgreSQL."; return
+  if ($bin -and (Test-Path $data)) { & "$bin/pg_ctl" -D $data stop -m fast | Out-Null; Remove-Item $data, "$data.log" -Recurse -Force -ErrorAction SilentlyContinue }
+  "Stopped the throwaway PostgreSQL on port $Port."; return
 }
 
 if ($docker) {

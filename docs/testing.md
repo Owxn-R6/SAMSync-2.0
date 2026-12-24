@@ -24,6 +24,8 @@ From the repository root, in PowerShell:
 
 It starts a throwaway PostgreSQL 16 on port 5433 (with Docker, using the `postgres:16` image CI uses; without Docker, from a local PostgreSQL install in `$env:PGBIN` or on the PATH), checks it has `citext` and `pgcrypto`, finds Chrome or Edge, and sets all three settings in that PowerShell window. It prints them too, for other shells. The server only listens on this PC, needs no password, and its data is thrown away. Stop it with `./scripts/test-env.ps1 -Stop`.
 
+To run more than one at once (for example two clones testing side by side), give each its own port: `./scripts/test-env.ps1 -Port 5478`. Each port has its own container or data folder (`%TEMP%\samsync-test-pg-<port>`), so they don't collide. Stop it with the same port: `./scripts/test-env.ps1 -Stop -Port 5478`. `scripts/test-test-env.ps1` checks that two ports stay apart and that stopping one leaves the other running.
+
 Then run everything:
 
 ```powershell
