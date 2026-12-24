@@ -79,6 +79,8 @@ public sealed partial class PostgresSamSyncRepository
             projectId = id,
             projectName = project.ProjectName,
             recipientUserId = actor?.Id,
+            // Issue #492: no signed-in user to tell, so the Admins and Leads, asked for by name
+            recipientRoles = actor is null ? new[] { "Admin", "Lead" } : null,
             title = "Consultancy Project Created",
             message = $"Project '{project.ProjectName}' was created.",
             deepLinkUrl = $"/consultancy/{id}"

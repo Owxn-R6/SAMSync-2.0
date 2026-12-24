@@ -212,6 +212,8 @@ app.MapPost("/api/notifications/test", async (TestNotificationRequest? req, ISer
     var payload = new
     {
         recipientUserId = req?.RecipientUserId,
+        // Issue #492: the notifier no longer widens to Admins and Leads by itself
+        recipientRoles = req?.RecipientUserId is null ? new[] { "Admin", "Lead" } : null,
         title = string.IsNullOrWhiteSpace(req?.Title) ? "Notification Engine Test" : req!.Title!.Trim(),
         message = string.IsNullOrWhiteSpace(req?.Message)
             ? "Test notification dispatched from SamSync.Notifications."

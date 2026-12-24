@@ -566,9 +566,9 @@ public sealed partial class ScheduledAutomationWorker(
             }
             await bus.PublishAsync("samsync", "samsync.escalation.lead", new
             {
-                // No Leads at all: the Lead role, which the notifier widens to Admins
+                // No Leads at all: the Admins (Lead too, for one made since); the notifier no longer widens by itself (issue #492)
                 recipientUserIds = to.Count > 0 ? to : null,
-                recipientRoles = to.Count > 0 ? null : new[] { "Lead" },
+                recipientRoles = to.Count > 0 ? null : new[] { "Lead", "Admin" },
                 title = list.Count == 1 ? "Case escalated" : "Cases escalated",
                 message = Describe(list),
                 deepLinkUrl = list.Count == 1 ? list[0].Link : "/reporting?tab=escalations"
