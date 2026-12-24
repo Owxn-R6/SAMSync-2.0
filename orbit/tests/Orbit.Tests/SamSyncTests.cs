@@ -116,6 +116,19 @@ static class SamSyncTests
             fsn.Count == 1 && (string)fsn[0]["number"] == "CS0010001" && (string)fsn[0]["who"] == "Sue Support" && (string)fsn[0]["updated"] == "2026-12-14T10:00:00Z");
         Check("a Flexera case with no account belongs to the customer whose ServiceNow case gives its number, and is linked from it",
             fv.Count == 1 && (string)fv[0]["id"] == "v1" && (string)fsn[0]["refId"] == "v1" && av.Count == 1 && (string)av[0]["id"] == "v2" && ((List<Dictionary<string, object>>)ac["cases"]).Count == 0);
+        // Issue #484: a reference with two numbers and a note links both, a link made by hand in Sync counts too, and each Flexera case says which case it's for
+        var linkedCases = Rows(
+            new object[] { "a1", "c1", "CS0010001", "Agents not reporting", "In Progress", "2 - High", t1, t1, "Sue Support", false, null, "02912345 / NEW 02912346", "ServiceNow", false },
+            new object[] { "a1", "c3", "CS0010003", "Second case", "Open", null, t1, t1, null, false, null, null, "ServiceNow", false },
+            new object[] { null, "v1", "02912345", "Inventory gap", "Open", null, t1, t1, null, true, "Flexera", null, "Flexera", false },
+            new object[] { null, "v3", "02912346", "Second gap", "Open", null, t1, t1, null, true, "Flexera", null, "Flexera", false },
+            new object[] { null, "v4", "02912347", "Linked by hand", "Open", null, t1, t1, null, true, "Flexera", null, "Flexera", false });
+        var byHand = Customers(new Dictionary<string, object> { { "customers", SamSyncCustomers.Build(accounts, contacts, products, ids, renewals, null, null, now, null, linkedCases,
+            vendorLinks: Rows(new object[] { "v4", "c3" }, new object[] { "gone", "c3" }))["customers"] } }).First(c => Json.Str(c, "n") == "Fabrikam Ltd");
+        var hsn = ((List<Dictionary<string, object>>)byHand["cases"]).ToDictionary(k => (string)k["id"]); var hv = ((List<Dictionary<string, object>>)byHand["vcases"]).ToDictionary(k => (string)k["id"]);
+        Func<object, string> nums = o => string.Join(",", ((List<Dictionary<string, object>>)o).Select(x => (string)x["number"]));
+        Check("both numbers in a Vendor Reference link, and a vendor case linked by hand shows on its customer case and with the customer",
+            nums(hsn["c1"]["vlinks"]) == "02912345,02912346" && nums(hsn["c3"]["vlinks"]) == "02912347" && hv.Count == 3 && nums(hv["v4"]["for"]) == "CS0010003" && nums(hv["v1"]["for"]) == "CS0010001");
         var raised = Customers(new Dictionary<string, object> { { "customers", SamSyncCustomers.Build(accounts, contacts, products, ids, renewals, null, null, now, null, cases,
             caseIssues: Rows(new object[] { "c1", "agents|stale", true }, new object[] { "v2", null, false }), asked: Rows(new object[] { "a1", "connector|CRM", t1, true }, new object[] { "a1", "coverage|inventory", t1, false }, new object[] { "a1", null, t1, false }))["customers"] } });
         var rc = (List<Dictionary<string, object>>)raised.First(c => Json.Str(c, "n") == "Fabrikam Ltd")["cases"]; var rv = (List<Dictionary<string, object>>)raised.First(c => Json.Str(c, "n") == "Alpine Ski House")["vcases"];

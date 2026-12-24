@@ -18,7 +18,7 @@ public sealed partial class PostgresSamSyncRepository
         ["consultancy"] = ["samsync.consultancy_projects", "shared.accounts", "shared.users"],
         ["tasks"] = ["samsync.consultancy_tasks", "samsync.consultancy_projects", "shared.users"],
         ["documents"] = ["samsync.documents", "samsync.document_recommendations", "samsync.consultancy_projects", "shared.accounts", "shared.users"],
-        ["cases"] = ["shared.cases", "shared.case_summaries", "shared.contacts", "shared.accounts", "shared.users"],
+        ["cases"] = ["shared.cases", "shared.case_summaries", "shared.vendor_case_links", "shared.contacts", "shared.accounts", "shared.users"],
         ["mappings"] = ["shared.account_identifiers", "shared.connector_records", "shared.platform_connections", "shared.accounts"],
         ["users"] = ["shared.users"],
         ["notes"] = ["shared.timeline_notes", "shared.users"],

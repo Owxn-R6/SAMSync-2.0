@@ -495,6 +495,11 @@ public sealed class SupportCase
     public string? CategorySetBy { get; set; }
     /// <summary>Issue #141: the case's latest AI summary, if any. Read-only.</summary>
     public CaseAiSummary? AiSummary { get; set; }
+    /// <summary>
+    /// Issue #484: the cases linked to this one by hand: a vendor case's customer cases, or a customer case's vendor cases.
+    /// Links from the Vendor Reference are worked out by the page. Read-only: changed through /api/cases/{id}/links.
+    /// </summary>
+    public List<string> LinkedCaseIds { get; set; } = [];
 }
 
 /// <summary>Issue #21: what would go to ServiceNow. It is stored, not sent. Missing: fields SAMSync had no value for. GroupNote: where a defaulted assignment_group came from, or that none is configured.</summary>
