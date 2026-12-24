@@ -67,7 +67,8 @@ function flowSteps(d, ms) {
   return ms < FLOW_MS ? [...out, { ...out[n], offset: 1 }] : out;
 }
 let FLOWING = [], flowFrom = 0;   // every light and glow that's running, and when this turn of the picture began, so a page that refreshes itself carries on from where it was
-const flowStill = () => !lightGL || lightStill(), flowStop = () => { FLOWING.forEach((a) => a.cancel()); FLOWING = []; };
+// Never on a PC without a graphics chip (lightSoft), even after play: dozens of lights would load the processor (#430)
+const flowStill = () => !lightGL || lightSoft || lightStill(), flowStop = () => { FLOWING.forEach((a) => a.cancel()); FLOWING = []; };
 // Starts every light. ways: the lines they follow (drawFlows works them out)
 function flowRun(flow, ways) {
   const box = document.getElementById('lights'), plan = flowPlan(P_SRC, P_TEAM); flowStop(); box.textContent = ''; if (flowStill()) return;

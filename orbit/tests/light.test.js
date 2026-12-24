@@ -15,7 +15,11 @@ function open(chip, { day = false, saved = {} } = {}) {
   const w = open('yes'); assert.deepStrictEqual([w.look(), w.asked.join(), w.size(), w.run('lightSoft')], ['on', 'true', '450,225', false]); assert(w.run('lightBtn()').includes('Keep the background still'));
 }
 { // Without one it's still the same light, only smaller and less often. On 23 Dec 2026 Rob's own Chrome had graphics acceleration off, got a plain picture, and it looked as if the new look had never gone live
-  const w = open('soft'); assert.deepStrictEqual([w.look(), w.asked.join(), w.size(), w.run('lightSoft')], ['on', 'true,false', '200,100', true]); assert(w.run('lightBtn()').includes('Keep the background still'), 'and it can be paused');
+  const w = open('soft'); assert.deepStrictEqual([w.look(), w.asked.join(), w.size(), w.run('lightSoft')], ['on', 'true,false', '200,100', true]);
+  // It starts still (owner, 24 Dec 2026): one picture, then nothing, and the play button sets it moving
+  assert(w.run('lightBtn()').includes('Let the background move'), 'starts still, with play'); w.run('setLight()'); w.later = []; w.frames.splice(0).forEach((f) => f(1000)); assert.deepStrictEqual([w.drawn, w.later.length], [1, 0]);
+  w.run("lightPref = 'move'"); w.drawn = 0;
+  assert(w.run('lightBtn()').includes('Keep the background still'), 'and once moving it can be paused');
   w.run('setLight()'); w.later = []; w.frames.splice(0).forEach((f) => f(1000)); assert.strictEqual(w.drawn, 1); assert.deepStrictEqual(w.later.map((x) => x[0]), [w.run('LIGHT_WAIT[1]')]); assert(w.run('LIGHT_WAIT[1] > LIGHT_WAIT[0] && LIGHT_SIZE[1] < LIGHT_SIZE[0]'));
   // Still, or found to be slow: one picture with the folds in it, then nothing more to work out
   for (const saved of [{ 'orbit-light': 'still' }, { 'orbit-light-slow': String(1e12 - 1000) }]) { const s = open('soft', { saved }); s.run('setLight()'); s.later = []; s.frames.splice(0).forEach((f) => f(1000)); assert.deepStrictEqual([s.look(), s.drawn, s.later.length], ['on', 1, 0]); }
