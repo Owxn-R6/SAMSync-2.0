@@ -283,7 +283,14 @@ export const DatabaseExplorerPage: React.FC = () => {
                 </div>
 
                 <div className="card" style={{ marginBottom: 16 }}>
-                  <h3 className="card-title">Who can read and write it</h3>
+                  <h3 className="card-title">Intended permissions</h3>
+                  {data?.connectedAs && <p>Apps currently connect as: <span className="mono">{data.connectedAs.role}</span></p>}
+                  {data?.connectedAs?.admin !== false && (
+                    <div className="banner banner-warn" role="status" style={{ display: 'block' }}>
+                      These are the permissions each app&apos;s role is meant to have. Today every app signs in as the database admin, so
+                      they aren&apos;t enforced yet; see issue #37.
+                    </div>
+                  )}
                   {selected.grants.length === 0 ? (
                     <p>Only the owner ({selected.owner}).</p>
                   ) : (

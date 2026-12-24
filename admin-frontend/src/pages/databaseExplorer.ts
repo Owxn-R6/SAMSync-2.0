@@ -29,6 +29,8 @@ export interface DbTable {
 export interface DbStructure {
   db: 'live' | 'demo';
   demoConfigured: boolean;
+  /** Issue #37: the role the explorer's connection signs in as; while it's an admin, grants aren't enforced. */
+  connectedAs: { role: string; admin: boolean };
   tables: DbTable[];
 }
 export interface DbPreview {

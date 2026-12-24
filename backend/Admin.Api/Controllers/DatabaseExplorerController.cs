@@ -27,8 +27,9 @@ public sealed class DatabaseExplorerController(IServiceProvider services) : Cont
         var (context, error) = Open(db);
         if (error is not null) return error;
         await using var _ = context!.Owned;
-        var tables = await DatabaseCatalog.RunReadOnlyAsync(context.Db, conn => DatabaseCatalog.ReadAsync(conn, ct), ct);
-        return Ok(new { db = context.Name, demoConfigured = services.GetService<DemoDatabase>() is not null, tables });
+        var (tables, connectedAs) = await DatabaseCatalog.RunReadOnlyAsync(context.Db,
+            async conn => (await DatabaseCatalog.ReadAsync(conn, ct), await DatabaseCatalog.ConnectedAsAsync(conn, ct)), ct);
+        return Ok(new { db = context.Name, demoConfigured = services.GetService<DemoDatabase>() is not null, connectedAs, tables });
     }
 
     [HttpGet("rows")]
@@ -97,6 +98,7 @@ public sealed record DbTable(uint Oid, string Schema, string Name, string? Comme
     public List<DbIndex> Indexes { get; } = [];
     public List<DbGrant> Grants { get; } = [];
 }
+public sealed record DbLogin(string Role, bool Admin);
 public sealed record DbPreview(string Schema, string Table, string[] Columns, string[] HiddenColumns, List<string?[]> Rows);
 
 public static partial class DatabaseCatalog
@@ -169,6 +171,22 @@ public static partial class DatabaseCatalog
             rows.Add(row);
         }
         return new DbPreview(table.Schema, table.Name, shown, table.Columns.Where(c => c.Hidden).Select(c => c.Name).ToArray(), rows);
+    }
+
+    /// <summary>
+    /// Issue #37: the role this connection signs in as, and whether it is an admin (superuser or Azure's azure_pg_admin) that table
+    /// grants don't restrict. shortcut: assumes every app signs in like the admin console does, true in Azure today.
+    /// </summary>
+    public static async Task<DbLogin> ConnectedAsAsync(NpgsqlConnection conn, CancellationToken ct)
+    {
+        await using var cmd = new NpgsqlCommand("""
+            SELECT current_user::text, r.rolsuper OR EXISTS (
+                SELECT 1 FROM pg_roles a WHERE a.rolname = 'azure_pg_admin' AND pg_has_role(current_user, a.oid, 'MEMBER'))
+            FROM pg_roles r WHERE r.rolname = current_user
+            """, conn);
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        await reader.ReadAsync(ct);
+        return new DbLogin(reader.GetString(0), reader.GetBoolean(1));
     }
 
     private const string TableFilter = "c.relkind IN ('r','p') AND n.nspname <> 'information_schema' AND n.nspname NOT LIKE 'pg\\_%'";

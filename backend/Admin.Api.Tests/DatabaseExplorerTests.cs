@@ -134,6 +134,12 @@ public sealed class DatabaseExplorerTests(WebApplicationFactory<Program> factory
             var accounts = DatabaseCatalog.Find(tables, "shared", "accounts")!;
             var weird = DatabaseCatalog.Find(tables, "shared", "we\"ird")!;
             Assert.Equal(["id"], accounts.PrimaryKey);
+            var login = await DatabaseCatalog.ConnectedAsAsync(conn, default);
+            Assert.Equal(new NpgsqlConnectionStringBuilder(Server).Username, login.Role);
+            await Execute(connection, "CREATE ROLE dbx_plain_test NOLOGIN; GRANT dbx_plain_test TO CURRENT_USER");
+            await using (var setRole = new NpgsqlCommand("SET ROLE dbx_plain_test", conn)) await setRole.ExecuteNonQueryAsync();
+            Assert.Equal(new DbLogin("dbx_plain_test", false), await DatabaseCatalog.ConnectedAsAsync(conn, default));
+            await using (var reset = new NpgsqlCommand("RESET ROLE", conn)) await reset.ExecuteNonQueryAsync();
             var grant = accounts.Grants.Single(g => g.Role == "dbx_reader_test");
             Assert.Contains("SELECT", grant.Privileges);
             Assert.Contains("UPDATE (name)", grant.Privileges);
@@ -162,6 +168,7 @@ public sealed class DatabaseExplorerTests(WebApplicationFactory<Program> factory
         {
             await Execute(Server, $"DROP DATABASE IF EXISTS {name} WITH (FORCE)");
             await Execute(Server, "DROP ROLE IF EXISTS dbx_reader_test");
+            await Execute(Server, "DROP ROLE IF EXISTS dbx_plain_test");
         }
     }
 
