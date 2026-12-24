@@ -27,7 +27,8 @@ BEGIN
         END IF;
         BEGIN
             EXECUTE format('GRANT %I TO %I', r.member_of, r.login);
-        EXCEPTION WHEN insufficient_privilege THEN
+        EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL;  -- #514: a parallel run granted the same membership
+        WHEN insufficient_privilege THEN
             -- On dev, role_admin_api was made by an Entra admin, so pgadmin may not hand it out yet
             RAISE EXCEPTION '% may not grant % to %. An Entra admin of the server runs once: GRANT % TO % WITH ADMIN OPTION, INHERIT FALSE, SET FALSE; then run apply-db.ps1 again.',
                 current_user, r.member_of, r.login, r.member_of, current_user;
