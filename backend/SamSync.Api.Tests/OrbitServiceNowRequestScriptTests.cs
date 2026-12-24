@@ -124,11 +124,8 @@ public sealed class OrbitServiceNowRequestScriptTests
     public Task An_automation_rule_case_request_goes_on_the_not_sent_list_and_stays_unsent() => WithDatabase(async db =>
     {
         // The engine's own role may ask, as 'automation'
-        Assert.Equal("NotSent|platform.automation_rules", await Scalar(db, """
-            SET ROLE role_auto_engine;
-            SELECT j.status || '|' || j.entity_table FROM platform.outbound_sync_jobs j
-             WHERE j.id = platform.record_servicenow_case_request('automation', 'Beta Ltd', 'rule|direct', '{}')
-            """));
+        var direct = await Scalar(db, "SET ROLE role_auto_engine; SELECT platform.record_servicenow_case_request('automation', 'Beta Ltd', 'rule|direct', '{}')");
+        Assert.Equal("NotSent|platform.automation_rules", await Scalar(db, $"SELECT status || '|' || entity_table FROM platform.outbound_sync_jobs WHERE id = '{direct}'"));
 
         await using var ctx = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(db).Options);
         var alpha = await ctx.Accounts.SingleAsync(a => a.Name == "Alpha Ltd");
