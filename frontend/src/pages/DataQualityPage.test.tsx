@@ -11,8 +11,8 @@ vi.mock('../api/client', () => ({
     Promise.resolve({
       total: 1,
       checks: [
-        { key: 'a', label: 'Accounts with no renewal', count: 1, items: [{ id: 'a1', name: 'Contoso', link: '/accounts/a1' }] },
-        { key: 'b', label: 'Contacts with no email', count: 0, items: [] },
+        { key: 'a', label: 'Accounts with no renewal', fix: 'Add its renewal.', count: 1, items: [{ id: 'a1', name: 'Contoso', link: '/accounts/a1' }] },
+        { key: 'b', label: 'Contacts with no email', fix: 'Add the email.', count: 0, items: [] },
       ],
     }),
 }));
@@ -39,6 +39,8 @@ describe('DataQualityPage', () => {
     expect(container.querySelector('li')!.textContent).toBe('Contacts with no email');
     expect(container.querySelector('a[href="/accounts/a1"]')).not.toBeNull();
     expect(container.textContent).toContain('1 issue found.');
+    expect(container.textContent).toContain('How to fix: Add its renewal.');
+    expect(container.textContent).not.toContain('Add the email.');
     act(() => root.unmount());
   });
 });
