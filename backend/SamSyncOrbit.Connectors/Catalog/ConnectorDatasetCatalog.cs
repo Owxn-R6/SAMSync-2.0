@@ -25,6 +25,13 @@ public static class SnowAtlasDatasets
 
 public static class ConnectorDatasetCatalog
 {
+    /// <summary>Platforms whose data a separate job sends in; the poller never reads them. KEEP IN STEP: JOB_FED_TYPES in admin-frontend vendors.ts</summary>
+    public static readonly IReadOnlySet<string> PushOnlyPlatforms =
+        new HashSet<string>(["FlexeraCommunity", "FlexeraDocs"], StringComparer.OrdinalIgnoreCase);
+
+    public static bool IsPushOnlyPlatform(string? platformType)
+        => !string.IsNullOrWhiteSpace(platformType) && PushOnlyPlatforms.Contains(platformType.Trim());
+
     public static IReadOnlyList<ConnectorDatasetDefinition> All { get; } =
     [
         new ConnectorDatasetDefinition(

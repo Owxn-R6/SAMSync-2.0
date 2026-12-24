@@ -23,11 +23,11 @@ const AREA_ORDER = ['Flexera › Snow Atlas (1)', 'Riverbed Aternity DEX (1)', '
 const connections = [conn('sn', 'ServiceNow', null), conn('atlas', 'SnowAtlas', 'Contoso'), conn('ater', 'Aternity', 'Northwind')];
 const datasets = [ds('d1', 'atlas'), ds('d2', 'sn'), ds('d3', 'sn', false), ds('gone', 'archived')];
 
-function mount(path: string, onToast: (msg: string, kind?: 'info' | 'error') => void = () => undefined) {
+function mount(path: string, onToast: (msg: string, kind?: 'info' | 'error') => void = () => undefined, more: { connections: PlatformConnection[]; datasets: ConnectionDataset[] } = { connections: [], datasets: [] }) {
   vi.mocked(adminApi.get).mockImplementation(async (url: string) => {
-    if (url === '/api/connections') return { connections, accounts: [] } as never;
+    if (url === '/api/connections') return { connections: [...connections, ...more.connections], accounts: [] } as never;
     if (url === '/api/connections/catalog') return { datasets: [] } as never;
-    if (url === '/api/connections/datasets') return { datasets } as never;
+    if (url === '/api/connections/datasets') return { datasets: [...datasets, ...more.datasets] } as never;
     return { datasets: [] } as never;
   });
   const host = document.createElement('div');
@@ -163,5 +163,15 @@ describe('ConnectionsPage (issue #421)', () => {
     await flush();
     await act(async () => button(host, 'Poll all now').click());
     expect(adminApi.post).not.toHaveBeenCalled();
+  });
+
+  it('leaves data sets sent in by their own job out of Poll all (issue #467)', async () => {
+    vi.stubGlobal('confirm', () => false);
+    const { host } = mount('/connections?tab=datasets', undefined, { connections: [conn('fc', 'FlexeraCommunity', null)], datasets: [ds('d4', 'fc')] });
+    await flush();
+    act(() => [...host.querySelectorAll('label')].find((l) => l.textContent === 'All customers')!.querySelector('input')!.click());
+    await flush();
+    expect(host.textContent).toContain('d4');
+    expect(button(host, 'Poll all now (2)')).toBeDefined();
   });
 });
