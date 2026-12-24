@@ -123,7 +123,7 @@ eq(read(empty), all, 'the sample tells the whole story'); eq(out(), [], 'with no
   // Next to SAMSync before its customers have arrived: nothing real yet, and still nothing made up
   eq(read(empty, { SAMFEED: null, BESIDE_SAMSYNC: true, TH: { base: [], customers: [] } }), ['td-open', 'td-how', 'td-built', 'td-next', 'td-all'], 'never the sample next to SAMSync'); assert(run('TD.d.sample') === false && !run('tdDeck().map((x) => x.html(0)).join("")').includes('Sample data')); page.BESIDE_SAMSYNC = false; Object.assign(page, feed);
 }
-{ // What we've built: every tool on How ORBIT works, and one that doesn't send anything yet says so. What's coming next says it's a draft until Rob has agreed it
+{ // What we've built: every tool on How ORBIT works, and one that doesn't send anything yet says so.
   eq(run('tdBuilt(3, t0)', { t0: now }), { n: 2, since: '' }); eq(run('tdBuilt(3, t0)', { t0: now, NEWS: page.NEWS.slice(0, 2) }).since, ago(40), 'it says when the list began, when that is inside the period'); assert.strictEqual(run('tdBuilt(3, t0)', { t0: now, NEWS: [] }).n, 0);
   const h = run('tdMadeIt({ n: 30, since: "" })'), many = (s, re) => (s.match(re) || []).length, on = SRC.filter((s) => !s[4]).length; assert(SRC.length >= 9 && on >= 3 && SRC.every((s) => h.includes(`<b>${E(s[1])}</b>`)), 'every tool is on it'); assert(h.includes('<h2>Every tool we use. One picture.<em>A better service for every customer.</em></h2>'), 'and what it is for');
   eq([many(h, /<small>Coming<\/small>/g), many(h, /class="go"/g), many(h, /<path class=""/g), many(h, /<path class="soon"/g)], [SRC.length - on, on, on, SRC.length - on], 'only a tool that sends data is lit, and the others say Coming');
@@ -135,7 +135,10 @@ eq(read(empty), all, 'the sample tells the whole story'); eq(out(), [], 'with no
   const some = (n) => { const team = Array.from({ length: n }, (_, i) => ({ name: `Real ${i} Ltd`, score: 60 })); return read(empty, { SAMFEED: { customers: [] }, TH: { base: [], customers: team } }); };
   assert(some(5).includes('td-back') && html('td-back').includes('5 customers, already checked') && html('td-all').includes('hours of checks we get back every morning'), 'and the finish says it too');
   assert(!some(4).includes('td-back') && why('the time we get back every morning') === 'ORBIT only checks 4 customers so far'); some(0); assert.strictEqual(why('the time we get back every morning'), "ORBIT isn't checking any customers yet"); Object.assign(page, { SAMFEED: null, TH: { base: demo, customers: [demo[2]] } });
-  assert(run('tdPlans("Next", TD_NEXT, true)').includes('Draft, for Rob to confirm') && !run('tdPlans("Next", TD_NEXT, false)').includes('Draft') && run('TD_NEXT.length') <= 5);
+  assert(run('tdPlans("Next", TD_NEXT)').includes('Cases that raise themselves') && run('TD_NEXT.length') <= 5);
+}
+{ // A slide is only ever for the room: no note to ourselves on one, whatever it's about. On 23 Dec 2026 "Draft, for Rob to confirm" was still on What's coming next when it went live
+  const src = fs.readFileSync(path.join(web, 'teams/sam-technical/team-day.js'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, ''); assert(!/\bto confirm\b|\bfor Rob\b|\bdraft,|\bTBC\b|\bTODO\b/i.test(src));
 }
 /* ---------- the pictures ---------- */
 { // A tube twice as tall means twice as many, whatever the tallest is. The first version squashed only the tallest one
