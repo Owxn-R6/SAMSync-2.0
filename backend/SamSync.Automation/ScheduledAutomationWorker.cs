@@ -291,6 +291,47 @@ public sealed partial class ScheduledAutomationWorker(
         return (new { open, added }, false);
     }
 
+    /// <summary>
+    /// Issue #179: tells the owner once per due date that a QBR or plan review is overdue. Sent to the owner by id only, never
+    /// to a role, so a plan with no owner reminds nobody (it still shows on the Accounts filter).
+    /// </summary>
+    private static async Task<(object Summary, bool PublishedNotification)> RunAccountPlanRemindersAsync(PlatformDbContext db, IMessageBus bus, CancellationToken ct)
+    {
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var overdue = (await AccountPlans.OverdueAsync(db, today, null, ct)).Where(o => o.OwnerUserId != null).ToList();
+        var accountIds = overdue.Where(o => o.ItemId is null).Select(o => o.AccountId).ToList();
+        var plans = await db.AccountPlans.Where(p => accountIds.Contains(p.AccountId)).ToDictionaryAsync(p => p.AccountId, ct);
+        var itemIds = overdue.Select(o => o.ItemId).OfType<Guid>().ToList();
+        var items = await db.AccountPlanItems.Where(i => itemIds.Contains(i.Id)).ToDictionaryAsync(i => i.Id, ct);
+        var sent = 0;
+        foreach (var o in overdue)
+        {
+            if (o.ItemId is Guid itemId)
+            {
+                if (items[itemId].RemindedDue == o.DueDate) continue;
+                items[itemId].RemindedDue = o.DueDate;
+            }
+            else
+            {
+                if (plans[o.AccountId].QbrRemindedDue == o.DueDate) continue;
+                plans[o.AccountId].QbrRemindedDue = o.DueDate;
+            }
+            // Issue #28: publishing saves, so the reminder and the note that it was sent are written together
+            await bus.PublishAsync("samsync", "samsync.account_plan.overdue", new
+            {
+                recipientUserId = o.OwnerUserId,
+                accountId = o.AccountId,
+                title = o.ItemId is null ? $"QBR overdue: {o.AccountName}" : $"{o.Kind} review overdue: {o.AccountName}",
+                message = o.ItemId is null
+                    ? $"The QBR for {o.AccountName} was due on {o.DueDate:d MMM yyyy}."
+                    : $"\"{o.Title}\" on {o.AccountName}'s account plan was due for review on {o.DueDate:d MMM yyyy}.",
+                deepLinkUrl = $"/accounts/{o.AccountId}?tab=plan",
+            }, ct: ct);
+            sent++;
+        }
+        return (new { overdue = overdue.Count, sent }, sent > 0);
+    }
+
     private async Task<(object Summary, bool PublishedNotification)> ExecuteBuiltInHandlerAsync(
         string jobKey,
         Guid runId,
@@ -308,6 +349,7 @@ public sealed partial class ScheduledAutomationWorker(
             Escalations.JobKey => await RunEscalationCheckAsync(conditionsJson, db, bus, ct),
             WeeklyDigest.JobKey => await RunWeeklyDigestAsync(conditionsJson, db, bus, ct),
             ProblemSuggestions.JobKey => await RunProblemSuggestionsAsync(db, ct),
+            AccountPlans.JobKey => await RunAccountPlanRemindersAsync(db, bus, ct),
             _ => await RunSyncWatermarkAsync(jobKey, runId, db, ct)
         };
     }

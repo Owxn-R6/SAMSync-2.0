@@ -167,6 +167,25 @@ public static class AutomationBootstrap
                 CreatedByEmail = "system@samsync",
                 CreatedAt = now,
                 UpdatedAt = now
+            },
+            new PlatformAutomationRule
+            {
+                Id = Guid.NewGuid(),
+                Name = "Account Plan Reminders",
+                Description = "Reminds each owner once when an account's QBR or a plan item's review date becomes overdue.",
+                TargetApp = "samsync",
+                JobKey = AccountPlans.JobKey,
+                TriggerType = "Schedule",
+                ScheduleIntervalMinutes = 1440,
+                // Every day at 07:00 UK
+                ScheduleCron = "0 7 * * *",
+                ConditionsJson = "{}",
+                ActionsJson = "[]",
+                IsEnabled = true,
+                IsBuiltIn = true,
+                CreatedByEmail = "system@samsync",
+                CreatedAt = now,
+                UpdatedAt = now
             }
         };
 
