@@ -6,6 +6,7 @@ import { RuleBuilder } from '../components/RuleBuilder';
 import { RuleHistory } from '../components/RuleHistory';
 import { RunRuleDialog } from '../components/RunRuleDialog';
 import { describeSchedule } from '../utils/ruleBuilder';
+import { appLabel } from '../utils/appLabel';
 import { AutomationJobRun, AutomationRule, SyncWatermark } from '../types';
 
 interface AutomationPageProps {
@@ -120,7 +121,7 @@ export const AutomationPage: React.FC<AutomationPageProps> = ({ onToast }) => {
                   className={`btn btn-sm ${appFilter === f ? 'btn-primary' : ''}`}
                   onClick={() => setAppFilter(f)}
                 >
-                  {f === 'all' ? 'All Apps' : f.toUpperCase()}
+                  {f === 'all' ? 'All Apps' : f === 'orbit' ? 'ORBIT' : appLabel(f)}
                 </button>
               ))}
             </div>
@@ -157,7 +158,7 @@ export const AutomationPage: React.FC<AutomationPageProps> = ({ onToast }) => {
                       <strong>{rule.name}</strong>
                       {rule.description && <div style={{ fontSize: 12, color: 'var(--muted)' }}>{rule.description}</div>}
                     </td>
-                    <td><span className="pill pill-info">{rule.targetApp}</span></td>
+                    <td><span className="pill pill-info">{appLabel(rule.targetApp)}</span></td>
                     <td className="mono">{rule.jobKey}</td>
                     <td className="mono">{describeSchedule(rule)}</td>
                     <td className="mono" style={{ fontSize: 12 }}>
@@ -211,7 +212,7 @@ export const AutomationPage: React.FC<AutomationPageProps> = ({ onToast }) => {
                   {runs.map((run) => (
                     <tr key={run.id}>
                       <td className="mono">{run.jobName}</td>
-                      <td><span className="pill pill-info">{run.targetApp}</span></td>
+                      <td><span className="pill pill-info">{appLabel(run.targetApp)}</span></td>
                       <td>{run.triggerSource}</td>
                       <td><span className={`pill ${run.status === 'Succeeded' ? 'pill-green' : 'pill-amber'}`}>{run.status}</span></td>
                       <td className="mono">{new Date(run.startedAt).toLocaleString()}</td>

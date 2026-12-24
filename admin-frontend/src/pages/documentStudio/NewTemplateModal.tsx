@@ -3,6 +3,7 @@ import { Plus } from 'lucide-react';
 import { adminApi, ApiError } from '../../api/adminApi';
 import { DocumentTemplateItem, DocumentThemeItem } from '../../types';
 import { createDefaultBlock, defaultPageSettings, DOCUMENT_TYPES, makeId, TARGET_APPS } from './studioModel';
+import { appLabel } from '../../utils/appLabel';
 
 interface NewTemplateModalProps {
   open: boolean;
@@ -101,7 +102,7 @@ export const NewTemplateModal: React.FC<NewTemplateModalProps> = ({ open, onClos
               <select aria-label="Target App" value={newTplApp} onChange={(e) => setNewTplApp(e.target.value)}>
                 {TARGET_APPS.map((a) => (
                   <option key={a} value={a}>
-                    {a}
+                    {appLabel(a)}
                   </option>
                 ))}
               </select>

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Navigate, useParams, useSearchParams } from 'react-router-dom';
+import { appLabel } from '../utils/appLabel';
 import {
   Activity,
   Database,
@@ -36,7 +37,7 @@ import { ConnectionForm } from './ConnectionForm';
 import { AutomaticRaising } from './AutomaticRaising';
 import { ServiceNowCodes } from './ServiceNowCodes';
 import { PlatformDoors, Trail, VendorDoors } from './VendorCards';
-import { connectionState, isPlatform, platformFor, STATE_TEXT, vendorBySlug } from './vendors';
+import { connectionState, isPlatform, JOB_FED_TYPES, platformFor, STATE_TEXT, vendorBySlug } from './vendors';
 import { ReadPreviewOverlay, StepList, TestOutcome } from './SnowAtlasParts';
 import { useOnChange } from '../hooks/useOnChange';
 import { ConnectionListView, ViewSwitch } from './ConnectionListView';
@@ -576,7 +577,8 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast, curre
   const loadState = connections.length > 0 ? 'ready' : loading ? 'loading' : loadFailed ? 'failed' : 'ready';
   const byId = new Map(shown.map((c) => [c.id, c]));
   const shownDatasets = allCustomers ? datasets.filter((d) => byId.has(d.connectionId)) : datasets;
-  const pollable = shownDatasets.filter((d) => d.isEnabled).map((d) => d.id);
+  const typeOf = new Map(connections.map((c) => [c.id, c.platformType.toLowerCase()]));
+  const pollable = shownDatasets.filter((d) => d.isEnabled && !JOB_FED_TYPES.includes(typeOf.get(d.connectionId) ?? '')).map((d) => d.id);
   const datasetGroups: [Area | null, ConnectionDataset[]][] = allCustomers ? groupByArea(shownDatasets, (d) => byId.get(d.connectionId)) : [[null, datasets]];
   const datasetCols = allCustomers ? 9 : 8;
   const words = search.trim().toLowerCase();
@@ -1174,7 +1176,7 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast, curre
                         )}
                       </td>
                       <td>
-                        <span className="pill pill-muted">{j.sourceApp}</span>
+                        <span className="pill pill-muted">{appLabel(j.sourceApp)}</span>
                         <div className="mono" style={{ fontSize: 11.5, marginTop: 3 }}>
                           {j.entityTable}
                         </div>

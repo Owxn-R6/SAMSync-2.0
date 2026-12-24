@@ -119,6 +119,21 @@ public sealed class OrbitContextPostgresTests
         });
     }
 
+    // Issue #468: the raised-via re-read's case list, against real Postgres (jsonb payloads, the join on servicenow_case_id)
+    [Fact]
+    public async Task Origin_unread_cases_query_runs_on_Postgres()
+    {
+        await WithDatabaseAsync(async connection =>
+        {
+            await using var db = Open(connection);
+            var conn = (await SeedAsync(db)).Id;
+            await ServiceNowCaseScopeTests.SeedOriginCasesAsync(db, conn);
+
+            await using var fresh = Open(connection);
+            Assert.Equal(["open-old", "closed-old"], await ServiceNowCaseScope.OriginUnreadSysIdsAsync(fresh, conn, default));
+        });
+    }
+
     private static PlatformDbContext Open(string connection)
         => new(new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(connection).Options);
 

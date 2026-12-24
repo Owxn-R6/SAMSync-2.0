@@ -5,6 +5,7 @@ import { useReconnectCount } from '../api/connection';
 import { AuditLogItem } from '../types';
 import { useOnChange } from '../hooks/useOnChange';
 import { auditTarget } from '../utils/auditTarget';
+import { appLabel } from '../utils/appLabel';
 
 interface AuditLogPageProps {
   onToast: (msg: string, kind?: 'info' | 'error') => void;
@@ -95,7 +96,7 @@ export const AuditLogPage: React.FC<AuditLogPageProps> = ({ onToast }) => {
               <select aria-label="Source app" value={sourceApp} onChange={(e) => setSourceApp(e.target.value)} style={{ maxWidth: 180 }}>
                 <option value="">All Source Apps</option>
                 <option value="admin">admin</option>
-                <option value="samsync">samsync</option>
+                <option value="samsync">Sync</option>
                 <option value="orbit">orbit</option>
                 <option value="automation">automation</option>
               </select>
@@ -151,7 +152,7 @@ export const AuditLogPage: React.FC<AuditLogPageProps> = ({ onToast }) => {
               {items.map((item) => (
                 <tr key={item.id}>
                   <td className="mono">{new Date(item.occurredAt).toLocaleString()}</td>
-                  <td><span className="pill pill-info">{item.sourceApp}</span></td>
+                  <td><span className="pill pill-info">{appLabel(item.sourceApp)}</span></td>
                   <td>
                     <div>{item.actorName}</div>
                     {item.actorEmail && <div className="mono" style={{ fontSize: 11, color: 'var(--muted)' }}>{item.actorEmail}</div>}
@@ -204,7 +205,7 @@ export const AuditLogPage: React.FC<AuditLogPageProps> = ({ onToast }) => {
             </div>
             <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginBottom: 10 }}>
               Actor: <strong>{selected.actorName}</strong> ({selected.actorEmail || 'system'}) &bull; App:{' '}
-              <span className="mono">{selected.sourceApp}</span> &bull; Entity:{' '}
+              <span className="mono">{appLabel(selected.sourceApp)}</span> &bull; Entity:{' '}
               <span className="mono">{selected.entitySchema}.{selected.entityTable}</span>
             </div>
             <pre

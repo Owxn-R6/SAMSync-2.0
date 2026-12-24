@@ -4,6 +4,7 @@ import { ExternalLink, RefreshCw } from 'lucide-react';
 import { adminApi } from '../api/adminApi';
 import { useReconnectCount } from '../api/connection';
 import { auditTarget } from '../utils/auditTarget';
+import { appLabel } from '../utils/appLabel';
 import {
   AccessRequest,
   AdminUser,
@@ -157,7 +158,7 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({ health, onRefreshGlo
               {recentAudit.map((item) => (
                 <tr key={item.id}>
                   <td className="mono">{new Date(item.occurredAt).toLocaleString()}</td>
-                  <td><span className="pill pill-info">{item.sourceApp}</span></td>
+                  <td><span className="pill pill-info">{appLabel(item.sourceApp)}</span></td>
                   <td>{item.actorName}</td>
                   <td className="mono">{item.action}</td>
                   <td title={`${item.entitySchema}.${item.entityTable}`}>{auditTarget(item)}</td>

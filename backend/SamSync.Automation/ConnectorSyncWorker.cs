@@ -1,4 +1,5 @@
 using SamSyncOrbit.Connectors.Abstractions;
+using SamSyncOrbit.Connectors.Catalog;
 using SamSyncOrbit.SharedData;
 
 namespace SamSync.Automation;
@@ -15,11 +16,9 @@ public sealed class ConnectorSyncWorker
     public const int MaxPushedPayloadChars = 256 * 1024;
 
     /// <summary>Platforms whose data a separate job sends in (IngestPushedAsync); the poller never reads them.</summary>
-    public static readonly IReadOnlySet<string> PushOnlyPlatforms =
-        new HashSet<string>(["FlexeraCommunity", "FlexeraDocs"], StringComparer.OrdinalIgnoreCase);
+    public static IReadOnlySet<string> PushOnlyPlatforms => ConnectorDatasetCatalog.PushOnlyPlatforms;
 
-    public static bool IsPushOnlyPlatform(string? platformType)
-        => !string.IsNullOrWhiteSpace(platformType) && PushOnlyPlatforms.Contains(platformType.Trim());
+    public static bool IsPushOnlyPlatform(string? platformType) => ConnectorDatasetCatalog.IsPushOnlyPlatform(platformType);
 
     private readonly ConnectorTester _tester;
     private readonly ConnectorPoller _poller;
