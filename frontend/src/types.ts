@@ -157,7 +157,7 @@ export const renewalNeedsFollowUp = (r: AccountRenewal): boolean =>
   !!r.nextActionDue && (r.outcome ?? 'Open') !== 'Renewed' && r.outcome !== 'Lost';
 export interface DataQualityReport {
   total: number;
-  checks: { key: string; label: string; count: number; items: { id: string; name: string; link: string }[] }[];
+  checks: { key: string; label: string; fix: string; count: number; items: { id: string; name: string; link: string }[] }[];
 }
 
 export interface ConsultancyProject {
