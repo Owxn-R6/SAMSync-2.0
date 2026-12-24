@@ -3,6 +3,7 @@ import { Eye, RefreshCw } from 'lucide-react';
 import { ScaledDocumentPreview } from '../../components/ScaledDocumentPreview';
 import { AccountOption, DocumentTemplateSchema } from '../../types';
 import { LivePreview } from './useLivePreview';
+import { Combobox } from '../../components/Combobox';
 
 interface PreviewPaneProps {
   preview: LivePreview;
@@ -21,7 +22,7 @@ export const PreviewPane: React.FC<PreviewPaneProps> = ({ preview, accounts, dra
           Live A4 Split-Screen Preview
         </h2>
         <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-          <select
+          <Combobox
             aria-label="Preview customer data"
             value={previewAccountId}
             onChange={(e) => setPreviewAccountId(e.target.value)}
@@ -33,7 +34,7 @@ export const PreviewPane: React.FC<PreviewPaneProps> = ({ preview, accounts, dra
                 {a.name}
               </option>
             ))}
-          </select>
+          </Combobox>
           <button type="button" className="btn btn-sm" onClick={() => void runPreview()} disabled={previewLoading}>
             <RefreshCw size={12} />
             <span>{previewLoading ? 'Rendering...' : 'Refresh'}</span>

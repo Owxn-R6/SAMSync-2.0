@@ -28,6 +28,7 @@ import {
 import { FiltersToggle, SortFilterHead } from '../components/TableControls';
 import { useTableControls } from '../components/useTableControls';
 import { TableColumn } from '../utils/tableControls';
+import { Combobox } from '../components/Combobox';
 
 function formatOffsetLabel(offsetDays: number, anchorSource: CalendarAnchorSource): string {
   const anchorLabel =
@@ -599,7 +600,7 @@ export const CalendarAdminPage: React.FC = () => {
                   </div>
                   <div className="form-group">
                     <label htmlFor="rule-type">Event Type</label>
-                    <select
+                    <Combobox
                       id="rule-type"
                       className="select"
                       value={formEventType}
@@ -610,11 +611,11 @@ export const CalendarAdminPage: React.FC = () => {
                       <option value="Reminder">Reminder</option>
                       <option value="Consultancy">Consultancy</option>
                       <option value="Custom">Custom</option>
-                    </select>
+                    </Combobox>
                   </div>
                   <div className="form-group">
                     <label htmlFor="rule-cadence">Cadence</label>
-                    <select
+                    <Combobox
                       id="rule-cadence"
                       className="select"
                       value={formCadence}
@@ -624,7 +625,7 @@ export const CalendarAdminPage: React.FC = () => {
                       <option value="SemiAnnual">Semi-Annual (6m)</option>
                       <option value="Quarterly">Quarterly (3m)</option>
                       <option value="CustomDays">Custom Interval (Days)</option>
-                    </select>
+                    </Combobox>
                   </div>
                   {formCadence === 'CustomDays' && (
                     <div className="form-group">
@@ -643,7 +644,7 @@ export const CalendarAdminPage: React.FC = () => {
                   )}
                   <div className="form-group">
                     <label htmlFor="rule-anchor">Stagger Anchor Reference</label>
-                    <select
+                    <Combobox
                       id="rule-anchor"
                       className="select"
                       value={formAnchor}
@@ -652,7 +653,7 @@ export const CalendarAdminPage: React.FC = () => {
                       <option value="RenewalDate">Account Renewal Date</option>
                       <option value="LicenseEndDate">License Expiry Date</option>
                       <option value="Manual">Manual Per-Customer Date</option>
-                    </select>
+                    </Combobox>
                   </div>
                   <div className="form-group">
                     <label htmlFor="rule-offset">Offset Days (- before, + after)</label>

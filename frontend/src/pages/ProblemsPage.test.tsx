@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { apiJson } from '../api/client';
 import { ProblemBadges, ProblemCount } from '../components/ProblemBadges';
+import { chooseOption, chosenValue } from '../components/chooseOption';
 import { ProblemDetailPage, ProblemsPage } from './ProblemsPage';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -59,11 +60,7 @@ describe('Problems', () => {
     expect(apiJson).toHaveBeenCalledWith('/problems/suggestions/s1/dismiss', 'CJT', { method: 'POST' });
 
     // Adding to an existing problem sends its id
-    const select = container.querySelector<HTMLSelectElement>('#target-s1')!;
-    await act(async () => {
-      select.value = 'p1';
-      select.dispatchEvent(new Event('change', { bubbles: true }));
-    });
+    await act(async () => chooseOption(container.querySelector('#target-s1')!, 'p1'));
     await act(async () => button(container, 'Accept')!.click());
     expect(apiJson).toHaveBeenCalledWith('/problems/suggestions/s1/accept', 'CJT', { method: 'POST', body: { problemId: 'p1' } });
     done();
@@ -82,7 +79,7 @@ describe('Problems', () => {
     const { container, done } = await render(
       <Routes><Route path="/problems/:id" element={<ProblemDetailPage />} /></Routes>, '/problems/p1');
     expect(container.querySelector<HTMLTextAreaElement>('#problem-workaround')?.value).toBe('Restart the beacon');
-    expect(container.querySelector<HTMLSelectElement>('#problem-owner')?.value).toBe('u1');
+    expect(chosenValue(container.querySelector('#problem-owner')!)).toBe('u1');
     expect(container.querySelector('a[href="/accounts/a1"]')?.textContent).toBe('Contoso');
     expect(container.textContent).toContain('Flexera 0123');
     expect(button(container, 'Unlink')).toBeUndefined();

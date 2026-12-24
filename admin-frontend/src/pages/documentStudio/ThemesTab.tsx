@@ -4,6 +4,7 @@ import { DocumentAssetItem, DocumentThemeItem } from '../../types';
 import { formatBytes } from './studioModel';
 import { AssetUpload } from './useAssetUpload';
 import { ThemeForm } from './useThemeForm';
+import { Combobox } from '../../components/Combobox';
 
 interface ThemesTabProps {
   themeForm: ThemeForm;
@@ -163,25 +164,25 @@ export const ThemesTab: React.FC<ThemesTabProps> = ({ themeForm, assetUpload, th
           <div className="form-grid">
             <div className="field">
               <label>Header Logo Asset</label>
-              <select aria-label="Header Logo Asset" value={themeLogoId} onChange={(e) => setThemeLogoId(e.target.value)}>
+              <Combobox aria-label="Header Logo Asset" value={themeLogoId} onChange={(e) => setThemeLogoId(e.target.value)}>
                 <option value="">Default (softcat-logo)</option>
                 {assets.map((a) => (
                   <option key={a.id} value={a.id}>
                     {a.name} ({a.assetKey})
                   </option>
                 ))}
-              </select>
+              </Combobox>
             </div>
             <div className="field">
               <label>Cover Background Asset</label>
-              <select aria-label="Cover Background Asset" value={themeBgId} onChange={(e) => setThemeBgId(e.target.value)}>
+              <Combobox aria-label="Cover Background Asset" value={themeBgId} onChange={(e) => setThemeBgId(e.target.value)}>
                 <option value="">Default (softcat-cover-bg)</option>
                 {assets.map((a) => (
                   <option key={a.id} value={a.id}>
                     {a.name} ({a.assetKey})
                   </option>
                 ))}
-              </select>
+              </Combobox>
             </div>
           </div>
 

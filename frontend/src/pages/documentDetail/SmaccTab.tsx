@@ -1,5 +1,6 @@
 import React from 'react';
 import type { DocTabProps } from './shared';
+import { Combobox } from '../../components/Combobox';
 
 /** SMACC settings, in three columns. */
 export const SmaccTab: React.FC<DocTabProps> = ({ draft, canEdit, patch }) => (
@@ -25,7 +26,7 @@ export const SmaccTab: React.FC<DocTabProps> = ({ draft, canEdit, patch }) => (
           </div>
           <div className="form-group">
             <label htmlFor="doc-portal-authentication-method">Portal Authentication Method</label>
-            <select id="doc-portal-authentication-method"
+            <Combobox id="doc-portal-authentication-method"
               className="select"
               disabled={!canEdit}
               value={draft.smaccSettings.portalAuthMethod}
@@ -40,7 +41,7 @@ export const SmaccTab: React.FC<DocTabProps> = ({ draft, canEdit, patch }) => (
             >
               <option value="SSO">SSO</option>
               <option value="User Accounts">User Accounts</option>
-            </select>
+            </Combobox>
           </div>
           <label className="toggle-item">
             <span>AD Device Discovery</span>
@@ -112,7 +113,7 @@ export const SmaccTab: React.FC<DocTabProps> = ({ draft, canEdit, patch }) => (
           </div>
           <div className="form-group">
             <label htmlFor="doc-quarantine-delete-action">Quarantine Delete Action</label>
-            <select id="doc-quarantine-delete-action"
+            <Combobox id="doc-quarantine-delete-action"
               className="select"
               disabled={!canEdit}
               value={draft.smaccSettings.quarantineAction}
@@ -128,7 +129,7 @@ export const SmaccTab: React.FC<DocTabProps> = ({ draft, canEdit, patch }) => (
               <option value="Delete">Delete</option>
               <option value="Inactive">Inactive</option>
               <option value="Archive">Archive</option>
-            </select>
+            </Combobox>
           </div>
         </div>
 

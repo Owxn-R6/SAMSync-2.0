@@ -2,6 +2,7 @@ import React from 'react';
 import { X } from 'lucide-react';
 import type { DocumentCurrency, HealthStatus } from '../../types';
 import { upsertById, type DocTabProps } from './shared';
+import { Combobox } from '../../components/Combobox';
 
 interface Props extends DocTabProps {
   editingCurrency: DocumentCurrency;
@@ -67,7 +68,7 @@ export const CurrencyDrawer: React.FC<Props> = ({ draft, canEdit, patch, editing
               </div>
               <div className="form-group">
                 <label htmlFor="doc-hc-state">HC State</label>
-                <select id="doc-hc-state"
+                <Combobox id="doc-hc-state"
                   className="select"
                   value={editingCurrency.healthcheckState}
                   onChange={(e) =>
@@ -80,7 +81,7 @@ export const CurrencyDrawer: React.FC<Props> = ({ draft, canEdit, patch, editing
                   <option value="Green">Green</option>
                   <option value="Amber">Amber</option>
                   <option value="Red">Red</option>
-                </select>
+                </Combobox>
               </div>
               <div className="form-group full">
                 <label htmlFor="doc-hc-comment">HC Comment</label>

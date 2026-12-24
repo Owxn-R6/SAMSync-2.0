@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CaseAnalyticsData } from './CaseAnalyticsReport';
+import { chooseOption } from '../components/chooseOption';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -102,11 +103,8 @@ describe('CaseAnalyticsReport', () => {
 
   it('sends the filters to the server', async () => {
     await render();
-    const source = container.querySelector<HTMLSelectElement>('select[aria-label="Source"]')!;
-    await act(async () => {
-      source.value = 'Flexera';
-      source.dispatchEvent(new Event('change', { bubbles: true }));
-    });
+    const source = container.querySelector('input[aria-label="Source"]')!;
+    await act(async () => chooseOption(source, 'Flexera'));
     expect(fetchMock.mock.lastCall![0]).toContain('source=Flexera');
   });
 

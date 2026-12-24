@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { apiJson } from '../api/client';
 import { diffDocuments, fieldValue, SectionDiff } from '../data/documentDiff';
 import { DocumentSnapshotSummary, RoleName } from '../types';
+import { Combobox } from './Combobox';
 
 type Field = { path: string; before: string | null; after: string | null };
 type Result = { key: string; fields?: Field[]; sections?: SectionDiff[]; error?: string };
@@ -46,13 +47,13 @@ export function VersionCompare({
   const picker = (id: string, text: string, value: string, onChange: (v: string) => void) => (
     <>
       <label htmlFor={id}>{text}</label>
-      <select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
+      <Combobox id={id} value={value} onChange={(e) => onChange(e.target.value)}>
         {snapshots.map((s) => (
           <option key={s.id} value={s.id}>
             {label(s)}
           </option>
         ))}
-      </select>
+      </Combobox>
     </>
   );
 

@@ -718,7 +718,7 @@ abbr[title] {
   color: var(--side-muted);
 }
 
-.sidebar .role-switcher select {
+.sidebar .role-switcher .combobox {
   color: var(--side-text);
 }
 
@@ -1028,7 +1028,7 @@ a.plat-item:focus-visible {
   color: var(--muted);
 }
 
-.role-switcher select {
+.role-switcher .combobox {
   border: none;
   background: transparent;
   font-weight: 500;
@@ -1036,14 +1036,111 @@ a.plat-item:focus-visible {
   cursor: pointer;
 }
 
-.sidebar .role-switcher select {
+.sidebar .role-switcher .combobox {
   flex: 1;
 }
 
-.role-switcher select option,
-.select option {
+/* Issue #490: the box (span.combobox) carries the select's look; the text field inside is bare */
+.combobox {
+  position: relative;
+  display: inline-block;
+  vertical-align: middle;
+}
+
+.combobox > input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  padding: 0 18px 0 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-overflow: ellipsis;
+}
+
+.combobox > input:focus,
+.combobox > input:focus-visible {
+  outline: none;
+  cursor: text;
+}
+
+.combobox::after {
+  content: '';
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: translateY(-70%) rotate(45deg);
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+.combobox.is-disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.combobox:not(.select):focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.combobox-list {
+  position: absolute;
+  z-index: 60;
+  top: calc(100% + 4px);
+  left: 0;
+  min-width: 100%;
+  max-width: min(480px, 90vw);
+  max-height: 280px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
   background: var(--surface-solid);
   color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18);
+  font-weight: 400;
+  text-align: left;
+}
+
+.combobox-list [role='option'] {
+  padding: 6px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.combobox-list [role='option'].active {
+  background: var(--accent-soft);
+}
+
+.combobox-list [role='option'][aria-selected='true'] {
+  font-weight: 600;
+}
+
+.combobox-list [role='option'][aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.combobox-group,
+.combobox-empty {
+  padding: 6px 10px 2px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.combobox-group {
+  font-weight: 600;
 }
 
 .page-content {
@@ -1402,6 +1499,7 @@ a.kpi-card:has(.kpi-value):hover {
 
 .input:disabled,
 .select:disabled,
+.select.is-disabled,
 .textarea:disabled {
   opacity: 0.6;
   cursor: not-allowed;
@@ -1409,6 +1507,7 @@ a.kpi-card:has(.kpi-value):hover {
 
 .input:focus,
 .select:focus,
+.select:focus-within,
 .textarea:focus {
   border-color: var(--accent);
   /* Transparent outline still shows in Windows high contrast */
