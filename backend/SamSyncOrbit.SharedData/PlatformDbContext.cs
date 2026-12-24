@@ -27,6 +27,7 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
     public DbSet<SharedAuditLog> AuditLogs => Set<SharedAuditLog>();
     public DbSet<SharedAppSetting> AppSettings => Set<SharedAppSetting>();
     public DbSet<SharedCaseSummary> CaseSummaries => Set<SharedCaseSummary>();
+    public DbSet<SharedVendorCaseLink> VendorCaseLinks => Set<SharedVendorCaseLink>();
     public DbSet<DocumentAsset> DocumentAssets => Set<DocumentAsset>();
     public DbSet<DocumentTheme> DocumentThemes => Set<DocumentTheme>();
     public DbSet<DocumentSectionBlock> DocumentSectionBlocks => Set<DocumentSectionBlock>();
@@ -229,6 +230,12 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
             e.ToTable("case_summaries", "shared");
             e.HasKey(x => x.CaseId);
             e.Property(x => x.SummaryJson).HasColumnType("jsonb");
+        });
+
+        modelBuilder.Entity<SharedVendorCaseLink>(e =>
+        {
+            e.ToTable("vendor_case_links", "shared");
+            e.HasKey(x => new { x.VendorCaseId, x.CustomerCaseId });
         });
 
         modelBuilder.Entity<SharedAuditLog>(e =>

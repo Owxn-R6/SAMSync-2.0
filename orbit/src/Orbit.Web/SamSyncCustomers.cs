@@ -14,6 +14,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading;
 using Npgsql;
 
@@ -45,7 +46,7 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
             try
             {
                 using (var db = data.OpenConnection())
-                    next = Build(Rows(db, Accounts), Rows(db, Contacts), Rows(db, Products), Rows(db, Ids), Rows(db, Renewals), Maybe(db, Profiles), Maybe(db, Projects), DateTime.UtcNow, Rows(db, Users), Maybe(db, Cases), Maybe(db, Primaries), Maybe(db, ContactTimes), Maybe(db, Hot), Maybe(db, CaseSites), Maybe(db, Cjts), Maybe(db, LocalAm), Maybe(db, Analysts), Maybe(db, CaseIssues), Maybe(db, Connected), Maybe(db, Asked));
+                    next = Build(Rows(db, Accounts), Rows(db, Contacts), Rows(db, Products), Rows(db, Ids), Rows(db, Renewals), Maybe(db, Profiles), Maybe(db, Projects), DateTime.UtcNow, Rows(db, Users), Maybe(db, Cases), Maybe(db, Primaries), Maybe(db, ContactTimes), Maybe(db, Hot), Maybe(db, CaseSites), Maybe(db, Cjts), Maybe(db, LocalAm), Maybe(db, Analysts), Maybe(db, CaseIssues), Maybe(db, Connected), Maybe(db, Asked), Maybe(db, VendorLinks));
             }
             catch (Exception e)
             {
@@ -103,6 +104,10 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
         + " JOIN shared.accounts a ON a.archived_at IS NULL AND j.payload_json ->> 'account' IN (a.servicenow_account_id, a.name)"
         + " WHERE j.source_app = 'orbit' AND j.entity_table = 'orbit.case_requests' AND j.payload_json ->> 'correlation_id' LIKE 'ORBIT|_%'"
         + " AND NOT EXISTS (SELECT 1 FROM shared.cases c WHERE j.external_id <> '' AND j.external_id IN (c.servicenow_case_id, c.case_number) AND NOT c.is_active)";
+    // Vendor cases linked by hand to a customer case in Sync (db/095, issue #484). Separate, so before that script runs only these links are missing
+    public const string VendorLinks = "SELECT vendor_case_id::text, customer_case_id::text FROM shared.vendor_case_links";
+    // The case numbers in a Vendor Reference: people write two, with notes ("05137938 / NEW 05140127"). KEEP IN STEP with VENDOR_REF in frontend/src/data/caseColumns.ts
+    static readonly Regex VendorRef = new Regex("[A-Za-z]*[0-9]{5,}", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
     // ServiceNow's web address, from its connection in the admin console, so each case can open there. Only the address: ORBIT never reads the connection's keys
     const string CaseSites = "SELECT DISTINCT base_url FROM shared.platform_connections WHERE platform_type = 'ServiceNow' AND is_enabled AND archived_at IS NULL AND base_url IS NOT NULL";
     // SAMSync's active people, with their role and team: the CJT contact picker lists them all, the aligned consultant picker its Consultants and Leads
@@ -182,7 +187,8 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
     public static Dictionary<string, object> Build(List<object[]> accounts, List<object[]> contacts, List<object[]> products, List<object[]> ids, List<object[]> renewals,
         List<object[]> profiles, List<object[]> projects, DateTime now, List<object[]> users = null, List<object[]> cases = null,
         List<object[]> primaries = null, List<object[]> contactTimes = null, List<object[]> hot = null, List<object[]> caseSites = null,
-        List<object[]> cjts = null, List<object[]> localAm = null, List<object[]> analysts = null, List<object[]> caseIssues = null, List<object[]> connected = null, List<object[]> asked = null)
+        List<object[]> cjts = null, List<object[]> localAm = null, List<object[]> analysts = null, List<object[]> caseIssues = null, List<object[]> connected = null, List<object[]> asked = null,
+        List<object[]> vendorLinks = null)
     {
         Func<object, string> s = o => (Convert.ToString(o, CultureInfo.InvariantCulture) ?? "").Trim();
         Func<object, bool> yes = o => o is bool && (bool)o;
@@ -199,6 +205,11 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
             { "url", yes(r[9]) || r.Length < 15 ? "" : CaseUrl(caseSites, s(r[14])) }, { "issue", issueOf.TryGetValue(s(r[1]), out var issue) ? issue : "" }, { "auto", byItself.Contains(s(r[1])) } };
         var open = (cases ?? new List<object[]>()).Where(r => s(r[2]) != "").ToList();
         var vendorByNumber = open.Where(r => yes(r[9])).GroupBy(r => s(r[2]), StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+        var vendorById = open.Where(r => yes(r[9])).GroupBy(r => s(r[1])).ToDictionary(g => g.Key, g => g.First());
+        var linkedByHand = (vendorLinks ?? new List<object[]>()).ToLookup(r => s(r[1]), r => s(r[0]));
+        // A customer case's open vendor cases (issue #484): the ones its Vendor Reference gives, then any linked to it by hand in Sync
+        Func<Dictionary<string, object>, List<object[]>> vendorsOf = k => VendorRef.Matches((string)k["ref"]).Cast<Match>().Select(m => m.Value).Where(vendorByNumber.ContainsKey).Select(x => vendorByNumber[x])
+            .Concat(linkedByHand[(string)k["id"]].Where(vendorById.ContainsKey).Select(x => vendorById[x])).GroupBy(r => s(r[1])).Select(g => g.First()).ToList();
         var caseBy = open.Where(r => s(r[0]) != "").ToLookup(r => s(r[0]));
         var primaryOf = (primaries ?? new List<object[]>()).Where(r => s(r[1]) != "").GroupBy(r => s(r[0])).ToDictionary(g => g.Key, g => s(g.First()[1]));
         var snChanged = (contactTimes ?? new List<object[]>()).Where(r => s(r[0]) != "" && r[1] is DateTime).GroupBy(r => s(r[0])).ToDictionary(g => g.Key, g => (DateTime)g.First()[1]);
@@ -250,10 +261,18 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
             {
                 var mine = caseBy[key].Take(60).ToList();
                 var sn = mine.Where(r => !yes(r[9])).Select(kase).ToList();
-                // Their vendor cases: those on their account, and those their ServiceNow cases point to
-                var vendor = mine.Where(r => yes(r[9])).Concat(sn.Select(k => (string)k["ref"]).Where(x => x != "" && vendorByNumber.ContainsKey(x)).Select(x => vendorByNumber[x]))
-                    .GroupBy(r => s(r[1])).Select(g => kase(g.First())).ToList();
-                foreach (var k in sn) { object[] v; k["refId"] = (string)k["ref"] != "" && vendorByNumber.TryGetValue((string)k["ref"], out v) ? s(v[1]) : ""; }
+                // Their vendor cases: those on their account, and those their ServiceNow cases point to or are linked to
+                var vendorsBy = sn.ToDictionary(k => (string)k["id"], vendorsOf);
+                var vendor = mine.Where(r => yes(r[9])).Concat(vendorsBy.Values.SelectMany(v => v)).GroupBy(r => s(r[1])).Select(g => kase(g.First())).ToList();
+                foreach (var k in sn)
+                {
+                    var v = vendorsBy[(string)k["id"]];
+                    k["refId"] = v.Count > 0 ? s(v[0][1]) : "";
+                    k["vlinks"] = v.Select(r => new Dictionary<string, object> { { "id", s(r[1]) }, { "number", s(r[2]) } }).ToList();
+                }
+                // Each vendor case says which of their ServiceNow cases it's for
+                foreach (var v in vendor)
+                    v["for"] = sn.Where(k => vendorsBy[(string)k["id"]].Any(r => s(r[1]) == (string)v["id"])).Select(k => new Dictionary<string, object> { { "id", k["id"] }, { "number", k["number"] }, { "url", k["url"] } }).ToList();
                 c["cases"] = sn; c["vcases"] = vendor;
             }
             if (asked != null) c["asked"] = askedBy[key].Where(r => s(r[1]) != "").Select(r => new Dictionary<string, object> { { "issue", s(r[1]) }, { "at", when(r[2]) }, { "auto", yes(r[3]) } }).ToList();
