@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using SamSyncOrbit.SharedData;
+using SamSyncOrbit.SharedData.Entities;
 
 namespace SamSync.Automation;
 
@@ -65,6 +66,31 @@ public static class ServiceNowCaseScope
         }
 
         return ids.ToList();
+    }
+
+    /// <summary>
+    /// Issue #468: ServiceNow cases still "Unknown" whose stored copy was read before contact_type was (db/074). The cases
+    /// poll is incremental, so an unchanged case would never be read again; these are re-read once, open ones first. Once
+    /// read, the stored copy has contact_type (even empty), so each case drops off this list.
+    /// </summary>
+    public static async Task<IReadOnlyList<string>> OriginUnreadSysIdsAsync(PlatformDbContext db, Guid connectionId, CancellationToken ct)
+    {
+        var rows = await db.ConnectorRecords.AsNoTracking()
+            .Where(r => r.ConnectionId == connectionId && r.DatasetKey == "cases" && r.ArchivedAt == null)
+            .Join(db.Cases.AsNoTracking().Where(c => c.CaseSource == "ServiceNow" && c.RaisedVia == CaseOrigin.Unknown && c.ArchivedAt == null),
+                r => r.ExternalId, c => c.ServicenowCaseId, (r, c) => new { r.ExternalId, r.PayloadJson, c.IsActive })
+            .ToListAsync(ct);
+
+        return rows
+            .Where(r =>
+            {
+                using var doc = JsonDocument.Parse(r.PayloadJson);
+                return !doc.RootElement.TryGetProperty("contact_type", out _);
+            })
+            .OrderByDescending(r => r.IsActive)
+            .Select(r => r.ExternalId)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
     }
 
     /// <summary>The dataset's filter config with its query replaced by these sys_ids (other settings, such as table, kept).</summary>

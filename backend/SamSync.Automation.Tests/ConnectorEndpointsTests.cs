@@ -491,6 +491,60 @@ public sealed class ConnectorEndpointsTests
         Assert.Equal(new DateTimeOffset(2026, 12, 14, 12, 0, 0, TimeSpan.Zero), cases[0].ServicenowUpdatedAt);
     }
 
+    // Issue #468: a case stored before contact_type was read is re-read by sys_id (GET only) and gets its "raised via"
+    [Fact]
+    public async Task CasesPoll_ReReadsUnknownCasesStoredWithoutContactType_Once()
+    {
+        var connId = Guid.NewGuid();
+        var dsId = Guid.NewGuid();
+        var requests = new List<HttpRequestMessage>();
+        using var factory = new AutomationTestHostFactory(req =>
+        {
+            requests.Add(req);
+            var query = Uri.UnescapeDataString(req.RequestUri!.Query);
+            return AutomationTestHostFactory.JsonResponse(query.Contains("sys_idINold-1", StringComparison.Ordinal)
+                ? new { result = new object[] { new { sys_id = "old-1", number = "CS00900", contact_type = new { value = "web", display_value = "Web" }, sys_updated_on = "2025-01-01 10:00:00" } } }
+                : new { result = Array.Empty<object>() });
+        });
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            db.PlatformConnections.Add(new SharedPlatformConnection
+            {
+                Id = connId, PlatformType = "ServiceNow", ConnectionName = "SN", BaseUrl = "https://example.service-now.com",
+                AuthMode = "BearerToken", IsEnabled = true, CircuitState = "Closed"
+            });
+            db.ConnectionDatasets.Add(new SharedConnectionDataset
+            {
+                Id = dsId, ConnectionId = connId, DatasetKey = "cases", DisplayName = "Cases", Direction = "Inbound",
+                TargetSchema = "shared", TargetTable = "cases", IsEnabled = true, LastWatermark = "2026-12-20 00:00:00"
+            });
+            db.ConnectorRecords.Add(new SharedConnectorRecord
+            {
+                Id = Guid.NewGuid(), ConnectionId = connId, DatasetId = dsId, PlatformType = "ServiceNow", DatasetKey = "cases",
+                ExternalId = "old-1", PayloadJson = """{"sys_id":"old-1","number":"CS00900"}""", PayloadSha256 = "old"
+            });
+            db.Cases.Add(new SharedCase { Id = Guid.NewGuid(), CaseNumber = "CS00900", CaseSource = "ServiceNow", ServicenowCaseId = "old-1", State = "Open" });
+            await db.SaveChangesAsync();
+            await scope.ServiceProvider.GetRequiredService<IConnectorSecretStore>().SaveAsync(connId, null, new ConnectorCredentials(BearerToken: "sn-tok"), null);
+        }
+
+        var client = factory.CreateClient();
+        var first = await (await client.PostAsync($"/api/connectors/datasets/{dsId}/poll", null)).Content.ReadFromJsonAsync<JsonObject>();
+        Assert.True((bool?)first!["succeeded"]);
+        Assert.Equal("2026-12-20 00:00:00", (string?)first["nextWatermark"]);  // the old case never moves the watermark
+        Assert.Equal(2, requests.Count);
+
+        await client.PostAsync($"/api/connectors/datasets/{dsId}/poll", null);
+        Assert.Equal(3, requests.Count);  // read once: the second poll asks only for what changed
+        Assert.All(requests, r => Assert.Equal(HttpMethod.Get, r.Method));
+
+        using var verify = factory.Services.CreateScope();
+        var c = await verify.ServiceProvider.GetRequiredService<PlatformDbContext>().Cases.SingleAsync(x => x.ServicenowCaseId == "old-1");
+        Assert.Equal(CaseOrigin.ServiceNowCustomer, c.RaisedVia);
+    }
+
     [Fact]
     public async Task OutboundProcess_NeverSendsToServiceNow()
     {
