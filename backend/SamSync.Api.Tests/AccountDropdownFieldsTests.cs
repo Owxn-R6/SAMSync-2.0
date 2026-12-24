@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using SamSync.Api.Data;
 using SamSync.Api.Models;
 using SamSyncOrbit.SharedData;
@@ -296,10 +297,10 @@ public sealed class ProductCatalogTests(WebApplicationFactory<Program> factory)
 }
 
 /// <summary>
-/// SAM Support, Analyst Aligned and L3 Escalation are picked from the Intelligence Analyst list and
-/// ITXM Specialist from the ITXM Specialist list, as in SAMSync 1.x. Admins and Leads manage the lists.
+/// Issue #486: SAM Support, Analyst Aligned, L3 Escalation and ITXM Specialist are Sync users who can be assigned work,
+/// picked by id. A name from the old people lists that matched nobody stays until someone picks a user.
 /// </summary>
-public sealed class AccountPeopleListsTests(WebApplicationFactory<Program> factory)
+public sealed class AccountPeopleTests(WebApplicationFactory<Program> factory)
     : IClassFixture<WebApplicationFactory<Program>>
 {
     private const string Actor = "lead@example.test";
@@ -312,155 +313,87 @@ public sealed class AccountPeopleListsTests(WebApplicationFactory<Program> facto
         return client;
     }
 
-    [Theory]
-    [InlineData("Consultant")]
-    [InlineData("Support")]
-    [InlineData("CJT")]
-    [InlineData("ReadOnly")]
-    public async Task Only_admins_and_leads_can_change_the_lists(string role)
+    [Fact]
+    public async Task The_old_people_lists_api_is_gone()
     {
         await using var isolated = factory.WithWebHostBuilder(_ => { });
-        var client = Client(isolated, role);
-
-        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/account-field-lists/intelligence-analysts")).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/api/account-field-lists/intelligence-analysts", new { name = "Eve" })).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await client.DeleteAsync("/api/account-field-lists/intelligence-analysts/ia-001")).StatusCode);
-    }
-
-    [Theory]
-    [InlineData("Admin")]
-    [InlineData("Lead")]
-    public async Task Admins_and_leads_can_add_and_remove_names(string role)
-    {
-        await using var isolated = factory.WithWebHostBuilder(_ => { });
-        var client = Client(isolated, role);
-
-        var added = await client.PostAsJsonAsync("/api/account-field-lists/itxm-specialists", new { name = "  Jordan Blake " });
-        Assert.Equal(HttpStatusCode.OK, added.StatusCode);
-        var item = (await added.Content.ReadFromJsonAsync<AccountFieldListItem>())!;
-        Assert.Equal("Jordan Blake", item.Name);
-
-        // Adding the same name again doesn't make a second entry.
-        var again = (await (await client.PostAsJsonAsync("/api/account-field-lists/itxm-specialists", new { name = "jordan blake" }))
-            .Content.ReadFromJsonAsync<AccountFieldListItem>())!;
-        Assert.Equal(item.Id, again.Id);
-
-        var list = await client.GetFromJsonAsync<List<AccountFieldListItem>>("/api/account-field-lists/itxm-specialists");
-        Assert.Single(list!, i => i.Name == "Jordan Blake");
-
-        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"/api/account-field-lists/itxm-specialists/{item.Id}")).StatusCode);
-        list = await client.GetFromJsonAsync<List<AccountFieldListItem>>("/api/account-field-lists/itxm-specialists");
-        Assert.DoesNotContain(list!, i => i.Name == "Jordan Blake");
-        Assert.Equal(HttpStatusCode.NotFound, (await client.DeleteAsync($"/api/account-field-lists/itxm-specialists/{item.Id}")).StatusCode);
-    }
-
-    [Theory]
-    [InlineData("")]
-    [InlineData("   ")]
-    [InlineData("Bad\u0000Name")]
-    public async Task Blank_or_control_character_names_are_rejected(string name)
-    {
-        await using var isolated = factory.WithWebHostBuilder(_ => { });
-        var res = await Client(isolated, "Admin").PostAsJsonAsync("/api/account-field-lists/intelligence-analysts", new { name });
-        Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Client(isolated, "Admin").GetAsync("/api/account-field-lists/intelligence-analysts")).StatusCode);
     }
 
     [Fact]
-    public async Task Overlong_name_and_unknown_list_are_rejected()
-    {
-        await using var isolated = factory.WithWebHostBuilder(_ => { });
-        var client = Client(isolated, "Admin");
-        Assert.Equal(HttpStatusCode.BadRequest,
-            (await client.PostAsJsonAsync("/api/account-field-lists/intelligence-analysts", new { name = new string('a', 121) })).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/account-field-lists/users")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync("/api/account-field-lists/Platform", new { name = "Evil" })).StatusCode);
-    }
-
-    [Fact]
-    public async Task People_fields_must_come_from_their_list()
+    public async Task People_fields_take_assignable_users_and_keep_old_names_sent_back_unchanged()
     {
         await using var isolated = factory.WithWebHostBuilder(_ => { });
         var client = Client(isolated, "Consultant");
         Account Fresh() => client.GetFromJsonAsync<List<Account>>("/api/accounts").Result!.Single(a => a.Id == "acc-001");
 
-        // ITXM picks from the ITXM list, not the analyst list, and vice versa.
-        var a = Fresh(); a.ItxmSpecialist = "Hannah Wright";
-        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync("/api/accounts/acc-001", a)).StatusCode);
-        a = Fresh(); a.L3Escalation = "Daniel Cho";
-        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync("/api/accounts/acc-001", a)).StatusCode);
-        a = Fresh(); a.SamSupportOwner = "Someone Made Up";
+        var a = Fresh(); a.ItxmSpecialistUserId = "usr-999";
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync("/api/accounts/acc-001", a)).StatusCode);
 
+        // An old name with no user (Hannah Wright) goes back unchanged and stays; a user's name follows the user
         a = Fresh();
-        a.SamSupportOwner = "Liam Turner";
-        a.IntelligenceAnalyst = "Samira Patel";
-        a.L3Escalation = "Hannah Wright";
-        a.ItxmSpecialist = "Daniel Cho";
+        Assert.Equal(("Hannah Wright", ""), (a.IntelligenceAnalyst, a.IntelligenceAnalystUserId));
+        a.L3EscalationUserId = "usr-002";
+        a.L3Escalation = "typed text is ignored";
         Assert.Equal(HttpStatusCode.OK, (await client.PutAsJsonAsync("/api/accounts/acc-001", a)).StatusCode);
         var saved = Fresh();
-        Assert.Equal("Liam Turner", saved.SamSupportOwner);
-        Assert.Equal("Hannah Wright", saved.L3Escalation);
+        Assert.Equal(("Alex Mercer", "usr-002"), (saved.L3Escalation, saved.L3EscalationUserId));
+        Assert.Equal("Hannah Wright", saved.IntelligenceAnalyst);
 
-        // Clearing a field is allowed.
-        saved.L3Escalation = "";
+        // Someone who can't be assigned isn't offered, but stays on a record that already has them
+        isolated.Services.GetRequiredService<InMemoryStore>().Users.Single(u => u.Id == "usr-002").CanBeAssigned = false;
+        saved.SamSupportOwnerUserId = "usr-002";
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync("/api/accounts/acc-001", saved)).StatusCode);
+        saved = Fresh();
+        saved.Vendors = "Microsoft";
         Assert.Equal(HttpStatusCode.OK, (await client.PutAsJsonAsync("/api/accounts/acc-001", saved)).StatusCode);
+        Assert.Equal("Alex Mercer", Fresh().L3Escalation);
+
+        // Clearing is allowed, and clears an old name too
+        saved = Fresh();
+        saved.L3EscalationUserId = saved.L3Escalation = saved.IntelligenceAnalyst = "";
+        Assert.Equal(HttpStatusCode.OK, (await client.PutAsJsonAsync("/api/accounts/acc-001", saved)).StatusCode);
+        Assert.Equal(("", ""), (Fresh().L3Escalation, Fresh().IntelligenceAnalyst));
     }
 
     [Fact]
-    public async Task Postgres_repository_saves_people_from_the_lists_and_falls_back_to_older_user_links()
+    public async Task Postgres_repository_saves_people_as_users_and_keeps_unmatched_old_names()
     {
         var options = new DbContextOptionsBuilder<PlatformDbContext>()
             .UseInMemoryDatabase($"account-people-{Guid.NewGuid():N}")
             .Options;
         await using var db = new PlatformDbContext(options);
-        var oldUser = new SharedUser { Id = Guid.NewGuid(), FullName = "Casey Brooks", Email = "casey@example.test" };
-        db.Users.Add(oldUser);
+        var casey = new SharedUser { Id = Guid.NewGuid(), FullName = "Casey Brooks", Email = "casey@example.test" };
+        var priya = new SharedUser { Id = Guid.NewGuid(), FullName = "Priya Shah", Email = "priya@example.test" };
+        var oldName = new SamLookupItem { Id = Guid.NewGuid(), Category = AccountFieldOptions.IntelligenceAnalystCategory, Code = "x", DisplayName = "Nobody Matched", IsActive = true };
+        db.Users.AddRange(casey, priya);
+        db.LookupCatalog.Add(oldName);
         var accountId = Guid.NewGuid();
         db.Accounts.Add(new SharedAccount { Id = accountId, Name = "Contoso" });
-        db.AccountProfiles.Add(new SamAccountProfile { AccountId = accountId, SamSupportUserId = oldUser.Id, ItxmSpecialistUserId = oldUser.Id });
+        db.AccountProfiles.Add(new SamAccountProfile { AccountId = accountId, SamSupportUserId = casey.Id, IntelAnalystLookupId = oldName.Id });
         await db.SaveChangesAsync();
         var repo = new PostgresSamSyncRepository(db, new StubMessageBus(), new NoOpOutboundSyncDispatcher());
 
-        // Set before the lists: shown from the user link.
         var account = (await repo.GetAccountsAsync()).Single();
-        Assert.Equal("Casey Brooks", account.SamSupportOwner);
+        Assert.Equal(("Casey Brooks", casey.Id.ToString()), (account.SamSupportOwner, account.SamSupportOwnerUserId));
+        Assert.Equal(("Nobody Matched", ""), (account.IntelligenceAnalyst, account.IntelligenceAnalystUserId));
 
-        var analyst = await repo.AddFieldListItemAsync(AccountFieldOptions.IntelligenceAnalystCategory, "Priya Shah", Actor);
-        await repo.AddFieldListItemAsync(AccountFieldOptions.ItxmSpecialistCategory, "Tom Reid", Actor);
-        Assert.Equal(["Priya Shah"], (await repo.GetFieldListAsync(AccountFieldOptions.IntelligenceAnalystCategory)).Select(i => i.Name));
-
-        account.SamSupportOwner = "Priya Shah";
-        account.L3Escalation = "Priya Shah";
-        account.ItxmSpecialist = "Casey Brooks"; // older value sent back unchanged: kept
-        await repo.UpdateAccountAsync(account.Id, account, Actor);
+        account.L3EscalationUserId = priya.Id.ToString();
+        account.SamSupportOwnerUserId = account.SamSupportOwner = "";
+        var returned = await repo.UpdateAccountAsync(account.Id, account, Actor);
+        Assert.Equal(("Priya Shah", "", "Nobody Matched"), (returned!.L3Escalation, returned.SamSupportOwner, returned.IntelligenceAnalyst));
         db.ChangeTracker.Clear();
 
-        account = (await repo.GetAccountsAsync()).Single();
-        Assert.Equal("Priya Shah", account.SamSupportOwner);
-        Assert.Equal("Priya Shah", account.L3Escalation);
-        Assert.Equal("Casey Brooks", account.ItxmSpecialist);
         var profile = await db.AccountProfiles.SingleAsync();
-        Assert.Null(profile.SamSupportUserId);
-        Assert.Equal(oldUser.Id, profile.ItxmSpecialistUserId);
+        Assert.Equal((priya.Id, (Guid?)null, oldName.Id), (profile.L3EscalationUserId, profile.SamSupportUserId, profile.IntelAnalystLookupId));
 
-        // Taking a name off the list leaves accounts that use it alone.
-        Assert.True(await repo.RemoveFieldListItemAsync(AccountFieldOptions.IntelligenceAnalystCategory, analyst.Id, Actor));
-        Assert.Empty(await repo.GetFieldListAsync(AccountFieldOptions.IntelligenceAnalystCategory));
-        db.ChangeTracker.Clear();
-        Assert.Equal("Priya Shah", (await repo.GetAccountsAsync()).Single().SamSupportOwner);
-
-        // Adding it back restores the same entry.
-        var back = await repo.AddFieldListItemAsync(AccountFieldOptions.IntelligenceAnalystCategory, "priya shah", Actor);
-        Assert.Equal(analyst.Id, back.Id);
-
+        // Picking a user for the old name replaces it
         account = (await repo.GetAccountsAsync()).Single();
-        account.ItxmSpecialist = "Tom Reid";
-        account.SamSupportOwner = "";
+        account.IntelligenceAnalystUserId = casey.Id.ToString();
         await repo.UpdateAccountAsync(account.Id, account, Actor);
         db.ChangeTracker.Clear();
-        account = (await repo.GetAccountsAsync()).Single();
-        Assert.Equal("Tom Reid", account.ItxmSpecialist);
-        Assert.Equal(string.Empty, account.SamSupportOwner);
+        profile = await db.AccountProfiles.SingleAsync();
+        Assert.Equal((casey.Id, (Guid?)null), (profile.IntelAnalystUserId, profile.IntelAnalystLookupId));
     }
 
     private sealed class StubMessageBus : IMessageBus
