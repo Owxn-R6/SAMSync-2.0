@@ -346,14 +346,10 @@ public sealed partial class ScheduledAutomationWorker(
                 .Where(r => !r.IsExpired && r.ArchivedAt == null)
                 .ToListAsync(ct);
 
-            var rollupByAccount = activeRenewals
+            // Only the next renewal date: the device count is typed by hand or filled from Snow Atlas, never summed from renewals (issue #435)
+            var nextByAccount = activeRenewals
                 .GroupBy(r => r.AccountId)
-                .ToDictionary(
-                    g => g.Key,
-                    g => (
-                        NextDate: g.Min(x => x.EndDate),
-                        TotalLicenses: g.Sum(x => x.LicenseCount)
-                    ));
+                .ToDictionary(g => g.Key, g => g.Min(x => x.EndDate));
 
             var profiles = await db.AccountProfiles
                 .Where(p => p.ArchivedAt == null)
@@ -361,12 +357,11 @@ public sealed partial class ScheduledAutomationWorker(
 
             foreach (var profile in profiles)
             {
-                if (rollupByAccount.TryGetValue(profile.AccountId, out var rollup))
+                if (nextByAccount.TryGetValue(profile.AccountId, out var nextDate))
                 {
-                    if (profile.NextRenewalDate != rollup.NextDate || profile.DeviceCount != rollup.TotalLicenses)
+                    if (profile.NextRenewalDate != nextDate)
                     {
-                        profile.NextRenewalDate = rollup.NextDate;
-                        profile.DeviceCount = rollup.TotalLicenses;
+                        profile.NextRenewalDate = nextDate;
                         profile.UpdatedAt = now;
                         updatedProfiles++;
                     }

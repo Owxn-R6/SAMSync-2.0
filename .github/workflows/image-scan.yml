@@ -32,7 +32,7 @@ jobs:
       matrix:
         # KEEP IN STEP with the image lists in build-containers.yml and orbit-build.yml
         include:
-          - { name: samsync-api, context: backend, dockerfile: backend/SamSync.Api/Dockerfile }
+          - { name: samsync-api, context: ., dockerfile: backend/SamSync.Api/Dockerfile }
           - { name: samsync-notifications, context: backend, dockerfile: backend/SamSync.Notifications/Dockerfile }
           - { name: samsync-automation, context: ., dockerfile: backend/SamSync.Automation/Dockerfile }
           - { name: samsync-flexera-cases, context: backend, dockerfile: backend/SamSync.FlexeraCases/Dockerfile }

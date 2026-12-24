@@ -50,13 +50,17 @@ public sealed class RealPostgresTests
             await db.Database.EnsureCreatedAsync();
             var accountId = Guid.NewGuid();
             db.Accounts.Add(new SharedAccount { Id = accountId, Name = "Contoso", IsActive = true });
+            // The model maps renewal_products -> account_products -> products (#435), so the linked product has to exist
+            var product = new SharedProduct { Id = Guid.NewGuid(), ProductName = "Core" };
+            var accountProduct = new SharedAccountProduct { Id = Guid.NewGuid(), AccountId = accountId, ProductId = product.Id };
+            db.AddRange(product, accountProduct);
             await db.SaveChangesAsync();
             var repo = new PostgresSamSyncRepository(db, new PostgresOutboxMessageBus(db), null);
 
             await repo.CreateRenewalAsync(new AccountRenewal
             {
                 AccountId = accountId.ToString(), BillingSchedule = "Annual", DealLength = "1 Year",
-                StartDate = "2027-01-01", EndDate = "2027-12-31", ApplicableProductIds = [Guid.NewGuid().ToString()],
+                StartDate = "2027-01-01", EndDate = "2027-12-31", ApplicableProductIds = [accountProduct.Id.ToString()],
             }, "lead@example.test");
             await repo.CreateProjectAsync(new ConsultancyProject { AccountId = accountId.ToString(), ProjectName = "Healthcheck" }, "lead@example.test");
 
@@ -102,11 +106,8 @@ public sealed class RealPostgresTests
             {
                 await Execute(Connection(name), "CREATE EXTENSION citext");
                 await db.Database.EnsureCreatedAsync();
-                // What db/002 has and the EF model doesn't: the unique name and the foreign key.
-                await Execute(Connection(name), """
-                    ALTER TABLE shared.products ADD CONSTRAINT uq_products_product_name UNIQUE (product_name);
-                    ALTER TABLE shared.account_products ADD FOREIGN KEY (product_id) REFERENCES shared.products(id);
-                    """);
+                // What db/002 has and the EF model doesn't: the unique name (the model maps the foreign key since #435).
+                await Execute(Connection(name), "ALTER TABLE shared.products ADD CONSTRAINT uq_products_product_name UNIQUE (product_name)");
             }
             var liveCore = new SharedProduct { Id = Guid.NewGuid(), ProductName = "Core" };
             live.Products.Add(liveCore);
@@ -114,7 +115,7 @@ public sealed class RealPostgresTests
             var seededCore = new SharedProduct { Id = Guid.NewGuid(), ProductName = "Core" };
             var demoOnly = new SharedProduct { Id = Guid.NewGuid(), ProductName = "Demo only" };
             demo.Products.AddRange(seededCore, demoOnly);
-            await demo.SaveChangesAsync();   // the model doesn't know the FK, so products go in first
+            await demo.SaveChangesAsync();
             demo.AccountProducts.AddRange(
                 new SharedAccountProduct { Id = Guid.NewGuid(), AccountId = Guid.NewGuid(), ProductId = seededCore.Id },
                 new SharedAccountProduct { Id = Guid.NewGuid(), AccountId = Guid.NewGuid(), ProductId = demoOnly.Id });

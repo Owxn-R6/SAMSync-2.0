@@ -24,6 +24,13 @@ public sealed class SnowAtlasHealthOptions
     /// </summary>
     public bool AllowRealTenants { get; set; }
 
+    /// <summary>
+    /// Issue #435: read the customer's Snow Atlas platform licences from real tenants (SNOW_ATLAS_LICENCES_ENABLED=true).
+    /// Off by default: Flexera documents no API for them yet, so the address in SnowAtlas.LicencesPath is a placeholder
+    /// that must never be called on a real tenant until the owner has the real one. The made-up Snow Atlas always reads them.
+    /// </summary>
+    public bool ReadLicences { get; set; }
+
     /// <summary>Folder holding scenarios.json (the made-up Snow Atlas). Defaults to snow-atlas/ next to the app.</summary>
     public string DataFolder { get; set; } = Path.Combine(AppContext.BaseDirectory, "snow-atlas");
 
@@ -263,7 +270,7 @@ public sealed class SnowAtlasHealthAdapter : IConnectorAdapter
                 return new Opened("The made-up Snow Atlas isn't installed here.", false, null);
             }
 
-            return new Opened(null, false, stop => new SnowAtlas(baseUrl, tenant!, client, secret, baseUrl + "/extender/Extender_version.json", 0, stop, madeUp));
+            return new Opened(null, false, stop => new SnowAtlas(baseUrl, tenant!, client, secret, baseUrl + "/extender/Extender_version.json", 0, stop, madeUp) { ReadLicences = true });
         }
 
         if (!_options.AllowRealTenants)
@@ -289,7 +296,7 @@ public sealed class SnowAtlasHealthAdapter : IConnectorAdapter
         }
 
         var spacing = Math.Max(0, _options.SpacingMs);
-        return new Opened(null, false, stop => new SnowAtlas(baseUrl, tenant!, client, secret, FlexeraExtenderList, spacing, stop, handler), handler);
+        return new Opened(null, false, stop => new SnowAtlas(baseUrl, tenant!, client, secret, FlexeraExtenderList, spacing, stop, handler) { ReadLicences = _options.ReadLicences }, handler);
     }
 
     private static ConnectorTestStep ToStep(Dictionary<string, object> s)

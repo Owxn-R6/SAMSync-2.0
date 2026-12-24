@@ -378,6 +378,11 @@ GRANT SELECT ON shared.products, shared.account_identifiers TO " + login + "; GR
             Check("a customer's own connection in the admin console counts, but not a shared or removed one", (string)One(owner, "SELECT string_agg(x.id || '=' || x.kind, ',') FROM (" + SamSyncCustomers.Connected + ") x(id, kind)") == "22222222-2222-2222-2222-222222222222=FlexeraCCO");
             Check("a connected platform needs no product to be kept, and can't be taken off here", save("Fabrikam Ltd", new List<string> { "Flexera One", "Snow Atlas", "Flexera CCO" }) == "" && save("Fabrikam Ltd", new List<string> { "Flexera One", "Snow Atlas" }).Contains("Flexera CCO is connected in the admin console") && (string)One(owner, Has) == "Flexera One,Snow Atlas Core");
         }
+        // Issue #435: a Snow Atlas licence that has ended (account_products.ended_at, db/073) isn't listed, and the feed still works before db/073
+        string feed = "SELECT string_agg(x.name, ',' ORDER BY x.name) FROM (" + SamSyncCustomers.Products + ") x(id, name) WHERE x.id = '22222222-2222-2222-2222-222222222222'";
+        Check("the customer feed reads products before db/073 has added ended_at", (string)One(owner, feed) == "Flexera One,Snow Atlas Core");
+        Do(owner, "ALTER TABLE shared.account_products ADD COLUMN ended_at timestamptz; UPDATE shared.account_products SET ended_at = now() WHERE archived_at IS NULL AND product_id = (SELECT id FROM shared.products WHERE product_name = 'Snow Atlas Core')");
+        Check("and leaves out an ended Snow Atlas licence once it has", (string)One(owner, feed) == "Flexera One");
     }
 
     // F2 (issue #24): ORBIT's scores go on each account's row in orbit.account_metrics_daily (db/060), and a rename in SAMSync keeps them. Runs after the others that read the workspace: it saves it

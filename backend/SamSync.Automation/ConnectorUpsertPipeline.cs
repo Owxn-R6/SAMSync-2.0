@@ -901,6 +901,13 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
                 staleDevices: Count(reading, "old90") ?? 0,
                 breakdownJson: breakdown.ToJsonString(),
                 ct);
+            await SnowAtlasAccountFill.FillDeviceCountAsync(db, accountId.Value, total, now, ct);
+        }
+
+        // Only when the licences part of the read worked, so a failed read never marks every licence ended
+        if (reading["licences"] is JsonArray licences && !(reading["errors"] is JsonObject failed && failed.ContainsKey("licences")))
+        {
+            await SnowAtlasAccountFill.FillLicencesAsync(db, accountId.Value, licences, now, ct);
         }
 
         return (accountId.Value, "orbit.platform_checks", check.Id, true, false);

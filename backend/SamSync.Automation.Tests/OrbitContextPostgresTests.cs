@@ -92,6 +92,33 @@ public sealed class OrbitContextPostgresTests
         });
     }
 
+    // Issue #435: a new catalogue product, its account product, renewal and link all go in one save, in the order the foreign keys need
+    [Fact]
+    public async Task Snow_Atlas_licences_save_as_products_with_renewals_and_a_second_read_adds_none()
+    {
+        await WithDatabaseAsync(async connection =>
+        {
+            await using var db = Open(connection);
+            var accountId = Guid.NewGuid();
+            db.Accounts.Add(new SharedAccount { Id = accountId, Name = "Atlas Acct", IsActive = true });
+            var conn = new SharedPlatformConnection { Id = Guid.NewGuid(), AccountId = accountId, PlatformType = "SnowAtlas", ConnectionName = "Atlas", TenantOrSiteKey = "t-x", AuthMode = "OAuthClientCredentials" };
+            db.PlatformConnections.Add(conn);
+            await db.SaveChangesAsync();
+            var pipeline = new ConnectorUpsertPipeline(NullLogger<ConnectorUpsertPipeline>.Instance);
+            string Reading(int n) => $$"""{"checkedAt":"2026-12-23T10:0{{n}}:00Z","total":120,"reporting":100,"errors":{},"licences":[{"ref":"SA-1","product":"Snow Atlas Platform","quantity":150,"start":"2026-01-01","end":"2027-01-01"}]}""";
+
+            await pipeline.UpsertAndProjectAsync(db, conn, null, "technical_health", [new("t-x", Reading(1), DateTimeOffset.UtcNow)]);
+            await pipeline.UpsertAndProjectAsync(db, conn, null, "technical_health", [new("t-x", Reading(2), DateTimeOffset.UtcNow)]);
+
+            await using var fresh = Open(connection);
+            Assert.Equal(1, await fresh.AccountProducts.CountAsync(p => p.SourceRef == "SA-1"));
+            Assert.Equal(150, (await fresh.AccountRenewals.SingleAsync()).LicenseCount);
+            Assert.Equal(1, await fresh.RenewalProducts.CountAsync());
+            var profile = await fresh.AccountProfiles.SingleAsync();
+            Assert.Equal((120, "SnowAtlas"), (profile.DeviceCount, profile.DeviceCountSource));
+        });
+    }
+
     private static PlatformDbContext Open(string connection)
         => new(new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(connection).Options);
 

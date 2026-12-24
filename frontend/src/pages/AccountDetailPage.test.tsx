@@ -102,3 +102,12 @@ it('notes an account manager set by hand and shows the CJT contact', async () =>
   expect(summary).toContain('CJT Contact');
   expect(summary).toContain('value="Jordan Lee"');
 });
+
+it('says where the device count came from and marks Snow Atlas licence products (issue #435)', async () => {
+  Object.assign(account, { deviceCount: 1240, deviceCountSource: 'SnowAtlas', deviceCountSetAt: '2026-12-23T09:00:00Z' });
+  Object.assign(data.accountProducts[0], { source: 'SnowAtlas', endedAt: '2026-12-20T09:00:00Z' });
+  const joined = (await snapshots(AccountDetailPage)).join('');
+  expect(joined).toContain('from Snow Atlas, ');
+  expect(joined).toContain('(Snow Atlas licence)');
+  expect(joined).toContain('Ended ');
+});

@@ -12,7 +12,7 @@ Set `$rg`, `$server` and `$db` as in [runbooks/README.md](runbooks/README.md#bef
 
 ## Database
 
-Scripts are forward-only and safe to run more than once. **063, 065, 068, 069 and 070 must run before the new images**: without 063, every case, note, HOT or document save fails.
+Scripts are forward-only and safe to run more than once. **063, 065, 068, 069, 070, 072, 073, 074 and 078 must run before the new images**: without 063, every case, note, HOT or document save fails.
 
 | Script | Does | Note |
 |---|---|---|
@@ -23,6 +23,10 @@ Scripts are forward-only and safe to run more than once. **063, 065, 068, 069 an
 | 068 | `platform.bulk_import_batches` and Admin console grants for Import | Before images |
 | 069 | ServiceNow automatic raising settings (off), ServiceNow ids on ORBIT requests | Before images |
 | 070 | Health check "Create case": ORBIT's case request rules shared with SAMSync, still only `NotSent` | Before images |
+| 072 | A new account's device count starts empty, not 0 | Before images |
+| 073 | Snow Atlas licences as account products, where a device count came from, engine grants. **Clears device counts of exactly 1000 that nobody set**, on live and demo | Before images; step 3's restore point is the way back |
+| 074 | "Raised via" on cases, filled in for existing ones | Before images |
+| 078 | "Poll all now" runs and their progress | Before images |
 
 - [ ] 4. Dry run, live then demo: `.\db\apply-db.ps1 -PostgresServerName $server -ResourceGroupName $rg -DryRun`, then again with `-Demo`. Expect exactly the scripts above as `Run`. Anything else: stop.
 - [ ] 5. Apply: `infra\deploy.ps1` with `-ApplyDatabase` does live and demo in step 6, or run the two commands without `-DryRun`.
@@ -36,7 +40,7 @@ Scripts are forward-only and safe to run more than once. **063, 065, 068, 069 an
 .\infra\deploy.ps1 -Environment dev -ImageTag "sha-<commit>" -ApplyDatabase -Apply
 ```
 
-- [ ] 7. Optional, only if the owner wants the Bicep applied this time: add `-Infrastructure` and read the what-if. Since #399 it should only remove `VISUAL_WORKFLOW_URL` (n8n), `SAMSYNC_API_URL`, `ORBIT_API_URL` and `ORBIT_LOCK_KEY` with its secret, so the first `-Apply` needs `-AllowRemove`. It also sets `AUTH_ACCEPT_LEGACY_SIGNATURES=false` (the code already refuses old signatures without it) and adds the alerts from `monitoring.bicep`.
+- [ ] 7. Optional, only if the owner wants the Bicep applied this time: add `-Infrastructure` and read the what-if. Since #399 it should only remove `VISUAL_WORKFLOW_URL` (n8n), `SAMSYNC_API_URL`, `ORBIT_API_URL` and `ORBIT_LOCK_KEY` with its secret, plus (since #443) the ORBIT API's unused `AZURE_CLIENT_ID`, `STORAGE_ACCOUNT_URL`, `PDF_RENDERER_URL`, `NOTIFY_ENGINE_URL` and `AUTO_ENGINE_URL`, so the first `-Apply` needs `-AllowRemove`. It also sets `AUTH_ACCEPT_LEGACY_SIGNATURES=false` (the code already refuses old signatures without it) and adds the alerts from `monitoring.bicep`.
 
 ## Smoke checks
 
@@ -46,8 +50,9 @@ Scripts are forward-only and safe to run more than once. **063, 065, 068, 069 an
 - [ ] 11. SAMSync, Accounts: tick two rows, mass update one field, check the audit log.
 - [ ] 12. Admin console, Automation: an event rule's dry run on a case number says what it would do and changes nothing. New rules start switched off.
 - [ ] 13. Admin console, Connections: the List view, a new connection with default data sets, and Poll all now on one customer. ServiceNow page: Automatic raising shows as off.
-- [ ] 14. Start the poller and Flexera case jobs once; both succeed. Switch to demo mode and back.
-- [ ] 15. Record sha, scripts applied, time and who.
+- [ ] 14. Admin console, Database: live tables are listed and a row preview works. A case shows Raised via.
+- [ ] 15. Start the poller and Flexera case jobs once; both succeed. Switch to demo mode and back.
+- [ ] 16. Record sha, scripts applied, time and who.
 
 ## Rollback
 
@@ -60,4 +65,7 @@ Put the images from step 3 back ([runbooks/rollback.md](runbooks/rollback.md)). 
 - Admins get an Import page and mass update on Accounts, Consultancy, Cases and Contacts.
 - Automation rules can start from app events and act on the record; all new rules start switched off.
 - Snow Atlas Extenders show green, amber or red.
+- Cases show Raised via, and health check advice has Create case (kept as not sent).
+- New accounts start with an empty device count; Snow Atlas fills it where nobody typed one.
+- Admins get a read-only Database page, and Poll all now shows live progress.
 - ServiceNow: still nothing is sent. Automatic raising exists but is off.

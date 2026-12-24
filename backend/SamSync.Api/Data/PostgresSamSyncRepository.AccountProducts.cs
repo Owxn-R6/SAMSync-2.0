@@ -133,6 +133,8 @@ public sealed partial class PostgresSamSyncRepository
         RenewalId = renewalId?.ToString(),
         PassedAggregationTest = r.PassedAggregationTest,
         PassedPortalTest = r.PassedPortalTest,
-        TestingNote = r.TestingNote ?? string.Empty
+        TestingNote = r.TestingNote ?? string.Empty,
+        Source = r.Source,
+        EndedAt = r.EndedAt?.ToString("o")
     };
 }

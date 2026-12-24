@@ -120,8 +120,8 @@ public static class ConnectorDatasetCatalog
             Direction: "Inbound",
             TargetSchema: "orbit",
             TargetTable: "platform_checks",
-            AvailableFields: ["total", "reporting", "seen", "old90", "newestScan", "extenders", "connectors", "agents", "agentsChecked", "latestExtender", "errors", "steps"],
-            DefaultSelectedFields: ["total", "reporting", "seen", "old90", "newestScan", "extenders", "connectors", "agents", "agentsChecked", "latestExtender", "errors", "steps"],
+            AvailableFields: ["total", "reporting", "seen", "old90", "newestScan", "extenders", "connectors", "agents", "agentsChecked", "latestExtender", "licences", "errors", "steps"],
+            DefaultSelectedFields: ["total", "reporting", "seen", "old90", "newestScan", "extenders", "connectors", "agents", "agentsChecked", "latestExtender", "licences", "errors", "steps"],
             FixedColumnMappings:
             [
                 new("tenantId", "shared.account_identifiers", "identifier_value", "identifier_type='snow_atlas_tenant_id'"),
@@ -130,6 +130,8 @@ public static class ConnectorDatasetCatalog
                 new("old90", "orbit.platform_checks", "stale_device_count"),
                 new("extenders", "orbit.platform_checks", "extender_agents_json"),
                 new("(not scored)", "orbit.platform_checks", "status", "Always Unknown: ORBIT decides the health"),
+                new("licences", "shared.account_products", "source_ref", "One product per licence, with a renewal for its dates and quantity (issue #435)"),
+                new("total", "samsync.account_profiles", "device_count", "Only when empty or filled from Snow Atlas before: a count typed by hand wins"),
             ],
             NaturalKey: "(account_id, checked_at, source_platform)"),
 

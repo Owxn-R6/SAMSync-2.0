@@ -169,8 +169,29 @@ public class SnowAtlas : IDisposable
         return Items(Get("/api/appmanagement/tenants/" + TenantPath + "/clients")).Where(x => { string t = Json.Str(x, "applicationType"); return t == "" || t == "0" || Same(t, "extender"); }).ToList();
     }
     List<Dictionary<string, object>> Connectors() { return Items(Get("/api/saas/system-management/v1/connectors")); }
+    // Licences, for SAMSync's account products (issue #435). Flexera's "SAM: Licenses" API v1.8.0, scope sam.license.r:
+    // https://github.com/SnowSoftware/snowatlas-integrations/blob/main/api_specifications/licenses.yaml
+    // CAREFUL: these are every licence record the customer manages in SAM, not only their Snow Atlas platform subscription,
+    // which Flexera documents no API for. So it's only read when ReadLicences is on
+    public const string LicencesPath = "/api/sam/v1/licenses";
+    List<Dictionary<string, object>> Licences()
+    {
+        var all = new List<Dictionary<string, object>>();
+        for (int page = 1; page <= ListPages; page++)
+        {
+            var r = Get(LicencesPath + "?page_size=" + ListSize + "&page_number=" + page);
+            var list = Items(r); all.AddRange(list);
+            int? pages = Json.Int(Json.Dict(r as Dictionary<string, object>, "pagination"), "total_pages");
+            if (list.Count == 0 || (pages != null ? page >= pages : list.Count < ListSize)) break;
+        }
+        return all;
+    }
+    // Off unless the caller turns it on: SAMSync's connector does for the made-up Snow Atlas, and for real tenants only with SNOW_ATLAS_LICENCES_ENABLED
+    public bool ReadLicences;
     string ContainerHealth(Dictionary<string, object> app) { return Json.Str(Get("/api/sam/containers/health/v1/connectors/" + Uri.EscapeDataString(Json.Str(app, "clientId"))) as Dictionary<string, object>, "status"); }
     static bool IsContainer(Dictionary<string, object> app) { return Same(Json.Str(app, "applicationType"), "containeragent"); }
+    // The first of these fields that has a value, or null
+    static string First(Dictionary<string, object> x, params string[] keys) { foreach (var k in keys) { string v = Json.Str(x, k); if (v != "") return v; } return null; }
     static bool Same(string a, string b) { return string.Equals(a, b, StringComparison.OrdinalIgnoreCase); }
     static string Iso(DateTime d) { return d.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture); }
 
@@ -320,7 +341,14 @@ public class SnowAtlas : IDisposable
             s["connectors"] = all;
         });
 
-        // 5. Agent versions. Last, because it can take the most calls
+        // 5. Platform licences: reference, product, quantity and dates only. SAMSync turns each into a product on the account
+        if (ReadLicences) Part(errors, "licences", () =>
+        {
+            s["licences"] = Licences().Select(x => new Dictionary<string, object> { { "ref", First(x, "id") }, { "product", First(x, "productDescription", "sku") },
+                { "quantity", Json.Int(x, "quantity") }, { "start", First(x, "subscriptionValidFrom", "purchaseDate") }, { "end", First(x, "subscriptionValidTo") } }).ToList();
+        });
+
+        // 6. Agent versions. Last, because it can take the most calls
         Part(errors, "agents", () => ReadAgents(s));
         return s;
     }

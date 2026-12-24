@@ -179,6 +179,8 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
         {
             e.ToTable("account_products", "shared");
             e.HasKey(x => x.Id);
+            // Mapped so one SaveChanges can insert a new catalogue product and its account product in the right order
+            e.HasOne<SharedProduct>().WithMany().HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<SharedAccountRenewal>(e =>
@@ -192,6 +194,8 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
         {
             e.ToTable("renewal_products", "shared");
             e.HasKey(x => new { x.RenewalId, x.AccountProductId });
+            e.HasOne<SharedAccountRenewal>().WithMany().HasForeignKey(x => x.RenewalId);
+            e.HasOne<SharedAccountProduct>().WithMany().HasForeignKey(x => x.AccountProductId);
         });
 
         modelBuilder.Entity<SharedCase>(e =>
@@ -446,6 +450,8 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
         {
             e.ToTable("dataset_poll_run_items", "platform");
             e.HasKey(x => new { x.RunId, x.Position });
+            // db/078's foreign key: mapped so EF inserts the run before its items in one SaveChanges
+            e.HasOne<PlatformDatasetPollRun>().WithMany().HasForeignKey(x => x.RunId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<PlatformOutboundSyncJob>(e =>
