@@ -4,6 +4,7 @@ import { HOT_LEVELS, hotLevelBadgeClass, selectOptions } from '../../data/accoun
 import { daysBetween, MAX_HOT_TEXT_LENGTH } from '../../data/hotCustomers';
 import { Account, HotCustomerPeriod } from '../../types';
 import { localDate } from '../../utils/localDate';
+import { Combobox } from '../../components/Combobox';
 
 interface Props {
   account: Account;
@@ -29,7 +30,7 @@ export function AccountHotTab({ account, draft, patch, canWrite, hotHistory }: P
             <div className="form-group">
               <label htmlFor="acc-hot-level">HOT Escalation Level</label>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <select
+                <Combobox
                   id="acc-hot-level"
                   className="select"
                   disabled={!canWrite}
@@ -42,7 +43,7 @@ export function AccountHotTab({ account, draft, patch, canWrite, hotHistory }: P
                       {o.label}
                     </option>
                   ))}
-                </select>
+                </Combobox>
                 {draft.hotEscalationLevel && (
                   <span className={`badge ${hotLevelBadgeClass(draft.hotEscalationLevel)}`} data-testid="hot-level-badge">
                     {draft.hotEscalationLevel}

@@ -27,6 +27,7 @@ import {
   NotificationSummary,
   RoleName,
 } from '../types';
+import { Combobox } from './Combobox';
 
 const DEMO_NOTIFS_KEY = 'samsync_demo_notifications_v1';
 const DEMO_PREFS_KEY = 'samsync_demo_notif_prefs_v1';
@@ -940,7 +941,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({ apiConne
 
                 <div className="notif-field">
                   <span className="notif-field-label">Page Link (optional)</span>
-                  <select
+                  <Combobox
                     aria-label="Page link" value={linkPreset}
                     onChange={(e) => setLinkPreset(e.target.value)}
                     className="notif-input"
@@ -950,7 +951,7 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({ apiConne
                         {p.label}
                       </option>
                     ))}
-                  </select>
+                  </Combobox>
                   {linkPreset === '__custom__' && (
                     <input
                       type="text"

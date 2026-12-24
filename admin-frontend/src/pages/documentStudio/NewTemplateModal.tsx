@@ -4,6 +4,7 @@ import { adminApi, ApiError } from '../../api/adminApi';
 import { DocumentTemplateItem, DocumentThemeItem } from '../../types';
 import { createDefaultBlock, defaultPageSettings, DOCUMENT_TYPES, makeId, TARGET_APPS } from './studioModel';
 import { appLabel } from '../../utils/appLabel';
+import { Combobox } from '../../components/Combobox';
 
 interface NewTemplateModalProps {
   open: boolean;
@@ -89,23 +90,23 @@ export const NewTemplateModal: React.FC<NewTemplateModalProps> = ({ open, onClos
           <div className="form-grid">
             <div className="field">
               <label>Document Type</label>
-              <select aria-label="Document Type" value={newTplType} onChange={(e) => setNewTplType(e.target.value)}>
+              <Combobox aria-label="Document Type" value={newTplType} onChange={(e) => setNewTplType(e.target.value)}>
                 {DOCUMENT_TYPES.map((dt) => (
                   <option key={dt} value={dt}>
                     {dt}
                   </option>
                 ))}
-              </select>
+              </Combobox>
             </div>
             <div className="field">
               <label>Target App</label>
-              <select aria-label="Target App" value={newTplApp} onChange={(e) => setNewTplApp(e.target.value)}>
+              <Combobox aria-label="Target App" value={newTplApp} onChange={(e) => setNewTplApp(e.target.value)}>
                 {TARGET_APPS.map((a) => (
                   <option key={a} value={a}>
                     {appLabel(a)}
                   </option>
                 ))}
-              </select>
+              </Combobox>
             </div>
           </div>
           <div className="field">

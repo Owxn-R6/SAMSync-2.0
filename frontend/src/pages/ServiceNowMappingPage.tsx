@@ -6,6 +6,7 @@ import { SortFilterHead } from '../components/TableControls';
 import { useTableControls } from '../components/useTableControls';
 import { TableColumn } from '../utils/tableControls';
 import { NEW_ACCOUNT_FROM_MAPPING, ServiceNowAccountMapping } from '../types';
+import { Combobox } from '../components/Combobox';
 
 const mappingColumns: TableColumn<ServiceNowAccountMapping>[] = [
   { key: 'snName', label: 'ServiceNow Account Name', value: (m) => m.serviceNowAccountName },
@@ -46,7 +47,7 @@ export const ServiceNowMappingPage: React.FC = () => {
                       <code>{m.serviceNowId}</code>
                     </td>
                     <td>
-                      <select
+                      <Combobox
                         className="select"
                         aria-label={`Sync customer for ${m.serviceNowAccountName}`}
                         disabled={!can('mappings:write')}
@@ -73,7 +74,7 @@ export const ServiceNowMappingPage: React.FC = () => {
                             {a.name}
                           </option>
                         ))}
-                      </select>
+                      </Combobox>
                     </td>
                     <td>
                       <span

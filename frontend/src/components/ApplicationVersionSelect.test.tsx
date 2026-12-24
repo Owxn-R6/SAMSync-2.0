@@ -2,6 +2,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LatestReleases } from '../types';
+import { chooseOption, chosenValue, optionValues } from './chooseOption';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -58,15 +59,12 @@ describe('ApplicationVersionSelect', () => {
     answer = Promise.resolve(releases);
     const onChange = await show('9.34.1');
 
-    const select = container.querySelector('select')!;
-    expect(container.querySelector('optgroup')!.label).toBe('Snow Inventory Agent for Windows');
-    expect([...select.options].map((o) => o.value)).toEqual(['', '9.34.1', '26.2.0', '7.6.0']);
-    expect(select.value).toBe('9.34.1');
+    const select = container.querySelector('.combobox')!;
+    expect(container.querySelector('.combobox-group')!.textContent).toBe('Snow Inventory Agent for Windows');
+    expect(optionValues(select)).toEqual(['', '9.34.1', '26.2.0', '7.6.0']);
+    expect(chosenValue(select)).toBe('9.34.1');
 
-    await act(async () => {
-      select.value = '7.6.0';
-      select.dispatchEvent(new Event('change', { bubbles: true }));
-    });
+    await act(async () => chooseOption(select, '7.6.0'));
     expect(onChange).toHaveBeenCalledWith('7.6.0');
   });
 

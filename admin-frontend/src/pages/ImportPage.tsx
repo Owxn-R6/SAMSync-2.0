@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { adminApi, ApiError } from '../api/adminApi';
-import { describeChanges, ImportType, Mapping, mappingForHeaders, RowResult } from '../utils/importRows';
+import { describeChanges, ImportType, Mapping, mappingForHeaders, RowResult, unmappedColumns } from '../utils/importRows';
+import { Combobox } from '../components/Combobox';
 
 interface Batch {
   id: string;
@@ -28,9 +29,11 @@ interface Preview {
   mappingError?: string;
   counts?: { create: number; update: number; skip: number; error: number };
   rows?: RowResult[];
+  /** Issue #488: values the import adds to a dropdown list, as "List: value". */
+  newListValues?: string[];
 }
 
-// Issue #403: bulk import of customers, contacts, consultancy projects and renewals. The API decides everything; this
+// Issue #403: bulk import of customers, contacts, consultancy projects and tasks, renewals and account products. The API decides everything; this
 // page sends the file and the column mapping, and shows the dry run before anything is written.
 export function ImportPage({ onToast }: { onToast: (msg: string, kind?: 'info' | 'error') => void }) {
   const [info, setInfo] = useState<ImportInfo | null>(null);
@@ -85,7 +88,8 @@ export function ImportPage({ onToast }: { onToast: (msg: string, kind?: 'info' |
     setBusy(true);
     try {
       await send('/api/bulk-import/apply', mapping);
-      onToast(`Imported: ${counts.create} created, ${counts.update} updated.`);
+      const added = preview?.newListValues ?? [];
+      onToast(`Imported: ${counts.create} created, ${counts.update} updated.${added.length ? ` Added to the dropdown lists: ${added.join(', ')}.` : ''}`);
       setPreview(null);
       setFile(null);
       await load();
@@ -123,6 +127,7 @@ export function ImportPage({ onToast }: { onToast: (msg: string, kind?: 'info' |
     void check(mappingForHeaders(saved[name], preview.headers));
   };
 
+  const unmapped = preview ? unmappedColumns(preview.headers, mapping) : [];
   const mapped = JSON.stringify(mapping) !== JSON.stringify(preview?.mapping ?? {});
   const canApply = !!preview?.counts && preview.counts.error === 0 && preview.counts.create + preview.counts.update > 0 && !mapped && !busy;
 
@@ -142,7 +147,7 @@ export function ImportPage({ onToast }: { onToast: (msg: string, kind?: 'info' |
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'end', padding: 16 }}>
           <label>
             Records
-            <select
+            <Combobox
               value={recordType}
               onChange={(e) => {
                 setRecordType(e.target.value);
@@ -152,7 +157,7 @@ export function ImportPage({ onToast }: { onToast: (msg: string, kind?: 'info' |
               {info?.types.map((t) => (
                 <option key={t.key} value={t.key}>{t.label}</option>
               ))}
-            </select>
+            </Combobox>
           </label>
           <label>
             File
@@ -182,12 +187,12 @@ export function ImportPage({ onToast }: { onToast: (msg: string, kind?: 'info' |
             <h2 className="card-title">Columns</h2>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               {Object.keys(saved).length > 0 && (
-                <select aria-label="Saved mapping" value="" onChange={(e) => pickSaved(e.target.value)}>
+                <Combobox aria-label="Saved mapping" value="" onChange={(e) => pickSaved(e.target.value)}>
                   <option value="">Use a saved mapping...</option>
                   {Object.keys(saved).map((name) => (
                     <option key={name} value={name}>{name}</option>
                   ))}
-                </select>
+                </Combobox>
               )}
               <input aria-label="Mapping name" placeholder="Mapping name" value={mappingName} maxLength={100} onChange={(e) => setMappingName(e.target.value)} />
               <button type="button" className="btn btn-sm" disabled={!mappingName.trim() || Object.keys(mapping).length === 0} onClick={() => void saveMapping()}>
@@ -203,6 +208,13 @@ export function ImportPage({ onToast }: { onToast: (msg: string, kind?: 'info' |
               {preview.mappingError}
             </div>
           )}
+          <p style={{ fontSize: 12, color: 'var(--muted)', margin: '0 16px 8px' }} role="status">
+            {unmapped.length === 0
+              ? 'Every column is imported.'
+              : `Not imported (${unmapped.length} of ${preview.headers.length} columns): ${unmapped.join(', ')}. Pick a field for any you want to keep.`}{' '}
+            Fields were suggested by column name; check them before you import. People must already be Sync users, and list values
+            must already be on their list.
+          </p>
           <div className="table-wrap">
             <table>
               <thead>
@@ -214,9 +226,9 @@ export function ImportPage({ onToast }: { onToast: (msg: string, kind?: 'info' |
               <tbody>
                 {preview.headers.map((header) => (
                   <tr key={header}>
-                    <td>{header}</td>
+                    <td style={mapping[header] ? undefined : { color: 'var(--muted)' }}>{header}</td>
                     <td>
-                      <select
+                      <Combobox
                         aria-label={`Field for ${header}`}
                         value={mapping[header] ?? ''}
                         onChange={(e) => {
@@ -230,7 +242,7 @@ export function ImportPage({ onToast }: { onToast: (msg: string, kind?: 'info' |
                         {type.fields.map((f) => (
                           <option key={f.key} value={f.key}>{f.label}</option>
                         ))}
-                      </select>
+                      </Combobox>
                     </td>
                   </tr>
                 ))}
@@ -250,6 +262,9 @@ export function ImportPage({ onToast }: { onToast: (msg: string, kind?: 'info' |
                 {preview.counts.error > 0 && ' Fix the rows with errors in the file and check it again.'}
                 {mapped && ' The mapping changed: check again before importing.'}
               </p>
+              {!!preview.newListValues?.length && (
+                <p style={{ fontSize: 12, margin: '4px 0 0' }}>New dropdown list values, added when you import: {preview.newListValues.join(', ')}</p>
+              )}
             </div>
             <button type="button" className="btn btn-primary" disabled={!canApply} onClick={() => void apply()}>
               Import

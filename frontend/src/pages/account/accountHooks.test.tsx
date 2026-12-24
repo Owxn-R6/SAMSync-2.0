@@ -9,7 +9,7 @@ const fetchWithFallback = vi.fn();
 vi.mock('../../auth/RoleContext', () => ({ useRole: () => ({ user: { id: 'u1' } }) }));
 vi.mock('../../api/client', () => ({ fetchWithFallback: (...args: unknown[]) => fetchWithFallback(...args) }));
 
-const { useAccountCases, useHotHistory, usePeopleLists, useProductCatalog, useSaveShortcut } = await import('./accountHooks');
+const { useAccountCases, useHotHistory, useProductCatalog, useSaveShortcut } = await import('./accountHooks');
 
 /** Renders a hook in a probe component; `latest()` is its most recent return value. */
 function renderHook<P, R>(hook: (props: P) => R, props: P) {
@@ -43,30 +43,6 @@ describe('useHotHistory', () => {
     await h.ready;
     expect(fetchWithFallback).not.toHaveBeenCalled();
     expect(h.latest()).toEqual([]);
-    h.unmount();
-  });
-});
-
-describe('usePeopleLists', () => {
-  it('loads both lists and reloads them on request', async () => {
-    fetchWithFallback.mockImplementation(async (endpoint: string) => ({
-      data: endpoint.endsWith('intelligence-analysts') ? [{ id: '1', name: 'Ana' }] : [{ id: '2', name: 'Ito' }],
-      fromApi: true,
-    }));
-    const h = renderHook(() => usePeopleLists('Lead'), {});
-    await h.ready;
-    expect(h.latest().analystNames).toEqual(['Ana']);
-    expect(h.latest().itxmNames).toEqual(['Ito']);
-    await act(async () => h.latest().reload());
-    expect(fetchWithFallback).toHaveBeenCalledTimes(4);
-    h.unmount();
-  });
-
-  it('keeps empty lists when loading fails', async () => {
-    fetchWithFallback.mockRejectedValue(new Error('down'));
-    const h = renderHook(() => usePeopleLists('Lead'), {});
-    await h.ready;
-    expect(h.latest().analystNames).toEqual([]);
     h.unmount();
   });
 });

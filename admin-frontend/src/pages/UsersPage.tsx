@@ -5,6 +5,7 @@ import { Copy, ExternalLink, KeyRound, Mail, Pencil, Trash2, UserCheck, UserPlus
 import { adminApi, ApiError } from '../api/adminApi';
 import { useReconnectCount } from '../api/connection';
 import { AccessRequest, AdminUser, ImpersonationLogEntry, RoleName } from '../types';
+import { Combobox } from '../components/Combobox';
 
 const ROLES: RoleName[] = ['Admin', 'Lead', 'Consultant', 'Support', 'CJT', 'ReadOnly'];
 // ORBIT's teams. Keep in step with TeamNames in orbit/src/Orbit.Core/OrbitStore.cs, which turns these names into a home team.
@@ -43,6 +44,7 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
   const [specialties, setSpecialties] = useState('');
   const [serviceNowId, setServiceNowId] = useState('');
   const [isActive, setIsActive] = useState(true);
+  const [canBeAssigned, setCanBeAssigned] = useState(true);
 
   const [secretNotice, setSecretNotice] = useState<SecretNotice | null>(null);
   const [linkNotice, setLinkNotice] = useState<{ email: string; result: LinkResult } | null>(null);
@@ -95,6 +97,7 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
     setSpecialties('');
     setServiceNowId('');
     setIsActive(true);
+    setCanBeAssigned(true);
     setModalOpen(true);
   };
 
@@ -108,6 +111,7 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
     setSpecialties(u.specialties);
     setServiceNowId(u.serviceNowId);
     setIsActive(u.isActive);
+    setCanBeAssigned(u.canBeAssigned ?? true);
     setModalOpen(true);
   };
 
@@ -124,6 +128,7 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
           specialties,
           serviceNowUserId: serviceNowId,
           isActive,
+          canBeAssigned,
         });
         onToast(`Updated ${fullName}`);
       } else {
@@ -136,6 +141,7 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
           specialties,
           serviceNowUserId: serviceNowId,
           isActive,
+          canBeAssigned,
         });
         setSecretNotice({
           title: 'User Created — One-Time Temporary Password',
@@ -403,6 +409,7 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
                         <span className={`pill ${u.isActive ? 'pill-green' : 'pill-red'}`}>
                           {u.isActive ? 'Active' : 'Disabled'}
                         </span>
+                        {u.isActive && u.canBeAssigned === false && <span className="pill pill-muted" style={{ marginLeft: 4 }}>Not assignable</span>}
                       </td>
                       <td>
                         <div style={{ display: 'flex', gap: 6 }}>
@@ -493,12 +500,12 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
                     <td style={{ maxWidth: 280 }}>{req.justification || '—'}</td>
                     <td>
                       {req.status === 'Pending' ? (
-                        <select aria-label={`Role for ${req.fullName}`}
+                        <Combobox aria-label={`Role for ${req.fullName}`}
                           value={approveRoles[req.id] ?? req.requestedRole}
                           onChange={(e) => setApproveRoles({ ...approveRoles, [req.id]: e.target.value as RoleName })}
                         >
                           {ROLES.map((r) => <option key={r} value={r}>{r}</option>)}
-                        </select>
+                        </Combobox>
                       ) : (
                         req.requestedRole
                       )}
@@ -606,13 +613,13 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
                 </div>
                 <div className="field">
                   <label>App role</label>
-                  <select aria-label="App role" value={role} onChange={(e) => setRole(e.target.value as RoleName)}>
+                  <Combobox aria-label="App role" value={role} onChange={(e) => setRole(e.target.value as RoleName)}>
                     {ROLES.map((r) => <option key={r} value={r}>{r}</option>)}
-                  </select>
+                  </Combobox>
                 </div>
                 <div className="field">
                   <label htmlFor="user-team">Team</label>
-                  <select
+                  <Combobox
                     id="user-team"
                     value={teamName}
                     onChange={(e) => {
@@ -622,15 +629,15 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
                   >
                     <option value="">No team</option>
                     {teamChoices.map((t) => <option key={t} value={t}>{t}</option>)}
-                  </select>
+                  </Combobox>
                 </div>
                 {TEAM_SUB_ROLES[teamName] && (
                   <div className="field">
                     <label htmlFor="user-sub-role">Sub-role</label>
-                    <select id="user-sub-role" value={subRole} onChange={(e) => setSubRole(e.target.value)}>
+                    <Combobox id="user-sub-role" value={subRole} onChange={(e) => setSubRole(e.target.value)}>
                       <option value="">Unassigned</option>
                       {TEAM_SUB_ROLES[teamName].map((r) => <option key={r} value={r}>{r}</option>)}
-                    </select>
+                    </Combobox>
                   </div>
                 )}
                 <div className="field">
@@ -645,6 +652,10 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
               <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 12, fontSize: 13 }}>
                 <input type="checkbox" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} />
                 Account active
+              </label>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8, fontSize: 13 }}>
+                <input type="checkbox" checked={canBeAssigned} onChange={(e) => setCanBeAssigned(e.target.checked)} />
+                Can be assigned to (Sync offers them for projects, tasks, cases, follow-ups and account people)
               </label>
               <div className="modal-footer">
                 <button type="button" className="btn" onClick={() => setModalOpen(false)}>Cancel</button>

@@ -1,6 +1,7 @@
 import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { chooseOption } from './chooseOption';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -47,9 +48,7 @@ describe('BulkEditBar', () => {
   const click = (el: Element) => act(async () => (el as HTMLElement).click());
   const pick = (label: string, value: string) =>
     act(async () => {
-      const select = q<HTMLSelectElement>(`select[aria-label="${label}"]`);
-      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(select, value);
-      select.dispatchEvent(new Event('change', { bubbles: true }));
+      chooseOption(q(`input[aria-label="${label}"]`), value);
     });
 
   beforeEach(async () => {
@@ -65,7 +64,7 @@ describe('BulkEditBar', () => {
   });
 
   it('shows the fields only once rows are ticked, and select all ticks every shown row', async () => {
-    expect(container.querySelector('select')).toBeNull();
+    expect(container.querySelector('.combobox')).toBeNull();
     await click(q('input[aria-label="Select Two"]'));
     expect(container.textContent).toContain('1 selected');
     await click(q('.bulk-bar input[type="checkbox"]'));

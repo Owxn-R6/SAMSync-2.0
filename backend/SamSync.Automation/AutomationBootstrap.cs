@@ -113,7 +113,7 @@ public static class AutomationBootstrap
             {
                 Id = Guid.NewGuid(),
                 Name = "Case Response Escalation",
-                Description = "Tells the Leads of the owner's team when an open ServiceNow case has had no response from a person within its limit (working hours by priority, half for HOT customers).",
+                Description = "Tells the Leads of the owner's team when an open ServiceNow case has had no reply from our team within its limit (working hours by priority, half for HOT customers).",
                 TargetApp = "samsync",
                 JobKey = Escalations.JobKey,
                 TriggerType = "Schedule",
@@ -145,6 +145,23 @@ public static class AutomationBootstrap
                 {
                     new { type = "notify", label = "Send each owner their digest", deepLinkUrl = "/" }
                 }, JsonOptions),
+                IsEnabled = true,
+                IsBuiltIn = true,
+                CreatedByEmail = "system@samsync",
+                CreatedAt = now,
+                UpdatedAt = now
+            },
+            new PlatformAutomationRule
+            {
+                Id = Guid.NewGuid(),
+                Name = "Problem Suggestions",
+                Description = "Looks for open cases from the last 30 days across two or more customers with similar short descriptions, the same category or the same error, and lists them on the Problems page to accept or dismiss.",
+                TargetApp = "samsync",
+                JobKey = ProblemSuggestions.JobKey,
+                TriggerType = "Schedule",
+                ScheduleIntervalMinutes = 60,
+                ConditionsJson = "{}",
+                ActionsJson = "[]",
                 IsEnabled = true,
                 IsBuiltIn = true,
                 CreatedByEmail = "system@samsync",

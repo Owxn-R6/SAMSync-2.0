@@ -13,6 +13,7 @@ import { escapeCsvCell } from '../utils/csv';
 import { daysUntil, primaryRenewal } from '../utils/renewals';
 import { CaseAnalyticsReport } from './CaseAnalyticsReport';
 import { localDate } from '../utils/localDate';
+import { Combobox } from '../components/Combobox';
 
 interface ReportRow {
   accountId: string;
@@ -173,7 +174,7 @@ export const ReportingPage: React.FC = () => {
                   onChange={(e) => setSearch(e.target.value)}
                 />
               </div>
-              <select
+              <Combobox
                 className="select"
                 aria-label="Filter by renewal status"
                 value={expiredFilter}
@@ -182,7 +183,7 @@ export const ReportingPage: React.FC = () => {
                 <option value="All">Renewal Status: All</option>
                 <option value="Active">Active</option>
                 <option value="Expired">Expired</option>
-              </select>
+              </Combobox>
               <FiltersToggle table={table} />
               <SavedViews
                 page="reports"

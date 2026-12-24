@@ -31,7 +31,7 @@ public sealed class BulkUpdateController(ISamSyncRepository repo) : ControllerBa
         ["accounts"] = ["platform", "platformLocation", "billingSchedule", "managedServiceType", "accountManager"],
         ["contacts"] = ["accountPermission", "stakeholderRole", "influence"],
         ["consultancy"] = ["status", "workType", "chargeable", "invoiced"],
-        ["cases"] = ["state", "priority", "assignedUser"],
+        ["cases"] = ["state", "priority", "assignedUserId"],
     };
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -74,15 +74,15 @@ public sealed class BulkUpdateController(ISamSyncRepository repo) : ControllerBa
             }
         }
 
+        var lists = await repo.GetOptionListsAsync(ct);
         try
         {
             switch (type)
             {
                 case "accounts":
-                    var analysts = (await repo.GetFieldListAsync(AccountFieldOptions.IntelligenceAnalystCategory, ct)).Select(i => i.Name).ToList();
-                    var specialists = (await repo.GetFieldListAsync(AccountFieldOptions.ItxmSpecialistCategory, ct)).Select(i => i.Name).ToList();
+                    var assignable = AccountFieldOptions.AssignableIds(await repo.GetUsersAsync(ct));
                     Plan(await repo.GetAccountsAsync(ct), a => a.Id, a => a.Name,
-                        (u, e) => AccountFieldOptions.Validate(u, e, analysts, specialists).SelectMany(x => x.Value),
+                        (u, e) => AccountFieldOptions.Validate(u, e, assignable, lists).SelectMany(x => x.Value),
                         async (id, u) => await repo.UpdateAccountAsync(id, u, actor, ct) is not null);
                     break;
                 case "contacts":
@@ -97,8 +97,10 @@ public sealed class BulkUpdateController(ISamSyncRepository repo) : ControllerBa
                         async (id, u) => await repo.UpdateProjectAsync(id, u, actor, ct) is not null);
                     break;
                 case "cases":
+                    var users = await repo.GetUsersAsync(ct);
                     Plan(await repo.GetCasesAsync(null, null, ct), c => c.Id, c => c.CaseNumber,
-                        (u, _) => CasesController.ValidateUpdate(u) is { } error ? [error] : [],
+                        (u, e) => (CasesController.ValidateUpdate(u) is { } error ? [error] : Array.Empty<string>())
+                            .Concat(AccountFieldOptions.AssigneeErrors(nameof(SupportCase.AssignedUserId), u.AssignedUserId, e.AssignedUserId, users).SelectMany(x => x.Value)),
                         async (id, u) => await repo.UpdateCaseAsync(id, u, actor, ct) is not null);
                     break;
             }

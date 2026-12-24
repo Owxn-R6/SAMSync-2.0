@@ -13,6 +13,7 @@ import {
   Flame,
   HelpCircle,
   Home,
+  Layers,
   Link2,
   LogOut,
   type LucideIcon,
@@ -43,6 +44,7 @@ import { useToast } from '../context/ToastContext';
 import { prefetchRoute } from '../routePrefetch';
 import { RoleName } from '../types';
 import { PageOverrideBanner } from './PageHeaderBanner';
+import { Combobox } from './Combobox';
 
 const CommandPalette = lazy(() =>
   import('./CommandPalette').then((m) => ({ default: m.CommandPalette }))
@@ -74,6 +76,7 @@ const NAV_GROUPS: NavGroup[] = [
       { to: '/documents', label: 'Documents', icon: FileText },
       { to: '/reporting', label: 'Reporting', icon: BarChart3 },
       { to: '/cases', label: 'Cases', icon: Ticket },
+      { to: '/problems', label: 'Problems', icon: Layers },
       { to: '/releases', label: 'Product Releases', icon: Package },
     ],
   },
@@ -398,7 +401,7 @@ export const Layout: React.FC = () => {
           {authStatus === 'local_demo' && !isImpersonating && !collapsed && (
             <div className="role-switcher" title="Preview RBAC permissions across roles">
               <label htmlFor="role-select">Role</label>
-              <select
+              <Combobox
                 id="role-select"
                 value={role}
                 onChange={(e) => setRole(e.target.value as RoleName)}
@@ -409,7 +412,7 @@ export const Layout: React.FC = () => {
                 <option value="Support">Support</option>
                 <option value="CJT">CJT</option>
                 <option value="ReadOnly">ReadOnly</option>
-              </select>
+              </Combobox>
             </div>
           )}
 

@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CustomFieldDefinition } from '../types';
 import { TemplateQuestionsCard } from './TemplateQuestionsCard';
+import { chosenValue, optionValues } from './chooseOption';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -72,9 +73,9 @@ describe('TemplateQuestionsCard', () => {
 
   it('offers Yes and No, and flags a number out of range', () => {
     render({ agents: 'No', days: '-2' });
-    const select = container.querySelector<HTMLSelectElement>('#q-agents')!;
-    expect([...select.options].map((o) => o.value)).toEqual(['', 'Yes', 'No']);
-    expect(select.value).toBe('No');
+    const select = container.querySelector('#q-agents')!;
+    expect(optionValues(select)).toEqual(['', 'Yes', 'No']);
+    expect(chosenValue(select)).toBe('No');
     expect(container.querySelector('#q-days')!.getAttribute('aria-invalid')).toBe('true');
     expect(container.querySelector('[role=alert]')!.textContent).toContain('0 to 999');
   });

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { apiJson } from '../api/client';
 import { useRole } from '../auth/RoleContext';
 import { LatestProductRelease, LatestReleases } from '../types';
+import { Combobox } from './Combobox';
 
 /**
  * Application version picker for documents: every version of every product on the Product Releases page, grouped by
@@ -34,7 +35,7 @@ export const ApplicationVersionSelect: React.FC<{
 
   const known = products.some((p) => (p.versions ?? [{ version: p.version }]).some((v) => v.version === value));
   return (
-    <select id={id} className="select" disabled={disabled} value={value} onChange={(e) => onChange(e.target.value)}>
+    <Combobox id={id} className="select" disabled={disabled} value={value} onChange={(e) => onChange(e.target.value)}>
       <option value="">Not set</option>
       {value && !known && <option value={value}>{value} (not in Product Releases)</option>}
       {products.map((p) => (
@@ -46,6 +47,6 @@ export const ApplicationVersionSelect: React.FC<{
           ))}
         </optgroup>
       ))}
-    </select>
+    </Combobox>
   );
 };

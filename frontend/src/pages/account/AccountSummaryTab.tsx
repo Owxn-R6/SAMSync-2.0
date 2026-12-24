@@ -1,10 +1,13 @@
+import { AccountManagerInput } from '../../components/AccountManagerInput';
 import { ActivitiesCard } from '../../components/ActivitiesCard';
 import { AccountContactsCard } from '../../components/AccountContactsCard';
 import { CommentThread } from '../../components/CommentThread';
+import { PersonPicker } from '../../components/PersonPicker';
 import type { TableControls } from '../../components/useTableControls';
 import { useSamSyncData } from '../../context/SamSyncDataContext';
 import { locationAfterPlatformChange, locationsFor, PLATFORMS, selectOptions } from '../../data/accountFieldOptions';
 import { Account, AccountContact } from '../../types';
+import { Combobox } from '../../components/Combobox';
 
 interface Props {
   account: Account;
@@ -12,7 +15,6 @@ interface Props {
   patch: (fields: Partial<Account>) => void;
   canWrite: boolean;
   canBulkEdit: boolean;
-  itxmNames: string[];
   contactTable: TableControls<AccountContact>;
   onHotChange: (mode: 'on' | 'off') => void;
   onAddContact: () => void;
@@ -20,7 +22,7 @@ interface Props {
 }
 
 /** 3-column account summary: details, activities and notes, contacts. */
-export function AccountSummaryTab({ account, draft, patch, canWrite, canBulkEdit, itxmNames, contactTable, onHotChange, onAddContact, onEditContact }: Props) {
+export function AccountSummaryTab({ account, draft, patch, canWrite, canBulkEdit, contactTable, onHotChange, onAddContact, onEditContact }: Props) {
   const { notes, addNote, deleteNote } = useSamSyncData();
   const myNotes = notes.filter((n) => n.entityType === 'Account' && n.entityId === account.id);
   return (
@@ -43,7 +45,7 @@ export function AccountSummaryTab({ account, draft, patch, canWrite, canBulkEdit
             </div>
             <div className="form-group">
               <label htmlFor="acc-customer-type">Customer Type</label>
-              <select id="acc-customer-type"
+              <Combobox id="acc-customer-type"
                 className="select"
                 disabled={!canWrite}
                 value={draft.customerType}
@@ -54,11 +56,11 @@ export function AccountSummaryTab({ account, draft, patch, canWrite, canBulkEdit
                 <option value="Platform">Platform</option>
                 <option value="Intelligence">Intelligence</option>
                 <option value="Consultancy only">Consultancy only</option>
-              </select>
+              </Combobox>
             </div>
             <div className="form-group">
               <label htmlFor="acc-platform">Platform</label>
-              <select
+              <Combobox
                 id="acc-platform"
                 className="select"
                 disabled={!canWrite}
@@ -76,11 +78,11 @@ export function AccountSummaryTab({ account, draft, patch, canWrite, canBulkEdit
                     {o.label}
                   </option>
                 ))}
-              </select>
+              </Combobox>
             </div>
             <div className="form-group">
               <label htmlFor="acc-platform-location">Platform Location</label>
-              <select
+              <Combobox
                 id="acc-platform-location"
                 className="select"
                 disabled={!canWrite || locationsFor(draft.platform).length === 0}
@@ -95,7 +97,7 @@ export function AccountSummaryTab({ account, draft, patch, canWrite, canBulkEdit
                     {o.label}
                   </option>
                 ))}
-              </select>
+              </Combobox>
             </div>
             <div className="form-group">
               <label htmlFor="acc-account-manager">
@@ -107,11 +109,10 @@ export function AccountSummaryTab({ account, draft, patch, canWrite, canBulkEdit
                   </span>
                 )}
               </label>
-              <input id="acc-account-manager"
-                className="input"
+              <AccountManagerInput id="acc-account-manager"
                 disabled={!canWrite}
                 value={draft.accountManager}
-                onChange={(e) => patch({ accountManager: e.target.value })}
+                onChange={(accountManager) => patch({ accountManager })}
               />
             </div>
             {account.cjtContact && (
@@ -122,20 +123,12 @@ export function AccountSummaryTab({ account, draft, patch, canWrite, canBulkEdit
             )}
             <div className="form-group">
               <label htmlFor="acc-itxm">ITXM Specialist</label>
-              <select
-                id="acc-itxm"
-                className="select"
+              <PersonPicker id="acc-itxm"
                 disabled={!canWrite}
-                value={draft.itxmSpecialist}
-                onChange={(e) => patch({ itxmSpecialist: e.target.value })}
-              >
-                <option value="">Not assigned</option>
-                {selectOptions(itxmNames, draft.itxmSpecialist, 'not on the list').map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
+                userId={draft.itxmSpecialistUserId}
+                name={draft.itxmSpecialist}
+                onChange={(itxmSpecialistUserId, itxmSpecialist) => patch({ itxmSpecialistUserId, itxmSpecialist })}
+              />
             </div>
             <div className="form-group">
               <label htmlFor="acc-renewal-date">Renewal Date</label>

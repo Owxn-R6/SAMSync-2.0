@@ -2,6 +2,8 @@ import React from 'react';
 import { DataModeCard } from '../components/DataModeCard';
 import { AiSummariesCard } from '../components/AiSummariesCard';
 import { HealthScoreCard } from '../components/HealthScoreCard';
+import { OptionListsCard } from '../components/OptionListsCard';
+import { AccountManagersCard } from '../components/AccountManagersCard';
 
 export const SettingsPage: React.FC = () => (
   <div>
@@ -14,5 +16,7 @@ export const SettingsPage: React.FC = () => (
     <DataModeCard />
     <AiSummariesCard />
     <HealthScoreCard />
+    <OptionListsCard />
+    <AccountManagersCard />
   </div>
 );

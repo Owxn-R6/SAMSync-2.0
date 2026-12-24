@@ -4,6 +4,7 @@ import { apiJson } from '../../api/client';
 import { useRole } from '../../auth/RoleContext';
 import type { DocumentRecommendation } from '../../types';
 import { PRIORITIES, draftFor, type AdviceCaseDraft, type AdviceCaseStatus } from './adviceCase';
+import { Combobox } from '../../components/Combobox';
 
 interface Props {
   documentId: string;
@@ -78,13 +79,13 @@ export const AdviceCaseDialog: React.FC<Props> = ({ documentId, documentName, re
             </div>
             <div className="form-group">
               <label htmlFor="ac-priority">Priority</label>
-              <select id="ac-priority" className="input" value={draft.priority} onChange={(e) => set({ priority: e.target.value })} disabled={saving}>
+              <Combobox id="ac-priority" className="input" value={draft.priority} onChange={(e) => set({ priority: e.target.value })} disabled={saving}>
                 {PRIORITIES.map((p) => <option key={p}>{p}</option>)}
-              </select>
+              </Combobox>
             </div>
             <div className="form-group">
               <label htmlFor="ac-category">Category</label>
-              <select id="ac-category" className="input" value={pair} disabled={saving}
+              <Combobox id="ac-category" className="input" value={pair} disabled={saving}
                 onChange={(e) => {
                   const [category = '', subcategory = ''] = e.target.value ? e.target.value.split(' > ') : [];
                   set({ category, subcategory });
@@ -97,7 +98,7 @@ export const AdviceCaseDialog: React.FC<Props> = ({ documentId, documentName, re
                     {c.subcategories.map((s) => <option key={s} value={`${c.category} > ${s}`}>{s}</option>)}
                   </optgroup>
                 ))}
-              </select>
+              </Combobox>
             </div>
           </div>
           <div className="modal-footer">

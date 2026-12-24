@@ -4,6 +4,7 @@ import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, Plus, RotateCcw, Save } from 'lucide-react';
 import { useRole } from '../auth/RoleContext';
 import { CommentThread } from '../components/CommentThread';
+import { PersonPicker } from '../components/PersonPicker';
 import { useRecordDraft } from '../components/useRecordDraft';
 import { useRecordNotes, useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
@@ -12,6 +13,7 @@ import { SortFilterHead } from '../components/TableControls';
 import { useTableControls } from '../components/useTableControls';
 import { TableColumn } from '../utils/tableControls';
 import { localDate } from '../utils/localDate';
+import { Combobox } from '../components/Combobox';
 
 const projectTaskColumns: TableColumn<ConsultancyTask>[] = [
   { key: 'task', label: 'Task Name', value: (t) => t.taskName },
@@ -144,6 +146,7 @@ export const ConsultancyDetailPage: React.FC = () => {
       estimatedHours: 4,
       bookedDate: localDate(),
       assignedTo: activeDraft.consultant,
+      assignedUserId: activeDraft.consultantUserId,
     };
     const sent = newTaskName;
     if (await saveTask(task)) setNewTaskName((now) => (now === sent ? '' : now));
@@ -211,7 +214,7 @@ export const ConsultancyDetailPage: React.FC = () => {
                 <div className="form-grid">
                   <div className="form-group">
                     <label htmlFor="prj-customer">Customer</label>
-                    <select id="prj-customer"
+                    <Combobox id="prj-customer"
                       className="select"
                       disabled={!canWrite}
                       value={activeDraft.accountId}
@@ -222,7 +225,7 @@ export const ConsultancyDetailPage: React.FC = () => {
                           {a.name}
                         </option>
                       ))}
-                    </select>
+                    </Combobox>
                   </div>
                   <div className="form-group">
                     <label htmlFor="prj-project-name">Project Name *</label>
@@ -235,7 +238,7 @@ export const ConsultancyDetailPage: React.FC = () => {
                   </div>
                   <div className="form-group">
                     <label htmlFor="prj-consultancy-type">Consultancy Type</label>
-                    <select id="prj-consultancy-type"
+                    <Combobox id="prj-consultancy-type"
                       className="select"
                       disabled={!canWrite}
                       value={activeDraft.workType}
@@ -248,11 +251,11 @@ export const ConsultancyDetailPage: React.FC = () => {
                       <option value="Migration">Migration</option>
                       <option value="Scoping">Scoping</option>
                       <option value="Upgrade">Upgrade</option>
-                    </select>
+                    </Combobox>
                   </div>
                   <div className="form-group">
                     <label htmlFor="prj-consultancy-status">Consultancy Status</label>
-                    <select id="prj-consultancy-status"
+                    <Combobox id="prj-consultancy-status"
                       className="select"
                       disabled={!canWrite}
                       value={activeDraft.status}
@@ -264,7 +267,7 @@ export const ConsultancyDetailPage: React.FC = () => {
                       <option value="In Progress">In Progress</option>
                       <option value="Awaiting Sign-Off">Awaiting Sign-Off</option>
                       <option value="Completed">Completed</option>
-                    </select>
+                    </Combobox>
                   </div>
                   <div className="form-group full">
                     <label htmlFor="prj-project-description">Project Description</label>
@@ -317,21 +320,12 @@ export const ConsultancyDetailPage: React.FC = () => {
               <div className="card-body">
                 <div className="form-grid">
                   <div className="form-group">
-                    <label htmlFor="prj-owner">Owner</label>
-                    <input id="prj-owner"
-                      className="input"
-                      disabled={!canWrite}
-                      value={activeDraft.ownerName ?? ''}
-                      onChange={(e) => patch({ ownerName: e.target.value })}
-                    />
-                  </div>
-                  <div className="form-group">
                     <label htmlFor="prj-consultant">Consultant</label>
-                    <input id="prj-consultant"
-                      className="input"
+                    <PersonPicker id="prj-consultant"
                       disabled={!canWrite}
-                      value={activeDraft.consultant}
-                      onChange={(e) => patch({ consultant: e.target.value })}
+                      userId={activeDraft.consultantUserId}
+                      name={activeDraft.consultant}
+                      onChange={(consultantUserId, consultant) => patch({ consultantUserId, consultant })}
                     />
                   </div>
                   <div className="form-group">
@@ -466,7 +460,7 @@ export const ConsultancyDetailPage: React.FC = () => {
                   <tr key={t.id}>
                     <td style={{ fontWeight: 600 }}>{t.taskName}</td>
                     <td>
-                      <select aria-label={`Status of ${t.taskName}`}
+                      <Combobox aria-label={`Status of ${t.taskName}`}
                         className="select"
                         disabled={!canWriteTasks}
                         value={t.status}
@@ -477,11 +471,18 @@ export const ConsultancyDetailPage: React.FC = () => {
                         <option value="New">New</option>
                         <option value="In Progress">In Progress</option>
                         <option value="Completed">Completed</option>
-                      </select>
+                      </Combobox>
                     </td>
                     <td>{t.bookedDate}</td>
                     <td>{t.estimatedHours}h</td>
-                    <td>{t.assignedTo}</td>
+                    <td>
+                      <PersonPicker ariaLabel={`Assigned to for ${t.taskName}`}
+                        disabled={!canWriteTasks}
+                        userId={t.assignedUserId}
+                        name={t.assignedTo}
+                        onChange={(assignedUserId, assignedTo) => void saveTask({ ...t, assignedUserId, assignedTo })}
+                      />
+                    </td>
                   </tr>
                 ))}
               </tbody>

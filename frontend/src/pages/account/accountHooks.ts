@@ -23,35 +23,6 @@ export function useHotHistory(accountId: string | undefined, role: RoleName, hot
   return hotHistory;
 }
 
-/**
- * SAM Support, Analyst Aligned and L3 Escalation pick from the Intelligence Analyst list; ITXM
- * Specialist from the ITXM Specialist list. Admins and Leads edit the lists (PeopleListsDialog), then call reload.
- */
-export function usePeopleLists(role: RoleName) {
-  const [analystNames, setAnalystNames] = useState<string[]>([]);
-  const [itxmNames, setItxmNames] = useState<string[]>([]);
-  const [version, setVersion] = useState(0);
-  useEffect(() => {
-    let cancelled = false;
-    Promise.all([
-      fetchWithFallback<{ id: string; name: string }[]>('/account-field-lists/intelligence-analysts', role, []),
-      fetchWithFallback<{ id: string; name: string }[]>('/account-field-lists/itxm-specialists', role, []),
-    ])
-      .then(([analysts, itxm]) => {
-        if (cancelled) return;
-        setAnalystNames(analysts.data.map((i) => i.name));
-        setItxmNames(itxm.data.map((i) => i.name));
-      })
-      .catch(() => {
-        // Leave the dropdowns with just the saved values; saving still works for unchanged fields.
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [role, version]);
-  return { analystNames, itxmNames, reload: () => setVersion((v) => v + 1) };
-}
-
 /** The Product Name dropdown's choices, loaded from the API the first time `wanted` is true. */
 export function useProductCatalog(wanted: boolean, role: RoleName) {
   const [productCatalog, setProductCatalog] = useState<CatalogProduct[]>([]);

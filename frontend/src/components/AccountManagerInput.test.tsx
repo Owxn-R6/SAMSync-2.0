@@ -1,0 +1,49 @@
+import { act, useState } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+vi.mock('../auth/RoleContext', () => ({ useRole: () => ({ role: 'Consultant' }) }));
+const fetchWithFallback = vi.fn(async () => ({ data: ['Jane Doe', 'John Smith', 'Sam Lee'] }));
+vi.mock('../api/client', () => ({ fetchWithFallback }));
+
+const { AccountManagerInput } = await import('./AccountManagerInput');
+
+function Harness({ initial }: { initial: string }) {
+  const [value, setValue] = useState(initial);
+  return <AccountManagerInput id="am" value={value} onChange={setValue} />;
+}
+
+describe('AccountManagerInput', () => {
+  let container: HTMLDivElement;
+  let root: Root;
+
+  beforeEach(() => {
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  const suggested = () => [...container.querySelectorAll('datalist option')].map((o) => o.getAttribute('value'));
+
+  it('suggests the names in use, close matches included, and keeps typed text', async () => {
+    await act(async () => root.render(<Harness initial="Jon Smth" />));
+    expect(fetchWithFallback).toHaveBeenCalledWith('/accounts/account-managers', 'Consultant', []);
+    expect(suggested()).toEqual(['John Smith']);
+
+    const input = container.querySelector('input')!;
+    expect(input.getAttribute('list')).toBe(container.querySelector('datalist')!.id);
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+      setter.call(input, 'A New Person');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(input.value).toBe('A New Person');
+    expect(suggested()).toEqual([]);
+  });
+});

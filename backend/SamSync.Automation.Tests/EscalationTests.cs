@@ -8,7 +8,7 @@ using Xunit;
 
 namespace SamSync.Automation.Tests;
 
-/// <summary>Issue #150: open ServiceNow cases with no response from a person within their working-hours limit go to the Leads.</summary>
+/// <summary>Issue #150: open ServiceNow cases with no reply from our team within their working-hours limit go to the Leads.</summary>
 public sealed class EscalationTests
 {
     private static DateOnly D(int y, int m, int d) => new(y, m, d);
@@ -87,7 +87,7 @@ public sealed class EscalationTests
     }
 
     [Fact]
-    public async Task Journal_reply_by_a_person_counts_syncs_dont_and_the_team_Leads_hear_once()
+    public async Task Journal_reply_from_our_team_counts_syncs_and_customers_dont_and_the_team_Leads_hear_once()
     {
         var requests = new List<HttpRequestMessage>();
         var now = DateTimeOffset.UtcNow;
@@ -97,12 +97,27 @@ public sealed class EscalationTests
         {
             Entry(quietId, "svc.sync", At(now.AddMinutes(-5))),   // the connection's own user: a sync
             Entry(quietId, "SYSTEM", At(now.AddMinutes(-4))),     // a system user, any case
-            Entry(answeredId, "jo.park", At(now.AddMinutes(-10)))
+            Entry(quietId, "pat.customer", At(now.AddMinutes(-3))), // a contact on the account: the customer
+            Entry(quietId, "kim.other", At(now.AddMinutes(-2))),    // in ServiceNow but neither ours nor a contact
+            Entry(answeredId, "jo.park", At(now.AddMinutes(-10)))  // in the case's assignment group
         };
+        var samSysId = new string('5', 32);
+        object SnUser(string name, string sysId, string email) => new { sys_id = new { value = sysId }, user_name = new { value = name }, email = new { value = email } };
+        var snUsers = new[] { SnUser("jo.park", new string('1', 32), "jo@partner.test"), SnUser("sam.lee", samSysId, "sam.lee@partner.test"),
+            SnUser("pat.customer", new string('2', 32), "pat@customer.test"), SnUser("kim.other", new string('3', 32), "kim@elsewhere.test") };
+        // Dot-walked field names, as ServiceNow returns them
+        object Member(string user, string group) => new Dictionary<string, object>
+            { ["sys_id"] = new { value = Guid.NewGuid().ToString("N") }, ["user.user_name"] = new { value = user }, ["group"] = new { value = "g", display_value = group } };
+        var members = new[] { Member("jo.park", "SAM Support"), Member("kim.other", "Other Group") };
         await using var factory = new AutomationTestHostFactory(req =>
         {
             requests.Add(req);
-            return AutomationTestHostFactory.JsonResponse(new { result = journal });
+            return req.RequestUri!.AbsolutePath switch
+            {
+                "/api/now/table/sys_user" => AutomationTestHostFactory.JsonResponse(new { result = snUsers }),
+                "/api/now/table/sys_user_grmember" => AutomationTestHostFactory.JsonResponse(new { result = members }),
+                _ => AutomationTestHostFactory.JsonResponse(new { result = journal })
+            };
         });
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
@@ -114,15 +129,17 @@ public sealed class EscalationTests
             .SaveAsync(conn.Id, null, new ConnectorCredentials(Username: "svc.sync", Password: "pw"), null);
         SharedUser User(string name, string role, string? team) => new() { Id = Guid.NewGuid(), FullName = name, Email = $"{name[..3]}@example.test", AppRole = role, TeamName = team };
         var owner = User("Sam Lee", "Support", "SAM Support");
+        owner.ServicenowUserId = samSysId;
         var teamLead = User("Alex Kim", "Lead", "SAM Support");
         var otherLead = User("Chris Fox", "Lead", "Consultancy");
         db.Users.AddRange(owner, teamLead, otherLead);
         var account = new SharedAccount { Id = Guid.NewGuid(), Name = "Contoso" };
         db.Accounts.Add(account);
+        db.Contacts.Add(new SharedContact { Id = Guid.NewGuid(), AccountId = account.Id, FullName = "Pat Customer", SnowPortalUsername = "pat.customer" });
         SharedCase Case(string number, string sysId, Guid? assigned = null) => new()
         {
             Id = Guid.NewGuid(), AccountId = account.Id, CaseNumber = number, Priority = "3 - Moderate", ServicenowCaseId = sysId,
-            AssignedUserId = assigned, OpenedAt = now.AddDays(-30), ServicenowUpdatedAt = now.AddMinutes(-5)
+            AssignedUserId = assigned, AssignmentGroup = "SAM Support", OpenedAt = now.AddDays(-30), ServicenowUpdatedAt = now.AddMinutes(-5)
         };
         var quiet = Case("CS-QUIET", quietId, owner.Id);
         var answered = Case("CS-ANSWERED", answeredId, owner.Id);
@@ -138,9 +155,10 @@ public sealed class EscalationTests
         await Run();
         await Run();
 
-        // Read only: nothing but GETs on the journal table
+        // Read only: nothing but GETs on the journal, the writers and their groups
         Assert.NotEmpty(requests);
-        Assert.All(requests, r => Assert.Equal((HttpMethod.Get, "/api/now/table/sys_journal_field"), (r.Method, r.RequestUri!.AbsolutePath)));
+        Assert.All(requests, r => Assert.Equal(HttpMethod.Get, r.Method));
+        Assert.All(requests, r => Assert.Contains(r.RequestUri!.AbsolutePath, new[] { "/api/now/table/sys_journal_field", "/api/now/table/sys_user", "/api/now/table/sys_user_grmember" }));
         Assert.Contains("elementINcomments%2Cwork_notes", requests[0].RequestUri!.Query);
         await db.Entry(quiet).ReloadAsync();
         await db.Entry(answered).ReloadAsync();
@@ -172,12 +190,54 @@ public sealed class EscalationTests
         await Run();
         Assert.Equal(2, (await Sent()).Count(p => p.Contains("CS-QUIET")));
 
-        // A reply by a person clears it; closing clears the other
+        // A reply from our team (a Sync user, matched by sys_id) clears it; closing clears the other
         journal.Add(Entry(quietId, "sam.lee", At(DateTimeOffset.UtcNow)));
         unowned.State = "Closed";
         await db.SaveChangesAsync();
         await Run();
         Assert.Empty(await Escalations.ReadAsync(db, new EscalationThresholds(), DateTimeOffset.UtcNow, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Only_our_teams_replies_reset_the_clock_customers_and_strangers_dont()
+    {
+        await using var factory = new AutomationTestHostFactory(_ => new HttpResponseMessage());
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var now = DateTimeOffset.UtcNow;
+        var account = new SharedAccount { Id = Guid.NewGuid(), Name = "Contoso" };
+        db.Accounts.Add(account);
+        db.Users.Add(new SharedUser { Id = Guid.NewGuid(), FullName = "Sam Lee", Email = "sam@partner.test", AppRole = "Support" });
+        db.Contacts.Add(new SharedContact { Id = Guid.NewGuid(), AccountId = account.Id, FullName = "Pat", Email = "pat@customer.test" });
+        SharedCase Case(char id) => new()
+        {
+            Id = Guid.NewGuid(), AccountId = account.Id, CaseNumber = $"CS-{id}", Priority = "3 - Moderate", ServicenowCaseId = new string(id, 32),
+            AssignmentGroup = "SAM Support", OpenedAt = now.AddDays(-5)
+        };
+        var (byEmail, byGroup, byCustomer, byStranger, customerInGroup) = (Case('a'), Case('b'), Case('c'), Case('d'), Case('e'));
+        db.Cases.AddRange(byEmail, byGroup, byCustomer, byStranger, customerInGroup);
+        await db.SaveChangesAsync();
+
+        var at = now.AddHours(-1);
+        CaseJournalEntry E(SharedCase c, string by) => new(c.ServicenowCaseId!, by, at);
+        var reader = new FakeJournal(new CaseJournal(
+            [E(byEmail, "SAM@partner.test"), E(byGroup, "jo.park"), E(byCustomer, "pat.c"), E(byStranger, "kim.other"), E(customerInGroup, "pat.c")],
+            db.Cases.Local.Select(c => c.ServicenowCaseId!).ToHashSet(), [],
+            [
+                new("jo.park", "1", "jo@partner.test", ["SAM Support"]),
+                // A customer contact (matched by email) counts as the customer even when in the group
+                new("pat.c", "2", "pat@customer.test", ["SAM Support"]),
+                new("kim.other", "3", "kim@elsewhere.test", ["Other Group"])
+            ]));
+        Assert.Equal(5, await CaseResponses.RefreshAsync(db, reader, new EscalationThresholds(), now, CancellationToken.None));
+
+        Assert.NotNull(byEmail.LastHumanResponseAt);
+        Assert.NotNull(byGroup.LastHumanResponseAt);
+        Assert.Null(byCustomer.LastHumanResponseAt);
+        Assert.Null(byStranger.LastHumanResponseAt);
+        Assert.Null(customerInGroup.LastHumanResponseAt);
+        // The customer's comment leaves the case escalating
+        Assert.Contains(await Escalations.ReadAsync(db, new EscalationThresholds(), now, CancellationToken.None), i => i.Id == byCustomer.Id);
     }
 
     // The queries against real PostgreSQL: the ids lists, the new case columns and the audit spell
@@ -200,7 +260,7 @@ public sealed class EscalationTests
             db.AuditLogs.Add(new SharedAuditLog { Id = Guid.NewGuid(), Action = Escalations.Acknowledged, EntitySchema = "shared", EntityTable = "cases", EntityId = c.Id, DiffJson = """{"note":"On it","by":"Alex Kim"}""", OccurredAt = now.AddDays(-1) });
             await db.SaveChangesAsync();
 
-            var reader = new FakeJournal(new CaseJournal([new(c.ServicenowCaseId!, "svc.flow", now.AddHours(-1))], new HashSet<string> { c.ServicenowCaseId! }, ["svc.flow"]));
+            var reader = new FakeJournal(new CaseJournal([new(c.ServicenowCaseId!, "svc.flow", now.AddHours(-1))], new HashSet<string> { c.ServicenowCaseId! }, ["svc.flow"], []));
             Assert.Equal(1, await CaseResponses.RefreshAsync(db, reader, new EscalationThresholds(), now, CancellationToken.None));
 
             await using var fresh = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(connection).Options);

@@ -1,0 +1,445 @@
+import React, { useEffect, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { ArrowLeft, Save, Trash2 } from 'lucide-react';
+import { apiJson } from '../api/client';
+import { useReconnectCount } from '../api/connection';
+import { useRole } from '../auth/RoleContext';
+import { useSamSyncData } from '../context/SamSyncDataContext';
+import { useToast } from '../context/ToastContext';
+import { useProblemList } from '../data/problems';
+import { localDate } from '../utils/localDate';
+import { Combobox } from '../components/Combobox';
+
+// Issue #485: problems (one issue hitting several customers) and the suggested groupings to accept or dismiss
+// (GET/POST /api/problems...). Problems live in Sync only; nothing here is sent to ServiceNow.
+
+const PROBLEM_STATUSES = ['Suspected', 'Investigating', 'Known error', 'Resolved'] as const;
+
+interface SuggestionCase {
+  id: string;
+  caseNumber?: string | null;
+  accountId?: string | null;
+  accountName?: string | null;
+  shortDescription?: string | null;
+}
+
+export interface ProblemSuggestion {
+  id: string;
+  rule: string;
+  label: string;
+  customerCount: number;
+  cases: SuggestionCase[];
+}
+
+interface LinkedCase extends SuggestionCase {
+  state: string;
+  isActive: boolean;
+  vendorName?: string | null;
+  vendorCaseRef?: string | null;
+}
+
+export interface ProblemDetail {
+  id: string;
+  title: string;
+  description: string;
+  status: string;
+  ownerUserId?: string | null;
+  ownerName?: string | null;
+  product?: string | null;
+  rootCause: string;
+  workaround: string;
+  cases: LinkedCase[];
+  vendorCases: LinkedCase[];
+  customers: { id: string; name?: string | null; caseCount: number }[];
+}
+
+const errorText = (err: unknown, fallback: string) => (err instanceof Error ? err.message : fallback);
+
+const Suggestions: React.FC<{ problems: { id: string; title: string }[]; onChange: () => void }> = ({ problems, onChange }) => {
+  const { role, can } = useRole();
+  const { showToast } = useToast();
+  const navigate = useNavigate();
+  const reconnects = useReconnectCount();
+  const [items, setItems] = useState<ProblemSuggestion[] | null>(null);
+  const [reloads, setReloads] = useState(0);
+  const [target, setTarget] = useState<Record<string, string>>({});
+  const canWrite = can('cases:write');
+
+  useEffect(() => {
+    let live = true;
+    apiJson<ProblemSuggestion[]>('/problems/suggestions', role)
+      .then((r) => live && setItems(r))
+      .catch(() => live && setItems([]));
+    return () => {
+      live = false;
+    };
+  }, [role, reconnects, reloads]);
+
+  const act = async (work: () => Promise<unknown>, failed: string) => {
+    try {
+      await work();
+      setReloads((n) => n + 1);
+      onChange();
+    } catch (err) {
+      showToast(errorText(err, failed), 'error');
+    }
+  };
+
+  const accept = (s: ProblemSuggestion) =>
+    act(async () => {
+      const problemId = target[s.id] || null;
+      const res = await apiJson<{ problemId: string }>(`/problems/suggestions/${s.id}/accept`, role, { method: 'POST', body: { problemId } });
+      if (!problemId) navigate(`/problems/${res.problemId}`);
+    }, "The suggestion wasn't accepted.");
+
+  return (
+    <div className="card" style={{ marginBottom: 16 }}>
+      <div className="card-header">
+        <h3>Suggested problems</h3>
+        {canWrite && (
+          <button
+            type="button"
+            className="btn"
+            onClick={() => act(() => apiJson('/problems/suggestions/refresh', role, { method: 'POST' }), "Couldn't look for problems.")}
+          >
+            Look again
+          </button>
+        )}
+      </div>
+      <div className="card-body">
+        <p className="page-desc">
+          Open cases from the last 30 days, across two or more customers, with similar short descriptions, the same category or the same
+          error. The automation engine looks every hour. Accept one to make it a problem, or dismiss it: a dismissed group comes back only if a
+          new case joins it.
+        </p>
+        {items === null ? (
+          <p>Loading suggestions…</p>
+        ) : items.length === 0 ? (
+          <p className="page-desc">Nothing to suggest right now.</p>
+        ) : (
+          items.map((s) => (
+            <div key={s.id} className="card" style={{ marginBottom: 8 }}>
+              <div className="card-body">
+                <p style={{ margin: '0 0 6px' }}>
+                  <span className="badge badge-gray">{s.rule}</span> <strong>{s.label}</strong> · {s.customerCount} customers
+                </p>
+                <ul style={{ margin: '0 0 8px', paddingLeft: 18 }}>
+                  {s.cases.map((c) => (
+                    <li key={c.id}>
+                      <Link className="table-link" to={`/cases/${c.id}`}>{c.caseNumber}</Link> {c.accountName}: {c.shortDescription}
+                    </li>
+                  ))}
+                </ul>
+                {canWrite && (
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                    <label htmlFor={`target-${s.id}`}>Accept as</label>
+                    <Combobox id={`target-${s.id}`} value={target[s.id] ?? ''} onChange={(e) => setTarget({ ...target, [s.id]: e.target.value })}>
+                      <option value="">A new problem</option>
+                      {problems.map((p) => (
+                        <option key={p.id} value={p.id}>Add to: {p.title}</option>
+                      ))}
+                    </Combobox>
+                    <button type="button" className="btn btn-sm btn-primary" onClick={() => void accept(s)}>Accept</button>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => act(() => apiJson(`/problems/suggestions/${s.id}/dismiss`, role, { method: 'POST' }), "The suggestion wasn't dismissed.")}
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+    </div>
+  );
+};
+
+export const ProblemsPage: React.FC = () => {
+  const { role, can } = useRole();
+  const { showToast } = useToast();
+  const navigate = useNavigate();
+  const [reloads, setReloads] = useState(0);
+  // A new query string reloads the list after a suggestion is accepted
+  const problems = useProblemList(`?v=${reloads}`);
+  const [title, setTitle] = useState('');
+
+  const create = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      const made = await apiJson<ProblemDetail>('/problems', role, { method: 'POST', body: { title } });
+      navigate(`/problems/${made.id}`);
+    } catch (err) {
+      showToast(errorText(err, "The problem wasn't created."), 'error');
+    }
+  };
+
+  return (
+    <div>
+      <div className="page-header">
+        <div>
+          <h1>Problems</h1>
+          <p className="page-desc">Issues affecting several customers at once, with their linked customer and vendor cases.</p>
+        </div>
+        {can('cases:write') && (
+          <form onSubmit={create} style={{ display: 'flex', gap: 8 }}>
+            <label htmlFor="new-problem-title" className="sr-only">New problem title</label>
+            <input id="new-problem-title" placeholder="New problem title" maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} />
+            <button type="submit" className="btn btn-primary" disabled={!title.trim()}>New problem</button>
+          </form>
+        )}
+      </div>
+      <Suggestions problems={problems ?? []} onChange={() => setReloads((n) => n + 1)} />
+      <div className="card">
+        <div className="card-body">
+          {problems === null ? (
+            <p>Loading problems…</p>
+          ) : problems.length === 0 ? (
+            <p className="page-desc">No problems yet.</p>
+          ) : (
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Problem</th>
+                    <th>Status</th>
+                    <th>Owner</th>
+                    <th>Product or platform</th>
+                    <th>Customers</th>
+                    <th>Cases</th>
+                    <th>Updated</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {problems.map((p) => (
+                    <tr key={p.id}>
+                      <td><Link className="table-link" to={`/problems/${p.id}`}>{p.title}</Link></td>
+                      <td>{p.status}</td>
+                      <td>{p.ownerName ?? ''}</td>
+                      <td>{p.product ?? ''}</td>
+                      <td>{p.customerCount}</td>
+                      <td>{p.caseCount}{p.vendorCaseCount > 0 ? ` (+${p.vendorCaseCount} vendor)` : ''}</td>
+                      <td className="mono-id">{localDate(new Date(p.updatedAt))}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const CaseTable: React.FC<{ rows: LinkedCase[]; onUnlink?: (c: LinkedCase) => void; vendor?: boolean }> = ({ rows, onUnlink, vendor }) =>
+  rows.length === 0 ? (
+    <p className="page-desc">{vendor ? 'No vendor cases linked.' : 'No customer cases linked.'}</p>
+  ) : (
+    <table className="data-table">
+      <thead>
+        <tr>
+          <th>Case</th>
+          <th>{vendor ? 'Vendor reference' : 'Customer'}</th>
+          <th>Short description</th>
+          <th>State</th>
+          {onUnlink && <th><span className="sr-only">Unlink</span></th>}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((c) => (
+          <tr key={c.id}>
+            <td><Link className="table-link" to={`/cases/${c.id}`}>{c.caseNumber}</Link></td>
+            <td>{vendor ? [c.vendorName, c.vendorCaseRef].filter(Boolean).join(' ') : c.accountName}</td>
+            <td>{c.shortDescription}</td>
+            <td>{c.state}</td>
+            {onUnlink && (
+              <td><button type="button" className="btn btn-sm" onClick={() => onUnlink(c)}>Unlink</button></td>
+            )}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+
+export const ProblemDetailPage: React.FC = () => {
+  const { id = '' } = useParams();
+  const { role, can } = useRole();
+  const { users, cases } = useSamSyncData();
+  const { showToast } = useToast();
+  const navigate = useNavigate();
+  const reconnects = useReconnectCount();
+  const [problem, setProblem] = useState<ProblemDetail | null>(null);
+  const [draft, setDraft] = useState<ProblemDetail | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [caseNumber, setCaseNumber] = useState('');
+  const canWrite = can('cases:write');
+  const canDelete = can('cases:delete');
+
+  const show = (p: ProblemDetail) => {
+    setProblem(p);
+    setDraft(p);
+  };
+
+  useEffect(() => {
+    let live = true;
+    apiJson<ProblemDetail>(`/problems/${encodeURIComponent(id)}`, role)
+      .then((p) => live && show(p))
+      .catch(() => live && setFailed(true));
+    return () => {
+      live = false;
+    };
+  }, [id, role, reconnects]);
+
+  if (failed) {
+    return (
+      <div className="card">
+        <div className="card-body">
+          <h3>Problem not found</h3>
+          <Link className="btn" to="/problems"><ArrowLeft size={14} /> Back to Problems</Link>
+        </div>
+      </div>
+    );
+  }
+  if (!problem || !draft) return <p>Loading problem…</p>;
+
+  const send = async (path: string, method: 'POST' | 'PUT' | 'DELETE', body: unknown, failedText: string, done?: string) => {
+    try {
+      show(await apiJson<ProblemDetail>(path, role, { method, body }));
+      if (done) showToast(done);
+    } catch (err) {
+      showToast(errorText(err, failedText), 'error');
+    }
+  };
+  const base = `/problems/${encodeURIComponent(problem.id)}`;
+  const field = (key: 'title' | 'product' | 'description' | 'rootCause' | 'workaround') => ({
+    value: draft[key] ?? '',
+    disabled: !canWrite,
+    onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setDraft({ ...draft, [key]: e.target.value }),
+  });
+
+  const save = (e: React.FormEvent) => {
+    e.preventDefault();
+    const { title, description, status, ownerUserId, product, rootCause, workaround } = draft;
+    void send(base, 'PUT', { title, description, status, ownerUserId: ownerUserId || null, product, rootCause, workaround }, "The problem wasn't saved.", 'Saved');
+  };
+
+  const linkCase = (e: React.FormEvent) => {
+    e.preventDefault();
+    const found = cases.find((c) => c.caseNumber.toLowerCase() === caseNumber.trim().toLowerCase());
+    if (!found) {
+      showToast(`No case ${caseNumber.trim()} found.`, 'error');
+      return;
+    }
+    setCaseNumber('');
+    void send(`${base}/cases`, 'POST', { caseId: found.id }, "The case wasn't linked.");
+  };
+
+  const unlink = canDelete ? (c: LinkedCase) => void send(`${base}/cases/${c.id}`, 'DELETE', undefined, "The case wasn't unlinked.") : undefined;
+
+  const remove = async () => {
+    if (!window.confirm(`Delete problem ${problem.title}? Its cases stay as they are.`)) return;
+    try {
+      await apiJson(base, role, { method: 'DELETE' });
+      navigate('/problems');
+    } catch (err) {
+      showToast(errorText(err, "The problem wasn't deleted."), 'error');
+    }
+  };
+
+  return (
+    <div>
+      <Link className="breadcrumb-link" to="/problems"><ArrowLeft size={15} /> Problems</Link>
+      <div className="page-header">
+        <div>
+          <h1>{problem.title}</h1>
+          <p className="page-desc">
+            {problem.status} · affects {problem.customers.length} customer{problem.customers.length === 1 ? '' : 's'}
+          </p>
+        </div>
+        {canDelete && (
+          <button type="button" className="btn" onClick={() => void remove()}><Trash2 size={14} /> Delete</button>
+        )}
+      </div>
+
+      <form className="card" onSubmit={save} style={{ marginBottom: 16 }}>
+        <div className="card-body">
+          <div className="form-grid">
+            <div className="form-group">
+              <label htmlFor="problem-title">Title</label>
+              <input id="problem-title" required maxLength={200} {...field('title')} />
+            </div>
+            <div className="form-group">
+              <label htmlFor="problem-status">Status</label>
+              <Combobox id="problem-status" value={draft.status} disabled={!canWrite} onChange={(e) => setDraft({ ...draft, status: e.target.value })}>
+                {PROBLEM_STATUSES.map((s) => <option key={s}>{s}</option>)}
+              </Combobox>
+            </div>
+            <div className="form-group">
+              <label htmlFor="problem-owner">Owner</label>
+              <Combobox id="problem-owner" value={draft.ownerUserId ?? ''} disabled={!canWrite} onChange={(e) => setDraft({ ...draft, ownerUserId: e.target.value })}>
+                <option value="">No owner</option>
+                {users.filter((u) => u.isActive || u.id === draft.ownerUserId).map((u) => <option key={u.id} value={u.id}>{u.fullName}</option>)}
+              </Combobox>
+            </div>
+            <div className="form-group">
+              <label htmlFor="problem-product">Product or platform</label>
+              <input id="problem-product" maxLength={200} {...field('product')} />
+            </div>
+          </div>
+          <div className="form-group">
+            <label htmlFor="problem-description">Description</label>
+            <textarea id="problem-description" rows={3} maxLength={8000} {...field('description')} />
+          </div>
+          <div className="form-group">
+            <label htmlFor="problem-root-cause">Root cause</label>
+            <textarea id="problem-root-cause" rows={2} maxLength={8000} {...field('rootCause')} />
+          </div>
+          <div className="form-group">
+            <label htmlFor="problem-workaround">Workaround</label>
+            <textarea id="problem-workaround" rows={2} maxLength={8000} {...field('workaround')} />
+          </div>
+          {canWrite && <button type="submit" className="btn btn-primary"><Save size={14} /> Save</button>}
+        </div>
+      </form>
+
+      <div className="card" style={{ marginBottom: 16 }}>
+        <div className="card-header"><h3>Affected customers</h3></div>
+        <div className="card-body">
+          {problem.customers.length === 0 ? (
+            <p className="page-desc">Link customer cases to see who is affected.</p>
+          ) : (
+            <ul style={{ margin: 0, paddingLeft: 18 }}>
+              {problem.customers.map((c) => (
+                <li key={c.id}>
+                  <Link className="table-link" to={`/accounts/${c.id}`}>{c.name}</Link> ({c.caseCount} case{c.caseCount === 1 ? '' : 's'})
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+
+      <div className="card" style={{ marginBottom: 16 }}>
+        <div className="card-header">
+          <h3>Linked cases</h3>
+          {canWrite && (
+            <form onSubmit={linkCase} style={{ display: 'flex', gap: 8 }}>
+              <label htmlFor="problem-link-case" className="sr-only">Case number to link</label>
+              <input id="problem-link-case" placeholder="Case number" value={caseNumber} onChange={(e) => setCaseNumber(e.target.value)} />
+              <button type="submit" className="btn" disabled={!caseNumber.trim()}>Link case</button>
+            </form>
+          )}
+        </div>
+        <div className="card-body">
+          <CaseTable rows={problem.cases} onUnlink={unlink} />
+          <h4>Vendor cases</h4>
+          <CaseTable rows={problem.vendorCases} onUnlink={unlink} vendor />
+        </div>
+      </div>
+    </div>
+  );
+};

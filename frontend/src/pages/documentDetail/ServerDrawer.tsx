@@ -3,6 +3,7 @@ import { X } from 'lucide-react';
 import { ApplicationVersionSelect } from '../../components/ApplicationVersionSelect';
 import type { HealthStatus, MasterServer } from '../../types';
 import { SERVER_PURPOSES } from './shared';
+import { Combobox } from '../../components/Combobox';
 
 interface Props {
   canEdit: boolean;
@@ -45,7 +46,7 @@ export const ServerDrawer: React.FC<Props> = ({
             </div>
             <div className="form-group">
               <label htmlFor="doc-owner">Owner</label>
-              <select id="doc-owner"
+              <Combobox id="doc-owner"
                 className="select"
                 disabled={!canEdit}
                 value={editingServer.owner}
@@ -55,11 +56,11 @@ export const ServerDrawer: React.FC<Props> = ({
               >
                 <option value="Softcat Owned">Softcat Owned</option>
                 <option value="Customer Owned">Customer Owned</option>
-              </select>
+              </Combobox>
             </div>
             <div className="form-group">
               <label htmlFor="doc-purpose">Purpose</label>
-              <select id="doc-purpose"
+              <Combobox id="doc-purpose"
                 className="select"
                 disabled={!canEdit}
                 value={editingServer.purpose}
@@ -72,7 +73,7 @@ export const ServerDrawer: React.FC<Props> = ({
                     {p}
                   </option>
                 ))}
-              </select>
+              </Combobox>
             </div>
             <div className="form-group">
               <label htmlFor="doc-operating-system">Operating System</label>
@@ -119,7 +120,7 @@ export const ServerDrawer: React.FC<Props> = ({
             </div>
             <div className="form-group">
               <label htmlFor="doc-backup-method">Backup Method</label>
-              <select id="doc-backup-method"
+              <Combobox id="doc-backup-method"
                 className="select"
                 disabled={!canEdit}
                 value={editingServer.backupMethod}
@@ -133,7 +134,7 @@ export const ServerDrawer: React.FC<Props> = ({
                 <option value="Druva">Druva</option>
                 <option value="Local">Local</option>
                 <option value="No Backups">No Backups</option>
-              </select>
+              </Combobox>
             </div>
             <div className="form-group">
               <label htmlFor="doc-backup-frequency">Backup Frequency</label>
@@ -168,7 +169,7 @@ export const ServerDrawer: React.FC<Props> = ({
             </div>
             <div className="form-group">
               <label htmlFor="doc-spec-rag">Spec RAG</label>
-              <select id="doc-spec-rag"
+              <Combobox id="doc-spec-rag"
                 className="select"
                 disabled={!canEdit}
                 value={editingServer.hardwareSpecStatus}
@@ -182,11 +183,11 @@ export const ServerDrawer: React.FC<Props> = ({
                 <option value="Green">Green</option>
                 <option value="Amber">Amber</option>
                 <option value="Red">Red</option>
-              </select>
+              </Combobox>
             </div>
             <div className="form-group">
               <label htmlFor="doc-version-rag">Version RAG</label>
-              <select id="doc-version-rag"
+              <Combobox id="doc-version-rag"
                 className="select"
                 disabled={!canEdit}
                 value={editingServer.applicationVersionStatus}
@@ -200,7 +201,7 @@ export const ServerDrawer: React.FC<Props> = ({
                 <option value="Green">Green</option>
                 <option value="Amber">Amber</option>
                 <option value="Red">Red</option>
-              </select>
+              </Combobox>
             </div>
             <div className="form-group full">
               <label htmlFor="doc-spec-comment">Spec Comment</label>

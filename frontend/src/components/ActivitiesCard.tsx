@@ -3,9 +3,16 @@ import { Pencil, Trash2 } from 'lucide-react';
 import { apiJson } from '../api/client';
 import { useReconnectCount } from '../api/connection';
 import { useRole } from '../auth/RoleContext';
+import { useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
-import { ACTIVITY_TYPES, isoDay } from '../data/activities';
+import { isoDay } from '../data/activities';
+import { selectOptions } from '../data/accountFieldOptions';
+import { useOptionLists } from '../data/optionLists';
+import { useMe } from '../data/mine';
+import { personOptions } from '../data/people';
+import { PersonPicker } from './PersonPicker';
 import { AccountActivity } from '../types';
+import { Combobox } from './Combobox';
 
 type Draft = Omit<AccountActivity, 'id' | 'accountId' | 'authorName' | 'canEdit'> & { id?: string };
 
@@ -17,7 +24,10 @@ const FIELDS: { key: 'attendees' | 'summary' | 'outcome'; label: string; require
 
 /** Issue #173: log and list the calls, meetings and other contact with one account. */
 export const ActivitiesCard: React.FC<{ accountId: string; canWrite: boolean }> = ({ accountId, canWrite }) => {
-  const { role, currentUserName } = useRole();
+  const { role } = useRole();
+  const { users } = useSamSyncData();
+  const me = useMe();
+  const types = useOptionLists().ActivityType;
   const { showToast } = useToast();
   const [activities, setActivities] = useState<AccountActivity[]>([]);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -44,13 +54,14 @@ export const ActivitiesCard: React.FC<{ accountId: string; canWrite: boolean }> 
   const startNew = () => {
     setError('');
     setDraft({
-      type: ACTIVITY_TYPES[0],
+      type: types[0] ?? '',
       date: isoDay(new Date()),
       attendees: '',
       summary: '',
       outcome: '',
       followUpDate: '',
-      followUpOwner: currentUserName,
+      // Whoever logs it owns the follow-up, when they can be given work
+      followUpOwnerUserId: personOptions(users).find((o) => o.value === me.id || (!me.id && o.label === me.name))?.value ?? '',
       followUpDone: false,
     });
   };
@@ -106,11 +117,13 @@ export const ActivitiesCard: React.FC<{ accountId: string; canWrite: boolean }> 
             <div className="form-grid">
               <div className="form-group">
                 <label htmlFor="act-type">Type</label>
-                <select id="act-type" className="select" value={draft.type} onChange={(e) => patch({ type: e.target.value })}>
-                  {ACTIVITY_TYPES.map((t) => (
-                    <option key={t}>{t}</option>
+                <Combobox id="act-type" className="select" value={draft.type} onChange={(e) => patch({ type: e.target.value })}>
+                  {selectOptions(types, draft.type).map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
                   ))}
-                </select>
+                </Combobox>
               </div>
               <div className="form-group">
                 <label htmlFor="act-date">Date</label>
@@ -135,8 +148,9 @@ export const ActivitiesCard: React.FC<{ accountId: string; canWrite: boolean }> 
                 <input id="act-followup" type="date" className="input" value={draft.followUpDate ?? ''} onChange={(e) => patch({ followUpDate: e.target.value })} />
               </div>
               <div className="form-group">
-                <label htmlFor="act-owner">Follow-up owner (full name)</label>
-                <input id="act-owner" className="input" maxLength={200} value={draft.followUpOwner ?? ''} onChange={(e) => patch({ followUpOwner: e.target.value })} />
+                <label htmlFor="act-owner">Follow-up owner</label>
+                <PersonPicker id="act-owner" emptyLabel="Nobody" userId={draft.followUpOwnerUserId} name={draft.followUpOwner}
+                  onChange={(followUpOwnerUserId, followUpOwner) => patch({ followUpOwnerUserId, followUpOwner })} />
               </div>
               {draft.id && draft.followUpDate && (
                 <div className="form-group full">

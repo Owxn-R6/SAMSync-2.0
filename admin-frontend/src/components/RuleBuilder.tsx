@@ -9,6 +9,7 @@ import {
 import { ActionFields, NotifyPerson } from './ActionFields';
 import { ConditionGroup } from './ConditionGroup';
 import { InboundEndpoint } from './InboundEndpoint';
+import { Combobox } from './Combobox';
 
 interface Props {
   /** null for a new rule */
@@ -177,7 +178,7 @@ export const RuleBuilder: React.FC<Props> = ({ rule, onClose, onSaved, onToast }
           {!rule && (
             <div className="field" style={{ marginBottom: 12 }}>
               <label htmlFor="rb-template">Start from a template</label>
-              <select
+              <Combobox
                 id="rb-template"
                 defaultValue=""
                 onChange={(e) => {
@@ -191,7 +192,7 @@ export const RuleBuilder: React.FC<Props> = ({ rule, onClose, onSaved, onToast }
               >
                 <option value="">Blank rule</option>
                 {TEMPLATES.map((t) => <option key={t.name}>{t.name}</option>)}
-              </select>
+              </Combobox>
             </div>
           )}
           <div className="form-grid">
@@ -201,10 +202,10 @@ export const RuleBuilder: React.FC<Props> = ({ rule, onClose, onSaved, onToast }
             </div>
             <div className="field">
               <label htmlFor="rb-app">App</label>
-              <select id="rb-app" value={form.targetApp} onChange={(e) => change({ targetApp: e.target.value })}>
+              <Combobox id="rb-app" value={form.targetApp} onChange={(e) => change({ targetApp: e.target.value })}>
                 <option value="samsync">Sync</option>
                 <option value="orbit">orbit</option>
-              </select>
+              </Combobox>
             </div>
             <div className="field" style={{ gridColumn: '1 / -1' }}>
               <label htmlFor="rb-description">Description</label>
@@ -217,12 +218,12 @@ export const RuleBuilder: React.FC<Props> = ({ rule, onClose, onSaved, onToast }
             {!isBuiltIn && (
               <div className="field" style={{ marginBottom: 10 }}>
                 <label htmlFor="rb-trigger">Starts</label>
-                <select id="rb-trigger" value={form.triggerType} onChange={(e) => trigger(e.target.value)}>
+                <Combobox id="rb-trigger" value={form.triggerType} onChange={(e) => trigger(e.target.value)}>
                   <option value="Schedule">On a schedule</option>
                   <option value="Event">When something happens in the app</option>
                   <option value="Api">When an API call comes in</option>
                   <option value="Manual">Only when someone runs it</option>
-                </select>
+                </Combobox>
               </div>
             )}
             {isApi ? (
@@ -240,9 +241,9 @@ export const RuleBuilder: React.FC<Props> = ({ rule, onClose, onSaved, onToast }
             ) : isEvent ? (
               <div className="field" style={{ marginBottom: 10 }}>
                 <label htmlFor="rb-event">Event</label>
-                <select id="rb-event" value={form.triggerEventType ?? ''} onChange={(e) => change({ triggerEventType: e.target.value, filter: null })} aria-describedby="rb-event-help">
+                <Combobox id="rb-event" value={form.triggerEventType ?? ''} onChange={(e) => change({ triggerEventType: e.target.value, filter: null })} aria-describedby="rb-event-help">
                   {Object.entries(EVENTS).map(([type, ev]) => <option key={type} value={type}>{ev.label}</option>)}
-                </select>
+                </Combobox>
                 <p id="rb-event-help" style={{ color: 'var(--muted)' }}>
                   The rule runs once for each matching record. Its fields can be used under If, and in the notification as {'{{customer}}'} or {'{{owner}}'}. A rule never runs again because of its own changes.
                 </p>
@@ -255,13 +256,13 @@ export const RuleBuilder: React.FC<Props> = ({ rule, onClose, onSaved, onToast }
               <div className="form-grid">
                 <div className="field">
                   <label htmlFor="rb-mode">Schedule</label>
-                  <select id="rb-mode" value={s.mode} onChange={(e) => schedule({ mode: e.target.value as Schedule['mode'] })}>
+                  <Combobox id="rb-mode" value={s.mode} onChange={(e) => schedule({ mode: e.target.value as Schedule['mode'] })}>
                     <option value="daily">Daily</option>
                     <option value="weekly">Weekly</option>
                     <option value="monthly">Monthly</option>
                     <option value="interval">Every few minutes</option>
                     <option value="cron">Advanced (cron)</option>
-                  </select>
+                  </Combobox>
                 </div>
                 {s.mode === 'interval' && (
                   <div className="field">
@@ -272,9 +273,9 @@ export const RuleBuilder: React.FC<Props> = ({ rule, onClose, onSaved, onToast }
                 {s.mode === 'weekly' && (
                   <div className="field">
                     <label htmlFor="rb-weekday">Day of the week</label>
-                    <select id="rb-weekday" value={s.weekday} onChange={(e) => schedule({ weekday: Number(e.target.value) })}>
+                    <Combobox id="rb-weekday" value={s.weekday} onChange={(e) => schedule({ weekday: Number(e.target.value) })}>
                       {WEEKDAYS.map((d, i) => <option key={d} value={i}>{d}</option>)}
-                    </select>
+                    </Combobox>
                   </div>
                 )}
                 {s.mode === 'monthly' && (
@@ -311,7 +312,7 @@ export const RuleBuilder: React.FC<Props> = ({ rule, onClose, onSaved, onToast }
                 {isEscalation && (
                   <>
                     <p style={{ color: 'var(--muted)' }}>
-                      Working hours before a case with no response from a person goes to the Leads (Monday to Friday, 9:00 to 17:30, not bank
+                      Working hours before a case with no reply from our team (Sync users and the case's assignment group; customer comments don't count) goes to the Leads (Monday to Friday, 9:00 to 17:30, not bank
                       holidays; a working day is 8.5 hours). HOT customers' cases get half.
                     </p>
                     <div className="form-grid" style={{ marginBottom: 10 }}>
@@ -370,12 +371,12 @@ export const RuleBuilder: React.FC<Props> = ({ rule, onClose, onSaved, onToast }
                             </div>
                             <div className="field">
                               <label htmlFor={`rb-audience-${i}`}>Send to</label>
-                              <select id={`rb-audience-${i}`} value={String(a.audience ?? 'roles')} onChange={(e) => action(i, { audience: e.target.value })}>
+                              <Combobox id={`rb-audience-${i}`} value={String(a.audience ?? 'roles')} onChange={(e) => action(i, { audience: e.target.value })}>
                                 <option value="roles">Chosen roles</option>
                                 <option value="all">Everyone</option>
                                 <option value="user">A person</option>
                                 {hasRecord(form) && <option value="owner">The record&apos;s owner</option>}
-                              </select>
+                              </Combobox>
                             </div>
                             <div className="field" style={{ gridColumn: '1 / -1' }}>
                               <label htmlFor={`rb-message-${i}`}>Message</label>
@@ -399,10 +400,10 @@ export const RuleBuilder: React.FC<Props> = ({ rule, onClose, onSaved, onToast }
                         <ActionFields action={a} index={i} onChange={(patch) => action(i, patch)} />
                       </div>
                     ))}
-                    <select aria-label="Add action" value="" onChange={(e) => e.target.value && change({ actions: [...form.actions, { type: e.target.value }] })}>
+                    <Combobox aria-label="Add action" value="" onChange={(e) => e.target.value && change({ actions: [...form.actions, { type: e.target.value }] })}>
                       <option value="">Add an action...</option>
                       {offeredActions(form).filter((type) => !has(type)).map((type) => <option key={type} value={type}>{ACTIONS[type].label}</option>)}
-                    </select>
+                    </Combobox>
                   </>
                 )}
                 <div className="form-grid" style={{ marginTop: 10 }}>
@@ -419,10 +420,10 @@ export const RuleBuilder: React.FC<Props> = ({ rule, onClose, onSaved, onToast }
                   {has('spawn_tasks') && (
                     <div className="field">
                       <label htmlFor="rb-worktype">Create tasks for work type</label>
-                      <select id="rb-worktype" value={String(form.options.workType ?? '')} onChange={(e) => option('workType', e.target.value)}>
+                      <Combobox id="rb-worktype" value={String(form.options.workType ?? '')} onChange={(e) => option('workType', e.target.value)}>
                         <option value="">Any</option>
                         {WORK_TYPES.map((w) => <option key={w}>{w}</option>)}
-                      </select>
+                      </Combobox>
                     </div>
                   )}
                 </div>

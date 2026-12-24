@@ -2,7 +2,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, it, vi } from 'vitest';
 import { adminApi } from '../api/adminApi';
-import { describeChanges, mappingForHeaders } from '../utils/importRows';
+import { describeChanges, mappingForHeaders, unmappedColumns } from '../utils/importRows';
 import { ImportPage } from './ImportPage';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -20,6 +20,10 @@ const fields = [
 describe('ImportPage helpers', () => {
   it('keeps only the saved columns this file has', () => {
     expect(mappingForHeaders({ Name: 'name', Gone: 'accountManager' }, ['Name', 'Other'])).toEqual({ Name: 'name' });
+  });
+
+  it('lists the columns no field takes', () => {
+    expect(unmappedColumns(['Name', '(Do Not Modify) Row Checksum', '', 'Owner'], { Name: 'name' })).toEqual(['(Do Not Modify) Row Checksum', 'Owner']);
   });
 
   it('describes changes with field labels and leaves out hidden fields', () => {
@@ -46,6 +50,7 @@ describe('ImportPage', () => {
         { row: 2, action: 'create', key: '<b>bold</b>', errors: [], changes: { name: { from: null, to: '<b>bold</b>' } } },
         { row: 3, action: 'error', key: '', errors: ['Account name is required.'], changes: {} },
       ],
+      newListValues: ['Managed service type: Gold'],
     } as never);
     const el = document.createElement('div');
     const root = createRoot(el);
@@ -61,6 +66,8 @@ describe('ImportPage', () => {
     expect(el.textContent).toContain('<b>bold</b>');
     expect(el.textContent).toContain('Account name is required.');
     expect(button('Import').disabled).toBe(true);
+    expect(el.textContent).toContain('Every column is imported.');
+    expect(el.textContent).toContain('New dropdown list values, added when you import: Managed service type: Gold');   // issue #488
     act(() => root.unmount());
   });
 });

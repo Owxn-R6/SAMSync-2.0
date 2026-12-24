@@ -44,6 +44,7 @@ import { ConnectionListView, ViewSwitch } from './ConnectionListView';
 import { Area, ConnectionsView, groupByArea, loadView, saveView } from './connectionAreas';
 import { PollAllProgress } from './PollAllRun';
 import { summaryOf, usePollAllRun } from './pollAll';
+import { Combobox } from '../components/Combobox';
 
 const SNOW_ATLAS = 'SnowAtlas';
 
@@ -894,7 +895,7 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast, curre
                 </label>
                 {!allCustomers && (
                   <div style={{ minWidth: 280, flex: '0 1 360px' }}>
-                    <select
+                    <Combobox
                       aria-label="Select connection"
                       value={selectedConnectionId}
                       onChange={(e) => {
@@ -908,7 +909,7 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast, curre
                           {c.displayName} ({c.platformType})
                         </option>
                       ))}
-                    </select>
+                    </Combobox>
                   </div>
                 )}
                 {!allCustomers && selectedConnection && (
@@ -1111,7 +1112,7 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast, curre
                 </p>
               </div>
               <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                <select
+                <Combobox
                   aria-label="Filter outbound job status"
                   style={{ width: 'auto', minWidth: 140 }}
                   value={jobStatusFilter}
@@ -1122,7 +1123,7 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast, curre
                       {s}
                     </option>
                   ))}
-                </select>
+                </Combobox>
                 <button type="button" className="btn btn-sm" onClick={() => void loadOperations()} disabled={opsLoading}>
                   <RefreshCw size={13} />
                   <span>Refresh</span>
@@ -1250,7 +1251,7 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast, curre
                 Connector Test Logs (platform.connector_test_logs)
               </h2>
               <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                <select
+                <Combobox
                   aria-label="Filter test log mode"
                   style={{ width: 'auto', minWidth: 130 }}
                   value={logModeFilter}
@@ -1261,8 +1262,8 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast, curre
                       Mode: {m}
                     </option>
                   ))}
-                </select>
-                <select
+                </Combobox>
+                <Combobox
                   aria-label="Filter test log status"
                   style={{ width: 'auto', minWidth: 130 }}
                   value={logStatusFilter}
@@ -1273,7 +1274,7 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast, curre
                       Status: {s}
                     </option>
                   ))}
-                </select>
+                </Combobox>
                 <button type="button" className="btn btn-sm" onClick={() => void loadOperations()} disabled={opsLoading}>
                   <RefreshCw size={13} />
                   <span>Refresh</span>
@@ -1374,13 +1375,13 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast, curre
                   {editingDataset ? (
                     <input aria-label="Dataset Key" type="text" disabled value={dsKey} />
                   ) : platformCatalogEntries.length > 0 ? (
-                    <select aria-label="Dataset Key" value={dsKey} onChange={(e) => handleSelectCatalogKey(e.target.value)}>
+                    <Combobox aria-label="Dataset Key" value={dsKey} onChange={(e) => handleSelectCatalogKey(e.target.value)}>
                       {platformCatalogEntries.map((d) => (
                         <option key={d.datasetKey} value={d.datasetKey}>
                           {d.datasetKey} — {d.displayName}
                         </option>
                       ))}
-                    </select>
+                    </Combobox>
                   ) : (
                     <input aria-label="Dataset Key" type="text" required value={dsKey} onChange={(e) => setDsKey(e.target.value)} />
                   )}
@@ -1408,10 +1409,10 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast, curre
                 <div className="field">
                   <label>Direction</label>
                   {activeCatalogDef?.direction === 'Bidirectional' && !editingDataset ? (
-                    <select aria-label="Direction" value={dsDirection} onChange={(e) => setDsDirection(e.target.value)}>
+                    <Combobox aria-label="Direction" value={dsDirection} onChange={(e) => setDsDirection(e.target.value)}>
                       <option value="Inbound">Inbound (read only)</option>
                       <option value="Bidirectional">Bidirectional (also writes back)</option>
-                    </select>
+                    </Combobox>
                   ) : (
                     <input aria-label="Direction" type="text" disabled value={editingDataset ? dsDirection : activeCatalogDef?.direction ?? dsDirection} />
                   )}

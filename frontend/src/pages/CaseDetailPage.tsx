@@ -7,12 +7,15 @@ import { useRecordNotes, useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
 import { SupportCase } from '../types';
 import { CommentThread } from '../components/CommentThread';
+import { PersonPicker } from '../components/PersonPicker';
 import { useRecordDraft } from '../components/useRecordDraft';
 import { CopyButton } from '../components/CopyButton';
 import { CaseAiSummaryPanel } from '../components/CaseAiSummaryPanel';
+import { ProblemBadges } from '../components/ProblemBadges';
 import { apiJson } from '../api/client';
 import { useReconnectCount } from '../api/connection';
 import { caseRaisedVia, isClosedState, linkedCases } from '../data/caseColumns';
+import { Combobox } from '../components/Combobox';
 
 export const CaseDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -162,6 +165,7 @@ export const CaseDetailPage: React.FC = () => {
           {/* State is the status. A synced case can be closed while its State says otherwise, so only that is flagged. */}
           {!draft.isActive && !isClosedState(draft.state) && <span className="badge badge-gray">Closed</span>}
           {draft.isVendorCase && <span className="badge badge-amber">Vendor Case</span>}
+          <ProblemBadges caseId={source.id} />
           <span className="badge badge-gray" title="Where this case was raised">Raised via {caseRaisedVia(draft)}</span>
           {dirty && <span className="badge badge-amber">Unsaved Changes</span>}
           {changedElsewhere && (
@@ -242,7 +246,7 @@ export const CaseDetailPage: React.FC = () => {
             {/* ServiceNow ID hidden for now (ServiceNow test). The sync still saves it. */}
             <div className="form-group">
               <label htmlFor="case-customer">Customer</label>
-              <select
+              <Combobox
                 id="case-customer"
                 className="select"
                 disabled={!canWrite}
@@ -256,7 +260,7 @@ export const CaseDetailPage: React.FC = () => {
                     {a.name}
                   </option>
                 ))}
-              </select>
+              </Combobox>
             </div>
             <div className="form-group">
               <label htmlFor="case-contact">Contact</label>
@@ -269,16 +273,16 @@ export const CaseDetailPage: React.FC = () => {
             </div>
             <div className="form-group">
               <label htmlFor="case-assigned-user">Assigned User</label>
-              <input id="case-assigned-user"
-                className="input"
+              <PersonPicker id="case-assigned-user"
                 disabled={!canWrite}
-                value={draft.assignedUser}
-                onChange={(e) => patch({ assignedUser: e.target.value })}
+                userId={draft.assignedUserId}
+                name={draft.assignedUser}
+                onChange={(assignedUserId, assignedUser) => patch({ assignedUserId: assignedUserId || null, assignedUser })}
               />
             </div>
             <div className="form-group">
               <label htmlFor="case-priority">Priority</label>
-              <select id="case-priority"
+              <Combobox id="case-priority"
                 className="select"
                 disabled={!canWrite}
                 value={draft.priority}
@@ -291,11 +295,11 @@ export const CaseDetailPage: React.FC = () => {
                 <option value="P2">P2</option>
                 <option value="P3">P3</option>
                 <option value="P4">P4</option>
-              </select>
+              </Combobox>
             </div>
             <div className="form-group">
               <label htmlFor="case-state">State</label>
-              <select id="case-state"
+              <Combobox id="case-state"
                 className="select"
                 disabled={!canWrite}
                 value={draft.state}
@@ -312,11 +316,11 @@ export const CaseDetailPage: React.FC = () => {
                 <option value="Awaiting Customer">Awaiting Customer</option>
                 <option value="Resolved">Resolved</option>
                 <option value="Closed">Closed</option>
-              </select>
+              </Combobox>
             </div>
             <div className="form-group">
               <label htmlFor="case-category">Category</label>
-              <select
+              <Combobox
                 id="case-category"
                 className="input"
                 disabled={!canWrite}
@@ -335,7 +339,7 @@ export const CaseDetailPage: React.FC = () => {
                     {c.category}
                   </option>
                 ))}
-              </select>
+              </Combobox>
               {draft.categorySetBy && (
                 <small style={{ color: 'var(--muted)' }}>
                   {draft.categorySetBy === 'AI' ? 'Chosen by the AI summary. Change it to override.' : 'Set by a user. The AI won\'t change it.'}
@@ -344,7 +348,7 @@ export const CaseDetailPage: React.FC = () => {
             </div>
             <div className="form-group">
               <label htmlFor="case-subcategory">Subcategory</label>
-              <select
+              <Combobox
                 id="case-subcategory"
                 className="input"
                 disabled={!canWrite || !draft.category}
@@ -356,7 +360,7 @@ export const CaseDetailPage: React.FC = () => {
                     {s || 'None'}
                   </option>
                 ))}
-              </select>
+              </Combobox>
             </div>
             <div className="form-group full">
               <label htmlFor="case-short-description">Short Description</label>
