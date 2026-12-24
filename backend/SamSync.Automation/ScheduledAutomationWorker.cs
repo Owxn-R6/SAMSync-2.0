@@ -284,6 +284,13 @@ public sealed partial class ScheduledAutomationWorker(
         return (new { digests = digests.Count }, digests.Count > 0);
     }
 
+    /// <summary>Issue #485: finds groups of open cases across customers that may be one problem. People accept or dismiss them in Sync.</summary>
+    private static async Task<(object Summary, bool PublishedNotification)> RunProblemSuggestionsAsync(PlatformDbContext db, CancellationToken ct)
+    {
+        var (open, added) = await ProblemSuggestions.RefreshAsync(db, DateTimeOffset.UtcNow, ct);
+        return (new { open, added }, false);
+    }
+
     private async Task<(object Summary, bool PublishedNotification)> ExecuteBuiltInHandlerAsync(
         string jobKey,
         Guid runId,
@@ -300,6 +307,7 @@ public sealed partial class ScheduledAutomationWorker(
             "consultancy.project_closer" => await RunConsultancyCloserAsync(conditionsJson, db, ct),
             Escalations.JobKey => await RunEscalationCheckAsync(conditionsJson, db, bus, ct),
             WeeklyDigest.JobKey => await RunWeeklyDigestAsync(conditionsJson, db, bus, ct),
+            ProblemSuggestions.JobKey => await RunProblemSuggestionsAsync(db, ct),
             _ => await RunSyncWatermarkAsync(jobKey, runId, db, ct)
         };
     }

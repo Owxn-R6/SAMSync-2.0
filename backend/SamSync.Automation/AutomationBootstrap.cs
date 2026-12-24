@@ -193,6 +193,23 @@ public static class AutomationBootstrap
                 CreatedByEmail = "system@samsync",
                 CreatedAt = now,
                 UpdatedAt = now
+            },
+            new PlatformAutomationRule
+            {
+                Id = Guid.NewGuid(),
+                Name = "Problem Suggestions",
+                Description = "Looks for open cases from the last 30 days across two or more customers with similar short descriptions, the same category or the same error, and lists them on the Problems page to accept or dismiss.",
+                TargetApp = "samsync",
+                JobKey = ProblemSuggestions.JobKey,
+                TriggerType = "Schedule",
+                ScheduleIntervalMinutes = 60,
+                ConditionsJson = "{}",
+                ActionsJson = "[]",
+                IsEnabled = true,
+                IsBuiltIn = true,
+                CreatedByEmail = "system@samsync",
+                CreatedAt = now,
+                UpdatedAt = now
             }
         };
 
