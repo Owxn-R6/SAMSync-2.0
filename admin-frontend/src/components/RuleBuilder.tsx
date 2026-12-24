@@ -312,7 +312,7 @@ export const RuleBuilder: React.FC<Props> = ({ rule, onClose, onSaved, onToast }
                 {isEscalation && (
                   <>
                     <p style={{ color: 'var(--muted)' }}>
-                      Working hours before a case with no response from a person goes to the Leads (Monday to Friday, 9:00 to 17:30, not bank
+                      Working hours before a case with no reply from our team (Sync users and the case's assignment group; customer comments don't count) goes to the Leads (Monday to Friday, 9:00 to 17:30, not bank
                       holidays; a working day is 8.5 hours). HOT customers' cases get half.
                     </p>
                     <div className="form-grid" style={{ marginBottom: 10 }}>
