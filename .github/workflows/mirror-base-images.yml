@@ -31,7 +31,7 @@ jobs:
   mirror:
     name: Mirror base images
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
@@ -53,12 +53,12 @@ jobs:
             dest=ghcr.io/$owner/base-mirror/$name
             # Already there: nothing to fetch from ECR
             docker buildx imagetools inspect "$dest@$digest" >/dev/null 2>&1 && { echo "Have $dest@$digest"; continue; }
-            for wait in 60 180 600 0; do
+            for wait in 60 180 300 600 600 0; do
               docker buildx imagetools create -t "$dest:${digest#sha256:}" "$ref" && break
               [ $wait != 0 ] || exit 1
               echo "::warning::Copy of $ref failed, retrying in ${wait}s"; sleep $wait
             done
-            # imagetools copies the index unchanged, so the digest pin must resolve on the mirror
+            # Each try keeps the blobs it copied, so later tries do less. imagetools copies the index unchanged, so the digest pin must resolve on the mirror
             docker buildx imagetools inspect "$dest@$digest" >/dev/null
             echo "Mirrored $ref"
           done
