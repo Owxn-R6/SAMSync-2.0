@@ -1,7 +1,7 @@
 name: Security scans (CodeQL and Trivy)
 
 # Issue #39. Bicep lint and the vulnerable-package checks are already in samsync-ci.yml.
-# Advisory for now: continue-on-error keeps a noisy first scan from blocking merges. Remove it once the findings are dealt with.
+# CodeQL and Trivy are required checks on main (docs/ci-gates.md): a failure blocks the merge.
 on:
   pull_request:
     branches:
@@ -23,7 +23,6 @@ jobs:
     name: CodeQL (${{ matrix.language }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    continue-on-error: true
     permissions:
       contents: read
       security-events: write
@@ -62,7 +61,6 @@ jobs:
     name: Trivy filesystem scan
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
         with:
