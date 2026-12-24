@@ -20,8 +20,16 @@ public sealed partial class PostgresSamSyncRepository
                 TeamName = u.TeamName,
                 Specialties = u.Specialties,
                 ServiceNowId = u.ServicenowUserId,
-                IsActive = u.IsActive
+                IsActive = u.IsActive,
+                CanBeAssigned = u.CanBeAssigned
             })
             .ToListAsync(ct);
     }
+
+    /// <summary>Issue #486: people are sent as user ids; anything that isn't one means nobody.</summary>
+    private static Guid? UserIdOf(string? id) => Guid.TryParse(id, out var g) ? g : null;
+
+    /// <summary>A user's name, to send back after a save, or "" for nobody.</summary>
+    private async Task<string> UserNameAsync(Guid? id, CancellationToken ct)
+        => id is Guid g ? await db.Users.AsNoTracking().Where(u => u.Id == g).Select(u => u.FullName).FirstOrDefaultAsync(ct) ?? string.Empty : string.Empty;
 }

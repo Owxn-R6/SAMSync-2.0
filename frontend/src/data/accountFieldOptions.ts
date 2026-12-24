@@ -77,11 +77,3 @@ export function groupCatalogBySet(catalog: readonly CatalogProduct[]): [string, 
   }
   return [...groups.entries()];
 }
-
-/** The people lists behind SAM Support, Analyst Aligned, L3 Escalation and ITXM Specialist (as in SAMSync 1.x). */
-export type PeopleListKey = 'intelligence-analysts' | 'itxm-specialists';
-
-export const PEOPLE_LISTS: readonly { key: PeopleListKey; title: string; usedFor: string }[] = [
-  { key: 'intelligence-analysts', title: 'Intelligence Analyst', usedFor: 'SAM Support, Analyst Aligned and L3 Escalation' },
-  { key: 'itxm-specialists', title: 'ITXM Specialist', usedFor: 'ITXM Specialist' },
-];

@@ -22,13 +22,15 @@ const isMe = (me: Me, ...names: (string | undefined)[]) =>
 export const isMyAccount = (me: Me, a: Account) =>
   isMe(me, a.samSupportOwner, a.intelligenceAnalyst, a.accountManager, a.itxmSpecialist, a.l3Escalation);
 
-/** A case linked to a SAMSync user is matched by id, otherwise by the assignee's name. */
-export const isMyCase = (me: Me, c: SupportCase) =>
-  me.id && c.assignedUserId ? c.assignedUserId === me.id : isMe(me, c.assignedUser);
+/** Work linked to a Sync user is matched by id, otherwise by the person's name. */
+const isMine = (me: Me, userId: string | null | undefined, name: string | undefined) =>
+  me.id && userId ? userId === me.id : isMe(me, name);
 
-export const isMyProject = (me: Me, p: ConsultancyProject) => isMe(me, p.consultant, p.ownerName);
+export const isMyCase = (me: Me, c: SupportCase) => isMine(me, c.assignedUserId, c.assignedUser);
 
-export const isMyTask = (me: Me, t: ConsultancyTask) => isMe(me, t.assignedTo);
+export const isMyProject = (me: Me, p: ConsultancyProject) => isMine(me, p.consultantUserId, p.consultant);
+
+export const isMyTask = (me: Me, t: ConsultancyTask) => isMine(me, t.assignedUserId, t.assignedTo);
 
 export type HomeScope = 'mine' | 'team';
 
