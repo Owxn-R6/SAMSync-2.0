@@ -1,41 +1,90 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { apiJson } from '../api/client';
 import { EscalationsReport } from './EscalationsReport';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 vi.mock('../auth/RoleContext', () => ({ useRole: () => ({ role: 'Lead' }) }));
-vi.mock('../api/client', () => ({
-  apiJson: vi.fn().mockResolvedValue({
-    thresholds: { caseStaleDays: 14, hotNoteDays: 14, escalateAfterDays: 7 },
-    items: [
-      { kind: 'Case', id: 'c1', accountName: 'Contoso', title: 'CS001 Agent down', priority: 'P2', source: 'ServiceNow',
-        ownerName: 'Sam Lee', lastUpdate: '2026-01-01T00:00:00Z', idleDays: 30, link: '/cases/c1', state: 'Escalated to Leads' },
-      { kind: 'HOT customer', id: 'a1', accountName: 'Fabrikam', title: 'No note on this HOT customer', priority: null, source: 'SAMSync',
-        ownerName: 'Sam Lee', lastUpdate: '2026-01-01T00:00:00Z', idleDays: 20, link: '/accounts/a1', state: 'Owner told' },
-    ],
-  }),
-}));
+vi.mock('../api/client', () => ({ apiJson: vi.fn() }));
+
+const row = { accountName: 'Contoso', priority: '1 - Critical', isHot: false, ownerName: 'Sam Lee', lastResponse: '2026-12-01T09:00:00Z',
+  journalRead: true, hoursQuiet: 6.25, limitHours: 4 };
+const data = {
+  thresholds: { p1Hours: 4, p2Hours: 8.5, p3Hours: 25.5, p4Hours: 25.5 },
+  items: [
+    { ...row, id: 'c1', link: '/cases/c1', title: 'CS001 Agent down', source: 'ServiceNow', state: 'Escalated to Leads' },
+    { ...row, id: 'c2', link: '/cases/c2', title: 'CS002 Upload failing', source: 'SAMSync', isHot: true, limitHours: 2, state: 'Acknowledged',
+      acknowledgedBy: 'Alex Kim', acknowledgementNote: 'Chasing the engineer' },
+  ],
+};
+
+const ackButton = (c: HTMLElement) => [...c.querySelectorAll('button')].find((b) => b.textContent === 'Acknowledge')!;
+
+const render = async () => {
+  // Attached, so a form submits
+  const container = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(container);
+  await act(async () =>
+    root.render(
+      <MemoryRouter>
+        <EscalationsReport />
+      </MemoryRouter>
+    )
+  );
+  return { container, root };
+};
 
 describe('EscalationsReport', () => {
-  it('lists each escalation with its owner and a link to the case', async () => {
-    const container = document.createElement('div');
-    const root = createRoot(container);
-    await act(async () =>
-      root.render(
-        <MemoryRouter>
-          <EscalationsReport />
-        </MemoryRouter>
-      )
-    );
+  beforeEach(() => vi.mocked(apiJson).mockReset().mockResolvedValue(data));
+
+  it('lists each escalated case with its owner, limit and acknowledgement', async () => {
+    const { container, root } = await render();
     expect(container.querySelector('a[href="/cases/c1"]')?.textContent).toBe('CS001 Agent down');
-    expect(container.textContent).toContain('Sam Lee');
-    expect(container.textContent).toContain('Escalated to Leads');
+    expect(container.textContent).toContain('P1 4, P2 8.5, P3 25.5, P4 25.5');
+    expect(container.textContent).toContain('6.3 of 4');
+    expect(container.textContent).toContain('1 - Critical (HOT)');
+    expect(container.textContent).toContain('Acknowledged by Alex Kim: Chasing the engineer');
     // Saved as SAMSync, shown as Sync
     expect([...container.querySelectorAll('td')].map((td) => td.textContent)).toContain('Sync');
     expect(container.textContent).not.toContain('SAMSync');
+    // Only the unacknowledged case can be acknowledged
+    expect([...container.querySelectorAll('button')].filter((b) => b.textContent === 'Acknowledge')).toHaveLength(1);
     act(() => root.unmount());
+    container.remove();
+  });
+
+  it('acknowledges with a note, then reloads the list', async () => {
+    const { container, root } = await render();
+    await act(async () => ackButton(container).click());
+    const box = container.querySelector<HTMLTextAreaElement>('textarea')!;
+    await act(async () => {
+      const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!;
+      set.call(box, 'On it');
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => container.querySelector<HTMLButtonElement>('button[type="submit"]')!.click());
+    expect(apiJson).toHaveBeenCalledWith('/reports/escalations/c1/acknowledge', 'Lead', { method: 'POST', body: { note: 'On it' } });
+    expect(vi.mocked(apiJson).mock.calls.filter((c) => c[0] === '/reports/escalations')).toHaveLength(2);
+    expect(container.querySelector('textarea')).toBeNull();
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  it('shows why an acknowledgement failed', async () => {
+    const { container, root } = await render();
+    vi.mocked(apiJson).mockRejectedValueOnce(new Error('Already acknowledged by Alex Kim.'));
+    await act(async () => ackButton(container).click());
+    const box = container.querySelector<HTMLTextAreaElement>('textarea')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(box, 'x');
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => container.querySelector<HTMLButtonElement>('button[type="submit"]')!.click());
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe('Already acknowledged by Alex Kim.');
+    act(() => root.unmount());
+    container.remove();
   });
 });
