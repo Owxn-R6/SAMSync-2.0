@@ -48,7 +48,8 @@ describe('CaseDetailPage customer', () => {
         </MemoryRouter>
       )
     );
-  const customer = () => container.querySelector('#case-customer') as HTMLSelectElement;
+  const customer = () => container.querySelector('#case-customer') as HTMLInputElement;
+  const customerOptions = () => [...container.querySelectorAll('#case-customer-list [role="option"]')].map((o) => o.textContent);
 
   beforeEach(() => {
     container = document.createElement('div');
@@ -58,21 +59,21 @@ describe('CaseDetailPage customer', () => {
 
   it('shows Not mapped for a case with no customer, not the first account', () => {
     open('unmapped');
-    expect(customer().selectedOptions[0].textContent).toBe('Not mapped');
+    expect(customer().value).toBe('Not mapped');
   });
 
   it('shows the customer, with no Not mapped option, for a mapped case', () => {
     open('mapped');
-    expect(customer().selectedOptions[0].textContent).toBe('Second Co');
-    expect([...customer().options].map((o) => o.textContent)).not.toContain('Not mapped');
+    expect(customer().value).toBe('Second Co');
+    expect(customerOptions()).not.toContain('Not mapped');
   });
 
   // From #195: the Priority label is tied to its select
-  it('associates the Priority label with a select', () => {
+  it('associates the Priority label with a dropdown', () => {
     open('mapped');
     const label = container.querySelector('label[for="case-priority"]');
     expect(label?.textContent).toBe('Priority');
-    expect(container.querySelector('#case-priority')?.tagName).toBe('SELECT');
+    expect(container.querySelector('#case-priority')?.getAttribute('role')).toBe('combobox');
   });
   describe('linked cases (#484)', () => {
     const buttons = (label: string) => [...container.querySelectorAll('button')].filter((b) => b.textContent?.includes(label));

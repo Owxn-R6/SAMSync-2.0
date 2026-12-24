@@ -5,6 +5,7 @@ import { BlockPropertyEditor } from './BlockPropertyEditor';
 import { BLOCK_PALETTE } from './studioModel';
 import { TemplateComposer } from './useTemplateComposer';
 import { RegisterEditableField } from './useVariablePicker';
+import { Combobox } from '../../components/Combobox';
 
 interface SectionsComposerProps {
   composer: TemplateComposer;
@@ -47,7 +48,7 @@ export const SectionsComposer: React.FC<SectionsComposerProps> = ({
       <div className="card-header">
         <h2 className="card-title">Sections & Blocks ({draftSchema.sections.length})</h2>
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-          <select
+          <Combobox
             aria-label="Insert section from library"
             value={insertLibrarySectionKey}
             onChange={(e) => setInsertLibrarySectionKey(e.target.value)}
@@ -59,7 +60,7 @@ export const SectionsComposer: React.FC<SectionsComposerProps> = ({
                 [{s.moduleKey}] {s.title}
               </option>
             ))}
-          </select>
+          </Combobox>
           <button
             type="button"
             className="btn btn-sm"
@@ -185,7 +186,7 @@ export const SectionsComposer: React.FC<SectionsComposerProps> = ({
                     <div className="form-grid">
                       <div className="field">
                         <label>When Flag</label>
-                        <select aria-label="When Flag"
+                        <Combobox aria-label="When Flag"
                           value={sec.visibilityRule?.whenFlag ?? ''}
                           onChange={(e) =>
                             updateSectionAt(sIdx, (s) => ({
@@ -200,11 +201,11 @@ export const SectionsComposer: React.FC<SectionsComposerProps> = ({
                               {f.key} ({f.moduleName})
                             </option>
                           ))}
-                        </select>
+                        </Combobox>
                       </div>
                       <div className="field">
                         <label>Collection Min-Rows Guard</label>
-                        <select aria-label="Collection Min-Rows Guard"
+                        <Combobox aria-label="Collection Min-Rows Guard"
                           value={sec.visibilityRule?.collectionPath ?? ''}
                           onChange={(e) =>
                             updateSectionAt(sIdx, (s) => ({
@@ -222,7 +223,7 @@ export const SectionsComposer: React.FC<SectionsComposerProps> = ({
                               {c.key}
                             </option>
                           ))}
-                        </select>
+                        </Combobox>
                       </div>
                       <div className="field">
                         <label>Min Rows</label>

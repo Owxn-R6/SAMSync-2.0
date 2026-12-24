@@ -35,7 +35,7 @@ const labelOf = (el: Field) => el.getAttribute('aria-label') || labelText(el) ||
 
 function keepable(el: EventTarget | null): el is Field {
   if (el instanceof HTMLInputElement) {
-    if (!TEXT_TYPES.includes(el.type)) return false;
+    if (!TEXT_TYPES.includes(el.type) || el.hasAttribute('data-no-keep')) return false;
   } else if (!(el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement)) {
     return false;
   }

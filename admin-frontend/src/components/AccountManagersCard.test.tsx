@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { adminApi } from '../api/adminApi';
 import { AccountManagersCard } from './AccountManagersCard';
+import { chooseOption } from './chooseOption';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -39,8 +40,8 @@ describe('AccountManagersCard', () => {
     expect(button.disabled).toBe(true);
 
     await act(async () => {
-      change(container.querySelector('select')!, 'Jon Smith');
-      change(container.querySelector('input')!, 'John Smith');
+      chooseOption(container, 'Jon Smith');
+      change(container.querySelector('input[placeholder="Name to keep"]')!, 'John Smith');
     });
     expect(button.disabled).toBe(false);
     await act(async () => button.click());

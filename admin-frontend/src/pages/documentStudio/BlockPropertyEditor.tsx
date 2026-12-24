@@ -6,6 +6,7 @@ import {
   DocumentVariableCatalog,
   RepeatingTableColumn,
 } from '../../types';
+import { Combobox } from '../../components/Combobox';
 
 interface BlockPropertyEditorProps {
   block: DocumentBlock;
@@ -80,7 +81,7 @@ export const BlockPropertyEditor: React.FC<BlockPropertyEditorProps> = ({
           </div>
           <div className="field">
             <label>Logo Asset Key</label>
-            <select aria-label="Logo Asset Key"
+            <Combobox aria-label="Logo Asset Key"
               value={block.logoAssetKey ?? ''}
               onChange={(e) => onChange({ ...block, logoAssetKey: e.target.value })}
             >
@@ -90,11 +91,11 @@ export const BlockPropertyEditor: React.FC<BlockPropertyEditorProps> = ({
                   {a.name} ({a.assetKey})
                 </option>
               ))}
-            </select>
+            </Combobox>
           </div>
           <div className="field">
             <label>Background Asset Key</label>
-            <select aria-label="Background Asset Key"
+            <Combobox aria-label="Background Asset Key"
               value={block.backgroundAssetKey ?? ''}
               onChange={(e) => onChange({ ...block, backgroundAssetKey: e.target.value })}
             >
@@ -104,7 +105,7 @@ export const BlockPropertyEditor: React.FC<BlockPropertyEditorProps> = ({
                   {a.name} ({a.assetKey})
                 </option>
               ))}
-            </select>
+            </Combobox>
           </div>
         </div>
         <div style={{ fontSize: 12, fontWeight: 600 }}>Cover Metadata Pairs</div>
@@ -336,7 +337,7 @@ export const BlockPropertyEditor: React.FC<BlockPropertyEditorProps> = ({
           </div>
           <div className="field">
             <label>Data Collection Path</label>
-            <select aria-label="Data Collection Path"
+            <Combobox aria-label="Data Collection Path"
               value={block.collectionPath ?? ''}
               onChange={(e) => onChange({ ...block, collectionPath: e.target.value })}
             >
@@ -354,7 +355,7 @@ export const BlockPropertyEditor: React.FC<BlockPropertyEditorProps> = ({
                 ) && (
                   <option value={block.collectionPath}>{block.collectionPath} (custom)</option>
                 )}
-            </select>
+            </Combobox>
           </div>
           <div className="field">
             <label>Empty Message</label>

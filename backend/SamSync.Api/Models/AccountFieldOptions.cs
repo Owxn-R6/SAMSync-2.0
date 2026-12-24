@@ -1,3 +1,5 @@
+using SamSyncOrbit.SharedData;
+
 namespace SamSync.Api.Models;
 
 /// <summary>
@@ -18,14 +20,15 @@ public static class AccountFieldOptions
             ["SPE"] = ["2", "3", "4", "5"],
         };
 
-    public static readonly IReadOnlyList<string> ManagedServiceTypes = ["QBR", "Tier 1", "Tier 2"];
+    /// <summary>Issue #488: managed service types and billing schedules are lists admins edit; these are only the starting values.</summary>
+    public static IReadOnlyList<string> ManagedServiceTypes => OptionLists.Seeded[OptionLists.ManagedServiceType];
 
     public static readonly IReadOnlyList<string> HotLevels = ["Green", "Amber", "Red"];
 
     /// <summary>KEEP IN STEP with MAX_HOT_TEXT_LENGTH in frontend/src/data/hotCustomers.ts.</summary>
     public const int MaxHotTextLength = 1000;
 
-    public static readonly IReadOnlyList<string> BillingSchedules = ["1 Year", "3 Years"];
+    public static IReadOnlyList<string> BillingSchedules => OptionLists.Seeded[OptionLists.BillingSchedule];
 
     /// <summary>The old people list (samsync.lookup_catalog) for SAM Support, Analyst Aligned and L3 Escalation. Replaced by users (issue #486); old names still show.</summary>
     public const string IntelligenceAnalystCategory = "IntelligenceAnalyst";
@@ -61,12 +64,14 @@ public static class AccountFieldOptions
 
     /// <summary>
     /// Checks the dropdown fields of an account. <paramref name="existing"/> is the saved account,
-    /// or null for a new one. Returns field name to message for each problem.
+    /// or null for a new one. <paramref name="lists"/> are the values offered now (OptionLists.OfferedAsync).
+    /// Returns field name to message for each problem.
     /// </summary>
     public static Dictionary<string, string[]> Validate(
         Account account,
         Account? existing,
-        IReadOnlySet<string>? assignable = null)
+        IReadOnlySet<string>? assignable = null,
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? lists = null)
     {
         var errors = new Dictionary<string, string[]>();
         if (string.IsNullOrWhiteSpace(account.Name)) errors[nameof(Account.Name)] = ["Account name is required."];
@@ -80,7 +85,7 @@ public static class AccountFieldOptions
         }
 
         Check(errors, nameof(Account.Platform), account.Platform, existing?.Platform, Platforms);
-        Check(errors, nameof(Account.ManagedServiceType), account.ManagedServiceType, existing?.ManagedServiceType, ManagedServiceTypes);
+        Check(errors, nameof(Account.ManagedServiceType), account.ManagedServiceType, existing?.ManagedServiceType, Offered(lists, OptionLists.ManagedServiceType));
         // Issue #425: a type only means something on a managed account. Only a new value is refused, so older data still saves.
         if (!account.IsManagedService && !string.IsNullOrEmpty(account.ManagedServiceType) && account.ManagedServiceType != existing?.ManagedServiceType)
         {
@@ -125,11 +130,12 @@ public static class AccountFieldOptions
     /// Checks a renewal. <paramref name="existing"/> is the saved renewal, or null for a new one; a new one must name
     /// one of <paramref name="accountIds"/> (issue #410: never fall back to another account).
     /// </summary>
-    public static Dictionary<string, string[]> ValidateRenewal(AccountRenewal renewal, AccountRenewal? existing, IReadOnlyCollection<string>? accountIds = null)
+    public static Dictionary<string, string[]> ValidateRenewal(AccountRenewal renewal, AccountRenewal? existing, IReadOnlyCollection<string>? accountIds = null,
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? lists = null)
     {
         var errors = new Dictionary<string, string[]>();
         if (existing is null) CheckAccount(errors, nameof(AccountRenewal.AccountId), renewal.AccountId, accountIds);
-        Check(errors, nameof(AccountRenewal.BillingSchedule), renewal.BillingSchedule, existing?.BillingSchedule, BillingSchedules);
+        Check(errors, nameof(AccountRenewal.BillingSchedule), renewal.BillingSchedule, existing?.BillingSchedule, Offered(lists, OptionLists.BillingSchedule));
         Check(errors, nameof(AccountRenewal.Outcome), renewal.Outcome, null, RenewalOutcomes);
         if (!string.IsNullOrEmpty(renewal.NextActionDue) && !DateOnly.TryParseExact(renewal.NextActionDue, "yyyy-MM-dd", out _))
             errors[nameof(AccountRenewal.NextActionDue)] = ["NextActionDue must be a date (yyyy-MM-dd)."];
@@ -168,6 +174,9 @@ public static class AccountFieldOptions
         if (string.IsNullOrWhiteSpace(accountId)) errors[field] = ["Pick an account."];
         else if (accountIds is not null && !accountIds.Contains(accountId)) errors[field] = ["That account doesn't exist."];
     }
+
+    public static IReadOnlyList<string> Offered(IReadOnlyDictionary<string, IReadOnlyList<string>>? lists, string category) =>
+        lists?.GetValueOrDefault(category) ?? OptionLists.Seeded[category];
 
     private static void Check(Dictionary<string, string[]> errors, string field, string? value, string? existingValue, IReadOnlyList<string> allowed)
     {

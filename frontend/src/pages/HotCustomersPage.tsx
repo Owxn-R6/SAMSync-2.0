@@ -16,6 +16,7 @@ import { HOT_LEVELS, hotLevelBadgeClass } from '../data/accountFieldOptions';
 import { daysBetween, ragColour, sortHotAccounts } from '../data/hotCustomers';
 import { Account, HotCustomerPeriod, SupportCase, TimelineNote } from '../types';
 import { localDate } from '../utils/localDate';
+import { Combobox } from '../components/Combobox';
 
 const muted = { fontSize: 12, color: 'var(--muted)' } as const;
 const compactBtn = { padding: '2px 8px', fontSize: 12 } as const;
@@ -160,7 +161,7 @@ const HotCustomerCard: React.FC<CardProps> = ({
             value={account.hotSince?.slice(0, 10) ?? ''}
             onChange={(e) => e.target.value && saveInline({ ...account, hotSince: e.target.value })}
           />
-          <select
+          <Combobox
             className="select"
             aria-label={`HOT level for ${account.name}`}
             style={{ width: 'auto', padding: '2px 6px', fontSize: 12 }}
@@ -176,7 +177,7 @@ const HotCustomerCard: React.FC<CardProps> = ({
                 {l}
               </option>
             ))}
-          </select>
+          </Combobox>
           <button type="button" className="btn" style={compactBtn} aria-expanded={panel === 'notes'} onClick={() => toggle('notes')}>
             <MessageSquare size={12} aria-hidden="true" /> Notes ({accountNotes.length})
           </button>

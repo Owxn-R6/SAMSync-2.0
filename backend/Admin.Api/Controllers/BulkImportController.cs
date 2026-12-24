@@ -104,7 +104,7 @@ public sealed class BulkImportController(IServiceProvider services) : Controller
         var now = BulkImport.Now();
         var plan = await BulkImport.PlanAsync(db, type, sheet, mapping, ActorId, now, ct);
         var counts = new { create = plan.Count("create"), update = plan.Count("update"), skip = plan.Count("skip"), error = plan.Count("error") };
-        if (!apply) return Ok(new { headers = sheet.Headers, mapping, counts, rows = plan.Rows });
+        if (!apply) return Ok(new { headers = sheet.Headers, mapping, counts, rows = plan.Rows, newListValues = plan.NewListValues });
         if (plan.HasErrors)
             return UnprocessableEntity(new { error = "Nothing was imported. Fix the rows with errors and try again.", headers = sheet.Headers, mapping, counts, rows = plan.Rows });
         if (plan.Changes.Count == 0) return BadRequest(new { error = "Nothing to import: every row matches what is saved." });
@@ -122,9 +122,14 @@ public sealed class BulkImportController(IServiceProvider services) : Controller
             AppliedAt = now,
         };
         db.BulkImportBatches.Add(batch);
-        db.AuditLogs.Add(Audit("BulkImportApplied", batch.Id, new { batch.RecordType, batch.FileName, counts.create, counts.update, counts.skip }, now));
+        db.AuditLogs.Add(Audit("BulkImportApplied", batch.Id, new { batch.RecordType, batch.FileName, counts.create, counts.update, counts.skip, newListValues = plan.NewListValues }, now));
         await SaveAsync(db, plan.Later, ct);
-        return Ok(new { batchId = batch.Id, counts });
+        if (plan.NewListValues.Count > 0 && services.GetService<DemoDatabase>() is { } demoDb)
+        {
+            await using var demo = demoDb.Open();
+            await DemoReferenceMirror.SyncAsync(db, demo, ct);   // demo records can then hold the new values too
+        }
+        return Ok(new { batchId = batch.Id, counts, newListValues = plan.NewListValues });
     }
 
     /// <summary>

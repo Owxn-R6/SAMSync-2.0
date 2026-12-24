@@ -1,5 +1,6 @@
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { KEEP_OLD_NAME, personOptions } from '../data/people';
+import { Combobox } from './Combobox';
 
 interface Props {
   id?: string;
@@ -18,7 +19,7 @@ export function PersonPicker({ id, ariaLabel, userId, name, disabled, emptyLabel
   const { users } = useSamSyncData();
   const options = personOptions(users, userId, name);
   return (
-    <select
+    <Combobox
       id={id}
       aria-label={ariaLabel}
       className="select"
@@ -35,6 +36,6 @@ export function PersonPicker({ id, ariaLabel, userId, name, disabled, emptyLabel
           {o.label}
         </option>
       ))}
-    </select>
+    </Combobox>
   );
 }
