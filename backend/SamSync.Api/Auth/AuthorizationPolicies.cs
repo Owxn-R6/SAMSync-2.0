@@ -66,6 +66,8 @@ public static class AuthorizationPolicies
     public const string EscalationsRead = "EscalationsRead";
     public const string AutomationManage = "AutomationManage";
     public const string NotificationsSend = "NotificationsSend";
+    /// <summary>Issue #138: build and copy a customer mailing list. Admins only, never API clients.</summary>
+    public const string MailingListsExport = "MailingListsExport";
 
     public const string ReleasesRead = "ReleasesRead";
     public const string ReleasesWrite = "ReleasesWrite";
@@ -107,6 +109,10 @@ public static class AuthorizationPolicies
                 ApiClientAuthService.AuthTypeApiClient);
             return !isApiClient && ctx.User.IsInRole(Roles.Admin);
         }));
+
+        options.AddPolicy(MailingListsExport, p => p.RequireAssertion(ctx =>
+            !ctx.User.HasClaim(ApiClientAuthService.AuthTypeClaim, ApiClientAuthService.AuthTypeApiClient)
+            && ctx.User.IsInRole(Roles.Admin)));
 
         options.AddPolicy(BulkData, p => p.RequireAssertion(ctx =>
             !ctx.User.HasClaim(ApiClientAuthService.AuthTypeClaim, ApiClientAuthService.AuthTypeApiClient)

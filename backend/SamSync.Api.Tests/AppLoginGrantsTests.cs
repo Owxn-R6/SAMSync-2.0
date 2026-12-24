@@ -60,6 +60,7 @@ public sealed class AppLoginGrantsTests
             ("shared.connector_records", "S"), ("shared.platform_connections", "S"), ("shared.document_templates", "S"),
             ("shared.document_themes", "S"), ("shared.document_assets", "S"), ("shared.document_section_blocks", "S"),
             ("shared.document_snapshots", "SI"), ("shared.impersonation_handoffs", "S U(consumed_at)"), ("shared.password_links", "SIUD"), ("shared.page_overrides", "S"),
+            ("shared.contact_suppressions", "SI"),
             ("shared.custom_pages", "S"), ("shared.api_clients", "S"),
             ("samsync.account_profiles", "SIU"), ("samsync.consultancy_projects", "SIU"), ("samsync.consultancy_tasks", "SIU"),
             ("samsync.documents", "SIU"), ("samsync.document_recommendations", "SIU"), ("samsync.master_servers", "SIU"),

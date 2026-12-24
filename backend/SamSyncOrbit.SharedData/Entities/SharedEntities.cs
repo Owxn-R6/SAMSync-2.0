@@ -978,6 +978,15 @@ public sealed class SharedPasswordLink
     public DateTimeOffset? UsedAt { get; set; }
 }
 
+/// <summary>Issue #138: an address that unsubscribed from Sync mailing lists (lower case). It is left out of every later list.</summary>
+public sealed class SharedContactSuppression
+{
+    public string Email { get; set; } = string.Empty;
+    public Guid? ContactId { get; set; }
+    public string Source { get; set; } = "Unsubscribe link";
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
 public sealed class PlatformConnectionSecret
 {
     public Guid ConnectionId { get; set; }
