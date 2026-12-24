@@ -175,6 +175,37 @@ public sealed class BulkImportTests(WebApplicationFactory<Program> factory) : IC
         Assert.Equal("2025-01-01", (string)rows[2]!["changes"]!["endDate"]!["to"]!); // Excel serial 45658
     }
 
+    // Issue #488: a value not on a dropdown list is added to it, with the import and only when it's applied
+    [Fact]
+    public async Task Unknown_dropdown_values_are_added_to_their_list_when_the_import_is_applied()
+    {
+        await SeedAsync();
+        await using (var db = Db())
+        {
+            db.LookupCatalog.AddRange(
+                new SamLookupItem { Id = Guid.NewGuid(), Category = OptionLists.ManagedServiceType, Code = "q", DisplayName = "QBR", SortOrder = 10 },
+                new SamLookupItem { Id = Guid.NewGuid(), Category = OptionLists.BillingSchedule, Code = "1", DisplayName = "1 Year", SortOrder = 10 });
+            await db.SaveChangesAsync();
+        }
+        var client = Client();
+        const string csv = "ServiceNow ID,Managed service,Managed service type,Billing schedule\nSN-1,yes,Gold  Tier,1 year\n";
+
+        var preview = (await (await client.PostAsync("/api/bulk-import/preview", Csv("customers", csv))).Content.ReadFromJsonAsync<JsonObject>())!;
+        Assert.Equal(["Managed service type: Gold Tier"], preview["newListValues"]!.AsArray().Select(v => (string)v!));
+        Assert.Equal("update", (string)preview["rows"]![0]!["action"]!);
+        await using (var db = Db()) Assert.DoesNotContain(db.LookupCatalog, l => l.DisplayName == "Gold Tier");   // a dry run adds nothing
+
+        var applied = await client.PostAsync("/api/bulk-import/apply", Csv("customers", csv));
+        Assert.Equal(HttpStatusCode.OK, applied.StatusCode);
+        Assert.Single((await applied.Content.ReadFromJsonAsync<JsonObject>())!["newListValues"]!.AsArray());
+        await using (var db = Db())
+        {
+            Assert.Equal(["QBR", "Gold Tier"], (await OptionLists.OfferedAsync(db))[OptionLists.ManagedServiceType]);
+            Assert.Equal("1 Year", (await db.Accounts.SingleAsync(x => x.Id == Contoso)).BillingSchedule);   // the list's spelling
+            Assert.Equal("Gold Tier", (await db.AccountProfiles.SingleAsync(x => x.AccountId == Contoso)).ManagedServiceType);
+        }
+    }
+
     // ------------------------------------------------------------ apply and undo
 
     [Fact]
