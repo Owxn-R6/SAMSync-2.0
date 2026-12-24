@@ -57,6 +57,17 @@ public sealed class ReleaseNotesJobTests
         Assert.True(ReleaseNotesCollector.LooksLikeDocPage("<html><main><article><h1>x</h1></article></main></html>"));
     }
 
+    // Issue #466: a blocked run tells people to use Send to Sync, since retrying won't get past Flexera's firewall
+    [Fact]
+    public void Blocked_PointsPeopleToSendToSync()
+    {
+        var result = ReleaseNotesCollector.Blocked("Flexera's site refused the release notes reader (HTTP 202). Stopped for today.", 0, 0);
+        Assert.True(result.Blocked);
+        Assert.False(result.Succeeded);
+        Assert.StartsWith("Flexera's site refused", result.Message);
+        Assert.Contains("Send to Sync", result.Message);
+    }
+
     [Fact]
     public void Payload_StaysUnderTheEngineLimit_AndKeepsTheFullTextHash()
     {
