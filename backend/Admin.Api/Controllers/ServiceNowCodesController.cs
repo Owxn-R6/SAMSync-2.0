@@ -73,25 +73,31 @@ public sealed class ServiceNowCodesController(IServiceProvider services) : Contr
             return Ok(new { mappings = clean });
         }
 
-        var before = await db.ServiceNowCodeMappings.ToListAsync(ct);
-        db.ServiceNowCodeMappings.RemoveRange(before);
-        db.AuditLogs.Add(new SharedAuditLog
+        // Issue #500: a transaction of our own has to run inside the retrying execution strategy, or Npgsql refuses it.
+        // A retry starts again from what the database holds.
+        await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
         {
-            Id = Guid.NewGuid(),
-            ActorUserId = Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : null,
-            SourceApp = "admin",
-            Action = "ServiceNowCodesChanged",
-            EntitySchema = "platform",
-            EntityTable = "servicenow_code_mappings",
-            DiffJson = JsonSerializer.Serialize(new { from = before, to = clean }),
-            OccurredAt = DateTimeOffset.UtcNow,
+            db.ChangeTracker.Clear();
+            var before = await db.ServiceNowCodeMappings.ToListAsync(ct);
+            db.ServiceNowCodeMappings.RemoveRange(before);
+            db.AuditLogs.Add(new SharedAuditLog
+            {
+                Id = Guid.NewGuid(),
+                ActorUserId = Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : null,
+                SourceApp = "admin",
+                Action = "ServiceNowCodesChanged",
+                EntitySchema = "platform",
+                EntityTable = "servicenow_code_mappings",
+                DiffJson = JsonSerializer.Serialize(new { from = before, to = clean }),
+                OccurredAt = DateTimeOffset.UtcNow,
+            });
+            // Two saves in one transaction: a row that is both removed and added has the same key
+            await using var tx = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(ct) : null;
+            await db.SaveChangesAsync(ct);
+            db.ServiceNowCodeMappings.AddRange(clean);
+            await db.SaveChangesAsync(ct);
+            if (tx is not null) await tx.CommitAsync(ct);
         });
-        // Two saves in one transaction: a row that is both removed and added has the same key
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
-        await db.SaveChangesAsync(ct);
-        db.ServiceNowCodeMappings.AddRange(clean);
-        await db.SaveChangesAsync(ct);
-        await tx.CommitAsync(ct);
         return Ok(new { mappings = clean });
     }
 }
