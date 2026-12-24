@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { copyText } from '../utils/copyText';
-import { Copy, ExternalLink, KeyRound, Pencil, Trash2, UserCheck, UserPlus, X } from 'lucide-react';
+import { LinkResult, linkMessage } from './userLinks';
+import { Copy, ExternalLink, KeyRound, Mail, Pencil, Trash2, UserCheck, UserPlus, X } from 'lucide-react';
 import { adminApi, ApiError } from '../api/adminApi';
 import { useReconnectCount } from '../api/connection';
 import { AccessRequest, AdminUser, ImpersonationLogEntry, RoleName } from '../types';
@@ -44,6 +45,7 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
   const [isActive, setIsActive] = useState(true);
 
   const [secretNotice, setSecretNotice] = useState<SecretNotice | null>(null);
+  const [linkNotice, setLinkNotice] = useState<{ email: string; result: LinkResult } | null>(null);
   const [approveRoles, setApproveRoles] = useState<Record<string, RoleName>>({});
   const [handoffLaunch, setHandoffLaunch] = useState<{
     launchUrl: string;
@@ -125,7 +127,7 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
         });
         onToast(`Updated ${fullName}`);
       } else {
-        const res = await adminApi.post<{ user: AdminUser; temporaryPassword: string }>('/api/users', {
+        const res = await adminApi.post<{ user: AdminUser; temporaryPassword: string; invite?: LinkResult | null }>('/api/users', {
           fullName,
           email,
           role,
@@ -141,6 +143,7 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
           password: res.temporaryPassword,
           note: 'Share securely. User must rotate on first login.',
         });
+        setLinkNotice(res.invite ? { email: res.user.email, result: { ...res.invite, purpose: 'invite' } } : null);
         onToast(`Created ${fullName}`);
       }
       setModalOpen(false);
@@ -165,6 +168,16 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
     }
   };
 
+  const handleSendLink = async (u: AdminUser) => {
+    if (!window.confirm(`Email ${u.fullName} (${u.email}) a link to choose a new password?`)) return;
+    try {
+      const res = await adminApi.post<LinkResult>(`/api/users/${u.id}/send-reset-link`, {});
+      setLinkNotice({ email: u.email, result: res });
+    } catch (err) {
+      onToast(err instanceof ApiError ? err.message : 'The reset link could not be sent.', 'error');
+    }
+  };
+
   const handleArchive = async (u: AdminUser) => {
     if (!window.confirm(`Archive ${u.fullName}? They will lose access to both Sync and ORBIT.`)) return;
     try {
@@ -179,7 +192,7 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
   const handleApprove = async (req: AccessRequest) => {
     try {
       const assignedRole = approveRoles[req.id] ?? req.requestedRole;
-      const res = await adminApi.post<{ email: string; temporaryPassword: string }>(
+      const res = await adminApi.post<{ email: string; temporaryPassword: string; invite?: LinkResult | null }>(
         `/api/users/access-requests/${req.id}/approve`,
         { assignedRole }
       );
@@ -188,6 +201,7 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
         email: res.email,
         password: res.temporaryPassword,
       });
+      setLinkNotice(res.invite ? { email: res.email, result: { ...res.invite, purpose: 'invite' } } : null);
       await loadAll();
       await onRequestsChanged();
     } catch (err) {
@@ -197,8 +211,12 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
 
   const handleDecline = async (req: AccessRequest) => {
     try {
-      await adminApi.post(`/api/users/access-requests/${req.id}/decline`, {});
-      onToast(`Declined request for ${req.email}`);
+      const res = await adminApi.post<{ email?: LinkResult }>(`/api/users/access-requests/${req.id}/decline`, {});
+      onToast(
+        res.email && !res.email.sent
+          ? `Declined request for ${req.email}. They weren't emailed: ${res.email.detail}`
+          : `Declined request for ${req.email}`
+      );
       await loadAll();
       await onRequestsChanged();
     } catch (err) {
@@ -275,6 +293,36 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
               <span>Copy</span>
             </button>
             <button aria-label="Close" type="button" className="btn btn-sm" onClick={() => setSecretNotice(null)}>
+              <X size={13} />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {linkNotice && (
+        <div
+          role="status"
+          className={`banner ${linkNotice.result.sent ? 'banner-info' : 'banner-warn'}`}
+          style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}
+        >
+          <div>
+            {linkMessage(linkNotice.email, linkNotice.result)}
+            {linkNotice.result.link && (
+              <div className="mono" style={{ marginTop: 6, wordBreak: 'break-all' }}>{linkNotice.result.link}</div>
+            )}
+          </div>
+          <div style={{ display: 'flex', gap: 8 }}>
+            {linkNotice.result.link && (
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => void copyText(linkNotice.result.link ?? '', onToast, 'Copied the link')}
+              >
+                <Copy size={13} />
+                <span>Copy link</span>
+              </button>
+            )}
+            <button aria-label="Close" type="button" className="btn btn-sm" onClick={() => setLinkNotice(null)}>
               <X size={13} />
             </button>
           </div>
@@ -384,6 +432,16 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
                         <div style={{ display: 'flex', gap: 6 }}>
                           <button type="button" className="btn btn-sm" onClick={() => openEdit(u)} title="Edit user">
                             <Pencil size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-sm"
+                            disabled={!u.isActive}
+                            onClick={() => void handleSendLink(u)}
+                            title="Email a reset link"
+                            aria-label={`Email ${u.fullName} a reset link`}
+                          >
+                            <Mail size={13} />
                           </button>
                           <button type="button" className="btn btn-sm" onClick={() => void handleResetPassword(u)} title="Reset password">
                             <KeyRound size={13} />
