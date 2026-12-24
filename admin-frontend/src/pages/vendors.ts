@@ -36,6 +36,9 @@ export interface PlatformDef {
   signInOnly?: boolean;
 }
 
+// Sent in by their own scheduled job, never read by the poller. KEEP IN STEP: PushOnlyPlatforms in ConnectorDatasetCatalog.cs
+export const JOB_FED_TYPES = ['flexeracommunity', 'flexeradocs'];
+
 export interface VendorDef {
   slug: string;
   name: string;

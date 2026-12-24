@@ -123,6 +123,15 @@ public sealed class ConnectionDatasetsPollAllTests(WebApplicationFactory<Program
         Assert.Equal((0, 1, 3), ((int)body["succeeded"]!, (int)body["failed"]!, (int)body["skipped"]!));
     }
 
+    // Issue #467: a job-fed data set (Flexera Community cases) is skipped, not counted as failed
+    [Fact]
+    public void Job_fed_data_sets_are_skipped_with_the_reason()
+    {
+        Assert.Equal("Skipped: sent in by its own scheduled job, not read by the poller.",
+            DatasetPollRunWorker.SkipReason(true, true, "Closed", "FlexeraCommunity"));
+        Assert.Null(DatasetPollRunWorker.SkipReason(true, true, "Closed", "ServiceNow"));
+    }
+
     private static class SeedIds
     {
         public static readonly Guid A1 = Guid.NewGuid(), A2 = Guid.NewGuid(), B1 = Guid.NewGuid(), Off = Guid.NewGuid();
