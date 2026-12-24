@@ -42,6 +42,8 @@ public sealed class EscalationTests
         await db.SaveChangesAsync();
 
         // The 13 day case's account has no note and HOT for 30 days: two items
+        // A HOT customer's source is saved and matched by rules, so it stays SAMSync; Sync is only how it's shown (EscalationsReport.tsx)
+        Assert.Equal("SAMSync", (await Escalations.ReadAsync(db, new EscalationThresholds(), now, CancellationToken.None)).Single(i => i.Kind == "HOT customer").Source);
         Task Run() => worker.RunJobAsync(Escalations.JobKey, "Manual", CancellationToken.None);
         Task<int> Events(string type) => db.OutboxEvents.CountAsync(e => e.EventType == type);
 
