@@ -47,6 +47,9 @@ public sealed class AccountManagerSetLocallyTests
         // A save that leaves the account manager alone doesn't take it from ServiceNow
         account.DeviceCount = 5;
         Assert.Null((await repo.UpdateAccountAsync(account.Id, account, Actor))!.AccountManagerSetLocallyAt);
+        // Nor does the same name in other letters or spacing (issue #489: db/099 stores it as the listed spelling)
+        account.AccountManager = "  BOB ";
+        Assert.Null((await repo.UpdateAccountAsync(account.Id, account, Actor))!.AccountManagerSetLocallyAt);
 
         account.AccountManager = "Carol";
         var saved = (await repo.UpdateAccountAsync(account.Id, account, Actor))!;
