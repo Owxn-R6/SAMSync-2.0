@@ -5,6 +5,7 @@ import { useRole } from '../auth/RoleContext';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
 import { BULK_FIELDS, type BulkRecordType } from '../data/bulkFields';
+import { useOptionLists } from '../data/optionLists';
 import { Combobox } from './Combobox';
 
 interface BulkFailure {
@@ -28,7 +29,8 @@ export function BulkEditBar({ recordType, noun, shownIds, selected, onSelect }: 
   const { role } = useRole();
   const { retryLoad } = useSamSyncData();
   const { showToast } = useToast();
-  const fields = BULK_FIELDS[recordType];
+  const lists = useOptionLists();
+  const fields = BULK_FIELDS[recordType].map((f) => (f.list ? { ...f, options: lists[f.list] } : f));
   const count = (n: number) => `${n} ${n === 1 ? noun.slice(0, -1) : noun}`;
   const [values, setValues] = useState<Record<string, string>>({});
   const [confirming, setConfirming] = useState(false);

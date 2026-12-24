@@ -40,6 +40,16 @@ public sealed class HealthController(ISamSyncRepository repo, IConfiguration con
     }
 }
 
+/// <summary>Issue #488: the values each admin-edited dropdown list offers now. Admins change them in the admin console.</summary>
+[ApiController]
+[Route("api/option-lists")]
+[Authorize(Policy = AuthorizationPolicies.AccountsRead)]
+public sealed class OptionListsController(ISamSyncRepository repo) : ControllerBase
+{
+    [HttpGet]
+    public async Task<ActionResult<IReadOnlyDictionary<string, IReadOnlyList<string>>>> Get(CancellationToken ct) => Ok(await repo.GetOptionListsAsync(ct));
+}
+
 [ApiController]
 [Route("api/accounts")]
 [Authorize]
@@ -56,7 +66,7 @@ public sealed class AccountsController(ISamSyncRepository repo) : ControllerBase
     public async Task<ActionResult<Account>> Create([FromBody] Account account, CancellationToken ct)
     {
         var errors = AccountFieldOptions.Validate(account, existing: null, await NamesAsync(AccountFieldOptions.IntelligenceAnalystCategory, ct),
-            await NamesAsync(AccountFieldOptions.ItxmSpecialistCategory, ct));
+            await NamesAsync(AccountFieldOptions.ItxmSpecialistCategory, ct), await repo.GetOptionListsAsync(ct));
         if (errors.Count > 0) return ValidationProblem(new ValidationProblemDetails(errors));
         // A new account is never retired; that only happens through the retire endpoint.
         account.IsRetired = false;
@@ -73,7 +83,7 @@ public sealed class AccountsController(ISamSyncRepository repo) : ControllerBase
         var existing = (await repo.GetAccountsAsync(ct)).FirstOrDefault(a => a.Id == id);
         if (existing is null) return NotFound();
         var errors = AccountFieldOptions.Validate(updated, existing, await NamesAsync(AccountFieldOptions.IntelligenceAnalystCategory, ct),
-            await NamesAsync(AccountFieldOptions.ItxmSpecialistCategory, ct));
+            await NamesAsync(AccountFieldOptions.ItxmSpecialistCategory, ct), await repo.GetOptionListsAsync(ct));
         if (errors.Count > 0) return ValidationProblem(new ValidationProblemDetails(errors));
 
         var res = await repo.UpdateAccountAsync(id, updated, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
@@ -242,7 +252,7 @@ public sealed class RenewalsController(ISamSyncRepository repo) : ControllerBase
     [Authorize(Policy = AuthorizationPolicies.RenewalsWrite)]
     public async Task<ActionResult<AccountRenewal>> Create([FromBody] AccountRenewal renewal, CancellationToken ct)
     {
-        var errors = AccountFieldOptions.ValidateRenewal(renewal, existing: null, (await repo.GetAccountsAsync(ct)).Select(a => a.Id).ToHashSet());
+        var errors = AccountFieldOptions.ValidateRenewal(renewal, existing: null, (await repo.GetAccountsAsync(ct)).Select(a => a.Id).ToHashSet(), await repo.GetOptionListsAsync(ct));
         await CheckOwnerAsync(errors, renewal.OwnerUserId, ct);
         await CheckProducts(errors, renewal, renewal.AccountId, [], ct);
         if (errors.Count > 0) return ValidationProblem(new ValidationProblemDetails(errors));
@@ -257,7 +267,7 @@ public sealed class RenewalsController(ISamSyncRepository repo) : ControllerBase
         var existing = (await repo.GetRenewalsAsync(null, ct)).FirstOrDefault(r => r.Id == id);
         if (existing is null) return NotFound();
         updated.KeepOmittedProducts(existing);
-        var errors = AccountFieldOptions.ValidateRenewal(updated, existing);
+        var errors = AccountFieldOptions.ValidateRenewal(updated, existing, lists: await repo.GetOptionListsAsync(ct));
         await CheckOwnerAsync(errors, updated.OwnerUserId, ct);
         await CheckProducts(errors, updated, existing.AccountId, existing.ApplicableProductIds, ct);
         if (errors.Count > 0) return ValidationProblem(new ValidationProblemDetails(errors));

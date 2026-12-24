@@ -89,6 +89,12 @@ public sealed class DemoSharedReferenceTests(WebApplicationFactory<Program> fact
     {
         var (liveName, demoName) = ($"live-{Guid.NewGuid():N}", $"demo-{Guid.NewGuid():N}");
         await SeedAsync(liveName, demoName);
+        foreach (var (name, value) in new[] { (liveName, "Live type"), (demoName, "Demo type") })
+        {
+            await using var seed = InMemory(name);
+            seed.LookupCatalog.Add(new SamLookupItem { Id = Guid.NewGuid(), Category = OptionLists.ActivityType, Code = value, DisplayName = value });
+            await seed.SaveChangesAsync();
+        }
         await using var sp = Wired(liveName, demoName);
         using var scope = sp.CreateScope();
         var repo = scope.ServiceProvider.GetRequiredService<PostgresSamSyncRepository>();
@@ -96,6 +102,7 @@ public sealed class DemoSharedReferenceTests(WebApplicationFactory<Program> fact
         var account = Assert.Single(await repo.GetAccountsAsync());
         Assert.Equal(("Demo Co", "Live analyst"), (account.Name, account.IntelligenceAnalyst));
         Assert.Equal(["Live analyst"], (await repo.GetFieldListAsync(Analysts)).Select(i => i.Name));
+        Assert.Equal(["Live type"], (await repo.GetOptionListsAsync())[OptionLists.ActivityType]);   // issue #488
         var held = Assert.Single(await repo.GetAccountProductsAsync());
         Assert.Equal(("Demo Co", "Live product"), (held.AccountName, held.ProductName));
 

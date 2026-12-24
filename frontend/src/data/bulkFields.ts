@@ -1,6 +1,7 @@
 // Issue #403: the fields an Admin can set on many records at once from a list page.
 // KEEP IN STEP with AllowedFields in backend/SamSync.Api/Controllers/BulkUpdateController.cs, which refuses anything else.
 import { BILLING_SCHEDULES, MANAGED_SERVICE_TYPES, PLATFORMS, PLATFORM_LOCATIONS } from './accountFieldOptions';
+import type { OptionListName } from './optionLists';
 import { INFLUENCE_LEVELS, STAKEHOLDER_ROLES } from './stakeholders';
 
 export type BulkRecordType = 'accounts' | 'contacts' | 'consultancy' | 'cases';
@@ -10,14 +11,16 @@ export interface BulkField {
   label: string;
   /** A list to pick from, Yes/No, or free text. */
   options: readonly string[] | 'yesno' | 'text';
+  /** Issue #488: the list admins edit, which replaces options once it has loaded. */
+  list?: OptionListName;
 }
 
 export const BULK_FIELDS: Record<BulkRecordType, readonly BulkField[]> = {
   accounts: [
     { key: 'platform', label: 'Platform', options: PLATFORMS },
     { key: 'platformLocation', label: 'Platform location', options: [...new Set(Object.values(PLATFORM_LOCATIONS).flat())] },
-    { key: 'billingSchedule', label: 'Billing schedule', options: BILLING_SCHEDULES },
-    { key: 'managedServiceType', label: 'Managed service type', options: MANAGED_SERVICE_TYPES },
+    { key: 'billingSchedule', label: 'Billing schedule', options: BILLING_SCHEDULES, list: 'BillingSchedule' },
+    { key: 'managedServiceType', label: 'Managed service type', options: MANAGED_SERVICE_TYPES, list: 'ManagedServiceType' },
     { key: 'accountManager', label: 'Account manager', options: 'text' },
   ],
   contacts: [

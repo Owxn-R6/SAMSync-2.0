@@ -4,7 +4,9 @@ import { apiJson } from '../api/client';
 import { useReconnectCount } from '../api/connection';
 import { useRole } from '../auth/RoleContext';
 import { useToast } from '../context/ToastContext';
-import { ACTIVITY_TYPES, isoDay } from '../data/activities';
+import { isoDay } from '../data/activities';
+import { selectOptions } from '../data/accountFieldOptions';
+import { useOptionLists } from '../data/optionLists';
 import { AccountActivity } from '../types';
 import { Combobox } from './Combobox';
 
@@ -19,6 +21,7 @@ const FIELDS: { key: 'attendees' | 'summary' | 'outcome'; label: string; require
 /** Issue #173: log and list the calls, meetings and other contact with one account. */
 export const ActivitiesCard: React.FC<{ accountId: string; canWrite: boolean }> = ({ accountId, canWrite }) => {
   const { role, currentUserName } = useRole();
+  const types = useOptionLists().ActivityType;
   const { showToast } = useToast();
   const [activities, setActivities] = useState<AccountActivity[]>([]);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -45,7 +48,7 @@ export const ActivitiesCard: React.FC<{ accountId: string; canWrite: boolean }> 
   const startNew = () => {
     setError('');
     setDraft({
-      type: ACTIVITY_TYPES[0],
+      type: types[0] ?? '',
       date: isoDay(new Date()),
       attendees: '',
       summary: '',
@@ -108,8 +111,10 @@ export const ActivitiesCard: React.FC<{ accountId: string; canWrite: boolean }> 
               <div className="form-group">
                 <label htmlFor="act-type">Type</label>
                 <Combobox id="act-type" className="select" value={draft.type} onChange={(e) => patch({ type: e.target.value })}>
-                  {ACTIVITY_TYPES.map((t) => (
-                    <option key={t}>{t}</option>
+                  {selectOptions(types, draft.type).map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
                   ))}
                 </Combobox>
               </div>

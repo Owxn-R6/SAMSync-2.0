@@ -94,6 +94,8 @@ public interface ISamSyncRepository
     Task<AccountFieldListItem> AddFieldListItemAsync(string category, string name, string actorEmail, CancellationToken ct = default);
     /// <summary>Takes a name off a people list. Accounts that use it keep it until they are changed.</summary>
     Task<bool> RemoveFieldListItemAsync(string category, string id, string actorEmail, CancellationToken ct = default);
+    /// <summary>Issue #488: the values each admin-edited dropdown list offers now, in order (OptionLists).</summary>
+    Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> GetOptionListsAsync(CancellationToken ct = default);
     Task<bool> DeleteAccountAsync(string id, string actorEmail, CancellationToken ct = default);
     /// <summary>
     /// Marks the account as retired (the customer left the service) or reinstates it. Everything on the account
