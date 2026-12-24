@@ -1,68 +1,240 @@
+using System.Net;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using SamSyncOrbit.Connectors.Secrets;
 using SamSyncOrbit.SharedData;
 using SamSyncOrbit.SharedData.Entities;
 using Xunit;
 
 namespace SamSync.Automation.Tests;
 
-/// <summary>Issue #150: quiet cases and HOT customers go to the owner, then the Leads, once per quiet spell.</summary>
+/// <summary>Issue #150: open ServiceNow cases with no response from a person within their working-hours limit go to the Leads.</summary>
 public sealed class EscalationTests
 {
+    private static DateOnly D(int y, int m, int d) => new(y, m, d);
+
     [Fact]
-    public void Thresholds_default_to_14_14_7_and_ignore_nonsense()
+    public void Bank_holidays_follow_the_England_and_Wales_rules_with_substitute_days()
     {
-        Assert.Equal(new EscalationThresholds(14, 14, 7), EscalationThresholds.Parse(null));
-        Assert.Equal(new EscalationThresholds(14, 14, 7), EscalationThresholds.Parse("{\"caseStaleDays\":0,\"hotNoteDays\":\"x\"}"));
-        Assert.Equal(new EscalationThresholds(3, 14, 1), EscalationThresholds.Parse("{\"caseStaleDays\":3,\"escalateAfterDays\":1}"));
+        // As published on gov.uk
+        Assert.Equal([D(2026, 1, 1), D(2026, 4, 3), D(2026, 4, 6), D(2026, 5, 4), D(2026, 5, 25), D(2026, 8, 31), D(2026, 12, 25), D(2026, 12, 28)],
+            WorkingTime.BankHolidays(2026).Order());
+        Assert.Equal([D(2027, 1, 1), D(2027, 3, 26), D(2027, 3, 29), D(2027, 5, 3), D(2027, 5, 31), D(2027, 8, 30), D(2027, 12, 27), D(2027, 12, 28)],
+            WorkingTime.BankHolidays(2027).Order());
+        // Christmas on a Sunday: Boxing Day stays Monday, Christmas moves to Tuesday; New Year on a Saturday moves to Monday
+        Assert.Contains(D(2022, 12, 27), WorkingTime.BankHolidays(2022));
+        Assert.Contains(D(2022, 1, 3), WorkingTime.BankHolidays(2022));
+        Assert.False(WorkingTime.IsWorkingDay(D(2026, 12, 26)));
+        Assert.True(WorkingTime.IsWorkingDay(D(2026, 12, 29)));
     }
 
     [Fact]
-    public async Task Owner_then_leads_once_and_a_new_note_clears_it()
+    public void Working_hours_skip_nights_weekends_and_bank_holidays_in_UK_time()
+    {
+        DateTimeOffset Utc(int m, int d, int h, int min = 0) => new(2026, m, d, h, min, 0, TimeSpan.Zero);
+        Assert.Equal(4, WorkingTime.HoursBetween(Utc(12, 2, 9), Utc(12, 2, 13)));
+        // Wednesday 16:30 to Thursday 10:00: one hour, then one
+        Assert.Equal(2, WorkingTime.HoursBetween(Utc(12, 2, 16, 30), Utc(12, 3, 10)));
+        // Friday 17:00 to Monday 09:30 (GMT in winter)
+        Assert.Equal(1, WorkingTime.HoursBetween(Utc(12, 4, 17), Utc(12, 7, 9, 30)));
+        // Thursday 24 Dec 17:00 to Tuesday 29 Dec 09:00: Christmas, the weekend and the Boxing Day substitute are closed
+        Assert.Equal(0.5, WorkingTime.HoursBetween(Utc(12, 24, 17), Utc(12, 29, 9)));
+        // British Summer Time: 08:00 UTC is 09:00 in London
+        Assert.Equal(1, WorkingTime.HoursBetween(new DateTimeOffset(2026, 7, 1, 8, 0, 0, TimeSpan.Zero), new DateTimeOffset(2026, 7, 1, 9, 0, 0, TimeSpan.Zero)));
+        Assert.Equal(0, WorkingTime.HoursBetween(Utc(12, 3, 10), Utc(12, 2, 10)));
+    }
+
+    [Fact]
+    public void Limits_default_by_priority_halve_for_HOT_and_ignore_nonsense()
+    {
+        var t = EscalationThresholds.Parse(null);
+        Assert.Equal((4, 8.5, 25.5, 25.5), (t.HoursFor("1 - Critical", false), t.HoursFor("P2", false), t.HoursFor("3 - Moderate", false), t.HoursFor(null, false)));
+        Assert.Equal((2, 4.25, 12.75), (t.HoursFor("1 - Critical", true), t.HoursFor("2 - High", true), t.HoursFor("4 - Low", true)));
+        Assert.Equal(["system", "guest"], t.AutomatedUsers);
+        var custom = EscalationThresholds.Parse("""{"p1Hours":2,"p2Hours":0,"p3Hours":"x","automatedUsers":["svc.flow"," "]}""");
+        Assert.Equal((2, 8.5, 25.5), (custom.P1Hours, custom.P2Hours, custom.P3Hours));
+        Assert.Equal(["svc.flow"], custom.AutomatedUsers);
+        Assert.Equal(new EscalationThresholds().P1Hours, EscalationThresholds.Parse("not json").P1Hours);
+    }
+
+    [Fact]
+    public async Task HOT_customers_cases_escalate_at_half_the_limit()
     {
         await using var factory = new AutomationTestHostFactory(_ => new HttpResponseMessage());
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
-        var worker = ActivatorUtilities.CreateInstance<ScheduledAutomationWorker>(scope.ServiceProvider);
-        var now = DateTimeOffset.UtcNow;
-        var owner = new SharedUser { Id = Guid.NewGuid(), FullName = "Sam Lee", Email = "sam@example.test", AppRole = "Support" };
-        var account = new SharedAccount { Id = Guid.NewGuid(), Name = "Contoso" };
-        SharedCase Case(string number, int days) => new()
+        // Wednesday 2 Dec 2026, 15:00 UK; both cases last heard from at 09:00, six working hours ago
+        var now = new DateTimeOffset(2026, 12, 2, 15, 0, 0, TimeSpan.Zero);
+        var hot = new SharedAccount { Id = Guid.NewGuid(), Name = "Contoso" };
+        var calm = new SharedAccount { Id = Guid.NewGuid(), Name = "Fabrikam" };
+        db.Accounts.AddRange(hot, calm);
+        db.AccountProfiles.Add(new SamAccountProfile { AccountId = hot.Id, IsHotCustomer = true });
+        SharedCase Case(SharedAccount a) => new()
         {
-            Id = Guid.NewGuid(), AccountId = account.Id, CaseNumber = number, AssignedUserId = owner.Id,
-            OpenedAt = now.AddDays(-60), ServicenowUpdatedAt = now.AddDays(-days), UpdatedAt = now
+            Id = Guid.NewGuid(), AccountId = a.Id, CaseNumber = $"CS-{a.Name}", Priority = "2 - High", ServicenowCaseId = Guid.NewGuid().ToString("N"),
+            OpenedAt = now.AddDays(-5), LastHumanResponseAt = now.AddHours(-6), HumanResponseCheckedAt = now
         };
-        var stale = Case("CS-STALE", 14);
-        var closed = Case("CS-CLOSED", 40);
-        closed.State = "Closed";
-        db.Users.Add(owner);
-        db.Accounts.Add(account);
-        db.Cases.AddRange(stale, Case("CS-FRESH", 13), closed);
-        db.AccountProfiles.Add(new SamAccountProfile { AccountId = account.Id, IsHotCustomer = true, SamSupportUserId = owner.Id, CreatedAt = now.AddDays(-30) });
+        db.Cases.AddRange(Case(hot), Case(calm), new SharedCase
+        {
+            // A vendor case is out of scope however quiet
+            Id = Guid.NewGuid(), AccountId = hot.Id, CaseNumber = "FLX-1", IsVendorCase = true, CaseSource = "Flexera", OpenedAt = now.AddDays(-60)
+        });
         await db.SaveChangesAsync();
 
-        // The 13 day case's account has no note and HOT for 30 days: two items
-        // A HOT customer's source is saved and matched by rules, so it stays SAMSync; Sync is only how it's shown (EscalationsReport.tsx)
-        Assert.Equal("SAMSync", (await Escalations.ReadAsync(db, new EscalationThresholds(), now, CancellationToken.None)).Single(i => i.Kind == "HOT customer").Source);
-        Task Run() => worker.RunJobAsync(Escalations.JobKey, "Manual", CancellationToken.None);
-        Task<int> Events(string type) => db.OutboxEvents.CountAsync(e => e.EventType == type);
-
-        await Run();
-        await Run();
-        Assert.Equal(1, await Events("samsync.escalation.owner"));
-        Assert.Equal(2, await db.AuditLogs.CountAsync(a => a.Action == Escalations.OwnerNotified));
-        Assert.Equal(0, await Events("samsync.escalation.lead"));
-
-        // Seven days after the owner was told (their notice is moved back rather than the clock forward)
-        foreach (var row in await db.AuditLogs.Where(a => a.Action == Escalations.OwnerNotified).ToListAsync()) row.OccurredAt = now.AddDays(-7);
-        await db.SaveChangesAsync();
-        await Run();
-        await Run();
-        Assert.Equal(1, await Events("samsync.escalation.lead"));
-
-        // A note on the case is an update: both it and its HOT customer drop off
-        db.TimelineNotes.Add(new SharedTimelineNote { Id = Guid.NewGuid(), EntityType = "Case", EntityId = stale.Id, Body = "Spoke to them", CreatedAt = now });
-        await db.SaveChangesAsync();
-        Assert.Empty(await Escalations.ReadAsync(db, new EscalationThresholds(), now, CancellationToken.None));
+        var item = Assert.Single(await Escalations.ReadAsync(db, new EscalationThresholds(), now, CancellationToken.None));
+        Assert.Equal(("CS-Contoso", true, 4.25, 6.0), (item.Title, item.IsHot, item.LimitHours, item.HoursQuiet));
+        Assert.Equal("Not yet notified", item.State);
     }
+
+    [Fact]
+    public async Task Journal_reply_by_a_person_counts_syncs_dont_and_the_team_Leads_hear_once()
+    {
+        var requests = new List<HttpRequestMessage>();
+        var now = DateTimeOffset.UtcNow;
+        string At(DateTimeOffset t) => t.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss");
+        var (quietId, answeredId) = (new string('a', 32), new string('b', 32));
+        var journal = new List<object>
+        {
+            Entry(quietId, "svc.sync", At(now.AddMinutes(-5))),   // the connection's own user: a sync
+            Entry(quietId, "SYSTEM", At(now.AddMinutes(-4))),     // a system user, any case
+            Entry(answeredId, "jo.park", At(now.AddMinutes(-10)))
+        };
+        await using var factory = new AutomationTestHostFactory(req =>
+        {
+            requests.Add(req);
+            return AutomationTestHostFactory.JsonResponse(new { result = journal });
+        });
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var worker = ActivatorUtilities.CreateInstance<ScheduledAutomationWorker>(scope.ServiceProvider);
+
+        var conn = new SharedPlatformConnection { Id = Guid.NewGuid(), PlatformType = "ServiceNow", ConnectionName = "SN", BaseUrl = "https://example.service-now.com", AuthMode = "Basic" };
+        db.PlatformConnections.Add(conn);
+        await scope.ServiceProvider.GetRequiredService<IConnectorSecretStore>()
+            .SaveAsync(conn.Id, null, new ConnectorCredentials(Username: "svc.sync", Password: "pw"), null);
+        SharedUser User(string name, string role, string? team) => new() { Id = Guid.NewGuid(), FullName = name, Email = $"{name[..3]}@example.test", AppRole = role, TeamName = team };
+        var owner = User("Sam Lee", "Support", "SAM Support");
+        var teamLead = User("Alex Kim", "Lead", "SAM Support");
+        var otherLead = User("Chris Fox", "Lead", "Consultancy");
+        db.Users.AddRange(owner, teamLead, otherLead);
+        var account = new SharedAccount { Id = Guid.NewGuid(), Name = "Contoso" };
+        db.Accounts.Add(account);
+        SharedCase Case(string number, string sysId, Guid? assigned = null) => new()
+        {
+            Id = Guid.NewGuid(), AccountId = account.Id, CaseNumber = number, Priority = "3 - Moderate", ServicenowCaseId = sysId,
+            AssignedUserId = assigned, OpenedAt = now.AddDays(-30), ServicenowUpdatedAt = now.AddMinutes(-5)
+        };
+        var quiet = Case("CS-QUIET", quietId, owner.Id);
+        var answered = Case("CS-ANSWERED", answeredId, owner.Id);
+        var unowned = Case("CS-UNOWNED", new string('c', 32));
+        db.Cases.AddRange(quiet, answered, unowned);
+        foreach (var c in new[] { quiet, answered, unowned })
+            db.ConnectorRecords.Add(new SharedConnectorRecord { Id = Guid.NewGuid(), ConnectionId = conn.Id, PlatformType = "ServiceNow", DatasetKey = "cases", ExternalId = c.ServicenowCaseId! });
+        await db.SaveChangesAsync();
+
+        Task Run() => worker.RunJobAsync(Escalations.JobKey, "Manual", CancellationToken.None);
+        async Task<List<string>> Sent() => await db.OutboxEvents.Where(e => e.EventType == "samsync.escalation.lead").Select(e => e.PayloadJson).ToListAsync();
+
+        await Run();
+        await Run();
+
+        // Read only: nothing but GETs on the journal table
+        Assert.NotEmpty(requests);
+        Assert.All(requests, r => Assert.Equal((HttpMethod.Get, "/api/now/table/sys_journal_field"), (r.Method, r.RequestUri!.AbsolutePath)));
+        Assert.Contains("elementINcomments%2Cwork_notes", requests[0].RequestUri!.Query);
+        await db.Entry(quiet).ReloadAsync();
+        await db.Entry(answered).ReloadAsync();
+        Assert.Null(quiet.LastHumanResponseAt);
+        Assert.NotNull(quiet.HumanResponseCheckedAt);
+        Assert.Equal(now.AddMinutes(-10).ToUnixTimeSeconds(), answered.LastHumanResponseAt!.Value.ToUnixTimeSeconds());
+
+        // The owned case to their team's Lead only, the unowned one to every Lead; the second run sends nothing more
+        var sent = await Sent();
+        Assert.Equal(2, sent.Count);
+        var toTeam = Assert.Single(sent, p => p.Contains("CS-QUIET"));
+        Assert.Contains(teamLead.Id.ToString(), toTeam);
+        Assert.DoesNotContain(otherLead.Id.ToString(), toTeam);
+        var toAll = Assert.Single(sent, p => p.Contains("CS-UNOWNED"));
+        Assert.Contains(teamLead.Id.ToString(), toAll);
+        Assert.Contains(otherLead.Id.ToString(), toAll);
+        Assert.DoesNotContain(sent, p => p.Contains("CS-ANSWERED"));
+
+        // Acknowledged: no new notice until a whole limit has passed again with no response
+        db.AuditLogs.Add(new SharedAuditLog { Id = Guid.NewGuid(), Action = Escalations.Acknowledged, EntityId = quiet.Id, DiffJson = """{"note":"Chasing","by":"Alex Kim"}""", OccurredAt = DateTimeOffset.UtcNow });
+        await db.SaveChangesAsync();
+        var acked = (await Escalations.ReadAsync(db, new EscalationThresholds(), DateTimeOffset.UtcNow, CancellationToken.None)).Single(i => i.Id == quiet.Id);
+        Assert.Equal(("Acknowledged", "Alex Kim", "Chasing"), (acked.State, acked.AcknowledgedBy, acked.AcknowledgementNote));
+        await Run();
+        Assert.Equal(2, (await Sent()).Count);
+        foreach (var row in await db.AuditLogs.Where(a => a.Action == Escalations.Acknowledged).ToListAsync()) row.OccurredAt = now.AddDays(-20);
+        foreach (var row in await db.AuditLogs.Where(a => a.Action == Escalations.LeadNotified).ToListAsync()) row.OccurredAt = now.AddDays(-21);
+        await db.SaveChangesAsync();
+        await Run();
+        Assert.Equal(2, (await Sent()).Count(p => p.Contains("CS-QUIET")));
+
+        // A reply by a person clears it; closing clears the other
+        journal.Add(Entry(quietId, "sam.lee", At(DateTimeOffset.UtcNow)));
+        unowned.State = "Closed";
+        await db.SaveChangesAsync();
+        await Run();
+        Assert.Empty(await Escalations.ReadAsync(db, new EscalationThresholds(), DateTimeOffset.UtcNow, CancellationToken.None));
+    }
+
+    // The queries against real PostgreSQL: the ids lists, the new case columns and the audit spell
+    [Fact]
+    public async Task Refresh_and_read_run_on_Postgres()
+    {
+        var name = $"samsync_esc_{Guid.NewGuid():N}";
+        var connection = new Npgsql.NpgsqlConnectionStringBuilder(TestEnvironment.Postgres) { Database = name, Pooling = false }.ConnectionString;
+        await Sql(TestEnvironment.Postgres, $"CREATE DATABASE {name}");
+        try
+        {
+            await Sql(connection, "CREATE EXTENSION citext");
+            await using var db = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(connection).Options);
+            await db.Database.EnsureCreatedAsync();
+            var now = DateTimeOffset.UtcNow;
+            var account = new SharedAccount { Id = Guid.NewGuid(), Name = "Contoso" };
+            var lead = new SharedUser { Id = Guid.NewGuid(), FullName = "Alex Kim", Email = "alex@example.test", AppRole = "Lead" };
+            var c = new SharedCase { Id = Guid.NewGuid(), AccountId = account.Id, CaseNumber = "CS1", Priority = "1 - Critical", ServicenowCaseId = new string('a', 32), OpenedAt = now.AddDays(-30) };
+            db.AddRange(account, lead, c);
+            db.AuditLogs.Add(new SharedAuditLog { Id = Guid.NewGuid(), Action = Escalations.Acknowledged, EntitySchema = "shared", EntityTable = "cases", EntityId = c.Id, DiffJson = """{"note":"On it","by":"Alex Kim"}""", OccurredAt = now.AddDays(-1) });
+            await db.SaveChangesAsync();
+
+            var reader = new FakeJournal(new CaseJournal([new(c.ServicenowCaseId!, "svc.flow", now.AddHours(-1))], new HashSet<string> { c.ServicenowCaseId! }, ["svc.flow"]));
+            Assert.Equal(1, await CaseResponses.RefreshAsync(db, reader, new EscalationThresholds(), now, CancellationToken.None));
+
+            await using var fresh = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(connection).Options);
+            var stored = await fresh.Cases.SingleAsync();
+            Assert.Null(stored.LastHumanResponseAt);
+            Assert.NotNull(stored.HumanResponseCheckedAt);
+            var item = Assert.Single(await Escalations.ReadAsync(fresh, new EscalationThresholds(), now, CancellationToken.None));
+            Assert.Equal(("Acknowledged", "On it"), (item.State, item.AcknowledgementNote));
+        }
+        finally
+        {
+            Npgsql.NpgsqlConnection.ClearAllPools();
+            await Sql(TestEnvironment.Postgres, $"DROP DATABASE IF EXISTS {name} WITH (FORCE)");
+        }
+    }
+
+    private static async Task Sql(string connection, string sql)
+    {
+        await using var conn = new Npgsql.NpgsqlConnection(connection);
+        await conn.OpenAsync();
+        await using var cmd = new Npgsql.NpgsqlCommand(sql, conn);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    private sealed class FakeJournal(CaseJournal journal) : ICaseJournalReader
+    {
+        public Task<CaseJournal> ReadAsync(PlatformDbContext db, IReadOnlyCollection<string> caseSysIds, DateTimeOffset since, CancellationToken ct) => Task.FromResult(journal);
+    }
+
+    private static object Entry(string caseSysId, string by, string on) => new
+    {
+        sys_id = new { value = Guid.NewGuid().ToString("N") },
+        element_id = new { value = caseSysId },
+        sys_created_by = new { value = by, display_value = by },
+        sys_created_on = new { value = on, display_value = on }
+    };
 }

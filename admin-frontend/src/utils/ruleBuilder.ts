@@ -33,11 +33,11 @@ const PROJECT_FIELDS: FieldDef[] = [
 ];
 const ESCALATION_FIELDS: FieldDef[] = [
   customer,
-  { key: 'kind', label: 'Item', kind: 'text', options: ['Case', 'HOT customer'] },
+  { key: 'kind', label: 'Item', kind: 'text', options: ['Case'] },
   { key: 'priority', label: 'Priority', kind: 'text' },
   { key: 'source', label: 'Platform', kind: 'text' },
   { key: 'owner', label: 'Owner name', kind: 'text' },
-  { key: 'daysIdle', label: 'Days without an update', kind: 'number' },
+  { key: 'daysIdle', label: 'Days without a response', kind: 'number' },
 ];
 
 // KEEP IN STEP: backend/SamSyncOrbit.SharedData/Automation/AppEvents.cs

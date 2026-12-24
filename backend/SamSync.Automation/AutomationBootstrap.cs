@@ -155,16 +155,16 @@ public static class AutomationBootstrap
             new PlatformAutomationRule
             {
                 Id = Guid.NewGuid(),
-                Name = "Stale Case & HOT Customer Escalation",
-                Description = "Tells the owner when an open case or HOT customer has had no update (caseStaleDays, hotNoteDays), then the Leads after escalateAfterDays more.",
+                Name = "Case Response Escalation",
+                Description = "Tells the Leads of the owner's team when an open ServiceNow case has had no response from a person within its limit (working hours by priority, half for HOT customers).",
                 TargetApp = "samsync",
                 JobKey = Escalations.JobKey,
                 TriggerType = "Schedule",
-                ScheduleIntervalMinutes = 1440,
+                ScheduleIntervalMinutes = 15,
                 ConditionsJson = JsonSerializer.Serialize(new EscalationThresholds(), JsonOptions),
                 ActionsJson = JsonSerializer.Serialize(new object[]
                 {
-                    new { type = "notify", label = "Notify the owner, then Leads", audience = "roles", roles = new[] { "Lead" }, deepLinkUrl = "/reporting?tab=escalations" }
+                    new { type = "notify", label = "Notify the Leads of the owner's team", audience = "roles", roles = new[] { "Lead" }, deepLinkUrl = "/reporting?tab=escalations" }
                 }, JsonOptions),
                 IsEnabled = true,
                 IsBuiltIn = true,

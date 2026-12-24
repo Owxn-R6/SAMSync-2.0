@@ -221,7 +221,7 @@ public sealed class DemoSharedReferenceTests(WebApplicationFactory<Program> fact
         var (liveName, demoName) = ($"live-{Guid.NewGuid():N}", $"demo-{Guid.NewGuid():N}");
         await using (var live = InMemory(liveName))
         {
-            live.AutomationRules.Add(new PlatformAutomationRule { Id = Guid.NewGuid(), JobKey = Escalations.JobKey, ConditionsJson = """{"caseStaleDays":30}""" });
+            live.AutomationRules.Add(new PlatformAutomationRule { Id = Guid.NewGuid(), JobKey = Escalations.JobKey, ConditionsJson = """{"p1Hours":30}""" });
             await live.SaveChangesAsync();
         }
         await using var app = factory.WithWebHostBuilder(b => b.ConfigureServices(services =>
@@ -237,7 +237,7 @@ public sealed class DemoSharedReferenceTests(WebApplicationFactory<Program> fact
         var res = await client.GetAsync("/api/reports/escalations");
 
         Assert.Equal(HttpStatusCode.OK, res.StatusCode);
-        Assert.Equal(30, (int)(await res.Content.ReadFromJsonAsync<JsonObject>())!["thresholds"]!["caseStaleDays"]!);
+        Assert.Equal(30, (double)(await res.Content.ReadFromJsonAsync<JsonObject>())!["thresholds"]!["p1Hours"]!);
     }
 
     [Fact]

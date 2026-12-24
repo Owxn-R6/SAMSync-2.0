@@ -20,6 +20,11 @@ describe('RuleBuilder', () => {
       scheduleIntervalMinutes: 1440, conditionsJson: '{}', actionsJson: '[]',
     } as AutomationRule;
     expect(render(rule)).toContain('actions are fixed');
+    // Issue #150: the response limits in working hours, with the defaults until set
+    const html = render({ ...rule, conditionsJson: '{"p1Hours":2,"automatedUsers":["svc.flow"]}' });
+    expect(html).toContain('id="rb-p1Hours" type="number" required="" min="0.25" max="2000" step="0.25" value="2"');
+    expect(html).toContain('id="rb-p2Hours" type="number" required="" min="0.25" max="2000" step="0.25" value="8.5"');
+    expect(html).toContain('value="svc.flow"');
     expect(render({ ...rule, conditionsJson: 'not json' })).toContain('Conditions (JSON)');
   });
 

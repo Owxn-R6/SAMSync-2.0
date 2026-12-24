@@ -27,9 +27,10 @@ public static class RulePreview
         // Built-in rules run by job key, whatever their actions say
         if (rule.IsBuiltIn && rule.JobKey == Escalations.JobKey)
         {
-            var (quiet, forOwners, forLeads) = await RuleRecords.EscalationsAsync(db, rule.ConditionsJson, DateTimeOffset.UtcNow, ct);
-            Add("escalations", $"{quiet.Count} quiet item(s): would tell owners about {forOwners.Count} and Leads about {forLeads.Count}.",
-                forOwners.Concat(forLeads).Select(i => $"{i.AccountName}: {i.Title} ({i.IdleDays} days, {i.OwnerName})").Distinct());
+            // From the responses already stored: a preview doesn't read ServiceNow
+            var (overdue, due) = await RuleRecords.EscalationsAsync(db, rule.ConditionsJson, DateTimeOffset.UtcNow, ct);
+            Add("escalations", $"{overdue.Count} case(s) past their limit: would tell the Leads about {due.Count}.",
+                due.Select(i => $"{i.AccountName}: {i.Title} ({i.HoursQuiet:0.#} of {i.LimitHours:0.#} working hours, {i.OwnerName})"));
             return steps;
         }
 
