@@ -100,7 +100,7 @@ function bandNews(before) {
   newsMap().forEach((now, n) => { const was = before.get(n), c = find(n); if (!was) return;
     if (was.band && now.band && was.band !== now.band) { const up = rank[now.band] > rank[was.band];
       news.push({ m: now.band === 'g' ? `${n} is back to green` : up ? `${n} is up to amber` : `${n} has dropped to ${now.band === 'a' ? 'amber' : 'red'}`, tone: up ? 'ok' : 'bad', c: n, ring: miniRing(c.th.score, now.band) }); }
-    if (now.hot && !was.hot) news.push({ m: `${n} has been made HOT in SAMSync`, tone: 'bad', c: n }); });
+    if (now.hot && !was.hot) news.push({ m: `${n} has been made HOT in Sync`, tone: 'bad', c: n }); });
   if (news.length < 3) { news.forEach(liveNews); return; }
   // A lot at once: one message, and each of them in the list
   news.forEach((x) => LIVE.log.unshift({ ...x, at: Date.now() })); LIVE.log.length = Math.min(LIVE.log.length, 12);

@@ -23,7 +23,7 @@ public sealed class AuthController(
 {
     /// <summary>What request-access always answers (issue #14). If the email already has an account, Sign In or Forgot Password still work.</summary>
     public const string AccessRequestReceived =
-        "Thanks. If this email doesn't already have access, SAMSync Admins have been asked to approve it. " +
+        "Thanks. If this email doesn't already have access, Sync Admins have been asked to approve it. " +
         "If you already have an account, use Sign In or Forgot password.";
     public sealed record LoginRequest(string Email, string Password, bool RememberMe = false);
     public sealed record ChangePasswordRequest(string CurrentPassword, string NewPassword);
@@ -546,7 +546,7 @@ public sealed class AuthController(
         {
             submitted = true,
             mailConnected = false,
-            message = "Automated reset emails are not connected yet. If an active account matches this email, SAMSync Admins have been alerted to issue a temporary password.",
+            message = "Automated reset emails are not connected yet. If an active account matches this email, Sync Admins have been alerted to issue a temporary password.",
         });
     }
 

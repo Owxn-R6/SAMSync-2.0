@@ -16,7 +16,7 @@ web
 
 ## Product Purpose
 
-**SAMSync 2.0** replaces the legacy Microsoft Power Platform workspace with a unified, internal-only Softcat web application and PostgreSQL-ready C#/.NET + React architecture. Success means SAM staff can open the app and immediately triage HOT escalations, expiring renewals, red/amber hosted servers, and active support cases—then drill directly into full-page editable workspaces with zero Power Apps delegation limits, zero broken Dataverse roles, and full enterprise security audit readiness.
+**Sync** (SAMSync 2.0 until December 2026) replaces the legacy Microsoft Power Platform workspace with a unified, internal-only Softcat web application and PostgreSQL-ready C#/.NET + React architecture. Success means SAM staff can open the app and immediately triage HOT escalations, expiring renewals, red/amber hosted servers, and active support cases—then drill directly into full-page editable workspaces with zero Power Apps delegation limits, zero broken Dataverse roles, and full enterprise security audit readiness.
 
 ## Positioning
 

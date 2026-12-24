@@ -240,7 +240,7 @@ export const ApiClientsPage: React.FC<ApiClientsPageProps> = ({ onToast }) => {
                 return (
                   <div key={appGroup} style={{ marginBottom: 14 }}>
                     <div style={{ fontSize: 12, fontWeight: 600, textTransform: 'uppercase', color: 'var(--muted)', marginBottom: 6 }}>
-                      {appGroup === 'samsync' ? 'SAMSync 2.0 Scopes' : appGroup === 'orbit' ? 'ORBIT Scopes' : 'Shared Platform Scopes'}
+                      {appGroup === 'samsync' ? 'Sync Scopes' : appGroup === 'orbit' ? 'ORBIT Scopes' : 'Shared Platform Scopes'}
                     </div>
                     <div className="table-wrap" style={{ border: '1px solid var(--border)', borderRadius: 8 }}>
                       <table>

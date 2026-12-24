@@ -27,12 +27,18 @@ describe('PlatformSwitcher', () => {
   }
 
   it('lists the admin console at the bottom for admins, in a new tab', () => {
-    expect(open('https://admin.example/')).toEqual(['SAMSync', 'ORBIT', 'Admin console']);
+    expect(open('https://admin.example/')).toEqual(['Sync', 'ORBIT', 'Admin console']);
     const link = container.querySelector<HTMLAnchorElement>('a[href="https://admin.example/"]')!;
     expect(link.target).toBe('_blank');
   });
 
   it('leaves it out for everyone else', () => {
-    expect(open(null)).toEqual(['SAMSync', 'ORBIT']);
+    expect(open(null)).toEqual(['Sync', 'ORBIT']);
+  });
+
+  it('says Sync on the logo and to a screen reader', () => {
+    open(null);
+    expect(container.querySelector('svg.brand-logo text')!.textContent).toBe('Sync');
+    expect(container.querySelector('button')!.getAttribute('aria-label')).toBe('Sync. Switch platform');
   });
 });

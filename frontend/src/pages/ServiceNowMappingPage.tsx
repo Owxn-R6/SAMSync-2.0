@@ -10,7 +10,7 @@ import { NEW_ACCOUNT_FROM_MAPPING, ServiceNowAccountMapping } from '../types';
 const mappingColumns: TableColumn<ServiceNowAccountMapping>[] = [
   { key: 'snName', label: 'ServiceNow Account Name', value: (m) => m.serviceNowAccountName },
   { key: 'snId', label: 'ServiceNow Account Number', value: (m) => m.serviceNowId },
-  { key: 'mapped', label: 'Mapped SAMSync Account', value: (m) => m.mappedAccountName ?? '' },
+  { key: 'mapped', label: 'Mapped Sync Account', value: (m) => m.mappedAccountName ?? '' },
   { key: 'status', label: 'Status', value: (m) => m.status },
   { key: 'lastSeen', label: 'Last Seen', value: (m) => m.lastSeen, type: 'date' },
 ];
@@ -48,14 +48,14 @@ export const ServiceNowMappingPage: React.FC = () => {
                     <td>
                       <select
                         className="select"
-                        aria-label={`SAMSync customer for ${m.serviceNowAccountName}`}
+                        aria-label={`Sync customer for ${m.serviceNowAccountName}`}
                         disabled={!can('mappings:write')}
                         value={m.mappedAccountId ?? ''}
                         onChange={(e) => {
                           const value = e.target.value;
                           if (
                             value === NEW_ACCOUNT_FROM_MAPPING &&
-                            !window.confirm(`Create a new SAMSync customer called "${m.serviceNowAccountName}"?`)
+                            !window.confirm(`Create a new Sync customer called "${m.serviceNowAccountName}"?`)
                           ) {
                             return;
                           }

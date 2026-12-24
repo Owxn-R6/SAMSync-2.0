@@ -60,7 +60,7 @@ const INITIAL_DEMO_NOTIFICATIONS: NotificationItem[] = [
     id: 'demo-ntf-1',
     sourceApp: 'samsync',
     eventType: 'samsync.admin.announcement',
-    title: 'Welcome to SAMSync 2.0 Notifications',
+    title: 'Welcome to Sync notifications',
     message: 'In-app notifications are live. Admins can push updates to specific users, roles, or the entire platform.',
     deepLinkUrl: '/',
     isRead: false,

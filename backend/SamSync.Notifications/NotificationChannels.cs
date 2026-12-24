@@ -345,7 +345,7 @@ public sealed class SmtpNotificationChannel(
 
             using var mail = new MailMessage(smtp.From, ctx.Recipient.Email)
             {
-                Subject = $"[SAMSync] {ctx.Notification.Title}",
+                Subject = $"[Sync] {ctx.Notification.Title}",
                 Body = ctx.EmailText ?? (string.IsNullOrWhiteSpace(ctx.Notification.DeepLinkUrl)
                     ? ctx.Notification.Message
                     : $"{ctx.Notification.Message}\n\nLink: {ctx.Notification.DeepLinkUrl}"),

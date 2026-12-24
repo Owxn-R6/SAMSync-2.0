@@ -81,7 +81,7 @@ public sealed class NotificationWebhookConnectorAdapter(OutboundUrlValidator url
 
         var validated = await UrlValidator.ValidateAsync(url, ct);
         using var http = Http.CreateClient(validated, TimeSpan.FromSeconds(15));
-        using var content = new StringContent(JsonSerializer.Serialize(new { text = "SAMSync test message" }), Encoding.UTF8, "application/json");
+        using var content = new StringContent(JsonSerializer.Serialize(new { text = "Sync test message" }), Encoding.UTF8, "application/json");
         using var response = await http.PostAsync(validated.Uri, content, ct);
         var status = (int)response.StatusCode;
         return response.IsSuccessStatusCode
@@ -122,7 +122,7 @@ public sealed class OutgoingWebhookConnectorAdapter(OutboundUrlValidator urlVali
 
         var validated = await UrlValidator.ValidateAsync(url, ct);
         using var http = Http.CreateClient(validated, Timeout);
-        using var request = SignedPost(validated.Uri, JsonSerializer.Serialize(new { test = true, text = "SAMSync test call" }), secret, DateTimeOffset.UtcNow);
+        using var request = SignedPost(validated.Uri, JsonSerializer.Serialize(new { test = true, text = "Sync test call" }), secret, DateTimeOffset.UtcNow);
         using var response = await http.SendAsync(request, ct);
         var status = (int)response.StatusCode;
         return response.IsSuccessStatusCode

@@ -96,7 +96,7 @@ See also [runbooks/connector-failure.md](runbooks/connector-failure.md).
 ## Chat alerts (Teams or Slack webhook)
 
 - **Needs:** the incoming webhook address. All of it is a secret.
-- **Test proves:** a "SAMSync test message" appears in the channel. Test posts for real, so pick the channel first.
+- **Test proves:** a "Sync test message" appears in the channel. Test posts for real, so pick the channel first.
 
 ## Azure OpenAI
 

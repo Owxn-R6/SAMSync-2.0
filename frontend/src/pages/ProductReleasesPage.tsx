@@ -74,7 +74,7 @@ export const ProductReleasesPage: React.FC = () => {
           ) : data === null ? (
             <Empty text="Loading products…" />
           ) : products.length === 0 ? (
-            <Empty text="No release notes synced yet. Open a product's release notes on docs.flexera.com and press Sync to SAMSync." />
+            <Empty text="No release notes synced yet. Open a product's release notes on docs.flexera.com and press Send to Sync." />
           ) : (
             <div className="table-wrap">
               <table className="data-table">

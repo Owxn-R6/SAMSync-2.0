@@ -1104,7 +1104,7 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast, curre
               <div>
                 <h2 className="card-title">Outbound to ServiceNow (not sent)</h2>
                 <p style={{ fontSize: 12, color: 'var(--muted)', margin: 0 }}>
-                  Sending is disabled. These are the requests SAMSync would make, kept for review. A new case with no
+                  Sending is disabled. These are the requests Sync would make, kept for review. A new case with no
                   assignment group of its own gets the first one in the ServiceNow cases dataset filter.
                 </p>
               </div>

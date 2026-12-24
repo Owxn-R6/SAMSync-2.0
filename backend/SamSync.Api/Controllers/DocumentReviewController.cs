@@ -168,7 +168,7 @@ public sealed class DocumentReviewController(IServiceProvider services) : Contro
         if (!User.IsInRole(Roles.Admin) && !User.IsInRole(Roles.Lead))
             return loaded with { Problem = StatusCode(StatusCodes.Status403Forbidden, new { error = "Only Leads and Admins can approve or return a document." }) };
         if (loaded.Actor is null)
-            return loaded with { Problem = StatusCode(StatusCodes.Status403Forbidden, new { error = "Your SAMSync user wasn't found." }) };
+            return loaded with { Problem = StatusCode(StatusCodes.Status403Forbidden, new { error = "Your Sync user wasn't found." }) };
         if (loaded.Doc!.ReviewStatus != InReview) return loaded with { Problem = Conflict(new { error = "The document isn't waiting for review." }) };
         if (loaded.Actor.Id == loaded.Doc.CreatedByUserId || loaded.Actor.Id == loaded.Doc.ReviewSubmittedByUserId)
             return loaded with { Problem = StatusCode(StatusCodes.Status403Forbidden, new { error = "You can't review your own document." }) };

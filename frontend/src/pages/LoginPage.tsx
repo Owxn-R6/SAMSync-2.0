@@ -138,7 +138,7 @@ export const LoginPage: React.FC = () => {
       }
       setForgotResult(
         body.message ||
-          'Automated reset emails are not connected yet. SAMSync Admins have been alerted to issue a temporary password.'
+          'Automated reset emails are not connected yet. Sync Admins have been alerted to issue a temporary password.'
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to submit password reset request.');
@@ -170,7 +170,7 @@ export const LoginPage: React.FC = () => {
       }
       setRequestResult(
         body.message ||
-          'Your access request has been submitted. SAMSync Admins have been alerted to approve or decline it.'
+          'Your access request has been submitted. Sync Admins have been alerted to approve or decline it.'
       );
       setReqName('');
       setReqEmail('');
@@ -189,16 +189,16 @@ export const LoginPage: React.FC = () => {
     : view === 'forgot'
       ? 'Reset your password'
       : view === 'request'
-        ? 'Request SAMSync access'
-        : 'Sign in to SAMSync';
+        ? 'Request Sync access'
+        : 'Sign in to Sync';
 
   const subtitleText = mustChangePassword
-    ? `Signed in as ${user?.email}. Choose a new personal password before entering the workspace. It works in SAMSync and ORBIT.`
+    ? `Signed in as ${user?.email}. Choose a new personal password before entering the workspace. It works in Sync and ORBIT.`
     : view === 'forgot'
       ? 'Enter your Softcat email address to alert an administrator for a temporary password reset.'
       : view === 'request'
-        ? 'Submit your details for an Admin to review and provision your SAMSync account.'
-        : 'Use your Softcat SAMSync credentials to access customer workspaces.';
+        ? 'Submit your details for an Admin to review and provision your Sync account.'
+        : 'Use your Softcat Sync credentials to access customer workspaces.';
 
   return (
     <div className="auth-shell">
@@ -397,7 +397,7 @@ export const LoginPage: React.FC = () => {
                 </form>
 
                 <div className="auth-footer">
-                  <span>Need access to SAMSync?</span>
+                  <span>Need access to Sync?</span>
                   <button
                     type="button"
                     className="auth-link-btn"
@@ -416,7 +416,7 @@ export const LoginPage: React.FC = () => {
                   </div>
                 ) : (
                   <div className="alert-info">
-                    Automated email delivery is not connected yet. Submitting alerts SAMSync Admins in the console so
+                    Automated email delivery is not connected yet. Submitting alerts Sync Admins in the console so
                     they can issue a temporary password for your account.
                   </div>
                 )}

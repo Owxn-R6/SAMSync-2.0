@@ -50,7 +50,7 @@ export const ChangeTemporaryPasswordPage: React.FC<ChangeTemporaryPasswordPagePr
             <strong style={{ fontSize: 16 }}>Choose your own password</strong>
           </div>
           <div style={{ fontSize: 12.5, opacity: 0.85 }}>
-            {email} is signed in with a temporary password. Choose a new one to carry on. It works for SAMSync and ORBIT too.
+            {email} is signed in with a temporary password. Choose a new one to carry on. It works for Sync and ORBIT too.
           </div>
         </div>
         <form className="login-card-body" onSubmit={(e) => void handleSubmit(e)}>

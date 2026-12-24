@@ -86,7 +86,7 @@ export const AutomationPage: React.FC<AutomationPageProps> = ({ onToast }) => {
       <div className="page-header">
         <div>
           <h1>Automation</h1>
-          <p>Rules and jobs for SAMSync and ORBIT: on a schedule, when something happens in the app, or run by hand.</p>
+          <p>Rules and jobs for Sync and ORBIT: on a schedule, when something happens in the app, or run by hand.</p>
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
           <button type="button" className="btn" onClick={() => void load()}>

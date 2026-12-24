@@ -133,7 +133,7 @@ public sealed class PostgresWork : ISavedWork, IOwnedTables
             return;
         }
         Guid account = One(db, both, "SELECT id FROM shared.accounts WHERE name = @n AND archived_at IS NULL", customer,
-            "SAMSync has no customer called " + customer + ", so nothing was saved.", "SAMSync has more than one customer called " + customer + ", so nothing was saved. Ask an admin to sort that out in SAMSync.");
+            "Sync has no customer called " + customer + ", so nothing was saved.", "Sync has more than one customer called " + customer + ", so nothing was saved. Ask an admin to sort that out in Sync.");
         var v = o.Value == null ? null : Json.Read(o.Value);
         Action<string, object[]> run = (sql, pairs) =>
         {
@@ -239,8 +239,8 @@ public sealed class PostgresWork : ISavedWork, IOwnedTables
             run("INSERT INTO shared.accounts (name, servicenow_account_id, created_by_user_id, updated_by_user_id) SELECT @c, @sn::text, @who, @who"
                 + " WHERE NOT EXISTS (SELECT 1 FROM shared.accounts WHERE name = @c AND archived_at IS NULL)", new object[] { "c", customer, "sn", s.Sn });
         Guid account = One(db, both, "SELECT id FROM shared.accounts WHERE name = @n AND archived_at IS NULL", customer,
-            "SAMSync has no customer called " + customer + ", so nothing was saved.", "SAMSync has more than one customer called " + customer + ", so nothing was saved. Ask an admin to sort that out in SAMSync.");
-        Func<string, string, Guid> person = (sql, name) => One(db, both, sql, name, "SAMSync has nobody called " + name + ", so nothing was saved.", "SAMSync has more than one " + name + ", so nothing was saved.");
+            "Sync has no customer called " + customer + ", so nothing was saved.", "Sync has more than one customer called " + customer + ", so nothing was saved. Ask an admin to sort that out in Sync.");
+        Func<string, string, Guid> person = (sql, name) => One(db, both, sql, name, "Sync has nobody called " + name + ", so nothing was saved.", "Sync has more than one " + name + ", so nothing was saved.");
         const string Active = "SELECT id FROM shared.users WHERE full_name = @n AND is_active AND archived_at IS NULL";
         // Marked as set by hand, so the ServiceNow sync leaves it alone from now on (owner decision, 22 Dec). "" clears it
         if (s.Am != null)
@@ -284,7 +284,7 @@ public sealed class PostgresWork : ISavedWork, IOwnedTables
         var fromIds = rows("SELECT identifier_type FROM shared.account_identifiers WHERE account_id = @a AND archived_at IS NULL AND mapping_status <> 'Ignored'", null)
             .Select(r => SamSyncCustomers.Platform(r[0] as string)).Where(x => x != null).ToList();
         var stuck = fromIds.Where(x => !want.Contains(x)).Distinct().ToList();
-        if (stuck.Count > 0) throw new NotShared(customer + "'s " + string.Join(" and ", stuck) + " comes from an ID kept in SAMSync, so nothing was saved. Change it on the account there.");
+        if (stuck.Count > 0) throw new NotShared(customer + "'s " + string.Join(" and ", stuck) + " comes from an ID kept in Sync, so nothing was saved. Change it on the account there.");
         // Without leave to read the connections, the feed doesn't count them either (Maybe in SamSyncCustomers.cs)
         var connected = !(bool)rows("SELECT COALESCE(has_table_privilege(to_regclass('shared.platform_connections'), 'SELECT'), false)", null)[0][0] ? new List<string>()
             : rows("SELECT platform_type FROM shared.platform_connections WHERE account_id = @a AND archived_at IS NULL", null).Select(r => SamSyncCustomers.Platform(r[0] as string)).Where(x => x != null).ToList();
@@ -296,7 +296,7 @@ public sealed class PostgresWork : ISavedWork, IOwnedTables
         foreach (var plat in want.Where(p => !have.Any(x => x.Plat == p) && !fromIds.Contains(p) && !connected.Contains(p)))
         {
             var product = products.FirstOrDefault(r => SamSyncCustomers.Platform((string)r[1]) == plat);
-            if (product == null) throw new NotShared("SAMSync has no product for " + plat + ", so nothing was saved.");
+            if (product == null) throw new NotShared("Sync has no product for " + plat + ", so nothing was saved.");
             rows("INSERT INTO shared.account_products (account_id, product_id, created_by_user_id, updated_by_user_id) VALUES (@a, @p, @who, @who)", c => c.Parameters.AddWithValue("p", (Guid)product[0]));
         }
     }

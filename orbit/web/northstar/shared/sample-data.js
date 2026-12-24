@@ -24,5 +24,5 @@ const SOURCES = [
   { n: 'Snow Atlas', c: '#3aa0ff', what: 'Inventory, connectors and licence positions for every customer.', state: 'a', k: [['1', 'customer'], ['1', 'needs attention']] },
   { n: 'Flexera', c: '#ff8a3d', what: 'Vendor cases, picked up from Flexera emails in Outlook.', state: 'g', k: [['1', 'waiting on you'], ['5 min', 'last read']] },
   { n: 'Aternity', c: '#20c4b5', what: 'Device experience: app crashes, slow boots, hardware health.', state: 'off', k: [['—', 'not connected'], ['108', 'data sets available']] },
-  { n: 'SAMSync', c: '#A06BFF', what: 'Project steps, sign-off and stage, plus two-way case updates.', state: 'off', k: [['—', 'coming with Azure'], ['2-way', 'sync']] },
+  { n: 'Sync', c: '#A06BFF', what: 'Project steps, sign-off and stage, plus two-way case updates.', state: 'off', k: [['—', 'coming with Azure'], ['2-way', 'sync']] },
 ];

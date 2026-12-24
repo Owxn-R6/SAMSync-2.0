@@ -150,7 +150,7 @@ public sealed class AdminInMemoryStore
                 Email = "marcus.sterling@example.com",
                 TeamName = "Commercial Renewal Desk",
                 RequestedRole = "CJT",
-                Justification = "Needs visibility into SAMSync renewal schedules and ORBIT QBR readiness.",
+                Justification = "Needs visibility into Sync renewal schedules and ORBIT QBR readiness.",
                 Status = "Pending",
                 CreatedAt = now.AddHours(-6),
                 UpdatedAt = now.AddHours(-6),
@@ -171,7 +171,7 @@ public sealed class AdminInMemoryStore
             {
                 Id = Guid.Parse("30000000-0000-0000-0000-000000000001"),
                 Name = "Platform Integration Client",
-                Description = "Service credentials for integrations across SAMSync & ORBIT",
+                Description = "Service credentials for integrations across Sync & ORBIT",
                 ClientId = "sam_cli_demo_int_001",
                 SecretPrefix = "sam_sec_demo_p",
                 SecretHash = dummySecretHash,
@@ -191,7 +191,7 @@ public sealed class AdminInMemoryStore
             {
                 AppKey = "samsync",
                 RoutePath = "/",
-                Title = "SAMSync Operations Hub",
+                Title = "Sync Operations Hub",
                 Description = "Daily customer operations, healthchecks, and renewal triage.",
                 CustomHtml = "<div style=\"background:var(--info-bg);border:1px solid var(--info-border);padding:10px 14px;border-radius:6px;\"><strong>Platform Notice:</strong> Shared admin governance is now managed via the Unified Admin Console.</div>",
                 UpdatedBy = "Sam Taylor",

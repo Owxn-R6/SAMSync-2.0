@@ -48,7 +48,7 @@ function lookFirst(list) {
 }
 // Why they're on the list: their biggest problem, or why SAMSync made them HOT. hot: HOT comes first
 function whyThem(c, hot) {
-  const h = hotOf(c), f = scored(c) && topFix(c.th), say = h && (h.why || 'Made HOT in SAMSync');
+  const h = hotOf(c), f = scored(c) && topFix(c.th), say = h && (h.why || 'Made HOT in Sync');
   if (h && (hot || !f)) return say;
   return f ? fixWrong(f, c.th) : scored(c) ? 'Nothing to fix' : inSetup(c) ? 'Being set up' : 'No health score yet';
 }

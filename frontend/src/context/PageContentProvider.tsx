@@ -18,7 +18,7 @@ const DEFAULT_CUSTOM_PAGES: CustomPage[] = [
     title: 'Team Announcements',
     description: 'Editable team announcements and operational reminders.',
     htmlContent: `<div style="background:var(--info-bg);border:1px solid var(--info-border);padding:14px 16px;border-radius:6px;margin-bottom:14px;">
-  <h3 style="margin:0 0 6px 0;color:var(--text);">Welcome to SAMSync Page Studio</h3>
+  <h3 style="margin:0 0 6px 0;color:var(--text);">Welcome to Sync Page Studio</h3>
   <p style="margin:0;color:var(--info-fg);">Admins can edit this page's HTML &amp; inline styles right inside the browser—no source code deployment needed. Executable &lt;script&gt; tags are automatically stripped for security audit compliance.</p>
 </div>
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;">
