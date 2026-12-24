@@ -428,6 +428,15 @@ public sealed class SharedCaseSummary
     public string? Error { get; set; }
 }
 
+/// <summary>Issue #484: a vendor case linked by hand to a customer case (db/095). Links from the Vendor Reference aren't stored.</summary>
+public sealed class SharedVendorCaseLink
+{
+    public Guid VendorCaseId { get; set; }
+    public Guid CustomerCaseId { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public Guid? CreatedByUserId { get; set; }
+}
+
 /// <summary>Issue #140: platform-wide settings in the live database, such as the live/demo data switch.</summary>
 public sealed class SharedAppSetting
 {
