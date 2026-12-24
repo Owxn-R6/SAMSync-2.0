@@ -516,6 +516,7 @@ public sealed class InMemoryCalendarService : ICalendarService
         foreach (var acc in _store.Accounts)
         {
             var setting = _settings.FirstOrDefault(s => s.RuleId == ruleId && s.AccountId == acc.Id);
+            var replaced = _events.Where(e => e.RuleId == ruleId && e.AccountId == acc.Id && e.Status == "Planned").Select(e => e.ScheduledDate).ToHashSet();
             _events.RemoveAll(e => e.RuleId == ruleId && e.AccountId == acc.Id && e.Status == "Planned");
 
             if (setting?.IsOmitted == true)
@@ -545,10 +546,10 @@ public sealed class InMemoryCalendarService : ICalendarService
             }
 
             active++;
-            var preservedIndices = _events
+            var kept = _events
                 .Where(e => e.RuleId == ruleId && e.AccountId == acc.Id && e.Status != "Planned")
-                .Select(e => e.OccurrenceIndex)
-                .ToHashSet();
+                .Select(e => e.ScheduledDate)
+                .ToList();
 
             var occurrences = CalendarScheduleCalculator.ComputeOccurrenceDates(
                 anchorDate,
@@ -562,7 +563,9 @@ public sealed class InMemoryCalendarService : ICalendarService
 
             foreach (var (occIdx, date) in occurrences)
             {
-                if (preservedIndices.Contains(occIdx)) continue;
+                if (CalendarScheduleCalculator.IsAlreadyThere(date, kept, rule.CadenceType, rule.CustomIntervalDays)) continue;
+                // KEEP IN STEP: PostgresCalendarRulePlanner
+                if (occIdx < 0 && date < today && !replaced.Contains(date)) continue;
                 _events.Add(new MemCalendarEvent
                 {
                     Id = Guid.NewGuid(),

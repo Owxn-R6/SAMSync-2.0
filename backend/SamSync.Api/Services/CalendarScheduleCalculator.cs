@@ -55,11 +55,7 @@ public static class CalendarScheduleCalculator
 
     public static DateOnly AddCadence(DateOnly baseDate, int index, string cadenceType, int? customIntervalDays)
     {
-        if (index <= 0)
-        {
-            return baseDate;
-        }
-
+        // A negative index counts back from the base date
         return cadenceType switch
         {
             "Quarterly" => baseDate.AddMonths(3 * index),
@@ -132,6 +128,28 @@ public static class CalendarScheduleCalculator
         // Counts steps, not results, only as a guard: an old anchor with a short interval needs many steps to reach the window.
         const int maxIterations = 100_000;
 
+        // The anchor is usually the day a licence ends, so this year's dates fall before it. A date somebody pinned is a start, so nothing goes before that.
+        if (!isCustomAnchor)
+        {
+            for (var index = -1; index > -maxIterations; index--)
+            {
+                var dt = AddCadence(baseDate, index, cadenceType, customIntervalDays);
+                if (dt < windowStart)
+                {
+                    break;
+                }
+                if (dt <= windowEnd)
+                {
+                    results.Add((index, dt));
+                }
+            }
+            results.Reverse();
+            if (results.Count > maxOccurrences)
+            {
+                results.RemoveRange(maxOccurrences, results.Count - maxOccurrences);
+            }
+        }
+
         for (var index = 0; index < maxIterations && results.Count < maxOccurrences; index++)
         {
             var dt = AddCadence(baseDate, index, cadenceType, customIntervalDays);
@@ -146,6 +164,16 @@ public static class CalendarScheduleCalculator
         }
 
         return results;
+    }
+
+    /// <summary>
+    /// Whether one of these meetings already is the one planned for this date: it falls less than half a step away.
+    /// Matched by date and not by number, because the numbers start again from the new end date each time a customer renews.
+    /// </summary>
+    public static bool IsAlreadyThere(DateOnly date, IEnumerable<DateOnly> meetings, string cadenceType, int? customIntervalDays)
+    {
+        var step = AddCadence(date, 1, cadenceType, customIntervalDays).DayNumber - date.DayNumber;
+        return meetings.Any(m => Math.Abs(m.DayNumber - date.DayNumber) * 2 < step);
     }
 
     public static string BuildEventTitle(string ruleName, string accountName) => $"{ruleName} — {accountName}";

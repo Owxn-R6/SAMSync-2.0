@@ -175,7 +175,8 @@ internal sealed class PostgresCalendarRulePlanner(PlatformDbContext db, Platform
                 today);
 
             // Always rebuild future unconfirmed Planned occurrences cleanly
-            db.CalendarEvents.RemoveRange(accEvents.Where(e => e.Status == "Planned"));
+            var replaced = accEvents.Where(e => e.Status == "Planned").ToList();
+            db.CalendarEvents.RemoveRange(replaced);
 
             if (anchor is not DateOnly anchorDate)
             {
@@ -184,10 +185,7 @@ internal sealed class PostgresCalendarRulePlanner(PlatformDbContext db, Platform
             }
 
             activeCount++;
-            var preservedIndices = accEvents
-                .Where(e => e.Status != "Planned")
-                .Select(e => e.OccurrenceIndex)
-                .ToHashSet();
+            var kept = accEvents.Where(e => e.Status != "Planned").Select(e => e.ScheduledDate).ToList();
 
             var occurrences = CalendarScheduleCalculator.ComputeOccurrenceDates(
                 anchorDate,
@@ -201,7 +199,9 @@ internal sealed class PostgresCalendarRulePlanner(PlatformDbContext db, Platform
 
             foreach (var (occIndex, date) in occurrences)
             {
-                if (preservedIndices.Contains(occIndex)) continue;
+                if (CalendarScheduleCalculator.IsAlreadyThere(date, kept, rule.CadenceType, rule.CustomIntervalDays)) continue;
+                // KEEP IN STEP: InMemoryCalendarService. Counting back never invents a missed meeting: one before today stays only if it was planned already
+                if (occIndex < 0 && date < today && !replaced.Any(e => e.ScheduledDate == date)) continue;
 
                 db.CalendarEvents.Add(new SamCalendarEvent
                 {

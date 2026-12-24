@@ -173,6 +173,84 @@ public sealed class CalendarSchedulingTests
     }
 
     [Fact]
+    public void Reviews_are_planned_before_the_licence_ends_too()
+    {
+        // Bug fix: with 11 months left the first QBR was two weeks before the end, and none came before it
+        var dates = CalendarScheduleCalculator.ComputeOccurrenceDates(
+            new DateOnly(2027, 12, 1), isCustomAnchor: false, -14, 0, "Quarterly", null, new DateOnly(2027, 1, 10), new DateOnly(2028, 3, 1));
+        Assert.Equal(
+            [(-3, new DateOnly(2027, 2, 17)), (-2, new DateOnly(2027, 5, 17)), (-1, new DateOnly(2027, 8, 17)), (0, new DateOnly(2027, 11, 17)), (1, new DateOnly(2028, 2, 17))],
+            dates);
+    }
+
+    [Fact]
+    public void A_deal_ending_after_the_window_still_has_reviews_inside_it()
+    {
+        var dates = CalendarScheduleCalculator.ComputeOccurrenceDates(
+            Today.AddYears(4), isCustomAnchor: false, 0, 0, "Quarterly", null, Today, Today.AddMonths(24));
+        Assert.InRange(dates.Count, 8, 9);
+        Assert.All(dates, d => Assert.InRange(d.Date, Today, Today.AddMonths(24)));
+        Assert.Equal(dates.Select(d => d.Date).Order(), dates.Select(d => d.Date));
+    }
+
+    [Theory]
+    [InlineData("2027-11-17", true)]
+    [InlineData("2027-12-20", true)] // moved by a month: still that quarter's
+    [InlineData("2027-08-17", false)]
+    [InlineData("2026-11-17", false)] // the same quarter, a year before
+    public void A_meeting_is_matched_by_its_date(string held, bool same) =>
+        Assert.Equal(same, CalendarScheduleCalculator.IsAlreadyThere(new DateOnly(2027, 11, 17), [DateOnly.Parse(held)], "Quarterly", null));
+
+    [Fact]
+    public async Task A_customer_who_renews_still_has_reviews_in_their_new_year()
+    {
+        // Bug fix: the numbers start again from the new end date, so last year's number 0 blocked this year's, and the quarters before it were never made
+        await using var db = NewDb();
+        var accountId = Guid.NewGuid();
+        db.Accounts.Add(new SharedAccount { Id = accountId, Name = "Contoso", IsActive = true });
+        var old = new SharedAccountRenewal { Id = Guid.NewGuid(), AccountId = accountId, StartDate = Today.AddDays(-355), EndDate = Today.AddDays(10) };
+        db.AccountRenewals.Add(old);
+        await db.SaveChangesAsync();
+        var service = new PostgresCalendarService(db);
+        var rule = await service.CreateRuleAsync(new UpsertCalendarRuleRequest
+        {
+            Name = "QBR", EventType = "QBR", CadenceType = "Quarterly", AnchorSource = "LicenseEndDate", OffsetDays = -14, HorizonMonths = 24
+        }, Actor);
+        var ruleId = Guid.Parse(rule.Rule.Id);
+        var first = await db.CalendarEvents.Where(e => e.RuleId == ruleId).OrderBy(e => e.ScheduledDate).FirstAsync();
+        Assert.Equal(Today.AddDays(-4), first.ScheduledDate);
+        first.Status = "Completed";
+        old.IsExpired = true;
+        db.AccountRenewals.Add(new SharedAccountRenewal { Id = Guid.NewGuid(), AccountId = accountId, StartDate = Today.AddDays(11), EndDate = Today.AddDays(10).AddYears(1) });
+        await db.SaveChangesAsync();
+
+        await service.SyncRuleEventsAsync(ruleId, Actor);
+        await service.SyncRuleEventsAsync(ruleId, Actor); // twice changes nothing
+
+        var after = await db.CalendarEvents.Where(e => e.RuleId == ruleId).OrderBy(e => e.ScheduledDate).ToListAsync();
+        Assert.Equal("Completed", after[0].Status);
+        Assert.All(after.Skip(1), e => Assert.Equal("Planned", e.Status));
+        var gaps = after.Zip(after.Skip(1), (a, b) => b.ScheduledDate.DayNumber - a.ScheduledDate.DayNumber).ToList();
+        Assert.All(gaps, g => Assert.InRange(g, 80, 100));
+    }
+
+    [Fact]
+    public async Task Counting_back_never_invents_a_missed_meeting()
+    {
+        await using var db = NewDb();
+        var accountId = Guid.NewGuid();
+        db.Accounts.Add(new SharedAccount { Id = accountId, Name = "Contoso", IsActive = true });
+        // A year before this renewal's date is 10 days ago
+        db.AccountProfiles.Add(new SamAccountProfile { AccountId = accountId, NextRenewalDate = Today.AddDays(-10).AddYears(1) });
+        await db.SaveChangesAsync();
+        await new PostgresCalendarService(db).CreateRuleAsync(new UpsertCalendarRuleRequest
+        {
+            Name = "Healthcheck", CadenceType = "Annual", AnchorSource = "RenewalDate", HorizonMonths = 24
+        }, Actor);
+        Assert.All(await db.CalendarEvents.ToListAsync(), e => Assert.True(e.ScheduledDate >= Today));
+    }
+
+    [Fact]
     public async Task Moving_a_planned_event_cascades_to_later_ones_and_pins_the_anchor()
     {
         await using var db = NewDb();
