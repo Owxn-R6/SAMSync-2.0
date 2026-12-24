@@ -385,8 +385,6 @@ export const RuleBuilder: React.FC<Props> = ({ rule, onClose, onSaved, onToast }
                     <select aria-label="Add action" value="" onChange={(e) => e.target.value && change({ actions: [...form.actions, { type: e.target.value }] })}>
                       <option value="">Add an action...</option>
                       {offeredActions(form).filter((type) => !has(type)).map((type) => <option key={type} value={type}>{ACTIONS[type].label}</option>)}
-                      {/* Owner decision (#21): shown so people know it is coming, never sent */}
-                      <option disabled>Raise or update a ServiceNow case (switched off for now)</option>
                     </select>
                   </>
                 )}

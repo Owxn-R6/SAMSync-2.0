@@ -8,7 +8,7 @@ public static class RuleValidation
     private static readonly string[] Roles = ["Admin", "Lead", "Consultant", "Support", "CJT", "ReadOnly"];
 
     /// <summary>Actions that change the record the rule fired for, so they need a trigger that has one (an app event).</summary>
-    public static readonly string[] RecordActions = ["create_task", "set_field", "add_note", "escalate", "flag_hot"];
+    public static readonly string[] RecordActions = ["create_task", "set_field", "add_note", "escalate", "flag_hot", "servicenow_case"];
 
     /// <summary>The case fields a rule may set, with the values each takes (null: an active user's id). KEEP IN STEP: CASE_FIELDS in admin-frontend/src/utils/ruleBuilder.ts.</summary>
     public static readonly IReadOnlyDictionary<string, string[]?> CaseFields = new Dictionary<string, string[]?>
@@ -71,8 +71,11 @@ public static class RuleValidation
                     if (Text(action, "message") is { Length: > 2000 }) return "The webhook message must be 2000 characters or fewer.";
                     break;
                 case "servicenow_case":
-                    // Owner decision (#21): framed in the builder, never sent
-                    return "ServiceNow actions are not available yet: sending to ServiceNow is switched off.";
+                    // Owner decision (#21): the request goes on the not sent list and is never sent from here
+                    if (Text(action, "title") is not { Length: > 0 and <= 160 }) return "The ServiceNow case needs a short description of 160 characters or fewer.";
+                    if (Text(action, "message") is { Length: > 4000 }) return "The ServiceNow case details must be 4000 characters or fewer.";
+                    if (Text(action, "priority") is { } priority && !CaseFields["priority"]!.Contains(priority)) return "The ServiceNow case priority must be P1, P2, P3 or P4.";
+                    break;
                 case "create_task":
                     if (Text(action, "title") is not { Length: > 0 and <= 200 }) return "The task needs a title of 200 characters or fewer.";
                     if (Text(action, "assignTo") is { } who && who != "owner" && !Guid.TryParse(who, out _)) return "Assign the task to the owner or a person.";

@@ -61,7 +61,8 @@ describe('RuleBuilder', () => {
     expect(html).toContain('Set a case field');
     expect(html).toContain('Raised by a rule');
     expect(html).toContain('The record&#x27;s owner');
-    // Framed only (#21): it can be seen but not picked
-    expect(html).toContain('<option disabled="">Raise or update a ServiceNow case');
+    // #292: offered to an event rule; it only ever goes on the not sent list (#21)
+    expect(html).toContain('>Raise or update a ServiceNow case (not sent)</option>');
+    expect(render({ ...rule, actionsJson: '[{"type":"servicenow_case","title":"Look"}]' })).toContain('Nothing is sent to ServiceNow');
   });
 });
