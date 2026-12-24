@@ -18,13 +18,14 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Npgsql;
 using SamSyncOrbit.SharedData;
 using SamSyncOrbit.SharedData.Entities;
 using Xunit;
 
 namespace Admin.Api.Tests;
 
-/// <summary>Issue #403: the Admin console import. Dry run writes nothing, apply is one audited batch, undo refuses changed records.</summary>
+/// <summary>Issue #403 and #487: the Admin console import. Dry run writes nothing, apply is one audited batch, undo refuses changed records.</summary>
 public sealed class BulkImportTests(WebApplicationFactory<Program> factory) : IClassFixture<WebApplicationFactory<Program>>
 {
     private static string _role = "Admin";
@@ -34,7 +35,8 @@ public sealed class BulkImportTests(WebApplicationFactory<Program> factory) : IC
 
     private PlatformDbContext Db() => new(new DbContextOptionsBuilder<PlatformDbContext>().UseInMemoryDatabase(_dbName).Options);
 
-    private HttpClient Client(string role = "Admin")
+    /// <param name="postgres">A real database to use instead of the in-memory one.</param>
+    private HttpClient Client(string role = "Admin", string? postgres = null)
     {
         _role = role;
         var name = _dbName;
@@ -47,7 +49,8 @@ public sealed class BulkImportTests(WebApplicationFactory<Program> factory) : IC
                 foreach (var d in services.Where(d => d.ServiceType == typeof(IHostedService) || d.ServiceType == typeof(PlatformDbContext)
                              || (d.ServiceType.IsGenericType && d.ServiceType.GenericTypeArguments.Contains(typeof(PlatformDbContext)))).ToList())
                     services.Remove(d);
-                services.AddDbContext<PlatformDbContext>(o => o.UseInMemoryDatabase(name));
+                if (postgres is null) services.AddDbContext<PlatformDbContext>(o => o.UseInMemoryDatabase(name));
+                else services.AddDbContext<PlatformDbContext>(o => o.UseSharedPostgres(postgres));
                 services.AddTransient<RoleAuthHandler>();
                 services.PostConfigure<AuthenticationOptions>(o =>
                 {
@@ -295,6 +298,178 @@ public sealed class BulkImportTests(WebApplicationFactory<Program> factory) : IC
         Assert.Equal(HttpStatusCode.OK, res.StatusCode);
         await using var db = Db();
         Assert.True(await db.Accounts.AnyAsync(a => a.Name == "<img src=x onerror=alert(1)>"));
+    }
+
+    // ------------------------------------------------------------ issue #487: more fields, lookups, suggestions
+
+    [Fact]
+    public void Power_platform_headers_are_suggested_by_name_and_its_system_columns_left_out()
+    {
+        var map = BulkImport.AutoMap(BulkImport.FindType("customers")!,
+            ["(Do Not Modify) Account", "(Do Not Modify) Row Checksum", "cr4f2_accountname", "Managed Service Tier", "Managed Service", "Platform Location", "Created On"]);
+        Assert.Equal(new Dictionary<string, string>
+        {
+            ["cr4f2_accountname"] = "name",
+            ["Managed Service Tier"] = "managedServiceType",
+            ["Managed Service"] = "managedService",
+            ["Platform Location"] = "platformLocation",
+        }, map);
+    }
+
+    [Fact]
+    public async Task Tasks_products_and_projects_resolve_people_projects_and_products_and_report_each_bad_row()
+    {
+        await SeedAsync();
+        var jo = Guid.NewGuid();
+        await using (var db = Db())
+        {
+            db.Users.Add(new SharedUser { Id = jo, FullName = "Jo Park", Email = "jo.park@example.com" });
+            db.ConsultancyProjects.Add(new SamConsultancyProject { Id = Guid.NewGuid(), AccountId = Contoso, ProjectName = "Migration 2026" });
+            db.Products.Add(new SharedProduct { Id = Guid.NewGuid(), ProductName = "Snow Atlas Core" });
+            await db.SaveChangesAsync();
+        }
+        var client = Client();
+
+        var tasks = "Account Name,Project,Task,Task Status,Hours,Assigned To,Booked\n"
+            + "Contoso,Migration 2026,Kick-off,In Progress,4,jo.park@example.com,2026-01-15\n"
+            + "Contoso,Migration 2026,Wrap-up,Done,2,Nobody Known,\n"
+            + "Contoso,No Such Project,Scoping call,New,1,,\n";
+        var body = (await (await client.PostAsync("/api/bulk-import/preview", Csv("tasks", tasks))).Content.ReadFromJsonAsync<JsonObject>())!;
+        Assert.Equal(7, body["mapping"]!.AsObject().Count);
+        var rows = body["rows"]!.AsArray();
+        Assert.Equal("create", (string)rows[0]!["action"]!);
+        Assert.Equal("Jo Park", (string)rows[0]!["changes"]!["assignedTo"]!["to"]!);
+        var second = rows[1]!["errors"]!.AsArray().Select(e => (string)e!).ToList();
+        Assert.Contains(second, e => e.StartsWith("Assigned to: no Sync user is called Nobody Known."));
+        Assert.Contains(second, e => e.StartsWith("Status must be one of"));
+        Assert.Equal("Contoso has no consultancy project called No Such Project.", (string)rows[2]!["errors"]![0]!);
+
+        var res = await client.PostAsync("/api/bulk-import/apply", Csv("tasks", "Account Name,Project,Task,Task Status,Hours,Assigned To,Booked\n"
+            + "Contoso,Migration 2026,Kick-off,In Progress,4,Jo Park,2026-01-15\n"));
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        await using (var db = Db())
+        {
+            var task = await db.ConsultancyTasks.SingleAsync();
+            var project = await db.ConsultancyProjects.SingleAsync();
+            Assert.Equal(("Kick-off", "In Progress", 4, jo, project.Id), (task.TaskName, task.StatusCode, task.EstimatedHours, task.AssignedUserId!.Value, task.ProjectId!.Value));
+        }
+
+        rows = (await (await client.PostAsync("/api/bulk-import/preview",
+            Csv("products", "Customer,Product Name,Order Number,Aggregation Test,Portal Test\nContoso,snow atlas core,ORD-1,yes,no\nContoso,Unknown Thing,,,\n"))).Content.ReadFromJsonAsync<JsonObject>())!["rows"]!.AsArray();
+        Assert.Equal(("create", "Contoso: Snow Atlas Core"), ((string)rows[0]!["action"]!, (string)rows[0]!["key"]!));
+        Assert.Equal("No product called Unknown Thing is in the product catalogue.", (string)rows[1]!["errors"]![0]!);
+
+        // The project form's own rules (issue #410) now apply to imported projects too
+        rows = (await (await client.PostAsync("/api/bulk-import/preview",
+            Csv("consultancy", "Customer,Project name,Status,Consultant\nContoso,Healthcheck 2026,Blocked,Jo Park\nContoso,Upgrade 2026,New,JO PARK\n"))).Content.ReadFromJsonAsync<JsonObject>())!["rows"]!.AsArray();
+        Assert.StartsWith("Status must be one of", (string)rows[0]!["errors"]![0]!);
+        Assert.Equal("Jo Park", (string)rows[1]!["changes"]!["consultant"]!["to"]!);
+    }
+
+    [Fact]
+    public async Task A_power_platform_customer_export_maps_fourteen_fields_and_saves_and_undoes_them_on_real_postgres()
+    {
+        var server = TestEnvironment.Postgres;
+        var dbName = $"import_test_{Guid.NewGuid():N}";
+        var connection = new NpgsqlConnectionStringBuilder(server) { Database = dbName, Pooling = false }.ConnectionString;
+        await PgExecute(server, $"CREATE DATABASE {dbName}");
+        try
+        {
+            // The same scripts, in the same order, as db/apply-db.ps1 runs (see DbScriptsSchemaTests)
+            var skipped = new[] { "003_seed_dev_data.sql", "007_orbit_seed_demo.sql", "014_password_rules_everyone_rechooses.sql" };
+            foreach (var script in Directory.GetFiles(Path.Combine(RepositoryRoot(), "db"), "*.sql")
+                         .Where(f => char.IsAsciiDigit(Path.GetFileName(f)[0]) && !skipped.Contains(Path.GetFileName(f))).Order(StringComparer.Ordinal))
+                await PgExecute(connection, await File.ReadAllTextAsync(script));
+
+            Guid robin = Guid.NewGuid(), kim = Guid.NewGuid(), northwind = Guid.NewGuid();
+            PlatformDbContext Pg() => new(new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(connection).Options);
+            await using (var db = Pg())
+            {
+                db.Users.Add(new SharedUser { Id = AdminDemoAuthHandler.DemoAdminId, FullName = "Test Admin", Email = "admin@example.com", AppRole = "Admin" });
+                db.Users.Add(new SharedUser { Id = robin, FullName = "Robin Vale", Email = "robin.vale@example.com", AppRole = "CJT" });
+                db.LookupCatalog.Add(new SamLookupItem { Id = kim, Category = SamSync.Api.Models.AccountFieldOptions.IntelligenceAnalystCategory, Code = "kim_ash", DisplayName = "Kim Ash" });
+                db.Accounts.Add(new SharedAccount { Id = northwind, Name = "Northwind Traders", ServicenowAccountId = "SN-NW-1" });
+                await db.SaveChangesAsync();
+            }
+
+            // Made-up records, laid out like a Dataverse "Export to Excel" of accounts
+            const string header = "(Do Not Modify) Account,(Do Not Modify) Row Checksum,Account Name,ServiceNow ID,Owner,Customer Type,Platform,Platform Location,"
+                + "Managed Service,Managed Service Tier,Device Count,Next Renewal,Intelligence Analyst,CJT Contact,Vendors,Billing Schedule,Created On\n";
+            var good = $"{Guid.NewGuid()},aGVsbG8=,Northwind Traders,SN-NW-1,Sam Field,Platform,Snow Atlas,UK South,Yes,Tier 1,1200,2027-03-31,Kim Ash,robin.vale@example.com,\"Microsoft, Adobe\",1 Year,2024-05-01T09:00:00Z\n"
+                + $"{Guid.NewGuid()},d29ybGQ=,Tailspin Toys,SN-TT-2,Ari Lake,Intelligence,Flexera One,,No,,350,31/12/2026,,Robin Vale,Oracle,3 Years,2024-06-01T09:00:00Z\n";
+            var bad = $"{Guid.NewGuid()},Zm9v,Fourth Coffee,SN-FC-3,,Retail,Snow Atlas,Local,No,,-5,,Lee Nobody,Nobody Known,,,2024-07-01T09:00:00Z\n";
+            var client = Client(postgres: connection);
+
+            var body = (await (await client.PostAsync("/api/bulk-import/preview", Csv("customers", header + good + bad))).Content.ReadFromJsonAsync<JsonObject>())!;
+            var mapping = body["mapping"]!.AsObject();
+            Assert.Equal(14, mapping.Count);
+            Assert.Equal("managedServiceType", (string)mapping["Managed Service Tier"]!);
+            Assert.False(mapping.ContainsKey("(Do Not Modify) Account"));
+            Assert.False(mapping.ContainsKey("Created On"));
+            var rows = body["rows"]!.AsArray();
+            Assert.Equal(["update", "create", "error"], rows.Select(r => (string)r!["action"]!));
+            Assert.Equal("Robin Vale", (string)rows[0]!["changes"]!["cjtContact"]!["to"]!);
+            Assert.Equal("Kim Ash", (string)rows[0]!["changes"]!["intelligenceAnalyst"]!["to"]!);
+            var errors = rows[2]!["errors"]!.AsArray().Select(e => (string)e!).ToList();
+            Assert.Contains("Intelligence analyst: Lee Nobody isn't on the intelligence analyst list.", errors);
+            Assert.Contains(errors, e => e.StartsWith("CJT contact: no Sync user is called Nobody Known."));
+            Assert.Contains(errors, e => e.StartsWith("Platform location for Snow Atlas must be one of"));
+            Assert.Contains(errors, e => e.StartsWith("Customer type must be one of"));
+            Assert.Contains("Device count must be a whole number.", errors);
+
+            var res = await client.PostAsync("/api/bulk-import/apply", Csv("customers", header + good));
+            Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+            var batchId = (Guid)(await res.Content.ReadFromJsonAsync<JsonObject>())!["batchId"]!;
+            await using (var db = Pg())
+            {
+                var platforms = await db.LookupCatalog.Where(l => l.Category == "Platform" || l.Category == "PlatformLocation").ToDictionaryAsync(l => l.DisplayName, l => l.Id);
+                var nw = await db.Accounts.SingleAsync(a => a.Id == northwind);
+                Assert.Equal(("Sam Field", "1 Year"), (nw.AccountManager, nw.BillingSchedule));
+                Assert.NotNull(nw.AccountManagerSetLocallyAt);
+                var p = await db.AccountProfiles.SingleAsync(x => x.AccountId == northwind);
+                Assert.Equal((platforms["Snow Atlas"], platforms["UK South"], true, "Tier 1", 1200, new DateOnly(2027, 3, 31), kim, robin),
+                    (p.PlatformLookupId!.Value, p.PlatformLocationLookupId!.Value, p.IsManagedService, p.ManagedServiceType, p.DeviceCount!.Value, p.NextRenewalDate!.Value, p.IntelAnalystLookupId!.Value, p.CjtContactUserId!.Value));
+                Assert.Equal(["Microsoft", "Adobe"], JsonSerializer.Deserialize<string[]>(p.IntelVendorsJson)!);
+                Assert.NotNull(p.DeviceCountSetAt);
+
+                var tt = await db.Accounts.SingleAsync(a => a.Name == "Tailspin Toys");
+                var tp = await db.AccountProfiles.SingleAsync(x => x.AccountId == tt.Id);
+                Assert.Equal(("SN-TT-2", "Intelligence", platforms["Flexera One"], 350, new DateOnly(2026, 12, 31), robin),
+                    (tt.ServicenowAccountId, tp.CustomerType, tp.PlatformLookupId!.Value, tp.DeviceCount!.Value, tp.NextRenewalDate!.Value, tp.CjtContactUserId!.Value));
+            }
+
+            // Postgres gives the vendor list back as ["Microsoft", "Adobe"]: still the batch's own value, so the undo goes ahead
+            Assert.Equal(HttpStatusCode.OK, (await client.PostAsync($"/api/bulk-import/batches/{batchId}/undo", null)).StatusCode);
+            await using (var db = Pg())
+            {
+                var nw = await db.Accounts.SingleAsync(a => a.Id == northwind);
+                Assert.Equal((null, null, null), (nw.AccountManager, nw.BillingSchedule, nw.AccountManagerSetLocallyAt));
+                var p = await db.AccountProfiles.SingleAsync(x => x.AccountId == northwind);
+                Assert.Equal((null, false, null, null, null), (p.PlatformLookupId, p.IsManagedService, p.DeviceCount, p.CjtContactUserId, p.DeviceCountSetAt));
+                Assert.Empty(JsonSerializer.Deserialize<string[]>(p.IntelVendorsJson)!);
+                Assert.NotNull((await db.Accounts.SingleAsync(a => a.Name == "Tailspin Toys")).ArchivedAt);
+            }
+        }
+        finally
+        {
+            NpgsqlConnection.ClearAllPools();
+            await PgExecute(server, $"DROP DATABASE IF EXISTS {dbName} WITH (FORCE)");
+        }
+    }
+
+    private static async Task PgExecute(string connection, string sql)
+    {
+        await using var conn = new NpgsqlConnection(connection);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    private static string RepositoryRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "db"))) dir = dir.Parent;
+        return dir?.FullName ?? throw new DirectoryNotFoundException("Could not find the repository root (a folder with db/).");
     }
 
     private static byte[] Xlsx()
