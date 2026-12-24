@@ -5,17 +5,16 @@ namespace SamSync.Api.Tests;
 
 /// <summary>
 /// Issue #439: db/074 backfills "Raised via" from what is already stored, in CaseOrigin.ForServiceNow's order, and leaves
-/// Unknown when the data can't tell. Runs where SAMSYNC_TEST_PG names a throwaway server (CI does); without it this passes having checked nothing.
+/// Unknown when the data can't tell. Runs where SAMSYNC_TEST_PG names a throwaway server (CI does); without it the test fails and says how to start one.
 /// </summary>
 [Collection("Real PostgreSQL")]
 public sealed class CaseRaisedViaScriptTests
 {
-    private static readonly string? Server = Environment.GetEnvironmentVariable("SAMSYNC_TEST_PG");
+    private static string Server => TestEnvironment.Postgres;
 
     [Fact]
     public async Task Script_074_backfills_raised_via_without_guessing()
     {
-        if (Server is null) return;
         var name = $"samsync_test_{Guid.NewGuid():N}";
         var connection = new NpgsqlConnectionStringBuilder(Server) { Database = name, Pooling = false }.ConnectionString;
         await Execute(Server, $"CREATE DATABASE {name}");

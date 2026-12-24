@@ -16,7 +16,7 @@ This copy uses made-up data only. ORBIT has no connection forms or keys of its o
 | `web` | The pages. Each team has its own folder in `web/northstar/teams` |
 | `open-code` | Opens one team's code, or everyone's, in Visual Studio Code |
 | `tests/Orbit.Tests` | Every check, on throwaway data |
-| `tests/ask-rules.test.js` | What the Ask box understands. `build.ps1` runs it when Node.js is installed |
+| `tests/ask-rules.test.js` | What the Ask box understands. `build.ps1` runs it, and stops if Node.js isn't installed |
 | `tests/service-score.test.js` | SAM Intelligence's service score, and what a customer can see in a workshop. Run the same way |
 | `tests/team-day.test.js` | SAM Technical's Team Day: every sum behind it, and every slide for every period. Run the same way |
 | `tests/raise-case.test.js` | The words in every case ORBIT writes, that none says how a customer scores, and the Ready to raise list. Run the same way |
@@ -42,7 +42,7 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 
 The build stops on any warning, including .NET's full set of security checks.
 
-GitHub runs the same build on every change (`.github/workflows/orbit-build.yml`, at the top of the repository), then packs the container (`Dockerfile`). The database tests need a PostgreSQL to use: see the top of `tests/Orbit.Tests/PostgresTests.cs`. To see the Azure version on a PC, run `tools/Orbit.DevServer` with an email address at the end.
+GitHub runs the same build on every change (`.github/workflows/orbit-build.yml`, at the top of the repository), then packs the container (`Dockerfile`). The database tests need a PostgreSQL to use and fail without one: run `../scripts/test-env.ps1` first (see `../docs/testing.md`). To see the Azure version on a PC, run `tools/Orbit.DevServer` with an email address at the end.
 
 To put it in Azure, see `AZURE.md`.
 

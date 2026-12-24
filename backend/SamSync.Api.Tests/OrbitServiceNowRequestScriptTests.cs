@@ -13,13 +13,12 @@ namespace SamSync.Api.Tests;
 /// <summary>
 /// Issue #21: db/069's platform.record_orbit_servicenow_request, shared with SAMSync since db/070, (one request per problem until its case has closed, names turned
 /// into ServiceNow ids only when there is exactly one match, never sendable) and who may touch the automatic raising settings.
-/// Runs against the tables the db scripts make, where SAMSYNC_TEST_PG names a throwaway server (CI does); without it this passes
-/// having checked nothing.
+/// Runs against the tables the db scripts make, where SAMSYNC_TEST_PG names a throwaway server (CI does); without it the test fails and says how to start one.
 /// </summary>
 [Collection("Real PostgreSQL")]   // one at a time: roles belong to the whole server, so parallel db scripts race to create them
 public sealed class OrbitServiceNowRequestScriptTests
 {
-    private static readonly string? Server = Environment.GetEnvironmentVariable("SAMSYNC_TEST_PG");
+    private static string Server => TestEnvironment.Postgres;
     private const string AlphaId = "a0000000000000000000000000000001", GroupId = "b0000000000000000000000000000001", PersonId = "c0000000000000000000000000000001",
         ContactId = "d0000000000000000000000000000001", CaseId = "e0000000000000000000000000000001";
 
@@ -155,7 +154,6 @@ public sealed class OrbitServiceNowRequestScriptTests
 
     private static async Task WithDatabase(Func<string, Task> test)
     {
-        if (Server is null) return;
         var name = $"samsync_test_{Guid.NewGuid():N}";
         var connection = new NpgsqlConnectionStringBuilder(Server) { Database = name, Pooling = false }.ConnectionString;
         await Execute(Server, $"CREATE DATABASE {name}");

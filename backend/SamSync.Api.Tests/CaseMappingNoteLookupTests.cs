@@ -11,11 +11,11 @@ namespace SamSync.Api.Tests;
 
 /// <summary>
 /// Issue #34: the case, mapping and note lists look up only the names they show, not whole tables. The same checks run
-/// on the in-memory provider and, where SAMSYNC_TEST_PG is set, on real PostgreSQL (where the id lists become = ANY).
+/// on the in-memory provider and, with SAMSYNC_TEST_PG (required), on real PostgreSQL (where the id lists become = ANY).
 /// </summary>
 public sealed class CaseMappingNoteLookupTests
 {
-    private static readonly string? Server = Environment.GetEnvironmentVariable("SAMSYNC_TEST_PG");
+    private static string Server => TestEnvironment.Postgres;
 
     [Fact]
     public async Task Lists_show_the_right_names_in_memory()
@@ -28,7 +28,6 @@ public sealed class CaseMappingNoteLookupTests
     [Fact]
     public async Task Lists_show_the_right_names_and_ServiceNow_requests_stay_unsent_on_postgres()
     {
-        if (Server is null) return;
         var name = $"samsync_test_{Guid.NewGuid():N}";
         var connection = new NpgsqlConnectionStringBuilder(Server) { Database = name, Pooling = false }.ConnectionString;
         await Execute(Server, $"CREATE DATABASE {name}");

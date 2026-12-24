@@ -140,16 +140,12 @@ public sealed class AdversarialSessionTests
     /// <summary>
     /// Twelve wrong guesses sent at the same moment are all counted, so the account locks at five.
     /// Needs PostgreSQL (the in-memory database can't run the single-statement count): set SAMSYNC_TEST_PG to a server's
-    /// connection string, e.g. Host=localhost;Port=5433;Username=postgres. It makes and drops its own database. Skipped otherwise.
+    /// connection string, e.g. Host=localhost;Port=5433;Username=postgres. It makes and drops its own database. Fails without it.
     /// </summary>
     [Fact]
     public async Task Guesses_at_the_same_moment_still_lock_the_account_at_five()
     {
-        var server = Environment.GetEnvironmentVariable("SAMSYNC_TEST_PG");
-        if (string.IsNullOrWhiteSpace(server))
-        {
-            return;
-        }
+        var server = TestEnvironment.Postgres;
 
         var dbName = $"samsync_lockout_{Guid.NewGuid():N}";
         await using (var admin = new Npgsql.NpgsqlConnection(server))

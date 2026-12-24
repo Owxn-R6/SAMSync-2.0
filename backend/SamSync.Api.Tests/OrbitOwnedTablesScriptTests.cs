@@ -7,17 +7,16 @@ namespace SamSync.Api.Tests;
 /// <summary>
 /// Issue #24, ORBIT audit F1: db/060 copies ORBIT's own per-customer work out of its JSON document into tables keyed by account,
 /// and SAMSync reads ORBIT's health by account id, so a rename keeps it. Runs where SAMSYNC_TEST_PG names a throwaway server (CI does);
-/// without it this passes having checked nothing.
+/// without it the test fails and says how to start one.
 /// </summary>
 [Collection("Real PostgreSQL")]   // one at a time: roles belong to the whole server, so parallel db scripts race to create them
 public sealed class OrbitOwnedTablesScriptTests
 {
-    private static readonly string? Server = Environment.GetEnvironmentVariable("SAMSYNC_TEST_PG");
+    private static string Server => TestEnvironment.Postgres;
 
     [Fact]
     public async Task Script_060_copies_by_account_once_and_the_views_follow_a_rename()
     {
-        if (Server is null) return;
         var name = $"samsync_test_{Guid.NewGuid():N}";
         var connection = new NpgsqlConnectionStringBuilder(Server) { Database = name, Pooling = false }.ConnectionString;
         await Execute(Server, $"CREATE DATABASE {name}");

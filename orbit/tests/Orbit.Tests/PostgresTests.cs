@@ -1,6 +1,6 @@
 // Checks ORBIT next to SAMSync: the shared sign-in, and saving in the shared PostgreSQL database. Needs a real PostgreSQL to talk to, for testing only:
 //   $env:ORBIT_TEST_PG = 'Host=localhost;Port=5433;Username=postgres'
-// Without that setting these are skipped, and the result says so. They make their own database with a random name, and delete it afterwards. Never point this at a shared one
+// Without that setting they fail and say how to start one (../scripts/test-env.ps1). They make their own database with a random name, and delete it afterwards. Never point this at a shared one
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -59,10 +59,10 @@ INSERT INTO shared.app_settings (key, value) VALUES ('data_mode', 'live');";
         return body + "." + b64(HMACSHA256.HashData(legacy ? Encoding.UTF8.GetBytes(key) : HKDF.DeriveKey(HashAlgorithmName.SHA256, Encoding.UTF8.GetBytes(key), 32, info: Encoding.UTF8.GetBytes("samsync:session:v1")), Encoding.UTF8.GetBytes(body)));
     }
 
-    // Returns false when there's no PostgreSQL to test with
-    public static bool Run()
+    public static void Run()
     {
-        string server = Environment.GetEnvironmentVariable("ORBIT_TEST_PG"); if (string.IsNullOrWhiteSpace(server)) return false;
+        string server = Environment.GetEnvironmentVariable("ORBIT_TEST_PG");
+        if (string.IsNullOrWhiteSpace(server)) { Section("PostgreSQL"); Check("ORBIT_TEST_PG names a throwaway PostgreSQL to test with. Run ./scripts/test-env.ps1 from the repository root to start one and set it", false); return; }
         string name = "orbit_test_" + Guid.NewGuid().ToString("N"), login = name + "_app";
         using (var all = NpgsqlDataSource.Create(server))
         {
@@ -81,7 +81,6 @@ INSERT INTO shared.app_settings (key, value) VALUES ('data_mode', 'live');";
             }
             finally { NpgsqlConnection.ClearAllPools(); Do(all, "DROP DATABASE " + name + " WITH (FORCE)"); Do(all, "DROP ROLE " + login); }
         }
-        return true;
     }
 
     // Issue #140: the admin console's live/demo switch. Unreadable, unknown, or demo with no demo database: ORBIT shows nothing

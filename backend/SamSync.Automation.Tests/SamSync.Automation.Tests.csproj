@@ -20,4 +20,8 @@
     <ProjectReference Include="..\SamSync.Automation\SamSync.Automation.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="..\TestSupport\TestEnvironment.cs" Link="TestEnvironment.cs" />
+  </ItemGroup>
+
 </Project>

@@ -55,7 +55,8 @@ On Windows, use `npm.cmd` if PowerShell blocks `npm.ps1`.
 ## Tests and checks
 
 ```powershell
-dotnet test SamSync.sln            # all backend tests (no database needed)
+./scripts/test-env.ps1              # a throwaway PostgreSQL and a browser for the tests that need them (see docs/testing.md)
+dotnet test SamSync.sln            # all backend tests: the real-database ones fail without the line above
 
 cd frontend                        # the same commands work in admin-frontend
 npm.cmd run lint

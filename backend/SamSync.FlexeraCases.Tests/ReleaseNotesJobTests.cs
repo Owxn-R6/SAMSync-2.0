@@ -93,18 +93,11 @@ public sealed class ReleaseNotesJobTests
         Assert.Equal(1, doc.RootElement.GetProperty("records").GetArrayLength());
     }
 
-    private static string? Chromium()
-    {
-        var path = Environment.GetEnvironmentVariable("FLEXERA_TEST_CHROMIUM");
-        return string.IsNullOrWhiteSpace(path) || !File.Exists(path) ? null : path;
-    }
-
-    /// <summary>Drives the real browser against a fake docs site (answered locally). Runs only where FLEXERA_TEST_CHROMIUM is set.</summary>
+    /// <summary>Drives the real browser against a fake docs site (answered locally). Needs FLEXERA_TEST_CHROMIUM (CI sets it); fails without it.</summary>
     [Fact]
     public async Task Collector_ReadsEveryListedPage_InBatches_WithItsOwnNameOnTheRequests()
     {
-        var chromium = Chromium();
-        if (chromium is null) return;
+        var chromium = TestEnvironment.Chromium;
 
         var site = new FakeDocsSite(pages: 12);
         var settings = ReleaseNotesSettings.FromEnvironment(Env(Good())).Settings!;
@@ -126,8 +119,7 @@ public sealed class ReleaseNotesJobTests
     [Fact]
     public async Task Collector_StopsAtTheFirstRefusal_AndKeepsWhatItRead()
     {
-        var chromium = Chromium();
-        if (chromium is null) return;
+        var chromium = TestEnvironment.Chromium;
 
         var site = new FakeDocsSite(pages: 12) { RefuseAfter = 3 };
         var settings = ReleaseNotesSettings.FromEnvironment(Env(Good())).Settings!;
@@ -148,8 +140,7 @@ public sealed class ReleaseNotesJobTests
     [Fact]
     public async Task Collector_WaitsOutABotCheckThatReloadsThePage()
     {
-        var chromium = Chromium();
-        if (chromium is null) return;
+        var chromium = TestEnvironment.Chromium;
 
         var site = new FakeDocsSite(pages: 2) { ChallengeFirst = true };
         var settings = ReleaseNotesSettings.FromEnvironment(Env(Good())).Settings!;

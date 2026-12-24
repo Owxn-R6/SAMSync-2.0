@@ -5,19 +5,18 @@ namespace SamSync.Api.Tests;
 
 /// <summary>
 /// Issue #264: db/067 maps the demo seed's retired Managed Service Types to current ones, in a demo database only.
-/// Runs where SAMSYNC_TEST_PG names a throwaway server (CI does); without it this passes having checked nothing.
+/// Runs where SAMSYNC_TEST_PG names a throwaway server (CI does); without it the test fails and says how to start one.
 /// </summary>
 [Collection("Real PostgreSQL")]
 public sealed class DemoManagedServiceTypesScriptTests
 {
-    private static readonly string? Server = Environment.GetEnvironmentVariable("SAMSYNC_TEST_PG");
+    private static string Server => TestEnvironment.Postgres;
 
     [Theory]
     [InlineData("samsync_demo_test", "Tier 1|Tier 2|QBR|Other|")]
     [InlineData("samsync_test", "Managed Atlas|Hosted SLM|QBR|Other|")]
     public async Task Script_067_maps_retired_types_only_in_a_demo_database(string prefix, string expected)
     {
-        if (Server is null) return;
         var name = $"{prefix}_{Guid.NewGuid():N}";
         var connection = new NpgsqlConnectionStringBuilder(Server) { Database = name, Pooling = false }.ConnectionString;
         await Execute(Server, $"CREATE DATABASE {name}");

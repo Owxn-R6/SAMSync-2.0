@@ -10,11 +10,11 @@ namespace SamSync.Api.Tests;
 
 /// <summary>
 /// Issue #34: the account, renewal, product and HOT history lists now fetch only the names they show instead of whole
-/// tables. Runs on the in-memory provider and, where SAMSYNC_TEST_PG is set, on real PostgreSQL (the id lists become = ANY).
+/// tables. Runs on the in-memory provider and, with SAMSYNC_TEST_PG (required), on real PostgreSQL (the id lists become = ANY).
 /// </summary>
 public sealed class AccountAreaQueryTests
 {
-    private static readonly string? Server = Environment.GetEnvironmentVariable("SAMSYNC_TEST_PG");
+    private static string Server => TestEnvironment.Postgres;
 
     [Fact]
     public async Task Lists_show_the_right_names_on_the_in_memory_provider()
@@ -27,7 +27,6 @@ public sealed class AccountAreaQueryTests
     [Fact]
     public async Task Lists_show_the_right_names_on_real_postgres()
     {
-        if (Server is null) return;
         var name = $"samsync_test_{Guid.NewGuid():N}";
         var connection = new NpgsqlConnectionStringBuilder(Server) { Database = name, Pooling = false }.ConnectionString;
         await Execute(Server, $"CREATE DATABASE {name}");

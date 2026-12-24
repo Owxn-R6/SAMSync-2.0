@@ -20,7 +20,7 @@ namespace Admin.Api.Tests;
 /// <summary>Issue #441: the database explorer is admin-only, reads only catalog-listed tables, hides secret-like columns and never writes.</summary>
 public sealed class DatabaseExplorerTests(WebApplicationFactory<Program> factory) : IClassFixture<WebApplicationFactory<Program>>
 {
-    private static readonly string? Server = Environment.GetEnvironmentVariable("SAMSYNC_TEST_PG");
+    private static string Server => TestEnvironment.Postgres;
     private static string _role = "Admin";
 
     private HttpClient Client(string role)
@@ -110,7 +110,6 @@ public sealed class DatabaseExplorerTests(WebApplicationFactory<Program> factory
     [Fact]
     public async Task Reads_structure_previews_rows_and_refuses_writes_on_real_postgres()
     {
-        if (Server is null) { Assert.Null(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")); return; }
         var name = $"dbx_test_{Guid.NewGuid():N}";
         var connection = new NpgsqlConnectionStringBuilder(Server) { Database = name, Pooling = false }.ConnectionString;
         await Execute(Server, $"CREATE DATABASE {name}");

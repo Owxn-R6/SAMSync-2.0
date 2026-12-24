@@ -5,17 +5,16 @@ namespace SamSync.Api.Tests;
 
 /// <summary>
 /// Issue #435: db/072 lets a new account's device count start empty, and leaves existing values alone; db/073 clears the old 1000 default.
-/// Runs where SAMSYNC_TEST_PG names a throwaway server (CI does); without it this passes having checked nothing.
+/// Runs where SAMSYNC_TEST_PG names a throwaway server (CI does); without it the test fails and says how to start one.
 /// </summary>
 [Collection("Real PostgreSQL")]
 public sealed class DeviceCountStartsEmptyScriptTests
 {
-    private static readonly string? Server = Environment.GetEnvironmentVariable("SAMSYNC_TEST_PG");
+    private static string Server => TestEnvironment.Postgres;
 
     [Fact]
     public async Task Script_072_drops_the_default_and_keeps_existing_counts()
     {
-        if (Server is null) return;
         var name = $"samsync_test_{Guid.NewGuid():N}";
         var connection = new NpgsqlConnectionStringBuilder(Server) { Database = name, Pooling = false }.ConnectionString;
         await Execute(Server, $"CREATE DATABASE {name}");
@@ -44,7 +43,6 @@ public sealed class DeviceCountStartsEmptyScriptTests
     [Fact]
     public async Task Script_073_clears_the_old_1000_default_only_where_it_was_never_set()
     {
-        if (Server is null) return;
         var name = $"samsync_test_{Guid.NewGuid():N}";
         var connection = new NpgsqlConnectionStringBuilder(Server) { Database = name, Pooling = false }.ConnectionString;
         await Execute(Server, $"CREATE DATABASE {name}");

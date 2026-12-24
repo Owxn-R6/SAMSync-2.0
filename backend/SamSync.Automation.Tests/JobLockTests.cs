@@ -47,9 +47,7 @@ public sealed class JobLockTests
     [Fact]
     public async Task PostgresLock_IsExclusiveUntilReleased()
     {
-        // Needs PostgreSQL: set SAMSYNC_TEST_PG to a server's connection string
-        var cs = Environment.GetEnvironmentVariable("SAMSYNC_TEST_PG");
-        if (string.IsNullOrWhiteSpace(cs)) return;
+        var cs = TestEnvironment.Postgres;
 
         var job = $"test:{Guid.NewGuid():N}";
         var first = new PostgresJobLock(cs);

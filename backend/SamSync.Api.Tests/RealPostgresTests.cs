@@ -11,17 +11,16 @@ namespace SamSync.Api.Tests;
 
 /// <summary>
 /// Issues #27 and #28: what the in-memory provider can't show. Runs where SAMSYNC_TEST_PG names a throwaway server
-/// (CI does); without it these pass having checked nothing.
+/// (CI does); without it the test fails and says how to start one.
 /// </summary>
 [Collection("Real PostgreSQL")]   // one at a time: roles belong to the whole server, so parallel db scripts race to create them
 public sealed class RealPostgresTests
 {
-    private static readonly string? Server = Environment.GetEnvironmentVariable("SAMSYNC_TEST_PG");
+    private static string Server => TestEnvironment.Postgres;
 
     [Fact]
     public async Task Job_lock_lets_one_holder_in_at_a_time()
     {
-        if (Server is null) return;
         var (first, second) = (new PostgresJobLock(Server), new PostgresJobLock(Server));
         var job = $"test:{Guid.NewGuid():N}";
 
@@ -38,7 +37,6 @@ public sealed class RealPostgresTests
     [Fact]
     public async Task Writes_with_their_outbox_rows_work_under_the_retrying_strategy_and_script_045_applies_twice()
     {
-        if (Server is null) return;
         var name = $"samsync_test_{Guid.NewGuid():N}";
         var connection = new NpgsqlConnectionStringBuilder(Server) { Database = name, Pooling = false }.ConnectionString;
         await Execute(Server, $"CREATE DATABASE {name}");
@@ -92,7 +90,6 @@ public sealed class RealPostgresTests
     [Fact]
     public async Task Reference_mirror_moves_demo_references_off_a_seeded_duplicate_onto_the_live_row()
     {
-        if (Server is null) return;
         var (liveName, demoName) = ($"samsync_live_{Guid.NewGuid():N}", $"samsync_demo_{Guid.NewGuid():N}");
         string Connection(string db) => new NpgsqlConnectionStringBuilder(Server) { Database = db, Pooling = false }.ConnectionString;
         PlatformDbContext Open(string db) => new(new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(Connection(db)).Options);

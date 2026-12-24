@@ -6,12 +6,12 @@ namespace SamSync.Api.Tests;
 /// <summary>
 /// db/061 drops the unused samsync tables and shared.v_contacts_with_hc_flag, but keeps any table that still has rows.
 /// Runs every numbered db script twice, as apply-db does for a non-demo database, where SAMSYNC_TEST_PG names a throwaway
-/// server (CI does); without it this passes having checked nothing.
+/// server (CI does); without it the test fails and says how to start one.
 /// </summary>
 [Collection("Real PostgreSQL")]   // one at a time: roles belong to the whole server, so parallel db scripts race to create them
 public sealed class DropUnusedSamsyncTablesScriptTests
 {
-    private static readonly string? Server = Environment.GetEnvironmentVariable("SAMSYNC_TEST_PG");
+    private static string Server => TestEnvironment.Postgres;
     private static readonly string[] Dropped = ["staging_contacts", "contact_imports", "software_versions", "feedback_items", "document_section_definitions"];
     // Same skips as db/apply-db.ps1 without -Demo: 014 is run by hand, 003 and 007 are demo seeds
     private static readonly string[] Skipped = ["014_password_rules_everyone_rechooses.sql", "003_seed_dev_data.sql", "007_orbit_seed_demo.sql"];
@@ -19,7 +19,6 @@ public sealed class DropUnusedSamsyncTablesScriptTests
     [Fact]
     public async Task Script_061_drops_the_empty_tables_and_view_keeps_a_table_with_rows_and_runs_twice()
     {
-        if (Server is null) return;
         var name = $"samsync_test_{Guid.NewGuid():N}";
         var connection = new NpgsqlConnectionStringBuilder(Server) { Database = name, Pooling = false }.ConnectionString;
         await Execute(Server, $"CREATE DATABASE {name}");

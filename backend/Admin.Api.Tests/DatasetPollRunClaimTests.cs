@@ -15,12 +15,11 @@ namespace Admin.Api.Tests;
 /// </summary>
 public sealed class DatasetPollRunClaimTests
 {
-    private static readonly string? Server = Environment.GetEnvironmentVariable("SAMSYNC_TEST_PG");
+    private static string Server => TestEnvironment.Postgres;
 
     [Fact]
     public async Task Claims_skip_locked_runs_take_over_quiet_ones_and_allow_one_active_run()
     {
-        if (Server is null) { Assert.Null(Environment.GetEnvironmentVariable("GITHUB_ACTIONS")); return; }
         var name = $"pollrun_test_{Guid.NewGuid():N}";
         var connection = new NpgsqlConnectionStringBuilder(Server) { Database = name, Pooling = false }.ConnectionString;
         await Execute(Server, $"CREATE DATABASE {name}");

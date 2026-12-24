@@ -19,4 +19,8 @@
     <ProjectReference Include="..\SamSync.FlexeraCases\SamSync.FlexeraCases.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="..\TestSupport\TestEnvironment.cs" Link="TestEnvironment.cs" />
+  </ItemGroup>
+
 </Project>
