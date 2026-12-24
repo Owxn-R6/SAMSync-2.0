@@ -27,6 +27,7 @@ export const loadCalendarAdminPage = () => import('./pages/CalendarAdminPage');
 export const loadDataQualityPage = () => import('./pages/DataQualityPage');
 export const loadCustomPageView = () => import('./pages/CustomPageView');
 export const loadProductReleasesPage = () => import('./pages/ProductReleasesPage');
+export const loadProblemsPage = () => import('./pages/ProblemsPage');
 
 const ROUTE_LOADERS: { prefix: string; exact?: boolean; loader: () => Promise<unknown> }[] = [
   { prefix: '/', exact: true, loader: loadHomePage },
@@ -43,6 +44,7 @@ const ROUTE_LOADERS: { prefix: string; exact?: boolean; loader: () => Promise<un
   { prefix: '/calendar', loader: loadCalendarPage },
   { prefix: '/custom/', loader: loadCustomPageView },
   { prefix: '/releases', loader: loadProductReleasesPage },
+  { prefix: '/problems', loader: loadProblemsPage },
 ];
 
 /** Preloads the chunk for a sidebar route on hover or focus so navigation feels instant. */

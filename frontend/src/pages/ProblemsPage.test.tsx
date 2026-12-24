@@ -1,0 +1,110 @@
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { apiJson } from '../api/client';
+import { ProblemBadges, ProblemCount } from '../components/ProblemBadges';
+import { ProblemDetailPage, ProblemsPage } from './ProblemsPage';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const perms = { write: true, del: false };
+vi.mock('../auth/RoleContext', () => ({
+  useRole: () => ({ role: 'CJT', can: (p: string) => (p === 'cases:delete' ? perms.del : perms.write) }),
+}));
+vi.mock('../api/client', () => ({ apiJson: vi.fn() }));
+vi.mock('../context/ToastContext', () => ({ useToast: () => ({ showToast: vi.fn() }) }));
+vi.mock('../context/SamSyncDataContext', () => ({
+  useSamSyncData: () => ({
+    users: [{ id: 'u1', fullName: 'Olive Owner', isActive: true }],
+    cases: [{ id: 'c9', caseNumber: 'CS009' }],
+  }),
+}));
+
+const summary = { id: 'p1', title: 'Agents stopped reporting', status: 'Known error', ownerName: 'Olive Owner', product: 'Flexera One',
+  caseCount: 3, vendorCaseCount: 1, customerCount: 2, updatedAt: '2026-12-20T10:00:00Z' };
+const suggestion = { id: 's1', rule: 'Similar text', label: 'agents inventory reporting', customerCount: 2,
+  cases: [{ id: 'c1', caseNumber: 'CS001', accountName: 'Contoso', shortDescription: 'Agents not reporting' },
+    { id: 'c2', caseNumber: 'CS002', accountName: 'Fabrikam', shortDescription: 'Inventory agents not reporting' }] };
+const detail = { id: 'p1', title: 'Agents stopped reporting', description: '', status: 'Known error', ownerUserId: 'u1', product: 'Flexera One',
+  rootCause: '', workaround: 'Restart the beacon', customers: [{ id: 'a1', name: 'Contoso', caseCount: 2 }],
+  cases: [{ id: 'c1', caseNumber: 'CS001', accountName: 'Contoso', shortDescription: 'Agents not reporting', state: 'Open', isActive: true }],
+  vendorCases: [{ id: 'v1', caseNumber: 'FX100', vendorName: 'Flexera', vendorCaseRef: '0123', state: 'Open', isActive: true }] };
+
+const respond = (path: string) =>
+  Promise.resolve(path.startsWith('/problems/suggestions') ? [suggestion] : path.startsWith('/problems/p1') ? detail : [summary]);
+
+const render = async (ui: React.ReactNode, at = '/') => {
+  const container = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(container);
+  await act(async () => root.render(<MemoryRouter initialEntries={[at]}>{ui}</MemoryRouter>));
+  return { container, done: () => { act(() => root.unmount()); container.remove(); } };
+};
+const button = (c: HTMLElement, text: string) => [...c.querySelectorAll('button')].find((b) => b.textContent?.includes(text));
+
+describe('Problems', () => {
+  beforeEach(() => {
+    Object.assign(perms, { write: true, del: false });
+    vi.mocked(apiJson).mockReset().mockImplementation((path: string) => respond(path) as never);
+  });
+
+  it('lists problems with customer counts and the suggestions to accept or dismiss', async () => {
+    const { container, done } = await render(<ProblemsPage />);
+    expect(container.querySelector('a[href="/problems/p1"]')?.textContent).toBe('Agents stopped reporting');
+    expect(container.textContent).toContain('3 (+1 vendor)');
+    expect(container.textContent).toContain('agents inventory reporting · 2 customers');
+    expect(container.querySelector('a[href="/cases/c2"]')?.textContent).toBe('CS002');
+
+    await act(async () => button(container, 'Dismiss')!.click());
+    expect(apiJson).toHaveBeenCalledWith('/problems/suggestions/s1/dismiss', 'CJT', { method: 'POST' });
+
+    // Adding to an existing problem sends its id
+    const select = container.querySelector<HTMLSelectElement>('#target-s1')!;
+    await act(async () => {
+      select.value = 'p1';
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await act(async () => button(container, 'Accept')!.click());
+    expect(apiJson).toHaveBeenCalledWith('/problems/suggestions/s1/accept', 'CJT', { method: 'POST', body: { problemId: 'p1' } });
+    done();
+  });
+
+  it('shows no write buttons to a read-only user', async () => {
+    perms.write = false;
+    const { container, done } = await render(<ProblemsPage />);
+    expect(button(container, 'Accept')).toBeUndefined();
+    expect(button(container, 'Look again')).toBeUndefined();
+    expect(container.querySelector('#new-problem-title')).toBeNull();
+    done();
+  });
+
+  it('shows the problem with its customers and cases; CJT links a case by number but cannot unlink or delete', async () => {
+    const { container, done } = await render(
+      <Routes><Route path="/problems/:id" element={<ProblemDetailPage />} /></Routes>, '/problems/p1');
+    expect(container.querySelector<HTMLTextAreaElement>('#problem-workaround')?.value).toBe('Restart the beacon');
+    expect(container.querySelector<HTMLSelectElement>('#problem-owner')?.value).toBe('u1');
+    expect(container.querySelector('a[href="/accounts/a1"]')?.textContent).toBe('Contoso');
+    expect(container.textContent).toContain('Flexera 0123');
+    expect(button(container, 'Unlink')).toBeUndefined();
+    expect(button(container, 'Delete')).toBeUndefined();
+
+    const input = container.querySelector<HTMLInputElement>('#problem-link-case')!;
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+      setter.call(input, 'cs009');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => button(container, 'Link case')!.click());
+    expect(apiJson).toHaveBeenCalledWith('/problems/p1/cases', 'CJT', { method: 'POST', body: { caseId: 'c9' } });
+    done();
+  });
+
+  it('badges a linked case and counts open problems on the customer page', async () => {
+    const { container, done } = await render(<><ProblemBadges caseId="c1" /><ProblemCount accountId="a1" /></>);
+    expect(apiJson).toHaveBeenCalledWith('/problems?caseId=c1', 'CJT');
+    expect(apiJson).toHaveBeenCalledWith('/problems?accountId=a1', 'CJT');
+    expect(container.textContent).toContain('Part of problem Agents stopped reporting');
+    expect(container.textContent).toContain('Part of 1 open problem');
+    done();
+  });
+});
