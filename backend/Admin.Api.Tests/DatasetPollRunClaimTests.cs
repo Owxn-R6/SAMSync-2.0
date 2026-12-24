@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Npgsql;
 using SamSyncOrbit.SharedData;
+using SamSyncOrbit.SharedData.Entities;
 using Xunit;
 
 namespace Admin.Api.Tests;
@@ -29,6 +30,15 @@ public sealed class DatasetPollRunClaimTests
             await Execute(connection, "CREATE SCHEMA shared; CREATE SCHEMA platform; CREATE TABLE shared.users (id uuid PRIMARY KEY);");
             await Execute(connection, script);
             await Execute(connection, script);
+
+            // The start endpoint saves a run and its items in one SaveChanges: db/078's foreign key needs the run first
+            await using (var start = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(connection).Options))
+            {
+                var started = new PlatformDatasetPollRun { Id = Guid.NewGuid(), TriggeredBy = "admin@example.com", Status = "finished" };
+                start.DatasetPollRunItems.Add(new PlatformDatasetPollRunItem { RunId = started.Id, Position = 0, DatasetId = Guid.NewGuid() });
+                start.DatasetPollRuns.Add(started);
+                await start.SaveChangesAsync();
+            }
 
             Guid a = Guid.NewGuid(), b = Guid.NewGuid();
             await Execute(connection, $"""
