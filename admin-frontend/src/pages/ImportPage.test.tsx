@@ -50,6 +50,7 @@ describe('ImportPage', () => {
         { row: 2, action: 'create', key: '<b>bold</b>', errors: [], changes: { name: { from: null, to: '<b>bold</b>' } } },
         { row: 3, action: 'error', key: '', errors: ['Account name is required.'], changes: {} },
       ],
+      newListValues: ['Managed service type: Gold'],
     } as never);
     const el = document.createElement('div');
     const root = createRoot(el);
@@ -66,6 +67,7 @@ describe('ImportPage', () => {
     expect(el.textContent).toContain('Account name is required.');
     expect(button('Import').disabled).toBe(true);
     expect(el.textContent).toContain('Every column is imported.');
+    expect(el.textContent).toContain('New dropdown list values, added when you import: Managed service type: Gold');   // issue #488
     act(() => root.unmount());
   });
 });

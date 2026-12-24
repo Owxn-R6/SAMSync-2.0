@@ -165,6 +165,7 @@ public sealed partial class PostgresSamSyncRepository
         await db.SaveChangesAsync(ct);
 
         account.Id = id.ToString();
+        account.AccountManager = await SavedAccountManagerAsync(id, ct);
         (account.SamSupportOwnerUserId, account.SamSupportOwner) = await SavedPersonAsync(profile.SamSupportUserId, null, ct);
         (account.IntelligenceAnalystUserId, account.IntelligenceAnalyst) = await SavedPersonAsync(profile.IntelAnalystUserId, null, ct);
         (account.L3EscalationUserId, account.L3Escalation) = await SavedPersonAsync(profile.L3EscalationUserId, null, ct);
@@ -186,7 +187,8 @@ public sealed partial class PostgresSamSyncRepository
         entity.Name = updated.Name;
         entity.ServicenowAccountId = updated.ServiceNowId;
         // A hand edit wins over ServiceNow from now on (owner decision, 22 Dec; see ConnectorUpsertPipeline)
-        if ((entity.AccountManager ?? string.Empty).Trim() != (updated.AccountManager ?? string.Empty).Trim())
+        // Only a different name counts: db/099 stores case and spacing variants as the listed spelling anyway
+        if (AccountFieldOptions.AccountManagerKey(entity.AccountManager) != AccountFieldOptions.AccountManagerKey(updated.AccountManager))
             entity.AccountManagerSetLocallyAt = now;
         entity.AccountManager = updated.AccountManager;
         entity.BillingSchedule = updated.BillingSchedule;
@@ -228,6 +230,7 @@ public sealed partial class PostgresSamSyncRepository
 
         await db.SaveChangesAsync(ct);
         updated.Id = id;
+        updated.AccountManager = await SavedAccountManagerAsync(accountId, ct);
         (updated.SamSupportOwnerUserId, updated.SamSupportOwner) = await SavedPersonAsync(profile.SamSupportUserId, updated.SamSupportOwner, ct);
         (updated.IntelligenceAnalystUserId, updated.IntelligenceAnalyst) = await SavedPersonAsync(profile.IntelAnalystUserId, updated.IntelligenceAnalyst, ct);
         (updated.L3EscalationUserId, updated.L3Escalation) = await SavedPersonAsync(profile.L3EscalationUserId, updated.L3Escalation, ct);
@@ -303,6 +306,10 @@ public sealed partial class PostgresSamSyncRepository
         account.HotSince = null;
         account.HotReason = null;
     }
+
+    // What db/099's trigger stored (tidied, in the listed spelling), so the page shows that rather than what was typed
+    private async Task<string> SavedAccountManagerAsync(Guid accountId, CancellationToken ct)
+        => await db.Accounts.AsNoTracking().Where(a => a.Id == accountId).Select(a => a.AccountManager).FirstOrDefaultAsync(ct) ?? string.Empty;
 
     public async Task<IReadOnlyList<string>> GetAccountManagersAsync(CancellationToken ct = default)
         => await db.Database.SqlQuery<string>($"SELECT name AS \"Value\" FROM shared.account_managers ORDER BY name_key").ToListAsync(ct);
@@ -389,6 +396,9 @@ public sealed partial class PostgresSamSyncRepository
             return new SnowAtlasSummary { Status = SnowAtlasReader.Unavailable };
         }
     }
+
+    public Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> GetOptionListsAsync(CancellationToken ct = default)
+        => OptionLists.OfferedAsync(refDb, ct);
 
     private const string PlatformCategory = "Platform";
     private const string PlatformLocationCategory = "PlatformLocation";

@@ -38,7 +38,7 @@ public sealed class AppLoginGrantsTests
         ("platform.automation_rules", "SIUD"), ("platform.automation_job_runs", "SIUD"), ("platform.sync_watermarks", "SIUD"),
         ("platform.app_events", "SIUD"), ("platform.outbox_events", "SIUD"), ("platform.outbound_sync_jobs", "SIUD"),
         ("platform.notifications", "SIUD"), ("platform.connection_secrets", "SIU"), ("platform.connector_test_logs", "SI"),
-        ("platform.automation_inbound_secrets", "SIU"), ("platform.generated_files", "SIUD"),
+        ("platform.automation_inbound_secrets", "SIU"), ("platform.generated_files", "SIUD"), ("platform.connector_rate_windows", "SIU"),
         ("samsync.account_profiles", "SIU"), ("samsync.hot_customer_periods", "SI"), ("samsync.consultancy_tasks", "SI"),
         ("samsync.consultancy_projects", "S"), ("samsync.documents", "S"), ("samsync.lookup_catalog", "S"),
         ("samsync.master_servers", "SIU"), ("samsync.account_activities", "S"),

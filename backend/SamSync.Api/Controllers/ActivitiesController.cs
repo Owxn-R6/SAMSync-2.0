@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using SamSync.Api.Auth;
 using SamSync.Api.Data;
 using SamSync.Api.Models;
+using SamSyncOrbit.SharedData;
 
 namespace SamSync.Api.Controllers;
 
@@ -39,7 +40,7 @@ public sealed class ActivitiesController(ISamSyncRepository repo) : ControllerBa
     [Authorize(Policy = AuthorizationPolicies.AccountsWrite)]
     public async Task<ActionResult<AccountActivity>> Create([FromBody] AccountActivity activity, CancellationToken ct)
     {
-        if (AccountItemValidation.ValidateActivity(activity, DateTimeOffset.UtcNow) is { } error) return BadRequest(new { error });
+        if (AccountItemValidation.ValidateActivity(activity, DateTimeOffset.UtcNow, await TypesAsync(ct)) is { } error) return BadRequest(new { error });
         if (AccountFieldOptions.AssigneeErrors(nameof(AccountActivity.FollowUpOwnerUserId), activity.FollowUpOwnerUserId, null, await repo.GetUsersAsync(ct)) is { Count: > 0 } errors)
             return ValidationProblem(new ValidationProblemDetails(errors));
         var created = await repo.CreateActivityAsync(activity, ActorEmail, ct);
@@ -56,7 +57,7 @@ public sealed class ActivitiesController(ISamSyncRepository repo) : ControllerBa
         if (existing is null) return NotFound();
         if (!CanEdit(existing)) return Forbid();
         activity.AccountId = existing.AccountId;
-        if (AccountItemValidation.ValidateActivity(activity, DateTimeOffset.UtcNow) is { } error) return BadRequest(new { error });
+        if (AccountItemValidation.ValidateActivity(activity, DateTimeOffset.UtcNow, await TypesAsync(ct), existing.Type) is { } error) return BadRequest(new { error });
         if (AccountFieldOptions.AssigneeErrors(nameof(AccountActivity.FollowUpOwnerUserId), activity.FollowUpOwnerUserId, existing.FollowUpOwnerUserId, await repo.GetUsersAsync(ct)) is { Count: > 0 } errors)
             return ValidationProblem(new ValidationProblemDetails(errors));
         var updated = await repo.UpdateActivityAsync(id, activity, ActorEmail, ct);
@@ -64,6 +65,8 @@ public sealed class ActivitiesController(ISamSyncRepository repo) : ControllerBa
         updated.CanEdit = true;
         return Ok(updated);
     }
+
+    private async Task<IReadOnlyList<string>> TypesAsync(CancellationToken ct) => (await repo.GetOptionListsAsync(ct))[OptionLists.ActivityType];
 
     [HttpDelete("{id}")]
     [Authorize(Policy = AuthorizationPolicies.ActivitiesDelete)]

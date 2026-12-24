@@ -143,7 +143,7 @@ public sealed class OrbitContextPostgresTests
         });
     }
 
-    private static PlatformDbContext Open(string connection)
+    internal static PlatformDbContext Open(string connection)
         => new(new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(connection).Options);
 
     private static async Task<SharedPlatformConnection> SeedAsync(PlatformDbContext db)
@@ -163,7 +163,7 @@ public sealed class OrbitContextPostgresTests
         return conn;
     }
 
-    private static async Task WithDatabaseAsync(Func<string, Task> test)
+    internal static async Task WithDatabaseAsync(Func<string, Task> test)
     {
         var name = $"samsync_orbit_{Guid.NewGuid():N}";
         var connection = new NpgsqlConnectionStringBuilder(Server) { Database = name, Pooling = false }.ConnectionString;

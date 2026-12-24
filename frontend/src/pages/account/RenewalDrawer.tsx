@@ -2,7 +2,8 @@ import React from 'react';
 import { Save, X } from 'lucide-react';
 import { useSamSyncData } from '../../context/SamSyncDataContext';
 import { PersonPicker } from '../../components/PersonPicker';
-import { BILLING_SCHEDULES, selectOptions } from '../../data/accountFieldOptions';
+import { selectOptions } from '../../data/accountFieldOptions';
+import { useOptionLists } from '../../data/optionLists';
 import { AccountProduct, AccountRenewal, RENEWAL_OUTCOMES, RenewalOutcome } from '../../types';
 import { setProductAllocationCount, toggleProductAllocation } from './renewalEditing';
 import { Combobox } from '../../components/Combobox';
@@ -19,6 +20,7 @@ interface Props {
 /** Slide-over drawer to add or edit a renewal and its per-product license allocations. */
 export function RenewalDrawer({ renewal: editingRenewal, onChange: setEditingRenewal, products, onSubmit, onClose }: Props) {
   const { renewals } = useSamSyncData();
+  const lists = useOptionLists();
   return (
     <div className="overlay" data-dismiss onClick={onClose}>
       <div className="drawer" onClick={(e) => e.stopPropagation()}>
@@ -61,7 +63,7 @@ export function RenewalDrawer({ renewal: editingRenewal, onChange: setEditingRen
                     setEditingRenewal({ ...editingRenewal, billingSchedule: e.target.value })
                   }
                 >
-                  {selectOptions(BILLING_SCHEDULES, editingRenewal.billingSchedule).map((o) => (
+                  {selectOptions(lists.BillingSchedule, editingRenewal.billingSchedule).map((o) => (
                     <option key={o.value} value={o.value}>
                       {o.label}
                     </option>

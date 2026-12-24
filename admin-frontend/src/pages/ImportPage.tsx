@@ -29,6 +29,8 @@ interface Preview {
   mappingError?: string;
   counts?: { create: number; update: number; skip: number; error: number };
   rows?: RowResult[];
+  /** Issue #488: values the import adds to a dropdown list, as "List: value". */
+  newListValues?: string[];
 }
 
 // Issue #403: bulk import of customers, contacts, consultancy projects and tasks, renewals and account products. The API decides everything; this
@@ -86,7 +88,8 @@ export function ImportPage({ onToast }: { onToast: (msg: string, kind?: 'info' |
     setBusy(true);
     try {
       await send('/api/bulk-import/apply', mapping);
-      onToast(`Imported: ${counts.create} created, ${counts.update} updated.`);
+      const added = preview?.newListValues ?? [];
+      onToast(`Imported: ${counts.create} created, ${counts.update} updated.${added.length ? ` Added to the dropdown lists: ${added.join(', ')}.` : ''}`);
       setPreview(null);
       setFile(null);
       await load();
@@ -259,6 +262,9 @@ export function ImportPage({ onToast }: { onToast: (msg: string, kind?: 'info' |
                 {preview.counts.error > 0 && ' Fix the rows with errors in the file and check it again.'}
                 {mapped && ' The mapping changed: check again before importing.'}
               </p>
+              {!!preview.newListValues?.length && (
+                <p style={{ fontSize: 12, margin: '4px 0 0' }}>New dropdown list values, added when you import: {preview.newListValues.join(', ')}</p>
+              )}
             </div>
             <button type="button" className="btn btn-primary" disabled={!canApply} onClick={() => void apply()}>
               Import

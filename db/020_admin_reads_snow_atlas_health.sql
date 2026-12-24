@@ -10,7 +10,11 @@
 DO $$
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'role_admin_api') THEN
-        CREATE ROLE role_admin_api NOLOGIN;
+        BEGIN
+            CREATE ROLE role_admin_api NOLOGIN;
+        -- #514: roles are server-wide, so a parallel run can create it between the check and here
+        EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL;
+        END;
     END IF;
 END
 $$;
