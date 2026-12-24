@@ -2,6 +2,7 @@ import { CommentThread } from '../../components/CommentThread';
 import { useSamSyncData } from '../../context/SamSyncDataContext';
 import { MANAGED_SERVICE_TYPES, selectOptions } from '../../data/accountFieldOptions';
 import { Account } from '../../types';
+import { Combobox } from '../../components/Combobox';
 
 interface Props {
   accountId: string;
@@ -32,7 +33,7 @@ export function AccountIntelligenceTab({ accountId, draft, patch, canWrite, anal
           <div className="form-grid">
             <div className="form-group">
               <label htmlFor="acc-analyst">Analyst Aligned</label>
-              <select
+              <Combobox
                 id="acc-analyst"
                 className="select"
                 disabled={!canWrite}
@@ -45,11 +46,11 @@ export function AccountIntelligenceTab({ accountId, draft, patch, canWrite, anal
                     {o.label}
                   </option>
                 ))}
-              </select>
+              </Combobox>
             </div>
             <div className="form-group">
               <label htmlFor="acc-sam-support">SAM Support</label>
-              <select
+              <Combobox
                 id="acc-sam-support"
                 className="select"
                 disabled={!canWrite}
@@ -62,11 +63,11 @@ export function AccountIntelligenceTab({ accountId, draft, patch, canWrite, anal
                     {o.label}
                   </option>
                 ))}
-              </select>
+              </Combobox>
             </div>
             <div className="form-group">
               <label htmlFor="acc-l3">L3 Escalation</label>
-              <select
+              <Combobox
                 id="acc-l3"
                 className="select"
                 disabled={!canWrite}
@@ -79,11 +80,11 @@ export function AccountIntelligenceTab({ accountId, draft, patch, canWrite, anal
                     {o.label}
                   </option>
                 ))}
-              </select>
+              </Combobox>
             </div>
             <div className="form-group">
               <label htmlFor="acc-managed-service-type">Managed Service Type</label>
-              <select
+              <Combobox
                 id="acc-managed-service-type"
                 className="select"
                 disabled={!canWrite}
@@ -96,7 +97,7 @@ export function AccountIntelligenceTab({ accountId, draft, patch, canWrite, anal
                     {o.label}
                   </option>
                 ))}
-              </select>
+              </Combobox>
             </div>
             <div className="form-group full">
               <label htmlFor="acc-vendors">Vendors</label>

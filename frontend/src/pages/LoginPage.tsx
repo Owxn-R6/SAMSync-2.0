@@ -19,6 +19,7 @@ import { useTheme } from '../context/ThemeContext';
 import { prefetchAuthenticatedWorkspace } from '../routePrefetch';
 import { RoleName } from '../types';
 import { CSRF_HEADER, fetchWithTimeout } from '../api/client';
+import { Combobox } from '../components/Combobox';
 
 type AuthView = 'signin' | 'forgot' | 'request';
 
@@ -517,7 +518,7 @@ export const LoginPage: React.FC = () => {
 
                     <div className="form-group">
                       <label htmlFor="req-role">Requested Role</label>
-                      <select
+                      <Combobox
                         id="req-role"
                         className="select"
                         value={reqRole}
@@ -529,7 +530,7 @@ export const LoginPage: React.FC = () => {
                             {opt.label}
                           </option>
                         ))}
-                      </select>
+                      </Combobox>
                     </div>
                   </div>
 

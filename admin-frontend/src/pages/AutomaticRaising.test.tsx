@@ -184,7 +184,7 @@ describe('fill in from ServiceNow', () => {
     serve((path) => (path.endsWith('/found') ? { mappings: [high, open], unclear: ['state: Closed'], cases: 4 } : { mappings: [{ field: 'state', label: 'open', code: '99' }] }));
     const host = await show(<ServiceNowCodes onSaved={() => undefined} />);
     await click(button(host, 'Fill in from ServiceNow'));
-    const typed = [...host.querySelectorAll<HTMLInputElement>('tbody input')].map((i) => i.value);
+    const typed = [...host.querySelectorAll<HTMLInputElement>('tbody input:not([role="combobox"])')].map((i) => i.value);
     expect(typed).toEqual(['open', '99', '2 - High', '2']);
     expect(host.querySelector('[role=status]')?.textContent).toBe(
       'Added 1 code from ServiceNow. Check them, then press Save codes to keep them. Left out because ServiceNow has more than one code for it: state: Closed.'

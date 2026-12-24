@@ -2,6 +2,7 @@ import React from 'react';
 import { Save, X } from 'lucide-react';
 import { CatalogProduct, groupCatalogBySet } from '../../data/accountFieldOptions';
 import { AccountProduct } from '../../types';
+import { Combobox } from '../../components/Combobox';
 
 interface Props {
   product: AccountProduct;
@@ -28,7 +29,7 @@ export function ProductDrawer({ product: addingProduct, onChange: setAddingProdu
             <div className="form-grid">
               <div className="form-group full">
                 <label htmlFor="ap-product-name">Product Name *</label>
-                <select
+                <Combobox
                   id="ap-product-name"
                   className="select"
                   required
@@ -55,7 +56,7 @@ export function ProductDrawer({ product: addingProduct, onChange: setAddingProdu
                       ))}
                     </optgroup>
                   ))}
-                </select>
+                </Combobox>
                 {catalogError && <span style={{ color: 'var(--red-fg)', fontSize: 12 }}>{catalogError}</span>}
               </div>
               <div className="form-group">

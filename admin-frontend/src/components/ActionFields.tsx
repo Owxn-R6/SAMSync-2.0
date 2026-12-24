@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { adminApi } from '../api/adminApi';
 import { AdminUser, PlatformConnection } from '../types';
 import { Action, CASE_FIELDS } from '../utils/ruleBuilder';
+import { Combobox } from './Combobox';
 
 interface Props {
   action: Action;
@@ -41,10 +42,10 @@ const usePeople = (needed: boolean) => {
 };
 
 const PersonSelect: React.FC<{ id: string; value: string; people: AdminUser[]; onChange: (id: string) => void; children?: React.ReactNode }> = ({ id, value, people, onChange, children }) => (
-  <select id={id} required value={value} onChange={(e) => onChange(e.target.value)}>
+  <Combobox id={id} required value={value} onChange={(e) => onChange(e.target.value)}>
     {children ?? <option value="">Pick a person...</option>}
     {people.map((u) => <option key={u.id} value={u.id}>{u.fullName}</option>)}
-  </select>
+  </Combobox>
 );
 
 /** The settings of the in-app record actions (issue #292). */
@@ -75,18 +76,18 @@ export const ActionFields: React.FC<Props> = ({ action: a, index: i, onChange })
         <div className="form-grid">
           <div className="field">
             <label htmlFor={`rb-field-${i}`}>Field</label>
-            <select id={`rb-field-${i}`} required value={text('field')} onChange={(e) => onChange({ field: e.target.value, value: CASE_FIELDS[e.target.value]?.options?.[0] ?? '' })}>
+            <Combobox id={`rb-field-${i}`} required value={text('field')} onChange={(e) => onChange({ field: e.target.value, value: CASE_FIELDS[e.target.value]?.options?.[0] ?? '' })}>
               <option value="">Pick a field...</option>
               {Object.entries(CASE_FIELDS).map(([key, f]) => <option key={key} value={key}>{f.label}</option>)}
-            </select>
+            </Combobox>
           </div>
           {field && (
             <div className="field">
               <label htmlFor={`rb-value-${i}`}>New value</label>
               {field.options ? (
-                <select id={`rb-value-${i}`} value={text('value')} onChange={(e) => onChange({ value: e.target.value })}>
+                <Combobox id={`rb-value-${i}`} value={text('value')} onChange={(e) => onChange({ value: e.target.value })}>
                   {field.options.map((o) => <option key={o}>{o}</option>)}
-                </select>
+                </Combobox>
               ) : (
                 <PersonSelect id={`rb-value-${i}`} value={text('value')} people={people} onChange={(value) => onChange({ value })} />
               )}
@@ -99,10 +100,10 @@ export const ActionFields: React.FC<Props> = ({ action: a, index: i, onChange })
         <div className="form-grid">
           <div className="field">
             <label htmlFor={`rb-hook-${i}`}>Webhook connection</label>
-            <select id={`rb-hook-${i}`} required value={text('connectionId')} onChange={(e) => onChange({ connectionId: e.target.value })}>
+            <Combobox id={`rb-hook-${i}`} required value={text('connectionId')} onChange={(e) => onChange({ connectionId: e.target.value })}>
               <option value="">{webhooks.length ? 'Pick a connection...' : 'Add an outgoing webhook under Connections first'}</option>
               {webhooks.map((c) => <option key={c.id} value={c.id} disabled={!c.isEnabled}>{c.displayName}{c.isEnabled ? '' : ' (switched off)'}</option>)}
-            </select>
+            </Combobox>
           </div>
           <div className="field">
             <label htmlFor={`rb-hookmsg-${i}`}>Message sent with the call</label>
@@ -121,10 +122,10 @@ export const ActionFields: React.FC<Props> = ({ action: a, index: i, onChange })
           </div>
           <div className="field">
             <label htmlFor={`rb-sn-priority-${i}`}>Priority</label>
-            <select id={`rb-sn-priority-${i}`} value={text('priority')} onChange={(e) => onChange({ priority: e.target.value || undefined })}>
+            <Combobox id={`rb-sn-priority-${i}`} value={text('priority')} onChange={(e) => onChange({ priority: e.target.value || undefined })}>
               <option value="">Not set</option>
               {CASE_FIELDS.priority.options!.map((o) => <option key={o}>{o}</option>)}
-            </select>
+            </Combobox>
           </div>
           <div className="field" style={{ gridColumn: '1 / -1' }}>
             <label htmlFor={`rb-sn-details-${i}`}>Details</label>

@@ -1,0 +1,297 @@
+// Issue #490: every dropdown is a combobox (type to filter, or open and pick), following the ARIA combobox pattern.
+// It takes the same props and <option>/<optgroup> children as a native <select>, so a select becomes a Combobox by
+// renaming the tag. KEEP IN STEP with the other app's copy (frontend/ and admin-frontend/).
+import {
+  Children,
+  Fragment,
+  isValidElement,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent,
+  type ReactElement,
+  type ReactNode,
+} from "react";
+
+interface Option {
+  value: string;
+  label: string;
+  disabled: boolean;
+  group?: string;
+}
+
+/** What onChange receives: shaped like a select's change event, so existing handlers keep working. */
+export interface ComboboxChange {
+  target: { value: string; id: string };
+  currentTarget: { value: string; id: string };
+}
+
+interface Props {
+  value?: string | number;
+  defaultValue?: string;
+  onChange?: (e: ComboboxChange) => void;
+  /** <option> and <optgroup> elements, as inside a <select>. */
+  children?: ReactNode;
+  /** Typed text is the value; options are only suggestions. Only for fields that allow any text. */
+  allowFreeText?: boolean;
+  /** Show the options as given, without filtering by the typed text (the caller already matched them). */
+  filtered?: boolean;
+  id?: string;
+  className?: string;
+  style?: CSSProperties;
+  disabled?: boolean;
+  required?: boolean;
+  placeholder?: string;
+  "aria-label"?: string;
+  "aria-describedby"?: string;
+}
+
+function textOf(node: ReactNode): string {
+  if (node == null || typeof node === "boolean") return "";
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(textOf).join("");
+  if (isValidElement<{ children?: ReactNode }>(node))
+    return textOf(node.props.children);
+  return "";
+}
+
+function readOptions(
+  children: ReactNode,
+  group?: string,
+  out: Option[] = [],
+): Option[] {
+  Children.forEach(children, (child) => {
+    if (!isValidElement(child)) return;
+    const el = child as ReactElement<{
+      value?: string | number;
+      children?: ReactNode;
+      disabled?: boolean;
+      label?: string;
+    }>;
+    if (el.type === "option") {
+      const label = textOf(el.props.children);
+      out.push({
+        value: el.props.value === undefined ? label : String(el.props.value),
+        label,
+        disabled: !!el.props.disabled,
+        group,
+      });
+    } else if (el.type === "optgroup") {
+      readOptions(el.props.children, el.props.label, out);
+    } else if (el.type === Fragment) {
+      readOptions(el.props.children, group, out);
+    }
+  });
+  return out;
+}
+
+export function Combobox({
+  value,
+  defaultValue,
+  onChange,
+  children,
+  allowFreeText = false,
+  filtered = false,
+  id,
+  className,
+  style,
+  disabled,
+  required,
+  placeholder,
+  "aria-label": ariaLabel,
+  "aria-describedby": ariaDescribedBy,
+}: Props) {
+  const autoId = useId();
+  const inputId = id ?? `cb${autoId}`;
+  const listId = `${inputId}-list`;
+  const input = useRef<HTMLInputElement>(null);
+  const [inner, setInner] = useState(defaultValue ?? "");
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState<string | null>(null); // null while the user isn't typing
+  const [active, setActive] = useState(-1);
+
+  const current = value === undefined ? inner : String(value);
+  const options = readOptions(children);
+  const selected = options.find((o) => o.value === current);
+  // Like a select, an unknown value shows the first option, unless any text is allowed
+  const shown = allowFreeText
+    ? current
+    : ((selected ?? options.find((o) => !o.disabled))?.label ?? "");
+  const q = (query ?? "").trim().toLowerCase();
+  const visible =
+    q && !filtered
+      ? options.filter((o) => o.label.toLowerCase().includes(q))
+      : options;
+  const optionId = (i: number) => `${inputId}-o${i}`;
+
+  // A required select with nothing chosen fails form validation, so this must too
+  useEffect(() => {
+    input.current?.setCustomValidity(
+      required && !current ? "Please choose an item in the list." : "",
+    );
+  }, [required, current]);
+
+  useEffect(() => {
+    if (open && active >= 0)
+      document
+        .getElementById(optionId(active))
+        ?.scrollIntoView?.({ block: "nearest" });
+  });
+
+  const emit = (v: string) => {
+    const target = { value: v, id: inputId };
+    onChange?.({ target, currentTarget: target });
+  };
+
+  const commit = (o: Option | undefined) => {
+    if (o && !o.disabled) {
+      setInner(o.value);
+      if (o.value !== current) emit(o.value);
+    }
+    setQuery(null);
+    setOpen(false);
+  };
+
+  const step = (from: number, by: number) => {
+    for (let i = from + by; i >= 0 && i < visible.length; i += by)
+      if (!visible[i].disabled) return i;
+    return from;
+  };
+
+  const openList = () => {
+    setOpen(true);
+    setActive(
+      Math.max(
+        0,
+        visible.findIndex((o) => o.value === current),
+      ),
+    );
+  };
+
+  const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    switch (e.key) {
+      case "ArrowDown":
+      case "ArrowUp":
+        e.preventDefault();
+        if (!open || e.altKey) openList();
+        else setActive(step(active, e.key === "ArrowDown" ? 1 : -1));
+        break;
+      case "Home":
+      case "End":
+        if (!open) return;
+        e.preventDefault();
+        setActive(e.key === "Home" ? step(-1, 1) : step(visible.length, -1));
+        break;
+      case "Enter":
+        if (!open) return;
+        e.preventDefault(); // choosing an option must not submit the form
+        commit(visible[active]);
+        break;
+      case "Escape":
+        if (!open && query === null) return;
+        e.preventDefault();
+        e.stopPropagation(); // close the list, not the drawer it sits in
+        setQuery(null);
+        setOpen(false);
+        break;
+      case "Tab":
+        if (open && query !== null && active >= 0) commit(visible[active]);
+        break;
+    }
+  };
+
+  const groupStarts = (i: number) =>
+    visible[i].group !== undefined &&
+    visible[i].group !== visible[i - 1]?.group;
+  const showList = open && !disabled && (visible.length > 0 || !allowFreeText);
+
+  return (
+    <span
+      className={`combobox${className ? ` ${className}` : ""}${disabled ? " is-disabled" : ""}`}
+      style={style}
+    >
+      <input
+        ref={input}
+        id={inputId}
+        type="text"
+        role="combobox"
+        autoComplete="off"
+        spellCheck={false}
+        aria-label={ariaLabel}
+        aria-describedby={ariaDescribedBy}
+        aria-required={required || undefined}
+        aria-autocomplete="list"
+        aria-expanded={showList}
+        aria-controls={listId}
+        aria-activedescendant={
+          showList && active >= 0 && visible[active]
+            ? optionId(active)
+            : undefined
+        }
+        // Draft keeping (draftKeeper) would put back typed filter text, which isn't a value
+        data-no-keep={allowFreeText ? undefined : ""}
+        disabled={disabled}
+        placeholder={placeholder}
+        size={Math.min(
+          40,
+          Math.max(4, ...options.map((o) => o.label.length), shown.length),
+        )}
+        value={query ?? shown}
+        onFocus={(e) => e.currentTarget.select()}
+        onClick={() => (open ? setOpen(false) : openList())}
+        onChange={(e) => {
+          setQuery(e.target.value);
+          setOpen(true);
+          setActive(0);
+          if (allowFreeText) {
+            setInner(e.target.value);
+            emit(e.target.value);
+          }
+        }}
+        onBlur={() => {
+          setQuery(null);
+          setOpen(false);
+        }}
+        onKeyDown={onKeyDown}
+      />
+      <ul
+        id={listId}
+        role="listbox"
+        aria-label={ariaLabel}
+        className="combobox-list"
+        hidden={!showList}
+      >
+        {showList && visible.length === 0 && (
+          <li role="presentation" className="combobox-empty">
+            No matches
+          </li>
+        )}
+        {/* Kept in the page while closed (hidden), so the choices can be read like a select's */}
+        {visible.map((o, i) => (
+          <Fragment key={`${o.group ?? ""}|${o.value}|${i}`}>
+            {groupStarts(i) && (
+              <li role="presentation" className="combobox-group">
+                {o.group}
+              </li>
+            )}
+            <li
+              id={optionId(i)}
+              role="option"
+              data-value={o.value}
+              aria-selected={o.value === current}
+              aria-disabled={o.disabled || undefined}
+              className={i === active ? "active" : undefined}
+              onMouseDown={(e) => e.preventDefault()} // keep focus in the input
+              onMouseEnter={() => !o.disabled && setActive(i)}
+              onClick={() => commit(o)}
+            >
+              {o.label}
+            </li>
+          </Fragment>
+        ))}
+      </ul>
+    </span>
+  );
+}

@@ -5,6 +5,7 @@ import type { TableControls } from '../../components/useTableControls';
 import { useSamSyncData } from '../../context/SamSyncDataContext';
 import { locationAfterPlatformChange, locationsFor, PLATFORMS, selectOptions } from '../../data/accountFieldOptions';
 import { Account, AccountContact } from '../../types';
+import { Combobox } from '../../components/Combobox';
 
 interface Props {
   account: Account;
@@ -43,7 +44,7 @@ export function AccountSummaryTab({ account, draft, patch, canWrite, canBulkEdit
             </div>
             <div className="form-group">
               <label htmlFor="acc-customer-type">Customer Type</label>
-              <select id="acc-customer-type"
+              <Combobox id="acc-customer-type"
                 className="select"
                 disabled={!canWrite}
                 value={draft.customerType}
@@ -54,11 +55,11 @@ export function AccountSummaryTab({ account, draft, patch, canWrite, canBulkEdit
                 <option value="Platform">Platform</option>
                 <option value="Intelligence">Intelligence</option>
                 <option value="Consultancy only">Consultancy only</option>
-              </select>
+              </Combobox>
             </div>
             <div className="form-group">
               <label htmlFor="acc-platform">Platform</label>
-              <select
+              <Combobox
                 id="acc-platform"
                 className="select"
                 disabled={!canWrite}
@@ -76,11 +77,11 @@ export function AccountSummaryTab({ account, draft, patch, canWrite, canBulkEdit
                     {o.label}
                   </option>
                 ))}
-              </select>
+              </Combobox>
             </div>
             <div className="form-group">
               <label htmlFor="acc-platform-location">Platform Location</label>
-              <select
+              <Combobox
                 id="acc-platform-location"
                 className="select"
                 disabled={!canWrite || locationsFor(draft.platform).length === 0}
@@ -95,7 +96,7 @@ export function AccountSummaryTab({ account, draft, patch, canWrite, canBulkEdit
                     {o.label}
                   </option>
                 ))}
-              </select>
+              </Combobox>
             </div>
             <div className="form-group">
               <label htmlFor="acc-account-manager">
@@ -122,7 +123,7 @@ export function AccountSummaryTab({ account, draft, patch, canWrite, canBulkEdit
             )}
             <div className="form-group">
               <label htmlFor="acc-itxm">ITXM Specialist</label>
-              <select
+              <Combobox
                 id="acc-itxm"
                 className="select"
                 disabled={!canWrite}
@@ -135,7 +136,7 @@ export function AccountSummaryTab({ account, draft, patch, canWrite, canBulkEdit
                     {o.label}
                   </option>
                 ))}
-              </select>
+              </Combobox>
             </div>
             <div className="form-group">
               <label htmlFor="acc-renewal-date">Renewal Date</label>

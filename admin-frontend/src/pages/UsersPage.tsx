@@ -4,6 +4,7 @@ import { Copy, ExternalLink, KeyRound, Pencil, Trash2, UserCheck, UserPlus, X } 
 import { adminApi, ApiError } from '../api/adminApi';
 import { useReconnectCount } from '../api/connection';
 import { AccessRequest, AdminUser, ImpersonationLogEntry, RoleName } from '../types';
+import { Combobox } from '../components/Combobox';
 
 const ROLES: RoleName[] = ['Admin', 'Lead', 'Consultant', 'Support', 'CJT', 'ReadOnly'];
 // ORBIT's teams. Keep in step with TeamNames in orbit/src/Orbit.Core/OrbitStore.cs, which turns these names into a home team.
@@ -435,12 +436,12 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
                     <td style={{ maxWidth: 280 }}>{req.justification || '—'}</td>
                     <td>
                       {req.status === 'Pending' ? (
-                        <select aria-label={`Role for ${req.fullName}`}
+                        <Combobox aria-label={`Role for ${req.fullName}`}
                           value={approveRoles[req.id] ?? req.requestedRole}
                           onChange={(e) => setApproveRoles({ ...approveRoles, [req.id]: e.target.value as RoleName })}
                         >
                           {ROLES.map((r) => <option key={r} value={r}>{r}</option>)}
-                        </select>
+                        </Combobox>
                       ) : (
                         req.requestedRole
                       )}
@@ -548,13 +549,13 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
                 </div>
                 <div className="field">
                   <label>App role</label>
-                  <select aria-label="App role" value={role} onChange={(e) => setRole(e.target.value as RoleName)}>
+                  <Combobox aria-label="App role" value={role} onChange={(e) => setRole(e.target.value as RoleName)}>
                     {ROLES.map((r) => <option key={r} value={r}>{r}</option>)}
-                  </select>
+                  </Combobox>
                 </div>
                 <div className="field">
                   <label htmlFor="user-team">Team</label>
-                  <select
+                  <Combobox
                     id="user-team"
                     value={teamName}
                     onChange={(e) => {
@@ -564,15 +565,15 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
                   >
                     <option value="">No team</option>
                     {teamChoices.map((t) => <option key={t} value={t}>{t}</option>)}
-                  </select>
+                  </Combobox>
                 </div>
                 {TEAM_SUB_ROLES[teamName] && (
                   <div className="field">
                     <label htmlFor="user-sub-role">Sub-role</label>
-                    <select id="user-sub-role" value={subRole} onChange={(e) => setSubRole(e.target.value)}>
+                    <Combobox id="user-sub-role" value={subRole} onChange={(e) => setSubRole(e.target.value)}>
                       <option value="">Unassigned</option>
                       {TEAM_SUB_ROLES[teamName].map((r) => <option key={r} value={r}>{r}</option>)}
-                    </select>
+                    </Combobox>
                   </div>
                 )}
                 <div className="field">

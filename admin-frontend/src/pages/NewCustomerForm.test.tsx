@@ -6,6 +6,7 @@ import { AccountOption } from '../types';
 import { ConnectionForm } from './ConnectionForm';
 import { NewCustomerForm } from './NewCustomerForm';
 import { likelyDuplicates, needsCustomer, PlatformDef, VENDORS } from './vendors';
+import { chooseOption } from '../components/chooseOption';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -41,7 +42,7 @@ describe('customer dropdown (issue #402)', () => {
       <ConnectionForm platform={def('SnowAtlas')} editing={null} accounts={accounts} onToast={noop} onPreview={noop} onChanged={async () => undefined} onClose={noop} />
     );
     expect(atlas).toContain('+ Create new customer…');
-    expect(atlas).toMatch(/<select id="conn-account" required=""/);
+    expect(atlas).toMatch(/<input id="conn-account" [^>]*aria-required="true"/);
     expect(atlas).toContain('Pick a customer');
     const aternity = renderToStaticMarkup(
       <ConnectionForm platform={def('Aternity')} editing={null} accounts={accounts} onToast={noop} onPreview={noop} onChanged={async () => undefined} onClose={noop} />
@@ -54,11 +55,7 @@ describe('customer dropdown (issue #402)', () => {
     const { host } = mount(
       <ConnectionForm platform={def('SnowAtlas')} editing={null} accounts={accounts} onToast={noop} onPreview={noop} onChanged={async () => undefined} onClose={noop} />
     );
-    const select = host.querySelector<HTMLSelectElement>('#conn-account')!;
-    act(() => {
-      select.value = 'new';
-      select.dispatchEvent(new Event('change', { bubbles: true }));
-    });
+    act(() => chooseOption(host.querySelector('#conn-account')!, 'new'));
     expect(host.querySelector('#new-customer-name')).not.toBeNull();
     expect(host.querySelector('#new-customer-sn')).not.toBeNull();
   });

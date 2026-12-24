@@ -3,6 +3,7 @@ import { Save, X } from 'lucide-react';
 import { useSamSyncData } from '../../context/SamSyncDataContext';
 import { INFLUENCE_LEVELS, STAKEHOLDER_ROLES } from '../../data/stakeholders';
 import { AccountContact } from '../../types';
+import { Combobox } from '../../components/Combobox';
 
 interface Props {
   contact: AccountContact;
@@ -66,7 +67,7 @@ export function ContactDrawer({ contact: editingContact, onChange: setEditingCon
               </div>
               <div className="form-group">
                 <label htmlFor="acc-account-permission">Account Permission</label>
-                <select id="acc-account-permission"
+                <Combobox id="acc-account-permission"
                   className="select"
                   disabled={!canWrite}
                   value={editingContact.accountPermission}
@@ -83,11 +84,11 @@ export function ContactDrawer({ contact: editingContact, onChange: setEditingCon
                   <option value="Administrator">Administrator</option>
                   <option value="System Administrator">System Administrator</option>
                   <option value="Licensing Administrator">Licensing Administrator</option>
-                </select>
+                </Combobox>
               </div>
               <div className="form-group">
                 <label htmlFor="acc-stakeholder-role">Stakeholder Role</label>
-                <select id="acc-stakeholder-role"
+                <Combobox id="acc-stakeholder-role"
                   className="select"
                   disabled={!canWrite}
                   value={editingContact.stakeholderRole ?? ''}
@@ -95,11 +96,11 @@ export function ContactDrawer({ contact: editingContact, onChange: setEditingCon
                 >
                   <option value="">Not set</option>
                   {STAKEHOLDER_ROLES.map((o) => <option key={o} value={o}>{o}</option>)}
-                </select>
+                </Combobox>
               </div>
               <div className="form-group">
                 <label htmlFor="acc-influence">Influence</label>
-                <select id="acc-influence"
+                <Combobox id="acc-influence"
                   className="select"
                   disabled={!canWrite}
                   value={editingContact.influence ?? ''}
@@ -107,7 +108,7 @@ export function ContactDrawer({ contact: editingContact, onChange: setEditingCon
                 >
                   <option value="">Not set</option>
                   {INFLUENCE_LEVELS.map((o) => <option key={o} value={o}>{o}</option>)}
-                </select>
+                </Combobox>
               </div>
               <div className="form-group">
                 <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>

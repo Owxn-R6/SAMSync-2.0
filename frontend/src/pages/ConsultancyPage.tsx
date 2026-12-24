@@ -14,6 +14,7 @@ import { isMyProject, useMe } from '../data/mine';
 import { LitBar } from '../components/LitBar';
 import { BulkCheckboxCell, BulkEditBar } from '../components/BulkEditBar';
 import { localDate } from '../utils/localDate';
+import { Combobox } from '../components/Combobox';
 
 
 const projectColumns = (showFinance: boolean): TableColumn<ConsultancyProject>[] => [
@@ -194,7 +195,7 @@ export const ConsultancyPage: React.FC = () => {
                   onChange={(e) => setSearch(e.target.value)}
                 />
               </div>
-              <select
+              <Combobox
                 className="select"
                 aria-label="Filter projects by status"
                 value={statusFilter}
@@ -205,7 +206,7 @@ export const ConsultancyPage: React.FC = () => {
                 <option value="In Progress">In Progress</option>
                 <option value="Awaiting Sign-Off">Awaiting Sign-Off</option>
                 <option value="Completed">Completed</option>
-              </select>
+              </Combobox>
               <FiltersToggle table={table} />
               <MineToggle id="my-projects" label="Mine" checked={mineOnly} onChange={setMineOnly} />
               <SavedViews
@@ -339,7 +340,7 @@ export const ConsultancyPage: React.FC = () => {
                   </div>
                   <div className="form-group">
                     <label htmlFor="new-prj-customer">Customer</label>
-                    <select
+                    <Combobox
                       id="new-prj-customer"
                       className="select"
                       value={accountId}
@@ -350,11 +351,11 @@ export const ConsultancyPage: React.FC = () => {
                           {a.name}
                         </option>
                       ))}
-                    </select>
+                    </Combobox>
                   </div>
                   <div className="form-group">
                     <label htmlFor="new-prj-type">Work Type</label>
-                    <select
+                    <Combobox
                       id="new-prj-type"
                       className="select"
                       value={workType}
@@ -367,7 +368,7 @@ export const ConsultancyPage: React.FC = () => {
                       <option value="Migration">Migration</option>
                       <option value="Scoping">Scoping</option>
                       <option value="Upgrade">Upgrade</option>
-                    </select>
+                    </Combobox>
                   </div>
                   <div className="form-group">
                     <label htmlFor="new-prj-hours">Estimated Hours</label>

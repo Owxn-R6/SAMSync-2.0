@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { adminApi, ApiError } from '../api/adminApi';
 import { FIELDS, FoundCodes, foundMessage, missingCodes, ServiceNowCode } from './foundCodes';
+import { Combobox } from '../components/Combobox';
 
 // Issue #21: which ServiceNow code each SAMSync label becomes. Empty until the codes are known.
 export function ServiceNowCodes({ onSaved }: { onSaved: () => void }) {
@@ -93,11 +94,11 @@ export function ServiceNowCodes({ onSaved }: { onSaved: () => void }) {
             {rows?.map((row, i) => (
               <tr key={i}>
                 <td>
-                  <select aria-label={`Field, row ${i + 1}`} value={row.field} onChange={(e) => change(i, { field: e.target.value })}>
+                  <Combobox aria-label={`Field, row ${i + 1}`} value={row.field} onChange={(e) => change(i, { field: e.target.value })}>
                     {FIELDS.map((f) => (
                       <option key={f} value={f}>{f}</option>
                     ))}
-                  </select>
+                  </Combobox>
                 </td>
                 <td>
                   <input type="text" aria-label={`Sync label, row ${i + 1}`} value={row.label} maxLength={200} onChange={(e) => change(i, { label: e.target.value })} />

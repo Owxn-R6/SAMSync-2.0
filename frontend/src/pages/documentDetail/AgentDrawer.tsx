@@ -2,6 +2,7 @@ import React from 'react';
 import { X } from 'lucide-react';
 import type { DocumentAgent } from '../../types';
 import { AGENT_TEXT_FIELDS, upsertById, type DocTabProps } from './shared';
+import { Combobox } from '../../components/Combobox';
 
 interface Props extends DocTabProps {
   addingAgent: DocumentAgent;
@@ -40,7 +41,7 @@ export const AgentDrawer: React.FC<Props> = ({ draft, canEdit, patch, addingAgen
               </div>
               <div className="form-group">
                 <label htmlFor="doc-operating-system-2">Operating System</label>
-                <select id="doc-operating-system-2"
+                <Combobox id="doc-operating-system-2"
                   className="select"
                   value={addingAgent.operatingSystem}
                   onChange={(e) =>
@@ -55,7 +56,7 @@ export const AgentDrawer: React.FC<Props> = ({ draft, canEdit, patch, addingAgen
                   <option value="Linux">Linux</option>
                   <option value="Unix">Unix</option>
                   <option value="Other">Other</option>
-                </select>
+                </Combobox>
               </div>
               <div className="form-group">
                 <label htmlFor="doc-agent-version">Agent Version</label>
