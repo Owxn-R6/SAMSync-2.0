@@ -61,6 +61,7 @@ export const DataQualityPage: React.FC = () => {
               <summary style={{ cursor: 'pointer', fontWeight: 600 }}>
                 {check.label} <span className="badge badge-amber">{check.count}</span>
               </summary>
+              <p className="page-desc">How to fix: {check.fix}</p>
               <div className="table-wrap">
                 <table className="data-table">
                   <thead>
