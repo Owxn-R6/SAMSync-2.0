@@ -1,16 +1,12 @@
 name: Image scan (Trivy)
 
-# Issue #39. Builds each container image and reports HIGH/CRITICAL vulnerabilities in it. Nothing is pushed.
-# Report-only for now: findings never fail the run (exit-code 0). An image that doesn't build, or runs as root, does.
-# Only on pull requests that change how an image is built, and weekly for newly published vulnerabilities.
+# Issue #39. Builds each container image the way the publish workflows do, and fails if it doesn't build, runs as root,
+# or has a HIGH/CRITICAL vulnerability that has a fix. Nothing is pushed. Keeps each image's SBOM (CycloneDX) as an artifact.
+# On every pull request (its checks are required on main, so it can't be path-filtered), and weekly for new vulnerabilities.
 on:
   pull_request:
     branches:
       - main
-    paths:
-      - '**/Dockerfile'
-      - '**/.dockerignore'
-      - .github/workflows/image-scan.yml
   schedule:
     - cron: '0 5 * * 1'
   workflow_dispatch:
@@ -24,7 +20,7 @@ concurrency:
 
 jobs:
   scan:
-    name: ${{ matrix.name }}
+    name: Image build and scan (${{ matrix.name }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -57,4 +53,19 @@ jobs:
           image-ref: scan
           scanners: vuln
           severity: HIGH,CRITICAL
-          exit-code: '0'
+          # Only what we can act on: a vulnerability with no fixed version yet would block every pull request
+          ignore-unfixed: true
+          exit-code: '1'
+      - name: SBOM
+        if: always()
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: scan
+          format: cyclonedx
+          output: sbom-${{ matrix.name }}.cdx.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sbom-${{ matrix.name }}
+          path: sbom-${{ matrix.name }}.cdx.json
+          if-no-files-found: ignore

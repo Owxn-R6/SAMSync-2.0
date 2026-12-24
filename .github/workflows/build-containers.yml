@@ -9,6 +9,11 @@ permissions:
   contents: read
   packages: write
 
+# Never cancel: a half-finished run would leave some images pushed and others not
+concurrency:
+  group: build-containers-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   # Images are only pushed once the .NET tests and the frontend checks pass
   checks:

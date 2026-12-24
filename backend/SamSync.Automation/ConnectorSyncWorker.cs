@@ -67,6 +67,9 @@ public sealed class ConnectorSyncWorker
     public Task<string?> ReadServiceNowCaseNotesAsync(PlatformDbContext db, string caseSysId, CancellationToken ct)
         => _poller.ReadServiceNowCaseNotesAsync(db, caseSysId, ct);
 
+    public Task<CaseJournal> ReadServiceNowJournalAsync(PlatformDbContext db, IReadOnlyCollection<string> caseSysIds, DateTimeOffset since, CancellationToken ct)
+        => _poller.ReadServiceNowJournalAsync(db, caseSysIds, since, ct);
+
     public Task<OutboundProcessResponse> ProcessOutboundAsync(int batchSize = OutboundSyncProcessor.MaxOutboundBatchSize, CancellationToken ct = default)
         => _outbound.ProcessOutboundAsync(batchSize, ct);
 }

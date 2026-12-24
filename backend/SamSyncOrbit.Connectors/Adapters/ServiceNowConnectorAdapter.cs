@@ -100,7 +100,8 @@ public sealed partial class ServiceNowConnectorAdapter(
             }
         }
 
-        queryParts.Add("ORDERBYsys_updated_on");
+        // A query with its own order keeps it (sys_journal_field has no sys_updated_on)
+        if (customQuery?.Contains("ORDERBY", StringComparison.Ordinal) != true) queryParts.Add("ORDERBYsys_updated_on");
         var sysparmQuery = string.Join("^", queryParts);
 
         // display_value=all returns every field as {"value", "display_value"}: references keep their sys_id in "value"

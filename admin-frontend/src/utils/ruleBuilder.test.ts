@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { AutomationRule } from '../types';
-import { blankForm, describeSchedule, filterFields, fromCron, offeredActions, parseJson, RECORD_ACTIONS, TEMPLATES, toCron, toPayload } from './ruleBuilder';
+import { blankForm, describeSchedule, filterFields, formFromRule, fromCron, offeredActions, parseJson, RECORD_ACTIONS, TEMPLATES, toCron, toPayload } from './ruleBuilder';
 
 describe('rule builder', () => {
+  it('keeps the hourly run limit, with 60 for a rule saved before it existed', () => {
+    const old = { name: 'Old', triggerType: 'Schedule', scheduleIntervalMinutes: 60, conditionsJson: '{}', actionsJson: '[]', isEnabled: true } as AutomationRule;
+    expect(formFromRule(old).maxRunsPerHour).toBe(60);
+    expect(toPayload(formFromRule({ ...old, maxRunsPerHour: 5 })).maxRunsPerHour).toBe(5);
+  });
+
   it('round trips the schedule presets and keeps anything else as cron', () => {
     for (const cron of ['30 6 * * *', '0 9 * * 1', '15 17 28 * *', '*/5 8-17 * * 1-5', '0 9 1 * 1']) {
       expect(toCron(fromCron(cron, 60))).toBe(cron);

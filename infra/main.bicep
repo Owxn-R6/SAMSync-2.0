@@ -45,6 +45,24 @@ param appCpu string = '0.25'
 @description('Memory for the same apps')
 param appMemory string = '0.5Gi'
 
+@description('vCPU for the PDF renderer (Chromium). Container Apps pairs it with memory at 1 vCPU : 2 GiB')
+param pdfRendererCpu string = '1.0'
+
+@description('Memory for the PDF renderer')
+param pdfRendererMemory string = '2.0Gi'
+
+@description('Most replicas of the SAMSync API and site and the ORBIT site. The admin console stops at 2 and the ORBIT API and engines at 1, whatever this says')
+param maxReplicas int = environmentName == 'dev' ? 1 : 3
+
+@description('Concurrent requests a user-facing replica takes before Container Apps adds another')
+@minValue(1)
+param httpConcurrentRequests int = 10
+
+@description('Average CPU % of a user-facing replica before Container Apps adds another. 0 = no CPU rule. Container Apps cannot scale to zero on CPU, so the rule is only added when minReplicas is 1 or more')
+@minValue(0)
+@maxValue(100)
+param cpuScalePercent int = 0
+
 @description('Keep the user-facing apps (SAMSync API and site, ORBIT API and site, admin console) at one warm replica during working hours, so the first visit of the day does not wait for a cold start. Outside these hours they still scale to zero.')
 param keepWarmDuringWorkHours bool = false
 
@@ -179,8 +197,9 @@ var ghcrSecrets = !empty(ghcrUsername) ? [
 
 // Startup, liveness and readiness for an app. Liveness and readiness wait until startup has passed.
 // Container Apps caps failureThreshold at 10, so periodSeconds sets how long a slow start may take (about 100 seconds).
-// An empty path means a plain port check: for liveness where health needs the database (a restart wouldn't fix that),
-// and for readiness where a request would be passed on to another app and stop it scaling to zero.
+// The .NET apps and ORBIT have /health/live, which never touches the database (a restart wouldn't fix a database blip),
+// and /health/ready, which also checks the database can be reached (issue #38).
+// An empty path means a plain port check: for readiness where a request would be passed on to another app and stop it scaling to zero.
 func appProbes(port int, readinessPath string, livenessPath string, startupPeriodSeconds int) array => [
   {
     type: 'Startup'
@@ -236,7 +255,7 @@ var httpScaleRule = {
   name: 'http-requests'
   http: {
     metadata: {
-      concurrentRequests: '10'
+      concurrentRequests: string(httpConcurrentRequests)
     }
   }
 }
@@ -252,7 +271,20 @@ var workHoursScaleRule = {
     }
   }
 }
-var userFacingScaleRules = keepWarmDuringWorkHours ? [httpScaleRule, workHoursScaleRule] : [httpScaleRule]
+var cpuScaleRule = {
+  name: 'cpu'
+  custom: {
+    type: 'cpu'
+    metadata: {
+      type: 'Utilization'
+      value: string(cpuScalePercent)
+    }
+  }
+}
+var userFacingScaleRules = concat(
+  keepWarmDuringWorkHours ? [httpScaleRule, workHoursScaleRule] : [httpScaleRule],
+  cpuScalePercent > 0 && minReplicas > 0 ? [cpuScaleRule] : []
+)
 
 var logAnalyticsName = 'log-${namePrefix}-${environmentName}'
 var keyVaultName = take('kv-${namePrefix}-${environmentName}-${uniqueSuffix}', 24)
@@ -550,7 +582,7 @@ resource samsyncApiApp 'Microsoft.App/containerApps@2024-03-01' = {
       containers: [
         {
           name: 'samsync-api'
-          probes: appProbes(8080, '/api/health', '', 10)
+          probes: appProbes(8080, '/health/ready', '/health/live', 10)
           image: samsyncApiImage
           resources: {
             cpu: json(appCpu)
@@ -635,7 +667,7 @@ resource samsyncApiApp 'Microsoft.App/containerApps@2024-03-01' = {
       ]
       scale: {
         minReplicas: minReplicas
-        maxReplicas: environmentName == 'dev' ? 1 : 3
+        maxReplicas: maxReplicas
         rules: userFacingScaleRules
       }
     }
@@ -686,7 +718,7 @@ resource samsyncSiteApp 'Microsoft.App/containerApps@2024-03-01' = {
       ]
       scale: {
         minReplicas: minReplicas
-        maxReplicas: environmentName == 'dev' ? 1 : 3
+        maxReplicas: maxReplicas
         rules: userFacingScaleRules
       }
     }
@@ -746,7 +778,7 @@ resource notifyEngineApp 'Microsoft.App/containerApps@2024-03-01' = {
       containers: [
         {
           name: 'notify-engine'
-          probes: appProbes(8080, '/health', '', 10)
+          probes: appProbes(8080, '/health/ready', '/health/live', 10)
           image: notifyEngineImage
           resources: {
             cpu: json(appCpu)
@@ -862,7 +894,7 @@ resource autoEngineApp 'Microsoft.App/containerApps@2024-03-01' = {
       containers: [
         {
           name: 'auto-engine'
-          probes: appProbes(8080, '/health', '', 10)
+          probes: appProbes(8080, '/health/ready', '/health/live', 10)
           image: autoEngineImage
           resources: {
             cpu: json(appCpu)
@@ -984,10 +1016,10 @@ resource pdfRendererApp 'Microsoft.App/containerApps@2024-03-01' = {
             '--api-timeout=60s'
           ]
           resources: {
-            cpu: json('1.0')
-            memory: '2.0Gi'
+            cpu: json(pdfRendererCpu)
+            memory: pdfRendererMemory
           }
-          probes: appProbes(3000, '/health', '/health', 10)
+          probes: appProbes(3000, '/health', '/health', 10) // Gotenberg's own health check
         }
       ]
       scale: {
@@ -1274,7 +1306,7 @@ resource orbitApiApp 'Microsoft.App/containerApps@2024-03-01' = if (enableOrbit)
             cpu: json(appCpu)
             memory: appMemory
           }
-          probes: appProbes(8080, '/health', '/health', 10)
+          probes: appProbes(8080, '/health/ready', '/health/live', 10)
           env: concat(
             [
               {
@@ -1386,7 +1418,7 @@ resource orbitSiteApp 'Microsoft.App/containerApps@2024-03-01' = if (enableOrbit
       ]
       scale: {
         minReplicas: minReplicas
-        maxReplicas: environmentName == 'dev' ? 1 : 3
+        maxReplicas: maxReplicas
         rules: userFacingScaleRules
       }
     }
@@ -1493,7 +1525,7 @@ resource adminApp 'Microsoft.App/containerApps@2024-03-01' = if (enableAdminCons
             cpu: json(appCpu)
             memory: appMemory
           }
-          probes: appProbes(8080, '/api/health', '/api/health', 10)
+          probes: appProbes(8080, '/health/ready', '/health/live', 10)
           env: concat(
             [
               {
@@ -1576,7 +1608,7 @@ resource adminApp 'Microsoft.App/containerApps@2024-03-01' = if (enableAdminCons
       ]
       scale: {
         minReplicas: minReplicas
-        maxReplicas: environmentName == 'dev' ? 1 : 2
+        maxReplicas: min(maxReplicas, 2)
         rules: userFacingScaleRules
       }
     }

@@ -71,7 +71,8 @@ public static class ServiceNowCaseScope
     /// <summary>
     /// Issue #468: ServiceNow cases still "Unknown" whose stored copy was read before contact_type was (db/074). The cases
     /// poll is incremental, so an unchanged case would never be read again; these are re-read once, open ones first. Once
-    /// read, the stored copy has contact_type (even empty), so each case drops off this list.
+    /// read, the stored copy has contact_type (even empty), so each case drops off this list. Issue #474: so does a case
+    /// asked for OriginRereadTries times and never returned (deleted in ServiceNow, or no longer visible to us).
     /// </summary>
     public static async Task<IReadOnlyList<string>> OriginUnreadSysIdsAsync(PlatformDbContext db, Guid connectionId, CancellationToken ct)
     {
@@ -85,12 +86,38 @@ public static class ServiceNowCaseScope
             .Where(r =>
             {
                 using var doc = JsonDocument.Parse(r.PayloadJson);
-                return !doc.RootElement.TryGetProperty("contact_type", out _);
+                var root = doc.RootElement;
+                return !root.TryGetProperty("contact_type", out _)
+                       && !(root.TryGetProperty(OriginRereadMisses, out var misses) && misses.ValueKind == JsonValueKind.Number && misses.GetInt32() >= OriginRereadTries);
             })
             .OrderByDescending(r => r.IsActive)
             .Select(r => r.ExternalId)
             .Distinct(StringComparer.Ordinal)
             .ToList();
+    }
+
+    /// <summary>Issue #474: times a case is asked for by the re-read above before it is given up on.</summary>
+    public const int OriginRereadTries = 2;
+
+    // Kept in our stored copy only, never sent anywhere. A real read of the case replaces the copy, and this with it
+    private const string OriginRereadMisses = "_samsync_origin_reread_misses";
+
+    /// <summary>Issue #474: notes on each stored copy that ServiceNow was asked for the case and did not return it.</summary>
+    public static async Task MarkOriginRereadMissedAsync(PlatformDbContext db, Guid connectionId, IReadOnlyCollection<string> sysIds, CancellationToken ct)
+    {
+        if (sysIds.Count == 0) return;
+        var rows = await db.ConnectorRecords
+            .Where(r => r.ConnectionId == connectionId && r.DatasetKey == "cases" && r.ArchivedAt == null && sysIds.Contains(r.ExternalId))
+            .ToListAsync(ct);
+        foreach (var row in rows)
+        {
+            var copy = JsonNode.Parse(row.PayloadJson) as JsonObject ?? [];
+            var misses = copy[OriginRereadMisses] is JsonValue v && v.TryGetValue<int>(out var n) ? n : 0;
+            // PayloadSha256 is left alone: it is ServiceNow's copy the upsert compares against
+            copy[OriginRereadMisses] = misses + 1;
+            row.PayloadJson = copy.ToJsonString();
+        }
+        await db.SaveChangesAsync(ct);
     }
 
     /// <summary>The dataset's filter config with its query replaced by these sys_ids (other settings, such as table, kept).</summary>

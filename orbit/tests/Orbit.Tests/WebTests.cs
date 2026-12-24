@@ -93,6 +93,7 @@ static class WebTests
             Check("someone from another company is refused", Get("/northstar/index.html", Person("id-kim", "kim@softcat.example", Other)) == 401);
             Check("so is a sign-in that isn't Microsoft's, or is nonsense", Get("/northstar/index.html", Person("id-kim", "kim@softcat.example", Softcat, "google")) == 401 && Get("/", "rubbish!") == 401 && Get("/", Convert.ToBase64String(Encoding.UTF8.GetBytes("[1]"))) == 401);
             Check("the health address says nothing but ok", Get("/healthz") == 200 && raw == "ok");
+            Check("Azure's probes answer without a sign-in and say nothing but up", Get("/health/live") == 200 && raw == "up" && Get("/health/ready") == 200 && raw == "up");
             Check("only the named person can set it up", Ask(eve, "op", "enter").Code == "nobody");
             var a = Ask(kim, "op", "enter"); string token = a.Text("token");
             Check("and they become its admin", a.Ok && a.Yes("me", "admin") && a.Text("me", "user") == "kim@softcat.example");

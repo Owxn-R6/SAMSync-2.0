@@ -322,6 +322,10 @@ public sealed class SharedCase
     public string RaisedVia { get; set; } = CaseOrigin.Unknown;
     /// <summary>ServiceNow's sys_updated_on for the case, set by the ServiceNow sync ("Updated On SN").</summary>
     public DateTimeOffset? ServicenowUpdatedAt { get; set; }
+    /// <summary>Issue #150: the newest comment or work note in ServiceNow written by a person, not an integration or system user (db/085). Read only.</summary>
+    public DateTimeOffset? LastHumanResponseAt { get; set; }
+    /// <summary>When the case's ServiceNow journal was last read for <see cref="LastHumanResponseAt"/>; null if never.</summary>
+    public DateTimeOffset? HumanResponseCheckedAt { get; set; }
     public bool IsActive { get; set; } = true;
     public string? Priority { get; set; }
     public string State { get; set; } = "Open";
@@ -837,6 +841,9 @@ public sealed class PlatformAutomationRule
     public string ActionsJson { get; set; } = "[]";
     public bool IsEnabled { get; set; } = true;
     public bool IsBuiltIn { get; set; }
+    /// <summary>Issue #465 (db/082): runs allowed in any hour, whatever starts them. A manual Run now is not limited.</summary>
+    public int MaxRunsPerHour { get; set; } = DefaultMaxRunsPerHour;
+    public const int DefaultMaxRunsPerHour = 60;
     public DateTimeOffset? LastRunAt { get; set; }
     public string? LastRunStatus { get; set; }
     public string? CreatedByEmail { get; set; }

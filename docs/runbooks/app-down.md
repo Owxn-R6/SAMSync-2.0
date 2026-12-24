@@ -20,6 +20,7 @@ az postgres flexible-server show -g $rg -n $server --query state -o tsv
 ```
 
 Health paths: `/api/health` on the SAMSync site and API and the Admin console, `/health` on the engines and ORBIT.
+The probes Container Apps uses are `/health/live` (never checks the database, so a database outage doesn't restart the apps) and `/health/ready` (503 `down` while the database can't be reached, which takes the replica out of rotation) on the API, the engines, the Admin console and ORBIT. Every app's replicas not ready at once usually means the database.
 
 ## Fix
 

@@ -1,11 +1,28 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 
 namespace SamSyncOrbit.SharedData;
 
-/// <summary>Issue #150. Set on the "escalations.check" automation rule's conditions; anything missing or below 1 uses the default.</summary>
-public sealed record EscalationThresholds(int CaseStaleDays = 14, int HotNoteDays = 14, int EscalateAfterDays = 7)
+/// <summary>
+/// Issue #150. Set on the "escalations.check" automation rule's conditions; a missing or out-of-range value uses the default.
+/// Hours are working hours (<see cref="WorkingTime"/>). AutomatedUsers are ServiceNow user names whose journal entries are
+/// not a response; the connection's own sign-in user is always added.
+/// </summary>
+public sealed record EscalationThresholds(
+    double P1Hours = 4, double P2Hours = WorkingTime.HoursPerDay, double P3Hours = 3 * WorkingTime.HoursPerDay, double P4Hours = 3 * WorkingTime.HoursPerDay)
 {
+    public static readonly string[] DefaultAutomatedUsers = ["system", "guest"];
+
+    public string[] AutomatedUsers { get; init; } = DefaultAutomatedUsers;
+
+    /// <summary>The case's limit; a HOT customer's cases get half.</summary>
+    public double HoursFor(string? priority, bool hot)
+    {
+        var hours = Regex.Match(priority ?? "", "[1-5]").Value switch { "1" => P1Hours, "2" => P2Hours, "3" => P3Hours, _ => P4Hours };
+        return hot ? hours / 2 : hours;
+    }
+
     public static EscalationThresholds Parse(string? conditionsJson)
     {
         var result = new EscalationThresholds();
@@ -14,13 +31,17 @@ public sealed record EscalationThresholds(int CaseStaleDays = 14, int HotNoteDay
         {
             using var doc = JsonDocument.Parse(conditionsJson);
             if (doc.RootElement.ValueKind != JsonValueKind.Object) return result;
-            int Read(string name, int fallback) =>
+            double Read(string name, double fallback) =>
                 doc.RootElement.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number
-                && v.TryGetInt32(out var days) && days is >= 1 and <= 3650 ? days : fallback;
-            return new(
-                Read("caseStaleDays", result.CaseStaleDays),
-                Read("hotNoteDays", result.HotNoteDays),
-                Read("escalateAfterDays", result.EscalateAfterDays));
+                && v.TryGetDouble(out var hours) && hours is >= 0.25 and <= 2000 ? hours : fallback;
+            var users = doc.RootElement.TryGetProperty("automatedUsers", out var u) && u.ValueKind == JsonValueKind.Array
+                ? u.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.String).Select(e => e.GetString()!.Trim())
+                    .Where(s => s.Length is > 0 and <= 100).Distinct(StringComparer.OrdinalIgnoreCase).Take(50).ToArray()
+                : result.AutomatedUsers;
+            return new(Read("p1Hours", result.P1Hours), Read("p2Hours", result.P2Hours), Read("p3Hours", result.P3Hours), Read("p4Hours", result.P4Hours))
+            {
+                AutomatedUsers = users
+            };
         }
         catch (JsonException)
         {
@@ -29,97 +50,118 @@ public sealed record EscalationThresholds(int CaseStaleDays = 14, int HotNoteDay
     }
 }
 
-/// <summary>An open case or HOT customer that has gone quiet. Kind is "Case" or "HOT customer".</summary>
+/// <summary>
+/// An open ServiceNow case past its limit with no response. LastResponse is the last journal entry by a person, or when it
+/// opened; until its journal has been read (JournalRead false) it is ServiceNow's last update.
+/// </summary>
 public sealed record EscalationItem(
-    string Kind, Guid Id, Guid AccountId, string AccountName, string Title, string? Priority, string Source,
-    Guid? OwnerUserId, string OwnerName, DateTimeOffset LastUpdate, int IdleDays, string Link,
-    DateTimeOffset? OwnerNotifiedAt, DateTimeOffset? EscalatedAt)
+    Guid Id, Guid AccountId, string AccountName, string Title, string? Priority, bool IsHot, string Source,
+    Guid? OwnerUserId, string OwnerName, string? OwnerTeam, DateTimeOffset LastResponse, bool JournalRead,
+    double HoursQuiet, double LimitHours, int IdleDays, string Link,
+    DateTimeOffset? EscalatedAt, DateTimeOffset? AcknowledgedAt, string? AcknowledgedBy, string? AcknowledgementNote)
 {
-    public string State => EscalatedAt is not null ? "Escalated to Leads" : OwnerNotifiedAt is not null ? "Owner notified" : "Not yet notified";
+    /// <summary>Kept for rule filters saved when HOT customers were listed too.</summary>
+    public string Kind => "Case";
+
+    public bool IsAcknowledged => AcknowledgedAt is { } a && (EscalatedAt is null || a >= EscalatedAt);
+
+    public string State => IsAcknowledged ? "Acknowledged" : EscalatedAt is not null ? "Escalated to Leads" : "Not yet notified";
+
+    /// <summary>Not yet sent, or acknowledged and then quiet for a whole limit again.</summary>
+    public bool NeedsNotice(DateTimeOffset now) => EscalatedAt is null && AcknowledgedAt is null
+        || IsAcknowledged && WorkingTime.HoursBetween(AcknowledgedAt!.Value, now) >= LimitHours;
 }
 
 /// <summary>
-/// The one place that decides what has gone quiet, used by the automation engine and the Lead view.
-/// What was already sent is read from the audit log: a row older than the item's last update no longer counts,
-/// so a fresh update clears the escalation and it can be raised again later.
+/// The one place that decides which cases have gone without a response, used by the automation engine and the Lead view.
+/// What was sent and acknowledged is read from the audit log: a row older than the case's last response no longer counts,
+/// so a response clears the escalation, a closed case drops off, and either can be raised again later.
 /// </summary>
 public static class Escalations
 {
     public const string JobKey = "escalations.check";
-    public const string OwnerNotified = "EscalationOwnerNotified";
     public const string LeadNotified = "EscalationLeadNotified";
+    public const string Acknowledged = "EscalationAcknowledged";
 
     public static async Task<IReadOnlyList<EscalationItem>> ReadAsync(
-        PlatformDbContext db, EscalationThresholds thresholds, DateTimeOffset now, CancellationToken ct, PlatformDbContext? lookupDb = null)
+        PlatformDbContext db, EscalationThresholds thresholds, DateTimeOffset now, CancellationToken ct)
     {
         var accounts = await db.Accounts.AsNoTracking()
             .Where(a => a.ArchivedAt == null && a.RetiredAt == null)
             .ToDictionaryAsync(a => a.Id, a => a.Name, ct);
         var users = await db.Users.AsNoTracking()
             .Where(u => u.IsActive && u.ArchivedAt == null)
-            .ToDictionaryAsync(u => u.Id, u => u.FullName, ct);
-        var notes = await db.TimelineNotes.AsNoTracking()
-            .Where(n => n.ArchivedAt == null)
-            .GroupBy(n => n.EntityId)
-            .Select(g => new { g.Key, At = g.Max(n => n.CreatedAt) })
-            .ToDictionaryAsync(n => n.Key, n => n.At, ct);
-        DateTimeOffset Latest(DateTimeOffset since, Guid id) => notes.TryGetValue(id, out var at) && at > since ? at : since;
+            .ToDictionaryAsync(u => u.Id, u => (u.FullName, u.TeamName), ct);
+        var hot = (await db.AccountProfiles.AsNoTracking().Where(p => p.IsHotCustomer && p.ArchivedAt == null)
+            .Select(p => p.AccountId).ToListAsync(ct)).ToHashSet();
 
+        // ServiceNow cases only: vendor cases (Flexera) have no ServiceNow journal (owner decision, 24 Dec)
         var cases = await db.Cases.AsNoTracking()
-            .Where(c => c.ArchivedAt == null && c.AccountId != null)
+            .Where(c => c.ArchivedAt == null && c.AccountId != null && c.IsActive && !c.IsVendorCase && c.ServicenowCaseId != null)
             .Select(c => new
             {
-                c.Id, c.AccountId, c.CaseNumber, c.ShortDescription, c.Priority, c.CaseSource, c.State, c.IsActive, c.IsVendorCase,
-                c.AssignedUserId, c.ServicenowAssignedToName, c.OpenedAt, c.ServicenowUpdatedAt
+                c.Id, c.AccountId, c.CaseNumber, c.ShortDescription, c.Priority, c.CaseSource, c.State, c.IsActive,
+                c.AssignedUserId, c.ServicenowAssignedToName, c.OpenedAt, c.ServicenowUpdatedAt, c.LastHumanResponseAt, c.HumanResponseCheckedAt
             })
             .ToListAsync(ct);
 
         var found = new List<EscalationItem>();
-        void Add(string kind, Guid id, Guid accountId, string title, string? priority, string source,
-            Guid? owner, string? ownerName, DateTimeOffset since, int threshold, string link)
+        foreach (var c in cases.Where(c => Entities.SharedCase.ActiveFor(c.State, c.IsActive) && accounts.ContainsKey(c.AccountId!.Value)))
         {
-            var idle = (int)(now - since).TotalDays;
-            if (idle < threshold) return;
-            var known = owner is { } o && users.ContainsKey(o);
-            found.Add(new(kind, id, accountId, accounts[accountId], title, priority, source,
-                known ? owner : null, known ? users[owner!.Value] : ownerName ?? "Unassigned", since, idle, link, null, null));
-        }
-
-        // Vendor cases are left out: nothing tells SAMSync when the vendor last replied.
-        foreach (var c in cases.Where(c => !c.IsVendorCase && Entities.SharedCase.ActiveFor(c.State, c.IsActive) && accounts.ContainsKey(c.AccountId!.Value)))
-        {
+            var journalRead = c.HumanResponseCheckedAt is not null;
             // Not UpdatedAt: every sync moves it
-            var since = c.ServicenowUpdatedAt is { } sn && sn > c.OpenedAt ? sn : c.OpenedAt;
-            Add("Case", c.Id, c.AccountId!.Value, $"{c.CaseNumber} {c.ShortDescription}".Trim(), c.Priority, c.CaseSource,
-                c.AssignedUserId, c.ServicenowAssignedToName, Latest(since, c.Id), thresholds.CaseStaleDays, $"/cases/{c.Id}");
-        }
-
-        var hot = await db.AccountProfiles.AsNoTracking().Where(p => p.IsHotCustomer && p.ArchivedAt == null).ToListAsync(ct);
-        var spells = await db.HotCustomerPeriods.AsNoTracking().Where(h => h.EndedAt == null).ToListAsync(ct);
-        var lookups = await (lookupDb ?? db).LookupCatalog.AsNoTracking().ToDictionaryAsync(l => l.Id, l => l.DisplayName, ct);
-        foreach (var p in hot.Where(p => accounts.ContainsKey(p.AccountId)))
-        {
-            var spell = spells.FirstOrDefault(h => h.AccountId == p.AccountId);
-            var since = Latest(spell?.StartedAt ?? spell?.CreatedAt ?? p.CreatedAt, p.AccountId);
-            foreach (var c in cases.Where(c => c.AccountId == p.AccountId)) since = Latest(since, c.Id);
-
-            var (owner, name) = OwnerOf(p, lookups, users);
-            Add("HOT customer", p.AccountId, p.AccountId, "No note on this HOT customer", null, Entities.CaseOrigin.SamSync,
-                owner, name, since, thresholds.HotNoteDays, $"/accounts/{p.AccountId}");
+            var response = journalRead ? c.LastHumanResponseAt : c.ServicenowUpdatedAt;
+            var since = response is { } r && r > c.OpenedAt ? r : c.OpenedAt;
+            var isHot = hot.Contains(c.AccountId!.Value);
+            var limit = thresholds.HoursFor(c.Priority, isHot);
+            var quiet = WorkingTime.HoursBetween(since, now);
+            if (quiet < limit) continue;
+            var owner = c.AssignedUserId is { } o && users.TryGetValue(o, out var u) ? u : default;
+            found.Add(new(c.Id, c.AccountId!.Value, accounts[c.AccountId!.Value], $"{c.CaseNumber} {c.ShortDescription}".Trim(), c.Priority, isHot,
+                c.CaseSource, owner.FullName is null ? null : c.AssignedUserId, owner.FullName ?? c.ServicenowAssignedToName ?? "Unassigned", owner.TeamName,
+                since, journalRead, Math.Round(quiet, 1), limit, (int)(now - since).TotalDays, $"/cases/{c.Id}", null, null, null, null));
         }
 
         var ids = found.Select(i => (Guid?)i.Id).ToList();
-        var sent = await db.AuditLogs.AsNoTracking()
-            .Where(a => (a.Action == OwnerNotified || a.Action == LeadNotified) && ids.Contains(a.EntityId))
-            .Select(a => new { a.Action, a.EntityId, a.OccurredAt })
+        var rows = await db.AuditLogs.AsNoTracking()
+            .Where(a => (a.Action == LeadNotified || a.Action == Acknowledged) && ids.Contains(a.EntityId))
+            .Select(a => new { a.Action, a.EntityId, a.OccurredAt, a.DiffJson })
             .ToListAsync(ct);
         return found.Select(i =>
         {
-            DateTimeOffset? Sent(string action) => sent
-                .Where(a => a.Action == action && a.EntityId == i.Id && a.OccurredAt >= i.LastUpdate)
-                .Select(a => (DateTimeOffset?)a.OccurredAt).Min();
-            return i with { OwnerNotifiedAt = Sent(OwnerNotified), EscalatedAt = Sent(LeadNotified) };
-        }).OrderByDescending(i => i.IdleDays).ToList();
+            var spell = rows.Where(a => a.EntityId == i.Id && a.OccurredAt >= i.LastResponse).ToList();
+            var sent = spell.Where(a => a.Action == LeadNotified).MaxBy(a => a.OccurredAt);
+            var ack = spell.Where(a => a.Action == Acknowledged).MaxBy(a => a.OccurredAt);
+            return i with
+            {
+                EscalatedAt = sent?.OccurredAt,
+                AcknowledgedAt = ack?.OccurredAt,
+                AcknowledgedBy = ack is null ? null : Text(ack.DiffJson, "by"),
+                AcknowledgementNote = ack is null ? null : Text(ack.DiffJson, "note")
+            };
+        }).OrderByDescending(i => i.HoursQuiet / i.LimitHours).ToList();
+    }
+
+    /// <summary>The Leads of the owner's team; every Lead when the owner has no team or it has no Lead (owner decision, 24 Dec).</summary>
+    public static IReadOnlyList<Guid> LeadsFor(EscalationItem item, IReadOnlyList<(Guid Id, string? Team)> leads)
+    {
+        var team = leads.Where(l => item.OwnerTeam is { Length: > 0 } t && string.Equals(l.Team?.Trim(), t.Trim(), StringComparison.OrdinalIgnoreCase))
+            .Select(l => l.Id).ToList();
+        return team.Count > 0 ? team : leads.Select(l => l.Id).ToList();
+    }
+
+    private static string? Text(string diffJson, string name)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(diffJson);
+            return doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty(name, out var n) && n.ValueKind == JsonValueKind.String
+                ? n.GetString() : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
     }
 
     /// <summary>SAM Support owns the customer: the list entry (matched to a user by name), else the older user id.</summary>

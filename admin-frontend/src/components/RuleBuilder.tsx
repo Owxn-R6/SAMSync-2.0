@@ -297,6 +297,11 @@ export const RuleBuilder: React.FC<Props> = ({ rule, onClose, onSaved, onToast }
                 )}
               </div>
             )}
+            <div className="field" style={{ marginTop: 10 }}>
+              <label htmlFor="rb-max-runs">Most runs in an hour</label>
+              <input id="rb-max-runs" type="number" required min={1} max={1000} value={form.maxRunsPerHour} aria-describedby="rb-max-runs-hint" onChange={(e) => change({ maxRunsPerHour: Number(e.target.value) })} />
+              <small id="rb-max-runs-hint" style={{ color: 'var(--muted)' }}>Runs over this are skipped, and the first skip each hour shows in the rule's history. Run now is not limited.</small>
+            </div>
           </div>
 
           {!json && (
@@ -304,14 +309,26 @@ export const RuleBuilder: React.FC<Props> = ({ rule, onClose, onSaved, onToast }
               <div className="modal-section">
                 <h3 className="modal-section-title">If</h3>
                 {isEscalation && (
-                  <div className="form-grid" style={{ marginBottom: 10 }}>
-                    {([['caseStaleDays', 'Days before a case is quiet', 14], ['hotNoteDays', 'Days before a HOT customer is quiet', 14], ['escalateAfterDays', 'Days before Leads are told', 7]] as const).map(([key, label, fallback]) => (
-                      <div className="field" key={key}>
-                        <label htmlFor={`rb-${key}`}>{label}</label>
-                        <input id={`rb-${key}`} type="number" required min={1} max={3650} value={Number(form.options[key] ?? fallback)} onChange={(e) => option(key, Number(e.target.value))} />
-                      </div>
-                    ))}
-                  </div>
+                  <>
+                    <p style={{ color: 'var(--muted)' }}>
+                      Working hours before a case with no response from a person goes to the Leads (Monday to Friday, 9:00 to 17:30, not bank
+                      holidays; a working day is 8.5 hours). HOT customers' cases get half.
+                    </p>
+                    <div className="form-grid" style={{ marginBottom: 10 }}>
+                      {([['p1Hours', 'P1 (hours)', 4], ['p2Hours', 'P2 (hours)', 8.5], ['p3Hours', 'P3 (hours)', 25.5], ['p4Hours', 'P4 (hours)', 25.5]] as const).map(([key, label, fallback]) => (
+                        <div className="field" key={key}>
+                          <label htmlFor={`rb-${key}`}>{label}</label>
+                          <input id={`rb-${key}`} type="number" required min={0.25} max={2000} step={0.25} value={Number(form.options[key] ?? fallback)} onChange={(e) => option(key, Number(e.target.value))} />
+                        </div>
+                      ))}
+                    </div>
+                    <div className="field" style={{ marginBottom: 10 }}>
+                      <label htmlFor="rb-automatedUsers">Automated ServiceNow users, whose comments are not a response (user names, comma separated)</label>
+                      <input id="rb-automatedUsers" type="text" value={(Array.isArray(form.options.automatedUsers) ? form.options.automatedUsers : ['system', 'guest']).join(', ')}
+                        onChange={(e) => option('automatedUsers', e.target.value.split(',').map((u) => u.trim()))} />
+                      <small style={{ color: 'var(--muted)' }}>The ServiceNow connection's own user is always left out.</small>
+                    </div>
+                  </>
                 )}
                 {isBuiltIn && form.jobKey === 'digest.weekly' && (
                   <div className="field" style={{ marginBottom: 10 }}>

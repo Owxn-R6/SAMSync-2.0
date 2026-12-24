@@ -111,6 +111,8 @@ export interface AutomationRule {
   actionsJson: string;
   isEnabled: boolean;
   isBuiltIn: boolean;
+  /** Runs allowed in any hour; a manual Run now is not limited */
+  maxRunsPerHour?: number;
   lastRunAt: string | null;
   lastRunStatus: string | null;
   createdByEmail: string | null;

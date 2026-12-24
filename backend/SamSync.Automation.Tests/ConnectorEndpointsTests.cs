@@ -25,6 +25,15 @@ public sealed class ConnectorEndpointsTests
         // /health remains open
         var health = await client.GetAsync("/health");
         Assert.Equal(HttpStatusCode.OK, health.StatusCode);
+        // Issue #38: so do the Container Apps probes, which say nothing but "up"
+        foreach (var probe in new[] { "/health/live", "/health/ready" })
+        {
+            var res = await client.GetAsync(probe);
+            Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+            Assert.Equal("up", await res.Content.ReadAsStringAsync());
+        }
+        // ...and nothing else under /health gets past the key
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/health/anything")).StatusCode);
 
         var endpoints = new[]
         {
@@ -543,6 +552,57 @@ public sealed class ConnectorEndpointsTests
         using var verify = factory.Services.CreateScope();
         var c = await verify.ServiceProvider.GetRequiredService<PlatformDbContext>().Cases.SingleAsync(x => x.ServicenowCaseId == "old-1");
         Assert.Equal(CaseOrigin.ServiceNowCustomer, c.RaisedVia);
+    }
+
+    // Issue #474: a case ServiceNow no longer returns (deleted, or not visible to us) is asked for twice, then given up on
+    [Fact]
+    public async Task CasesPoll_StopsReReadingACaseServiceNowDoesNotReturn_AfterTwoTries()
+    {
+        var connId = Guid.NewGuid();
+        var dsId = Guid.NewGuid();
+        var requests = new List<HttpRequestMessage>();
+        using var factory = new AutomationTestHostFactory(req =>
+        {
+            requests.Add(req);
+            return AutomationTestHostFactory.JsonResponse(new { result = Array.Empty<object>() });
+        });
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+            db.PlatformConnections.Add(new SharedPlatformConnection
+            {
+                Id = connId, PlatformType = "ServiceNow", ConnectionName = "SN", BaseUrl = "https://example.service-now.com",
+                AuthMode = "BearerToken", IsEnabled = true, CircuitState = "Closed"
+            });
+            db.ConnectionDatasets.Add(new SharedConnectionDataset
+            {
+                Id = dsId, ConnectionId = connId, DatasetKey = "cases", DisplayName = "Cases", Direction = "Inbound",
+                TargetSchema = "shared", TargetTable = "cases", IsEnabled = true, LastWatermark = "2026-12-20 00:00:00"
+            });
+            db.ConnectorRecords.Add(new SharedConnectorRecord
+            {
+                Id = Guid.NewGuid(), ConnectionId = connId, DatasetId = dsId, PlatformType = "ServiceNow", DatasetKey = "cases",
+                ExternalId = "gone-1", PayloadJson = """{"sys_id":"gone-1","number":"CS00901"}""", PayloadSha256 = "old"
+            });
+            db.Cases.Add(new SharedCase { Id = Guid.NewGuid(), CaseNumber = "CS00901", CaseSource = "ServiceNow", ServicenowCaseId = "gone-1", State = "Open" });
+            await db.SaveChangesAsync();
+            await scope.ServiceProvider.GetRequiredService<IConnectorSecretStore>().SaveAsync(connId, null, new ConnectorCredentials(BearerToken: "sn-tok"), null);
+        }
+
+        var client = factory.CreateClient();
+        for (var i = 0; i < 4; i++)
+            Assert.True((bool?)(await (await client.PostAsync($"/api/connectors/datasets/{dsId}/poll", null)).Content.ReadFromJsonAsync<JsonObject>())!["succeeded"]);
+
+        // 4 polls, plus the re-read on the first two only
+        Assert.Equal(2, requests.Count(r => Uri.UnescapeDataString(r.RequestUri!.Query).Contains("sys_idINgone-1", StringComparison.Ordinal)));
+        Assert.Equal(6, requests.Count);
+        Assert.All(requests, r => Assert.Equal(HttpMethod.Get, r.Method));
+
+        using var verify = factory.Services.CreateScope();
+        var stored = await verify.ServiceProvider.GetRequiredService<PlatformDbContext>().ConnectorRecords.SingleAsync(r => r.ExternalId == "gone-1");
+        Assert.Equal("old", stored.PayloadSha256);
+        Assert.Contains("\"number\":\"CS00901\"", stored.PayloadJson);
     }
 
     [Fact]

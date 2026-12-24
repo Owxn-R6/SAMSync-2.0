@@ -75,6 +75,8 @@ To build and test ORBIT, run `orbit/build.ps1` on Windows. See [`orbit/README.md
 - **`samsync-ci.yml`** runs on every pull request. It runs the .NET build and tests, lint, tests and build for both frontends, and a Bicep lint and build of `infra/`.
 - **`build-containers.yml`** runs on a schedule (08:00, 12:00 and 16:00 UTC) or by hand, not on each push, so a merge is published at the next slot. It runs the checks above, then pushes the Sync images (`samsync-api`, `-notifications`, `-automation`, `-site`, `-admin`) to GHCR.
 - **`security-scan.yml`** runs CodeQL and Trivy scans.
+- **`image-scan.yml`** builds every image on every pull request, fails on a root user or a fixable HIGH/CRITICAL vulnerability, and keeps each image's SBOM.
+- All of these are required checks on main, admins included: see [`docs/ci-gates.md`](docs/ci-gates.md) for the list and the branch and environment rules.
 - **`e2e.yml`** runs browser smoke tests of Sync and the Admin console on every pull request. See [`tests/e2e/README.md`](tests/e2e/README.md).
 - **`orbit-build.yml`** builds and tests ORBIT and scans for files that must never be committed on every pull request, and publishes `orbit-api` and `orbit-site` on the same schedule as `build-containers.yml`.
 - Nothing deploys automatically. Deploy in this order: new database scripts (live, then demo), any new settings (`AUTH_SIGNING_KEY`, 32 or more characters, is required), then the new images. A new database also needs `Bootstrap__AdminEmails` on the Sync API to create its first admins.

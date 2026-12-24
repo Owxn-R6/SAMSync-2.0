@@ -90,6 +90,17 @@ public sealed class AdminApiTests(WebApplicationFactory<Program> factory) : ICla
     }
 
     [Theory]
+    [InlineData("/health/live")]
+    [InlineData("/health/ready")]
+    public async Task Probes_answer_up_without_a_sign_in_not_the_console_page(string path)
+    {
+        // Issue #38: Container Apps calls these. Demo mode has no database, so ready is up too.
+        var res = await factory.CreateClient().GetAsync(path);
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+        Assert.Equal("up", await res.Content.ReadAsStringAsync());
+    }
+
+    [Theory]
     [InlineData("/api/users")]
     [InlineData("/api/api-clients")]
     [InlineData("/api/pages?app=samsync")]

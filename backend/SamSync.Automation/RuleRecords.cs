@@ -61,12 +61,12 @@ public static class RuleRecords
     public static IEnumerable<SamConsultancyProject> ReadyToClose(IEnumerable<SamConsultancyProject> projects)
         => projects.Where(p => p.StatusCode == "Completed" && (p.IsInvoiced || !p.IsChargeable));
 
-    public static async Task<(IReadOnlyList<EscalationItem> Quiet, List<EscalationItem> ForOwners, List<EscalationItem> ForLeads)> EscalationsAsync(
+    /// <summary>Issue #150: the cases past their limit that the rule's filter keeps, and those due a notice to the Leads.</summary>
+    public static async Task<(IReadOnlyList<EscalationItem> Overdue, List<EscalationItem> Due)> EscalationsAsync(
         PlatformDbContext db, string conditionsJson, DateTimeOffset now, CancellationToken ct)
     {
-        var thresholds = EscalationThresholds.Parse(conditionsJson);
         var filter = RuleFilter.Read(conditionsJson);
-        var items = (await Escalations.ReadAsync(db, thresholds, now, ct))
+        var items = (await Escalations.ReadAsync(db, EscalationThresholds.Parse(conditionsJson), now, ct))
             .Where(i => RuleFilter.Matches(filter, RuleFilter.Escalation, new Dictionary<string, object?>
             {
                 ["customer"] = i.AccountName,
@@ -76,11 +76,6 @@ public static class RuleRecords
                 ["owner"] = i.OwnerName,
                 ["daysIdle"] = i.IdleDays
             })).ToList();
-
-        var forOwners = items.Where(i => i.OwnerUserId is not null && i.OwnerNotifiedAt is null && i.EscalatedAt is null).ToList();
-        // Nobody to tell first: straight to the Leads
-        var forLeads = items.Where(i => i.EscalatedAt is null
-            && (i.OwnerUserId is null || i.OwnerNotifiedAt <= now.AddDays(-thresholds.EscalateAfterDays))).ToList();
-        return (items, forOwners, forLeads);
+        return (items, items.Where(i => i.NeedsNotice(now)).ToList());
     }
 }
