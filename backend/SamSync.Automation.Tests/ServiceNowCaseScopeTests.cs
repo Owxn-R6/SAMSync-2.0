@@ -37,6 +37,35 @@ public sealed class ServiceNowCaseScopeTests
         Assert.Null(await ServiceNowCaseScope.SysIdsAsync(db, conn, "cases", Now, default));
     }
 
+    // Issue #468
+    [Fact]
+    public async Task Origin_unread_cases_are_Unknown_ServiceNow_cases_stored_without_contact_type_open_first()
+    {
+        var opts = new DbContextOptionsBuilder<PlatformDbContext>().UseInMemoryDatabase($"sn-origin-{Guid.NewGuid():N}").Options;
+        await using var db = new PlatformDbContext(opts);
+        var conn = Guid.NewGuid();
+        await SeedOriginCasesAsync(db, conn);
+
+        Assert.Equal(["open-old", "closed-old"], await ServiceNowCaseScope.OriginUnreadSysIdsAsync(db, conn, default));
+        Assert.Empty(await ServiceNowCaseScope.OriginUnreadSysIdsAsync(db, Guid.NewGuid(), default));
+    }
+
+    /// <summary>Shared with the real-Postgres test: only open-old and closed-old should be picked.</summary>
+    internal static async Task SeedOriginCasesAsync(PlatformDbContext db, Guid conn)
+    {
+        void Case(string id, string payload, string raisedVia = CaseOrigin.Unknown, bool active = true, string source = "ServiceNow")
+        {
+            db.ConnectorRecords.Add(new SharedConnectorRecord { Id = Guid.NewGuid(), ConnectionId = conn, PlatformType = "ServiceNow", DatasetKey = "cases", ExternalId = id, PayloadJson = payload });
+            db.Cases.Add(new SharedCase { Id = Guid.NewGuid(), CaseNumber = "CS-" + id, CaseSource = source, ServicenowCaseId = id, RaisedVia = raisedVia, IsActive = active, State = "Open" });
+        }
+        Case("closed-old", """{"sys_id":"closed-old"}""", active: false);
+        Case("open-old", """{"sys_id":"open-old"}""");
+        Case("read-empty", """{"sys_id":"read-empty","contact_type":{"value":"","display_value":""}}""");  // read since 074: genuinely unknown
+        Case("known", """{"sys_id":"known"}""", raisedVia: CaseOrigin.ServiceNowTeam);
+        Case("flexera", """{"sys_id":"flexera"}""", source: "Flexera");
+        await db.SaveChangesAsync();
+    }
+
     [Fact]
     public void Filter_replaces_the_query_and_keeps_other_settings()
     {

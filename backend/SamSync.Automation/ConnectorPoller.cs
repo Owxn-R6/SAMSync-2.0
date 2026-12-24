@@ -392,7 +392,57 @@ public sealed class ConnectorPoller(ConnectorSyncSupport support, ConnectorUpser
                 Message: support.ScrubMessage(ex.Message, creds));
         }
 
+        if (pollResult.Succeeded && scopedIds is null &&
+            string.Equals(conn.PlatformType, "ServiceNow", StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(dataset.DatasetKey.Trim(), "cases", StringComparison.OrdinalIgnoreCase))
+        {
+            pollResult = await AddOriginBackfillAsync(db, adapter, ctx, pollRequest, conn, pollResult, ct);
+        }
+
         return await CompletePollAsync(db, bus, conn, dataset, pollResult, creds, triggeredBy, now, ct);
+    }
+
+    /// <summary>Most cases one poll re-reads for issue #468; the rest wait for the next poll.</summary>
+    public const int OriginBackfillMax = 1000;
+
+    /// <summary>
+    /// Issue #468: also re-reads (GET only) cases still "Unknown" that were stored before contact_type was read
+    /// (ServiceNowCaseScope.OriginUnreadSysIdsAsync), in batches, one rate-limit token each. Their old sys_updated_on
+    /// never moves the watermark. A failed batch just ends the backfill: the poll itself has already succeeded.
+    /// </summary>
+    private async Task<ConnectorPollResult> AddOriginBackfillAsync(
+        PlatformDbContext db, IConnectorAdapter adapter, ConnectorConnectionContext ctx, ConnectorPollRequest request,
+        SharedPlatformConnection conn, ConnectorPollResult pollResult, CancellationToken ct)
+    {
+        var have = pollResult.Records.Select(r => r.ExternalId).ToHashSet(StringComparer.Ordinal);
+        var ids = (await ServiceNowCaseScope.OriginUnreadSysIdsAsync(db, conn.Id, ct))
+            .Where(id => !have.Contains(id)).Take(OriginBackfillMax).ToList();
+        if (ids.Count == 0) return pollResult;
+
+        var fields = request.SelectedFields is { Count: > 0 } selected
+            ? selected.Concat(["contact_type", "opened_by"]).Distinct(StringComparer.OrdinalIgnoreCase).ToList()
+            : request.SelectedFields;
+        var records = pollResult.Records.ToList();
+        foreach (var batch in ids.Chunk(ServiceNowCaseScope.BatchSize))
+        {
+            if (!support.TryAcquireRateLimit(conn)) break;
+            try
+            {
+                var result = await adapter.PollDatasetAsync(ctx, request with
+                {
+                    Watermark = null, SelectedFields = fields, FilterConfigJson = ServiceNowCaseScope.FilterFor(request.FilterConfigJson, batch)
+                }, ct);
+                if (!result.Succeeded) break;
+                records.AddRange(result.Records);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                support.Logger.LogWarning("Raised-via re-read stopped for connection {ConnectionId}: {Error}", conn.Id, ex.GetType().Name);
+                break;
+            }
+        }
+
+        return pollResult with { Records = records };
     }
 
     /// <summary>
