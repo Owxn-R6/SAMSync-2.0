@@ -94,8 +94,10 @@ public static class InboundTrigger
         var run = new PlatformAutomationJobRun
         {
             Id = Guid.NewGuid(), JobName = $"rule:{rule.Name}", TargetApp = rule.TargetApp, RuleId = rule.Id,
-            TriggerSource = InboundPayload.Trigger, Status = "Succeeded", StartedAt = now, FinishedAt = now
+            TriggerSource = InboundPayload.Trigger, Status = "Running", StartedAt = now
         };
+        if (!await RuleRunLimit.TryStartAsync(db, rule, run, ct))
+            return (429, $"This rule has run {rule.MaxRunsPerHour} times in the last hour, the most it allows. Try again later.", false);
         var notified = false;
         try
         {
@@ -107,25 +109,19 @@ public static class InboundTrigger
                     Id = rule.Id, Name = rule.Name, TargetApp = rule.TargetApp, ConditionsJson = "{}",
                     ActionsJson = InboundPayload.Render(rule.ActionsJson, payload)
                 };
-                // Publishing saves, so the run is added first and written with the notification
-                db.AutomationJobRuns.Add(run);
                 (_, notified) = await ScheduledAutomationWorker.ExecuteCustomActionsAsync(filled, run.Id, db, bus, ct, services: services);
                 summary = new { conditionsMet = true };
             }
-            else
-            {
-                db.AutomationJobRuns.Add(run);
-            }
             // Never the payload itself: it may hold personal data or secrets
             run.SummaryJson = JsonSerializer.Serialize(summary);
-            rule.LastRunStatus = "Succeeded";
+            run.Status = rule.LastRunStatus = "Succeeded";
         }
         catch (InvalidOperationException ex)
         {
-            if (db.Entry(run).State == EntityState.Detached) db.AutomationJobRuns.Add(run);
             run.Status = rule.LastRunStatus = "Failed";
             run.SummaryJson = JsonSerializer.Serialize(new { error = ex.Message });
         }
+        run.FinishedAt = DateTimeOffset.UtcNow;
         rule.LastRunAt = rule.UpdatedAt = now;
         await db.SaveChangesAsync(ct);
         return run.Status == "Succeeded" ? (202, null, notified) : (500, "The rule could not run. See its history.", false);

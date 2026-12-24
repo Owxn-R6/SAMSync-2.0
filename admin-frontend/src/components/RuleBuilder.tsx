@@ -297,6 +297,11 @@ export const RuleBuilder: React.FC<Props> = ({ rule, onClose, onSaved, onToast }
                 )}
               </div>
             )}
+            <div className="field" style={{ marginTop: 10 }}>
+              <label htmlFor="rb-max-runs">Most runs in an hour</label>
+              <input id="rb-max-runs" type="number" required min={1} max={1000} value={form.maxRunsPerHour} aria-describedby="rb-max-runs-hint" onChange={(e) => change({ maxRunsPerHour: Number(e.target.value) })} />
+              <small id="rb-max-runs-hint" style={{ color: 'var(--muted)' }}>Runs over this are skipped, and the first skip each hour shows in the rule's history. Run now is not limited.</small>
+            </div>
           </div>
 
           {!json && (

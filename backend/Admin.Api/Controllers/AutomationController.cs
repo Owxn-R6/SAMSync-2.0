@@ -32,7 +32,8 @@ public sealed class AutomationController(
         string? ConditionsJson,
         string? ActionsJson,
         bool IsEnabled,
-        string? ScheduleCron = null);
+        string? ScheduleCron = null,
+        int? MaxRunsPerHour = null);
 
     private Guid? CurrentAdminId()
         => Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : null;
@@ -141,6 +142,7 @@ public sealed class AutomationController(
                     TriggerType = string.IsNullOrWhiteSpace(payload.TriggerType) ? "Schedule" : payload.TriggerType.Trim(),
                     ScheduleIntervalMinutes = Math.Max(5, payload.ScheduleIntervalMinutes),
                     ScheduleCron = string.IsNullOrWhiteSpace(payload.ScheduleCron) ? null : payload.ScheduleCron.Trim(),
+                    MaxRunsPerHour = Math.Clamp(payload.MaxRunsPerHour ?? PlatformAutomationRule.DefaultMaxRunsPerHour, 1, 1000),
                     TriggerEventType = payload.TriggerEventType?.Trim(),
                     ConditionsJson = string.IsNullOrWhiteSpace(payload.ConditionsJson) ? "{}" : payload.ConditionsJson,
                     ActionsJson = string.IsNullOrWhiteSpace(payload.ActionsJson) ? "[]" : payload.ActionsJson,
@@ -174,6 +176,7 @@ public sealed class AutomationController(
                 payload.ActionsJson,
                 payload.IsEnabled,
                 payload.ScheduleCron,
+                payload.MaxRunsPerHour,
                 actorEmail = CurrentEmail(),
             };
             var json = await autoClient.CreateRuleJsonAsync(forward, ct);
@@ -212,6 +215,7 @@ public sealed class AutomationController(
                     rule.TriggerType = string.IsNullOrWhiteSpace(payload.TriggerType) ? rule.TriggerType : payload.TriggerType.Trim();
                     rule.ScheduleIntervalMinutes = Math.Max(5, payload.ScheduleIntervalMinutes);
                     rule.ScheduleCron = string.IsNullOrWhiteSpace(payload.ScheduleCron) ? null : payload.ScheduleCron.Trim();
+                    rule.MaxRunsPerHour = Math.Clamp(payload.MaxRunsPerHour ?? rule.MaxRunsPerHour, 1, 1000);
                     rule.TriggerEventType = payload.TriggerEventType?.Trim();
                     rule.ConditionsJson = string.IsNullOrWhiteSpace(payload.ConditionsJson) ? "{}" : payload.ConditionsJson;
                     rule.ActionsJson = string.IsNullOrWhiteSpace(payload.ActionsJson) ? "[]" : payload.ActionsJson;
@@ -238,6 +242,7 @@ public sealed class AutomationController(
                 payload.ActionsJson,
                 payload.IsEnabled,
                 payload.ScheduleCron,
+                payload.MaxRunsPerHour,
                 actorEmail = CurrentEmail(),
             };
             var json = await autoClient.UpdateRuleJsonAsync(id, forward, ct);

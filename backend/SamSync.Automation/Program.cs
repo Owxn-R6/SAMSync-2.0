@@ -185,6 +185,7 @@ app.MapPost("/api/rules", async (SaveAutomationRuleRequest req, IServiceProvider
         TriggerType = NormalizeTriggerType(req.TriggerType),
         ScheduleIntervalMinutes = Math.Clamp(req.ScheduleIntervalMinutes, 1, 43_200),
         ScheduleCron = NormalizeCron(req.ScheduleCron),
+        MaxRunsPerHour = NormalizeMaxRuns(req.MaxRunsPerHour, PlatformAutomationRule.DefaultMaxRunsPerHour),
         TriggerEventType = string.IsNullOrWhiteSpace(req.TriggerEventType) ? null : req.TriggerEventType.Trim(),
         ConditionsJson = NormalizeJsonObject(req.ConditionsJson),
         ActionsJson = NormalizeJsonArray(req.ActionsJson),
@@ -230,6 +231,7 @@ app.MapPut("/api/rules/{id:guid}", async (Guid id, SaveAutomationRuleRequest req
     entity.TriggerType = NormalizeTriggerType(req.TriggerType);
     entity.ScheduleIntervalMinutes = Math.Clamp(req.ScheduleIntervalMinutes, 1, 43_200);
     entity.ScheduleCron = NormalizeCron(req.ScheduleCron);
+    entity.MaxRunsPerHour = NormalizeMaxRuns(req.MaxRunsPerHour, entity.MaxRunsPerHour);
     entity.TriggerEventType = string.IsNullOrWhiteSpace(req.TriggerEventType) ? null : req.TriggerEventType.Trim();
     entity.ConditionsJson = NormalizeJsonObject(req.ConditionsJson);
     if (!entity.IsBuiltIn)
@@ -670,6 +672,9 @@ static string? ValidateRuleRequest(SaveAutomationRuleRequest req, PlatformAutoma
 
 static string? NormalizeCron(string? raw) => string.IsNullOrWhiteSpace(raw) ? null : raw.Trim();
 
+// Issue #465: left out keeps what the rule had; db/082 allows 1 to 1000
+static int NormalizeMaxRuns(int? raw, int current) => raw is { } value ? Math.Clamp(value, 1, 1000) : current;
+
 static string NormalizeTargetApp(string? raw)
 {
     var val = raw?.Trim().ToLowerInvariant();
@@ -702,7 +707,8 @@ public sealed record SaveAutomationRuleRequest(
     string? ActionsJson,
     bool IsEnabled,
     string? ActorEmail,
-    string? ScheduleCron = null);
+    string? ScheduleCron = null,
+    int? MaxRunsPerHour = null);
 
 public sealed record ConnectorTriggerRequest(string? TriggeredBy = null);
 

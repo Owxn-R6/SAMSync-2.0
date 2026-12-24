@@ -50,7 +50,7 @@ public sealed partial class ScheduledAutomationWorker
             var record = await AppEventRecords.FromEventAsync(db, evt, ct);
             foreach (var rule in listening)
             {
-                if (await MayRunForEventAsync(db, rule, record, ct))
+                if (MatchesRecord(rule, record))
                     await RunRuleLockedAsync(rule.Id, AppEvents.Trigger, ct, record, evt.Depth);
             }
         }
@@ -62,12 +62,12 @@ public sealed partial class ScheduledAutomationWorker
         }
     }
 
-    /// <summary>The rule's conditions match the record and it is under its hourly limit.</summary>
-    private async Task<bool> MayRunForEventAsync(PlatformDbContext db, PlatformAutomationRule rule, RuleRecord record, CancellationToken ct)
+    /// <summary>The rule's conditions match the record. Its hourly limit is checked when the run starts (RuleRunLimit), as for every trigger.</summary>
+    private bool MatchesRecord(PlatformAutomationRule rule, RuleRecord record)
     {
         try
         {
-            if (!RuleFilter.Matches(RuleFilter.Read(rule.ConditionsJson), AppEvents.Fields[record.EventType], record.Values)) return false;
+            return RuleFilter.Matches(RuleFilter.Read(rule.ConditionsJson), AppEvents.Fields[record.EventType], record.Values);
         }
         catch (Exception ex) when (ex is InvalidOperationException or JsonException or KeyNotFoundException)
         {
@@ -75,22 +75,5 @@ public sealed partial class ScheduledAutomationWorker
             logger.LogWarning(ex, "Event rule {RuleId} has conditions that cannot be read; it did not run.", rule.Id);
             return false;
         }
-
-        var hourAgo = DateTimeOffset.UtcNow.AddHours(-1);
-        var recent = await db.AutomationJobRuns.CountAsync(r => r.RuleId == rule.Id && r.TriggerSource == AppEvents.Trigger && r.StartedAt > hourAgo, ct);
-        if (recent < AppEvents.RunsPerHour) return true;
-        // Recorded by the first event over the limit only: the record counts too, so later events find more than the limit
-        if (recent == AppEvents.RunsPerHour)
-        {
-            var now = DateTimeOffset.UtcNow;
-            db.AutomationJobRuns.Add(new PlatformAutomationJobRun
-            {
-                Id = Guid.NewGuid(), JobName = $"rule:{rule.Name}", TargetApp = rule.TargetApp, RuleId = rule.Id, TriggerSource = AppEvents.Trigger,
-                Status = "Failed", StartedAt = now, FinishedAt = now,
-                SummaryJson = JsonSerializer.Serialize(new { error = $"Ran {AppEvents.RunsPerHour} times in the last hour, the most allowed. Events are skipped until the hour has passed." }, JsonOptions)
-            });
-            await db.SaveChangesAsync(ct);
-        }
-        return false;
     }
 }

@@ -837,6 +837,9 @@ public sealed class PlatformAutomationRule
     public string ActionsJson { get; set; } = "[]";
     public bool IsEnabled { get; set; } = true;
     public bool IsBuiltIn { get; set; }
+    /// <summary>Issue #465 (db/082): runs allowed in any hour, whatever starts them. A manual Run now is not limited.</summary>
+    public int MaxRunsPerHour { get; set; } = DefaultMaxRunsPerHour;
+    public const int DefaultMaxRunsPerHour = 60;
     public DateTimeOffset? LastRunAt { get; set; }
     public string? LastRunStatus { get; set; }
     public string? CreatedByEmail { get; set; }

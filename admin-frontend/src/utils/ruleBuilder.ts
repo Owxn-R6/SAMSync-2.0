@@ -201,7 +201,11 @@ export interface RuleForm {
   filter: Group | null;
   actions: Action[];
   isEnabled: boolean;
+  maxRunsPerHour: number;
 }
+
+// KEEP IN STEP: PlatformAutomationRule.DefaultMaxRunsPerHour (SharedEntities.cs)
+export const DEFAULT_MAX_RUNS_PER_HOUR = 60;
 
 export const blankForm = (): RuleForm => ({
   name: '',
@@ -216,6 +220,7 @@ export const blankForm = (): RuleForm => ({
   actions: [],
   // Off until the person has test run it
   isEnabled: false,
+  maxRunsPerHour: DEFAULT_MAX_RUNS_PER_HOUR,
 });
 
 /** Throws when the JSON is not the shape a rule needs. */
@@ -243,6 +248,7 @@ export const formFromRule = (rule: AutomationRule): RuleForm => ({
   schedule: fromCron(rule.scheduleCron, rule.scheduleIntervalMinutes),
   ...parseJson(rule.conditionsJson, rule.actionsJson),
   isEnabled: rule.isEnabled,
+  maxRunsPerHour: rule.maxRunsPerHour ?? DEFAULT_MAX_RUNS_PER_HOUR,
 });
 
 export const conditionsOf = (form: RuleForm) => ({ ...form.options, ...(form.filter?.items.length ? { filter: form.filter } : {}) });
@@ -259,6 +265,7 @@ export const toPayload = (form: RuleForm) => ({
   conditionsJson: JSON.stringify(conditionsOf(form)),
   actionsJson: JSON.stringify(form.actions),
   isEnabled: form.isEnabled,
+  maxRunsPerHour: form.maxRunsPerHour,
 });
 
 // KEEP IN STEP: backend/SamSyncOrbit.SharedData/Automation/InboundPayload.cs
