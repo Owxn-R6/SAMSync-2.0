@@ -155,6 +155,8 @@ public interface ISamSyncRepository
     /// <summary>Issue #21: stores the ServiceNow "raise case" request for a case. Nothing is sent.</summary>
     Task<ServiceNowPreviewResult> RaiseCaseInServiceNowAsync(string id, CancellationToken ct = default);
     Task<SummaryRequestResult> RequestCaseSummaryAsync(string id, string actorEmail, CancellationToken ct = default);
+    /// <summary>Issue #484: link a vendor case and a customer case by hand, or unlink them. Either may be given first. Audited; nothing is sent anywhere.</summary>
+    Task<SummaryRequestResult> SetVendorCaseLinkAsync(string id, string otherId, bool linked, string actorEmail, CancellationToken ct = default);
 
     Task<IReadOnlyList<ServiceNowAccountMapping>> GetMappingsAsync(CancellationToken ct = default);
     Task<ServiceNowAccountMapping> CreateMappingAsync(ServiceNowAccountMapping mapping, string actorEmail, CancellationToken ct = default);

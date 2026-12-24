@@ -71,7 +71,7 @@ export const CasesPage: React.FC = () => {
       </td>
       <td className="cell-name">{isUnmappedServiceNowCase(c) ? <span style={{ color: 'var(--muted)' }}>Not mapped</span> : c.accountName}</td>
       <td>
-        {c.customerReference?.trim() && <VendorRef supportCase={c} cases={cases} />}
+        {(c.customerReference?.trim() || c.isVendorCase || !!c.linkedCaseIds?.length) && <VendorRef supportCase={c} cases={cases} />}
       </td>
       <td>{c.contactName}</td>
       <td>{c.shortDescription}</td>

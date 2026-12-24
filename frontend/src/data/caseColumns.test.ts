@@ -7,6 +7,7 @@ import {
   casePriorityTone,
   caseRaisedVia,
   findVendorCase,
+  linkedCases,
   vendorRefParts,
   vendorRefsIn,
 } from './caseColumns';
@@ -104,5 +105,28 @@ describe('caseRaisedVia (#439)', () => {
   it('says Unknown rather than guess, also for an older API with no value', () => {
     expect(rv('Unknown')).toBe('Unknown');
     expect(rv(undefined)).toBe('Unknown');
+  });
+});
+
+describe('linkedCases (#484)', () => {
+  const flex = { ...c('flex', '05137938', true), customerReference: '' };
+  const flex2 = { ...c('flex2', '05140127', true), customerReference: 'for CS0099999' };
+  const sn = { ...c('sn', 'CS0012345', false), customerReference: '05137938 / NEW 05140127' };
+  const other = { ...c('other', 'CS0099999', false), linkedCaseIds: ['flex'] };
+  const lone = c('lone', 'CS0000001', false);
+  const flexLinked = { ...flex, linkedCaseIds: ['other'] };
+  const all = [flexLinked, flex2, sn, other, lone];
+  const ids = (x: SupportCase) => linkedCases(x, all).map((l) => [l.linked.id, l.manual]);
+
+  it('finds a customer case\'s vendor cases from its reference and by hand', () => {
+    expect(ids(sn)).toEqual([['flex', false], ['flex2', false]]);
+    expect(ids(other)).toEqual([['flex', true], ['flex2', false]]);
+    expect(ids(lone)).toEqual([]);
+  });
+
+  it('finds a vendor case\'s customer cases the other way round, never other vendor cases', () => {
+    expect(ids(flexLinked)).toEqual([['sn', false], ['other', true]]);
+    // Its own reference gives a ServiceNow case number
+    expect(ids(flex2)).toEqual([['sn', false], ['other', false]]);
   });
 });
