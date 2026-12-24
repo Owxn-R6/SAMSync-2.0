@@ -7,7 +7,8 @@
    Pointing at a door on Home or Customers tints it before you click, and opening something sends a ripple out from where you clicked.
    SPEED: it's drawn at under half size, 30 times a second, then stretched. It's soft, so nobody can tell. It stops completely when ORBIT is hidden, when Present or a
    review pack covers it, when nobody has touched ORBIT for two minutes, and for anyone who picks Still in the menu.
-   NO GRAPHICS CHIP: a browser with graphics acceleration switched off, or a remote desktop, still gets the light. It's drawn on the processor instead (lightSoft), smaller and less often.
+   NO GRAPHICS CHIP: a browser with graphics acceleration switched off, or a remote desktop, still gets the light. It's drawn on the processor instead (lightSoft), smaller and less often,
+   and it starts as one still picture: the play button beside Light and Dark sets it moving.
    Until 23 Dec 2026 they got a plain picture, and it looked as if the new look had never gone live. A PC that turns out to be slow is switched to Still by itself, which keeps the folds.
    Only a browser that can't draw at all gets the plain picture made by CSS (data-light="css"). If the graphics chip drops out, for example after sleep, the light comes back by itself. */
 
@@ -36,7 +37,8 @@ let lightGL = null, lightCV = null, lightSoft = false, lightBacks = 0, lightFrom
 let lightPref = localStorage.getItem('orbit-light') || '';
 // Found to be slow on this PC, and when. Forgotten after two weeks, in case it was only having a bad day
 const LIGHT_SLOW = 'orbit-light-slow', lightSlow = () => Date.now() - (+localStorage.getItem(LIGHT_SLOW) || 0) < 12096e5;
-const lightStill = () => lightPref === 'still' || (!lightPref && lightSlow()) || matchMedia('(prefers-reduced-motion: reduce)').matches;
+// A PC drawing it on the processor (lightSoft: no graphics chip, a remote desktop) starts still, one picture, until someone presses play
+const lightStill = () => lightPref === 'still' || (!lightPref && (lightSoft || lightSlow())) || matchMedia('(prefers-reduced-motion: reduce)').matches;
 // The button beside Light, Dark and Auto (shell in menu.js). There's nothing to choose when there's no moving light, or Windows already says less movement
 const lightBtn = () => (!lightGL || matchMedia('(prefers-reduced-motion: reduce)').matches ? '' : `<button class="lightb" data-light-set="${lightStill() ? 'move' : 'still'}" title="${lightStill() ? 'Let the background move' : 'Keep the background still'}" aria-label="${lightStill() ? 'Let the background move' : 'Keep the background still'}">${ic(lightStill() ? 'play' : 'pause')}</button>`);
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-light-set]'); if (!b) return;
