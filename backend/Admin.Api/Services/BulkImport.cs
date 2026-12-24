@@ -87,14 +87,19 @@ public static class BulkImport
             P("managedServiceType", "Managed service type", nameof(SamAccountProfile.ManagedServiceType), "service type", "tier"),
             P("deviceCount", "Device count", nameof(SamAccountProfile.DeviceCount), "devices", "number of devices"),
             P("renewalDate", "Renewal date", nameof(SamAccountProfile.NextRenewalDate), "next renewal date", "next renewal"),
-            P("samSupport", "SAM support", nameof(SamAccountProfile.SamSupportLookupId), "sam support owner") with { Lookup = AccountFieldOptions.IntelligenceAnalystCategory },
-            P("intelligenceAnalyst", "Intelligence analyst", nameof(SamAccountProfile.IntelAnalystLookupId), "analyst", "analyst aligned") with { Lookup = AccountFieldOptions.IntelligenceAnalystCategory },
-            P("l3Escalation", "L3 escalation", nameof(SamAccountProfile.L3EscalationLookupId), "l3") with { Lookup = AccountFieldOptions.IntelligenceAnalystCategory },
-            P("itxmSpecialist", "ITXM specialist", nameof(SamAccountProfile.ItxmSpecialistLookupId), "itxm") with { Lookup = AccountFieldOptions.ItxmSpecialistCategory },
+            P("samSupport", "SAM support", nameof(SamAccountProfile.SamSupportUserId), "sam support owner") with { Lookup = UserLookup },
+            P("intelligenceAnalyst", "Intelligence analyst", nameof(SamAccountProfile.IntelAnalystUserId), "analyst", "analyst aligned") with { Lookup = UserLookup },
+            P("l3Escalation", "L3 escalation", nameof(SamAccountProfile.L3EscalationUserId), "l3") with { Lookup = UserLookup },
+            P("itxmSpecialist", "ITXM specialist", nameof(SamAccountProfile.ItxmSpecialistUserId), "itxm") with { Lookup = UserLookup },
             P("cjtContact", "CJT contact", nameof(SamAccountProfile.CjtContactUserId), "cjt", "customer journey contact") with { Lookup = UserLookup },
             P("vendors", "Vendors", nameof(SamAccountProfile.IntelVendorsJson), "vendor") with { Lookup = CsvLookup },
             // Set with the account manager: a hand edit wins over ServiceNow (owner decision, 22 Dec)
             new("accountManagerSetLocallyAt", "Account manager set locally", nameof(SharedAccount.AccountManagerSetLocallyAt), [], Hidden: true),
+            // Cleared with each person above: a user replaces a name from the old people lists (issue #486, db/098)
+            new("samSupportLookup", "SAM support (old list)", nameof(SamAccountProfile.SamSupportLookupId), [], Hidden: true, Profile: true),
+            new("intelligenceAnalystLookup", "Intelligence analyst (old list)", nameof(SamAccountProfile.IntelAnalystLookupId), [], Hidden: true, Profile: true),
+            new("l3EscalationLookup", "L3 escalation (old list)", nameof(SamAccountProfile.L3EscalationLookupId), [], Hidden: true, Profile: true),
+            new("itxmSpecialistLookup", "ITXM specialist (old list)", nameof(SamAccountProfile.ItxmSpecialistLookupId), [], Hidden: true, Profile: true),
             // Set with the device count: a count typed in is kept from then on (issue #435)
             new("deviceCountSource", "Device count source", nameof(SamAccountProfile.DeviceCountSource), [], Hidden: true, Profile: true),
             new("deviceCountSetAt", "Device count set", nameof(SamAccountProfile.DeviceCountSetAt), [], Hidden: true, Profile: true),
@@ -466,11 +471,13 @@ public static class BulkImport
         var mapped = mapping.Values.Select(k => type.Fields.First(f => f.Key == k)).ToList();
         var lookups = mapped.Select(f => f.Lookup).OfType<string>().ToHashSet();
         var users = new List<SharedUser>();
+        var assignable = new HashSet<Guid>();
         if (lookups.Contains(UserLookup))
         {
             users = await db.Users.AsNoTracking().ToListAsync(ct);
             users.ForEach(u => names[u.Id] = u.FullName);
             users = users.Where(u => u.ArchivedAt == null).ToList();
+            assignable.UnionWith(users.Where(u => u.IsActive && u.CanBeAssigned).Select(u => u.Id));
         }
         // The account rules check the platform location against the platform, so a customer import always knows both
         if (type.Key == "customers") lookups.UnionWith(["Platform", "PlatformLocation"]);
@@ -626,12 +633,18 @@ public static class BulkImport
                 else
                 {
                     var (value, display, error) = await ResolveAsync(field, text, accountId);
+                    // Issue #486: only someone who can be assigned work, unless it's the person already saved
+                    if (error is null && field.Lookup == UserLookup && value is Guid person && !assignable.Contains(person)
+                        && (existing is null || !Equals(db.Entry(field.Profile ? profile! : entity).Property(field.Property!).CurrentValue, person)))
+                        error = $"{field.Label}: {display} can't be assigned work in Sync.";
                     if (error is not null) errors.Add(error);
                     else Set(field, value, display);
                 }
             }
             if (entity is SharedAccount && existing is not null && rowChanges.ContainsKey("accountManager"))
                 Set(type.Fields.First(f => f.Key == "accountManagerSetLocallyAt"), now, Text(now));
+            foreach (var person in new[] { "samSupport", "intelligenceAnalyst", "l3Escalation", "itxmSpecialist" }.Where(rowChanges.ContainsKey))
+                Set(type.Fields.First(f => f.Key == $"{person}Lookup"), null, null);
             if (entity is SharedAccount && rowChanges.ContainsKey("deviceCount"))
             {
                 Set(type.Fields.First(f => f.Key == "deviceCountSource"), null, null);
@@ -671,7 +684,7 @@ public static class BulkImport
             {
                 case UserLookup:
                 {
-                    var found = users.Where(u => Same(u.FullName, text) || Same(u.Email, text)).ToList();
+                    var found = users.Where(u => SameName(u.FullName, text) || Same(u.Email, text)).ToList();
                     return found.Count switch
                     {
                         1 => (found[0].Id, found[0].FullName, null),

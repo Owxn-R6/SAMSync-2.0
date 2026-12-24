@@ -325,6 +325,7 @@ public sealed class BulkImportTests(WebApplicationFactory<Program> factory) : IC
         await using (var db = Db())
         {
             db.Users.Add(new SharedUser { Id = jo, FullName = "Jo Park", Email = "jo.park@example.com" });
+            db.Users.Add(new SharedUser { Id = Guid.NewGuid(), FullName = "Max Gone", Email = "max@example.com", CanBeAssigned = false });
             db.ConsultancyProjects.Add(new SamConsultancyProject { Id = Guid.NewGuid(), AccountId = Contoso, ProjectName = "Migration 2026" });
             db.Products.Add(new SharedProduct { Id = Guid.NewGuid(), ProductName = "Snow Atlas Core" });
             await db.SaveChangesAsync();
@@ -334,7 +335,8 @@ public sealed class BulkImportTests(WebApplicationFactory<Program> factory) : IC
         var tasks = "Account Name,Project,Task,Task Status,Hours,Assigned To,Booked\n"
             + "Contoso,Migration 2026,Kick-off,In Progress,4,jo.park@example.com,2026-01-15\n"
             + "Contoso,Migration 2026,Wrap-up,Done,2,Nobody Known,\n"
-            + "Contoso,No Such Project,Scoping call,New,1,,\n";
+            + "Contoso,No Such Project,Scoping call,New,1,,\n"
+            + "Contoso,Migration 2026,Handover,New,1,Max Gone,\n";
         var body = (await (await client.PostAsync("/api/bulk-import/preview", Csv("tasks", tasks))).Content.ReadFromJsonAsync<JsonObject>())!;
         Assert.Equal(7, body["mapping"]!.AsObject().Count);
         var rows = body["rows"]!.AsArray();
@@ -344,6 +346,7 @@ public sealed class BulkImportTests(WebApplicationFactory<Program> factory) : IC
         Assert.Contains(second, e => e.StartsWith("Assigned to: no Sync user is called Nobody Known."));
         Assert.Contains(second, e => e.StartsWith("Status must be one of"));
         Assert.Equal("Contoso has no consultancy project called No Such Project.", (string)rows[2]!["errors"]![0]!);
+        Assert.Equal("Assigned to: Max Gone can't be assigned work in Sync.", (string)rows[3]!["errors"]![0]!); // issue #486
 
         var res = await client.PostAsync("/api/bulk-import/apply", Csv("tasks", "Account Name,Project,Task,Task Status,Hours,Assigned To,Booked\n"
             + "Contoso,Migration 2026,Kick-off,In Progress,4,Jo Park,2026-01-15\n"));
@@ -388,7 +391,7 @@ public sealed class BulkImportTests(WebApplicationFactory<Program> factory) : IC
             {
                 db.Users.Add(new SharedUser { Id = AdminDemoAuthHandler.DemoAdminId, FullName = "Test Admin", Email = "admin@example.com", AppRole = "Admin" });
                 db.Users.Add(new SharedUser { Id = robin, FullName = "Robin Vale", Email = "robin.vale@example.com", AppRole = "CJT" });
-                db.LookupCatalog.Add(new SamLookupItem { Id = kim, Category = SamSync.Api.Models.AccountFieldOptions.IntelligenceAnalystCategory, Code = "kim_ash", DisplayName = "Kim Ash" });
+                db.Users.Add(new SharedUser { Id = kim, FullName = "Kim Ash", Email = "kim.ash@example.com", AppRole = "Consultant" });
                 db.Accounts.Add(new SharedAccount { Id = northwind, Name = "Northwind Traders", ServicenowAccountId = "SN-NW-1" });
                 await db.SaveChangesAsync();
             }
@@ -412,7 +415,7 @@ public sealed class BulkImportTests(WebApplicationFactory<Program> factory) : IC
             Assert.Equal("Robin Vale", (string)rows[0]!["changes"]!["cjtContact"]!["to"]!);
             Assert.Equal("Kim Ash", (string)rows[0]!["changes"]!["intelligenceAnalyst"]!["to"]!);
             var errors = rows[2]!["errors"]!.AsArray().Select(e => (string)e!).ToList();
-            Assert.Contains("Intelligence analyst: Lee Nobody isn't on the intelligence analyst list.", errors);
+            Assert.Contains(errors, e => e.StartsWith("Intelligence analyst: no Sync user is called Lee Nobody."));
             Assert.Contains(errors, e => e.StartsWith("CJT contact: no Sync user is called Nobody Known."));
             Assert.Contains(errors, e => e.StartsWith("Platform location for Snow Atlas must be one of"));
             Assert.Contains(errors, e => e.StartsWith("Customer type must be one of"));
@@ -429,7 +432,7 @@ public sealed class BulkImportTests(WebApplicationFactory<Program> factory) : IC
                 Assert.NotNull(nw.AccountManagerSetLocallyAt);
                 var p = await db.AccountProfiles.SingleAsync(x => x.AccountId == northwind);
                 Assert.Equal((platforms["Snow Atlas"], platforms["UK South"], true, "Tier 1", 1200, new DateOnly(2027, 3, 31), kim, robin),
-                    (p.PlatformLookupId!.Value, p.PlatformLocationLookupId!.Value, p.IsManagedService, p.ManagedServiceType, p.DeviceCount!.Value, p.NextRenewalDate!.Value, p.IntelAnalystLookupId!.Value, p.CjtContactUserId!.Value));
+                    (p.PlatformLookupId!.Value, p.PlatformLocationLookupId!.Value, p.IsManagedService, p.ManagedServiceType, p.DeviceCount!.Value, p.NextRenewalDate!.Value, p.IntelAnalystUserId!.Value, p.CjtContactUserId!.Value));
                 Assert.Equal(["Microsoft", "Adobe"], JsonSerializer.Deserialize<string[]>(p.IntelVendorsJson)!);
                 Assert.NotNull(p.DeviceCountSetAt);
 
