@@ -131,6 +131,15 @@ public sealed class OrbitContextPostgresTests
 
             await using var fresh = Open(connection);
             Assert.Equal(["open-old", "closed-old"], await ServiceNowCaseScope.OriginUnreadSysIdsAsync(fresh, conn, default));
+
+            // Issue #474: asked for twice and never returned, a case drops off the list; the other is still asked for
+            for (var i = 0; i < ServiceNowCaseScope.OriginRereadTries; i++)
+            {
+                await using var marking = Open(connection);
+                await ServiceNowCaseScope.MarkOriginRereadMissedAsync(marking, conn, ["closed-old", "not-stored"], default);
+                await using var check = Open(connection);
+                Assert.Equal(i == 0 ? ["open-old", "closed-old"] : ["open-old"], await ServiceNowCaseScope.OriginUnreadSysIdsAsync(check, conn, default));
+            }
         });
     }
 
