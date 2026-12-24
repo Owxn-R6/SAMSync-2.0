@@ -39,7 +39,7 @@ public static class NoteAttachmentRules
             var name = a.FileName;
             if (string.IsNullOrWhiteSpace(name) || name.Length > 255 || name.StartsWith('.') || name.Any(IsUnsafe))
                 return "An attachment has an unsafe file name.";
-            if (!TypesByExtension.TryGetValue(Path.GetExtension(name), out var types) || !types.Contains(a.ContentType))
+            if (!IsAllowedType(name, a.ContentType))
                 return $"\"{name}\" is not an allowed file type.";
 
             var prefix = $"data:{a.ContentType};base64,";
@@ -54,6 +54,21 @@ public static class NoteAttachmentRules
             a.FileSizeBytes = size;
         }
         return null;
+    }
+
+    public static bool IsAllowedType(string fileName, string contentType)
+        => TypesByExtension.TryGetValue(Path.GetExtension(fileName), out var types) && types.Contains(contentType);
+
+    /// <summary>The bytes of an inline data: URL, base64 or percent-encoded (seed data and notes from before #219), or null.</summary>
+    public static byte[]? Decode(string? dataUrl)
+    {
+        var comma = dataUrl?.IndexOf(',') ?? -1;
+        if (dataUrl is null || !dataUrl.StartsWith("data:", StringComparison.Ordinal) || comma < 0) return null;
+        var payload = dataUrl[(comma + 1)..];
+        if (!dataUrl[..comma].EndsWith(";base64", StringComparison.OrdinalIgnoreCase))
+            return System.Text.Encoding.UTF8.GetBytes(Uri.UnescapeDataString(payload));
+        try { return Convert.FromBase64String(payload); }
+        catch (FormatException) { return null; }
     }
 
     // Path and reserved characters, control characters and invisible ones such as right-to-left override.

@@ -270,10 +270,14 @@ export const CommentThread: React.FC<CommentThreadProps> = ({
                           {att.fileName} ({formatBytes(att.fileSizeBytes)})
                         </>
                       );
-                      return isSafeAttachmentUrl(att.dataUrl) ? (
+                      // Issue #16: a file the server keeps comes from the API, which always sends it as a download
+                      const href = !att.dataUrl
+                        ? `/api/notes/${encodeURIComponent(note.id)}/attachments/${encodeURIComponent(att.id)}`
+                        : isSafeAttachmentUrl(att.dataUrl) ? att.dataUrl : undefined;
+                      return href ? (
                         <a
                           key={att.id}
-                          href={att.dataUrl}
+                          href={href}
                           download={att.fileName}
                           rel="noopener noreferrer"
                           className="badge badge-blue"

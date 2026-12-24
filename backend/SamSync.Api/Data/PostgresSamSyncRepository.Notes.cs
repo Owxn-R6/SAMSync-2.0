@@ -83,6 +83,13 @@ public sealed partial class PostgresSamSyncRepository
         return note;
     }
 
+    public async Task<NoteAttachment?> GetNoteAttachmentAsync(string noteId, string attachmentId, CancellationToken ct = default)
+    {
+        if (!Guid.TryParse(noteId, out var id)) return null;
+        var json = await db.TimelineNotes.AsNoTracking().Where(n => n.Id == id && n.ArchivedAt == null).Select(n => n.AttachmentsJson).FirstOrDefaultAsync(ct);
+        return json is null ? null : DeserializeList<NoteAttachment>(json).FirstOrDefault(a => a.Id == attachmentId);
+    }
+
     public async Task<NoteDeleteResult> DeleteNoteAsync(string id, string actorEmail, bool canDeleteAny, CancellationToken ct = default)
     {
         if (!Guid.TryParse(id, out var noteId)) return NoteDeleteResult.NotFound;

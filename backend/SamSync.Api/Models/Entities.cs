@@ -612,7 +612,12 @@ public sealed class NoteAttachment
     public string FileName { get; set; } = string.Empty;
     public long FileSizeBytes { get; set; }
     public string ContentType { get; set; } = "application/octet-stream";
-    public string DataUrl { get; set; } = string.Empty;
+    /// <summary>Inline content, only until it is moved to Blob Storage (issue #16) or where no storage is configured.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? DataUrl { get; set; }
+    /// <summary>Issue #16: the file in the samsync-docs container. Set only by the server, never taken from a request.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? BlobKey { get; set; }
 }
 
 public sealed class TimelineNote

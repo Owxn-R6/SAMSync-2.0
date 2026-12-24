@@ -10,6 +10,13 @@ using SamSyncOrbit.SharedData.Messaging;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Issue #16: a one-off run from the deploy runbook (docs/next-deploy-checklist.md), never at start-up
+if (args is ["migrate-note-attachments", ..])
+{
+    Environment.ExitCode = await NoteAttachmentMigration.RunAsync(builder.Configuration, Console.Out);
+    return;
+}
+
 builder.Services.AddControllers();
 builder.Services.AddProblemDetails();
 builder.Services.AddResponseCompression(options =>
@@ -20,6 +27,8 @@ builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 builder.Services.AddSingleton<InMemoryStore>();
 builder.Services.AddDocumentGenerator(builder.Configuration);
+if (BlobNoteAttachmentStore.FromConfiguration(builder.Configuration) is { } noteAttachmentStore)
+    builder.Services.AddSingleton<INoteAttachmentStore>(noteAttachmentStore);
 builder.Services.AddHttpClient(NotifyEngineClient.HttpClientName, client =>
 {
     client.Timeout = Timeout.InfiniteTimeSpan;

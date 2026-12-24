@@ -619,6 +619,9 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         return Task.FromResult(note);
     }
 
+    public Task<NoteAttachment?> GetNoteAttachmentAsync(string noteId, string attachmentId, CancellationToken ct = default)
+        => Task.FromResult(store.Notes.FirstOrDefault(n => n.Id == noteId)?.Attachments.FirstOrDefault(a => a.Id == attachmentId));
+
     public Task<NoteDeleteResult> DeleteNoteAsync(string id, string actorEmail, bool canDeleteAny, CancellationToken ct = default)
     {
         var note = store.Notes.FirstOrDefault(n => n.Id == id);

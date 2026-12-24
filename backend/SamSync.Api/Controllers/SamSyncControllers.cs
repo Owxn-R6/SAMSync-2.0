@@ -849,7 +849,38 @@ public sealed class NotesController(ISamSyncRepository repo) : ControllerBase
         note.AuthorRole = User.FindFirstValue(ClaimTypes.Role) ?? Roles.ReadOnly;
         note.Attachments ??= [];
         if (NoteAttachmentRules.Check(note.Attachments) is { } error) return BadRequest(new { error });
+        // Only files uploaded here: a key in the request could point at another note's file
+        foreach (var a in note.Attachments) a.BlobKey = null;
+        if (HttpContext.RequestServices.GetService<INoteAttachmentStore>() is { } store)
+        {
+            var mode = ListCache.ModeOf(HttpContext.RequestServices);
+            foreach (var a in note.Attachments)
+            {
+                var key = $"{mode}/notes/{Guid.NewGuid():N}";
+                await store.UploadAsync(key, NoteAttachmentRules.Decode(a.DataUrl)!, a.ContentType, ct);
+                (a.BlobKey, a.DataUrl) = (key, null);
+            }
+        }
         return Ok(await repo.CreateNoteAsync(note, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct));
+    }
+
+    /// <summary>Issue #16: always a download, never shown in the page, whether the file is in Blob Storage or still inline.</summary>
+    [HttpGet("{id}/attachments/{attachmentId}")]
+    [Authorize(Policy = AuthorizationPolicies.NotesRead)]
+    public async Task<IActionResult> DownloadAttachment(string id, string attachmentId, CancellationToken ct)
+    {
+        var a = await repo.GetNoteAttachmentAsync(id, attachmentId, ct);
+        if (a is null) return NotFound();
+        var store = HttpContext.RequestServices.GetService<INoteAttachmentStore>();
+        var bytes = a.BlobKey is { Length: > 0 } key
+            ? (store is null ? null : await store.DownloadAsync(key, ct))
+            : NoteAttachmentRules.Decode(a.DataUrl);
+        if (bytes is null) return NotFound();
+        Response.Headers.XContentTypeOptions = "nosniff";
+        Response.Headers.CacheControl = "private, no-store";
+        // Notes from before #219 could hold any type, so only allowed ones keep theirs
+        var type = NoteAttachmentRules.IsAllowedType(a.FileName, a.ContentType) ? a.ContentType : "application/octet-stream";
+        return File(bytes, type, string.IsNullOrWhiteSpace(a.FileName) ? "attachment" : a.FileName);
     }
 
     [HttpDelete("{id}")]
