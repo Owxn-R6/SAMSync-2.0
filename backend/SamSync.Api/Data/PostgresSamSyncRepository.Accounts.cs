@@ -390,6 +390,9 @@ public sealed partial class PostgresSamSyncRepository
         }
     }
 
+    public Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> GetOptionListsAsync(CancellationToken ct = default)
+        => OptionLists.OfferedAsync(refDb, ct);
+
     private const string PlatformCategory = "Platform";
     private const string PlatformLocationCategory = "PlatformLocation";
 

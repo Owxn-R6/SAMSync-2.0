@@ -90,6 +90,8 @@ public interface ISamSyncRepository
     Task<IReadOnlyList<string>> GetAccountManagersAsync(CancellationToken ct = default);
     /// <summary>Every spell a customer was HOT, newest first (db/028).</summary>
     Task<IReadOnlyList<HotCustomerPeriod>> GetHotHistoryAsync(CancellationToken ct = default);
+    /// <summary>Issue #488: the values each admin-edited dropdown list offers now, in order (OptionLists).</summary>
+    Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> GetOptionListsAsync(CancellationToken ct = default);
     Task<bool> DeleteAccountAsync(string id, string actorEmail, CancellationToken ct = default);
     /// <summary>
     /// Marks the account as retired (the customer left the service) or reinstates it. Everything on the account
