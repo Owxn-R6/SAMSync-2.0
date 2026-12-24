@@ -139,7 +139,8 @@ public sealed class OrbitServiceNowRequestScriptTests
         Assert.Contains("Nothing was sent", await Run("Licences short"));
         // Firing again for the same record updates the unsent request rather than adding one
         await Run("Licences still short");
-        var job = await ctx.OutboundSyncJobs.AsNoTracking().SingleAsync(j => j.SourceApp == "automation" && j.EntityTable == "platform.automation_rules" && j.Operation == "Create" && j.PayloadJson.Contains("Licences"));
+        var jobId = (await ctx.AuditLogs.Where(a => a.Action == "ServiceNowCaseRequested").Select(a => a.EntityId).Distinct().ToListAsync()).Single();
+        var job = await ctx.OutboundSyncJobs.AsNoTracking().SingleAsync(j => j.Id == jobId && j.SourceApp == "automation" && j.EntityTable == "platform.automation_rules");
         Assert.Equal("NotSent", job.Status);
         Assert.Null(job.ExternalId);
         using var payload = JsonDocument.Parse(job.PayloadJson);
