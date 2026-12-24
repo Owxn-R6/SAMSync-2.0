@@ -450,6 +450,8 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
         {
             e.ToTable("dataset_poll_run_items", "platform");
             e.HasKey(x => new { x.RunId, x.Position });
+            // db/078's foreign key: mapped so EF inserts the run before its items in one SaveChanges
+            e.HasOne<PlatformDatasetPollRun>().WithMany().HasForeignKey(x => x.RunId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<PlatformOutboundSyncJob>(e =>

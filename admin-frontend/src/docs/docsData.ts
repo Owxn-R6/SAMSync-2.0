@@ -159,6 +159,9 @@ export const DOC_SECTIONS: DocSectionMeta[] = [
       'app_events',
       'bulk_import_batches',
       'orbit owned',
+      'database explorer',
+      'dataset_poll_runs',
+      'raised_via',
     ],
   },
   {
@@ -271,6 +274,11 @@ export interface ReleaseNote {
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   { status: 'Pending release', title: 'SAMSync is now called Sync', detail: 'Only the name people read changed: both apps, this console, emails and messages. Web addresses, sign-ins, container names, the database and API headers keep samsync, so nothing that connects to it needs changing.' },
+  { status: 'Pending release', title: 'Database explorer', detail: 'Admin console Database page: live or demo schemas, tables, columns, keys, indexes, sizes and grants, plus the first 25 rows of a table. Read only, Admin only; secret-looking columns are left out and row previews are audited.' },
+  { status: 'Pending release', title: 'Snow Atlas licences and device count', detail: 'A Snow Atlas reading fills in the device count unless someone typed one. New accounts start with an empty count, and renewals no longer overwrite it. Licences can become account products with renewals; for real tenants this is off unless SNOW_ATLAS_LICENCES_ENABLED=true, which no parameter file sets. Needs db scripts 072 and 073; 073 clears never-set device counts of exactly 1000.' },
+  { status: 'Pending release', title: 'Raised via and Create case', detail: 'Every case shows where it was raised (Sync, ORBIT, ServiceNow customer or team, Vendor or Unknown). Health check advice has a Create case button; like ORBIT\'s requests it only goes on the not sent list. Needs db scripts 070 and 074.' },
+  { status: 'Pending release', title: 'Poll all now runs in the background', detail: 'The Data sets tab shows live progress per data set. The run carries on if you leave the page and another replica resumes it if one stops. Needs db script 078.' },
+  { status: 'Pending release', title: 'ORBIT: Team Day and fuller Customer health', detail: 'A Team Day story of the last months, first-found dates for problems, and every Flexera customer on Customer health, with no score made up for those without one.' },
   { status: 'Pending release', title: 'Rule builder: app events and record actions', detail: 'Rules can start when something happens in the app (case created, updated or closed, customer flagged HOT, document signed off, note added, renewal due or expired, task overdue) and act on that record: create a task, set a case field, add a note, escalate to the Leads, make the customer HOT. They can also send an email or call an outgoing webhook. A rule never runs for its own changes, chains stop at depth 3, and each rule runs at most 60 times an hour for events. Run now asks for a dry run first. Needs db scripts 063, 065 and 066.' },
   { status: 'Pending release', title: 'Import and mass update', detail: 'Admin console Import page for customers, contacts, consultancy projects and renewals from CSV or .xlsx, with a dry run, column mapping and undo per batch. Mass update on the Sync Accounts, Consultancy and Cases lists and the Contacts card. Both need the new Bulk data permission (Admin only). Needs db script 068.' },
   { status: 'Pending release', title: 'Faster lists', detail: 'The browser asks /api/data-versions first and reloads only lists that changed. The Sync API keeps each list in memory per data mode and reads it again only when its write counter moves (or after 5 minutes). Notes load per record.' },
@@ -314,6 +322,8 @@ export const FEATURE_ROWS: { area: string; what: string; who: string }[] = [
   { area: 'Statement of Work', what: 'A questions form on the document, with show-when rules and answer placeholders in templates.', who: 'Template and document authors.' },
   { area: 'Mobile layout', what: 'Menus, tables and forms adapt to phone and tablet widths.', who: 'Everyone.' },
   { area: 'Import and mass update', what: 'Admin console Import page (CSV or .xlsx, dry run, undo per batch) and mass update on Sync lists. All or nothing, audited per record. Pending release.', who: 'Admin only (Bulk data permission, never API clients).' },
+  { area: 'Database explorer', what: 'Live or demo database structure and a read-only preview of a table\'s first 25 rows, without secret-looking columns. No free-text SQL. Pending release.', who: 'Admin (Admin console).' },
+  { area: 'Raised via and Create case', what: 'Cases show where they were raised. Health check advice can create a case, which goes on the not sent list. Pending release.', who: 'Everyone reads; Admin, Lead, Support and CJT create cases.' },
   { area: 'Automation rules', what: 'When (schedule, API call, app event, by hand), If (AND/OR conditions) and Then (notify, email, outgoing webhook, record actions). ServiceNow actions are shown but refused. New rules start switched off.', who: 'Admin (Admin console).' },
   { area: 'Connections', what: 'Every outside system, including email, chat alerts, Azure OpenAI and outgoing webhooks, with data sets, Test and Poll now. ORBIT and Sync have no connection forms.', who: 'Admin (Admin console).' },
 ];
@@ -349,7 +359,7 @@ export const TOPOLOGY_NODES: Record<string, TopologyNodeDetail> = {
     keyConfig: ['ConnectionStrings__Default / __Demo', 'AUTO_ENGINE_URL', 'NOTIFY_ENGINE_URL', 'PDF_RENDERER_URL', 'STORAGE_ACCOUNT_URL', 'CONNECTOR_ENCRYPTION_KEY / KEY_VAULT_URL'],
     healthPath: '/api/health',
     cliCommand: 'az containerapp show -g rg-samsync-orbit-dev-eu -n ca-admin-dev -o table\naz containerapp logs show -g rg-samsync-orbit-dev-eu -n ca-admin-dev --tail 60 --type console',
-    summary: 'Single-container Admin.Api + React SPA: Overview, Users, API clients, Automation (rule builder), Page Studio, Document Studio, Connections, Import, Settings, Audit log and Documentation. Writes connector secrets; calls ca-auto-engine for tests, polls and rule runs. Import and Connections work on the live database.',
+    summary: 'Single-container Admin.Api + React SPA: Overview, Users, API clients, Automation (rule builder), Page Studio, Document Studio, Connections, Import, Settings, Database explorer, Audit log and Documentation. Writes connector secrets; calls ca-auto-engine for tests, polls and rule runs; a background worker does Poll all now runs. Import and Connections work on the live database.',
   },
   'ca-samsync-site': {
     id: 'ca-samsync-site',
@@ -390,7 +400,7 @@ export const TOPOLOGY_NODES: Record<string, TopologyNodeDetail> = {
     authBoundary: 'Shared signed cookies + API client auth; zero access to platform.connection_secrets or Key Vault connector secrets',
     keyConfig: ['ConnectionStrings__Default / __Demo', 'AUTH_SIGNING_KEY', 'NOTIFY_ENGINE_URL', 'PDF_RENDERER_URL', 'STORAGE_ACCOUNT_URL', 'ADMIN_CONSOLE_URL', 'ORBIT_SITE_URL'],
     cliCommand: 'az containerapp logs show -g rg-samsync-orbit-dev-eu -n ca-samsync-api-dev --tail 60 --type console',
-    summary: 'Core Sync backend over shared.* and samsync.* (live or demo per the data mode). Serves GET /api/data-versions and keeps each list in an in-memory cache keyed by data mode, writes platform.app_events in the same save, reads ORBIT health from orbit.account_indicators, and records ServiceNow changes, which are listed as not sent.',
+    summary: 'Core Sync backend over shared.* and samsync.* (live or demo per the data mode). Serves GET /api/data-versions and keeps each list in an in-memory cache keyed by data mode, writes platform.app_events in the same save, reads ORBIT health from orbit.account_indicators, and records ServiceNow changes (health check case requests through platform.record_servicenow_case_request), which are listed as not sent.',
   },
   'ca-orbit-api': {
     id: 'ca-orbit-api',
@@ -417,7 +427,7 @@ export const TOPOLOGY_NODES: Record<string, TopologyNodeDetail> = {
     keyConfig: ['INTERNAL_SERVICE_KEY', 'CONNECTOR_ENCRYPTION_KEY / KEY_VAULT_URL', 'CONNECTOR_ALLOWED_PRIVATE_HOSTS', 'NOTIFY_ENGINE_URL', 'SAMSYNC_SITE_URL', 'SNOW_ATLAS_REAL_TENANTS'],
     healthPath: '/health',
     cliCommand: 'az containerapp logs show -g rg-samsync-orbit-dev-eu -n ca-auto-engine-dev --tail 80 --type console',
-    summary: 'Connection tests, RPM-limited polling, staging-to-canonical upserts and circuit breaking; takes in Flexera job results (/api/connectors/ingest). Runs automation rules (schedule, API call, app events every 15 s), the weekly digest, escalations and AI case summaries (Azure OpenAI). Outbound jobs for ServiceNow end as NotSent: sending is switched off.',
+    summary: 'Connection tests, RPM-limited polling, staging-to-canonical upserts (including Snow Atlas device counts and licences) and circuit breaking; takes in Flexera job results (/api/connectors/ingest). Runs automation rules (schedule, API call, app events every 15 s), the weekly digest, escalations and AI case summaries (Azure OpenAI). Outbound jobs for ServiceNow end as NotSent: sending is switched off.',
   },
   'ca-notify-engine': {
     id: 'ca-notify-engine',
@@ -518,7 +528,7 @@ export const TOPOLOGY_NODES: Record<string, TopologyNodeDetail> = {
     ingress: 'HTTPS, TLS 1.2, no public blob access',
     port: '443',
     image: 'Containers: samsync-docs, samsync-imports, orbit-attachments, generated-files',
-    identity: 'Storage Blob Data Contributor: mi-samsync-api, mi-orbit-api, mi-admin-api',
+    identity: 'Storage Blob Data Contributor: mi-samsync-api, mi-orbit-api (ORBIT does not use it today), mi-admin-api',
     authBoundary: 'Managed identity through STORAGE_ACCOUNT_URL',
     keyConfig: ['STORAGE_ACCOUNT_URL'],
     cliCommand: 'az storage account list -g rg-samsync-orbit-dev-eu --query "[].{name:name,sku:sku.name}" -o table',
@@ -550,14 +560,14 @@ export const APP_LINKS: AppLinkRow[] = [
   { from: 'Sync browser app', to: 'ca-samsync-api', how: 'GET /api/data-versions every 2 minutes and when the tab comes back; only lists whose write counter moved are fetched again (with ETags). Full check every 10 minutes.' },
   { from: 'ca-samsync-api', to: 'PostgreSQL', how: 'Lists come from an in-memory cache per data mode, read again when the PostgreSQL write counters (pg_stat_user_tables) move or after 5 minutes. A write through a replica clears that replica at once.' },
   { from: 'ca-samsync-api, ca-admin, ca-auto-engine', to: 'platform.app_events', how: 'Case, note, HOT and document sign-off changes write an event row in the same transaction. The engine claims pending events every 15 seconds and runs matching event rules.' },
-  { from: 'ca-admin', to: 'ca-auto-engine', how: 'X-Internal-Key: connection tests, Poll now, rule test runs and Run now, OAuth exchange.' },
+  { from: 'ca-admin', to: 'ca-auto-engine', how: 'X-Internal-Key: connection tests, Poll now and Poll all now (queued in platform.dataset_poll_runs and worked by a ca-admin background worker), rule test runs and Run now, OAuth exchange.' },
   { from: 'ca-samsync-api, ca-auto-engine', to: 'ca-notify-engine', how: 'Write platform.outbox_events, then wake the engine (X-Internal-Key); it sends in-app notifications, email and chat alerts.' },
   { from: 'ca-samsync-api, ca-admin', to: 'ca-pdf-renderer', how: 'Document HTML to PDF (PDF_RENDERER_URL).' },
-  { from: 'ca-samsync-api, ca-orbit-api, ca-admin', to: 'Blob storage', how: 'Managed identity (Storage Blob Data Contributor) through STORAGE_ACCOUNT_URL.' },
+  { from: 'ca-samsync-api, ca-admin', to: 'Blob storage', how: 'Managed identity (Storage Blob Data Contributor) through STORAGE_ACCOUNT_URL.' },
   { from: 'job-connector-poller', to: 'ca-auto-engine', how: 'Every 5 minutes: POST /api/connectors/poll-due, then /api/connectors/outbound/process (X-Internal-Key).' },
   { from: 'job-flexera-cases, job-flexera-release-notes', to: 'ca-auto-engine', how: 'POST /api/connectors/ingest with what the headless browser read (X-Internal-Key).' },
   { from: 'ca-auto-engine', to: 'Outside systems', how: 'Polls through OutboundUrlValidator with rate limit and circuit breaker; email and outgoing webhooks from rules; Azure OpenAI for case summaries. ServiceNow outbound jobs end as NotSent.' },
-  { from: 'ORBIT', to: 'Sync', how: 'Only through the database: ORBIT reads shared customers, contacts and cases and saves its score in orbit.*; Sync reads it from orbit.account_indicators by account id. ORBIT case requests go through platform.record_orbit_servicenow_request onto the not sent list.' },
+  { from: 'ORBIT', to: 'Sync', how: 'Only through the database: ORBIT reads shared customers, contacts and cases and saves its score in orbit.*; Sync reads it from orbit.account_indicators by account id. ORBIT case requests go through platform.record_orbit_servicenow_request onto the not sent list; Sync health check requests use the same rules.' },
   { from: 'Every app and job', to: 'Log Analytics', how: 'Console and system logs through the Container Apps environment. No app telemetry.' },
 ];
 
@@ -752,7 +762,7 @@ export const DB_SCHEMAS: DbSchemaInfo[] = [
     schema: 'shared',
     objectCount: '29 tables',
     ownerPurpose: 'Data every app uses: customers, contacts, cases, renewals, products, users, documents and templates, connections and their staging records, settings and the audit log. ORBIT reads customers, contacts and cases from here and keeps no copy of its own.',
-    roleGrants: 'role_admin_api (RW config/users/connections), role_samsync_api & role_orbit_api (app writes + RO staging), role_auto_engine (upsert canonical)',
+    roleGrants: 'role_admin_api (RW config/users/connections), role_samsync_api & role_orbit_api (app writes + RO staging), role_auto_engine (upsert canonical, including Snow Atlas products and renewals)',
     keyTables: [
       'shared.users',
       'shared.accounts',
@@ -780,7 +790,7 @@ export const DB_SCHEMAS: DbSchemaInfo[] = [
     schema: 'samsync',
     objectCount: '13 tables',
     ownerPurpose: 'Sync only: account profiles and activities, consultancy projects and tasks, documents, calendar, HOT history, lookups and servers.',
-    roleGrants: 'role_samsync_api (RW), role_auto_engine (master_servers upsert), role_admin_api (governance)',
+    roleGrants: 'role_samsync_api (RW), role_auto_engine (master_servers upsert; account_profiles device count), role_admin_api (governance)',
     keyTables: [
       'samsync.account_profiles',
       'samsync.account_activities',
@@ -814,8 +824,8 @@ export const DB_SCHEMAS: DbSchemaInfo[] = [
   },
   {
     schema: 'platform',
-    objectCount: '14 tables',
-    ownerPurpose: 'Internals: encrypted connector secrets, test history, the outbound (not sent) queue, automation rules and runs, app events, the notification outbox, bulk import batches and ServiceNow settings.',
+    objectCount: '16 tables',
+    ownerPurpose: 'Internals: encrypted connector secrets, test history, the outbound (not sent) queue, automation rules and runs, app events, the notification outbox, Poll all now runs, bulk import batches and ServiceNow settings.',
     roleGrants: 'platform.connection_secrets strictly restricted to role_admin_api + role_auto_engine (REVOKED from all other roles & PUBLIC)',
     keyTables: [
       'platform.connection_secrets',
@@ -829,6 +839,8 @@ export const DB_SCHEMAS: DbSchemaInfo[] = [
       'platform.outbox_events',
       'platform.notifications',
       'platform.bulk_import_batches',
+      'platform.dataset_poll_runs',
+      'platform.dataset_poll_run_items',
       'platform.servicenow_code_mappings',
       'platform.servicenow_auto_raise',
     ],
@@ -861,7 +873,7 @@ export const CONNECTOR_TABLE_MAPPINGS: ConnectorMappingRow[] = [
     direction: 'Bidirectional',
     stagingTable: 'shared.connector_records',
     canonicalTargets: 'shared.cases (outbound changes are listed, not sent)',
-    keyMapping: 'sys_id -> servicenow_case_id; number -> case_number; priority -> priority; state -> state; active -> is_active; short_description; description; close_notes',
+    keyMapping: 'sys_id -> servicenow_case_id; number -> case_number; priority -> priority; state -> state; active -> is_active; short_description; description; close_notes; contact_type and opened_by help set raised_via',
     upsertKey: 'servicenow_case_id / case_number',
   },
   {
@@ -869,8 +881,8 @@ export const CONNECTOR_TABLE_MAPPINGS: ConnectorMappingRow[] = [
     datasetKey: 'technical_health',
     direction: 'Inbound',
     stagingTable: 'shared.connector_records',
-    canonicalTargets: 'shared.account_identifiers, orbit.platform_checks',
-    keyMapping: 'tenant -> snow_atlas_tenant_id; whole reading (computers, Extenders, connectors, agent versions) -> detail_json; raw counts -> summary_json; old90 -> stale_device_count; status Unknown. Not scored here: ORBIT works out the health score from it',
+    canonicalTargets: 'shared.account_identifiers, orbit.platform_checks, samsync.account_profiles, shared.account_products and account_renewals',
+    keyMapping: 'tenant -> snow_atlas_tenant_id; whole reading (computers, Extenders, connectors, agent versions) -> detail_json; raw counts -> summary_json; old90 -> stale_device_count; status Unknown; total active devices -> device_count unless typed by hand; licences -> account products and renewals (real tenants only with SNOW_ATLAS_LICENCES_ENABLED=true). Not scored here: ORBIT works out the health score from it',
     upsertKey: '(account_id, checked_at, SnowAtlas)',
   },
   {
@@ -1052,8 +1064,8 @@ export const REPO_MODULES: RepoModuleRow[] = [
   { path: 'backend/SamSyncOrbit.Documents/ & SamSyncOrbit.SnowAtlas/', stack: '.NET 10 Library', responsibility: 'Document generation (Gotenberg PDF) and the Snow Atlas reading.' },
   { path: 'backend/SamSync.Automation/', stack: '.NET 10 Worker/API', responsibility: 'Connector tester, poller and outbound processor, ConnectorUpsertPipeline, automation rules and app event dispatch, digest, escalations, AI case summaries.' },
   { path: 'backend/SamSync.FlexeraCases/', stack: '.NET 10 + headless browser', responsibility: 'Flexera Community cases and Flexera release notes jobs; results go to the engine.' },
-  { path: 'backend/Admin.Api/', stack: '.NET 10 Web API', responsibility: 'Admin console backend: cookie auth, impersonation, connections, rule builder, Import, Document Studio seeding, engine proxy.' },
-  { path: 'backend/SamSync.Api/', stack: '.NET 10 Web API', responsibility: 'Sync domain API, data versions and list cache, mass update, read-only GET /api/connector-data, ServiceNow not-sent records.' },
+  { path: 'backend/Admin.Api/', stack: '.NET 10 Web API', responsibility: 'Admin console backend: cookie auth, impersonation, connections, rule builder, Import, database explorer, Poll all now worker, Document Studio seeding, engine proxy.' },
+  { path: 'backend/SamSync.Api/', stack: '.NET 10 Web API', responsibility: 'Sync domain API, data versions and list cache, mass update, read-only GET /api/connector-data, ServiceNow not-sent records. Its image builds from the repository root to include orbit/src/Orbit.Core/CaseRaising.cs.' },
   { path: 'backend/SamSync.Notifications/', stack: '.NET 10 Worker', responsibility: 'Outbox notification dispatcher: in-app, email and chat alerts.' },
   { path: 'orbit/ (Orbit.Core, Orbit.Web, Orbit.Desktop)', stack: '.NET 10 + static pages', responsibility: 'ORBIT engine and health score, web host with its pages, desktop app. Built by orbit/build.ps1.' },
   { path: 'admin-frontend/', stack: 'React 18 + Vite 6 + TS', responsibility: 'Admin console UI compiled into Admin.Api/wwwroot.' },

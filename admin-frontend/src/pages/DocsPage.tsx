@@ -654,6 +654,11 @@ export const DocsPage: React.FC<DocsPageProps> = ({ health, onToast }) => {
                             <td><code>Admin.Api</code> Import page; <code>SamSync.Api</code> <code>/api/bulk-update</code></td>
                           </tr>
                           <tr>
+                            <td><strong>Database Explorer</strong></td>
+                            <td><code>AdminOnly</code>; read-only transaction with a 10 s timeout, no free-text SQL, secret-looking columns never selected, row previews audited</td>
+                            <td><code>Admin.Api</code> <code>/api/database</code></td>
+                          </tr>
+                          <tr>
                             <td><strong>Outgoing Webhooks</strong></td>
                             <td>The whole address is a secret; HTTPS only, no private addresses, no redirects, 10 s timeout, signed with <code>X-SAMSync-Signature</code></td>
                             <td><code>ca-auto-engine</code> rule actions</td>
@@ -703,7 +708,7 @@ export const DocsPage: React.FC<DocsPageProps> = ({ health, onToast }) => {
                   <div className="doc-callout info">
                     <Cable size={16} />
                     <div>
-                      <strong>Connections and data sets:</strong> every outside system is set up under Connections in the admin console, shown by category or as one list. Polled platforms have data sets (a new connection can create its defaults; the Data sets tab can show every customer and Poll all now, one at a time under each connection&apos;s rate limit). <code>FlexeraCCO</code> and <code>Xensam</code> are sign-in only for now. <code>Smtp</code>, <code>NotificationWebhook</code>, <code>OutgoingWebhook</code> and <code>AzureOpenAI</code> are only sent to. ORBIT and Sync have no connection forms.
+                      <strong>Connections and data sets:</strong> every outside system is set up under Connections in the admin console, shown by category or as one list. Polled platforms have data sets (a new connection can create its defaults; the Data sets tab can show every customer and Poll all now, which runs in the background with live progress, one data set at a time under each connection&apos;s rate limit). <code>FlexeraCCO</code> and <code>Xensam</code> are sign-in only for now. <code>Smtp</code>, <code>NotificationWebhook</code>, <code>OutgoingWebhook</code> and <code>AzureOpenAI</code> are only sent to. ORBIT and Sync have no connection forms.
                     </div>
                   </div>
 
