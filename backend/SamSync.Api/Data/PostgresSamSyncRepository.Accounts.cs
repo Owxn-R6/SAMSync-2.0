@@ -152,6 +152,8 @@ public sealed partial class PostgresSamSyncRepository
             accountId = id,
             name = account.Name,
             recipientUserId = actor?.Id,
+            // Issue #492: no signed-in user to tell, so the Admins and Leads, asked for by name
+            recipientRoles = actor is null ? new[] { "Admin", "Lead" } : null,
             title = "New Account Created",
             message = $"Account '{account.Name}' was added in Sync.",
             deepLinkUrl = $"/accounts/{id}"
