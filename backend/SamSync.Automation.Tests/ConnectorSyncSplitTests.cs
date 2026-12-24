@@ -61,20 +61,21 @@ public sealed class ConnectorSyncSplitTests
     }
 
     [Fact]
-    public void Rate_limit_is_per_connection_and_frees_up_after_a_minute()
+    public async Task Rate_limit_is_per_connection_and_frees_up_after_a_minute()
     {
+        await using var db = NewDb();
         var time = new ManualTime(new DateTimeOffset(2026, 12, 22, 9, 0, 0, TimeSpan.Zero));
         var support = Support(time: time);
         var conn = new SharedPlatformConnection { Id = Guid.NewGuid(), RateLimitRpm = 2 };
         var other = new SharedPlatformConnection { Id = Guid.NewGuid(), RateLimitRpm = 2 };
 
-        Assert.True(support.TryAcquireRateLimit(conn));
-        Assert.True(support.TryAcquireRateLimit(conn));
-        Assert.False(support.TryAcquireRateLimit(conn));
-        Assert.True(support.TryAcquireRateLimit(other));
+        Assert.True(await support.TryAcquireRateLimitAsync(db, conn, default));
+        Assert.True(await support.TryAcquireRateLimitAsync(db, conn, default));
+        Assert.False(await support.TryAcquireRateLimitAsync(db, conn, default));
+        Assert.True(await support.TryAcquireRateLimitAsync(db, other, default));
 
         time.Now = time.Now.AddSeconds(61);
-        Assert.True(support.TryAcquireRateLimit(conn));
+        Assert.True(await support.TryAcquireRateLimitAsync(db, conn, default));
     }
 
     [Fact]

@@ -9,6 +9,10 @@ namespace SamSync.Api.Models;
 /// </summary>
 public static class AccountFieldOptions
 {
+    /// <summary>Issue #489: how db/099 tells two spellings of one account manager apart (trimmed, single spaces, any case).</summary>
+    public static string AccountManagerKey(string? name)
+        => string.Join(' ', (name ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).ToLowerInvariant();
+
     public static readonly IReadOnlyList<string> Platforms = ["Snow Atlas", "SPE", "SLM", "Flexera One", "Xensam"];
 
     /// <summary>Only these platforms have a location. Every other platform must have none.</summary>

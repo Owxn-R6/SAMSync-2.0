@@ -251,7 +251,7 @@ public sealed class ConnectorTester(ConnectorSyncSupport support)
 
         var now = support.Time.GetUtcNow();
 
-        if (!support.TryAcquireRateLimit(conn))
+        if (!await support.TryAcquireRateLimitAsync(db, conn, ct))
         {
             var msg = $"Local rate limit exceeded ({Math.Clamp(conn.RateLimitRpm, 1, 6000)} RPM).";
             db.ConnectorTestLogs.Add(new PlatformConnectorTestLog

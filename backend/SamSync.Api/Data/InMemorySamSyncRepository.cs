@@ -58,7 +58,7 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         updated.RetiredBy = current.RetiredBy;
         updated.RetiredReason = current.RetiredReason;
         updated.CjtContact = current.CjtContact;
-        updated.AccountManagerSetLocallyAt = (current.AccountManager ?? string.Empty).Trim() != (updated.AccountManager ?? string.Empty).Trim()
+        updated.AccountManagerSetLocallyAt = AccountFieldOptions.AccountManagerKey(current.AccountManager) != AccountFieldOptions.AccountManagerKey(updated.AccountManager)
             ? DateTimeOffset.UtcNow.ToString("o") : current.AccountManagerSetLocallyAt;
         // Same rule as PostgresSamSyncRepository: a hand edit clears the Snow Atlas source
         var handEdited = current.DeviceCount != updated.DeviceCount;

@@ -5,7 +5,8 @@ namespace SamSync.Api.Data;
 /// <summary>Issue #177: one record that fails a check. Link is the SAMSync page where it can be fixed.</summary>
 public sealed record DataQualityItem(string Id, string Name, string Link);
 
-public sealed record DataQualityCheck(string Key, string Label, IReadOnlyList<DataQualityItem> Items)
+/// <param name="Fix">One line on how to fix a record in this check.</param>
+public sealed record DataQualityCheck(string Key, string Label, string Fix, IReadOnlyList<DataQualityItem> Items)
 {
     public int Count => Items.Count;
 }
@@ -56,42 +57,51 @@ public static class DataQuality
             new(r.Id, $"{activeById[r.AccountId].Name}: {r.StartDate} to {r.EndDate}", $"/accounts/{r.AccountId}?tab=renewals");
         DataQualityItem OfContact(AccountContact c) =>
             new(c.Id, $"{c.FullName} ({activeById[c.AccountId].Name})", $"/accounts/{c.AccountId}");
-        DataQualityCheck Accounts(string key, string label, Func<Account, bool> fails) =>
-            new(key, label, active.Where(fails).Select(OfAccount).ToList());
+        DataQualityCheck Accounts(string key, string label, string fix, Func<Account, bool> fails) =>
+            new(key, label, fix, active.Where(fails).Select(OfAccount).ToList());
         // Issue #486: a name typed before people were picked from the users, that matched nobody (db/098)
         static bool NotAUser(string? name, string? userId) => !string.IsNullOrWhiteSpace(name) && string.IsNullOrEmpty(userId);
 
         return new DataQualityReport(
         [
-            Accounts("no-support-owner", "Accounts with no SAM Support Owner", a => string.IsNullOrWhiteSpace(a.SamSupportOwner)),
-            Accounts("no-account-manager", "Accounts with no account manager", a => string.IsNullOrWhiteSpace(a.AccountManager)),
-            Accounts("no-main-contact", "Accounts with no Main contact", a => !withMain.Contains(a.Id)),
-            Accounts("no-renewal", "Accounts with no renewal", a => !latestEnd.ContainsKey(a.Id)),
+            Accounts("no-support-owner", "Accounts with no SAM Support Owner", "Open the account and pick a SAM Support Owner.", a => string.IsNullOrWhiteSpace(a.SamSupportOwner)),
+            Accounts("no-account-manager", "Accounts with no account manager", "Open the account and set the account manager.", a => string.IsNullOrWhiteSpace(a.AccountManager)),
+            Accounts("no-main-contact", "Accounts with no Main contact", "Open the account and make one contact the Main contact.", a => !withMain.Contains(a.Id)),
+            Accounts("no-renewal", "Accounts with no renewal", "Open the account and add its renewal.", a => !latestEnd.ContainsKey(a.Id)),
             Accounts("renewal-ended", "Accounts whose latest renewal has ended",
+                "Add the new renewal, or retire the account if the customer has left.",
                 a => latestEnd.TryGetValue(a.Id, out var end) && string.CompareOrdinal(end, todayText) < 0),
-            new("renewal-no-products", "Renewals with no applicable products",
+            new("renewal-no-products", "Renewals with no applicable products", "Open the renewal and tick the products it covers.",
                 activeRenewals.Where(r => r.ApplicableProductIds.Count == 0).Select(OfRenewal).ToList()),
-            new("contact-no-email", "Contacts with no email",
+            // Issue #177: only renewals with a split recorded; a renewal with none shows its total on the account page.
+            new("allocation-mismatch", "Renewals whose licence allocations don't add up to the licence count",
+                "Open the renewal and make the products' licences add up to its licence count.",
+                activeRenewals.Where(r => r.ProductAllocations.Count > 0 && r.ProductAllocations.Sum(x => x.LicenseCount) != r.LicenseCount)
+                    .Select(OfRenewal).ToList()),
+            new("contact-no-email", "Contacts with no email", "Open the account and add the contact's email.",
                 activeContacts.Where(c => string.IsNullOrWhiteSpace(c.Email)).Select(OfContact).ToList()),
             new("contact-duplicate-email", "Contacts sharing an email on the same account",
+                "Open the account and remove or correct the repeated contact.",
                 activeContacts.Where(c => !string.IsNullOrWhiteSpace(c.Email))
                     .GroupBy(c => (c.AccountId, Email: c.Email.Trim().ToLowerInvariant()))
                     .Where(g => g.Count() > 1)
                     .SelectMany(g => g.Select(OfContact)).ToList()),
-            new("duplicate-accounts", "Possible duplicate accounts",
+            new("duplicate-accounts", "Possible duplicate accounts", "Check whether they are the same customer; if so, retire the spare.",
                 active.GroupBy(a => NameKey(a.Name))
                     .Where(g => g.Key.Length > 0 && g.Count() > 1)
                     .SelectMany(g => g.Select(OfAccount)).ToList()),
-            new("mapping-pending", "ServiceNow accounts waiting to be mapped",
+            new("mapping-pending", "ServiceNow accounts waiting to be mapped", "Map each one to its Sync account, or ignore it.",
                 mappings.Where(m => m.Status == "Pending")
                     .Select(m => new DataQualityItem(m.Id, m.ServiceNowAccountName, "/mappings")).ToList()),
             Accounts("person-not-a-user", "Accounts naming someone who isn't a Sync user",
+                "Open the account and pick the person from the Sync users.",
                 a => NotAUser(a.SamSupportOwner, a.SamSupportOwnerUserId) || NotAUser(a.IntelligenceAnalyst, a.IntelligenceAnalystUserId)
                     || NotAUser(a.L3Escalation, a.L3EscalationUserId) || NotAUser(a.ItxmSpecialist, a.ItxmSpecialistUserId)),
             new("follow-up-owner-not-a-user", "Follow-ups owned by someone who isn't a Sync user",
+                "Open the follow-up and pick its owner from the Sync users.",
                 (activities ?? []).Where(x => activeById.ContainsKey(x.AccountId) && !x.FollowUpDone && NotAUser(x.FollowUpOwner, x.FollowUpOwnerUserId))
                     .Select(x => new DataQualityItem(x.Id, $"{x.FollowUpOwner} ({activeById[x.AccountId].Name})", $"/accounts/{x.AccountId}")).ToList()),
-            new("retired-active-case", "Active cases on a retired account",
+            new("retired-active-case", "Active cases on a retired account", "Close the case, or un-retire the account if it is still a customer.",
                 cases.Where(c => c.IsActive && retired.Contains(c.AccountId))
                     .Select(c => new DataQualityItem(c.Id, $"{c.CaseNumber} ({c.AccountName})", $"/cases/{c.Id}")).ToList()),
         ]);

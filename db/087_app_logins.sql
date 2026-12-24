@@ -19,11 +19,16 @@ BEGIN
     ) v(login, member_of)
     LOOP
         IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r.login) THEN
-            EXECUTE format('CREATE ROLE %I LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS INHERIT', r.login);
+            BEGIN
+                EXECUTE format('CREATE ROLE %I LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS INHERIT', r.login);
+            -- #514: roles are server-wide, so a parallel run can create it between the check and here
+            EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL;
+            END;
         END IF;
         BEGIN
             EXECUTE format('GRANT %I TO %I', r.member_of, r.login);
-        EXCEPTION WHEN insufficient_privilege THEN
+        EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL;  -- #514: a parallel run granted the same membership
+        WHEN insufficient_privilege THEN
             -- On dev, role_admin_api was made by an Entra admin, so pgadmin may not hand it out yet
             RAISE EXCEPTION '% may not grant % to %. An Entra admin of the server runs once: GRANT % TO % WITH ADMIN OPTION, INHERIT FALSE, SET FALSE; then run apply-db.ps1 again.',
                 current_user, r.member_of, r.login, r.member_of, current_user;
