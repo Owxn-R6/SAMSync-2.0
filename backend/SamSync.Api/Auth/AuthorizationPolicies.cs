@@ -38,6 +38,8 @@ public static class AuthorizationPolicies
     public const string CasesRead = "CasesRead";
     public const string CasesWrite = "CasesWrite";
     public const string CasesDelete = "CasesDelete";
+    /// <summary>Issue #484: unlink a vendor case from a customer case. CasesWrite without CJT, who never delete.</summary>
+    public const string CaseLinksDelete = "CaseLinksDelete";
 
     public const string MappingsRead = "MappingsRead";
     public const string MappingsWrite = "MappingsWrite";
@@ -153,6 +155,7 @@ public static class AuthorizationPolicies
         RequireRoleOrScope(options, CasesRead, Roles.All, "cases:read");
         RequireRoleOrScope(options, CasesWrite, [Roles.Admin, Roles.Lead, Roles.Support, Roles.Cjt], "cases:write");
         RequireRoleOrScope(options, CasesDelete, [Roles.Admin, Roles.Lead], "cases:delete");
+        RequireRoleOrScope(options, CaseLinksDelete, [Roles.Admin, Roles.Lead, Roles.Support], "cases:write");
 
         RequireRoleOrScope(options, MappingsRead, Roles.All, "mappings:read");
         RequireRoleOrScope(options, MappingsWrite, [Roles.Admin, Roles.Lead, Roles.Support, Roles.Cjt], "mappings:write");

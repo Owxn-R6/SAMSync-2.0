@@ -644,6 +644,26 @@ public sealed class CasesController(ISamSyncRepository repo) : ControllerBase
         };
     }
 
+    /// <summary>Issue #484: link a vendor case and a customer case by hand. Only Sync stores it: nothing goes to ServiceNow or Flexera.</summary>
+    [HttpPost("{id}/links/{otherId}")]
+    [Authorize(Policy = AuthorizationPolicies.CasesWrite)]
+    public Task<IActionResult> Link(string id, string otherId, CancellationToken ct) => SetLink(id, otherId, true, ct);
+
+    [HttpDelete("{id}/links/{otherId}")]
+    [Authorize(Policy = AuthorizationPolicies.CaseLinksDelete)]
+    public Task<IActionResult> Unlink(string id, string otherId, CancellationToken ct) => SetLink(id, otherId, false, ct);
+
+    private async Task<IActionResult> SetLink(string id, string otherId, bool linked, CancellationToken ct)
+    {
+        var res = await repo.SetVendorCaseLinkAsync(id, otherId, linked, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
+        return res.StatusCode switch
+        {
+            200 => Ok(new { linked }),
+            404 => NotFound(),
+            _ => StatusCode(res.StatusCode, new { error = res.Error }),
+        };
+    }
+
     [HttpDelete("{id}")]
     [Authorize(Policy = AuthorizationPolicies.CasesDelete)]
     public async Task<IActionResult> Delete(string id, CancellationToken ct)
