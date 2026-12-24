@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useUnsavedWarning } from '../hooks/useUnsavedWarning';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, RotateCcw, Save, Send, Trash2 } from 'lucide-react';
+import { ArrowLeft, Link2, RotateCcw, Save, Send, Trash2, X } from 'lucide-react';
 import { useRole } from '../auth/RoleContext';
 import { useRecordNotes, useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
@@ -12,7 +12,7 @@ import { CopyButton } from '../components/CopyButton';
 import { CaseAiSummaryPanel } from '../components/CaseAiSummaryPanel';
 import { apiJson } from '../api/client';
 import { useReconnectCount } from '../api/connection';
-import { caseRaisedVia, findVendorCase, isClosedState, vendorRefsIn } from '../data/caseColumns';
+import { caseRaisedVia, isClosedState, linkedCases } from '../data/caseColumns';
 import { Combobox } from '../components/Combobox';
 
 export const CaseDetailPage: React.FC = () => {
@@ -28,7 +28,7 @@ export const CaseDetailPage: React.FC = () => {
   }, [role, reconnects]);
   const { showToast } = useToast();
   const navigate = useNavigate();
-  const { cases, accounts, updateCase, deleteCase, notes, addNote, deleteNote, loadClosedCases, allCasesLoaded } =
+  const { cases, accounts, updateCase, deleteCase, setCaseLink, notes, addNote, deleteNote, loadClosedCases, allCasesLoaded } =
     useSamSyncData();
   useRecordNotes('Case', [id]);
 
@@ -37,6 +37,7 @@ export const CaseDetailPage: React.FC = () => {
   useUnsavedWarning(dirty);
   const [savedNotice, setSavedNotice] = useState(false);
   const [lookedUp, setLookedUp] = useState(false);
+  const [linkNumber, setLinkNumber] = useState('');
   const [preview, setPreview] = useState<{ caseId: string; payload: Record<string, string>; missing: string[]; unmapped?: string[]; groupNote?: string | null }>();
 
   // A case closed long ago isn't in the regular load, so look through the older ones before saying it doesn't exist.
@@ -53,6 +54,8 @@ export const CaseDetailPage: React.FC = () => {
 
   const canWrite = can('cases:write');
   const canDelete = can('cases:delete');
+  // Unlinking is a delete, and CJT never delete (KEEP IN STEP with CaseLinksDelete in AuthorizationPolicies.cs)
+  const canUnlink = canWrite && role !== 'CJT';
   // A synced case's source decides the tick: Flexera cases are always vendor cases, and a case from or linked to
   // ServiceNow can't be one. KEEP IN STEP with CaseRules.VendorTickLocked in backend/SamSync.Api/Data/CaseRules.cs
   const vendorLocked =
@@ -123,6 +126,21 @@ export const CaseDetailPage: React.FC = () => {
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Unable to prepare the ServiceNow case.', 'error');
     }
+  };
+
+  const otherKind = source.isVendorCase ? 'customer' : 'vendor';
+  const handleLink = async (other: SupportCase, linked: boolean) => {
+    try {
+      await setCaseLink(source.id, other.id, linked);
+      if (linked) setLinkNumber('');
+      showToast(`${linked ? 'Linked' : 'Unlinked'} ${otherKind} case ${other.caseNumber}`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Unable to change the link.', 'error');
+    }
+  };
+  const linkTarget = () => {
+    const number = linkNumber.trim().toLowerCase();
+    return cases.find((c) => c.id !== source.id && c.isVendorCase !== source.isVendorCase && c.caseNumber.toLowerCase() === number);
   };
 
   const handleDiscard = () => {
@@ -373,19 +391,50 @@ export const CaseDetailPage: React.FC = () => {
             <div className="form-group">
               <label htmlFor="case-vendor-reference">Vendor Reference</label>
               <input id="case-vendor-reference" className="input" disabled value={draft.customerReference ?? ''} placeholder="Not raised with a vendor" />
-              {vendorRefsIn(draft.customerReference)
-                .map((ref) => findVendorCase(cases, ref))
-                .filter((vendorCase) => vendorCase !== undefined)
-                .map((vendorCase) => (
-                  <Link
-                    key={vendorCase.id}
-                    to={`/cases/${vendorCase.id}`}
-                    className="table-link"
-                    style={{ fontSize: 12.5, display: 'block' }}
-                  >
-                    Open vendor case {vendorCase.caseNumber}
+            </div>
+            {/* Issue #484: the cases on the other side of the vendor link. Stored only in Sync: nothing goes to ServiceNow or Flexera. */}
+            <div className="form-group full" aria-labelledby="case-linked-cases">
+              <label id="case-linked-cases">{source.isVendorCase ? 'Customer Cases' : 'Vendor Cases'}</label>
+              {linkedCases(source, cases).map(({ linked, manual }) => (
+                <div key={linked.id} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
+                  <Link to={`/cases/${linked.id}`} className="table-link">
+                    {linked.caseNumber}
                   </Link>
-                ))}
+                  <span style={{ color: 'var(--muted)' }}>
+                    {[linked.accountName, linked.shortDescription, linked.state].filter(Boolean).join(' · ')}
+                    {manual ? ' · linked by hand' : ' · from the Vendor Reference'}
+                  </span>
+                  {manual && canUnlink && (
+                    <button type="button" className="btn" onClick={() => void handleLink(linked, false)} aria-label={`Unlink ${linked.caseNumber}`}>
+                      <X size={12} /> Unlink
+                    </button>
+                  )}
+                </div>
+              ))}
+              {linkedCases(source, cases).length === 0 && <small style={{ color: 'var(--muted)' }}>No linked {otherKind} cases.</small>}
+              {canWrite && (
+                <div style={{ display: 'flex', gap: 8, marginTop: 6 }}>
+                  <input
+                    className="input"
+                    aria-label={`${otherKind} case number to link`}
+                    placeholder={`Link a ${otherKind} case by number`}
+                    value={linkNumber}
+                    onChange={(e) => setLinkNumber(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled={!linkTarget()}
+                    title={linkNumber.trim() && !linkTarget() ? `No ${otherKind} case with this number in Sync` : undefined}
+                    onClick={() => {
+                      const target = linkTarget();
+                      if (target) void handleLink(target, true);
+                    }}
+                  >
+                    <Link2 size={14} /> Link
+                  </button>
+                </div>
+              )}
             </div>
             <div className="form-group">
               <label htmlFor="case-opened-at">Opened At</label>

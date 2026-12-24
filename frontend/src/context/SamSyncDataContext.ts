@@ -53,6 +53,8 @@ export interface SamSyncDataContextValue extends DataState {
   addCase: (supportCase: SupportCase) => Promise<SupportCase>;
   updateCase: (supportCase: SupportCase) => Promise<void>;
   deleteCase: (caseId: string) => Promise<void>;
+  /** Issue #484: link a vendor case and a customer case by hand, or unlink them. Stays in Sync: nothing is sent. */
+  setCaseLink: (caseId: string, otherId: string, linked: boolean) => Promise<void>;
   addMapping: (mapping: ServiceNowAccountMapping) => Promise<ServiceNowAccountMapping>;
   updateMapping: (mappingId: string, accountId: string) => Promise<void>;
   deleteMapping: (mappingId: string) => Promise<void>;
