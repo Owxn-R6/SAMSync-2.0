@@ -1,8 +1,13 @@
 using System.Net;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using SamSync.Api.Data;
 using SamSync.Api.Models;
+using SamSyncOrbit.SharedData;
+using SamSyncOrbit.SharedData.Entities;
+using SamSyncOrbit.SharedData.Messaging;
 using Xunit;
 
 namespace SamSync.Api.Tests;
@@ -59,6 +64,77 @@ public sealed class DataQualityTests(WebApplicationFactory<Program> factory)
     public void Renewal_with_no_products()
         => Assert.Equal(["bad"], Flagged("renewal-no-products", [Acc("a", "A")],
             [Ren("clean", "a", "2027-01-01", "p1"), Ren("bad", "a", "2027-01-01")]));
+
+    [Fact]
+    public void Licence_allocations_that_do_not_add_up()
+    {
+        static AccountRenewal Split(string id, int total, params int[] counts) => new()
+        {
+            Id = id, AccountId = "a", EndDate = "2027-01-01", LicenseCount = total,
+            ProductAllocations = [.. counts.Select((n, i) => new RenewalProductAllocation { ProductId = $"p{i}", LicenseCount = n })],
+        };
+        Assert.Equal(["short", "over"], Flagged("allocation-mismatch", [Acc("a", "A")],
+            [Split("adds-up", 100, 60, 40), Split("no-split", 100), Split("short", 100, 60), Split("over", 100, 60, 50)]));
+    }
+
+    [Fact]
+    public async Task Licence_allocation_check_reads_real_postgres()
+    {
+        var server = TestEnvironment.Postgres;
+        var name = $"samsync_test_{Guid.NewGuid():N}";
+        var connection = new NpgsqlConnectionStringBuilder(server) { Database = name, Pooling = false }.ConnectionString;
+        await Execute(server, $"CREATE DATABASE {name}");
+        try
+        {
+            await Execute(connection, "CREATE EXTENSION citext");
+            var options = new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(connection).Options;
+            await using var db = new PlatformDbContext(options);
+            await db.Database.EnsureCreatedAsync();
+            var account = Guid.NewGuid();
+            db.Accounts.Add(new SharedAccount { Id = account, Name = "Alpha", IsActive = true });
+            var (p1, p2, ap1, ap2) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+            db.Products.AddRange(new SharedProduct { Id = p1, ProductName = "Agent" }, new SharedProduct { Id = p2, ProductName = "Connector" });
+            db.AccountProducts.AddRange(
+                new SharedAccountProduct { Id = ap1, AccountId = account, ProductId = p1 },
+                new SharedAccountProduct { Id = ap2, AccountId = account, ProductId = p2 });
+            var (good, bad, none) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+            db.AccountRenewals.AddRange(
+                new SharedAccountRenewal { Id = good, AccountId = account, StartDate = new(2026, 1, 1), EndDate = new(2026, 12, 31), LicenseCount = 100 },
+                new SharedAccountRenewal { Id = bad, AccountId = account, StartDate = new(2027, 1, 1), EndDate = new(2027, 12, 31), LicenseCount = 100 },
+                new SharedAccountRenewal { Id = none, AccountId = account, StartDate = new(2028, 1, 1), EndDate = new(2028, 12, 31), LicenseCount = 100 });
+            db.RenewalProducts.AddRange(
+                new SharedRenewalProduct { RenewalId = good, AccountProductId = ap1, LicenseCount = 70 },
+                new SharedRenewalProduct { RenewalId = good, AccountProductId = ap2, LicenseCount = 30 },
+                new SharedRenewalProduct { RenewalId = bad, AccountProductId = ap1, LicenseCount = 70 },
+                new SharedRenewalProduct { RenewalId = bad, AccountProductId = ap2, LicenseCount = 20 },
+                new SharedRenewalProduct { RenewalId = none, AccountProductId = ap1 });
+            await db.SaveChangesAsync();
+            db.ChangeTracker.Clear();
+
+            var report = await DataQuality.ReadAsync(new PostgresSamSyncRepository(db, new PostgresOutboxMessageBus(db), null), default);
+
+            var check = report.Checks.Single(c => c.Key == "allocation-mismatch");
+            var item = Assert.Single(check.Items);
+            Assert.Equal((bad.ToString(), $"/accounts/{account}?tab=renewals"), (item.Id, item.Link));
+            Assert.False(string.IsNullOrWhiteSpace(check.Fix));
+        }
+        finally
+        {
+            await Execute(server, $"DROP DATABASE IF EXISTS {name} WITH (FORCE)");
+        }
+    }
+
+    private static async Task Execute(string connectionString, string sql)
+    {
+        await using var conn = new NpgsqlConnection(new NpgsqlConnectionStringBuilder(connectionString) { Pooling = false }.ConnectionString);
+        await conn.OpenAsync();
+        await using var cmd = new NpgsqlCommand(sql, conn);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    [Fact]
+    public void Every_check_says_how_to_fix_it()
+        => Assert.All(DataQuality.Run([], [], [], [], [], Today).Checks, c => Assert.False(string.IsNullOrWhiteSpace(c.Fix)));
 
     [Fact]
     public void Contact_email_missing_or_repeated_on_one_account()
