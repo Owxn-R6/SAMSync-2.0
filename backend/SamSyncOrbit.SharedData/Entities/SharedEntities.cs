@@ -956,6 +956,19 @@ public sealed class SharedImpersonationHandoff
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 }
 
+/// <summary>Issue #148: a set-your-password or reset link. Only the SHA-256 of the token is kept; the token itself is only ever in the email.</summary>
+public sealed class SharedPasswordLink
+{
+    public Guid Id { get; set; }
+    public Guid UserId { get; set; }
+    public string TokenHash { get; set; } = string.Empty;
+    public string Purpose { get; set; } = "reset";
+    public Guid? CreatedByUserId { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset ExpiresAt { get; set; }
+    public DateTimeOffset? UsedAt { get; set; }
+}
+
 public sealed class PlatformConnectionSecret
 {
     public Guid ConnectionId { get; set; }
