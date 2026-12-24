@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Navigate, useParams, useSearchParams } from 'react-router-dom';
+import { appLabel } from '../utils/appLabel';
 import {
   Activity,
   Database,
@@ -1174,7 +1175,7 @@ export const ConnectionsPage: React.FC<ConnectionsPageProps> = ({ onToast, curre
                         )}
                       </td>
                       <td>
-                        <span className="pill pill-muted">{j.sourceApp}</span>
+                        <span className="pill pill-muted">{appLabel(j.sourceApp)}</span>
                         <div className="mono" style={{ fontSize: 11.5, marginTop: 3 }}>
                           {j.entityTable}
                         </div>
