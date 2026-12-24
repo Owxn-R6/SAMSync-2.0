@@ -7,6 +7,7 @@ import { useToast } from '../context/ToastContext';
 import { AccountManagerInput } from './AccountManagerInput';
 import { BULK_FIELDS, type BulkField, type BulkRecordType } from '../data/bulkFields';
 import { personOptions } from '../data/people';
+import { Combobox } from './Combobox';
 
 interface BulkFailure {
   id: string;
@@ -98,7 +99,7 @@ export function BulkEditBar({ recordType, noun, shownIds, selected, onSelect }: 
                 onChange={(e) => setValues({ ...values, [f.key]: e.target.value })}
               />
             ) : (
-              <select
+              <Combobox
                 key={f.key}
                 className="input"
                 aria-label={f.label}
@@ -111,7 +112,7 @@ export function BulkEditBar({ recordType, noun, shownIds, selected, onSelect }: 
                     {o.label}
                   </option>
                 ))}
-              </select>
+              </Combobox>
             )
           )}
           <button type="button" className="btn btn-primary" disabled={picked.length === 0} onClick={() => setConfirming(true)}>

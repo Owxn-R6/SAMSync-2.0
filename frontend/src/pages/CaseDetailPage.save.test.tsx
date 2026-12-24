@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '../context/ToastProvider';
+import { chooseOption } from '../components/chooseOption';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -72,13 +73,10 @@ describe('CaseDetailPage save', () => {
   });
 
   it('saves Active from State: Resolved and Closed take a case out of the open lists', async () => {
-    const select = container.querySelector('#case-state') as HTMLSelectElement;
+    const select = container.querySelector('#case-state')!;
     for (const [state, isActive] of [['Closed', false], ['Open', true], ['Resolved', false], ['Awaiting Customer', true]] as const) {
       updateCase.mockResolvedValueOnce(undefined);
-      act(() => {
-        select.value = state;
-        select.dispatchEvent(new Event('change', { bubbles: true }));
-      });
+      act(() => chooseOption(select, state));
       const save = [...container.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Save')!;
       await act(async () => save.click());
       expect(updateCase).toHaveBeenLastCalledWith(expect.objectContaining({ state, isActive }));

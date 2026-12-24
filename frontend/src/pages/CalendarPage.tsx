@@ -31,6 +31,7 @@ import { SortFilterHead } from '../components/TableControls';
 import { useTableControls } from '../components/useTableControls';
 import { TableColumn } from '../utils/tableControls';
 import { localDate } from '../utils/localDate';
+import { Combobox } from '../components/Combobox';
 
 type TimeScale = '7d' | '14d' | '1m' | '3m' | '6m';
 
@@ -735,7 +736,7 @@ export const CalendarPage: React.FC = () => {
               />
             </div>
 
-            <select
+            <Combobox
               className="select"
               aria-label="Filter by customer"
               value={selectedAccountId}
@@ -747,7 +748,7 @@ export const CalendarPage: React.FC = () => {
                   {acc.name}
                 </option>
               ))}
-            </select>
+            </Combobox>
           </div>
 
           <div className="cal-filter-pills" aria-label="Event type filters">
@@ -1027,7 +1028,7 @@ export const CalendarPage: React.FC = () => {
                     </div>
                     <div className="form-group">
                       <label htmlFor="cal-edit-status">Status</label>
-                      <select
+                      <Combobox
                         id="cal-edit-status"
                         className="select"
                         value={editStatus}
@@ -1037,7 +1038,7 @@ export const CalendarPage: React.FC = () => {
                         <option value="Confirmed">Confirmed</option>
                         <option value="Completed">Completed</option>
                         <option value="Cancelled">Cancelled</option>
-                      </select>
+                      </Combobox>
                     </div>
                   </div>
 
@@ -1126,7 +1127,7 @@ export const CalendarPage: React.FC = () => {
                 <div className="form-grid">
                   <div className="form-group full">
                     <label htmlFor="new-ev-account">Customer *</label>
-                    <select
+                    <Combobox
                       id="new-ev-account"
                       className="select"
                       value={newAccountId}
@@ -1138,7 +1139,7 @@ export const CalendarPage: React.FC = () => {
                           {acc.name}
                         </option>
                       ))}
-                    </select>
+                    </Combobox>
                   </div>
                   <div className="form-group full">
                     <label htmlFor="new-ev-title">Event Title *</label>
@@ -1153,7 +1154,7 @@ export const CalendarPage: React.FC = () => {
                   </div>
                   <div className="form-group">
                     <label htmlFor="new-ev-type">Event Type</label>
-                    <select
+                    <Combobox
                       id="new-ev-type"
                       className="select"
                       value={newEventType}
@@ -1164,7 +1165,7 @@ export const CalendarPage: React.FC = () => {
                       <option value="Reminder">Reminder</option>
                       <option value="Consultancy">Consultancy</option>
                       <option value="Custom">Custom</option>
-                    </select>
+                    </Combobox>
                   </div>
                   <div className="form-group">
                     <label htmlFor="new-ev-date">Scheduled Date *</label>

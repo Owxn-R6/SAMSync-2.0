@@ -10,6 +10,7 @@ import { useMe } from '../data/mine';
 import { personOptions } from '../data/people';
 import { PersonPicker } from './PersonPicker';
 import { AccountActivity } from '../types';
+import { Combobox } from './Combobox';
 
 type Draft = Omit<AccountActivity, 'id' | 'accountId' | 'authorName' | 'canEdit'> & { id?: string };
 
@@ -113,11 +114,11 @@ export const ActivitiesCard: React.FC<{ accountId: string; canWrite: boolean }> 
             <div className="form-grid">
               <div className="form-group">
                 <label htmlFor="act-type">Type</label>
-                <select id="act-type" className="select" value={draft.type} onChange={(e) => patch({ type: e.target.value })}>
+                <Combobox id="act-type" className="select" value={draft.type} onChange={(e) => patch({ type: e.target.value })}>
                   {ACTIVITY_TYPES.map((t) => (
                     <option key={t}>{t}</option>
                   ))}
-                </select>
+                </Combobox>
               </div>
               <div className="form-group">
                 <label htmlFor="act-date">Date</label>

@@ -7,6 +7,7 @@ import { useRole } from '../auth/RoleContext';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { SavedViews } from '../components/SavedViews';
 import { escapeCsvCell } from '../utils/csv';
+import { Combobox } from '../components/Combobox';
 
 // Issue #174: figures from GET /api/reports/case-analytics (worked out on the server, see CaseAnalytics.cs).
 
@@ -211,7 +212,7 @@ export const CaseAnalyticsReport: React.FC = () => {
     };
   }, [filters, role, reconnects]);
 
-  const set = (key: keyof Filters) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
+  const set = (key: keyof Filters) => (e: { target: { value: string } }) =>
     setFilters((f) => ({ ...f, [key]: e.target.value }));
   const file = (name: string) => `samsync-case-${name}-${filters.from}-to-${filters.to}.csv`;
 
@@ -235,32 +236,32 @@ export const CaseAnalyticsReport: React.FC = () => {
               <label>
                 To <input className="input" type="date" aria-label="To" value={filters.to} min={filters.from} onChange={set('to')} />
               </label>
-              <select className="select" aria-label="Customer" value={filters.accountId} onChange={set('accountId')}>
+              <Combobox className="select" aria-label="Customer" value={filters.accountId} onChange={set('accountId')}>
                 <option value="">Customer: All</option>
                 {accounts.map((a) => (
                   <option key={a.id} value={a.id}>
                     {a.name}
                   </option>
                 ))}
-              </select>
-              <select className="select" aria-label="Owner" value={filters.owner} onChange={set('owner')}>
+              </Combobox>
+              <Combobox className="select" aria-label="Owner" value={filters.owner} onChange={set('owner')}>
                 <option value="">Owner: All</option>
                 {owners.map((o) => (
                   <option key={o}>{o}</option>
                 ))}
-              </select>
-              <select className="select" aria-label="Source" value={filters.source} onChange={set('source')}>
+              </Combobox>
+              <Combobox className="select" aria-label="Source" value={filters.source} onChange={set('source')}>
                 <option value="">Source: All</option>
                 <option>ServiceNow</option>
                 <option>Flexera</option>
-              </select>
-              <select className="select" aria-label="Category" value={filters.category} onChange={set('category')}>
+              </Combobox>
+              <Combobox className="select" aria-label="Category" value={filters.category} onChange={set('category')}>
                 <option value="">Category: All</option>
                 {categories.map((c) => (
                   <option key={c}>{c}</option>
                 ))}
                 <option>Uncategorised</option>
-              </select>
+              </Combobox>
               <SavedViews page="case-analytics" current={filters} onApply={setFilters} />
               <button type="button" className="btn" onClick={() => setFilters(defaultFilters())}>
                 Reset

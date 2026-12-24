@@ -10,6 +10,7 @@ import { FiltersToggle, SortFilterHead } from '../components/TableControls';
 import { useTableControls } from '../components/useTableControls';
 import { TableColumn } from '../utils/tableControls';
 import { localDate } from '../utils/localDate';
+import { Combobox } from '../components/Combobox';
 
 const FALLBACK_TEMPLATES: PublishedTemplateSummary[] = [
   {
@@ -327,7 +328,7 @@ export const DocumentsPage: React.FC = () => {
                   onChange={(e) => setSearch(e.target.value)}
                 />
               </div>
-              <select
+              <Combobox
                 className="select"
                 aria-label="Filter documents by status"
                 value={statusFilter}
@@ -336,7 +337,7 @@ export const DocumentsPage: React.FC = () => {
                 <option value="All">Status: All</option>
                 <option value="Draft">Draft</option>
                 <option value="Final">Final</option>
-              </select>
+              </Combobox>
               <FiltersToggle table={table} />
               {hasFilters && (
                 <button
@@ -438,7 +439,7 @@ export const DocumentsPage: React.FC = () => {
                 <div className="form-grid">
                   <div className="form-group">
                     <label htmlFor="new-doc-customer">Customer *</label>
-                    <select
+                    <Combobox
                       id="new-doc-customer"
                       className="select"
                       required
@@ -450,11 +451,11 @@ export const DocumentsPage: React.FC = () => {
                           {acc.name}
                         </option>
                       ))}
-                    </select>
+                    </Combobox>
                   </div>
                   <div className="form-group">
                     <label htmlFor="new-doc-project">Project</label>
-                    <select
+                    <Combobox
                       id="new-doc-project"
                       className="select"
                       value={formProjectId}
@@ -466,11 +467,11 @@ export const DocumentsPage: React.FC = () => {
                           {proj.projectName}
                         </option>
                       ))}
-                    </select>
+                    </Combobox>
                   </div>
                   <div className="form-group full">
                     <label htmlFor="new-doc-template">Published Template *</label>
-                    <select
+                    <Combobox
                       id="new-doc-template"
                       className="select"
                       required
@@ -482,7 +483,7 @@ export const DocumentsPage: React.FC = () => {
                           {tpl.name} ({tpl.documentType})
                         </option>
                       ))}
-                    </select>
+                    </Combobox>
                   </div>
                   <div className="form-group full">
                     <label htmlFor="new-doc-name">Document Name *</label>

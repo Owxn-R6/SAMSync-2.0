@@ -11,6 +11,7 @@ import { MineToggle } from '../components/MineToggle';
 import { isMyTask, useMe } from '../data/mine';
 import { localDate } from '../utils/localDate';
 import { isTaskOverdue } from '../data/isTaskOverdue';
+import { Combobox } from '../components/Combobox';
 
 const taskColumns: TableColumn<ConsultancyTask>[] = [
   { key: 'task', label: 'Task Name', value: (t) => t.taskName },
@@ -54,7 +55,7 @@ export const TasksPage: React.FC = () => {
         <div className="card-body">
           <div className="toolbar">
             <div className="toolbar-left">
-              <select
+              <Combobox
                 className="select"
                 aria-label="Filter by task status"
                 value={statusFilter}
@@ -65,7 +66,7 @@ export const TasksPage: React.FC = () => {
                 <option value="In Progress">In Progress</option>
                 <option value="Completed">Completed</option>
                 <option value="Overdue">Overdue</option>
-              </select>
+              </Combobox>
               <FiltersToggle table={table} />
               <MineToggle id="my-tasks" label="Mine" checked={mineOnly} onChange={setMineOnly} />
               <SavedViews

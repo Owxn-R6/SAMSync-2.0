@@ -3,6 +3,7 @@ import { PersonPicker } from '../../components/PersonPicker';
 import { useSamSyncData } from '../../context/SamSyncDataContext';
 import { MANAGED_SERVICE_TYPES, selectOptions } from '../../data/accountFieldOptions';
 import { Account } from '../../types';
+import { Combobox } from '../../components/Combobox';
 
 interface Props {
   accountId: string;
@@ -52,7 +53,7 @@ export function AccountIntelligenceTab({ accountId, draft, patch, canWrite }: Pr
             </div>
             <div className="form-group">
               <label htmlFor="acc-managed-service-type">Managed Service Type</label>
-              <select
+              <Combobox
                 id="acc-managed-service-type"
                 className="select"
                 disabled={!canWrite}
@@ -65,7 +66,7 @@ export function AccountIntelligenceTab({ accountId, draft, patch, canWrite }: Pr
                     {o.label}
                   </option>
                 ))}
-              </select>
+              </Combobox>
             </div>
             <div className="form-group full">
               <label htmlFor="acc-vendors">Vendors</label>

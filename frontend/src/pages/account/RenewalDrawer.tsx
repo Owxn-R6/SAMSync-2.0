@@ -5,6 +5,7 @@ import { PersonPicker } from '../../components/PersonPicker';
 import { BILLING_SCHEDULES, selectOptions } from '../../data/accountFieldOptions';
 import { AccountProduct, AccountRenewal, RENEWAL_OUTCOMES, RenewalOutcome } from '../../types';
 import { setProductAllocationCount, toggleProductAllocation } from './renewalEditing';
+import { Combobox } from '../../components/Combobox';
 
 interface Props {
   renewal: AccountRenewal;
@@ -36,7 +37,7 @@ export function RenewalDrawer({ renewal: editingRenewal, onChange: setEditingRen
             <div className="form-grid" style={{ marginBottom: 14 }}>
               <div className="form-group">
                 <label htmlFor="acc-deal-length">Deal Length</label>
-                <select id="acc-deal-length"
+                <Combobox id="acc-deal-length"
                   className="select"
                   value={editingRenewal.dealLength}
                   onChange={(e) =>
@@ -48,11 +49,11 @@ export function RenewalDrawer({ renewal: editingRenewal, onChange: setEditingRen
                   <option value="3 Year">3 Year</option>
                   <option value="4 Year">4 Year</option>
                   <option value="5 Year">5 Year</option>
-                </select>
+                </Combobox>
               </div>
               <div className="form-group">
                 <label htmlFor="ren-billing-schedule">Billing Schedule</label>
-                <select
+                <Combobox
                   id="ren-billing-schedule"
                   className="select"
                   value={editingRenewal.billingSchedule}
@@ -65,7 +66,7 @@ export function RenewalDrawer({ renewal: editingRenewal, onChange: setEditingRen
                       {o.label}
                     </option>
                   ))}
-                </select>
+                </Combobox>
               </div>
               <div className="form-group">
                 <label htmlFor="acc-start-date">Start Date</label>
@@ -155,7 +156,7 @@ export function RenewalDrawer({ renewal: editingRenewal, onChange: setEditingRen
               </div>
               <div className="form-group">
                 <label htmlFor="renewal-outcome">Outcome</label>
-                <select
+                <Combobox
                   id="renewal-outcome"
                   className="input"
                   value={editingRenewal.outcome ?? 'Open'}
@@ -164,7 +165,7 @@ export function RenewalDrawer({ renewal: editingRenewal, onChange: setEditingRen
                   {RENEWAL_OUTCOMES.map((o) => (
                     <option key={o}>{o}</option>
                   ))}
-                </select>
+                </Combobox>
               </div>
               <div className="form-group">
                 <label htmlFor="renewal-next-action">Next action</label>

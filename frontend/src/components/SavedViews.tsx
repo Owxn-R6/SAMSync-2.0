@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useRole } from '../auth/RoleContext';
+import { Combobox } from './Combobox';
 
 interface SavedView<T> {
   name: string;
@@ -74,7 +75,7 @@ export function SavedViews<T>({ page, current, onApply }: Props<T>): React.React
 
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-      <select
+      <Combobox
         className="select"
         aria-label="Saved views"
         style={{ width: 'auto' }}
@@ -91,7 +92,7 @@ export function SavedViews<T>({ page, current, onApply }: Props<T>): React.React
             {v.name}
           </option>
         ))}
-      </select>
+      </Combobox>
       <button type="button" className="btn" onClick={save}>
         Save view
       </button>

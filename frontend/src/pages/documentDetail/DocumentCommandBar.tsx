@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowLeft, Eye, FileCheck2, FileOutput, Lock, RotateCcw, Save } from 'lucide-react';
 import { nextVersionLabel } from '../../data/documentVersions';
 import type { DocumentSnapshotSummary, SamDocument } from '../../types';
+import { Combobox } from '../../components/Combobox';
 
 interface Props {
   draft: SamDocument;
@@ -67,7 +68,7 @@ export const DocumentCommandBar: React.FC<Props> = ({
       <label className="sr-only" htmlFor="version-change">
         Version change
       </label>
-      <select
+      <Combobox
         id="version-change"
         className="input"
         style={{ width: 'auto' }}
@@ -77,7 +78,7 @@ export const DocumentCommandBar: React.FC<Props> = ({
       >
         <option value="minor">Minor change{nextVersionLabel(snapshots[0], false)}</option>
         <option value="major">Major change{nextVersionLabel(snapshots[0], true)}</option>
-      </select>
+      </Combobox>
       <button type="button" className="btn" onClick={handleOpenPreview}>
         <Eye size={14} /> Preview A4
       </button>

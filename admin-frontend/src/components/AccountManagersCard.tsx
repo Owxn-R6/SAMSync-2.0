@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { adminApi } from '../api/adminApi';
+import { Combobox } from './Combobox';
 
 interface AccountManager {
   name: string;
@@ -65,14 +66,14 @@ export const AccountManagersCard: React.FC = () => {
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 8 }}>
             <label>
               Merge{' '}
-              <select className="input" value={from} onChange={(e) => setFrom(e.target.value)} disabled={!managers}>
+              <Combobox className="input" aria-label="Name to merge" value={from} onChange={(e) => setFrom(e.target.value)} disabled={!managers}>
                 <option value="">Choose a name</option>
                 {managers?.map((m) => (
                   <option key={m.name} value={m.name}>
                     {m.name} ({m.customers})
                   </option>
                 ))}
-              </select>
+              </Combobox>
             </label>
             <label>
               into{' '}
