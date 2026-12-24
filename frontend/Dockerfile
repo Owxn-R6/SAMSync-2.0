@@ -14,6 +14,9 @@ COPY nginx.conf.template /etc/nginx/templates/default.conf.template
 COPY security-headers.conf /etc/nginx/snippets/security-headers.conf
 COPY --from=build /app/dist /usr/share/nginx/html
 
+# The pinned base can lag Alpine's security fixes (busybox CVE-2026-124747); image-scan.yml fails on fixable HIGH/CRITICAL
+USER root
+RUN apk upgrade --no-cache
 # nginx-unprivileged already runs as uid 101; stated so scanners can see it
 USER 101
 EXPOSE 8080

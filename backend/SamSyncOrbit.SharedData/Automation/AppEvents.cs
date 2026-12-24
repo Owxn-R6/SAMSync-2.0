@@ -15,8 +15,6 @@ public static class AppEvents
     public const string Trigger = "Event";
     /// <summary>Rule runs started by rule runs stop here, so two rules cannot feed each other for ever.</summary>
     public const int MaxDepth = 3;
-    /// <summary>Event runs per rule per hour; later events in the hour are skipped and the skip is recorded once.</summary>
-    public const int RunsPerHour = 60;
 
     public const string CaseCreated = "case.created", CaseUpdated = "case.updated", CaseClosed = "case.closed",
         RenewalDue = "renewal.due", RenewalExpired = "renewal.expired", CustomerHot = "customer.hot",

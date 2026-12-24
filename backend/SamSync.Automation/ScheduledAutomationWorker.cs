@@ -208,8 +208,8 @@ public sealed partial class ScheduledAutomationWorker(
             Status = "Running",
             StartedAt = DateTimeOffset.UtcNow
         };
-        db.AutomationJobRuns.Add(run);
-        await db.SaveChangesAsync(ct);
+        // Over its hourly limit the run is skipped; the rule's last run is left as it was
+        if (!await RuleRunLimit.TryStartAsync(db, rule, run, ct)) return run;
 
         try
         {

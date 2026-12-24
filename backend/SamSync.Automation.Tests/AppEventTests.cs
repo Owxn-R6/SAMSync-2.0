@@ -140,8 +140,9 @@ public sealed class AppEventTests
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
         var rule = EventRule(AppEvents.NoteAdded);
+        rule.MaxRunsPerHour = 3;
         db.AutomationRules.Add(rule);
-        db.AutomationJobRuns.AddRange(Enumerable.Range(0, AppEvents.RunsPerHour).Select(_ => new PlatformAutomationJobRun
+        db.AutomationJobRuns.AddRange(Enumerable.Range(0, 3).Select(_ => new PlatformAutomationJobRun
         {
             Id = Guid.NewGuid(), RuleId = rule.Id, TriggerSource = AppEvents.Trigger, Status = "Succeeded", StartedAt = DateTimeOffset.UtcNow.AddMinutes(-5)
         }));
@@ -151,8 +152,9 @@ public sealed class AppEventTests
         await ActivatorUtilities.CreateInstance<ScheduledAutomationWorker>(scope.ServiceProvider).DispatchAppEventsAsync(CancellationToken.None);
 
         Assert.Equal(0, await db.OutboxEvents.CountAsync());
-        var skipped = Assert.Single(await db.AutomationJobRuns.AsNoTracking().Where(r => r.Status == "Failed").ToListAsync());
-        Assert.Contains("most allowed", skipped.SummaryJson);
+        var skipped = Assert.Single(await db.AutomationJobRuns.AsNoTracking().Where(r => r.Status == RuleRunLimit.Skipped).ToListAsync());
+        Assert.Contains("Ran 3 times", skipped.SummaryJson);
+        Assert.Equal(4, await db.AutomationJobRuns.CountAsync());
     }
 
     [Fact]
