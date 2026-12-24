@@ -3,6 +3,7 @@ import { Download, RefreshCw } from 'lucide-react';
 import { adminApi, ApiError } from '../../api/adminApi';
 import { DocumentHistoryResponse } from '../../types';
 import { formatBytes, triggerBlobDownload } from './studioModel';
+import { appLabel } from '../../utils/appLabel';
 
 interface HistoryTabProps {
   history: DocumentHistoryResponse;
@@ -55,7 +56,7 @@ export const HistoryTab: React.FC<HistoryTabProps> = ({ history, refreshHistory,
                     <strong>{s.title}</strong>
                   </td>
                   <td>
-                    <span className="pill pill-info">{s.sourceApp}</span>
+                    <span className="pill pill-info">{appLabel(s.sourceApp)}</span>
                   </td>
                   <td>{s.accountName || '—'}</td>
                   <td>{s.templateName ? `${s.templateName} (v${s.templateVersion})` : '—'}</td>
@@ -114,7 +115,7 @@ export const HistoryTab: React.FC<HistoryTabProps> = ({ history, refreshHistory,
               {history.generatedFiles.map((g) => (
                 <tr key={g.id}>
                   <td>
-                    <span className="pill pill-info">{g.sourceApp}</span>
+                    <span className="pill pill-info">{appLabel(g.sourceApp)}</span>
                   </td>
                   <td className="mono">{g.artifactType}</td>
                   <td>{g.accountName || '—'}</td>

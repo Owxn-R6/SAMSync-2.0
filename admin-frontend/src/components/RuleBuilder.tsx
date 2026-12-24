@@ -202,7 +202,7 @@ export const RuleBuilder: React.FC<Props> = ({ rule, onClose, onSaved, onToast }
             <div className="field">
               <label htmlFor="rb-app">App</label>
               <select id="rb-app" value={form.targetApp} onChange={(e) => change({ targetApp: e.target.value })}>
-                <option value="samsync">samsync</option>
+                <option value="samsync">Sync</option>
                 <option value="orbit">orbit</option>
               </select>
             </div>
