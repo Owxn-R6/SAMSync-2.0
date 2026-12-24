@@ -20,6 +20,6 @@ CREATE TABLE IF NOT EXISTS shared.vendor_case_links (
 CREATE INDEX IF NOT EXISTS ix_vendor_case_links_customer_case ON shared.vendor_case_links (customer_case_id);
 
 GRANT SELECT, INSERT, DELETE ON shared.vendor_case_links TO role_samsync_api;
-GRANT SELECT ON shared.vendor_case_links TO role_orbit_api, role_admin_api;
+GRANT SELECT ON shared.vendor_case_links TO role_orbit_api;
 
 COMMIT;
