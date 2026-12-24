@@ -134,7 +134,7 @@ public sealed class AppLoginGrantsTests
             {
                 var role = await RowAsync(conn, $"""
                     SELECT rolcanlogin, rolsuper OR rolcreaterole OR rolcreatedb OR rolreplication OR rolbypassrls, rolinherit,
-                           (SELECT array_agg(g.rolname::text) FROM pg_auth_members m JOIN pg_roles g ON g.oid = m.roleid WHERE m.member = r.oid)
+                           (SELECT array_agg(DISTINCT g.rolname::text) FROM pg_auth_members m JOIN pg_roles g ON g.oid = m.roleid WHERE m.member = r.oid)
                     FROM pg_roles r WHERE rolname = '{login}'
                     """);
                 Assert.True(role is not null, $"{login} doesn't exist");
@@ -180,7 +180,7 @@ public sealed class AppLoginGrantsTests
                 seed.Accounts.Add(new SharedAccount { Id = accountId, Name = "Contoso", IsActive = true });
                 seed.PlatformConnections.Add(new SharedPlatformConnection { Id = connectionId, PlatformType = "ServiceNow", ConnectionName = "SN", AuthMode = "OAuthAuthorizationCode" });
                 seed.LookupCatalog.Add(new SamLookupItem { Id = Guid.NewGuid(), Category = "Platform", Code = "snow", DisplayName = "Snow" });
-                seed.DocumentAssets.Add(new DocumentAsset { Id = Guid.NewGuid(), AssetKey = "logo", Name = "Logo", FileName = "logo.png", Sha256 = "x" });
+                seed.DocumentAssets.Add(new DocumentAsset { Id = Guid.NewGuid(), AssetKey = "logo", Name = "Logo", FileName = "logo.png", Sha256 = "x", ContentBytes = [1], SizeBytes = 1 });
                 await seed.SaveChangesAsync();
             }
             var seededLookup = Guid.NewGuid();
@@ -189,6 +189,7 @@ public sealed class AppLoginGrantsTests
                 // A seeded duplicate of the live lookup, in use: the copy moves the reference onto the live row and deletes it
                 seed.Accounts.Add(new SharedAccount { Id = accountId, Name = "Demo Co", IsActive = true });
                 seed.LookupCatalog.Add(new SamLookupItem { Id = seededLookup, Category = "Platform", Code = "snow", DisplayName = "Snow" });
+                await seed.SaveChangesAsync();   // the model doesn't map the profile's foreign keys, so EF can't order them
                 seed.AccountProfiles.Add(new SamAccountProfile { AccountId = accountId, PlatformLookupId = seededLookup });
                 await seed.SaveChangesAsync();
             }

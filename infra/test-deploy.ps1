@@ -73,6 +73,8 @@ function global:az {
 function global:Invoke-RestMethod { @{ token = 't' } }
 function global:Invoke-WebRequest { }
 try {
+    Assert-Throws { & $deploy -Environment dev -ImageTag sha-2222222 -SkipDatabase -AppDbLogins 6>$null } '*need -Infrastructure*'
+    Assert-Throws { & $deploy -Environment dev -ImageTag sha-2222222 -Infrastructure -AppDbLogins -AdminDbLogin 6>$null } '*not both*'
     & $deploy -Environment dev -ImageTag sha-2222222 -SkipDatabase 6>$null
     Assert (-not ($global:calls -match ' update | create ')) 'a preview changes nothing'
     # localhost:1 answers nothing, so the smoke checks must fail loudly after the update
