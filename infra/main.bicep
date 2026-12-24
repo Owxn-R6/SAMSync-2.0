@@ -619,6 +619,12 @@ resource samsyncApiApp 'Microsoft.App/containerApps@2024-03-01' = {
                 value: 'https://ca-auto-engine-${environmentName}.internal.${acaEnv.properties.defaultDomain}'
               }
               {
+                // Issue #148: set-your-password and reset links point here, never at the request's Host header.
+                // Built from the name, because the site app refers to this one
+                name: 'SAMSYNC_SITE_URL'
+                value: 'https://ca-samsync-site-${environmentName}.${acaEnv.properties.defaultDomain}'
+              }
+              {
                 name: 'ConnectionStrings__Default'
                 secretRef: 'pg-conn'
               }
