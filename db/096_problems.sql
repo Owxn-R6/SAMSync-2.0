@@ -58,7 +58,7 @@ DO $$ BEGIN
     -- The engine runs the suggestion rules on a schedule
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'role_auto_engine') THEN
         GRANT USAGE ON SCHEMA samsync TO role_auto_engine;
-        GRANT SELECT ON samsync.problem_cases TO role_auto_engine;
+        GRANT SELECT ON samsync.problems, samsync.problem_cases TO role_auto_engine;
         GRANT SELECT, INSERT, UPDATE, DELETE ON samsync.problem_suggestions TO role_auto_engine;
     END IF;
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'role_bi_ro') THEN
