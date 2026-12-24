@@ -187,10 +187,10 @@ static class WebTests
             Check("pages have no glow of their own: the moving light behind them does that", !raw.Contains(".cpage::before") && !raw.Contains(".teampage::before") && raw.Contains("#light { position: fixed;"));
             Check("the Live pill never shows over Present, where a customer may be looking", raw.Contains("body.pr-open #live,"));
             Check("a printed review pack is white A4, even when ORBIT is dark", raw.Contains("@page { size: A4;") && raw.Contains("html:has(body.pack-open) { color-scheme: light !important; background: #fff !important; }"));
-            // The new look's stylesheets, 24 to 29, and SAM Intelligence's two come after the bars, so none of them may touch how a bar or ring is coloured
+            // The new look's stylesheets, 24 to 29, SAM Intelligence's two and Team Day's two newest come after the bars, so none of them may touch how a bar or ring is coloured
             string afterBars = raw.Substring(raw.IndexOf("/* styles/24-new-look.css */", StringComparison.Ordinal));
             Check("the glowing bars come after every older stylesheet, and the newer ones leave them alone, so nothing undoes them", raw.IndexOf("/* styles/23-glowing-bars.css */", StringComparison.Ordinal) > raw.IndexOf("/* styles/22-review-pack.css */", StringComparison.Ordinal)
-                && Regex.Matches(afterBars, @"/\* (styles|teams)/").Count == 8 && !Regex.IsMatch(afterBars, @"\.fill\b|\.arc\b|\.litdot|--(glow|mid|lo|hi):"));
+                && Regex.Matches(afterBars, @"/\* (styles|teams)/").Count == 10 && !Regex.IsMatch(afterBars, @"\.fill\b|\.arc\b|\.litdot|--(glow|mid|lo|hi):"));
             Check("they still need a sign-in", Get("/northstar/" + js) == 401 && Get("/northstar/" + css) == 401);
             Check("asking for just the headers works, and sends no body", Send(HttpMethod.Head, "/northstar/" + js, kim) == 200 && last.Headers.CacheControl.ToString().Contains("immutable") && raw == "");
             Check("a made-up bundle name isn't found", Get("/northstar/orbit-000000000000.js", kim) == 404);
