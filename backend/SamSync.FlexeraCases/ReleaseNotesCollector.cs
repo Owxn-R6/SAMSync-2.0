@@ -158,7 +158,10 @@ public sealed class ReleaseNotesCollector(
         }
     }
 
-    private static ReleaseNotesResult Blocked(string message, int listed, int read) => new(false, true, message, listed, read);
+    // Issue #466: Flexera's firewall blocks headless browsers on purpose, so the Connections tab says what to do instead.
+    internal const string BlockedAdvice = " Flexera's firewall blocks automated readers, so for now add release notes with the Send to Sync button on a docs.flexera.com page.";
+
+    internal static ReleaseNotesResult Blocked(string message, int listed, int read) => new(false, true, message + BlockedAdvice, listed, read);
 
     internal static bool IsRefusal(int status) => status is 202 or 401 or 403 or 405 or 429 or 503;
 
