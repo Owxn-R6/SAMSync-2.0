@@ -50,6 +50,9 @@ public sealed class OutboxNotificationWorker(
         }
     }
 
+    /// <summary>Kept on an event that named nobody who is still active (issue #492).</summary>
+    public const string NoRecipientReason = "Skipped: no active recipient could be resolved, so nothing was sent.";
+
     /// <summary>Attempts an event gets before it is dead-lettered (issue #28).</summary>
     public const int MaxAttempts = 5;
 
@@ -238,7 +241,27 @@ public sealed class OutboxNotificationWorker(
                     }
                 }
 
-                if (stillFailing.Count > 0)
+                if (recipients.Count == 0)
+                {
+                    // Issue #492: nobody active to send to (e.g. a since-deactivated user), so nothing is sent rather than
+                    // widening it to every Admin and Lead. Not dead-lettered: a retry can't help.
+                    evt.Status = "Processed";
+                    evt.LastError = NoRecipientReason;
+                    evt.ProcessedAt = DateTimeOffset.UtcNow;
+                    db.AuditLogs.Add(new SharedAuditLog
+                    {
+                        Id = Guid.NewGuid(),
+                        SourceApp = "notification",
+                        Action = "NotificationSkipped",
+                        EntitySchema = "platform",
+                        EntityTable = "outbox_events",
+                        EntityId = evt.Id,
+                        DiffJson = JsonSerializer.Serialize(new { evt.EventType, title, reason = NoRecipientReason }, JsonOptions),
+                        OccurredAt = DateTimeOffset.UtcNow
+                    });
+                    logger.LogWarning("Outbox event {EventId} ({EventType}) skipped: {Reason}", evt.Id, evt.EventType, NoRecipientReason);
+                }
+                else if (stillFailing.Count > 0)
                 {
                     // Issue #28: a channel that may work later keeps the event Pending, with back-off
                     evt.RetryCount++;
@@ -402,19 +425,6 @@ public sealed class OutboxNotificationWorker(
                     {
                         resolved.Add(user);
                     }
-                }
-            }
-        }
-
-        if (resolved.Count == 0)
-        {
-            foreach (var user in activeUsers)
-            {
-                if ((string.Equals(user.AppRole, "Admin", StringComparison.OrdinalIgnoreCase) ||
-                     string.Equals(user.AppRole, "Lead", StringComparison.OrdinalIgnoreCase)) &&
-                    seen.Add(user.Id))
-                {
-                    resolved.Add(user);
                 }
             }
         }
