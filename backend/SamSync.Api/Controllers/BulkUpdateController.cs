@@ -74,6 +74,7 @@ public sealed class BulkUpdateController(ISamSyncRepository repo) : ControllerBa
             }
         }
 
+        var lists = await repo.GetOptionListsAsync(ct);
         try
         {
             switch (type)
@@ -81,7 +82,7 @@ public sealed class BulkUpdateController(ISamSyncRepository repo) : ControllerBa
                 case "accounts":
                     var assignable = AccountFieldOptions.AssignableIds(await repo.GetUsersAsync(ct));
                     Plan(await repo.GetAccountsAsync(ct), a => a.Id, a => a.Name,
-                        (u, e) => AccountFieldOptions.Validate(u, e, assignable).SelectMany(x => x.Value),
+                        (u, e) => AccountFieldOptions.Validate(u, e, assignable, lists).SelectMany(x => x.Value),
                         async (id, u) => await repo.UpdateAccountAsync(id, u, actor, ct) is not null);
                     break;
                 case "contacts":
