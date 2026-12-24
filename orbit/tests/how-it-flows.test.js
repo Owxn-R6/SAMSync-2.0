@@ -8,7 +8,7 @@ const line = () => { let pts = []; const len = (i) => Math.hypot(pts[i + 1][0] -
   return { setAttribute: (k, d) => { pts = d.slice(1).split('L').map((p) => p.split(',').map(Number)); }, getTotalLength: () => pts.slice(1).reduce((sum, p, i) => sum + len(i), 0),
     getPointAtLength: (at) => { let i = 0; while (i < pts.length - 2 && at > len(i)) { at -= len(i); i++; } const k = Math.max(0, Math.min(1, at / len(i))); return { x: pts[i][0] + (pts[i + 1][0] - pts[i][0]) * k, y: pts[i][1] + (pts[i + 1][1] - pts[i][1]) * k }; } }; };
 let customers = [], cases = [];
-const page = { TEAMS, BESIDE_SAMSYNC: true, wm: () => 'ORBIT', allCust: () => customers, scored: (c) => c.score != null, snCases: () => cases, lightGL: {}, lightStill: () => false, addEventListener() {}, document: { addEventListener() {}, createElementNS: line } };
+const page = { TEAMS, BESIDE_SAMSYNC: true, wm: () => 'ORBIT', allCust: () => customers, scored: (c) => c.score != null, snCases: () => cases, lightGL: {}, lightSoft: false, lightStill: () => false, addEventListener() {}, document: { addEventListener() {}, createElementNS: line } };
 vm.createContext(page); vm.runInContext(read('pages/how-orbit-works.js'), page, { filename: 'how-orbit-works.js' });
 const get = (x) => vm.runInContext(x, page), copy = (x) => JSON.parse(JSON.stringify(x)), SRC = copy(get('P_SRC')), TEAM = copy(get('P_TEAM')), TURN = get('FLOW_MS'), [LEAST, MOST] = get('FLOW_BACK'), plan = (srcs) => { page.l = srcs; return JSON.parse(JSON.stringify(get('flowPlan(l, P_TEAM)'))); };
 const only = (...on) => SRC.map((s) => [s[0], s[1], s[2], s[3], on.includes(s[0]) ? undefined : 1]);
@@ -46,6 +46,7 @@ const only = (...on) => SRC.map((s) => [s[0], s[1], s[2], s[3], on.includes(s[0]
 }
 { // It's still when the menu says Still, and when there's no graphics chip, because then the menu has no Still button to stop it with
   assert.strictEqual(get('flowStill()'), false); page.lightStill = () => true; assert.strictEqual(get('flowStill()'), true); page.lightStill = () => false; page.lightGL = null; assert.strictEqual(get('flowStill()'), true);
+  page.lightGL = {}; page.lightSoft = true; assert.strictEqual(get('flowStill()'), true, 'never on the processor, even after play (#430)'); page.lightSoft = false;
 }
 { // KEEP IN STEP: the length of a light's tail
   const css = read('styles/18-how-orbit-works-loop.css'), tail = get('TAIL'); assert(css.includes(`width: ${tail}px; height: 4px; margin: -2px 0 0 -${tail}px;`), 'the tail is as long in the stylesheet as in the code');
