@@ -27,20 +27,34 @@ public static class AccountFieldOptions
 
     public static readonly IReadOnlyList<string> BillingSchedules = ["1 Year", "3 Years"];
 
-    /// <summary>samsync.lookup_catalog category for SAM Support, Analyst Aligned and L3 Escalation.</summary>
+    /// <summary>The old people list (samsync.lookup_catalog) for SAM Support, Analyst Aligned and L3 Escalation. Replaced by users (issue #486); old names still show.</summary>
     public const string IntelligenceAnalystCategory = "IntelligenceAnalyst";
 
-    /// <summary>samsync.lookup_catalog category for ITXM Specialist.</summary>
+    /// <summary>The old people list for ITXM Specialist. Replaced by users (issue #486).</summary>
     public const string ItxmSpecialistCategory = "ItxmSpecialist";
 
-    /// <summary>The people lists, by the name used in the URL /api/account-field-lists/{list}.</summary>
-    public static readonly IReadOnlyDictionary<string, string> PeopleLists = new Dictionary<string, string>(StringComparer.Ordinal)
-    {
-        ["intelligence-analysts"] = IntelligenceAnalystCategory,
-        ["itxm-specialists"] = ItxmSpecialistCategory,
-    };
+    /// <summary>Issue #486: the ids of the people work can be given to: active users with "Can be assigned to".</summary>
+    public static HashSet<string> AssignableIds(IEnumerable<AppUser> users) =>
+        users.Where(u => u.IsActive && u.CanBeAssigned).Select(u => u.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-    public const int MaxPersonNameLength = 120;
+    /// <summary>
+    /// Issue #486: a person must be someone who can be assigned work. The one already saved can be sent back unchanged,
+    /// so a record whose person has left, or can no longer be assigned, still saves.
+    /// </summary>
+    public static void CheckAssignee(Dictionary<string, string[]> errors, string field, string? userId, string? savedUserId, IReadOnlySet<string> assignable)
+    {
+        if (string.IsNullOrEmpty(userId) || assignable.Contains(userId)) return;
+        if (string.Equals(userId, savedUserId, StringComparison.OrdinalIgnoreCase)) return;
+        errors[field] = [$"{field} must be someone who can be assigned work."];
+    }
+
+    /// <summary>CheckAssignee for a record with one person.</summary>
+    public static Dictionary<string, string[]> AssigneeErrors(string field, string? userId, string? savedUserId, IEnumerable<AppUser> users)
+    {
+        var errors = new Dictionary<string, string[]>();
+        CheckAssignee(errors, field, userId, savedUserId, AssignableIds(users));
+        return errors;
+    }
 
     public static IReadOnlyList<string> LocationsFor(string? platform) =>
         platform is not null && PlatformLocations.TryGetValue(platform, out var locations) ? locations : [];
@@ -52,21 +66,17 @@ public static class AccountFieldOptions
     public static Dictionary<string, string[]> Validate(
         Account account,
         Account? existing,
-        IReadOnlyCollection<string>? intelligenceAnalysts = null,
-        IReadOnlyCollection<string>? itxmSpecialists = null)
+        IReadOnlySet<string>? assignable = null)
     {
         var errors = new Dictionary<string, string[]>();
         if (string.IsNullOrWhiteSpace(account.Name)) errors[nameof(Account.Name)] = ["Account name is required."];
 
-        if (intelligenceAnalysts is not null)
+        if (assignable is not null)
         {
-            CheckPerson(errors, nameof(Account.SamSupportOwner), account.SamSupportOwner, existing?.SamSupportOwner, intelligenceAnalysts, "Intelligence Analyst");
-            CheckPerson(errors, nameof(Account.IntelligenceAnalyst), account.IntelligenceAnalyst, existing?.IntelligenceAnalyst, intelligenceAnalysts, "Intelligence Analyst");
-            CheckPerson(errors, nameof(Account.L3Escalation), account.L3Escalation, existing?.L3Escalation, intelligenceAnalysts, "Intelligence Analyst");
-        }
-        if (itxmSpecialists is not null)
-        {
-            CheckPerson(errors, nameof(Account.ItxmSpecialist), account.ItxmSpecialist, existing?.ItxmSpecialist, itxmSpecialists, "ITXM Specialist");
+            CheckAssignee(errors, nameof(Account.SamSupportOwnerUserId), account.SamSupportOwnerUserId, existing?.SamSupportOwnerUserId, assignable);
+            CheckAssignee(errors, nameof(Account.IntelligenceAnalystUserId), account.IntelligenceAnalystUserId, existing?.IntelligenceAnalystUserId, assignable);
+            CheckAssignee(errors, nameof(Account.L3EscalationUserId), account.L3EscalationUserId, existing?.L3EscalationUserId, assignable);
+            CheckAssignee(errors, nameof(Account.ItxmSpecialistUserId), account.ItxmSpecialistUserId, existing?.ItxmSpecialistUserId, assignable);
         }
 
         Check(errors, nameof(Account.Platform), account.Platform, existing?.Platform, Platforms);
@@ -165,14 +175,6 @@ public static class AccountFieldOptions
         if (allowed.Contains(value, StringComparer.Ordinal)) return;
         if (existingValue is not null && value == existingValue) return; // older value, sent back unchanged
         errors[field] = [$"{field} must be one of: {string.Join(", ", allowed)}."];
-    }
-
-    private static void CheckPerson(Dictionary<string, string[]> errors, string field, string? value, string? existingValue, IReadOnlyCollection<string> list, string listName)
-    {
-        if (string.IsNullOrEmpty(value)) return;
-        if (list.Contains(value, StringComparer.Ordinal)) return;
-        if (existingValue is not null && value == existingValue) return; // set before the lists, sent back unchanged
-        errors[field] = [$"{field} must be picked from the {listName} list."];
     }
 
     private static string Describe(string? platform) => string.IsNullOrEmpty(platform) ? "An account with no platform" : platform;

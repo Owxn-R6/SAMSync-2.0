@@ -22,6 +22,7 @@ import {
   loadServiceNowMappingPage,
   loadTasksPage,
   loadProductReleasesPage,
+  loadProblemsPage,
 } from './routePrefetch';
 
 const HomePage = lazy(() => loadHomePage().then((m) => ({ default: m.HomePage })));
@@ -64,6 +65,8 @@ const ProductReleasesPage = lazy(() =>
 const ProductReleaseDetailPage = lazy(() =>
   loadProductReleasesPage().then((m) => ({ default: m.ProductReleaseDetailPage }))
 );
+const ProblemsPage = lazy(() => loadProblemsPage().then((m) => ({ default: m.ProblemsPage })));
+const ProblemDetailPage = lazy(() => loadProblemsPage().then((m) => ({ default: m.ProblemDetailPage })));
 const DataQualityPage = lazy(() => loadDataQualityPage().then((m) => ({ default: m.DataQualityPage })));
 const CustomPageView = lazy(() =>
   loadCustomPageView().then((m) => ({ default: m.CustomPageView }))
@@ -88,6 +91,8 @@ export const AuthenticatedApp: React.FC = () => {
               <Route path="/hot" element={<HotCustomersPage />} />
               <Route path="/cases" element={<CasesPage />} />
               <Route path="/cases/:id" element={<CaseDetailPage />} />
+              <Route path="/problems" element={<ProblemsPage />} />
+              <Route path="/problems/:id" element={<ProblemDetailPage />} />
               <Route path="/mappings" element={<ServiceNowMappingPage />} />
               <Route path="/data-quality" element={<DataQualityPage />} />
               <Route path="/calendar" element={<CalendarPage />} />

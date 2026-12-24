@@ -33,6 +33,8 @@ export interface AdminUser {
   specialties: string;
   serviceNowId: string;
   isActive: boolean;
+  /** Issue #486: whether Sync offers them when work is assigned. */
+  canBeAssigned: boolean;
   mustChangePassword: boolean;
   lastLoginAt: string | null;
   lockedUntil: string | null;

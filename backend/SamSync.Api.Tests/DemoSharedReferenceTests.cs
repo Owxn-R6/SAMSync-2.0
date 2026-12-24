@@ -95,7 +95,6 @@ public sealed class DemoSharedReferenceTests(WebApplicationFactory<Program> fact
 
         var account = Assert.Single(await repo.GetAccountsAsync());
         Assert.Equal(("Demo Co", "Live analyst"), (account.Name, account.IntelligenceAnalyst));
-        Assert.Equal(["Live analyst"], (await repo.GetFieldListAsync(Analysts)).Select(i => i.Name));
         var held = Assert.Single(await repo.GetAccountProductsAsync());
         Assert.Equal(("Demo Co", "Live product"), (held.AccountName, held.ProductName));
 
@@ -118,7 +117,6 @@ public sealed class DemoSharedReferenceTests(WebApplicationFactory<Program> fact
             var repo = scope.ServiceProvider.GetRequiredService<PostgresSamSyncRepository>();
             var created = await repo.CreateAccountProductAsync(new AccountProduct { AccountId = seeded.DemoAccount.ToString(), ProductName = "New product" }, Actor);
             Assert.Equal(AccountItemMutationStatus.Success, created.Status);
-            await repo.AddFieldListItemAsync(Analysts, "New analyst", Actor);
 
             var calendar = scope.ServiceProvider.GetRequiredService<PostgresCalendarService>();
             var rule = await calendar.CreateRuleAsync(new UpsertCalendarRuleRequest { Name = "New rule" }, Actor);
@@ -131,11 +129,6 @@ public sealed class DemoSharedReferenceTests(WebApplicationFactory<Program> fact
         Assert.Contains(demo.AccountProducts, p => p.ProductId == newProduct.Id);
         Assert.Contains(demo.Products, p => p.Id == newProduct.Id);              // mirrored straight away
         Assert.Empty(live.AccountProducts);                                     // customer data stayed in demo
-
-        var item = await live.LookupCatalog.SingleAsync(l => l.DisplayName == "New analyst");
-        Assert.Contains(demo.LookupCatalog, l => l.Id == item.Id);
-        Assert.Contains(live.AuditLogs, a => a.Action == "AccountFieldListItemAdded");
-        Assert.DoesNotContain(demo.AuditLogs, a => a.Action == "AccountFieldListItemAdded");
 
         var newRule = await live.CalendarScheduleRules.SingleAsync(r => r.Name == "New rule");
         Assert.Contains(demo.CalendarScheduleRules, r => r.Id == newRule.Id);

@@ -31,7 +31,8 @@ public sealed class UsersController(
         bool IsActive = true,
         string? TemporaryPassword = null,
         bool MustChangePassword = true,
-        string? SubRole = null);
+        string? SubRole = null,
+        bool CanBeAssigned = true); // issue #486: on unless an admin unticks it (owner decision)
 
     // Sub-roles describe a user's function within a team and grant no permissions.
     // KEEP IN STEP with TEAM_SUB_ROLES in admin-frontend/src/pages/UsersPage.tsx
@@ -140,6 +141,7 @@ public sealed class UsersController(
                     Specialties = NullIfBlank(payload.Specialties),
                     ServicenowUserId = NullIfBlank(payload.ServiceNowUserId),
                     IsActive = payload.IsActive,
+                    CanBeAssigned = payload.CanBeAssigned,
                     CreatedAt = now,
                     UpdatedAt = now,
                 };
@@ -181,6 +183,7 @@ public sealed class UsersController(
             Specialties = NullIfBlank(payload.Specialties),
             ServicenowUserId = NullIfBlank(payload.ServiceNowUserId),
             IsActive = payload.IsActive,
+            CanBeAssigned = payload.CanBeAssigned,
             CreatedAt = now,
             UpdatedAt = now,
         };
@@ -270,6 +273,7 @@ public sealed class UsersController(
                 mem.Specialties = NullIfBlank(payload.Specialties);
                 mem.ServicenowUserId = NullIfBlank(payload.ServiceNowUserId);
                 mem.IsActive = payload.IsActive;
+                mem.CanBeAssigned = payload.CanBeAssigned;
                 mem.UpdatedAt = now;
 
                 store.AuditLogs.Insert(0, new SharedAuditLog
@@ -281,7 +285,7 @@ public sealed class UsersController(
                     EntitySchema = "shared",
                     EntityTable = "users",
                     EntityId = mem.Id,
-                    DiffJson = JsonSerializer.Serialize(new { mem.Email, mem.AppRole, mem.IsActive }, JsonOptions),
+                    DiffJson = JsonSerializer.Serialize(new { mem.Email, mem.AppRole, mem.IsActive, mem.CanBeAssigned }, JsonOptions),
                     OccurredAt = now,
                 });
 
@@ -304,6 +308,7 @@ public sealed class UsersController(
         entity.Specialties = NullIfBlank(payload.Specialties);
         entity.ServicenowUserId = NullIfBlank(payload.ServiceNowUserId);
         entity.IsActive = payload.IsActive;
+        entity.CanBeAssigned = payload.CanBeAssigned;
         entity.UpdatedAt = now;
 
         db.AuditLogs.Add(new SharedAuditLog
@@ -315,7 +320,7 @@ public sealed class UsersController(
             EntitySchema = "shared",
             EntityTable = "users",
             EntityId = entity.Id,
-            DiffJson = JsonSerializer.Serialize(new { entity.Email, entity.AppRole, entity.IsActive }, JsonOptions),
+            DiffJson = JsonSerializer.Serialize(new { entity.Email, entity.AppRole, entity.IsActive, entity.CanBeAssigned }, JsonOptions),
             OccurredAt = now,
         });
 
@@ -1018,6 +1023,7 @@ public sealed class UsersController(
             specialties = u.Specialties ?? string.Empty,
             serviceNowId = u.ServicenowUserId ?? string.Empty,
             isActive = u.IsActive,
+            canBeAssigned = u.CanBeAssigned,
             mustChangePassword,
             lastLoginAt,
             lockedUntil,

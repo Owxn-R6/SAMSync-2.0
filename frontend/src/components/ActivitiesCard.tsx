@@ -3,8 +3,12 @@ import { Pencil, Trash2 } from 'lucide-react';
 import { apiJson } from '../api/client';
 import { useReconnectCount } from '../api/connection';
 import { useRole } from '../auth/RoleContext';
+import { useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
 import { ACTIVITY_TYPES, isoDay } from '../data/activities';
+import { useMe } from '../data/mine';
+import { personOptions } from '../data/people';
+import { PersonPicker } from './PersonPicker';
 import { AccountActivity } from '../types';
 
 type Draft = Omit<AccountActivity, 'id' | 'accountId' | 'authorName' | 'canEdit'> & { id?: string };
@@ -17,7 +21,9 @@ const FIELDS: { key: 'attendees' | 'summary' | 'outcome'; label: string; require
 
 /** Issue #173: log and list the calls, meetings and other contact with one account. */
 export const ActivitiesCard: React.FC<{ accountId: string; canWrite: boolean }> = ({ accountId, canWrite }) => {
-  const { role, currentUserName } = useRole();
+  const { role } = useRole();
+  const { users } = useSamSyncData();
+  const me = useMe();
   const { showToast } = useToast();
   const [activities, setActivities] = useState<AccountActivity[]>([]);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -50,7 +56,8 @@ export const ActivitiesCard: React.FC<{ accountId: string; canWrite: boolean }> 
       summary: '',
       outcome: '',
       followUpDate: '',
-      followUpOwner: currentUserName,
+      // Whoever logs it owns the follow-up, when they can be given work
+      followUpOwnerUserId: personOptions(users).find((o) => o.value === me.id || (!me.id && o.label === me.name))?.value ?? '',
       followUpDone: false,
     });
   };
@@ -135,8 +142,9 @@ export const ActivitiesCard: React.FC<{ accountId: string; canWrite: boolean }> 
                 <input id="act-followup" type="date" className="input" value={draft.followUpDate ?? ''} onChange={(e) => patch({ followUpDate: e.target.value })} />
               </div>
               <div className="form-group">
-                <label htmlFor="act-owner">Follow-up owner (full name)</label>
-                <input id="act-owner" className="input" maxLength={200} value={draft.followUpOwner ?? ''} onChange={(e) => patch({ followUpOwner: e.target.value })} />
+                <label htmlFor="act-owner">Follow-up owner</label>
+                <PersonPicker id="act-owner" emptyLabel="Nobody" userId={draft.followUpOwnerUserId} name={draft.followUpOwner}
+                  onChange={(followUpOwnerUserId, followUpOwner) => patch({ followUpOwnerUserId, followUpOwner })} />
               </div>
               {draft.id && draft.followUpDate && (
                 <div className="form-group full">

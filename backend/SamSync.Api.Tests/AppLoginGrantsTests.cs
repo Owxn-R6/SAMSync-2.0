@@ -42,6 +42,7 @@ public sealed class AppLoginGrantsTests
         ("samsync.account_profiles", "SIU"), ("samsync.hot_customer_periods", "SI"), ("samsync.consultancy_tasks", "SI"),
         ("samsync.consultancy_projects", "S"), ("samsync.documents", "S"), ("samsync.lookup_catalog", "S"),
         ("samsync.master_servers", "SIU"), ("samsync.account_activities", "S"),
+        ("samsync.problems", "S"), ("samsync.problem_cases", "S"), ("samsync.problem_suggestions", "SIUD"),
         ("orbit.platform_checks", "SIU"), ("orbit.signals", "SIU"), ("orbit.account_metrics_daily", "SIU"),
         ("platform.record_servicenow_case_request", "X"),
     ];
@@ -64,6 +65,7 @@ public sealed class AppLoginGrantsTests
             ("samsync.documents", "SIU"), ("samsync.document_recommendations", "SIU"), ("samsync.master_servers", "SIU"),
             ("samsync.lookup_catalog", "SIUD"), ("samsync.hot_customer_periods", "SIU"), ("samsync.account_activities", "SIU"),
             ("samsync.calendar_events", "SIU"), ("samsync.calendar_schedule_rules", "SIUD"), ("samsync.calendar_rule_account_settings", "SIU"),
+            ("samsync.problems", "SIU"), ("samsync.problem_cases", "SID"), ("samsync.problem_suggestions", "SIUD"),
             ("platform.outbox_events", "SI"), ("platform.app_events", "I"), ("platform.notifications", "SIU"), ("platform.generated_files", "SI"),
             ("platform.outbound_sync_jobs", "S U(payload_json,status)"), ("platform.automation_rules", "S"),
             ("platform.servicenow_code_mappings", "S"), ("platform.record_servicenow_case_request", "X"),

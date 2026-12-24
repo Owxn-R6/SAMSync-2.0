@@ -40,6 +40,8 @@ public sealed class ActivitiesController(ISamSyncRepository repo) : ControllerBa
     public async Task<ActionResult<AccountActivity>> Create([FromBody] AccountActivity activity, CancellationToken ct)
     {
         if (AccountItemValidation.ValidateActivity(activity, DateTimeOffset.UtcNow) is { } error) return BadRequest(new { error });
+        if (AccountFieldOptions.AssigneeErrors(nameof(AccountActivity.FollowUpOwnerUserId), activity.FollowUpOwnerUserId, null, await repo.GetUsersAsync(ct)) is { Count: > 0 } errors)
+            return ValidationProblem(new ValidationProblemDetails(errors));
         var created = await repo.CreateActivityAsync(activity, ActorEmail, ct);
         if (created is null) return BadRequest(new { error = "Account not found." });
         created.CanEdit = CanEdit(created);
@@ -55,6 +57,8 @@ public sealed class ActivitiesController(ISamSyncRepository repo) : ControllerBa
         if (!CanEdit(existing)) return Forbid();
         activity.AccountId = existing.AccountId;
         if (AccountItemValidation.ValidateActivity(activity, DateTimeOffset.UtcNow) is { } error) return BadRequest(new { error });
+        if (AccountFieldOptions.AssigneeErrors(nameof(AccountActivity.FollowUpOwnerUserId), activity.FollowUpOwnerUserId, existing.FollowUpOwnerUserId, await repo.GetUsersAsync(ct)) is { Count: > 0 } errors)
+            return ValidationProblem(new ValidationProblemDetails(errors));
         var updated = await repo.UpdateActivityAsync(id, activity, ActorEmail, ct);
         if (updated is null) return NotFound();
         updated.CanEdit = true;
