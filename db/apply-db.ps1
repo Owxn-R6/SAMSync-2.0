@@ -13,7 +13,10 @@ param(
     # -Force: run recorded scripts again (they are written to be safe to repeat).
     [switch]$Force,
     # -DryRun: only list what would happen. Changes nothing.
-    [switch]$DryRun
+    [switch]$DryRun,
+    # Issue #37: app login -> password, set after the scripts (db/087 makes the logins without one). infra/deploy.ps1 -AppDbLogins
+    # passes them; logins belong to the whole server, so once is enough for live and demo.
+    [hashtable]$LoginPasswords
 )
 
 $ErrorActionPreference = 'Stop'
@@ -21,6 +24,11 @@ $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 . (Join-Path $scriptDir 'migration-plan.ps1')
 . (Join-Path $scriptDir '..\infra\secret-args.ps1')
 if ($Baseline -and $Force) { throw 'Use -Baseline or -Force, not both.' }
+foreach ($login in @($LoginPasswords.Keys)) {
+    # Both go into SQL as they are, so only what infra/deploy.ps1 makes is accepted
+    if ($login -notmatch '^app_[a-z_]+$') { throw "'$login' isn't an app login." }
+    if ($LoginPasswords[$login] -cnotmatch '^[A-Za-z0-9]{32,}$') { throw "The password for $login must be 32 or more letters and digits." }
+}
 if (-not $DatabaseName) { $DatabaseName = if ($Demo) { 'samsync_orbit_demo' } else { 'samsync_orbit_dev' } }
 if ($Demo -and $DatabaseName -notlike '*demo*') { throw "With -Demo the database name must contain 'demo', so made-up data never lands in a live database." }
 if (-not $Demo -and $DatabaseName -like '*demo*') { throw "'$DatabaseName' looks like the demo database. Add -Demo." }
@@ -141,4 +149,8 @@ foreach ($step in $plan) {
 }
 
 if ($DryRun) { Write-Host 'Dry run: nothing was changed.' -ForegroundColor Green; return }
+foreach ($login in @($LoginPasswords.Keys)) {
+    Write-Host "Setting the password of $login..." -ForegroundColor Cyan
+    Invoke-SqlText "ALTER ROLE $login WITH LOGIN PASSWORD '$($LoginPasswords[$login])';"
+}
 Write-Host "Database is up to date: $(@($plan | Where-Object Action -eq 'Run').Count) run, $(@($plan | Where-Object Action -eq 'Record').Count) recorded, $(@($plan | Where-Object Action -eq 'Skip').Count) skipped." -ForegroundColor Green

@@ -41,6 +41,24 @@ public sealed class AuthController(
         });
     }
 
+    public sealed record ForgotPasswordRequest(string? Email);
+
+    /// <summary>Issue #148: the same as Sync's. The link opens Sync's set-password page; the password works here too.</summary>
+    [HttpPost("forgot-password")]
+    [AllowAnonymous]
+    [EnableRateLimiting(AuthRateLimits.Requests)]
+    public async Task<IActionResult> ForgotPassword([FromBody] ForgotPasswordRequest request, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(request.Email) || !request.Email.Contains('@') || request.Email.Length > 320)
+        {
+            return BadRequest(new { error = "Please enter a valid work email address." });
+        }
+
+        var mailConnected = await AccountLinks.EmailConnectedAsync(services, ct);
+        AccountLinks.StartForgotPassword(services, request.Email.Trim(), "admin");
+        return Ok(new { submitted = true, mailConnected, message = AccountLinks.ForgotPasswordAnswer(mailConnected) });
+    }
+
     [HttpPost("login")]
     [AllowAnonymous]
     [EnableRateLimiting(AuthRateLimits.Login)]

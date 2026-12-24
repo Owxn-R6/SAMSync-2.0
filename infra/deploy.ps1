@@ -11,7 +11,8 @@
     5. Smoke checks, and the command that rolls back.
 
     Secrets are read from the running apps (or -KeyVaultName, or for a new environment your environment variables).
-    None are ever generated or changed. Works in Windows PowerShell 5.1 and PowerShell 7.
+    None are ever generated or changed, except app database passwords with -AppDbLogins (issue #37, see
+    docs/runbooks/app-db-logins.md). Works in Windows PowerShell 5.1 and PowerShell 7.
 
 .EXAMPLE
     .\infra\deploy.ps1 -Environment dev -ImageTag sha-1234567                          # preview
@@ -36,11 +37,17 @@ param(
     [switch]$AllowPublic,
     # Read secrets the running apps don't have from this Key Vault (secret names like AUTH-SIGNING-KEY)
     [string]$KeyVaultName,
+    # With -Infrastructure: give every app that still signs in to the database as the admin its own login (db/087), with a new password
+    [switch]$AppDbLogins,
+    # With -Infrastructure: switch every app back to the admin login (the rollback for -AppDbLogins)
+    [switch]$AdminDbLogin,
     [int]$SmokeAttempts = 8
 )
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'deploy-lib.ps1')
+if ($AppDbLogins -and $AdminDbLogin) { throw 'Use -AppDbLogins or -AdminDbLogin, not both.' }
+if (($AppDbLogins -or $AdminDbLogin) -and -not $Infrastructure) { throw '-AppDbLogins and -AdminDbLogin change secrets, so they need -Infrastructure.' }
 
 $tag = ConvertTo-ImageTag $ImageTag
 $rg = (Import-PowerShellDataFile (Join-Path $PSScriptRoot 'env\environments.psd1'))[$Environment].ResourceGroup
@@ -85,6 +92,7 @@ function Get-AppSetting([string]$App, [string]$Name) {
 }
 
 $setByUs = New-Object System.Collections.Generic.List[string]
+$newLogins = @{}
 function Set-DeployVariable([string]$Name, [string]$Live, [switch]$Required) {
     $current = [Environment]::GetEnvironmentVariable($Name)
     $value = $Live
@@ -105,8 +113,11 @@ function Set-DeployVariable([string]$Name, [string]$Live, [switch]$Required) {
 
 try {
     # --- Settings and secrets from the running environment ---
+    # Issue #37: once the API signs in as its own login, the admin password is kept only in its pg-admin-password secret
     $pgConn = Get-AppSecret $apiName 'pg-conn'
-    Set-DeployVariable POSTGRES_ADMIN_PASSWORD ([regex]::Match("$pgConn", 'Password=([^;]*)').Groups[1].Value) -Required:($Infrastructure -or -not $SkipDatabase)
+    $adminPassword = Get-AppSecret $apiName 'pg-admin-password'
+    if (-not $adminPassword -and (Get-ConnectionPart $pgConn 'Username') -notlike 'app_*') { $adminPassword = Get-ConnectionPart $pgConn 'Password' }
+    Set-DeployVariable POSTGRES_ADMIN_PASSWORD $adminPassword -Required:($Infrastructure -or -not $SkipDatabase)
     $registry = $null
     if ($apps.ContainsKey($autoName)) { $registry = $apps[$autoName].properties.configuration.registries | Where-Object { $_.server -eq 'ghcr.io' } | Select-Object -First 1 }
     Set-DeployVariable GHCR_USERNAME $registry.username
@@ -160,6 +171,24 @@ try {
         }
         [Environment]::SetEnvironmentVariable('IMAGE_TAG', $tag); $setByUs.Add('IMAGE_TAG')
 
+        # Issue #37: an app keeps the login it signs in with now; -AppDbLogins moves the others to their own, -AdminDbLogin all back
+        Write-Host "`nDatabase logins:" -ForegroundColor Cyan
+        foreach ($l in Get-AppDbLogins $Environment) {
+            [Environment]::SetEnvironmentVariable($l.Variable, $null)   # only what is worked out here reaches main.bicep
+            if (-not ($apps.ContainsKey($l.App) -or $jobs.ContainsKey($l.App))) { continue }
+            $conn = Get-AppSecret $l.App 'pg-conn'
+            $now = Get-ConnectionPart $conn 'Username'
+            if ($AdminDbLogin) { $next = 'the admin login' }
+            elseif ($now -eq $l.Login) { Set-DeployVariable $l.Variable (Get-ConnectionPart $conn 'Password'); $next = $l.Login }
+            elseif ($AppDbLogins) {
+                $newLogins[$l.Login] = New-DbPassword
+                [Environment]::SetEnvironmentVariable($l.Variable, $newLogins[$l.Login]); $setByUs.Add($l.Variable)
+                $next = "$($l.Login) (new password)"
+            } else { $next = 'the admin login' }
+            Write-Host "  $($l.App): $now -> $next"
+        }
+        if ($newLogins.Count -and $SkipDatabase) { throw '-AppDbLogins sets the new passwords in the database, so it can''t run with -SkipDatabase.' }
+
         Write-Host "`nBicep what-if:" -ForegroundColor Cyan
         Invoke-Az deployment group what-if -g $rg --parameters $paramFile
         $whatIf = Get-AzJson deployment group what-if -g $rg --parameters $paramFile --no-pretty-print
@@ -174,14 +203,14 @@ try {
     }
 
     # --- 3. Database ---
-    function Invoke-Database([switch]$DryRun) {
+    function Invoke-Database([switch]$DryRun, [hashtable]$LoginPasswords) {
         $conn = Get-AppSecret $apiName 'pg-conn'
         $server = [regex]::Match($conn, 'Host=([^;.]+)').Groups[1].Value
         $database = [regex]::Match($conn, 'Database=([^;]+)').Groups[1].Value
         $script = Join-Path $PSScriptRoot '..\db\apply-db.ps1'
         foreach ($demo in $false, $true) {
             $extra = @{ DryRun = [bool]$DryRun; Demo = $demo }
-            if (-not $demo) { $extra.DatabaseName = $database }
+            if (-not $demo) { $extra.DatabaseName = $database; if ($LoginPasswords) { $extra.LoginPasswords = $LoginPasswords } }
             & $script -PostgresServerName $server -ResourceGroupName $rg @extra
         }
     }
@@ -205,6 +234,8 @@ try {
 
     # --- 4. Apply. An existing database is updated before the code that needs it; a new one after it exists ---
     if ($exists -and $ApplyDatabase -and -not $SkipDatabase) { Invoke-Database }
+    # Before the apps get them: a login is made by db/087 without a password, so it can't sign in until here
+    if ($exists -and $newLogins.Count) { Invoke-Database -LoginPasswords $newLogins }
     if ($Infrastructure) {
         $null = Invoke-Az deployment group create -g $rg -n "samsync-$Environment-$(Get-Date -Format yyyyMMddHHmmss)" --parameters $paramFile -o none
         if (-not $exists) {
