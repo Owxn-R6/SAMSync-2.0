@@ -127,11 +127,12 @@ public sealed class BulkImportTests(WebApplicationFactory<Program> factory) : IC
     {
         await SeedAsync();
         var res = await Client().PostAsync("/api/bulk-import/preview",
-            Csv("customers", "ServiceNow ID,Name,Account manager\nSN-1,Contoso Ltd,Pat\n,Fabrikam,Sam\n,Fabrikam,Pat\nSN-9,Northwind,\n,,Jo\n"));
+            Csv("customers", "ServiceNow ID,Name,Account manager\nSN-1,Contoso Ltd,pat\n,Fabrikam,Sam\n,Fabrikam,Pat\nSN-9,Northwind,\n,,Jo\n"));
         Assert.Equal(HttpStatusCode.OK, res.StatusCode);
         var rows = (await res.Content.ReadFromJsonAsync<JsonObject>())!["rows"]!.AsArray();
         Assert.Equal(["update", "update", "error", "create", "error"], rows.Select(r => (string)r!["action"]!));
         Assert.Equal("Contoso", (string)rows[0]!["changes"]!["name"]!["from"]!); // renamed, matched by ServiceNow ID
+        Assert.Null(rows[0]!["changes"]!["accountManager"]); // "pat" is the saved "Pat"
         Assert.Contains("same record", (string)rows[2]!["errors"]![0]!);
         Assert.Contains("Account name is required.", rows[4]!["errors"]!.AsArray().Select(e => (string)e!));
 

@@ -441,6 +441,9 @@ public static class BulkImport
         public IReadOnlyList<T> Find(string k) => _items.TryGetValue(k, out var l) ? l : [];
     }
 
+    private static bool SameName(string a, string b) =>
+        string.Equals(string.Join(' ', a.Split(' ', StringSplitOptions.RemoveEmptyEntries)), string.Join(' ', b.Split(' ', StringSplitOptions.RemoveEmptyEntries)), StringComparison.OrdinalIgnoreCase);
+
     private static bool Same(string a, string b) => string.Equals(a.Trim(), b.Trim(), StringComparison.OrdinalIgnoreCase);
 
     /// <summary>A stored value in one form, so a comma list Postgres gives back as ["a", "b"] equals the ["a","b"] written.</summary>
@@ -610,6 +613,8 @@ public static class BulkImport
                 var property = db.Entry(field.Profile ? profile! : entity).Property(field.Property!);
                 var old = existing is null ? null : Text(property.CurrentValue);
                 if (Canon(field, old) == Canon(field, Text(value))) return;
+                // db/099's trigger stores the list's spelling, so "jon  smith" against a saved "Jon Smith" is no change
+                if (field.Key == "accountManager" && old is not null && value is string name && SameName(old, name)) return;
                 rowChanges[field.Key] = new(existing is null ? null : Show(field, property.CurrentValue), display);
                 beforeText[field.Key] = old;
                 afterText[field.Key] = Text(value);
