@@ -3,6 +3,7 @@ using automation::SamSync.Automation;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using SamSync.Api.Data;
+using SamSync.Api.Models;
 using SamSyncOrbit.Connectors.Abstractions;
 using SamSyncOrbit.SharedData;
 using SamSyncOrbit.SharedData.Entities;
@@ -57,5 +58,16 @@ public sealed class AccountManagerSetLocallyTests
         account = (await repo.GetAccountsAsync()).Single();
         Assert.Equal("Carol", account.AccountManager);
         Assert.NotNull(account.AccountManagerSetLocallyAt);
+    }
+
+    // Issue #489: the type-ahead's names, one per person whatever the spacing or case (Postgres keeps them in db/099)
+    [Fact]
+    public async Task The_in_memory_account_manager_names_merge_spacing_and_case_variants()
+    {
+        var store = new InMemoryStore();
+        store.Accounts.Clear();
+        store.Accounts.AddRange([new Account { AccountManager = "Jane Doe" }, new Account { AccountManager = " jane   DOE" },
+            new Account { AccountManager = "" }, new Account { AccountManager = "Sam Lee" }]);
+        Assert.Equal(["Jane Doe", "Sam Lee"], await new InMemorySamSyncRepository(store).GetAccountManagersAsync());
     }
 }
