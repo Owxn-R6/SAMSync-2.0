@@ -11,11 +11,14 @@ using Xunit;
 
 namespace SamSync.Api.Tests;
 
-/// <summary>"Forgot password" needs no sign-in, so it alerts the Admins at most once per person per 15 minutes.</summary>
+/// <summary>
+/// Issue #148: "forgot password" needs no sign-in, so it answers the same whether or not the email has an account, and does the
+/// work afterwards. With no email set up (no notification engine here), the Admins are told, without the link.
+/// </summary>
 public sealed class ForgotPasswordTests(WebApplicationFactory<Program> factory) : IClassFixture<WebApplicationFactory<Program>>
 {
     [Fact]
-    public async Task Repeated_requests_alert_the_Admins_only_once()
+    public async Task The_answer_gives_nothing_away_and_the_Admins_hear_when_no_email_can_go()
     {
         var dbName = $"forgot-{Guid.NewGuid():N}";
         using var app = factory.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
@@ -37,17 +40,22 @@ public sealed class ForgotPasswordTests(WebApplicationFactory<Program> factory) 
 
         var client = app.CreateClient();
         client.DefaultRequestHeaders.Add("X-Requested-With", "SamSync");
-        for (var i = 0; i < 5; i++)
+        async Task<string> Ask(string email)
         {
-            var res = await client.PostAsJsonAsync("/api/auth/forgot-password", new { email = "consultant@example.test" });
+            var res = await client.PostAsJsonAsync("/api/auth/forgot-password", new { email });
             Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+            return await res.Content.ReadAsStringAsync();
         }
 
-        using (var scope = app.Services.CreateScope())
-        {
-            var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
-            Assert.Equal(2, await db.Notifications.CountAsync(n => n.EventType == "PasswordResetRequested"));
-            Assert.Equal(1, await db.AuditLogs.CountAsync(l => l.Action == "PasswordResetRequested"));
-        }
+        Assert.Equal(await Ask("nobody@example.test"), await Ask("consultant@example.test"));
+
+        // The work happens after the answer, so wait for it
+        using var scopeAfter = app.Services.CreateScope();
+        var after = scopeAfter.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        for (var i = 0; i < 50 && await after.Notifications.CountAsync() < 2; i++) await Task.Delay(100);
+        var notes = await after.Notifications.Where(n => n.EventType == "PasswordResetRequested").ToListAsync();
+        Assert.Equal(2, notes.Count);
+        Assert.All(notes, n => Assert.DoesNotContain("set-password", n.Message));
+        Assert.Equal(1, await after.AuditLogs.CountAsync(l => l.Action == "PasswordResetRequested"));
     }
 }
