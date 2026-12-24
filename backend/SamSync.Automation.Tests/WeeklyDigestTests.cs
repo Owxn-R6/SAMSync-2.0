@@ -59,9 +59,13 @@ public sealed class WeeklyDigestTests
             ApplicationLastActiveAt = now.AddDays(-200)
         });
         db.ConsultancyTasks.Add(new SamConsultancyTask { Id = Guid.NewGuid(), TaskName = "Upgrade", AssignedUserId = owner.Id, BookedAt = now.AddDays(-3) });
-        db.AccountActivities.Add(new SamAccountActivity
+        db.AccountActivities.AddRange(new SamAccountActivity
         {
             Id = Guid.NewGuid(), AccountId = mine.Id, ActivityDate = today.AddDays(-90), FollowUpDate = today.AddDays(-1), FollowUpOwner = "sam lee"
+        }, new SamAccountActivity
+        {
+            // Picked as a user: the id wins over a name that no longer matches
+            Id = Guid.NewGuid(), AccountId = mine.Id, ActivityDate = today.AddDays(-91), FollowUpDate = today, FollowUpOwner = "Samuel L.", FollowUpOwnerUserId = owner.Id
         });
         await db.SaveChangesAsync();
 
@@ -71,7 +75,7 @@ public sealed class WeeklyDigestTests
         Assert.Single(lines["HOT customers"]);
         Assert.Single(lines["Renewals due in 90 days, notice not served"]);
         Assert.Equal(2, lines["Warning signs"].Count);
-        Assert.Equal(2, lines["Tasks and follow-ups"].Count);
+        Assert.Equal(3, lines["Tasks and follow-ups"].Count);
         Assert.DoesNotContain(digest.Sections.SelectMany(s => s.Lines), l => l.Text.Contains("Fabrikam"));
 
         var (text, html) = WeeklyDigest.Render(digest, "https://sam.example.test/");
