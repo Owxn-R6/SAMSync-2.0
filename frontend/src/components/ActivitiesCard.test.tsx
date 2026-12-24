@@ -14,6 +14,7 @@ vi.mock('../context/SamSyncDataContext', () => ({
 }));
 
 const { ActivitiesCard } = await import('./ActivitiesCard');
+const { chosenValue } = await import('./chooseOption');
 
 describe('ActivitiesCard', () => {
   it('lists activities, with edit and delete only where allowed', async () => {
@@ -46,9 +47,9 @@ describe('ActivitiesCard', () => {
     await act(async () => root.render(<ActivitiesCard accountId="a1" canWrite />));
     const log = [...container.querySelectorAll('button')].find((b) => b.textContent?.includes('Log activity'))!;
     await act(async () => log.click());
-    const owner = container.querySelector<HTMLSelectElement>('#act-owner')!;
-    expect(owner.value).toBe('u-sam');
-    expect([...owner.options].map((o) => o.text)).toEqual(['Nobody', 'Jo', 'Sam']);
+    const owner = container.querySelector('#act-owner')!;
+    expect(chosenValue(owner)).toBe('u-sam');
+    expect([...owner.closest('.combobox')!.querySelectorAll('[role="option"]')].map((o) => o.textContent)).toEqual(['Nobody', 'Jo', 'Sam']);
     act(() => root.unmount());
   });
 });

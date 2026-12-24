@@ -8,6 +8,7 @@ import { useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
 import { useProblemList } from '../data/problems';
 import { localDate } from '../utils/localDate';
+import { Combobox } from '../components/Combobox';
 
 // Issue #485: problems (one issue hitting several customers) and the suggested groupings to accept or dismiss
 // (GET/POST /api/problems...). Problems live in Sync only; nothing here is sent to ServiceNow.
@@ -132,12 +133,12 @@ const Suggestions: React.FC<{ problems: { id: string; title: string }[]; onChang
                 {canWrite && (
                   <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                     <label htmlFor={`target-${s.id}`}>Accept as</label>
-                    <select id={`target-${s.id}`} value={target[s.id] ?? ''} onChange={(e) => setTarget({ ...target, [s.id]: e.target.value })}>
+                    <Combobox id={`target-${s.id}`} value={target[s.id] ?? ''} onChange={(e) => setTarget({ ...target, [s.id]: e.target.value })}>
                       <option value="">A new problem</option>
                       {problems.map((p) => (
                         <option key={p.id} value={p.id}>Add to: {p.title}</option>
                       ))}
-                    </select>
+                    </Combobox>
                     <button type="button" className="btn btn-sm btn-primary" onClick={() => void accept(s)}>Accept</button>
                     <button
                       type="button"
@@ -373,16 +374,16 @@ export const ProblemDetailPage: React.FC = () => {
             </div>
             <div className="form-group">
               <label htmlFor="problem-status">Status</label>
-              <select id="problem-status" value={draft.status} disabled={!canWrite} onChange={(e) => setDraft({ ...draft, status: e.target.value })}>
+              <Combobox id="problem-status" value={draft.status} disabled={!canWrite} onChange={(e) => setDraft({ ...draft, status: e.target.value })}>
                 {PROBLEM_STATUSES.map((s) => <option key={s}>{s}</option>)}
-              </select>
+              </Combobox>
             </div>
             <div className="form-group">
               <label htmlFor="problem-owner">Owner</label>
-              <select id="problem-owner" value={draft.ownerUserId ?? ''} disabled={!canWrite} onChange={(e) => setDraft({ ...draft, ownerUserId: e.target.value })}>
+              <Combobox id="problem-owner" value={draft.ownerUserId ?? ''} disabled={!canWrite} onChange={(e) => setDraft({ ...draft, ownerUserId: e.target.value })}>
                 <option value="">No owner</option>
                 {users.filter((u) => u.isActive || u.id === draft.ownerUserId).map((u) => <option key={u.id} value={u.id}>{u.fullName}</option>)}
-              </select>
+              </Combobox>
             </div>
             <div className="form-group">
               <label htmlFor="problem-product">Product or platform</label>

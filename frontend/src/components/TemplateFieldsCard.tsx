@@ -1,5 +1,6 @@
 import React from 'react';
 import { TOGGLE_OFF, TOGGLE_ON, type TemplateFieldGroup } from '../data/templateFieldGroups';
+import { Combobox } from './Combobox';
 
 interface TemplateFieldsCardProps {
   group: TemplateFieldGroup;
@@ -53,7 +54,7 @@ export const TemplateFieldsCard: React.FC<TemplateFieldsCardProps> = ({ group, v
               return (
                 <div key={field.tag} className="form-group">
                   <label htmlFor={id}>{field.label}</label>
-                  <select
+                  <Combobox
                     id={id}
                     className="select"
                     disabled={disabled}
@@ -66,7 +67,7 @@ export const TemplateFieldsCard: React.FC<TemplateFieldsCardProps> = ({ group, v
                         {o}
                       </option>
                     ))}
-                  </select>
+                  </Combobox>
                 </div>
               );
             }

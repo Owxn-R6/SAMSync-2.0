@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { adminApi, ApiError } from '../api/adminApi';
 import { describeChanges, ImportType, Mapping, mappingForHeaders, RowResult, unmappedColumns } from '../utils/importRows';
+import { Combobox } from '../components/Combobox';
 
 interface Batch {
   id: string;
@@ -143,7 +144,7 @@ export function ImportPage({ onToast }: { onToast: (msg: string, kind?: 'info' |
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'end', padding: 16 }}>
           <label>
             Records
-            <select
+            <Combobox
               value={recordType}
               onChange={(e) => {
                 setRecordType(e.target.value);
@@ -153,7 +154,7 @@ export function ImportPage({ onToast }: { onToast: (msg: string, kind?: 'info' |
               {info?.types.map((t) => (
                 <option key={t.key} value={t.key}>{t.label}</option>
               ))}
-            </select>
+            </Combobox>
           </label>
           <label>
             File
@@ -183,12 +184,12 @@ export function ImportPage({ onToast }: { onToast: (msg: string, kind?: 'info' |
             <h2 className="card-title">Columns</h2>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               {Object.keys(saved).length > 0 && (
-                <select aria-label="Saved mapping" value="" onChange={(e) => pickSaved(e.target.value)}>
+                <Combobox aria-label="Saved mapping" value="" onChange={(e) => pickSaved(e.target.value)}>
                   <option value="">Use a saved mapping...</option>
                   {Object.keys(saved).map((name) => (
                     <option key={name} value={name}>{name}</option>
                   ))}
-                </select>
+                </Combobox>
               )}
               <input aria-label="Mapping name" placeholder="Mapping name" value={mappingName} maxLength={100} onChange={(e) => setMappingName(e.target.value)} />
               <button type="button" className="btn btn-sm" disabled={!mappingName.trim() || Object.keys(mapping).length === 0} onClick={() => void saveMapping()}>
@@ -224,7 +225,7 @@ export function ImportPage({ onToast }: { onToast: (msg: string, kind?: 'info' |
                   <tr key={header}>
                     <td style={mapping[header] ? undefined : { color: 'var(--muted)' }}>{header}</td>
                     <td>
-                      <select
+                      <Combobox
                         aria-label={`Field for ${header}`}
                         value={mapping[header] ?? ''}
                         onChange={(e) => {
@@ -238,7 +239,7 @@ export function ImportPage({ onToast }: { onToast: (msg: string, kind?: 'info' |
                         {type.fields.map((f) => (
                           <option key={f.key} value={f.key}>{f.label}</option>
                         ))}
-                      </select>
+                      </Combobox>
                     </td>
                   </tr>
                 ))}

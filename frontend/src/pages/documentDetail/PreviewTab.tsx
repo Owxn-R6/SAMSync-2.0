@@ -3,6 +3,7 @@ import { Eye, FileCheck2, FileOutput, RefreshCw } from 'lucide-react';
 import { ScaledDocumentPreview } from '../../components/ScaledDocumentPreview';
 import type { DocumentPreviewResponse, PublishedTemplateSummary, SamDocument } from '../../types';
 import type { DocTabProps } from './shared';
+import { Combobox } from '../../components/Combobox';
 
 interface Props extends DocTabProps {
   templates: PublishedTemplateSummary[];
@@ -30,7 +31,7 @@ export const PreviewTab: React.FC<Props> = ({
       <div className="card-header">
         <h3>Live A4 Document Preview</h3>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-          <select
+          <Combobox
             className="select"
             aria-label="Preview Template Picker"
             style={{ minWidth: 230 }}
@@ -52,7 +53,7 @@ export const PreviewTab: React.FC<Props> = ({
                 {tpl.name} (v{tpl.version})
               </option>
             ))}
-          </select>
+          </Combobox>
           <button
             type="button"
             className="btn"

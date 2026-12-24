@@ -4,6 +4,7 @@ import { Copy, KeyRound, Pencil, Plus, RefreshCw, Trash2, X } from 'lucide-react
 import { adminApi, ApiError } from '../api/adminApi';
 import { useReconnectCount } from '../api/connection';
 import { ApiClientSummary, ApiResourceDescriptor } from '../types';
+import { Combobox } from '../components/Combobox';
 
 interface ApiClientsPageProps {
   onToast: (msg: string, kind?: 'info' | 'error') => void;
@@ -252,7 +253,7 @@ export const ApiClientsPage: React.FC<ApiClientsPageProps> = ({ onToast }) => {
                                 <div style={{ fontSize: 11.5, color: 'var(--muted)' }}>{res.description}</div>
                               </td>
                               <td style={{ width: 150 }}>
-                                <select aria-label={`Permission for ${res.key}`}
+                                <Combobox aria-label={`Permission for ${res.key}`}
                                   value={permissions[res.key] ?? 'none'}
                                   onChange={(e) => setPermissions({ ...permissions, [res.key]: e.target.value })}
                                 >
@@ -260,7 +261,7 @@ export const ApiClientsPage: React.FC<ApiClientsPageProps> = ({ onToast }) => {
                                   <option value="read">{res.grantScope ? 'Granted' : 'Read'}</option>
                                   {res.supportsWrite && <option value="write">Read + Write</option>}
                                   {res.supportsDelete && <option value="admin">Admin (Delete)</option>}
-                                </select>
+                                </Combobox>
                               </td>
                             </tr>
                           ))}

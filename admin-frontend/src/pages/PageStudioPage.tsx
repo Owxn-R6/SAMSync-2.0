@@ -4,6 +4,7 @@ import { adminApi, ApiError } from '../api/adminApi';
 import { BuiltInRouteMeta, CustomPageItem, PageOverrideItem } from '../types';
 import { sanitizeHtml } from '../utils/sanitizeHtml';
 import { BANNER_COLOURS, BannerColour, buildTextBanner, readTextBanner } from '../utils/textBanner';
+import { Combobox } from '../components/Combobox';
 
 interface PageStudioPageProps {
   onToast: (msg: string, kind?: 'info' | 'error') => void;
@@ -175,14 +176,14 @@ export const PageStudioPage: React.FC<PageStudioPageProps> = ({ onToast }) => {
           <form onSubmit={(e) => void handleSaveOverride(e)} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <div className="field">
               <label>Target Route</label>
-              <select aria-label="Target Route" value={selectedRoute} onChange={(e) => selectRoute(e.target.value)}>
+              <Combobox aria-label="Target Route" value={selectedRoute} onChange={(e) => selectRoute(e.target.value)}>
                 {routes.length === 0 && <option value={selectedRoute}>Loading pages...</option>}
                 {routes.map((r) => (
                   <option key={r.routePath} value={r.routePath}>
                     {r.routePath} — {r.defaultTitle} {overrides[r.routePath] ? '(Customized)' : ''}
                   </option>
                 ))}
-              </select>
+              </Combobox>
             </div>
             <div className="field">
               <label>Page Title</label>
@@ -211,11 +212,11 @@ export const PageStudioPage: React.FC<PageStudioPageProps> = ({ onToast }) => {
                 </div>
                 <div className="field">
                   <label>Banner colour</label>
-                  <select aria-label="Banner colour" value={bannerColour} onChange={(e) => setBannerColour(e.target.value as BannerColour)}>
+                  <Combobox aria-label="Banner colour" value={bannerColour} onChange={(e) => setBannerColour(e.target.value as BannerColour)}>
                     {Object.entries(BANNER_COLOURS).map(([key, c]) => (
                       <option key={key} value={key}>{c.label}</option>
                     ))}
-                  </select>
+                  </Combobox>
                 </div>
               </div>
             )}

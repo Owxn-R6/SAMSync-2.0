@@ -22,6 +22,7 @@ import { BulkCheckboxCell, BulkEditBar } from '../components/BulkEditBar';
 import { useAccountHealth } from '../components/accountHealth';
 import { LitBar } from '../components/LitBar';
 import { openCaseCounts } from '../data/openCaseCounts';
+import { Combobox } from '../components/Combobox';
 
 const accountColumns = (openCases: Map<string, number>): TableColumn<Account>[] => [
   { key: 'name', label: 'Account Name', value: (a) => a.name },
@@ -238,7 +239,7 @@ export const AccountsPage: React.FC = () => {
                   onChange={(e) => setSearch(e.target.value)}
                 />
               </div>
-              <select
+              <Combobox
                 className="select"
                 aria-label="Filter accounts by platform"
                 value={platformFilter}
@@ -249,8 +250,8 @@ export const AccountsPage: React.FC = () => {
                     Platform: {p}
                   </option>
                 ))}
-              </select>
-              <select
+              </Combobox>
+              <Combobox
                 className="select"
                 aria-label="Filter accounts by status"
                 value={statusFilter}
@@ -262,8 +263,8 @@ export const AccountsPage: React.FC = () => {
                     {f.value === 'retired' ? ` (${retiredCount})` : ''}
                   </option>
                 ))}
-              </select>
-              <select
+              </Combobox>
+              <Combobox
                 className="select"
                 aria-label="Filter accounts by last touch"
                 disabled={!lastTouch}
@@ -276,7 +277,7 @@ export const AccountsPage: React.FC = () => {
                     No touch in {d} days
                   </option>
                 ))}
-              </select>
+              </Combobox>
               <FiltersToggle table={table} />
               <MineToggle id="my-accounts" label="My accounts" checked={mineOnly} onChange={setMineOnly} />
               <SavedViews
@@ -427,7 +428,7 @@ export const AccountsPage: React.FC = () => {
                   </div>
                   <div className="form-group">
                     <label htmlFor="new-acc-type">Customer Type</label>
-                    <select
+                    <Combobox
                       id="new-acc-type"
                       className="select"
                       value={newType}
@@ -436,11 +437,11 @@ export const AccountsPage: React.FC = () => {
                       <option value="Platform">Platform</option>
                       <option value="Intelligence">Intelligence</option>
                       <option value="Consultancy only">Consultancy only</option>
-                    </select>
+                    </Combobox>
                   </div>
                   <div className="form-group">
                     <label htmlFor="new-acc-platform">Platform</label>
-                    <select
+                    <Combobox
                       id="new-acc-platform"
                       className="select"
                       value={newPlatform}
@@ -454,11 +455,11 @@ export const AccountsPage: React.FC = () => {
                           {p}
                         </option>
                       ))}
-                    </select>
+                    </Combobox>
                   </div>
                   <div className="form-group">
                     <label htmlFor="new-acc-location">Platform Location</label>
-                    <select
+                    <Combobox
                       id="new-acc-location"
                       className="select"
                       disabled={locationsFor(newPlatform).length === 0}
@@ -471,7 +472,7 @@ export const AccountsPage: React.FC = () => {
                           {l}
                         </option>
                       ))}
-                    </select>
+                    </Combobox>
                   </div>
                   <div className="form-group">
                     <label htmlFor="new-acc-devices">Device Count</label>
