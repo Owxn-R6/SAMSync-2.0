@@ -142,7 +142,7 @@ export const DeleteAccountDialog: React.FC<DeleteProps> = ({ accountName, onConf
               </div>
             )}
             <p className="page-desc" style={{ marginTop: 0 }}>
-              The account, its contacts, products and renewals disappear from SAMSync and ORBIT, and it drops out of
+              The account, its contacts, products and renewals disappear from Sync and ORBIT, and it drops out of
               reports. If the customer has just left, retire the account instead so its data stays for reporting.
             </p>
             <div className="form-group full">

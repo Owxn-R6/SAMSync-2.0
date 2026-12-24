@@ -21,7 +21,7 @@ const ssPeople = (r) => (r.contacts || []).filter((p) => p[0]).map((p) => [p[0],
    KEEP IN STEP with ragColour in frontend/src/data/hotCustomers.ts: Green and Amber as they are, anything else (or no level) is Red */
 const hotOf = (c) => (c && c.ss && c.ss.hot) || null;
 const hotRag = (h) => (h.level === 'Green' ? 'g' : h.level === 'Amber' ? 'a' : 'r');
-const hotSays = (h) => `HOT in SAMSync${h.level ? ` (${h.level})` : ''}${h.since ? ` since ${new Date(h.since).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}${h.why ? `: ${h.why}` : ''}`;
+const hotSays = (h) => `HOT in Sync${h.level ? ` (${h.level})` : ''}${h.since ? ` since ${new Date(h.since).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}${h.why ? `: ${h.why}` : ''}`;
 // The small HOT mark next to a customer's name in lists, and the bigger one on their page with how long it's been
 const hotTag = (c) => { const h = hotOf(c); return h ? `<span class="hottag ${hotRag(h)}" title="${E(hotSays(h))}">HOT</span>` : ''; };
 const FLAME = '<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="#ffd36b" d="M8 .6c.5 2.3 2.3 3.6 3.4 5.3 1.4 2.1 1.4 4.6-.1 6.4A4.6 4.6 0 0 1 3.4 11c-.6-1.9.1-3.6 1.4-4.8-.1 1.3.4 2.3 1.3 2.8C5.5 6.3 6.6 3.4 8 .6Z"/><path class="core" fill="#fff6d8" d="M8.3 7.6c1.6 1.4 2.2 3 1.4 4.4a2.1 2.1 0 0 1-3.6-.3c-.3-.9.1-1.7.7-2.3.1.6.4 1 .9 1.2-.2-1.1.1-2.1.6-3Z"/></svg>';
@@ -75,7 +75,7 @@ function samsyncCase(id) {
   if (!/^[0-9a-f-]{36}$/i.test(id || '') || !ME.samsync) return '';
   try { const u = new URL('/cases/' + id, ME.samsync); return u.protocol === 'https:' || u.hostname === 'localhost' ? u.href : ''; } catch (e) { return ''; }
 }
-const ssOpen = (c, cls = 'btn q') => { const h = samsyncLink(c); return h ? `<a class="${cls}" href="${E(h)}" target="_blank" rel="noopener noreferrer" title="Opens ${E(c.n)} in SAMSync, in a new tab">Open in SAMSync ↗</a>` : ''; };
+const ssOpen = (c, cls = 'btn q') => { const h = samsyncLink(c); return h ? `<a class="${cls}" href="${E(h)}" target="_blank" rel="noopener noreferrer" title="Opens ${E(c.n)} in Sync, in a new tab">Open in Sync ↗</a>` : ''; };
 // The customer SAMSync's link asked for, read once when the page opens. Only an id: nothing else from the address is used
 let WANT = (/[#&]account=([0-9a-f-]{36})(?:&|$)/i.exec(location.hash) || [])[1] || '';
 // Their name, once, if they're in ORBIT. The address is tidied so a refresh doesn't open them again
@@ -97,19 +97,19 @@ const DCOLS = [['ServiceNow ID', (r) => r.sn, ''], ['Account manager', (r) => r.
   ['Platforms', (r) => (r.plats || []).join(', '), ''], ['Renews', (r) => r.renews, ''], ['Customer type', (r) => r.type, 'profiles'], ['Intelligence', (r) => r.intel, 'profiles'],
   ['Consultant', (r) => ((r.projects || []).find((p) => p.open && p.who) || {}).who, 'projects'], ['Customer Journey', () => '', 'none'], ['Delivery', () => '', 'none']];
 function dataCheck() {
-  const head = `<div class="crumb"><button data-srcv="">Sources</button> / Data check</div><div class="ph reveal"><div><h1 class="display">Data check</h1><p>What ORBIT has read from SAMSync for each customer, and what's missing</p></div></div>`;
-  if (!SAMFEED) return `<div class="wpage cpage">${head}<section class="card reveal" style="--i:1"><p class="hint">This copy of ORBIT isn't next to SAMSync, so it has no SAMSync customers to check. In Azure, ORBIT reads them every 5 minutes.</p></section></div>`;
+  const head = `<div class="crumb"><button data-srcv="">Sources</button> / Data check</div><div class="ph reveal"><div><h1 class="display">Data check</h1><p>What ORBIT has read from Sync for each customer, and what's missing</p></div></div>`;
+  if (!SAMFEED) return `<div class="wpage cpage">${head}<section class="card reveal" style="--i:1"><p class="hint">This copy of ORBIT isn't next to Sync, so it has no Sync customers to check. In Azure, ORBIT reads them every 5 minutes.</p></section></div>`;
   const f = SAMFEED, acc = f.access || {}, all = f.customers || [], on = all.filter((r) => r.active), when = f.at ? new Date(f.at) : null;
   const can = (n) => !n || !!acc[n], got = (r, [, get, n]) => (n === 'none' ? 'none' : !can(n) ? 'wait' : get(r) ? 'ok' : 'miss');
-  const cell = (r, d) => { const k = got(r, d), v = d[1](r); return k === 'ok' ? `<td title="${E(v)}">${E(v)}</td>` : `<td class="dmiss ${k}">${{ miss: 'Missing', wait: 'No access yet', none: 'Not in SAMSync' }[k]}</td>`; };
+  const cell = (r, d) => { const k = got(r, d), v = d[1](r); return k === 'ok' ? `<td title="${E(v)}">${E(v)}</td>` : `<td class="dmiss ${k}">${{ miss: 'Missing', wait: 'No access yet', none: 'Not in Sync' }[k]}</td>`; };
   const missing = (d) => on.filter((r) => got(r, d) === 'miss').length;
   const notes = [!f.ok && `The last read didn't work (${f.error === 'offline' ? "the database couldn't be reached" : 'something went wrong'}). These are from the read before.`,
-    (!acc.profiles || !acc.projects) && "ORBIT isn't allowed to read SAMSync's customer profiles and projects yet, so their type, Intelligence analyst and consultant can't come across. That needs a read permission added on SAMSync's side.",
-    'SAMSync has nowhere to record each customer\'s Customer Journey or Delivery person yet.'].filter(Boolean);
+    (!acc.profiles || !acc.projects) && "ORBIT isn't allowed to read Sync's customer profiles and projects yet, so their type, Intelligence analyst and consultant can't come across. That needs a read permission added on Sync's side.",
+    'Sync has nowhere to record each customer\'s Customer Journey or Delivery person yet.'].filter(Boolean);
   return `<div class="wpage cpage">${head}
     <div class="dsum reveal" style="--i:1"><div><b class="display">${on.length}</b><small>active customers</small></div><div><b class="display">${all.length - on.length}</b><small>lapsed, not shown</small></div><div><b class="display">${when ? when.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '—'}</b><small>last read · every 5 minutes</small></div>
-      <div><b class="display">${DCOLS.filter((d) => d[2] !== 'none' && can(d[2])).reduce((n, d) => n + missing(d), 0)}</b><small>gaps to fill in SAMSync</small></div></div>
+      <div><b class="display">${DCOLS.filter((d) => d[2] !== 'none' && can(d[2])).reduce((n, d) => n + missing(d), 0)}</b><small>gaps to fill in Sync</small></div></div>
     ${notes.map((n) => `<p class="mline reveal" style="--i:2">${n}</p>`).join('')}
     <div class="card wcard reveal dcheck" style="--i:3">${on.length ? `<table><thead><tr><th>Customer</th>${DCOLS.map((d) => `<th>${d[0]}${can(d[2]) && d[2] !== 'none' && missing(d) ? `<small>${missing(d)} missing</small>` : ''}</th>`).join('')}</tr></thead>
-      <tbody>${on.slice().sort((a, b) => a.n.localeCompare(b.n)).map((r) => `<tr><th><button class="plink" data-act="conn" data-c="${E((allCust().find((c) => c.ss === r) || r).n)}">${E(r.n)}</button></th>${DCOLS.map((d) => cell(r, d)).join('')}</tr>`).join('')}</tbody></table>` : '<p class="tnone">SAMSync has no active customers yet.</p>'}</div></div>`;
+      <tbody>${on.slice().sort((a, b) => a.n.localeCompare(b.n)).map((r) => `<tr><th><button class="plink" data-act="conn" data-c="${E((allCust().find((c) => c.ss === r) || r).n)}">${E(r.n)}</button></th>${DCOLS.map((d) => cell(r, d)).join('')}</tr>`).join('')}</tbody></table>` : '<p class="tnone">Sync has no active customers yet.</p>'}</div></div>`;
 }

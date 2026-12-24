@@ -1,4 +1,4 @@
-# Design System — SAMSync 2.0
+# Design System — Sync
 
 ## Mode & Visual Direction
 - **Surface Mode:** `Operate` (internal Softcat SAM operations workbench for 20–40 consultants, analysts, and commercial staff).
@@ -9,7 +9,7 @@
 ---
 
 ## Brand Assets
-- **Primary Logo:** [`src/components/SamSyncLogo.tsx`](src/components/SamSyncLogo.tsx) (E6 Minimal Signal Governance Frame vector emblem + Two-Tone `SAMSync` lockup) with `tone="chrome"` on corporate purple `.sidebar-brand` / `.auth-card-header` surfaces and `tone="surface"` inside `.drawer-logo` across both Light and Dark themes.
+- **Primary Logo:** [`src/components/SamSyncLogo.tsx`](src/components/SamSyncLogo.tsx) (E6 Minimal Signal Governance Frame vector emblem + `Sync` lockup) with `tone="chrome"` on corporate purple `.sidebar-brand` / `.auth-card-header` surfaces and `tone="surface"` inside `.drawer-logo` across both Light and Dark themes.
 - **Favicon:** [`public/favicon.svg`](public/favicon.svg) (`64×64` corporate purple rounded tile with the Governance Frame emblem).
 
 ---

@@ -121,7 +121,7 @@ export const VENDORS: VendorDef[] = [
         urlHint: 'https://customerapi.xupervisor.com:444',
         fields: ['username', 'password', 'apiKey'],
         labels: { username: 'API account email', password: 'API account password' },
-        help: "Use a Xensam API account and the API key made from it. Testing checks the sign-in only: nothing is read from Xensam yet. Xensam may need to allow SAMSync's address first.",
+        help: "Use a Xensam API account and the API key made from it. Testing checks the sign-in only: nothing is read from Xensam yet. Xensam may need to allow Sync's address first.",
         signInOnly: true,
       },
     ],

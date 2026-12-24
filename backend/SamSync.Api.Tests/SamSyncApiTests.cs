@@ -273,7 +273,7 @@ public sealed class SamSyncApiTests(WebApplicationFactory<Program> factory) : IC
 
         await repo.CreateNoteAsync(new TimelineNote { EntityType = "Case", EntityId = created.Id, Body = "Rang them" }, "consultant@softcat.com");
         var note = (await db.OutboundSyncJobs.ToListAsync()).Single(j => j.PayloadJson.Contains("work_notes"));
-        Assert.Contains("(SAMSync): Rang them", note.PayloadJson);
+        Assert.Contains("(Sync): Rang them", note.PayloadJson);
         Assert.Equal("NotSent", note.Status);
         Assert.DoesNotContain("comments", note.PayloadJson);
         Assert.All(await db.OutboundSyncJobs.ToListAsync(), j => Assert.Equal("NotSent", j.Status));

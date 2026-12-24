@@ -21,11 +21,12 @@ Before you open a PR, run the checks for the parts you changed. CI (`.github/wor
 
 ## Conventions
 
-- **Shared code.** `backend/SamSyncOrbit.*` is used by both SAMSync and ORBIT. A change there can break either app, so build both.
+- **It's called Sync.** SAMSync became Sync in December 2026. Write Sync in anything people read: pages, messages, emails and documents. Code names, web addresses, headers, saved values and the database keep `samsync`. `CalledSyncTests` fails if the old name comes back.
+- **Shared code.** `backend/SamSyncOrbit.*` is used by both Sync and ORBIT. A change there can break either app, so build both.
 - **KEEP IN STEP comments** mark logic that is duplicated on purpose. Search for `KEEP IN STEP` and update every copy, for example:
   - password rules in `backend/SamSyncOrbit.SharedData/Auth/PasswordRules.cs`, `frontend/src/auth/passwordRules.ts` and `orbit/src/Orbit.Web/PasswordRules.cs`
   - the sign-in cookie in `SamSync.Api/Auth` and `orbit/src/Orbit.Web/SamSyncLogin.cs`
-  - the health score in `orbit/src/Orbit.Core/TechHealth.cs` and `technical-health.js`. It's the only one: SAMSync shows what ORBIT saved and never works out its own
+  - the health score in `orbit/src/Orbit.Core/TechHealth.cs` and `technical-health.js`. It's the only one: Sync shows what ORBIT saved and never works out its own
 - **Database.** Make every schema change a new numbered script in `db/` (`NNN_name.sql`) that starts with a `--` comment saying what it does. `db/apply-db.ps1` and the admin console docs pick it up by themselves; a one-off like `014` goes in `$manualScripts` in `apply-db.ps1`. Never edit a script that has already been applied. Schemas are `shared.*`, `samsync.*`, `orbit.*` and `platform.*`. See "Database rules" in `ORBIT_INTEGRATION_GUIDE.md` for naming rules and the `EFCore.NamingConventions` digit pitfall.
 - **Authorization** is enforced in the API (policies in `backend/SamSync.Api/Auth`) and never only in the UI. There are six roles: Admin, Lead, Consultant, Support, CJT and ReadOnly.
 - **Outbound calls** from connectors go through `OutboundUrlValidator`, and connector secrets go through `IConnectorSecretStore`. Don't bypass either.

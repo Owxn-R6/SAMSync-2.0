@@ -1,7 +1,7 @@
 import React from 'react';
 
 export interface SamSyncLogoProps {
-  /** 'lockup' renders the Governance Frame mark + SAMSync wordmark; 'mark' renders the standalone 40x40 emblem. */
+  /** 'lockup' renders the Governance Frame mark + "Sync" wordmark; 'mark' renders the standalone 40x40 emblem. */
   variant?: 'lockup' | 'mark';
   /** 'chrome' adapts to the corporate purple sidebar/auth header; 'surface' adapts to Light/Dark content cards. */
   tone?: 'chrome' | 'surface';
@@ -12,17 +12,16 @@ export interface SamSyncLogoProps {
   ariaLabel?: string;
 }
 
-/** Theme-aware E6 (Minimal Signal) Governance Frame vector logo for SAMSync 2.0. */
+/** Theme-aware E6 (Minimal Signal) Governance Frame vector logo for Sync (SAMSync until 23 Dec 2026; the code keeps that name). */
 export const SamSyncLogo: React.FC<SamSyncLogoProps> = ({
   variant = 'lockup',
   tone = 'chrome',
   className,
   style,
   decorative = false,
-  ariaLabel = 'SAMSync',
+  ariaLabel = 'Sync',
 }) => {
   const primary = tone === 'chrome' ? 'var(--sidebar-text)' : 'var(--text)';
-  const secondary = tone === 'chrome' ? 'var(--sidebar-text-muted)' : 'var(--text-secondary)';
   const signal = tone === 'chrome' ? 'var(--logo-signal-chrome)' : 'var(--logo-signal)';
 
   const accessibilityProps = decorative
@@ -31,7 +30,7 @@ export const SamSyncLogo: React.FC<SamSyncLogoProps> = ({
 
   return (
     <svg
-      viewBox={variant === 'mark' ? '0 0 40 40' : '0 0 164 40'}
+      viewBox={variant === 'mark' ? '0 0 40 40' : '0 0 104 40'}
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
       className={className}
@@ -60,15 +59,12 @@ export const SamSyncLogo: React.FC<SamSyncLogoProps> = ({
           x="48"
           y="28"
           fontSize="23"
+          fontWeight={600}
           letterSpacing="-0.02em"
+          fill={primary}
           style={{ fontFamily: "'IBM Plex Sans', 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif" }}
         >
-          <tspan fontWeight={600} fill={primary}>
-            SAM
-          </tspan>
-          <tspan fontWeight={400} fill={secondary}>
-            Sync
-          </tspan>
+          Sync
         </text>
       )}
     </svg>

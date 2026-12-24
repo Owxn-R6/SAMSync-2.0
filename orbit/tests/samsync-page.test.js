@@ -42,7 +42,7 @@ const feed = { v: 1, ok: true, customers: [
   assert(!run("(find('Feed One').th = { score: 80 }, inSetup(find('Feed One')))"), 'a reading wins over the project'); run("find('Feed One').th = null");
   const p = run("projOf(find('Feed One'))");
   assert.strictEqual(p.scope, 'Snow Atlas install'); assert.strictEqual(p.status, 'InProgress'); assert(!p.p, "no platform, so linkTH never holds back a real reading");
-  assert.strictEqual(run('nextTask(p0)', { p0: p }), 'InProgress in SAMSync'); assert.strictEqual(run('stage(p0)', { p0: p }), 'InProgress');
+  assert.strictEqual(run('nextTask(p0)', { p0: p }), 'InProgress in Sync'); assert.strictEqual(run('stage(p0)', { p0: p }), 'InProgress');
   const html = run("setupPage(find('Feed One'))");
   assert(html.includes('Snow Atlas install') && html.includes('Alex &lt;b&gt;Reed&lt;/b&gt;') && !/undefined|NaN/.test(html), 'the setup page shows the project, safely, without tasks');
   assert(!run("projOf(find('Feed Two'))"), 'a closed project is not open');

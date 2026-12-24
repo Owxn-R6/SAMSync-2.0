@@ -16,7 +16,7 @@ export const Unreachable: React.FC = () => {
   return (
     <div className="auth-loading-card-wrap">
       <div className="auth-loading-card" role="alert">
-        <h1>Can't reach SAMSync</h1>
+        <h1>Can't reach Sync</h1>
         <p>Check your connection. This page carries on by itself when the service is back.</p>
         <button type="button" className="btn" onClick={() => window.location.reload()}>
           Retry

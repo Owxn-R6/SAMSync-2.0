@@ -23,7 +23,7 @@ export const VendorRef: React.FC<{ supportCase: SupportCase; cases: SupportCase[
           );
         }
         return part.isRef ? (
-          <span key={i} title="No vendor case with this reference in SAMSync yet">
+          <span key={i} title="No vendor case with this reference in Sync yet">
             {part.text}
           </span>
         ) : (

@@ -38,7 +38,7 @@ public sealed class PagesController(IServiceProvider services) : ControllerBase
         {
             ["samsync"] =
             [
-                new("/", "Home", "SAMSync operational overview and priority triage"),
+                new("/", "Home", "Sync operational overview and priority triage"),
                 new("/accounts", "Accounts", "Customer CRM profiles and managed service status"),
                 new("/calendar", "Calendar", "Scheduled healthchecks, QBRs, and consultancy bookings"),
                 new("/consultancy", "Consultancy", "Active consultancy projects and delivery milestones"),

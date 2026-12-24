@@ -12,7 +12,7 @@ interface AuditLogPageProps {
 
 // One log each for SAMSync and ORBIT. Everything also has the admin console's own changes and the background jobs
 const LOGS = [
-  { app: 'samsync', label: 'SAMSync audit', intro: 'What people did in SAMSync 2.0, including signing in.' },
+  { app: 'samsync', label: 'Sync audit', intro: 'What people did in Sync, including signing in.' },
   { app: 'orbit', label: 'ORBIT audit', intro: 'What people did in ORBIT, including signing in.' },
   { app: '', label: 'Everything', intro: 'Both apps, plus the Admin Console and automation.' },
 ];

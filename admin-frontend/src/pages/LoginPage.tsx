@@ -38,7 +38,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoggedIn, sessionExpired
         <div className="login-card-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6 }}>
             <ShieldCheck size={22} />
-            <strong style={{ fontSize: 16 }}>SAMSync &amp; ORBIT Admin Console</strong>
+            <strong style={{ fontSize: 16 }}>Sync &amp; ORBIT Admin Console</strong>
           </div>
           <div style={{ fontSize: 12.5, opacity: 0.85 }}>
             Restricted control plane for platform administrators (`Admin` role required).

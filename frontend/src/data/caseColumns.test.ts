@@ -97,6 +97,7 @@ describe('caseRaisedVia (#439)', () => {
     expect(rv('ServiceNowCustomer')).toBe('ServiceNow: customer');
     expect(rv('ServiceNowTeam')).toBe('ServiceNow: our team');
     expect(rv('ORBIT')).toBe('ORBIT');
+    expect(rv('SAMSync')).toBe('Sync'); // saved as SAMSync, read as Sync
     expect(rv('SAMSync', true)).toBe('Vendor');
   });
 

@@ -10,7 +10,7 @@ function settings() {
     <div class="two set" ${ME.view ? 'inert' : ''}>
       <section class="card reveal" style="--i:1"><div class="card-h"><h3>Customer</h3></div><div class="form">
         <div class="fld"><span>Logo</span><div class="logobox" id="logobox">${logoBox(c)}</div></div>
-        <div class="fld"><span>Customer name</span><div class="rofld"><b>${E(c.n)}</b><small>${snOf(c) ? `ServiceNow ID ${E(snOf(c).id)}` : 'ServiceNow not linked yet'}</small></div><small>Names come from SAMSync, matched by ServiceNow ID, so they can't be changed here.</small></div>
+        <div class="fld"><span>Customer name</span><div class="rofld"><b>${E(c.n)}</b><small>${snOf(c) ? `ServiceNow ID ${E(snOf(c).id)}` : 'ServiceNow not linked yet'}</small></div><small>Names come from Sync, matched by ServiceNow ID, so they can't be changed here.</small></div>
         ${amField(c)}${alignField(c)}
         ${svcBlock(c)}
       </div></section>

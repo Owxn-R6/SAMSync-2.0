@@ -126,7 +126,7 @@ export const ReleaseCapturePage: React.FC = () => {
                   {preview.productName}: {preview.releases.length === 0
                     ? 'no versions with a release date were found on this page, so it can’t be saved.'
                     : `${preview.releases.length} release(s) found, newest ${newest?.version} (${newest?.releaseDate}).`}{' '}
-                  {saved ? 'Saved. Home now shows it.' : 'Press Save to update SAMSync.'}
+                  {saved ? 'Saved. Home now shows it.' : 'Press Save to update Sync.'}
                 </p>
                 {preview.releases.length > 0 && (
                   <div className="table-wrap">
@@ -163,14 +163,14 @@ export const ReleaseCapturePage: React.FC = () => {
             <li>
               Drag this button to your bookmarks bar:{' '}
               <a ref={linkRef} className="btn" data-testid="release-bookmarklet" onClick={(e) => e.preventDefault()}>
-                Sync to SAMSync
+                Send to Sync
               </a>
             </li>
             <li>Open a product&apos;s release notes page on docs.flexera.com in this browser.</li>
-            <li>Press Sync to SAMSync in your bookmarks bar. This page opens with the versions it found; press Save.</li>
+            <li>Press Send to Sync in your bookmarks bar. This page opens with the versions it found; press Save.</li>
           </ol>
           <p className="triage-item-meta" style={{ margin: 0 }}>
-            The button only sends the page you&apos;re looking at, and only to this SAMSync site. Each page covers one product
+            The button only sends the page you&apos;re looking at, and only to this Sync site. Each page covers one product
             and major version, so sync the page for the newest major version of each product you want on Home.
           </p>
         </div>

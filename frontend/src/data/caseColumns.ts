@@ -89,7 +89,7 @@ export const casePriorityTone = (priority: string | null | undefined): 'red' | '
 };
 
 const RAISED_VIA: Record<string, string> = {
-  SAMSync: 'SAMSync',
+  SAMSync: 'Sync',
   ORBIT: 'ORBIT',
   ServiceNowCustomer: 'ServiceNow: customer',
   ServiceNowTeam: 'ServiceNow: our team',
