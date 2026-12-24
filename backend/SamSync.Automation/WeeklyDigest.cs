@@ -40,7 +40,7 @@ public static class WeeklyDigest
 
     private static readonly TimeZoneInfo Uk = TimeZoneInfo.FindSystemTimeZoneById("Europe/London");
 
-    /// <summary>The rule's own settings, with the quiet thresholds of the escalation rule.</summary>
+    /// <summary>The rule's own settings, with the response limits of the escalation rule.</summary>
     public static async Task<IReadOnlyList<OwnerDigest>> BuildForRuleAsync(
         PlatformDbContext db, string? conditionsJson, DateTimeOffset now, CancellationToken ct)
     {
@@ -105,8 +105,8 @@ public static class WeeklyDigest
                 $"{accounts[r.AccountId]}: ends {Day(r.EndDate)}", $"/accounts/{r.AccountId}");
 
         foreach (var i in await Escalations.ReadAsync(db, thresholds, now, ct))
-            Add(i.OwnerUserId, "Quiet cases and escalations",
-                $"{i.AccountName}: {i.Title} (no update for {i.IdleDays} days{(i.EscalatedAt is null ? "" : ", escalated to Leads")})", i.Link);
+            Add(i.OwnerUserId, "Cases waiting for a response",
+                $"{i.AccountName}: {i.Title} (no response for {i.HoursQuiet:0.#} working hours{(i.EscalatedAt is null ? "" : ", escalated to Leads")})", i.Link);
 
         // Warning signs (issue #172), with the admin's thresholds
         var signs = HealthScoreSettings.Parse((await db.AppSettings.AsNoTracking()

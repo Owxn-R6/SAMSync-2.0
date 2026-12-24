@@ -27,6 +27,7 @@ builder.Services.AddConnectorPlatform(builder.Configuration);
 builder.Services.AddSnowAtlasHealth(builder.Configuration);
 builder.Services.AddSingleton<ConnectorUpsertPipeline>();
 builder.Services.AddSingleton<ConnectorSyncWorker>();
+builder.Services.AddSingleton<ICaseJournalReader, ServiceNowCaseJournalReader>();
 
 var pgConnection = builder.Configuration.GetConnectionString("Default");
 var dbConfigured = !string.IsNullOrWhiteSpace(pgConnection);
