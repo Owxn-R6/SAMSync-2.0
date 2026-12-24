@@ -63,12 +63,12 @@ describe('DatabaseExplorerPage', () => {
     vi.mocked(adminApi.get).mockReset();
   });
 
-  const render = async () => {
+  const render = async (admin = true) => {
     vi.mocked(adminApi.get).mockImplementation(async (path: string) => {
       if (path.startsWith('/api/database/rows')) {
         return { schema: 'samsync', table: 'notes', columns: ['id', 'account_id'], hiddenColumns: ['api_key'], rows: [['1', null]] } as never;
       }
-      return { db: path.includes('demo') ? 'demo' : 'live', demoConfigured: true, tables } as never;
+      return { db: path.includes('demo') ? 'demo' : 'live', demoConfigured: true, connectedAs: { role: admin ? 'pgadmin' : 'role_admin_api', admin }, tables } as never;
     });
     const el = document.createElement('div');
     await act(async () => createRoot(el).render(<DatabaseExplorerPage />));
@@ -93,6 +93,21 @@ describe('DatabaseExplorerPage', () => {
 
     await act(async () => button('Back').click());
     expect(el.querySelector('h2')?.textContent).toBe('samsync.notes');
+  });
+
+  it('says grants are only intended while the apps connect as the database admin', async () => {
+    const { el, button } = await render();
+    await act(async () => button('accounts').click());
+    expect(el.textContent).toContain('Intended permissions');
+    expect(el.textContent).toContain('Apps currently connect as: pgadmin');
+    expect(el.textContent).toContain("aren't enforced yet; see issue #37");
+  });
+
+  it('drops the not-enforced notice once the connection is not an admin role', async () => {
+    const { el, button } = await render(false);
+    await act(async () => button('accounts').click());
+    expect(el.textContent).toContain('Apps currently connect as: role_admin_api');
+    expect(el.textContent).not.toContain('enforced yet');
   });
 
   it('previews rows from the chosen database and says what was hidden', async () => {
