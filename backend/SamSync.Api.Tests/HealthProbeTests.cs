@@ -1,6 +1,9 @@
 using System.Net;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using SamSyncOrbit.SharedData;
 using Xunit;
 
 namespace SamSync.Api.Tests;
@@ -41,6 +44,11 @@ public sealed class HealthProbeTests(WebApplicationFactory<Program> factory) : I
     public async Task Ready_is_up_when_the_real_database_answers()
     {
         using var app = WithDatabase(TestEnvironment.Postgres);
+        // Issue #506: warm up first, with no time limit. The probe's 3 seconds also had to cover building the EF model and the
+        // first connection to a freshly started CI server, and sometimes ran out.
+        using (var scope = app.Services.CreateScope())
+            Assert.True(await scope.ServiceProvider.GetLivePlatformDb()!.Database.CanConnectAsync());
+
         var (code, body, _) = await Get(app.CreateClient(), "/health/ready");
         Assert.Equal(HttpStatusCode.OK, code);
         Assert.Equal("up", body);
