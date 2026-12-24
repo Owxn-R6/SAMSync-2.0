@@ -70,7 +70,7 @@ public sealed class InMemoryStore
             Platform = "Snow License Manager", PlatformLocation = "Softcat Hosted (UK South)",
             IsManagedService = true, ManagedServiceType = "SAM Tier 1", RenewalDate = "2026-06-30",
             DeviceCount = 8450, ServiceNowId = "SN-ACC-1042", IsHotCustomer = true,
-            HotEscalationLevel = "Priority Escalation (Level 1)", SamSupportOwner = "Samira Patel",
+            HotEscalationLevel = "Priority Escalation (Level 1)", SamSupportOwner = "Samira Patel", SamSupportOwnerUserId = "usr-003",
             IntelligenceAnalyst = "Hannah Wright", ItxmSpecialist = "Daniel Cho",
             AccountManager = "Claire Bennett", BillingSchedule = "Annual",
             Vendors = "Microsoft, Adobe, Oracle"
@@ -81,7 +81,7 @@ public sealed class InMemoryStore
             Platform = "Flexera One / Atlas", PlatformLocation = "Customer On-Prem",
             IsManagedService = true, ManagedServiceType = "SAM Tier 2", RenewalDate = "2026-03-15",
             DeviceCount = 3120, ServiceNowId = "SN-ACC-2098", IsHotCustomer = false,
-            SamSupportOwner = "Samira Patel", IntelligenceAnalyst = "Liam Turner",
+            SamSupportOwner = "Samira Patel", SamSupportOwnerUserId = "usr-003", IntelligenceAnalyst = "Liam Turner",
             ItxmSpecialist = "Daniel Cho", AccountManager = "Marcus Evans",
             BillingSchedule = "Quarterly", Vendors = "Microsoft, VMware, IBM"
         }
@@ -92,7 +92,7 @@ public sealed class InMemoryStore
         new()
         {
             Id = "prj-001", ProjectName = "Northbridge Q4 Snow Healthcheck", AccountId = "acc-001",
-            AccountName = "Northbridge Financial Group", Consultant = "Alex Mercer",
+            AccountName = "Northbridge Financial Group", Consultant = "Alex Mercer", ConsultantUserId = "usr-002",
             Status = "In Progress", WorkType = "Healthcheck", EstimatedHours = 24,
             Chargeable = true, Invoiced = false, Revenue = 4800, GrossProfit = 3120,
             OrderReference = "ORD-91002", PurchaseOrderReference = "PO-NB-4410",
@@ -107,7 +107,7 @@ public sealed class InMemoryStore
         {
             Id = "tsk-001", ProjectId = "prj-001", ProjectName = "Northbridge Q4 Snow Healthcheck",
             TaskName = "Validate AD Discovery & Quarantine Settings", Status = "Completed",
-            EstimatedHours = 6, BookedDate = "2026-11-18", AssignedTo = "Alex Mercer"
+            EstimatedHours = 6, BookedDate = "2026-11-18", AssignedTo = "Alex Mercer", AssignedUserId = "usr-002"
         }
     ];
 
@@ -117,7 +117,7 @@ public sealed class InMemoryStore
         {
             Id = "doc-001", DocumentName = "Northbridge SLM Healthcheck Report — Q4 2026",
             AccountId = "acc-001", AccountName = "Northbridge Financial Group",
-            ProjectName = "Northbridge Q4 Snow Healthcheck", Consultant = "Alex Mercer",
+            ProjectName = "Northbridge Q4 Snow Healthcheck", Consultant = "Alex Mercer", ConsultantUserId = "usr-002",
             DocumentDate = "2026-11-28", Status = "Draft", Format = "Classic Snow Healthcheck",
             DaysInBusinessHours = 2.5m, DaysOutOfHours = 0.5m,
             PortalUrl = "https://slm.northbridge.internal", PortalAuthMethod = "SSO",
@@ -163,7 +163,7 @@ public sealed class InMemoryStore
         {
             Id = "cas-001", CaseNumber = "CS0482910", ServiceNowId = "sn-case-8812",
             AccountName = "Northbridge Financial Group", ContactName = "David Finch",
-            AssignedUser = "Samira Patel", IsActive = true, Priority = "P2", State = "Open",
+            AssignedUser = "Samira Patel", AssignedUserId = "usr-003", IsActive = true, Priority = "P2", State = "Open",
             ShortDescription = "M365 SIM connector token refresh warning in SLM", OpenedAt = "2026-12-01",
             CaseSource = "ServiceNow", RaisedVia = CaseOrigin.ServiceNowCustomer, UpdatedOnSn = "2026-12-02 08:40"
         }

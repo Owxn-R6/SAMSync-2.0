@@ -107,8 +107,9 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
     const string CaseSites = "SELECT DISTINCT base_url FROM shared.platform_connections WHERE platform_type = 'ServiceNow' AND is_enabled AND archived_at IS NULL AND base_url IS NOT NULL";
     // SAMSync's active people, with their role and team: the CJT contact picker lists them all, the aligned consultant picker its Consultants and Leads
     const string Users = "SELECT full_name, app_role, COALESCE(team_name, '') FROM shared.users WHERE is_active AND archived_at IS NULL ORDER BY full_name";
-    // Who can be a customer's Intelligence contact: SAMSync's IntelligenceAnalyst list, the one its account page and ORBIT's save (PostgresWork.Share) use
-    const string Analysts = "SELECT display_name FROM samsync.lookup_catalog WHERE category = 'IntelligenceAnalyst' AND is_active ORDER BY display_name";
+    // Who can be a customer's Intelligence contact: Sync's people who can be assigned work (issue #486), as on its account page and in ORBIT's save (PostgresWork.Share).
+    // Read through to_jsonb so this still works before db/098 has run. KEEP IN STEP with PostgresWork.Assignable
+    const string Analysts = "SELECT full_name FROM shared.users u WHERE is_active AND archived_at IS NULL AND COALESCE((to_jsonb(u) ->> 'can_be_assigned')::boolean, true) ORDER BY full_name";
     // A Snow Atlas licence that has ended (db/073, issue #435) isn't a platform any more. Read through to_jsonb so this still works before db/073 has run
     public const string Products = "SELECT ap.account_id::text, p.product_name FROM shared.account_products ap JOIN shared.products p ON p.id = ap.product_id WHERE ap.archived_at IS NULL AND p.archived_at IS NULL AND to_jsonb(ap) ->> 'ended_at' IS NULL ORDER BY p.product_name";
     const string Ids = "SELECT account_id::text, identifier_type FROM shared.account_identifiers WHERE archived_at IS NULL AND account_id IS NOT NULL AND mapping_status <> 'Ignored'";
@@ -116,9 +117,9 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
     // switched off still counts, because they're still on the platform; a removed one doesn't. A connection several customers share (SLM / SPE) names nobody, so it adds nobody
     public const string Connected = "SELECT DISTINCT account_id::text, platform_type FROM shared.platform_connections WHERE account_id IS NOT NULL AND archived_at IS NULL";
     const string Renewals = "SELECT account_id::text, end_date FROM shared.account_renewals WHERE archived_at IS NULL AND NOT is_expired AND end_date IS NOT NULL";
-    // The four people come from SAMSync's people lists (lookup_catalog, db/016) and fall back to the older user links.
+    // The four people are Sync users (issue #486). A name from the old people lists (lookup_catalog, db/016) that db/098 couldn't match to anyone still shows.
     const string Profiles = "SELECT p.account_id::text, p.customer_type, pl.display_name, p.device_count, p.next_renewal_date, p.is_managed_service,"
-        + " COALESCE(ial.display_name, ia.full_name), COALESCE(ssl.display_name, ss.full_name), COALESCE(l3l.display_name, l3.full_name), COALESCE(itl.display_name, it.full_name), p.is_hot_customer, p.hot_level_code"
+        + " COALESCE(ia.full_name, ial.display_name), COALESCE(ss.full_name, ssl.display_name), COALESCE(l3.full_name, l3l.display_name), COALESCE(it.full_name, itl.display_name), p.is_hot_customer, p.hot_level_code"
         + " FROM samsync.account_profiles p LEFT JOIN samsync.lookup_catalog pl ON pl.id = p.platform_lookup_id"
         + " LEFT JOIN shared.users ia ON ia.id = p.intel_analyst_user_id LEFT JOIN shared.users ss ON ss.id = p.sam_support_user_id"
         + " LEFT JOIN shared.users l3 ON l3.id = p.l3_escalation_user_id LEFT JOIN shared.users it ON it.id = p.itxm_specialist_user_id"
