@@ -88,12 +88,6 @@ public interface ISamSyncRepository
     Task<Account?> UpdateAccountAsync(string id, Account updated, string actorEmail, CancellationToken ct = default);
     /// <summary>Every spell a customer was HOT, newest first (db/028).</summary>
     Task<IReadOnlyList<HotCustomerPeriod>> GetHotHistoryAsync(CancellationToken ct = default);
-    /// <summary>The active names on a people list (a samsync.lookup_catalog category), sorted by name.</summary>
-    Task<IReadOnlyList<AccountFieldListItem>> GetFieldListAsync(string category, CancellationToken ct = default);
-    /// <summary>Adds a name to a people list, or brings back one that was removed. A name already on the list is returned as it is.</summary>
-    Task<AccountFieldListItem> AddFieldListItemAsync(string category, string name, string actorEmail, CancellationToken ct = default);
-    /// <summary>Takes a name off a people list. Accounts that use it keep it until they are changed.</summary>
-    Task<bool> RemoveFieldListItemAsync(string category, string id, string actorEmail, CancellationToken ct = default);
     Task<bool> DeleteAccountAsync(string id, string actorEmail, CancellationToken ct = default);
     /// <summary>
     /// Marks the account as retired (the customer left the service) or reinstates it. Everything on the account

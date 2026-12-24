@@ -487,11 +487,7 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
       project,
       () => project
     );
-    const saved: ConsultancyProject = {
-      ...project,
-      ...res.data,
-      ownerName: res.data.ownerName || project.ownerName,
-    };
+    const saved: ConsultancyProject = { ...project, ...res.data };
     setData((prev) => ({ ...prev, projects: [saved, ...prev.projects] }));
     return saved;
   };

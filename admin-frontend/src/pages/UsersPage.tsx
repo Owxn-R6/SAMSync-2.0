@@ -42,6 +42,7 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
   const [specialties, setSpecialties] = useState('');
   const [serviceNowId, setServiceNowId] = useState('');
   const [isActive, setIsActive] = useState(true);
+  const [canBeAssigned, setCanBeAssigned] = useState(true);
 
   const [secretNotice, setSecretNotice] = useState<SecretNotice | null>(null);
   const [approveRoles, setApproveRoles] = useState<Record<string, RoleName>>({});
@@ -93,6 +94,7 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
     setSpecialties('');
     setServiceNowId('');
     setIsActive(true);
+    setCanBeAssigned(true);
     setModalOpen(true);
   };
 
@@ -106,6 +108,7 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
     setSpecialties(u.specialties);
     setServiceNowId(u.serviceNowId);
     setIsActive(u.isActive);
+    setCanBeAssigned(u.canBeAssigned ?? true);
     setModalOpen(true);
   };
 
@@ -122,6 +125,7 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
           specialties,
           serviceNowUserId: serviceNowId,
           isActive,
+          canBeAssigned,
         });
         onToast(`Updated ${fullName}`);
       } else {
@@ -134,6 +138,7 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
           specialties,
           serviceNowUserId: serviceNowId,
           isActive,
+          canBeAssigned,
         });
         setSecretNotice({
           title: 'User Created — One-Time Temporary Password',
@@ -355,6 +360,7 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
                         <span className={`pill ${u.isActive ? 'pill-green' : 'pill-red'}`}>
                           {u.isActive ? 'Active' : 'Disabled'}
                         </span>
+                        {u.isActive && u.canBeAssigned === false && <span className="pill pill-muted" style={{ marginLeft: 4 }}>Not assignable</span>}
                       </td>
                       <td>
                         <div style={{ display: 'flex', gap: 6 }}>
@@ -587,6 +593,10 @@ export const UsersPage: React.FC<UsersPageProps> = ({ currentUserId, onToast, on
               <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 12, fontSize: 13 }}>
                 <input type="checkbox" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} />
                 Account active
+              </label>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8, fontSize: 13 }}>
+                <input type="checkbox" checked={canBeAssigned} onChange={(e) => setCanBeAssigned(e.target.checked)} />
+                Can be assigned to (Sync offers them for projects, tasks, cases, follow-ups and account people)
               </label>
               <div className="modal-footer">
                 <button type="button" className="btn" onClick={() => setModalOpen(false)}>Cancel</button>

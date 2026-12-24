@@ -45,10 +45,15 @@ export interface Account {
   hotReason?: string;
   /** Only sent when removing HOT: how it was resolved. */
   hotResolution?: string;
+  // Issue #486: each person is a user, set by id. The name is the user's, or an old typed name that matched no user.
   samSupportOwner: string;
+  samSupportOwnerUserId?: string;
   intelligenceAnalyst: string;
+  intelligenceAnalystUserId?: string;
   l3Escalation: string;
+  l3EscalationUserId?: string;
   itxmSpecialist: string;
+  itxmSpecialistUserId?: string;
   accountManager: string;
   /** Read-only. Set when the account manager was set by hand in SAMSync or ORBIT; ServiceNow then leaves it alone. */
   accountManagerSetLocallyAt?: string | null;
@@ -161,7 +166,7 @@ export interface ConsultancyProject {
   accountId: string;
   accountName: string;
   consultant: string;
-  ownerName: string;
+  consultantUserId?: string;
   status: 'New' | 'In Progress' | 'Awaiting Sign-Off' | 'Completed';
   workType: 'Healthcheck' | 'Implementation' | 'Migration' | 'Scoping' | 'Upgrade';
   estimatedHours: number;
@@ -185,6 +190,7 @@ export interface ConsultancyTask {
   estimatedHours: number;
   bookedDate: string;
   assignedTo: string;
+  assignedUserId?: string;
 }
 
 export interface DocumentSections {
@@ -323,6 +329,7 @@ export interface SamDocument {
   projectId: string;
   projectName: string;
   consultant: string;
+  consultantUserId?: string;
   documentDate: string;
   status: 'Draft' | 'Final';
   format:
@@ -563,6 +570,8 @@ export interface AppUser {
   specialties?: string | null;
   serviceNowId?: string;
   isActive: boolean;
+  /** Issue #486: whether work can be given to them (admin console). */
+  canBeAssigned?: boolean;
 }
 
 export interface NoteAttachment {
@@ -584,6 +593,7 @@ export interface AccountActivity {
   outcome: string;
   followUpDate?: string | null;
   followUpOwner?: string | null;
+  followUpOwnerUserId?: string | null;
   followUpDone: boolean;
   authorName: string;
   canEdit: boolean;

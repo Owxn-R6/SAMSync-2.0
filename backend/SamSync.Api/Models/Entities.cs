@@ -60,13 +60,6 @@ public sealed class RetireAccountRequest
     public string? Reason { get; set; }
 }
 
-/// <summary>A name on one of the account screen's people lists (Intelligence Analyst, ITXM Specialist).</summary>
-public sealed class AccountFieldListItem
-{
-    public string Id { get; set; } = string.Empty;
-    public string Name { get; set; } = string.Empty;
-}
-
 public sealed class AccountProduct
 {
     public string Id { get; set; } = string.Empty;

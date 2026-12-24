@@ -10,6 +10,7 @@ const base = {
   isVendorCase: false, shortDescription: '', description: '', closeNotes: '', openedAt: '2026-12-01', caseSource: 'ServiceNow',
 };
 const data = {
+  users: [],
   cases: [
     { ...base, id: 'unmapped', accountId: '' },
     { ...base, id: 'mapped', accountId: 'a2', accountName: 'Second Co' },
