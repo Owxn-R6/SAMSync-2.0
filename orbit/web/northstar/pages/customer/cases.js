@@ -34,10 +34,13 @@ function casesCard(c, i) {
 const casePri = (p) => { const m = /^(\d)/.exec(p || ''); return m ? +m[1] : 9; };
 // A ServiceNow case opens in ServiceNow itself. Flexera's cases, and any whose ServiceNow address isn't known, open in Sync
 function ssCaseLink(k, text) { const sn = /^https:\/\//.test(k.url || ''), h = sn ? k.url : samsyncCase(k.id); return h ? `<a href="${E(h)}" target="_blank" rel="noopener noreferrer" title="Opens this case in ${sn ? 'ServiceNow' : 'Sync'}, in a new tab">${text}</a>` : text; }
-// Each case shows only what the team asked for: number and title, state and who has it, when it was updated, and the Flexera case it's waiting on.
-// Priority isn't shown, but the most urgent still come first
+// Each case shows only what the team asked for: number and title, state and who has it, when it was updated, and the Flexera cases it's waiting on.
+// A Flexera case shows the customer cases it's for (issue #484). Priority isn't shown, but the most urgent still come first
 function ssCaseRow(k, vendor) {
-  const ref = !vendor && k.ref ? `<span class="cref" title="The Flexera case this one is waiting on">Flexera ${k.refId ? ssCaseLink({ id: k.refId }, E(k.ref)) : E(k.ref)}</span>` : '';
+  const vl = k.vlinks || [], fr = k.for || [];
+  const ref = vendor ? (fr.length ? `<span class="cref" title="The customer cases this one is for">For ${fr.map((x) => ssCaseLink(x, E(x.number))).join(', ')}</span>` : '')
+    : vl.length ? `<span class="cref" title="The Flexera cases this one is waiting on">Flexera ${vl.map((x) => ssCaseLink({ id: x.id }, E(x.number))).join(', ')}</span>`
+    : k.ref ? `<span class="cref" title="The Flexera case this one is waiting on">Flexera ${E(k.ref)}</span>` : '';
   return `<div class="case"><div class="t"><b>${ssCaseLink(k, E(vendor ? `Flexera #${k.number}` : k.number))}</b> ${E(k.title || '')}${k.hot ? ' <span class="pill r">HOT</span>' : ''}`
     + `<small>${E(k.state || 'Open')}${vendor ? '' : ` · ${k.who ? E(k.who) : 'unassigned'}`}${k.updated ? ` · updated ${ago(k.updated)}` : ''}${k.auto ? ` · ${raisedBy(k)}` : ''}${ref ? ` · ${ref}` : ''}</small></div></div>`;
 }
