@@ -7,18 +7,17 @@ namespace SamSync.Api.Tests;
 
 /// <summary>
 /// Code audit item 13: the apps no longer create their own tables at startup, so the numbered db/ scripts alone must give
-/// every table and column the apps map. Runs where SAMSYNC_TEST_PG names a throwaway server (CI does); without it this
-/// passes having checked nothing.
+/// every table and column the apps map. Runs where SAMSYNC_TEST_PG names a throwaway server (CI does); without it the test
+/// fails and says how to start one.
 /// </summary>
 [Collection("Real PostgreSQL")]   // one at a time: roles belong to the whole server, so parallel db scripts race to create them
 public sealed class DbScriptsSchemaTests
 {
-    private static readonly string? Server = Environment.GetEnvironmentVariable("SAMSYNC_TEST_PG");
+    private static string Server => TestEnvironment.Postgres;
 
     [Fact]
     public async Task Db_scripts_alone_create_every_table_and_column_the_apps_map()
     {
-        if (Server is null) return;
         var name = $"samsync_test_{Guid.NewGuid():N}";
         var connection = new NpgsqlConnectionStringBuilder(Server) { Database = name, Pooling = false }.ConnectionString;
         await Execute(Server, $"CREATE DATABASE {name}");

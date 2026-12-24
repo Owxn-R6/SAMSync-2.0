@@ -22,7 +22,7 @@ jobs:
     name: .NET build and tests
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    # A throwaway database for the tests that only mean something on real PostgreSQL (locks, transactions)
+    # A throwaway database for the tests that only mean something on real PostgreSQL (locks, transactions). They fail without it
     services:
       postgres:
         image: postgres:16
@@ -46,6 +46,8 @@ jobs:
       - name: Test
         env:
           SAMSYNC_TEST_PG: Host=localhost;Username=postgres;Password=ci-only
+          # The Flexera collectors' browser tests drive the Chrome the runner already has
+          FLEXERA_TEST_CHROMIUM: /usr/bin/google-chrome
         run: dotnet test SamSync.sln -c Release --no-build --logger "trx" --results-directory TestResults
       - name: Fail on known-vulnerable NuGet packages
         run: |

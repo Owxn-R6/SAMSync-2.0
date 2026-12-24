@@ -10,10 +10,10 @@ using Xunit;
 namespace SamSync.Api.Tests;
 
 // Issue #34 group D: admin broadcasts now pick recipients in the query. Runs on the in-memory provider and,
-// where SAMSYNC_TEST_PG is set, on real Postgres so the role/id filters are checked as SQL too.
+// with SAMSYNC_TEST_PG (required), on real Postgres so the role/id filters are checked as SQL too.
 public sealed class AdminRepositoryAreaTests
 {
-    private static readonly string? Server = Environment.GetEnvironmentVariable("SAMSYNC_TEST_PG");
+    private static string Server => TestEnvironment.Postgres;
 
     [Fact]
     public async Task Dispatch_and_notifications_in_memory()
@@ -27,7 +27,6 @@ public sealed class AdminRepositoryAreaTests
     [Fact]
     public async Task Dispatch_and_notifications_on_real_postgres()
     {
-        if (Server is null) return;
         var name = $"samsync_test_{Guid.NewGuid():N}";
         var connection = new NpgsqlConnectionStringBuilder(Server) { Database = name, Pooling = false }.ConnectionString;
         await Execute(Server, $"CREATE DATABASE {name}");

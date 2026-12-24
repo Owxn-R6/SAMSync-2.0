@@ -24,12 +24,12 @@ namespace SamSync.Api.Tests;
 /// <summary>
 /// Issue #434: "Create case" on a health check's advice items. The request goes on the outbound list as 'NotSent' through the
 /// same database function as ORBIT's (db/070), and the sender never picks it up. The real-PostgreSQL parts run where
-/// SAMSYNC_TEST_PG names a throwaway server (CI does); without it they pass having checked nothing.
+/// SAMSYNC_TEST_PG names a throwaway server (CI does); without it the test fails and says how to start one.
 /// </summary>
 [Collection("Real PostgreSQL")]   // one at a time: roles belong to the whole server, so parallel db scripts race to create them
 public sealed class AdviceCaseTests(WebApplicationFactory<Program> factory) : IClassFixture<WebApplicationFactory<Program>>
 {
-    private static readonly string? Server = Environment.GetEnvironmentVariable("SAMSYNC_TEST_PG");
+    private static string Server => TestEnvironment.Postgres;
     private static readonly AdviceCaseRequest Good = new("Tidy up the quarantine rules", "Hello,\n\nWe'd like to go through these with you.", "3 - Moderate", "Product guidance", "Health check follow-up");
 
     [Fact]
@@ -66,7 +66,6 @@ public sealed class AdviceCaseTests(WebApplicationFactory<Program> factory) : IC
     [Fact]
     public async Task A_request_is_kept_once_per_item_as_not_sent_and_never_picked_up_by_the_sender()
     {
-        if (Server is null) return;
         var name = $"samsync_test_{Guid.NewGuid():N}";
         var connection = new NpgsqlConnectionStringBuilder(Server) { Database = name, Pooling = false }.ConnectionString;
         await Execute(Server, $"CREATE DATABASE {name}");

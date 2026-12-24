@@ -36,18 +36,18 @@ if ($edge) {
   if ($slips) { throw "Not built: there's a mistake in the page code.`n$($slips -join "`n")" }
   if ($seen -notmatch 'id="signin"') { throw "Not built: the sign-in page didn't load, so there's a mistake in web\northstar." }
   "Page check passed: $(@($listed).Count) files, no mistakes, and the sign-in page loads"
-} else { Write-Warning "Edge wasn't found, so the page wasn't checked before building." }
+} else { throw "Not built: Edge wasn't found, so the page can't be checked. Install Microsoft Edge." }
 
 # The page code that can be tested without a browser. It needs Node.js
 if (Get-Command node -ErrorAction SilentlyContinue) {
   foreach ($t in 'ask-rules', 'service-score', 'technical-health', 'customer-health', 'logos', 'team-day', 'raise-case', 'samsync-page', 'real-data', 'how-it-flows', 'customer-list', 'light') { & node "$root\tests\$t.test.js"; if ($LASTEXITCODE) { throw 'Not built: a test of the page code failed.' } }
-} else { Write-Warning "Node.js wasn't found, so the Ask box, the scores, Customer health, the logos, Team Day, How ORBIT works, the customer list, the light and the words in cases weren't tested." }
+} else { throw "Not built: Node.js wasn't found, so the page code can't be tested. Install Node.js 22 or later." }
 
-# 3. Build everything, then run every test
+# 3. Build everything, then run every test. The database ones need ORBIT_TEST_PG: ..\scripts\test-env.ps1 starts a throwaway PostgreSQL and sets it
 & $dotnet build "$root\Orbit.slnx" -c Release -v quiet
 if ($LASTEXITCODE) { throw "Not built: there's a mistake in the code (see above)." }
 $tests = & $dotnet run --project "$root\tests\Orbit.Tests" -c Release --no-build
-if ($LASTEXITCODE) { $tests | Where-Object { $_ -match 'FAIL' }; throw "Not built: a test failed." }
+if ($LASTEXITCODE) { $tests | Where-Object { $_ -cmatch '  FAIL  ' }; throw "Not built: a test failed." }
 "Tests: $($tests | Select-Object -Last 1)"
 
 # 4. Publish each to one side first, then swap it in. The Azure version runs on Windows or Linux

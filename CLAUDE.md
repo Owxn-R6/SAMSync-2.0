@@ -6,7 +6,7 @@ Guidance for Claude Code (and other AI agents) working in this repository. Read 
 
 ```bash
 dotnet build SamSync.sln -c Release      # backend: 0 warnings expected
-dotnet test SamSync.sln -c Release       # all backend tests, no database needed
+dotnet test SamSync.sln -c Release       # all backend tests; run ./scripts/test-env.ps1 first (docs/testing.md) or the real-database ones fail
 
 cd frontend   # or admin-frontend
 npm ci
@@ -15,7 +15,7 @@ npm test        # Vitest + jsdom, tests live next to the code as *.test.ts(x)
 npm run build   # tsc --noEmit, then vite build
 ```
 
-ORBIT has its own solution and build script: `orbit/build.ps1` (Windows only, because of the desktop app). It treats warnings as errors and its Postgres tests need `ORBIT_TEST_PG`. Follow the rules in `orbit/README.md` when you change anything under `orbit/`.
+ORBIT has its own solution and build script: `orbit/build.ps1` (Windows only, because of the desktop app). It treats warnings as errors and its Postgres tests need `ORBIT_TEST_PG` (set by `scripts/test-env.ps1`). A test never returns early when what it needs is missing: it fails (see `docs/testing.md`). Follow the rules in `orbit/README.md` when you change anything under `orbit/`.
 
 Before you open a PR, run the checks for the parts you changed. CI (`.github/workflows/samsync-ci.yml`, `orbit-build.yml`) runs the same commands.
 

@@ -23,7 +23,7 @@ namespace SamSync.Api.Tests;
 /// <summary>Issue #403: mass update from the list pages. Admins only, the single edit's rules, all or nothing, audited.</summary>
 public sealed class BulkUpdateTests(WebApplicationFactory<Program> factory) : IClassFixture<WebApplicationFactory<Program>>
 {
-    private static readonly string? Server = Environment.GetEnvironmentVariable("SAMSYNC_TEST_PG");
+    private static string Server => TestEnvironment.Postgres;
 
     private static ClaimsPrincipal As(string role) => new(new ClaimsIdentity([new Claim(ClaimTypes.Role, role)], "test"));
 
@@ -217,7 +217,6 @@ public sealed class BulkUpdateTests(WebApplicationFactory<Program> factory) : IC
     [Fact]
     public async Task On_real_postgres_a_failed_batch_is_rolled_back_with_its_audit()
     {
-        if (Server is null) return;
         var name = $"samsync_test_{Guid.NewGuid():N}";
         var connection = new NpgsqlConnectionStringBuilder(Server) { Database = name, Pooling = false }.ConnectionString;
         await Execute(Server, $"CREATE DATABASE {name}");

@@ -12,11 +12,11 @@ namespace SamSync.Automation.Tests;
 
 /// <summary>
 /// Issue #33: the orbit.* tables have their own context, so a write that spans both must still be one transaction.
-/// Runs where SAMSYNC_TEST_PG names a throwaway server (CI does); without it these pass having checked nothing.
+/// Runs where SAMSYNC_TEST_PG names a throwaway server (CI does); without it the test fails and says how to start one.
 /// </summary>
 public sealed class OrbitContextPostgresTests
 {
-    private static readonly string? Server = Environment.GetEnvironmentVariable("SAMSYNC_TEST_PG");
+    private static string Server => TestEnvironment.Postgres;
 
     private const string Health = """{"customerId":"cust-1","totalDevices":500,"activeDevices":470,"staleDevices":30,"quarantineCount":2,"signals":[{"signalKey":"stale","severity":"Red","title":"Stale agents"}]}""";
 
@@ -156,7 +156,6 @@ public sealed class OrbitContextPostgresTests
 
     private static async Task WithDatabaseAsync(Func<string, Task> test)
     {
-        if (Server is null) return;
         var name = $"samsync_orbit_{Guid.NewGuid():N}";
         var connection = new NpgsqlConnectionStringBuilder(Server) { Database = name, Pooling = false }.ConnectionString;
         await Execute(Server, $"CREATE DATABASE {name}");

@@ -6,17 +6,16 @@ namespace SamSync.Api.Tests;
 /// <summary>
 /// Issue #24: db/056 copies ORBIT's customers and their people into the shared tables, and db/058 takes ORBIT's own copy out only
 /// when all of it matches. Runs against the tables the db scripts make, where SAMSYNC_TEST_PG names a throwaway server (CI does);
-/// without it this passes having checked nothing.
+/// without it the test fails and says how to start one.
 /// </summary>
 [Collection("Real PostgreSQL")]   // one at a time: roles belong to the whole server, so parallel db scripts race to create them
 public sealed class OrbitSharedDataScriptTests
 {
-    private static readonly string? Server = Environment.GetEnvironmentVariable("SAMSYNC_TEST_PG");
+    private static string Server => TestEnvironment.Postgres;
 
     [Fact]
     public async Task Script_056_copies_into_empty_fields_once_and_058_only_drops_orbits_copy_when_everything_matches()
     {
-        if (Server is null) return;
         var name = $"samsync_test_{Guid.NewGuid():N}";
         var connection = new NpgsqlConnectionStringBuilder(Server) { Database = name, Pooling = false }.ConnectionString;
         await Execute(Server, $"CREATE DATABASE {name}");

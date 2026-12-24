@@ -1076,6 +1076,7 @@ export const REPO_MODULES: RepoModuleRow[] = [
 ];
 
 export const LOCAL_VERIFY_SCRIPT = `git branch --show-current
+./scripts/test-env.ps1   # throwaway PostgreSQL + browser for the tests that need them; without it they fail (docs/testing.md)
 dotnet build SamSync.sln -c Release --nologo
 dotnet test SamSync.sln -c Release --no-build --logger "console;verbosity=minimal"
 Push-Location admin-frontend; npm.cmd ci; npm.cmd run lint; npm.cmd test; npm.cmd run build; Pop-Location

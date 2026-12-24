@@ -243,8 +243,7 @@ public sealed class DemoSharedReferenceTests(WebApplicationFactory<Program> fact
     [Fact]
     public async Task Real_postgres_demo_mode_shares_reference_data_with_live_but_not_customer_data()
     {
-        var server = Environment.GetEnvironmentVariable("SAMSYNC_TEST_PG");
-        if (server is null) return;
+        var server = TestEnvironment.Postgres;
         var (liveName, demoName) = ($"samsync_live_{Guid.NewGuid():N}", $"samsync_demo_{Guid.NewGuid():N}");
         string Connection(string name) => new NpgsqlConnectionStringBuilder(server) { Database = name, Pooling = false }.ConnectionString;
         await Execute(server, $"CREATE DATABASE {liveName}");

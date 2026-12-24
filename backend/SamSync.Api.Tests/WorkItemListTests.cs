@@ -15,7 +15,7 @@ namespace SamSync.Api.Tests;
 /// </summary>
 public sealed class WorkItemListTests
 {
-    private static readonly string? Server = Environment.GetEnvironmentVariable("SAMSYNC_TEST_PG");
+    private static string Server => TestEnvironment.Postgres;
 
     [Fact]
     public async Task Lists_resolve_names_in_memory()
@@ -29,7 +29,6 @@ public sealed class WorkItemListTests
     [Fact]
     public async Task Lists_resolve_names_on_real_postgres()
     {
-        if (Server is null) return;
         var name = $"samsync_test_{Guid.NewGuid():N}";
         var connection = new NpgsqlConnectionStringBuilder(Server) { Database = name, Pooling = false }.ConnectionString;
         await Execute(Server, $"CREATE DATABASE {name}");

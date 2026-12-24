@@ -94,16 +94,12 @@ public sealed class FlexeraCaseJobTests
     /// <summary>
     /// Drives the real browser code against a fake Flexera site (every request is answered locally, nothing leaves the machine):
     /// redirect to sign-in, sign in, read the case list's JSON, press "Load more".
-    /// Runs only where a Chromium is available: set FLEXERA_TEST_CHROMIUM to its executable. CI skips it.
+    /// Runs only where a Chromium is available: set FLEXERA_TEST_CHROMIUM to its executable (CI does). Fails without it.
     /// </summary>
     [Fact]
     public async Task Collector_SignsInAndReadsTheCaseListFromAFakeSite()
     {
-        var chromium = Environment.GetEnvironmentVariable("FLEXERA_TEST_CHROMIUM");
-        if (string.IsNullOrWhiteSpace(chromium) || !File.Exists(chromium))
-        {
-            return;
-        }
+        var chromium = TestEnvironment.Chromium;
 
         var env = Good();
         env["FLEXERA_MAX_SCROLLS"] = "5";
@@ -127,11 +123,7 @@ public sealed class FlexeraCaseJobTests
     [Fact]
     public async Task Collector_ShowsTheMostEntries_SoEveryCaseIsRead()
     {
-        var chromium = Environment.GetEnvironmentVariable("FLEXERA_TEST_CHROMIUM");
-        if (string.IsNullOrWhiteSpace(chromium) || !File.Exists(chromium))
-        {
-            return;
-        }
+        var chromium = TestEnvironment.Chromium;
 
         var env = Good();
         env["FLEXERA_MAX_SCROLLS"] = "3";
@@ -157,11 +149,7 @@ public sealed class FlexeraCaseJobTests
     [InlineData("never", 0)]
     public async Task Collector_TicksAllCompanyCasesByScript_OrSaysItReadOnlyItsOwn(string tickBox, int teamCases)
     {
-        var chromium = Environment.GetEnvironmentVariable("FLEXERA_TEST_CHROMIUM");
-        if (string.IsNullOrWhiteSpace(chromium) || !File.Exists(chromium))
-        {
-            return;
-        }
+        var chromium = TestEnvironment.Chromium;
 
         var env = Good();
         env["FLEXERA_MAX_SCROLLS"] = "3";
@@ -194,11 +182,7 @@ public sealed class FlexeraCaseJobTests
     [Fact]
     public async Task Collector_ReportsAWrongPasswordWithoutLeakingIt()
     {
-        var chromium = Environment.GetEnvironmentVariable("FLEXERA_TEST_CHROMIUM");
-        if (string.IsNullOrWhiteSpace(chromium) || !File.Exists(chromium))
-        {
-            return;
-        }
+        var chromium = TestEnvironment.Chromium;
 
         var env = Good();
         env["FLEXERA_COMMUNITY_PASSWORD"] = "wrong-pass";

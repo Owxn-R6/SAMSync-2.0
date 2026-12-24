@@ -5,18 +5,16 @@ namespace SamSync.Api.Tests;
 
 /// <summary>
 /// Code audit item 12: db/062 copies any legacy samsync.* Page Studio row missing from shared.*, keeps the shared.* version when
-/// both exist, then drops the legacy tables. Runs where SAMSYNC_TEST_PG names a throwaway server (CI does); without it this passes
-/// having checked nothing.
+/// both exist, then drops the legacy tables. Runs where SAMSYNC_TEST_PG names a throwaway server (CI does); without it the test fails and says how to start one.
 /// </summary>
 [Collection("Real PostgreSQL")]   // one at a time: roles belong to the whole server, so parallel db scripts race to create them
 public sealed class LegacyPageStudioScriptTests
 {
-    private static readonly string? Server = Environment.GetEnvironmentVariable("SAMSYNC_TEST_PG");
+    private static string Server => TestEnvironment.Postgres;
 
     [Fact]
     public async Task Script_062_copies_missing_rows_keeps_shared_edits_and_drops_the_legacy_tables()
     {
-        if (Server is null) return;
         var name = $"samsync_test_{Guid.NewGuid():N}";
         var connection = new NpgsqlConnectionStringBuilder(Server) { Database = name, Pooling = false }.ConnectionString;
         await Execute(Server, $"CREATE DATABASE {name}");
