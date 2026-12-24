@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { ClosedCasesRow } from '../../components/ClosedCasesRow';
 import { MineToggle } from '../../components/MineToggle';
+import { ProblemCount } from '../../components/ProblemBadges';
 import { SortFilterHead } from '../../components/TableControls';
 import { VendorRef } from '../../components/VendorRef';
 import { useSamSyncData } from '../../context/SamSyncDataContext';
@@ -9,13 +10,14 @@ import { formatTableDate } from '../../utils/tableControls';
 import { useAccountCases } from './accountHooks';
 
 /** All of the customer's cases; closed ones behind a row that shows them. */
-export function AccountCasesTab({ cases: accountCases }: { cases: ReturnType<typeof useAccountCases> }) {
+export function AccountCasesTab({ cases: accountCases, accountId }: { cases: ReturnType<typeof useAccountCases>; accountId: string }) {
   const { cases } = useSamSyncData();
   const { myCases, listed, shownCases, showClosed, setShowClosed, showVendor, setShowVendor, vendorHidden, table } = accountCases;
   return (
     <div className="card">
       <div className="card-header">
         <h3>Cases</h3>
+        <ProblemCount accountId={accountId} />
         {myCases.some((c) => c.isVendorCase) && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
             {vendorHidden > 0 && (
