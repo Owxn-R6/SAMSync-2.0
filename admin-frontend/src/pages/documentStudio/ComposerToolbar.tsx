@@ -2,6 +2,7 @@ import React from 'react';
 import { CheckCircle2, Copy, Download, MoreHorizontal, Plus, Save, Settings2, Trash2 } from 'lucide-react';
 import { DocumentTemplateItem, DocumentThemeItem } from '../../types';
 import { DOCUMENT_TYPES, TARGET_APPS } from './studioModel';
+import { appLabel } from '../../utils/appLabel';
 import { TemplateComposer } from './useTemplateComposer';
 import { LivePreview } from './useLivePreview';
 
@@ -198,7 +199,7 @@ export const ComposerToolbar: React.FC<ComposerToolbarProps> = ({ composer, prev
               >
                 {TARGET_APPS.map((app) => (
                   <option key={app} value={app}>
-                    {app}
+                    {appLabel(app)}
                   </option>
                 ))}
               </select>
@@ -281,7 +282,7 @@ export const ComposerToolbar: React.FC<ComposerToolbarProps> = ({ composer, prev
                   setDirty(true);
                 }}
               />
-              Default Template for {draftTargetApp}
+              Default Template for {appLabel(draftTargetApp)}
             </label>
           </div>
         </div>
