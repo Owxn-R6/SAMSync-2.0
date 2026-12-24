@@ -242,17 +242,19 @@ public sealed class PostgresWork : ISavedWork, IOwnedTables
             "Sync has no customer called " + customer + ", so nothing was saved.", "Sync has more than one customer called " + customer + ", so nothing was saved. Ask an admin to sort that out in Sync.");
         Func<string, string, Guid> person = (sql, name) => One(db, both, sql, name, "Sync has nobody called " + name + ", so nothing was saved.", "Sync has more than one " + name + ", so nothing was saved.");
         const string Active = "SELECT id FROM shared.users WHERE full_name = @n AND is_active AND archived_at IS NULL";
+        // Issue #486: someone Sync lets work be given to. KEEP IN STEP with SamSyncCustomers.Analysts
+        const string Assignable = "SELECT id FROM shared.users u WHERE full_name = @n AND is_active AND archived_at IS NULL AND COALESCE((to_jsonb(u) ->> 'can_be_assigned')::boolean, true)";
         // Marked as set by hand, so the ServiceNow sync leaves it alone from now on (owner decision, 22 Dec). "" clears it
         if (s.Am != null)
             run("UPDATE shared.accounts SET account_manager = NULLIF(@am, ''), account_manager_set_locally_at = now(), updated_at = now(), updated_by_user_id = @who WHERE id = @a", new object[] { "am", s.Am, "a", account });
         if (s.Managed != null || s.Intel != null || s.Cjt != null)
         {
-            // The Intelligence contact is picked from SAMSync's IntelligenceAnalyst list, as on SAMSync's account page, which then drops the older user link
-            object intel = s.Intel == null ? null : (object)person("SELECT id FROM samsync.lookup_catalog WHERE category = 'IntelligenceAnalyst' AND is_active AND display_name = @n", s.Intel);
+            // The Intelligence contact is a Sync user who can be assigned work, as on Sync's account page (issue #486), which then drops any name from the old list
+            object intel = s.Intel == null ? null : (object)person(Assignable, s.Intel);
             object cjt = string.IsNullOrEmpty(s.Cjt) ? null : (object)person(Active, s.Cjt);
             run("INSERT INTO samsync.account_profiles (account_id, created_by_user_id, updated_by_user_id) VALUES (@a, @who, @who) ON CONFLICT (account_id) DO NOTHING", new object[] { "a", account });
             run("UPDATE samsync.account_profiles SET is_managed_service = COALESCE(@managed::boolean, is_managed_service),"
-                + " intel_analyst_lookup_id = COALESCE(@intel::uuid, intel_analyst_lookup_id), intel_analyst_user_id = CASE WHEN @intel::uuid IS NULL THEN intel_analyst_user_id END,"
+                + " intel_analyst_user_id = COALESCE(@intel::uuid, intel_analyst_user_id), intel_analyst_lookup_id = CASE WHEN @intel::uuid IS NULL THEN intel_analyst_lookup_id END,"
                 + " cjt_contact_user_id = CASE WHEN @clearCjt THEN NULL ELSE COALESCE(@cjt::uuid, cjt_contact_user_id) END, updated_at = now(), updated_by_user_id = @who WHERE account_id = @a",
                 new object[] { "a", account, "managed", s.Managed, "intel", intel, "cjt", cjt, "clearCjt", s.Cjt == "" });
         }

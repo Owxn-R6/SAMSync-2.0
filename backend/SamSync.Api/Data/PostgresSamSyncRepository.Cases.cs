@@ -54,7 +54,7 @@ public sealed partial class PostgresSamSyncRepository
             ContactName = c.ContactId is Guid cid && contacts.TryGetValue(cid, out var cn) ? cn : string.Empty,
             // Until ServiceNow's assignee is linked to a SAMSync user, show their ServiceNow name
             AssignedUser = c.AssignedUserId is Guid uid && users.TryGetValue(uid, out var un) ? un : c.ServicenowAssignedToName ?? string.Empty,
-            AssignedUserId = c.AssignedUserId,
+            AssignedUserId = c.AssignedUserId?.ToString(),
             IsActive = c.IsActive,
             Priority = c.Priority ?? "P3",
             State = c.State,
@@ -155,13 +155,7 @@ public sealed partial class PostgresSamSyncRepository
             accountId = acc?.Id;
         }
 
-        Guid? assignedUserId = null;
-        if (!string.IsNullOrWhiteSpace(supportCase.AssignedUser))
-        {
-            var assignee = await db.Users.AsNoTracking()
-                .FirstOrDefaultAsync(u => u.ArchivedAt == null && (u.FullName == supportCase.AssignedUser || u.Email == supportCase.AssignedUser), ct);
-            assignedUserId = assignee?.Id;
-        }
+        var assignedUserId = UserIdOf(supportCase.AssignedUserId);
 
         var caseNumber = string.IsNullOrWhiteSpace(supportCase.CaseNumber)
             ? $"CS-{DateTime.UtcNow:yyyyMMdd}-{Random.Shared.Next(1000, 9999)}"
@@ -200,7 +194,8 @@ public sealed partial class PostgresSamSyncRepository
         supportCase.IsActive = entity.IsActive;
         supportCase.AccountId = accountId?.ToString() ?? string.Empty;
         supportCase.CustomerReference = string.Empty;
-        supportCase.AssignedUserId = assignedUserId;
+        supportCase.AssignedUserId = assignedUserId?.ToString();
+        supportCase.AssignedUser = await UserNameAsync(assignedUserId, ct);
         supportCase.CaseSource = entity.CaseSource;
         supportCase.RaisedVia = CaseOrigin.Shown(entity);
         supportCase.ServiceNowId = entity.ServicenowCaseId ?? string.Empty;
@@ -229,12 +224,7 @@ public sealed partial class PostgresSamSyncRepository
             if (acc is not null) entity.AccountId = acc.Id;
         }
 
-        if (!string.IsNullOrWhiteSpace(updated.AssignedUser))
-        {
-            var assignee = await db.Users.AsNoTracking()
-                .FirstOrDefaultAsync(u => u.ArchivedAt == null && (u.FullName == updated.AssignedUser || u.Email == updated.AssignedUser), ct);
-            if (assignee is not null) entity.AssignedUserId = assignee.Id;
-        }
+        entity.AssignedUserId = UserIdOf(updated.AssignedUserId);
 
         if (!string.IsNullOrWhiteSpace(updated.CaseNumber)) entity.CaseNumber = updated.CaseNumber.Trim();
         // A synced case's source decides the tick: Flexera cases stay vendor cases, and a case from or linked to
@@ -278,6 +268,7 @@ public sealed partial class PostgresSamSyncRepository
 
         updated.Id = id;
         updated.AccountId = entity.AccountId?.ToString() ?? string.Empty;
+        updated.AssignedUser = entity.AssignedUserId is null ? entity.ServicenowAssignedToName ?? string.Empty : await UserNameAsync(entity.AssignedUserId, ct);
         updated.CustomerReference = entity.CustomerReference ?? string.Empty;
         updated.IsActive = entity.IsActive;
         updated.IsVendorCase = entity.IsVendorCase;

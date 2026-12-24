@@ -6,7 +6,6 @@ import { useRole } from '../auth/RoleContext';
 import { DeleteAccountDialog, HotChangeDialog, RetireAccountDialog } from '../components/AccountLifecycleDialogs';
 import { AccountTimeline } from '../components/AccountTimeline';
 import { useRecordDraft } from '../components/useRecordDraft';
-import { PeopleListsDialog } from '../components/PeopleListsDialog';
 import { useRecordNotes, useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
 import { hotLevelBadgeClass } from '../data/accountFieldOptions';
@@ -28,7 +27,7 @@ import {
   accountProductColumns,
   accountProjectColumns,
 } from './account/accountTables';
-import { useAccountCases, useHotHistory, usePeopleLists, useProductCatalog, useSaveShortcut } from './account/accountHooks';
+import { useAccountCases, useHotHistory, useProductCatalog, useSaveShortcut } from './account/accountHooks';
 import { newRenewal } from './account/renewalEditing';
 import { AccountSummaryTab } from './account/AccountSummaryTab';
 import { AccountRenewalsTab } from './account/AccountRenewalsTab';
@@ -86,8 +85,6 @@ export const AccountDetailPage: React.FC = () => {
   const [editingContact, setEditingContact] = useState<AccountContact | null>(null);
   const [addingProduct, setAddingProduct] = useState<AccountProduct | null>(null);
   const { productCatalog, catalogError } = useProductCatalog(addingProduct !== null, role);
-  const { analystNames, itxmNames, reload: reloadPeopleLists } = usePeopleLists(role);
-  const [managingLists, setManagingLists] = useState(false);
 
   const canWrite = can('accounts:write');
   const canRetire = can('accounts:retire');
@@ -446,7 +443,6 @@ export const AccountDetailPage: React.FC = () => {
           patch={patch}
           canWrite={canWrite}
           canBulkEdit={can('bulk:data')}
-          itxmNames={itxmNames}
           contactTable={contactTable}
           onHotChange={setHotDialog}
           onAddContact={startNewContact}
@@ -476,8 +472,6 @@ export const AccountDetailPage: React.FC = () => {
           draft={draft}
           patch={patch}
           canWrite={canWrite}
-          analystNames={analystNames}
-          onManageLists={can('accounts:lists') ? () => setManagingLists(true) : undefined}
         />
       )}
 
@@ -501,14 +495,6 @@ export const AccountDetailPage: React.FC = () => {
             patch(hotDialog === 'on' ? { isHotCustomer: true, hotReason: text } : { isHotCustomer: false, hotResolution: text });
             setHotDialog(null);
           }}
-        />
-      )}
-
-      {managingLists && (
-        <PeopleListsDialog
-          role={role}
-          onClose={() => setManagingLists(false)}
-          onChanged={reloadPeopleLists}
         />
       )}
 
