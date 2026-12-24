@@ -5714,13 +5714,14 @@ Object.keys(tm2Teams).forEach((k) => {
   NEED[k] = Array.isArray(d.need) ? d.need : [d.n, d.n ? d.need : "Nothing to do"];
 });
 const tm2Which = (k) => {
-  let q = k;
+  const known = (v) => Object.keys(tm2Teams).find((x) => x === v);
+  let q = known(k);
   try {
-    if (tm2Teams[k]) sessionStorage.setItem("orbit-team", k);
-    else q = sessionStorage.getItem("orbit-team");
+    if (q) sessionStorage.setItem("orbit-team", q);
+    else q = known(sessionStorage.getItem("orbit-team"));
   } catch {
   }
-  return tm2Teams[q] ? q : "intel";
+  return q || "intel";
 };
 const tm2Fmt = (d, v) => !d.n && !d.pre ? "No" : (d.pre || "") + num(Math.round(v / (d.step || 1)) * (d.step || 1));
 PAGES.team = {
@@ -6760,8 +6761,8 @@ const TP_TECH = PAGES.acts, TP_TEAM = PAGES.team;
 delete PAGES.acts;
 delete PAGES.team;
 const tpAt = (a) => {
-  const [k, s] = String(a || "tech").split("/");
-  return [TP[k] ? k : "tech", TP[TP[k] ? k : "tech"][s] ? s : "todo"];
+  const [k, s] = String(a || "tech").split("/"), t = Object.keys(TP).find((x) => x === k) || "tech";
+  return [t, Object.keys(TP[t]).find((x) => x === s) || "todo"];
 }, tpTodo = (k) => k === "tech" ? wkJobs().filter((x) => ["raise", "nobody"].includes(x.j.state)).length : wkTeam(k).l.length;
 let ONE = { n: "", from: "", tab: "health" }, ONE_AS = "";
 function teamMenu(name, arg) {
