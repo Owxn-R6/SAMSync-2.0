@@ -156,7 +156,7 @@ public static class AutomationBootstrap
             {
                 Id = Guid.NewGuid(),
                 Name = "Case Response Escalation",
-                Description = "Tells the Leads of the owner's team when an open ServiceNow case has had no response from a person within its limit (working hours by priority, half for HOT customers).",
+                Description = "Tells the Leads of the owner's team when an open ServiceNow case has had no reply from our team within its limit (working hours by priority, half for HOT customers).",
                 TargetApp = "samsync",
                 JobKey = Escalations.JobKey,
                 TriggerType = "Schedule",

@@ -42,7 +42,7 @@ const COLUMNS: TableColumn<EscalationRow>[] = [
   { key: 'item', label: 'Case', value: (r) => r.title },
   { key: 'priority', label: 'Priority', value: (r) => r.priority },
   { key: 'source', label: 'Source', value: shownSource, lowPriority: true },
-  { key: 'lastResponse', label: 'Last response', value: (r) => r.lastResponse, type: 'date' },
+  { key: 'lastResponse', label: 'Last reply from our team', value: (r) => r.lastResponse, type: 'date' },
   { key: 'quiet', label: 'Working hours quiet', value: (r) => r.hoursQuiet, type: 'number' },
   { key: 'state', label: 'State', value: (r) => r.state },
 ];
@@ -107,7 +107,7 @@ export const EscalationsReport: React.FC = () => {
     <div className="card">
       <div className="card-body">
         <p className="page-desc">
-          Open ServiceNow cases with no comment or work note from a person within their limit, in working hours (Monday to Friday, 9:00 to
+          Open ServiceNow cases with no comment or work note from our team within their limit (a customer's own comment doesn't count), in working hours (Monday to Friday, 9:00 to
           17:30, not bank holidays): P1 {hours(p1Hours)}, P2 {hours(p2Hours)}, P3 {hours(p3Hours)}, P4 {hours(p4Hours)}. HOT customers' cases
           get half. The Leads of the owner's team are told. Vendor cases are not included.
         </p>

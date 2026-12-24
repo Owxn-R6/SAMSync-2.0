@@ -514,7 +514,7 @@ public sealed partial class ScheduledAutomationWorker(
     }
 
     /// <summary>
-    /// Issue #150: reads ServiceNow journals for the last response by a person, then tells the Leads of each owner's team (all Leads
+    /// Issue #150: reads ServiceNow journals for the last reply from our team, then tells the Leads of each owner's team (all Leads
     /// when there are none) about cases past their limit. Once per quiet spell; again only after an acknowledgement and another full limit.
     /// </summary>
     private async Task<(object Summary, bool PublishedNotification)> RunEscalationCheckAsync(
@@ -534,8 +534,8 @@ public sealed partial class ScheduledAutomationWorker(
         var leadList = leads.Select(l => (l.Id, (string?)l.TeamName)).ToList();
 
         static string Describe(IReadOnlyList<EscalationItem> list) => list.Count == 1
-            ? $"{list[0].AccountName}: {list[0].Title} has had no response for {list[0].HoursQuiet:0.#} working hours (limit {list[0].LimitHours:0.#}{(list[0].IsHot ? ", HOT customer" : "")})."
-            : $"{list.Count} open cases have had no response within their limit.";
+            ? $"{list[0].AccountName}: {list[0].Title} has had no reply from our team for {list[0].HoursQuiet:0.#} working hours (limit {list[0].LimitHours:0.#}{(list[0].IsHot ? ", HOT customer" : "")})."
+            : $"{list.Count} open cases have had no reply from our team within their limit.";
 
         // Issue #28: publishing saves, so the record of what was sent is written with its notification
         foreach (var group in due.GroupBy(i => string.Join(",", Escalations.LeadsFor(i, leadList).Order())))
