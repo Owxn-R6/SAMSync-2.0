@@ -226,10 +226,13 @@ public sealed class UsersController(
             if (tx is not null) await tx.CommitAsync(ct);
         });
 
+        // Issue #148: a set-your-password link, emailed; shown to the Admin to pass on only when it couldn't be
+        var invite = user.IsActive ? await AccountLinks.SendLinkAsync(services, db, user, AccountLinks.Invite, CurrentAdminId(), "admin", ct) : null;
         return Created($"/api/users/{user.Id}", new
         {
             user = ToUserDto(user, payload.MustChangePassword, null, null),
             temporaryPassword = tempPassword,
+            invite,
         });
     }
 
@@ -475,6 +478,27 @@ public sealed class UsersController(
         return Ok(new { userId = user.Id, email = user.Email, temporaryPassword = tempPassword, mustChangePassword = mustChange });
     }
 
+    /// <summary>
+    /// Issue #148: emails the person a link to choose their own password: a 72-hour set-your-password link if they've never signed in,
+    /// otherwise a 1-hour reset link. Their password and sessions stay as they are until they use it. When the email can't be sent,
+    /// the answer carries the link for the Admin to pass on.
+    /// </summary>
+    [HttpPost("{id:guid}/send-reset-link")]
+    public async Task<IActionResult> SendResetLink(Guid id, CancellationToken ct)
+    {
+        var db = services.GetService<PlatformDbContext>();
+        if (db is null) return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "Reset links need the database." });
+
+        var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == id && u.ArchivedAt == null, ct);
+        if (user is null) return NotFound(new { error = "User not found." });
+        if (!user.IsActive) return BadRequest(new { error = "This account is switched off. Switch it on before sending a link." });
+
+        var neverSignedIn = await db.LocalCredentials.AsNoTracking().Where(c => c.UserId == id).Select(c => c.LastLoginAt).FirstOrDefaultAsync(ct) is null;
+        var purpose = neverSignedIn ? AccountLinks.Invite : AccountLinks.Reset;
+        var result = await AccountLinks.SendLinkAsync(services, db, user, purpose, CurrentAdminId(), "admin", ct);
+        return Ok(new { purpose, result.Sent, result.EmailConnected, result.Detail, result.Link });
+    }
+
     [HttpGet("access-requests")]
     public async Task<IActionResult> ListAccessRequests(CancellationToken ct)
     {
@@ -583,8 +607,10 @@ public sealed class UsersController(
         }
 
         // Issue #29: a retried connection replays the whole transaction, reading everything again
-        return await db.Database.CreateExecutionStrategy().ExecuteAsync<IActionResult>(async () =>
+        SharedUser? approved = null;
+        var outcome = await db.Database.CreateExecutionStrategy().ExecuteAsync<IActionResult>(async () =>
         {
+            approved = null;
             db.ChangeTracker.Clear();
             var accessRequest = await db.AccessRequests.FirstOrDefaultAsync(r => r.Id == id, ct);
             if (accessRequest is null) return NotFound(new { error = "Access request not found." });
@@ -677,6 +703,7 @@ public sealed class UsersController(
 
             await db.SaveChangesAsync(ct);
             if (tx is not null) await tx.CommitAsync(ct);
+            approved = existingUser;
 
             return Ok(new
             {
@@ -687,6 +714,20 @@ public sealed class UsersController(
                 assignedRole = finalRole,
                 temporaryPassword = tempPassword,
             });
+        });
+        if (approved is null) return outcome;
+
+        // Issue #148: after the commit, so a slow email server never holds the transaction open
+        var invite = await AccountLinks.SendLinkAsync(services, db, approved, AccountLinks.Invite, CurrentAdminId(), "admin", ct);
+        return Ok(new
+        {
+            requestId = id,
+            userId = approved.Id,
+            email = approved.Email,
+            fullName = approved.FullName,
+            assignedRole = approved.AppRole,
+            temporaryPassword = tempPassword,
+            invite,
         });
     }
 
@@ -741,7 +782,24 @@ public sealed class UsersController(
         });
 
         await db.SaveChangesAsync(ct);
-        return Ok(new { requestId = accessRequest.Id, status = accessRequest.Status });
+
+        // Issue #148: tell the person. The Admin's note stays inside Sync
+        var (subject, text) = AccountLinks.DeclinedEmail(accessRequest.FullName);
+        var email = await AccountLinks.SendEmailAsync(services, accessRequest.Email, subject, text, ct);
+        db.AuditLogs.Add(new SharedAuditLog
+        {
+            Id = Guid.NewGuid(),
+            ActorUserId = actorId,
+            SourceApp = "admin",
+            Action = email.Sent ? "AccessDeclinedEmailed" : "AccessDeclinedEmailFailed",
+            EntitySchema = "shared",
+            EntityTable = "access_requests",
+            EntityId = accessRequest.Id,
+            DiffJson = JsonSerializer.Serialize(new { detail = email.Detail }, JsonOptions),
+            OccurredAt = DateTimeOffset.UtcNow,
+        });
+        await db.SaveChangesAsync(ct);
+        return Ok(new { requestId = accessRequest.Id, status = accessRequest.Status, email = new { email.Sent, email.EmailConnected, email.Detail } });
     }
 
     [HttpPost("impersonate/handoff")]

@@ -166,6 +166,41 @@ app.MapPost("/api/outbox/{id:guid}/retry", async (Guid id, IServiceProvider sp, 
     return Results.Ok(new { retried = true, eventId = id, processedCount });
 });
 
+// Issue #148: one account email (a set-your-password or reset link, or an access decision), sent now through the email
+// connection and never saved, because the link in it must exist only in the email. A busy server gets three tries.
+app.MapGet("/api/account-email", async (IEnumerable<INotificationChannel> channels, CancellationToken ct) =>
+    Results.Ok(new { configured = await channels.OfType<SmtpNotificationChannel>().Single().SettingsAsync(ct) is not null }));
+
+app.MapPost("/api/account-email", async (AccountEmailRequest req, IEnumerable<INotificationChannel> channels, CancellationToken ct) =>
+{
+    if (!System.Net.Mail.MailAddress.TryCreate(req.To?.Trim(), out var to) || string.IsNullOrWhiteSpace(req.Subject) ||
+        req.Subject.Length > 160 || string.IsNullOrWhiteSpace(req.Text) || req.Text.Length > 4000)
+    {
+        return Results.BadRequest(new { error = "A valid address, a subject and a text are required." });
+    }
+
+    var smtp = channels.OfType<SmtpNotificationChannel>().Single();
+    if (await smtp.SettingsAsync(ct) is null)
+    {
+        return Results.Ok(new { status = "Skipped", configured = false, detail = "No email connection in the Admin console" });
+    }
+
+    var ctx = new NotificationDispatchContext(
+        new PlatformNotification { Title = req.Subject.Trim(), Message = req.Text },
+        new SharedUser { Email = to.Address },
+        new NotificationChannelPreferences(),
+        new HashSet<string> { "email" },
+        EmailText: req.Text);
+    ChannelDeliveryLog log = null!;
+    for (var attempt = 1; attempt <= 3; attempt++)
+    {
+        log = await smtp.SendAsync(ctx, ct);
+        if (log.Status != "Failed" || !log.Retryable || attempt == 3) break;
+        await Task.Delay(TimeSpan.FromSeconds(attempt * 2), ct);
+    }
+    return Results.Ok(new { status = log.Status, configured = true, detail = log.Detail });
+});
+
 app.MapPost("/api/notifications/test", async (TestNotificationRequest? req, IServiceProvider sp, CancellationToken ct) =>
 {
     if (!dbConfigured)
@@ -177,6 +212,8 @@ app.MapPost("/api/notifications/test", async (TestNotificationRequest? req, ISer
     var payload = new
     {
         recipientUserId = req?.RecipientUserId,
+        // Issue #492: the notifier no longer widens to Admins and Leads by itself
+        recipientRoles = req?.RecipientUserId is null ? new[] { "Admin", "Lead" } : null,
         title = string.IsNullOrWhiteSpace(req?.Title) ? "Notification Engine Test" : req!.Title!.Trim(),
         message = string.IsNullOrWhiteSpace(req?.Message)
             ? "Test notification dispatched from SamSync.Notifications."
@@ -402,6 +439,8 @@ public sealed record TestNotificationRequest(
     string? Message,
     string? DeepLinkUrl,
     string[]? Channels);
+
+public sealed record AccountEmailRequest(string? To, string? Subject, string? Text);
 
 public sealed record SendNotificationRequest(
     string Audience,

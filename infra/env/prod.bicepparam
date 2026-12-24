@@ -22,8 +22,17 @@ param enableFlexeraJobs = true
 param enableKeyVault = false
 
 // Secrets and live-only settings come from environment variables that infra/deploy.ps1 fills from the running
-// environment (or Key Vault). It never makes new ones. Nothing secret belongs in this file.
+// environment (or Key Vault). It makes new ones only for -AppDbLogins (issue #37). Nothing secret belongs in this file.
 param postgresAdminPassword = readEnvironmentVariable('POSTGRES_ADMIN_PASSWORD')
+// Issue #37: each app's own database login. Empty = the admin login. deploy.ps1 reads them from the running apps, or makes them with -AppDbLogins
+param appDbPasswords = {
+  samsyncApi: readEnvironmentVariable('DB_PASSWORD_SAMSYNC_API', '')
+  orbitApi: readEnvironmentVariable('DB_PASSWORD_ORBIT_API', '')
+  admin: readEnvironmentVariable('DB_PASSWORD_ADMIN', '')
+  notifyEngine: readEnvironmentVariable('DB_PASSWORD_NOTIFY_ENGINE', '')
+  autoEngine: readEnvironmentVariable('DB_PASSWORD_AUTO_ENGINE', '')
+  flexeraCases: readEnvironmentVariable('DB_PASSWORD_FLEXERA_CASES', '')
+}
 param authSigningKey = readEnvironmentVariable('AUTH_SIGNING_KEY')
 param internalServiceKey = readEnvironmentVariable('INTERNAL_SERVICE_KEY')
 param connectorEncryptionKey = readEnvironmentVariable('CONNECTOR_ENCRYPTION_KEY')
