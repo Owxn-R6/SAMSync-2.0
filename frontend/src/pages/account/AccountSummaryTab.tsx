@@ -1,3 +1,4 @@
+import { AccountManagerInput } from '../../components/AccountManagerInput';
 import { ActivitiesCard } from '../../components/ActivitiesCard';
 import { AccountContactsCard } from '../../components/AccountContactsCard';
 import { CommentThread } from '../../components/CommentThread';
@@ -107,11 +108,10 @@ export function AccountSummaryTab({ account, draft, patch, canWrite, canBulkEdit
                   </span>
                 )}
               </label>
-              <input id="acc-account-manager"
-                className="input"
+              <AccountManagerInput id="acc-account-manager"
                 disabled={!canWrite}
                 value={draft.accountManager}
-                onChange={(e) => patch({ accountManager: e.target.value })}
+                onChange={(accountManager) => patch({ accountManager })}
               />
             </div>
             {account.cjtContact && (

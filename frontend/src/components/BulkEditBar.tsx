@@ -4,6 +4,7 @@ import { ApiError, apiJson } from '../api/client';
 import { useRole } from '../auth/RoleContext';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
+import { AccountManagerInput } from './AccountManagerInput';
 import { BULK_FIELDS, type BulkRecordType } from '../data/bulkFields';
 
 interface BulkFailure {
@@ -76,7 +77,15 @@ export function BulkEditBar({ recordType, noun, shownIds, selected, onSelect }: 
         <>
           <strong>{selected.size} selected</strong>
           {fields.map((f) =>
-            f.options === 'text' ? (
+            f.key === 'accountManager' ? (
+              <AccountManagerInput
+                key={f.key}
+                aria-label={f.label}
+                placeholder={`${f.label}: no change`}
+                value={values[f.key] ?? ''}
+                onChange={(v) => setValues({ ...values, [f.key]: v })}
+              />
+            ) : f.options === 'text' ? (
               <input
                 key={f.key}
                 className="input"

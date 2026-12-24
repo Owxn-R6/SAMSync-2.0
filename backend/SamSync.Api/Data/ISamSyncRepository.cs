@@ -86,6 +86,8 @@ public interface ISamSyncRepository
     Task<IReadOnlyList<Account>> GetAccountsAsync(CancellationToken ct = default);
     Task<Account> CreateAccountAsync(Account account, string actorEmail, CancellationToken ct = default);
     Task<Account?> UpdateAccountAsync(string id, Account updated, string actorEmail, CancellationToken ct = default);
+    /// <summary>The account manager names in use, sorted, for the type-ahead (db/099 keeps the list itself).</summary>
+    Task<IReadOnlyList<string>> GetAccountManagersAsync(CancellationToken ct = default);
     /// <summary>Every spell a customer was HOT, newest first (db/028).</summary>
     Task<IReadOnlyList<HotCustomerPeriod>> GetHotHistoryAsync(CancellationToken ct = default);
     /// <summary>The active names on a people list (a samsync.lookup_catalog category), sorted by name.</summary>
