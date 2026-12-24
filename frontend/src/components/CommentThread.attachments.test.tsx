@@ -42,6 +42,20 @@ describe('note attachments', () => {
     expect(container.textContent).toContain('f0.pdf');
   });
 
+  it('downloads a file the server keeps from the API', () => {
+    const note = {
+      id: 'n 1',
+      attachments: [{ id: 'a/1', fileName: 'q.pdf', fileSizeBytes: 1, contentType: 'application/pdf' }],
+    } as TimelineNote;
+    const container = document.createElement('div');
+    act(() =>
+      createRoot(container).render(
+        <CommentThread entityType="Account" entityId="a" notes={[note]} onAddNote={async () => {}} onDeleteNote={async () => {}} canWrite={false} />
+      )
+    );
+    expect(container.querySelector('a')?.getAttribute('href')).toBe('/api/notes/n%201/attachments/a%2F1');
+  });
+
   it('types an upload by its name, whatever the PC calls it', () => {
     expect(attachmentType('Export.CSV')).toBe('text/csv');
     expect(attachmentType('page.html')).toBeUndefined();

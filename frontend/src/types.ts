@@ -581,7 +581,8 @@ export interface NoteAttachment {
   fileName: string;
   fileSizeBytes: number;
   contentType: string;
-  dataUrl: string;
+  /** Inline content, until the server moves it to Blob Storage (issue #16); then download it from the API. */
+  dataUrl?: string;
 }
 
 export interface AccountActivity {

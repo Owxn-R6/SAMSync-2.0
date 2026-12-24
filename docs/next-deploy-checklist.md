@@ -53,6 +53,9 @@ Scripts are forward-only and safe to run more than once. **063, 065, 068, 069, 0
 - [ ] 13. Admin console, Connections: the List view, a new connection with default data sets, and Poll all now on one customer. ServiceNow page: Automatic raising shows as off.
 - [ ] 14. Admin console, Database: live tables are listed and a row preview works. A case shows Raised via.
 - [ ] 15. Start the poller and Flexera case jobs once; both succeed. Switch to demo mode and back.
+- [ ] 15b. Note attachments to Blob Storage (issue #16). New attachments go to the `samsync-docs` container from the first save on the new image; old ones stay inline and still download until this moves them. Once, after step 8 (safe to repeat; it touches only entries that are still inline, live under `live/`, demo under `demo/`):
+  `az containerapp exec -g $rg -n ca-samsync-api-dev --command "dotnet SamSync.Api.dll migrate-note-attachments"`
+  It prints how many attachments it moved per database. Then open a note with an old attachment and download it.
 - [ ] 16. Record sha, scripts applied, time and who.
 
 ## Rollback

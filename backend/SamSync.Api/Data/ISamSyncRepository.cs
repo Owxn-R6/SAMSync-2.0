@@ -168,6 +168,8 @@ public interface ISamSyncRepository
     Task<IReadOnlyList<TimelineNote>> GetNotesAsync(string? entityType, IReadOnlyCollection<string>? entityIds, CancellationToken ct = default);
     Task<TimelineNote> CreateNoteAsync(TimelineNote note, string actorEmail, CancellationToken ct = default);
     Task<NoteDeleteResult> DeleteNoteAsync(string id, string actorEmail, bool canDeleteAny, CancellationToken ct = default);
+    /// <summary>Issue #16: one attachment of a note that isn't deleted, for download; null when there is none.</summary>
+    Task<NoteAttachment?> GetNoteAttachmentAsync(string noteId, string attachmentId, CancellationToken ct = default);
 
     /// <summary>Newest first. followUpDueBy (yyyy-MM-dd) keeps only open follow-ups due on or before that day.</summary>
     Task<IReadOnlyList<AccountActivity>> GetActivitiesAsync(string? accountId, string? followUpDueBy, CancellationToken ct = default);
