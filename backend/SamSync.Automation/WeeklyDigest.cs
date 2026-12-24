@@ -106,7 +106,7 @@ public static class WeeklyDigest
 
         foreach (var i in await Escalations.ReadAsync(db, thresholds, now, ct))
             Add(i.OwnerUserId, "Cases waiting for a response",
-                $"{i.AccountName}: {i.Title} (no response for {i.HoursQuiet:0.#} working hours{(i.EscalatedAt is null ? "" : ", escalated to Leads")})", i.Link);
+                $"{i.AccountName}: {i.Title} (no reply from our team for {i.HoursQuiet:0.#} working hours{(i.EscalatedAt is null ? "" : ", escalated to Leads")})", i.Link);
 
         // Warning signs (issue #172), with the admin's thresholds
         var signs = HealthScoreSettings.Parse((await db.AppSettings.AsNoTracking()
