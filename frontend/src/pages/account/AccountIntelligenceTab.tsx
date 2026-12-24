@@ -1,7 +1,8 @@
 import { CommentThread } from '../../components/CommentThread';
 import { PersonPicker } from '../../components/PersonPicker';
 import { useSamSyncData } from '../../context/SamSyncDataContext';
-import { MANAGED_SERVICE_TYPES, selectOptions } from '../../data/accountFieldOptions';
+import { selectOptions } from '../../data/accountFieldOptions';
+import { useOptionLists } from '../../data/optionLists';
 import { Account } from '../../types';
 import { Combobox } from '../../components/Combobox';
 
@@ -15,6 +16,7 @@ interface Props {
 /** Intelligence and managed service alignment, beside the account's notes. */
 export function AccountIntelligenceTab({ accountId, draft, patch, canWrite }: Props) {
   const { notes, addNote, deleteNote } = useSamSyncData();
+  const lists = useOptionLists();
   const myNotes = notes.filter((n) => n.entityType === 'Account' && n.entityId === accountId);
   return (
     <div className="split-2col">
@@ -61,7 +63,7 @@ export function AccountIntelligenceTab({ accountId, draft, patch, canWrite }: Pr
                 onChange={(e) => patch({ managedServiceType: e.target.value || undefined })}
               >
                 <option value="">Select a type</option>
-                {selectOptions(MANAGED_SERVICE_TYPES, draft.managedServiceType).map((o) => (
+                {selectOptions(lists.ManagedServiceType, draft.managedServiceType).map((o) => (
                   <option key={o.value} value={o.value}>
                     {o.label}
                   </option>
