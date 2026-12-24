@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
 using SamSyncOrbit.Connectors.Abstractions;
 using SamSyncOrbit.Connectors.Secrets;
 using SamSyncOrbit.SharedData;
@@ -132,11 +133,31 @@ public sealed class ConnectorSyncSupport(
         return false;
     }
 
-    public bool TryAcquireRateLimit(SharedPlatformConnection conn)
+    /// <summary>
+    /// Takes one request from the connection's per-minute allowance. On PostgreSQL the count lives in
+    /// platform.connector_rate_windows (db/105), so every replica shares it (issue #27).
+    /// shortcut: a window starts at its first request and resets a minute later, so up to twice the limit can pass across a
+    /// reset; use a sliding log if a remote API ever objects.
+    /// </summary>
+    public async Task<bool> TryAcquireRateLimitAsync(PlatformDbContext db, SharedPlatformConnection conn, CancellationToken ct)
     {
         var rpm = Math.Clamp(conn.RateLimitRpm <= 0 ? 60 : conn.RateLimitRpm, 1, 6000);
-        var limiter = _rateLimiters.GetOrAdd(conn.Id, _ => new ConnectionRateLimiter(Time));
-        return limiter.TryAcquire(rpm);
+        if (!db.Database.IsNpgsql())
+        {
+            return _rateLimiters.GetOrAdd(conn.Id, _ => new ConnectionRateLimiter(Time)).TryAcquire(rpm);
+        }
+
+        // The row lock ON CONFLICT takes makes the check and the count one step, so two replicas can't both take the last place
+        var taken = await db.Database.SqlQuery<int>($"""
+            INSERT INTO platform.connector_rate_windows AS w (connection_id, window_start, used)
+            VALUES ({conn.Id}, now(), 1)
+            ON CONFLICT (connection_id) DO UPDATE
+            SET window_start = CASE WHEN w.window_start <= now() - interval '1 minute' THEN now() ELSE w.window_start END,
+                used = CASE WHEN w.window_start <= now() - interval '1 minute' THEN 1 ELSE w.used + 1 END
+            WHERE w.window_start <= now() - interval '1 minute' OR w.used < {rpm}
+            RETURNING 1 AS "Value"
+            """).ToListAsync(ct);
+        return taken.Count > 0;
     }
 
     public string ScrubMessage(string? message, ConnectorCredentials? creds)
