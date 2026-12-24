@@ -1,4 +1,6 @@
 using SamSyncOrbit.SharedData;
+using System.Text.Json;
+using SamSyncOrbit.SharedData.Entities;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -692,20 +694,52 @@ public sealed class ReportsController(ISamSyncRepository repo) : ControllerBase
 {
     private const int MaxRangeDays = 366 * 5;
 
-    /// <summary>Issue #150. Empty without a database: what was sent lives in the audit log.</summary>
+    /// <summary>Issue #150. Empty without a database: what was sent and acknowledged lives in the audit log.</summary>
     [HttpGet("escalations")]
     [Authorize(Policy = AuthorizationPolicies.EscalationsRead)]
     public async Task<IActionResult> EscalationList([FromServices] IServiceProvider services, CancellationToken ct)
     {
         var db = services.GetService<PlatformDbContext>();
         if (db is null) return Ok(new { thresholds = new EscalationThresholds(), items = Array.Empty<EscalationItem>() });
-        // Thresholds and lookups are settings, so demo mode reads live's (#319).
-        var shared = services.GetReferencePlatformDb();
-        var conditions = await shared!.AutomationRules.AsNoTracking()
-            .Where(r => r.JobKey == Escalations.JobKey).Select(r => r.ConditionsJson).FirstOrDefaultAsync(ct);
-        var thresholds = EscalationThresholds.Parse(conditions);
-        return Ok(new { thresholds, items = await Escalations.ReadAsync(db, thresholds, DateTimeOffset.UtcNow, ct, shared) });
+        var thresholds = await EscalationThresholdsAsync(services, ct);
+        return Ok(new { thresholds, items = await Escalations.ReadAsync(db, thresholds, DateTimeOffset.UtcNow, ct) });
     }
+
+    public sealed record AcknowledgeEscalationRequest(string? Note);
+
+    /// <summary>Issue #150: a Lead acknowledges an escalated case, with a note. Audited; the Leads hear again only after another full limit with no response.</summary>
+    [HttpPost("escalations/{caseId:guid}/acknowledge")]
+    [Authorize(Policy = AuthorizationPolicies.EscalationsRead)]
+    public async Task<IActionResult> AcknowledgeEscalation(Guid caseId, [FromBody] AcknowledgeEscalationRequest req, [FromServices] IServiceProvider services, CancellationToken ct)
+    {
+        var note = req.Note?.Trim();
+        if (string.IsNullOrEmpty(note) || note.Length > 1000) return BadRequest(new { error = "Add a note of up to 1000 characters." });
+        var db = services.GetService<PlatformDbContext>();
+        if (db is null) return NotFound();
+        var now = DateTimeOffset.UtcNow;
+        var item = (await Escalations.ReadAsync(db, await EscalationThresholdsAsync(services, ct), now, ct)).FirstOrDefault(i => i.Id == caseId);
+        if (item is null) return NotFound(new { error = "This case is no longer escalated." });
+        if (item.IsAcknowledged) return Conflict(new { error = $"Already acknowledged by {item.AcknowledgedBy}." });
+        db.AuditLogs.Add(new SharedAuditLog
+        {
+            Id = Guid.NewGuid(),
+            ActorUserId = Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var uid) ? uid : null,
+            SourceApp = "samsync",
+            Action = Escalations.Acknowledged,
+            EntitySchema = "shared",
+            EntityTable = "cases",
+            EntityId = caseId,
+            DiffJson = JsonSerializer.Serialize(new { note, by = User.FindFirstValue(ClaimTypes.Name) ?? User.FindFirstValue(ClaimTypes.Email) ?? "A Lead", item.LastResponse, item.EscalatedAt }),
+            OccurredAt = now
+        });
+        await db.SaveChangesAsync(ct);
+        return Ok(new { acknowledgedAt = now });
+    }
+
+    // The limits are settings, so demo mode reads live's (#319)
+    private static async Task<EscalationThresholds> EscalationThresholdsAsync(IServiceProvider services, CancellationToken ct)
+        => EscalationThresholds.Parse(await services.GetReferencePlatformDb()!.AutomationRules.AsNoTracking()
+            .Where(r => r.JobKey == Escalations.JobKey).Select(r => r.ConditionsJson).FirstOrDefaultAsync(ct));
 
     [HttpGet("case-analytics")]
     [Authorize(Policy = AuthorizationPolicies.CasesRead)]

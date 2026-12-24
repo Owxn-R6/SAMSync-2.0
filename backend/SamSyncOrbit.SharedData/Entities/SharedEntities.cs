@@ -322,6 +322,10 @@ public sealed class SharedCase
     public string RaisedVia { get; set; } = CaseOrigin.Unknown;
     /// <summary>ServiceNow's sys_updated_on for the case, set by the ServiceNow sync ("Updated On SN").</summary>
     public DateTimeOffset? ServicenowUpdatedAt { get; set; }
+    /// <summary>Issue #150: the newest comment or work note in ServiceNow written by a person, not an integration or system user (db/085). Read only.</summary>
+    public DateTimeOffset? LastHumanResponseAt { get; set; }
+    /// <summary>When the case's ServiceNow journal was last read for <see cref="LastHumanResponseAt"/>; null if never.</summary>
+    public DateTimeOffset? HumanResponseCheckedAt { get; set; }
     public bool IsActive { get; set; } = true;
     public string? Priority { get; set; }
     public string State { get; set; } = "Open";

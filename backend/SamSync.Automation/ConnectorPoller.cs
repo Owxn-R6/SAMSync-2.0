@@ -621,6 +621,59 @@ public sealed class ConnectorPoller(ConnectorSyncSupport support, ConnectorUpser
             : "";
     }
 
+    /// <summary>
+    /// Issue #150: who wrote each comment and work note on these ServiceNow cases since a time, from sys_journal_field, through
+    /// the connection that synced each case. Read only. ReadCaseIds holds the cases whose journal was read; IntegrationUsers the
+    /// connections' own sign-in users, whose entries are syncs, not responses.
+    /// </summary>
+    public async Task<CaseJournal> ReadServiceNowJournalAsync(PlatformDbContext db, IReadOnlyCollection<string> caseSysIds, DateTimeOffset since, CancellationToken ct)
+    {
+        var entries = new List<CaseJournalEntry>();
+        var read = new HashSet<string>(StringComparer.Ordinal);
+        var integrationUsers = new List<string>();
+        var byConnection = await db.ConnectorRecords.AsNoTracking()
+            .Where(r => r.PlatformType == "ServiceNow" && r.DatasetKey == "cases" && caseSysIds.Contains(r.ExternalId))
+            .Select(r => new { r.ConnectionId, r.ExternalId })
+            .ToListAsync(ct);
+        using var scope = support.ScopeFactory.CreateScope();
+        var secrets = scope.ServiceProvider.GetRequiredService<IConnectorSecretStore>();
+        foreach (var group in byConnection.GroupBy(r => r.ConnectionId))
+        {
+            var conn = await db.PlatformConnections.AsNoTracking().FirstOrDefaultAsync(c => c.Id == group.Key && c.IsEnabled, ct);
+            if (conn is null || support.AdapterRegistry.Resolve(conn.PlatformType) is not { } adapter) continue;
+            var creds = await secrets.GetAsync(conn.Id, conn.KeyVaultSecretRef, ct);
+            if (!string.IsNullOrWhiteSpace(creds?.Username)) integrationUsers.Add(creds.Username.Trim());
+            // Only real sys_ids (32 hex characters) go into the query, so a stored value can't change it
+            var ids = group.Select(r => r.ExternalId).Distinct().Where(id => id.Length == 32 && id.All(char.IsAsciiHexDigit)).ToList();
+            if (ids.Count == 0) continue;
+            var result = await adapter.PollDatasetAsync(support.BuildContext(conn, creds), new ConnectorPollRequest(
+                DatasetKey: "case_journal",
+                SelectedFields: ["sys_id", "element_id", "sys_created_by", "sys_created_on"],
+                FilterConfigJson: JsonSerializer.Serialize(new
+                {
+                    table = "sys_journal_field",
+                    query = $"element_idIN{string.Join(",", ids)}^elementINcomments,work_notes^sys_created_on>={since.UtcDateTime:yyyy-MM-dd HH:mm:ss}^ORDERBYsys_created_on"
+                }),
+                PageSize: 1000,
+                MaxPages: 20), ct);
+            if (!result.Succeeded) continue;
+            foreach (var record in result.Records)
+            {
+                using var doc = JsonDocument.Parse(record.PayloadJson);
+                string? Value(string name) => doc.RootElement.TryGetProperty(name, out var f)
+                    ? f.ValueKind == JsonValueKind.Object ? f.TryGetProperty("value", out var v) ? v.GetString() : null : f.GetString()
+                    : null;
+                // sys_created_on's value is UTC, "yyyy-MM-dd HH:mm:ss"
+                if (Value("element_id") is { } caseId && Value("sys_created_by") is { } by
+                    && DateTime.TryParseExact(Value("sys_created_on"), "yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture,
+                        System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal, out var at))
+                    entries.Add(new CaseJournalEntry(caseId, by, new DateTimeOffset(at, TimeSpan.Zero)));
+            }
+            read.UnionWith(ids);
+        }
+        return new CaseJournal(entries, read, integrationUsers);
+    }
+
     public static IReadOnlyList<string>? ParseSelectedFields(string? json)
     {
         if (string.IsNullOrWhiteSpace(json)) return null;
