@@ -12,7 +12,7 @@ namespace SamSync.Api.Data;
 // Issue #434: ServiceNow case requests from a health check's advice, kept for review the way ORBIT's are (never sent).
 public sealed partial class PostgresSamSyncRepository
 {
-    // KEEP IN STEP: the app and table names in platform.record_servicenow_case_request, db/070
+    // KEEP IN STEP: the app and table names in platform.record_servicenow_case_request, db/070 and db/080
     private const string AdviceApp = "samsync", AdviceTable = "samsync.document_recommendations";
 
     public async Task<AdviceCases?> GetAdviceCasesAsync(string documentId, CancellationToken ct = default)

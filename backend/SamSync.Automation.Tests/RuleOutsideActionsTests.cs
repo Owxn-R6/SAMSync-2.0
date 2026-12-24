@@ -116,12 +116,29 @@ public sealed class RuleOutsideActionsTests
     }
 
     [Theory]
-    [InlineData("""[{"type":"servicenow_case","mode":"raise"}]""", false)]
-    [InlineData("""[{"type":"servicenow_case","mode":"update"}]""", true)]
+    [InlineData("""[{"type":"servicenow_case","title":"Look"}]""", false)]
+    [InlineData("""[{"type":"servicenow_case"}]""", true)]
+    [InlineData("""[{"type":"servicenow_case","title":"Look","priority":"High"}]""", true)]
     [InlineData("""[{"type":"call_webhook"}]""", false)]
     [InlineData("""[{"type":"send_email","audience":"owner"}]""", false)]
-    public void Validation_refuses_servicenow_and_incomplete_outside_actions(string actions, bool hasRecord)
+    public void Validation_refuses_incomplete_outside_actions(string actions, bool hasRecord)
         => Assert.NotNull(RuleValidation.Validate("Rule", "{}", actions, null, hasRecord: hasRecord));
+
+    // A ServiceNow case needs the record's customer, so only an app event rule has it (#292); it only ever goes on the not sent list (#21)
+    [Fact]
+    public async Task A_servicenow_case_is_allowed_on_an_event_rule_and_its_dry_run_says_nothing_is_sent()
+    {
+        const string Actions = """[{"type":"servicenow_case","title":"Look","priority":"P2"}]""";
+        Assert.Null(RuleValidation.Validate("Rule", "{}", Actions, null, eventType: "case.created"));
+        Assert.NotNull(RuleValidation.Validate("Rule", """{"sample":{"a":1}}""", Actions, null, isInbound: true));
+
+        await using var factory = new AutomationTestHostFactory(_ => new HttpResponseMessage());
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        var preview = Assert.Single(await RulePreview.RunAsync(db, new PlatformAutomationRule { Id = Guid.NewGuid(), Name = "Rule", ActionsJson = Actions }, CancellationToken.None));
+        Assert.Contains("Nothing is sent to ServiceNow", preview.Summary);
+        Assert.Equal(0, await db.OutboundSyncJobs.CountAsync());
+    }
 
     [Fact]
     public void An_api_call_rule_may_email_and_call_a_webhook()

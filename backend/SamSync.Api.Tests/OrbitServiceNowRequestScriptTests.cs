@@ -1,4 +1,11 @@
+extern alias automation;
+using System.Text.Json;
+using automation::SamSync.Automation;
+using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using SamSyncOrbit.SharedData;
+using SamSyncOrbit.SharedData.Automation;
+using SamSyncOrbit.SharedData.Entities;
 using Xunit;
 
 namespace SamSync.Api.Tests;
@@ -112,6 +119,39 @@ public sealed class OrbitServiceNowRequestScriptTests
             Assert.Equal(PostgresErrorCodes.CheckViolation, (await Assert.ThrowsAsync<PostgresException>(() => Execute(db, "UPDATE platform.servicenow_auto_raise SET " + wrong))).SqlState);
     });
 
+    // Issue #292: a rule's "Raise or update a ServiceNow case" goes on the same not sent list, and nothing is ever sent (#21)
+    [Fact]
+    public Task An_automation_rule_case_request_goes_on_the_not_sent_list_and_stays_unsent() => WithDatabase(async db =>
+    {
+        // The engine's own role may ask, as 'automation'
+        Assert.Equal("NotSent|platform.automation_rules", await Scalar(db, """
+            SET ROLE role_auto_engine;
+            SELECT j.status || '|' || j.entity_table FROM platform.outbound_sync_jobs j
+             WHERE j.id = platform.record_servicenow_case_request('automation', 'Beta Ltd', 'rule|direct', '{}')
+            """));
+
+        await using var ctx = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(db).Options);
+        var alpha = await ctx.Accounts.SingleAsync(a => a.Name == "Alpha Ltd");
+        var rule = new PlatformAutomationRule { Id = Guid.NewGuid(), Name = "P1 cases" };
+        async Task<string> Run(string title)
+        {
+            using var action = JsonDocument.Parse($$"""{"type":"servicenow_case","title":"{{title}}","message":"Please look","priority":"P1"}""");
+            return (await RuleActions.RunAsync(ctx, null!, rule, action.RootElement, new RuleSubject("Account", alpha.Id), dryRun: false, CancellationToken.None)).Summary;
+        }
+
+        Assert.Contains("Nothing was sent", await Run("Licences short"));
+        // Firing again for the same record updates the unsent request rather than adding one
+        await Run("Licences still short");
+        var job = await ctx.OutboundSyncJobs.AsNoTracking().SingleAsync(j => j.SourceApp == "automation" && j.EntityTable == "platform.automation_rules" && j.Operation == "Create" && j.PayloadJson.Contains("Licences"));
+        Assert.Equal("NotSent", job.Status);
+        Assert.Null(job.ExternalId);
+        using var payload = JsonDocument.Parse(job.PayloadJson);
+        Assert.Equal(("Licences still short", "1", AlphaId), (payload.RootElement.GetProperty("short_description").GetString(),
+            payload.RootElement.GetProperty("priority").GetString(), payload.RootElement.GetProperty("account").GetString()));
+        Assert.Equal(2, await ctx.AuditLogs.CountAsync(a => a.Action == "ServiceNowCaseRequested" && a.EntityId == job.Id && a.SourceApp == "automation"));
+        Assert.Equal("0", await Scalar(db, "SELECT count(*) FROM platform.outbound_sync_jobs WHERE status <> 'NotSent'"));
+    });
+
     private static Task<string> Raise(string db, string customer, string fields, string issue = "connector|CRM")
         => Scalar(db, $"SELECT platform.record_orbit_servicenow_request('{customer}', '{issue}', '{fields}')");
 
@@ -130,6 +170,8 @@ public sealed class OrbitServiceNowRequestScriptTests
                 .Where(f => char.IsAsciiDigit(Path.GetFileName(f)[0]) && !skipped.Contains(Path.GetFileName(f)))
                 .Order(StringComparer.Ordinal).ToList();
             scripts.Add(scripts.Single(f => Path.GetFileName(f) == "070_servicenow_case_requests_shared.sql"));
+            // and 080 after it, which adds automation rules to the shared function (issue #292)
+            scripts.Add(scripts.Single(f => Path.GetFileName(f) == "080_rule_servicenow_case_requests.sql"));
             foreach (var script in scripts) await Execute(connection, await File.ReadAllTextAsync(script));
 
             await Execute(connection, $$$"""

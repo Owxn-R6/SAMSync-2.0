@@ -110,6 +110,28 @@ export const ActionFields: React.FC<Props> = ({ action: a, index: i, onChange })
           </div>
         </div>
       );
+    case 'servicenow_case':
+      return (
+        <div className="form-grid">
+          {/* Owner decision (#21): the request waits on the not sent list; nothing is sent to ServiceNow */}
+          <p style={{ gridColumn: '1 / -1', color: 'var(--muted)' }}>The request goes on the not sent list for the record&apos;s customer. Nothing is sent to ServiceNow.</p>
+          <div className="field">
+            <label htmlFor={`rb-sn-title-${i}`}>Short description</label>
+            <input type="text" id={`rb-sn-title-${i}`} required maxLength={160} value={text('title')} onChange={(e) => onChange({ title: e.target.value })} />
+          </div>
+          <div className="field">
+            <label htmlFor={`rb-sn-priority-${i}`}>Priority</label>
+            <select id={`rb-sn-priority-${i}`} value={text('priority')} onChange={(e) => onChange({ priority: e.target.value || undefined })}>
+              <option value="">Not set</option>
+              {CASE_FIELDS.priority.options!.map((o) => <option key={o}>{o}</option>)}
+            </select>
+          </div>
+          <div className="field" style={{ gridColumn: '1 / -1' }}>
+            <label htmlFor={`rb-sn-details-${i}`}>Details</label>
+            <textarea id={`rb-sn-details-${i}`} rows={3} maxLength={4000} value={text('message')} onChange={(e) => onChange({ message: e.target.value })} />
+          </div>
+        </div>
+      );
     case 'add_note':
       return (
         <div className="field">

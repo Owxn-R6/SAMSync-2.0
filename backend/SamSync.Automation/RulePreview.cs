@@ -123,7 +123,7 @@ public static class RulePreview
                         [Text(action, "message") ?? $"Automation rule '{rule.Name}' executed."]);
                     break;
                 }
-                case "create_task" or "set_field" or "add_note" or "escalate" or "flag_hot":
+                case "create_task" or "set_field" or "add_note" or "escalate" or "flag_hot" or "servicenow_case":
                     // A dry run never publishes, so it needs no bus
                     Add(type, (await RuleActions.RunAsync(db, null!, rule, action, subject, dryRun: true, ct)).Summary);
                     break;

@@ -323,7 +323,7 @@ export const FEATURE_ROWS: { area: string; what: string; who: string }[] = [
   { area: 'Import and mass update', what: 'Admin console Import page (CSV or .xlsx, dry run, undo per batch) and mass update on SAMSync lists. All or nothing, audited per record. Pending release.', who: 'Admin only (Bulk data permission, never API clients).' },
   { area: 'Database explorer', what: 'Live or demo database structure and a read-only preview of a table\'s first 25 rows, without secret-looking columns. No free-text SQL. Pending release.', who: 'Admin (Admin console).' },
   { area: 'Raised via and Create case', what: 'Cases show where they were raised. Health check advice can create a case, which goes on the not sent list. Pending release.', who: 'Everyone reads; Admin, Lead, Support and CJT create cases.' },
-  { area: 'Automation rules', what: 'When (schedule, API call, app event, by hand), If (AND/OR conditions) and Then (notify, email, outgoing webhook, record actions). ServiceNow actions are shown but refused. New rules start switched off.', who: 'Admin (Admin console).' },
+  { area: 'Automation rules', what: 'When (schedule, API call, app event, by hand), If (AND/OR conditions) and Then (notify, email, outgoing webhook, record actions, and a ServiceNow case request that goes on the not sent list and is never sent). New rules start switched off.', who: 'Admin (Admin console).' },
   { area: 'Connections', what: 'Every outside system, including email, chat alerts, Azure OpenAI and outgoing webhooks, with data sets, Test and Poll now. ORBIT and SAMSync have no connection forms.', who: 'Admin (Admin console).' },
 ];
 

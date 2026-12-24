@@ -1,5 +1,7 @@
+using System.Globalization;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using SamSyncOrbit.SharedData;
 using SamSyncOrbit.SharedData.Automation;
 using SamSyncOrbit.SharedData.Entities;
@@ -10,7 +12,7 @@ namespace SamSync.Automation;
 /// <summary>
 /// Issue #292: the in-app "Then" actions that change the record a rule fired for. Each write is audited as source "automation"
 /// with no user and the rule's id, which is how a rule's own changes are told apart (loop protection). A dry run reads only.
-/// Rules never touch ServiceNow: unlike a person's edit, a rule's case change or note records no ServiceNow request.
+/// A rule's case change or note records no ServiceNow request; only "servicenow_case" does, and only onto the not sent list (#21).
 /// </summary>
 public static class RuleActions
 {
@@ -147,6 +149,41 @@ public static class RuleActions
                 await db.SaveChangesAsync(ct);
                 return ($"Made {account.Name} HOT.", false);
             }
+            case "servicenow_case":
+            {
+                var title = Cut(Text(action, "title") ?? rule.Name, 160);
+                if (dryRun) return ($"Would put a ServiceNow case request for {target.Label} on the not sent list: {title}. Nothing is sent to ServiceNow.", false);
+                if (!db.Database.IsRelational()) throw new InvalidOperationException("ServiceNow case requests need the database.");
+                // One request per rule and record: the rule firing again for it updates the request while it is unsent
+                var issue = $"rule|{rule.Id:N}|{target.Case?.Id ?? target.Account.Id:N}";
+                // The same field names as the health check's and ORBIT's requests; ServiceNow has no raised_by or raised_at
+                var fields = new Dictionary<string, string>
+                {
+                    ["short_description"] = title,
+                    ["comments"] = Cut(Text(action, "message") ?? "", 4000),
+                    ["priority"] = Text(action, "priority") is { } p ? p[1..] : "",
+                    ["work_notes"] = $"From the automation rule \"{rule.Name}\" for {target.Label}.",
+                    ["correlation_id"] = "SAMSYNC|" + issue,
+                    ["raised_by"] = $"Automation rule: {rule.Name}",
+                    ["raised_at"] = now.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture),
+                };
+                // The shared function picks the connection and ids and only ever writes 'NotSent' (db/070, db/080)
+                Guid jobId;
+                try
+                {
+                    jobId = (await db.Database
+                        .SqlQuery<Guid>($"SELECT platform.record_servicenow_case_request({Source}, {target.Account.Name}, {issue}, {JsonSerializer.Serialize(fields)}::jsonb) AS \"Value\"")
+                        .ToListAsync(ct)).Single();
+                }
+                // P0001 is the function's own message, written to be read (no ServiceNow connection yet)
+                catch (Exception e) when ((e as PostgresException ?? e.InnerException as PostgresException) is { SqlState: PostgresErrorCodes.RaiseException } pg)
+                {
+                    return ($"Skipped the ServiceNow case request: {pg.MessageText}", false);
+                }
+                Audit("ServiceNowCaseRequested", "platform", "outbound_sync_jobs", jobId, new { title, status = "NotSent" });
+                await db.SaveChangesAsync(ct);
+                return ($"Put a ServiceNow case request for {target.Label} on the not sent list: {title}. Nothing was sent.", false);
+            }
             default:
                 return ($"{would}Skip the unknown action '{type}'.", false);
         }
@@ -199,6 +236,7 @@ public static class RuleActions
         "add_note" => $"Would add a note to the record that starts the rule: {Text(action, "body")}",
         "escalate" => "Would escalate the record that starts the rule to the Leads.",
         "flag_hot" => "Would make the record's customer HOT (if not already).",
+        "servicenow_case" => $"Would put a ServiceNow case request '{Text(action, "title")}' for the record that starts the rule on the not sent list. Nothing is sent to ServiceNow.",
         _ => $"Would skip the unknown action '{type}'."
     };
 

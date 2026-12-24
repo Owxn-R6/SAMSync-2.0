@@ -91,11 +91,12 @@ export const ACTIONS: Record<string, { label: string; fields?: FieldDef[] }> = {
   flag_hot: { label: 'Make the customer HOT' },
   send_email: { label: 'Send an email' },
   call_webhook: { label: 'Call an outgoing webhook' },
+  servicenow_case: { label: 'Raise or update a ServiceNow case (not sent)' },
 };
 
 // KEEP IN STEP: RecordActions and CaseFields in backend/SamSyncOrbit.SharedData/Automation/RuleValidation.cs
 /** Actions that change the record the rule fired for, so only an app event rule has them. */
-export const RECORD_ACTIONS = ['create_task', 'set_field', 'add_note', 'escalate', 'flag_hot'];
+export const RECORD_ACTIONS = ['create_task', 'set_field', 'add_note', 'escalate', 'flag_hot', 'servicenow_case'];
 /** The case fields a rule may set; no options means a person. */
 export const CASE_FIELDS: Record<string, { label: string; options?: string[] }> = {
   priority: { label: 'Priority', options: ['P1', 'P2', 'P3', 'P4'] },
