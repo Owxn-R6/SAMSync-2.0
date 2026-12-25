@@ -8,10 +8,10 @@ namespace SamSync.Api.Data;
 public sealed record HealthSignal(string Key, string Label, bool Fired, string Value);
 
 /// <summary>
-/// An account's health. Score, Rag and CheckedAt are ORBIT's, exactly as ORBIT saved them, and all null until ORBIT has scored
-/// the customer. Signals are SAMSync's warning signs beside it; they never change the score.
+/// An account's health. Score, Rag, CheckedAt and Trend (the change since last week) are ORBIT's, exactly as ORBIT saved them, and
+/// all null until ORBIT has scored the customer. Signals are SAMSync's warning signs beside it; they never change the score.
 /// </summary>
-public sealed record AccountHealth(string AccountId, int? Score, string? Rag, string? CheckedAt, IReadOnlyList<HealthSignal> Signals);
+public sealed record AccountHealth(string AccountId, int? Score, string? Rag, string? CheckedAt, IReadOnlyList<HealthSignal> Signals, int? Trend = null);
 
 /// <summary>
 /// There is one health score and it's ORBIT's (22 Dec 2026): SAMSync shows it everywhere and never works out its own.
@@ -113,7 +113,8 @@ public static class AccountHealthRules
 
         // The score and its colour come together or not at all, so a number never shows without ORBIT's own band beside it
         var rag = orbit?.Score is null ? null : orbit.Band switch { "green" => Green, "amber" => Amber, "red" => Red, _ => null };
-        return new AccountHealth(account.Id, rag is null ? null : orbit!.Score, rag, rag is null ? null : orbit!.CheckedAt, signals);
+        return new AccountHealth(account.Id, rag is null ? null : orbit!.Score, rag, rag is null ? null : orbit!.CheckedAt, signals,
+            rag is null ? null : orbit!.Trend);
     }
 
     private static HealthSignal Signal(string key, string label, bool fired, string value) => new(key, label, fired, value);

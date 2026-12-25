@@ -137,6 +137,26 @@ describe('HomePage', () => {
     expect(risk.textContent).not.toContain('Gone Co');
   });
 
+  it("shows ORBIT's saved change since last week beside an at-risk account's score, and nothing when ORBIT has none", () => {
+    const [a1, a2] = [health.a1, health.a2];
+    health.a1 = { ...a1, trend: -6 } as typeof a1;
+    health.a2 = { ...a2, trend: 0 } as typeof a2;
+    try {
+      show('Admin');
+      const trends = () => {
+        const risk = [...container.querySelectorAll('.card')].find((c) => c.querySelector('h2')?.textContent === 'At risk')!;
+        return [...risk.querySelectorAll('.triage-item')].map((r) => r.querySelector('.risk-trend')?.textContent ?? null);
+      };
+      expect(trends()[0]).toContain('-6 since last week');
+      expect(trends()[1]).toContain('No change since last week');
+      [health.a1, health.a2] = [a1, a2];
+      show('Admin');
+      expect(trends()).toEqual([null, null]);
+    } finally {
+      [health.a1, health.a2] = [a1, a2];
+    }
+  });
+
   it('shows no score badge on an unscored account at risk', () => {
     const was = health.a2;
     health.a2 = { ...was, score: null, rag: null } as unknown as typeof was;
