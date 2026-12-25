@@ -15,6 +15,9 @@ public sealed partial class PostgresSamSyncRepository
             .ToListAsync(ct);
         var now = DateTimeOffset.UtcNow;
         var dtos = contacts.Select(c => ToContactDto(c, now)).ToList();
+        // Issue #556: a removed (archived) manager reads as none
+        var live = dtos.Select(d => d.Id).ToHashSet();
+        foreach (var d in dtos.Where(d => !live.Contains(d.ReportsToContactId))) d.ReportsToContactId = string.Empty;
         await MarkMainAndBackupAsync(contacts, dtos, ct);
         await SetLastSpokeToAsync(dtos, ct);
         return dtos;
@@ -124,7 +127,7 @@ public sealed partial class PostgresSamSyncRepository
         var now = DateTimeOffset.UtcNow;
         ApplyContactFields(entity, updated, actor?.Id, now);
         if (entity.IsLeadContact) await ClearOtherLeadContactsAsync(entity.AccountId, entity.Id, ct);
-        AddAuditLog(actor?.Id, actorEmail, "ContactUpdated", "shared", "contacts", entity.Id, new { entity.FullName, entity.AccountPermission, entity.StakeholderRole, entity.Influence }, now);
+        AddAuditLog(actor?.Id, actorEmail, "ContactUpdated", "shared", "contacts", entity.Id, new { entity.FullName, entity.AccountPermission, entity.StakeholderRole, entity.Influence, entity.ReportsToContactId }, now);
         await db.SaveChangesAsync(ct);
         var dto = ToContactDto(entity, now);
         await SetLastSpokeToAsync([dto], ct);
@@ -144,6 +147,7 @@ public sealed partial class PostgresSamSyncRepository
         entity.IsLeadContact = src.IsLeadContact;
         entity.StakeholderRole = NullIfBlank(src.StakeholderRole);
         entity.Influence = NullIfBlank(src.Influence);
+        entity.ReportsToContactId = Guid.TryParse(src.ReportsToContactId, out var manager) ? manager : null;
         if (!string.IsNullOrWhiteSpace(src.ServiceNowId)) entity.ServicenowContactId = src.ServiceNowId.Trim();
         entity.UpdatedAt = now;
         entity.UpdatedByUserId = actorId;
@@ -172,6 +176,7 @@ public sealed partial class PostgresSamSyncRepository
         IsLeadContact = c.IsLeadContact,
         ServiceNowId = c.ServicenowContactId,
         StakeholderRole = c.StakeholderRole ?? string.Empty,
-        Influence = c.Influence ?? string.Empty
+        Influence = c.Influence ?? string.Empty,
+        ReportsToContactId = c.ReportsToContactId?.ToString() ?? string.Empty
     };
 }

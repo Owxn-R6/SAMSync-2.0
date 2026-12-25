@@ -31,6 +31,8 @@ export interface Account {
   managedServiceType?: string;
   /** Issue #547: the managed service's SLA policy id, empty for the escalation rule's limits. */
   slaPolicyId?: string;
+  /** Issue #556: the parent account's id, empty for none. */
+  parentAccountId?: string;
   renewalDate?: string;
   /** Empty (null) until someone fills it in (issue #435). */
   deviceCount: number | null;
@@ -101,6 +103,8 @@ export interface AccountContact {
   contactRole?: 'Main' | 'Backup' | '';
   /** Read-only: the latest activity logged with this contact (yyyy-MM-dd), or ''. */
   lastSpokeTo?: string;
+  /** Issue #556: the id of the contact on the same account this one reports to, empty for none. */
+  reportsToContactId?: string;
 }
 
 export interface AccountProduct {

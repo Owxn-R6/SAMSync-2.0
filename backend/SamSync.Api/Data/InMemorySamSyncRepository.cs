@@ -211,6 +211,7 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
     public Task<bool> DeleteAccountAsync(string id, string actorEmail, CancellationToken ct = default)
     {
         if (store.Accounts.RemoveAll(a => a.Id == id) == 0) return Task.FromResult(false);
+        foreach (var child in store.Accounts.Where(a => a.ParentAccountId == id)) child.ParentAccountId = string.Empty;
         // The account's own contacts, products and renewals go with it, as in the database.
         store.Contacts.RemoveAll(c => c.AccountId == id);
         store.AccountProducts.RemoveAll(p => p.AccountId == id);
@@ -444,7 +445,11 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
     }
 
     public Task<bool> RemoveContactAsync(string id, string? reason, string actorEmail, CancellationToken ct = default)
-        => Task.FromResult(store.Contacts.RemoveAll(c => c.Id == id) > 0);
+    {
+        if (store.Contacts.RemoveAll(c => c.Id == id) == 0) return Task.FromResult(false);
+        foreach (var c in store.Contacts.Where(c => c.ReportsToContactId == id)) c.ReportsToContactId = string.Empty;
+        return Task.FromResult(true);
+    }
 
     public Task<ContactMutationResult> CreateContactAsync(AccountContact contact, string actorEmail, CancellationToken ct = default)
     {

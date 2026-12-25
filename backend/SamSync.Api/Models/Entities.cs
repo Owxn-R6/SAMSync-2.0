@@ -15,6 +15,8 @@ public sealed class Account
     public string? ManagedServiceType { get; set; }
     /// <summary>Issue #547: the id of the managed service's SLA policy (GET /api/accounts/sla-policies), empty for the escalation rule's limits.</summary>
     public string SlaPolicyId { get; set; } = string.Empty;
+    /// <summary>Issue #556: the parent account's id, or "" (see AccountHierarchy for the rules).</summary>
+    public string ParentAccountId { get; set; } = string.Empty;
     public string? RenewalDate { get; set; }
     /// <summary>Empty until someone fills it in (issue #435).</summary>
     public int? DeviceCount { get; set; }
@@ -102,6 +104,8 @@ public sealed class AccountContact
     public string StakeholderRole { get; set; } = string.Empty;
     /// <summary>"High", "Medium", "Low" or "".</summary>
     public string Influence { get; set; } = string.Empty;
+    /// <summary>Issue #556: the id of the contact on the same account this one reports to, or "".</summary>
+    public string ReportsToContactId { get; set; } = string.Empty;
     /// <summary>Read-only: "Main", "Backup" or "" (see ContactRoles). Worked out when contacts are read; never saved.</summary>
     public string ContactRole { get; set; } = string.Empty;
     /// <summary>Read-only: the latest activity logged with this contact (yyyy-MM-dd), or "" (issue #180).</summary>

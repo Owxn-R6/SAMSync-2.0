@@ -87,6 +87,8 @@ public sealed class SharedAccount
     public DateTimeOffset? RetiredAt { get; set; }
     public Guid? RetiredByUserId { get; set; }
     public string? RetiredReason { get; set; }
+    /// <summary>Issue #556: the parent account, for a group of related customers (db/136). Set by hand in Sync only.</summary>
+    public Guid? ParentAccountId { get; set; }
 }
 
 public sealed class SharedAccountIdentifier
@@ -125,6 +127,8 @@ public sealed class SharedContact
     public Guid? LastDocumentId { get; set; }
     public string? StakeholderRole { get; set; }
     public string? Influence { get; set; }
+    /// <summary>Issue #556: who the contact reports to, on the same account (db/136).</summary>
+    public Guid? ReportsToContactId { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public Guid? CreatedByUserId { get; set; }
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;

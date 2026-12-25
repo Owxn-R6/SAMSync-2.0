@@ -2,6 +2,7 @@ import React from 'react';
 import { Save, Trash2, X } from 'lucide-react';
 import { useSamSyncData } from '../../context/SamSyncDataContext';
 import { INFLUENCE_LEVELS, STAKEHOLDER_ROLES } from '../../data/stakeholders';
+import { reportsToChoices } from '../../data/accountHierarchy';
 import { AccountContact } from '../../types';
 import { Combobox } from '../../components/Combobox';
 import { MailingOptOut } from './MailingOptOut';
@@ -112,6 +113,18 @@ export function ContactDrawer({ contact: editingContact, onChange: setEditingCon
                 >
                   <option value="">Not set</option>
                   {INFLUENCE_LEVELS.map((o) => <option key={o} value={o}>{o}</option>)}
+                </Combobox>
+              </div>
+              <div className="form-group">
+                <label htmlFor="acc-reports-to">Reports To</label>
+                <Combobox id="acc-reports-to"
+                  className="select"
+                  disabled={!canWrite}
+                  value={editingContact.reportsToContactId ?? ''}
+                  onChange={(e) => setEditingContact({ ...editingContact, reportsToContactId: e.target.value })}
+                >
+                  <option value="">Nobody</option>
+                  {reportsToChoices(contacts, editingContact).map((c) => <option key={c.id} value={c.id}>{c.fullName}</option>)}
                 </Combobox>
               </div>
               <div className="form-group">

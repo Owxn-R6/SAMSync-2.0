@@ -7,6 +7,9 @@ import { useSamSyncData } from '../../context/SamSyncDataContext';
 import { locationAfterPlatformChange, locationsFor, PLATFORMS, selectOptions } from '../../data/accountFieldOptions';
 import { Account, AccountContact } from '../../types';
 import { Combobox } from '../../components/Combobox';
+import { AccountGroupCard } from '../../components/AccountGroupCard';
+import { ContactOrgTree } from '../../components/ContactOrgTree';
+import { parentChoices } from '../../data/accountHierarchy';
 
 interface Props {
   account: Account;
@@ -22,11 +25,12 @@ interface Props {
 
 /** 3-column account summary: details, activities and notes, contacts. */
 export function AccountSummaryTab({ account, draft, patch, canWrite, canBulkEdit, contactTable, onHotChange, onAddContact, onEditContact }: Props) {
-  const { notes, addNote, deleteNote } = useSamSyncData();
+  const { notes, addNote, deleteNote, accounts, contacts } = useSamSyncData();
   const myNotes = notes.filter((n) => n.entityType === 'Account' && n.entityId === account.id);
   return (
     <div className="summary-3col">
-      {/* Column 1: Account Information */}
+      {/* Column 1: Account Information, then its group (issue #556) */}
+      <div>
       <div className="card">
         <div className="card-header">
           <h3>Account Information</h3>
@@ -114,6 +118,22 @@ export function AccountSummaryTab({ account, draft, patch, canWrite, canBulkEdit
                 onChange={(accountManager) => patch({ accountManager })}
               />
             </div>
+            <div className="form-group">
+              <label htmlFor="acc-parent">Parent Account</label>
+              <Combobox id="acc-parent"
+                className="select"
+                disabled={!canWrite}
+                value={draft.parentAccountId ?? ''}
+                onChange={(e) => patch({ parentAccountId: e.target.value })}
+              >
+                <option value="">None</option>
+                {parentChoices(accounts, account.id).map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
+                ))}
+              </Combobox>
+            </div>
             {account.cjtContact && (
               <div className="form-group">
                 <label htmlFor="acc-cjt-contact">CJT Contact</label>
@@ -199,6 +219,9 @@ export function AccountSummaryTab({ account, draft, patch, canWrite, canBulkEdit
         </div>
       </div>
 
+      <AccountGroupCard accountId={account.id} />
+      </div>
+
       {/* Column 2: Activities, then Timeline & Attachments */}
       <div>
       <ActivitiesCard key={account.id} accountId={account.id} canWrite={canWrite} />
@@ -229,6 +252,7 @@ export function AccountSummaryTab({ account, draft, patch, canWrite, canBulkEdit
           onAdd={onAddContact}
           onEdit={onEditContact}
         />
+        <ContactOrgTree contacts={contacts.filter((c) => c.accountId === account.id)} onEdit={onEditContact} />
       </div>
     </div>
   );
