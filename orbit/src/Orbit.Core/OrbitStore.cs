@@ -1006,7 +1006,7 @@ public class OrbitStore
         DateTime day = TimeZoneInfo.ConvertTimeFromUtc(when, Uk).Date;
         string today = day.ToString("yyyy-MM-dd");
         var days = (all.TryGetValue(name, out had) ? ((IEnumerable)had).OfType<Dictionary<string, object>>() : new Dictionary<string, object>[0]).Where(d => Str(d, "d") != today).ToList();
-        days.Add(new Dictionary<string, object> { { "d", today }, { "s", score } });
+        var entry = new Dictionary<string, object> { { "d", today }, { "s", score } }; Reasons(entry, days.LastOrDefault(), health); days.Add(entry);
         if (days.Count > HistoryDays) days = days.Skip(days.Count - HistoryDays).ToList();
         all[name] = days;
         // The last score saved on or before a day, or null if history starts after it
@@ -1014,6 +1014,23 @@ public class OrbitStore
         object week = at(day.AddDays(-6));
         if (week != null) health["trend"] = (int)score - (int)week;
         health["past"] = new Dictionary<string, object> { { "week", at(day.AddDays(-(((int)day.DayOfWeek + 6) % 7) - 1)) }, { "month", at(new DateTime(day.Year, day.Month, 1).AddDays(-1)) } };
+    }
+
+    // What moved the score (#546). day.p is each part's points that day, { coverage: 30, arriving: 10, ... } (null when it wasn't measured), and day.n the note
+    // of each part whose points changed since before (the day before), so How it got here can say which part moved it, from what to what, and why.
+    // Always the standard rules, like day.s: a customer's own target would look like a change at the customer. KEEP IN STEP: trailWhy in trail.js
+    public static void Reasons(Dictionary<string, object> day, Dictionary<string, object> before, Dictionary<string, object> health)
+    {
+        var parts = Json.List(TechHealth.Rescore(health, null), "parts"); if (parts.Count == 0) return;
+        var had = before == null ? null : Json.Dict(before, "p"); var p = new Dictionary<string, object>(); var n = new Dictionary<string, object>();
+        Func<object, double?> pts = o => o is IConvertible ? Convert.ToDouble(o, CultureInfo.InvariantCulture) : (double?)null;
+        foreach (var x in parts)
+        {
+            string k = Json.Str(x, "key"); object got, was; if (k == "") continue;
+            x.TryGetValue("got", out got); p[k] = got;
+            if (had == null || !had.TryGetValue(k, out was) || pts(was) != pts(got)) n[k] = Json.Str(x, "note");
+        }
+        day["p"] = p; if (n.Count > 0) day["n"] = n;
     }
 
     // One list from the saved data, made if it isn't there yet. That's why a new list needs no change to old files

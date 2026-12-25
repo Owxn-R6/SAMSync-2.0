@@ -15,7 +15,7 @@ function trailDays(c, hist = custView().hist || []) {
   const x = c.th, today = ukDate.format(new Date()), l = hist.filter((h) => h && /^\d{4}-\d\d-\d\d$/.test(h.d) && Number.isFinite(h.s) && h.d < today);
   if (x.samplePast && !l.length) return madeUp(x, today);
   const now = hist.find((h) => h && h.d === today && Number.isFinite(h.s));
-  return ownRules(x) ? l.concat(now ? { d: today, s: now.s } : l.length ? { d: today, s: l[l.length - 1].s } : []) : l.concat({ d: today, s: x.score });
+  return ownRules(x) ? l.concat(now ? { ...now, d: today } : l.length ? { d: today, s: l[l.length - 1].s } : []) : l.concat({ ...now, d: today, s: x.score });
 }
 // SAMPLE: a year for a demo customer, the same every time for the same name. It ends in the same week and month as samplePast (book-health.js), so the page never disagrees with itself
 const madeUp = (x, today) => madeUpLine(x.name, x.score, x.past.week, x.past.month, today);
@@ -67,11 +67,22 @@ document.addEventListener('pointerout', (e) => { const v = e.target.closest?.('.
 /* ---------- what happened ---------- */
 const MOVED = 3;   // a smaller change than this isn't news, unless it takes them into another colour
 // Each thing that happened: { d the day, t what, s a second line, c its colour }
-function trailMoves(l) {
+function trailMoves(l, parts) {
   const out = []; let last = l[0];   // the last score there was news about, so several small changes still add up to something
   l.slice(1).forEach((p, i) => { const was = Math.abs(p.s - l[i].s) >= MOVED ? l[i] : last, by = p.s - was.s, band = healthLvl(p.s); if (Math.abs(by) < MOVED && band === healthLvl(was.s)) return;
-    out.push({ d: p.d, t: `Score ${by > 0 ? 'up' : 'down'} ${Math.abs(by)}, from ${was.s} to ${p.s}`, s: band === healthLvl(was.s) ? '' : `Now ${BAND_WORD[band].toLowerCase()}`, c: col(band) }); last = p; });
+    out.push({ d: p.d, t: `Score ${by > 0 ? 'up' : 'down'} ${Math.abs(by)}, from ${was.s} to ${p.s}`, s: [band === healthLvl(was.s) ? '' : `Now ${BAND_WORD[band].toLowerCase()}`, trailWhy(l, l.indexOf(was), i + 1, parts)].filter(Boolean).join('. '), c: col(band) }); last = p; });
   return out;
+}
+// What moved the score between two days (#546): each part whose points changed, from what to what, biggest first, with the newest note ORBIT saved for it on the way.
+// Days saved before 25 Dec 2026 have no points (p), so they say nothing. parts: today's, for their names. KEEP IN STEP: Reasons in OrbitStore.cs
+function trailWhy(l, a, b, parts = []) {
+  const from = l[a].p, to = l[b].p; if (!from || !to) return '';
+  const pt = (v) => (v == null ? 'not measured' : `${+v}`), name = (k) => (parts.find((x) => x.key === k) || {}).name || k;
+  return Object.keys(to).filter((k) => k in from && from[k] !== to[k]).sort((m, n) => Math.abs((to[n] || 0) - (from[n] || 0)) - Math.abs((to[m] || 0) - (from[m] || 0))).map((k) => {
+    let note = ''; for (let i = b; i > a && !note; i--) note = (l[i].n || {})[k] || '';
+    const max = (parts.find((x) => x.key === k) || {}).max;
+    return `${name(k)} ${pt(from[k])} → ${pt(to[k])}${max ? ` of ${max}` : ''} points${note ? `: ${note}` : ''}`;
+  }).join('; ');
 }
 // SAMPLE: what happened at the made-up customer: [days ago, what, a second line, where it came from]
 const TOLD = { 'Contoso Ltd': [[0, 'Customer replied on INC0019252', '“We restarted the service but the connector still isn\'t reporting.”', 'ServiceNow'], [0, 'Flexera case #03518455 updated', 'Renewal keys request, waiting on our reply', 'Flexera'], [1, 'Case INC0019252 raised', 'Connector sync failing', 'ServiceNow'],
@@ -79,7 +90,7 @@ const TOLD = { 'Contoso Ltd': [[0, 'Customer replied on INC0019252', '“We rest
 function trailStory(c, l) {
   const day = (t) => ukDate.format(new Date(t)), n = dayNo(day(Date.now())), cases = raisedFor(c.n).flatMap((k) => [k.raisedAt && { d: day(k.raisedAt), t: `Case ${k.number} raised`, s: k.title, c: SC.ServiceNow }, k.closedAt && { d: day(k.closedAt), t: `Case ${k.number} closed`, s: k.check === 'fixed' ? 'The problem has gone' : k.check === 'still' ? 'The problem is still there' : '', c: SC.ServiceNow }]).filter(Boolean);
   const told = CUST.includes(c) ? (TOLD[c.n] || []).map(([ago, t, s, src]) => ({ d: dayOn(n - ago), t, s, c: SC[src] })) : [];
-  return { all: told.concat(cases, l.length > 1 ? trailMoves(l) : []).sort((a, b) => (a.d < b.d ? 1 : a.d > b.d ? -1 : 0)), sample: !!told.length || !!(c.th && c.th.samplePast && l.length > 1) };
+  return { all: told.concat(cases, l.length > 1 ? trailMoves(l, c.th && c.th.parts) : []).sort((a, b) => (a.d < b.d ? 1 : a.d > b.d ? -1 : 0)), sample: !!told.length || !!(c.th && c.th.samplePast && l.length > 1) };
 }
 function storyCard(c, l) {
   const { all, sample } = trailStory(c, l), show = custView().told ? all : few(all), today = ukDate.format(new Date()); if (!all.length) return '';
