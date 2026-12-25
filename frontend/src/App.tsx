@@ -10,6 +10,7 @@ const LoginPage = lazy(() => import('./pages/LoginPage').then((m) => ({ default:
 const AuthenticatedApp = lazy(() => loadAuthenticatedApp());
 const SetPasswordPage = lazy(() => import('./pages/SetPasswordPage').then((m) => ({ default: m.SetPasswordPage })));
 const UnsubscribePage = lazy(() => import('./pages/UnsubscribePage').then((m) => ({ default: m.UnsubscribePage })));
+const ImpersonatePage = lazy(() => import('./pages/ImpersonatePage').then((m) => ({ default: m.ImpersonatePage })));
 
 function readHadSessionHint(): boolean {
   try {
@@ -91,6 +92,17 @@ export const App: React.FC = () => {
       <ThemeProvider>
         <Suspense fallback={<AuthLoadingSkeleton />}>
           <SetPasswordPage />
+        </Suspense>
+      </ThemeProvider>
+    );
+  }
+
+  // The admin console's impersonation link, which signs this browser in as the chosen user
+  if (window.location.pathname === '/impersonate') {
+    return (
+      <ThemeProvider>
+        <Suspense fallback={<AuthLoadingSkeleton />}>
+          <ImpersonatePage />
         </Suspense>
       </ThemeProvider>
     );

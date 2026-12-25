@@ -29,6 +29,35 @@ public sealed class SamSyncApiTests(WebApplicationFactory<Program> factory) : IC
     }
 
     [Fact]
+    public async Task Health_tells_a_signed_out_caller_only_that_it_answers()
+    {
+        // Demo mode signs every request in, so this calls the controller with no user, as production sees a signed-out browser.
+        var controller = new SamSync.Api.Controllers.HealthController(new InMemorySamSyncRepository(new InMemoryStore()),
+            new Microsoft.Extensions.Configuration.ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ADMIN_CONSOLE_URL"] = "https://admin.example.test",
+                ["ORBIT_SITE_URL"] = "https://orbit.example.test",
+            }).Build())
+        {
+            ControllerContext = new Microsoft.AspNetCore.Mvc.ControllerContext { HttpContext = new Microsoft.AspNetCore.Http.DefaultHttpContext() },
+        };
+
+        var ok = Assert.IsType<Microsoft.AspNetCore.Mvc.OkObjectResult>(await controller.Get(CancellationToken.None));
+        var body = System.Text.Json.JsonSerializer.SerializeToNode(ok.Value)!.AsObject();
+        Assert.Equal(["status"], body.Select(p => p.Key));
+    }
+
+    [Fact]
+    public async Task Impersonation_handoff_takes_the_token_in_a_post_body_not_the_address()
+    {
+        var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Requested-With", "SamSync");
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, (await client.GetAsync("/api/auth/impersonate/consume?token=x")).StatusCode);
+        // Demo mode has no handoffs to claim, so it just says done; the live path is covered by the token tests.
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsJsonAsync("/api/auth/impersonate/consume", new { token = "x" })).StatusCode);
+    }
+
+    [Fact]
     public async Task ConnectorData_returns_empty_paged_result_in_demo_mode_and_clamps_paging()
     {
         var client = factory.CreateClient();
