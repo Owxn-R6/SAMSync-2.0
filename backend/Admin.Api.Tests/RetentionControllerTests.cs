@@ -23,7 +23,22 @@ public sealed class RetentionControllerTests
 
     private static int Status(IActionResult r) => r switch { ObjectResult o => o.StatusCode ?? 200, FileContentResult => 200, _ => 0 };
 
-    private static RetentionController Api(PlatformDbContext db) => new(new ServiceCollection().AddSingleton(db).BuildServiceProvider())
+    /// <summary>Records what it was asked to delete; anything with "fail" in it throws, as storage might.</summary>
+    private sealed class Files : SamSyncOrbit.Documents.IDocumentBlobStore
+    {
+        public List<string> Deleted { get; } = [];
+        public Task<string> UploadPdfAsync(string blobPath, byte[] pdfBytes, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<byte[]?> DownloadPdfAsync(string blobUriOrPath, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<bool> DeletePdfAsync(string blobUriOrPath, CancellationToken ct = default)
+        {
+            if (blobUriOrPath.Contains("fail")) throw new InvalidOperationException("storage said no");
+            Deleted.Add(blobUriOrPath);
+            return Task.FromResult(true);
+        }
+    }
+
+    private static RetentionController Api(PlatformDbContext db, Files? files = null) => new(new ServiceCollection().AddSingleton(db)
+        .AddSingleton<SamSyncOrbit.Documents.IDocumentBlobStore>(files ?? new Files()).BuildServiceProvider())
     {
         ControllerContext = new ControllerContext
         {
@@ -47,11 +62,13 @@ public sealed class RetentionControllerTests
             await Execute(connection, "CREATE SCHEMA IF NOT EXISTS orbit; CREATE TABLE orbit.account_metrics_daily (id uuid PRIMARY KEY, account_id uuid, metric_date date, source_platform text)");
             db.Users.AddRange(
                 new SharedUser { Id = Me, FullName = "Me Admin", Email = "me@example.test", AppRole = "Admin" },
-                new SharedUser { Id = OtherAdmin, FullName = "Other Admin", Email = "other@example.test", AppRole = "Admin" },
-                new SharedUser { Id = Leaver, FullName = "Lea Leaver", Email = "lea@example.test", AppRole = "Consultant", IsActive = false, ArchivedAt = DateTimeOffset.UtcNow.AddYears(-2) });
+                new SharedUser { Id = OtherAdmin, FullName = "Other Admin", Email = "other@example.test", AppRole = "Admin", SignatureBlobUri = "signatures/fail.png" },
+                new SharedUser { Id = Leaver, FullName = "Lea Leaver", Email = "lea@example.test", AppRole = "Consultant", IsActive = false, ArchivedAt = DateTimeOffset.UtcNow.AddYears(-2),
+                    SignatureBlobUri = "https://example.blob.core.windows.net/generated-files/signatures/lea.png" });
             db.LocalCredentials.Add(new SharedLocalCredential { UserId = Leaver, PasswordHash = "hash" });
             await db.SaveChangesAsync();
-            var api = Api(db);
+            var files = new Files();
+            var api = Api(db, files);
 
             // Every data set is off, with its default period
             var settings = JsonSerializer.SerializeToElement(Assert.IsType<OkObjectResult>(await api.Get(default)).Value, JsonSerializerOptions.Web);
@@ -90,6 +107,13 @@ public sealed class RetentionControllerTests
             var gone = await db.Users.AsNoTracking().SingleAsync(u => u.Id == Leaver);
             Assert.Equal((Retention.FormerStaff, $"former-staff-{Leaver}@removed.invalid", false), (gone.FullName, gone.Email, gone.IsActive));
             Assert.False(await db.LocalCredentials.AnyAsync(l => l.UserId == Leaver));
+            // The signature file goes too; one storage refuses is only logged, and the audit row has the count, never the address
+            Assert.Equal(["https://example.blob.core.windows.net/generated-files/signatures/lea.png"], files.Deleted);
+            Assert.Null(gone.SignatureBlobUri);
+            Assert.Null((await db.Users.AsNoTracking().SingleAsync(u => u.Id == OtherAdmin)).SignatureBlobUri);
+            var diffs = await db.AuditLogs.AsNoTracking().Where(a => a.Action == "UserAnonymised").OrderBy(a => a.OccurredAt).Select(a => a.DiffJson).ToListAsync();
+            Assert.Equal([1, 0], diffs.Select(d => JsonDocument.Parse(d).RootElement.GetProperty("signatureFilesDeleted").GetInt32()));
+            Assert.All(diffs, d => Assert.DoesNotContain("signatures/", d));
             var audit = await db.AuditLogs.AsNoTracking().Where(a => a.Action == "UserAnonymised" || a.Action == "PersonalDataExported").Select(a => a.DiffJson).ToListAsync();
             Assert.Equal(3, audit.Count);
             Assert.All(audit, d => Assert.DoesNotContain("lea@example", d));

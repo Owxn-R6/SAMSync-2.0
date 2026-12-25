@@ -21,7 +21,8 @@ param(
 )
 
 # Issue #141: sets up AI case summaries in the EXISTING dev environment without a Bicep redeploy.
-#   1. An Azure OpenAI account that only accepts Entra sign-in (no keys), and one model deployment.
+#   1. An Azure OpenAI account that only accepts Entra sign-in (no keys), with its audit logs going to the
+#      environment's Log Analytics workspace, and one model deployment.
 #   2. Lets the automation engine's managed identity (mi-auto-engine-<env>) call it.
 #   3. Points the automation engine at it (AzureOpenAI__Endpoint, AzureOpenAI__Deployment, AZURE_CLIENT_ID).
 #   4. A monthly budget on the resource group, emailing at 80% and 100%.
@@ -54,6 +55,20 @@ if (-not $accountId) { throw "Azure OpenAI account $AccountName wasn't found aft
 # Entra sign-in only: the account's keys stop working.
 az resource update --ids $accountId --set properties.disableLocalAuth=true --only-show-errors -o none
 if ($LASTEXITCODE -ne 0) { throw "Couldn't turn off key sign-in on $AccountName." }
+# Who called the account and when (Audit logs), kept in the environment's existing Log Analytics workspace (log-*-<env>).
+$workspaceId = az monitor log-analytics workspace list -g $ResourceGroupName --query "[?starts_with(name, 'log-') && ends_with(name, '-$EnvironmentName')].id | [0]" -o tsv
+if (-not $workspaceId) { throw "No Log Analytics workspace (log-*-$EnvironmentName) found in $ResourceGroupName." }
+# Creating it again with the same name updates it, so this is safe to rerun. The JSON goes in a temp file because az
+# on Windows re-reads its arguments through cmd.exe, which mangles the quotes.
+$logsFile = New-TemporaryFile
+try {
+    Set-Content -Path $logsFile -Value '[{"category":"Audit","enabled":true}]' -Encoding ascii
+    az monitor diagnostic-settings create -n audit-logs --resource $accountId --workspace $workspaceId `
+        --logs "@$logsFile" --only-show-errors -o none
+    if ($LASTEXITCODE -ne 0) { throw "Couldn't send $AccountName's audit logs to Log Analytics." }
+} finally {
+    Remove-Item $logsFile -Force
+}
 $endpoint = (az cognitiveservices account show -n $AccountName -g $ResourceGroupName --query properties.endpoint -o tsv).TrimEnd('/')
 
 $existing = az cognitiveservices account deployment list -n $AccountName -g $ResourceGroupName --query "[?name=='$Model'].name" -o tsv
