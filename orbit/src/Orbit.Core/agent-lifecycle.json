@@ -1,13 +1,32 @@
 {
-  "_about": "Snow Inventory Agent support dates, from Flexera's announcements. Edit this file when Flexera announces new dates: ORBIT reads it on every run.",
-  "checked": "2026-12-11",
+  "_about": "Snow Inventory Agent support dates, the newest agent each operating system can run, and every Snow Extender release, from Flexera's own pages. Edit this file when Flexera announces something new: ORBIT reads it on every run.",
+  "checked": "2026-12-25",
   "source": "https://community.flexera.com/s/feed/0D5PL00000pW3dz0AC",
   "lines": [
-    { "major": 26, "name": "26.x", "status": "Supported", "note": "The current agent line (26.1 released June 2026)." },
+    { "major": 26, "name": "26.x", "status": "Supported", "note": "The current agent line (26.2 released December 2026)." },
     { "major": 7,  "name": "7.x",  "status": "Supported", "note": "The previous line. No end date announced yet.",
       "unix": { "endOfLife": "2026-09-30", "endOfSupport": "2026-12-31", "note": "Unix agent 7.x reached end of life on 30 Sep 2026." } },
     { "major": 6,  "name": "6.x",  "endOfLife": "2026-09-30", "endOfSupport": "2026-12-31", "note": "Windows, macOS and Linux agent 6.x reached end of life on 30 Sep 2026." },
     { "major": 0,  "name": "5.x and older", "status": "Unsupported", "note": "Out of support for years." }
   ],
-  "warnDays": 180
+  "warnDays": 180,
+
+  "latestAgent": "26.2",
+  "_olderSystems": "The last agent made for systems Flexera no longer supports. A system that isn't here can run the newest. An empty agent means Flexera lists none for it. Source: https://docs.flexera.com/snow-inventory-agents/compatibility-matrix, the Legacy tables",
+  "olderSystems": [
+    { "name": "Windows XP", "agent": "" }, { "name": "Windows Vista", "agent": "" }, { "name": "Windows 7", "agent": "7.5" }, { "name": "Windows 8", "agent": "7.5" },
+    { "name": "Windows Server 2003", "agent": "" }, { "name": "Windows Server 2008", "agent": "" }, { "name": "Windows Server 2008 R2", "agent": "7.5" }, { "name": "Windows Server 2012", "agent": "7.5" },
+    { "name": "macOS 10", "agent": "" }, { "name": "macOS 10.15", "agent": "7.3" }, { "name": "macOS 11", "agent": "7.3" }, { "name": "macOS 12", "agent": "7.3" },
+    { "name": "AIX 7.1", "agent": "8.3" }, { "name": "HP-UX", "agent": "8.3" },
+    { "name": "Red Hat 6", "agent": "7.4" }, { "name": "Oracle Linux 6", "agent": "7.4" }, { "name": "CentOS 6", "agent": "7.4" }, { "name": "CentOS 7", "agent": "7.4" }, { "name": "CentOS 8", "agent": "7.4" },
+    { "name": "Debian 8", "agent": "7.4" }, { "name": "Debian 9", "agent": "7.4" }, { "name": "Debian 10", "agent": "7.4" },
+    { "name": "SUSE 12.3", "agent": "7.4" }, { "name": "SUSE 12.4", "agent": "7.4" }, { "name": "SUSE 15.1", "agent": "7.4" }, { "name": "SUSE 15.2", "agent": "7.4" },
+    { "name": "Ubuntu 14", "agent": "7.4" }, { "name": "Ubuntu 15", "agent": "7.4" }, { "name": "Ubuntu 16.10", "agent": "7.4" }, { "name": "Ubuntu 17", "agent": "7.4" }, { "name": "Ubuntu 18.10", "agent": "7.4" },
+    { "name": "Ubuntu 19", "agent": "7.4" }, { "name": "Ubuntu 20.10", "agent": "7.4" }, { "name": "Ubuntu 21", "agent": "7.4" }, { "name": "Ubuntu 22.10", "agent": "7.4" }, { "name": "Ubuntu 23", "agent": "7.4" }
+  ],
+
+  "_extenderReleases": "Every Snow Extender release, newest first, so how far behind one is doesn't depend on which releases other customers happen to be on. Source: Flexera's Snow Extender release notes",
+  "extenderReleases": [
+    { "release": "26.2", "day": "2026-09-21" }, { "release": "26.1", "day": "2026-03-31" }, { "release": "2.8", "day": "2025-12-18" }, { "release": "2.7", "day": "2025-10-22" }, { "release": "2.6", "day": "2025-03-05" }, { "release": "2.5", "day": "2024-11-06" }
+  ]
 }
