@@ -20,6 +20,9 @@ public sealed class HealthController(ISamSyncRepository repo, IConfiguration con
     [HttpGet]
     public async Task<IActionResult> Get(CancellationToken ct)
     {
+        // Signed-out callers (the sign-in page, probes, connection checks) only need to know it answers.
+        // Every page that uses the rest is behind sign-in.
+        if (User.Identity?.IsAuthenticated != true) return Ok(new { status = "healthy" });
         var (mode, dbOk) = await repo.GetHealthAsync(ct);
         var adminConsoleUrl = configuration["ADMIN_CONSOLE_URL"]?.Trim().TrimEnd('/');
         // Where ORBIT is, for the switcher on SAMSync's logo. Only a whole https address is passed on
