@@ -52,7 +52,7 @@ public sealed class AppLoginGrantsTests
         ["app_samsync_api"] =
         [
             ("shared.users", "SIUD"), ("shared.local_credentials", "SIUD"), ("shared.access_requests", "SIU"), ("shared.accounts", "SIUD"),
-            ("shared.account_managers", "S"),
+            ("shared.account_managers", "S"), ("samsync.itxm_specialists", "S"),
             ("shared.contacts", "SIUD"), ("shared.cases", "SIUD"), ("shared.timeline_notes", "SIU"), ("shared.audit_log", "SI"),
             ("shared.products", "SIUD"), ("shared.account_products", "SIU"), ("shared.account_renewals", "SIU"),
             ("shared.renewal_products", "SIUD"), ("shared.case_summaries", "SIU"), ("shared.vendor_case_links", "SID"), ("shared.vendor_release_notes", "SIU"),
@@ -75,7 +75,7 @@ public sealed class AppLoginGrantsTests
         ["app_admin_api"] =
         [
             ("shared.users", "SIUD"), ("shared.local_credentials", "SIUD"), ("shared.access_requests", "SIU"), ("shared.accounts", "SIU"),
-            ("shared.account_managers", "S"), ("shared.merge_account_managers", "X"),
+            ("shared.account_managers", "S"), ("shared.merge_account_managers", "X"), ("samsync.itxm_specialists", "S"),
             ("shared.contacts", "SIU"), ("shared.platform_connections", "SIUD"), ("shared.connection_datasets", "SIUD"),
             ("shared.connector_records", "S"), ("shared.document_assets", "SIUD"), ("shared.document_themes", "SIUD"),
             ("shared.document_section_blocks", "SIUD"), ("shared.document_templates", "SIUD"), ("shared.document_snapshots", "S"),
@@ -87,7 +87,8 @@ public sealed class AppLoginGrantsTests
             ("platform.outbound_sync_jobs", "SIU"), ("platform.outbox_events", "SI"), ("platform.app_events", "I"),
             ("platform.automation_rules", "S"), ("platform.automation_job_runs", "S"), ("platform.sync_watermarks", "S"),
             ("platform.connector_test_logs", "S"), ("platform.generated_files", "S"),
-            ("samsync.consultancy_projects", "SIU"), ("samsync.account_profiles", "S"), ("samsync.lookup_catalog", "S"),
+            ("samsync.consultancy_projects", "SIU"), ("samsync.lookup_catalog", "S"),
+            ("samsync.account_profiles", "S I(itxm_specialist) U(itxm_specialist,itxm_specialist_user_id,itxm_specialist_lookup_id)"),
             ("samsync.consultancy_tasks", "S"), ("samsync.document_recommendations", "S"), ("samsync.master_servers", "S"),
             ("samsync.documents", "S"), ("samsync.calendar_schedule_rules", "S"),
             ("orbit.platform_checks", "S"), ("orbit.signals", "S"), ("orbit.account_metrics_daily", "S"),

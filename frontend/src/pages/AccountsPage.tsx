@@ -148,8 +148,7 @@ export const AccountsPage: React.FC = () => {
         isHotCustomer: newHot,
         hotReason: newHot ? newHotReason.trim() : undefined,
         hotEscalationLevel: undefined,
-        // The people fields must be picked from the Intelligence Analyst and ITXM Specialist lists,
-        // so a new account starts with them empty and they're set on the account's Intelligence tab.
+        // A new account starts with its people empty; they're set on the account once it exists.
         samSupportOwner: '',
         intelligenceAnalyst: '',
         l3Escalation: '',

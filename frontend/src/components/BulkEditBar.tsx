@@ -83,9 +83,10 @@ export function BulkEditBar({ recordType, noun, shownIds, selected, onSelect }: 
         <>
           <strong>{selected.size} selected</strong>
           {fields.map((f) =>
-            f.key === 'accountManager' ? (
+            f.names ? (
               <AccountManagerInput
                 key={f.key}
+                namesUrl={f.names}
                 aria-label={f.label}
                 placeholder={`${f.label}: no change`}
                 value={values[f.key] ?? ''}

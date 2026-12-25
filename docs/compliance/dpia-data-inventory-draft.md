@@ -17,6 +17,7 @@ PostgreSQL unless stated. Retention figures are **suggestions to discuss**, not 
 | Access requests | `shared.access_requests` | Name, email, team, justification | 12 months after decision |
 | Customer contacts | `shared.contacts` | Name, email, job role, permission, portal username, last activity, stakeholder role and influence | While the customer is active, plus 2 years |
 | Account manager names | `shared.account_managers` (and `shared.accounts`) | Names of account managers, mostly people outside the platform | While a customer that isn't archived uses the name |
+| ITXM specialist names | `samsync.account_profiles.itxm_specialist` (listed by the view `samsync.itxm_specialists`) | Names of ITXM specialists, who may not be platform users | While a customer that isn't archived uses the name |
 | Contact import log | Inside the healthcheck document (`samsync.documents`, `assessment_metrics_json` key `contactImports`) | None expected: import name, file name, status and record counts only, no contact rows | With the document |
 | Cases | `shared.cases` | Contact and assignee links; free text in description and close notes (may hold anything, including sensitive details) | 6 years after closure, or as contracts require |
 | Notes, activities, attachments | `shared.timeline_notes`, `samsync.account_activities` (attachments are inside the database) | Free text, names, files | With the parent record |

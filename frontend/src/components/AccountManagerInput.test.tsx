@@ -49,3 +49,13 @@ describe('AccountManagerInput', () => {
     expect(suggested()).toEqual([]);
   });
 });
+
+describe('AccountManagerInput for ITXM Specialist', () => {
+  it('reads the names from the address it is given', async () => {
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    await act(async () => root.render(<AccountManagerInput value="" onChange={() => undefined} namesUrl="/accounts/itxm-specialists" />));
+    expect(fetchWithFallback).toHaveBeenLastCalledWith('/accounts/itxm-specialists', 'Consultant', []);
+    act(() => root.unmount());
+  });
+});

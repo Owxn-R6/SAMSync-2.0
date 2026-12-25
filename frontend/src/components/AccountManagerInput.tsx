@@ -11,21 +11,23 @@ interface Props {
   disabled?: boolean;
   placeholder?: string;
   'aria-label'?: string;
+  /** Where the names in use come from. ITXM Specialist works the same way (issue #535). */
+  namesUrl?: string;
 }
 
 /** Issue #489: Account Manager as a type-ahead of the names already in use, close matches included. Any new name is allowed. */
-export function AccountManagerInput({ id, value, onChange, disabled, placeholder, 'aria-label': ariaLabel }: Props) {
+export function AccountManagerInput({ id, value, onChange, disabled, placeholder, 'aria-label': ariaLabel, namesUrl = '/accounts/account-managers' }: Props) {
   const { role } = useRole();
   const [names, setNames] = useState<string[]>([]);
   useEffect(() => {
     let cancelled = false;
-    void fetchWithFallback<string[]>('/accounts/account-managers', role, [])
+    void fetchWithFallback<string[]>(namesUrl, role, [])
       .then((res) => !cancelled && setNames(res.data))
       .catch(() => undefined);
     return () => {
       cancelled = true;
     };
-  }, [role]);
+  }, [role, namesUrl]);
   const suggestions = suggestAccountManagers(names, value);
   return (
     <Combobox id={id} className="input" allowFreeText filtered disabled={disabled} placeholder={placeholder} aria-label={ariaLabel}

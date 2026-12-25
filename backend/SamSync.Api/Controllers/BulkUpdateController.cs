@@ -28,7 +28,7 @@ public sealed class BulkUpdateController(ISamSyncRepository repo) : ControllerBa
     /// <summary>The fields each record type can change in bulk, by their JSON names. KEEP IN STEP with frontend/src/data/bulkFields.ts.</summary>
     public static readonly IReadOnlyDictionary<string, string[]> AllowedFields = new Dictionary<string, string[]>
     {
-        ["accounts"] = ["platform", "platformLocation", "billingSchedule", "managedServiceType", "accountManager"],
+        ["accounts"] = ["platform", "platformLocation", "billingSchedule", "managedServiceType", "accountManager", "itxmSpecialist"],
         ["contacts"] = ["accountPermission", "stakeholderRole", "influence"],
         ["consultancy"] = ["status", "workType", "chargeable", "invoiced"],
         ["cases"] = ["state", "priority", "assignedUserId"],
