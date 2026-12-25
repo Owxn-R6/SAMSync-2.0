@@ -133,7 +133,7 @@ export const SavingsLedgerCard: React.FC<{ accountId: string }> = ({ accountId }
     () =>
       apiJson<Ledger>(`/account-savings/${encodeURIComponent(accountId)}`, role)
         .then((l) => {
-          setLedger(l);
+          setLedger(l?.totals && Array.isArray(l.items) ? l : null);
           setError('');
         })
         .catch(() => setError("Couldn't load the savings ledger.")),
@@ -149,7 +149,7 @@ export const SavingsLedgerCard: React.FC<{ accountId: string }> = ({ accountId }
     setSaving(true);
     try {
       const result = await work();
-      if (result) setLedger(result);
+      if (result?.totals) setLedger(result);
       else await load();
       setError('');
       showToast(done);
@@ -343,7 +343,8 @@ export const SavingsSummaryCard: React.FC = () => {
     if (!allowed) return;
     let live = true;
     apiJson<Summary>('/account-savings/summary', role)
-      .then((s) => live && setSummary(s))
+      // Anything without totals (an old API, a stand-in) shows nothing rather than breaking the page
+      .then((s) => live && setSummary(s?.totals && Array.isArray(s.accounts) ? s : null))
       .catch(() => live && setSummary(null)); // the rest of the page still works
     return () => {
       live = false;
