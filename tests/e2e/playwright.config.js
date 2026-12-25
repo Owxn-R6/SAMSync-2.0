@@ -46,7 +46,7 @@ export default defineConfig({
   projects: [
     { name: 'samsync-sign-in', testMatch: 'samsync.setup.js', use: { baseURL: samsync } },
     { name: 'admin-sign-in', testMatch: 'admin.setup.js', use: { baseURL: admin } },
-    { name: 'samsync', testMatch: 'samsync.spec.js', dependencies: ['samsync-sign-in'], use: { baseURL: samsync, storageState: '.auth/samsync.json' } },
-    { name: 'admin', testMatch: 'admin.spec.js', dependencies: ['admin-sign-in'], use: { baseURL: admin, storageState: '.auth/admin.json' } },
+    { name: 'samsync', testMatch: ['samsync.spec.js', 'samsync.a11y.js'], dependencies: ['samsync-sign-in'], use: { baseURL: samsync, storageState: '.auth/samsync.json' } },
+    { name: 'admin', testMatch: ['admin.spec.js', 'admin.a11y.js'], dependencies: ['admin-sign-in'], use: { baseURL: admin, storageState: '.auth/admin.json' } },
   ],
 });

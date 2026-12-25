@@ -230,6 +230,22 @@ body,
   color: #ffffff;
 }
 
+/* Hidden until a keyboard user tabs to it (WCAG 2.4.1) */
+.skip-link {
+  position: absolute;
+  left: -999px;
+  z-index: 1000;
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.skip-link:focus {
+  left: 8px;
+  top: 8px;
+}
+
 .page-content {
   padding: 24px;
   max-width: 1440px;

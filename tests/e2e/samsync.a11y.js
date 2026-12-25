@@ -1,0 +1,51 @@
+import { expect, test } from './fixtures.js';
+import { expectAccessible, themes, useTheme } from './a11y.js';
+
+const h1 = (page) => page.getByRole('heading', { level: 1 });
+
+for (const theme of themes) {
+  test.describe(`${theme} theme`, () => {
+    test.beforeEach(({ page }) => useTheme(page, theme));
+
+    for (const path of ['/', '/accounts', '/hot', '/calendar', '/consultancy', '/tasks', '/documents', '/reporting', '/cases', '/problems', '/releases', '/data-quality']) {
+      test(`${path} has no serious accessibility problems`, async ({ page, watch }) => {
+        await page.goto(path);
+        await expect(h1(page)).toBeVisible();
+        await watch();
+        await expectAccessible(page);
+      });
+    }
+
+    for (const list of ['/accounts', '/cases']) {
+      test(`a record from ${list} has no serious accessibility problems`, async ({ page, watch }) => {
+        await page.goto(list);
+        await page.locator(`table a[href^="${list}/"]`).first().click();
+        await expect(page.locator('.record-command-bar')).toBeVisible();
+        await watch();
+        await expectAccessible(page);
+      });
+    }
+
+    test('the search dialog has no serious accessibility problems', async ({ page, watch }) => {
+      await page.goto('/accounts');
+      await expect(h1(page)).toBeVisible();
+      await watch();
+      await page.keyboard.press('Control+k');
+      const dialog = page.getByRole('dialog');
+      await expect(dialog).toBeVisible();
+      await expectAccessible(page, '.cmdk-modal');
+      // Escape closes it and focus goes back to the page
+      await page.keyboard.press('Escape');
+      await expect(dialog).toHaveCount(0);
+    });
+  });
+}
+
+test('the page title follows the page', async ({ page, watch }) => {
+  await page.goto('/accounts');
+  await expect(h1(page)).toBeVisible();
+  await expect(page).toHaveTitle(/^Accounts/);
+  await page.getByRole('link', { name: 'Cases', exact: true }).click();
+  await expect(page).toHaveTitle(/^Cases/);
+  await watch();
+});
