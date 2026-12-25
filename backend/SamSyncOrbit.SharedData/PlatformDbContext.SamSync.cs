@@ -14,6 +14,7 @@ public sealed partial class PlatformDbContext
     public DbSet<SamAccountPlan> AccountPlans => Set<SamAccountPlan>();
     public DbSet<SamAccountPlanItem> AccountPlanItems => Set<SamAccountPlanItem>();
     public DbSet<SamAccountPlaybook> AccountPlaybooks => Set<SamAccountPlaybook>();
+    public DbSet<SamAccountSaving> AccountSavings => Set<SamAccountSaving>();
     public DbSet<SamLookupItem> LookupCatalog => Set<SamLookupItem>();
     public DbSet<SamAccountProfile> AccountProfiles => Set<SamAccountProfile>();
     public DbSet<SamHotCustomerPeriod> HotCustomerPeriods => Set<SamHotCustomerPeriod>();
@@ -46,6 +47,14 @@ public sealed partial class PlatformDbContext
         {
             e.ToTable("account_plan_items", "samsync");
             e.HasKey(x => x.Id);
+        });
+
+        modelBuilder.Entity<SamAccountSaving>(e =>
+        {
+            e.ToTable("account_savings", "samsync");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.PotentialValue).HasPrecision(12, 2);
+            e.Property(x => x.RealisedValue).HasPrecision(12, 2);
         });
 
         modelBuilder.Entity<SamAccountPlaybook>(e =>
