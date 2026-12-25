@@ -2,7 +2,7 @@
   "_about": "Demo customers for the fake Snow Atlas API. Fictional names only. Each one shows a different technical situation.",
   "latestExtender": "26.2.0",
   "tenants": [
-    { "tenant": "t-contoso", "licences": [ { "ref": "SA-CON-0001", "product": "Snow Atlas Platform", "quantity": 1500, "startedDaysAgo": 300, "endsInDays": 65 }, { "ref": "SA-CON-0002", "product": "Snow Atlas SaaS Management", "quantity": 800, "startedDaysAgo": 120, "endsInDays": 245 } ], "name": "Contoso Ltd", "clientId": "demo-contoso",
+    { "tenant": "t-contoso", "licences": [ { "ref": "SA-CON-0001", "product": "Snow Atlas Platform", "vendor": "Flexera", "application": "app-snow-atlas", "quantity": 1500, "inUse": 1240, "startedDaysAgo": 300, "endsInDays": 65 }, { "ref": "SA-CON-0002", "product": "Snow Atlas SaaS Management", "vendor": "Flexera", "application": "app-saas-management", "quantity": 800, "inUse": 850, "startedDaysAgo": 120, "endsInDays": 245 } ], "name": "Contoso Ltd", "clientId": "demo-contoso",
       "devices": 1240, "reportingPct": 64, "newestScanHours": 2, "old90": 38,
       "agents": { "26.1": 0.46, "7.5": 0.30, "7.4": 0.16, "7.2": 0.08 },
       "extenders": [ { "name": "CON-EXT-01", "status": "Running", "release": "26.2.0", "heartbeatHours": 0.4 } ],

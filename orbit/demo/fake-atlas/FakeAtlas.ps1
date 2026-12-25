@@ -100,7 +100,7 @@ while ($l.IsListening) {
     if (-not $e) { Send-Json $ctx @{ error = 'unauthorized' } 401; continue }
     $t = $e.t
     # Like the real one: an application registration can be missing a permission, and only answers for its own tenant
-    $need = $(if ($path -like '/api/sam/estate/*') { 'sam.computer.r' } elseif ($path -like '/idp/api/tenants/*') { 'id.applications.r' } elseif ($path -like '/api/appmanagement/*') { 'appmanagement.clients.r' } elseif ($path -like '/api/saas/*') { 'saas.connectors.r' } elseif ($path -like '/api/sam/containers/*') { 'sam.containers.health.r' })
+    $need = $(if ($path -like '/api/sam/estate/*') { 'sam.computer.r' } elseif ($path -like '/idp/api/tenants/*') { 'id.applications.r' } elseif ($path -like '/api/appmanagement/*') { 'appmanagement.clients.r' } elseif ($path -like '/api/saas/*') { 'saas.connectors.r' } elseif ($path -like '/api/sam/containers/*') { 'sam.containers.health.r' } elseif ($path -like '/api/sam/v1/*') { 'sam.license.r' })
     if ($need -and $need -in @($t.missing)) { Send-Json $ctx @{ error = 'forbidden' } 403; continue }
     if ($path -match '/tenants/([^/]+)/' -and [uri]::UnescapeDataString($Matches[1]) -ne $t.tenant) { Send-Json $ctx @{ error = 'not found' } 404; continue }
     if ($path -eq '/api/sam/estate/v1/computers') {
@@ -130,8 +130,14 @@ while ($l.IsListening) {
     }
     if ($path -eq '/api/sam/v1/licenses') {
       $li = @($t.licences | Where-Object { $_ } | ForEach-Object { [ordered]@{ id = $_.ref; productDescription = $_.product; sku = $_.ref; quantity = [int]$_.quantity; isSubscription = $true
-          subscriptionValidFrom = (& $iso $now.AddDays(-[double]$_.startedDaysAgo)); subscriptionValidTo = (& $iso $now.AddDays([double]$_.endsInDays)); status = 'Active' } })
+          subscriptionValidFrom = (& $iso $now.AddDays(-[double]$_.startedDaysAgo)); subscriptionValidTo = (& $iso $now.AddDays([double]$_.endsInDays)); status = 'Active'; vendor = $_.vendor; applicationId = $_.application } })
       Send-Json $ctx @{ items = $li; pagination = @{ page_number = 1; total_pages = 1 } }; continue
+    }
+    # Issue #548: an application's compliance summary from its licences (KEEP IN STEP with MadeUpAtlas.cs)
+    if ($path -match '^/api/sam/v1/compliance/summary/(.+)$') {
+      $app = [uri]::UnescapeDataString($Matches[1]); $mine = @($t.licences | Where-Object { $_ -and $_.application -eq $app })
+      $items = $(if ($mine.Count) { @([ordered]@{ applicationId = $app; licensesPurchased = [int]($mine | Measure-Object quantity -Sum).Sum; licenseRequirement = [int]($mine | Measure-Object inUse -Sum).Sum }) } else { @() })
+      Send-Json $ctx @{ items = $items }; continue
     }
     if ($path -match '^/api/sam/containers/health/v1/connectors/(.+)$') {
       $cid = [uri]::UnescapeDataString($Matches[1]); $c = $t.containers | Where-Object { "cid-$($_.name)" -eq $cid } | Select-Object -First 1

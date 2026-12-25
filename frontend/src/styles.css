@@ -3754,6 +3754,8 @@ table.data-table tbody tr:focus-within {
 }
 .atlas-lists h4 { margin: 0 0 6px; font-size: 13px; }
 .atlas-lists ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
+.atlas-licences { margin-top: 16px; }
+.atlas-licences h4 { margin: 0 0 6px; font-size: 13px; }
 .atlas-problems { color: var(--amber-fg); font-size: 13px; margin: 12px 0 0; }
 
 /* List and calendar pages: one slim row of small stats, so the data starts higher */

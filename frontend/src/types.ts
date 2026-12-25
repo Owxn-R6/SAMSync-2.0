@@ -933,6 +933,20 @@ export interface SnowAtlasSummary {
   status: 'ok' | 'no-connection' | 'no-reading' | 'unavailable';
   connection: { name: string; enabled: boolean; lastTestedAt: string | null; lastTestStatus: string | null } | null;
   reading: SnowAtlasReading | null;
+  /** Issue #548: each publisher's licence position, one point a day, oldest first. Missing from older APIs. */
+  licencePositions?: LicencePublisherTrend[];
+}
+
+export interface LicencePositionPoint {
+  date: string;
+  owned: number;
+  required: number | null;
+  shortfall: number | null;
+}
+
+export interface LicencePublisherTrend {
+  publisher: string;
+  points: LicencePositionPoint[];
 }
 
 // KEEP IN STEP with VendorReleasesController in backend/SamSync.Api/Controllers/VendorReleasesController.cs

@@ -1,6 +1,7 @@
 import React from 'react';
 import { Server } from 'lucide-react';
-import { SnowAtlasSummary } from '../types';
+import { LicencePublisherTrend, SnowAtlasSummary } from '../types';
+import { orbitDate } from './orbitIndicators';
 import { atlasTime, extenderHealth } from './snowAtlas';
 
 // The customer's latest Snow Atlas reading, as the automation engine stored it (GET /api/accounts/{id}/snow-atlas).
@@ -14,6 +15,72 @@ const Figure: React.FC<{ label: string; value: React.ReactNode; note?: React.Rea
     <span className="atlas-label">{label}</span>
     <strong className="atlas-value">{value}</strong>
     {note ? <span className="atlas-note">{note}</span> : null}
+  </div>
+);
+
+// Issue #548: owned and needed as two lines on one scale, so a gap opening up shows. The words beside it say the same.
+const LicenceSpark: React.FC<{ t: LicencePublisherTrend }> = ({ t }) => {
+  const pts = t.points;
+  if (pts.length < 2) return null;
+  const top = Math.max(1, ...pts.map((p) => Math.max(p.owned, p.required ?? 0)));
+  const line = (v: (p: (typeof pts)[number]) => number | null) =>
+    pts
+      .map((p, i) => [i, v(p)] as const)
+      .filter(([, y]) => y !== null)
+      .map(([i, y]) => `${(1 + (118 * i) / (pts.length - 1)).toFixed(1)},${(27 - (26 * (y as number)) / top).toFixed(1)}`)
+      .join(' ');
+  return (
+    <svg className="orbit-spark" aria-hidden="true" width="120" height="28" viewBox="0 0 120 28">
+      <polyline fill="none" stroke="currentColor" strokeWidth="1.5" points={line((p) => p.owned)} />
+      <polyline fill="none" stroke="var(--amber-fg)" strokeWidth="1.5" strokeDasharray="3 2" points={line((p) => p.required)} />
+    </svg>
+  );
+};
+
+/** "Shortfall up 12 since 1 Oct 2026" and the like, from the first and last day shown. */
+function licenceChange(t: LicencePublisherTrend): string {
+  const first = t.points[0];
+  const last = t.points[t.points.length - 1];
+  if (!first || !last || last.shortfall === null) return 'No compliance figures';
+  if (t.points.length < 2 || first.shortfall === null) return 'No trend yet';
+  const d = last.shortfall - first.shortfall;
+  const since = orbitDate(first.date) ?? first.date;
+  return d === 0 ? `No change since ${since}` : `Shortfall ${d > 0 ? 'up' : 'down'} ${n(Math.abs(d))} since ${since}`;
+}
+
+const LicencePositions: React.FC<{ trends: LicencePublisherTrend[] }> = ({ trends }) => (
+  <div className="atlas-licences" data-testid="atlas-licences">
+    <h4>Licence position</h4>
+    <table className="data-table">
+      <thead>
+        <tr>
+          <th scope="col">Publisher</th>
+          <th scope="col">Owned</th>
+          <th scope="col">Needed</th>
+          <th scope="col">Shortfall</th>
+          <th scope="col">Trend (owned solid, needed dashed)</th>
+        </tr>
+      </thead>
+      <tbody>
+        {trends.map((t) => {
+          const last = t.points[t.points.length - 1];
+          return (
+            <tr key={t.publisher}>
+              <th scope="row">{t.publisher}</th>
+              <td>{n(last.owned)}</td>
+              <td>{n(last.required)}</td>
+              <td>{last.shortfall ? <span className="badge badge-amber">{n(last.shortfall)}</span> : n(last.shortfall)}</td>
+              <td>
+                <LicenceSpark t={t} /> <span className="atlas-note">{licenceChange(t)}</span>
+              </td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+    <div className="atlas-note">
+      From the licences and compliance summary in each daily read. Needed is what Snow Atlas says the estate requires.
+    </div>
   </div>
 );
 
@@ -130,7 +197,12 @@ export const SnowAtlasCard: React.FC<{ data: SnowAtlasSummary | null }> = ({ dat
           <Server size={15} /> Snow Atlas
         </h3>
       </div>
-      <div className="card-body">{body}</div>
+      <div className="card-body">
+        {body}
+        {data && data.status !== 'unavailable' && (data.licencePositions?.length ?? 0) > 0 && (
+          <LicencePositions trends={data.licencePositions!} />
+        )}
+      </div>
     </div>
   );
 };

@@ -299,6 +299,24 @@ public sealed class SharedRenewalProduct
     public int? LicenseCount { get; set; }
 }
 
+/// <summary>
+/// Issue #548 (db/128): one day's licence position for a customer and publisher, from a connector reading.
+/// Owned: the licences' quantities. Required and Shortfall: from the compliance summary, null when the reading had none.
+/// Shortfall adds up each application's own gap, so a surplus on one product never hides a gap on another.
+/// </summary>
+public sealed class SharedLicencePosition
+{
+    public Guid AccountId { get; set; }
+    public string Source { get; set; } = string.Empty;
+    public string Publisher { get; set; } = string.Empty;
+    public DateOnly SnapshotDate { get; set; }
+    public int LicencesOwned { get; set; }
+    public int? LicencesRequired { get; set; }
+    public int? Shortfall { get; set; }
+    public Guid? ConnectionId { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
+}
+
 public sealed class SharedCase
 {
     /// <summary>A Resolved or Closed case is inactive whatever its source says; otherwise the source's flag stands. See db/044.</summary>

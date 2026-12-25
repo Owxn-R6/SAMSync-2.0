@@ -9,4 +9,5 @@ public sealed class StoredReading
     public string Name;                             // the SAMSync account's name, which is ORBIT's customer name on the pages
     public DateTime CheckedAt;                      // when it was read, in UTC
     public Dictionary<string, object> Reading;      // detail_json: the reading as Snow Atlas returned it (SnowAtlas.Snapshot's shape)
+    public List<Dictionary<string, object>> LicenceDrift;   // issue #548: publishers whose licence shortfall has grown (shared.licence_position_drift). Never scored
 }

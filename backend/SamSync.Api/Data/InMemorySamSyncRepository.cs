@@ -202,7 +202,7 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
         if (store.SnowAtlas is not { } all) return Task.FromResult<SnowAtlasSummary?>(new SnowAtlasSummary { Status = SnowAtlasReader.Unavailable });
         if (!all.TryGetValue(accountId, out var mine)) return Task.FromResult<SnowAtlasSummary?>(SnowAtlasReader.Build([], null));
         var latest = mine.Checks.Where(c => c.SourcePlatform == "SnowAtlas").OrderByDescending(c => c.CheckedAt).FirstOrDefault();
-        return Task.FromResult<SnowAtlasSummary?>(SnowAtlasReader.Build(mine.Connections, latest));
+        return Task.FromResult<SnowAtlasSummary?>(SnowAtlasReader.Build(mine.Connections, latest, store.LicencePositions.GetValueOrDefault(accountId)));
     }
 
     public Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> GetOptionListsAsync(CancellationToken ct = default)

@@ -186,6 +186,20 @@ public class SnowAtlas : IDisposable
         }
         return all;
     }
+    // Issue #548: each licensed application's compliance summary (same API and scope), for Sync's licence positions:
+    // licensesPurchased and licenseRequirement summed over the application's metrics.
+    // shortcut: only the first ComplianceApps applications are read, to bound the calls; page through them if a customer ever has more
+    public const string CompliancePath = "/api/sam/v1/compliance/summary/";
+    const int ComplianceApps = 50;
+    List<Dictionary<string, object>> Compliance(IEnumerable<Dictionary<string, object>> licences)
+    {
+        Func<List<Dictionary<string, object>>, string, int?> sum = (items, k) => items.Any(i => Json.Int(i, k) != null) ? items.Sum(i => Json.Int(i, k) ?? 0) : (int?)null;
+        return licences.Select(l => Json.Str(l, "application")).Where(a => a != "").Distinct().Take(ComplianceApps).Select(a =>
+        {
+            var items = Items(Get(CompliancePath + Uri.EscapeDataString(a)));
+            return new Dictionary<string, object> { { "application", a }, { "purchased", sum(items, "licensesPurchased") }, { "required", sum(items, "licenseRequirement") } };
+        }).ToList();
+    }
     // Off unless the caller turns it on: SAMSync's connector does for the made-up Snow Atlas, and for real tenants only with SNOW_ATLAS_LICENCES_ENABLED
     public bool ReadLicences;
     string ContainerHealth(Dictionary<string, object> app) { return Json.Str(Get("/api/sam/containers/health/v1/connectors/" + Uri.EscapeDataString(Json.Str(app, "clientId"))) as Dictionary<string, object>, "status"); }
@@ -345,8 +359,11 @@ public class SnowAtlas : IDisposable
         if (ReadLicences) Part(errors, "licences", () =>
         {
             s["licences"] = Licences().Select(x => new Dictionary<string, object> { { "ref", First(x, "id") }, { "product", First(x, "productDescription", "sku") },
-                { "quantity", Json.Int(x, "quantity") }, { "start", First(x, "subscriptionValidFrom", "purchaseDate") }, { "end", First(x, "subscriptionValidTo") } }).ToList();
+                { "quantity", Json.Int(x, "quantity") }, { "start", First(x, "subscriptionValidFrom", "purchaseDate") }, { "end", First(x, "subscriptionValidTo") },
+                { "vendor", First(x, "vendor") }, { "application", First(x, "applicationId") } }).ToList();
         });
+        // 5b. What each licensed application needs against what was bought (issue #548). Only once the licences were read
+        if (ReadLicences && s.ContainsKey("licences")) Part(errors, "compliance", () => { s["compliance"] = Compliance((List<Dictionary<string, object>>)s["licences"]); });
 
         // 6. Agent versions. Last, because it can take the most calls
         Part(errors, "agents", () => ReadAgents(s));

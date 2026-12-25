@@ -399,11 +399,25 @@ public sealed partial class PostgresSamSyncRepository
                 .Where(c => c.AccountId == id && c.SourcePlatform == "SnowAtlas")
                 .OrderByDescending(c => c.CheckedAt)
                 .FirstOrDefaultAsync(ct);
-            return SnowAtlasReader.Build(connections, latest);
+            return SnowAtlasReader.Build(connections, latest, await LicencePositionsAsync(id, ct));
         }
         catch (Exception e) when (SnowAtlasReader.NotSetUp(e))
         {
             return new SnowAtlasSummary { Status = SnowAtlasReader.Unavailable };
+        }
+    }
+
+    // Issue #548: the last LicenceDays days of licence positions. Empty, not a failure, until db/128 has been run
+    private async Task<List<SharedLicencePosition>> LicencePositionsAsync(Guid id, CancellationToken ct)
+    {
+        var from = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-SnowAtlasReader.LicenceDays);
+        try
+        {
+            return await db.LicencePositions.AsNoTracking().Where(p => p.AccountId == id && p.SnapshotDate >= from).ToListAsync(ct);
+        }
+        catch (Exception e) when (SnowAtlasReader.NotSetUp(e))
+        {
+            return [];
         }
     }
 

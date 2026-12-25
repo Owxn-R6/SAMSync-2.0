@@ -93,6 +93,30 @@ public sealed class SnowAtlasSummaryTests(WebApplicationFactory<Program> factory
         Assert.DoesNotContain("snowsoftware.io", text);
     }
 
+    // Issue #548: each publisher's licence position, oldest day first, the biggest shortfall first
+    [Fact]
+    public async Task Shows_each_publishers_licence_position_trend()
+    {
+        var (app, store, id) = Isolated(factory);
+        await using var _ = app;
+        var conn = Conn();
+        store.SnowAtlas = new() { [id] = ([conn], [Check(conn.Id)]) };
+        SharedLicencePosition P(string publisher, string day, int owned, int? required, int? shortfall) => new()
+        {
+            AccountId = Guid.Empty, Source = "SnowAtlas", Publisher = publisher, SnapshotDate = DateOnly.Parse(day), LicencesOwned = owned, LicencesRequired = required, Shortfall = shortfall,
+        };
+        store.LicencePositions[id] = [P("Litware", "2026-12-15", 50, null, null), P("Contoso Software", "2026-12-15", 100, 130, 30), P("Contoso Software", "2026-11-15", 100, 90, 0)];
+
+        var got = (await Client(app, "ReadOnly").GetFromJsonAsync<JsonObject>($"/api/accounts/{id}/snow-atlas"))!;
+
+        var trends = got["licencePositions"]!.AsArray();
+        Assert.Equal(["Contoso Software", "Litware"], trends.Select(t => (string?)t!["publisher"]));
+        var points = trends[0]!["points"]!.AsArray();
+        Assert.Equal(["2026-11-15", "2026-12-15"], points.Select(x => (string?)x!["date"]));
+        Assert.Equal((100, 130, 30), ((int)points[1]!["owned"]!, (int)points[1]!["required"]!, (int)points[1]!["shortfall"]!));
+        Assert.Null(trends[1]!["points"]![0]!["required"]);
+    }
+
     [Fact]
     public async Task An_account_without_a_connection_or_reading_says_so()
     {

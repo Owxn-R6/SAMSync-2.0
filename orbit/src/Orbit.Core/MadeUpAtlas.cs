@@ -91,7 +91,7 @@ public class MadeUpAtlas : HttpMessageHandler
         var now = new DateTime(given, DateTimeKind.Utc); var t = c.About;
         Func<double, string> ago = hours => now.AddHours(-hours).ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture);
         // Like the real one: an application registration can be missing a permission, and only answers for its own tenant
-        string need = path.StartsWith("/api/sam/estate/") ? "sam.computer.r" : path.StartsWith(SnowAtlas.LicencesPath) ? "sam.license.r" : path.StartsWith("/idp/api/tenants/") ? "id.applications.r" : path.StartsWith("/api/appmanagement/") ? "appmanagement.clients.r"
+        string need = path.StartsWith("/api/sam/estate/") ? "sam.computer.r" : path.StartsWith(SnowAtlas.LicencesPath) || path.StartsWith(SnowAtlas.CompliancePath) ? "sam.license.r" : path.StartsWith("/idp/api/tenants/") ? "id.applications.r" : path.StartsWith("/api/appmanagement/") ? "appmanagement.clients.r"
             : path.StartsWith("/api/saas/") ? "saas.connectors.r" : path.StartsWith("/api/sam/containers/") ? "sam.containers.health.r" : "";
         if (t.ContainsKey("missing") && ((object[])t["missing"]).Contains(need)) { code = 403; return Error("forbidden"); }
         var m = Regex.Match(path, "/tenants/([^/]+)/");
@@ -111,8 +111,17 @@ public class MadeUpAtlas : HttpMessageHandler
         // Each licence's dates are counted from now, so the made-up ones never all run out
         if (path == SnowAtlas.LicencesPath)
             return Make("items", Json.List(t, "licences").Select(x => Make("id", Json.Str(x, "ref"), "productDescription", Json.Str(x, "product"), "sku", Json.Str(x, "ref"), "quantity", (int)Number(x, "quantity"), "isSubscription", true,
-                "subscriptionValidFrom", ago(24 * Number(x, "startedDaysAgo")), "subscriptionValidTo", ago(-24 * Number(x, "endsInDays")), "status", "Active")).ToList(),
+                "subscriptionValidFrom", ago(24 * Number(x, "startedDaysAgo")), "subscriptionValidTo", ago(-24 * Number(x, "endsInDays")), "status", "Active",
+                "vendor", Json.Str(x, "vendor"), "applicationId", Json.Str(x, "application"))).ToList(),
                 "pagination", Make("page_number", 1, "total_pages", 1));
+        // Issue #548: an application's compliance summary from its licences: bought is their quantity, needed is their inUse
+        if (path.StartsWith(SnowAtlas.CompliancePath))
+        {
+            var app = Uri.UnescapeDataString(path.Substring(SnowAtlas.CompliancePath.Length));
+            var mine = Json.List(t, "licences").Where(x => Json.Str(x, "application") == app && app != "").ToList();
+            return Make("items", mine.Count == 0 ? new List<Dictionary<string, object>>() : new List<Dictionary<string, object>>
+                { Make("applicationId", app, "licensesPurchased", (int)mine.Sum(x => Number(x, "quantity")), "licenseRequirement", (int)mine.Sum(x => Number(x, "inUse"))) });
+        }
         const string container = "/api/sam/containers/health/v1/connectors/";
         var one = path.StartsWith(container) ? Json.List(t, "containers").FirstOrDefault(x => "cid-" + Json.Str(x, "name") == Uri.UnescapeDataString(path.Substring(container.Length))) : null;
         if (one != null) return Make("status", Json.Str(one, "status"));

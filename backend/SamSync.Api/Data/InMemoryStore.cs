@@ -46,6 +46,8 @@ public sealed class InMemoryStore
     /// <summary>Each account's Snow Atlas connections and stored readings, standing in for shared.platform_connections and
     /// orbit.platform_checks. Null means those tables can't be read.</summary>
     public Dictionary<string, (List<SharedPlatformConnection> Connections, List<OrbitPlatformCheck> Checks)>? SnowAtlas { get; set; } = [];
+    /// <summary>Issue #548: each account's saved licence positions (shared.licence_positions).</summary>
+    public Dictionary<string, List<SharedLicencePosition>> LicencePositions { get; set; } = [];
 
     public List<Account> Accounts { get; } =
     [

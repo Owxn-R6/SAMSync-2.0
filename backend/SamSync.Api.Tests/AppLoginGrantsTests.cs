@@ -46,7 +46,7 @@ public sealed class AppLoginGrantsTests
         ("samsync.account_plans", "S U(qbr_reminded_due)"), ("samsync.account_plan_items", "S U(reminded_due)"), ("shared.document_snapshots", "S"),
         ("samsync.account_playbooks", "SI U(closed_at)"),
         ("orbit.platform_checks", "SIU"), ("orbit.signals", "SIU"), ("orbit.account_metrics_daily", "SIU"),
-        ("platform.record_servicenow_case_request", "X"),
+        ("platform.record_servicenow_case_request", "X"), ("shared.licence_positions", "SIU"),
     ];
 
     private static readonly Dictionary<string, (string Object, string Needs)[]> Needs = new()
@@ -74,7 +74,7 @@ public sealed class AppLoginGrantsTests
             ("platform.outbound_sync_jobs", "S U(payload_json,status)"), ("platform.automation_rules", "S"),
             ("platform.servicenow_code_mappings", "S"), ("platform.record_servicenow_case_request", "X"), ("platform.scheduled_job_state", "SIU"),
             ("orbit.platform_checks", "S"), ("orbit.signals", "S"), ("orbit.account_metrics_daily", "S"),
-            ("orbit.account_indicators", "S"), ("orbit.account_score_history", "S"),
+            ("orbit.account_indicators", "S"), ("orbit.account_score_history", "S"), ("shared.licence_positions", "S"),
         ],
         ["app_admin_api"] =
         [
@@ -106,7 +106,7 @@ public sealed class AppLoginGrantsTests
         ["app_orbit_api"] =
         [
             ("orbit.configurations", "SIUD"), ("orbit.account_settings", "SIU"), ("orbit.intel_service", "SIUD"),
-            ("orbit.account_metrics_daily", "SIU"), ("orbit.platform_checks", "S"),
+            ("orbit.account_metrics_daily", "SIU"), ("orbit.platform_checks", "S"), ("shared.licence_position_drift", "S"),
             ("shared.accounts", "S I(name,servicenow_account_id,created_by_user_id,updated_by_user_id) U(account_manager,account_manager_set_locally_at,updated_at,updated_by_user_id)"),
             ("shared.users", "SU"), ("shared.local_credentials", "SU"), ("shared.audit_log", "SI"), ("shared.user_preferences", "SIU"),
             ("shared.document_snapshots", "SI"), ("shared.platform_connections", "SIU"), ("shared.account_products", "SIU"),

@@ -125,6 +125,52 @@ public sealed class SnowAtlasAccountFillTests
         Assert.Null(row.Product.EndedAt);   // still in Snow Atlas, just out of date
     }
 
+    // Issue #548: one licence position per publisher per day, from the licences and the compliance summary
+    [Fact]
+    public async Task Each_read_saves_the_days_licence_position_per_publisher_once()
+    {
+        var reading = await ReadAsync("contoso");
+        await ProjectAsync(reading);
+        await ProjectAsync(reading);   // the same day again updates the row
+
+        var row = Assert.Single(await _db.LicencePositions.ToListAsync());
+        Assert.Equal((_accountId, "SnowAtlas", "Flexera", DateOnly.FromDateTime(DateTime.UtcNow), 2300, (int?)2090, (int?)50, (Guid?)_conn.Id),
+            (row.AccountId, row.Source, row.Publisher, row.SnapshotDate, row.LicencesOwned, row.LicencesRequired, row.Shortfall, row.ConnectionId));
+    }
+
+    [Fact]
+    public async Task Without_the_compliance_summary_only_what_is_owned_is_saved()
+    {
+        var reading = await ReadAsync("contoso");
+        reading["errors"]!.AsObject()["compliance"] = "Not allowed.";
+        await ProjectAsync(reading);
+
+        var row = Assert.Single(await _db.LicencePositions.ToListAsync());
+        Assert.Equal((2300, (int?)null, (int?)null), (row.LicencesOwned, row.LicencesRequired, row.Shortfall));
+    }
+
+    [Fact]
+    public void A_surplus_on_one_product_never_hides_a_shortfall_on_another_and_ended_licences_are_not_owned()
+    {
+        var today = new DateOnly(2026, 12, 25);
+        var licences = JsonNode.Parse("""
+            [{"ref":"1","vendor":"Contoso Software","application":"a","quantity":100,"end":"2027-01-01"},
+             {"ref":"2","vendor":"contoso software","application":"b","quantity":10},
+             {"ref":"3","vendor":"Contoso Software","application":"c","quantity":500,"end":"2026-12-01"},
+             {"ref":"4","quantity":5},
+             {"vendor":"No Ref Ltd","quantity":9}]
+            """)!.AsArray();
+        var compliance = JsonNode.Parse("""
+            [{"application":"a","purchased":100,"required":60},{"application":"b","purchased":10,"required":25},{"application":"c","purchased":500,"required":900},{"application":"z","required":null}]
+            """)!.AsArray();
+
+        Assert.Equal(
+            [("Contoso Software", 110, (int?)85, (int?)15), (SnowAtlasAccountFill.UnknownPublisher, 5, null, null)],
+            SnowAtlasAccountFill.Positions(licences, compliance, today));
+        Assert.Equal([("Contoso Software", 110, (int?)null, (int?)null), (SnowAtlasAccountFill.UnknownPublisher, 5, null, null)],
+            SnowAtlasAccountFill.Positions(licences, null, today));
+    }
+
     [Fact]
     public async Task A_failed_licence_read_ends_nothing()
     {
