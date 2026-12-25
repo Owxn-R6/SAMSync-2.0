@@ -65,7 +65,8 @@ static class StoreTests
         Check("CJT may raise one too: only the form stops this one", send(cq, cy).Code == "bad" && sn.Made == 0);
         Check("a customer ORBIT has no ServiceNow account for is refused", raise("Nobody Ltd", crm).Code == "account" && sn.Made == 0);
         // A customer never learns their technical health score (23 Dec 2026)
-        var scored = new[] { "Technical health 66/100 (amber)", "Their TECHNICAL\u00a0 health is red.", "The health score has dropped.", "Your health rating is amber", "Score: 66", "You scored 66", "Now 66 / 100" };
+        var scored = new[] { "Technical health 66/100 (amber)", "Their TECHNICAL\u00a0 health is red.", "The health score has dropped.", "Your health rating is amber", "Score: 66", "You scored 66", "Now 66 / 100",
+            "Your healthscore is 66", "Their health_score is 66", "Tech health is amber", "Scoring 66 this week", "66 out of 100", "Techn\u00adical health is amber", "Health\u200b score 66" };
         Check("nor can one that says anything about their technical health score, wherever it's written", scored.All(x => new[] { "title", "msg", "notes", "kind", "contact", "assign" }.All(k => refused(k, x))) && refused("notes", "Status: Offline\n\nTechnical health 66/100") && sn.Made == 0);
         var site = form("site:SPE site 1", "duj"); site["notes"] = "Technical health 66/100"; var a0 = send(site, eve);
         Check("not even on a shared server's case, and it says what to do", a0.Code == "bad" && a0.Text("error").StartsWith("Take out their technical health score first") && sn.Made == 0);
@@ -385,6 +386,8 @@ static class StoreTests
         s.TakeStored(new List<StoredReading> { read("r2", monday.AddDays(1), 300) }, engine.ScoreStored, monday.AddDays(1));
         var history = Json.List(Json.Dict((Dictionary<string, object>)Json.Read(work.Kept), "history"), "Northwind Ltd");
         Check("the next reading is scored with it too, but the history isn't, so it never looks like the customer changed", kept("score") == own && kept("target") == "95" && history.Count == 2 && history.All(d => Json.Str(d, "s") == standard));
+        Check("a target is only a share of devices and a window: anything else, or a value no page offers, is refused and changes nothing",
+            new object[] { With("target", 95, "days", 7, "extra", "x"), With("target", 0), With("target", 101), With("target", "95"), With("days", 10), With("note", "x") }.All(v => rule(v).Code == "bad") && kept("target") == "95");
         Check("taking it off puts the standard score back", rule(null).Ok && kept("score") == standard && kept("target") == "70" && kept("base") == "");
     }
 

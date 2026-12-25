@@ -771,7 +771,7 @@ GRANT SELECT, INSERT, UPDATE ON shared.user_preferences TO " + login + "; GRANT 
             Do(owner, "REVOKE INSERT ON shared.audit_log FROM " + new NpgsqlConnectionStringBuilder(asOrbit).Username);
             Check("if it can't be logged, it isn't saved", Ask(eves, "op", "save", "token", evesToken, "store", "logos", "key", "Unlogged Ltd", "value", "").Code == "disk" && !((string)One(owner, "SELECT value_json::text FROM orbit.configurations WHERE config_key = 'orbit.workspace'")).Contains("Unlogged"));
             Do(owner, "GRANT INSERT ON shared.audit_log TO " + new NpgsqlConnectionStringBuilder(asOrbit).Username);
-            Check("work is saved in the database", Ask(kims, "op", "save", "token", token, "store", "rules", "key", "X Ltd", "value", With("note", "Zoë £ 日本")).Ok && ((string)One(owner, "SELECT value_json::text FROM orbit.configurations WHERE config_key = 'orbit.workspace'")).Contains("Zoë £ 日本"));
+            Check("work is saved in the database", Ask(kims, "op", "save", "token", token, "store", "service", "key", "X Ltd", "value", With("m", "2026-12", "did", With(), "own", With("Zoë £ 日本", With("done", "2026-12-01")), "next", "", "ws", null)).Ok && ((string)One(owner, "SELECT value_json::text FROM orbit.configurations WHERE config_key = 'orbit.workspace'")).Contains("Zoë £ 日本"));
             Check("ORBIT connects to nothing itself: the admin console's connections do", Ask(kims, "op", "conn.save", "token", token, "name", "Adventure Works", "secret", "s-x").Code == "bad"
                 && !((string)One(owner, "SELECT value_json::text FROM orbit.configurations WHERE config_key = 'orbit.workspace'")).Contains("s-x"));
             Do(owner, "UPDATE shared.users SET is_active = false WHERE email = 'eve@softcat.example'");
@@ -780,7 +780,7 @@ GRANT SELECT, INSERT, UPDATE ON shared.user_preferences TO " + login + "; GRANT 
         open(() =>
         {
             var a = Ask(kims, "op", "enter"); token = a.Text("token");
-            Check("after a restart the work is still there, and so is the sign-in", a.Text("data", "rules", "X Ltd", "note") == "Zoë £ 日本");
+            Check("after a restart the work is still there, and so is the sign-in", a.Text("data", "service", "X Ltd", "own", "Zoë £ 日本", "done") == "2026-12-01");
             Check("and a page left open is told to come back in, not that it worked", Ask(kims, "op", "sync", "token", "from-before").Code == "signin");
             Ask(kims, "op", "signout"); Check("signing out clears the cookie", cookie == "" && setCookie.Contains("1970"));
             Check("and a copy of it stops working", Ask(kims, "op", "enter").Code == "signin");

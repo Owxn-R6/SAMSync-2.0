@@ -462,6 +462,7 @@ public class OrbitStore
             if ((store == "cust" || store == "svc" || store == "rules") && !(value is Dictionary<string, object>)) throw new Refused("bad", "That request wasn't understood.");
             if (store == "plats" && !(value is IList)) throw new Refused("bad", "That request wasn't understood.");
             if (store == "looks" && !IsLook(value as Dictionary<string, object>)) throw new Refused("bad", "Those aren't colours ORBIT can use.");
+            if (store == "rules" && !IsRule((Dictionary<string, object>)value)) throw new Refused("bad", "That isn't a target ORBIT can use.");
             if (store == "service" && !IsService(value as Dictionary<string, object>)) throw new Refused("bad", "That isn't something ORBIT can keep about their service.");
         }
         int before = Rev;
@@ -551,6 +552,14 @@ public class OrbitStore
     {
         Func<string, int, bool> upTo = (k, most) => v.ContainsKey(k) && v[k] is int && (int)v[k] >= 0 && (int)v[k] <= most;
         return v != null && v.Count == 4 && new[] { "c", "c2" }.All(k => v.ContainsKey(k) && v[k] is string && Regex.IsMatch((string)v[k], @"\A#[0-9a-fA-F]{6}\z")) && upTo("fl", 3) && upTo("sp", 2);
+    }
+
+    // A customer's own health target: the share of devices that must report (target, 1 to 100) and the window that counts (days), and nothing else, because every page gets it.
+    // KEEP IN STEP: WINDOWS in teams/sam-technical/technical-health.js
+    static bool IsRule(Dictionary<string, object> v)
+    {
+        return v.Keys.All(k => k == "target" || k == "days") && (!v.ContainsKey("target") || v["target"] is int && (int)v["target"] >= 1 && (int)v["target"] <= 100)
+            && (!v.ContainsKey("days") || v["days"] is int && new[] { 7, 14, 30 }.Contains((int)v["days"]));
     }
 
     // What SAM Intelligence keeps about a managed customer, and nothing else. Every page draws from this, so words are short, days are real days and nothing extra gets in.

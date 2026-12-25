@@ -865,7 +865,7 @@ public sealed class UsersController(
                     sessionId,
                     expiresAt.ToUnixTimeSeconds());
                 var token = ImpersonationHandoffTokens.CreateToken(signingKey, handoffPayload);
-                var launchUrl = $"{baseUrl}/api/auth/impersonate/consume?token={Uri.EscapeDataString(token)}";
+                var launchUrl = $"{baseUrl}/impersonate#token={Uri.EscapeDataString(token)}";
 
                 store.ImpersonationLogs.Insert(0, new DemoImpersonationLog(
                     Id: Guid.NewGuid().ToString(),
@@ -962,7 +962,7 @@ public sealed class UsersController(
 
         return Ok(new
         {
-            launchUrl = $"{baseUrl}/api/auth/impersonate/consume?token={Uri.EscapeDataString(signedToken)}",
+            launchUrl = $"{baseUrl}/impersonate#token={Uri.EscapeDataString(signedToken)}",
             targetApp,
             impersonationSessionId = sessionId,
             expiresAt,

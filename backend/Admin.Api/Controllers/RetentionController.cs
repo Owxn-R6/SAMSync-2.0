@@ -5,6 +5,7 @@ using Admin.Api.Auth;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using SamSyncOrbit.Documents;
 using SamSyncOrbit.SharedData;
 using SamSyncOrbit.SharedData.Entities;
 
@@ -97,11 +98,32 @@ public sealed class RetentionController(IServiceProvider services) : ControllerB
         if (user.IsActive && user.AppRole == "Admin" && !await db.Users.AnyAsync(u => u.Id != id && u.IsActive && u.AppRole == "Admin", ct))
             return Conflict(new { error = "This is the last active Admin. Make someone else an Admin first." });
 
+        var signatureFiles = await Retention.SignatureFilesAsync(db, [id], ct);
         await Retention.AnonymiseUsersAsync(db, [id], ct);
+        var signatureFilesDeleted = await DeleteSignatureFilesAsync(id, signatureFiles, ct);
         // After, so the anonymiser's clearing of this user's audit details doesn't take the reason with it
-        db.AuditLogs.Add(Audit("UserAnonymised", "users", id, new { reason }, DateTimeOffset.UtcNow));
+        db.AuditLogs.Add(Audit("UserAnonymised", "users", id, new { reason, signatureFilesDeleted }, DateTimeOffset.UtcNow));
         await db.SaveChangesAsync(ct);
         return Ok(new { anonymised = true, id });
+    }
+
+    /// <summary>Best effort: the person is already anonymised, so a file storage won't delete is logged (never its address) and left.</summary>
+    private async Task<int> DeleteSignatureFilesAsync(Guid userId, string[] files, CancellationToken ct)
+    {
+        if (files.Length == 0 || services.GetService<IDocumentBlobStore>() is not { } store) return 0;
+        var deleted = 0;
+        foreach (var file in files)
+        {
+            try
+            {
+                if (await store.DeletePdfAsync(file, ct)) deleted++;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                services.GetService<ILogger<RetentionController>>()?.LogWarning(ex, "Couldn't delete the signature file of anonymised user {UserId}.", userId);
+            }
+        }
+        return deleted;
     }
 
     private static string? Reason(ReasonPayload? p) => p?.Reason?.Trim() is { Length: > 0 and <= 500 } r ? r : null;
