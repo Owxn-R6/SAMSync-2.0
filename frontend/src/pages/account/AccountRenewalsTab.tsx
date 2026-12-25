@@ -4,7 +4,7 @@ import { useSamSyncData } from '../../context/SamSyncDataContext';
 import { AccountProduct, AccountRenewal } from '../../types';
 import { localDate } from '../../utils/localDate';
 import { decisionLabel, pounds } from '../../utils/renewals';
-import { useRenewalForecast } from '../../components/RenewalForecast';
+import { useRenewalForecast } from '../../components/useRenewalForecast';
 import { OUTCOME_BADGE } from './accountTables';
 
 interface Props {
