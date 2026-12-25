@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using SamSync.Api.Data;
@@ -33,7 +34,7 @@ public sealed class SamSyncApiTests(WebApplicationFactory<Program> factory) : IC
     {
         // Demo mode signs every request in, so this calls the controller with no user, as production sees a signed-out browser.
         var controller = new SamSync.Api.Controllers.HealthController(new InMemorySamSyncRepository(new InMemoryStore()),
-            new Microsoft.Extensions.Configuration.ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+            new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["ADMIN_CONSOLE_URL"] = "https://admin.example.test",
                 ["ORBIT_SITE_URL"] = "https://orbit.example.test",
