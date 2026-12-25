@@ -606,6 +606,8 @@ export interface AccountActivity {
   contactIds: string[];
   authorName: string;
   canEdit: boolean;
+  /** 'orbit' for the summary ORBIT writes when it makes a document for the customer (issue #533). */
+  sourceApp?: string;
 }
 
 export interface TimelineNote {

@@ -217,6 +217,31 @@ public sealed class PostgresWork : ISavedWork, IOwnedTables
             both.Release("paper");
         }
         catch (PostgresException) { d.Paper.Filed = false; both.Rollback("paper"); }
+        if (d.Paper.Kind != null) Note(db, both, d);
+    }
+
+    // Issue #533: one short entry in the customer's Sync activity log per document (db/117). A new version updates it, unless someone in Sync deleted it.
+    // Like the paper, the same one customer, and a failure here never stops the save. Who and when are the save's own
+    const string NotePaper = "INSERT INTO samsync.account_activities (account_id, activity_type, activity_date, summary, outcome, created_by_user_id, updated_by_user_id, source_app, source_ref)"
+        + " SELECT a.id, @kind, (now() AT TIME ZONE 'Europe/London')::date, @summary, @points, @who, @who, 'orbit', @id FROM shared.accounts a WHERE a.name = @customer AND a.archived_at IS NULL"
+        + " AND (SELECT count(*) FROM shared.accounts b WHERE b.name = @customer AND b.archived_at IS NULL) = 1"
+        + " ON CONFLICT (source_app, source_ref) DO UPDATE SET activity_type = @kind, summary = @summary, outcome = @points, updated_at = now(), updated_by_user_id = @who"
+        + " WHERE samsync.account_activities.archived_at IS NULL";
+    static void Note(NpgsqlConnection db, NpgsqlTransaction both, Done d)
+    {
+        both.Save("note");
+        try
+        {
+            using (var ask = new NpgsqlCommand(NotePaper, db, both))
+            {
+                var p = d.Paper;
+                ask.Parameters.AddWithValue("id", p.Id); ask.Parameters.AddWithValue("kind", p.Kind); ask.Parameters.AddWithValue("summary", p.Summary ?? ""); ask.Parameters.AddWithValue("points", p.Points ?? "");
+                ask.Parameters.AddWithValue("who", NpgsqlDbType.Uuid, Person(d)); ask.Parameters.AddWithValue("customer", d.Customer ?? "");
+                ask.ExecuteNonQuery();
+            }
+            both.Release("note");
+        }
+        catch (PostgresException) { both.Rollback("note"); }
     }
 
     // What SAMSync shows too (issue #24), in the same transaction as the work and its log line. Unlike a paper, a failure here stops the whole save:

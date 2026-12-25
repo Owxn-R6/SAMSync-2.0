@@ -140,6 +140,7 @@ public sealed partial class PostgresSamSyncRepository
                 ContactIds = links[r.Id].ToList(),
                 AuthorName = author?.FullName ?? "Sync User",
                 AuthorEmail = author?.Email ?? string.Empty,
+                SourceApp = r.SourceApp,
             };
         }).ToList();
     }

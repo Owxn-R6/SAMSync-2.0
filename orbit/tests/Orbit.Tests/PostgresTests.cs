@@ -121,7 +121,7 @@ INSERT INTO shared.app_settings (key, value) VALUES ('data_mode', 'live');";
         using (var db = PostgresWork.Open(asOrbit))
         {
             var work = new PostgresWork(db); work.Read();
-            Func<string, int, Done> line = (customer, version) => new Done { Who = "samsync:nobody", Name = "Kim", Action = "PackSaved", What = "Saved a review pack", Customer = customer, Paper = new Paper { Id = new Guid("44444444-4444-4444-4444-444444444444"), Version = version, Title = "T", Html = "<p>hi</p>", Data = "{\"score\": 72}" } };
+            Func<string, int, Done> line = (customer, version) => new Done { Who = "samsync:nobody", Name = "Kim", Action = "PackSaved", What = "Saved a review pack", Customer = customer, Paper = new Paper { Id = new Guid("44444444-4444-4444-4444-444444444444"), Version = version, Title = "T", Html = "<p>hi</p>", Data = "{\"score\": 72}", Kind = "Review pack", Summary = "Pack v" + version, Points = "Technical health 72" } };
             var d = line("Northwind Ltd", 1); work.Write("{\"n\": 1}", new[] { d });
             Check("before there's anywhere to file it, everything else still saves", !d.Paper.Filed && work.Read()[0].Contains("1") && (long)One(owner, "SELECT count(*) FROM shared.audit_log WHERE action = 'PackSaved'") == 1);
             Do(owner, @"CREATE TABLE shared.document_snapshots (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), source_app text NOT NULL DEFAULT 'samsync' CHECK (source_app IN ('samsync', 'orbit', 'admin')), document_id uuid, account_id uuid REFERENCES shared.accounts(id) ON DELETE SET NULL, version_number int NOT NULL DEFAULT 1,
@@ -132,6 +132,28 @@ GRANT SELECT, INSERT, UPDATE ON shared.document_snapshots TO " + login);
             var again = line("Northwind Ltd", 1); work.Write("{\"n\": 3}", new[] { again }); var two = line("Northwind Ltd", 2); work.Write("{\"n\": 4}", new[] { two });
             Check("a version is never written over, and the next one is added", !again.Paper.Filed && two.Paper.Filed && (long)One(owner, "SELECT count(*) FROM shared.document_snapshots") == 2);
             var gone = line("Gone Ltd", 5); work.Write("{\"n\": 5}", new[] { gone }); Check("an archived customer, or one SAMSync doesn't have, isn't filed", !gone.Paper.Filed && work.Read()[0].Contains("5"));
+
+            // Issue #533: the entry in the customer's Sync activity log. db/039's table (the parts ORBIT touches), then db/117 itself, so its grants are the real ones
+            var folder = new DirectoryInfo(AppContext.BaseDirectory);
+            while (!File.Exists(Path.Combine(folder.FullName, "db", "117_orbit_activities.sql"))) folder = folder.Parent;
+            Do(owner, @"DO $$ BEGIN CREATE ROLE role_orbit_api; EXCEPTION WHEN duplicate_object THEN NULL; END $$; GRANT role_orbit_api TO " + login + @";
+CREATE SCHEMA IF NOT EXISTS samsync; GRANT USAGE ON SCHEMA samsync TO role_orbit_api;
+CREATE TABLE samsync.account_activities (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), account_id uuid NOT NULL REFERENCES shared.accounts(id) ON DELETE CASCADE, activity_type text NOT NULL, activity_date date NOT NULL,
+attendees text NOT NULL DEFAULT '', summary text NOT NULL, outcome text NOT NULL DEFAULT '', created_at timestamptz NOT NULL DEFAULT now(), created_by_user_id uuid REFERENCES shared.users(id), updated_at timestamptz NOT NULL DEFAULT now(),
+updated_by_user_id uuid REFERENCES shared.users(id), archived_at timestamptz)");
+            Do(owner, File.ReadAllText(Path.Combine(folder.FullName, "db", "117_orbit_activities.sql")));
+            Func<string> entries = () => (string)One(owner, "SELECT string_agg(activity_type || '|' || summary || '|' || outcome || '|' || source_app || '|' || (archived_at IS NOT NULL), ',' ORDER BY summary) FROM samsync.account_activities");
+            var noted = line("Northwind Ltd", 3); work.Write("{\"n\": 6}", new[] { noted });
+            Check("a pack leaves one entry in the customer's Sync activities, marked as ORBIT's", entries() == "Review pack|Pack v3|Technical health 72|orbit|false"
+                && (long)One(owner, "SELECT count(*) FROM samsync.account_activities a JOIN shared.accounts c ON c.id = a.account_id WHERE c.name = 'Northwind Ltd' AND a.activity_date = (now() AT TIME ZONE 'Europe/London')::date") == 1);
+            work.Write("{\"n\": 7}", new[] { line("Northwind Ltd", 4) }); Check("a new version updates it instead of adding another", entries() == "Review pack|Pack v4|Technical health 72|orbit|false");
+            Do(owner, "UPDATE samsync.account_activities SET archived_at = now()"); work.Write("{\"n\": 8}", new[] { line("Northwind Ltd", 5) });
+            Check("one deleted in Sync stays deleted, and isn't added again", entries() == "Review pack|Pack v4|Technical health 72|orbit|true");
+            var other = line("Northwind Ltd", 1); other.Paper.Id = Guid.NewGuid(); work.Write("{\"n\": 9}", new[] { other }); work.Write("{\"n\": 10}", new[] { line("Gone Ltd", 6) });
+            Check("another document gets its own entry, and a customer Sync doesn't have gets none", (long)One(owner, "SELECT count(*) FROM samsync.account_activities") == 2 && work.Read()[0].Contains("10"));
+            Do(owner, "REVOKE INSERT ON samsync.account_activities FROM role_orbit_api"); work.Write("{\"n\": 11}", new[] { line("Northwind Ltd", 7) });
+            Check("when ORBIT can't write it, everything else still saves", work.Read()[0].Contains("11"));
+            Do(owner, File.ReadAllText(Path.Combine(folder.FullName, "db", "117_orbit_activities.sql")));   // safe to run again, and puts the grants back
         }
     }
 
@@ -256,7 +278,7 @@ INSERT INTO shared.connection_datasets (connection_id, dataset_key, filter_confi
         var folder = new DirectoryInfo(AppContext.BaseDirectory);
         while (!File.Exists(Path.Combine(folder.FullName, "db", "056_orbit_onto_shared_data.sql"))) folder = folder.Parent;
         string script = File.ReadAllText(Path.Combine(folder.FullName, "db", "056_orbit_onto_shared_data.sql"));
-        Do(owner, @"CREATE SCHEMA samsync; GRANT USAGE ON SCHEMA samsync TO role_orbit_api;
+        Do(owner, @"CREATE SCHEMA IF NOT EXISTS samsync; GRANT USAGE ON SCHEMA samsync TO role_orbit_api;
 ALTER TABLE shared.accounts ADD COLUMN account_manager text, ADD COLUMN created_by_user_id uuid REFERENCES shared.users(id), ADD COLUMN updated_at timestamptz NOT NULL DEFAULT now(), ADD COLUMN updated_by_user_id uuid REFERENCES shared.users(id);
 CREATE TABLE samsync.lookup_catalog (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), category text NOT NULL, code text NOT NULL, display_name text NOT NULL, is_active boolean NOT NULL DEFAULT true, UNIQUE (category, code));
 CREATE TABLE samsync.account_profiles (account_id uuid PRIMARY KEY REFERENCES shared.accounts(id) ON DELETE CASCADE, is_managed_service boolean NOT NULL DEFAULT false, intel_analyst_user_id uuid REFERENCES shared.users(id), intel_analyst_lookup_id uuid REFERENCES samsync.lookup_catalog(id),

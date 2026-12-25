@@ -928,7 +928,8 @@ public class OrbitStore
         Bag(db, "packs")[key] = all; Bag((Dictionary<string, object>)db["data"], "packs")[key] = brief;
         Log(me, "PackSaved", "Saved a review pack for " + key, key);
         Paper paper = null;
-        if (work.KeepsLog) done[done.Count - 1].Paper = paper = new Paper { Id = Guid.Parse(Str(pack, "id")), Version = Num(pack, "version"), Title = key + ": technical health review", Html = ReviewPack.Page(key, pack), Data = Json.Write(pack) };
+        if (work.KeepsLog) done[done.Count - 1].Paper = paper = new Paper { Id = Guid.Parse(Str(pack, "id")), Version = Num(pack, "version"), Title = key + ": technical health review", Html = ReviewPack.Page(key, pack), Data = Json.Write(pack),
+            Kind = "Review pack", Summary = "Technical health review pack made in ORBIT (version " + Num(pack, "version") + ")", Points = ReviewPack.Points(pack) };
         Commit(true);
         a["before"] = before; a["rev"] = Rev; a["packs"] = brief; a["filed"] = paper != null && paper.Filed; a["html"] = ReviewPack.Inside(key, pack);
     }
