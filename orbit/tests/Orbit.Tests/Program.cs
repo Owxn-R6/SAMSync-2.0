@@ -1,5 +1,6 @@
 // ORBIT's checks. Every one uses a throwaway folder and made-up people, never ORBIT's real saved file.
-//   dotnet run --project tests/Orbit.Tests        (stops with an error code if any check fails, so GitHub can use it too)
+//   dotnet run --project tests/Orbit.Tests                 (stops with an error code if any check fails, so GitHub can use it too)
+//   dotnet run --project tests/Orbit.Tests Journey Web     (only those files, while you work on them)
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -10,14 +11,11 @@ static class Program
 {
     static int count, failed;
 
-    static int Main()
+    static int Main(string[] only)
     {
-        StoreTests.Run();
-        AutoRaiseTests.Run();
-        EngineTests.Run();
-        WebTests.Run();
-        SamSyncTests.Run();
-        PostgresTests.Run();
+        var all = new Dictionary<string, Action> { { "Store", StoreTests.Run }, { "AutoRaise", AutoRaiseTests.Run }, { "Engine", EngineTests.Run }, { "Web", WebTests.Run }, { "SamSync", SamSyncTests.Run }, { "Journey", JourneyTests.Run }, { "Postgres", PostgresTests.Run } };
+        if (only.Any(n => !all.ContainsKey(n))) { Console.WriteLine("Pick from: " + string.Join(" ", all.Keys)); return 2; }
+        foreach (var t in all) if (only.Length == 0 || only.Contains(t.Key)) t.Value();
         Console.WriteLine("\n" + (count - failed) + " of " + count + " passed");
         return failed == 0 ? 0 : 1;
     }

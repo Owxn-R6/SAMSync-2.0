@@ -10,7 +10,7 @@ const TEAM_FINOPS = { k: 'finops', n: 'FinOps', c: '#e8a33d', c2: '#ff5a3c', not
   // Its boxes on How ORBIT works: its line, the sources that feed it, and what it does with them
   how: { line: 'Cloud spend, savings and bring your own licence', feeds: ['cco', 'atlas', 'slm', 'xensam', 'aternity'], does: ['Cut cloud spend', 'where it\'s wasted'] },
   // The choices under its name in the menu (every-team/team-menu.js), and the platforms its Engagement page shows, in order (every-team/engagement.js)
-  menu: ['health', 'eng'], eng: ['Flexera CCO', 'Snow Atlas', 'Xensam', 'Aternity'],
+  menu: ['todo', 'health', 'eng'], eng: ['Flexera CCO', 'Snow Atlas', 'Xensam', 'Aternity'],
   // What Customer health means to this team. Each setting is explained in every-team/customer-health.js. 20% waste or more is red, and 10% or more is amber. The score adds a tiny bit for the pounds, so ties put the most money first
   health: { line: "How much of each customer's cloud spend could be cut, highest first", words: ['High waste', 'Some waste', 'Under control'], worst: 'high', score: (c) => (cloud(c) == null ? null : waste(c) + saving(c) / 1e6), show: (c) => waste(c) + '%', band: (c) => (waste(c) >= 20 ? 'r' : waste(c) >= 10 ? 'a' : 'g'),
     tags: (c) => areaRows('finops', 1).concat(areaRows('finops', 2)).filter((r) => r[0] === c.n).map((r) => r[1]), side: (c) => `<b>${gbp(saving(c))}</b> of ${gbp(cloud(c))} a month` },
@@ -24,9 +24,6 @@ const TEAM_FINOPS = { k: 'finops', n: 'FinOps', c: '#e8a33d', c2: '#ff5a3c', not
   cols: [['Cloud a month', (c) => (cloud(c) == null ? '' : gbp(cloud(c)))], ['Could save', (c) => (saving(c) == null ? '' : gbp(saving(c)))], ['Devices', (c) => (c.dev ? c.dev.toLocaleString('en-GB') : '')]], sort: lowFirst((c) => (cloud(c) == null ? null : -cloud(c))),
   // Its line on a customer's page (Every team in pages/customer/customer-page.js): [the big number or word, what it is, sample data?]. An empty first one means there's nothing from this team yet
   sees: (c) => (!c.plats.includes('Flexera CCO') ? ['', 'Not on Flexera CCO'] : CUST.includes(c) ? [gbp(cloud(c)), 'Cloud spend a month', true] : ['', "Flexera CCO isn't connected yet"]),
-  // Its line on the Briefing: [number, words, sample data?]. A null number means Flexera CCO isn't connected (next to SAMSync), like the note above
-  // SAMPLE: a fixed number, to match the spend anomalies at the top of the page. Change both together
-  door: () => (BESIDE_SAMSYNC ? [null] : [6, 'spend anomalies this week', true]),
 
   // Its list on Team actions: todo is what to act on, now is what's already moving
   actions() {

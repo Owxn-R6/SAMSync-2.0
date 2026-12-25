@@ -37,6 +37,8 @@ public sealed partial class PostgresSamSyncRepository
             PurchaseOrderReference = p.PoRef ?? string.Empty,
             StatementOfWorkName = p.SowName ?? string.Empty,
             BookedDate = p.BookedAt?.ToString("yyyy-MM-dd") ?? string.Empty,
+            DueDate = p.DueOn?.ToString("yyyy-MM-dd") ?? string.Empty,
+            WaitingOn = p.WaitingOn,
             CompletedAt = p.CompletedAt is { } done ? NoteTime(done) : string.Empty,
             Description = p.Description ?? string.Empty
         }).ToList();
@@ -68,6 +70,8 @@ public sealed partial class PostgresSamSyncRepository
             PoRef = project.PurchaseOrderReference,
             SowName = project.StatementOfWorkName,
             BookedAt = DateTimeOffset.TryParse(project.BookedDate, out var bd) ? bd.ToUniversalTime() : null,
+            DueOn = DateOnly.TryParseExact(project.DueDate, "yyyy-MM-dd", out var due) ? due : null,
+            WaitingOn = (project.WaitingOn ?? string.Empty).Trim(),
             Description = project.Description,
             CreatedAt = now,
             CreatedByUserId = actor?.Id,
@@ -91,6 +95,7 @@ public sealed partial class PostgresSamSyncRepository
         await db.SaveChangesAsync(ct);
 
         project.Id = id.ToString();
+        project.WaitingOn = entity.WaitingOn;
         project.AccountId = accountId.ToString();
         project.ConsultantUserId = entity.ConsultantUserId?.ToString() ?? string.Empty;
         project.Consultant = await UserNameAsync(entity.ConsultantUserId, ct);
@@ -118,12 +123,15 @@ public sealed partial class PostgresSamSyncRepository
         entity.PoRef = updated.PurchaseOrderReference;
         entity.SowName = updated.StatementOfWorkName;
         entity.BookedAt = DateTimeOffset.TryParse(updated.BookedDate, out var bd) ? bd.ToUniversalTime() : entity.BookedAt;
+        entity.DueOn = DateOnly.TryParseExact(updated.DueDate, "yyyy-MM-dd", out var due) ? due : null;
+        entity.WaitingOn = (updated.WaitingOn ?? string.Empty).Trim();
         entity.Description = updated.Description;
         entity.UpdatedAt = DateTimeOffset.UtcNow;
         entity.UpdatedByUserId = actor?.Id;
 
         await db.SaveChangesAsync(ct);
         updated.Id = id;
+        updated.WaitingOn = entity.WaitingOn;
         updated.Consultant = await UserNameAsync(entity.ConsultantUserId, ct);
         return updated;
     }
