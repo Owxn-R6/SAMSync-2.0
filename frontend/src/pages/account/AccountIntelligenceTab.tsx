@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { CommentThread } from '../../components/CommentThread';
 import { PersonPicker } from '../../components/PersonPicker';
 import { useSamSyncData } from '../../context/SamSyncDataContext';
@@ -5,6 +6,13 @@ import { selectOptions } from '../../data/accountFieldOptions';
 import { useOptionLists } from '../../data/optionLists';
 import { Account } from '../../types';
 import { Combobox } from '../../components/Combobox';
+import { fetchWithFallback } from '../../api/client';
+import { useRole } from '../../auth/RoleContext';
+
+interface SlaPolicy {
+  id: string;
+  name: string;
+}
 
 interface Props {
   accountId: string;
@@ -18,6 +26,18 @@ export function AccountIntelligenceTab({ accountId, draft, patch, canWrite }: Pr
   const { notes, addNote, deleteNote } = useSamSyncData();
   const lists = useOptionLists();
   const myNotes = notes.filter((n) => n.entityType === 'Account' && n.entityId === accountId);
+  const { role } = useRole();
+  const [policies, setPolicies] = useState<SlaPolicy[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    void fetchWithFallback<SlaPolicy[]>('/accounts/sla-policies', role, [])
+      .then((res) => !cancelled && setPolicies(res.data))
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [role]);
+  const policyId = draft.slaPolicyId ?? '';
   return (
     <div className="split-2col">
       <div className="card">
@@ -68,6 +88,24 @@ export function AccountIntelligenceTab({ accountId, draft, patch, canWrite }: Pr
                     {o.label}
                   </option>
                 ))}
+              </Combobox>
+            </div>
+            <div className="form-group">
+              <label htmlFor="acc-sla-policy">SLA Policy</label>
+              <Combobox
+                id="acc-sla-policy"
+                className="select"
+                disabled={!canWrite || (!draft.isManagedService && !policyId)}
+                value={policyId}
+                onChange={(e) => patch({ slaPolicyId: e.target.value })}
+              >
+                <option value="">Standard escalation limits</option>
+                {policies.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+                {policyId && !policies.some((p) => p.id === policyId) && <option value={policyId}>Removed policy (standard limits apply)</option>}
               </Combobox>
             </div>
             <div className="form-group full">

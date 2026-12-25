@@ -515,6 +515,9 @@ GRANT SELECT, INSERT, UPDATE ON orbit.account_metrics_daily, orbit.account_setti
             var owned = new PostgresWork(db).ReadOwned();
             Check("renamed in SAMSync, the score and its history come back under the new name", Json.Dict(owned, "health").ContainsKey("Northwind Group") && !Json.Dict(owned, "health").ContainsKey("Northwind Ltd")
                 && Json.List(Json.Dict(owned, "history"), "Northwind Group").Count == 1);
+            var day0 = Json.List(Json.Dict(owned, "history"), "Northwind Group")[0];
+            Check("with each part's points from that day's saved health, so the page can say what moved the score (#546)", Json.Dict(day0, "p") != null && Json.Dict(day0, "p").ContainsKey("coverage")
+                && Json.Str(Json.Dict(day0, "n"), "coverage").Contains("devices reporting"));
 
             // F3: a target, logo and SAM Intelligence month round-trip through ORBIT's tables by account
             var work = new PostgresWork(db); string blob = work.Read().Single();

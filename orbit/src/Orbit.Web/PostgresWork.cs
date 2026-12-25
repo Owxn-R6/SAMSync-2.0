@@ -68,8 +68,14 @@ public sealed class PostgresWork : ISavedWork, IOwnedTables
             while (r.Read())
             {
                 string name = r.GetString(0).Trim(); object days;
-                if (!r.IsDBNull(2)) { if (!history.TryGetValue(name, out days)) history[name] = days = new List<object>(); ((List<object>)days).Add(new Dictionary<string, object> { { "d", r.GetString(1) }, { "s", r.GetInt32(2) } }); }
                 var h = r.IsDBNull(3) ? null : StoredReadings.Parse(r.GetString(3)); if (h != null) health[name] = h;
+                if (!r.IsDBNull(2))
+                {
+                    if (!history.TryGetValue(name, out days)) history[name] = days = new List<object>();
+                    var list = (List<object>)days; var day = new Dictionary<string, object> { { "d", r.GetString(1) }, { "s", r.GetInt32(2) } };
+                    if (h != null) OrbitStore.Reasons(day, list.LastOrDefault() as Dictionary<string, object>, h);   // what moved it, from the day's own saved health (#546)
+                    list.Add(day);
+                }
             }
         var rules = new Dictionary<string, object>(); var logos = new Dictionary<string, object>(); var service = new Dictionary<string, object>();
         using (var ask = data.CreateCommand(Settings))
