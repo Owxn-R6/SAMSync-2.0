@@ -13,11 +13,9 @@ public sealed partial class PostgresSamSyncRepository
         bool unreadOnly = false,
         CancellationToken ct = default)
     {
-        var query = db.Notifications.AsNoTracking().AsQueryable();
-        if (recipientUserId.HasValue)
-        {
-            query = query.Where(n => n.RecipientUserId == recipientUserId.Value);
-        }
+        // Only ever one person's: no signed-in person means nobody's, never everybody's
+        if (!recipientUserId.HasValue) return [];
+        var query = db.Notifications.AsNoTracking().Where(n => n.RecipientUserId == recipientUserId.Value);
         if (unreadOnly)
         {
             query = query.Where(n => !n.IsRead);
@@ -45,11 +43,8 @@ public sealed partial class PostgresSamSyncRepository
         Guid? recipientUserId,
         CancellationToken ct = default)
     {
-        var query = db.Notifications.AsNoTracking().AsQueryable();
-        if (recipientUserId.HasValue)
-        {
-            query = query.Where(n => n.RecipientUserId == recipientUserId.Value);
-        }
+        if (!recipientUserId.HasValue) return new NotificationSummaryDto(0, 0);
+        var query = db.Notifications.AsNoTracking().Where(n => n.RecipientUserId == recipientUserId.Value);
 
         var total = await query.CountAsync(ct);
         var unread = await query.CountAsync(n => !n.IsRead, ct);
@@ -61,15 +56,9 @@ public sealed partial class PostgresSamSyncRepository
         Guid? recipientUserId,
         CancellationToken ct = default)
     {
-        if (!Guid.TryParse(id, out var nid)) return false;
+        if (!Guid.TryParse(id, out var nid) || !recipientUserId.HasValue) return false;
 
-        var query = db.Notifications.Where(n => n.Id == nid);
-        if (recipientUserId.HasValue)
-        {
-            query = query.Where(n => n.RecipientUserId == recipientUserId.Value);
-        }
-
-        var item = await query.FirstOrDefaultAsync(ct);
+        var item = await db.Notifications.FirstOrDefaultAsync(n => n.Id == nid && n.RecipientUserId == recipientUserId.Value, ct);
         if (item is null) return false;
 
         if (!item.IsRead)
