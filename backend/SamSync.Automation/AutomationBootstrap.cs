@@ -298,6 +298,26 @@ public static class AutomationBootstrap
                 CreatedByEmail = "system@samsync",
                 CreatedAt = now,
                 UpdatedAt = now
+            },
+            new PlatformAutomationRule
+            {
+                Id = Guid.NewGuid(),
+                Name = "Data Retention",
+                Description = "Anonymises or deletes personal data older than the retention schedule, for each data set switched on in the Admin console's Retention settings (all off to start with), on the live and demo databases. Accounts under legal hold are left alone. One audit entry per run, with counts only.",
+                TargetApp = "samsync",
+                JobKey = Retention.JobKey,
+                TriggerType = "Schedule",
+                ScheduleIntervalMinutes = 1440,
+                // Every day at 02:30 UK
+                ScheduleCron = "30 2 * * *",
+                ConditionsJson = "{}",
+                ActionsJson = "[]",
+                // Issue #580: on, so it shows on the Scheduled jobs page with Run now; each data set has its own switch, all off
+                IsEnabled = true,
+                IsBuiltIn = true,
+                CreatedByEmail = "system@samsync",
+                CreatedAt = now,
+                UpdatedAt = now
             }
         };
 
