@@ -1471,6 +1471,40 @@ resource adminKeyVaultRole 'Microsoft.Authorization/roleAssignments@2022-04-01' 
   }
 }
 
+// Issue #565: the admin console's Run now starts the scheduled Container Apps jobs and reads how their runs went. Only that:
+// not their secrets (listSecrets) and nothing it could change. The built-in Container Apps Jobs Operator role would allow both.
+resource jobStarterRole 'Microsoft.Authorization/roleDefinitions@2022-04-01' = if (enableAdminConsole) {
+  name: guid(resourceGroup().id, 'samsync-container-app-job-starter')
+  properties: {
+    roleName: 'Sync scheduled job starter (${resourceGroup().name})'
+    description: 'Starts the Container Apps jobs in this resource group and reads their runs. Nothing else.'
+    type: 'CustomRole'
+    permissions: [
+      {
+        actions: [
+          'Microsoft.App/jobs/read'
+          'Microsoft.App/jobs/start/action'
+          'Microsoft.App/jobs/executions/read'
+          'Microsoft.App/managedEnvironments/join/action'
+        ]
+        notActions: []
+      }
+    ]
+    assignableScopes: [
+      resourceGroup().id
+    ]
+  }
+}
+
+resource adminJobStarterRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (enableAdminConsole) {
+  name: guid(resourceGroup().id, miAdminApi.id, 'samsync-container-app-job-starter')
+  properties: {
+    roleDefinitionId: jobStarterRole.id
+    principalId: miAdminApi.properties.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
 resource adminApp 'Microsoft.App/containerApps@2024-03-01' = if (enableAdminConsole) {
   name: 'ca-admin-${environmentName}'
   location: location
@@ -1554,6 +1588,11 @@ resource adminApp 'Microsoft.App/containerApps@2024-03-01' = if (enableAdminCons
               {
                 name: 'AZURE_CLIENT_ID'
                 value: miAdminApi.properties.clientId
+              }
+              {
+                // Issue #565: the scheduled jobs' resource IDs ({0} is connector-poller, flexera-cases or flexera-release-notes)
+                name: 'CONTAINER_APP_JOB_ID_FORMAT'
+                value: '${resourceGroup().id}/providers/Microsoft.App/jobs/job-{0}-${environmentName}'
               }
               {
                 name: 'STORAGE_ACCOUNT_URL'

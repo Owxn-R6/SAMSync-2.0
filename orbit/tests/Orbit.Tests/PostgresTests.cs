@@ -76,7 +76,7 @@ INSERT INTO shared.app_settings (key, value) VALUES ('data_mode', 'live');";
                     // The least ORBIT can work with. Give its real login this and no more
                     Do(owner, "GRANT USAGE ON SCHEMA shared, orbit TO " + login + "; GRANT SELECT, UPDATE (session_version) ON shared.users TO " + login + "; GRANT SELECT, UPDATE ON shared.local_credentials TO " + login + "; GRANT INSERT ON shared.audit_log TO " + login + "; GRANT SELECT, INSERT, UPDATE ON orbit.configurations TO " + login + "; GRANT SELECT ON shared.app_settings TO " + login);
                     Modes(owner, asOrbit);
-                    Saving(owner, asOrbit); Everything(owner, asOrbit); Stored(owner, asOrbit, login); Papers(owner, asOrbit, login); Unsent(owner, asOrbit, login); Sources(owner, asOrbit, login); Moved(owner, asOrbit); Scored(owner, asOrbit, login); Platforms(owner, asOrbit, login); Journeys(owner, asOrbit);
+                    Saving(owner, asOrbit); Everything(owner, asOrbit); Stored(owner, asOrbit, login); Papers(owner, asOrbit, login); Unsent(owner, asOrbit, login); Sources(owner, asOrbit, login); Moved(owner, asOrbit); Scored(owner, asOrbit, login); Platforms(owner, asOrbit, login); Journeys(owner, asOrbit); Jobs(owner, asOrbit);
                 }
             }
             finally { NpgsqlConnection.ClearAllPools(); Do(all, "DROP DATABASE " + name + " WITH (FORCE)"); Do(all, "DROP ROLE " + login); }
@@ -346,6 +346,29 @@ UPDATE orbit.configurations SET value_json = jsonb_set(value_json, '{work}', '{"
 
     // Customer Journey (db/118): what ORBIT saves is what Sync shows, and what the pages read back. Runs last, when ORBIT's login is a member of role_orbit_api.
     // Only the parts used. KEEP IN STEP with db/002, 010, 039 and 098. account_activities and its review packs are Papers' (db/117)
+    // Issue #565: the stored-readings pass records each run for the admin console, takes its Run now once, and never runs twice at once
+    static void Jobs(NpgsqlDataSource owner, string asOrbit)
+    {
+        Section("The admin console's Scheduled jobs page");
+        var folder = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(folder.FullName, "db", "126_scheduled_job_state.sql"))) folder = folder.Parent;
+        using (var orbit = NpgsqlDataSource.Create(asOrbit))
+        {
+            var job = new ScheduledJob(orbit, ScheduledJob.StoredReadingsKey);
+            Check("before db/126 the pass still runs, just unrecorded, and there's no Run now to take", job.Run(() => true) && !job.Asked());
+            Do(owner, File.ReadAllText(Path.Combine(folder.FullName, "db", "126_scheduled_job_state.sql")));   // after Unsent, so role_orbit_api exists and ORBIT's login is in it
+            Func<string> state = () => (string)One(owner, "SELECT last_status || '|' || coalesce(last_message, '') || '|' || (last_finished_at IS NOT NULL) FROM platform.scheduled_job_state WHERE job_key = 'orbit.stored-readings'");
+            bool inner = true;
+            Check("a pass is recorded as it runs and when it finishes", job.Run(() => { inner = job.Run(() => true); return state() == "running||false"; }) && state() == "succeeded||true");
+            Check("a second pass while one is going is skipped, not run alongside it", !inner);
+            job.Run(() => false);
+            Check("a pass that fails says so, in words that name nobody", state() == "failed|ORBIT couldn't finish taking in the stored readings. ORBIT's log has the reason.|true");
+            Check("with no Run now waiting there's nothing to take", !job.Asked());
+            Do(owner, "UPDATE platform.scheduled_job_state SET run_requested_at = now() WHERE job_key = 'orbit.stored-readings'");
+            Check("the admin console's Run now is taken once, so two copies of ORBIT don't both run it", job.Asked() && !job.Asked());
+        }
+    }
+
     static void Journeys(NpgsqlDataSource owner, string asOrbit)
     {
         Section("Customer Journey's work in the tables shared with Sync");

@@ -98,13 +98,13 @@ public static class OrbitWeb
             if (open != null)
             {
                 var scorer = new OrbitEngine(engineFolder);
-                Action<OrbitStore, Npgsql.NpgsqlDataSource> take = (one, from) => { try { one.TakeStored(StoredReadings.Read(from), scorer.ScoreStored, DateTime.UtcNow); one.RaiseNew(DateTime.UtcNow); } catch (Exception e) { log.LogWarning("ORBIT couldn't finish taking in the stored readings: {Kind}", e.GetType().Name); } };   // never its message, which could name a customer
-                var stored = new Timer(_ =>
-                {
-                    take(store, open);
-                    if (demoStore != null) take(demoStore, demoOpen);
-                }, null, TimeSpan.FromMinutes(2), StoredReadings.Every);
-                app.Lifetime.ApplicationStopping.Register(() => stored.Dispose());
+                Func<OrbitStore, Npgsql.NpgsqlDataSource, bool> take = (one, from) => { try { one.TakeStored(StoredReadings.Read(from), scorer.ScoreStored, DateTime.UtcNow); one.RaiseNew(DateTime.UtcNow); return true; } catch (Exception e) { log.LogWarning("ORBIT couldn't finish taking in the stored readings: {Kind}", e.GetType().Name); return false; } };   // never its message, which could name a customer
+                // Issue #565: each pass is recorded for the admin console, whose Run now starts the same pass within a minute. Never two at once
+                var job = new ScheduledJob(open, ScheduledJob.StoredReadingsKey);
+                Action pass = () => job.Run(() => take(store, open) & (demoStore == null || take(demoStore, demoOpen)));
+                var stored = new Timer(_ => pass(), null, TimeSpan.FromMinutes(2), StoredReadings.Every);
+                var asked = new Timer(_ => { if (job.Asked()) pass(); }, null, TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(1));
+                app.Lifetime.ApplicationStopping.Register(() => { stored.Dispose(); asked.Dispose(); });
             }
             foreach (var feed in feeds) app.Lifetime.ApplicationStopping.Register(feed.Dispose);
             if (open != null) app.Lifetime.ApplicationStopped.Register(open.Dispose);

@@ -24,6 +24,7 @@ const { OverviewPage } = await import('./pages/OverviewPage');
 const { UsersPage } = await import('./pages/UsersPage');
 const { ApiClientsPage } = await import('./pages/ApiClientsPage');
 const { AutomationPage } = await import('./pages/AutomationPage');
+const { ScheduledJobsPage } = await import('./pages/ScheduledJobsPage');
 const { ConnectionsPage } = await import('./pages/ConnectionsPage');
 const { ImportPage } = await import('./pages/ImportPage');
 const { SettingsPage } = await import('./pages/SettingsPage');
@@ -35,6 +36,7 @@ it.each([
   ['users', '/users', <UsersPage currentUserId="u1" onToast={toast} onRequestsChanged={async () => {}} />],
   ['API access', '/api-clients', <ApiClientsPage onToast={toast} />],
   ['automation', '/automation', <AutomationPage onToast={toast} />],
+  ['scheduled jobs', '/scheduled-jobs', <ScheduledJobsPage onToast={toast} />],
   ['connections', '/connections', <ConnectionsPage onToast={toast} currentUserId="u1" />],
   ['import', '/import', <ImportPage onToast={toast} />],
   ['settings', '/settings', <SettingsPage />],

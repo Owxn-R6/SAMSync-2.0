@@ -3,6 +3,7 @@ import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
   Activity,
   BookOpen,
+  CalendarClock,
   Cable,
   Code2,
   Database,
@@ -37,6 +38,7 @@ const NAV_ITEMS = [
   { to: '/users', label: 'Users & Access', icon: Users },
   { to: '/api-clients', label: 'API Access', icon: KeyRound },
   { to: '/automation', label: 'Automation', icon: Workflow },
+  { to: '/scheduled-jobs', label: 'Scheduled jobs', icon: CalendarClock },
   { to: '/pages', label: 'Page Studio', icon: Code2 },
   { to: '/document-studio', label: 'Document Studio', icon: FileText },
   { to: '/connections', label: 'Connections', icon: Cable },
