@@ -1,10 +1,12 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Save, X } from 'lucide-react';
+import { fetchWithFallback } from '../../api/client';
+import { useRole } from '../../auth/RoleContext';
 import { useSamSyncData } from '../../context/SamSyncDataContext';
 import { PersonPicker } from '../../components/PersonPicker';
 import { selectOptions } from '../../data/accountFieldOptions';
 import { useOptionLists } from '../../data/optionLists';
-import { AccountProduct, AccountRenewal, RENEWAL_OUTCOMES, RenewalOutcome } from '../../types';
+import { AccountProduct, AccountRenewal, RENEWAL_ANSWERS, RENEWAL_OUTCOMES, RenewalOutcome, ServiceOption } from '../../types';
 import { setProductAllocationCount, toggleProductAllocation } from './renewalEditing';
 import { Combobox } from '../../components/Combobox';
 
@@ -21,6 +23,17 @@ interface Props {
 export function RenewalDrawer({ renewal: editingRenewal, onChange: setEditingRenewal, products, onSubmit, onClose }: Props) {
   const { renewals } = useSamSyncData();
   const lists = useOptionLists();
+  const { role } = useRole();
+  const [services, setServices] = useState<ServiceOption[]>([]);
+  useEffect(() => {
+    let live = true;
+    fetchWithFallback<ServiceOption[]>('/renewals/services', role, [])
+      .then((res) => live && setServices(res.data))
+      .catch(() => {}); // the rest of the form still works
+    return () => {
+      live = false;
+    };
+  }, [role]);
   return (
     <div className="overlay" data-dismiss onClick={onClose}>
       <div className="drawer" onClick={(e) => e.stopPropagation()}>
@@ -166,6 +179,49 @@ export function RenewalDrawer({ renewal: editingRenewal, onChange: setEditingRen
                 >
                   {RENEWAL_OUTCOMES.map((o) => (
                     <option key={o}>{o}</option>
+                  ))}
+                </Combobox>
+              </div>
+              <div className="form-group full">
+                <label htmlFor="renewal-service">Service they bought</label>
+                <Combobox
+                  id="renewal-service"
+                  className="input"
+                  value={editingRenewal.serviceId ?? ''}
+                  onChange={(e) => setEditingRenewal({ ...editingRenewal, serviceId: e.target.value })}
+                >
+                  <option value="">Not recorded</option>
+                  {editingRenewal.serviceId && !services.some((s) => s.id === editingRenewal.serviceId) && (
+                    <option value={editingRenewal.serviceId}>As recorded</option>
+                  )}
+                  {services.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </Combobox>
+              </div>
+              <div className="form-group">
+                <label htmlFor="renewal-told">Told it's ending on</label>
+                <input
+                  id="renewal-told"
+                  type="date"
+                  className="input"
+                  value={editingRenewal.toldOn ?? ''}
+                  onChange={(e) => setEditingRenewal({ ...editingRenewal, toldOn: e.target.value })}
+                />
+              </div>
+              <div className="form-group">
+                <label htmlFor="renewal-answer">Their answer</label>
+                <Combobox
+                  id="renewal-answer"
+                  className="input"
+                  value={editingRenewal.answer ?? ''}
+                  onChange={(e) => setEditingRenewal({ ...editingRenewal, answer: e.target.value as AccountRenewal['answer'] })}
+                >
+                  <option value="">No answer yet</option>
+                  {RENEWAL_ANSWERS.map((a) => (
+                    <option key={a}>{a}</option>
                   ))}
                 </Combobox>
               </div>

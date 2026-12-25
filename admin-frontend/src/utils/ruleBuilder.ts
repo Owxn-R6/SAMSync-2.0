@@ -41,6 +41,7 @@ const ESCALATION_FIELDS: FieldDef[] = [
 ];
 
 // KEEP IN STEP: backend/SamSyncOrbit.SharedData/Automation/AppEvents.cs
+const BANDS = ['green', 'amber', 'red'];
 const owner: FieldDef = { key: 'owner', label: 'Owner name', kind: 'text' };
 const CASE_EVENT_FIELDS: FieldDef[] = [
   customer,
@@ -72,6 +73,19 @@ export const EVENTS: Record<string, { label: string; fields: FieldDef[] }> = {
   'document.signed': { label: 'A document is signed off', fields: [customer, { key: 'documentName', label: 'Document name', kind: 'text' }, { key: 'documentFormat', label: 'Document format', kind: 'text' }, owner] },
   'task.overdue': { label: 'A task is overdue', fields: [customer, { key: 'taskName', label: 'Task name', kind: 'text' }, { key: 'status', label: 'Task status', kind: 'text', options: STATUSES }, owner, { key: 'daysOverdue', label: 'Days overdue', kind: 'number' }] },
   'note.added': { label: 'A note is added', fields: [customer, { key: 'about', label: 'Note is on', kind: 'text', options: ['Account', 'Case'] }, { key: 'author', label: 'Author name', kind: 'text' }, { key: 'text', label: 'Note text', kind: 'text' }] },
+  'orbit.health_changed': {
+    label: "A customer's ORBIT band changes or score falls (record ID: the account ID)",
+    fields: [
+      customer,
+      { key: 'oldBand', label: 'ORBIT band before', kind: 'text', options: BANDS },
+      { key: 'newBand', label: 'ORBIT band now', kind: 'text', options: BANDS },
+      { key: 'bandChanged', label: 'Band changed', kind: 'bool' },
+      { key: 'oldScore', label: 'ORBIT score before', kind: 'number' },
+      { key: 'newScore', label: 'ORBIT score now', kind: 'number' },
+      { key: 'scoreChange', label: 'Score change (negative is a fall)', kind: 'number' },
+      { key: 'trend', label: "ORBIT's change since last week", kind: 'number' },
+    ],
+  },
 };
 
 /** Actions that work on all records at once, so an event cannot start them. */

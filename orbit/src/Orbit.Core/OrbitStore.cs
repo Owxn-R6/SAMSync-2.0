@@ -97,6 +97,7 @@ public class OrbitStore
     public Func<List<AutoRules>> Automatic;
     public string SamSyncSite = "";   // where SAMSync is, for the switcher on the logo (everybody next to SAMSync)
     public ISamSyncFeed SamSync;   // SAMSync's customers (SamSyncFeed.cs). Null on a PC
+    public IJourney Calls;   // Customer Journey's calls, renewals and promises, kept in the tables shared with Sync (Journey.cs). Null on a PC, so the pages hide the buttons
     // Adds SAMSync's customers to an answer, unless the page already has this read (srev is the v it last got)
     void SamSyncTo(Dictionary<string, object> q, Dictionary<string, object> a)
     {
@@ -126,6 +127,7 @@ public class OrbitStore
             if (q == null) throw new Refused("bad", "That request wasn't understood.");
             string op = Str(q, "op");
             if (op == "case.raise") RaiseCase(q, answer, visitor);   // waits for ServiceNow, so it mustn't hold everybody else up
+            else if (op.StartsWith("cj.", StringComparison.Ordinal)) JourneyAsk(op.Substring(3), q, answer, visitor);   // so does the shared database
             else lock (gate) { Run(op, q, answer, visitor); }
             answer["ok"] = true;
         }
@@ -569,6 +571,36 @@ public class OrbitStore
         return picks.All(x => { var p = x.Value as Dictionary<string, object>; return asked.Contains(x.Key) && only(p, new[] { "yes" }, new[] { "who", "when" }) && p["yes"] is bool && (!p.ContainsKey("who") || words(p["who"], 80)) && (!p.ContainsKey("when") || dayOrNone(p["when"])); });
     }
 
+    // ------------------------------------------------------------ Customer Journey (Journey.cs)
+    // cj.book, cancel, wrote, follow, renewal, kept and services save one change in the tables shared with Sync. cj.report gives the numbers for one customer's report
+    void JourneyAsk(string what, Dictionary<string, object> q, Dictionary<string, object> a, Visitor visitor)
+    {
+        string who; Dictionary<string, object> ask;
+        try
+        {
+            lock (gate)
+            {
+                // The same checks as Run, because this doesn't go through it. KEEP IN STEP with Run
+                if (broken != null) throw new Refused("broken", broken);
+                var me = Who(Str(q, "token"), visitor);
+                if (Bool(me, "mustChange")) throw new Refused("change", "Choose your own password first.");
+                if (Calls == null) throw new Refused("denied", "Calls and renewals are kept in Sync, and this copy of ORBIT isn't next to it.");
+                if (what != "report" && Bool(me, "view")) throw new Refused("denied", "Your account can look but not change anything.");
+                ask = Journey.Check(what, q, Str(me, "home"), Bool(me, "admin")); who = Str(me, "msId");
+            }
+            if (what != "report") Calls.Do(what, ask, who);
+            else
+            {
+                var r = Calls.Report((string)ask["account"], (string)ask["from"], (string)ask["to"]);
+                // CAREFUL: what's written up about a call is ours, and never goes in anything a customer gets. Only that we spoke, and when
+                if (Str(q, "for") != "us" && r.ContainsKey("spoke")) r["spoke"] = Json.List(r, "spoke").Select(x => new Dictionary<string, object> { { "kind", Str(x, "kind") }, { "day", Str(x, "day") } }).ToList();
+                a["report"] = r;
+            }
+        }
+        catch (JourneyRefused e) { throw new Refused(e.Code, e.Message); }
+        if (what != "report" && SamSync != null) { SamSync.Read(); SamSyncTo(q, a); }   // so the pages show it now, not at the next 5-minute read
+    }
+
     // ------------------------------------------------------------ cases (MadeUpServiceNow.cs)
     // One open case per problem. ORBIT raises it, follows it until it closes, then uses the next reading to see whether the problem has really gone (18 Dec 2026).
     // data.raised[customer][problem key]: number, id (ServiceNow's), title, state, priority, assignedTo, contact, group, raisedAt, by, updatedAt, url, closedAt ("" while it's open),
@@ -1006,7 +1038,7 @@ public class OrbitStore
         DateTime day = TimeZoneInfo.ConvertTimeFromUtc(when, Uk).Date;
         string today = day.ToString("yyyy-MM-dd");
         var days = (all.TryGetValue(name, out had) ? ((IEnumerable)had).OfType<Dictionary<string, object>>() : new Dictionary<string, object>[0]).Where(d => Str(d, "d") != today).ToList();
-        days.Add(new Dictionary<string, object> { { "d", today }, { "s", score } });
+        var entry = new Dictionary<string, object> { { "d", today }, { "s", score } }; Reasons(entry, days.LastOrDefault(), health); days.Add(entry);
         if (days.Count > HistoryDays) days = days.Skip(days.Count - HistoryDays).ToList();
         all[name] = days;
         // The last score saved on or before a day, or null if history starts after it
@@ -1014,6 +1046,23 @@ public class OrbitStore
         object week = at(day.AddDays(-6));
         if (week != null) health["trend"] = (int)score - (int)week;
         health["past"] = new Dictionary<string, object> { { "week", at(day.AddDays(-(((int)day.DayOfWeek + 6) % 7) - 1)) }, { "month", at(new DateTime(day.Year, day.Month, 1).AddDays(-1)) } };
+    }
+
+    // What moved the score (#546). day.p is each part's points that day, { coverage: 30, arriving: 10, ... } (null when it wasn't measured), and day.n the note
+    // of each part whose points changed since before (the day before), so How it got here can say which part moved it, from what to what, and why.
+    // Always the standard rules, like day.s: a customer's own target would look like a change at the customer. KEEP IN STEP: trailWhy in trail.js
+    public static void Reasons(Dictionary<string, object> day, Dictionary<string, object> before, Dictionary<string, object> health)
+    {
+        var parts = Json.List(TechHealth.Rescore(health, null), "parts"); if (parts.Count == 0) return;
+        var had = before == null ? null : Json.Dict(before, "p"); var p = new Dictionary<string, object>(); var n = new Dictionary<string, object>();
+        Func<object, double?> pts = o => o is IConvertible ? Convert.ToDouble(o, CultureInfo.InvariantCulture) : (double?)null;
+        foreach (var x in parts)
+        {
+            string k = Json.Str(x, "key"); object got, was; if (k == "") continue;
+            x.TryGetValue("got", out got); p[k] = got;
+            if (had == null || !had.TryGetValue(k, out was) || pts(was) != pts(got)) n[k] = Json.Str(x, "note");
+        }
+        day["p"] = p; if (n.Count > 0) day["n"] = n;
     }
 
     // One list from the saved data, made if it isn't there yet. That's why a new list needs no change to old files
@@ -1167,6 +1216,7 @@ public class OrbitStore
         d["view"] = Bool(p, "view"); d["console"] = Console && Bool(p, "admin") ? AdminSite : ""; d["samsync"] = Console ? SamSyncSite : "";   // for the switcher on the logo: ORBIT and SAMSync, and the admin console for admins
         d["raise"] = Cases != null || NotSent != null;   // can cases be raised here at all?
         d["notSent"] = Cases == null && NotSent != null;   // raising only saves the request for review
+        d["journey"] = Calls != null;   // can calls be booked and written up here at all?
         d["newsSeen"] = Str(p, "newsSeen");   // What's New: the newest update they've seen
         return d;
     }

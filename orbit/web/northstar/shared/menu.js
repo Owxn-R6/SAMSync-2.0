@@ -5,11 +5,11 @@
 //   Sign-in:        gate in, setup or change · gmsg its message
 //   Customers:      cq search · cp the door you're in (custPlace in pages/customers.js) · cs column sorted by · call everybody is showing, not just who to look at first
 //   SAM Technical:  tp the Flexera platform · tf filter · tv list or table · tq search · tok healthy ones unfolded · tall all of them showing · tnone all of those with no score showing · pm only my projects · dok DUJs unfolded
-//   Under a team:   tt the choice in its drop-down (every-team/team-menu.js) · lf filter · lq search · lok green ones unfolded · ep the Engagement platform · tw which of its three lists is showing (teamView in every-team/team-page.js)
-//   Team actions:   at whose list · mine only mine · more lists opened in full
+//   Under a team:   tt which of its pages (every-team/team-menu.js) · lf filter · lq search · lok green ones unfolded · ep the Engagement platform · tw which of its three lists is showing (teamView in every-team/team-page.js)
+//   Team actions:   mine only mine · more lists opened in full
 //   Sources:        srcv which door · sf filter · sq search · plats, found, sc the form being filled in · tgt, logo unsaved settings
 //   A customer:     cv what's open on their page (custView in pages/customer/customer-page.js) · others whose other contacts are opened
-//   Others:         ask, askAll what's typed in the Ask box, and whether all of its list is showing · ppl, pplErr the people list
+//   Others:         askt what's typed in the search bar on Home, ask the question it's answering, askAll whether all of its list is showing · ppl, pplErr the people list
 // wait: ORBIT hasn't heard yet whether they're already signed in (from SAMSync, say), so it shows a calm blank page rather than flashing the sign-in form
 const S = { in: false, view: 'brief', cust: null, ask: null, wait: true };
 const root = document.getElementById('root');
@@ -36,23 +36,31 @@ function platSwitch() {
       <a class="plat-item" role="menuitem" href="${E(ME.samsync)}"><img class="plat-logo" src="../platform-samsync.svg" alt=""><span class="plat-text"><b>Sync</b><small>Accounts, consultancy and cases</small></span></a>${ME.console ? `
       <div class="plat-menu-sep" role="separator"></div><a class="plat-item" role="menuitem" href="${E(ME.console)}" target="_blank" rel="noopener noreferrer"><span class="plat-logo admin" aria-hidden="true">${ic('shield')}</span><span class="plat-text"><b>Admin console</b><small>People, connections and settings</small></span></a>` : ''}</div></details>`;
 }
-// Clicking anywhere else, or pressing Escape, closes the platform list
-document.addEventListener('click', (e) => { document.querySelectorAll('details.plat-switch[open]').forEach((d) => { if (!d.contains(e.target)) d.open = false; }); });
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') document.querySelectorAll('details.plat-switch[open]').forEach((d) => { d.open = false; d.querySelector('summary').focus(); }); });
+// Clicking anywhere else, or pressing Escape, closes the platform list and your own. So does choosing something in yours, apart from Light and Dark
+document.addEventListener('click', (e) => { document.querySelectorAll('.side details[open]').forEach((d) => { if (!d.contains(e.target) || e.target.closest('.memenu .nav')) d.open = false; }); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') document.querySelectorAll('.side details[open]').forEach((d) => { d.open = false; d.querySelector('summary').focus(); }); });
 
 const myTeam = () => (ME.home ? teamOf(ME.home).n : 'No team yet');
 // The menu and the page beside it. TO ADD A PAGE: write a function that returns its HTML in a file in pages, list the file in index.html,
 // add a nav(...) line below, and add the function's name to the list at the end of this function (the name has to match the first word given to nav)
+// nav: [the page's function name, icon, words, what goes on the right if anything]
+const nav = (v, icon, label, more = '') => `<button class="nav ${S.view === v && !PAINT ? 'on' : ''}" data-view="${v}">${ic(icon)}${label}${more}</button>`;
 function shell() {
-  // Next to SAMSync the Admin group only has Team colours: people are managed in the admin console both share, and customers come from SAMSync
-  // nav: [the page's function name, icon, words, the number on the right if there is one]
-  const nav = (v, icon, label, badge) => `<button class="nav ${S.view === v ? 'on' : ''}" data-view="${v}">${ic(icon)}${label}${badge ? `<b>${badge}</b>` : ''}</button>`;
+  const hot = hotCust().length;
   return `<div class="shell"><aside class="side">
       ${platSwitch()}
-      ${nav('brief', 'home', 'Home')}${nav('customers', 'users', 'Customers')}${nav('work', 'work', 'Team actions', ME.home ? teamTodo(ME.home) : 0)}${nav('platform', 'spark', 'How ORBIT works')}
+      ${nav('brief', 'home', 'Home')}${nav('customers', 'users', 'Customers', hot ? `<b class="nhot" title="${plural(hot, 'HOT customer')}">${FLAME}${hot}</b>` : '')}${nav('platform', 'spark', 'How ORBIT works')}
       <div class="grp">Teams</div>${seen().map(teamNav).join('')}
-      ${ME.admin || canPaint() ? `<div class="grp">Admin</div>${adminPages() ? nav('people', 'shield', 'People & access') : ''}${ME.admin ? nav('sources', 'plug', 'Sources') : ''}${canPaint() ? paintNav() : ''}` : ''}
-      <div class="foot">${IN_APP ? `<div class="winbtns"><button data-win="min" title="Minimise">${ic('min')}</button><button data-win="max" title="Maximise / restore">${ic('max')}</button><button data-win="fs" title="${isFS() ? 'Leave full screen (Esc)' : 'Full screen (F11)'}">${ic(isFS() ? 'fsout' : 'fs')}</button><button class="x" data-win="close" title="Quit ORBIT">${ic('x')}</button></div>` : ''}<div class="theme">${[['light', 'Light'], ['dark', 'Dark'], ['system', 'Auto']].map(([k, l]) => `<button data-theme-set="${k}" class="${themePref === k ? 'on' : ''}" title="${k === 'system' ? 'Match Windows' : l}">${l}</button>`).join('')}${lightBtn()}</div>
-        <div class="me"><button class="meb" data-pp="mypass" title="${OUTSIDE === 'microsoft' ? E(ME.name) : 'Change your password'}"><span class="av">${E(initials(ME.name))}</span><span><b>${E(ME.name)}</b><small>${myTeam()}${ME.view ? ' &middot; view only' : ''}</small></span></button><button data-act="out" title="Sign out">${ic('out')}</button></div></div>
-    </aside><main class="main"><div class="canvas ${S.view === 'brief' && !S.cust && !S.set ? '' : 'busy'}"><div class="page">${S.home && !S.cust && !S.set ? '<button class="back" data-act="gohome">‹ Home</button>' : ''}${S.set ? (S.mode === 'conn' ? connections() : settings()) : S.cust ? story() : { brief, customers, work, sources, people, platform, team }[S.view]()}</div></div></main></div>`;
+      <div class="foot">${IN_APP ? `<div class="winbtns"><button data-win="min" title="Minimise">${ic('min')}</button><button data-win="max" title="Maximise / restore">${ic('max')}</button><button data-win="fs" title="${isFS() ? 'Leave full screen (Esc)' : 'Full screen (F11)'}">${ic(isFS() ? 'fsout' : 'fs')}</button><button class="x" data-win="close" title="Quit ORBIT">${ic('x')}</button></div>` : ''}
+        ${ME.admin && ME.areas.includes('tech') ? `<div class="adm"><small>Admin</small><button data-present="day" title="How the team has done over the last 3 to 12 months, for Asset Intelligence Team Days">${ic('play')}Presentation</button></div>` : ''}${meBox()}</div>
+    </aside><main class="main"><div class="canvas ${S.view === 'brief' && !S.cust && !S.set ? '' : 'busy'}"><div class="page">${S.home && !S.cust && !S.set ? '<button class="back" data-act="gohome">‹ Home</button>' : ''}${S.set ? (S.mode === 'conn' ? connections() : settings()) : S.cust ? story() : { brief, customers, sources, people, platform, team }[S.view]()}</div></div></main></div>`;
+}
+// Your name at the bottom. It opens everything that's about you or for admins, so the menu itself only has places to go. A <details>, like the logo's list
+// Next to SAMSync admins only have Sources and Team colours here: people are managed in the admin console both share, and customers come from SAMSync
+function meBox() {
+  const fresh = NEWS.filter(newsNew).length;
+  return `<div class="me"><details class="mebox"><summary class="meb" title="Your settings"><span class="av">${E(initials(ME.name))}${fresh ? '<i class="mdot"></i>' : ''}</span><span><b>${E(ME.name)}</b><small>${myTeam()}${ME.view ? ' &middot; view only' : ''}</small></span></summary>
+      <div class="memenu"><div class="theme">${[['light', 'Light'], ['dark', 'Dark'], ['system', 'Auto']].map(([k, l]) => `<button data-theme-set="${k}" class="${themePref === k ? 'on' : ''}" title="${k === 'system' ? 'Match Windows' : l}">${l}</button>`).join('')}${lightBtn()}</div>
+        <button class="nav" data-news="all">${ic('bulb')}What's new${fresh ? `<b>${fresh}</b>` : ''}</button>${adminPages() ? nav('people', 'shield', 'People & access') : ''}${ME.admin ? nav('sources', 'plug', 'Sources') : ''}${canPaint() ? paintNav() : ''}${OUTSIDE === 'microsoft' ? '' : `<button class="nav" data-pp="mypass">${ic('gear')}Change your password</button>`}</div></details>
+    <button data-act="out" title="Sign out">${ic('out')}</button></div>`;
 }

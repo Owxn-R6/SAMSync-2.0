@@ -2,7 +2,7 @@
 // Add an email address at the end to see the Azure version, as if Microsoft had signed that person in. The first one becomes the admin.
 // Add a role and a team as well to see it next to SAMSync, as if the admin console had given them those: kim@x.example Admin "SAM Technical"
 // Only this PC can reach it. Never point it at ORBIT's real data folder.
-// Set ORBIT_SAMSYNC to a JSON file as well to have SAMSync's customers and Team Day's year (FileFeed below), with nothing made up. Keep that file outside the repository.
+// Set ORBIT_SAMSYNC to a JSON file as well to have SAMSync's customers and Team Day's year (FileFeed below), with nothing made up. Calls booked and written up are kept until it stops (PracticeCalls.cs). Keep that file outside the repository.
 //   dotnet run --project tools/Orbit.DevServer -- <web folder> <throwaway data folder> [port] [email] [role] [team]
 using System;
 using System.Collections.Generic;
@@ -36,7 +36,7 @@ static class Program
         int port = args.Length > 2 ? int.Parse(args[2]) : 8795;
         string email = args.Length > 3 ? args[3] : null;
         string samsync = Environment.GetEnvironmentVariable("ORBIT_SAMSYNC"); if (!string.IsNullOrEmpty(samsync)) feed = new FileFeed(samsync);
-        var store = new OrbitStore(data, email == null ? null : args.Length > 4 ? "samsync" : "microsoft", email) { AdminSite = "https://admin.example/", SamSyncSite = "http://localhost:5173/", SamSync = feed, Cases = feed != null ? null : MadeUpServiceNow.Practice(engineFolder) };   // SAMSync's own test server, for the switcher on the logo
+        var store = new OrbitStore(data, email == null ? null : args.Length > 4 ? "samsync" : "microsoft", email) { AdminSite = "https://admin.example/", SamSyncSite = "http://localhost:5173/", SamSync = feed, Calls = feed == null ? null : new PracticeCalls(feed.Latest), Cases = feed != null ? null : MadeUpServiceNow.Practice(engineFolder) };   // SAMSync's own test server, for the switcher on the logo
         var visitor = email == null ? null : new Visitor { Id = "dev-" + email, Email = email, Name = email.Split('@')[0], Role = args.Length > 4 ? args[4] : null, Team = args.Length > 5 ? args[5] : null };
         // ORBIT_BUNDLE=1 serves the pages bundled, the way Azure does (PageBundle.cs). Off by default, so edits show without restarting
         if (Environment.GetEnvironmentVariable("ORBIT_BUNDLE") == "1") pages = PageBundle.Make(Path.Combine(web, "northstar"), email == null ? "" : args.Length > 4 ? "samsync" : "microsoft");

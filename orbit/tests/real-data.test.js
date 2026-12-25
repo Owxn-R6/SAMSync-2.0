@@ -48,19 +48,12 @@ const feed = { v: 1, ok: true, access: { cases: true, projects: true }, customer
 
   // E: renewals from SAMSync, and nothing made up on the teams with no source
   assert.strictEqual(run("renewsIn(find('Feed One'))"), 20);
-  assert.deepStrictEqual([...run('TEAM_DELIVERY.door()')], [1, 'ELP due in the next 60 days'], 'Delivery counts the SAMSync renewal');
   assert.deepStrictEqual([...run("TEAM_DELIVERY.areas()[0][2].map((r) => r[0] + ' ' + r[2])")], ['Feed One 20 days']);
   assert.strictEqual(run("TEAM_DELIVERY.actions().todo[0][2][0].t"), 'ELP due', "a real customer's due ELP is on Delivery's list, without a made-up readiness");
-  assert.strictEqual(run('TEAM_JOURNEY.door()[0]'), 1, 'Customer Journey counts the QBR due from the SAMSync renewal');
-  assert.strictEqual(run("TEAM_JOURNEY.kpis()[1][3]"), '1 customer', 'renewing in 90 days');
-  assert(!/undefined|NaN|null/.test(run("allCust().map((c) => TEAM_DELIVERY.cols.concat(TEAM_JOURNEY.cols, TEAM_DEX.cols, TEAM_FINOPS.cols).map((k) => k[1](c)).join('|')).join('/')")), 'the team tables show blanks, not undefined, for what SAMSync has no number for');
+  assert(!/undefined|NaN|null/.test(run("allCust().map((c) => TEAM_DELIVERY.cols.concat(TEAM_DEX.cols, TEAM_FINOPS.cols).map((k) => k[1](c)).join('|')).join('/')")), 'the team tables show blanks, not undefined, for what SAMSync has no number for');
   assert.deepStrictEqual([...run("allCust().slice().sort(TEAM_DELIVERY.sort).map((c) => c.n)")], ['Feed One', 'Feed Two', 'Feed Three'], 'soonest renewal first, no date last');
   assert(run("dx(find('Feed Two')) === null && cloud(find('Feed Two')) === null"), 'no made-up DEX score or cloud spend for a real customer');
   assert(run("TEAM_DEX.kpis().length === 0 && TEAM_FINOPS.kpis().length === 0 && TEAM_DEX.areas().every((a) => !a[2].length) && TEAM_FINOPS.areas().every((a) => !a[2].length)"), 'DEX and FinOps show nothing made up');
-  assert(run("!TEAM_FINOPS.door()[2] && !TEAM_DEX.door()[2]"), 'and their doors are not marked as sample');
-  assert.deepStrictEqual([...run("[TEAM_DEX, TEAM_FINOPS, TEAM_DELIVERY].map((T) => doorLine(T.door()))")], ['Not connected yet', 'Not connected yet', '<strong>1</strong> ELP due in the next 60 days'],
-    'Home says DEX and FinOps have no source, not that nothing needs attention (#346)');
-  assert.strictEqual(run("doorLine([0, 'ELPs due'])"), 'Nothing needs attention', 'a connected team with nothing open');
 
   // Source health from the admin console's connections
   assert.strictEqual(run('srcTiles()'), null, 'nothing until the connections are read');
@@ -77,9 +70,8 @@ const feed = { v: 1, ok: true, access: { cases: true, projects: true }, customer
 /* ---------- on a PC, the made-up customer keeps its sample numbers ---------- */
 {
   const { run } = open('');
-  assert(run("typeof dx(find('Contoso Ltd')) === 'number' && TEAM_DEX.kpis().length === 4 && TEAM_FINOPS.door()[0] === 6"), 'sample numbers stay for the made-up customer');
-  assert(run("TEAM_DEX.door()[2] && doorLine(TEAM_DEX.door()) !== 'Not connected yet'"), 'the sample DEX door still counts');
+  assert(run("typeof dx(find('Contoso Ltd')) === 'number' && TEAM_DEX.kpis().length === 4 && TEAM_FINOPS.kpis().length === 4"), 'sample numbers stay for the made-up customer');
   assert.strictEqual(run("srcTiles().length"), run('SOURCES.length'), 'Source health is the sample');
-  assert.strictEqual(run("TEAM_DELIVERY.door()[0]"), 1, "Contoso's made-up renewal still counts");
+  assert.strictEqual(run("TEAM_DELIVERY.areas()[0][2].length"), 1, "Contoso's made-up renewal still counts");
 }
 console.log('Real cases, renewals and Source health checks passed');

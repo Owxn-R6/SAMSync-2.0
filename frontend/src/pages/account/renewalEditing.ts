@@ -25,6 +25,9 @@ export function newRenewal(account: Account, draft: Account): AccountRenewal {
     nextAction: '',
     nextActionDue: '',
     outcome: 'Open',
+    serviceId: '',
+    toldOn: '',
+    answer: '',
   };
 }
 

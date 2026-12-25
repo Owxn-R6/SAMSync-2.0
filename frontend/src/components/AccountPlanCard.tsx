@@ -191,7 +191,8 @@ export const AccountPlanCard: React.FC<{ accountId: string; accountName: string 
                 )}
               </p>
               <p style={{ margin: '4px 0 0', fontSize: 12.5, color: 'var(--muted)' }}>
-                Log a QBR in Activities, or save a review pack in ORBIT, and the next one is worked out from it.
+                Log a QBR in Activities, or save a review pack in ORBIT, and the next one is worked out from it. The calendar plans
+                QBRs this often too. Not tracked: it goes by the service they bought.
               </p>
               {canWrite && qbrChanged && (
                 <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 8 }}>

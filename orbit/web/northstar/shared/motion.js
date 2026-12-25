@@ -12,13 +12,13 @@ const EASE = 'cubic-bezier(.2,.8,.2,1)';
 
 /* ---------- where you are ---------- */
 // The name of the place on screen, for remembering how far down it was scrolled
-const placeNow = () => [S.view, S.team, S.tt, S.at, S.ep, S.srcv, S.cp, S.cust, S.set, S.mode].map((x) => x || '').join('|');
+const placeNow = () => [S.view, S.team, S.tt, S.ep, S.srcv, S.cp, S.cust, S.set, S.mode].map((x) => x || '').join('|');
 // How deep into a page you are. Going deeper is "in", coming back is "out"
 const depthNow = () => (S.home ? 1 : 0) + (S.view === 'customers' && S.cp ? 1 : 0) + (S.view === 'sources' && S.srcv ? 1 : 0) + (S.cust ? 2 : 0) + (S.set ? 4 : 0);
 // The place's position in the menu, from the top. TO ADD A PAGE: put its name here in the same order as the menu (shell in menu.js)
-const menuPos = () => { const t = TEAMS.findIndex((T) => T.k === S.team); return S.view === 'team' ? 10 + t + (TEAMS[t].menu.indexOf(menuOn(TEAMS[t])) + 1) / 10 : { brief: 0, customers: 1, work: 2, platform: 3, people: 30, sources: 31 }[S.view]; };
-// The tab's position on a page that has tabs along the top: Team actions and Engagement
-const tabPos = () => (S.view === 'work' ? TEAMS.findIndex((T) => T.k === actTeam()) : S.view === 'team' && S.tt === 'eng' ? teamOf(S.team).eng.indexOf(engAt(teamOf(S.team))) : 0);
+const menuPos = () => { const t = TEAMS.findIndex((T) => T.k === S.team); return S.view === 'team' ? 10 + t + (TEAMS[t].menu.indexOf(menuOn(TEAMS[t])) + 1) / 10 : { brief: 0, customers: 1, platform: 3, people: 30, sources: 31 }[S.view]; };
+// The tab's position on a page that has tabs along the top: Engagement
+const tabPos = () => { const T = S.view === 'team' && S.tt === 'eng' && teamOf(S.team); return T && T.eng ? T.eng.indexOf(engAt(T)) : 0; };   // Customer Journey's Engagement has none
 const SCROLLS = {};   // how far down each place was, by its name
 // CLICK: the last thing clicked, where, and its colour. A button's colour is --av (a customer), --tc or --c (a team)
 let CLICK = null;
@@ -33,9 +33,9 @@ document.addEventListener('click', (e) => {
 function go(change) {
   const was = { in: S.in, place: placeNow(), depth: S.in && depthNow(), menu: S.in && menuPos(), tab: S.in && tabPos(), ...S }, main = () => document.querySelector('.main');
   if (main()) SCROLLS[was.place] = main().scrollTop;
-  const hit = CLICK && Date.now() - CLICK.at < 1500 && CLICK, inPage = !!(hit && hit.el.closest('.canvas, #peek, #askwrap, .look, #live'));
+  const hit = CLICK && Date.now() - CLICK.at < 1500 && CLICK, inPage = !!(hit && hit.el.closest('.canvas, #peek, .look, #live'));
   const snap = calm() || !S.in ? null : snapNow(inPage ? hit.el : null);   // before anything changes
-  const run = () => { closePeek(true); shut('askwrap', true); change(); if (S.cust !== was.cust) { S.cv = null; S.sv = null; S.svcv = null; } draw(); };   // a customer's page always opens on its first tab, with nothing ticked
+  const run = () => { closePeek(true); change(); if (S.cust !== was.cust) { S.cv = null; S.sv = null; S.svcv = null; S.jnv = null; if (S.jn) { S.jn.stop = ''; S.jn.more.pm = 0; } } draw(); };   // a customer's page always opens on its first tab, with nothing ticked
   const kind = () => {
     if (!was.in || !S.in) return S.in ? 'enter' : was.in ? 'leave' : 'next';
     const d = depthNow() - was.depth, m = menuPos() - was.menu;
@@ -89,7 +89,7 @@ const TRAVELS = 'h1, h2, h3, b, .sc';
 function snapNow(el) {
   const main = document.querySelector('.main'), page = document.querySelector('.page'); if (!main || !page) return null;
   // Opened from a panel or box on top of the page: the whole box opens, not just its button
-  const from = el && (el.closest('#peek aside, .askbox, .look, .openup button') || el), names = from ? (el.matches('tr, .trow, .crow') ? el : from) : page;
+  const from = el && (el.closest('#peek aside, .look, .openup button') || el), names = from ? (el.matches('tr, .trow, .crow') ? el : from) : page;
   return { busy: !!page.closest('.busy'), main: main.getBoundingClientRect(), box: page.getBoundingClientRect(), page, from: from && from.getBoundingClientRect(),
     words: [...names.querySelectorAll(from ? TRAVELS : 'h1, .cl-ring b')].slice(0, 12).map(wordsOf).filter(Boolean) };
 }
@@ -132,7 +132,7 @@ function foldAway(snap, was, page) {
 // One step back, for Esc and the Back button at the top. False when there's nowhere to go back to. Settings and connections aren't left this way, because something may not be saved
 function stepBack() {
   if (!S.in || S.set) return false;
-  const how = S.cust ? () => (S.cust = null) : S.view === 'customers' && S.cp ? () => { S.cp = null; S.cq = ''; S.cs = null; S.call = false; } : S.view === 'sources' && S.srcv ? () => (S.srcv = null) : S.home ? () => { S.home = false; S.view = 'brief'; S.tt = null; } : null;
+  const how = S.cust ? () => (S.cust = null) : S.view === 'customers' && S.cp ? () => { S.cp = null; S.cq = ''; S.cs = null; S.call = false; } : S.view === 'sources' && S.srcv ? () => (S.srcv = null) : S.home ? () => { S.home = false; S.view = 'brief'; S.tt = null; } : S.view === 'brief' && S.ask ? () => { S.ask = null; S.askt = ''; } : null;
   if (!how) return false; CLICK = null; go(how); return true;
 }
 
@@ -164,8 +164,8 @@ function launch(from) {
 
 /* ---------- the menu: the highlight slides to its new place, and a team's choices drop down, instead of everything jumping ---------- */
 const menuKey = (b) => b.dataset.view || (b.dataset.teamGo ? `${b.dataset.teamGo}:${b.dataset.tt || ''}` : b.textContent);
-const menuItems = () => [...root.querySelectorAll('.side .nav, .side .subnav button, .side .grp')];
-const pillBox = () => { const on = root.querySelector('.side .nav.on, .side .subnav button.on'); return on && { x: on.offsetLeft, y: on.offsetTop, w: on.offsetWidth, h: on.offsetHeight }; };
+const menuItems = () => [...root.querySelectorAll('.side > .nav, .side .subnav button, .side .grp')];
+const pillBox = () => { const on = root.querySelector('.side > .nav.on, .side .subnav button.on'); return on && { x: on.offsetLeft, y: on.offsetTop, w: on.offsetWidth, h: on.offsetHeight }; };
 const pillFrame = (p) => ({ transform: `translate(${p.x}px, ${p.y}px)`, width: `${p.w}px`, height: `${p.h}px` });
 // Where everything is, just before a redraw
 const menuWas = () => { const s = root.querySelector('.side'); return s && { top: s.scrollTop, pill: pillBox(), at: new Map(menuItems().map((b) => [menuKey(b), b.offsetTop])) }; };

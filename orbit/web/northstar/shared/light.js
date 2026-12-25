@@ -90,7 +90,7 @@ function lightDraw(ms) {
 // While an admin is choosing Team colours it's the team they're choosing for, wherever they are
 function lightMood() {
   if (document.body.matches('.td-on')) return tdMood();
-  const c = find(S.set || S.cust || ''), band = c && scored(c) && custBand(c), T = PAINT ? teamOf(PAINT.k) : S.view === 'team' ? teamOf(S.team) : S.view === 'work' ? teamOf(actTeam()) : null;
+  const c = find(S.set || S.cust || ''), band = c && scored(c) && custBand(c), T = PAINT ? teamOf(PAINT.k) : S.view === 'team' ? teamOf(S.team) : null;
   const own = !band && !c && T, [a, b] = band ? LIGHT_HEALTH[band] : own ? [T.c, T.c2] : [LIGHT.a, LIGHT.b];
   return { a, b, k: S.view === 'brief' && !c ? .95 : .44, sh: band ? 1.1 : own ? .5 + TEAMS.indexOf(T) * .28 : .5, fr: LIGHT_SHAPES[own ? T.fl : 0][1], mv: LIGHT_MOVES[own ? T.sp : 1][1] };
 }
@@ -105,7 +105,7 @@ function lightRipple(x, y) { LW.t = 0; LW.x = x / innerWidth; LW.y = y / innerHe
 
 /* ---------- following the pointer ---------- */
 // The edge of a panel lights up under the pointer. TO ADD A PANEL THAT LIGHTS UP: put its class here and in .lit in styles/24-new-look.css
-const LIT = '.door, button.kpi, .askbar .field, .vhead';
+const LIT = '.door, button.kpi, .vhead';
 let lightDoor = null, litAt = null;
 document.addEventListener('pointermove', (e) => {
   lightWake(); const el = e.target.closest?.(LIT);

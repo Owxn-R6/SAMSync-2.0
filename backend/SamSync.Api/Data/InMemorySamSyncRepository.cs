@@ -224,6 +224,8 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
                 ? store.Renewals
                 : store.Renewals.Where(r => r.AccountId == accountId).ToList());
 
+    public Task<IReadOnlyList<ServiceOption>> GetServicesAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<ServiceOption>>([]);
+
     public Task<AccountRenewal> CreateRenewalAsync(AccountRenewal renewal, string actorEmail, CancellationToken ct = default)
     {
         renewal.Id = string.IsNullOrWhiteSpace(renewal.Id) ? $"ren-{Guid.NewGuid():N}"[..12] : renewal.Id;

@@ -36,13 +36,13 @@ async function makePack(n) {
 async function openPack(n, id) {
   const r = await api({ op: 'pack.open', key: n, id }); if (r.ok) showPack(n, r.html); else if (r.code !== 'signin') toast(r.error);
 }
-// The document, over the page. It sits in a shadow root, so ORBIT's look can't change it and its look can't change ORBIT
+// A document, over the page: a review pack, or one of Customer Journey's reports (journey-report.js). name is what it's called, bar any choices to go at the top. It sits in a shadow root, so ORBIT's look can't change it and its look can't change ORBIT
 let PACKBACK = null;
-function showPack(n, html) {
+function showPack(n, html, name = 'Technical health review', bar = '') {
   closePack(); PACKBACK = document.activeElement;
-  const w = document.createElement('div'); w.id = 'packview'; w.setAttribute('role', 'dialog'); w.setAttribute('aria-modal', 'true'); w.setAttribute('aria-label', `Review pack: ${n}`);
-  w.innerHTML = `<div class="pv-bar"><b>${E(n)}</b><small>Review pack</small><button class="btn" data-packprint="1">Print or save as PDF</button><button class="btn q" data-packclose="1">Close</button></div><div class="pv-page"></div>`;
-  w.querySelector('.pv-page').attachShadow({ mode: 'open' }).innerHTML = html;   // the service wrote it, with everything typed made safe (E in ReviewPack.cs)
+  const w = document.createElement('div'); w.id = 'packview'; w.setAttribute('role', 'dialog'); w.setAttribute('aria-modal', 'true'); w.setAttribute('aria-label', `${name}: ${n}`); w.dataset.title = `${n} ${name}`;
+  w.innerHTML = `<div class="pv-bar"><b>${E(n)}</b><small>${E(name)}</small>${bar}<button class="btn" data-packprint="1">Print or save as PDF</button><button class="btn q" data-packclose="1">Close</button></div><div class="pv-page"></div>`;
+  w.querySelector('.pv-page').attachShadow({ mode: 'open' }).innerHTML = html;   // everything typed is made safe with E, here or in ReviewPack.cs
   document.body.appendChild(w); document.body.classList.add('pack-open'); w.querySelector('[data-packprint]').focus();
 }
 function closePack() { const w = document.getElementById('packview'); if (!w) return; w.remove(); document.body.classList.remove('pack-open'); if (PACKBACK && PACKBACK.isConnected) PACKBACK.focus(); }
@@ -52,7 +52,7 @@ const packRows = (c) => (PACKS[c.n] || []).map((p) => `<button type="button" cla
 document.addEventListener('click', (e) => {
   const t = e.target, mk = t.closest('[data-pack]'); if (mk) { makePack(mk.dataset.pack); return; }
   const op = t.closest('[data-packopen]'); if (op) { openPack(op.dataset.c, op.dataset.packopen); return; }
-  if (t.closest('[data-packprint]')) { const was = document.title, n = document.querySelector('.pv-bar b').textContent; document.title = `${n} technical health review`; window.print(); document.title = was; return; }   // the title is the PDF's name
+  if (t.closest('[data-packprint]')) { const was = document.title; document.title = document.getElementById('packview').dataset.title; window.print(); document.title = was; return; }   // the title is the PDF's name
   if (t.closest('[data-packclose]')) closePack();
 });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.getElementById('packview')) { e.preventDefault(); e.stopImmediatePropagation(); closePack(); } }, true);

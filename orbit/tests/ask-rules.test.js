@@ -7,7 +7,7 @@ const page = {
   E: (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])),
   allCust: () => all, amList: () => all.map((c) => c.am), alignedTo: () => '', myRoles: (c) => (c.n === 'Acme Ltd' ? ['am'] : []),
   TEAMS: [], VENDORS: [], CUST: [], ME: { areas: [] }, NOAM: '', SAMFEED: null, DAY: 864e5,
-  scored: () => false, hotOf: () => null, renewsIn: () => null, worstFirst: () => 0, plural: (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`,
+  scored: () => false, hotOf: () => null, jnPerson: () => '', jnOn: () => false, renewsIn: () => null, worstFirst: () => 0, plural: (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`,
 };
 vm.createContext(page);
 vm.runInContext(fs.readFileSync(path.join(__dirname, '../web/northstar/pages/ask-rules.js'), 'utf8'), page);

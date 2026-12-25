@@ -386,7 +386,11 @@ static class StoreTests
         s.TakeStored(new List<StoredReading> { read(monday, 120) }, engine.ScoreStored, monday); s.TakeStored(new List<StoredReading> { read(monday.AddDays(1), 380) }, engine.ScoreStored, monday.AddDays(1));
         string token = ask(new object[] { "op", "enter" }).Text("token"); var a = ask(new object[] { "op", "history", "token", token, "key", "Northwind Ltd" }); var days = Json.List((Dictionary<string, object>)Json.Read(raw), "days");
         Check("somebody who can only look can see every day's score, oldest first", a.Ok && days.Count == 2 && Json.Str(days[0], "d") == "2026-12-14" && Json.Str(days[1], "d") == "2026-12-15" && Json.Int(days[0], "s") < Json.Int(days[1], "s"));
-        Check("and only the day and the score, nothing else", days.All(d => d.Count == 2));
+        Func<Dictionary<string, object>, string> cov = d => Json.Str(Json.Dict(d, "p"), "coverage");
+        Check("each day keeps its parts' points, so the page can say what moved the score (#546)", days.All(d => cov(d) != "") && double.Parse(cov(days[0]), System.Globalization.CultureInfo.InvariantCulture) < double.Parse(cov(days[1]), System.Globalization.CultureInfo.InvariantCulture));
+        Check("and the note of each part that changed: all of them on the first day, then only the ones that moved", Json.Dict(days[0], "n").Count == Json.Dict(days[0], "p").Count
+            && Json.Str(Json.Dict(days[1], "n"), "coverage").Contains("95% of 400") && !Json.Dict(days[1], "n").ContainsKey("arriving"));
+        Check("and nothing else", days.All(d => d.Keys.All(k => k == "d" || k == "s" || k == "p" || k == "n")));
         Check("a customer with no scores yet, or that isn't there, has an empty list", ask(new object[] { "op", "history", "token", token, "key", "Nobody Ltd" }).Ok && raw.Contains("\"days\":[]") && ask(new object[] { "op", "history", "token", token }).Ok && raw.Contains("\"days\":[]"));
         Check("nobody sees them without signing in", ask(new object[] { "op", "history", "token", "made-up", "key", "Northwind Ltd" }).Code == "signin" && !raw.Contains("days"));
         ask(new object[] { "op", "sync", "token", token, "rev", 0 }); Check("they aren't sent with everything else", raw.Contains("Northwind Ltd") && !raw.Contains("2026-12-14\""));
