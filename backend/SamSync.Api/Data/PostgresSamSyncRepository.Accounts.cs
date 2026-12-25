@@ -55,6 +55,7 @@ public sealed partial class PostgresSamSyncRepository
                 PlatformLocation = p?.PlatformLocationLookupId is Guid locId && lookups.TryGetValue(locId, out var loc) ? loc : string.Empty,
                 IsManagedService = p?.IsManagedService ?? false,
                 ManagedServiceType = p?.ManagedServiceType,
+                SlaPolicyId = p?.SlaPolicyId?.ToString() ?? string.Empty,
                 RenewalDate = p?.NextRenewalDate?.ToString("yyyy-MM-dd"),
                 DeviceCount = p?.DeviceCount,
                 DeviceCountSource = p?.DeviceCount is null ? null : p.DeviceCountSource,
@@ -215,6 +216,7 @@ public sealed partial class PostgresSamSyncRepository
             JsonOptions);
         profile.IsManagedService = updated.IsManagedService;
         profile.ManagedServiceType = updated.ManagedServiceType;
+        profile.SlaPolicyId = Guid.TryParse(updated.SlaPolicyId, out var sla) ? sla : null;
         profile.IsHotCustomer = updated.IsHotCustomer;
         profile.HotLevelCode = updated.HotEscalationLevel;
         await ApplyHotChangeAsync(accountId, updated, actor?.Id, actorEmail, now, ct);

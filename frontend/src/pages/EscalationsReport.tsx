@@ -21,6 +21,8 @@ export interface EscalationRow {
   journalRead: boolean;
   hoursQuiet: number;
   limitHours: number;
+  /** Issue #547: the contract's SLA policy, when it set the limit. */
+  slaPolicy?: string | null;
   link: string;
   state: string;
   acknowledgedBy?: string | null;
@@ -136,7 +138,7 @@ export const EscalationsReport: React.FC = () => {
                       <td title={r.journalRead ? undefined : "ServiceNow's last update: the case's comments haven't been read yet"}>
                         {new Date(r.lastResponse).toLocaleString('en-GB', { dateStyle: 'short', timeStyle: 'short' })}{r.journalRead ? '' : '*'}
                       </td>
-                      <td>{hours(r.hoursQuiet)} of {hours(r.limitHours)}</td>
+                      <td>{hours(r.hoursQuiet)} of {hours(r.limitHours)}{r.slaPolicy ? ` (${r.slaPolicy} SLA)` : ''}</td>
                       <td>
                         {r.state === 'Acknowledged' ? (
                           <span>Acknowledged by {r.acknowledgedBy}: {r.acknowledgementNote}</span>

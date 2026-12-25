@@ -15,6 +15,8 @@ import { LitBar } from '../components/LitBar';
 import { BulkCheckboxCell, BulkEditBar } from '../components/BulkEditBar';
 import { localDate } from '../utils/localDate';
 import { Combobox } from '../components/Combobox';
+import { fetchWithFallback } from '../api/client';
+import { ProjectTemplate, templateTasks } from '../data/projectTemplates';
 
 
 const projectColumns = (showFinance: boolean): TableColumn<ConsultancyProject>[] => [
@@ -35,8 +37,8 @@ const projectColumns = (showFinance: boolean): TableColumn<ConsultancyProject>[]
 ];
 
 export const ConsultancyPage: React.FC = () => {
-  const { can, currentUserName } = useRole();
-  const { projects, accounts, addProject } = useSamSyncData();
+  const { can, currentUserName, role } = useRole();
+  const { projects, accounts, addProject, upsertTask } = useSamSyncData();
   const { showToast } = useToast();
   const navigate = useNavigate();
 
@@ -58,6 +60,19 @@ export const ConsultancyPage: React.FC = () => {
   const [hours, setHours] = useState(16);
   const [chargeable, setChargeable] = useState(true);
   const [orderReference, setOrderReference] = useState('');
+  const [templates, setTemplates] = useState<ProjectTemplate[]>([]);
+  const [templateId, setTemplateId] = useState('');
+
+  useEffect(() => {
+    if (!showCreate) return;
+    let cancelled = false;
+    void fetchWithFallback<ProjectTemplate[]>('/consultancy/templates', role, [])
+      .then((res) => !cancelled && setTemplates(res.data))
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [showCreate, role]);
 
   useEffect(() => {
     if (!showCreate) return;
@@ -118,10 +133,24 @@ export const ConsultancyPage: React.FC = () => {
         description: '',
       };
       const created = await addProject(payload);
+      const template = templates.find((t) => t.id === templateId);
+      // shortcut: one request per task, not one transaction; a failure part way leaves the tasks added so far and says so
+      let added = 0;
+      let failed = '';
+      try {
+        for (const task of template ? templateTasks(template, created) : []) {
+          await upsertTask(task);
+          added++;
+        }
+      } catch (err) {
+        failed = `Created project "${created.projectName}", but added only ${added} of its template's tasks: ${err instanceof Error ? err.message : 'a task failed.'}`;
+      }
       setName('');
       setOrderReference('');
+      setTemplateId('');
       setShowCreate(false);
-      showToast(`Created project "${created.projectName}"`);
+      if (failed) showToast(failed, 'error');
+      else showToast(`Created project "${created.projectName}"${template ? ` with ${added} tasks from "${template.name}"` : ''}`);
       navigate(`/consultancy/${created.id}`);
     } catch (err) {
       setSubmitError(err instanceof Error ? err.message : 'Unable to create project.');
@@ -367,6 +396,26 @@ export const ConsultancyPage: React.FC = () => {
                       <option value="Migration">Migration</option>
                       <option value="Scoping">Scoping</option>
                       <option value="Upgrade">Upgrade</option>
+                    </Combobox>
+                  </div>
+                  <div className="form-group">
+                    <label htmlFor="new-prj-template">Task Template</label>
+                    <Combobox
+                      id="new-prj-template"
+                      className="select"
+                      value={templateId}
+                      onChange={(e) => {
+                        setTemplateId(e.target.value);
+                        const total = templates.find((t) => t.id === e.target.value)?.tasks.reduce((sum, t) => sum + t.estimatedHours, 0) ?? 0;
+                        if (total > 0) setHours(total);
+                      }}
+                    >
+                      <option value="">No template</option>
+                      {templates.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.name} ({t.tasks.length} tasks)
+                        </option>
+                      ))}
                     </Combobox>
                   </div>
                   <div className="form-group">
