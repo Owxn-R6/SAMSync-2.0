@@ -8,6 +8,7 @@ import { useRole } from '../auth/RoleContext';
 import { useSamSyncData } from '../context/SamSyncDataContext';
 import { useToast } from '../context/ToastContext';
 import { MyFollowUps } from '../components/MyFollowUps';
+import { MyPlanReviews } from '../components/MyPlanReviews';
 import { apiJson } from '../api/client';
 import { useReconnectCount } from '../api/connection';
 import { DataQualityReport, RoleName, renewalNeedsFollowUp } from '../types';
@@ -358,6 +359,8 @@ export const HomePage: React.FC = () => {
       </div>
 
       <MyFollowUps />
+
+      <MyPlanReviews />
 
     </div>
   );

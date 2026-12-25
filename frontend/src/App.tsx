@@ -9,6 +9,7 @@ import { loadAuthenticatedApp } from './routePrefetch';
 const LoginPage = lazy(() => import('./pages/LoginPage').then((m) => ({ default: m.LoginPage })));
 const AuthenticatedApp = lazy(() => loadAuthenticatedApp());
 const SetPasswordPage = lazy(() => import('./pages/SetPasswordPage').then((m) => ({ default: m.SetPasswordPage })));
+const UnsubscribePage = lazy(() => import('./pages/UnsubscribePage').then((m) => ({ default: m.UnsubscribePage })));
 
 function readHadSessionHint(): boolean {
   try {
@@ -90,6 +91,17 @@ export const App: React.FC = () => {
       <ThemeProvider>
         <Suspense fallback={<AuthLoadingSkeleton />}>
           <SetPasswordPage />
+        </Suspense>
+      </ThemeProvider>
+    );
+  }
+
+  // Issue #138: a mailing list's unsubscribe link, opened by customers who have no Sync account
+  if (window.location.pathname === '/unsubscribe') {
+    return (
+      <ThemeProvider>
+        <Suspense fallback={<AuthLoadingSkeleton />}>
+          <UnsubscribePage />
         </Suspense>
       </ThemeProvider>
     );

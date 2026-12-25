@@ -1,0 +1,182 @@
+import React, { useState } from 'react';
+import { Navigate } from 'react-router-dom';
+import { Copy } from 'lucide-react';
+import { apiJson } from '../api/client';
+import { useRole } from '../auth/RoleContext';
+import { useToast } from '../context/ToastContext';
+
+interface Preview {
+  recipients: { contactId: string; name: string; email: string; accountName: string }[];
+  excluded: { contactId: string; name: string; accountName: string; reason: string }[];
+  maxRecipients: number;
+}
+
+interface Exported {
+  count: number;
+  bcc: string;
+  unsubscribeUrl: string;
+}
+
+// Issue #138: build a list of customer contacts to email from your own mail client. Sync never sends it.
+export const MailingListPage: React.FC = () => {
+  const { role, can } = useRole();
+  const { showToast } = useToast();
+  const [search, setSearch] = useState('');
+  const [leadOnly, setLeadOnly] = useState(false);
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const [exported, setExported] = useState<Exported | null>(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  if (!can('mailing:export')) return <Navigate to="/" replace />;
+
+  const run = async <T,>(path: string, done: (r: T) => void) => {
+    setBusy(true);
+    setError('');
+    try {
+      done(await apiJson<T>(path, role, { method: 'POST', body: { search, leadOnly } }));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Unknown error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const copy = async (value: string, what: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      showToast(`Copied the ${what}`);
+    } catch {
+      showToast('Could not copy. Select the text and copy it by hand.', 'error');
+    }
+  };
+
+  const tooMany = preview ? preview.recipients.length > preview.maxRecipients : false;
+
+  return (
+    <div>
+      <div className="page-header">
+        <div>
+          <h1>Mailing list</h1>
+          <p className="page-desc">
+            Pick customer contacts to email from your own mail client. Sync doesn&apos;t send anything. People who unsubscribed are always left out.
+          </p>
+        </div>
+      </div>
+
+      <form
+        className="card"
+        onSubmit={(e) => {
+          e.preventDefault();
+          setExported(null);
+          void run<Preview>('/mailing-list/preview', setPreview);
+        }}
+      >
+        <div className="card-body" style={{ display: 'flex', gap: 12, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+          <div className="form-group">
+            <label htmlFor="mailing-search">Contact, email or customer</label>
+            <input id="mailing-search" className="input" value={search} onChange={(e) => setSearch(e.target.value)} />
+          </div>
+          <label>
+            <input type="checkbox" checked={leadOnly} onChange={(e) => setLeadOnly(e.target.checked)} /> Lead contacts only
+          </label>
+          <button type="submit" className="btn btn-primary" disabled={busy}>
+            Show list
+          </button>
+        </div>
+      </form>
+
+      {error && (
+        <div className="empty-state" role="alert">
+          <p>{error}</p>
+        </div>
+      )}
+
+      {preview && (
+        <div className="card">
+          <div className="card-body">
+            <h2>
+              {preview.recipients.length} {preview.recipients.length === 1 ? 'person' : 'people'} to email
+            </h2>
+            {tooMany && (
+              <p role="alert">
+                That&apos;s more than {preview.maxRecipients}. Narrow the list before you copy it.
+              </p>
+            )}
+            {preview.recipients.length > 0 && !tooMany && !exported && (
+              <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void run<Exported>('/mailing-list/export', setExported)}>
+                Get the BCC list
+              </button>
+            )}
+            {exported && (
+              <div>
+                <p>
+                  Paste these {exported.count} addresses into <strong>BCC</strong>, never To or Cc, so nobody sees anyone else&apos;s address.
+                </p>
+                <label htmlFor="mailing-bcc">BCC addresses</label>
+                <textarea id="mailing-bcc" className="input" readOnly rows={4} value={exported.bcc} />
+                <button type="button" className="btn" onClick={() => void copy(exported.bcc, 'BCC addresses')}>
+                  <Copy size={14} aria-hidden="true" /> Copy addresses
+                </button>
+                <p>Put this unsubscribe link in the message. It works for everyone on this list and needs no sign-in.</p>
+                <label htmlFor="mailing-unsubscribe">Unsubscribe link</label>
+                <input id="mailing-unsubscribe" className="input" readOnly value={exported.unsubscribeUrl} />
+                <button type="button" className="btn" onClick={() => void copy(exported.unsubscribeUrl, 'unsubscribe link')}>
+                  <Copy size={14} aria-hidden="true" /> Copy link
+                </button>
+              </div>
+            )}
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Name</th>
+                    <th>Customer</th>
+                    <th>Email</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {preview.recipients.map((r) => (
+                    <tr key={r.contactId}>
+                      <td>{r.name}</td>
+                      <td>{r.accountName}</td>
+                      <td>{r.email}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {preview && preview.excluded.length > 0 && (
+        <div className="card">
+          <div className="card-body">
+            <h2>{preview.excluded.length} left out</h2>
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Name</th>
+                    <th>Customer</th>
+                    <th>Why</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {preview.excluded.map((x) => (
+                    <tr key={x.contactId}>
+                      <td>{x.name}</td>
+                      <td>{x.accountName}</td>
+                      <td>{x.reason}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

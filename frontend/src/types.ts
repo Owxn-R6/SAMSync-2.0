@@ -135,6 +135,8 @@ export interface AccountRenewal {
   licenseCount: number;
   expired: boolean;
   noticeServed: boolean;
+  /** Issue #178: when notice was served (UTC), or empty if not served or served before this was recorded. Read-only. */
+  noticeServedAt?: string;
   note: string;
   applicableProductIds: string[];
   productAllocations: RenewalProductAllocation[];
@@ -178,6 +180,8 @@ export interface ConsultancyProject {
   purchaseOrderReference: string;
   statementOfWorkName: string;
   bookedDate: string;
+  /** Issue #178: when it was completed (UTC), or empty if not completed or completed before this was recorded. Read-only. */
+  completedAt?: string;
   description: string;
 }
 
