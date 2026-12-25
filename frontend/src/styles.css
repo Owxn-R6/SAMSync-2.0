@@ -2571,6 +2571,8 @@ table.data-table tbody tr:focus-within {
 @keyframes score-ring-breathe { 50% { opacity: 0.3; } }
 .orbit-tile-note { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
 .orbit-trend { display: inline-flex; align-items: center; gap: 4px; }
+/* Pushes the trend and the score dot together to the row's right edge */
+.risk-trend { margin-left: auto; font-size: 12px; color: var(--muted); white-space: nowrap; }
 .orbit-fix { color: var(--muted); }
 .orbit-date { color: var(--muted); font-size: 12px; }
 .orbit-empty { margin: 0; color: var(--muted); font-size: 13px; }

@@ -199,6 +199,15 @@ public sealed class AccountHealthTests(WebApplicationFactory<Program> factory) :
     }
 
     [Fact]
+    public void The_trend_is_orbits_saved_change_and_only_shows_beside_a_score()
+    {
+        Assert.Equal(-7, Health(orbit: new() { Score = 60, Band = "amber", Trend = -7 }).Trend);
+        Assert.Null(Health(orbit: new() { Score = 60, Band = "amber" }).Trend);
+        // No score and colour from ORBIT, so no trend either: a change never shows without the score it belongs to
+        Assert.Null(Health(orbit: new() { Score = 60, Band = "unknown", Trend = -7 }).Trend);
+    }
+
+    [Fact]
     public void Currently_hot_fires_and_repeat_hot_counts_spells_in_the_last_year()
     {
         Assert.True(Fired(Health(account: new Account { Id = "a1", IsHotCustomer = true, HotEscalationLevel = "Red" }), "currentlyHot"));

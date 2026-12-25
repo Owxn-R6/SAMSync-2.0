@@ -945,4 +945,6 @@ export interface AccountHealth {
   rag: HealthRag | null;
   checkedAt: string | null;
   signals: HealthSignal[];
+  /** ORBIT's change since last week's score, as ORBIT saved it (#172). */
+  trend?: number | null;
 }
