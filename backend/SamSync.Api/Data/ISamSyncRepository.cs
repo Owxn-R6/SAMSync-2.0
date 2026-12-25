@@ -140,6 +140,7 @@ public interface ISamSyncRepository
     Task<IReadOnlyList<AccountContact>> GetContactsAsync(CancellationToken ct = default);
     Task<ContactMutationResult> CreateContactAsync(AccountContact contact, string actorEmail, CancellationToken ct = default);
     Task<ContactMutationResult> UpdateContactAsync(string id, AccountContact updated, string actorEmail, CancellationToken ct = default);
+    Task<bool> RemoveContactAsync(string id, string? reason, string actorEmail, CancellationToken ct = default);
 
     Task<IReadOnlyList<AccountProduct>> GetAccountProductsAsync(CancellationToken ct = default);
     Task<AccountProductMutationResult> CreateAccountProductAsync(AccountProduct product, string actorEmail, CancellationToken ct = default);

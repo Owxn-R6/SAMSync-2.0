@@ -170,7 +170,19 @@ export function Combobox({
     );
   };
 
+  // Issue #534: until the user types, the field shows the chosen label, and the caret can sit inside it (after a pick or
+  // a second click). Selecting it all first makes the browser replace it, so "gr" searches for "gr", not "Applegr".
+  const replaceLabel = (el: HTMLInputElement) => {
+    if (query === null && !allowFreeText) el.select();
+  };
+
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    // Unidentified and Process are what mobile keyboards and IMEs send for typed text
+    if (
+      (e.key.length === 1 && !e.ctrlKey && !e.metaKey) ||
+      ["Backspace", "Delete", "Unidentified", "Process"].includes(e.key)
+    )
+      replaceLabel(e.currentTarget);
     switch (e.key) {
       case "ArrowDown":
       case "ArrowUp":
@@ -255,6 +267,7 @@ export function Combobox({
           setOpen(false);
         }}
         onKeyDown={onKeyDown}
+        onPaste={(e) => replaceLabel(e.currentTarget)}
       />
       <ul
         id={listId}

@@ -436,8 +436,13 @@ public sealed class InMemorySamSyncRepository(InMemoryStore store) : ISamSyncRep
             var (main, backup) = ContactRoles.Pick(account.Select(c => new ContactRoles.Person(c.Id, c.FullName, c.IsLeadContact, c.ServiceNowId, null)).ToList(), null);
             foreach (var c in account) c.ContactRole = c.Id == main ? ContactRoles.Main : c.Id == backup ? ContactRoles.Backup : string.Empty;
         }
+        foreach (var c in store.Contacts)
+            c.LastSpokeTo = store.Activities.Where(a => a.ContactIds.Contains(c.Id)).Select(a => a.Date).DefaultIfEmpty(string.Empty).Max(StringComparer.Ordinal)!;
         return Task.FromResult<IReadOnlyList<AccountContact>>(store.Contacts);
     }
+
+    public Task<bool> RemoveContactAsync(string id, string? reason, string actorEmail, CancellationToken ct = default)
+        => Task.FromResult(store.Contacts.RemoveAll(c => c.Id == id) > 0);
 
     public Task<ContactMutationResult> CreateContactAsync(AccountContact contact, string actorEmail, CancellationToken ct = default)
     {

@@ -13,7 +13,7 @@ public sealed partial class PostgresSamSyncRepository
     {
         ["accounts"] = ["shared.accounts", "samsync.account_profiles", "samsync.lookup_catalog", "samsync.hot_customer_periods", "shared.users"],
         ["renewals"] = ["shared.account_renewals", "shared.renewal_products", "shared.accounts", "shared.users"],
-        ["contacts"] = ["shared.contacts", "shared.connector_records"],
+        ["contacts"] = ["shared.contacts", "shared.connector_records", "samsync.activity_contacts", "samsync.account_activities"],
         ["account-products"] = ["shared.account_products", "shared.products", "shared.renewal_products", "shared.accounts"],
         ["consultancy"] = ["samsync.consultancy_projects", "shared.accounts", "shared.users"],
         ["tasks"] = ["samsync.consultancy_tasks", "samsync.consultancy_projects", "shared.users"],

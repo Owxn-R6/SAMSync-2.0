@@ -405,6 +405,13 @@ public sealed class SamAccountActivity
     public DateTimeOffset? ArchivedAt { get; set; }
 }
 
+/// <summary>Issue #180: a contact an activity was with (db/109).</summary>
+public sealed class SamActivityContact
+{
+    public Guid ActivityId { get; set; }
+    public Guid ContactId { get; set; }
+}
+
 public sealed class SharedTimelineNote
 {
     public Guid Id { get; set; }
