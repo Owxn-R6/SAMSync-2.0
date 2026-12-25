@@ -14,6 +14,7 @@ import { daysUntil, primaryRenewal } from '../utils/renewals';
 import { CaseAnalyticsReport } from './CaseAnalyticsReport';
 import { localDate } from '../utils/localDate';
 import { Combobox } from '../components/Combobox';
+import { RenewalForecastCard } from '../components/RenewalForecast';
 
 interface ReportRow {
   accountId: string;
@@ -159,6 +160,8 @@ export const ReportingPage: React.FC = () => {
           </button>
         )}
       </div>
+
+      {tab === 'renewals' && <RenewalForecastCard />}
 
       {tab === 'escalations' ? <EscalationsReport /> : tab === 'cases' ? <CaseAnalyticsReport /> : <div className="card">
         <div className="card-body">

@@ -216,7 +216,7 @@ public sealed class InMemoryStore
             Id = "ren-001", AccountId = "acc-001", AccountName = "Northbridge Financial Group",
             BillingSchedule = "Annual", DealLength = "3 Year", StartDate = "2023-07-01",
             EndDate = "2026-06-30", LicenseCount = 8500, Expired = false, NoticeServed = false,
-            Note = "Includes Managed Service Tier 1 uplift", ApplicableProductIds = ["ap-001", "ap-002"]
+            Note = "Includes Managed Service Tier 1 uplift", ApplicableProductIds = ["ap-001", "ap-002"], RenewalValue = 42000m
         }
     ];
 

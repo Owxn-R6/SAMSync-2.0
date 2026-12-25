@@ -407,6 +407,7 @@ public sealed partial class ScheduledAutomationWorker(
             ProblemSuggestions.JobKey => await RunProblemSuggestionsAsync(db, ct),
             StakeholderAlerts.JobKey => await RunStakeholderAlertsAsync(db, bus, ct),
             AccountPlans.JobKey => await RunAccountPlanRemindersAsync(db, bus, ct),
+            RenewalDecisions.JobKey => await RenewalDecisions.RunAsync(conditionsJson, db, bus, DateOnly.FromDateTime(DateTime.UtcNow), ct),
             _ => await RunSyncWatermarkAsync(jobKey, runId, db, ct)
         };
     }

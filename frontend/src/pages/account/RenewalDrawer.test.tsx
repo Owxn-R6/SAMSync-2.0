@@ -57,3 +57,17 @@ it('keeps a service that has since been taken off the list', async () => {
   await show({ serviceId: 'gone' });
   expect(chosenValue(container.querySelector('#renewal-service')!)).toBe('gone');
 });
+
+it('records what the renewal is worth, and clearing it means not recorded (issue #549)', async () => {
+  await show();
+  const value = container.querySelector<HTMLInputElement>('#ren-value')!;
+  const type = (text: string) =>
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(value, text);
+      value.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  type('12500.50');
+  expect(changed.mock.lastCall![0].renewalValue).toBe(12500.5);
+  type('');
+  expect(changed.mock.lastCall![0].renewalValue).toBeNull();
+});

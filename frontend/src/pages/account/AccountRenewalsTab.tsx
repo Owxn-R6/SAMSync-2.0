@@ -3,9 +3,12 @@ import { CommentThread } from '../../components/CommentThread';
 import { useSamSyncData } from '../../context/SamSyncDataContext';
 import { AccountProduct, AccountRenewal } from '../../types';
 import { localDate } from '../../utils/localDate';
+import { decisionLabel, pounds } from '../../utils/renewals';
+import { useRenewalForecast } from '../../components/useRenewalForecast';
 import { OUTCOME_BADGE } from './accountTables';
 
 interface Props {
+  accountId: string;
   renewals: AccountRenewal[];
   products: AccountProduct[];
   canWrite: boolean;
@@ -14,8 +17,10 @@ interface Props {
 }
 
 /** Renewals, each with its per-product license allocations and follow-ups. */
-export function AccountRenewalsTab({ renewals, products, canWrite, onNew, onEdit }: Props) {
+export function AccountRenewalsTab({ accountId, renewals, products, canWrite, onNew, onEdit }: Props) {
   const { notes, addNote, deleteNote } = useSamSyncData();
+  // Issue #549: value at risk by ORBIT's band, for finance roles only (null for the rest)
+  const forecast = useRenewalForecast(accountId);
   return (
     <div className="card">
       <div className="card-header">
@@ -92,7 +97,19 @@ export function AccountRenewalsTab({ renewals, products, canWrite, onNew, onEdit
                         <span className={!ren.answer && ren.decideBy < localDate() ? 'badge badge-red' : 'mono-id'}>{ren.decideBy}</span>
                       </span>
                     )}
+                    {decisionLabel(ren, localDate()) && <span className="badge badge-gray">{decisionLabel(ren, localDate())}</span>}
                     {ren.answer && <span>They said: {ren.answer}</span>}
+                    {ren.renewalValue != null && <span>Value: {pounds(ren.renewalValue)}</span>}
+                    {forecast?.rows
+                      .filter((f) => f.renewalId === ren.id && f.value !== null)
+                      .map((f) => (
+                        <span key={f.renewalId}>
+                          At risk: <strong>{pounds(f.atRisk)}</strong>{' '}
+                          <span style={{ color: 'var(--muted)' }}>
+                            ({f.basis === 'band' ? `ORBIT ${f.band}, ${Math.round(f.weight * 100)}% expected` : f.basis === 'yes' ? 'renewing' : 'leaving'})
+                          </span>
+                        </span>
+                      ))}
                     <span>Owner: {ren.ownerName || 'none'}</span>
                     {ren.nextAction && (
                       <span>

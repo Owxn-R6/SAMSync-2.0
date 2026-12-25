@@ -1,5 +1,5 @@
 // The last day a customer can decide, from the day their deal ends and how much notice their service needs.
-// Also compiled into backend/SamSync.Api (linked, not copied), so ORBIT and Sync can never show different days. Build both when you change it
+// Also compiled into backend/SamSync.Api and backend/SamSync.Automation (linked, not copied), so ORBIT and Sync can never show different days. Build both when you change it
 using System;
 
 public static class NoticeDays

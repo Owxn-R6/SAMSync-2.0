@@ -224,7 +224,27 @@ public sealed class RenewalsController(ISamSyncRepository repo) : ControllerBase
     [Revalidate]
     [Authorize(Policy = AuthorizationPolicies.RenewalsRead)]
     public async Task<ActionResult<IEnumerable<AccountRenewal>>> GetAll([FromServices] CachedLists lists, [FromQuery] string? accountId, CancellationToken ct)
-        => Ok(accountId is null ? await lists.GetAsync("renewals", () => repo.GetRenewalsAsync(null, ct), ct) : await repo.GetRenewalsAsync(accountId, ct));
+        // Cached before Shown, which hides the value per caller
+        => Ok((accountId is null ? await lists.GetAsync("renewals", () => repo.GetRenewalsAsync(null, ct), ct) : await repo.GetRenewalsAsync(accountId, ct)).Select(Shown).ToList());
+
+    /// <summary>Issue #549: a renewal's value is for finance roles, like consultancy revenue. Others get null and can't change it.</summary>
+    private bool CanSeeValue => FinanceAccess.Allowed(User);
+    private AccountRenewal Shown(AccountRenewal r) => CanSeeValue ? r : r.WithoutValue();
+
+    /// <summary>
+    /// Issue #549: the renewals ending in the next <paramref name="months"/> months, each with its value at risk and days to decide,
+    /// weighted by ORBIT's band for the customer, with best and worst cases. One account's when <paramref name="accountId"/> is given.
+    /// </summary>
+    [HttpGet("forecast")]
+    [Authorize(Policy = AuthorizationPolicies.RenewalsRead)]
+    public async Task<ActionResult<RenewalForecastSummary>> Forecast([FromQuery] string? accountId, CancellationToken ct, [FromQuery] int months = 12)
+    {
+        if (!CanSeeValue) return Forbid();
+        if (months is < 1 or > 36) return ValidationProblem(new ValidationProblemDetails(new Dictionary<string, string[]> { ["months"] = ["months must be between 1 and 36."] }));
+        var settings = HealthScoreSettings.Parse(await repo.GetAppSettingAsync(HealthScoreSettings.Key, ct));
+        return Ok(RenewalForecast.Compute(await repo.GetRenewalsAsync(accountId, ct), await repo.GetOrbitIndicatorRowsAsync(ct), settings,
+            DateOnly.FromDateTime(DateTime.UtcNow), months));
+    }
 
     /// <summary>The services a renewal can be for. An admin sets them up in ORBIT.</summary>
     [HttpGet("services")]
@@ -241,8 +261,9 @@ public sealed class RenewalsController(ISamSyncRepository repo) : ControllerBase
         await CheckOwnerAsync(errors, renewal.OwnerUserId, null, ct);
         await CheckProducts(errors, renewal, renewal.AccountId, [], ct);
         if (errors.Count > 0) return ValidationProblem(new ValidationProblemDetails(errors));
+        if (!CanSeeValue) renewal.RenewalValue = null;
 
-        return Ok(await repo.CreateRenewalAsync(renewal, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct));
+        return Ok(Shown(await repo.CreateRenewalAsync(renewal, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct)));
     }
 
     [HttpPut("{id}")]
@@ -256,9 +277,11 @@ public sealed class RenewalsController(ISamSyncRepository repo) : ControllerBase
         await CheckOwnerAsync(errors, updated.OwnerUserId, existing.OwnerUserId, ct);
         await CheckProducts(errors, updated, existing.AccountId, existing.ApplicableProductIds, ct);
         if (errors.Count > 0) return ValidationProblem(new ValidationProblemDetails(errors));
+        // Keep the saved value: this user was sent null and must not wipe it
+        if (!CanSeeValue) updated.RenewalValue = existing.RenewalValue;
 
         var res = await repo.UpdateRenewalAsync(id, updated, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
-        return res is null ? NotFound() : Ok(res);
+        return res is null ? NotFound() : Ok(Shown(res));
     }
 
     private async Task CheckProducts(Dictionary<string, string[]> errors, AccountRenewal renewal, string accountId,
@@ -281,12 +304,8 @@ public sealed class RenewalsController(ISamSyncRepository repo) : ControllerBase
 [Authorize]
 public sealed class ConsultancyController(ISamSyncRepository repo) : ControllerBase
 {
-    // Revenue and gross profit are for Admin, Lead and CJT (and API clients with consultancy:finance), matching the
-    // site's consultancy:finance permission. Other roles get them as 0 and can't change them.
-    private bool CanSeeFinance =>
-        User.HasClaim(ApiClientAuthService.AuthTypeClaim, ApiClientAuthService.AuthTypeApiClient)
-            ? User.HasClaim(ApiClientAuthService.ScopeClaim, "consultancy:finance")
-            : User.IsInRole(Roles.Admin) || User.IsInRole(Roles.Lead) || User.IsInRole(Roles.Cjt);
+    // Revenue and gross profit are for finance roles (FinanceAccess). Other roles get them as 0 and can't change them.
+    private bool CanSeeFinance => FinanceAccess.Allowed(User);
 
     // A copy, so the in-memory store's own objects are never changed.
     private ConsultancyProject Shown(ConsultancyProject p) => CanSeeFinance ? p : new ConsultancyProject

@@ -23,7 +23,7 @@ interface Props {
 export function RenewalDrawer({ renewal: editingRenewal, onChange: setEditingRenewal, products, onSubmit, onClose }: Props) {
   const { renewals } = useSamSyncData();
   const lists = useOptionLists();
-  const { role } = useRole();
+  const { role, can } = useRole();
   const [services, setServices] = useState<ServiceOption[]>([]);
   useEffect(() => {
     let live = true;
@@ -122,6 +122,22 @@ export function RenewalDrawer({ renewal: editingRenewal, onChange: setEditingRen
                   }
                 />
               </div>
+              {can('consultancy:finance') && (
+                <div className="form-group">
+                  <label htmlFor="ren-value">Renewal Value (£)</label>
+                  <input
+                    id="ren-value"
+                    className="input"
+                    type="number"
+                    min={0}
+                    step="0.01"
+                    value={editingRenewal.renewalValue ?? ''}
+                    onChange={(e) =>
+                      setEditingRenewal({ ...editingRenewal, renewalValue: e.target.value === '' ? null : Number(e.target.value) })
+                    }
+                  />
+                </div>
+              )}
               <div className="form-group" style={{ justifyContent: 'flex-end' }}>
                 <div style={{ display: 'flex', gap: 14 }}>
                   <label style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
