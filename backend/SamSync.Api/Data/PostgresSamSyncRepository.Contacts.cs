@@ -16,7 +16,43 @@ public sealed partial class PostgresSamSyncRepository
         var now = DateTimeOffset.UtcNow;
         var dtos = contacts.Select(c => ToContactDto(c, now)).ToList();
         await MarkMainAndBackupAsync(contacts, dtos, ct);
+        await SetLastSpokeToAsync(dtos, ct);
         return dtos;
+    }
+
+    /// <summary>Issue #180: the latest live activity each contact was picked on.</summary>
+    private async Task SetLastSpokeToAsync(List<AccountContact> dtos, CancellationToken ct)
+    {
+        var ids = dtos.Select(d => Guid.Parse(d.Id)).ToList();
+        var latest = await db.ActivityContacts.AsNoTracking()
+            .Where(l => ids.Contains(l.ContactId))
+            .Join(db.AccountActivities.Where(a => a.ArchivedAt == null), l => l.ActivityId, a => a.Id, (l, a) => new { l.ContactId, a.ActivityDate })
+            .GroupBy(x => x.ContactId)
+            .Select(g => new { g.Key, Date = g.Max(x => x.ActivityDate) })
+            .ToDictionaryAsync(x => x.Key, x => x.Date, ct);
+        foreach (var d in dtos)
+            d.LastSpokeTo = latest.TryGetValue(Guid.Parse(d.Id), out var day) ? day.ToString("yyyy-MM-dd") : string.Empty;
+    }
+
+    /// <summary>
+    /// Issue #180: archives the contact, never deletes it, so its history and activity links stay. A champion or decision maker removed
+    /// here alerts the account's owner on the automation engine's next stakeholder check.
+    /// </summary>
+    public async Task<bool> RemoveContactAsync(string id, string? reason, string actorEmail, CancellationToken ct = default)
+    {
+        if (!Guid.TryParse(id, out var contactId)) return false;
+        var entity = await db.Contacts.FirstOrDefaultAsync(c => c.Id == contactId && c.ArchivedAt == null, ct);
+        if (entity is null) return false;
+
+        var actor = await FindUserByEmailAsync(actorEmail, ct);
+        var now = DateTimeOffset.UtcNow;
+        entity.ArchivedAt = entity.UpdatedAt = now;
+        entity.UpdatedByUserId = actor?.Id;
+        entity.IsLeadContact = false;
+        AddAuditLog(actor?.Id, actorEmail, "ContactRemoved", "shared", "contacts", entity.Id,
+            new { entity.FullName, entity.AccountId, entity.StakeholderRole, reason = NullIfBlank(reason) }, now);
+        await db.SaveChangesAsync(ct);
+        return true;
     }
 
     /// <summary>Sets each contact's ContactRole (Main or Backup, see ContactRoles), from what the admin console's ServiceNow sync keeps
@@ -90,7 +126,9 @@ public sealed partial class PostgresSamSyncRepository
         if (entity.IsLeadContact) await ClearOtherLeadContactsAsync(entity.AccountId, entity.Id, ct);
         AddAuditLog(actor?.Id, actorEmail, "ContactUpdated", "shared", "contacts", entity.Id, new { entity.FullName, entity.AccountPermission, entity.StakeholderRole, entity.Influence }, now);
         await db.SaveChangesAsync(ct);
-        return new ContactMutationResult(AccountItemMutationStatus.Success, ToContactDto(entity, now));
+        var dto = ToContactDto(entity, now);
+        await SetLastSpokeToAsync([dto], ct);
+        return new ContactMutationResult(AccountItemMutationStatus.Success, dto);
     }
 
     /// <summary>Copies the fields a person edits. The account link is set on create only.</summary>

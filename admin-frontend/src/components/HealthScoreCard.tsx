@@ -16,7 +16,7 @@ const FIELDS: { key: string; label: string }[] = [
   { key: "spikeMinCases", label: "Spike: at least this many cases" },
   { key: "renewalWindowDays", label: "Renewal due within (days)" },
   { key: "inactiveContactDays", label: "Main contact inactive after (days)" },
-  { key: "championQuietDays", label: "Champion inactive after (days)" },
+  { key: "championQuietDays", label: "Champion or decision maker inactive after (days)" },
   { key: "repeatHotCount", label: "HOT spells in 12 months" },
   { key: "noContactDays", label: "No contact logged for (days)" },
   { key: "scoreDropPoints", label: "ORBIT score down on last week (points)" },

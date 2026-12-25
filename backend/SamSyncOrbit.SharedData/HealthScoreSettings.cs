@@ -26,7 +26,7 @@ public sealed record HealthScoreSettings
     public int RepeatHotCount { get; init; } = 2;
     /// <summary>No activity logged on the account for this many days, or ever, fires.</summary>
     public int NoContactDays { get; init; } = 60;
-    /// <summary>Every Champion not active for this many days fires (issue #180).</summary>
+    /// <summary>Every Champion (or every decision maker) not active for this many days fires, and each one alerts its owner (issue #180).</summary>
     public int ChampionQuietDays { get; init; } = 90;
     /// <summary>ORBIT's score this many points or more down on last week fires.</summary>
     public int ScoreDropPoints { get; init; } = 5;
