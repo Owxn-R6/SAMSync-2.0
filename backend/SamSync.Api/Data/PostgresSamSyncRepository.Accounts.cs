@@ -42,6 +42,8 @@ public sealed partial class PostgresSamSyncRepository
                 .ToListAsync(ct))
             .GroupBy(h => h.AccountId)
             .ToDictionary(g => g.Key, g => g.First());
+        // Issue #556: a deleted parent reads as none
+        var live = accounts.Select(a => a.Id).ToHashSet();
 
         return accounts.Select(a =>
         {
@@ -56,6 +58,7 @@ public sealed partial class PostgresSamSyncRepository
                 IsManagedService = p?.IsManagedService ?? false,
                 ManagedServiceType = p?.ManagedServiceType,
                 SlaPolicyId = p?.SlaPolicyId?.ToString() ?? string.Empty,
+                ParentAccountId = a.ParentAccountId is Guid parent && live.Contains(parent) ? parent.ToString() : string.Empty,
                 RenewalDate = p?.NextRenewalDate?.ToString("yyyy-MM-dd"),
                 DeviceCount = p?.DeviceCount,
                 DeviceCountSource = p?.DeviceCount is null ? null : p.DeviceCountSource,
@@ -98,6 +101,7 @@ public sealed partial class PostgresSamSyncRepository
             ServicenowAccountId = account.ServiceNowId,
             AccountManager = account.AccountManager,
             BillingSchedule = account.BillingSchedule,
+            ParentAccountId = Guid.TryParse(account.ParentAccountId, out var parentId) ? parentId : null,
             CreatedAt = now,
             CreatedByUserId = actor?.Id,
             UpdatedAt = now,
@@ -146,7 +150,7 @@ public sealed partial class PostgresSamSyncRepository
             EntitySchema = "shared",
             EntityTable = "accounts",
             EntityId = id,
-            DiffJson = JsonSerializer.Serialize(new { account.Name }, JsonOptions),
+            DiffJson = JsonSerializer.Serialize(new { account.Name, entity.ParentAccountId }, JsonOptions),
             OccurredAt = now
         });
 
@@ -192,6 +196,12 @@ public sealed partial class PostgresSamSyncRepository
             entity.AccountManagerSetLocallyAt = now;
         entity.AccountManager = updated.AccountManager;
         entity.BillingSchedule = updated.BillingSchedule;
+        var parent = Guid.TryParse(updated.ParentAccountId, out var parentId) ? parentId : (Guid?)null;
+        if (parent != entity.ParentAccountId)
+        {
+            AddAuditLog(actor?.Id, actorEmail, "AccountParentChanged", "shared", "accounts", accountId, new { from = entity.ParentAccountId, to = parent }, now);
+            entity.ParentAccountId = parent;
+        }
         entity.UpdatedAt = now;
         entity.UpdatedByUserId = actor?.Id;
 
@@ -233,6 +243,7 @@ public sealed partial class PostgresSamSyncRepository
 
         await db.SaveChangesAsync(ct);
         updated.Id = id;
+        updated.ParentAccountId = entity.ParentAccountId?.ToString() ?? string.Empty;
         updated.AccountManager = await SavedAccountManagerAsync(accountId, ct);
         (updated.SamSupportOwnerUserId, updated.SamSupportOwner) = await SavedPersonAsync(profile.SamSupportUserId, updated.SamSupportOwner, ct);
         (updated.IntelligenceAnalystUserId, updated.IntelligenceAnalyst) = await SavedPersonAsync(profile.IntelAnalystUserId, updated.IntelligenceAnalyst, ct);

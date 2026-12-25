@@ -66,6 +66,9 @@ public sealed class AccountsController(ISamSyncRepository repo) : ControllerBase
     public async Task<ActionResult<Account>> Create([FromBody] Account account, CancellationToken ct)
     {
         var errors = AccountFieldOptions.Validate(account, existing: null, AccountFieldOptions.AssignableIds(await repo.GetUsersAsync(ct)), await repo.GetOptionListsAsync(ct));
+        account.ParentAccountId = account.ParentAccountId?.Trim() ?? string.Empty;
+        if (AccountHierarchy.AccountParentError(string.Empty, account.ParentAccountId, ParentOf(await repo.GetAccountsAsync(ct))) is { } parentError)
+            errors[nameof(Account.ParentAccountId)] = [parentError];
         if (errors.Count > 0) return ValidationProblem(new ValidationProblemDetails(errors));
         // A new account is never retired; that only happens through the retire endpoint.
         account.IsRetired = false;
@@ -79,9 +82,16 @@ public sealed class AccountsController(ISamSyncRepository repo) : ControllerBase
     [Authorize(Policy = AuthorizationPolicies.AccountsWrite)]
     public async Task<ActionResult<Account>> Update(string id, [FromBody] Account updated, CancellationToken ct)
     {
-        var existing = (await repo.GetAccountsAsync(ct)).FirstOrDefault(a => a.Id == id);
+        var accounts = await repo.GetAccountsAsync(ct);
+        var existing = accounts.FirstOrDefault(a => a.Id == id);
         if (existing is null) return NotFound();
         var errors = AccountFieldOptions.Validate(updated, existing, AccountFieldOptions.AssignableIds(await repo.GetUsersAsync(ct)), await repo.GetOptionListsAsync(ct));
+        // Issue #556: checked against every live account. shortcut: two saves at the same moment could each pass and make a loop
+        // between them; the page and tree reads stop at a loop, so add a database check if hierarchies start being edited heavily.
+        updated.ParentAccountId = updated.ParentAccountId?.Trim() ?? string.Empty;
+        if (updated.ParentAccountId != existing.ParentAccountId
+            && AccountHierarchy.AccountParentError(id, updated.ParentAccountId, ParentOf(accounts)) is { } parentError)
+            errors[nameof(Account.ParentAccountId)] = [parentError];
         // Issue #547: only a new value is checked, so a policy an Admin since removed still saves (and counts as none)
         updated.SlaPolicyId = updated.SlaPolicyId?.Trim() ?? string.Empty;
         if (updated.SlaPolicyId != existing.SlaPolicyId && updated.SlaPolicyId.Length > 0)
@@ -96,6 +106,8 @@ public sealed class AccountsController(ISamSyncRepository repo) : ControllerBase
         var res = await repo.UpdateAccountAsync(id, updated, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
         return res is null ? NotFound() : Ok(res);
     }
+
+    private static Dictionary<string, string> ParentOf(IEnumerable<Account> accounts) => accounts.ToDictionary(a => a.Id, a => a.ParentAccountId);
 
     /// <summary>Issue #547: the SLA policies a managed service account can pick. Empty without a database.</summary>
     [HttpGet("sla-policies")]
@@ -554,6 +566,7 @@ public sealed class ContactsController(ISamSyncRepository repo) : ControllerBase
     public async Task<ActionResult<AccountContact>> Create([FromBody] AccountContact contact, CancellationToken ct)
     {
         if (AccountItemValidation.ValidateContact(contact) is { } error) return BadRequest(new { error });
+        if (await ReportsToErrorAsync(string.Empty, contact, ct) is { } reportsToError) return BadRequest(new { error = reportsToError });
         var res = await repo.CreateContactAsync(contact, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
         return res.Status switch
         {
@@ -567,8 +580,22 @@ public sealed class ContactsController(ISamSyncRepository repo) : ControllerBase
     public async Task<ActionResult<AccountContact>> Update(string id, [FromBody] AccountContact updated, CancellationToken ct)
     {
         if (AccountItemValidation.ValidateContact(updated) is { } error) return BadRequest(new { error });
+        if (await ReportsToErrorAsync(id, updated, ct) is { } reportsToError) return BadRequest(new { error = reportsToError });
         var res = await repo.UpdateContactAsync(id, updated, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct);
         return res.Status == AccountItemMutationStatus.NotFound ? NotFound() : Ok(res.Contact);
+    }
+
+    /// <summary>Issue #556: who the contact reports to must be a contact on the same account and mustn't make a loop. Only a new value
+    /// is checked, against the account the contact is saved on (a contact never moves account).</summary>
+    private async Task<string?> ReportsToErrorAsync(string id, AccountContact contact, CancellationToken ct)
+    {
+        contact.ReportsToContactId = contact.ReportsToContactId?.Trim() ?? string.Empty;
+        var all = await repo.GetContactsAsync(ct);
+        var existing = all.FirstOrDefault(c => c.Id == id);
+        if (existing is not null && existing.ReportsToContactId == contact.ReportsToContactId) return null;
+        var accountId = existing?.AccountId ?? contact.AccountId;
+        return AccountHierarchy.ReportsToError(id, contact.ReportsToContactId,
+            all.Where(c => c.AccountId == accountId).ToDictionary(c => c.Id, c => c.ReportsToContactId));
     }
 
     /// <summary>
