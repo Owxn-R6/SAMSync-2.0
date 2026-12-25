@@ -28,9 +28,11 @@ public class MadeUpAtlas : HttpMessageHandler
     readonly Dictionary<string, Customer> customers = new Dictionary<string, Customer>();
     readonly string latestExtender;
 
-    public MadeUpAtlas(string scenariosFile)
+    public MadeUpAtlas(string scenariosFile) : this((Dictionary<string, object>)Json.Read(File.ReadAllText(scenariosFile, Encoding.UTF8))) { }
+
+    // all: scenarios.json's shape. Sync's demo feed (issue #561) makes one for the demo customers instead of reading the file
+    public MadeUpAtlas(Dictionary<string, object> all)
     {
-        var all = (Dictionary<string, object>)Json.Read(File.ReadAllText(scenariosFile, Encoding.UTF8));
         latestExtender = Json.Str(all, "latestExtender");
         foreach (var t in Json.List(all, "tenants")) customers[Json.Str(t, "tenant")] = new Customer { About = t, Devices = Devices(t) };
     }

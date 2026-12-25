@@ -47,6 +47,13 @@ if (dbConfigured)
     builder.Services.AddSingleton<ICaseSummarizer, AzureOpenAiCaseSummarizer>();
     builder.Services.AddSingleton<ICaseNotesReader, ServiceNowCaseNotesReader>();
     builder.Services.AddHostedService<CaseSummaryWorker>();
+    // Issue #561: made-up readings for the demo customers. Used by nothing else here, so real data never reaches the demo database
+    var demoConnection = builder.Configuration.GetConnectionString("Demo");
+    if (!string.IsNullOrWhiteSpace(demoConnection))
+        builder.Services.AddSingleton(sp => new DemoFeed(
+            () => new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseSharedPostgres(demoConnection).Options),
+            pgConnection!, sp.GetRequiredService<ConnectorUpsertPipeline>(), sp.GetRequiredService<SamSyncOrbit.Connectors.Security.OutboundUrlValidator>(),
+            sp.GetRequiredService<IJobLock>(), sp.GetRequiredService<ILogger<DemoFeed>>()));
 }
 else
 {
@@ -596,6 +603,15 @@ app.MapPost("/api/connectors/poll-due", async (
     // Not the request's token: the poller's curl gives up after 120 seconds, and a read cancelled then would save nothing,
     // so a slow dataset would be read again, first, every run and starve the rest.
     var result = await connectorWorker.PollDueAsync(body?.TriggeredBy, app.Lifetime.ApplicationStopping);
+    if (sp.GetService<DemoFeed>() is { } demoFeed)
+    {
+        try { await demoFeed.RunDueAsync(DateTimeOffset.UtcNow, app.Lifetime.ApplicationStopping); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // The live poll already finished; the demo customers just keep yesterday's reading
+            app.Logger.LogError("The demo feed didn't run: {Kind}: {Reason}", ex.GetType().Name, ex.Message);
+        }
+    }
     return Results.Ok(result);
 });
 

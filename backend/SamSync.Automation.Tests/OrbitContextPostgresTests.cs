@@ -189,9 +189,9 @@ public sealed class OrbitContextPostgresTests
         return conn;
     }
 
-    internal static async Task WithDatabaseAsync(Func<string, Task> test)
+    internal static async Task WithDatabaseAsync(Func<string, Task> test, string prefix = "samsync_orbit")
     {
-        var name = $"samsync_orbit_{Guid.NewGuid():N}";
+        var name = $"{prefix}_{Guid.NewGuid():N}";
         var connection = new NpgsqlConnectionStringBuilder(Server) { Database = name, Pooling = false }.ConnectionString;
         await Execute(Server, $"CREATE DATABASE {name}");
         try

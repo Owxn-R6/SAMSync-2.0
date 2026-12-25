@@ -880,6 +880,11 @@ resource autoEngineApp 'Microsoft.App/containerApps@2024-03-01' = {
             name: 'pg-conn'
             value: pgConn(postgresServer.properties.fullyQualifiedDomainName, pgDbName, dbLogins.autoEngine)
           }
+          {
+            // Issue #561: only the demo feed uses it, to write made-up readings for the demo customers (DemoFeed.cs)
+            name: 'pg-demo-conn'
+            value: pgConn(postgresServer.properties.fullyQualifiedDomainName, pgDemoDbName, dbLogins.autoEngine)
+          }
         ],
         ghcrSecrets,
         [
@@ -931,6 +936,10 @@ resource autoEngineApp 'Microsoft.App/containerApps@2024-03-01' = {
               {
                 name: 'ConnectionStrings__Default'
                 secretRef: 'pg-conn'
+              }
+              {
+                name: 'ConnectionStrings__Demo'
+                secretRef: 'pg-demo-conn'
               }
             ],
             empty(aiSummariesEndpoint) ? [] : [

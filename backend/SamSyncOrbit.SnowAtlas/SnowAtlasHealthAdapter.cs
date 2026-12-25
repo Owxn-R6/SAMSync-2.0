@@ -58,8 +58,15 @@ public sealed class SnowAtlasHealthAdapter : IConnectorAdapter
     private readonly Func<Uri, Uri, CancellationToken, Task<HttpMessageHandler>>? _handlerOverride;
 
     public SnowAtlasHealthAdapter(OutboundUrlValidator urlValidator, SnowAtlasHealthOptions options)
-        : this(urlValidator, options, null)
+        : this(urlValidator, options, handlerOverride: null)
     {
+    }
+
+    /// <summary>Issue #561: the "demo" region answers from this made-up Snow Atlas instead of scenarios.json (Sync's demo feed).</summary>
+    public SnowAtlasHealthAdapter(OutboundUrlValidator urlValidator, SnowAtlasHealthOptions options, MadeUpAtlas madeUp)
+        : this(urlValidator, options, handlerOverride: null)
+    {
+        _madeUp = new Lazy<MadeUpAtlas?>(madeUp);
     }
 
     /// <summary>For tests: handlerOverride replaces the network for real regions (after the URL checks still run).</summary>
