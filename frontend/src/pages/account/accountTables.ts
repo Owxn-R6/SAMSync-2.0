@@ -3,6 +3,7 @@ import { TableColumn } from '../../utils/tableControls';
 
 export type AccountTab =
   | 'summary'
+  | 'plan'
   | 'renewals'
   | 'products'
   | 'consultancy'
