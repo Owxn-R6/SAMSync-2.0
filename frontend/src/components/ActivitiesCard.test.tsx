@@ -23,6 +23,7 @@ vi.mock('../context/SamSyncDataContext', () => ({
 const { ActivitiesCard } = await import('./ActivitiesCard');
 const { apiJson } = await import('../api/client');
 const { chosenValue, optionValues } = await import('./chooseOption');
+const { setOrbitSite } = await import('./orbitLink');
 
 describe('ActivitiesCard', () => {
   it('lists activities, with edit and delete only where allowed', async () => {
@@ -36,6 +37,22 @@ describe('ActivitiesCard', () => {
     expect(container.querySelector('[aria-label="Edit Call on 2026-05-01"]')).not.toBeNull();
     expect(container.querySelector('[aria-label="Delete Call on 2026-05-01"]')).not.toBeNull();
     act(() => root.unmount());
+  });
+
+  it('links the summary ORBIT wrote back to the customer in ORBIT, and only that one (issue #533)', async () => {
+    const id = '3f2504e0-4f89-11d3-9a0c-0305e82c3301';
+    vi.mocked(apiJson).mockResolvedValueOnce([
+      { ...row, id: 'o1', type: 'Review pack', summary: 'Technical health review pack made in ORBIT (version 1)', sourceApp: 'orbit' },
+      { ...row, id: 'x3', sourceApp: 'samsync' },
+    ]);
+    setOrbitSite('https://orbit.example/northstar/index.html');
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    await act(async () => root.render(<ActivitiesCard accountId={id} canWrite />));
+    const links = [...container.querySelectorAll('a')].filter((a) => a.textContent === 'Open in ORBIT');
+    expect(links.map((a) => a.getAttribute('href'))).toEqual([`https://orbit.example/northstar/index.html#account=${id}`]);
+    act(() => root.unmount());
+    setOrbitSite(null);
   });
 
   it('lets CJT edit but never delete', async () => {

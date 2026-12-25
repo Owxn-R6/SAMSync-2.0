@@ -4,7 +4,8 @@ namespace SamSyncOrbit.SharedData;
 
 /// <summary>
 /// Issue #179: QBR due dates and what is overdue on account plans, for the account page, Home, the Accounts filter and the
-/// engine's reminders. The last QBR is the latest QBR in the activity log or ORBIT review pack (#151); the next is due
+/// engine's reminders. The last QBR is the latest QBR or ORBIT review pack in the activity log (#533), or an ORBIT review pack
+/// filed before ORBIT logged them (#151); the next is due
 /// <c>cadence</c> months after it, or after the day the cadence was set when there has been none yet. Plan items are due on
 /// their review date. Nothing here touches the health score: that is ORBIT's alone.
 /// </summary>
@@ -19,6 +20,9 @@ public static class AccountPlans
     /// <summary>How ORBIT titles the review packs it files in shared.document_snapshots (the customer name then this, OrbitStore.cs).</summary>
     public const string ReviewPackTitleEnd = ": technical health review";
 
+    /// <summary>The activity type ORBIT logs a review pack as (issue #533, OrbitStore.cs SavePack). KEEP IN STEP.</summary>
+    public const string ReviewPack = "Review pack";
+
     public sealed record Overdue(Guid AccountId, string AccountName, string Kind, Guid? ItemId, string Title, Guid? OwnerUserId, DateOnly DueDate);
 
     /// <summary>Null when the account has no cadence. AddMonths keeps month ends real: 31 January plus one month is 28 or 29 February.</summary>
@@ -27,11 +31,12 @@ public static class AccountPlans
 
     public static bool IsOverdue(DateOnly? due, DateOnly today) => due is DateOnly d && d < today;
 
-    /// <summary>The latest QBR per account up to today, from logged QBR activities and ORBIT review packs.</summary>
+    /// <summary>The latest QBR per account up to today, from logged QBR and ORBIT review pack activities, and ORBIT's filed review packs
+    /// as the fallback for packs made before ORBIT logged them.</summary>
     public static async Task<Dictionary<Guid, DateOnly>> LastQbrsAsync(PlatformDbContext db, IReadOnlyCollection<Guid> accountIds, DateOnly today, CancellationToken ct)
     {
         var logged = await db.AccountActivities.AsNoTracking()
-            .Where(a => accountIds.Contains(a.AccountId) && a.ActivityType == Qbr && a.ArchivedAt == null && a.ActivityDate <= today)
+            .Where(a => accountIds.Contains(a.AccountId) && (a.ActivityType == Qbr || a.ActivityType == ReviewPack && a.SourceApp == "orbit") && a.ArchivedAt == null && a.ActivityDate <= today)
             .GroupBy(a => a.AccountId).Select(g => new { g.Key, Date = g.Max(a => a.ActivityDate) })
             .ToListAsync(ct);
         var packs = await db.DocumentSnapshots.AsNoTracking()

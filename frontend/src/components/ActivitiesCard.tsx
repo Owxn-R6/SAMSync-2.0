@@ -13,6 +13,7 @@ import { personOptions } from '../data/people';
 import { PersonPicker } from './PersonPicker';
 import { AccountActivity } from '../types';
 import { Combobox } from './Combobox';
+import { orbitAccountUrl, useOrbitSite } from './orbitLink';
 
 type Draft = Omit<AccountActivity, 'id' | 'accountId' | 'authorName' | 'canEdit'> & { id?: string };
 
@@ -30,6 +31,7 @@ export const ActivitiesCard: React.FC<{ accountId: string; canWrite: boolean }> 
   const contactName = (id: string) => contacts.find((c) => c.id === id)?.fullName;
   const me = useMe();
   const types = useOptionLists().ActivityType;
+  const inOrbit = orbitAccountUrl(useOrbitSite(), accountId);
   const { showToast } = useToast();
   const [activities, setActivities] = useState<AccountActivity[]>([]);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -220,6 +222,13 @@ export const ActivitiesCard: React.FC<{ accountId: string; canWrite: boolean }> 
                 {a.contactIds?.length ? <div>Spoke to: {a.contactIds.map(contactName).filter(Boolean).join(', ')}</div> : null}
                 {a.attendees && <div>Attendees: {a.attendees}</div>}
                 {a.outcome && <div>Outcome: {a.outcome}</div>}
+                {a.sourceApp === 'orbit' && inOrbit && (
+                  <div>
+                    <a href={inOrbit} target="_blank" rel="noopener noreferrer">
+                      Open in ORBIT
+                    </a>
+                  </div>
+                )}
                 {a.followUpDate && (
                   <div>
                     Follow-up {a.followUpDate}

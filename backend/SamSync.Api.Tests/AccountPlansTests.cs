@@ -140,6 +140,12 @@ public sealed class AccountPlansTests
         Assert.Equal(today.AddMonths(-2).ToString("yyyy-MM-dd"), plan.GetProperty("lastQbr").GetString());
         Assert.False(plan.GetProperty("qbrOverdue").GetBoolean());
 
+        // Issue #533: the review pack entry ORBIT logs counts as a QBR; the same type typed in Sync doesn't
+        db.AccountActivities.Add(new SamAccountActivity { Id = Guid.NewGuid(), AccountId = contoso.Id, ActivityType = AccountPlans.ReviewPack, SourceApp = "orbit", ActivityDate = today.AddMonths(-1), Summary = "Pack" });
+        db.AccountActivities.Add(new SamAccountActivity { Id = Guid.NewGuid(), AccountId = contoso.Id, ActivityType = AccountPlans.ReviewPack, ActivityDate = today.AddDays(-7), Summary = "Typed" });
+        await db.SaveChangesAsync();
+        Assert.Equal(today.AddMonths(-1).ToString("yyyy-MM-dd"), Body(await api.Get(contoso.Id, default)).GetProperty("lastQbr").GetString());
+
         // Plan items: validated, owned, reviewed; an opportunity links to a project on the same account only
         Assert.Equal(400, Status(await api.CreateItem(contoso.Id, new("Wish", "x", null, null, null, null), default)));
         Assert.Equal(400, Status(await api.CreateItem(contoso.Id, new("Goal", " ", null, null, null, null), default)));

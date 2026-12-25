@@ -114,6 +114,7 @@ public sealed class AppLoginGrantsTests
             ("samsync.account_profiles", "S I(account_id,created_by_user_id,updated_by_user_id) U(is_managed_service,intel_analyst_lookup_id,intel_analyst_user_id,cjt_contact_user_id,updated_at,updated_by_user_id)"),
             ("samsync.consultancy_projects", "S U(consultant_user_id,updated_at,updated_by_user_id)"),
             ("samsync.lookup_catalog", "S"), ("samsync.hot_customer_periods", "S"),
+            ("samsync.account_activities", "S(source_app,source_ref,archived_at) I(account_id,activity_type,activity_date,summary,outcome,created_by_user_id,updated_by_user_id,source_app,source_ref) U(activity_type,summary,outcome,updated_at,updated_by_user_id)"),
             ("platform.outbound_sync_jobs", "S"), ("platform.servicenow_auto_raise", "S"), ("platform.record_orbit_servicenow_request", "X"),
         ],
     };
@@ -233,13 +234,15 @@ public sealed class AppLoginGrantsTests
             {
                 await conn.OpenAsync();
                 await using var tx = await conn.BeginTransactionAsync();
-                foreach (var sql in new[]
-                {
+                foreach (var sql in (string[])
+                [
                     $"INSERT INTO samsync.account_profiles (account_id, created_by_user_id, updated_by_user_id) VALUES ('{accountId}', NULL, NULL) ON CONFLICT (account_id) DO NOTHING",
                     $"UPDATE samsync.account_profiles SET is_managed_service = true, intel_analyst_user_id = NULL, cjt_contact_user_id = NULL, updated_at = now(), updated_by_user_id = NULL WHERE account_id = '{accountId}'",
                     $"UPDATE shared.accounts SET account_manager = 'AM', account_manager_set_locally_at = now(), updated_at = now(), updated_by_user_id = NULL WHERE id = '{accountId}'",
                     $"UPDATE samsync.consultancy_projects SET consultant_user_id = NULL, updated_at = now(), updated_by_user_id = NULL WHERE id = (SELECT id FROM samsync.consultancy_projects WHERE account_id = '{accountId}' LIMIT 1)",
-                })
+                    // Issue #533: its review pack entry, twice so the second takes the update path. KEEP IN STEP with NotePaper (the account found by name there)
+                    .. Enumerable.Repeat($"INSERT INTO samsync.account_activities (account_id, activity_type, activity_date, summary, outcome, created_by_user_id, updated_by_user_id, source_app, source_ref) VALUES ('{accountId}', 'Review pack', current_date, 's', 'p', NULL, NULL, 'orbit', '{accountId}') ON CONFLICT (source_app, source_ref) DO UPDATE SET activity_type = 'Review pack', summary = 's', outcome = 'p', updated_at = now(), updated_by_user_id = NULL WHERE samsync.account_activities.archived_at IS NULL", 2),
+                ])
                 {
                     await using var cmd = new NpgsqlCommand(sql, conn, tx);
                     await cmd.ExecuteNonQueryAsync();

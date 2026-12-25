@@ -658,6 +658,8 @@ public sealed class AccountActivity
     public string AuthorName { get; set; } = string.Empty;
     /// <summary>Read-only: whether the caller may edit or delete it.</summary>
     public bool CanEdit { get; set; }
+    /// <summary>Read-only: "samsync", or "orbit" for a summary ORBIT wrote when it made a document (issue #533).</summary>
+    public string SourceApp { get; set; } = "samsync";
     [System.Text.Json.Serialization.JsonIgnore]
     public string AuthorEmail { get; set; } = string.Empty;
 }

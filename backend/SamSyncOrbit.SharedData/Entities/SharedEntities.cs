@@ -403,6 +403,8 @@ public sealed class SamAccountActivity
     public DateTimeOffset UpdatedAt { get; set; }
     public Guid? UpdatedByUserId { get; set; }
     public DateTimeOffset? ArchivedAt { get; set; }
+    /// <summary>Issue #533 (db/117): "samsync", or "orbit" for the entry ORBIT leaves when it makes a document (one per document, by source_ref).</summary>
+    public string SourceApp { get; set; } = "samsync";
 }
 
 /// <summary>Issue #180: a contact an activity was with (db/109).</summary>
