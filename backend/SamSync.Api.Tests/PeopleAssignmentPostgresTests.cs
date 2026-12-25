@@ -79,6 +79,7 @@ public sealed class PeopleAssignmentPostgresTests
             db.ChangeTracker.Clear();
             var shown = (await repo.GetActivitiesAsync(null, null)).Single();
             Assert.Equal(("Someone Else", null), (shown.FollowUpOwner, shown.FollowUpOwnerUserId));
+            Assert.Equal(("Lee Lead", Actor), (shown.AuthorName, shown.AuthorEmail));
             shown.Summary = "Edited";
             Assert.Equal("Someone Else", (await repo.UpdateActivityAsync(shown.Id, shown, Actor))!.FollowUpOwner);
             shown.FollowUpOwner = "";

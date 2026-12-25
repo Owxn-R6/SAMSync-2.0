@@ -117,7 +117,7 @@ public sealed partial class PostgresSamSyncRepository
     private async Task<List<AccountActivity>> ToActivityDtosAsync(List<SamAccountActivity> rows, CancellationToken ct)
     {
         var ids = rows.SelectMany(r => new[] { r.CreatedByUserId, r.FollowUpOwnerUserId }).OfType<Guid>().Distinct().ToList();
-        var users = await db.Users.AsNoTracking().Where(u => ids.Contains(u.Id)).ToDictionaryAsync(u => u.Id, ct);
+        var users = await db.Users.AsNoTracking().Where(u => ids.Contains(u.Id)).Select(u => new { u.Id, u.FullName, u.Email }).ToDictionaryAsync(u => u.Id, ct);
         var activityIds = rows.Select(r => r.Id).ToList();
         var links = (await db.ActivityContacts.AsNoTracking().Where(l => activityIds.Contains(l.ActivityId)).ToListAsync(ct))
             .ToLookup(l => l.ActivityId, l => l.ContactId.ToString());
