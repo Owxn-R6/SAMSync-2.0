@@ -8,6 +8,8 @@ public sealed class SamAccountPlan
     public DateOnly? QbrCadenceSetOn { get; set; }
     public Guid? QbrOwnerUserId { get; set; }
     public DateOnly? QbrRemindedDue { get; set; }
+    /// <summary>Issue #554: the due date the "QBR Pack Ready" rule last told the owner about (db/139).</summary>
+    public DateOnly? QbrPackSentDue { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public Guid? CreatedByUserId { get; set; }
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
