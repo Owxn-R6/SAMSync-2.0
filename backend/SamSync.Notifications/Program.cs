@@ -340,6 +340,12 @@ app.MapGet("/api/notifications/stream", async (
     IServiceProvider sp,
     NotificationBroadcaster broadcaster) =>
 {
+    // One person's stream only: without a user the counts would be everybody's
+    if (!userId.HasValue)
+    {
+        ctx.Response.StatusCode = StatusCodes.Status400BadRequest;
+        return;
+    }
     ctx.Response.Headers.ContentType = "text/event-stream";
     ctx.Response.Headers.CacheControl = "no-cache";
     ctx.Response.Headers["X-Accel-Buffering"] = "no";

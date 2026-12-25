@@ -48,9 +48,9 @@ public sealed class NotifyEngineClient(
     {
         if (!IsConfigured) return false;
 
-        var path = userId.HasValue
-            ? $"/api/notifications/stream?userId={userId.Value}"
-            : "/api/notifications/stream";
+        // The engine's stream without a user counts everybody's notifications, so it's only ever asked for one person's
+        if (!userId.HasValue) return false;
+        var path = $"/api/notifications/stream?userId={userId.Value}";
 
         using var connectCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         connectCts.CancelAfter(TimeSpan.FromSeconds(10));
