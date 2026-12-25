@@ -1008,6 +1008,8 @@ public class OrbitStore
                 h["name"] = name;
                 if (health.TryGetValue(name, out had) && had is Dictionary<string, object> && Date((Dictionary<string, object>)had, "checkedAt") > r.CheckedAt) continue;
                 h["checkedAt"] = r.CheckedAt.ToUniversalTime().ToString("o"); h["from"] = "stored";
+                // Issue #548: shown next to the score, never part of it (TechHealth.Score doesn't read it)
+                h["licenceDrift"] = (object)r.LicenceDrift ?? new List<Dictionary<string, object>>();
                 Keep(name, h, r.CheckedAt.ToUniversalTime(), r.AccountId); n++;
             }
             Commit(n > 0);

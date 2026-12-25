@@ -115,6 +115,32 @@ describe('SnowAtlasCard', () => {
     expect(container.textContent).toContain("can't be read here right now");
   });
 
+  // Issue #548: each publisher's position with its trend in words, not only a line
+  it('shows the licence position per publisher with the change in words', () => {
+    render({
+      status: 'ok',
+      connection,
+      reading,
+      licencePositions: [
+        {
+          publisher: 'Contoso Software',
+          points: [
+            { date: '2026-10-01', owned: 500, required: 480, shortfall: 0 },
+            { date: '2026-12-16', owned: 500, required: 530, shortfall: 30 },
+          ],
+        },
+        { publisher: '<b>Fabrikam</b>', points: [{ date: '2026-12-16', owned: 40, required: null, shortfall: null }] },
+      ],
+    });
+    const rows = [...container.querySelectorAll('[data-testid="atlas-licences"] tbody tr')].map((r) => r.textContent);
+    expect(rows[0]).toBe('Contoso Software50053030 Shortfall up 30 since 1 Oct 2026');
+    expect(rows[1]).toBe('<b>Fabrikam</b>40–– No compliance figures');
+    expect(container.querySelector('[data-testid="atlas-licences"] .badge-amber')!.textContent).toBe('30');
+    expect(container.querySelector('b')).toBeNull();
+    render({ status: 'ok', connection, reading, licencePositions: [] });
+    expect(container.querySelector('[data-testid="atlas-licences"]')).toBeNull();
+  });
+
   it('never turns text from Snow Atlas into markup', () => {
     render({
       status: 'ok',

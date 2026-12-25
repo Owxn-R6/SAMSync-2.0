@@ -76,7 +76,7 @@ INSERT INTO shared.app_settings (key, value) VALUES ('data_mode', 'live');";
                     // The least ORBIT can work with. Give its real login this and no more
                     Do(owner, "GRANT USAGE ON SCHEMA shared, orbit TO " + login + "; GRANT SELECT, UPDATE (session_version) ON shared.users TO " + login + "; GRANT SELECT, UPDATE ON shared.local_credentials TO " + login + "; GRANT INSERT ON shared.audit_log TO " + login + "; GRANT SELECT, INSERT, UPDATE ON orbit.configurations TO " + login + "; GRANT SELECT ON shared.app_settings TO " + login);
                     Modes(owner, asOrbit);
-                    Saving(owner, asOrbit); Everything(owner, asOrbit); Stored(owner, asOrbit, login); Papers(owner, asOrbit, login); Unsent(owner, asOrbit, login); Sources(owner, asOrbit, login); Moved(owner, asOrbit); Scored(owner, asOrbit, login); Platforms(owner, asOrbit, login); Journeys(owner, asOrbit); Jobs(owner, asOrbit);
+                    Saving(owner, asOrbit); Everything(owner, asOrbit); Stored(owner, asOrbit, login); Papers(owner, asOrbit, login); Unsent(owner, asOrbit, login); Drift(owner, asOrbit); Sources(owner, asOrbit, login); Moved(owner, asOrbit); Scored(owner, asOrbit, login); Platforms(owner, asOrbit, login); Journeys(owner, asOrbit); Jobs(owner, asOrbit);
                 }
             }
             finally { NpgsqlConnection.ClearAllPools(); Do(all, "DROP DATABASE " + name + " WITH (FORCE)"); Do(all, "DROP ROLE " + login); }
@@ -471,6 +471,34 @@ GRANT SELECT ON shared.accounts, orbit.platform_checks TO " + login);
             Check("each customer's latest Snow Atlas reading comes back, with when it was read", all.Count == 1 && nw != null && Json.Int(nw.Reading, "reporting") == 390
                 && nw.CheckedAt == new DateTime(2026, 12, 15, 7, 0, 0, DateTimeKind.Utc) && nw.CheckedAt.Kind == DateTimeKind.Utc && Guid.TryParse(nw.CheckId, out _));
             Check("not another platform's, an archived customer's, or one that isn't a JSON object", !all.Any(r => r.Name == "Gone Ltd" || r.Name == "Fabrikam Ltd"));
+        }
+    }
+
+    // Issue #548: licence drift from db/128 itself, so the view and its grant are the real ones. Runs after Unsent, which makes shared.platform_connections, and Papers, which makes role_orbit_api
+    static void Drift(NpgsqlDataSource owner, string asOrbit)
+    {
+        Section("Licence drift next to the score");
+        using (var orbit = NpgsqlDataSource.Create(asOrbit))
+        {
+            Check("before db/128 the readings still come, with no drift", StoredReadings.Read(orbit).Single().LicenceDrift.Count == 0);
+            var folder = new DirectoryInfo(AppContext.BaseDirectory);
+            while (!File.Exists(Path.Combine(folder.FullName, "db", "128_licence_positions.sql"))) folder = folder.Parent;
+            Do(owner, File.ReadAllText(Path.Combine(folder.FullName, "db", "128_licence_positions.sql")));
+            Do(owner, @"INSERT INTO shared.licence_positions (account_id, source, publisher, snapshot_date, licences_owned, licences_required, shortfall) VALUES
+ ('11111111-1111-1111-1111-111111111111', 'SnowAtlas', 'Contoso Software', '2026-11-10', 100, 105, 5),
+ ('11111111-1111-1111-1111-111111111111', 'SnowAtlas', 'Contoso Software', '2026-12-01', 100, 108, 8),
+ ('11111111-1111-1111-1111-111111111111', 'SnowAtlas', 'Contoso Software', '2026-12-15', 100, 130, 30),
+ ('11111111-1111-1111-1111-111111111111', 'SnowAtlas', 'Litware', '2026-12-01', 50, 40, 0),
+ ('11111111-1111-1111-1111-111111111111', 'SnowAtlas', 'Litware', '2026-12-15', 50, 45, 0),
+ ('11111111-1111-1111-1111-111111111111', 'SnowAtlas', 'Gone Publisher', '2026-12-01', 10, 20, 10),
+ ('22222222-2222-2222-2222-222222222222', 'SnowAtlas', 'Contoso Software', '2026-11-01', 10, 20, 10),
+ ('22222222-2222-2222-2222-222222222222', 'SnowAtlas', 'Contoso Software', '2026-12-15', 10, 12, 2)");
+            var drift = StoredReadings.Read(orbit).Single().LicenceDrift;
+            Check("a publisher whose shortfall grew shows, against the one about four weeks before", drift.Count == 1 && Json.Str(drift[0], "publisher") == "Contoso Software"
+                && Json.Int(drift[0], "shortfall") == 30 && Json.Int(drift[0], "was") == 5 && Json.Str(drift[0], "since") == "2026-11-10");
+            Check("not one with no shortfall, one gone from the newest reading, or one getting better", !StoredReadings.ReadDrift(orbit).ContainsKey("22222222-2222-2222-2222-222222222222"));
+            bool refused = false; try { Do(orbit, "SELECT * FROM shared.licence_positions"); } catch (PostgresException e) { refused = e.SqlState == "42501"; }
+            Check("ORBIT can read the drift but not the positions themselves", refused);
         }
     }
 

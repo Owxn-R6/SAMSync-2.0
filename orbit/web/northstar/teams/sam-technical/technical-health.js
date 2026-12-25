@@ -80,8 +80,11 @@ const thPart = (x, k) => (x.parts || []).find((p) => p.key === k) || {};
 // Each Extender by name, coloured by the state TechHealth.ExtenderState() gave it, with the words too so it isn't colour alone
 const TH_HOST = { green: ['g', 'running'], amber: ['a', 'running with errors'], red: ['r', 'not running'] };
 const thHosts = (x) => (x.extenders || []).filter((e) => TH_HOST[e.state]).map((e) => `<span class="pill ${TH_HOST[e.state][0]}">${E(e.name || 'Extender')}: ${TH_HOST[e.state][1]}</span>`).join(' ');
+// Issue #548: publishers whose licence shortfall has grown in about four weeks, from Sync's licence positions. Next to the score, never part of it
+const thDriftSays = (d) => `${d.publisher}: ${d.shortfall.toLocaleString('en-GB')} licences short, up ${(d.shortfall - d.was).toLocaleString('en-GB')} since ${new Date(d.since).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })}`;
+const thDrift = (x) => (x.licenceDrift || []).map((d) => ` <span class="pill a" title="${E(thDriftSays(d))}">Licence drift: ${E(d.publisher)} +${(d.shortfall - d.was).toLocaleString('en-GB')}</span>`).join('');
 // The table on SAM Technical's page: [heading, what to show]. x is the customer's reading
-const thCols = [['Technical health', (x) => thScore(x) + (x.trend ? ` <small class="trend ${x.trend > 0 ? 'up' : 'down'}">${x.trend > 0 ? '▲' : '▼'}${Math.abs(x.trend)}</small>` : '')],
+const thCols = [['Technical health', (x) => thScore(x) + (x.trend ? ` <small class="trend ${x.trend > 0 ? 'up' : 'down'}">${x.trend > 0 ? '▲' : '▼'}${Math.abs(x.trend)}</small>` : '') + thDrift(x)],
   ['Reporting / target', (x) => (x.reportingPct == null ? '—' : `${bar(Math.floor(x.reportingPct))} <small style="color:var(--muted)">/ ${x.target}%</small>`)],
   ['Extenders', (x) => thHosts(x) || thPart(x, 'extenders').note || '—'], ['SaaS and cloud connectors', (x) => thPart(x, 'connectors').note || '—'],
   ['Agents', (x) => { const s = x.agentSupport || {}, end = (s.ending || 0) + (s.unsupported || 0), p = thPart(x, 'agents'); return p.got == null ? (p.note || '—') : `${Math.floor((100 * p.got) / p.max)}% current${end ? ` <span class="pill r">${end.toLocaleString('en-GB')} end of support</span>` : ''}`; }]];
@@ -90,6 +93,7 @@ function thMade(c) {
   const x = c.th, when = x.checkedAt ? new Date(x.checkedAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
   return `<div class="th"><p class="cl-about">${E(x.platform || 'Snow Atlas')}${when ? `, checked ${when}` : ''}. ${x.target}% of devices should check in within ${x.days || 7} days.${x.serviceNowId ? ` ServiceNow account ${E(x.serviceNowId)}.` : ''}${TH && TH.demo ? ' Demo data.' : ''}</p>
     ${x.capped ? `<p class="thnote">Held at amber: reporting is under this customer's ${x.target}% target.</p>` : ''}
+    ${(x.licenceDrift || []).map((d) => `<p class="thnote">Licence drift (not part of the score): ${E(thDriftSays(d))}.</p>`).join('')}
     <div class="thparts">${(x.parts || []).map(thBar).join('')}</div>
     ${(x.agentVersions || []).length ? `<div class="thfix"><h4>Snow agent versions${x.agentsChecked ? ` · ${x.agentsChecked.toLocaleString('en-GB')} devices read` : ''}</h4><table class="agt">${x.agentVersions.map((v) => `<tr class="${v.support}"><td><b>${E(v.version)}</b></td><td>${v.devices.toLocaleString('en-GB')}</td><td><div class="thbar"><i class="fill ${v.support === 'supported' ? (v.current === 'current' ? 'g' : 'a') : 'r'}" style="width:${v.pct}%"></i></div></td><td>${v.pct}%</td><td>${v.support === 'supported' ? (v.current === 'current' ? '<span class="pill g">Current</span>' : v.current === 'one behind' ? '<span class="pill a">One behind</span>' : '<span class="pill a">Old</span>') : `<span class="pill r">${v.support === 'ending' ? 'End of life' : 'Out of support'}</span>`}<small>${E(v.support === 'supported' ? '' : v.supportLabel.replace(/^(End of life|Out of support) ?/, '').replace(/^s/, 'S'))}</small></td></tr>`).join('')}</table></div>` : ''}</div>`;
 }

@@ -78,6 +78,25 @@ public sealed class DemoFeedTests
         Assert.Equal(["Running", "Running with warning", "Stopped with error"], statuses.Order());
     }
 
+    // Issue #548: made-up licence positions, read through the real adapter like a real tenant's
+    [Fact]
+    public async Task Demo_customers_get_licence_positions_and_some_drift_into_a_shortfall()
+    {
+        var demo = await DemoReadingAsync(Guid.Parse("6f1c2a52-0b6e-4d8a-9a3f-1d2e3f4a5b6c"), Day);
+        var positions = SnowAtlasAccountFill.Positions(demo["licences"]!.AsArray(), demo["compliance"]!.AsArray(), Day);
+        Assert.InRange(positions.Count, 3, 4);
+        Assert.Contains(positions, p => p.Publisher == "Flexera");
+        Assert.All(positions, p => Assert.True(p.Owned > 0 && p.Required is not null && p.Shortfall is not null));
+
+        // Across demo customers: some short, some not, and a shortfall grows through the quarter
+        static int Short(Guid id, DateOnly day) => ((List<Dictionary<string, object>>)((Dictionary<string, object>)DemoFeed.Tenant(id, day))["licences"])
+            .Sum(l => Math.Max(0, (int)l["inUse"] - (int)l["quantity"]));
+        var ids = Enumerable.Range(0, 60).Select(i => new Guid(i, 0, 0, new byte[8])).ToList();
+        var start = DateOnly.FromDayNumber(Day.DayNumber - Day.DayNumber % 90);
+        Assert.Contains(ids, id => Short(id, start.AddDays(85)) == 0);
+        Assert.Contains(ids, id => Short(id, start.AddDays(85)) > Short(id, start.AddDays(5)) + 5);
+    }
+
     [Theory]
     [InlineData("samsync_orbit_demo", "Host=pg;Database=samsync_orbit_demo", true)]
     [InlineData("samsync_orbit_dev", "Host=pg;Database=samsync_orbit_dev", false)]                  // the live database
@@ -160,6 +179,8 @@ public sealed class DemoFeedTests
             await using var check = OrbitContextPostgresTests.Open(connection);
             Assert.Equal(3, await check.ConnectorRecords.CountAsync(x => x.DatasetKey == SnowAtlasDatasets.TechnicalHealth));
             Assert.Equal(3, await OrbitDbContext.On(check).AccountMetricsDaily.CountAsync());
+            // Issue #548: and each demo customer's licence position for the day
+            Assert.Equal(3, await check.LicencePositions.Where(p => p.Publisher == "Flexera").Select(p => p.AccountId).Distinct().CountAsync());
         }, prefix: "samsync_orbit_demo");
     }
 

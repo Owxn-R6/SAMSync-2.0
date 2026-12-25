@@ -122,6 +122,56 @@ public static class SnowAtlasAccountFill
         }
     }
 
+    public const string UnknownPublisher = "Publisher not given";
+
+    /// <summary>
+    /// Issue #548: today's licence position per publisher (the licence's vendor), saved once a day per customer, so Sync can draw
+    /// the trend and ORBIT can note compliance drift. Owned: the quantities of licences that haven't ended. Required and shortfall
+    /// come from the compliance summary (licenseRequirement against licensesPurchased per application), and stay null without one.
+    /// </summary>
+    public static async Task FillLicencePositionsAsync(PlatformDbContext db, Guid accountId, Guid connectionId, JsonArray licences, JsonArray? compliance, DateTimeOffset readAt, CancellationToken ct)
+    {
+        var today = DateOnly.FromDateTime(readAt.UtcDateTime);
+        var existing = await db.LicencePositions.Where(p => p.AccountId == accountId && p.Source == Source && p.SnapshotDate == today).ToListAsync(ct);
+        foreach (var (publisher, owned, required, shortfall) in Positions(licences, compliance, today))
+        {
+            // Local too: two readings for one customer in one batch would otherwise add the same day twice
+            var row = existing.FirstOrDefault(p => p.Publisher == publisher)
+                ?? db.LicencePositions.Local.FirstOrDefault(p => p.AccountId == accountId && p.Source == Source && p.SnapshotDate == today && p.Publisher == publisher);
+            if (row is null)
+            {
+                row = new SharedLicencePosition { AccountId = accountId, Source = Source, Publisher = publisher, SnapshotDate = today };
+                db.LicencePositions.Add(row);
+            }
+            row.LicencesOwned = owned;
+            row.LicencesRequired = required;
+            row.Shortfall = shortfall;
+            row.ConnectionId = connectionId;
+            row.UpdatedAt = readAt;
+        }
+    }
+
+    public static List<(string Publisher, int Owned, int? Required, int? Shortfall)> Positions(JsonArray licences, JsonArray? compliance, DateOnly today)
+    {
+        var apps = (compliance ?? []).OfType<JsonObject>()
+            .Select(c => (App: Text(c, "application", 200), Purchased: Count(c, "purchased"), Required: Count(c, "required")))
+            .Where(c => c.App is not null && c.Required is not null)
+            .GroupBy(c => c.App!, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+        return licences.OfType<JsonObject>()
+            .Where(l => Text(l, "ref", 200) is not null && !(Date(l, "end") < today))
+            .GroupBy(l => Text(l, "vendor", 200) ?? UnknownPublisher, StringComparer.OrdinalIgnoreCase)
+            .Select(g =>
+            {
+                var mine = g.Select(l => Text(l, "application", 200)).OfType<string>().Distinct(StringComparer.Ordinal)
+                    .Where(apps.ContainsKey).Select(a => apps[a]).ToList();
+                return (g.Key,
+                    g.Sum(l => Count(l, "quantity") ?? 0),
+                    mine.Count == 0 ? (int?)null : mine.Sum(a => a.Required!.Value),
+                    mine.Count == 0 ? (int?)null : mine.Sum(a => Math.Max(0, a.Required!.Value - (a.Purchased ?? 0))));
+            })
+            .OrderBy(p => p.Item1, StringComparer.Ordinal).ToList();
+    }
+
     // shared.products is one catalogue keyed by name (uq_products_product_name)
     private static async Task<SharedProduct> FindOrAddCatalogueProductAsync(PlatformDbContext db, string name, DateTimeOffset now, CancellationToken ct)
     {

@@ -220,6 +220,13 @@ static class StoreTests
         bool refused = false; try { s.TakeStored(new List<StoredReading> { one("e1", "Late Ltd", tuesday, reading(10, 10)) }, engine.ScoreStored, tuesday); } catch (Exception) { refused = true; }
         work.Fail = false;
         Check("if it can't be saved, nothing is kept, so it's tried again", refused && s.TakeStored(new List<StoredReading> { one("e1", "Late Ltd", tuesday, reading(10, 10)) }, engine.ScoreStored, tuesday) == 1);
+        // Issue #548: licence drift rides along next to the score and never moves it
+        var drift = new List<Dictionary<string, object>> { With("publisher", "Contoso Software", "shortfall", 30, "was", 5, "since", "2026-11-17") };
+        s.TakeStored(new List<StoredReading> { one("f1", "Drift Ltd", tuesday, reading(400, 300)), one("f2", "Steady Ltd", tuesday, reading(400, 300)) }, engine.ScoreStored, tuesday);
+        s.TakeStored(new List<StoredReading> { new StoredReading { CheckId = "f3", Name = "Drift Ltd", CheckedAt = tuesday.AddHours(1), Reading = reading(400, 300), LicenceDrift = drift }, one("f2", "Steady Ltd", tuesday, reading(400, 300)) }, engine.ScoreStored, tuesday);
+        var drifted = Json.Dict(health(), "Drift Ltd"); var steady = Json.Dict(health(), "Steady Ltd");
+        Check("licence drift is kept next to the score, which it doesn't change", Json.List(drifted, "licenceDrift").Count == 1 && Json.Int(Json.List(drifted, "licenceDrift")[0], "shortfall") == 30
+            && Json.Int(drifted, "score") == Json.Int(steady, "score") && Json.List(steady, "licenceDrift").Count == 0);
         Check("a stored reading isn't trusted as JSON unless it is an object", StoredReadings.Parse("[1,2]") == null && StoredReadings.Parse("not json") == null && StoredReadings.Parse("") == null && StoredReadings.Parse("{\"total\":1}") != null);
     }
 

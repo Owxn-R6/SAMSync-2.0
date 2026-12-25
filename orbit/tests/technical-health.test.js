@@ -17,4 +17,11 @@ assert(!('since' in fix(rescore(x, 50), 'coverage|unscanned')), 'a problem the r
 assert.strictEqual(fix(rescore(x, 70), 'coverage|inventory').since, found, 'moving the slider past it and back still knows');
 assert(!('since' in fix(rescore(reading({}), 85), 'coverage|inventory')), "and one ORBIT hasn't dated stays that way");
 
+// Issue #548: licence drift shows next to the score in words, escaped, and only where there is some
+page.E = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+page.x1 = { licenceDrift: [{ publisher: '<b>Contoso</b>', shortfall: 30, was: 5, since: '2026-11-17' }] };
+const pill = vm.runInContext('thDrift(x1)', page);
+assert(pill.includes('Licence drift: &lt;b&gt;Contoso&lt;/b&gt; +25') && pill.includes('30 licences short, up 25 since 17 Nov') && !pill.includes('<b>'), 'the drift pill says what changed, escaped');
+assert.strictEqual(vm.runInContext('thDrift({})', page), '', 'no drift, no pill');
+
 console.log('Technical health on the page: all good');

@@ -908,6 +908,9 @@ public sealed class ConnectorUpsertPipeline(ILogger<ConnectorUpsertPipeline> log
         if (reading["licences"] is JsonArray licences && !(reading["errors"] is JsonObject failed && failed.ContainsKey("licences")))
         {
             await SnowAtlasAccountFill.FillLicencesAsync(db, accountId.Value, licences, now, ct);
+            // Issue #548: the day's licence position per publisher. Required and shortfall only when the compliance part worked
+            var compliance = reading["compliance"] is JsonArray c && !(reading["errors"] is JsonObject bad && bad.ContainsKey("compliance")) ? c : null;
+            await SnowAtlasAccountFill.FillLicencePositionsAsync(db, accountId.Value, connection.Id, licences, compliance, now, ct);
         }
 
         return (accountId.Value, "orbit.platform_checks", check.Id, true, false);

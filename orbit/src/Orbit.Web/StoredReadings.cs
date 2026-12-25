@@ -13,6 +13,9 @@ public static class StoredReadings
         + " JOIN shared.accounts a ON a.id = pc.account_id WHERE pc.source_platform = 'SnowAtlas' AND a.archived_at IS NULL"
         + " ORDER BY pc.account_id, pc.checked_at DESC";
 
+    // Issue #548: each publisher whose licence shortfall has grown in about four weeks (db/128). Fixed text, nothing from outside in it
+    const string Drift = "SELECT account_id::text, publisher, shortfall, was_shortfall, since_date::text FROM shared.licence_position_drift ORDER BY account_id, shortfall - was_shortfall DESC, publisher";
+
     // Empty, not a failure, when the table can't be read yet (SamSyncCustomers.NotYet)
     public static List<StoredReading> Read(NpgsqlDataSource data)
     {
@@ -29,7 +32,28 @@ public static class StoredReadings
                 }
         }
         catch (PostgresException e) when (SamSyncCustomers.NotYet(e.SqlState)) { return new List<StoredReading>(); }
+        var drift = ReadDrift(data);
+        foreach (var one in all) { List<Dictionary<string, object>> mine; one.LicenceDrift = drift.TryGetValue(one.AccountId, out mine) ? mine : new List<Dictionary<string, object>>(); }
         return all;
+    }
+
+    // By account. Empty until db/128 has run, so the scores still come in without it
+    public static Dictionary<string, List<Dictionary<string, object>>> ReadDrift(NpgsqlDataSource data)
+    {
+        var by = new Dictionary<string, List<Dictionary<string, object>>>(StringComparer.Ordinal);
+        try
+        {
+            using (var ask = data.CreateCommand(Drift))
+            using (var r = ask.ExecuteReader())
+                while (r.Read())
+                {
+                    List<Dictionary<string, object>> list;
+                    if (!by.TryGetValue(r.GetString(0), out list)) by[r.GetString(0)] = list = new List<Dictionary<string, object>>();
+                    list.Add(new Dictionary<string, object> { { "publisher", r.GetString(1) }, { "shortfall", r.GetInt32(2) }, { "was", r.GetInt32(3) }, { "since", r.GetString(4) } });
+                }
+        }
+        catch (PostgresException e) when (SamSyncCustomers.NotYet(e.SqlState)) { }
+        return by;
     }
 
     // A reading that isn't a JSON object is skipped, not scored

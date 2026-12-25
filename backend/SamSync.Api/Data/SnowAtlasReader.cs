@@ -19,7 +19,13 @@ public sealed class SnowAtlasSummary
     public string Status { get; init; } = SnowAtlasReader.Unavailable;
     public SnowAtlasConnectionInfo? Connection { get; init; }
     public SnowAtlasReading? Reading { get; init; }
+    /// <summary>Issue #548: each publisher's licence position, one point a day, oldest first. Empty when none is saved.</summary>
+    public IReadOnlyList<LicencePublisherTrend> LicencePositions { get; init; } = [];
 }
+
+/// <summary>One day's position. Required and Shortfall are null when that reading had no compliance summary.</summary>
+public sealed record LicencePositionPoint(string Date, int Owned, int? Required, int? Shortfall);
+public sealed record LicencePublisherTrend(string Publisher, IReadOnlyList<LicencePositionPoint> Points);
 
 public sealed class SnowAtlasConnectionInfo
 {
@@ -64,10 +70,13 @@ public static class SnowAtlasReader
 {
     public const string Ok = "ok", NoConnection = "no-connection", NoReading = "no-reading", Unavailable = "unavailable";
     private const int MaxItems = 50;
+    /// <summary>How many days of licence positions the account screen shows.</summary>
+    public const int LicenceDays = 90;
 
     /// <summary>Picks the account's Snow Atlas connection (an enabled one first) and its newest reading.</summary>
-    public static SnowAtlasSummary Build(IEnumerable<SharedPlatformConnection> connections, OrbitPlatformCheck? latest)
+    public static SnowAtlasSummary Build(IEnumerable<SharedPlatformConnection> connections, OrbitPlatformCheck? latest, IEnumerable<SharedLicencePosition>? positions = null)
     {
+        var trends = Trends(positions ?? []);
         var connection = connections
             .Where(c => string.Equals(c.PlatformType, "SnowAtlas", StringComparison.OrdinalIgnoreCase))
             .OrderByDescending(c => latest is not null && c.Id == latest.ConnectionId)
@@ -83,10 +92,18 @@ public static class SnowAtlasReader
             LastTestedAt = connection.LastTestedAt,
             LastTestStatus = Clean(connection.LastTestStatus, 40),
         };
-        if (latest is null) return new SnowAtlasSummary { Status = NoReading, Connection = info };
+        if (latest is null) return new SnowAtlasSummary { Status = NoReading, Connection = info, LicencePositions = trends };
 
-        return new SnowAtlasSummary { Status = Ok, Connection = info, Reading = Map(latest, TargetOf(connection)) };
+        return new SnowAtlasSummary { Status = Ok, Connection = info, Reading = Map(latest, TargetOf(connection)), LicencePositions = trends };
     }
+
+    /// <summary>Per publisher, oldest day first. Publishers with the biggest shortfall on their latest day come first, then by name.</summary>
+    public static IReadOnlyList<LicencePublisherTrend> Trends(IEnumerable<SharedLicencePosition> positions) => positions
+        .GroupBy(p => Clean(p.Publisher, 200) ?? "Publisher not given")
+        .Select(g => new LicencePublisherTrend(g.Key, g.OrderBy(p => p.SnapshotDate).TakeLast(LicenceDays)
+            .Select(p => new LicencePositionPoint(p.SnapshotDate.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), p.LicencesOwned, p.LicencesRequired, p.Shortfall)).ToList()))
+        .OrderByDescending(t => t.Points[^1].Shortfall ?? 0).ThenBy(t => t.Publisher, StringComparer.Ordinal)
+        .Take(MaxItems).ToList();
 
     /// <summary>Copies the figures out of a stored reading. Anything missing, the wrong type or out of range is left out.</summary>
     public static SnowAtlasReading Map(OrbitPlatformCheck check, int? targetPct)

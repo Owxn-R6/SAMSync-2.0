@@ -29,8 +29,8 @@ public sealed class DemoFeed(
     public const string ConnectionName = "Demo feed (made up)";
     public static readonly TimeSpan Every = TimeSpan.FromHours(24);   // a real Snow Atlas dataset reads once a day too
     private const string LatestExtender = "26.2.0";
-    /// <summary>Saved on each feed connection. Raise it when the generator changes what it makes (2: issue #566).</summary>
-    public const string Generator = "{\"demoFeed\":2}";
+    /// <summary>Saved on each feed connection. Raise it when the generator changes what it makes (2: issue #566, 3: licence positions, #548).</summary>
+    public const string Generator = "{\"demoFeed\":3}";
 
     public async Task<int> RunDueAsync(DateTimeOffset now, CancellationToken ct)
     {
@@ -164,6 +164,21 @@ public sealed class DemoFeed(
         if (ends <= day) ends = ends.AddYears(1);
         var endsIn = ends.DayNumber - day.DayNumber;
 
+        // Issue #548: the platform licence plus two or three other publishers' licences, each with what's in use, so the licence
+        // position has something to show. Use climbs through each quarter (a true-up resets it): at-risk customers drift towards
+        // a shortfall and critical ones into one, so ORBIT's compliance drift note shows on some demo customers and not others
+        var phase = day.DayNumber % 90 / 90.0;
+        var licences = new List<Dictionary<string, object>>
+        {
+            Licence($"SA-DEMO-{code}", "Snow Atlas Platform", "Flexera", "app-snow-atlas", (int)(Math.Ceiling(devices * 1.2 / 50) * 50), devices, endsIn),
+        };
+        foreach (var (publisher, product) in OtherLicences.OrderBy(_ => fixedPart.Next()).Take(2 + fixedPart.Next(2)))
+        {
+            var owned = (int)(Math.Ceiling(devices * (0.5 + fixedPart.NextDouble()) / 10) * 10);
+            var use = band switch { "healthy" => 0.75 + 0.1 * phase, "at-risk" => 0.9 + 0.15 * phase, _ => 1.0 + 0.2 * phase } + fixedPart.NextDouble() * 0.05;
+            licences.Add(Licence($"LIC-{code}-{licences.Count}", product, publisher, "app-" + product.ToLowerInvariant().Replace(' ', '-'), owned, (int)Math.Round(Nudge(owned * use, owned * 0.01)), endsIn));
+        }
+
         return new Dictionary<string, object>
         {
             ["tenant"] = TenantId(accountId),
@@ -177,17 +192,23 @@ public sealed class DemoFeed(
             ["extenders"] = extenders,
             ["connectors"] = connectors,
             ["containers"] = Array.Empty<object>(),
-            ["licences"] = new[]
-            {
-                new Dictionary<string, object>
-                {
-                    ["ref"] = $"SA-DEMO-{code}", ["product"] = "Snow Atlas Platform", ["quantity"] = (int)(Math.Ceiling(devices * 1.2 / 50) * 50),
-                    ["startedDaysAgo"] = 365 - endsIn, ["endsInDays"] = endsIn,
-                },
-            },
+            ["licences"] = licences,
         };
     }
 #pragma warning restore CA5394
+
+    // Publishers and products for the made-up licences. Product names only: no customer, contract or price
+    private static readonly (string Publisher, string Product)[] OtherLicences =
+    [
+        ("Microsoft", "Microsoft 365 E3"), ("Adobe", "Acrobat Pro"), ("Oracle", "Database Enterprise Edition"), ("Autodesk", "AutoCAD"),
+    ];
+
+    // scenarios.json's licence shape, with vendor, application and inUse (what MadeUpAtlas answers the compliance summary from)
+    private static Dictionary<string, object> Licence(string reference, string product, string vendor, string application, int quantity, int inUse, int endsIn) => new()
+    {
+        ["ref"] = reference, ["product"] = product, ["vendor"] = vendor, ["application"] = application, ["quantity"] = quantity, ["inUse"] = Math.Max(0, inUse),
+        ["startedDaysAgo"] = 365 - endsIn, ["endsInDays"] = endsIn,
+    };
 
     /// <summary>FNV-1a over all 16 bytes. Issue #566: the first 4 bytes alone were the same for every seeded demo account
     /// (11111111-1111-..., 22222222-2222-...), so they all got one band.</summary>
