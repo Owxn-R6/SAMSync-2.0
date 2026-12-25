@@ -74,7 +74,8 @@ public sealed class AdminApiTests(WebApplicationFactory<Program> factory) : ICla
         Assert.Equal("strict-origin-when-cross-origin", res.Headers.GetValues("Referrer-Policy").Single());
         Assert.Contains("max-age=31536000", res.Headers.GetValues("Strict-Transport-Security").Single());
         Assert.True(res.Headers.Contains("Permissions-Policy"));
-        Assert.True(res.Headers.Contains("Content-Security-Policy-Report-Only"));
+        Assert.Contains("frame-ancestors 'none'", res.Headers.GetValues("Content-Security-Policy").Single());
+        Assert.False(res.Headers.Contains("Content-Security-Policy-Report-Only"));
     }
 
     [Fact]
