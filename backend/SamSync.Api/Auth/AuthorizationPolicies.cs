@@ -15,8 +15,6 @@ public static class AuthorizationPolicies
     public const string AccountListsManage = "AccountListsManage";
     /// <summary>Delete an activity on an account. AccountsWrite without CJT, who never delete.</summary>
     public const string ActivitiesDelete = "ActivitiesDelete";
-    /// <summary>Issue #180: removing a contact from its account. A delete, so not CJT (owner decision, 23 Dec).</summary>
-    public const string ContactsRemove = "ContactsRemove";
 
     public const string RenewalsRead = "RenewalsRead";
     public const string RenewalsWrite = "RenewalsWrite";
@@ -133,7 +131,6 @@ public static class AuthorizationPolicies
         RequireRoleOrScope(options, AccountsRetire, [Roles.Admin, Roles.Lead, Roles.Cjt], "accounts:retire");
         RequireRoleOrScope(options, AccountListsManage, [Roles.Admin, Roles.Lead], "accounts:lists");
         RequireRoleOrScope(options, ActivitiesDelete, [Roles.Admin, Roles.Lead, Roles.Consultant, Roles.Support], "accounts:write");
-        RequireRoleOrScope(options, ContactsRemove, [Roles.Admin, Roles.Lead, Roles.Consultant, Roles.Support], "accounts:write");
 
         RequireRoleOrScope(options, RenewalsRead, Roles.All, "renewals:read");
         RequireRoleOrScope(options, RenewalsWrite, [Roles.Admin, Roles.Lead, Roles.Consultant, Roles.Support, Roles.Cjt], "renewals:write");

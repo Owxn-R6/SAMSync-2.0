@@ -291,28 +291,35 @@ public sealed partial class ScheduledAutomationWorker(
         return (new { open, added }, false);
     }
 
-    /// <summary>Issue #180: one notification to the account's owner per champion or decision maker at risk, with its record in the audit log.</summary>
+    /// <summary>
+    /// Issue #180: one notification per champion or decision maker at risk, to the account's owner or, with none, the Leads (no Leads at
+    /// all: the Admins, as escalations do), with its record in the audit log. The first run only records what is already at risk.
+    /// </summary>
     private static async Task<(object Summary, bool PublishedNotification)> RunStakeholderAlertsAsync(PlatformDbContext db, IMessageBus bus, CancellationToken ct)
     {
         var now = DateTimeOffset.UtcNow;
         var alerts = await StakeholderAlerts.FindAsync(db, now, ct);
+        var baseline = !await db.AuditLogs.AnyAsync(a => a.Action == StakeholderAlerts.Baseline, ct);
+        var leads = await db.Users.AsNoTracking()
+            .Where(u => u.IsActive && u.ArchivedAt == null && u.AppRole == "Lead")
+            .Select(u => u.Id)
+            .ToListAsync(ct);
+        void Record(string action, Guid? contactId, object diff) => db.AuditLogs.Add(new SharedAuditLog
+        {
+            Id = Guid.NewGuid(), SourceApp = "samsync", Action = action, EntitySchema = "shared", EntityTable = "contacts",
+            EntityId = contactId, DiffJson = JsonSerializer.Serialize(diff, JsonOptions), OccurredAt = now
+        });
+        if (baseline) Record(StakeholderAlerts.Baseline, null, new { atRisk = alerts.Count });
         // Issue #28: publishing saves, so the record of what was sent is written with its notification
         foreach (var alert in alerts)
         {
-            db.AuditLogs.Add(new SharedAuditLog
-            {
-                Id = Guid.NewGuid(),
-                SourceApp = "samsync",
-                Action = StakeholderAlerts.Sent,
-                EntitySchema = "shared",
-                EntityTable = "contacts",
-                EntityId = alert.ContactId,
-                DiffJson = JsonSerializer.Serialize(new { alert.Reason, alert.Since, alert.AccountId, notified = alert.OwnerUserId }, JsonOptions),
-                OccurredAt = now
-            });
+            List<Guid> to = alert.OwnerUserId is { } owner ? [owner] : leads;
+            Record(StakeholderAlerts.Sent, alert.ContactId, new { alert.Reason, alert.Since, alert.AccountId, notified = to, baseline });
+            if (baseline) continue;
             await bus.PublishAsync("samsync", "samsync.stakeholder.at_risk", new
             {
-                recipientUserId = alert.OwnerUserId,
+                recipientUserIds = to.Count > 0 ? to : null,
+                recipientRoles = to.Count > 0 ? null : new[] { "Lead", "Admin" },
                 title = alert.Title,
                 message = alert.Message,
                 deepLinkUrl = $"/accounts/{alert.AccountId}"
@@ -320,7 +327,7 @@ public sealed partial class ScheduledAutomationWorker(
         }
 
         await db.SaveChangesAsync(ct);
-        return (new { alerted = alerts.Count }, alerts.Count > 0);
+        return (new { alerted = baseline ? 0 : alerts.Count, baseline = baseline ? alerts.Count : 0 }, !baseline && alerts.Count > 0);
     }
 
     private async Task<(object Summary, bool PublishedNotification)> ExecuteBuiltInHandlerAsync(

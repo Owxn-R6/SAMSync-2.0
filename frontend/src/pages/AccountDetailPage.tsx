@@ -528,8 +528,7 @@ export const AccountDetailPage: React.FC = () => {
           onChange={setEditingContact}
           canWrite={canWrite}
           onSubmit={handleSaveContact}
-          // CJT never delete (owner decision); the API refuses them too
-          onRemove={role === 'CJT' ? undefined : () => void handleRemoveContact()}
+          onRemove={() => void handleRemoveContact()}
           onClose={() => setEditingContact(null)}
         />
       )}

@@ -517,13 +517,16 @@ public sealed class ContactsController(ISamSyncRepository repo) : ControllerBase
         return res.Status == AccountItemMutationStatus.NotFound ? NotFound() : Ok(res.Contact);
     }
 
-    /// <summary>Issue #180: removes the contact from the account (it is archived, never deleted). reason is optional and audited.</summary>
-    [HttpDelete("{id}")]
-    [Authorize(Policy = AuthorizationPolicies.ContactsRemove)]
-    public async Task<IActionResult> Remove(string id, [FromQuery] string? reason, CancellationToken ct)
+    /// <summary>
+    /// Issue #180: removes the contact from the account by archiving it, never deleting it. Archiving is retiring, so CJT may (owner
+    /// decision). The reason is optional and audited.
+    /// </summary>
+    [HttpPost("{id}/archive")]
+    [Authorize(Policy = AuthorizationPolicies.AccountsWrite)]
+    public async Task<IActionResult> Archive(string id, [FromBody] RetireAccountRequest? body, CancellationToken ct)
     {
-        if (reason?.Length > 500) return BadRequest(new { error = "The reason can be up to 500 characters." });
-        return await repo.RemoveContactAsync(id, reason, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct) ? NoContent() : NotFound();
+        if (body?.Reason?.Length > 500) return BadRequest(new { error = "The reason can be up to 500 characters." });
+        return await repo.RemoveContactAsync(id, body?.Reason, User.FindFirstValue(ClaimTypes.Email) ?? string.Empty, ct) ? Ok(new { archived = true }) : NotFound();
     }
 }
 

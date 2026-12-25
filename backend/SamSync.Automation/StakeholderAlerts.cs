@@ -4,11 +4,11 @@ using SamSyncOrbit.SharedData;
 
 namespace SamSync.Automation;
 
-/// <summary>A champion or decision maker at risk, for the account's owner. Reason is one of the StakeholderAlerts reasons.</summary>
-public sealed record StakeholderAlert(Guid ContactId, Guid AccountId, Guid OwnerUserId, string Reason, DateTimeOffset Since, string Title, string Message);
+/// <summary>A champion or decision maker at risk, for the account's owner (null: the Leads). Reason is one of the StakeholderAlerts reasons.</summary>
+public sealed record StakeholderAlert(Guid ContactId, Guid AccountId, Guid? OwnerUserId, string Reason, DateTimeOffset Since, string Title, string Message);
 
 /// <summary>
-/// Issue #180: tells an account's owner (the SAM Support person, as in the weekly digest) when a champion or decision maker is removed,
+/// Issue #180: tells an account's owner (the SAM Support person, as in the weekly digest; the Leads when there's none, owner decision) when a champion or decision maker is removed,
 /// goes inactive in ServiceNow, or hasn't used the application for the admin's "inactive after" days. Once per spell: what was sent is in
 /// the audit log, and a row from before the spell began (the last activity, the removal, ServiceNow's change) no longer counts.
 /// Warning signs only: ORBIT's health score is never touched.
@@ -17,6 +17,8 @@ public static class StakeholderAlerts
 {
     public const string JobKey = "stakeholders.check";
     public const string Sent = "StakeholderAlertSent";
+    /// <summary>Written once, on the first run: what was already at risk then is recorded as sent without alerting anyone (owner decision).</summary>
+    public const string Baseline = "StakeholderAlertBaseline";
     public const string Removed = "Removed", ServiceNowInactive = "ServiceNowInactive", Quiet = "Quiet";
     public static readonly string[] KeyRoles = ["Champion", "Decision maker"];
 
@@ -44,7 +46,7 @@ public static class StakeholderAlerts
         var contacts = (await db.Contacts.AsNoTracking()
                 .Where(c => c.StakeholderRole != null && KeyRoles.Contains(c.StakeholderRole) && (c.ArchivedAt == null || c.ArchivedAt >= removedAfter))
                 .ToListAsync(ct))
-            .Where(c => accounts.ContainsKey(c.AccountId) && owners.ContainsKey(c.AccountId))
+            .Where(c => accounts.ContainsKey(c.AccountId))
             .ToList();
 
         var snIds = contacts.Where(c => c.ArchivedAt == null && !string.IsNullOrWhiteSpace(c.ServicenowContactId)).Select(c => c.ServicenowContactId!).Distinct().ToList();
@@ -64,7 +66,7 @@ public static class StakeholderAlerts
             var who = $"{c.FullName} ({c.StakeholderRole}) at {accounts[c.AccountId]}";
             var title = $"{c.StakeholderRole} at risk";
             void Add(string reason, DateTimeOffset since, string what)
-                => found.Add(new(c.Id, c.AccountId, owners[c.AccountId], reason, since, title, $"{who} {what}."));
+                => found.Add(new(c.Id, c.AccountId, owners.TryGetValue(c.AccountId, out var o) ? o : null, reason, since, title, $"{who} {what}."));
 
             if (c.ArchivedAt is { } removed)
             {

@@ -398,13 +398,9 @@ export const SamSyncDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
     }));
   };
 
-  // Issue #180: the contact is archived on the server; an optional reason goes to the audit log
+  // Issue #180: archived on the server (CJT may: archiving is retiring); an optional reason goes to the audit log
   const removeContact = async (contactId: string, reason: string) => {
-    await deleteWithFallback<{ removed?: boolean }>(
-      `/contacts/${encodeURIComponent(contactId)}${reason.trim() ? `?reason=${encodeURIComponent(reason.trim())}` : ''}`,
-      role,
-      () => ({ removed: true })
-    );
+    await postWithFallback<{ reason: string }, { archived: boolean }>(`/contacts/${encodeURIComponent(contactId)}/archive`, role, { reason: reason.trim() }, () => ({ archived: true }));
     setData((prev) => ({ ...prev, contacts: prev.contacts.filter((c) => c.id !== contactId) }));
   };
 

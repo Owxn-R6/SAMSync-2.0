@@ -8,11 +8,11 @@ using Xunit;
 
 namespace SamSync.Automation.Tests;
 
-/// <summary>Issue #180: the account's owner hears once when a champion or decision maker is removed, inactive in ServiceNow or quiet.</summary>
+/// <summary>Issue #180: after a silent first run, the account's owner (else the Leads) hears once when a champion or decision maker is removed, inactive in ServiceNow or quiet.</summary>
 public sealed class StakeholderAlertsTests
 {
     [Fact]
-    public async Task Owner_is_told_once_per_spell_through_the_outbox_and_only_about_champions_and_decision_makers()
+    public async Task First_run_is_a_baseline_then_the_owner_or_else_the_leads_hear_once_per_spell_about_champions_and_decision_makers()
     {
         await using var factory = new AutomationTestHostFactory(_ => new HttpResponseMessage());
         using var scope = factory.Services.CreateScope();
@@ -24,8 +24,9 @@ public sealed class StakeholderAlertsTests
 
         var now = DateTimeOffset.UtcNow;
         var owner = new SharedUser { Id = Guid.NewGuid(), FullName = "Sam Lee", Email = "sam@example.test", AppRole = "Support" };
+        var lead = new SharedUser { Id = Guid.NewGuid(), FullName = "Lee Lead", Email = "lee@example.test", AppRole = "Lead" };
         var (mine, ownerless) = (new SharedAccount { Id = Guid.NewGuid(), Name = "Contoso" }, new SharedAccount { Id = Guid.NewGuid(), Name = "Fabrikam" });
-        db.Users.Add(owner);
+        db.Users.AddRange(owner, lead);
         db.Accounts.AddRange(mine, ownerless);
         db.AccountProfiles.AddRange(new SamAccountProfile { AccountId = mine.Id, SamSupportUserId = owner.Id }, new SamAccountProfile { AccountId = ownerless.Id });
         SharedContact Contact(Guid account, string name, string? role, int? quietDays = 1, DateTimeOffset? removed = null, string? sn = null) => new()
@@ -33,15 +34,25 @@ public sealed class StakeholderAlertsTests
             Id = Guid.NewGuid(), AccountId = account, FullName = name, StakeholderRole = role, ServicenowContactId = sn,
             ApplicationLastActiveAt = quietDays is int d ? now.AddDays(-d) : null, ArchivedAt = removed
         };
+        int Sent() => db.OutboxEvents.Count(e => e.EventType == "samsync.stakeholder.at_risk");
+
+        // First run: what is already at risk becomes the baseline, and nobody is alerted
+        db.Contacts.Add(Contact(mine.Id, "Already Quiet", "Champion", quietDays: 300));
+        await db.SaveChangesAsync();
+        await worker.RunJobAsync(StakeholderAlerts.JobKey, "Manual", CancellationToken.None);
+        Assert.Equal(0, Sent());
+        Assert.Single(db.AuditLogs.Where(a => a.Action == StakeholderAlerts.Baseline));
+        Assert.Empty(await StakeholderAlerts.FindAsync(db, now, CancellationToken.None));
+
         var quiet = Contact(mine.Id, "Quinn Quiet", "Champion", quietDays: 120);
-        var gone = Contact(mine.Id, "Rae Removed", "Decision maker", removed: now.AddDays(-1));
-        var snOff = Contact(mine.Id, "Sid Snow", "Decision maker", sn: "sn-1");
-        db.Contacts.AddRange(quiet, gone, snOff,
+        db.Contacts.AddRange(quiet,
+            Contact(mine.Id, "Rae Removed", "Decision maker", removed: now.AddDays(-1)),
+            Contact(mine.Id, "Sid Snow", "Decision maker", sn: "sn-1"),
             Contact(mine.Id, "Active Champion", "Champion"),
             Contact(mine.Id, "No Date Champion", "Champion", quietDays: null),
             Contact(mine.Id, "Quiet User", "User", quietDays: 200),
             Contact(mine.Id, "Long Gone", "Champion", removed: now.AddDays(-90)),
-            Contact(ownerless.Id, "Nobody Told", "Champion", quietDays: 200));
+            Contact(ownerless.Id, "Olive Ownerless", "Champion", quietDays: 200));
         db.ConnectorRecords.Add(new SharedConnectorRecord
         {
             Id = Guid.NewGuid(), PlatformType = "ServiceNow", DatasetKey = "contacts", ExternalId = "sn-1",
@@ -49,18 +60,21 @@ public sealed class StakeholderAlertsTests
         });
         await db.SaveChangesAsync();
 
-        Assert.Equal(3, (await RulePreview.RunAsync(db, rule, CancellationToken.None)).Single().Items.Count);
+        Assert.Equal(4, (await RulePreview.RunAsync(db, rule, CancellationToken.None)).Single().Items.Count);
         await worker.RunJobAsync(StakeholderAlerts.JobKey, "Manual", CancellationToken.None);
         var sent = await db.OutboxEvents.Where(e => e.EventType == "samsync.stakeholder.at_risk").ToListAsync();
-        Assert.Equal(3, sent.Count);
-        Assert.All(sent, e => Assert.Contains($"\"recipientUserId\":\"{owner.Id}\"", e.PayloadJson));
+        Assert.Equal(4, sent.Count);
+        string To(Guid id) => $"\"recipientUserIds\":[\"{id}\"]";
+        Assert.Equal(3, sent.Count(e => e.PayloadJson.Contains(To(owner.Id))));
         Assert.Contains(sent, e => e.PayloadJson.Contains("used the application for 120 days"));
         Assert.Contains(sent, e => e.PayloadJson.Contains("Rae Removed (Decision maker) at Contoso was removed"));
         Assert.Contains(sent, e => e.PayloadJson.Contains("Sid Snow (Decision maker) at Contoso is inactive in ServiceNow"));
+        // No owner: the Leads (owner decision, as escalations do)
+        Assert.Contains(sent, e => e.PayloadJson.Contains("Olive Ownerless") && e.PayloadJson.Contains(To(lead.Id)));
 
         // Nothing new: nothing sent again
         await worker.RunJobAsync(StakeholderAlerts.JobKey, "Manual", CancellationToken.None);
-        Assert.Equal(3, await db.OutboxEvents.CountAsync(e => e.EventType == "samsync.stakeholder.at_risk"));
+        Assert.Equal(4, Sent());
 
         // Active again, then quiet past the limit again: a new spell, so one more alert
         quiet.ApplicationLastActiveAt = now.AddDays(-95);
@@ -68,6 +82,6 @@ public sealed class StakeholderAlertsTests
         await db.SaveChangesAsync();
         Assert.Single(await StakeholderAlerts.FindAsync(db, now, CancellationToken.None));
         await worker.RunJobAsync(StakeholderAlerts.JobKey, "Manual", CancellationToken.None);
-        Assert.Equal(4, await db.OutboxEvents.CountAsync(e => e.EventType == "samsync.stakeholder.at_risk"));
+        Assert.Equal(5, Sent());
     }
 }
