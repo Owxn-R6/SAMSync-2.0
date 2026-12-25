@@ -273,7 +273,7 @@ public sealed class ConsultancyController(ISamSyncRepository repo) : ControllerB
         Consultant = p.Consultant, ConsultantUserId = p.ConsultantUserId, Status = p.Status, WorkType = p.WorkType, EstimatedHours = p.EstimatedHours,
         Chargeable = p.Chargeable, Invoiced = p.Invoiced, OrderReference = p.OrderReference,
         PurchaseOrderReference = p.PurchaseOrderReference, StatementOfWorkName = p.StatementOfWorkName,
-        BookedDate = p.BookedDate, Description = p.Description,
+        BookedDate = p.BookedDate, DueDate = p.DueDate, WaitingOn = p.WaitingOn, Description = p.Description,
     };
 
     [HttpGet]

@@ -39,12 +39,12 @@ function openLook(el, c) {
 }
 // The customer an element names: bold text that is exactly their name. The heading of their own page doesn't count
 function nameAt(t) {
-  const el = t.closest?.('.main b, .main .plink, #askwrap b'); if (!el || el.closest('h1, .openup, input')) return null;
+  const el = t.closest?.('.main b, .main .plink'); if (!el || el.closest('h1, .openup, input')) return null;
   const c = find(el.textContent.trim()); return c && c.n !== S.cust ? { el, c } : null;
 }
 // The row the keyboard or the pointer is on, for Space
 function rowName(row) { const el = row && [...row.querySelectorAll('b')].find((b) => find(b.textContent.trim())); return el ? { el, c: find(el.textContent.trim()) } : null; }
-const LOOK_ROWS = '.main [data-open], .main [data-peek], .main [data-eng], #askwrap [data-open]';
+const LOOK_ROWS = '.main [data-open], .main [data-peek], .main [data-eng]';
 document.addEventListener('pointerover', (e) => {
   if (e.pointerType === 'touch' || !S.in) return;
   if (e.target.closest?.('.look')) { clearTimeout(lookTimer); return; }

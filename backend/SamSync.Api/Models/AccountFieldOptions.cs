@@ -173,6 +173,8 @@ public static class AccountFieldOptions
         }
         Check(errors, nameof(ConsultancyProject.Status), project.Status, existing?.Status, ConsultancyStatuses);
         Check(errors, nameof(ConsultancyProject.WorkType), project.WorkType, existing?.WorkType, ConsultancyWorkTypes);
+        if (!string.IsNullOrEmpty(project.DueDate) && !DateOnly.TryParseExact(project.DueDate, "yyyy-MM-dd", out _)) errors[nameof(ConsultancyProject.DueDate)] = ["Pick a day."];
+        if (project.WaitingOn is { Length: > 200 }) errors[nameof(ConsultancyProject.WaitingOn)] = ["Use 200 letters at most."];
         return errors;
     }
 

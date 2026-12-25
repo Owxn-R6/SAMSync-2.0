@@ -31,7 +31,7 @@ input { font: inherit; color: inherit; }
 svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .display { font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; letter-spacing: -.02em; }
 .grad-text { background: linear-gradient(90deg, var(--pink), var(--purple)); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.btn { display: inline-flex; align-items: center; gap: 7px; padding: 9px 15px; border-radius: 10px; font-weight: 600; font-size: 13px; color: #fff; background: linear-gradient(135deg, var(--pink), var(--purple)); box-shadow: 0 4px 14px rgba(var(--pink-rgb), .28); transition: transform .15s var(--ease), box-shadow .15s; white-space: nowrap; }
+.btn { display: inline-flex; align-items: center; gap: 7px; text-decoration: none; padding: 9px 15px; border-radius: 10px; font-weight: 600; font-size: 13px; color: #fff; background: linear-gradient(135deg, var(--pink), var(--purple)); box-shadow: 0 4px 14px rgba(var(--pink-rgb), .28); transition: transform .15s var(--ease), box-shadow .15s; white-space: nowrap; }
 .btn:hover { transform: translateY(-1px); box-shadow: 0 8px 22px rgba(var(--pink-rgb), .35); }
 .btn.q { background: var(--surface); color: var(--text); border: 1px solid var(--line-2); box-shadow: none; }
 .btn.q:hover { border-color: rgba(var(--pink-rgb), .5); }

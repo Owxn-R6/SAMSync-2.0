@@ -5,12 +5,12 @@
 // A row in actions has c customer, t what to do, s small line, src colour of the dot, when or pill on the right, who it's with, act: 1 for a Reply button, score for a health score in place of the dot
 // This team has its own page (team-page.js), so kpis, areas and cols below only show if the health data hasn't loaded. The door and actions always come from here
 // Uses: checkin, avg, bar and hasCase from every-team/team-numbers.js, snCases and caseRow from pages/team-actions.js, PROJ, stage and nextTask from projects.js, dujActions from duj.js
-const TEAM_TECHNICAL = { k: 'tech', n: 'SAM Technical', c: '#3aa0ff', c2: '#3b3bff',
+const TEAM_TECHNICAL = { k: 'tech', n: 'SAM Technical', short: 'Technical', c: '#3aa0ff', c2: '#3b3bff',
   job: "Implements every platform for customers, then keeps the data flowing: check-ins, connectors, Extenders and agents, fixed before anyone else notices.",
   // Its boxes on How ORBIT works: its line, the sources that feed it, and what it does with them
   how: { line: 'Implements every platform, then keeps it healthy', feeds: ['atlas', 'slm', 'fxone', 'itv', 'cco', 'xensam', 'aternity', 'snow', 'samsync'], does: ['Implement the platforms', 'then raise and fix cases'] },
   // The choices under its name in the menu (every-team/team-menu.js), and the platforms its Engagement page shows, in order (every-team/engagement.js)
-  menu: ['health', 'impl', 'eng'], eng: ['Snow Atlas', 'SLM / SPE', 'Flexera One', 'IT Visibility', 'Flexera CCO', 'Xensam', 'Aternity'],
+  main: 'health', menu: ['todo', 'health', 'impl', 'eng'], eng: ['Snow Atlas', 'SLM / SPE', 'Flexera One', 'IT Visibility', 'Flexera CCO', 'Xensam', 'Aternity'],
   kpis: () => { const all = averages(CUST, checkin), low = counts(CUST.filter((c) => checkin(c) < 70), checkin, 'pct'), bad = adds(CUST, (c) => c.err.length); return [['Average check-in', total(all), 'pct', 'target 70%', 'good', all], ['Below check-in target', total(low), '', 'customers', '', low], ['Connector & Extender problems', total(bad), '', 'across every customer', 'up', bad], ['Open cases', CASES.length, '', `${CASES.filter((k) => k.you).length} need you`]]; },
   areas: () => [
     ['Below check-in target', 'fewer than 70% of devices checking in', CUST.filter((c) => checkin(c) < 70).sort((a, b) => checkin(a) - checkin(b)).slice(0, 5).map((c) => [c.n, `${c.dev.toLocaleString('en-GB')} devices`, checkin(c) + '%', 'r'])],
@@ -21,8 +21,6 @@ const TEAM_TECHNICAL = { k: 'tech', n: 'SAM Technical', c: '#3aa0ff', c2: '#3b3b
   cols: [['Check-in', (c) => bar(checkin(c))], ['Technical health', (c) => bar(c.t, healthLvl)], ['Problems', (c) => (c.err.length ? `<span class="pill r">${c.err.length}</span>` : '<span class="pill g">None</span>')]], sort: (a, b) => a.t - b.t,
   // Its line on a customer's page (Every team in pages/customer/customer-page.js): [the big number or word, what it is, sample data?]. An empty first one means there's nothing from this team yet
   sees: (c) => { const n = toFix(c.th).length; return scored(c) ? [c.th.score, n ? `${plural(n, 'job')} to fix` : 'Nothing to fix'] : ['', 'No health score yet']; },
-  // Its line on the Briefing: [number, words, sample data?]
-  door: () => { const n = TH ? TH.customers.filter((x) => x.band === 'red' || x.band === 'amber').length : CUST.filter((c) => c.t < 75).length; return [n, n === 1 ? 'customer needs attention' : 'customers need attention']; },
 
   // Its list on Team actions: todo is what to act on, now is what's already moving
   actions() {

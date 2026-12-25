@@ -6,7 +6,7 @@
      teams   Every team: one line from each team this person can see. TO CHANGE A TEAM'S LINE: sees in that team's team.js
      who     People: at Softcat and at the customer
    Things looked at now and then, such as cases and how the score is made up, are folded under the tab they belong to (fold).
-   Somebody still being set up has their own page: setupPage in in-setup.js. So does a managed customer opened from SAM Intelligence: svPage in teams/sam-intelligence/service-page.js.
+   Somebody still being set up has their own page: setupPage in in-setup.js. So does a managed customer opened from SAM Intelligence: svPage in teams/sam-intelligence/service-page.js, and anybody opened from Customer Journey: jnCustPage in teams/customer-journey/journey-customer.js.
    CAREFUL: c.th is empty for a customer ORBIT hasn't measured, and c.th.score can be empty when too little of it could be read. scored(c) checks both */
 
 // What's open on the page: n whose page · tab · ticks the jobs ticked, by key · fix the job that's open · folds the folds that are open (how the score is made up starts open, so its bars can be seen)
@@ -18,12 +18,12 @@ const CTABS = [['fix', 'What to fix', (c) => fixTab(c)], ['trail', 'How it got h
 const custTabs = () => CTABS.filter(([k]) => k !== 'teams' || seen().length > 1);
 
 function story() {
-  const c = find(S.cust); if (inSetup(c)) return setupPage(c); if (svOn(c)) return svPage(c);
+  const c = find(S.cust); if (jnShown(c)) return jnCustPage(c); if (inSetup(c)) return setupPage(c); if (svOn(c)) return svPage(c);
   const v = custView(), tabs = custTabs(), at = tabs.find((t) => t[0] === v.tab) || tabs[0], x = c.th, dev = x && x.devices ? x.devices : CUST.includes(c) ? c.dev : 0;
   return `${emberTop(c)}<div class="cl-page"><div class="crumb"><button data-act="back">${backTo()}</button> / ${E(c.n)}</div>${signedNote(c)}
     <div class="cl-top reveal"><div class="cl-say">${logoOf(c) ? custBadge(c, true) : ''}<h1 class="display">${E(c.n)}</h1><p class="cl-lead">${leadOf(c)}</p>
       <div class="meta">${hotPill(c)}${platPills(c)}${dev ? `<span class="pill">${dev.toLocaleString('en-GB')} devices</span>` : ''}</div>
-      <div class="acts">${svSwap(c, true)}${presentBtn(c)}${ssOpen(c)}${packBtn(c)}<button class="btn q" data-act="settings" data-c="${E(c.n)}">${ic('gear')}Settings</button></div></div>${scored(c) ? ringBox(c) : ''}</div>
+      <div class="acts">${svSwap(c, true)}${jnSwap(c, false)}${presentBtn(c)}${ssOpen(c)}${packBtn(c)}<button class="btn q" data-act="settings" data-c="${E(c.n)}">${ic('gear')}Settings</button></div></div>${scored(c) ? ringBox(c) : ''}</div>
     <div class="cl-tabs reveal" style="--i:1" role="tablist" aria-label="${E(c.n)}">${tabs.map(([k, l]) => `<button role="tab" id="ct-${k}" data-ctab="${k}" aria-selected="${k === at[0]}" aria-controls="cpanel" tabindex="${k === at[0] ? 0 : -1}">${l}</button>`).join('')}</div>
     <div id="cpanel" class="reveal" style="--i:2" role="tabpanel" aria-labelledby="ct-${at[0]}">${at[2](c)}</div></div>`;
 }

@@ -19,7 +19,7 @@ PostgreSQL unless stated. Retention figures are **suggestions to discuss**, not 
 | Contact import log | Inside the healthcheck document (`samsync.documents`, `assessment_metrics_json` key `contactImports`) | None expected: import name, file name, status and record counts only, no contact rows | With the document |
 | Cases | `shared.cases` | Contact and assignee links; free text in description and close notes (may hold anything, including sensitive details) | 6 years after closure, or as contracts require |
 | Notes, activities, attachments | `shared.timeline_notes`, `samsync.account_activities` (attachments are inside the database) | Free text, names, files | With the parent record |
-| Work records | `samsync.consultancy_projects`, `consultancy_tasks`, `calendar_events`, `account_profiles`, `hot_customer_periods` | Staff user links (assignee, consultant, creator); free text in descriptions and notes | With the parent account or project |
+| Work records | `samsync.consultancy_projects`, `consultancy_tasks`, `calendar_events`, `promise_log`, `account_profiles`, `hot_customer_periods` | Staff user links (assignee, consultant, organiser, creator); names of the people invited to a meeting; free text in descriptions, notes and what a project is waiting on | With the parent account or project |
 | Admin sign-in handoffs | `shared.impersonation_handoffs` | Admin and target staff user links | Expire after use; delete after 30 days |
 | API clients | `shared.api_clients` | Creator's work email | Until the client is removed |
 | Documents | `samsync.documents`, `shared.document_snapshots`, `platform.generated_files` | Contact and author names inside content | 6 years for issued finals; 1 year for drafts |

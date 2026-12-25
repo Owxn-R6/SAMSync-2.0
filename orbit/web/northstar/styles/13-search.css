@@ -1,11 +1,5 @@
-/* The Ask box (pages/search.js). What's inside it is in 28-clean-pages.css. scrim is also behind every other pop-up */
 .scrim { position: fixed; inset: 0; z-index: 60; background: rgba(10,6,20,.5); display: grid; justify-items: center; align-items: start; padding-top: 11vh; animation: fade .2s; }
 @keyframes fade { from { opacity: 0; } }
-.askbox { width: min(760px, 92vw); border-radius: 22px; background: linear-gradient(180deg, var(--glass-c, var(--surface)), var(--glass-c2, var(--surface))), var(--solid, var(--surface)); box-shadow: inset 0 0 0 1px var(--line-2), var(--shadow-lg); overflow: hidden; animation: rise .3s var(--ease); }
-.askbox .in { display: flex; align-items: center; gap: 14px; padding: 20px 24px; border-bottom: 1px solid var(--line); cursor: text; } .askbox .in .i { width: 20px; height: 20px; color: var(--pink); }
-.askbox .in input { flex: 1; min-width: 0; border: 0; outline: none; background: none; font-size: 18px; } .askbox .in input::placeholder { color: var(--muted); }
-.askbox .in kbd { padding: 3px 9px; border-radius: 7px; font: 600 12px "Segoe UI", sans-serif; color: var(--text-2); background: var(--hover); box-shadow: inset 0 0 0 1px var(--line-2); }
-.askbox .body { max-height: 66vh; overflow: auto; padding: 14px 12px; }
 /* Tables, everywhere in ORBIT */
 .tbl { width: 100%; border-collapse: collapse; }
 .tbl th { text-align: left; font-size: 11.5px; font-weight: 600; color: var(--muted); padding: 8px 10px; border-bottom: 1px solid var(--line); }

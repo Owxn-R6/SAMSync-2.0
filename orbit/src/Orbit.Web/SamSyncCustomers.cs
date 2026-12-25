@@ -5,7 +5,8 @@
 //   shared.accounts, contacts, account_products + products, account_identifiers, account_renewals   ORBIT's database role can read these now
 //   shared.platform_connections                 the platforms connected for one customer in the admin console: only which, never its address or keys
 //   samsync.account_profiles + lookup_catalog   the customer's type, main platform, devices and their people (Intelligence analyst, SAM support, L3, ITXM)
-//   samsync.consultancy_projects                each project and its consultant
+//   samsync.consultancy_projects + consultancy_tasks, project_notes   each project: its consultant, steps, dates, what it's waiting on and the latest note
+//   samsync.services, service_promises, promise_log, calendar_events, account_activities   Customer Journey (db/110): what they bought, what we promised, and every call booked or written up. JourneyWork.cs saves these
 //   shared.cases + consultancy_projects again   once an hour, the last year of them, for Team Day (Year)
 // The two samsync ones need read access: db/018 grants it to role_orbit_api, and in Azure ORBIT currently uses SAMSync's own login. Without it they're skipped, access says
 // so, and the Data check page under Sources shows it. Once granted they fill in at the next read, with no change here.
@@ -18,6 +19,9 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using Npgsql;
 
+// What Customer Journey reads, each null when ORBIT can't read it yet
+public sealed class JourneyRows { public List<object[]> Steps, Notes, Services, Promises, Meetings, Deals, Spoken, Kept, Tickets; }
+
 public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
 {
     public static readonly TimeSpan Every = TimeSpan.FromMinutes(5), EveryYear = TimeSpan.FromHours(1);
@@ -25,7 +29,7 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
     readonly Timer timer;
     Dictionary<string, object> latest, year;
     DateTime yearAt;
-    int v, busy;
+    int v, busy, again;
 
     public SamSyncCustomers(NpgsqlDataSource data, bool start = true)
     {
@@ -39,21 +43,23 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
     // One read. A failed one keeps the customers from the last good read, and says it failed. The reason is a code only: an error's text could hold a customer's name
     public void Read()
     {
-        if (Interlocked.Exchange(ref busy, 1) == 1) return;
+        // One at a time. Somebody who has just saved something while another read is running gets a fresh one straight after it, or they wouldn't see it for 5 minutes
+        if (Interlocked.Exchange(ref busy, 1) == 1) { Volatile.Write(ref again, 1); return; }
         try
         {
             Dictionary<string, object> next;
             try
             {
                 using (var db = data.OpenConnection())
-                    next = Build(Rows(db, Accounts), Rows(db, Contacts), Rows(db, Products), Rows(db, Ids), Rows(db, Renewals), Maybe(db, Profiles), Maybe(db, Projects), DateTime.UtcNow, Rows(db, Users), Maybe(db, Cases), Maybe(db, Primaries), Maybe(db, ContactTimes), Maybe(db, Hot), Maybe(db, CaseSites), Maybe(db, Cjts), Maybe(db, LocalAm), Maybe(db, Analysts), Maybe(db, CaseIssues), Maybe(db, Connected), Maybe(db, Asked), Maybe(db, VendorLinks));
+                    next = Build(Rows(db, Accounts), Rows(db, Contacts), Rows(db, Products), Rows(db, Ids), Rows(db, Renewals), Maybe(db, Profiles), Maybe(db, Projects), DateTime.UtcNow, Rows(db, Users), Maybe(db, Cases), Maybe(db, Primaries), Maybe(db, ContactTimes), Maybe(db, Hot), Maybe(db, CaseSites), Maybe(db, Cjts), Maybe(db, LocalAm), Maybe(db, Analysts), Maybe(db, CaseIssues), Maybe(db, Connected), Maybe(db, Asked), Maybe(db, VendorLinks),
+                        new JourneyRows { Steps = Maybe(db, Steps), Notes = Maybe(db, Notes), Services = Maybe(db, Services), Promises = Maybe(db, Promises), Meetings = Maybe(db, Meetings), Deals = Maybe(db, Deals), Spoken = Maybe(db, Spoken), Kept = Maybe(db, KeptOnes), Tickets = Maybe(db, Tickets) });
             }
             catch (Exception e)
             {
                 var last = Latest;
                 next = new Dictionary<string, object> { { "at", last == null ? "" : last["at"] }, { "ok", false }, { "error", e is NpgsqlException ? "offline" : "fault" },
                     { "access", last == null ? new Dictionary<string, object>() : last["access"] }, { "customers", last == null ? new List<object>() : last["customers"] },
-                    { "consultants", Kept(last, "consultants") }, { "people", Kept(last, "people") }, { "analysts", Kept(last, "analysts") } };
+                    { "consultants", Kept(last, "consultants") }, { "people", Kept(last, "people") }, { "analysts", Kept(last, "analysts") }, { "services", Kept(last, "services") } };
             }
             next["v"] = Interlocked.Increment(ref v);
             Volatile.Write(ref latest, next);
@@ -67,6 +73,7 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
                 catch (Exception) { }
         }
         finally { Volatile.Write(ref busy, 0); }
+        if (Interlocked.Exchange(ref again, 0) == 1) Read();
     }
 
     static object Kept(Dictionary<string, object> last, string key) { object o; return last != null && last.TryGetValue(key, out o) ? o : new List<object>(); }
@@ -135,9 +142,36 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
     // Separate from the queries above so that, before 056 has run, only these are missing
     const string Cjts = "SELECT p.account_id::text, u.full_name FROM samsync.account_profiles p JOIN shared.users u ON u.id = p.cjt_contact_user_id WHERE p.archived_at IS NULL";
     const string LocalAm = "SELECT id::text FROM shared.accounts WHERE archived_at IS NULL AND account_manager_set_locally_at IS NOT NULL";
-    public const string Projects = "SELECT cp.account_id::text, cp.project_name, COALESCE(st.display_name, cp.status_code), cp.work_type_code, u.full_name FROM samsync.consultancy_projects cp"
+    // due_on, waiting_on and completed_at are db/110's. Read through to_jsonb so this still works before it has run
+    public const string Projects = "SELECT cp.account_id::text, cp.project_name, COALESCE(st.display_name, cp.status_code), cp.work_type_code, u.full_name, cp.id::text, to_char(cp.booked_at AT TIME ZONE 'Europe/London', 'YYYY-MM-DD'),"
+        + " to_jsonb(cp) ->> 'due_on', to_jsonb(cp) ->> 'waiting_on', to_char((to_jsonb(cp) ->> 'completed_at')::timestamptz AT TIME ZONE 'Europe/London', 'YYYY-MM-DD') FROM samsync.consultancy_projects cp"
         + " LEFT JOIN samsync.lookup_catalog st ON st.category = 'ConsultancyStatus' AND st.code = cp.status_code"   // the words SAMSync shows: 'In Progress', not 'InProgress'
         + " LEFT JOIN shared.users u ON u.id = cp.consultant_user_id WHERE cp.archived_at IS NULL ORDER BY cp.created_at DESC";
+
+    // ------------------------------------------------------------ Customer Journey (db/110). Days are UK days, as text
+    const string Today = "(now() AT TIME ZONE 'Europe/London')::date";
+    // The steps of every project that isn't finished, in the order they're booked, and the last thing written about it
+    public const string Steps = "SELECT t.project_id::text, t.task_name, t.status_code, COALESCE(u.full_name, ''), COALESCE(to_char(t.booked_at AT TIME ZONE 'Europe/London', 'YYYY-MM-DD'), '') FROM samsync.consultancy_tasks t"
+        + " JOIN samsync.consultancy_projects cp ON cp.id = t.project_id LEFT JOIN shared.users u ON u.id = t.assigned_user_id WHERE t.archived_at IS NULL AND cp.archived_at IS NULL"
+        + " AND lower(cp.status_code) NOT IN ('completed', 'closed', 'signed off', 'cancelled', 'canceled') ORDER BY t.booked_at NULLS LAST, t.created_at, t.id";
+    public const string Notes = "SELECT DISTINCT ON (project_id) project_id::text, left(body, 600), created_at, COALESCE(written_by, '') FROM samsync.project_notes ORDER BY project_id, created_at DESC";
+    public const string Services = "SELECT id::text, name, platform, if_silent, notice_amount, notice_unit, review_months, call_days FROM samsync.services WHERE archived_at IS NULL ORDER BY lower(name)";
+    public const string Promises = "SELECT service_id::text, id::text, what, team, every_months, counts_as FROM samsync.service_promises WHERE archived_at IS NULL ORDER BY position, id";
+    // The last column of these two is when the row last changed. The page sends it back when it saves. KEEP IN STEP: Stamp in JourneyWork.cs
+    const string Changed = "updated_at AT TIME ZONE 'UTC', " + JourneyWork.Stamp + ")";
+    public const string Meetings = "SELECT e.account_id::text, e.id::text, e.title, e.event_type, e.status, to_char(COALESCE((e.starts_at AT TIME ZONE 'Europe/London')::date, e.scheduled_date), 'YYYY-MM-DD'), COALESCE(to_char(e.starts_at AT TIME ZONE 'Europe/London', 'HH24:MI'), ''),"
+        + " COALESCE(e.duration_minutes, 0), COALESCE(u.full_name, ''), e.attendees, e.notes, COALESCE(e.join_url, ''), to_char(e." + Changed
+        + " FROM samsync.calendar_events e LEFT JOIN shared.users u ON u.id = e.organiser_user_id WHERE e.archived_at IS NULL AND e.status <> 'Cancelled' AND e.scheduled_date BETWEEN " + Today + " - 400 AND " + Today + " + 400 ORDER BY e.scheduled_date, e.starts_at NULLS LAST, e.id";
+    public const string Deals = "SELECT r.account_id::text, r.id::text, r.start_date, r.end_date, r.service_id::text, r.told_on, COALESCE(u.full_name, ''), COALESCE(r.answer, ''), r.answered_on, to_char(r." + Changed
+        + " FROM shared.account_renewals r LEFT JOIN shared.users u ON u.id = r.told_by_user_id WHERE r.archived_at IS NULL AND NOT r.is_expired AND r.end_date >= " + Today + " - 120 ORDER BY r.end_date, r.id";
+    // Everything written up in the last 13 months, the newest 20 for each customer
+    public const string Spoken = "SELECT account_id::text, id::text, activity_type, to_char(activity_date, 'YYYY-MM-DD'), attendees, left(summary, 600), left(outcome, 600), COALESCE(to_char(follow_up_date, 'YYYY-MM-DD'), ''), COALESCE(next_who, follow_up_owner, ''), follow_up_done, who"
+        + " FROM (SELECT a.*, COALESCE(u.full_name, '') AS who, o.full_name AS next_who, row_number() OVER (PARTITION BY a.account_id ORDER BY a.activity_date DESC, a.created_at DESC) AS n FROM samsync.account_activities a LEFT JOIN shared.users u ON u.id = a.created_by_user_id LEFT JOIN shared.users o ON o.id = a.follow_up_owner_user_id"
+        + " WHERE a.archived_at IS NULL AND a.activity_date >= " + Today + " - 400) x WHERE n <= 20 ORDER BY activity_date DESC, n";
+    public const string KeptOnes = "SELECT account_id::text, promise_id::text, to_char(max(done_on), 'YYYY-MM-DD') FROM samsync.promise_log GROUP BY account_id, promise_id";
+    // Opened in the last 30 days, and in the 90 before that, which is what "usual" means. Never a priority: Customer Journey don't use them
+    public const string Tickets = "SELECT account_id::text, count(*) FILTER (WHERE opened_at >= now() - interval '30 days')::int, count(*) FILTER (WHERE opened_at < now() - interval '30 days')::int FROM shared.cases"
+        + " WHERE archived_at IS NULL AND NOT is_vendor_case AND case_source = 'ServiceNow' AND account_id IS NOT NULL AND opened_at >= now() - interval '120 days' GROUP BY account_id";
 
     // SAM Technical's ServiceNow cases from the last 13 months, finished ones too. Days are UK days. Only the dates and ServiceNow's id: no customer, title or person, because Team Day only counts them.
     // Finished means not active any more (SharedCase.ActiveFor). SAMSync files a cancelled case as Closed, so those count as finished too
@@ -158,10 +192,13 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
 
     // A case's own page in ServiceNow, or "" when ORBIT can't be sure of it: the address has to be https and the case's ServiceNow id the usual 32 letters and numbers.
     // With more than one ServiceNow connected there's no telling which one a case is in, so none is given and the page opens it in SAMSync instead
-    public static string CaseUrl(List<object[]> sites, string id)
+    public static string CaseUrl(List<object[]> sites, string id) { return InServiceNow(sites, id, "sn_customerservice_case.do%3Fsys_id%3D", ""); }
+    // The same for a customer: the list of everything they have open. Needs their account's ServiceNow id, not its number
+    public static string QueueUrl(List<object[]> sites, string id) { return InServiceNow(sites, id, "sn_customerservice_case_list.do%3Fsysparm_query%3Daccount%3D", "%5Eactive%3Dtrue"); }
+    static string InServiceNow(List<object[]> sites, string id, string before, string after)
     {
         var hosts = (sites ?? new List<object[]>()).Select(r => { Uri u; return r[0] is string && Uri.TryCreate((string)r[0], UriKind.Absolute, out u) && u.Scheme == "https" ? u.GetLeftPart(UriPartial.Authority) : null; }).Where(h => h != null).Distinct().ToList();
-        return hosts.Count == 1 && System.Text.RegularExpressions.Regex.IsMatch(id ?? "", "^[0-9a-fA-F]{32}\\z") ? hosts[0] + "/nav_to.do?uri=sn_customerservice_case.do%3Fsys_id%3D" + id : "";
+        return hosts.Count == 1 && System.Text.RegularExpressions.Regex.IsMatch(id ?? "", "^[0-9a-fA-F]{32}\\z") ? hosts[0] + "/nav_to.do?uri=" + before + id + after : "";
     }
 
     // sql is only ever one of the fixed queries above, with nothing from outside in it
@@ -189,8 +226,9 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
         List<object[]> profiles, List<object[]> projects, DateTime now, List<object[]> users = null, List<object[]> cases = null,
         List<object[]> primaries = null, List<object[]> contactTimes = null, List<object[]> hot = null, List<object[]> caseSites = null,
         List<object[]> cjts = null, List<object[]> localAm = null, List<object[]> analysts = null, List<object[]> caseIssues = null, List<object[]> connected = null, List<object[]> asked = null,
-        List<object[]> vendorLinks = null)
+        List<object[]> vendorLinks = null, JourneyRows journey = null)
     {
+        var J = journey ?? new JourneyRows();
         Func<object, string> s = o => (Convert.ToString(o, CultureInfo.InvariantCulture) ?? "").Trim();
         Func<object, bool> yes = o => o is bool && (bool)o;
         Func<List<object[]>, IEnumerable<object[]>> named = rows => (rows ?? new List<object[]>()).Where(r => s(r[0]) != "");
@@ -218,6 +256,23 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
         var cjtBy = by(cjts); var amByHand = new HashSet<string>((localAm ?? new List<object[]>()).Select(r => s(r[0])));
         // When a contact last changed: ServiceNow's time when the sync has it, otherwise when SAMSync last saved them
         Func<object[], DateTime> changed = r => { DateTime t; return r.Length > 5 && snChanged.TryGetValue(s(r[5]), out t) ? t : r.Length > 6 && r[6] is DateTime ? (DateTime)r[6] : DateTime.MinValue; };
+
+        var stepsOf = by(J.Steps); var noteOf = by(J.Notes); var meets = by(J.Meetings); var deals = by(J.Deals); var spoken = by(J.Spoken); var keptBy = by(J.Kept); var tickets = by(J.Tickets); var promises = by(J.Promises);
+        var noticeOf = (J.Services ?? new List<object[]>()).ToDictionary(r => s(r[0]), r => r);
+        Func<object, string> web = o => { Uri u; return Uri.TryCreate(s(o), UriKind.Absolute, out u) && u.Scheme == "https" ? u.AbsoluteUri : ""; };
+        Func<object, DateTime?> date = o => { DateTime d; return DateTime.TryParseExact(day(o), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out d) ? d : (DateTime?)null; };
+        // The last day they can decide, worked out from the service they're on, so ORBIT and Sync always say the same day (NoticeDays.cs)
+        Func<object[], string> decideBy = r => { object[] v; var end = date(r[3]); return end == null || !noticeOf.TryGetValue(s(r[4]), out v) ? "" : day(NoticeDays.LastDay(end.Value, v[4] as int?, s(v[5]))); };
+        // One project, with what its consultant is doing: every step, who has it, when it should finish, what it's stuck on and the last note
+        Func<object[], Dictionary<string, object>> project = r =>
+        {
+            var p = new Dictionary<string, object> { { "name", s(r[1]) }, { "status", s(r[2]) }, { "work", s(r[3]) }, { "who", s(r[4]) }, { "open", !Closed.Contains(s(r[2])) } };
+            if (r.Length < 10) return p;
+            string at = s(r[5]); p["id"] = at; p["booked"] = s(r[6]); p["due"] = s(r[7]); p["wait"] = s(r[8]); p["finished"] = s(r[9]);
+            if (J.Steps != null) p["steps"] = stepsOf[at].Select(t => new Dictionary<string, object> { { "name", s(t[1]) }, { "done", Closed.Contains(s(t[2])) }, { "now", s(t[2]) == "In Progress" || s(t[2]) == "InProgress" }, { "who", s(t[3]) }, { "day", s(t[4]) } }).ToList();
+            var note = noteOf[at].FirstOrDefault(); if (note != null) p["note"] = new Dictionary<string, object> { { "text", s(note[1]) }, { "at", when(note[2]) }, { "who", s(note[3]) } };
+            return p;
+        };
 
         var list = new List<object>();
         foreach (var a in accounts.Where(r => s(r[1]) != "").OrderBy(r => s(r[1]), StringComparer.OrdinalIgnoreCase))
@@ -257,7 +312,14 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
                 }
             }
             if (projects != null)
-                c["projects"] = proj[key].Take(10).Select(r => new Dictionary<string, object> { { "name", s(r[1]) }, { "status", s(r[2]) }, { "work", s(r[3]) }, { "who", s(r[4]) }, { "open", !Closed.Contains(s(r[2])) } }).ToList();
+                c["projects"] = proj[key].Take(10).Select(project).ToList();
+            // Customer Journey. Left out altogether until db/110 has run, so the pages can say so instead of looking empty
+            if (J.Meetings != null) c["meets"] = meets[key].Take(40).Select(r => new Dictionary<string, object> { { "id", s(r[1]) }, { "title", s(r[2]) }, { "kind", s(r[3]) }, { "status", s(r[4]) }, { "day", s(r[5]) }, { "time", s(r[6]) }, { "mins", r[7] is int ? (int)r[7] : 0 }, { "who", s(r[8]) }, { "people", s(r[9]) }, { "note", s(r[10]) }, { "join", web(r[11]) }, { "at", s(r[12]) } }).ToList();
+            if (J.Deals != null) c["deals"] = deals[key].Take(12).Select(r => new Dictionary<string, object> { { "id", s(r[1]) }, { "start", day(r[2]) }, { "end", day(r[3]) }, { "svc", s(r[4]) }, { "by", decideBy(r) }, { "told", day(r[5]) }, { "toldBy", s(r[6]) }, { "answer", s(r[7]) }, { "answered", day(r[8]) }, { "at", s(r[9]) } }).ToList();
+            if (J.Spoken != null) c["spoke"] = spoken[key].Select(r => new Dictionary<string, object> { { "id", s(r[1]) }, { "kind", s(r[2]) }, { "day", s(r[3]) }, { "people", s(r[4]) }, { "summary", s(r[5]) }, { "outcome", s(r[6]) }, { "next", s(r[7]) }, { "nextWho", s(r[8]) }, { "done", yes(r[9]) }, { "who", s(r[10]) } }).ToList();
+            if (J.Kept != null) c["kept"] = keptBy[key].ToDictionary(r => s(r[1]), r => (object)s(r[2]));
+            if (J.Tickets != null) { var t = tickets[key].FirstOrDefault(); c["tix"] = t == null ? new object[] { 0, 0 } : new object[] { t[1], t[2] }; }
+            c["queue"] = QueueUrl(caseSites, s(a[2]));
             if (cases != null)
             {
                 var mine = caseBy[key].Take(60).ToList();
@@ -280,7 +342,9 @@ public sealed class SamSyncCustomers : ISamSyncFeed, IDisposable
             list.Add(c);
         }
         return new Dictionary<string, object> { { "at", now.ToString("o", CultureInfo.InvariantCulture) }, { "ok", true }, { "error", "" },
-            { "access", new Dictionary<string, object> { { "profiles", profiles != null }, { "projects", projects != null }, { "cases", cases != null }, { "asked", asked != null } } }, { "customers", list },
+            { "access", new Dictionary<string, object> { { "profiles", profiles != null }, { "projects", projects != null }, { "cases", cases != null }, { "asked", asked != null }, { "steps", J.Steps != null }, { "journey", J.Services != null && J.Meetings != null && J.Deals != null && J.Spoken != null && J.Kept != null } } }, { "customers", list },
+            { "services", (J.Services ?? new List<object[]>()).Select(r => new Dictionary<string, object> { { "id", s(r[0]) }, { "name", s(r[1]) }, { "plat", s(r[2]) }, { "silent", s(r[3]) }, { "amount", r[4] as int? }, { "unit", s(r[5]) }, { "reviews", r[6] is int ? (int)r[6] : 0 }, { "calls", r[7] is int ? (int)r[7] : 0 },
+                { "promises", promises[s(r[0])].Select(p => new Dictionary<string, object> { { "id", s(p[1]) }, { "what", s(p[2]) }, { "team", s(p[3]) }, { "every", p[4] is int ? (int)p[4] : 0 }, { "counts", s(p[5]) } }).ToList() } }).ToList() },
             { "consultants", named(users).Where(r => s(r[1]) == "Consultant" || s(r[1]) == "Lead").Select(r => new object[] { s(r[0]), s(r[2]) }).ToList() },
             { "people", named(users).Select(r => new object[] { s(r[0]), s(r[2]) }).ToList() }, { "analysts", named(analysts).Select(r => s(r[0])).ToList() } };
     }

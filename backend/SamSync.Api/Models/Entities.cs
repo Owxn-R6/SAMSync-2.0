@@ -189,6 +189,10 @@ public sealed class ConsultancyProject
     public string PurchaseOrderReference { get; set; } = string.Empty;
     public string StatementOfWorkName { get; set; } = string.Empty;
     public string BookedDate { get; set; } = string.Empty;
+    /// <summary>The day it should finish, yyyy-MM-dd. Empty when nobody has said.</summary>
+    public string DueDate { get; set; } = string.Empty;
+    /// <summary>What it's stuck on, in the consultant's words. Empty when nothing is. Customer Journey reads it in ORBIT.</summary>
+    public string WaitingOn { get; set; } = string.Empty;
     public string Description { get; set; } = string.Empty;
 }
 

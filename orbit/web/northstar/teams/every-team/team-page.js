@@ -10,7 +10,7 @@ function countUp(quiet) {
 function team() {
   const T = TEAMS.find((x) => x.k === S.team);
   // A choice from the team's drop-down has its own page (team-menu.js). Anything else is the team's main page
-  const sub = S.tt && T.menu.includes(S.tt) && TEAM_PAGES[S.tt](T); if (sub) return sub;
+  const sub = S.tt && T.menu.includes(S.tt) && teamSub(T, S.tt); if (sub) return sub;
   if (T.k === 'tech' && TH) return techTeam(T);
   if (T.page) return T.page(T);
   // The table shows the first 12 by that team's own order. The full list is in Customers

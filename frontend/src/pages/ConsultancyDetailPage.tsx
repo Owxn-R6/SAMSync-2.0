@@ -348,6 +348,27 @@ export const ConsultancyDetailPage: React.FC = () => {
                       onChange={(e) => patch({ bookedDate: e.target.value })}
                     />
                   </div>
+                  <div className="form-group">
+                    <label htmlFor="prj-due-date">Finishes</label>
+                    <input id="prj-due-date"
+                      className="input"
+                      type="date"
+                      disabled={!canWrite}
+                      value={activeDraft.dueDate ?? ''}
+                      onChange={(e) => patch({ dueDate: e.target.value })}
+                    />
+                  </div>
+                  <div className="form-group full">
+                    <label htmlFor="prj-waiting-on">Waiting On</label>
+                    <input id="prj-waiting-on"
+                      className="input"
+                      maxLength={200}
+                      placeholder="Leave empty if nothing is holding it up. The customer may see this"
+                      disabled={!canWrite}
+                      value={activeDraft.waitingOn ?? ''}
+                      onChange={(e) => patch({ waitingOn: e.target.value })}
+                    />
+                  </div>
                 </div>
               </div>
             </div>

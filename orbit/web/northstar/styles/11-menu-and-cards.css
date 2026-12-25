@@ -55,14 +55,21 @@ a.nav { text-decoration: none; } a.nav .chev { margin-left: auto; font-size: 13p
 .nav.on .i { color: var(--pink); }
 .nav b { margin-left: auto; font-size: 11px; padding: 1px 7px; border-radius: 99px; background: rgba(var(--pink-rgb), .14); color: var(--accent-text); }
 .side .grp { margin: 18px 10px 6px; font-size: 11px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
-.side .foot { margin-top: auto; display: grid; gap: 12px; }
+.nav .nhot { display: flex; align-items: center; gap: 4px; padding: 0; background: none; font-size: 13px; color: #ff9a5a; } [data-theme="light"] .nav .nhot { color: #b83b08; } .nhot svg { width: 14px; height: 14px; }
+.side .foot { position: sticky; bottom: -16px; z-index: 4; margin: auto -14px -16px; padding: 14px 14px 16px; display: grid; gap: 10px; background: linear-gradient(transparent, var(--bg) 14px); }
+/* The admin panel, and the list behind your name (meBox in menu.js) */
+.adm { padding: 8px; border-radius: 13px; background: var(--hover); box-shadow: inset 0 0 0 1px var(--line); } .adm small { display: block; padding: 0 6px 6px; font-size: 12px; color: var(--muted); }
+.adm button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border-radius: 9px; font-weight: 600; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); } .adm button:hover { background: var(--hover); } .adm .i { width: 15px; height: 15px; color: var(--pink); }
+.mebox { flex: 1; min-width: 0; } .mebox > summary { list-style: none; padding: 5px 6px; cursor: pointer; } .mebox > summary::-webkit-details-marker { display: none; } .mebox > summary:hover, .mebox[open] > summary { background: var(--hover); } .mebox > summary:focus-visible { outline: 2px solid var(--pink); }
+.mdot { position: absolute; right: -1px; top: -1px; width: 10px; height: 10px; border-radius: 50%; background: var(--pink); box-shadow: 0 0 0 2px var(--bg); } .av { position: relative; }
+.memenu { position: absolute; left: 14px; right: 14px; bottom: calc(100% - 6px); padding: 8px; border-radius: 14px; background: var(--solid, var(--surface)); box-shadow: inset 0 0 0 1px var(--line-2), var(--shadow-lg); animation: plat-in .16s ease-out; } .memenu .theme { margin-bottom: 6px; } .memenu .nav.on { background: var(--hover); }
 .theme { display: flex; padding: 3px; border-radius: 10px; background: var(--surface-2); }
 .theme button { flex: 1; padding: 5px 0; border-radius: 7px; font-size: 12px; color: var(--muted); }
 .theme button.on { background: var(--surface); color: var(--text); box-shadow: var(--shadow); font-weight: 600; }
 /* Short screens, e.g. a laptop with Windows set to 125% or 150%: tighten the menu so all of it, down to your name, fits without scrolling */
 @media (max-height: 760px) {
   .side { padding: 12px 12px 10px; gap: 1px; } .side .logo { padding-bottom: 12px; } .side .nav { padding-block: 5px; }
-  .side .grp { margin: 10px 10px 4px; } .side .foot { gap: 7px; }
+  .side .grp { margin: 10px 10px 4px; } .side .foot { gap: 6px; bottom: -10px; margin-bottom: -10px; padding-bottom: 10px; } .adm { padding: 0; background: none; box-shadow: none; } .adm small { display: none; }
 }
 @media (max-height: 640px) { .side .nav { padding-block: 3.5px; } .side .grp { margin-top: 8px; } }
 .me { display: flex; align-items: center; gap: 10px; padding: 4px 6px; }

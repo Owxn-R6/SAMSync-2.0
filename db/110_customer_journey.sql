@@ -6,7 +6,9 @@
 --   samsync.promise_log                  each time a promise was kept, for a customer
 --   shared.account_renewals              which service it is, when we told them it's ending, and what they answered
 --   samsync.calendar_events              the time, how long, who runs it, who's invited and the join link; and five more kinds of meeting
---   samsync.consultancy_projects         completed_at: the day it was finished, kept by a trigger whichever app changes the status
+--   samsync.consultancy_projects         completed_at: the day it was finished, kept by a trigger whichever app changes the status.
+--                                        due_on and waiting_on: when it should finish, and what it's stuck on, typed by the consultant
+--   samsync.project_notes                a view of the notes on a project, so ORBIT can read those and no others
 --   rights for ORBIT to book and write up calls, and to record the answers
 -- Safe to run more than once.
 -- =============================================================================
@@ -80,6 +82,8 @@ ALTER TABLE samsync.calendar_schedule_rules ADD CONSTRAINT ck_calendar_rule_even
 
 -- The day a project was finished. A customer's first 90 days start here. The trigger means it's right whichever app or import changed the status
 ALTER TABLE samsync.consultancy_projects ADD COLUMN IF NOT EXISTS completed_at timestamptz;
+ALTER TABLE samsync.consultancy_projects ADD COLUMN IF NOT EXISTS due_on       date;
+ALTER TABLE samsync.consultancy_projects ADD COLUMN IF NOT EXISTS waiting_on   text NOT NULL DEFAULT '';
 CREATE OR REPLACE FUNCTION samsync.mark_project_completed() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
     -- KEEP IN STEP: Closed in SamSyncCustomers.cs. A cancelled project was never finished
@@ -99,6 +103,12 @@ DROP TRIGGER IF EXISTS consultancy_projects_completed ON samsync.consultancy_pro
 CREATE TRIGGER consultancy_projects_completed BEFORE INSERT OR UPDATE OF status_code ON samsync.consultancy_projects
     FOR EACH ROW EXECUTE FUNCTION samsync.mark_project_completed();
 
+-- What consultants write on a project. ORBIT reads this, not shared.timeline_notes, which also holds notes on customers and cases
+CREATE OR REPLACE VIEW samsync.project_notes AS
+    SELECT n.entity_id AS project_id, n.body, n.created_at, u.full_name AS written_by
+      FROM shared.timeline_notes n LEFT JOIN shared.users u ON u.id = n.author_user_id
+     WHERE n.entity_type = 'Project' AND n.archived_at IS NULL;
+
 DO $$ BEGIN
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'role_samsync_api') THEN
         GRANT SELECT ON samsync.services TO role_samsync_api;
@@ -108,7 +118,7 @@ DO $$ BEGIN
         GRANT USAGE ON SCHEMA shared, samsync TO role_orbit_api;
         GRANT SELECT, INSERT, UPDATE ON samsync.services, samsync.service_promises, samsync.calendar_events, samsync.account_activities TO role_orbit_api;
         GRANT SELECT, INSERT, DELETE ON samsync.promise_log TO role_orbit_api;
-        GRANT SELECT ON shared.account_renewals, samsync.consultancy_projects, samsync.consultancy_tasks TO role_orbit_api;
+        GRANT SELECT ON shared.account_renewals, samsync.consultancy_projects, samsync.consultancy_tasks, samsync.project_notes TO role_orbit_api;
         GRANT UPDATE (service_id, told_on, told_by_user_id, answer, answered_on, updated_at, updated_by_user_id) ON shared.account_renewals TO role_orbit_api;
     END IF;
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'role_bi_ro') THEN

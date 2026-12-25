@@ -558,6 +558,8 @@ public sealed class SamConsultancyProject
     public string? PoRef { get; set; }
     public string? SowName { get; set; }
     public DateTimeOffset? BookedAt { get; set; }
+    public DateOnly? DueOn { get; set; }
+    public string WaitingOn { get; set; } = string.Empty;
     public string? Description { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public Guid? CreatedByUserId { get; set; }

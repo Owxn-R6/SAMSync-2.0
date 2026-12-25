@@ -37,4 +37,4 @@ function shutNum(now) {
   o.animate([{ clipPath: 'inset(0px 0px 0px 0px round 20px)', opacity: 1 }, { clipPath: cutTo(o.getBoundingClientRect(), from.getBoundingClientRect(), 20), opacity: .3 }], { duration: 300, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards' }).onfinish = () => o.remove();
 }
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-num]'); if (b) { openNum(b); return; } if (e.target.closest('[data-shutnum]') || (document.querySelector('.openup') && !e.target.closest('.openup'))) shutNum(); });
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.querySelector('.openup:not([inert])') && !document.querySelector('#peek, #askwrap, .look')) { e.stopImmediatePropagation(); shutNum(); } });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.querySelector('.openup:not([inert])') && !document.querySelector('#peek, .look')) { e.stopImmediatePropagation(); shutNum(); } });

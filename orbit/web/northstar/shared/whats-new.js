@@ -1,10 +1,12 @@
-// What's New: the card under the team doors on the Briefing, so people know what changed since they last signed in.
+// What's new: a list behind your name at the bottom of the menu (meBox in menu.js), with a dot on it when there's something you haven't seen.
 // TO ANNOUNCE AN UPDATE: add it at the TOP of NEWS in the same change that ships it. Never reuse or reorder ids.
 //   id     the date it went live, a two-digit number for that day (01, 02…), then a short name: 2026-12-15-03-switcher.
 //          Ids must sort in the order they shipped, because "seen" is simply the newest id somebody has seen
 //   title  a few words. text: one or two plain sentences saying what changed and how to use it
 // ORBIT's service remembers each person's newest seen id (news.seen in OrbitStore.cs), so New follows them to any computer
 const NEWS = [
+  { id: '2026-12-25-02-customer-journey', title: 'Customer Journey has its own pages', text: 'See where every customer is, from being set up to renewing, who has them now and what to do next. Book, move and write up calls in ORBIT or in Sync: it\'s the same call in both. Each customer has their whole year on one page, with what we promised them, what every team is doing, and reports ready to print for us or for them.' },
+  { id: '2026-12-25-01-new-home', title: 'A new Home, and a simpler menu', text: 'Home is now one search bar. Type a customer to go straight to them, or ask it a question or for a report. Every team has its own pages under its name, with Team actions first, and your settings and What\'s new are behind your name at the bottom.' },
   { id: '2026-12-24-01-team-day-cases', title: 'New Team Day slides', text: 'Team Day now shows how things were before ORBIT and how they are now, a year of cases with a dot for each one, how fast we finish them, how many are open, and what it took to build all this. Press Next twice on the first slide and the two logos open into an eye that sees everything.' },
   { id: '2026-12-23-12-now-called-sync', title: 'SAMSync is now called Sync', text: 'Same app, shorter name. It says Sync everywhere now: here in ORBIT, in Sync itself, in the admin console and in its emails. Your sign-in, your bookmarks and your work all stay as they were.' },
   { id: '2026-12-23-11-team-day-journey', title: 'Team Day, now one customer\'s journey', text: 'Team Day now follows one customer from joining to renewing, with ORBIT and Sync side by side: which one looks after each step, and where the two of them share it. Press Next on the first slide and watch the logos come together.' },
@@ -50,28 +52,17 @@ const newsNew = (n) => n.id > (ME.newsSeen || '');
 const newsDate = (n) => new Date(n.id.slice(0, 10) + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 const newsRow = (n) => `<li class="wn-item ${newsNew(n) ? 'is-new' : ''}"><div class="wn-top">${newsNew(n) ? '<span class="wn-tag">New</span>' : ''}<b>${E(n.title)}</b><time datetime="${n.id.slice(0, 10)}">${newsDate(n)}</time></div><p>${E(n.text)}</p></li>`;
 
-// The card: the three latest, with New on any they haven't seen. "Got it" or "See all updates" marks them all seen
-// still: redrawn in place, so it doesn't slide in again
-function newsCard(still) {
-  if (!NEWS.length) return '';
-  const fresh = NEWS.filter(newsNew).length;
-  return `<section class="whatsnew ${still ? '' : 'reveal'}" style="--i:${2 + seen().length}" aria-labelledby="wnh">
-    <div class="wn-head"><h2 id="wnh">What's new${fresh ? ` <span class="wn-count">${fresh} new</span>` : ''}</h2>
-      <div class="wn-acts">${NEWS.length > 3 ? '<button class="btn sm q" data-news="all">See all updates</button>' : ''}${fresh ? '<button class="btn sm" data-news="seen">Got it</button>' : ''}</div></div>
-    <ul class="wn-list">${NEWS.slice(0, 3).map(newsRow).join('')}</ul></section>`;
-}
 // Marks everything seen: straight away on this page, then saved for next time. If saving fails it just shows as New again next visit
 function newsSeen() {
   if (!NEWS.length || !NEWS.some(newsNew)) return;
   ME.newsSeen = NEWS[0].id;
   api({ op: 'news.seen', seen: NEWS[0].id });
 }
-const newsRedraw = () => { const c = document.querySelector('.whatsnew'); if (c) c.outerHTML = newsCard(true); };
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-news]'); if (!b) return;
   if (b.dataset.news === 'all') {
     // The full list shows New as it was before opening it, then they're all seen
     pBox(`<div class="card-h"><h3 id="pmh">What's new in ORBIT</h3></div><ul class="wn-list wn-all">${NEWS.map(newsRow).join('')}</ul><div class="pfoot"><span class="grow"></span><button class="btn sm" data-pp="close">Close</button></div>`);
   }
-  newsSeen(); newsRedraw();
+  newsSeen(); document.querySelectorAll('.mdot, .memenu [data-news] b').forEach((x) => x.remove());
 });

@@ -197,6 +197,10 @@ export interface ConsultancyProject {
   purchaseOrderReference: string;
   statementOfWorkName: string;
   bookedDate: string;
+  /** The day it should finish, yyyy-MM-dd */
+  dueDate?: string;
+  /** What it's stuck on. Customer Journey sees it in ORBIT */
+  waitingOn?: string;
   description: string;
 }
 

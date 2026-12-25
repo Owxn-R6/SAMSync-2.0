@@ -112,7 +112,7 @@ public sealed class AppLoginGrantsTests
             ("samsync.consultancy_projects", "S U(consultant_user_id,updated_at,updated_by_user_id)"),
             ("samsync.lookup_catalog", "S"), ("samsync.hot_customer_periods", "S"),
             ("samsync.services", "SIU"), ("samsync.service_promises", "SIU"), ("samsync.promise_log", "SID"),
-            ("samsync.calendar_events", "SIU"), ("samsync.account_activities", "SIU"), ("samsync.consultancy_tasks", "S"),
+            ("samsync.calendar_events", "SIU"), ("samsync.account_activities", "SIU"), ("samsync.consultancy_tasks", "S"), ("samsync.project_notes", "S"),
             ("shared.account_renewals", "S U(service_id,told_on,told_by_user_id,answer,answered_on,updated_at,updated_by_user_id)"),
             ("platform.outbound_sync_jobs", "S"), ("platform.servicenow_auto_raise", "S"), ("platform.record_orbit_servicenow_request", "X"),
         ],
