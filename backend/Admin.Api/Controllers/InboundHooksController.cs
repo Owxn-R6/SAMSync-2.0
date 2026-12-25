@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text;
 using System.Text.Json;
 using System.Threading.RateLimiting;
@@ -25,6 +26,36 @@ public sealed class InboundCallerLimiter
         }));
 
     public bool TryTake(string address) => _limiter.AttemptAcquire(address).IsAcquired;
+
+    /// <summary>Most audited rule + address pairs remembered at once, so a spread of addresses can't grow memory without end.</summary>
+    public const int MaxRejectionKeys = 10_000;
+
+    private readonly ConcurrentDictionary<(Guid Rule, string Address), DateTimeOffset> _lastRejectionAudit = new();
+
+    /// <summary>
+    /// A rejected call is audited at most once a minute per rule and address; the rest are only logged, or anyone
+    /// could fill the audit table with wrong secrets.
+    /// </summary>
+    public bool ShouldAuditRejection(Guid ruleId, string address, DateTimeOffset now)
+    {
+        if (_lastRejectionAudit.Count >= MaxRejectionKeys)
+        {
+            foreach (var (key, at) in _lastRejectionAudit)
+                if (now - at >= TimeSpan.FromMinutes(1)) _lastRejectionAudit.TryRemove(key, out _);
+            // Still full means a flood from many addresses inside one minute: start again (it only lets an extra row through each)
+            if (_lastRejectionAudit.Count >= MaxRejectionKeys) _lastRejectionAudit.Clear();
+        }
+
+        var audit = false;
+        _lastRejectionAudit.AddOrUpdate((ruleId, address),
+            _ => { audit = true; return now; },
+            (_, last) =>
+            {
+                audit = now - last >= TimeSpan.FromMinutes(1);
+                return audit ? now : last;
+            });
+        return audit;
+    }
 }
 
 /// <summary>
@@ -54,7 +85,10 @@ public sealed class InboundHooksController(
         }
 
         var (status, error, bytes) = await ForwardAsync(id, ct);
-        await AuditAsync(id, status, error, bytes, address, ct);
+        if (error is null || limiter.ShouldAuditRejection(id, address, DateTimeOffset.UtcNow))
+            await AuditAsync(id, status, error, bytes, address, ct);
+        else
+            logger.LogWarning("Inbound call for rule {RuleId} from {Address} rejected ({Status}): {Reason}", id, address, status, error);
         return error is null ? StatusCode(status, new { accepted = true }) : StatusCode(status, new { error });
     }
 

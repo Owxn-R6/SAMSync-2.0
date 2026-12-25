@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Archive, ArchiveRestore, ArrowLeft, ExternalLink, Flame, RotateCcw, Save, Trash2 } from 'lucide-react';
 import { useRole } from '../auth/RoleContext';
 import { DeleteAccountDialog, HotChangeDialog, RetireAccountDialog } from '../components/AccountLifecycleDialogs';
+import { AccountPersonalData } from './account/PersonalData';
 import { AccountTimeline } from '../components/AccountTimeline';
 import { useRecordDraft } from '../components/useRecordDraft';
 import { useRecordNotes, useSamSyncData } from '../context/SamSyncDataContext';
@@ -369,6 +370,8 @@ export const AccountDetailPage: React.FC = () => {
           {sourceAccount.retiredReason && <> Reason: {sourceAccount.retiredReason}</>}
         </div>
       )}
+
+      <AccountPersonalData key={`personal-${sourceAccount.id}`} accountId={sourceAccount.id} />
 
       {lifecycleDialog === 'retire' && (
         <RetireAccountDialog

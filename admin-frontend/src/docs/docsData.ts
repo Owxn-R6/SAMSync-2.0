@@ -189,6 +189,9 @@ export const DOC_SECTIONS: DocSectionMeta[] = [
       'write-only',
       'audit_log',
       'gdpr',
+      'retention',
+      'anonymise',
+      'legal hold',
     ],
   },
   {
@@ -276,6 +279,7 @@ export interface ReleaseNote {
 }
 
 export const RELEASE_NOTES: ReleaseNote[] = [
+  { status: 'Pending release', title: 'Data retention and anonymising', detail: 'A nightly Data Retention rule (02:30 UK) anonymises or deletes personal data past the retention schedule, keeping the numbers for reports. Every data set is off until an Admin switches it on in Settings, Retention, which also has a Preview that changes nothing. Admins can export or anonymise a contact, a staff user or all people data of an account, and put an account on legal hold. Opt-outs stay blocked as a hash. See docs/data-retention.md. Needs db script 140.' },
   { status: 'Pending release', title: 'Problem records', detail: 'One issue hitting several customers is tracked as a problem in Sync, with its customer and vendor cases, an owner, root cause and workaround. An hourly rule suggests groups of similar open cases to accept or dismiss. Nothing is sent to ServiceNow. Needs db script 096.' },
   { status: 'Pending release', title: 'Vendor and customer cases linked', detail: 'A vendor case shows its customer cases and the reverse, from the Vendor Reference or linked by hand. Needs db script 095.' },
   { status: 'Pending release', title: 'Account emails', detail: 'Forgot password on the Sync and Admin console sign-in pages, set-your-password links for new users and reset links from the Admin console, sent through the Email connection. Needs db script 083 and the SAMSYNC_SITE_URL setting on the Sync API (main.bicep).' },

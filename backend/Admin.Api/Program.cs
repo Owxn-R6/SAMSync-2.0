@@ -89,7 +89,7 @@ app.UseHealthProbes();
 
 app.Logger.LogInformation("Platform Admin Console API starting in {Mode} mode.", usePostgres ? "PostgreSQL" : "local demo");
 
-// Browser security headers for the SPA and the API. The CSP only reports for now. KEEP IN STEP with frontend/security-headers.conf
+// Browser security headers for the SPA and the API. The CSP is enforced, so index.html has no inline script. KEEP IN STEP with frontend/security-headers.conf
 app.Use((ctx, next) =>
 {
     var headers = ctx.Response.Headers;
@@ -98,7 +98,7 @@ app.Use((ctx, next) =>
     headers["X-Frame-Options"] = "DENY";
     headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), payment=(), usb=()";
     headers["Strict-Transport-Security"] = "max-age=31536000";
-    headers["Content-Security-Policy-Report-Only"] = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'";
+    headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
     return next(ctx);
 });
 
