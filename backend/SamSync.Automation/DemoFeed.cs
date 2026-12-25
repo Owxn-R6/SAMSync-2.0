@@ -29,8 +29,9 @@ public sealed class DemoFeed(
     public const string ConnectionName = "Demo feed (made up)";
     public static readonly TimeSpan Every = TimeSpan.FromHours(24);   // a real Snow Atlas dataset reads once a day too
     private const string LatestExtender = "26.2.0";
-    /// <summary>Saved on each feed connection. Raise it when the generator changes what it makes (2: issue #566, 3: licence positions, #548).</summary>
-    public const string Generator = "{\"demoFeed\":3}";
+    /// <summary>Saved on each feed connection. Raise it when the generator changes what it makes (2: issue #566, 3: licence positions, #548,
+    /// 4: issue #566 again, so the readings a failed save left marked are taken again).</summary>
+    public const string Generator = "{\"demoFeed\":4}";
 
     public async Task<int> RunDueAsync(DateTimeOffset now, CancellationToken ct)
     {
@@ -66,7 +67,6 @@ public sealed class DemoFeed(
             db.PlatformConnections.Add(conn);
             feeds[id] = conn;
         }
-        foreach (var id in due) feeds[id].MetadataJson = Generator;
         await db.SaveChangesAsync(ct);
 
         var day = DateOnly.FromDateTime(now.UtcDateTime);
@@ -84,6 +84,8 @@ public sealed class DemoFeed(
                 logger.LogWarning("The demo feed couldn't read the made-up Snow Atlas for a demo customer: {Message}", result.Message);
                 continue;
             }
+            // Marked in the same save as the reading (issue #566): a failed save leaves it due, instead of marked and skipped for a day
+            conn.MetadataJson = Generator;
             await pipeline.UpsertAndProjectAsync(db, conn, null, SnowAtlasDatasets.TechnicalHealth, result.Records, ct);
             read++;
         }

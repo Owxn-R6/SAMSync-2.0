@@ -609,7 +609,7 @@ app.MapPost("/api/connectors/poll-due", async (
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             // The live poll already finished; the demo customers just keep yesterday's reading
-            app.Logger.LogError("The demo feed didn't run: {Kind}: {Reason}", ex.GetType().Name, ex.Message);
+            app.Logger.LogError("The demo feed didn't run: {Kind}: {Reason}", ex.GetType().Name, ex.GetBaseException().Message);   // the database's own reason, not EF's "see the inner exception"
         }
     }
     return Results.Ok(result);
