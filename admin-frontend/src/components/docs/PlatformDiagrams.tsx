@@ -120,7 +120,8 @@ export const TopologyDiagram: React.FC<TopologyDiagramProps> = ({
       <svg
         viewBox="0 0 980 656"
         className="diagram-svg"
-        role="img"
+        // A group, not an image: an image hides the clickable boxes inside it from screen readers (issue #143)
+        role="group"
         aria-label="Platform container architecture and network boundaries diagram"
       >
         <defs>
@@ -270,7 +271,7 @@ export const DatabaseSchemaDiagram: React.FC<DatabaseSchemaDiagramProps> = ({
       <svg
         viewBox="0 0 880 315"
         className="diagram-svg"
-        role="img"
+        role="group"
         aria-label="Four-schema PostgreSQL isolation and foreign key boundary diagram"
       >
         <defs>
@@ -299,10 +300,10 @@ export const DatabaseSchemaDiagram: React.FC<DatabaseSchemaDiagramProps> = ({
           NO DIRECT CROSS-SCHEMA FKs
         </text>
 
-        {schemaCard('shared', 'shared.* (29 tables)', 'accounts · contacts · cases · renewals · connections', 270, 22, 340, 86, 'var(--green-fg)')}
-        {schemaCard('samsync', 'samsync.* (13 tables)', 'documents · consultancy · calendar · activities', 28, 142, 276, 80, 'var(--info-fg)')}
+        {schemaCard('shared', 'shared.* (32 tables)', 'accounts · contacts · cases · renewals · connections', 270, 22, 340, 86, 'var(--green-fg)')}
+        {schemaCard('samsync', 'samsync.* (16 tables)', 'documents · consultancy · calendar · problems', 28, 142, 276, 80, 'var(--info-fg)')}
         {schemaCard('orbit', 'orbit.* (6 tables + 2 views)', 'platform_checks · signals · metrics_daily · settings', 576, 142, 276, 80, 'var(--amber-fg)')}
-        {schemaCard('platform', 'platform.* (16 tables)', 'connection_secrets · rules · app_events · outbound (not sent)', 250, 230, 380, 72, 'var(--accent)')}
+        {schemaCard('platform', 'platform.* (17 tables)', 'connection_secrets · rules · app_events · outbound (not sent)', 250, 230, 380, 72, 'var(--accent)')}
       </svg>
     </div>
   );

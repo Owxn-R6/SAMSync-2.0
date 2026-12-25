@@ -18,7 +18,7 @@
 
 /* SAMSync's customers: the small label in Sources, and the Data check page (samsync.js) */
 .srcdoors { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.fromss { margin-left: 8px; padding: 1px 7px; border-radius: 99px; font-size: 11px; font-weight: 600; color: var(--purple); border: 1px solid var(--line); vertical-align: 1px; }
+.fromss { margin-left: 8px; padding: 1px 7px; border-radius: 99px; font-size: 11px; font-weight: 600; color: var(--purple-ink); border: 1px solid var(--line); vertical-align: 1px; }
 .dsum { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
 .dsum > div { padding: 16px 18px; border-radius: 16px; background: var(--surface); border: 1px solid var(--line); } .dsum b { display: block; font-size: 24px; font-weight: 600; } .dsum small { font-size: 12px; color: var(--muted); }
 .dcheck { overflow-x: auto; } .dcheck table { width: 100%; border-collapse: collapse; font-size: 13px; }

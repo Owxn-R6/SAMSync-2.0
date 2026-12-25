@@ -745,6 +745,8 @@ public sealed class OrbitAccountMetricDaily
     public decimal? TechHealthScore { get; set; }
     public decimal? EngagementScore { get; set; }
     public string BreakdownJson { get; set; } = "{}";
+    /// <summary>ORBIT's scored reading for the day (band, fixes, Extender states), as ORBIT saved it (db/060). Read only from SAMSync.</summary>
+    public string? HealthJson { get; set; }
 }
 
 // =============================================================================

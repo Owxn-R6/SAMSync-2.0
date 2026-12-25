@@ -1,0 +1,21 @@
+/* Team Day: every case as a dot (team-day-cases.js). The dots are drawn on a canvas in there. This is the room they have, and the words around them. The rest is team-day.css, loaded first.
+   SPEED: only opacity moves here, and no blur */
+td-dots { position: relative; display: block; flex: 1; min-width: 0; min-height: 0; } td-dots canvas { position: absolute; pointer-events: none; }
+.td .ps-td-year .ps-h { padding-right: clamp(440px, 40vw, 780px); } .td .tdc-count { bottom: calc(-1 * clamp(14px, 2.8vh, 34px)); } .tdc-count > span { min-width: 9em; font-size: clamp(17px, 1.5vw, 28px); } .tdc-count b { min-width: 2.95ch; text-align: right; }
+/* the dots fall behind the words */ .td :is(.ps-td-year, .ps-td-speed, .ps-td-queue) .ps-h { z-index: 1; }
+/* The dots start exactly where the slide before left them, so this one doesn't slide in. Only its words do */
+.td .ps-td-speed { animation: none; } .td .ps-td-speed .ps-h { animation: psin .4s var(--ease); }
+
+/* what the dots are, along the bottom */
+.td .tdc-key { margin-top: clamp(6px, 1.2vh, 14px); font-size: clamp(16px, 1.35vw, 26px); } .tdc-key b { color: var(--text); font-weight: 700; font-variant-numeric: tabular-nums; } .td-key.tdc-key span { border-radius: 50%; width: .8em; height: .8em; } .td-key.tdc-key .g { background: var(--td-g); } .td-key.tdc-key .a { background: color-mix(in srgb, var(--td-a) 22%, transparent); box-shadow: inset 0 0 0 .2em var(--td-a); } .td .tdc-key em { font-size: .8em; } .td .ps-td-year .tdc-key b { font-size: 1.35em; line-height: 1; }
+
+/* how many were finished by then: a line at that day, with its share at the top */
+.tdc-mark { position: absolute; top: 47%; padding-left: clamp(10px, 1vw, 20px); opacity: 0; transition: opacity .35s; } .tdc-mark.on { opacity: 1; } .tdc-mark::before { content: ''; position: absolute; left: -1px; top: 0; bottom: 0; width: 2px; border-radius: 9px; background: linear-gradient(0deg, color-mix(in srgb, var(--text) 16%, transparent), color-mix(in srgb, var(--text) 62%, transparent)); }
+.tdc-mark p { display: flex; align-items: center; gap: clamp(8px, .8vw, 16px); margin: 0; } .tdc-mark b { font-size: clamp(38px, 4.1vw, 80px); line-height: .82; letter-spacing: -.045em; font-variant-numeric: tabular-nums; } .tdc-mark b i { font-style: normal; } .tdc-mark b small { font-size: .5em; letter-spacing: 0; margin-left: .04em; } .tdc-mark span { font-size: clamp(15px, 1.25vw, 24px); line-height: 1.2; color: var(--text-2); }
+.tdc-mark.end { padding: 0 clamp(10px, 1vw, 20px) 0 0; } .tdc-mark.end::before { left: auto; right: -1px; }
+.tdc-mark.big { top: 0; } .tdc-mark.big p { gap: clamp(14px, 1.6vw, 32px); } .tdc-mark.big { padding-left: clamp(16px, 1.8vw, 36px); } .tdc-mark.big::before { width: 3px; background: linear-gradient(0deg, color-mix(in srgb, var(--td-g) 40%, transparent), var(--td-g)); } .tdc-mark.big b { font-size: clamp(120px, min(15vw, 30vh), 330px); letter-spacing: -.055em; color: var(--td-g); } .tdc-mark.big b small { font-size: .42em; } .tdc-mark.big span { font-size: clamp(22px, 2.3vw, 46px); font-weight: 600; line-height: 1.14; letter-spacing: -.02em; color: var(--text); }
+
+/* the queue: the number on the left counts along with the months */
+.td .tdc-pair { grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); align-items: stretch; gap: clamp(24px, 3vw, 64px); } .tdc-open { --c: var(--td-a); align-self: center; } .td .tdc-open b { font-size: min(44vh, calc(30vw / (max(var(--d), 1.5) * .6))); } .td .tdc-open p { max-width: none; white-space: nowrap; } .tdc-open p i { font-style: normal; } .tdc-open small { animation: tdin .6s 3.3s ease both; }
+
+@media (max-width: 820px) { .td .ps-td-year .ps-h { padding-right: 0; } td-dots { flex: none; height: 420px; } .td .tdc-pair { grid-template-columns: minmax(0, 1fr); } }
