@@ -32,4 +32,17 @@ page.x3 = { surveys: { npsAnswers: 0, nps: null, csatAnswers: 1, csat: 5, last: 
 assert(vm.runInContext('thSurvey(x3)', page).includes('>CSAT 5.0<'), 'CSAT alone when there is no NPS');
 assert.strictEqual(vm.runInContext('thSurvey({})', page), '', 'no feedback, no pill');
 
+// Issue #172: the Snow Atlas line says what the reading measured in TechHealth's own words, marked only by the problems TechHealth raised, escaped, and never moves the score
+page.x4 = { score: 61, band: 'amber', old90: 12,
+  parts: [{ key: 'coverage', max: 40, got: 20, note: '60% of 400 active devices reporting (target 70%)' }, { key: 'arriving', max: 10, got: 10, note: 'Newest scan arrived 3 hours ago' },
+    { key: 'extenders', max: 20, got: null, note: 'No Extenders: not counted' }, { key: 'connectors', max: 15, got: 7.5, note: '1 of 2 not working fully' }, { key: 'agents', max: 15, got: 15, note: '100% on a current agent (<i>10.1</i>)' }],
+  fixes: [{ key: 'coverage|inventory', level: 'red' }, { key: 'connector|<CRM>', level: 'amber' }, { key: 'agents|older', level: 'info' }, { key: 'housekeeping|old90', level: 'info' }] };
+const atlas = vm.runInContext('thAtlasPill(x4)', page), says = vm.runInContext('thAtlasSays(thAtlas(x4))', page);
+assert.strictEqual(says, '60% of 400 active devices reporting (target 70%): attention; Newest scan arrived 3 hours ago: OK; No Extenders: not counted: not measured; '
+  + '1 of 2 not working fully: attention; 100% on a current agent (<i>10.1</i>): noted; 12 devices not seen for 90+ days: noted', 'each item in words, marked from the problems TechHealth raised');
+assert(atlas.includes('pill a') && atlas.includes('>Snow Atlas: 2 to look at<') && atlas.includes('&lt;i&gt;10.1&lt;/i&gt;') && !atlas.includes('<i>') && atlas.includes('Not part of the score'), 'the pill counts what needs attention, escaped');
+assert(vm.runInContext("thAtlasPill({ parts: [{ key: 'arriving', max: 10, got: 10, note: 'Newest scan arrived 3 hours ago' }], fixes: [] })", page).includes('>Snow Atlas: OK<'), 'all fine says OK');
+assert.strictEqual(vm.runInContext('thAtlasPill({})', page), '', 'no reading, no pill');
+assert(page.x4.score === 61 && page.x4.band === 'amber' && page.x4.fixes.length === 4, 'showing it leaves the score alone');
+
 console.log('Technical health on the page: all good');
