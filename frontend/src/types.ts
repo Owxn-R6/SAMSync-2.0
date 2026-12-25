@@ -160,6 +160,39 @@ export interface AccountRenewal {
   answeredOn?: string;
   /** The last day they can decide, from their service's notice, or empty. Read-only. */
   decideBy?: string;
+  /** Issue #549: what it's worth in pounds, or null when nobody has said. Only finance roles get it (consultancy:finance). */
+  renewalValue?: number | null;
+}
+
+/** One renewal in the forecast (GET /api/renewals/forecast). KEEP IN STEP with RenewalForecastRow in RenewalForecast.cs. */
+export interface RenewalForecastRow {
+  renewalId: string;
+  accountId: string;
+  accountName: string;
+  endDate: string;
+  /** From the service's notice (NoticeDays, as in ORBIT), else the end date. */
+  decideBy: string;
+  daysToDecide: number;
+  value: number | null;
+  /** ORBIT's band for the customer, as ORBIT saved it. */
+  band: OrbitBand;
+  /** yes: renewed or staying; no: lost or leaving; band: weighted by ORBIT's band. */
+  basis: 'yes' | 'no' | 'band';
+  weight: number;
+  weighted: number;
+  atRisk: number;
+}
+
+export interface RenewalForecastSummary {
+  months: number;
+  count: number;
+  withoutValue: number;
+  value: number;
+  weighted: number;
+  atRisk: number;
+  best: number;
+  worst: number;
+  rows: RenewalForecastRow[];
 }
 
 /** What a customer said when told their service is ending. KEEP IN STEP: ck_account_renewals_answer in db/118. */

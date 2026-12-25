@@ -20,6 +20,11 @@ const FIELDS: { key: string; label: string }[] = [
   { key: "repeatHotCount", label: "HOT spells in 12 months" },
   { key: "noContactDays", label: "No contact logged for (days)" },
   { key: "scoreDropPoints", label: "ORBIT score down on last week (points)" },
+  // Issue #549: how much of a renewal's value the forecast counts, by ORBIT's band for the customer
+  { key: "renewalWeightGreen", label: "Renewal forecast: ORBIT Green customers (%)" },
+  { key: "renewalWeightAmber", label: "Renewal forecast: ORBIT Amber customers (%)" },
+  { key: "renewalWeightRed", label: "Renewal forecast: ORBIT Red customers (%)" },
+  { key: "renewalWeightUnknown", label: "Renewal forecast: not banded by ORBIT yet (%)" },
 ];
 
 /** Issue #172: when each customer warning sign shows in SAMSync. There's no score here: the health score is ORBIT's. */
@@ -62,7 +67,8 @@ export const HealthScoreCard: React.FC = () => {
         <h2 className="card-title">Customer warning signs</h2>
       </div>
       <p style={{ margin: "0 0 8px", color: "var(--muted)" }}>
-        When Sync shows a warning sign beside a customer's health. The health score itself comes from ORBIT.
+        When Sync shows a warning sign beside a customer's health, and how much of a renewal's value the renewal forecast counts for
+        each of ORBIT's bands. The health score itself comes from ORBIT.
       </p>
       {state && !state.available ? (
         <p>Warning sign settings need the PostgreSQL database.</p>

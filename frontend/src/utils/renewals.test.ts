@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AccountRenewal } from '../types';
-import { daysUntil, primaryRenewal } from './renewals';
+import { daysUntil, decisionLabel, pounds, primaryRenewal } from './renewals';
 
 const ren = (id: string, endDate: string, expired = false) => ({ id, endDate, expired }) as AccountRenewal;
 
@@ -27,4 +27,21 @@ describe('daysUntil', () => {
     expect(daysUntil('—', '2026-12-22')).toBeNull();
     expect(daysUntil(undefined, '2026-12-22')).toBeNull();
   });
+});
+
+describe('decisionLabel (issue #549)', () => {
+  const today = '2027-01-10';
+  it('counts to the notice-based decide-by day when there is one, else to the end date', () => {
+    expect(decisionLabel({ decideBy: '2027-03-31', endDate: '2027-06-30', expired: false }, today)).toBe('80 days to decide');
+    expect(decisionLabel({ decideBy: '', endDate: '2027-01-11', expired: false }, today)).toBe('1 day to the end date');
+  });
+  it('says when the decision is overdue, and nothing once the renewal has ended', () => {
+    expect(decisionLabel({ decideBy: '2027-01-01', endDate: '2027-03-31', expired: false }, today)).toBe('Decision 9 days overdue');
+    expect(decisionLabel({ decideBy: '', endDate: '2027-01-01', expired: false }, today)).toBeNull();
+    expect(decisionLabel({ decideBy: '', endDate: '2027-03-31', expired: true }, today)).toBeNull();
+  });
+});
+
+describe('pounds', () => {
+  it('shows whole pounds', () => expect(pounds(12345.67)).toBe('£12,346'));
 });

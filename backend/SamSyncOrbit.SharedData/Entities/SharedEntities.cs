@@ -285,6 +285,10 @@ public sealed class SharedAccountRenewal
     public Guid? ToldByUserId { get; set; }
     public string? Answer { get; set; }
     public DateOnly? AnsweredOn { get; set; }
+    /// <summary>db/130 (issue #549): what the renewal is worth in pounds, or null when nobody has said.</summary>
+    public decimal? RenewalValue { get; set; }
+    /// <summary>db/130: the decide-by day the "Renewal Decision Due" rule last reminded about. Set by the engine only.</summary>
+    public DateOnly? DecisionRemindedFor { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public Guid? CreatedByUserId { get; set; }
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;

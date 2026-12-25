@@ -151,6 +151,9 @@ public static class AccountFieldOptions
         if (!string.IsNullOrEmpty(renewal.Answer)) Check(errors, nameof(AccountRenewal.Answer), renewal.Answer, null, RenewalAnswers);
         if (!string.IsNullOrEmpty(renewal.ServiceId) && renewal.ServiceId != existing?.ServiceId && services?.Contains(renewal.ServiceId) != true)
             errors[nameof(AccountRenewal.ServiceId)] = ["ServiceId must be one of the services set up in ORBIT."];
+        // numeric(12,2) in db/130
+        if (renewal.RenewalValue is < 0 or >= 10_000_000_000m || renewal.RenewalValue is decimal v && decimal.Round(v, 2) != v)
+            errors[nameof(AccountRenewal.RenewalValue)] = ["RenewalValue must be between 0 and 9,999,999,999.99, in pounds and pence."];
         return errors;
     }
 

@@ -484,6 +484,7 @@ export const AccountDetailPage: React.FC = () => {
 
       {tab === 'renewals' && (
         <AccountRenewalsTab
+          accountId={sourceAccount.id}
           renewals={myRenewals}
           products={myProducts}
           canWrite={canWrite}

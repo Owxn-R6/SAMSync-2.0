@@ -206,6 +206,29 @@ public static class AutomationBootstrap
                 CreatedByEmail = "system@samsync",
                 CreatedAt = now,
                 UpdatedAt = now
+            },
+            new PlatformAutomationRule
+            {
+                Id = Guid.NewGuid(),
+                Name = "Renewal Decision Due",
+                Description = "Reminds in the app when a customer must decide about a renewal within the months set here (6 to start with): the renewal's owner, else all Leads. The decide-by day is from the service's notice, or the end date when none is recorded. Once per decide-by day; skips renewals already answered, renewed or lost. Off until an admin turns it on.",
+                TargetApp = "samsync",
+                JobKey = RenewalDecisions.JobKey,
+                TriggerType = "Schedule",
+                ScheduleIntervalMinutes = 1440,
+                // Every day at 07:00 UK
+                ScheduleCron = "0 7 * * *",
+                ConditionsJson = JsonSerializer.Serialize(new RenewalDecisionSettings(), JsonOptions),
+                ActionsJson = JsonSerializer.Serialize(new object[]
+                {
+                    new { type = "notify", label = "Remind the renewal's owner, else the Leads", deepLinkUrl = "/accounts" }
+                }, JsonOptions),
+                // Issue #549: a template to turn on, not a change in what everyone gets
+                IsEnabled = false,
+                IsBuiltIn = true,
+                CreatedByEmail = "system@samsync",
+                CreatedAt = now,
+                UpdatedAt = now
             }
         };
 

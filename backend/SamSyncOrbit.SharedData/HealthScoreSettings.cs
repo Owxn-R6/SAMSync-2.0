@@ -5,7 +5,7 @@ namespace SamSyncOrbit.SharedData;
 /// <summary>
 /// Issue #172: when each of an account's warning signs shows, stored as one JSON row in shared.app_settings
 /// (key <see cref="Key"/>, named when these made a score). Admins change them in the admin console; SAMSync's API reads them.
-/// A missing or unreadable row means these defaults. Nothing here is a score: the one health score is ORBIT's
+/// It also holds the renewal forecast's weight per ORBIT band (issue #549). A missing or unreadable row means these defaults. Nothing here is a score: the one health score is ORBIT's
 /// (orbit/src/Orbit.Core/TechHealth.cs). Weights and colour cut-offs saved before that are ignored.
 /// </summary>
 public sealed record HealthScoreSettings
@@ -30,6 +30,22 @@ public sealed record HealthScoreSettings
     public int ChampionQuietDays { get; init; } = 90;
     /// <summary>ORBIT's score this many points or more down on last week fires.</summary>
     public int ScoreDropPoints { get; init; } = 5;
+
+    // Issue #549: the renewal forecast counts this % of a renewal's value, by ORBIT's band for the customer. Sync never bands anyone itself
+    public int RenewalWeightGreen { get; init; } = 95;
+    public int RenewalWeightAmber { get; init; } = 75;
+    public int RenewalWeightRed { get; init; } = 40;
+    /// <summary>ORBIT has no band for the customer yet.</summary>
+    public int RenewalWeightUnknown { get; init; } = 75;
+
+    /// <summary>The weight for one of ORBIT's bands (green, amber, red; anything else is unknown), from 0 to 1.</summary>
+    public decimal RenewalWeight(string? band) => (band switch
+    {
+        "green" => RenewalWeightGreen,
+        "amber" => RenewalWeightAmber,
+        "red" => RenewalWeightRed,
+        _ => RenewalWeightUnknown,
+    }) / 100m;
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -58,6 +74,8 @@ public sealed record HealthScoreSettings
         if (SpikeMinCases is < 1 or > 100) return "The spike minimum must be between 1 and 100 cases.";
         if (RepeatHotCount is < 1 or > 20) return "The repeat HOT count must be between 1 and 20.";
         if (ScoreDropPoints is < 1 or > 100) return "The score drop must be between 1 and 100 points.";
+        int[] weights = [RenewalWeightGreen, RenewalWeightAmber, RenewalWeightRed, RenewalWeightUnknown];
+        if (weights.Any(w => w is < 0 or > 100)) return "Renewal forecast weights must be between 0 and 100%.";
         return null;
     }
 }

@@ -52,6 +52,7 @@ public sealed partial class PostgresSamSyncRepository
             ToldOn = r.ToldOn?.ToString("yyyy-MM-dd") ?? string.Empty,
             Answer = r.Answer ?? string.Empty,
             AnsweredOn = r.AnsweredOn?.ToString("yyyy-MM-dd") ?? string.Empty,
+            RenewalValue = r.RenewalValue,
             DecideBy = r.ServiceId is Guid sid && services.TryGetValue(sid, out var bought) ? CalendarScheduleCalculator.DecideBy(r.EndDate, bought)?.ToString("yyyy-MM-dd") ?? string.Empty : string.Empty,
             ProductAllocations = renewalProducts[r.Id].Where(rp => rp.LicenseCount is not null)
                 .Select(rp => new RenewalProductAllocation { ProductId = rp.AccountProductId.ToString(), LicenseCount = rp.LicenseCount!.Value }).ToList()
@@ -96,6 +97,7 @@ public sealed partial class PostgresSamSyncRepository
             NextAction = string.IsNullOrWhiteSpace(renewal.NextAction) ? null : renewal.NextAction.Trim(),
             NextActionDue = DateOnly.TryParseExact(renewal.NextActionDue, "yyyy-MM-dd", out var due) ? due : null,
             Outcome = string.IsNullOrEmpty(renewal.Outcome) ? "Open" : renewal.Outcome,
+            RenewalValue = renewal.RenewalValue,
             CreatedAt = now,
             CreatedByUserId = actor?.Id,
             UpdatedAt = now,
@@ -136,7 +138,8 @@ public sealed partial class PostgresSamSyncRepository
         entity.IsNoticeServed = updated.NoticeServed;
         entity.Note = updated.Note;
         var now = DateTimeOffset.UtcNow;
-        var before = new { entity.OwnerUserId, entity.NextAction, entity.NextActionDue, entity.Outcome, entity.ServiceId, entity.ToldOn, entity.Answer };
+        var before = new { entity.OwnerUserId, entity.NextAction, entity.NextActionDue, entity.Outcome, entity.ServiceId, entity.ToldOn, entity.Answer, entity.RenewalValue };
+        entity.RenewalValue = updated.RenewalValue;
         entity.OwnerUserId = Guid.TryParse(updated.OwnerUserId, out var owner) ? owner : null;
         entity.NextAction = string.IsNullOrWhiteSpace(updated.NextAction) ? null : updated.NextAction.Trim();
         entity.NextActionDue = DateOnly.TryParseExact(updated.NextActionDue, "yyyy-MM-dd", out var due) ? due : null;
@@ -146,8 +149,8 @@ public sealed partial class PostgresSamSyncRepository
         SetAnswer(entity, updated, actor);
         entity.UpdatedAt = now;
         entity.UpdatedByUserId = actor?.Id;
-        var after = new { entity.OwnerUserId, entity.NextAction, entity.NextActionDue, entity.Outcome, entity.ServiceId, entity.ToldOn, entity.Answer };
-        // Issue #136: ownership, follow-up and outcome changes are audited.
+        var after = new { entity.OwnerUserId, entity.NextAction, entity.NextActionDue, entity.Outcome, entity.ServiceId, entity.ToldOn, entity.Answer, entity.RenewalValue };
+        // Issue #136: ownership, follow-up and outcome changes are audited; #549: and the value.
         if (!before.Equals(after))
             AddAuditLog(actor?.Id, actorEmail, "RenewalFollowUpChanged", "shared", "account_renewals", entity.Id, new { from = before, to = after }, now);
         await SetRenewalProductsAsync(renewalId, updated, ct);

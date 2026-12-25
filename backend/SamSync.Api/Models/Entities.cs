@@ -147,6 +147,11 @@ public sealed class AccountRenewal
     public string? AnsweredOn { get; set; }
     /// <summary>The last day they can decide, from their service's notice, or empty. Read-only.</summary>
     public string DecideBy { get; set; } = string.Empty;
+    /// <summary>Issue #549: what the renewal is worth in pounds, or null when nobody has said. Only finance roles see or change it.</summary>
+    public decimal? RenewalValue { get; set; }
+
+    /// <summary>A copy without the value, for someone who may not see it. The lists are shared, not copied: nobody changes them.</summary>
+    public AccountRenewal WithoutValue() { var copy = (AccountRenewal)MemberwiseClone(); copy.RenewalValue = null; return copy; }
 
     // Both lists remember whether they were sent: on an edit, a missing or null list means "leave as saved".
     private List<string>? _applicableProductIds;
