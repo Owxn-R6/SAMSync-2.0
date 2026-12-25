@@ -21,8 +21,9 @@ export async function expectAccessible(page, include) {
   await expect(page.locator('html')).toHaveAttribute('data-theme', /dark|light/);
   let axe = new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
-    // No preload: it fetches the font stylesheet, which the Content Security Policy blocks and logs as an error
-    .options({ preload: false });
+    // No preload: it fetches the font stylesheet, which the Content Security Policy blocks and logs as an error.
+    // No frames: the only ones are sandboxed document previews, which refuse axe's script (and are not the app's own UI).
+    .options({ preload: false, iframes: false });
   if (include) axe = axe.include(include);
   const { violations } = await axe.analyze();
   const bad = violations
