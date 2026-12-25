@@ -13,7 +13,7 @@ for (const theme of themes) {
         await page.goto('/');
         await page.getByRole('link', { name: link, exact: true }).click();
         // The title changes once the new page has rendered
-        await expect(page).toHaveTitle(`${link} — Platform Admin Console`);
+        await expect(page).toHaveTitle(`${link} â€” Platform Admin Console`);
         await expect(h1(page)).toBeVisible();
         await watch();
         await expectAccessible(page);
