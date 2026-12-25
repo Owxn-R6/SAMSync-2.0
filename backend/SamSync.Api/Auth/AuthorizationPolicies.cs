@@ -27,6 +27,10 @@ public static class AuthorizationPolicies
     public const string TasksRead = "TasksRead";
     public const string TasksWrite = "TasksWrite";
     public const string TasksDelete = "TasksDelete";
+    /// <summary>Issue #552: remove a time entry (one's own; anyone's for Admin and Lead, checked in the controller). TasksWrite without CJT, who never delete.</summary>
+    public const string TimeEntriesDelete = "TimeEntriesDelete";
+    /// <summary>Issue #552: set or remove an account's contracted hours. Admin and Lead, people only.</summary>
+    public const string ContractHoursManage = "ContractHoursManage";
 
     public const string DocumentsRead = "DocumentsRead";
     public const string DocumentsWrite = "DocumentsWrite";
@@ -161,6 +165,10 @@ public static class AuthorizationPolicies
         RequireRoleOrScope(options, TasksRead, Roles.All, "tasks:read");
         RequireRoleOrScope(options, TasksWrite, [Roles.Admin, Roles.Lead, Roles.Consultant, Roles.Cjt], "tasks:write");
         RequireRoleOrScope(options, TasksDelete, [Roles.Admin, Roles.Lead], "tasks:delete");
+        RequireRoleOrScope(options, TimeEntriesDelete, [Roles.Admin, Roles.Lead, Roles.Consultant], "tasks:write");
+        options.AddPolicy(ContractHoursManage, p => p.RequireAssertion(ctx =>
+            !ctx.User.HasClaim(ApiClientAuthService.AuthTypeClaim, ApiClientAuthService.AuthTypeApiClient)
+            && (ctx.User.IsInRole(Roles.Admin) || ctx.User.IsInRole(Roles.Lead))));
 
         RequireRoleOrScope(options, DocumentsRead, Roles.All, "documents:read");
         RequireRoleOrScope(options, DocumentsWrite, [Roles.Admin, Roles.Lead, Roles.Consultant, Roles.Cjt], "documents:write");

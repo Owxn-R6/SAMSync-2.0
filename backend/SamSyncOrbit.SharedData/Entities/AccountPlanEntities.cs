@@ -75,3 +75,34 @@ public sealed class SamAccountSaving
     public Guid? UpdatedByUserId { get; set; }
     public DateTimeOffset? ArchivedAt { get; set; }
 }
+
+/// <summary>Issue #552 (db/134): the hours an account bought, HoursPerPeriod every PeriodMonths months counted from PeriodStart.
+/// AlertedPeriod is the start of the period the "Contract Hours Running Low" rule last alerted about.</summary>
+public sealed class SamContractHours
+{
+    public Guid AccountId { get; set; }
+    public decimal HoursPerPeriod { get; set; }
+    public int PeriodMonths { get; set; }
+    public DateOnly PeriodStart { get; set; }
+    public DateOnly? AlertedPeriod { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public Guid? UpdatedByUserId { get; set; }
+}
+
+/// <summary>Issue #552 (db/134): hours a person spent for an account on a day, optionally on one of its consultancy projects or tasks.</summary>
+public sealed class SamTimeEntry
+{
+    public Guid Id { get; set; }
+    public Guid AccountId { get; set; }
+    public Guid UserId { get; set; }
+    public DateOnly EntryDate { get; set; }
+    public decimal Hours { get; set; }
+    public string? Note { get; set; }
+    public Guid? ProjectId { get; set; }
+    public Guid? TaskId { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public Guid? UpdatedByUserId { get; set; }
+    public DateTimeOffset? ArchivedAt { get; set; }
+}

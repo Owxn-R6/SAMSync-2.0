@@ -252,6 +252,29 @@ public static class AutomationBootstrap
                 CreatedByEmail = "system@samsync",
                 CreatedAt = now,
                 UpdatedAt = now
+            },
+            new PlatformAutomationRule
+            {
+                Id = Guid.NewGuid(),
+                Name = "Contract Hours Running Low",
+                Description = "Tells the account's owner (the Leads when it has none) when less than the percent set here (20 to start with) of the contract's hours for this period is left. Once per period. Off until an admin turns it on.",
+                TargetApp = "samsync",
+                JobKey = ContractHoursAlerts.JobKey,
+                TriggerType = "Schedule",
+                ScheduleIntervalMinutes = 1440,
+                // Every day at 07:00 UK
+                ScheduleCron = "0 7 * * *",
+                ConditionsJson = JsonSerializer.Serialize(new ContractHoursAlertSettings(), JsonOptions),
+                ActionsJson = JsonSerializer.Serialize(new object[]
+                {
+                    new { type = "notify", label = "Tell the account's owner, else the Leads", deepLinkUrl = "/accounts" }
+                }, JsonOptions),
+                // Issue #552: a template to turn on, not a change in what everyone gets
+                IsEnabled = false,
+                IsBuiltIn = true,
+                CreatedByEmail = "system@samsync",
+                CreatedAt = now,
+                UpdatedAt = now
             }
         };
 

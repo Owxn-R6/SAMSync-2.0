@@ -30,6 +30,8 @@ const data = {
 vi.mock('../context/SamSyncDataContext', () => ({ useSamSyncData: () => data, useRecordNotes: () => {} }));
 vi.mock('../auth/RoleContext', () => ({ useRole: () => ({ role: 'Admin', can: () => true }) }));
 vi.mock('../context/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined }) }));
+// Issue #552: tested on its own (ContractHoursCard.test.tsx); this page's apiJson answers [] to everything
+vi.mock('../components/ContractHoursCard', () => ({ ContractHoursCard: () => null }));
 vi.mock('../api/client', async (orig) => ({
   ...(await orig()),
   apiJson: async () => [],
