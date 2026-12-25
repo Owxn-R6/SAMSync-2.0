@@ -19,7 +19,8 @@ export function useRenewalForecast(accountId?: string): RenewalForecastSummary |
     let live = true;
     const query = accountId ? `?accountId=${encodeURIComponent(accountId)}` : '';
     fetchWithFallback<RenewalForecastSummary | null>(`/renewals/forecast${query}`, role, null)
-      .then((res) => live && setForecast(res.data))
+      // Anything without rows (an old API, a stand-in) shows nothing rather than breaking the page
+      .then((res) => live && setForecast(Array.isArray(res.data?.rows) ? res.data : null))
       .catch(() => live && setForecast(null)); // the rest of the page still works
     return () => {
       live = false;
