@@ -186,6 +186,26 @@ public sealed class DataModeApiTests(WebApplicationFactory<Program> factory) : I
         Assert.Equal(1, await live.AuditLogs.CountAsync(a => a.Action == "ProjectTemplatesChanged"));
     }
 
+    // Issue #551: playbooks are an admin-only settings row like the project templates
+    [Fact]
+    public async Task Only_admins_change_playbooks_and_each_task_needs_a_known_person()
+    {
+        var lead = Client(withDemo: false, role: "Lead");
+        Assert.Equal(HttpStatusCode.Forbidden, (await lead.PutAsJsonAsync("/api/playbooks", Array.Empty<object>())).StatusCode);
+
+        var client = Client(withDemo: false);
+        Assert.Empty((await client.GetFromJsonAsync<JsonObject>("/api/playbooks"))!["items"]!.AsArray());
+        var atRisk = new Playbook(Guid.NewGuid(), "At-risk", [new("Call the customer", 0, "SamSupport"), new("Review with the CJT", 7, "CjtContact")]);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync("/api/playbooks", new[] { atRisk with { Tasks = [new("Who?", 1, "Owner")] } })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync("/api/playbooks", new[] { atRisk with { Tasks = [new("Late", 400, "SamSupport")] } })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync("/api/playbooks", new[] { atRisk with { Tasks = [] } })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.PutAsJsonAsync("/api/playbooks", new[] { atRisk })).StatusCode);
+
+        await using var live = Db(_liveName);
+        Assert.Equal("CjtContact", Assert.Single(Playbook.Parse((await live.AppSettings.SingleAsync(s => s.Key == Playbook.Key)).Value)).Tasks[1].AssignTo);
+        Assert.Equal(1, await live.AuditLogs.CountAsync(a => a.Action == "PlaybooksChanged"));
+    }
+
     private sealed class RoleAuthHandler(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder)
         : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
     {

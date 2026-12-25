@@ -5,6 +5,7 @@ import { HealthScoreCard } from '../components/HealthScoreCard';
 import { OptionListsCard } from '../components/OptionListsCard';
 import { SlaPoliciesCard } from '../components/SlaPoliciesCard';
 import { ProjectTemplatesCard } from '../components/ProjectTemplatesCard';
+import { PlaybooksCard } from '../components/PlaybooksCard';
 import { AccountManagersCard } from '../components/AccountManagersCard';
 
 export const SettingsPage: React.FC = () => (
@@ -20,6 +21,7 @@ export const SettingsPage: React.FC = () => (
     <HealthScoreCard />
     <SlaPoliciesCard />
     <ProjectTemplatesCard />
+    <PlaybooksCard />
     <OptionListsCard />
     <AccountManagersCard />
   </div>

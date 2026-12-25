@@ -10,7 +10,7 @@ using SamSyncOrbit.SharedData.Entities;
 namespace Admin.Api.Controllers;
 
 /// <summary>
-/// Issue #547: the SLA policies a managed service contract can pick, and the consultancy project templates. Each list is one
+/// Issue #547: the SLA policies a managed service contract can pick, and the consultancy project templates (and #551 playbooks). Each list is one
 /// shared.app_settings row in the live database, which Sync reads in both data modes. Admins only; every change is audited.
 /// </summary>
 [ApiController]
@@ -34,6 +34,14 @@ public sealed class ContractSettingsController(IServiceProvider services) : Cont
     [HttpPut("project-templates")]
     public Task<IActionResult> SetProjectTemplates([FromBody] List<ProjectTemplate>? payload, CancellationToken ct)
         => SetAsync(ProjectTemplate.Key, payload, ProjectTemplate.Validate, "ProjectTemplatesChanged", ct);
+
+    /// <summary>Issue #551: the playbooks started on an account by hand or by a rule's "start_playbook" action.</summary>
+    [HttpGet("playbooks")]
+    public Task<IActionResult> GetPlaybooks(CancellationToken ct) => GetAsync(Playbook.Key, Playbook.Parse, null, ct);
+
+    [HttpPut("playbooks")]
+    public Task<IActionResult> SetPlaybooks([FromBody] List<Playbook>? payload, CancellationToken ct)
+        => SetAsync(Playbook.Key, payload, Playbook.Validate, "PlaybooksChanged", ct);
 
     private async Task<IActionResult> GetAsync<T>(string key, Func<string?, IReadOnlyList<T>> parse, object? defaults, CancellationToken ct)
     {

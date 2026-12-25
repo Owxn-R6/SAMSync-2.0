@@ -16,6 +16,7 @@ vi.mock('../api/adminApi', () => ({ adminApi: api }));
 
 const { SlaPoliciesCard } = await import('./SlaPoliciesCard');
 const { ProjectTemplatesCard } = await import('./ProjectTemplatesCard');
+const { PlaybooksCard } = await import('./PlaybooksCard');
 
 const setValue = (input: HTMLInputElement, value: string) => {
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
@@ -57,6 +58,30 @@ describe('contract settings cards (issue #547)', () => {
         tasks: [
           { name: 'Kick-off', estimatedHours: 4, dueDays: 0 },
           { name: 'Report', estimatedHours: 4, dueDays: 10 },
+        ],
+      }),
+    ]);
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  it('builds a playbook of tasks with due days and who each goes to (issue #551)', async () => {
+    const container = document.body.appendChild(document.createElement('div'));
+    const root = createRoot(container);
+    await act(async () => root.render(<PlaybooksCard />));
+    await act(async () => button(container, 'Add playbook').click());
+    await act(async () => setValue(container.querySelector('[aria-label="Playbook name"]')!, ' At-risk '));
+    await act(async () => setValue(container.querySelector('[aria-label="Task 1 name"]')!, 'Call the customer'));
+    await act(async () => button(container, 'Add task').click());
+    await act(async () => setValue(container.querySelector('[aria-label="Task 2 name"]')!, 'Review'));
+    await act(async () => setValue(container.querySelector('[aria-label="Task 2 due days"]')!, '7'));
+    await act(async () => button(container, 'Save').click());
+    expect(api.put).toHaveBeenCalledWith('/api/playbooks', [
+      expect.objectContaining({
+        name: 'At-risk',
+        tasks: [
+          { name: 'Call the customer', dueDays: 0, assignTo: 'SamSupport' },
+          { name: 'Review', dueDays: 7, assignTo: 'SamSupport' },
         ],
       }),
     ]);

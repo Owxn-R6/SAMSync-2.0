@@ -13,6 +13,7 @@ public sealed partial class PlatformDbContext
     public DbSet<SamProblemSuggestion> ProblemSuggestions => Set<SamProblemSuggestion>();
     public DbSet<SamAccountPlan> AccountPlans => Set<SamAccountPlan>();
     public DbSet<SamAccountPlanItem> AccountPlanItems => Set<SamAccountPlanItem>();
+    public DbSet<SamAccountPlaybook> AccountPlaybooks => Set<SamAccountPlaybook>();
     public DbSet<SamLookupItem> LookupCatalog => Set<SamLookupItem>();
     public DbSet<SamAccountProfile> AccountProfiles => Set<SamAccountProfile>();
     public DbSet<SamHotCustomerPeriod> HotCustomerPeriods => Set<SamHotCustomerPeriod>();
@@ -45,6 +46,13 @@ public sealed partial class PlatformDbContext
         {
             e.ToTable("account_plan_items", "samsync");
             e.HasKey(x => x.Id);
+        });
+
+        modelBuilder.Entity<SamAccountPlaybook>(e =>
+        {
+            e.ToTable("account_playbooks", "samsync");
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.AccountId, x.PlaybookId }).IsUnique().HasFilter("closed_at IS NULL").HasDatabaseName("ux_account_playbooks_open");
         });
 
         modelBuilder.Entity<SamProblem>(e =>
@@ -107,6 +115,8 @@ public sealed partial class PlatformDbContext
         {
             e.ToTable("consultancy_tasks", "samsync");
             e.HasKey(x => x.Id);
+            // Declared so EF inserts a playbook run before its tasks (FK in db/131)
+            e.HasOne<SamAccountPlaybook>().WithMany().HasForeignKey(x => x.PlaybookRunId).OnDelete(DeleteBehavior.SetNull);
         });
 
         modelBuilder.Entity<SamDocumentEntity>(e =>

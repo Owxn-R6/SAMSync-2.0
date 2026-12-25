@@ -179,9 +179,14 @@ public static class Escalations
     /// <summary>SAM Support owns the customer: the list entry (matched to a user by name), else the older user id.</summary>
     public static (Guid? Id, string? Name) OwnerOf(
         Entities.SamAccountProfile p, IReadOnlyDictionary<Guid, string> lookups, IReadOnlyDictionary<Guid, string> users)
+        => PersonOf(p.SamSupportLookupId, p.SamSupportUserId, lookups, users);
+
+    /// <summary>One of the account's people fields: the list entry (matched to a user by name), else the older user id.</summary>
+    public static (Guid? Id, string? Name) PersonOf(
+        Guid? lookupId, Guid? userId, IReadOnlyDictionary<Guid, string> lookups, IReadOnlyDictionary<Guid, string> users)
     {
-        var name = p.SamSupportLookupId is { } l && lookups.TryGetValue(l, out var n) ? n : null;
-        var id = name is null ? p.SamSupportUserId
+        var name = lookupId is { } l && lookups.TryGetValue(l, out var n) ? n : null;
+        var id = name is null ? userId
             : users.Where(u => Plain(u.Value) == Plain(name)).Select(u => (Guid?)u.Key).FirstOrDefault();
         return (id, name);
     }

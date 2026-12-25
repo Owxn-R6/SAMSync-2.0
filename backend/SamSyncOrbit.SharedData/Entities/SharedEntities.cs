@@ -590,6 +590,8 @@ public sealed class SamConsultancyTask
     public Guid Id { get; set; }
     public Guid? ProjectId { get; set; }
     public Guid? DocumentId { get; set; }
+    /// <summary>Issue #551 (db/131): the playbook run that made the task, if any.</summary>
+    public Guid? PlaybookRunId { get; set; }
     public Guid? AssignedUserId { get; set; }
     public string TaskName { get; set; } = string.Empty;
     public string StatusCode { get; set; } = "New";

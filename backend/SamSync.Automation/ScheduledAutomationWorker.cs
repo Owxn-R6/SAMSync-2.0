@@ -811,7 +811,7 @@ public sealed partial class ScheduledAutomationWorker(
                         actionResults.Add(new { type, result });
                         break;
                     }
-                    case "create_task" or "set_field" or "add_note" or "escalate" or "flag_hot" or "servicenow_case":
+                    case "create_task" or "set_field" or "add_note" or "escalate" or "flag_hot" or "servicenow_case" or "start_playbook":
                     {
                         var (result, notified) = await RuleActions.RunAsync(db, bus, rule, actionEl, subject, dryRun: false, ct);
                         publishedNotification |= notified;
