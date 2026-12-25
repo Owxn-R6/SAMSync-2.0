@@ -63,8 +63,8 @@ function soTxt(c, s = soNow(c), say = (t) => t) {
   if (!s) return ''; const not = soNot(s);
   return ['WHAT WAS AGREED', s.ref || s.name, ...soRows(c).map((r) => `- ${r.t}: ${r.extra ? 'not in the SOW' : r.blind || r.con ? 'agreed' : `${r.want} agreed, ${r.have} there now`}. ${r.w}.${r.y ? ` ${r.y}.` : ''}`), ...(not.length ? [`Not included: ${not.join(', ')}.`] : []), '', 'WHO AGREED IT, AND WHEN', ...soPast(c).map(([d, t, y, who]) => `- ${soDay(d)}: ${t}.${y ? ` ${y}.` : ''}${who ? ` Agreed by ${who}.` : ''}`)].map((l) => (l ? say(l) || null : l)).filter((l) => l != null).join('\n');
 }
-// For "What's stopping them": what was agreed and never set up, with the reason that was written down at the time
-function soStop(c) { const l = soRows(c).filter((r) => r.miss && r.con); return l.length ? [['a', `${plural(l.length, 'connector')} agreed, not set up`, l.slice(0, 2).map((r) => `${E(r.t)}${r.y ? `: ${E(r.y)}` : ''}`).join('. ') + (l.length > 2 ? `. And ${l.length - 2} more` : '')]] : []; }
+// For "What's stopping them": what was agreed and never set up, with the reason that was written down at the time. It looks in every SOW they've signed, not only the one showing
+function soStop(c) { const l = (soList(c) || []).flatMap((s) => soRows(c, s)).filter((r, i, a) => r.miss && r.con && a.findIndex((v) => v.miss && v.con && soKey(v.t) === soKey(r.t)) === i); return l.length ? [['a', `${plural(l.length, 'connector')} agreed, not set up`, l.slice(0, 2).map((r) => `${E(r.t)}${r.y ? `: ${E(r.y)}` : ''}`).join('. ') + (l.length > 2 ? `. And ${l.length - 2} more` : '')]] : []; }
 
 document.addEventListener('click', async (e) => {
   const at = e.target.closest('[data-soat]'), b = e.target.closest('[data-socopy]'), c = (at || b) && find(S.cust); if (!c) return;

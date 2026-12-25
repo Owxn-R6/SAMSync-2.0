@@ -41,5 +41,6 @@ const rows = (c) => run('soRows(c0)', c).map((r) => [r.t, r.want, r.have, r.w]);
   eq(run('((t) => [t.v, t.s])(soTile(c0))', bare), ['None', 'No SOW in Sync']); assert(run('soBox(c0)', bare).includes('No SOW in Sync for Alpha')); eq(run('soStop(c0)', bare), []);
   const two = cust([one, sow('p2', 'SOW-2', signed('2026-06-01'), L('Agreed', 'Connector', 'Jira', { on: '2026-06-01' })), sow('p3', 'Not signed', L('Agreed', 'Connector', 'Ghost'))]);
   eq(run('soList(c0)', two).map((s) => s.ref), ['SOW-2', 'SOW-1'], 'newest first, and only signed ones'); eq(rows(two), [['Jira', 'Yes', 'Yes', 'Done']], 'what is in their other SOW is not an extra in this one'); assert(run('soBox(c0)', two).includes('data-soat="p1"'));
+  assert(/^1 connector agreed/.test(run('soStop(c0)', two)[0][1]), 'and what an older SOW is still waiting for is still stopping them');
 }
 console.log('SOW checks passed');
