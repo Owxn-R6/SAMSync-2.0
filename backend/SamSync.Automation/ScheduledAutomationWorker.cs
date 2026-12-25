@@ -292,44 +292,64 @@ public sealed partial class ScheduledAutomationWorker(
     }
 
     /// <summary>
-    /// Issue #179: tells the owner once per due date that a QBR or plan review is overdue. Sent to the owner by id only, never
-    /// to a role, so a plan with no owner reminds nobody (it still shows on the Accounts filter).
+    /// Issue #179, once per due date each:
+    ///   - QBR due (owner decision): in the app, <see cref="AccountPlans.QbrReminderDays"/> days before the due date (or at once if
+    ///     that has passed), to the plan's QBR owner, else the account's SAM Support person, else all Leads.
+    ///   - Plan item review overdue: to the item's owner only; an item with no owner reminds nobody.
     /// </summary>
     private static async Task<(object Summary, bool PublishedNotification)> RunAccountPlanRemindersAsync(PlatformDbContext db, IMessageBus bus, CancellationToken ct)
     {
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
-        var overdue = (await AccountPlans.OverdueAsync(db, today, null, ct)).Where(o => o.OwnerUserId != null).ToList();
-        var accountIds = overdue.Where(o => o.ItemId is null).Select(o => o.AccountId).ToList();
+        var qbrs = await AccountPlans.QbrsDueByAsync(db, today.AddDays(AccountPlans.QbrReminderDays), today, null, ct);
+        var reviews = (await AccountPlans.OverdueAsync(db, today, null, ct)).Where(o => o.ItemId != null && o.OwnerUserId != null).ToList();
+
+        var accountIds = qbrs.Select(o => o.AccountId).ToList();
         var plans = await db.AccountPlans.Where(p => accountIds.Contains(p.AccountId)).ToDictionaryAsync(p => p.AccountId, ct);
-        var itemIds = overdue.Select(o => o.ItemId).OfType<Guid>().ToList();
+        var samSupport = await db.AccountProfiles.AsNoTracking().Where(p => accountIds.Contains(p.AccountId) && p.SamSupportUserId != null)
+            .ToDictionaryAsync(p => p.AccountId, p => p.SamSupportUserId!.Value, ct);
+        var active = (await db.Users.AsNoTracking().Where(u => u.IsActive && u.ArchivedAt == null).Select(u => u.Id).ToListAsync(ct)).ToHashSet();
+        var itemIds = reviews.Select(o => o.ItemId!.Value).ToList();
         var items = await db.AccountPlanItems.Where(i => itemIds.Contains(i.Id)).ToDictionaryAsync(i => i.Id, ct);
         var sent = 0;
-        foreach (var o in overdue)
+
+        foreach (var q in qbrs)
         {
-            if (o.ItemId is Guid itemId)
-            {
-                if (items[itemId].RemindedDue == o.DueDate) continue;
-                items[itemId].RemindedDue = o.DueDate;
-            }
-            else
-            {
-                if (plans[o.AccountId].QbrRemindedDue == o.DueDate) continue;
-                plans[o.AccountId].QbrRemindedDue = o.DueDate;
-            }
+            var plan = plans[q.AccountId];
+            if (plan.QbrRemindedDue == q.DueDate) continue;
+            plan.QbrRemindedDue = q.DueDate;
+            Guid? person = q.OwnerUserId is Guid o && active.Contains(o) ? o
+                : samSupport.TryGetValue(q.AccountId, out var s) && active.Contains(s) ? s : null;
             // Issue #28: publishing saves, so the reminder and the note that it was sent are written together
-            await bus.PublishAsync("samsync", "samsync.account_plan.overdue", new
+            await bus.PublishAsync("samsync", "samsync.account_plan.qbr_due", new
             {
-                recipientUserId = o.OwnerUserId,
-                accountId = o.AccountId,
-                title = o.ItemId is null ? $"QBR overdue: {o.AccountName}" : $"{o.Kind} review overdue: {o.AccountName}",
-                message = o.ItemId is null
-                    ? $"The QBR for {o.AccountName} was due on {o.DueDate:d MMM yyyy}."
-                    : $"\"{o.Title}\" on {o.AccountName}'s account plan was due for review on {o.DueDate:d MMM yyyy}.",
-                deepLinkUrl = $"/accounts/{o.AccountId}?tab=plan",
+                recipientUserId = person,
+                // Nobody to name: all Leads (the notify engine also falls back to them if the person has gone by delivery)
+                recipientRoles = new[] { "Lead" },
+                channels = new[] { "in_app" },
+                accountId = q.AccountId,
+                title = q.DueDate < today ? $"QBR overdue: {q.AccountName}" : $"QBR due: {q.AccountName}",
+                message = $"The QBR for {q.AccountName} is due on {q.DueDate:d MMM yyyy}.",
+                deepLinkUrl = $"/accounts/{q.AccountId}?tab=plan",
             }, ct: ct);
             sent++;
         }
-        return (new { overdue = overdue.Count, sent }, sent > 0);
+
+        foreach (var r in reviews)
+        {
+            var item = items[r.ItemId!.Value];
+            if (item.RemindedDue == r.DueDate) continue;
+            item.RemindedDue = r.DueDate;
+            await bus.PublishAsync("samsync", "samsync.account_plan.overdue", new
+            {
+                recipientUserId = r.OwnerUserId,
+                accountId = r.AccountId,
+                title = $"{r.Kind} review overdue: {r.AccountName}",
+                message = $"\"{r.Title}\" on {r.AccountName}'s account plan was due for review on {r.DueDate:d MMM yyyy}.",
+                deepLinkUrl = $"/accounts/{r.AccountId}?tab=plan",
+            }, ct: ct);
+            sent++;
+        }
+        return (new { qbrs = qbrs.Count, reviews = reviews.Count, sent }, sent > 0);
     }
 
     private async Task<(object Summary, bool PublishedNotification)> ExecuteBuiltInHandlerAsync(

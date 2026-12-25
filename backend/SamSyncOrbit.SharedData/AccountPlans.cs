@@ -13,6 +13,9 @@ public static class AccountPlans
     public const string JobKey = "account_plans.reminders";
     public const string Qbr = "QBR";
 
+    /// <summary>Owner decision: the QBR reminder goes this many days before the due date.</summary>
+    public const int QbrReminderDays = 14;
+
     /// <summary>How ORBIT titles the review packs it files in shared.document_snapshots (the customer name then this, OrbitStore.cs).</summary>
     public const string ReviewPackTitleEnd = ": technical health review";
 
@@ -44,20 +47,27 @@ public static class AccountPlans
         return last;
     }
 
+    /// <summary>QBRs on active accounts due on or before <paramref name="dueBy"/> (overdue ones included); one owner's when given.</summary>
+    public static async Task<List<Overdue>> QbrsDueByAsync(PlatformDbContext db, DateOnly dueBy, DateOnly today, Guid? ownerUserId, CancellationToken ct)
+    {
+        var plans = await (from p in db.AccountPlans.AsNoTracking()
+                           join a in db.Accounts on p.AccountId equals a.Id
+                           where a.ArchivedAt == null && a.RetiredAt == null
+                               && p.QbrCadenceMonths != null && (ownerUserId == null || p.QbrOwnerUserId == ownerUserId)
+                           select new { Plan = p, a.Name }).ToListAsync(ct);
+        var last = await LastQbrsAsync(db, plans.Select(p => p.Plan.AccountId).ToList(), today, ct);
+        return plans
+            .Select(p => new { p, Due = NextQbrDue(last.TryGetValue(p.Plan.AccountId, out var d) ? d : null, p.Plan.QbrCadenceSetOn, p.Plan.QbrCadenceMonths) })
+            .Where(x => x.Due <= dueBy)
+            .Select(x => new Overdue(x.p.Plan.AccountId, x.p.Name, Qbr, null, "QBR", x.p.Plan.QbrOwnerUserId, x.Due!.Value))
+            .ToList();
+    }
+
     /// <summary>Overdue QBRs and plan reviews on active accounts, oldest first; only one person's when <paramref name="ownerUserId"/> is given.</summary>
     public static async Task<List<Overdue>> OverdueAsync(PlatformDbContext db, DateOnly today, Guid? ownerUserId, CancellationToken ct)
     {
         var active = db.Accounts.Where(a => a.ArchivedAt == null && a.RetiredAt == null);
-        var plans = await (from p in db.AccountPlans.AsNoTracking()
-                           join a in active on p.AccountId equals a.Id
-                           where p.QbrCadenceMonths != null && (ownerUserId == null || p.QbrOwnerUserId == ownerUserId)
-                           select new { Plan = p, a.Name }).ToListAsync(ct);
-        var last = await LastQbrsAsync(db, plans.Select(p => p.Plan.AccountId).ToList(), today, ct);
-        var result = plans
-            .Select(p => new { p, Due = NextQbrDue(last.TryGetValue(p.Plan.AccountId, out var d) ? d : null, p.Plan.QbrCadenceSetOn, p.Plan.QbrCadenceMonths) })
-            .Where(x => IsOverdue(x.Due, today))
-            .Select(x => new Overdue(x.p.Plan.AccountId, x.p.Name, Qbr, null, "QBR", x.p.Plan.QbrOwnerUserId, x.Due!.Value))
-            .ToList();
+        var result = await QbrsDueByAsync(db, today.AddDays(-1), today, ownerUserId, ct);
 
         var items = await (from i in db.AccountPlanItems.AsNoTracking()
                            join a in active on i.AccountId equals a.Id

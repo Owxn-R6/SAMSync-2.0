@@ -7,11 +7,11 @@ using Xunit;
 
 namespace SamSync.Automation.Tests;
 
-/// <summary>Issue #179: overdue QBRs and plan reviews remind their owner once per due date, by id, never a role.</summary>
+/// <summary>Issue #179: QBR and plan review reminders, once per due date, to the people the owner decided.</summary>
 public sealed class AccountPlanReminderTests
 {
     [Fact]
-    public async Task Each_overdue_QBR_and_review_reminds_its_owner_once_and_ownerless_or_retired_ones_remind_nobody()
+    public async Task QBRs_remind_14_days_ahead_falling_back_to_SAM_Support_then_Leads_and_reviews_remind_their_owner_once()
     {
         await using var factory = new AutomationTestHostFactory(_ => new HttpResponseMessage());
         using var scope = factory.Services.CreateScope();
@@ -21,37 +21,52 @@ public sealed class AccountPlanReminderTests
         var worker = ActivatorUtilities.CreateInstance<ScheduledAutomationWorker>(scope.ServiceProvider);
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
 
-        var owner = new SharedUser { Id = Guid.NewGuid(), FullName = "Olive Owner", Email = "owner@example.test", AppRole = "Support" };
-        var (contoso, fabrikam, retired) = (new SharedAccount { Id = Guid.NewGuid(), Name = "Contoso" }, new SharedAccount { Id = Guid.NewGuid(), Name = "Fabrikam" },
-            new SharedAccount { Id = Guid.NewGuid(), Name = "Gone Ltd", RetiredAt = DateTimeOffset.UtcNow });
-        db.Users.Add(owner);
-        db.Accounts.AddRange(contoso, fabrikam, retired);
+        SharedUser User(string name, bool active = true) => new() { Id = Guid.NewGuid(), FullName = name, Email = $"{name[..3].ToLowerInvariant()}@example.test", AppRole = "Support", IsActive = active };
+        var (owner, support, gone) = (User("Olive Owner"), User("Sam Support"), User("Gil Gone", active: false));
+        SharedAccount Account(string name, bool retired = false) => new() { Id = Guid.NewGuid(), Name = name, RetiredAt = retired ? DateTimeOffset.UtcNow : null };
+        var (contoso, fabrikam, northwind, later, retired) = (Account("Contoso"), Account("Fabrikam"), Account("Northwind"), Account("Later Ltd"), Account("Gone Ltd", retired: true));
+        db.Users.AddRange(owner, support, gone);
+        db.Accounts.AddRange(contoso, fabrikam, northwind, later, retired);
+        db.AccountProfiles.AddRange(
+            new SamAccountProfile { AccountId = fabrikam.Id, SamSupportUserId = support.Id },
+            new SamAccountProfile { AccountId = northwind.Id, SamSupportUserId = gone.Id });
         db.AccountPlans.AddRange(
-            // Last QBR four months ago on a quarterly cadence: overdue
+            // Last QBR four months ago, quarterly: overdue, to its owner
             new SamAccountPlan { AccountId = contoso.Id, QbrCadenceMonths = 3, QbrCadenceSetOn = today.AddYears(-1), QbrOwnerUserId = owner.Id },
-            // Overdue but nobody owns it
-            new SamAccountPlan { AccountId = fabrikam.Id, QbrCadenceMonths = 1, QbrCadenceSetOn = today.AddMonths(-2) },
+            // No owner: SAM Support
+            new SamAccountPlan { AccountId = fabrikam.Id, QbrCadenceMonths = 1, QbrCadenceSetOn = today.AddMonths(-1).AddDays(10) },
+            // Due in 10 days, owner has left and so has SAM Support: all Leads
+            new SamAccountPlan { AccountId = northwind.Id, QbrCadenceMonths = 1, QbrCadenceSetOn = today.AddMonths(-1).AddDays(10), QbrOwnerUserId = gone.Id },
+            // Due in 20 days: not yet
+            new SamAccountPlan { AccountId = later.Id, QbrCadenceMonths = 1, QbrCadenceSetOn = today.AddMonths(-1).AddDays(20), QbrOwnerUserId = owner.Id },
             new SamAccountPlan { AccountId = retired.Id, QbrCadenceMonths = 1, QbrCadenceSetOn = today.AddMonths(-2), QbrOwnerUserId = owner.Id });
         db.AccountActivities.Add(new SamAccountActivity { Id = Guid.NewGuid(), AccountId = contoso.Id, ActivityType = "QBR", ActivityDate = today.AddMonths(-4), Summary = "Q3 review" });
         var risk = new SamAccountPlanItem { Id = Guid.NewGuid(), AccountId = fabrikam.Id, Kind = "Risk", Title = "Renewal at risk", OwnerUserId = owner.Id, ReviewDate = today.AddDays(-1) };
         db.AccountPlanItems.AddRange(risk,
-            new SamAccountPlanItem { Id = Guid.NewGuid(), AccountId = fabrikam.Id, Kind = "Goal", Title = "Not due yet", OwnerUserId = owner.Id, ReviewDate = today });
+            new SamAccountPlanItem { Id = Guid.NewGuid(), AccountId = fabrikam.Id, Kind = "Goal", Title = "Not due yet", OwnerUserId = owner.Id, ReviewDate = today },
+            new SamAccountPlanItem { Id = Guid.NewGuid(), AccountId = fabrikam.Id, Kind = "Goal", Title = "Nobody owns it", ReviewDate = today.AddDays(-3) });
         await db.SaveChangesAsync();
 
         await worker.RunJobAsync(AccountPlans.JobKey, "Manual", CancellationToken.None);
-        var sent = await db.OutboxEvents.Where(e => e.EventType == "samsync.account_plan.overdue").Select(e => e.PayloadJson).ToListAsync();
-        Assert.Equal(2, sent.Count);
-        Assert.All(sent, p => Assert.Contains($"\"recipientUserId\":\"{owner.Id}\"", p));
-        Assert.All(sent, p => Assert.DoesNotContain("recipientRoles", p));
-        Assert.Contains(sent, p => p.Contains("QBR overdue: Contoso"));
-        Assert.Contains(sent, p => p.Contains("Risk review overdue: Fabrikam"));
+        async Task<List<string>> Sent(string type) => await db.OutboxEvents.Where(e => e.EventType == type).Select(e => e.PayloadJson).ToListAsync();
+        var qbrs = await Sent("samsync.account_plan.qbr_due");
+        Assert.Equal(3, qbrs.Count);
+        Assert.All(qbrs, p => Assert.Contains("\"channels\":[\"in_app\"]", p));
+        Assert.Contains(qbrs, p => p.Contains("QBR overdue: Contoso") && p.Contains($"\"recipientUserId\":\"{owner.Id}\""));
+        Assert.Contains(qbrs, p => p.Contains("Fabrikam") && p.Contains($"\"recipientUserId\":\"{support.Id}\""));
+        Assert.Contains(qbrs, p => p.Contains("QBR due: Northwind") && p.Contains("\"recipientUserId\":null") && p.Contains("\"recipientRoles\":[\"Lead\"]"));
+        var reviews = await Sent("samsync.account_plan.overdue");
+        var review = Assert.Single(reviews);
+        Assert.Contains("Risk review overdue: Fabrikam", review);
+        Assert.Contains($"\"recipientUserId\":\"{owner.Id}\"", review);
+        Assert.DoesNotContain("recipientRoles", review);
 
         // Already reminded about these due dates: nothing more, until a new review date passes
         await worker.RunJobAsync(AccountPlans.JobKey, "Manual", CancellationToken.None);
-        Assert.Equal(2, await db.OutboxEvents.CountAsync(e => e.EventType == "samsync.account_plan.overdue"));
+        Assert.Equal(4, await db.OutboxEvents.CountAsync(e => e.EventType.StartsWith("samsync.account_plan.")));
         (await db.AccountPlanItems.SingleAsync(i => i.Id == risk.Id)).ReviewDate = today.AddDays(-2);
         await db.SaveChangesAsync();
         await worker.RunJobAsync(AccountPlans.JobKey, "Manual", CancellationToken.None);
-        Assert.Equal(3, await db.OutboxEvents.CountAsync(e => e.EventType == "samsync.account_plan.overdue"));
+        Assert.Equal(5, await db.OutboxEvents.CountAsync(e => e.EventType.StartsWith("samsync.account_plan.")));
     }
 }
