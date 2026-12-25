@@ -22,6 +22,9 @@
 
   <ItemGroup>
     <Compile Include="..\TestSupport\TestEnvironment.cs" Link="TestEnvironment.cs" />
+    <!-- Issue #561: ORBIT's own scoring, to check it scores what the demo feed stores -->
+    <Compile Include="..\..\orbit\src\Orbit.Core\OrbitEngine.cs" Link="Orbit\OrbitEngine.cs" />
+    <None Include="..\..\orbit\src\Orbit.Core\agent-lifecycle.json" Link="engine\agent-lifecycle.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

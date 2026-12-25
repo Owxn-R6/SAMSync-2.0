@@ -98,7 +98,7 @@ try {
 } finally { Remove-SecretArgFiles; $admin = $null }
 ```
 
-Leave out `pg-demo-conn` for the engines and the job, which have only `pg-conn`. The next `deploy.ps1 -Infrastructure` keeps that app on `pgadmin`, because an app keeps the login it runs with.
+Leave out `pg-demo-conn` for the notify engine and the job, which have only `pg-conn`. The automation engine has both: its demo feed writes made-up readings to the demo database (issue #561). The next `deploy.ps1 -Infrastructure` keeps that app on `pgadmin`, because an app keeps the login it runs with.
 
 ## Rotating an app's password
 

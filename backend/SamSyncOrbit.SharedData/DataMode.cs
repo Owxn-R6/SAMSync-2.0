@@ -9,7 +9,8 @@ namespace SamSyncOrbit.SharedData;
 // Issue #140: one switch, kept in the LIVE database (shared.app_settings), picks which database every customer-data
 // read and write uses: the live one, or a separate demo database that only ever holds made-up data.
 // Sign-in, users and credentials always stay on the live database. Background jobs (connectors, Flexera, automation,
-// notifications) only know the live connection, so real data can never reach the demo database.
+// notifications) only know the live connection, so real data can never reach the demo database. The one exception writes only
+// made-up data: the automation engine's demo feed (SamSync.Automation/DemoFeed.cs, issue #561), which refuses any database but demo.
 // KEEP IN STEP: orbit/src/Orbit.Web/DataMode.cs reads the same row.
 public static class DataModes
 {
