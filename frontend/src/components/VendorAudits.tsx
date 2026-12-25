@@ -11,7 +11,7 @@ import { Combobox } from './Combobox';
 
 // Issue #555: vendor audits (GET /api/vendor-audits/...). Kept in Sync only. The pounds come back null for roles without finance access.
 
-export const AUDIT_STATUSES = { Notified: 'Notified', DataCollection: 'Data collection', Review: 'Review', Negotiation: 'Negotiation', Closed: 'Closed' } as const;
+const AUDIT_STATUSES = { Notified: 'Notified', DataCollection: 'Data collection', Review: 'Review', Negotiation: 'Negotiation', Closed: 'Closed' } as const;
 type Status = keyof typeof AUDIT_STATUSES;
 
 interface Milestone {
