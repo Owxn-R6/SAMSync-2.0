@@ -41,9 +41,9 @@
   --accent: #6628d9;
   --accent-fg: #ffffff;
   --accent-hover: #561ec0;
-  --green-fg: #15803d;
+  --green-fg: #126e34;
   --green-bg: rgba(21, 128, 61, 0.1);
-  --amber-fg: #b45309;
+  --amber-fg: #a34a07;
   --amber-bg: rgba(180, 83, 9, 0.1);
   --red-fg: #b91c1c;
   --red-bg: rgba(185, 28, 28, 0.1);
@@ -1249,7 +1249,7 @@ textarea:focus {
 
 .doc-palette-btn:hover {
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--text);
 }
 
 .doc-var-chips {

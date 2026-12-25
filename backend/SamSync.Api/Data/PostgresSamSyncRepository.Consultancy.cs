@@ -37,6 +37,7 @@ public sealed partial class PostgresSamSyncRepository
             PurchaseOrderReference = p.PoRef ?? string.Empty,
             StatementOfWorkName = p.SowName ?? string.Empty,
             BookedDate = p.BookedAt?.ToString("yyyy-MM-dd") ?? string.Empty,
+            CompletedAt = p.CompletedAt is { } done ? NoteTime(done) : string.Empty,
             Description = p.Description ?? string.Empty
         }).ToList();
     }

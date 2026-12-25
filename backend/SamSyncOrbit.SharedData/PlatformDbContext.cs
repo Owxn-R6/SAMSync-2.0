@@ -39,6 +39,8 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
     public DbSet<SamProblem> Problems => Set<SamProblem>();
     public DbSet<SamProblemCase> ProblemCases => Set<SamProblemCase>();
     public DbSet<SamProblemSuggestion> ProblemSuggestions => Set<SamProblemSuggestion>();
+    public DbSet<SamAccountPlan> AccountPlans => Set<SamAccountPlan>();
+    public DbSet<SamAccountPlanItem> AccountPlanItems => Set<SamAccountPlanItem>();
     public DbSet<SamLookupItem> LookupCatalog => Set<SamLookupItem>();
     public DbSet<SamAccountProfile> AccountProfiles => Set<SamAccountProfile>();
     public DbSet<SamHotCustomerPeriod> HotCustomerPeriods => Set<SamHotCustomerPeriod>();
@@ -220,6 +222,18 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
         modelBuilder.Entity<SamAccountActivity>(e =>
         {
             e.ToTable("account_activities", "samsync");
+            e.HasKey(x => x.Id);
+        });
+
+        modelBuilder.Entity<SamAccountPlan>(e =>
+        {
+            e.ToTable("account_plans", "samsync");
+            e.HasKey(x => x.AccountId);
+        });
+
+        modelBuilder.Entity<SamAccountPlanItem>(e =>
+        {
+            e.ToTable("account_plan_items", "samsync");
             e.HasKey(x => x.Id);
         });
 

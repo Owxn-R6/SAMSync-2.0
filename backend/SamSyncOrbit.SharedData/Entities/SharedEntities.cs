@@ -269,6 +269,8 @@ public sealed class SharedAccountRenewal
     public int LicenseCount { get; set; }
     public bool IsExpired { get; set; }
     public bool IsNoticeServed { get; set; }
+    /// <summary>Set by a db/111 trigger, never by the apps.</summary>
+    public DateTimeOffset? NoticeServedAt { get; set; }
     public string? Note { get; set; }
     public string RenewalKeysJson { get; set; } = "[]";
     /// <summary>Issue #136 (db/035): who is accountable, the next follow-up, and the outcome.</summary>
@@ -552,6 +554,8 @@ public sealed class SamConsultancyProject
     public string? PoRef { get; set; }
     public string? SowName { get; set; }
     public DateTimeOffset? BookedAt { get; set; }
+    /// <summary>Set by a db/111 trigger, never by the apps.</summary>
+    public DateTimeOffset? CompletedAt { get; set; }
     public string? Description { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public Guid? CreatedByUserId { get; set; }
