@@ -19,7 +19,8 @@ const plan = {
   ],
 };
 const apiJson = vi.fn<(...args: unknown[]) => Promise<typeof plan>>(async () => plan);
-vi.mock('../api/client', () => ({ apiJson: (...args: unknown[]) => apiJson(...args) }));
+const getBlob = vi.fn<(...args: unknown[]) => Promise<{ blob: Blob; filename: string }>>(async () => ({ blob: new Blob(['%PDF']), filename: 'QBR pack Contoso.pdf' }));
+vi.mock('../api/client', () => ({ apiJson: (...args: unknown[]) => apiJson(...args), getBlob: (...args: unknown[]) => getBlob(...args) }));
 let role = 'Consultant';
 const can = (p: string) => role !== 'CJT' || p !== 'accounts:delete';
 vi.mock('../auth/RoleContext', () => ({ useRole: () => ({ currentUserName: 'Sam', role, can }) }));
@@ -76,6 +77,19 @@ describe('AccountPlanCard', () => {
       method: 'PUT',
       body: { kind: 'Opportunity', title: 'Optimisation workshop', notes: 'Spend review', ownerUserId: null, reviewDate: null, consultancyProjectId: 'p-new' },
     });
+    act(() => root.unmount());
+  });
+
+  it('downloads the QBR pack PDF for the account', async () => {
+    URL.createObjectURL = vi.fn(() => 'blob:pack');
+    URL.revokeObjectURL = vi.fn();
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    const { container, root } = await render();
+    const button = [...container.querySelectorAll('button')].find((b) => b.textContent === 'QBR pack (PDF)');
+    await act(async () => button!.click());
+    expect(getBlob).toHaveBeenCalledWith('/account-plans/a1/qbr-pack', 'Consultant');
+    expect(click).toHaveBeenCalledTimes(1);
+    click.mockRestore();
     act(() => root.unmount());
   });
 });

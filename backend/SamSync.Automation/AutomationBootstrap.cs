@@ -229,6 +229,29 @@ public static class AutomationBootstrap
                 CreatedByEmail = "system@samsync",
                 CreatedAt = now,
                 UpdatedAt = now
+            },
+            new PlatformAutomationRule
+            {
+                Id = Guid.NewGuid(),
+                Name = "QBR Pack Ready",
+                Description = "The days set here (14 to start with) before an account plan's next QBR, tells the QBR owner in the app (all Leads when there is none) that the QBR pack is ready and notes it in the account's activity log. The pack downloads as a PDF from the account plan, showing money only to finance roles. Once per due date; nothing is emailed. Off until an admin turns it on.",
+                TargetApp = "samsync",
+                JobKey = QbrPacks.JobKey,
+                TriggerType = "Schedule",
+                ScheduleIntervalMinutes = 1440,
+                // Every day at 07:00 UK
+                ScheduleCron = "0 7 * * *",
+                ConditionsJson = JsonSerializer.Serialize(new QbrPackSettings(), JsonOptions),
+                ActionsJson = JsonSerializer.Serialize(new object[]
+                {
+                    new { type = "notify", label = "Tell the QBR owner, else the Leads", deepLinkUrl = "/accounts" }
+                }, JsonOptions),
+                // Issue #554: a template to turn on, not a change in what everyone gets
+                IsEnabled = false,
+                IsBuiltIn = true,
+                CreatedByEmail = "system@samsync",
+                CreatedAt = now,
+                UpdatedAt = now
             }
         };
 
